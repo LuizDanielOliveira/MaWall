@@ -66,6 +66,8 @@ export const MEDIA_KIND_LIMITS: Record<
 /** Teto absoluto: nenhum uso pode ultrapassar, nem por configuracao futura. */
 export const MEDIA_MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 export const MEDIA_HEADER_BYTES = 4096;
+/** Pending keys are never accepted by the public media Worker. */
+export const pendingMediaKey = (storageKey: string) => `pending/${storageKey}`;
 
 /** Validade do link assinado. Curto: e um upload, nao um compartilhamento. */
 export const MEDIA_UPLOAD_URL_TTL_SECONDS = 300;
@@ -131,6 +133,7 @@ export interface StorageAdapter {
   createUploadUrl(input: {
     storageKey: string;
     contentType: MediaContentType;
+    byteSize: number;
   }): Promise<PresignedUpload>;
   /** `null` quando o objeto nao existe — nao e excecao, e resposta. */
   headObject(storageKey: string): Promise<StoredObjectFacts | null>;
@@ -141,6 +144,12 @@ export interface StorageAdapter {
   ): Promise<Uint8Array>;
   /** Remove o objeto orfao (upload que o confirm recusou). */
   deleteObject(storageKey: string): Promise<void>;
+  /** Copies only the exact pending version validated by the API. */
+  promoteObject(
+    pendingKey: string,
+    storageKey: string,
+    checksum: string,
+  ): Promise<void>;
   publicUrlFor(storageKey: string): string;
 }
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import ts from "typescript";
 
 const appShellSource = readFileSync(
   new URL("../components/layout/AppShell.tsx", import.meta.url),
@@ -43,6 +44,33 @@ const liveShiftChipSource = readFileSync(
   "utf8",
 );
 
+// Parse opening tags so callbacks and template expressions cannot make a
+// selector's assertion accidentally inspect a neighbouring JSX element.
+const appShellAst = ts.createSourceFile(
+  "AppShell.tsx", appShellSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX,
+);
+
+function shellRegion(classToken) {
+  const matches = [];
+  const visit = (node) => {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const className = node.attributes.properties.find(
+        (prop) => ts.isJsxAttribute(prop) && prop.name.getText(appShellAst) === "className",
+      )?.initializer;
+      const value = className && ts.isJsxExpression(className) ? className.expression : className;
+      const prefix = value && ts.isTemplateExpression(value) ? value.head.text
+        : value && ts.isStringLiteralLike(value) ? value.text : "";
+      if (prefix.split(/\s+/).includes(classToken)) matches.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(appShellAst);
+  assert.equal(matches.length, 1, "expected one shell region: ." + classToken);
+  return new Map(matches[0].attributes.properties.filter(ts.isJsxAttribute).map(
+    (prop) => [prop.name.getText(appShellAst), prop.initializer?.getText(appShellAst)],
+  ));
+}
+
 function cssBlock(source, selector) {
   const selectorIndex = source.indexOf(selector);
   assert.notEqual(selectorIndex, -1, `CSS selector not found: ${selector}`);
@@ -81,19 +109,28 @@ test("mobile bottom bar replaces the drawer and background locks under modal sur
     appShellSource,
     /const backgroundBlocked\s*=\s*paletteOpen\s*\|\|\s*modulesOpen\s*\|\|\s*flyoutOpen\s*\|\|\s*effectiveHelpOpen/,
   );
-  assert.equal(
-    appShellSource.match(/inert=\{backgroundBlocked \? true : undefined\}/g)
-      ?.length,
-    5,
-    "skip link, rail, main, Sinapse FAB and bottom bar must become inert",
+  assert.match(
+    appShellSource,
+    /const shellBlocked\s*=\s*backgroundBlocked\s*\|\|\s*menuPanelBlocked/,
   );
-  assert.equal(
-    appShellSource.match(
-      /aria-hidden=\{backgroundBlocked \? true : undefined\}/g,
-    )?.length,
-    4,
-    "inert background regions (except the rail landmark) also leave the a11y tree",
-  );
+  // The menu editor is inside main: its own lock must affect surrounding
+  // controls, while a global modal must also block main itself.
+  for (const [classToken, lock, hidden] of [
+    ["ros-support-session-banner", "shellBlocked", false],
+    ["skip-link", "shellBlocked", true],
+    ["ros-rail", "shellBlocked", false],
+    ["app-main", "backgroundBlocked", true],
+    ["app-topbar", "shellBlocked", false],
+    ["sinapse-fab", "shellBlocked", true],
+    ["ros-bottom-bar", "shellBlocked", true],
+  ]) {
+    const region = shellRegion(classToken);
+    const expression = new RegExp("^\\{\\s*" + lock + "\\s*\\?\\s*true\\s*:\\s*undefined\\s*\\}$");
+    assert.match(region.get("inert") ?? "", expression, "." + classToken + " must become inert");
+    if (hidden) {
+      assert.match(region.get("aria-hidden") ?? "", expression, "." + classToken + " must also leave the a11y tree");
+    }
+  }
 
   // Flyout e central compartilham o lock composável de scroll do body.
   assert.match(appShellSource, /import \{ acquireBodyScrollLock \}/);

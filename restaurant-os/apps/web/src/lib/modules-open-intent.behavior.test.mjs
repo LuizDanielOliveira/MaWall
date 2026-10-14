@@ -185,9 +185,30 @@ async function fixture(t, initial = {}, {
     for (const [id] of pending) timers.delete(id);
     await fireCallbacks(pending.map(([, entry]) => entry.callback));
   }
+  // RAF proves focus/lock cleanup; only the controlled timeout completes the
+  // inert visual exit. Boolean identities keep failures from inspecting React DOM.
+  function assertClosingSurface(selector = ".ros-modules-backdrop") {
+    const surface = mounted.element.querySelector(selector);
+    assert.ok(surface, "the closed surface retains only its exit visual");
+    assert.equal(surface.dataset.motionState, "closing");
+    assert.equal(surface.hasAttribute("inert"), true, "closing visual cannot own interaction");
+    assert.equal(surface.getAttribute("aria-hidden"), "true");
+    return surface;
+  }
+  async function finishSurfaceExit(selector = ".ros-modules-backdrop") {
+    assertClosingSurface(selector);
+    const focused = env.document.activeElement;
+    const { SURFACE_EXIT_MS } = loadComponent("ui/use-surface-presence.ts");
+    const exits = [...timers.entries()].filter(([, entry]) => entry.delay === SURFACE_EXIT_MS);
+    assert.ok(exits.length > 0, "the exit must have a finite scheduled deadline");
+    for (const [id] of exits) timers.delete(id);
+    await fireCallbacks(exits.map(([, entry]) => entry.callback));
+    assert.equal(mounted.element.querySelector(selector) === null, true, "exit deadline removes the visual");
+    assert.equal(env.document.activeElement === focused, true, "visual removal does not move restored focus");
+  }
   return {
     env, frames, timers, intents, selections, queries, operational, mainFocus, mounted,
-    fireFrames, fireTimers, fireCallbacks, unmount,
+    fireFrames, fireTimers, fireCallbacks, unmount, assertClosingSurface, finishSurfaceExit,
     opener: () => mounted.element.querySelector(".ros-rail-modules"),
     close: () => mounted.element.querySelector(".ros-modules-close"),
     modal: () => mounted.element.querySelector(".ros-modules"),
@@ -218,24 +239,25 @@ test("opening Todos defers only visible inactive orders/tables and retains the e
   assert.ok(f.modal());
   assert.equal(f.modal().getAttribute("aria-modal"), "true");
   assert.equal(opener.getAttribute("aria-expanded"), "true");
-  assert.equal(f.operation(), operation);
+  assert.equal(f.operation() === operation, true);
   assert.equal(operation.value, "operator's unsaved draft");
   assert.deepEqual(f.intents, [], "handler and layout commit do not import");
   await f.fireFrames();
-  assert.equal(f.env.document.activeElement, f.close(), "existing close-button focus remains");
+  assert.equal(f.env.document.activeElement === f.close(), true, "existing close-button focus remains");
   assert.deepEqual(f.intents, [], "RAF itself does not import");
   assert.equal(f.pendingTimers().length, 1);
   await f.fireTimers();
   assert.deepEqual(f.intents, ["orders", "tables"]);
-  assert.equal(f.operation(), operation);
+  assert.equal(f.operation() === operation, true);
   assert.equal(f.operational.mounts, 1);
   assert.equal(f.operational.cleanups, 0);
   assert.ok(f.queries.every(options => options.enabled === false), "no operational query enabled");
   await click(f.close());
   await f.fireFrames();
-  assert.equal(f.env.document.activeElement, opener, "normal close restores its opener");
+  assert.equal(f.env.document.activeElement === opener, true, "normal close restores its opener");
   assert.equal(f.env.document.documentElement.dataset.overlayOpen, undefined);
   assert.equal(f.env.document.body.style.overflow, "");
+  await f.finishSurfaceExit();
 });
 
 for (const phase of ["before RAF", "after RAF"]) {
@@ -246,13 +268,15 @@ for (const phase of ["before RAF", "after RAF"]) {
     if (phase === "after RAF") await f.fireFrames();
     const obsoleteTimers = f.pendingTimers().map(entry => entry.callback);
     await click(f.close());
+    f.assertClosingSurface();
     assert.equal(f.pendingTimers().length, 0);
     // Cancellation must survive a task already copied out of a scheduler queue.
     await f.fireCallbacks([...obsoleteFrames, ...obsoleteTimers]);
     assert.equal(f.pendingTimers().length, 0, "obsolete RAF cannot create a new timer");
     assert.deepEqual(f.intents, []);
     await f.fireFrames();
-    assert.equal(f.modal(), null);
+    assert.equal(f.env.document.activeElement === f.opener(), true, "focus is restored before the visual deadline");
+    await f.finishSurfaceExit();
   });
 }
 
@@ -286,10 +310,11 @@ test("module selection cancels warming while the destination is genuinely suspen
   assert.equal(f.pendingTimers().length, 0, "hidden/leaving central no longer owns speculative work");
   await f.fireCallbacks(obsoleteTimers);
   assert.deepEqual(f.intents, []);
-  assert.equal(f.mounted.element.querySelector("[data-destination-fallback]"), null);
+  assert.equal(f.mounted.element.querySelector("[data-destination-fallback]") === null, true);
   await f.resolveDestination();
-  assert.equal(f.modal(), null);
+  f.assertClosingSurface();
   assert.equal(f.env.document.documentElement.dataset.overlayOpen, undefined);
+  await f.finishSurfaceExit();
 });
 
 test("permission removal at commit cancels the old task and revalidates only remaining visible candidates", async t => {
@@ -304,7 +329,7 @@ test("permission removal at commit cancels the old task and revalidates only rem
   await f.fireFrames();
   await f.fireTimers();
   assert.deepEqual(f.intents, ["tables"]);
-  assert.equal(f.modal().querySelector('a[href="/app/orders"]'), null);
+  assert.equal(f.modal().querySelector('a[href="/app/orders"]') === null, true);
 });
 
 test("replaced authority callback never receives an obsolete task even when eligibility is unchanged", async t => {
@@ -361,9 +386,10 @@ test("without an intent callback the central and keyboard close still work witho
     new f.env.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
   ));
   await f.fireFrames();
-  assert.equal(f.modal(), null);
-  assert.equal(f.env.document.activeElement, opener);
+  f.assertClosingSurface();
+  assert.equal(f.env.document.activeElement === opener, true);
   assert.deepEqual(f.intents, []);
+  await f.finishSurfaceExit();
 });
 
 test("a semantically unchanged section list does not rearm a pending or completed batch", async t => {
@@ -423,7 +449,7 @@ function assertUnlockedMainFocus(f, section) {
   assert.equal(focus.bodyPaddingRight, "7px");
   assert.equal(focus.overlayOpen, undefined, "the last module lock is gone before focus");
   assert.equal(focus.inert, false);
-  assert.equal(f.env.document.activeElement, f.mounted.element.querySelector("#main-content"));
+  assert.equal(f.env.document.activeElement === f.mounted.element.querySelector("#main-content"), true);
   assert.ok(focus.hiddenRoots.every(root => !(root.display === "none" && root.displayPriority === "important")),
     "the real SectionSwap layout cleanup has already restored hidden roots before parent focus");
 }
@@ -439,9 +465,10 @@ test("Todos releases its body lock before parent main focus while actual Activit
   assert.equal(f.env.document.documentElement.dataset.overlayOpen, "true");
   f.mainFocus.length = 0;
   await click(f.modal().querySelector('a[href="/app/orders"]'));
-  assert.equal(f.modal(), null);
+  f.assertClosingSurface();
   assertUnlockedMainFocus(f, "orders");
-  assert.equal(f.operation("overview"), previous);
+  await f.finishSurfaceExit();
+  assert.equal(f.operation("overview") === previous, true);
   assert.equal(previous.value, "draft before route selection");
   const hidden = previous.closest('[data-section-kept="hidden"]');
   assert.ok(hidden?.hasAttribute("inert"));
@@ -463,11 +490,12 @@ test("a genuinely suspended Activity destination keeps the lock and focus owners
   assert.equal(f.mounted.element.querySelector(".ros-modules-backdrop").dataset.leaving, "true");
   assert.equal(f.env.document.body.style.overflow, "hidden");
   assert.equal(f.env.document.documentElement.dataset.overlayOpen, "true");
-  assert.equal(f.env.document.activeElement, close);
+  assert.equal(f.env.document.activeElement === close, true);
   assert.deepEqual(f.mainFocus, []);
   await f.resolveDestination();
-  assert.equal(f.modal(), null);
+  f.assertClosingSurface();
   assertUnlockedMainFocus(f, "orders");
+  await f.finishSurfaceExit();
 });
 
 test("choosing the current section releases Todos and focuses its current main without waiting for a different key", async t => {
@@ -479,7 +507,7 @@ test("choosing the current section releases Todos and focuses its current main w
   f.mainFocus.length = 0;
   await click(f.modal().querySelector('a[href="/app/overview"]'));
   assertUnlockedMainFocus(f, "overview");
-  assert.equal(f.operation("overview"), operation);
+  assert.equal(f.operation("overview") === operation, true);
   assert.equal(f.operational.mounts, 1);
   assert.equal(f.operational.cleanups, 0);
 });
@@ -494,8 +522,8 @@ test("a parent that declines route selection still closes Todos and restores its
   await click(f.modal().querySelector('a[href="/app/orders"]'));
   assert.deepEqual(f.selections, ["orders"]);
   assertUnlockedMainFocus(f, "overview");
-  assert.equal(f.operation("overview"), operation);
-  assert.equal(f.operation("orders"), null);
+  assert.equal(f.operation("overview") === operation, true);
+  assert.equal(f.operation("orders") === null, true);
 });
 
 test("StrictMode reopening and selecting Todos does not leak its composable lock or move focus to an old close button", async t => {
@@ -509,7 +537,8 @@ test("StrictMode reopening and selecting Todos does not leak its composable lock
     await f.fireFrames();
     assert.equal(f.env.document.body.style.overflow, "auto");
     assert.equal(f.env.document.documentElement.dataset.overlayOpen, undefined);
-    assert.equal(f.env.document.activeElement, f.opener());
+    assert.equal(f.env.document.activeElement === f.opener(), true);
+    await f.finishSurfaceExit();
     assert.equal(oldClose.isConnected, false);
   }
   await click(f.opener());
@@ -556,9 +585,10 @@ test("the rail flyout takes the shared composable body lock and returns the body
   assert.equal(f.env.document.activeElement === trigger, false, "focus waits for the next frame");
   await f.fireFrames();
   assert.equal(f.env.document.activeElement === trigger, true, "focus returns to the rail trigger");
-  assert.ok(f.mounted.element.querySelector(".ros-flyout") == null, "flyout closed");
+  f.assertClosingSurface(".ros-flyout");
   assert.equal(f.env.document.body.style.overflow, "auto");
   assert.equal(f.env.document.body.style.overscrollBehavior, "contain");
   assert.equal(f.env.document.body.style.paddingRight, "7px");
   assert.equal(f.env.document.documentElement.dataset.overlayOpen, undefined);
+  await f.finishSurfaceExit(".ros-flyout");
 });

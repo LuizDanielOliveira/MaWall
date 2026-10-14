@@ -124,10 +124,49 @@ describe('contagem de visita', () => {
 });
 
 describe('resumo do funil', () => {
+  it.each([
+    '2026-10-13T12:45:00Z',
+    '2026-10-13T12:00:00Z',
+    '2026-10-13T09:45:00-03:00',
+  ])(
+    'uses the same closed UTC window for visits and tickets (%s)',
+    async (iso) => {
+      const { prisma, service } = servico({ visits: 1, orders: 1 });
+      const result = await service.summary(ESCOPO, 24, new Date(iso));
+      const interval = {
+        gte: new Date('2026-10-12T12:00:00Z'),
+        lt: new Date('2026-10-13T12:00:00Z'),
+      };
+      expect(prisma.storefrontHourlyVisit.aggregate).toHaveBeenCalledWith({
+        where: { ...ESCOPO, hourStartsAt: interval },
+        _sum: { visits: true },
+      });
+      expect(prisma.publicOrderTicket.count).toHaveBeenCalledWith({
+        where: { ...ESCOPO, createdAt: interval },
+      });
+      expect(result).toMatchObject({
+        startsAt: interval.gte.toISOString(),
+        endsAt: interval.lt.toISOString(),
+        resolution: 'closed_hour',
+        coverage: 'unknown',
+      });
+    },
+  );
+
+  it.each([0, -1, 1.5, Infinity, NaN, 2161])(
+    'rejects an invalid or unbounded window %s',
+    async (hours) => {
+      const { service, prisma } = servico();
+      await expect(service.summary(ESCOPO, hours)).rejects.toThrow(
+        'Invalid funnel window',
+      );
+      expect(prisma.publicOrderTicket.count).not.toHaveBeenCalled();
+    },
+  );
   it('converte pedidos sobre visitas, com uma casa decimal', async () => {
     const { service } = servico({ visits: 200, orders: 13 });
     const r = await service.summary(ESCOPO);
-    expect(r).toEqual({
+    expect(r).toMatchObject({
       windowHours: 24,
       visits: 200,
       orders: 13,

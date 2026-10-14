@@ -17,6 +17,7 @@ import { storefrontAdminApi as api } from "../../lib/storefront-admin-api";
 import type { StorefrontTableQrIssue } from "../../lib/api";
 import { formatDate } from "../../ui/formatters";
 import { useStorefrontCommand } from "./storefront-admin-command";
+import { TableQrPrintDocument } from "../documents/TableQrPrintDocument";
 import {
   authenticationTransitionPending,
   onAuthenticationTransition,
@@ -170,22 +171,7 @@ export function StorefrontTablesQrBlock({
             <Info size={16} aria-hidden="true" />
             <span>{t("storefrontV5.admin.secretLifetime")}</span>
           </p>
-          <div className="sfv-qr-print sfx-qrprint">
-            <h2>{storeName}</h2>
-            <h3>{secret.tableLabel}</h3>
-            {qr ? (
-              <img
-                src={qr}
-                alt={t("storefrontV5.admin.tableQrAlt", {
-                  table: secret.tableLabel,
-                })}
-              />
-            ) : (
-              <p role="status">{t("storefrontV5.admin.loading")}</p>
-            )}
-            <p>{t("storefrontV5.admin.qrInstructions")}</p>
-            <small>{publicLink}</small>
-          </div>
+          <TableQrPrintDocument storeName={storeName} tableLabel={secret.tableLabel} qr={qr} publicLink={publicLink ?? ""} />
           <div className="sfx-media__bar">
             <button
               type="button"

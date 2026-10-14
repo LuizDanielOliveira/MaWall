@@ -112,6 +112,8 @@ import {
   type Source,
 } from "./brain-sources";
 import "./shift-command.css";
+import { ShiftHandoff } from "./ShiftHandoff";
+import { HANDOFF_PERMISSIONS, type HandoffDestination } from "../../lib/shift-handoff";
 
 /* -------------------------------------------------------------------------- */
 /* COMANDO DO TURNO                                                            */
@@ -208,6 +210,9 @@ export type ShiftCommandProps = {
   viewSwitch?: ReactNode;
   onOpenTable?: (tableId: string) => void;
   onOpenCash?: () => void;
+  handoffScope?: string;
+  canOpenHandoffSource?: (target: HandoffDestination) => boolean;
+  onOpenHandoffSource?: (target: HandoffDestination) => boolean;
   /**
    * Qual gaveta esta aberta. O conteiner escuta para so buscar do servidor o
    * que uma gaveta aberta realmente mostra — sem isto, resumo do dia, conselho,
@@ -231,7 +236,8 @@ type DrawerKey =
 
 export function ShiftCommand(props: ShiftCommandProps) {
   const { t } = useTranslation();
-  const { can } = usePermissions();
+  const { can, canAll } = usePermissions();
+  const [handoffOpen, setHandoffOpen] = useState(false);
   const [nowMs, setNowMs] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
@@ -548,6 +554,7 @@ export function ShiftCommand(props: ShiftCommandProps) {
             <FreshnessLabel value={lastRead} />
           </span>
           <PanelsMenu>
+            {canAll(HANDOFF_PERMISSIONS) && props.onOpenHandoffSource && <MenuItem icon={<FileClock size={16} />} label={t("brain.handoff.title")} onClick={() => setHandoffOpen(true)} />}
             <MenuItem
               icon={<CalendarRange size={16} />}
               label={t("shift.menu.summary")}
@@ -598,6 +605,7 @@ export function ShiftCommand(props: ShiftCommandProps) {
           </PanelsMenu>
         </div>
       </header>
+      {handoffOpen && props.token && canAll(HANDOFF_PERMISSIONS) && props.canOpenHandoffSource && props.onOpenHandoffSource && <ShiftHandoff key={props.handoffScope} token={props.token} onClose={() => setHandoffOpen(false)} canOpenSource={props.canOpenHandoffSource} onOpenSource={props.onOpenHandoffSource} />}
 
       {/* =================== barra da Sinapse =================== */}
       <div className="cmd-ask-bar">

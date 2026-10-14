@@ -294,12 +294,28 @@
 
 .doc-meta dt {
   color: #555;
+  flex: 0 0 36%;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .doc-meta dd {
   margin: 0;
   font-weight: 700;
   text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  flex: 1 1 0;
+}
+
+.doc-meta > .doc-meta-note {
+  display: block;
+  margin-top: 6px;
+}
+
+.doc-meta-note dd {
+  text-align: left;
+  white-space: pre-line;
 }
 
 .print-a4 .doc-meta-grid {
@@ -333,6 +349,13 @@
   gap: 8px;
   margin: 0;
   font-weight: 700;
+}
+
+.doc-name,
+.doc-items-name,
+.doc-table td:not(.doc-num) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .doc-qty {
@@ -515,6 +538,8 @@
   margin: 10px 0 0;
   font-style: italic;
   color: #444;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .doc-report-period {
@@ -665,11 +690,76 @@
   }
 
   body.printing-document .print-area {
-    position: absolute;
-    left: 0;
-    top: 0;
+    position: static;
     width: 100%;
     box-shadow: none !important;
+  }
+
+  /* The screen modal is fixed and scroll-clipped. Keep only the document's
+     ancestor chain in normal print flow so Chromium can paginate every row.
+     Scoped to an explicit document print, never "print screen". */
+  body.printing-document *:not(:has(.print-area)):not(.print-area):not(.print-area *) {
+    display: none !important;
+  }
+
+  html:has(body.printing-document),
+  body.printing-document,
+  body.printing-document :has(.print-area) {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: visible !important;
+    transform: none !important;
+    contain: none !important;
+    backdrop-filter: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    scrollbar-gutter: auto;
+  }
+
+  .doc-ticket-items > li,
+  .doc-items tr,
+  .doc-table tr,
+  .doc-totals > div,
+  .doc-meta > div,
+  .doc-ticket-delivery-obs,
+  .doc-head,
+  .doc-foot {
+    break-inside: avoid;
+  }
+
+  .doc-section-title {
+    break-after: avoid;
+  }
+
+  .doc-body {
+    display: contents;
+  }
+
+  .doc-body > :last-child {
+    break-after: avoid;
+  }
+
+  .doc-foot {
+    break-before: avoid;
+  }
+
+  .doc-table thead {
+    display: table-header-group;
+  }
+
+  /* A total is printed once, after the final purchase line. */
+  .doc-table tfoot {
+    display: table-row-group;
+    break-inside: avoid;
   }
 
   .doc {
@@ -677,16 +767,28 @@
   }
 
   .doc.print-thermal {
-    width: 80mm;
+    page: operational-thermal;
+    width: 100%;
     padding: 2mm 3mm;
   }
 
   .doc.print-a4 {
+    page: operational-a4;
     width: 100%;
     padding: 0;
   }
 
   @page {
     margin: 8mm;
+  }
+
+  @page operational-a4 {
+    size: A4;
+    margin: 8mm;
+  }
+
+  @page operational-thermal {
+    /* Roll width/length come from the selected 80mm paper/driver. */
+    margin: 2mm;
   }
 }

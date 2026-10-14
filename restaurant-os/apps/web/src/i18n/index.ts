@@ -33,6 +33,12 @@ const localeLoaders: Record<
 export const LOCALE_PARTS = [
   "integrations",
   "brain",
+  // Production-only text follows all KDS entry points; shared table labels stay in core.
+  "kds",
+  "overview",
+  // Route-only account/operations copy; shared payment and bell labels remain in core.
+  "billing",
+  "alerts",
   "platform",
   "reports",
   "waiter",
@@ -172,6 +178,10 @@ const partLoaders: Record<
   "pt-BR": {
     integrations: () => import("./locales/parts/pt-BR.integrations"),
     brain: () => import("./locales/parts/pt-BR.brain"),
+    kds: () => import("./locales/parts/pt-BR.kds"),
+    overview: () => import("./locales/parts/pt-BR.overview"),
+    billing: () => import("./locales/parts/pt-BR.billing"),
+    alerts: () => import("./locales/parts/pt-BR.alerts"),
     platform: () => import("./locales/parts/pt-BR.platform"),
     reports: () => import("./locales/parts/pt-BR.reports"),
     waiter: () => import("./locales/parts/pt-BR.waiter"),
@@ -201,6 +211,10 @@ const partLoaders: Record<
   "en-US": {
     integrations: () => import("./locales/parts/en-US.integrations"),
     brain: () => import("./locales/parts/en-US.brain"),
+    kds: () => import("./locales/parts/en-US.kds"),
+    overview: () => import("./locales/parts/en-US.overview"),
+    billing: () => import("./locales/parts/en-US.billing"),
+    alerts: () => import("./locales/parts/en-US.alerts"),
     platform: () => import("./locales/parts/en-US.platform"),
     reports: () => import("./locales/parts/en-US.reports"),
     waiter: () => import("./locales/parts/en-US.waiter"),

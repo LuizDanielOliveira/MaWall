@@ -136,6 +136,8 @@ export interface AiProviderRequest {
 }
 
 export interface AiProviderUsage {
+  /** False when required billable counters are absent or invalid. Keep the reservation. */
+  costUsageComplete?: boolean;
   /** Entrada inteira, inclusive o que veio do cache e o que foi escrito nele. */
   inputTokens: number;
   cachedInputTokens: number;

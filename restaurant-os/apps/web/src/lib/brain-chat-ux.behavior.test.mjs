@@ -31,6 +31,14 @@ import { catalogValue, loadCatalogWithParts } from "./locale-catalog.mjs";
 const require = createRequire(import.meta.url);
 const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
 const h = React.createElement;
+const mascotStatus = loadComponent("components/brain/sinapse-mascot-status.ts");
+function MascotObserver() {
+  const status = mascotStatus.useSinapseMascotStatus();
+  React.useEffect(() => {
+    server.mascotStates.push(status);
+  }, [status]);
+  return h("output", { "data-mascot-status": true }, status);
+}
 const translate = (key, values) =>
   values && typeof values === "object" && Object.keys(values).length > 0
     ? `${key}${JSON.stringify(values)}`
@@ -48,6 +56,7 @@ const ask = (_token, body, signal) => {
 };
 const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
   "react-i18next": { useTranslation: () => ({ t: translate }) },
+  "./sinapse-mascot-status": mascotStatus,
   "../../lib/api": {
     api: {
       brainAgents: async () => [],
@@ -71,6 +80,12 @@ const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
         }
         if (/^\/assistant\/chat\/requests\/[^/]+\/progress$/.test(path)) {
           return Promise.resolve({ status: "running", steps: [] });
+        }
+        if (/^\/assistant\/chat\/actions\/[^/]+\/(confirm|cancel)$/.test(path)) {
+          server.actionRequests.push(path);
+          const reply = deferred();
+          server.actionReplies.push(reply);
+          return reply.promise;
         }
         return Promise.reject(new Error(`rota inesperada: ${path}`));
       },
@@ -96,7 +111,7 @@ const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
     Markdown: ({ content, text, source }) =>
       h("span", { "data-markdown": true }, content ?? text ?? source ?? ""),
   },
-  "./ChatActionCards": { ChatActionCards: () => null },
+  "../../ui/press-ember": { emberPointerDown: () => undefined },
   "./agents": {
     AGENT_COLOR: {},
     AGENT_FALLBACK_ICON: () => null,
@@ -107,6 +122,7 @@ const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
     branchDateKey: () => "2026-10-11",
     currentBranchDateKey: () => "2026-10-11",
     formatMonthDay: () => "11/10",
+    formatNumber: (value) => String(value),
     formatTime: () => "12:00",
   },
 });
@@ -134,6 +150,9 @@ async function open(options = {}) {
     cancelled: [],
     feedback: [],
     copied: [],
+    mascotStates: [],
+    actionRequests: [],
+    actionReplies: [],
     history: [
       {
         id: "c-1",
@@ -154,12 +173,13 @@ async function open(options = {}) {
     },
   });
   const view = await mount(BrainChat, { token: "tok", onBack() {} }, (child) =>
-    h(QueryClientProvider, { client }, child),
+    h(QueryClientProvider, { client }, child, h(MascotObserver)),
   );
   const q = (selector) => view.element.querySelector(selector);
   return {
     view,
     q,
+    mascot: () => q("[data-mascot-status]")?.textContent,
     button: (label) =>
       [...view.element.querySelectorAll("button")].find(
         (node) => node.getAttribute("aria-label") === label,
@@ -266,7 +286,7 @@ test("o historico e um dialogo modal: prende o Tab e o Escape devolve o foco a q
   const env = await open();
   try {
     const trigger = env.q('button[title="brain.chat.historyTitle"]');
-    trigger.focus();
+    await act(async () => trigger.focus());
     await click(trigger);
     const dialog = () => env.q('.bchat-history[role="dialog"]');
     await waitFor(
@@ -277,7 +297,7 @@ test("o historico e um dialogo modal: prende o Tab e o Escape devolve o foco a q
       ...dialog().querySelectorAll(".bchat-history-panel button"),
     ];
     const last = focusable.at(-1);
-    last.focus();
+    await act(async () => last.focus());
     await act(async () => {
       document.dispatchEvent(
         new window.KeyboardEvent("keydown", {
@@ -645,6 +665,154 @@ test("JSON deep thinking allows the configurable five-minute deadline while ordi
     assert.equal(server.asked[1].deepThinking, true);
     assert.equal(server.timeouts[1], 300_000 + 5_000);
     assert.equal(server.streamOptions, null);
+  } finally {
+    await env.close();
+  }
+});
+
+const mascotReply = (overrides = {}) => ({
+  conversationId: "mascot-conversation",
+  answer: "Resposta conferida.",
+  source: "llm",
+  sources: [],
+  claims: [],
+  toolsUsed: [],
+  actions: [],
+  ...overrides,
+});
+
+test("the mascot follows real streaming progress, claims and reset without celebrating a reply", async () => {
+  const env = await open({ streaming: true });
+  try {
+    assert.equal(env.mascot(), "idle");
+    await input(env.q("#sinapse-chat-question"), "Procure o preco");
+    assert.equal(env.mascot(), "focused");
+    await env.ask("Procure o preco");
+    await waitFor(() => server.streamOptions);
+    assert.equal(env.mascot(), "thinking");
+    await act(async () => server.streamOptions.onEvent({
+      event: "progress",
+      data: { steps: [{ key: "web.search", tool: "search_web", label: "Web", state: "running" }] },
+    }));
+    assert.equal(env.mascot(), "searching");
+    const claim = {
+      index: 0, kind: "fact", text: "Uma frase validada.",
+      refs: [], figures: [], entities: [], sources: [],
+    };
+    await act(async () => server.streamOptions.onEvent({ event: "claim", data: claim }));
+    assert.equal(env.mascot(), "responding", "claims are already visible before done");
+    await act(async () => server.streamOptions.onEvent({ event: "reset", data: { reason: "fallback" } }));
+    assert.equal(env.mascot(), "searching", "reset removes the provisional streamed answer");
+    await act(async () => server.replies[0].resolve(mascotReply()));
+    await waitFor(() => env.button("brain.chat.copyResponse"));
+    assert.equal(env.mascot(), "responding");
+    assert.equal(server.mascotStates.includes("success"), false);
+    await click(env.q('button[title="brain.chat.newChatTitle"]'));
+    assert.equal(env.mascot(), "idle", "a new conversation clears the previous response moment");
+  } finally {
+    await env.close();
+  }
+});
+
+test("stopping a streamed reply resets the mascot without error or celebration", async () => {
+  const env = await open({ streaming: true });
+  try {
+    await env.ask("Explique o movimento");
+    await waitFor(() => server.streamOptions);
+    await act(async () => server.streamOptions.onEvent({
+      event: "claim",
+      data: { index: 0, kind: "fact", text: "Frase validada.", refs: [], figures: [], entities: [], sources: [] },
+    }));
+    assert.equal(env.mascot(), "responding");
+    await click(env.button("brain.chat.stopAria"));
+    await waitFor(() => env.q(".bchat-interruption"));
+    assert.equal(env.mascot(), "idle");
+    assert.equal(server.mascotStates.includes("error"), false);
+    assert.equal(server.mascotStates.includes("success"), false);
+    assert.match(env.q(".bchat-answer").textContent, /Frase validada/);
+  } finally {
+    await env.close();
+  }
+});
+
+test("a real chat failure marks error and a retry clears it before the next request", async () => {
+  const env = await open();
+  try {
+    await env.ask("Pergunta com falha");
+    await act(async () => server.replies[0].reject(new Error("fixture unavailable")));
+    await waitFor(() => env.mascot() === "error");
+    const retry = [...env.view.element.querySelectorAll(".bchat-answer-actions button")]
+      .find((node) => node.textContent.includes("brain.chat.retry"));
+    await click(retry);
+    assert.equal(env.mascot(), "thinking");
+    assert.deepEqual(server.asked[1], server.asked[0]);
+    assert.equal(server.mascotStates.includes("success"), false);
+  } finally {
+    await env.close();
+  }
+});
+
+test("retrying an older failed turn drives mascot progress from that request, not the last reply", async () => {
+  const env = await open({ streaming: true });
+  try {
+    await env.ask("Primeira pergunta com falha");
+    await act(async () => server.replies[0].reject(new Error("fixture unavailable")));
+    await waitFor(() => env.mascot() === "error");
+    await env.ask("Segunda pergunta");
+    await act(async () => server.replies[1].resolve(mascotReply({ answer: "Resposta mais recente." })));
+    await waitFor(() => env.button("brain.chat.copyResponse"));
+    const retry = [...env.view.element.querySelectorAll(".bchat-answer-actions button")]
+      .find((node) => node.textContent.includes("brain.chat.retry"));
+    await click(retry);
+    assert.deepEqual(server.asked[2], server.asked[0]);
+    assert.equal(env.mascot(), "thinking");
+    await act(async () => server.streamOptions.onEvent({
+      event: "progress",
+      data: { steps: [{ key: "web.search", tool: "search_web", label: "Web", state: "running" }] },
+    }));
+    assert.equal(env.mascot(), "searching");
+    await act(async () => server.streamOptions.onEvent({
+      event: "claim",
+      data: { index: 0, kind: "fact", text: "Frase da tentativa antiga.", refs: [], figures: [], entities: [], sources: [] },
+    }));
+    assert.equal(env.mascot(), "responding");
+    assert.match(env.view.element.textContent, /Frase da tentativa antiga/);
+    assert.match(env.view.element.textContent, /Resposta mais recente/);
+    await click(env.button("brain.chat.stopAria"));
+    await waitFor(() => env.mascot() === "idle");
+    assert.equal(env.view.element.querySelectorAll(".bchat-turn.is-user").length, 2);
+  } finally {
+    await env.close();
+  }
+});
+
+test("the mascot celebrates only the server EXECUTED result, never a click, failure, preview or reopened action", async () => {
+  const env = await open();
+  const card = {
+    id: "mascot-action", actionKey: "menu.update_dish", status: "PROPOSED",
+    titulo: "Ajustar prato", linhas: [], avisos: [], resultado: null,
+    expiresAt: "2099-01-01T00:00:00Z", detalhe: null,
+  };
+  try {
+    await env.ask("Ajuste o prato");
+    await act(async () => server.replies[0].resolve(mascotReply({ actions: [
+      card,
+      { ...card, id: "preview", status: "PREVIEW" },
+      { ...card, id: "reopened", status: "EXECUTED" },
+    ] })));
+    await waitFor(() => env.q(".bchat-action-confirm"));
+    assert.equal(env.mascot(), "responding");
+    assert.equal(env.view.element.querySelectorAll(".bchat-action-confirm").length, 1);
+    await click(env.q(".bchat-action-confirm"));
+    assert.equal(server.actionRequests.length, 1);
+    assert.equal(server.mascotStates.includes("success"), false, "click is not execution");
+    await act(async () => server.actionReplies[0].reject(new Error("fixture refusal")));
+    await waitFor(() => env.q(".bchat-action-error"));
+    assert.equal(server.mascotStates.includes("success"), false, "failure does not celebrate");
+    await click(env.q(".bchat-action-confirm"));
+    await act(async () => server.actionReplies[1].resolve({ ...card, status: "EXECUTED" }));
+    await waitFor(() => env.mascot() === "success");
+    assert.equal(env.view.element.querySelectorAll(".bchat-action.is-executed").length, 2);
   } finally {
     await env.close();
   }

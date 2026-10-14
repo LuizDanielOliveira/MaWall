@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { authSecuritySignals } from '../auth/auth-security-signals';
 import {
   IntegrationConnectionStatus,
   ProviderCommandType,
@@ -113,6 +114,7 @@ type RumHistogramSeries = {
  * produto esta lento" e o rotulo `route`, nao o nome de ninguem.
  */
 export type RumObservation = {
+  version?: 1 | 2;
   app: RumApp;
   route: RumRoute;
   metric: RumMetric;
@@ -839,13 +841,15 @@ export class MetricsService {
       ? Math.max(0, observation.value)
       : 0;
 
-    const sampleKey = `${app}\u0000${metric}\u0000${connection}\u0000${device}`;
+    const definition =
+      observation.version === 2 ? '\u0000web_vitals_checkpoint' : '';
+    const sampleKey = `${app}\u0000${metric}\u0000${connection}\u0000${device}${definition}`;
     this.rumSamples.set(sampleKey, (this.rumSamples.get(sampleKey) ?? 0) + 1);
 
     if (metric === 'cls') {
       this.recordRumHistogram(
         this.rumLayoutShifts,
-        `${app}\u0000${route}`,
+        `${app}\u0000${route}${definition}`,
         Math.min(raw, RUM_MAX_LAYOUT_SHIFT),
         RUM_LAYOUT_SHIFT_BUCKETS,
       );
@@ -856,7 +860,7 @@ export class MetricsService {
     // do Prometheus e a que os buckets acima assumem.
     this.recordRumHistogram(
       this.rumVitals,
-      `${app}\u0000${route}\u0000${metric}`,
+      `${app}\u0000${route}\u0000${metric}${definition}`,
       Math.min(raw / 1000, RUM_MAX_VITAL_SECONDS),
       RUM_VITAL_BUCKETS_SECONDS,
     );
@@ -981,6 +985,7 @@ export class MetricsService {
   renderPrometheus() {
     const lines: string[] = [
       ...this.buildInfoLines(),
+      ...authSecuritySignals.render(),
       '# HELP restaurant_os_process_uptime_seconds Uptime do processo da API em segundos.',
       '# TYPE restaurant_os_process_uptime_seconds gauge',
       `restaurant_os_process_uptime_seconds ${process.uptime().toFixed(3)}`,
@@ -1699,8 +1704,13 @@ export class MetricsService {
       '# TYPE restaurant_os_rum_web_vital_seconds histogram',
     );
     for (const [key, series] of [...this.rumVitals.entries()].sort()) {
-      const [app, route, metric] = key.split('\u0000');
-      const baseLabels = { app, route, metric };
+      const [app, route, metric, definition] = key.split('\u0000');
+      const baseLabels = {
+        app,
+        route,
+        metric,
+        ...(definition ? { definition } : {}),
+      };
       RUM_VITAL_BUCKETS_SECONDS.forEach((upperBound, index) => {
         lines.push(
           `restaurant_os_rum_web_vital_seconds_bucket${labelSet({ ...baseLabels, le: String(upperBound) })} ${series.buckets[index]}`,
@@ -1718,8 +1728,8 @@ export class MetricsService {
       '# TYPE restaurant_os_rum_layout_shift_score histogram',
     );
     for (const [key, series] of [...this.rumLayoutShifts.entries()].sort()) {
-      const [app, route] = key.split('\u0000');
-      const baseLabels = { app, route };
+      const [app, route, definition] = key.split('\u0000');
+      const baseLabels = { app, route, ...(definition ? { definition } : {}) };
       RUM_LAYOUT_SHIFT_BUCKETS.forEach((upperBound, index) => {
         lines.push(
           `restaurant_os_rum_layout_shift_score_bucket${labelSet({ ...baseLabels, le: String(upperBound) })} ${series.buckets[index]}`,
@@ -1740,13 +1750,14 @@ export class MetricsService {
       '# TYPE restaurant_os_rum_samples_total counter',
     );
     for (const [key, count] of [...this.rumSamples.entries()].sort()) {
-      const [app, metric, connection, device] = key.split('\u0000');
+      const [app, metric, connection, device, definition] = key.split('\u0000');
       lines.push(
         `restaurant_os_rum_samples_total${labelSet({
           app,
           metric,
           connection,
           device_class: device,
+          ...(definition ? { definition } : {}),
         })} ${count}`,
       );
     }

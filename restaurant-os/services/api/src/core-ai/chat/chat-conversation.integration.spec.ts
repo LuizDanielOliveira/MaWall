@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ChatSummaryService } from './chat-summary.service';
@@ -940,6 +942,129 @@ describe('AI private conversation PostgreSQL boundary', () => {
         ).throughMessageId,
       ).toBe(messages[43].id);
     });
+  });
+
+  it('repairs historic document permissions, revoking weak shares without deleting history', async () => {
+    const fixture = await seedFixture('document-repair');
+    await tenantContext.runWithTenant(fixture.tenantId, async () => {
+      const scope = {
+        tenantId: fixture.tenantId,
+        branchId: fixture.branchId,
+        subjectId: fixture.ownerId,
+      };
+      const conversation = await service.resolveOwnedConversation({
+        ...scope,
+        clientRequestId: randomUUID(),
+        question: 'Documento antigo',
+      });
+      await prisma.aiChatConversation.updateMany({
+        where: { tenantId: fixture.tenantId, id: conversation.id },
+        data: { attachmentSequence: 1 },
+      });
+      await service.appendUserMessage({
+        ...scope,
+        conversationId: conversation.id,
+        clientRequestId: randomUUID(),
+        question: 'Documento antigo',
+        attachmentDigest: 'old-digest',
+      });
+      await service.share({
+        ...scope,
+        conversationId: conversation.id,
+        targetUserId: fixture.peerId,
+      });
+      expect(
+        await service.messages({
+          ...scope,
+          subjectId: fixture.peerId,
+          conversationId: conversation.id,
+        }),
+      ).toHaveLength(1);
+      const migration = readFileSync(
+        resolve(
+          __dirname,
+          '../../../prisma/migrations/20261013210000_chat_attachment_permission_repair/migration.sql',
+        ),
+        'utf8',
+      );
+      // The trigger is already installed by the disposable runner. Re-run only
+      // the historical repair statement against the deliberately old fixture.
+      const repair = migration.slice(
+        migration.indexOf('UPDATE "AiChatConversation" c'),
+      );
+      await catalogClient.query(repair);
+      await catalogClient.query(repair); // Idempotent repair, no permission duplication.
+      const saved = await prisma.aiChatConversation.findFirstOrThrow({
+        where: { tenantId: fixture.tenantId, id: conversation.id },
+      });
+      expect(saved.requiredPermissions).toEqual([
+        'report.view',
+        'settings.manage',
+      ]);
+      await expect(
+        service.messages({
+          ...scope,
+          subjectId: fixture.peerId,
+          conversationId: conversation.id,
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(
+        service.share({
+          ...scope,
+          conversationId: conversation.id,
+          targetUserId: fixture.peerId,
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(
+        await prisma.aiChatMessage.count({
+          where: {
+            tenantId: fixture.tenantId,
+            conversationId: conversation.id,
+          },
+        }),
+      ).toBe(1);
+    });
+  });
+
+  it('an expired or displaced lease cannot be renewed or release its replacement on a second connection', async () => {
+    const fixture = await seedFixture('lease-expiry');
+    const secondPrisma = new PrismaService(
+      configService(process.env.DATABASE_URL!),
+      tenantContext,
+    );
+    await secondPrisma.onModuleInit();
+    try {
+      const replica = new ChatDistributedAdmissionService(secondPrisma);
+      await tenantContext.runWithTenant(fixture.tenantId, async () => {
+        const input = {
+          tenantId: fixture.tenantId,
+          requestId: randomUUID(),
+          signal: new AbortController().signal,
+        };
+        const old = await admission.acquireTenant(input);
+        await secondPrisma.aiChatTenantSlot.updateMany({
+          where: {
+            tenantId: fixture.tenantId,
+            slot: old.slot,
+            leaseToken: old.leaseToken,
+          },
+          data: { leaseExpiresAt: new Date(Date.now() - 1_000) },
+        });
+        expect(await admission.renewTenant(old)).toBe(false);
+        const replacement = await replica.acquireTenant({
+          ...input,
+          requestId: randomUUID(),
+        });
+        expect(replacement.slot).toBe(old.slot);
+        expect(replacement.leaseToken).not.toBe(old.leaseToken);
+        expect(await admission.renewTenant(old)).toBe(false);
+        await admission.releaseTenant(old);
+        expect(await replica.renewTenant(replacement)).toBe(true);
+        await replica.releaseTenant(replacement);
+      });
+    } finally {
+      await secondPrisma.onModuleDestroy();
+    }
   });
 
   async function seedFixture(suffix: string): Promise<Fixture> {

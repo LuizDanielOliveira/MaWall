@@ -124,4 +124,5 @@ export function sectionCapabilityAllows(
 export function loadSectionModule<TModule = Record<string, unknown>>(
   sectionId: DashboardSection,
   context?: SectionAccessContext,
+  loaderOverride?: () => Promise<TModule>,
 ): Promise<TModule>;

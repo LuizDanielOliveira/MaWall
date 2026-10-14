@@ -89,16 +89,22 @@ function useShellHeight(host: RefObject<HTMLDivElement | null>) {
       );
     };
     measure();
-    window.addEventListener("resize", measure);
-    window.visualViewport?.addEventListener("resize", measure);
+    let frame = 0;
+    const scheduleMeasure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+    window.addEventListener("resize", scheduleMeasure);
+    window.visualViewport?.addEventListener("resize", scheduleMeasure);
     const observer =
-      typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+      typeof ResizeObserver === "function" ? new ResizeObserver(scheduleMeasure) : null;
     const topbar = document.querySelector(".app-topbar");
     if (topbar && observer) observer.observe(topbar);
     return () => {
       observer?.disconnect();
-      window.removeEventListener("resize", measure);
-      window.visualViewport?.removeEventListener("resize", measure);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", scheduleMeasure);
+      window.visualViewport?.removeEventListener("resize", scheduleMeasure);
       settings.style.removeProperty("--sfx-height");
     };
   }, [host]);

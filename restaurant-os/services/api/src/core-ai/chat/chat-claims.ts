@@ -5,6 +5,7 @@ import {
   CHAT_CLAIM_REFS_RULE,
 } from './chat-claim-contract';
 import { CHAT_CHART_LIMIT, type ChatChartRequest } from './chat-charts';
+import { financialSemanticsAreGrounded } from './financial-analysis';
 
 export const CHAT_UNCERTAINTY_REASON_CODES = [
   'WINDOW_LIMITED',
@@ -493,7 +494,7 @@ function validateClaim(
       }
     }
   }
-  return true;
+  return financialSemanticsAreGrounded(claim, evidenceByRef);
 }
 
 function documentPathIsAvailable(
@@ -583,7 +584,7 @@ function displayMatchesFigure(figure: ChatClaimFigure): boolean {
     return (
       currency !== null &&
       currency.unit === figure.unit &&
-      Math.round(currency.major * 100) === figure.value
+      currency.minor === figure.value
     );
   }
   if (figure.kind === 'percent') {
@@ -610,7 +611,7 @@ function extractFigureTokens(text: string): string[] {
 
 function parseCurrency(
   display: string,
-): { major: number; unit: 'BRL' | 'USD' | 'EUR' } | null {
+): { minor: number; unit: 'BRL' | 'USD' | 'EUR' } | null {
   const match = display.match(/^(-?)(R\$|US\$|\$|€)\s*(-?)([\d.,]+)$/u);
   if (!match || (match[1] && match[3])) return null;
   const symbol = match[2];
@@ -623,10 +624,12 @@ function parseCurrency(
   const canonical = commaDecimal
     ? raw.replace(/\./g, '').replace(',', '.')
     : raw.replace(/,/g, '');
-  const major = Number(canonical);
-  if (!Number.isFinite(major)) return null;
+  const [whole, fraction = ''] = canonical.replace(/^-/, '').split('.');
+  const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
+  const minor = Number(canonical.startsWith('-') ? -cents : cents);
+  if (!Number.isSafeInteger(minor)) return null;
   return {
-    major,
+    minor,
     unit: symbol === 'R$' ? 'BRL' : symbol === '€' ? 'EUR' : 'USD',
   };
 }
@@ -832,7 +835,9 @@ function isDataName(ref: string, path: string, value: string): boolean {
 function isCalculationSyntax(ref: string, path: string): boolean {
   return (
     ref.startsWith('calc:') &&
-    /^(?:\/formula|\/(?:operandos|literais)\/\d+\/nome)$/.test(path)
+    /^(?:\/formula|\/claim(?:\/.*)?|\/(?:relacao|operacao|tipo)|\/medida\/(?:kind|unit)|\/operandos\/\d+\/(?:papel|kind|unit)|\/(?:operandos|literais)\/\d+\/nome)$/.test(
+      path,
+    )
   );
 }
 

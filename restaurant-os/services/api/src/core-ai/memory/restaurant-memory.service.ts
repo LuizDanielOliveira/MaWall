@@ -20,6 +20,9 @@ import {
 } from './restaurant-memory.dto';
 
 export const RESTAURANT_MEMORY_LIMIT = 40;
+export const RESTAURANT_MEMORY_VALID_DAYS = 90;
+export type MemoryValidity =
+  'active' | 'expired' | 'source_changed' | 'source_missing' | 'source_revoked';
 export type RestaurantMemoryNote = Readonly<{
   id: string;
   scope: RestaurantMemoryScope;
@@ -28,6 +31,9 @@ export type RestaurantMemoryNote = Readonly<{
   sourceConversationId: string | null;
   createdAt: string;
   updatedAt: string;
+  validUntil: string | null;
+  validity: MemoryValidity;
+  requiredPermissions: string[];
 }>;
 export type RestaurantMemoryContext = {
   tenantId: string;
@@ -106,45 +112,79 @@ export class RestaurantMemoryService {
     this.requirePermission(input, 'report.view');
     if (!this.enabled())
       return { enabled: false, limit: RESTAURANT_MEMORY_LIMIT, notes: [] };
-    const rows = await this.readVisible(input);
+    const notes = await this.visibleNotes(input);
     return {
       enabled: true,
       limit: RESTAURANT_MEMORY_LIMIT,
-      notes: rows.map(noteView),
+      notes,
     };
   }
 
   /** Stable bytes, no PII, and no availability dependency for answering. */
-  async context(input: {
-    tenantId: string;
-    branchId: string;
-  }): Promise<{ line: string; notes: RestaurantMemoryNote[] } | null> {
+  async context(input: RestaurantMemoryContext): Promise<{
+    line: string;
+    notes: RestaurantMemoryNote[];
+    requiredPermissions: string[];
+  } | null> {
     if (!this.enabled()) return null;
     try {
-      const rows = await this.readVisible(input);
-      const notes = rows
-        .filter((row) => {
-          try {
-            validateRestaurantMemoryText(row.texto);
-            return true;
-          } catch {
-            return false;
-          }
-        })
-        .map(noteView);
+      const notes = (await this.visibleNotes(input)).filter((row) => {
+        try {
+          validateRestaurantMemoryText(row.texto);
+          return row.validity === 'active';
+        } catch {
+          return false;
+        }
+      });
       if (notes.length === 0) return null;
       return {
         line: JSON.stringify({
           ref: 'memory:notas',
+          natureza:
+            'Declarações aprovadas por uma pessoa; não são observações atuais da operação.',
           notas: notes.map((note) => ({
             ref: `memory:${note.id}`,
             texto: note.texto,
+            aprovadaEm: note.createdAt,
+            validaAte: note.validUntil,
+            origem: note.sourceConversationId
+              ? 'conversa_aprovada'
+              : 'nota_manual',
           })),
         }),
         notes,
+        requiredPermissions: [
+          ...new Set(notes.flatMap((note) => note.requiredPermissions)),
+        ],
       };
     } catch {
       return null;
+    }
+  }
+
+  /** Revalidate dependencies after provider work and before reply persistence. */
+  async assertCurrent(
+    input: RestaurantMemoryContext,
+    used: readonly RestaurantMemoryNote[],
+  ): Promise<void> {
+    const current = await this.visibleNotes(input);
+    if (
+      used.some(
+        (note) =>
+          !current.some(
+            (candidate) =>
+              candidate.id === note.id &&
+              candidate.validity === 'active' &&
+              candidate.updatedAt === note.updatedAt &&
+              candidate.validUntil === note.validUntil,
+          ),
+      )
+    ) {
+      throw new ConflictException({
+        code: 'AI_MEMORY_CONTEXT_CHANGED',
+        message:
+          'Uma memória ou sua origem mudou durante a resposta. Pergunte novamente para usar os dados atuais.',
+      });
     }
   }
 
@@ -176,6 +216,20 @@ export class RestaurantMemoryService {
     const scope = dto.scope ?? 'BRANCH';
     const kind = dto.kind ?? 'PREFERENCIA';
     validateScopeAndKind(scope, kind);
+    const validUntil = dto.validUntil ? new Date(dto.validUntil) : null;
+    if (
+      validUntil &&
+      (!Number.isFinite(validUntil.getTime()) ||
+        validUntil.getTime() <= Date.now() ||
+        validUntil.getTime() > Date.now() + 365 * 86_400_000)
+    )
+      throw new BadRequestException(
+        'A validade deve estar no futuro, em até um ano.',
+      );
+    if (dto.sourceConversationId && scope === 'TENANT')
+      throw new BadRequestException(
+        'Notas derivadas de conversa permanecem na filial de origem.',
+      );
     // The journal stores only the id. Hard deletion must not leave a copy of
     // the note in a durable idempotency response or in the audit trail.
     const receipt = await this.idempotency.runTransactional<{ id: string }>({
@@ -189,6 +243,7 @@ export class RestaurantMemoryService {
         scope,
         kind,
         sourceConversationId: dto.sourceConversationId ?? null,
+        validUntil: dto.validUntil ?? null,
       },
       receiptVersion: 1,
       resourceType: 'AiRestaurantMemory',
@@ -203,6 +258,9 @@ export class RestaurantMemoryService {
             'A conta não está ativa para salvar memórias.',
           );
         await this.assertCapacity(tx, input, scope);
+        let sourceUpdatedAt: Date | null = null;
+        let sourceMessageId: string | null = null;
+        let requiredPermissions = ['report.view'];
         if (dto.sourceConversationId) {
           const conversation = await tx.aiChatConversation.findFirst({
             where: {
@@ -211,7 +269,7 @@ export class RestaurantMemoryService {
               id: dto.sourceConversationId,
               createdByUserId: input.subjectId,
             },
-            select: { id: true, requiredPermissions: true },
+            select: { id: true, requiredPermissions: true, updatedAt: true },
           });
           if (
             !conversation ||
@@ -220,6 +278,24 @@ export class RestaurantMemoryService {
             )
           )
             throw new NotFoundException('Conversa de origem não encontrada.');
+          sourceUpdatedAt = conversation.updatedAt;
+          const sourceMessage = await tx.aiChatMessage.findFirst({
+            where: {
+              tenantId: input.tenantId,
+              branchId: input.branchId,
+              conversationId: conversation.id,
+              role: 'ASSISTANT',
+            },
+            select: { id: true, updatedAt: true },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          });
+          if (sourceMessage) {
+            sourceMessageId = sourceMessage.id;
+            sourceUpdatedAt = sourceMessage.updatedAt;
+          }
+          requiredPermissions = [
+            ...new Set(['report.view', ...conversation.requiredPermissions]),
+          ];
         }
         const row = await tx.aiRestaurantMemory.create({
           data: {
@@ -230,6 +306,12 @@ export class RestaurantMemoryService {
             texto,
             createdByUserId: input.subjectId,
             sourceConversationId: dto.sourceConversationId ?? null,
+            sourceUpdatedAt,
+            sourceMessageId,
+            requiredPermissions,
+            validUntil:
+              validUntil ??
+              new Date(Date.now() + RESTAURANT_MEMORY_VALID_DAYS * 86_400_000),
           },
         });
         await this.audit.createWithin(tx, {
@@ -323,6 +405,86 @@ export class RestaurantMemoryService {
     });
   }
 
+  private async visibleNotes(
+    input: RestaurantMemoryContext,
+  ): Promise<RestaurantMemoryNote[]> {
+    const rows = await this.readVisible(input);
+    const sourceIds = rows.flatMap((row) =>
+      row.sourceConversationId ? [row.sourceConversationId] : [],
+    );
+    // At most forty sources, one scoped query. No N+1 context cost.
+    const sources = sourceIds.length
+      ? await this.prisma.aiChatConversation.findMany({
+          where: {
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            id: { in: sourceIds },
+          },
+          select: { id: true, updatedAt: true, requiredPermissions: true },
+        })
+      : [];
+    const byId = new Map(sources.map((source) => [source.id, source]));
+    const messageIds = rows.flatMap((row) =>
+      row.sourceMessageId ? [row.sourceMessageId] : [],
+    );
+    const messages = messageIds.length
+      ? await this.prisma.aiChatMessage.findMany({
+          where: {
+            tenantId: input.tenantId,
+            branchId: input.branchId,
+            id: { in: messageIds },
+            role: 'ASSISTANT',
+          },
+          select: { id: true, conversationId: true, updatedAt: true },
+        })
+      : [];
+    const byMessage = new Map(messages.map((message) => [message.id, message]));
+    return rows
+      .filter(
+        (row) =>
+          row.requiredPermissions.includes('report.view') &&
+          row.requiredPermissions.every((permission) =>
+            input.permissions.includes(permission),
+          ),
+      )
+      .map((row) => {
+        let validity: MemoryValidity =
+          row.validUntil && row.validUntil.getTime() > Date.now()
+            ? 'active'
+            : 'expired';
+        if (row.sourceConversationId) {
+          const source = byId.get(row.sourceConversationId);
+          const message = row.sourceMessageId
+            ? byMessage.get(row.sourceMessageId)
+            : null;
+          const revision = row.sourceMessageId
+            ? message?.updatedAt
+            : source?.updatedAt;
+          if (
+            !source ||
+            (row.sourceMessageId &&
+              (!message || message.conversationId !== row.sourceConversationId))
+          )
+            validity = 'source_missing';
+          else if (
+            !source.requiredPermissions.every((permission) =>
+              input.permissions.includes(permission),
+            )
+          )
+            validity = 'source_revoked';
+          else if (
+            !row.sourceUpdatedAt ||
+            revision?.getTime() !== row.sourceUpdatedAt.getTime() ||
+            [...new Set(source.requiredPermissions)].sort().join('|') !==
+              [...new Set(row.requiredPermissions)].sort().join('|')
+          )
+            validity = 'source_changed';
+        }
+        return { ...noteView(row), validity };
+      })
+      .filter((note) => note.validity !== 'source_revoked');
+  }
+
   private async lockTenant(tx: Prisma.TransactionClient, tenantId: string) {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ai-restaurant-memory:${tenantId}`}, 0)) IS NULL AS "locked"`;
   }
@@ -395,5 +557,11 @@ function noteView(row: AiRestaurantMemory): RestaurantMemoryNote {
     sourceConversationId: row.sourceConversationId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    validUntil: row.validUntil?.toISOString() ?? null,
+    validity:
+      row.validUntil && row.validUntil.getTime() > Date.now()
+        ? 'active'
+        : 'expired',
+    requiredPermissions: row.requiredPermissions,
   };
 }

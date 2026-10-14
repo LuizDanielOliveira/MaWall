@@ -2788,7 +2788,8 @@
   transform: translateY(-1px);
 }
 
-.ros-nav-v3 .ros-theme-toggle:active {
+/* Keep the topbar press local despite the high-specificity legacy button rule. */
+.ros-nav-v3.ros-nav-v3 .ros-theme-toggle:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.94);
   transition-duration: 90ms;
 }

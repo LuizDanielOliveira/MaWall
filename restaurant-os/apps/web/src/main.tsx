@@ -14,7 +14,8 @@ import {
   BootstrapFailure,
 } from "./components/errors/SafeErrorBoundary";
 import { config } from "./lib/config";
-import { armRum, type RumSample } from "./lib/rum";
+import { prepareRum } from "./lib/rum-bootstrap";
+import type { RumSample } from "./lib/rum";
 import { installStaleBundleRecovery } from "./lib/stale-bundle-recovery";
 import "./design-system/v2";
 import { initTheme } from "./design-system/v2/theme";
@@ -64,10 +65,11 @@ installStaleBundleRecovery();
  * `x-csrf-token` e responder 403 em silencio — a medida sumiria sem ninguem
  * perceber. `keepalive` da a mesma garantia de entrega no descarregamento.
  *
- * `armRum` nao faz nada enquanto `VITE_RUM_SAMPLE_RATE` nao for definida, que e
- * o padrao.
+ * Sem opt-in, nem o runtime das metricas e baixado. Quando habilitado, o boot
+ * aguarda os observadores junto do idioma/fontes, com prazo finito: falha de
+ * telemetria nao impede abrir o produto nem arma um coletor depois do render.
  */
-armRum((amostra: RumSample) => {
+const rumReady = prepareRum((amostra: RumSample) => {
   try {
     void fetch(`${config.apiUrl}/public/v1/rum`, {
       method: "POST",
@@ -79,6 +81,10 @@ armRum((amostra: RumSample) => {
   } catch {
     /* `fetch` ausente, aba morrendo: observabilidade nunca derruba a tela. */
   }
+}, {
+  VITE_RUM_SAMPLE_RATE: import.meta.env.VITE_RUM_SAMPLE_RATE,
+  MODE: import.meta.env.MODE,
+  DEV: import.meta.env.DEV,
 });
 
 const rootElement = document.getElementById("root");
@@ -93,7 +99,7 @@ const root = createRoot(rootElement);
 // duas coisas: o boot nunca pinta com a fonte de reserva para trocar no
 // quadro seguinte (ver lib/boot-fonts.ts). A espera de fonte tem teto e nunca
 // falha, entao so o idioma decide entre o painel e a tela de falha.
-void Promise.all([initI18n(), awaitBootFonts()])
+void Promise.all([initI18n(), awaitBootFonts(), rumReady])
   .then(() => {
     root.render(
       <StrictMode>
@@ -103,7 +109,9 @@ void Promise.all([initI18n(), awaitBootFonts()])
       </StrictMode>,
     );
   })
-  .catch((error: unknown) => {
+  .catch(async (error: unknown) => {
+    // A failed locale also has a first render; finish or abandon telemetry first.
+    await rumReady;
     root.render(
       <StrictMode>
         <SafeErrorBoundary surface="i18n-bootstrap" bootstrap onRetry={() => window.location.reload()}>

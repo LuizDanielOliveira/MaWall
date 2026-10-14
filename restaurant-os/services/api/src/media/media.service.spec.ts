@@ -6,7 +6,11 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import type { PrismaService } from '../database/prisma.service';
 import { DisabledStorageAdapter } from './disabled-storage.adapter';
-import { MEDIA_ERROR, type StorageAdapter } from './media-storage';
+import {
+  MEDIA_ERROR,
+  pendingMediaKey,
+  type StorageAdapter,
+} from './media-storage';
 import {
   createMediaStorageAdapter,
   resolveMediaStorage,
@@ -24,9 +28,57 @@ const USER = {
 const SILENT_LOGGER = { log: () => undefined, warn: () => undefined };
 
 /** Prisma falso: registra o que foi gravado e devolve a linha. */
-function fakePrisma() {
+function fakePrisma(logoBytes = 1000) {
   const created: Record<string, unknown>[] = [];
+  // Explicit upload intents precede confirmation. Transaction/locking behavior
+  // is covered by the PostgreSQL suite, not this single-process fixture.
+  const intents: Record<string, unknown>[] = [
+    {
+      kind: 'STORE_LOGO',
+      contentType: 'image/png',
+      byteSize: logoBytes,
+      storageKey: `tenants/tenant-aaa/branches/branch-1/store_logo/${'a'.repeat(32)}.png`,
+    },
+    {
+      kind: 'PRODUCT_VIDEO',
+      contentType: 'video/mp4',
+      byteSize: 1000,
+      storageKey: `tenants/tenant-aaa/branches/branch-1/product_video/${'a'.repeat(32)}.mp4`,
+    },
+  ].map((row, index) => ({
+    ...row,
+    id: `intent-${index}`,
+    tenantId: USER.tenantId,
+    branchId: USER.branchId,
+    expiresAt: new Date(Date.now() + 60_000),
+    rejectedAt: null,
+    cleanedAt: null,
+  }));
   const prisma = {
+    $transaction: (run: (tx: unknown) => Promise<unknown>): Promise<unknown> =>
+      run(prisma),
+    $queryRaw: (sql: Prisma.Sql) =>
+      Promise.resolve(
+        sql.text.includes('FOR UPDATE')
+          ? intents.filter((intent) => sql.values.includes(intent.storageKey))
+          : [],
+      ),
+    mediaUploadIntent: {
+      findFirst: ({ where }: { where: Record<string, unknown> }) =>
+        Promise.resolve(
+          intents.find((intent) =>
+            Object.entries(where).every(
+              ([key, value]) => intent[key] === value,
+            ),
+          ) ?? null,
+        ),
+      aggregate: () => Promise.resolve({ _sum: { byteSize: 0 }, _count: 0 }),
+      create: ({ data }: { data: Record<string, unknown> }) => {
+        intents.push(data);
+        return Promise.resolve(data);
+      },
+      updateMany: () => Promise.resolve({ count: 1 }),
+    },
     mediaAsset: {
       create: ({ data }: { data: Record<string, unknown> }) => {
         created.push(data);
@@ -73,6 +125,7 @@ function fakeStorage(
             },
       ),
     readObjectHeader: () => Promise.resolve(header),
+    promoteObject: () => Promise.resolve(),
     deleteObject: (key: string) => {
       deleted.push(key);
       return Promise.resolve();
@@ -205,7 +258,7 @@ describe('product upload confirmation', () => {
       byteSize: 1000,
       contentType: 'video/mp4',
     });
-    expect(header).toHaveBeenCalledWith(key, {
+    expect(header).toHaveBeenCalledWith(pendingMediaKey(key), {
       checksum: 'abc',
       byteSize: 1000,
     });
@@ -267,7 +320,7 @@ describe('product upload confirmation', () => {
     );
     expect(body).toMatchObject({ code: MEDIA_ERROR.OBJECT_MISMATCH });
     expect(created).toHaveLength(0);
-    expect(deleted).toEqual([key]);
+    expect(deleted).toEqual([pendingMediaKey(key)]);
   });
 
   it('does not discard an object when reading its header fails', async () => {
@@ -310,7 +363,7 @@ describe('product upload confirmation', () => {
       ).rejects.toThrow(UnprocessableEntityException);
       expect(created).toHaveLength(0);
       expect(header).not.toHaveBeenCalled();
-      expect(deleted).toEqual([key]);
+      expect(deleted).toEqual([pendingMediaKey(key)]);
     }
   });
 
@@ -342,6 +395,7 @@ describe('product upload confirmation', () => {
     };
     const find = jest
       .spyOn(prisma.mediaAsset, 'findFirst')
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(existing as never);
     jest.spyOn(prisma.mediaAsset, 'create').mockRejectedValue(
@@ -449,7 +503,7 @@ describe('confirmacao do envio', () => {
     '.png';
 
   it('grava a linha com o tipo e o tamanho REAIS do objeto', async () => {
-    const { prisma, created } = fakePrisma();
+    const { prisma, created } = fakePrisma(123_456);
     const { adapter } = fakeStorage({
       contentType: 'image/png',
       byteSize: 123_456,
@@ -497,7 +551,7 @@ describe('confirmacao do envio', () => {
 
     expect(body).toMatchObject({ code: MEDIA_ERROR.TOO_LARGE });
     expect(created).toHaveLength(0);
-    expect(deleted).toEqual([CHAVE]);
+    expect(deleted).toEqual([pendingMediaKey(CHAVE)]);
   });
 
   it('recusa e apaga objeto gravado com tipo fora da allowlist', async () => {
@@ -514,7 +568,7 @@ describe('confirmacao do envio', () => {
 
     expect(body).toMatchObject({ code: MEDIA_ERROR.CONTENT_TYPE_REJECTED });
     expect(created).toHaveLength(0);
-    expect(deleted).toEqual([CHAVE]);
+    expect(deleted).toEqual([pendingMediaKey(CHAVE)]);
   });
 
   it('recusa confirmar chave de outra filial', async () => {

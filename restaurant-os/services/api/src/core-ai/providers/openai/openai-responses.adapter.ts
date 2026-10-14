@@ -189,11 +189,25 @@ export class OpenAiResponsesAdapter implements AiProviderPort {
         items,
         toolCalls,
         usage: {
-          inputTokens: response.usage?.input_tokens ?? 0,
-          cachedInputTokens:
-            response.usage?.input_tokens_details.cached_tokens ?? 0,
+          ...(!Number.isSafeInteger(response.usage?.input_tokens) ||
+          (response.usage?.input_tokens ?? -1) < 0 ||
+          !Number.isSafeInteger(response.usage?.output_tokens) ||
+          (response.usage?.output_tokens ?? -1) < 0 ||
+          (response.usage?.input_tokens_details?.cached_tokens != null &&
+            (!Number.isSafeInteger(
+              response.usage.input_tokens_details.cached_tokens,
+            ) ||
+              response.usage.input_tokens_details.cached_tokens < 0 ||
+              response.usage.input_tokens_details.cached_tokens >
+                response.usage.input_tokens))
+            ? { costUsageComplete: false }
+            : {}),
+          inputTokens: validTokenCount(response.usage?.input_tokens),
+          cachedInputTokens: validTokenCount(
+            response.usage?.input_tokens_details?.cached_tokens,
+          ),
           cacheWriteInputTokens: 0,
-          outputTokens: response.usage?.output_tokens ?? 0,
+          outputTokens: validTokenCount(response.usage?.output_tokens),
         },
       };
     } catch (error) {
@@ -270,6 +284,12 @@ export class OpenAiResponsesAdapter implements AiProviderPort {
  * `credit_balance_exhausted`. Le-se dos dois lugares porque o SDK expoe `code`
  * direto e o `error` cru em `body`, e nenhum dos dois e garantido.
  */
+function validTokenCount(value: number | null | undefined): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : 0;
+}
+
 function isCreditExhausted(error: RateLimitError): boolean {
   const body: unknown = (error as { error?: unknown }).error ?? error;
   const detail =

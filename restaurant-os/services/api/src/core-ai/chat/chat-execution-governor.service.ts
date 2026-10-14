@@ -9,6 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import {
   ChatDistributedAdmissionService,
+  DISTRIBUTED_LEASE_MS,
   DISTRIBUTED_LEASE_RENEW_MS,
 } from './chat-distributed-admission.service';
 import {
@@ -190,6 +191,23 @@ export class ChatExecutionGovernorService {
       | Awaited<ReturnType<ChatDistributedAdmissionService['acquireTenant']>>
       | undefined;
     let distributedRenewal: ReturnType<typeof setInterval> | undefined;
+    let ownershipDeadline: ReturnType<typeof setTimeout> | undefined;
+    let leaseLost = false;
+    const loseLease = () => {
+      leaseLost = true;
+      if (distributedRenewal) clearInterval(distributedRenewal);
+      if (ownershipDeadline) clearTimeout(ownershipDeadline);
+      controller.abort(new Error('AI_CHAT_LEASE_LOST'));
+    };
+    const watchOwnership = (expiresAt: number) => {
+      if (ownershipDeadline) clearTimeout(ownershipDeadline);
+      // Stop before the last confirmed expiry, even if renewal hangs. An
+      // unacknowledged write is not evidence that this process still owns it.
+      const remaining = expiresAt - Date.now() - 1_000;
+      if (remaining <= 0) return loseLease();
+      ownershipDeadline = setTimeout(loseLease, remaining);
+      ownershipDeadline.unref?.();
+    };
     let operationPromise: Promise<T> | undefined;
     let orphaned = false;
     let resourcesReleased = false;
@@ -197,6 +215,7 @@ export class ChatExecutionGovernorService {
       if (resourcesReleased) return;
       resourcesReleased = true;
       if (distributedRenewal) clearInterval(distributedRenewal);
+      if (ownershipDeadline) clearTimeout(ownershipDeadline);
       if (distributedLease && this.distributed) {
         await this.distributed
           .releaseTenant(distributedLease)
@@ -222,12 +241,21 @@ export class ChatExecutionGovernorService {
         const distributed = this.distributed;
         const lease = distributedLease;
         let renewalActive = false;
+        watchOwnership(lease.leaseExpiresAt.getTime());
         distributedRenewal = setInterval(() => {
-          if (renewalActive) return;
+          if (renewalActive || leaseLost || resourcesReleased) return;
           renewalActive = true;
+          const renewalStartedAt = Date.now();
           void distributed
             .renewTenant(lease)
-            .catch(() => false)
+            .then((renewed) => {
+              if (resourcesReleased || leaseLost) return;
+              if (!renewed) return loseLease();
+              watchOwnership(renewalStartedAt + DISTRIBUTED_LEASE_MS);
+            })
+            .catch(() => {
+              if (!resourcesReleased) loseLease();
+            })
             .finally(() => {
               renewalActive = false;
             });
@@ -340,6 +368,16 @@ export class ChatExecutionGovernorService {
 
   private throwAbort(signal: AbortSignal): never {
     const reason: unknown = signal.reason;
+    if (reason instanceof Error && reason.message === 'AI_CHAT_LEASE_LOST') {
+      throw new HttpException(
+        {
+          code: 'AI_CHAT_LEASE_LOST',
+          message:
+            'A execução perdeu sua autorização temporária. Tente novamente.',
+        },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
     if (reason instanceof Error && reason.message === 'AI_CHAT_CANCELLED') {
       throw new HttpException(
         {

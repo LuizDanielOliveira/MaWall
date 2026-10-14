@@ -6,6 +6,7 @@
       "Tenant",
       "Permission",
       "ProjectionCheckpoint",
+      "ProjectionEventApplication",
       "OutboxPublisherQuarantine",
       "BackgroundJobLease",
       "BackgroundJobWatermark",
@@ -116,6 +117,7 @@
       "KitchenStation",
       "KitchenTicket",
       "MediaAsset",
+      "MediaUploadIntent",
       "MenuVersion",
       "Modifier",
       "ModifierGroup",
@@ -145,6 +147,7 @@
       "Reservation",
       "RestaurantTable",
       "Shift",
+      "ShiftHandoff",
       "SinapseArrivalBranchConfig",
       "SinapseArrivalOutcome",
       "SinapsePackagingProfile",
@@ -2034,7 +2037,11 @@
     "AiRestaurantMemory_branch_scope_fkey",
     "AiRestaurantMemory_created_by_scope_fkey",
     "AiRestaurantMemory_scope_branch_check",
-    "AiRestaurantMemory_text_check"
+    "AiRestaurantMemory_text_check",
+    "ShiftHandoff_branch_scope_fkey",
+    "ShiftHandoff_created_by_scope_fkey",
+    "ShiftHandoff_received_by_scope_fkey",
+    "ShiftHandoff_shape_check"
   ],
   "acceptedDebt": [
     {

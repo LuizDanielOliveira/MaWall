@@ -5,6 +5,7 @@
     "watchPatterns": [
       "/restaurant-os/apps/menu/**",
       "/restaurant-os/packages/money-core/**",
+      "/restaurant-os/scripts/build-injected-deps.mjs",
       "/restaurant-os/patches/**",
       "/restaurant-os/.dockerignore",
       "/restaurant-os/package.json",

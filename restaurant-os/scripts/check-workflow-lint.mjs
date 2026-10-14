@@ -46,7 +46,6 @@
  * shellcheck nao e baixado: o runner ja traz, e na maquina de quem desenvolve
  * a instalacao e do sistema. Ausente, reprova com a instrucao.
  */
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -59,6 +58,8 @@ import { join, resolve } from "node:path";
 import { actionlintAsset } from "./lib/actionlint-asset.mjs";
 import { parseStrictZip } from "./lib/strict-zip.mjs";
 import { workflowDockerLint } from "./lib/workflow-docker-lint.mjs";
+import { workflowWslLint } from "./lib/workflow-wsl-lint.mjs";
+import { runBounded } from "./lib/bounded-process.mjs";
 
 const REPO = resolve(import.meta.dirname, "..", "..");
 const WORKFLOWS = join(REPO, ".github", "workflows");
@@ -82,7 +83,7 @@ function pinned() {
  * o passo do CI: mesma URL da release, digest conferido antes de extrair, e so
  * o executavel sai do arquivo.
  */
-function fetchPinnedActionlint({ version, sha256: ciSha256 }) {
+async function fetchPinnedActionlint({ version, sha256: ciSha256 }) {
   let asset;
   try {
     asset = actionlintAsset({
@@ -109,7 +110,7 @@ function fetchPinnedActionlint({ version, sha256: ciSha256 }) {
   if (existsSync(bin)) return bin;
   mkdirSync(dir, { recursive: true });
   const archive = join(dir, asset.name);
-  const download = spawnSync(
+  const download = await runBounded(
     "curl",
     [
       "--proto",
@@ -125,7 +126,7 @@ function fetchPinnedActionlint({ version, sha256: ciSha256 }) {
       "--output",
       archive,
     ],
-    { encoding: "utf8", windowsHide: true },
+    { timeoutMs: 120_000 },
   );
   if (download.status !== 0) {
     process.stderr.write(
@@ -142,7 +143,7 @@ function fetchPinnedActionlint({ version, sha256: ciSha256 }) {
     );
     process.exit(1);
   }
-  extractActionlint({ archive, bytes, asset, dir, bin });
+  await extractActionlint({ archive, bytes, asset, dir, bin });
   if (!existsSync(bin)) {
     process.stderr.write(
       `lint de workflows: ${asset.binary} nao apareceu apos extrair ${asset.name}.\n`,
@@ -156,7 +157,7 @@ function fetchPinnedActionlint({ version, sha256: ciSha256 }) {
  * `.tar.gz` sai pelo `tar` do sistema (Linux/macOS). `.zip` do Windows e lido
  * pelo leitor estrito do repositorio: sem `tar.exe`, sem PowerShell.
  */
-function extractActionlint({ archive, bytes, asset, dir, bin }) {
+async function extractActionlint({ archive, bytes, asset, dir, bin }) {
   if (asset.extension === "zip") {
     let parsed;
     try {
@@ -177,9 +178,13 @@ function extractActionlint({ archive, bytes, asset, dir, bin }) {
     writeFileSync(bin, executable);
     return;
   }
-  const extract = spawnSync("tar", ["-xzf", archive, "-C", dir, asset.binary], {
-    encoding: "utf8",
-  });
+  const extract = await runBounded(
+    "tar",
+    ["-xzf", archive, "-C", dir, asset.binary],
+    {
+      timeoutMs: 30_000,
+    },
+  );
   if (extract.status !== 0) {
     process.stderr.write(
       `lint de workflows: falha ao extrair actionlint: ${(extract.stderr || extract.error?.message || "").trim()}\n`,
@@ -188,19 +193,23 @@ function extractActionlint({ archive, bytes, asset, dir, bin }) {
   }
 }
 
-function executes(candidate) {
-  const probe = spawnSync(candidate, ["--version"], {
-    encoding: "utf8",
-    windowsHide: true,
+async function executes(candidate) {
+  const probe = await runBounded(candidate, ["--version"], {
+    timeoutMs: 10_000,
   });
-  return !probe.error;
+  if (probe.error && probe.error.code !== "ENOENT") {
+    process.stderr.write(
+      `lint de workflows: probe ${candidate}: ${probe.error.code} (${probe.durationMs} ms).\n`,
+    );
+  }
+  return !probe.error && probe.status === 0;
 }
 
-function locate(name, envVar) {
+async function locate(name, envVar) {
   // Um caminho apontado por env tambem e SONDADO: apontar para um binario que
   // nao existe nao pode virar "instalado".
   const candidate = process.env[envVar] || name;
-  return executes(candidate) ? candidate : null;
+  return (await executes(candidate)) ? candidate : null;
 }
 
 /**
@@ -209,22 +218,46 @@ function locate(name, envVar) {
  * o download esconderia o erro de quem a escreveu); sem a variavel, PATH e
  * depois o download da release pinada.
  */
-function locateActionlint(pin) {
+async function locateActionlint(pin) {
   const configured = process.env.ACTIONLINT_BIN;
   if (configured) {
-    if (executes(configured)) return configured;
+    if (await executes(configured)) return configured;
     process.stderr.write(
       `lint de workflows: ACTIONLINT_BIN=${configured} nao executa (--version falhou). ` +
         "Corrija a variavel ou remova-a para o portao baixar a release pinada.\n",
     );
     process.exit(1);
   }
-  if (executes("actionlint")) return "actionlint";
+  if (await executes("actionlint")) return "actionlint";
   return fetchPinnedActionlint(pin);
 }
 
 const pin = pinned();
 const version = pin.version;
+if (process.env.WORKFLOW_LINT_WSL) {
+  if (
+    process.platform !== "win32" ||
+    process.env.WORKFLOW_LINT_DOCKER === "1"
+  ) {
+    process.stderr.write(
+      "WSL lint requires Windows and cannot be combined with Docker mode.\n",
+    );
+    process.exit(1);
+  }
+  const files = readdirSync(WORKFLOWS)
+    .filter((name) => /\.ya?ml$/u.test(name))
+    .map((name) => join(WORKFLOWS, name));
+  const result = await workflowWslLint({
+    repo: REPO,
+    files,
+    version,
+    distro: process.env.WORKFLOW_LINT_WSL,
+    actionlint: process.env.WSL_ACTIONLINT_BIN || "actionlint",
+    shellcheck: process.env.WSL_SHELLCHECK_BIN || "shellcheck",
+  });
+  process.stdout.write(result.output);
+  process.exit(result.status);
+}
 // Opt in only: the native path and the CI policy remain unchanged. Useful
 // when native Windows subprocesses hang on a workflow but Linux can analyze
 // the same file. Docker still requires both tools and the exact CI version.
@@ -236,8 +269,8 @@ if (process.env.WORKFLOW_LINT_DOCKER === "1") {
   process.stdout.write(result.output);
   process.exit(result.status);
 }
-const actionlint = locateActionlint(pin);
-const shellcheck = locate("shellcheck", "SHELLCHECK_BIN");
+const actionlint = await locateActionlint(pin);
+const shellcheck = await locate("shellcheck", "SHELLCHECK_BIN");
 const faltando = [];
 if (!actionlint) {
   faltando.push(
@@ -260,9 +293,8 @@ if (faltando.length > 0) {
   process.exit(1);
 }
 
-const versao = spawnSync(actionlint, ["-version"], {
-  encoding: "utf8",
-  windowsHide: true,
+const versao = await runBounded(actionlint, ["-version"], {
+  timeoutMs: 10_000,
 });
 const instalada = (versao.stdout ?? "").trim().split(/\s+/u)[0];
 if (instalada !== version) {
@@ -276,14 +308,14 @@ if (instalada !== version) {
 const arquivos = readdirSync(WORKFLOWS)
   .filter((nome) => /\.ya?ml$/u.test(nome))
   .map((nome) => join(WORKFLOWS, nome));
-const lint = spawnSync(actionlint, ["-shellcheck", shellcheck, ...arquivos], {
-  encoding: "utf8",
-  stdio: ["ignore", "pipe", "pipe"],
-  windowsHide: true,
-});
+const lint = await runBounded(
+  actionlint,
+  ["-shellcheck", shellcheck, ...arquivos],
+  { timeoutMs: 120_000 },
+);
 if (lint.error) {
   process.stderr.write(
-    `lint de workflows: falha ao executar actionlint: ${lint.error.message}\n`,
+    `lint de workflows: medicao indisponivel (${lint.error.code}) apos ${lint.durationMs} ms: ${lint.error.message}\n`,
   );
   process.exit(1);
 }

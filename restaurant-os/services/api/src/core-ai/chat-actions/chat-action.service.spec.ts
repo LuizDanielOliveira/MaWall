@@ -56,6 +56,10 @@ function harness(options: { aiMode?: string; rows?: unknown[] } = {}) {
   const rows = [...(options.rows ?? [createDishAction()])];
   let current = rows[0] as Record<string, unknown> | undefined;
   const prisma = {
+    $queryRaw: jest.fn().mockResolvedValue([]),
+    branchSettings: {
+      findFirst: jest.fn().mockResolvedValue({ serviceFeePercent: 10 }),
+    },
     aiChatAction: {
       create: jest.fn((args: { data: Record<string, unknown> }) =>
         Promise.resolve({ id: 'new-action', ...args.data }),
@@ -173,7 +177,10 @@ describe('ChatActionService: preparar', () => {
         conversationId: 'conversation-1',
         createdByUserId: 'user-1',
         actionKey: 'settings.update',
-        payload: { changes: { serviceFeePercent: 12 } },
+        payload: {
+          changes: { serviceFeePercent: 12 },
+          previousValues: { serviceFeePercent: 10 },
+        },
       }) as unknown,
     });
     // Nada mudou: preparar nunca chama o servico da tela.
@@ -196,6 +203,36 @@ describe('ChatActionService: preparar', () => {
     expect(mensagem).toContain(
       'Quem tem "Gerenciar perfis e permissões" libera em Configurações > Usuários e cargos.',
     );
+    expect(h.prisma.aiChatAction.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('settings preparation is read-only', () => {
+  it('não inicializa settings como efeito colateral de ler/preparar', async () => {
+    const h = harness();
+    h.prisma.branchSettings.findFirst.mockResolvedValue(null);
+    expect(
+      await h.service.prepare(
+        {
+          tenantId: user.tenantId,
+          branchId: user.branchId,
+          subjectId: user.sub,
+          conversationId: 'conversation',
+          permissions: ['settings.manage'],
+          regionalization: {
+            currency: 'BRL',
+            locale: 'pt-BR',
+            timeZone: 'America/Sao_Paulo',
+          },
+        },
+        'prepare_settings_change',
+        { changes: [{ setting: 'serviceFeePercent', value: '12' }] },
+      ),
+    ).toMatchObject({ status: 'faltam_dados' });
+    expect(
+      await h.service.readSettings(user.tenantId, user.branchId),
+    ).toMatchObject({ configuracoes: [] });
+    expect(h.settings.getBranchSettings).not.toHaveBeenCalled();
     expect(h.prisma.aiChatAction.create).not.toHaveBeenCalled();
   });
 });

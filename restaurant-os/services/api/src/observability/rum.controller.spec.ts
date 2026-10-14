@@ -91,6 +91,31 @@ describe('RumController', () => {
     expect(output).not.toContain('restaurant_os_rum_web_vital_seconds_bucket');
   });
 
+  it('separa checkpoints canonicos v2 das aproximacoes legadas', async () => {
+    const { controller, metrics } = build();
+    for (const version of [1, 2]) {
+      controller.observe(
+        (await pipe.transform(
+          body({ version, metric: 'inp', value: 90 }),
+          metadata,
+        )) as RumSampleDto,
+      );
+    }
+    const output = metrics.renderPrometheus();
+    expect(output).toContain(
+      'restaurant_os_rum_web_vital_seconds_count{app="menu",route="/pedir/:slug",metric="inp"} 1',
+    );
+    expect(output).toContain(
+      'restaurant_os_rum_web_vital_seconds_count{app="menu",route="/pedir/:slug",metric="inp",definition="web_vitals_checkpoint"} 1',
+    );
+    expect(output).toContain(
+      'restaurant_os_rum_samples_total{app="menu",metric="inp",connection="4g",device_class="low",definition="web_vitals_checkpoint"} 1',
+    );
+    await expect(
+      pipe.transform(body({ version: 3 }), metadata),
+    ).rejects.toThrow();
+  });
+
   /*
    * O DEFEITO QUE ESTE TESTE IMPEDE. O destino do campo `route` e um ROTULO de
    * metrica. Sem a lista fechada, bastaria mandar um caminho diferente por
@@ -243,6 +268,7 @@ describe('RumController', () => {
       { route: '/', metric: 'inp', value: 320 },
       { route: '/kds', metric: 'cls', value: 0.42, app: 'web' },
       { route: '/login', connection: 'slow-2g', device: 'high' },
+      { version: 2, route: '/kds', metric: 'cls', value: 0.21, app: 'web' },
     ];
 
     for (const hostil of hostis) {
@@ -257,6 +283,7 @@ describe('RumController', () => {
       metric: RUM_METRICS,
       connection: RUM_CONNECTIONS,
       device_class: RUM_DEVICE_CLASSES,
+      definition: ['web_vitals_checkpoint'],
       // `le` e o rotulo de bucket do proprio Prometheus: numero ou `+Inf`,
       // nunca texto vindo do fio.
       le: [] as readonly string[],

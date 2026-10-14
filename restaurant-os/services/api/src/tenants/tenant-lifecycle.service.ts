@@ -983,6 +983,10 @@ export class TenantLifecycleService {
       });
     }
 
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`shift-handoff:${tenantId}`}, 0)) IS NULL AS "locked"`;
+    rows.ShiftHandoff = (
+      await tx.shiftHandoff.deleteMany({ where: { tenantId } })
+    ).count;
     rows.AiChatAttachment = (
       await tx.aiChatAttachment.deleteMany({ where: { tenantId } })
     ).count;

@@ -116,6 +116,8 @@ export function registerTsxHooks({ stubs = {}, recordJsx = false } = {}) {
  * `sinapse` (o cartao "A Sinapse sugere", 8.2) pelo mesmo motivo. A parte
  * `runReceipt` (o recibo e o historico de corridas, Entregas V3 6.3) tambem:
  * no app ela chega com o inspetor e com o painel do caixa.
+ * A parte `kds` tambem chega antes da Cozinha, Bar e kiosk; as montagens
+ * isoladas desses componentes precisam do mesmo catalogo real.
  */
 export async function initPtBrI18n() {
   const { default: i18next } = await import("i18next");
@@ -133,6 +135,9 @@ export async function initPtBrI18n() {
   const { default: ptBRRunReceipt } = await import(
     "../../i18n/locales/parts/pt-BR.runReceipt.ts"
   );
+  const { default: ptBRKds } = await import(
+    "../../i18n/locales/parts/pt-BR.kds.ts"
+  );
   // `src/i18n/index.ts` ja inicializa o i18next global (vazio, partialBundled)
   // quando algum modulo do app o importa — ai o catalogo entra por bundle,
   // exatamente como o registro de locale faz no bootstrap.
@@ -148,6 +153,7 @@ export async function initPtBrI18n() {
     );
     i18next.addResourceBundle("pt-BR", "translation", ptBRSinapse, true, true);
     i18next.addResourceBundle("pt-BR", "translation", ptBRRunReceipt, true, true);
+    i18next.addResourceBundle("pt-BR", "translation", ptBRKds, true, true);
     await i18next.changeLanguage("pt-BR");
     return i18next;
   }
@@ -166,6 +172,7 @@ export async function initPtBrI18n() {
   i18next.addResourceBundle("pt-BR", "translation", ptBRIfoodDriver, true, true);
   i18next.addResourceBundle("pt-BR", "translation", ptBRSinapse, true, true);
   i18next.addResourceBundle("pt-BR", "translation", ptBRRunReceipt, true, true);
+  i18next.addResourceBundle("pt-BR", "translation", ptBRKds, true, true);
   return i18next;
 }
 

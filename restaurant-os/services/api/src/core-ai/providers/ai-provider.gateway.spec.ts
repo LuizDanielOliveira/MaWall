@@ -137,6 +137,24 @@ function harness(
 }
 
 describe('AiProviderGateway contract and fault handling', () => {
+  it('keeps the full reservation when a valid response lacks complete usage', async () => {
+    const reply = success('openai');
+    reply.usage.costUsageComplete = false;
+    const h = harness('openai', () => Promise.resolve(reply), {
+      safetySecret: 'test-safety-secret',
+    });
+    await expect(
+      h.gateway.run({ tenantId: 'tenant-1', branchId: 'branch-1' }, request),
+    ).resolves.toMatchObject({ text: 'ok' });
+    const reserved = (h.quota.reserveCall.mock.calls[0] as unknown[])[0] as {
+      maximumCostCents: number;
+    };
+    expect(h.quota.finalizeCall).toHaveBeenCalledWith(
+      expect.anything(),
+      reserved.maximumCostCents,
+    );
+    expect(h.quota.finalizeFailedCall).not.toHaveBeenCalled();
+  });
   it('media reaches the provider byte-identical while system notes redact text and preserve structured numbers', async () => {
     const h = harness('anthropic', () => Promise.resolve(success('anthropic')));
     const image = {
@@ -576,7 +594,11 @@ describe('AiProviderGateway: pesquisa na web da Sinapse', () => {
   };
 
   function webHarness(
-    options: { webResearch?: boolean; tenantFlag?: boolean } = {},
+    options: {
+      webResearch?: boolean;
+      tenantFlag?: boolean;
+      missingUsage?: boolean;
+    } = {},
   ) {
     const base = harness(
       'anthropic',
@@ -597,7 +619,10 @@ describe('AiProviderGateway: pesquisa na web da Sinapse', () => {
         results: [],
         searches: ['q'],
         searchErrors: [],
-        usage: webUsage,
+        usage: {
+          ...webUsage,
+          ...(options.missingUsage ? { costUsageComplete: false } : {}),
+        },
       });
     });
     Object.assign(base.provider.capabilities, {
@@ -643,6 +668,21 @@ describe('AiProviderGateway: pesquisa na web da Sinapse', () => {
       }) + webSearchCostCents(2),
     );
     expect(telemetry.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains research reservation when one provider turn has unknown usage', async () => {
+    const { gateway, quota } = webHarness({ missingUsage: true });
+    await gateway.research(
+      { tenantId: 'tenant-1', branchId: 'branch-1' },
+      webRequest,
+    );
+    const reserved = (quota.reserveCall.mock.calls[0] as unknown[])[0] as {
+      maximumCostCents: number;
+    };
+    expect(quota.finalizeCall).toHaveBeenCalledWith(
+      expect.anything(),
+      reserved.maximumCostCents,
+    );
   });
 
   it('tira dado pessoal da consulta antes de ela sair para o provedor', async () => {

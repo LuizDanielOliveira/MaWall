@@ -1,4 +1,5 @@
-export type ProjectionHealthStatus = 'CONSISTENT' | 'LAGGING' | 'DRIFTED';
+export type ProjectionHealthStatus =
+  'CONSISTENT' | 'LAGGING' | 'DRIFTED' | 'REPAIR_REQUIRED';
 
 export type ComparableScalar = string | number | boolean | null;
 
@@ -29,6 +30,8 @@ export interface ProjectionDriftInput {
   checkpoint: bigint;
   latestRelevantGlobalSequence: bigint;
   eventsBehind: number;
+  repairRequired?: boolean;
+  backfillPending?: boolean;
 }
 
 export interface ProjectionDriftResult {
@@ -40,6 +43,8 @@ export interface ProjectionDriftResult {
     lastGlobalSequence: string;
     latestRelevantGlobalSequence: string;
     eventsBehind: number;
+    repairRequired: boolean;
+    backfillPending: boolean;
   };
   coverage: {
     canonicalRows: number;
@@ -128,18 +133,21 @@ export function reconcileProjectionRecords(
 
   const totalDriftRows =
     missingProjectionRows + orphanProjectionRows + mismatchedRows;
-  const isCaughtUp = input.eventsBehind === 0;
+  const isCaughtUp =
+    input.eventsBehind === 0 && !input.backfillPending && !input.repairRequired;
   const hasUnambiguousDrift =
     missingOpeningEventIds.length > 0 ||
     orphanProjectionRows > 0 ||
     (isCaughtUp && totalDriftRows > 0);
-  const status: ProjectionHealthStatus = hasUnambiguousDrift
-    ? 'DRIFTED'
-    : input.eventsBehind > 0
-      ? 'LAGGING'
-      : totalDriftRows > 0
-        ? 'DRIFTED'
-        : 'CONSISTENT';
+  const status: ProjectionHealthStatus = input.repairRequired
+    ? 'REPAIR_REQUIRED'
+    : hasUnambiguousDrift
+      ? 'DRIFTED'
+      : input.eventsBehind > 0 || input.backfillPending
+        ? 'LAGGING'
+        : totalDriftRows > 0
+          ? 'DRIFTED'
+          : 'CONSISTENT';
 
   const rowsWithOpeningEvent =
     input.canonical.length - missingOpeningEventIds.length;
@@ -154,6 +162,8 @@ export function reconcileProjectionRecords(
       latestRelevantGlobalSequence:
         input.latestRelevantGlobalSequence.toString(),
       eventsBehind: input.eventsBehind,
+      repairRequired: input.repairRequired ?? false,
+      backfillPending: input.backfillPending ?? false,
     },
     coverage: {
       canonicalRows: input.canonical.length,

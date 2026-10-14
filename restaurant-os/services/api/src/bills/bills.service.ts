@@ -2415,6 +2415,7 @@ export class BillsService {
           aggregateId: billId,
           correlationId: bill.tableSessionId,
           eventType: 'bill.payment_reversed',
+          eventVersion: 2,
           payload: this.toJson({
             billId,
             paymentId,
@@ -2422,6 +2423,9 @@ export class BillsService {
             kind: dto.kind,
             amountCents: dto.amountCents,
             providerReference,
+            status: recalculated.status,
+            totalCents: recalculated.totalCents,
+            paidCents: recalculated.paidCents,
           }),
           metadata: this.toJson({ source: 'BillsService.reversePayment' }),
           createdBy: user.sub,

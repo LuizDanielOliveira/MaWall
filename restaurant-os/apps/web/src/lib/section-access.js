@@ -45,7 +45,6 @@ const section = ({
   anyOf = [],
   capability = null,
   mobile = "block",
-  loader,
   queries = [],
   actions = [],
 }) =>
@@ -55,7 +54,11 @@ const section = ({
     ...rule({ allOf, anyOf }),
     capability,
     mobile,
-    loader,
+    // Route dependency/preload tables are needed only after access is granted.
+    // Keep this public loader lazy; loadSectionModule checks authority first.
+    loader: () => import("./section-loaders.js").then(
+      ({ SECTION_LOADERS }) => SECTION_LOADERS[id](),
+    ),
     queries: Object.freeze([...queries]),
     actions: Object.freeze([...actions]),
     telemetry: `dashboard.section.${id}`,
@@ -73,7 +76,6 @@ export const SECTION_ACCESS = Object.freeze({
   overview: section({
     id: "overview",
     allOf: ["system.access"],
-    loader: () => import("../features/overview/OverviewSection"),
     queries: [
       query("tables", { allOf: ["table.view"] }),
       query("sessions", { allOf: ["table.view"] }),
@@ -98,7 +100,6 @@ export const SECTION_ACCESS = Object.freeze({
     // autoriza GET /products, portanto nunca pode montar uma venda sem itens.
     allOf: ["order.create", "product.view"],
     mobile: "allow",
-    loader: () => import("../components/sell/SellCenter"),
     queries: [query("products", { allOf: ["product.view"] })],
     actions: [action("order-create", { allOf: ["order.create"] })],
   }),
@@ -107,7 +108,6 @@ export const SECTION_ACCESS = Object.freeze({
     // O mapa e o snapshot das mesas são APIs distintas e ambas são
     // essenciais para a tela. Um OR aqui criava uma porta pintada.
     allOf: ["floor_map.view", "table.view"],
-    loader: () => import("../features/floor/FloorSection"),
     queries: [
       query("tables", { allOf: ["table.view"] }),
       query("table-session", { allOf: ["table.view"] }),
@@ -137,7 +137,6 @@ export const SECTION_ACCESS = Object.freeze({
   tables: section({
     id: "tables",
     allOf: ["table.view"],
-    loader: () => import("../features/operations/TablesSection"),
     queries: [
       query("tables", { allOf: ["table.view"] }),
       query("table-session", { allOf: ["table.view"] }),
@@ -166,7 +165,6 @@ export const SECTION_ACCESS = Object.freeze({
   kitchen: section({
     id: "kitchen",
     allOf: ["kitchen.queue.view"],
-    loader: () => import("../kds/KdsSection"),
     queries: [query("kitchen-tickets", { allOf: ["kitchen.queue.view"] })],
     actions: [
       action("kitchen-start", { allOf: ["kitchen.item.start"] }),
@@ -177,7 +175,6 @@ export const SECTION_ACCESS = Object.freeze({
   bar: section({
     id: "bar",
     allOf: ["bar.queue.view"],
-    loader: () => import("../kds/KdsSection"),
     queries: [query("bar-tickets", { allOf: ["bar.queue.view"] })],
     actions: [
       action("bar-start", { allOf: ["bar.item.start"] }),
@@ -188,7 +185,6 @@ export const SECTION_ACCESS = Object.freeze({
   orders: section({
     id: "orders",
     allOf: ["order.view"],
-    loader: () => import("../components/orders/OrdersCenter"),
     queries: [
       query("orders", { allOf: ["order.view"] }),
       query("storefront-inbox", {
@@ -229,7 +225,6 @@ export const SECTION_ACCESS = Object.freeze({
   billing: section({
     id: "billing",
     allOf: ["bill.view"],
-    loader: () => import("../components/billing/BillingCenter"),
     queries: [
       query("bills", { allOf: ["bill.view"] }),
       query("tables", { allOf: ["table.view"] }),
@@ -247,7 +242,6 @@ export const SECTION_ACCESS = Object.freeze({
   cash: section({
     id: "cash",
     allOf: ["cash_register.view"],
-    loader: () => import("../components/cash/CashCenter"),
     queries: [
       query("cash-current", { allOf: ["cash_register.view"] }),
       query("cash-history", { allOf: ["cash_register.view"] }),
@@ -265,7 +259,6 @@ export const SECTION_ACCESS = Object.freeze({
     // category.view nunca existiu na API; produtos e categorias são ambos
     // protegidos por product.view no backend.
     allOf: ["product.view"],
-    loader: () => import("../components/menu/MenuCenter"),
     queries: [
       query("products", { allOf: ["product.view"] }),
       query("inventory", { allOf: ["inventory.view"] }),
@@ -280,7 +273,6 @@ export const SECTION_ACCESS = Object.freeze({
     // ingredient.view também nunca existiu na API; todas as leituras de
     // insumo/estoque exigem inventory.view.
     allOf: ["inventory.view"],
-    loader: () => import("../components/inventory/InventoryCenter"),
     queries: [
       query("inventory", { allOf: ["inventory.view"] }),
       query("products", { allOf: ["product.view"] }),
@@ -294,7 +286,6 @@ export const SECTION_ACCESS = Object.freeze({
     id: "customers",
     allOf: ["customer.view"],
     mobile: "allow",
-    loader: () => import("../components/customers/CustomersCenter"),
     queries: [query("customers", { allOf: ["customer.view"] })],
     actions: [action("customer-manage", { allOf: ["customer.manage"] })],
   }),
@@ -303,7 +294,6 @@ export const SECTION_ACCESS = Object.freeze({
     // A tela pode operar agenda ou fila de forma independente. Cada subfonte
     // continua fechada pela permissão que o respectivo controller cobra.
     anyOf: ["reservation.manage", "waitlist.manage"],
-    loader: () => import("../components/reservations/ReservationsCenter"),
     queries: [
       query("reservations", { allOf: ["reservation.manage"] }),
       query("waitlist", { allOf: ["waitlist.manage"] }),
@@ -317,7 +307,6 @@ export const SECTION_ACCESS = Object.freeze({
   alerts: section({
     id: "alerts",
     allOf: ["alert.view"],
-    loader: () => import("../components/alerts/AlertsCenter"),
     queries: [
       query("alerts", { allOf: ["alert.view"] }),
       query("shift-current", { allOf: ["shift.view"] }),
@@ -329,14 +318,12 @@ export const SECTION_ACCESS = Object.freeze({
     id: "reports",
     allOf: ["report.view"],
     mobile: "allow",
-    loader: () => import("../components/reports/ReportsCenter"),
     queries: [query("reports", { allOf: ["report.view"] })],
     actions: [action("report-export", { allOf: ["report.export"] })],
   }),
   integrations: section({
     id: "integrations",
     allOf: ["settings.view"],
-    loader: () => import("../components/integrations/IntegrationCenter"),
     queries: [
       query("integration-readiness", { allOf: ["settings.view"] }),
       query("integration-configuration", { allOf: ["settings.manage"] }),
@@ -367,7 +354,6 @@ export const SECTION_ACCESS = Object.freeze({
   onboarding: section({
     id: "onboarding",
     allOf: ["settings.manage"],
-    loader: () => import("../components/onboarding/OnboardingChecklist"),
     queries: [query("onboarding", { allOf: ["settings.manage"] })],
     actions: [action("onboarding-manage", { allOf: ["settings.manage"] })],
   }),
@@ -375,7 +361,6 @@ export const SECTION_ACCESS = Object.freeze({
     id: "delivery",
     allOf: ["delivery.view"],
     capability: releaseCapability("DELIVERY_ENABLED", [true]),
-    loader: () => import("../components/delivery/RoutesDeliveries"),
     queries: [query("delivery-overview", { allOf: ["delivery.view"] })],
     actions: [
       action("delivery-assign", { allOf: ["delivery.assign"] }),
@@ -397,7 +382,6 @@ export const SECTION_ACCESS = Object.freeze({
       "confirm",
       "autonomous",
     ]),
-    loader: () => import("../components/brain/BrainCenter"),
     queries: [
       query("brain", { allOf: ["report.view"] }),
       query("branch-current", { allOf: ["system.access"] }),
@@ -418,7 +402,6 @@ export const SECTION_ACCESS = Object.freeze({
       "alert.view",
     ],
     mobile: "allow",
-    loader: () => import("../components/settings/SettingsCenter"),
     queries: [
       query("branch-settings", { allOf: ["settings.view"] }),
       query("users", { allOf: ["user.view"] }),
@@ -443,7 +426,6 @@ export const SECTION_ACCESS = Object.freeze({
     allOf: ["system.access"],
     capability: featureFlagCapability("HELP_CENTER_ENABLED"),
     mobile: "direct",
-    loader: () => import("../components/help/HelpCenter"),
     queries: [],
     actions: [],
   }),

@@ -146,6 +146,7 @@ export function BillingCenter({
   realtimeActive,
   onOpenTable,
   onOpenCash,
+  focusBillId,
   onRefreshOperation,
   onRemoteStateChange,
 }: {
@@ -156,6 +157,8 @@ export function BillingCenter({
   onOpenTable: (tableId: string) => void;
   /** A fita do caixa fechado leva ao Caixa, onde a gaveta e aberta. */
   onOpenCash?: () => void;
+  /** Read the exact source again when arriving from an operational receipt. */
+  focusBillId?: string | null;
   onRefreshOperation: () => Promise<void>;
   onRemoteStateChange?: (
     state: ReturnType<typeof deriveRemoteDataState>,
@@ -213,6 +216,11 @@ export function BillingCenter({
     [filters.period],
   );
   const canView = permissions.includes("bill.view");
+  useEffect(() => {
+    if (!canView || !focusBillId) return;
+    setSelectedBillId(focusBillId);
+    setDetailClosed(false);
+  }, [canView, focusBillId]);
   const canViewCash = permissions.includes("cash_register.view");
   const billingPermissions = {
     canRequestPayment: permissions.includes("bill.request_payment"),

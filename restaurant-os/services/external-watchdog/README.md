@@ -125,23 +125,24 @@ serve bytes diferentes com o mesmo commit esperado, e o vigia continua cego —
 como ja era. `configFingerprint` cobre a parte de configuracao publica dos dois
 frontends; o resto continua sem sensor.
 
-Re-sincronizacao manual, quando for preciso antes do proximo release (vigia
-que ficou para tras, ou rollback deliberado a um commit antigo de `main`, que a
-guarda do `deployment_status` barra de proposito). Pelo CI, que faz a mesma
-conta e a mesma prova do release automatico:
+Re-sincronizacao manual do commit publicado (inclusive rollback deliberado).
+A politica atual usa o gate local e nao executa GitHub Actions. O emissor
+valida o SHA e prova o roster pelo historico Git; qualquer erro interrompe o
+procedimento. Execute no checkout completo, depois da atestacao de release:
 
-```
-gh workflow run watchdog-release-tag.yml -f sha=<sha completo do commit publicado>
-```
-
-(ou Actions > watchdog-release-tag > "Run workflow", campo `sha`). Sem CI:
-
-```
+```powershell
 cd restaurant-os/services/external-watchdog
-RELEASE_SHA=<sha do commit publicado> node ./scripts/emit-release-roster.mjs
-pnpm exec wrangler deploy --tag <sha> --var "WATCHDOG_RELEASE_ROSTER:<linha impressa acima>"
-curl -o /dev/null -w '%{http_code}\n' https://mawall-external-watchdog.tisoudrop.workers.dev/
+$env:RELEASE_SHA = '<sha completo do commit publicado>'
+$roster = node ./scripts/emit-release-roster.mjs --roster-stdout
+if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel provar o roster' }
+pnpm exec wrangler deploy --tag $env:RELEASE_SHA --var "WATCHDOG_RELEASE_ROSTER:$roster"
+if ($LASTEXITCODE -ne 0) { throw 'Deploy do vigia falhou' }
+curl.exe -o NUL -w '%{http_code}\n' https://mawall-external-watchdog.tisoudrop.workers.dev/
 ```
+
+Sem `--roster-stdout`, a saida continua sendo a tabela para revisao humana.
+`GITHUB_OUTPUT` permanece compativel com consumidores legados; nenhuma variavel
+de Actions e necessaria para o caminho manual.
 
 O `404` do ultimo comando e o unico veredito bom: `503` significa etiqueta
 invalida, e um vigia em 503 nao sonda, nao alerta e nao escreve estado.

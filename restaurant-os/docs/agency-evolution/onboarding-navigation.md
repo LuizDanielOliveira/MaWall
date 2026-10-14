@@ -1,0 +1,9 @@
+# Implantação com ida e volta verificável
+
+A proposta 33 usa os destinos que já existem: catálogo, mapa do salão, equipe, política financeira e integrações. A permissão atual de leitura, a ação de escrita e a disponibilidade da seção são conferidas antes de oferecer o atalho e novamente ao clicar. Perfil empresarial sem editor na área operacional e validação fiscal continuam como dependências externas; nenhum atalho simula sua conclusão.
+
+A orientação sugere uma próxima configuração incompleta e elegível. O contexto de retorno contém somente identidade da sessão/filial, ID do run, chave da etapa e instante de criação. Fica na aba por até duas horas; valor inválido, identidade diferente ou destino desconhecido é recusado. Não contém credencial ou dados do formulário. O cache do checklist também é separado pela identidade da sessão.
+
+O botão de retorno usa a navegação canônica e fica indisponível se há rascunho de Configurações, falta de rede ou perda da permissão. O rascunho existente não é apagado. Ao voltar, somente uma etapa do mesmo run recebe destaque; outro run mostra o contexto desatualizado. O operador aciona **Verificar no sistema** e o servidor continua responsável por evidência, status e progresso. Nenhum retorno cria outro run ou marca `COMPLETED` no navegador.
+
+Os testes de componente cobrem autorização, TTL, identidade, entrada malformada, mesma etapa/run, offline, rascunho e refetch sem autoridade atual. O harness de navegador percorre implantação → catálogo → mesma implantação com API sintética em Chromium, Firefox e WebKit. Não prova salvamento com banco, ativação fiscal ou configuração real de uma conta. A trava de largura existente da área operacional permanece: um viewport de telefone vê o estado compatível da rota, sem fingir uma implantação móvel completa.

@@ -200,15 +200,15 @@ export class RolesService {
         }
       }
       // Quem usa este cargo deve recarregar a sessão para refletir as permissões.
-      await tx.refreshToken.deleteMany({
-        where: { user: { roles: { some: { roleId: id } } } },
-      });
       if (affectedUsers.length > 0) {
         await tx.user.updateMany({
           where: { id: { in: affectedUsers.map(({ userId }) => userId) } },
           data: { authVersion: { increment: 1 } },
         });
       }
+      await tx.refreshToken.deleteMany({
+        where: { user: { roles: { some: { roleId: id } } } },
+      });
     });
 
     await this.audit(actor, 'role.permissions_updated', id, {

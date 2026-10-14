@@ -104,6 +104,19 @@
   font-size: 0.8rem;
 }
 
+.ros-support-diagnostic pre {
+  max-height: 18rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 0.7rem;
+  color: #f6f1ee;
+  background: #171719;
+  font-size: 0.75rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ros-safe-error *,
   .ros-safe-error *::before,

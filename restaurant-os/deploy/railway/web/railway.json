@@ -8,6 +8,7 @@
       "/restaurant-os/packages/help-catalog/**",
       "/restaurant-os/packages/money-core/**",
       "/restaurant-os/packages/offline-sync/**",
+      "/restaurant-os/scripts/build-injected-deps.mjs",
       "/restaurant-os/patches/**",
       "/restaurant-os/.dockerignore",
       "/restaurant-os/package.json",

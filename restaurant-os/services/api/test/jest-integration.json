@@ -4,6 +4,12 @@
   "testEnvironment": "node",
   "globalSetup": "<rootDir>/../test/onda3-preflight.global-setup.ts",
   "testMatch": [
+    "<rootDir>/shifts/handoff/handoff.integration.spec.ts",
+    "<rootDir>/projections/projection-drift-pagination.integration.spec.ts",
+    "<rootDir>/products/commercial-search.integration.spec.ts",
+    "<rootDir>/realtime/realtime-authorization.integration.spec.ts",
+    "<rootDir>/projections/projection-ledger.integration.spec.ts",
+    "<rootDir>/auth/auth-session-generation.integration.spec.ts",
     "<rootDir>/customers/store-customer-erasure-concurrency.integration.spec.ts",
     "<rootDir>/public-store/customer/store-customer-wallet.integration.spec.ts",
     "<rootDir>/reports/reports-refund-ledger.integration.spec.ts",

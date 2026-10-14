@@ -7,7 +7,7 @@ import {
   AI_CHAT_USER_RATE_WINDOW_MS,
 } from './chat-execution.policy';
 
-const DISTRIBUTED_LEASE_MS = 30_000;
+export const DISTRIBUTED_LEASE_MS = 30_000;
 export const DISTRIBUTED_LEASE_RENEW_MS = 10_000;
 const ADMISSION_RETRY_MS = 100;
 
@@ -30,6 +30,7 @@ export type DistributedChatLease = Readonly<{
   tenantId: string;
   slot: number;
   leaseToken: string;
+  leaseExpiresAt: Date;
 }>;
 
 /**
@@ -134,7 +135,12 @@ export class ChatDistributedAdmissionService {
           },
         });
         if (claimed.count === 1) {
-          return { tenantId: input.tenantId, slot, leaseToken };
+          return {
+            tenantId: input.tenantId,
+            slot,
+            leaseToken,
+            leaseExpiresAt: new Date(now.getTime() + DISTRIBUTED_LEASE_MS),
+          };
         }
       }
       await waitForRetry(input.signal);
@@ -155,14 +161,16 @@ export class ChatDistributedAdmissionService {
   }
 
   async renewTenant(lease: DistributedChatLease): Promise<boolean> {
+    const now = new Date();
     const renewed = await this.db().aiChatTenantSlot.updateMany({
       where: {
         tenantId: lease.tenantId,
         slot: lease.slot,
         leaseToken: lease.leaseToken,
+        leaseExpiresAt: { gt: now },
       },
       data: {
-        leaseExpiresAt: new Date(Date.now() + DISTRIBUTED_LEASE_MS),
+        leaseExpiresAt: new Date(now.getTime() + DISTRIBUTED_LEASE_MS),
       },
     });
     return renewed.count === 1;

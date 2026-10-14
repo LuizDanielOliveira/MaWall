@@ -106,6 +106,13 @@ describe('login com credencial entregue pela plataforma', () => {
     };
     const auditedReasons = () => reasons;
     const prisma = {
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValue([{ authVersion: 1, status: 'ACTIVE' }]),
+      $transaction: jest.fn(
+        (operation: (tx: unknown) => Promise<unknown>): Promise<unknown> =>
+          operation(prisma),
+      ),
       user: { update: jest.fn().mockResolvedValue(undefined) },
       refreshToken: { create: jest.fn().mockResolvedValue(undefined) },
     };

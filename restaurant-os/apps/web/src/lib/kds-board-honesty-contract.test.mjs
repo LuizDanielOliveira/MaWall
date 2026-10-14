@@ -5,8 +5,13 @@ import {
   EMPTY_KDS_SNAPSHOT,
   resolvePinnedStation,
 } from "../kds/kds-station-pin.ts";
-import ptBR from "../i18n/locales/pt-BR.ts";
-import enUS from "../i18n/locales/en-US.ts";
+import ptBRCore from "../i18n/locales/pt-BR.ts";
+import enUSCore from "../i18n/locales/en-US.ts";
+import ptBRKds from "../i18n/locales/parts/pt-BR.kds.ts";
+import enUSKds from "../i18n/locales/parts/en-US.kds.ts";
+
+const ptBR = { ...ptBRCore, kds: { ...ptBRCore.kds, ...ptBRKds.kds } };
+const enUS = { ...enUSCore, kds: { ...enUSCore.kds, ...enUSKds.kds } };
 
 /*
  * CRLF NORMALIZADO NA LEITURA (29/08/2026). A arvore no Windows vem em CRLF

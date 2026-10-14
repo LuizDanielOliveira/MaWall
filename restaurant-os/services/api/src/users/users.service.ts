@@ -649,11 +649,11 @@ export class UsersService {
     // 09/08/2026 (corrigido em 712fbf95): `delete({ where: { id } })` aceitava
     // um id de outro tenant. A catraca de escopo pegou a repeticao aqui.
     await this.prisma.$transaction([
-      this.prisma.refreshToken.deleteMany({ where: { userId: id } }),
       this.prisma.user.updateMany({
         where: { id, tenantId: actor.tenantId },
         data: { authVersion: { increment: 1 } },
       }),
+      this.prisma.refreshToken.deleteMany({ where: { userId: id } }),
     ]);
 
     await this.audit(actor, 'user.sessions_revoked', id, {

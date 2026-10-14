@@ -107,6 +107,8 @@ describe('retention policy', () => {
     ).map((resource) => resource.model);
 
     expect(deletable).toEqual([
+      'ShiftHandoff',
+      'MediaUploadIntent',
       'AiPromptLog',
       'AiChatAttachment',
       'OperationalMetricSnapshot',

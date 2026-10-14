@@ -64,7 +64,7 @@ export function PaymentReceiptDocument({
           </div>
         )}
         {d.note && (
-          <div>
+          <div className="doc-meta-note">
             <dt>{t("documents.receipt.note")}</dt>
             <dd>{d.note}</dd>
           </div>

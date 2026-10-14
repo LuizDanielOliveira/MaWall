@@ -368,7 +368,7 @@ test("board, gaveta, estado vazio e folha: um historico so, Foco como vista, tom
   }
 
   for (const catalog of ["pt-BR", "en-US"]) {
-    const source = read(`i18n/locales/${catalog}.ts`);
+    const source = read(`i18n/locales/parts/${catalog}.kds.ts`);
     for (const key of ["focus:", "now:", "next:", "queue:", "pass:", "passEmpty:", "stateOpen:", "ringAria:", "fuseAria:", "readyFor:", "itemsCount_one:", "itemsCount_other:"]) {
       assert.ok(source.includes(key), `${catalog} tem ${key}`);
     }
@@ -414,6 +414,7 @@ test("nada abre a gaveta do historico sozinho, e a janela nova saiu de vez", asy
   assert.doesNotMatch(section, /openKioskWindow|window\.open/);
   for (const catalog of ["pt-BR", "en-US"]) {
     assert.doesNotMatch(read(`i18n/locales/${catalog}.ts`), /newWindow:/);
+    assert.doesNotMatch(read(`i18n/locales/parts/${catalog}.kds.ts`), /newWindow:/);
   }
 
   // Prova de render: fechada, a gaveta nao coloca nada no documento.

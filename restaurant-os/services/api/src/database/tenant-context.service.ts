@@ -8,6 +8,8 @@ import {
 } from './tenant-guard.policy';
 
 export const SYSTEM_SCOPE_ALLOWLIST = {
+  'projection-registration': ['ProjectionRunner.writerBarrier'],
+  'projection-maintenance': ['ProjectionMaintenanceCli.main'],
   'database-bootstrap': ['PrismaService.onModuleInit'],
   'health-readiness': ['PrismaService.probeReadiness'],
   'database-observability': ['PrismaService.probeDatabaseObservability'],
@@ -111,6 +113,7 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
     // dono proprio para a auditoria distinguir a purga da anonimizacao.
     'StoreCustomerAnonymizeMonitor.tick',
   ],
+  'media-upload-cleanup': ['MediaUploadCleanupMonitor.tick'],
   // Campanha de disposicao da fila de mortos: o diario duravel e a auditoria
   // por grupo sao tenant-scoped, e a campanha atravessa TODOS os tenants por
   // natureza (a fila e da plataforma, nao de um cliente). Sem este escopo a

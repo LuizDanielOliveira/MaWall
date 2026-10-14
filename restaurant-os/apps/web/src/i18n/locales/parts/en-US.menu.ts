@@ -1,6 +1,10 @@
 // Loaded with the route that uses this namespace.
 const menu = {
   menu: {
+    draftResume: {
+      confirming: "Draft restored. Reconnect and wait for the current record to be confirmed before saving.",
+      changed: "The record changed or was removed while this screen was closed. Your text is still available; copy what you need, cancel and reopen the record to review before saving.",
+    },
     storefrontFields: {
       publicNote: "Public category note (up to 160 characters)",
       isFeatured: "Feature this category",
@@ -506,6 +510,24 @@ const menu = {
       unavailableTitle: "Unavailable for sale",
     },
     productForm: {
+      photoBrief: {
+        title: "Prepare a photo brief",
+        intro: "Plan a photo of the actual dish and inspect crops before producing a variant.",
+        subject: "Reference dish", unnamed: "Name not provided yet", pending: "Check against the real photo",
+        fidelity: "Preserve the ingredients, quantity, texture and tableware of the actual dish in the supplied photo.",
+        camera: "Use a 3:2 cover at a three-quarter angle with the whole dish inside safe margins. A detail photo shows a different real aspect without enlarging the portion.",
+        light: "Neutral branch table, diffused side lighting, consistent shadows and true food colors.",
+        avoid: "Do not invent ingredients, portions, branding, text or utensils. Produce variants only when requested and compare with the reference.",
+        brand: "Branch and brand notes", coverAlt: "Specific description of the cover photo",
+        detailAlt: "What the detail photo shows differently",
+        video: "Video starts by choice. Describe its contents and include captions/transcripts for informative speech.",
+        review: "Human check before publishing: dish fidelity, mobile crop, description, dimensions and file weight. Use people's identities only with authorization.",
+        cropLabel: "Crop preview", landscape: "3:2 cover", square: "1:1 mobile crop",
+        cropHint: "The line marks an inspection margin. Check that essential ingredients and tableware stay visible; this preview does not change the image.",
+        draftOnly: "These descriptions belong to this brief only; they do not change the alternative text published in the store.",
+        preview: "Brief to review", copy: "Copy brief", copied: "Brief copied.",
+        copyFailed: "Could not copy. Select the text above to copy it manually.",
+      },
       editTitle: "Edit product",
       newTitle: "New product",
       fallbackTitle: "Menu entry",

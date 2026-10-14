@@ -1,0 +1,66 @@
+import { useEffect, useRef, useState, type SetStateAction } from "react";
+import type { ProductType } from "../../lib/api";
+
+export type ProductDraftFields = {
+  name: string;
+  description: string;
+  categoryId: string;
+  stationId: string;
+  type: ProductType;
+  sku: string;
+  tags: string[];
+  tagDraft: string;
+  builderKind: "NONE" | "HALF_AND_HALF";
+  price: string;
+  cost: string;
+  prepTime: string;
+  imageUrl: string;
+  galleryImageUrls: string[];
+  galleryDraft: string;
+  videoUrl: string;
+  isActive: boolean;
+  isAvailable: boolean;
+};
+export type CategoryDraftFields = {
+  name: string;
+  sortOrder: string;
+  isActive: boolean;
+  publicNote: string;
+  isFeatured: boolean;
+};
+
+/** Only editable values: writes happen with the gesture, never in an unmount effect. */
+export function useMenuDraftFields<Fields extends object>(
+  source: unknown,
+  initialize: () => Fields,
+  restored: Fields | undefined,
+  onChange: ((fields: Fields) => void) | undefined,
+) {
+  const [entry, setEntry] = useState(() => ({ source, fields: restored ?? initialize() }));
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const current = useRef(entry);
+  current.current = entry;
+  if (entry.source !== source) {
+    const next = { source, fields: restored ?? initialize() };
+    current.current = next;
+    setEntry(next);
+  }
+  function setter<Key extends keyof Fields>(key: Key) {
+    return (value: SetStateAction<Fields[Key]>) => {
+      const previous = current.current;
+      if (!mounted.current || previous.source !== source) return;
+      const field = typeof value === "function"
+        ? (value as (previous: Fields[Key]) => Fields[Key])(previous.fields[key])
+        : value;
+      const next = { source, fields: { ...previous.fields, [key]: field } };
+      current.current = next;
+      onChange?.(next.fields);
+      setEntry(next);
+    };
+  }
+  return { fields: current.current.fields, setter };
+}

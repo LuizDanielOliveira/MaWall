@@ -1,0 +1,4 @@
+*.riv binary
+*.webp binary
+*.png binary
+*.rml -text whitespace=cr-at-eol

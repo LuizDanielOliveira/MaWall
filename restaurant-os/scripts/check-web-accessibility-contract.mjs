@@ -81,6 +81,7 @@ const platformTenantCss = read(
 const browserQuality = read("scripts/check-web-browser-quality.mjs");
 const bundleBudget = read("scripts/check-web-bundle-budget.mjs");
 const sharedTabs = read("apps/web/src/ui/components/Tabs.tsx");
+const sharedTabNavigation = read("apps/web/src/ui/use-tab-list.ts");
 
 const contracts = [
   [html.includes('<html lang="pt-BR">'), "document language"],
@@ -382,10 +383,38 @@ const contracts = [
     sharedTabs.includes("tabIndex={tab.id === active ? 0 : -1}"),
     "shared tabs use roving focus",
   ],
+  // Keyboard handling belongs to the shared controller. Verify the actual
+  // component wiring as well, so an unused helper cannot satisfy this gate.
+  // Runtime RTL/axis/boundary behavior is exercised by the component suite.
   [
-    sharedTabs.includes('event.key === "ArrowRight"') &&
-      sharedTabs.includes('event.key === "Home"'),
+    sharedTabs.includes('from "../use-tab-list"') &&
+      sharedTabs.includes("useTabList({") &&
+      sharedTabs.includes("{...navigation.listProps}") &&
+      sharedTabs.includes("{...navigation.tabProps(tab.id)}"),
+    "shared tabs wire the shared keyboard and ARIA controller",
+  ],
+  [
+    ["ArrowLeft", "ArrowRight", "Home", "End"].every((key) =>
+      sharedTabNavigation.includes(`"${key}"`),
+    ) &&
+      sharedTabNavigation.includes("onKeyDown(event, value)") &&
+      sharedTabNavigation.includes("event.preventDefault()") &&
+      sharedTabNavigation.includes("onChange(items[target])") &&
+      sharedTabNavigation.includes("buttons.current.get(items[target])?.focus()"),
     "shared tabs support arrow and boundary keys",
+  ],
+  [
+    sharedTabNavigation.includes('"ArrowUp"') &&
+      sharedTabNavigation.includes('"ArrowDown"') &&
+      sharedTabNavigation.includes('"aria-orientation": direction') &&
+      sharedTabNavigation.includes('flexDirection.startsWith("column")'),
+    "shared tabs expose and follow the responsive orientation",
+  ],
+  [
+    sharedTabNavigation.includes('direction === "horizontal"') &&
+      sharedTabNavigation.includes('getComputedStyle(event.currentTarget).direction === "rtl"') &&
+      sharedTabNavigation.includes("event.key === next ? !rtl : rtl"),
+    "shared tabs reverse horizontal keys in RTL",
   ],
   [
     sharedTabs.includes("aria-controls={tab.controls}"),

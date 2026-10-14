@@ -177,4 +177,65 @@ describe('BillStateProjection (rebuild DoD)', () => {
     );
     expect(rebuilt).toEqual(incremental);
   });
+
+  ti(
+    'historical and v2 reversals converge after rebuild and keep CLOSED',
+    async () => {
+      const closed = await prisma.billStateView.findUniqueOrThrow({
+        where: { billId },
+      });
+      await append(
+        5,
+        BillEventType.PaymentReversed,
+        {
+          billId,
+          paymentId: 'payment',
+          reversalId: 'legacy',
+          kind: 'REFUND',
+          amountCents: 400,
+        },
+        40,
+      );
+      await runner.catchUp(projection, 1);
+      expect(
+        await prisma.billStateView.findUnique({ where: { billId } }),
+      ).toMatchObject({
+        status: 'CLOSED',
+        paidCents: 600,
+        paidAt: null,
+        closedAt: closed.closedAt,
+      });
+      await append(
+        6,
+        BillEventType.PaymentReversed,
+        {
+          billId,
+          paymentId: 'payment',
+          reversalId: 'absolute',
+          kind: 'REFUND',
+          amountCents: 300,
+          status: 'CLOSED',
+          totalCents: 1000,
+          paidCents: 300,
+        },
+        50,
+      );
+      await runner.catchUp(projection, 1);
+      const incremental = meaningful(
+        await prisma.billStateView.findUnique({ where: { billId } }),
+      );
+      expect(incremental).toMatchObject({
+        status: 'CLOSED',
+        paidCents: 300,
+        paidAt: null,
+      });
+      expect((await runner.catchUp(projection)).applied).toBe(0);
+      await runner.rebuild(projection);
+      expect(
+        meaningful(
+          await prisma.billStateView.findUnique({ where: { billId } }),
+        ),
+      ).toEqual(incremental);
+    },
+  );
 });

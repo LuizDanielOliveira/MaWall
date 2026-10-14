@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sinapse mascot - film strip (real runtime)</title>
+<body style="margin:0;background:#14171c;color:#dfe5ee;font:13px system-ui">
+<p style="margin:8px 12px">Contact sheets rendered by the official runtime, frame by frame, on a simulated 60 fps clock.
+Call <code>await film({...})</code> from the console; sheets are also posted to the capture server
+(<code>node scripts/film-server.mjs</code>) when it is running.</p>
+<div id="sheets" style="padding:0 12px 24px"></div>
+<script>
+const RT = new URLSearchParams(location.search).get('rt') || 'canvas-lite';
+document.write('<script src="/node_modules/@rive-app/' + RT + '/rive.js"><\/script>');
+</script>
+<script>
+// Low-level runtime API on purpose: StateMachineInstance.advance() + Artboard.advance() + Artboard.draw().
+// It renders the real file with the real renderer, one frame per call, and does not depend on the tab being
+// visible. It also skips the intro that Rive's free-plan watermark plays in the normal (high-level) path, so
+// this page is a QA tool for the author of the file, not a way to ship a watermarked export.
+rive.RuntimeLoader.setWasmUrl('/node_modules/@rive-app/' + RT + '/rive.wasm');
+const SAVE = 'http://127.0.0.1:8792/save';
+let runtime, bytes;
+
+/**
+ * film({ name, steps, from, to, every, cell, cols, variant, bg, size, crop, warmup })
+ *   steps: [[frame, 'status', value] | [frame, 'variant', value] | [frame, 'trigger', name] | [frame, 'number'|'boolean', name, value]]
+ *   frame 0 comes after `warmup` frames at rest. Captures from..to every N frames into one sheet.
+ */
+window.film = async function film({ name = 'sheet', steps = [], from = 0, to = 120, every = 6, cell = 240, cols = 8, variant = 'hero', bg = '#59626f', size = 480, crop = null, warmup = 90, reload = false, labels = true }) {
+  runtime ??= await rive.RuntimeLoader.awaitInstance();
+  if (!bytes || reload) bytes = new Uint8Array(await (await fetch('/rive/sinapse-mascot.riv?' + Date.now())).arrayBuffer());
+  const file = await runtime.load(bytes);
+  const artboard = file.artboardByName('Mascot');
+  const AB = artboard.bounds; const aw = AB.maxX - AB.minX, ah = AB.maxY - AB.minY; const GROUND = ah - 55; // the ground sits 55 units above the bottom edge
+  const canvas = document.createElement('canvas'); canvas.width = Math.round((size * aw) / ah); canvas.height = size;
+  const renderer = runtime.makeRenderer(canvas);
+  const sm = new runtime.StateMachineInstance(artboard.stateMachineByName('Mascot'), artboard);
+  const v = file.defaultArtboardViewModel(artboard).defaultInstance();
+  sm.bindViewModelInstance(v); artboard.bindViewModelInstance(v);
+  v.enum('variant').value = variant;
+  const frameBox = { minX: 0, minY: 0, maxX: canvas.width, maxY: canvas.height };
+  const step = () => { sm.advance(1 / 60); artboard.advance(1 / 60); };
+  const draw = () => { renderer.clear(); renderer.save(); renderer.align(runtime.Fit.contain, runtime.Alignment.center, frameBox, artboard.bounds); artboard.draw(renderer); renderer.restore(); if (renderer.flush) renderer.flush(); if (runtime.resolveAnimationFrame) runtime.resolveAnimationFrame(); };
+  for (let i = 0; i < warmup; i++) step();
+  const frames = []; for (let f = from; f <= to; f += every) frames.push(f);
+  const src = crop ?? [0, 0, canvas.width, canvas.height]; const ch = Math.round((cell * src[3]) / src[2]); const rows = Math.ceil(frames.length / cols);
+  const sheet = document.createElement('canvas'); sheet.width = Math.min(cols, frames.length) * cell; sheet.height = rows * ch; const sx = sheet.getContext('2d');
+  sx.fillStyle = bg; sx.fillRect(0, 0, sheet.width, sheet.height);
+  const pending = [...steps].sort((a, b) => a[0] - b[0]); let shot = 0; const states = [];
+  for (let f = 0; f <= to; f++) {
+    while (pending.length && pending[0][0] <= f) { const [, kind, a, b] = pending.shift(); if (kind === 'trigger') v.trigger(a).trigger(); else if (kind === 'status' || kind === 'variant') v.enum(kind).value = a; else v[kind](a).value = b; }
+    step();
+    for (let i = 0; i < sm.stateChangedCount(); i++) states.push(f + ':' + sm.stateChangedNameByIndex(i));
+    if (f === frames[shot]) {
+      draw();
+      const x = (shot % cols) * cell, y = Math.floor(shot / cols) * ch;
+      sx.drawImage(canvas, src[0], src[1], src[2], src[3], x, y, cell, ch);
+      const ground = y + ((GROUND / ah) * size - src[1]) * (cell / src[2]);
+      if (labels) { sx.fillStyle = 'rgba(255,255,255,.28)'; sx.fillRect(x, ground, cell, 1); sx.fillStyle = '#fff'; sx.font = '12px Arial'; sx.fillText('f' + f + '  ' + (f / 60).toFixed(2) + 's', x + 5, y + 14); }
+      shot++;
+    }
+  }
+  sm.delete(); artboard.delete();
+  const box = document.getElementById('sheets'); const h = document.createElement('h4'); h.textContent = name; h.style.margin = '14px 0 6px';
+  sheet.style.cssText = 'max-width:100%;display:block'; box.prepend(sheet); box.prepend(h);
+  let saved = false;
+  try { const blob = await new Promise((res) => sheet.toBlob(res, 'image/png')); saved = (await fetch(SAVE + '?name=' + encodeURIComponent(name), { method: 'POST', body: blob })).ok; } catch { saved = false; }
+  return { name, frames: frames.length, saved, sheet: [sheet.width, sheet.height], cell: [cell, ch], cols, states: states.join(' ') };
+};
+window.filmReady = true;
+</script>

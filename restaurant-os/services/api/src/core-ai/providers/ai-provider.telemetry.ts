@@ -1,7 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
-import { AI_PRICE_TABLE_VERSION } from '../common/ai-cost';
+import {
+  AI_PRICE_TABLE_VERSION,
+  AI_FX_REFERENCE_VERSION,
+  USD_TO_BRL_REFERENCE,
+} from '../common/ai-cost';
+import { randomUUID } from 'node:crypto';
 import type {
   AiProviderContext,
   AiProviderDescriptor,
@@ -22,6 +26,7 @@ export class AiProviderTelemetry {
     response: AiProviderResponse;
     latencyMs: number;
     costCents: number;
+    reservedCostCents: number;
     quotaReconciled: boolean;
   }): Promise<void> {
     const inputTransformations = input.response.inputTransformations ?? [];
@@ -48,6 +53,16 @@ export class AiProviderTelemetry {
       costCents: input.costCents,
       errorCode: null,
       output: {
+        costBasis:
+          input.response.usage.costUsageComplete === false
+            ? 'reserved_on_missing_usage'
+            : 'calculated_usage',
+        reservedCostCents: input.reservedCostCents,
+        calculatedCostCents:
+          input.response.usage.costUsageComplete === false
+            ? null
+            : input.costCents,
+        billedCostCents: null,
         responseId: input.response.responseId,
         requestId: input.response.requestId,
         inputTokens: input.response.usage.inputTokens,
@@ -85,6 +100,10 @@ export class AiProviderTelemetry {
       costCents: input.reservedCostCents,
       errorCode: input.error.code,
       output: {
+        costBasis: 'reserved_on_failure',
+        reservedCostCents: input.reservedCostCents,
+        calculatedCostCents: null,
+        billedCostCents: null,
         providerStatus: input.error.status,
         retryable: input.error.retryable,
         quotaReconciled: input.quotaReconciled,
@@ -117,8 +136,14 @@ export class AiProviderTelemetry {
             ).length,
             toolNames: (input.request.tools ?? []).map((tool) => tool.name),
             priceTableVersion: AI_PRICE_TABLE_VERSION,
+            fxReferenceVersion: AI_FX_REFERENCE_VERSION,
+            usdToBrlReference: USD_TO_BRL_REFERENCE,
+            estimatedCurrency: 'BRL',
           },
-          output: input.output as Prisma.InputJsonValue,
+          output: {
+            ...input.output,
+            attemptId: randomUUID(),
+          },
           latencyMs: input.latencyMs,
           costCents: input.costCents,
           error: input.errorCode,

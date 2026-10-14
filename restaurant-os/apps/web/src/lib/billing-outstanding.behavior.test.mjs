@@ -68,8 +68,8 @@ const listBill = (id, totalCents) => ({
   splits: [],
 });
 
-async function center({ outstanding }) {
-  const calls = { outstanding: 0, list: 0 };
+async function center({ outstanding, props = {} }) {
+  const calls = { outstanding: 0, list: 0, detail: [] };
   const state = { outstanding };
   const api = {
     bills: async () => {
@@ -87,7 +87,7 @@ async function center({ outstanding }) {
       if (state.outstanding instanceof Error) throw state.outstanding;
       return structuredClone(state.outstanding);
     },
-    bill: async () => null,
+    bill: async (_token, id) => { calls.detail.push(id); return null; },
     cashRegisterCurrent: async () => null,
   };
   const { BillingCenter } = loadComponent(
@@ -124,6 +124,7 @@ async function center({ outstanding }) {
       realtimeActive: true,
       onOpenTable() {},
       onRefreshOperation: async () => {},
+      ...props,
     },
     (child) => React.createElement(QueryClientProvider, { client }, child),
   );
@@ -153,6 +154,12 @@ const OUTSTANDING = {
   counts: { open: 4, paymentRequested: 2, partiallyPaid: 1 },
   measuredAt: "2026-10-11T10:00:00Z",
 };
+
+test("handoff source opens the exact bill with a fresh detail query, without registering payment", async () => {
+  const view = await center({ outstanding: OUTSTANDING, props: { focusBillId: "bill-outside-first-page" } });
+  try { await waitFor(() => view.calls.detail.includes("bill-outside-first-page")); assert.equal(view.calls.detail.at(-1), "bill-outside-first-page"); }
+  finally { await view.cleanup(); }
+});
 
 test("o numero grande e o saldo do servidor, nao a soma das contas da lista", async () => {
   const view = await center({ outstanding: OUTSTANDING });

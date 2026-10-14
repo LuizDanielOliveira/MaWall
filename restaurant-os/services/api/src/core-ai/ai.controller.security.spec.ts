@@ -7,6 +7,19 @@ import { REQUIRE_IDEMPOTENCY } from '../domain-events/require-idempotency.decora
 import { RestaurantMemoryController } from './memory/restaurant-memory.controller';
 
 describe('Sinapse extended API authority', () => {
+  it('requires both report and settings permission for the content-free review queue', () => {
+    const handler = Object.getOwnPropertyDescriptor(
+      AiController.prototype,
+      'feedbackReview',
+    )?.value as object;
+    expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler)).toEqual([
+      'report.view',
+      'settings.manage',
+    ]);
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(
+      'feedback/review-queue',
+    );
+  });
   it.each([
     ['askChatStream', 'chat/stream', RequestMethod.POST],
     ['chatSummary', 'chat/conversations/:id/summary', RequestMethod.GET],

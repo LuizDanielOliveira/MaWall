@@ -139,6 +139,14 @@ async function fixture(t, { blockedStorage = false } = {}) {
       });
       await flush();
     },
+    async finishSurfaceExit() {
+      const { SURFACE_EXIT_MS } = loadComponent("ui/use-surface-presence.ts");
+      const exits = [...timers.entries()].filter(([, timer]) => timer.delay === SURFACE_EXIT_MS);
+      assert.ok(exits.length > 0, "closing surface scheduled its finite exit");
+      for (const [id] of exits) timers.delete(id);
+      await act(async () => { for (const [, timer] of exits) timer.callback(); });
+      await flush();
+    },
     async fireHold() {
       const hold = [...timers.entries()].find(([, timer]) => timer.delay === 550);
       assert.ok(hold, "the existing 550ms hold was scheduled");
@@ -223,12 +231,20 @@ test("theme chooser retains keyboard focus, Escape restoration and the original 
   await f.flushFrames();
   const menu = f.mounted.element.querySelector(".ros-theme-menu");
   assert.equal(toggle.getAttribute("aria-expanded"), "true");
-  assert.equal(f.env.document.activeElement, menu.querySelector("button"));
+  assert.equal(f.env.document.activeElement === menu.querySelector("button"), true, "opening focuses the first menu button");
   await act(async () => f.env.document.dispatchEvent(new f.env.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   await f.flushFrames();
-  assert.equal(f.mounted.element.querySelector(".ros-theme-menu"), null);
-  assert.equal(f.toggle(), toggle);
-  assert.equal(f.env.document.activeElement, toggle);
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(menu.dataset.motionState, "closing");
+  assert.equal(menu.getAttribute("aria-hidden"), "true");
+  assert.equal(menu.hasAttribute("inert"), true);
+  assert.equal(f.toggle() === toggle, true, "the original toggle node is retained");
+  assert.equal(f.env.document.activeElement === toggle, true, "Escape restores focus before the visual exit finishes");
+  // The fixture controls window.setTimeout; frames cannot finish its 140ms
+  // exit. Compare identity as booleans so failures never inspect a React DOM.
+  await f.finishSurfaceExit();
+  assert.equal(f.mounted.element.querySelector(".ros-theme-menu") === null, true, "the visual exit eventually unmounts");
+  assert.equal(f.env.document.activeElement === toggle, true);
 });
 
 test("550ms hold opens the existing menu and suppresses its follow-up toggle click", async t => {

@@ -1,8 +1,21 @@
 # MaWall Desktop para Windows e Mac
 
-Primeiro cliente instalável **online**, em piloto. Reaproveita o MaWall de produção em uma janela própria, com perfil de sessão separado do navegador e impressão ESC/POS pelo spooler do Windows (no Mac, pela fila do CUPS; veja [Mac](#mac-010-beta4)).
+Primeiro cliente instalável **online**, em piloto. Reaproveita o MaWall de produção em uma janela própria, com perfil de sessão separado do navegador e impressão ESC/POS pelo spooler do Windows (no Mac, pela fila do CUPS; veja [Mac](#mac)).
 
-**Versões:** o pacote está em **0.1.0-beta.4**, que acrescenta o Mac. O Windows publicado continua o **0.1.0-beta.3** até um novo build do Windows; esse build sai como 0.1.0-beta.4, com o mesmo comportamento no Windows.
+<!-- distribution-version:start -->
+Versão do código desktop: **0.1.0-beta.8** (derivada de `package.json`). Isto não informa a versão publicada.
+
+| Plataforma | Artefato esperado | Operação |
+| --- | --- | --- |
+| Windows x64 | `MaWall-0.1.0-beta.8-windows-x64-setup.exe` | Cliente online; ESC/POS Windows |
+| Mac Intel | `MaWall-0.1.0-beta.8-macos-x64.zip` | Cliente online; CUPS local em piloto |
+| Mac Apple Silicon | `MaWall-0.1.0-beta.8-macos-arm64.zip` | Cliente online; CUPS local em piloto |
+| iOS / Android | PWA do build web, identificada por `version.json` | Sem instalador Electron nem ponte de impressão desktop |
+
+Confira `pnpm distribution:inventory` para comparar os manifestos/artefatos **locais**; a publicação e os aparelhos exigem recibos próprios. Atualize este bloco com `pnpm distribution:readme`.
+<!-- distribution-version:end -->
+
+O [protocolo de distribuição e homologação](DISTRIBUTION.md) separa build, hash, assinatura, instalação, atualização, rollback, impressão e rede/offline. Os comandos locais não publicam nem ativam atualização automática.
 
 ## Escopo do piloto
 
@@ -32,7 +45,7 @@ Esta versão não inclui operação integral offline, agente de impressão ativo
 - **Sair não deixa caixa de erro na tela.** Até a 0.1.0-beta.4 (Windows e Mac), toda saída que passava pelo `beforeunload` do painel terminava com a caixa "A JavaScript error occurred in the main process" na tela: o painel fecha antes da janela e, no Electron 44, a view dele fica sem `webContents` (causa e prova em `auditoria/desktop-mac-20261004-desempenho/erro-ao-sair.md`). Corrigido. Como último recurso, um erro depois de a saída estar decidida vai para `mawall-saida.log` (Windows: `%APPDATA%\MaWall\logs`; Mac: `~/Library/Logs/MaWall`) em vez da caixa; na operação normal um erro continua aparecendo.
 - **Atalhos** sem menu nativo: F10 (menu do MaWall; Shift+F10 continua sendo o menu de contexto do painel), F5/Ctrl+R (pede confirmação), Ctrl+= / Ctrl+- / Ctrl+0 (zoom de 58% a 173%), F11 (tela cheia, esconde a barra). Copiar e colar funcionam normalmente.
 - **Lista de atalhos da barra de tarefas**: "Dispositivos" abre a janela de dispositivos (argumento exato `--mawall-open=devices`).
-- **Pedido de saída do instalador**: com o MaWall aberto, o instalador envia `--mawall-quit=installer` (comparação exata). O MaWall sai pelo mesmo caminho de **Sair do MaWall**: impressão em andamento e alterações não salvas continuam sendo perguntadas, e a janela só volta se houver o que perguntar. Aberto com esse argumento e nada rodando, o MaWall sai sem abrir.
+- **Pedido de saída do instalador**: com o MaWall aberto, `--mawall-quit=installer` exige histórico sem tentativas em envio ou incertas. O processo principal bloqueia novos envios antes de pedir o encerramento do painel; cancelar alterações não salvas libera a impressão. O instalador também confere o histórico persistido quando o aplicativo já está fechado. Resultado desconhecido ou pendente bloqueia a substituição. Aberto com esse argumento e nada rodando, o MaWall sai sem abrir.
 - **Abrir uma cópia sem registrar atalhos:** no Windows, `--mawall-no-user-tasks` impede somente o registro da tarefa Dispositivos na lista de atalhos da barra de tarefas nesta execução. É útil ao examinar uma cópia temporária sem trocar o caminho dos atalhos já instalados. O argumento precisa ser exato. A identidade da janela, bandeja, notificações, impressão e confirmação ao sair continuam normais; ele não isola a conta nem escolhe um perfil. Sem esse argumento, o comportamento permanece o padrão. No Mac ele não muda o comportamento.
 - **Tamanho e posição** da janela são lembrados em `window-state.json` (no perfil do usuário); se o monitor salvo não existir mais, a janela volta centralizada.
 
@@ -54,7 +67,7 @@ pnpm --filter @restaurant-os/desktop package:win
 
 O runtime Electron só é baixado explicitamente para desenvolvimento desktop. As instalações dos serviços web/API não precisam executar esse postinstall.
 
-O artefato fica em `apps/desktop/dist/MaWall-<versão>-windows-x64-setup.exe` (o publicado é o `MaWall-0.1.0-beta.3-windows-x64-setup.exe`). A identidade visual reaproveita a geometria de `apps/web/src/design-system/v2/BrandMark.tsx`.
+O artefato fica em `apps/desktop/dist/MaWall-<versão>-windows-x64-setup.exe`. A versão publicada exige leitura e verificação do manifesto do canal; não é inferida do pacote local. A identidade visual reaproveita a geometria de `apps/web/src/design-system/v2/BrandMark.tsx`.
 
 ### Instalador (uma janela só)
 
@@ -83,11 +96,11 @@ As imagens do desinstalador e o selo da barra de tarefas também são gerados po
 - `src/mac.cjs` e `src/cups.cjs`: só do Mac (menu do aplicativo, menu do Dock, aviso do primeiro fechar; impressão RAW pelo `lp`). Em `src/main.cjs`, todo desvio do Mac fica atrás de `MAC` (`process.platform === 'darwin'`).
 - A barra fala com o processo principal por `mawall:chrome:state` e `mawall:chrome:action` (lista fechada: `devices`, `menu`, `zoom-reset`; tentar de novo fica só na tela indisponível, por `mawall:retry`), aceitos só da própria barra, no frame principal e na URL exata.
 
-## Mac (0.1.0-beta.4)
+## Mac
 
 Requer macOS 13 Ventura ou mais novo · chip Apple ou Intel.
 
-Dois apps, um por processador: `MaWall-0.1.0-beta.4-macos-arm64.zip` (chip Apple: M1, M2…) e `MaWall-0.1.0-beta.4-macos-x64.zip` (Intel). Sem conta de desenvolvedor da Apple: assinatura ad-hoc, sem notarização. Mesma janela, mesmo painel e mesmas regras de impressão do Windows; muda o que o macOS pede.
+Dois apps, um por processador, com os nomes derivados da versão no inventário acima. O builder local atual gera assinatura ad-hoc, sem identidade Apple Developer ID nem notarização. Mesma janela, mesmo painel e mesmas regras de impressão do Windows; muda o que o macOS pede.
 
 ### O que muda no Mac
 

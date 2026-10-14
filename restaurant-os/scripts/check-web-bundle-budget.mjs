@@ -70,6 +70,7 @@ const SCRIPT_TRANSFER_MAX = 400 * KIB;
 // `transferSize - brotli_q9(corpo)` no preview do gate de navegador, medido
 // asset por asset: constante em 300 bytes de cabecalho por resposta.
 const RESPONSE_HEADER_BYTES = 300;
+const RUM_RUNTIME_CHUNK = /^rum-(?!bootstrap-|policy-)[^.]+\.js$/;
 /**
  * Secoes do painel que trazem uma parte do catalogo junto com o chunk. O nome
  * da parte NAO e derivavel do id: `ai` carrega `brain`, e foi exatamente esse
@@ -78,6 +79,11 @@ const RESPONSE_HEADER_BYTES = 300;
  * acrescentar `withLocalePart` a uma secao sem atualizar aqui reprova.
  */
 const SECTION_LOCALE_PART = Object.freeze({
+  overview: "overview",
+  kitchen: "kds",
+  bar: "kds",
+  billing: "billing",
+  alerts: "alerts",
   ai: "brain",
   // `cash` carrega DUAS partes: `reports`, porque o caixa monta
   // `StuckChargesSection` (modulo de relatorios, catalogo de la), e `cash`,
@@ -317,10 +323,17 @@ async function routeScriptTransfers() {
   assertPresent(documentScripts.length >= 3, "index.html scripts");
 
   const graph = buildChunkGraph();
+  const rumRuntime = js.find(({ name }) => RUM_RUNTIME_CHUNK.test(name))?.name;
+  assertPresent(rumRuntime, "optional RUM runtime chunk");
   const alwaysLoaded = [
     ...documentScripts.map((name) => basename(name)),
     graph.byPrefix("motion-features-"),
     graph.byPrefix("OperationalDashboard-"),
+    // Every dashboard route loads this registry after its access decision.
+    graph.byPrefix("section-loaders-"),
+    // Conservatively include opt-in telemetry, previously part of static entry.
+    // Disabled profiles fetch less, but enabling RUM must still fit this limit.
+    rumRuntime,
   ];
 
   const { SECTION_ACCESS } = await import(
@@ -328,11 +341,24 @@ async function routeScriptTransfers() {
       join(process.cwd(), "apps", "web", "src", "lib", "section-access.js"),
     ).href
   );
+  const { SECTION_LOADERS } = await import(
+    pathToFileURL(join(process.cwd(), "apps", "web", "src", "lib", "section-loaders.js")).href,
+  );
+  const sectionIds = Object.keys(SECTION_ACCESS).sort();
+  if (JSON.stringify(sectionIds) !== JSON.stringify(Object.keys(SECTION_LOADERS).sort())) {
+    throw new Error("SECTION_LOADERS fora de sincronia com SECTION_ACCESS");
+  }
+  const leakedRuntime = entryClosure.find((name) =>
+    name.startsWith("section-loaders-") || RUM_RUNTIME_CHUNK.test(name),
+  );
+  if (leakedRuntime) {
+    throw new Error(`Lazy runtime leaked into static entry: ${leakedRuntime}`);
+  }
   assertLocalePartMapIsCurrent();
 
   const rows = [];
-  for (const [id, definition] of Object.entries(SECTION_ACCESS)) {
-    const moduleMatch = String(definition.loader).match(
+  for (const id of sectionIds) {
+    const moduleMatch = String(SECTION_LOADERS[id]).match(
       /import\(\s*["']([^"']+)["']\s*\)/,
     );
     assertPresent(moduleMatch, `loader import() da secao ${id}`);

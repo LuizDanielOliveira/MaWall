@@ -63,12 +63,16 @@ import {
   type DashboardSection,
 } from "../../lib/dashboard-route";
 import "../../features/shell/operations-shell-v2.css";
+import "../../features/shell/shell-motion.css";
+import { useSurfacePresence } from "../../ui/use-surface-presence";
 import { RestaurantOsMark } from "../../design-system/v2/BrandMark";
 import { acquireBodyScrollLock } from "../../ui/dialog-lifecycle";
 import { trapTabKey } from "../../lib/focus-trap";
+import { menuPanelShellBlocked, useMenuPanelShellBlocked } from "../../lib/menu-panel-shell-lock";
 import { LiveShiftChip, type LiveConnectionState } from "./LiveShiftChip";
 import { HelpButton } from "../help/HelpButton";
 import { ShellSignalStrip } from "./ShellSignalStrip";
+import { SinapseNavIcon } from "../brain/SinapseNavIcon";
 import {
   aggregateRemoteDataSources,
   type RemoteDataSourceState,
@@ -227,7 +231,7 @@ const sections: Array<{
   {
     id: "ai",
     group: "system",
-    icon: <span className="ros-sinapse-mark" aria-hidden="true" />,
+    icon: <SinapseNavIcon />,
   },
   { id: "settings", group: "system", icon: <Settings size={18} /> },
   { id: "help", group: "system", icon: <CircleHelp size={18} /> },
@@ -379,6 +383,10 @@ export function AppShell({
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [personalDataOpen, setPersonalDataOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const flyoutPresence = useSurfacePresence(flyoutOpen);
+  const modulesPresence = useSurfacePresence(modulesOpen);
+  const userMenuPresence = useSurfacePresence(userMenuOpen);
+  const themeMenuPresence = useSurfacePresence(themeMenuOpen);
   const [supportStopPending, setSupportStopPending] = useState(false);
   const [supportStopError, setSupportStopError] = useState<string | null>(null);
   const [modulesSearch, setModulesSearch] = useState("");
@@ -399,6 +407,8 @@ export function AppShell({
   });
 
   const mainRef = useRef<HTMLElement | null>(null);
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const menuPanelBlocked = useMenuPanelShellBlocked(shellRef);
   const flyoutRef = useRef<HTMLElement | null>(null);
   const flyoutOpenerRef = useRef<HTMLButtonElement | null>(null);
   const modulesRef = useRef<HTMLElement | null>(null);
@@ -441,8 +451,20 @@ export function AppShell({
     }
   }, []);
 
+  useLayoutEffect(() => {
+    // Revoke the loading buffer's capture listeners before they can consume
+    // keystrokes meant for a newly opened editor. Do not move its focus back.
+    if (menuPanelBlocked && !paletteOpen && paletteLoadState !== "idle") {
+      cancelPendingPaletteLoad();
+    }
+  }, [menuPanelBlocked, paletteOpen, paletteLoadState, cancelPendingPaletteLoad]);
+
   const commitPaletteOpen = useCallback((request: number) => {
     if (paletteLoadRequestRef.current !== request) return;
+    if (menuPanelShellBlocked(shellRef.current)) {
+      setPaletteLoadState("idle");
+      return;
+    }
     pendingPaletteQueryRef.current =
       paletteBufferRef.current?.value ?? pendingPaletteQueryRef.current;
     paletteReadyRequestRef.current = null;
@@ -452,6 +474,7 @@ export function AppShell({
   }, []);
 
   const openPalette = useCallback(() => {
+    if (menuPanelShellBlocked(shellRef.current)) return;
     if (paletteOpen || paletteLoadState === "loading") return;
     const activeElement =
       document.activeElement instanceof HTMLElement
@@ -742,6 +765,13 @@ export function AppShell({
         target instanceof HTMLTextAreaElement ||
         (target instanceof HTMLElement && target.isContentEditable);
 
+      // The editor owns its focus trap; the shell palette uses a separate
+      // lifecycle. Keep the draft in place instead of stacking competing traps.
+      if (menuPanelBlocked && (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") || (!isTyping && event.key === "/"))) {
+        event.preventDefault();
+        return;
+      }
+
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         // Fecha as superficies de menor z para a busca nunca abrir por baixo.
@@ -780,7 +810,7 @@ export function AppShell({
     };
     window.addEventListener("keydown", openCommand);
     return () => window.removeEventListener("keydown", openCommand);
-  }, [activeSection, openPalette]);
+  }, [activeSection, openPalette, menuPanelBlocked]);
 
   useLayoutEffect(() => {
     if (paletteLoadState !== "loading") return;
@@ -1385,9 +1415,11 @@ export function AppShell({
   const effectiveHelpOpen = helpEnabled && helpOpen;
   const backgroundBlocked =
     paletteOpen || modulesOpen || flyoutOpen || effectiveHelpOpen;
+  const shellBlocked = backgroundBlocked || menuPanelBlocked;
 
   return (
     <div
+      ref={shellRef}
       className={`app-shell app-shell-refined ros-operations-shell ros-nav-v3${focused ? " is-role-focused" : ""}${user?.supportSession ? " has-support-session" : ""}`}
       data-ui-version="2"
       data-density="comfortable"
@@ -1395,6 +1427,7 @@ export function AppShell({
       {user?.supportSession ? (
         <section
           className="ros-support-session-banner"
+          inert={shellBlocked ? true : undefined}
           role="status"
           aria-label={t("supportSession.bannerLabel")}
         >
@@ -1426,8 +1459,8 @@ export function AppShell({
       <a
         className="skip-link"
         href="#main-content"
-        inert={backgroundBlocked ? true : undefined}
-        aria-hidden={backgroundBlocked ? true : undefined}
+        inert={shellBlocked ? true : undefined}
+        aria-hidden={shellBlocked ? true : undefined}
       >
         {t("shell.skipToContent")}
       </a>
@@ -1449,7 +1482,7 @@ export function AppShell({
             if (target && target !== previous) setRailTipsDismissed(false);
           }}
           aria-label={t("shell.navAria")}
-          inert={backgroundBlocked ? true : undefined}
+          inert={shellBlocked ? true : undefined}
         >
           <div className="ros-rail-top">
             <a
@@ -1558,11 +1591,12 @@ export function AppShell({
       )}
 
       {/* ===== Nível 2: SIDEBAR CONTEXTUAL (overlay, nunca empurra) ===== */}
-      {flyoutOpen && !isMobile && (
+      {flyoutPresence.present && !isMobile && (
         <>
           <button
             type="button"
             className="ros-flyout-backdrop"
+            {...flyoutPresence.props}
             aria-label={t("shell.closeMenu")}
             tabIndex={-1}
             onClick={closeFlyout}
@@ -1570,6 +1604,7 @@ export function AppShell({
           <aside
             ref={flyoutRef}
             className="ros-flyout"
+            {...flyoutPresence.props}
             role="dialog"
             aria-modal="true"
             aria-label={t("shell.navAria")}
@@ -1668,9 +1703,10 @@ export function AppShell({
       )}
 
       {/* ===== Nível 3: CENTRAL DE MÓDULOS ===== */}
-      {modulesOpen && (
+      {modulesPresence.present && (
         <div
           className="ros-modules-backdrop"
+          {...modulesPresence.props}
           data-leaving={modulesLeaving ? "true" : undefined}
           role="presentation"
           onMouseDown={(event) => {
@@ -1820,10 +1856,11 @@ export function AppShell({
       )}
 
       {/* ===== Menu do usuário (popover com foco gerenciado, Esc/clique-fora) ===== */}
-      {userMenuOpen && (
+      {userMenuPresence.present && (
         <div
           ref={userMenuRef}
           className="ros-usermenu"
+          {...userMenuPresence.props}
           role="dialog"
           aria-label={t("shell.user.menuTitle", "Conta")}
           onKeyDown={trapTabKey}
@@ -2075,6 +2112,7 @@ export function AppShell({
       >
         <header
           className="app-topbar"
+          inert={shellBlocked ? true : undefined}
           data-condensed={condensed ? "true" : undefined}
         >
           {/* A chave remonta o bloco a cada tela: o icone estala e o titulo
@@ -2178,10 +2216,11 @@ export function AppShell({
                     <ThemeGlyph mode={resolvedTheme} />
                   </button>
 
-                  {themeMenuOpen && (
+                  {themeMenuPresence.present && (
                     <div
                       ref={themeMenuRef}
                       className="ros-theme-menu"
+                      {...themeMenuPresence.props}
                       role="dialog"
                       aria-label={t("shell.user.theme", "Tema")}
                       onKeyDown={trapTabKey}
@@ -2231,8 +2270,8 @@ export function AppShell({
         <button
           type="button"
           className={`sinapse-fab${nudges.length > 0 ? " has-nudge" : ""}`}
-          inert={backgroundBlocked ? true : undefined}
-          aria-hidden={backgroundBlocked ? true : undefined}
+          inert={shellBlocked ? true : undefined}
+          aria-hidden={shellBlocked ? true : undefined}
           /*
            * O BOTAO LEVA AO LUGAR QUE ELE NOMEIA.
            *
@@ -2277,8 +2316,8 @@ export function AppShell({
         <nav
           className="ros-bottom-bar"
           aria-label={t("shell.dockAria")}
-          inert={backgroundBlocked ? true : undefined}
-          aria-hidden={backgroundBlocked ? true : undefined}
+          inert={shellBlocked ? true : undefined}
+          aria-hidden={shellBlocked ? true : undefined}
         >
           {mobileBarSections.map((section) => (
             <a

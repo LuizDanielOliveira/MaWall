@@ -34,10 +34,20 @@ describe('AuthService MFA token semantics', () => {
       findAuthUserById: jest.fn().mockResolvedValue(authUser),
     };
     const prisma = {
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValue([
+          { authVersion: authUser.authVersion, status: 'ACTIVE' },
+        ]),
+      $transaction: jest.fn(
+        (operation: (tx: unknown) => Promise<unknown>): Promise<unknown> =>
+          operation(prisma),
+      ),
       refreshToken: {
         findFirst: jest.fn().mockResolvedValue({
           id: 'refresh-1',
           userId: authUser.id,
+          authVersion: authUser.authVersion,
           user: { tenantId: authUser.tenantId },
           // A rotacao passou a exigir estes campos: ela MARCA `revokedAt` em vez
           // de apagar, para que reapresentar um token ja trocado seja detectavel

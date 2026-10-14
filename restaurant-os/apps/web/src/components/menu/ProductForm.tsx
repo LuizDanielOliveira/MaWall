@@ -17,8 +17,11 @@ import {
 } from "../../lib/product-gallery";
 import { moneyInputErrorKey } from "../../ui/formatters";
 import type { ProductFormValues } from "./menu.types";
+import { useMenuDraftFields, type ProductDraftFields } from "./menu-draft-fields";
 import { menuFormShellRef } from "./menu-form-shell";
+import { useMenuPanelDialog } from "./use-menu-panel-dialog";
 import { ProductGalleryField } from "./ProductGalleryField";
+import { ProductPhotoBrief } from "./ProductPhotoBrief";
 import { ProductMediaUpload } from "./ProductMediaUpload";
 import { formatMenuMoney, moneyInputValue, parseMenuMoney } from "./menu.utils";
 import { authenticationTransitionPending } from "../../lib/authorization-session";
@@ -40,6 +43,10 @@ export function ProductForm({
   saving,
   onSave,
   onCancel,
+  responsiveDialog = false,
+  draft,
+  onDraftChange,
+  saveBlockedReason,
 }: {
   values: ProductFormValues | null;
   editing: boolean;
@@ -48,59 +55,59 @@ export function ProductForm({
   saving: boolean;
   onSave: (input: ProductInput) => Promise<boolean>;
   onCancel: () => void;
+  responsiveDialog?: boolean;
+  draft?: ProductDraftFields;
+  onDraftChange?: (fields: ProductDraftFields) => void;
+  saveBlockedReason?: string;
 }) {
   const product = values;
   const { t } = useTranslation();
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  const [stationId, setStationId] = useState("");
-  const [type, setType] = useState<ProductType>("SIMPLE");
-  const [sku, setSku] = useState("");
-  const [tags, setTags] = useState<string[]>([]);
-  const [tagDraft, setTagDraft] = useState("");
-  const [builderKind, setBuilderKind] = useState<"NONE" | "HALF_AND_HALF">(
-    "NONE",
-  );
-  const [price, setPrice] = useState(() => moneyInputValue(0));
-  const [cost, setCost] = useState(() => moneyInputValue(0));
-  const [prepTime, setPrepTime] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
-  const [galleryImageUrls, setGalleryImageUrls] = useState<string[]>([]);
-  const [galleryDraft, setGalleryDraft] = useState("");
+  const dialog = useMenuPanelDialog(onCancel, responsiveDialog, false, menuFormShellRef);
+  const { fields, setter } = useMenuDraftFields<ProductDraftFields>(product, () => ({
+    name: product?.name ?? "",
+    description: product?.description ?? "",
+    categoryId: product?.categoryId ?? "",
+    stationId: product?.kitchenStationId ?? "",
+    type: product?.type ?? "SIMPLE",
+    sku: product?.sku ?? "",
+    tags: [...(product?.tags ?? [])],
+    tagDraft: "",
+    builderKind: product?.builderKind ?? "NONE",
+    price: moneyInputValue(product?.priceCents ?? 0),
+    cost: moneyInputValue(product?.costCents ?? 0),
+    prepTime: product?.preparationTimeMinutes == null ? "" : String(product.preparationTimeMinutes),
+    imageUrl: product?.imageUrl ?? "",
+    galleryImageUrls: [...(product?.galleryImageUrls ?? [])],
+    galleryDraft: "",
+    videoUrl: product?.videoUrl ?? "",
+    isActive: product?.isActive ?? true,
+    isAvailable: product?.isAvailable ?? true,
+  }), draft, onDraftChange);
+  const { name, description, categoryId, stationId, type, sku, tags, tagDraft, builderKind, price, cost, prepTime, imageUrl, galleryImageUrls, galleryDraft, videoUrl, isActive, isAvailable } = fields;
+  const setName = setter("name");
+  const setDescription = setter("description");
+  const setCategoryId = setter("categoryId");
+  const setStationId = setter("stationId");
+  const setType = setter("type");
+  const setSku = setter("sku");
+  const setTags = setter("tags");
+  const setTagDraft = setter("tagDraft");
+  const setBuilderKind = setter("builderKind");
+  const setPrice = setter("price");
+  const setCost = setter("cost");
+  const setPrepTime = setter("prepTime");
+  const setImageUrl = setter("imageUrl");
+  const setGalleryImageUrls = setter("galleryImageUrls");
+  const setGalleryDraft = setter("galleryDraft");
+  const setVideoUrl = setter("videoUrl");
+  const setIsActive = setter("isActive");
+  const setIsAvailable = setter("isAvailable");
   const [galleryError, setGalleryError] = useState<string | null>(null);
-  const [videoUrl, setVideoUrl] = useState("");
   const [mediaBusy, setMediaBusy] = useState(false);
-  const [isActive, setIsActive] = useState(true);
-  const [isAvailable, setIsAvailable] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
   useEffect(() => {
-    setName(product?.name ?? "");
-    setDescription(product?.description ?? "");
-    setCategoryId(product?.categoryId ?? "");
-    setStationId(product?.kitchenStationId ?? "");
-    setType(product?.type ?? "SIMPLE");
-    setSku(product?.sku ?? "");
-    setTags([...(product?.tags ?? [])]);
-    setTagDraft("");
-    setBuilderKind(product?.builderKind ?? "NONE");
-    setPrice(moneyInputValue(product?.priceCents ?? 0));
-    setCost(moneyInputValue(product?.costCents ?? 0));
-    setPrepTime(
-      product?.preparationTimeMinutes === null ||
-        product?.preparationTimeMinutes === undefined
-        ? ""
-        : String(product.preparationTimeMinutes),
-    );
-    setImageUrl(product?.imageUrl ?? "");
-    setGalleryImageUrls([...(product?.galleryImageUrls ?? [])]);
-    setGalleryDraft("");
     setGalleryError(null);
-    setVideoUrl(product?.videoUrl ?? "");
     setMediaBusy(false);
-    setIsActive(product?.isActive ?? true);
-    setIsAvailable(product?.isAvailable ?? true);
     setError(null);
   }, [product]);
 
@@ -118,7 +125,7 @@ export function ProductForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (authenticationTransitionPending()) return;
+    if (authenticationTransitionPending() || saveBlockedReason) return;
     setError(null);
     if (tagDraft.trim()) {
       setError(t("menu.storefrontFields.pendingTag"));
@@ -209,7 +216,7 @@ export function ProductForm({
   const needsStation = type !== "SERVICE" && !stationId;
 
   return (
-    <aside className="menu-form-panel" ref={menuFormShellRef}>
+    <aside className="menu-form-panel" {...dialog} aria-label={t("menu.productForm.fallbackTitle")}>
       <header>
         <div>
           <span>
@@ -435,6 +442,7 @@ export function ProductForm({
         </div>
 
         <ImageWeightNote id="menu-product-image-note" url={imageUrl} />
+        <ProductPhotoBrief name={name} imageUrl={imageUrl} scope={product} disabled={saving || mediaBusy} />
 
         <ProductGalleryField
           images={galleryImageUrls}
@@ -556,6 +564,7 @@ export function ProductForm({
         </div>
 
         {error && <div className="menu-form-error is-wide">{error}</div>}
+        {saveBlockedReason && <p role="status" className="menu-form-warning is-wide">{saveBlockedReason}</p>}
 
         <footer className="is-wide">
           <button type="button" onClick={onCancel}>
@@ -564,7 +573,7 @@ export function ProductForm({
           <button
             type="submit"
             className="is-primary"
-            disabled={saving || mediaBusy}
+            disabled={saving || mediaBusy || Boolean(saveBlockedReason)}
           >
             <Save size={16} />
             {mediaBusy

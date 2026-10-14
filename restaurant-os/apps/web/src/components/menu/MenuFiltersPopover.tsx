@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import type { Category, KitchenStation } from "../../lib/api";
 import { trapTabKey } from "../../lib/focus-trap";
 import type { WorkspaceFilters } from "./menu.types";
+import { useSurfacePresence } from "../../ui/use-surface-presence";
 
 /**
  * Filtros em popover.
@@ -15,12 +16,14 @@ import type { WorkspaceFilters } from "./menu.types";
  * está de fato aplicado.
  */
 export function MenuFiltersPopover({
+  open = true,
   filters,
   categories,
   stations,
   onChange,
   onClose,
 }: {
+  open?: boolean;
   filters: WorkspaceFilters;
   categories: Category[];
   stations: KitchenStation[];
@@ -29,14 +32,18 @@ export function MenuFiltersPopover({
 }) {
   const { t } = useTranslation();
   const panel = useRef<HTMLDivElement>(null);
+  const presence = useSurfacePresence(open);
 
   useEffect(() => {
-    panel.current?.focus({ preventScroll: true });
-  }, []);
+    if (open) panel.current?.focus({ preventScroll: true });
+  }, [open]);
+
+  if (!presence.present) return null;
 
   return (
     <div
       className="mw-popover-scrim"
+      {...presence.props}
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();

@@ -1,3 +1,4 @@
+import { authSecuritySignals } from './auth-security-signals';
 import {
   BadRequestException,
   ConflictException,
@@ -363,6 +364,7 @@ export class MfaService {
     const hashes = await this.hashRecoveryCodes(recoveryCodes);
 
     await this.prisma.$transaction(async (tx) => {
+      await this.lockUser(tx, actor.tenantId, actor.sub);
       await tx.mfaRecoveryCode.deleteMany({ where: { userId: actor.sub } });
       await tx.mfaRecoveryCode.createMany({
         data: hashes.map((codeHash) => ({ userId: actor.sub, codeHash })),
@@ -378,6 +380,7 @@ export class MfaService {
 
   async disable(actor: JwtPayload) {
     await this.prisma.$transaction(async (tx) => {
+      await this.lockUser(tx, actor.tenantId, actor.sub);
       const deleted = await tx.multiFactorCredential.deleteMany({
         where: { userId: actor.sub },
       });
@@ -511,6 +514,7 @@ export class MfaService {
     const consumedAt = new Date();
 
     await this.prisma.$transaction(async (tx) => {
+      await this.lockUser(tx, challenge.user.tenantId, challenge.userId);
       const claimed = await tx.mfaLoginChallenge.updateMany({
         where: {
           id: challenge.id,
@@ -665,6 +669,7 @@ export class MfaService {
     const verifiedAt = Math.floor(Date.now() / 1000);
 
     await this.prisma.$transaction(async (tx) => {
+      await this.lockUser(tx, actor.tenantId, actor.sub);
       await this.consumePreparedFactor(tx, actor.sub, prepared, actor);
       // Segundo fator correto zera o contador, aqui como no login por senha e
       // no `completeLoginChallenge`: as falhas que sobraram eram desta mesma
@@ -878,6 +883,8 @@ export class MfaService {
       ipRef: string | null;
     },
   ) {
+    authSecuritySignals.record('mfa_failure');
+    if (metadata.lockedNow) authSecuritySignals.record('account_lockout');
     await this.prisma.auditLog
       .create({
         data: {

@@ -36,7 +36,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -1312,10 +1312,11 @@ function processEnvironment(databaseUrl, redis) {
     OTEL_ENABLED: 'false',
     HTTP_ACCESS_LOG_ENABLED: 'false',
     METRICS_ENABLED: 'false',
-    JWT_ACCESS_SECRET: 'fresh-account-gate-access-secret-32-chars',
-    JWT_REFRESH_SECRET: 'fresh-account-gate-refresh-secret-32-chars',
-    MFA_ENCRYPTION_KEY: 'ab'.repeat(32),
-    PUBLIC_STORE_TOKEN_SECRET: 'cd'.repeat(32),
+    // Ephemeral keys belong only to this disposable run, never the checkout.
+    JWT_ACCESS_SECRET: randomBytes(32).toString('hex'),
+    JWT_REFRESH_SECRET: randomBytes(32).toString('hex'),
+    MFA_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
+    PUBLIC_STORE_TOKEN_SECRET: randomBytes(32).toString('hex'),
     TRUST_PROXY: '127.0.0.1/32',
     CORS_ORIGIN: browserOrigin,
     FRONTEND_URL: browserOrigin,

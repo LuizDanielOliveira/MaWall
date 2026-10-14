@@ -1,0 +1,449 @@
+{
+  "file": "rive/sinapse-mascot.riv",
+  "editorFile": "https://editor.rive.app/file/untitled/2651850",
+  "artboard": {
+    "name": "Mascot",
+    "width": 960,
+    "height": 960,
+    "body": {
+      "width": 573,
+      "centerX": 480,
+      "ground": 905
+    }
+  },
+  "stateMachine": "Mascot",
+  "viewModel": {
+    "name": "SinapseMascot",
+    "instance": "Instance",
+    "properties": {
+      "status": {
+        "type": "enum",
+        "enum": "SinapseStatus",
+        "values": [
+          "idle",
+          "focused",
+          "thinking",
+          "responding",
+          "success",
+          "error",
+          "searching"
+        ],
+        "initial": "idle"
+      },
+      "variant": {
+        "type": "enum",
+        "enum": "SinapseVariant",
+        "values": [
+          "hero",
+          "sidebar"
+        ],
+        "initial": "hero"
+      },
+      "lookX": {
+        "type": "number",
+        "range": [
+          -1,
+          1
+        ],
+        "initial": 0
+      },
+      "lookY": {
+        "type": "number",
+        "range": [
+          -1,
+          1
+        ],
+        "initial": 0
+      },
+      "hovered": {
+        "type": "boolean",
+        "initial": false
+      },
+      "pressed": {
+        "type": "boolean",
+        "initial": false
+      },
+      "motionIntensity": {
+        "type": "number",
+        "range": [
+          0,
+          1
+        ],
+        "initial": 1
+      },
+      "reducedMotion": {
+        "type": "boolean",
+        "initial": false
+      }
+    },
+    "triggers": [
+      "greet",
+      "blink",
+      "tap",
+      "celebrate"
+    ]
+  },
+  "layers": {
+    "status": {
+      "states": [
+        "idle",
+        "focused",
+        "thinking",
+        "responding",
+        "success",
+        "error",
+        "still",
+        "sb_idle",
+        "sb_thinking",
+        "sb_responding",
+        "searching",
+        "sb_searching"
+      ],
+      "transitions": 12
+    },
+    "attention": {
+      "states": [
+        "attn_rest",
+        "attn_hover"
+      ],
+      "transitions": 6
+    },
+    "reactions": {
+      "states": [
+        "react_rest",
+        "greet",
+        "tap",
+        "press_in",
+        "press_out",
+        "celebrate",
+        "sb_celebrate",
+        "err_gesture",
+        "ok_wait",
+        "err_wait"
+      ],
+      "transitions": 29
+    },
+    "blink": {
+      "states": [
+        "blink_auto",
+        "sb_blink_auto",
+        "blink_once",
+        "blink_slow",
+        "blink_err",
+        "blink_rest"
+      ],
+      "transitions": 14
+    }
+  },
+  "animations": {
+    "idle": {
+      "layer": "status",
+      "frames": 1800,
+      "seconds": 30,
+      "loop": "loop"
+    },
+    "focused": {
+      "layer": "status",
+      "frames": 420,
+      "seconds": 7,
+      "loop": "loop"
+    },
+    "thinking": {
+      "layer": "status",
+      "frames": 900,
+      "seconds": 15,
+      "loop": "loop"
+    },
+    "searching": {
+      "layer": "status",
+      "frames": 720,
+      "seconds": 12,
+      "loop": "loop"
+    },
+    "responding": {
+      "layer": "status",
+      "frames": 480,
+      "seconds": 8,
+      "loop": "loop"
+    },
+    "success": {
+      "layer": "status",
+      "frames": 480,
+      "seconds": 8,
+      "loop": "loop"
+    },
+    "error": {
+      "layer": "status",
+      "frames": 600,
+      "seconds": 10,
+      "loop": "loop"
+    },
+    "still": {
+      "layer": "status",
+      "frames": 2,
+      "seconds": 0.03,
+      "loop": "loop"
+    },
+    "sb_idle": {
+      "layer": "status",
+      "frames": 720,
+      "seconds": 12,
+      "loop": "loop"
+    },
+    "sb_thinking": {
+      "layer": "status",
+      "frames": 360,
+      "seconds": 6,
+      "loop": "loop"
+    },
+    "sb_searching": {
+      "layer": "status",
+      "frames": 360,
+      "seconds": 6,
+      "loop": "loop"
+    },
+    "sb_responding": {
+      "layer": "status",
+      "frames": 240,
+      "seconds": 4,
+      "loop": "loop"
+    },
+    "attn_rest": {
+      "layer": "attention",
+      "frames": 2,
+      "seconds": 0.03,
+      "loop": "loop"
+    },
+    "attn_hover": {
+      "layer": "attention",
+      "frames": 30,
+      "seconds": 0.5,
+      "loop": "oneShot"
+    },
+    "react_rest": {
+      "layer": "reactions",
+      "frames": 2,
+      "seconds": 0.03,
+      "loop": "loop"
+    },
+    "greet": {
+      "layer": "reactions",
+      "frames": 168,
+      "seconds": 2.8,
+      "loop": "oneShot"
+    },
+    "tap": {
+      "layer": "reactions",
+      "frames": 54,
+      "seconds": 0.9,
+      "loop": "oneShot"
+    },
+    "press_in": {
+      "layer": "reactions",
+      "frames": 14,
+      "seconds": 0.23,
+      "loop": "oneShot"
+    },
+    "press_out": {
+      "layer": "reactions",
+      "frames": 46,
+      "seconds": 0.77,
+      "loop": "oneShot"
+    },
+    "celebrate": {
+      "layer": "reactions",
+      "frames": 190,
+      "seconds": 3.17,
+      "loop": "oneShot"
+    },
+    "err_gesture": {
+      "layer": "reactions",
+      "frames": 150,
+      "seconds": 2.5,
+      "loop": "oneShot"
+    },
+    "sb_celebrate": {
+      "layer": "reactions",
+      "frames": 84,
+      "seconds": 1.4,
+      "loop": "oneShot"
+    },
+    "blink_auto": {
+      "layer": "blink",
+      "frames": 1140,
+      "seconds": 19,
+      "loop": "loop"
+    },
+    "sb_blink_auto": {
+      "layer": "blink",
+      "frames": 1500,
+      "seconds": 25,
+      "loop": "loop"
+    },
+    "blink_once": {
+      "layer": "blink",
+      "frames": 16,
+      "seconds": 0.27,
+      "loop": "oneShot"
+    },
+    "blink_slow": {
+      "layer": "blink",
+      "frames": 130,
+      "seconds": 2.17,
+      "loop": "oneShot"
+    },
+    "blink_rest": {
+      "layer": "blink",
+      "frames": 2,
+      "seconds": 0.03,
+      "loop": "loop"
+    }
+  },
+  "rig": {
+    "bones": [
+      "spine_base",
+      "spine_mid",
+      "spine_top",
+      "lobeBig_a",
+      "lobeBig_b",
+      "lobeSmall_a",
+      "lobeSmall_b"
+    ],
+    "nodes": [
+      "root",
+      "react",
+      "lean",
+      "lobeBig_mount",
+      "lobeBig_react",
+      "lobeSmall_mount",
+      "lobeSmall_react",
+      "face_mount",
+      "face_look",
+      "face_state",
+      "face_react",
+      "eyeL_look",
+      "eyeL_state",
+      "eyeL_blink",
+      "eyeR_look",
+      "eyeR_state",
+      "eyeR_blink",
+      "lobeBig_look",
+      "lobeBig_attn",
+      "lobeBig_tip",
+      "lobeSmall_look",
+      "lobeSmall_attn",
+      "lobeSmall_tip",
+      "face_attn",
+      "pose"
+    ],
+    "meshes": {
+      "body": 289,
+      "lobe-big": 81,
+      "lobe-small": 81
+    },
+    "dataBinds": {
+      "lean.rotation": {
+        "source": "lookX",
+        "formula": "{Input} * 0.06981 * {{SinapseMascot/motionIntensity}}",
+        "lagSeconds": 0.36,
+        "converterId": "0-209627"
+      },
+      "face_look.x": {
+        "source": "lookX",
+        "formula": "{Input} * 9 * {{SinapseMascot/motionIntensity}}",
+        "lagSeconds": 0.16,
+        "converterId": "0-209638"
+      },
+      "face_look.y": {
+        "source": "lookY",
+        "formula": "{Input} * 6 * {{SinapseMascot/motionIntensity}}",
+        "lagSeconds": 0.16,
+        "converterId": "0-209649"
+      },
+      "lobeBig_look.rotation": {
+        "source": "lookX",
+        "formula": "{Input} * 0.10472 * {{SinapseMascot/motionIntensity}}",
+        "lagSeconds": 0.7,
+        "converterId": "0-209660"
+      },
+      "lobeSmall_look.rotation": {
+        "source": "lookX",
+        "formula": "{Input} * 0.13963 * {{SinapseMascot/motionIntensity}}",
+        "lagSeconds": 0.45,
+        "converterId": "0-209672"
+      }
+    }
+  },
+  "props": {
+    "note": "Vector stickers around the character. All rest at opacity 0; only the animation that owns one shows it. The sidebar loops never show them.",
+    "count": 42,
+    "byAnimation": {
+      "idle": [
+        "z1",
+        "z2",
+        "z3",
+        "S1",
+        "S2",
+        "ticks"
+      ],
+      "focused": [
+        "ticks"
+      ],
+      "thinking": [
+        "tb1",
+        "tb2",
+        "thought",
+        "dot1",
+        "dot2",
+        "dot3",
+        "S2"
+      ],
+      "searching": [
+        "glass",
+        "arc1",
+        "arc2",
+        "arc3"
+      ],
+      "responding": [
+        "speech",
+        "ln1",
+        "ln2",
+        "ln3"
+      ],
+      "success": [
+        "S1",
+        "S2",
+        "S3",
+        "S4"
+      ],
+      "error": [
+        "sweat"
+      ],
+      "greet": [
+        "hi",
+        "puffL",
+        "puffR",
+        "R2"
+      ],
+      "tap": [
+        "puffL",
+        "puffR"
+      ],
+      "press_in": [
+        "puffL",
+        "puffR"
+      ],
+      "celebrate": [
+        "C1..C12",
+        "R1",
+        "R2",
+        "R3",
+        "puffL",
+        "puffR"
+      ],
+      "err_gesture": [
+        "bang"
+      ]
+    }
+  }
+}

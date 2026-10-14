@@ -77,7 +77,12 @@ const [
   ].map((file) => readFile(new URL(file, BASE), "utf8")),
 );
 
-const FOLHAS = [shiftCss, chatCss, brainCss, globalCss, dsCss].join("\n");
+const [chartDataCss, feedback] = await Promise.all([
+  "components/brain/sinapse-chart-data.css",
+  "components/brain/SinapseFeedback.tsx",
+].map(file => readFile(new URL(file, BASE), "utf8")));
+assert.match(sinapseChart, /import "\.\/sinapse-chart-data\.css"/);
+const FOLHAS = [shiftCss, chatCss, brainCss, globalCss, dsCss, chartDataCss].join("\n");
 
 /** Classes literais escritas no JSX (estáticas e dentro de template). */
 function classesDe(source) {
@@ -144,6 +149,7 @@ test("os botões abaixo de cada resposta continuam com estilo próprio", () => {
   // O estado escolhido não pode depender só da cor: a avaliação dada viaja
   // até a resposta e vira `aria-pressed` em cada um dos dois botões.
   assert.match(brainChat, /verdict=\{feedbackByTurn\[turn\.id\]\}/);
-  assert.match(brainChat, /aria-pressed=\{verdict === "ACCEPTED"\}/);
-  assert.match(brainChat, /aria-pressed=\{verdict === "REJECTED"\}/);
+  assert.match(brainChat, /<SinapseFeedback/);
+  assert.match(feedback, /aria-pressed=\{verdict === "ACCEPTED"\}/);
+  assert.match(feedback, /aria-pressed=\{verdict === "REJECTED"\}/);
 });

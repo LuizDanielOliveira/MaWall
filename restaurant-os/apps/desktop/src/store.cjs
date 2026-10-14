@@ -94,4 +94,4 @@ class DesktopStore {
   }
 }
 
-module.exports = { DesktopStore, MAX_HISTORY };
+module.exports = { DesktopStore, MAX_HISTORY, validateAttempt };

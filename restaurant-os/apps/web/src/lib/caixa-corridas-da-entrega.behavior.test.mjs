@@ -35,6 +35,7 @@ const translate = (key, values) =>
 const formatting = loadComponent("ui/formatters.ts", {
   "../i18n": { __esModule: true, default: { t: translate } },
 });
+const authModule = loadComponent("auth/use-auth.ts");
 formatting.configureFormatting({
   locale: "pt-BR",
   currency: "BRL",
@@ -124,7 +125,7 @@ async function setup(t, { flags = DELIVERY_ON, permissions = CASH_ONLY, items = 
         };
       },
     },
-    "../../auth/use-auth": { useAuth: () => ({ user: { permissions } }) },
+    "../../auth/use-auth": authModule,
     "../../app/use-effective-feature-flags": {
       EffectiveFeatureFlagsContext: FlagsContext,
     },
@@ -143,9 +144,13 @@ async function setup(t, { flags = DELIVERY_ON, permissions = CASH_ONLY, items = 
     React.createElement(
       QueryClientProvider,
       { client },
-      flags === null
-        ? child
-        : React.createElement(FlagsContext.Provider, { value: flags }, child),
+      React.createElement(
+        authModule.AuthContext.Provider,
+        { value: { user: { permissions } } },
+        flags === null
+          ? child
+          : React.createElement(FlagsContext.Provider, { value: flags }, child),
+      ),
     ),
   );
   t.after(async () => {

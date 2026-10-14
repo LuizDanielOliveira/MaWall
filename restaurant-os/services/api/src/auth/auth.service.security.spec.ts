@@ -79,8 +79,9 @@ describe('AuthService privileged access', () => {
           .fn<Promise<unknown[]>, [Record<string, unknown>]>()
           .mockResolvedValue([]),
       },
-      $transaction: jest.fn((operations: Array<Promise<unknown>>) =>
-        Promise.all(operations),
+      $transaction: jest.fn(
+        (operation: (tx: unknown) => Promise<unknown>): Promise<unknown> =>
+          operation(prisma),
       ),
     };
     const service = new AuthService(

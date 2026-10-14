@@ -1,0 +1,17 @@
+{
+  "name": "sinapse-mascot-art",
+  "private": true,
+  "type": "module",
+  "description": "Source project for the Sinapse mascot: layer preparation, Rive build scripts and the interactive demo.",
+  "scripts": {
+    "layers": "node scripts/prep-layers.mjs",
+    "animations": "node scripts/b10-animations.mjs",
+    "export": "node scripts/export.mjs",
+    "demo": "node serve.mjs",
+    "film": "node scripts/film-server.mjs"
+  },
+  "devDependencies": {
+    "@rive-app/canvas": "2.44.2",
+    "@rive-app/canvas-lite": "^2.44.2"
+  }
+}

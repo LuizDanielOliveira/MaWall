@@ -9,9 +9,11 @@ import { useTranslation } from "react-i18next";
 import type { ChatChart } from "../../lib/api";
 import {
   formatCurrency,
+  formatDate,
   formatNumber,
   getActiveFormatting,
 } from "../../ui/formatters";
+import "./sinapse-chart-data.css";
 
 /*
  * O GRAFICO DA RESPOSTA (11/10/2026).
@@ -100,6 +102,8 @@ function SinapseChart({
 }) {
   const { t } = useTranslation();
   const titleId = useId();
+  const dataId = useId();
+  const [showData, setShowData] = useState(false);
   const [plotRef, size] = usePlotSize();
   const [active, setActive] = useState<number | null>(null);
   const points = chart.points;
@@ -242,7 +246,25 @@ function SinapseChart({
 
       {chart.note && <p className="bchat-chart-note">{chart.note}</p>}
 
-      <table className="sr-only">
+      <button
+        type="button"
+        className="bchat-chart-data-toggle"
+        aria-expanded={showData}
+        aria-controls={dataId}
+        onClick={() => setShowData((shown) => !shown)}
+      >
+        {t(showData ? "brain.sinapse.chart.hideData" : "brain.sinapse.chart.showData")}
+      </button>
+      <div id={dataId} className={showData ? "bchat-chart-data" : "sr-only"}>
+      {chart.period && <p className="bchat-chart-provenance">
+        {t("brain.sinapse.chart.period", {
+          // The read model sends calendar dates, not instants in the viewer's zone.
+          from: formatDate(chart.period.from, "UTC"),
+          to: formatDate(chart.period.to, "UTC"),
+        })}
+      </p>}
+      <p className="bchat-chart-provenance">{t("brain.sinapse.chart.source", { reference: chart.ref })}</p>
+      <table>
         <caption>{chart.title}</caption>
         <thead>
           <tr>
@@ -259,6 +281,7 @@ function SinapseChart({
           ))}
         </tbody>
       </table>
+      </div>
     </figure>
   );
 }

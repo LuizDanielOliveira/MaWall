@@ -65,8 +65,13 @@ const dto = ler(
   "dto",
   "bill-query.dto.ts",
 );
-const ptBR = ler(lib, "..", "i18n", "locales", "pt-BR.ts");
-const enUS = ler(lib, "..", "i18n", "locales", "en-US.ts");
+// This route sees core plus its own part, not unrelated route catalogs.
+const billingCatalog = (locale) => [
+  ler(lib, "..", "i18n", "locales", `${locale}.ts`),
+  ler(lib, "..", "i18n", "locales", "parts", `${locale}.billing.ts`),
+].join("\n");
+const ptBR = billingCatalog("pt-BR");
+const enUS = billingCatalog("en-US");
 
 const AGORA = Date.parse("2026-09-17T20:00:00.000Z");
 const minutosAtras = (minutos) =>

@@ -1,6 +1,10 @@
 // Loaded with the route that uses this namespace.
 const menu = {
   menu: {
+    draftResume: {
+      confirming: "Rascunho recuperado. Reconecte e aguarde a confirmação do cadastro atual antes de salvar.",
+      changed: "O cadastro mudou ou foi removido enquanto esta tela estava fechada. Seu texto foi mantido para consulta; copie o necessário, cancele e reabra o cadastro para revisar antes de salvar.",
+    },
     storefrontFields: {
       publicNote: "Texto público da categoria (até 160 caracteres)",
       isFeatured: "Destacar esta categoria",
@@ -515,6 +519,25 @@ const menu = {
       unavailableTitle: "Indisponível para venda",
     },
     productForm: {
+      photoBrief: {
+        title: "Preparar briefing da foto",
+        intro: "Planeje a foto do prato real e confira os recortes antes de produzir uma variante.",
+        subject: "Prato de referência", unnamed: "Nome ainda não informado", pending: "A conferir com a foto real",
+        fidelity: "Preservar ingredientes, quantidade, textura e louça do prato real da foto fornecida.",
+        camera: "Capa 3:2 em três quartos, prato inteiro dentro de margem segura. Detalhe mostra um aspecto real diferente, sem ampliar a porção.",
+        light: "Mesa neutra da filial; luz lateral difusa, sombras coerentes e cores reais da comida.",
+        avoid: "Não inventar ingrediente, porção, marca, texto ou utensílio. Produzir variante apenas quando solicitada e comparar com a referência.",
+        brand: "Observações da filial e da marca",
+        coverAlt: "Descrição específica da foto de capa",
+        detailAlt: "O que a foto de detalhe mostra de diferente",
+        video: "Vídeo começa por escolha. Descrever seu conteúdo e incluir legenda/transcrição quando houver fala informativa.",
+        review: "Conferência humana antes de publicar: fidelidade ao prato, recorte mobile, descrição, dimensões e peso. Pessoas só com uso de identidade autorizado.",
+        cropLabel: "Prévia de recorte", landscape: "Capa 3:2", square: "Recorte mobile 1:1",
+        cropHint: "A linha marca uma margem para inspeção. Confira se ingredientes e louça essenciais continuam visíveis; esta prévia não altera a imagem.",
+        draftOnly: "Estas descrições ficam apenas neste briefing; não alteram o texto alternativo publicado na loja.",
+        preview: "Briefing para conferir", copy: "Copiar briefing", copied: "Briefing copiado.",
+        copyFailed: "Não foi possível copiar. Selecione o texto acima para copiar manualmente.",
+      },
       editTitle: "Editar produto",
       newTitle: "Novo produto",
       fallbackTitle: "Cadastro do cardápio",

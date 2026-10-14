@@ -22,6 +22,16 @@ test('full GET streams matching metadata with safe MIME and version condition', 
   assert.equal(response.headers.get('cache-control'), 'public, max-age=3600');
   assert.equal((await response.arrayBuffer()).byteLength, 10); assert.deepEqual(calls[1][2], { onlyIf: { etagMatches: 'v1' } });
 });
+test('quarantine is private for GET, HEAD and OPTIONS without consulting storage', async () => {
+  for (const method of ['GET', 'HEAD', 'OPTIONS']) {
+    const { env, calls } = fixture();
+    const response = await serveMedia(new Request(`https://media.example/pending/${key}`, { method }), env);
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(await response.text(), '');
+    assert.deepEqual(calls, []);
+  }
+});
 for (const [range, expected, body] of [['bytes=2-5', 'bytes 2-5/10', [2,3,4,5]], ['bytes=7-', 'bytes 7-9/10', [7,8,9]], ['bytes=-3', 'bytes 7-9/10', [7,8,9]]]) {
   test(`video seek ${range} sends only requested bytes and never a shared partial cache`, async () => {
     const { env } = fixture(); const response = await serveMedia(new Request(url, { headers: { Range: range } }), env);

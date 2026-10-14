@@ -54,6 +54,7 @@ import {
 import { useTranslation } from "react-i18next";
 import type { OrderItem, Product } from "../../lib/api";
 import { formatCurrency } from "../../ui/formatters";
+import { useTabList } from "../../ui/use-tab-list";
 import "./order-pad.css";
 
 /** Linha que ja existe no rascunho do servidor. */
@@ -184,6 +185,13 @@ function iniciais(nome: string): string {
 }
 
 export function OrderPad(props: OrderPadProps) {
+  const showAllCategories = props.categories.length > 1 || props.categoryId === "ALL";
+  const categoryTabs = useTabList({
+    items: [...(showAllCategories ? ["ALL"] : []), ...props.categories.map(([id]) => id)],
+    active: props.categoryId,
+    onChange: props.onCategoryChange,
+    orientation: "auto",
+  });
   const { t } = useTranslation();
   const gradeRef = useRef<HTMLDivElement | null>(null);
   const [caixa, setCaixa] = useState({ largura: 0, altura: 0 });
@@ -257,16 +265,14 @@ export function OrderPad(props: OrderPadProps) {
       */}
       <nav
         className="pad-rail"
-        role="tablist"
+        {...categoryTabs.listProps}
         aria-label={t("pad.categoriesAria")}
       >
-        {props.categories.length > 1 ? (
+        {showAllCategories ? (
           <button
             type="button"
-            role="tab"
-            aria-selected={props.categoryId === "ALL"}
+            {...categoryTabs.tabProps("ALL")}
             className={props.categoryId === "ALL" ? "is-active" : ""}
-            onClick={() => props.onCategoryChange("ALL")}
           >
             {t("pad.allCategories")}
           </button>
@@ -275,17 +281,15 @@ export function OrderPad(props: OrderPadProps) {
           <button
             key={id}
             type="button"
-            role="tab"
-            aria-selected={props.categoryId === id}
+            {...categoryTabs.tabProps(id)}
             className={props.categoryId === id ? "is-active" : ""}
-            onClick={() => props.onCategoryChange(id)}
           >
             {nome}
           </button>
         ))}
       </nav>
 
-      <section className="pad-menu" aria-label={t("pad.menuAria")}>
+      <section className="pad-menu" {...categoryTabs.panelProps}>
         <header className="pad-bar">
           <label className="pad-search">
             <Search size={16} aria-hidden="true" />

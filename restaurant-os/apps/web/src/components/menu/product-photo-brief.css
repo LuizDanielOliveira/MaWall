@@ -1,0 +1,112 @@
+.product-photo-brief {
+  min-inline-size: 0;
+  padding: 0.8rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  color: var(--ros-text);
+  background: var(--ros-surface-soft);
+}
+.product-photo-brief summary {
+  cursor: pointer;
+  min-block-size: 44px;
+  align-content: center;
+  font-weight: 650;
+}
+.product-photo-brief summary:focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 3px;
+}
+.product-photo-brief__body {
+  display: grid;
+  gap: 0.6rem;
+  animation: photo-brief-in var(--ros-duration-base, 220ms)
+    var(--ros-ease-enter, ease-out);
+}
+.product-photo-brief__body p {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.product-photo-brief__body[data-motion-state="closing"] {
+  pointer-events: none;
+  animation: photo-brief-out var(--ros-duration-fast, 140ms)
+    var(--ros-ease-exit, ease-in) both;
+}
+@keyframes photo-brief-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.product-photo-brief__body input,
+.product-photo-brief__body textarea {
+  inline-size: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--ros-text);
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  padding: 0.65rem;
+}
+.product-photo-brief__body textarea {
+  resize: vertical;
+}
+.product-photo-brief__controls {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.product-photo-brief__preview {
+  position: relative;
+  inline-size: min(100%, 32rem);
+  margin: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  aspect-ratio: 3/2;
+}
+.product-photo-brief__preview.is-square {
+  aspect-ratio: 1;
+}
+.product-photo-brief__preview img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.product-photo-brief__preview::after {
+  content: "";
+  position: absolute;
+  inset: 8%;
+  border: 2px dashed white;
+  box-shadow: 0 0 0 1px #0008;
+  pointer-events: none;
+}
+@keyframes photo-brief-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .product-photo-brief__body,
+  .product-photo-brief__body[data-motion-state="closing"] {
+    animation: none;
+  }
+}
+@media (pointer: coarse) {
+  .product-photo-brief__body input,
+  .product-photo-brief__body textarea {
+    font-size: 1rem;
+  }
+}

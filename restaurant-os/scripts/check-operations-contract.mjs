@@ -931,7 +931,7 @@ function checkAlertOwnership(content) {
 
   const blocks = alertBlocks(rules);
   invariant(
-    blocks.size === 44,
+    blocks.size === 47,
     `ALERT_RULE_COUNT_CHANGED:${blocks.size}`,
     paths.alertRules,
   );
@@ -987,7 +987,7 @@ function checkAlertOwnership(content) {
   }
 
   // A anotacao `release` e uma promessa sobre uma serie que alguem precisa
-  // publicar. Sem ela, as 44 regras renderizam `unknown` para sempre e o campo
+  // publicar. Sem ela, as regras renderizam `unknown` para sempre e o campo
   // vira decoracao — o defeito que este contrato existe para nao repetir.
   invariant(
     (metrics ?? "").includes("restaurant_os_build_info"),

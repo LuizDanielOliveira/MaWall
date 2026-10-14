@@ -342,7 +342,7 @@ test("V4-PER: mil paradas — paginas limitam DOM, todas as corridas sao acessiv
 
   // O mapa revela um pedido fora da pagina e muda para a vista correta.
   const remoteId = queueIds.at(-1);
-  assert.equal(session.$(`[data-delivery-id="${remoteId}"]`), null);
+  assert.equal(session.$(`[data-delivery-id="${remoteId}"]`) === null, true, "the remote delivery is not mounted before map navigation");
   map.queryHits = [{ properties: { id: remoteId } }];
   await session.React.act(async () =>
     map.fire("click", { type: "click", point: { x: 10, y: 10 } }),

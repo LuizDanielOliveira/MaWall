@@ -556,6 +556,15 @@
 }
 
 /* Vendas do link */
+.sfx-pill.sfx-funnel-method {
+  min-height: 44px;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+.sfx-funnel-method:focus-visible { outline: 2px solid var(--ros-brand-action); outline-offset: 2px; }
+.sfx-mfunnel > .sfx-funnel-method { display: flex; margin-top: 0.25rem; }
+.sfx-funnel-coverage { display: block; flex: none; font-size: 0.75rem; color: var(--ros-text-muted); margin-top: 0.25rem; }
 .sfx-kpis {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -756,7 +765,17 @@
 
 /* Cartão baixo: some só o texto SECUNDÁRIO (SPEC §2), nunca valor ou estado. */
 @container (max-height: 11rem) {
-  .sfx-tile__p--pay,
+  .sfx-tile__p--pay {
+    display: none;
+  }
+  .sfx-tile--funnel .sfx-ticketline {
+    margin-top: 0.125rem;
+  }
+}
+/* O periodo abre a metodologia com alvo de 44px, e a cobertura fica visivel.
+   As barras repetem os KPIs (aria-hidden): cedem altura antes de cortar o
+   ticket medio, inclusive no quadro wide com a previa ao lado. */
+@container (max-height: 13rem) {
   .sfx-funnel {
     display: none;
   }

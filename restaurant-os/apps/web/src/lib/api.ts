@@ -5220,6 +5220,7 @@ export type BrainOccupancyForecast = {
 
 // CoreAI (Fase 6/7): assistente operacional + feedback.
 export type AiVerdict = "ACCEPTED" | "REJECTED" | "IGNORED";
+export type AiFeedbackReason = "INCORRECT" | "INCOMPLETE" | "IRRELEVANT" | "SLOW" | "UNCLEAR" | "OTHER";
 export type AiSeverity = "info" | "warning" | "critical";
 export type AiStatement = {
   text: string;
@@ -6940,6 +6941,9 @@ export type ChatMemoryProposal = {
 export type ChatRestaurantMemory = ChatMemoryProposal & {
   id: string;
   sourceConversationId: string | null;
+  validUntil?: string | null;
+  validity?: "active" | "expired" | "source_changed" | "source_missing" | "source_revoked";
+  requiredPermissions?: string[];
   createdAt: string;
   updatedAt: string;
 };
@@ -7048,6 +7052,25 @@ export type ChatActionStatus =
   | "FAILED"
   | "EXPIRED"
   | "PREVIEW";
+export type ChatDishComparison = {
+  snapshotToken: string;
+  currency?: string;
+  observedAt: string;
+  expiresAt: string;
+  variantes: {
+    indice: number;
+    nome: string;
+    status: "pronta" | "faltam_dados";
+    precoCents: number | null;
+    custoInsumosCents: number | null;
+    contribuicaoParcialCents: number | null;
+    cmvPercent: number | null;
+    porcoes: number | null;
+    dadosFaltantes: string[];
+    avisos: string[];
+    fontes: string[];
+  }[];
+};
 export type ChatActionCard = {
   id: string;
   actionKey: string;
@@ -7060,6 +7083,7 @@ export type ChatActionCard = {
   link: string | null;
   /** Rascunho antigo (ou API antiga) nao traz: o cartao usa as linhas. */
   detalhe?: ChatActionDetail | null;
+  comparacao?: ChatDishComparison | null;
 };
 export type ChatConversationSummary = {
   id: string;
@@ -10926,6 +10950,7 @@ export const api = {
     body: {
       decisionLogId: string;
       verdict: AiVerdict;
+      reasonCode?: AiFeedbackReason;
       note?: string;
       statementRef?: string;
     },
@@ -14428,6 +14453,13 @@ export type StorefrontConfig = StorefrontCaps & StorefrontV5ConfigInput & {
     visits: number;
     orders: number;
     conversionPercent: number | null;
+    startsAt?: string;
+    endsAt?: string;
+    summarizedAt?: string;
+    resolution?: "closed_hour";
+    coverage?: "unknown";
+    visitsMeaning?: "page_openings";
+    ordersMeaning?: "created_tickets";
   };
   /*
    * LEITURAS DO PAINEL QUE NASCERAM COM A ABA NOVA (contrato c3, 02/10/2026).

@@ -18,6 +18,36 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
+
+/** Windows readers/antivirus can hold a short rename lock. Never remove the
+ * previous complete report: retry the atomic replacement with 775 ms of scheduled backoff,
+ * then propagate the last filesystem error and keep both files intact. */
+export function replaceGateReportSync(
+  temporary,
+  destination,
+  {
+    platform = process.platform,
+    rename = renameSync,
+    pause = (milliseconds) =>
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds),
+  } = {},
+) {
+  const delays = [25, 50, 100, 200, 200, 200];
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      rename(temporary, destination);
+      return;
+    } catch (error) {
+      if (
+        platform !== "win32" ||
+        !["EPERM", "EACCES", "EBUSY"].includes(error?.code) ||
+        attempt === delays.length
+      ) throw error;
+      pause(delays[attempt]);
+    }
+  }
+}
+
 export const GATE_LOCAL_REPORT_KIND = "mawall.gate-local.report";
 export const GATE_LOCAL_REPORT_SCHEMA_VERSION = 1;
 
@@ -86,7 +116,7 @@ export function createGateLocalReport(
     mkdirSync(dirname(absolute), { recursive: true });
     const temporario = `${absolute}.${process.pid}.tmp`;
     writeFileSync(temporario, `${JSON.stringify(report, null, 2)}\n`, "utf8");
-    renameSync(temporario, absolute);
+    replaceGateReportSync(temporario, absolute);
   };
 
   const etapa = (indice) => {

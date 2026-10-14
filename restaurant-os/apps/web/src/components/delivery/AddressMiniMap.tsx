@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MapPin, MapPinOff } from "lucide-react";
 import {
@@ -10,6 +10,8 @@ import {
 } from "../../lib/mapbox-gl-loader";
 import { deliveryPalette } from "./geo-sim";
 import { ADDRESS_NUMBER_SOURCE, applyAddressNumberLabels } from "./map-address-labels";
+import { stepAddressPoint, type AddressDirection } from "./address-keyboard";
+import "./address-keyboard.css";
 
 /**
  * MINIMAPA DO ENDERECO — o mapa ao lado de quem esta digitando.
@@ -140,6 +142,37 @@ function GlMiniMap({
   const readyRef = useRef(false);
   const usableRef = useRef(false);
   const [mapEpoch, setMapEpoch] = useState(0);
+  const [usable, setUsable] = useState(false);
+  const [step, setStep] = useState(10);
+  const [draft, setDraft] = useState<{ basis: Point; point: Point } | null>(null);
+  const adjustmentId = useId();
+  const directionLabels = {
+    north: t("delivery.address.map.keyboardNorth"),
+    west: t("delivery.address.map.keyboardWest"),
+    east: t("delivery.address.map.keyboardEast"),
+    south: t("delivery.address.map.keyboardSouth"),
+  };
+  const adjustButton = useRef<HTMLButtonElement | null>(null);
+  const firstDirection = useRef<HTMLButtonElement | null>(null);
+  const adjustmentPanel = useRef<HTMLDivElement | null>(null);
+  const editing = draft !== null && point !== null && draft.basis.lat === point.lat && draft.basis.lng === point.lng;
+  const shownPoint = editing ? draft.point : point;
+  const zoneData = useRef({ origin, zones, maxKm });
+  zoneData.current = { origin, zones, maxKm };
+  useEffect(() => {
+    if (editing) firstDirection.current?.focus();
+    else if (adjustmentPanel.current?.contains(document.activeElement)) adjustButton.current?.focus();
+  }, [editing]);
+  function adjust(direction: AddressDirection) {
+    if (!usableRef.current || !editing) return;
+    setDraft((current) => current ? { ...current, point: stepAddressPoint(current.point, direction, step) } : null);
+  }
+  function finishAdjustment(apply: boolean) {
+    if (apply && (!usableRef.current || !editing)) return;
+    if (apply && draft) moveRef.current(draft.point);
+    setDraft(null);
+    adjustButton.current?.focus();
+  }
   // O callback muda a cada render do pai; o listener do mapa e registrado uma
   // vez. A ref e o que impede o listener de chamar uma versao velha da funcao.
   const moveRef = useRef(onPinMove);
@@ -183,6 +216,7 @@ function GlMiniMap({
         function publishReadiness(ready: boolean) {
           if (usableRef.current === ready) return;
           usableRef.current = ready;
+          setUsable(ready);
           readinessCallback.current?.(ready);
         }
         function verifyReadiness() {
@@ -204,6 +238,8 @@ function GlMiniMap({
           // Optional number coverage must never prevent the basemap, zones or
           // draggable entrance from mounting if an extra layer is unavailable.
           try { applyAddressNumberLabels(map, dark); } catch { /* keep the usable basemap */ }
+           const currentZones = zoneData.current;
+           syncZones(map, currentZones.origin, currentZones.zones, currentZones.maxKm);
         };
         themeObserver = new MutationObserver(syncTheme);
         themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
@@ -270,7 +306,10 @@ function GlMiniMap({
         map.on("click", (event) => {
           const lngLat = (event as { lngLat?: { lng: number; lat: number } })
             ?.lngLat;
-          if (lngLat && usableRef.current) moveRef.current({ lat: lngLat.lat, lng: lngLat.lng });
+          if (lngLat && usableRef.current) {
+            setDraft(null);
+            moveRef.current({ lat: lngLat.lat, lng: lngLat.lng });
+          }
         });
       })
       .catch(() => {
@@ -324,7 +363,7 @@ function GlMiniMap({
     const map = mapRef.current;
     if (!map) return;
 
-    if (!point) {
+    if (!shownPoint) {
       markerRef.current?.remove();
       markerRef.current = null;
       return;
@@ -347,22 +386,25 @@ function GlMiniMap({
         };
         marker.on?.("dragend", () => {
           const next = marker.getLngLat?.();
-          if (next && usableRef.current) moveRef.current({ lat: next.lat, lng: next.lng });
+          if (next && usableRef.current) {
+            setDraft(null);
+            moveRef.current({ lat: next.lat, lng: next.lng });
+          }
         });
-        marker.setLngLat([point.lng, point.lat]).addTo(map);
+        marker.setLngLat([shownPoint.lng, shownPoint.lat]).addTo(map);
         markerRef.current = marker;
       }
-      markerRef.current.setLngLat([point.lng, point.lat]);
+      markerRef.current.setLngLat([shownPoint.lng, shownPoint.lat]);
       markerRef.current
         .getElement()
         .classList.toggle("is-out", Boolean(outOfRange));
       mapRef.current.easeTo({
-        center: [point.lng, point.lat], zoom: Math.max(17.5, mapRef.current.getZoom()),
+        center: [shownPoint.lng, shownPoint.lat], zoom: Math.max(17.5, mapRef.current.getZoom()),
         duration: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 420,
       });
     });
     return () => { cancelled = true; };
-  }, [point, outOfRange, token, mapEpoch]);
+  }, [shownPoint, outOfRange, token, mapEpoch]);
 
   // Aneis de zona: mudam quando a loja muda a configuracao de entrega.
   useEffect(() => {
@@ -377,6 +419,44 @@ function GlMiniMap({
       <p className="amm-hint">
         <MapPin size={12} /> {t("delivery.address.map.dragHint")}
       </p>
+      <button
+        ref={adjustButton}
+        type="button"
+        className="amm-adjust-button"
+        aria-expanded={editing}
+        aria-controls={adjustmentId}
+        aria-disabled={!usable || !point}
+        onClick={() => {
+          if (usableRef.current && point) setDraft({ basis: { ...point }, point: { ...point } });
+        }}
+      >{t("delivery.address.map.keyboardAdjust")}</button>
+      <div ref={adjustmentPanel} id={adjustmentId} hidden={!editing} className="amm-adjust" role="group"
+        aria-label={t("delivery.address.map.keyboardAdjust")}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); finishAdjustment(false); return; }
+          if (event.target instanceof HTMLSelectElement || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+          const directions: Record<string, AddressDirection> = { ArrowUp: "north", ArrowRight: "east", ArrowDown: "south", ArrowLeft: "west" };
+          const direction = directions[event.key];
+          if (direction && editing && usableRef.current) { event.preventDefault(); event.stopPropagation(); adjust(direction); }
+        }}>
+        <p>{t("delivery.address.map.keyboardHint", { meters: step })}</p>
+        <label>{t("delivery.address.map.keyboardStep")}
+          <select value={step} onChange={(event) => setStep(Number(event.target.value))} disabled={!usable}>
+            {[1, 10, 50].map((meters) => <option key={meters} value={meters}>{t("delivery.address.map.keyboardMeters", { meters })}</option>)}
+          </select>
+        </label>
+        <div className="amm-adjust-directions">
+          {(["north", "west", "east", "south"] as const).map((direction, index) => <button
+            key={direction} ref={index === 0 ? firstDirection : undefined} type="button" disabled={!usable}
+            onClick={() => adjust(direction)}>{directionLabels[direction]}</button>)}
+        </div>
+        <output aria-live="polite">{shownPoint && t("delivery.address.map.keyboardPosition", { lat: shownPoint.lat.toFixed(6), lng: shownPoint.lng.toFixed(6) })}</output>
+        {!usable && <p role="status">{t("delivery.address.map.unavailableNote")}</p>}
+        <div className="amm-adjust-actions">
+          <button type="button" disabled={!usable || !editing} onClick={() => finishAdjustment(true)}>{t("delivery.address.map.keyboardApply")}</button>
+          <button type="button" onClick={() => finishAdjustment(false)}>{t("common.cancel")}</button>
+        </div>
+      </div>
     </div>
   );
 }

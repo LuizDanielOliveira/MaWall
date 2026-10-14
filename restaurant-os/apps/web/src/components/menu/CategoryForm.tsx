@@ -3,13 +3,19 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { authenticationTransitionPending } from "../../lib/authorization-session";
 import type { Category } from "../../lib/api";
+import { useMenuDraftFields, type CategoryDraftFields } from "./menu-draft-fields";
 import { menuFormShellRef } from "./menu-form-shell";
+import { useMenuPanelDialog } from "./use-menu-panel-dialog";
 
 export function CategoryForm({
   category,
   saving,
   onSave,
   onCancel,
+  responsiveDialog = false,
+  draft,
+  onDraftChange,
+  saveBlockedReason,
 }: {
   category: Category | null;
   saving: boolean;
@@ -21,27 +27,32 @@ export function CategoryForm({
     isFeatured: boolean;
   }) => Promise<boolean>;
   onCancel: () => void;
+  responsiveDialog?: boolean;
+  draft?: CategoryDraftFields;
+  onDraftChange?: (fields: CategoryDraftFields) => void;
+  saveBlockedReason?: string;
 }) {
   const { t } = useTranslation();
-  const [name, setName] = useState("");
-  const [sortOrder, setSortOrder] = useState("0");
-  const [isActive, setIsActive] = useState(true);
-  const [publicNote, setPublicNote] = useState("");
-  const [isFeatured, setIsFeatured] = useState(false);
+  const dialog = useMenuPanelDialog(onCancel, responsiveDialog, false, menuFormShellRef);
+  const { fields, setter } = useMenuDraftFields<CategoryDraftFields>(category, () => ({
+    name: category?.name ?? "",
+    sortOrder: String(category?.sortOrder ?? 0),
+    isActive: category?.isActive ?? true,
+    publicNote: category?.publicNote ?? "",
+    isFeatured: category?.isFeatured ?? false,
+  }), draft, onDraftChange);
+  const { name, sortOrder, isActive, publicNote, isFeatured } = fields;
+  const setName = setter("name");
+  const setSortOrder = setter("sortOrder");
+  const setIsActive = setter("isActive");
+  const setPublicNote = setter("publicNote");
+  const setIsFeatured = setter("isFeatured");
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setName(category?.name ?? "");
-    setSortOrder(String(category?.sortOrder ?? 0));
-    setIsActive(category?.isActive ?? true);
-    setPublicNote(category?.publicNote ?? "");
-    setIsFeatured(category?.isFeatured ?? false);
-    setError(null);
-  }, [category]);
+  useEffect(() => { setError(null); }, [category]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (authenticationTransitionPending()) return;
+    if (authenticationTransitionPending() || saveBlockedReason) return;
     setError(null);
     const order = Number(sortOrder);
 
@@ -71,7 +82,8 @@ export function CategoryForm({
   return (
     <aside
       className="menu-form-panel menu-category-form-panel"
-      ref={menuFormShellRef}
+      {...dialog}
+      aria-label={t("menu.categoryForm.fallbackTitle")}
     >
       <header>
         <div>
@@ -154,12 +166,13 @@ export function CategoryForm({
         )}
 
         {error && <div className="menu-form-error">{error}</div>}
+        {saveBlockedReason && <p role="status" className="menu-form-warning">{saveBlockedReason}</p>}
 
         <footer>
           <button type="button" onClick={onCancel}>
             {t("menu.common.cancel")}
           </button>
-          <button type="submit" className="is-primary" disabled={saving}>
+          <button type="submit" className="is-primary" disabled={saving || Boolean(saveBlockedReason)}>
             <Save size={16} />
             {saving ? t("menu.common.saving") : t("menu.categoryForm.save")}
           </button>

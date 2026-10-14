@@ -849,6 +849,36 @@ test('--mawall-quit=installer leaves through the Sair do MaWall path, only on ex
   assert.equal(running.dialogs.length, 0);
 });
 
+test('installer handoff refuses uncertainty until explicit local acknowledgement', async (t) => {
+  const context = await bootWithPrinter(t, { outcome: 'uncertain' });
+  const pending = await context.print();
+  context.app.emit('second-instance', {}, ['C:\\MaWall\\MaWall.exe', '--mawall-quit=installer'], 'C:\\');
+  await settle();
+  assert.equal(context.app.quitted, undefined);
+  assert.equal(context.dialogs.at(-1)[1].title, 'Atualização aguardando conferência');
+  assert.equal(context.submissions.length, 1);
+  await context.ipc.get('mawall:settings:open')(eventFor(context.appView.webContents));
+  context.responses.push(1);
+  await context.ipc.get('mawall:journal:acknowledge')(eventFor(context.settingsWindow().webContents), pending.attemptId);
+  context.app.emit('second-instance', {}, ['C:\\MaWall\\MaWall.exe', '--mawall-quit=installer'], 'C:\\');
+  await settle();
+  assert.equal(context.app.quitted, true);
+  assert.equal(context.submissions.length, 1, 'installer neither acknowledges nor resubmits a print');
+});
+
+test('cancelled installer handoff releases the printer freeze while retaining journal idempotency', async (t) => {
+  const context = await bootWithPrinter(t, { outcome: 'submitted' });
+  context.appView.webContents.preventsUnload = true;
+  const first = await context.print();
+  context.app.emit('second-instance', {}, ['C:\\MaWall\\MaWall.exe', '--mawall-quit=installer'], 'C:\\');
+  await assert.rejects(context.print(), /atualização/);
+  await settle();
+  assert.equal(context.app.quitted, undefined);
+  const duplicate = await context.print();
+  assert.equal(duplicate.attemptId, first.attemptId); assert.equal(duplicate.duplicate, true);
+  assert.equal(context.submissions.length, 1);
+});
+
 test('window state: saved maximized window keeps its normal size; off-screen position is centered', async (t) => {
   const { main, app, stateFile } = await boot(t, { windowState: { version: 1,
     bounds: { x: 5000, y: 3000, width: 1200, height: 800 }, maximized: false } });
@@ -1727,22 +1757,27 @@ for (const skip of [false, true]) {
     assert.equal(context.app.quitted, undefined, 'waiting for the print keeps the app alive');
     assert.equal(panel.closeCalls.length, 0, 'the panel cannot bypass the print decision');
     assert.equal(context.processEvents.listenerCount('uncaughtException'), 0, 'quit guard is not armed while staying');
-    context.responses.push(1, 0);
+    context.app.emit('second-instance', {}, ['C:\\MaWall\\MaWall.exe', ...args, '--mawall-quit=installer'], 'C:\\');
+    await settle();
+    assert.equal(context.dialogs.at(-1)[1].title, 'Atualização aguardando conferência');
+    assert.equal(context.app.quitted, undefined, 'installer cannot override an in-flight print');
+    assert.equal(panel.closeCalls.length, 0, 'installer does not release the panel with an in-flight print');
+    context.release({ status: 'submitted' }); await sending;
+    context.responses.push(0);
     context.app.emit('second-instance', {}, ['C:\\MaWall\\MaWall.exe', ...args, '--mawall-quit=installer'], 'C:\\');
     await settle();
     assert.equal(context.dialogs.at(-1)[1].message, 'O painel tem alterações não salvas. Sair mesmo assim?');
-    assert.equal(context.app.quitted, undefined, 'declining data loss still keeps the app alive');
+    assert.equal(context.app.quitted, undefined, 'declining data loss cancels update handoff');
     assert.equal(panel.destroyed, false);
     assert.equal(context.processEvents.listenerCount('uncaughtException'), 0);
-    context.responses.push(1, 1);
+    context.responses.push(1);
     context.app.quit(); await settle();
-    assert.equal(context.dialogs.at(-2)[1].title, 'Impressão em andamento', 'a later quit asks about the pending print again');
+    assert.equal(context.dialogs.at(-1)[1].title, 'Alterações não salvas');
     assert.equal(context.app.quitted, true);
     assert.equal(context.main.destroyed, true);
     assert.equal(context.appView.webContents, undefined, 'real Electron 44 view shape after closing');
     assert.equal(context.processEvents.listenerCount('uncaughtException'), 1);
     assert.equal(context.submissions.length, 1, 'there is no automatic resubmission');
-    context.release({ status: 'submitted' }); await sending.catch(() => {});
   });
 
   test(`Jump List opt-out ${skip}: quitting during load reaches natural lifecycle completion`, async (t) => {

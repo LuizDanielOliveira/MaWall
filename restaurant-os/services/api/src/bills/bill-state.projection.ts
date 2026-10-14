@@ -7,6 +7,7 @@ import {
   BillEventType,
   type BillAmountsPayload,
   type BillOpenedPayload,
+  type BillPaymentReversedPayload,
 } from './bill-events';
 
 /**
@@ -37,6 +38,8 @@ export class BillStateProjection implements Projection, OnModuleInit {
         return this.onPaymentRequested(event, tx);
       case BillEventType.PaymentRegistered:
         return this.onPaymentRegistered(event, tx);
+      case BillEventType.PaymentReversed:
+        return this.onPaymentReversed(event, tx);
       case BillEventType.DiscountApplied:
         return this.onAmounts(event, tx);
       case BillEventType.Resumed:
@@ -100,7 +103,7 @@ export class BillStateProjection implements Projection, OnModuleInit {
         status: payload.status,
         totalCents: payload.totalCents,
         paidCents: payload.paidCents ?? 0,
-        paidAt: payload.status === 'PAID' ? event.occurredAt : undefined,
+        paidAt: payload.status === 'PAID' ? event.occurredAt : null,
         lastGlobalSeq: event.globalSequence,
       },
     });
@@ -113,6 +116,66 @@ export class BillStateProjection implements Projection, OnModuleInit {
       data: {
         status: payload.status,
         totalCents: payload.totalCents,
+        lastGlobalSeq: event.globalSequence,
+      },
+    });
+  }
+
+  private async onPaymentReversed(
+    event: StoredEvent,
+    tx: Prisma.TransactionClient,
+  ) {
+    const payload = event.payload as unknown as BillPaymentReversedPayload;
+    const current = await tx.billStateView.findFirst({
+      where: { billId: payload.billId, tenantId: event.tenantId },
+    });
+    if (!current || current.lastGlobalSeq >= event.globalSequence) return;
+    // Historical reversals are deltas. PENDING payments cannot be reversed in
+    // BillsService, so every accepted v1 reversal reduces received money.
+    // Do not consult today's mutable Bill: replay must reproduce the stream.
+    const absolute =
+      payload.paidCents !== undefined &&
+      payload.totalCents !== undefined &&
+      payload.status !== undefined;
+    const paidCents = absolute
+      ? payload.paidCents!
+      : current.paidCents - payload.amountCents;
+    const totalCents = absolute ? payload.totalCents! : current.totalCents;
+    if (
+      !Number.isSafeInteger(paidCents) ||
+      paidCents < 0 ||
+      !Number.isSafeInteger(totalCents) ||
+      totalCents < 0
+    ) {
+      throw new Error(
+        `Invalid reversal balance in event ${event.id}; reconcile the incomplete stream`,
+      );
+    }
+    const terminal =
+      current.status === 'CLOSED' || current.status === 'CANCELLED';
+    const status = terminal
+      ? current.status
+      : absolute
+        ? payload.status!
+        : current.status === 'OPEN'
+          ? 'OPEN'
+          : paidCents <= 0
+            ? 'PAYMENT_REQUESTED'
+            : paidCents < totalCents
+              ? 'PARTIALLY_PAID'
+              : 'PAID';
+    await tx.billStateView.updateMany({
+      where: {
+        billId: payload.billId,
+        tenantId: event.tenantId,
+        lastGlobalSeq: { lt: event.globalSequence },
+      },
+      data: {
+        status,
+        totalCents,
+        paidCents,
+        paidAt:
+          paidCents >= totalCents && paidCents > 0 ? current.paidAt : null,
         lastGlobalSeq: event.globalSequence,
       },
     });

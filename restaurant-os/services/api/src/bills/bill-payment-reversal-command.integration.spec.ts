@@ -14,7 +14,7 @@ import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service'
 import type { MfaService } from '../auth/mfa.service';
 import { CashWalletService } from '../cash-registers/cash-wallet.service';
 import { PrismaService } from '../database/prisma.service';
-import { NOOP_DOMAIN_EVENTS } from '../domain-events/domain-events.service';
+import { DomainEventsService } from '../domain-events/domain-events.service';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import type { StockService } from '../inventory/stock.service';
 import type { RealtimeService } from '../realtime/realtime.service';
@@ -98,6 +98,8 @@ describe('payment reversal through the real HTTP command boundary', () => {
         where: { tenantId },
       });
       await prismaControl.idempotencyKey.deleteMany({ where: { tenantId } });
+      await prismaControl.outboxEvent.deleteMany({ where: { tenantId } });
+      await prismaControl.eventStoreEntry.deleteMany({ where: { tenantId } });
       await prismaControl.tenant.deleteMany({ where: { id: tenantId } });
     });
   });
@@ -137,6 +139,21 @@ describe('payment reversal through the real HTTP command boundary', () => {
       );
 
       expect(reversed.paidCents).toBe(0);
+      const reversalEvent =
+        await prismaControl.eventStoreEntry.findFirstOrThrow({
+          where: {
+            tenantId,
+            aggregateId: fixture.billId,
+            eventType: 'bill.payment_reversed',
+          },
+          orderBy: { globalSequence: 'desc' },
+        });
+      expect(reversalEvent.eventVersion).toBe(2);
+      expect(reversalEvent.payload).toMatchObject({
+        status: reversed.status,
+        totalCents: reversed.totalCents,
+        paidCents: reversed.paidCents,
+      });
       const reversals = await prismaControl.paymentReversal.findMany({
         where: { tenantId, billId: fixture.billId },
       });
@@ -408,7 +425,7 @@ function billsController(prisma: PrismaService, mfaEnabled: () => boolean) {
     settings,
     stock,
     wallet,
-    NOOP_DOMAIN_EVENTS,
+    new DomainEventsService(prisma, configService(process.env.DATABASE_URL!)),
     idempotency,
   );
   return new BillsController(service, idempotency, stepUp);

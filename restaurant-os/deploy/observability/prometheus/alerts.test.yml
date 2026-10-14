@@ -4,6 +4,58 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
+  - name: authentication spikes require sustained minimum volume
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_auth_security_events_total{event="refresh_reuse"}'
+        values: "0+1x15"
+      - series: 'restaurant_os_auth_security_events_total{event="mfa_failure"}'
+        values: "0+5x15"
+      - series: 'restaurant_os_auth_security_events_total{event="account_lockout"}'
+        values: "0+1x15"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: MaWallRefreshReuseSpike
+        exp_alerts:
+          - exp_labels: { severity: warning, owner: security-reviewer, sla: 30m }
+            exp_annotations:
+              summary: Repeated refresh token reuse detected
+              description: At least three reuse events in ten minutes; investigate audit evidence before classifying an attack. Counts are events, not unique accounts.
+              runbook: docs/resposta-a-incidentes.md#mawallrefreshreusespike
+              release: unknown
+      - eval_time: 8m
+        alertname: MaWallMfaLockoutSpike
+        exp_alerts:
+          - exp_labels: { severity: warning, owner: security-reviewer, sla: 30m }
+            exp_annotations:
+              summary: MFA failures and account lockouts increased
+              description: MFA failures and lockouts exceeded the minimum volume in the same window. This aggregate does not prove they concern the same account.
+              runbook: docs/resposta-a-incidentes.md#mawallmfalockoutspike
+              release: unknown
+  - name: isolated retry and MFA mistakes do not page
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_auth_security_events_total{event="refresh_reuse"}'
+        values: "0 1x20"
+      - series: 'restaurant_os_auth_security_events_total{event="mfa_failure"}'
+        values: "0+1x20"
+      - series: 'restaurant_os_auth_security_events_total{event="account_lockout"}'
+        values: "0x20"
+    alert_rule_test:
+      - { eval_time: 8m, alertname: MaWallRefreshReuseSpike, exp_alerts: [] }
+      - { eval_time: 8m, alertname: MaWallMfaLockoutSpike, exp_alerts: [] }
+  - name: expired authentication spike resolves and reset does not fabricate events
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_auth_security_events_total{event="refresh_reuse"}'
+        values: "0+1x5 5x5 0x20"
+      - series: 'restaurant_os_auth_security_events_total{event="mfa_failure"}'
+        values: "0+5x5 25x5 0x20"
+      - series: 'restaurant_os_auth_security_events_total{event="account_lockout"}'
+        values: "0+1x5 5x5 0x20"
+    alert_rule_test:
+      - { eval_time: 25m, alertname: MaWallRefreshReuseSpike, exp_alerts: [] }
+      - { eval_time: 25m, alertname: MaWallMfaLockoutSpike, exp_alerts: [] }
   - name: postgres critical capacity signals fire without duplicate warnings
     interval: 1m
     input_series:
@@ -1306,3 +1358,84 @@ tests:
               description: A query in an authenticated request touched another tenant's data. In log mode the response was still delivered.
               runbook: docs/resposta-a-incidentes.md#mawalltenantisolationviolation
               release: 8e1c1da4ce0d9f0b5a1d2e3f4a5b6c7d8e9f0a1b
+
+  - name: order burn needs two windows and resolves after recovery
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_http_requests_total{method="POST",route="/v1/orders/direct",status_code="201"}'
+        values: '0+19x60 1160+20x20'
+      - series: 'restaurant_os_http_requests_total{method="POST",route="/v1/orders/direct",status_code="500"}'
+        values: '0+1x60 60+0x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MaWallCommandBudgetBurn
+        exp_alerts:
+          - exp_labels: { journey: order, severity: warning, owner: operations-owner, sla: 30m }
+            exp_annotations: {"summary":"Selected operational commands are consuming their error budget","description":"Both five-minute and one-hour windows exceed 7.2 times the 0.5 percent error budget with minimum traffic. This is API command availability, not confirmed payment settlement or delivery completion.","runbook":"docs/resposta-a-incidentes.md#mawallcommandbudgetburn","release":"unknown"}
+      - eval_time: 70m
+        alertname: MaWallCommandBudgetBurn
+        exp_alerts: []
+  - name: payment burn needs two windows and resolves after recovery
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_http_requests_total{method="POST",route="/bills/:id/payments",status_code="201"}'
+        values: '0+19x60 1160+20x20'
+      - series: 'restaurant_os_http_requests_total{method="POST",route="/bills/:id/payments",status_code="500"}'
+        values: '0+1x60 60+0x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MaWallCommandBudgetBurn
+        exp_alerts:
+          - exp_labels: { journey: payment, severity: warning, owner: operations-owner, sla: 30m }
+            exp_annotations: {"summary":"Selected operational commands are consuming their error budget","description":"Both five-minute and one-hour windows exceed 7.2 times the 0.5 percent error budget with minimum traffic. This is API command availability, not confirmed payment settlement or delivery completion.","runbook":"docs/resposta-a-incidentes.md#mawallcommandbudgetburn","release":"unknown"}
+      - eval_time: 70m
+        alertname: MaWallCommandBudgetBurn
+        exp_alerts: []
+  - name: delivery burn needs two windows and resolves after recovery
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_http_requests_total{method="POST",route="/v1/delivery/:id/deliver",status_code="201"}'
+        values: '0+19x60 1160+20x20'
+      - series: 'restaurant_os_http_requests_total{method="POST",route="/v1/delivery/:id/deliver",status_code="500"}'
+        values: '0+1x60 60+0x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MaWallCommandBudgetBurn
+        exp_alerts:
+          - exp_labels: { journey: delivery, severity: warning, owner: operations-owner, sla: 30m }
+            exp_annotations: {"summary":"Selected operational commands are consuming their error budget","description":"Both five-minute and one-hour windows exceed 7.2 times the 0.5 percent error budget with minimum traffic. This is API command availability, not confirmed payment settlement or delivery completion.","runbook":"docs/resposta-a-incidentes.md#mawallcommandbudgetburn","release":"unknown"}
+      - eval_time: 70m
+        alertname: MaWallCommandBudgetBurn
+        exp_alerts: []
+  - name: command SLO does not infer success from missing traffic or alert on a tiny cohort
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_http_requests_total{method="POST",route="/orders",status_code="500"}'
+        values: '0 1+0x30'
+      - series: 'restaurant_os_http_requests_total{method="POST",route="/orders",status_code="201"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MaWallCommandBudgetBurn
+        exp_alerts: []
+    promql_expr_test:
+      - expr: restaurant_os_journey_availability:ratio28d{journey="payment"}
+        eval_time: 10m
+        exp_samples: []
+  - name: business refusals stay out of API availability and counter reset is not failure
+    interval: 1m
+    input_series:
+      - series: 'restaurant_os_http_requests_total{method="POST",route="/v1/bills/:id/payments",status_code="201"}'
+        values: '0+20x10 0+20x20'
+      - series: 'restaurant_os_http_requests_total{method="POST",route="/v1/bills/:id/payments",status_code="409"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MaWallCommandBudgetBurn
+        exp_alerts: []
+    promql_expr_test:
+      - expr: restaurant_os_journey_availability:ratio28d{journey="payment"}
+        eval_time: 20m
+        exp_samples:
+          - labels: 'restaurant_os_journey_availability:ratio28d{journey="payment"}'
+            value: 1

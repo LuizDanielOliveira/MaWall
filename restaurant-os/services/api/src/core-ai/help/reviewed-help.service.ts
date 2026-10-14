@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import type { HelpPage, HelpProcedure } from '@restaurant-os/help-catalog';
 import { FeatureFlagsService } from '../../feature-flags/feature-flags.service';
 import { buildSystemGuide } from './system-guide';
@@ -14,6 +15,13 @@ export type ReviewedHelpProcedure = Readonly<{
   procedureId: string;
   title: string;
   whenToUse: string;
+  requiredPermissions: readonly string[];
+  provenance: Readonly<{
+    kind: 'product_help';
+    releaseSha: string;
+    contentHash: string;
+    reviewedAt: string;
+  }>;
   steps: readonly ReviewedHelpStep[];
 }>;
 
@@ -69,10 +77,12 @@ export function selectReviewedHelp(input: {
   pages: readonly HelpPage[];
 }): ReviewedHelpProcedure[] {
   const query = normalize(input.query);
+  if (queryTokens(query).length === 0) return [];
   return input.pages
     .filter(
       (page) =>
         page.contentStatus === 'REVIEWED' &&
+        Boolean(page.reviewedAt && page.owner) &&
         page.audiences.includes('authenticated') &&
         permits(
           page.requiredPermissions,
@@ -98,24 +108,66 @@ export function selectReviewedHelp(input: {
           score: score(query, page, procedure),
         })),
     )
-    .filter((item) => !query || item.score > 0)
+    .filter((item) => item.score > 0)
     .sort(
       (left, right) =>
         right.score - left.score ||
         left.procedure.procedureId.localeCompare(right.procedure.procedureId),
     )
     .slice(0, 5)
-    .map(({ page, procedure }) => ({
-      pageId: page.pageId,
-      procedureId: procedure.procedureId,
-      title: procedure.title['pt-BR'],
-      whenToUse: procedure.whenToUse['pt-BR'],
-      steps: procedure.steps.map((step, index) => ({
-        ref: `help:${input.releaseSha}:${procedure.procedureId}:${index + 1}`,
-        action: step.action['pt-BR'],
-        expect: step.expect['pt-BR'],
-      })),
-    }));
+    .map(({ page, procedure }) => {
+      const contentHash = createHash('sha256')
+        .update(
+          JSON.stringify({
+            pageId: page.pageId,
+            title: procedure.title,
+            whenToUse: procedure.whenToUse,
+            preconditions: procedure.preconditions,
+            steps: procedure.steps,
+            outcome: procedure.outcome,
+            troubleshooting: procedure.troubleshooting,
+            pagePermissions: page.requiredPermissions,
+            pageMode: page.permissionMode,
+            procedurePermissions: procedure.requiredPermissions,
+            procedureMode: procedure.permissionMode,
+          }),
+        )
+        .digest('hex');
+      // Keep one actually granted witness for an any-of rule. Revoking that
+      // witness conservatively invalidates history, even if another grant remains.
+      const witnesses = (required: readonly string[], mode: 'all' | 'any') =>
+        mode === 'all'
+          ? [...required]
+          : required
+              .filter((permission) => input.permissions.includes(permission))
+              .slice(0, 1);
+      return {
+        pageId: page.pageId,
+        procedureId: procedure.procedureId,
+        title: procedure.title['pt-BR'],
+        whenToUse: procedure.whenToUse['pt-BR'],
+        requiredPermissions: [
+          ...new Set([
+            ...witnesses(page.requiredPermissions, page.permissionMode),
+            ...witnesses(
+              procedure.requiredPermissions,
+              procedure.permissionMode,
+            ),
+          ]),
+        ].sort(),
+        provenance: {
+          kind: 'product_help' as const,
+          releaseSha: input.releaseSha,
+          contentHash,
+          reviewedAt: page.reviewedAt!,
+        },
+        steps: procedure.steps.map((step, index) => ({
+          ref: `help:${input.releaseSha}:${contentHash.slice(0, 16)}:${procedure.procedureId}:${index + 1}`,
+          action: step.action['pt-BR'],
+          expect: step.expect['pt-BR'],
+        })),
+      };
+    });
 }
 
 function permits(
@@ -131,20 +183,47 @@ function permits(
 }
 
 function score(query: string, page: HelpPage, procedure: HelpProcedure) {
-  if (!query) return 1;
-  const haystack = normalize(
-    [
-      page.pageId,
-      page.title['pt-BR'],
-      procedure.procedureId,
-      procedure.title['pt-BR'],
-      procedure.whenToUse['pt-BR'],
-    ].join(' '),
+  const tokens = queryTokens(query);
+  const fields = [
+    procedure.title['pt-BR'],
+    page.title['pt-BR'],
+    ...page.synonyms['pt-BR'],
+    procedure.whenToUse['pt-BR'],
+  ].map(normalize);
+  const words = fields.map((field) => field.split(' '));
+  const matches = (token: string, word: string) =>
+    token === word || (token.length >= 4 && word.startsWith(token));
+  const covered = tokens.filter((token) =>
+    words.some((field) => field.some((word) => matches(token, word))),
   );
-  return query
-    .split(' ')
-    .filter(Boolean)
-    .reduce((total, token) => total + (haystack.includes(token) ? 1 : 0), 0);
+  // Function words and arbitrary substrings must not retrieve unrelated help.
+  // Prefer abstention when most meaningful query terms have no evidence.
+  if (!covered.length || covered.length / tokens.length < 2 / 3) return 0;
+  return (
+    words.reduce(
+      (total, field, index) =>
+        total +
+        tokens.filter((token) => field.some((word) => matches(token, word)))
+          .length *
+          (index === 0 ? 4 : 1),
+      0,
+    ) + (fields[0] === query ? 20 : 0)
+  );
+}
+
+const STOP_WORDS = new Set(
+  'a ao aos as o os um uma de da das do dos em na nas no nos e ou eu voce meu minha como fazer faco para por que qual quais quando onde favor preciso quero posso isso esse essa pelo pela com sem'.split(
+    ' ',
+  ),
+);
+function queryTokens(query: string): string[] {
+  return [
+    ...new Set(
+      query
+        .split(' ')
+        .filter((token) => token.length >= 2 && !STOP_WORDS.has(token)),
+    ),
+  ];
 }
 
 function normalize(value: string) {

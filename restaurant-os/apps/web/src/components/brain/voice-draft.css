@@ -1,0 +1,52 @@
+.bchat-voice-input { position: relative; z-index: 1; padding: 0.25rem 1rem 0.5rem; }
+.bchat-voice-input .bchat-voice-trigger,
+.bchat-voice-panel button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-block-size: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  cursor: pointer;
+  transition: transform var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out);
+}
+.bchat-voice-input .bchat-voice-trigger { font-size: 0.8125rem; border-color: transparent; background: transparent; }
+.bchat-voice-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+  max-block-size: min(22rem, 45dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+  margin-block: 0.5rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font-size: 0.875rem;
+  animation: bchat-voice-in var(--ros-duration-base, 220ms) var(--ros-ease-enter, ease-out) both;
+}
+.bchat-voice-panel header, .bchat-voice-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.bchat-voice-panel header { justify-content: space-between; }
+.bchat-voice-panel p { margin: 0; line-height: 1.5; }
+.bchat-voice-panel .bchat-voice-consent { display: flex; gap: 0.6rem; align-items: flex-start; }
+.bchat-composer .bchat-voice-panel textarea {
+  grid-area: auto;
+  inline-size: 100%; min-block-size: 6rem; padding: 0.65rem; border: 1px solid var(--ros-border);
+  border-radius: 8px; color: var(--ros-text); background: var(--ros-surface); font: inherit; resize: vertical;
+}
+.bchat-voice-input :is(button, input, textarea):focus-visible { outline: 2px solid var(--ros-brand-action); outline-offset: 2px; }
+.bchat-voice-input button:active:not(:disabled) { transform: scale(0.965); transition-duration: var(--ros-duration-press, 90ms); }
+.bchat-voice-input button:disabled { cursor: not-allowed; opacity: 0.65; }
+.bchat-voice-status[data-recording] { font-weight: 700; }
+@keyframes bchat-voice-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .bchat-voice-panel { animation: none; }
+  .bchat-voice-input button { transition: none !important; transform: none !important; }
+}

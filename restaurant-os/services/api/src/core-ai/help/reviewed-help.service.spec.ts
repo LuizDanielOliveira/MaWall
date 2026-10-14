@@ -57,7 +57,15 @@ describe('reviewed help retrieval', () => {
     });
 
     expect(result).toHaveLength(1);
-    expect(result[0].steps[0].ref).toBe('help:release-1:cash.open-shift:1');
+    expect(result[0].steps[0].ref).toMatch(
+      /^help:release-1:[a-f0-9]{16}:cash.open-shift:1$/,
+    );
+    expect(result[0].requiredPermissions).toEqual(['cash_register.manage']);
+    expect(result[0].provenance).toMatchObject({
+      kind: 'product_help',
+      releaseSha: 'release-1',
+      reviewedAt: '2026-08-13',
+    });
   });
 
   it('fails closed without the procedure permission', () => {
@@ -71,6 +79,76 @@ describe('reviewed help retrieval', () => {
         releaseSha: 'release-1',
         pages: [pageWithStricterProcedure],
       }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    '',
+    'como eu faço isso',
+    'a',
+    'satélite orbital',
+    'abrir satélite',
+    'aix',
+  ])('abstains from unsupported query %s', (query) => {
+    expect(
+      selectReviewedHelp({
+        query,
+        permissions: ['cash_register.manage'],
+        releaseSha: 'release-1',
+        pages: [page()],
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    'Como faço para abrir o caixa?',
+    'abrir CAIXÁ',
+    'abri caix',
+    'início do turno',
+  ])('retrieves meaningful Portuguese query %s', (query) => {
+    expect(
+      selectReviewedHelp({
+        query,
+        permissions: ['cash_register.manage'],
+        releaseSha: 'release-1',
+        pages: [page()],
+      }),
+    ).toHaveLength(1);
+  });
+
+  it('retains granted any-of witnesses and changes refs when content changes without a release update', () => {
+    const source = page({
+      requiredPermissions: ['report.view', 'cash_register.manage'],
+      permissionMode: 'any',
+    });
+    const input = {
+      query: 'abrir caixa',
+      permissions: ['cash_register.manage'],
+      releaseSha: 'release-1',
+      pages: [source],
+    };
+    const original = selectReviewedHelp(input)[0];
+    expect(original.requiredPermissions).toEqual(['cash_register.manage']);
+    const changed = {
+      ...source,
+      procedures: source.procedures.map((procedure) => ({
+        ...procedure,
+        steps: [
+          {
+            ...procedure.steps[0],
+            action: {
+              'pt-BR': 'Abra pelo novo menu',
+              'en-US': 'Open via the new menu',
+            },
+          },
+        ],
+      })),
+    };
+    expect(
+      selectReviewedHelp({ ...input, pages: [changed] })[0].steps[0].ref,
+    ).not.toEqual(original.steps[0].ref);
+    expect(
+      selectReviewedHelp({ ...input, pages: [page({ reviewedAt: null })] }),
     ).toEqual([]);
   });
 });

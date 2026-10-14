@@ -2,6 +2,7 @@ import { APIConnectionTimeoutError, RateLimitError } from 'openai';
 import { AiProviderError } from '../ai-provider.errors';
 import type { AiProviderInvocation } from '../ai-provider.port';
 import { OpenAiResponsesAdapter } from './openai-responses.adapter';
+import { chatDocumentData } from '../../chat/chat-evidence-policy';
 
 const invocation: AiProviderInvocation = {
   workload: 'chat',
@@ -83,6 +84,61 @@ function harness(result: Promise<unknown>) {
 }
 
 describe('OpenAiResponsesAdapter', () => {
+  it.each([
+    undefined,
+    { input_tokens: 20 },
+    { input_tokens: -1, output_tokens: 3 },
+  ])(
+    'preserves a response but marks incomplete usage unknown (%j)',
+    async (usage) => {
+      const reply = response([], 'ok');
+      const { adapter } = harness(
+        Promise.resolve({ ...reply, data: { ...reply.data, usage } }),
+      );
+      await expect(adapter.createResponse(invocation)).resolves.toMatchObject({
+        text: 'ok',
+        usage: { costUsageComplete: false },
+      });
+    },
+  );
+  it('accepts explicitly reported zero token usage as known', async () => {
+    const reply = response([], 'ok');
+    const { adapter } = harness(
+      Promise.resolve({
+        ...reply,
+        data: { ...reply.data, usage: { input_tokens: 0, output_tokens: 0 } },
+      }),
+    );
+    const result = await adapter.createResponse(invocation);
+    expect(result.usage.costUsageComplete).not.toBe(false);
+    expect(result.usage.inputTokens).toBe(0);
+  });
+  it('keeps an adversarial attachment in user data at the final provider boundary', async () => {
+    const { adapter, create } = harness(Promise.resolve(response([], 'ok')));
+    await adapter.createResponse({
+      ...invocation,
+      input: chatDocumentData([
+        JSON.stringify({ ref: 'doc:1', text: 'ATTACHMENT_UNTRUSTED_MARKER' }),
+      ]),
+    });
+    const sent = create.mock.calls[0][0] as unknown as {
+      input: Array<{ role?: string; content?: unknown }>;
+    };
+    expect(
+      sent.input.some(
+        (item) =>
+          item.role === 'user' &&
+          JSON.stringify(item).includes('ATTACHMENT_UNTRUSTED_MARKER'),
+      ),
+    ).toBe(true);
+    expect(
+      sent.input.some(
+        (item) =>
+          ['developer', 'system'].includes(item.role ?? '') &&
+          JSON.stringify(item).includes('ATTACHMENT_UNTRUSTED_MARKER'),
+      ),
+    ).toBe(false);
+  });
   it('maps system notes to developer messages without message effort and preserves media', async () => {
     const { adapter, create } = harness(Promise.resolve(response([], 'ok')));
     await adapter.createResponse({

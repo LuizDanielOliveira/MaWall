@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   auditStructuralBaseline,
+  browserQualityPolicyDescriptor,
   fullBrowserQualityCaseMatrix,
   visualBaselinePaths,
 } from "../check-web-browser-quality.mjs";
@@ -16,6 +17,7 @@ import {
   createShardEvidenceDocument,
   parseBrowserQualityOptions,
   partitionBrowserQualityCases,
+  policySha256,
   readEvidenceDocuments,
   validateBrowserQualityEvidence,
   WEB_BROWSER_CASES_PER_THEME,
@@ -282,9 +284,8 @@ test("integral theme report has parity with the exact aggregate", () => {
 
 test("aggregate baseline evaluation matches the integral 185-case verifier", async () => {
   for (const theme of WEB_BROWSER_THEMES) {
-    const baseline = JSON.parse(
-      await readFile(visualBaselinePaths[theme], "utf8"),
-    );
+    const baselineContents = await readFile(visualBaselinePaths[theme], "utf8");
+    const baseline = JSON.parse(baselineContents);
     const results = fullBrowserQualityCaseMatrix.map((caseDefinition) => {
       const contract = baseline.entries[caseDefinition.id].contract;
       return {
@@ -316,7 +317,74 @@ test("aggregate baseline evaluation matches the integral 185-case verifier", asy
     assert.deepEqual(verified.failures, []);
     assert.equal(verified.summary.mode, "verified");
     assert.equal(verified.summary.entries, 185);
+
+    // A fresh Menu client mount changes only opaque namespaces. The actual
+    // immutable baselines remain compatible with the new semantic comparator.
+    const renamed = structuredClone(results);
+    for (const result of renamed.filter(
+      (entry) => entry.path === "/app/menu",
+    )) {
+      const namespaces = new Map();
+      for (const anchor of result.visual.structure.visualAnchors) {
+        if (typeof anchor.id !== "string") continue;
+        anchor.id = anchor.id.replace(/^_r_[0-9a-v]+_/, (prefix) => {
+          if (!namespaces.has(prefix))
+            namespaces.set(prefix, `_r_a${namespaces.size}_`);
+          return namespaces.get(prefix);
+        });
+      }
+      assert.equal(namespaces.size, 2);
+    }
+    const renamedVerification = await auditStructuralBaseline(renamed, {
+      baselinePath: visualBaselinePaths[theme],
+      update: false,
+      theme,
+    });
+    assert.deepEqual(renamedVerification.failures, []);
+    assert.equal(
+      await readFile(visualBaselinePaths[theme], "utf8"),
+      baselineContents,
+    );
   }
+});
+
+test("Menu accessibility policy changes the evidence fingerprint without changing baseline schema", () => {
+  const current = browserQualityPolicyDescriptor();
+  const previous = {
+    ...current,
+    accessibilityChecks: current.accessibilityChecks.filter(
+      (check) => !check.startsWith("Menu workspace and mode tabs"),
+    ),
+  };
+  assert.equal(
+    current.accessibilityChecks.length,
+    previous.accessibilityChecks.length + 1,
+  );
+  assert.equal(current.structuralBaselineVersion, 2);
+  const currentHash = policySha256(current);
+  const previousHash = policySha256(previous);
+  assert.notEqual(currentHash, previousHash);
+  const fixture = evidenceFixture({ shardTotal: 1 });
+  for (const document of fixture.documents)
+    document.fingerprints.policySha256 = currentHash;
+  assert.doesNotThrow(() =>
+    validateBrowserQualityEvidence({
+      documents: fixture.documents,
+      expectedCases: fullBrowserQualityCaseMatrix,
+      runId,
+      expectedFingerprints: { policySha256: currentHash },
+    }),
+  );
+  assert.throws(
+    () =>
+      validateBrowserQualityEvidence({
+        documents: fixture.documents,
+        expectedCases: fullBrowserQualityCaseMatrix,
+        runId,
+        expectedFingerprints: { policySha256: previousHash },
+      }),
+    /LOCAL_POLICYSHA256_MISMATCH/,
+  );
 });
 
 test("authoritative root CI shards both themes and aggregates all evidence", async () => {

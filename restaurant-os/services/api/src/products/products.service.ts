@@ -30,6 +30,7 @@ import { UpdateProductModifierGroupsDto } from './dto/update-product-modifier-gr
 import { normalizeProductVideoUrl } from './product-video';
 import { normalizeProductGalleryImageUrls } from './product-gallery';
 import { builderConfiguration } from '../orders/builder-pricing';
+import { foldCommercialSearch } from '../common/commercial-search';
 
 @Injectable()
 export class ProductsService {
@@ -57,7 +58,9 @@ export class ProductsService {
     query: ProductQueryDto = new ProductQueryDto(),
   ) {
     const branchId = this.getBranchId(user);
-    const search = query.search?.trim();
+    const search = query.search?.trim()
+      ? foldCommercialSearch(query.search.trim())
+      : undefined;
     const where: Prisma.ProductWhereInput = {
       tenantId: user.tenantId,
       branchId,
@@ -81,26 +84,14 @@ export class ProductsService {
         ? {
             OR: [
               {
-                name: {
-                  contains: search,
-                  mode: 'insensitive',
-                },
-              },
-              {
-                description: {
-                  contains: search,
-                  mode: 'insensitive',
-                },
-              },
-              {
-                sku: {
+                searchFolded: {
                   contains: search,
                   mode: 'insensitive',
                 },
               },
               {
                 category: {
-                  name: {
+                  searchFolded: {
                     contains: search,
                     mode: 'insensitive',
                   },
@@ -108,7 +99,7 @@ export class ProductsService {
               },
               {
                 kitchenStation: {
-                  name: {
+                  searchFolded: {
                     contains: search,
                     mode: 'insensitive',
                   },

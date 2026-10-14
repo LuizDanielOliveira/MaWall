@@ -1,5 +1,6 @@
 import { Readable } from 'node:stream';
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -36,11 +37,11 @@ export type R2StorageConfig = {
  *
  * O QUE A ASSINATURA PRENDE. `Content-Type` entra nos `signableHeaders`, entao
  * a URL so serve para o tipo declarado — nao da para pedir link para um
- * `image/png` e subir um `text/html` no mesmo endereco. O TAMANHO nao e preso
- * na assinatura de proposito: presigned + content-length e mal suportado entre
- * implementacoes S3, e confiar nele seria confiar no cliente. Quem decide
- * tamanho e o `confirm`, que le o objeto REAL com HEAD e apaga o que passou do
- * teto. `If-None-Match:*` também é assinado: a mesma autorização não pode
+ * `image/png` e subir um `text/html` no mesmo endereco. `Content-Length`
+ * também é assinado: a autorização só vale para o tamanho aprovado pela API.
+ * O navegador gera esse header a partir do Blob; JavaScript não deve defini-lo.
+ * O `confirm` ainda confere o tamanho real com HEAD. `If-None-Match:*`
+ * também é assinado: a mesma autorização não pode
  * sobrescrever um objeto já existente enquanto ainda estiver válida.
  */
 export class R2StorageAdapter implements StorageAdapter {
@@ -80,6 +81,7 @@ export class R2StorageAdapter implements StorageAdapter {
   async createUploadUrl(input: {
     storageKey: string;
     contentType: MediaContentType;
+    byteSize: number;
   }): Promise<PresignedUpload> {
     const uploadUrl = await getSignedUrl(
       this.client,
@@ -87,11 +89,16 @@ export class R2StorageAdapter implements StorageAdapter {
         Bucket: this.config.bucket,
         Key: input.storageKey,
         ContentType: input.contentType,
+        ContentLength: input.byteSize,
         IfNoneMatch: '*',
       }),
       {
         expiresIn: MEDIA_UPLOAD_URL_TTL_SECONDS,
-        signableHeaders: new Set(['content-type', 'if-none-match']),
+        signableHeaders: new Set([
+          'content-type',
+          'content-length',
+          'if-none-match',
+        ]),
       },
     );
 
@@ -104,6 +111,8 @@ export class R2StorageAdapter implements StorageAdapter {
       publicUrl: this.publicUrlFor(input.storageKey),
       expiresInSeconds: MEDIA_UPLOAD_URL_TTL_SECONDS,
       requiredHeaders: {
+        // Content-Length is signed but forbidden to browser JS: the browser
+        // derives it from the exact File/Blob submitted to fetch or XHR.
         'Content-Type': input.contentType,
         'If-None-Match': '*',
       },
@@ -133,6 +142,22 @@ export class R2StorageAdapter implements StorageAdapter {
   async deleteObject(storageKey: string): Promise<void> {
     await this.client.send(
       new DeleteObjectCommand({ Bucket: this.config.bucket, Key: storageKey }),
+    );
+  }
+
+  async promoteObject(
+    pendingKey: string,
+    storageKey: string,
+    checksum: string,
+  ): Promise<void> {
+    await this.client.send(
+      new CopyObjectCommand({
+        Bucket: this.config.bucket,
+        Key: storageKey,
+        CopySource: `${encodeURIComponent(this.config.bucket)}/${pendingKey.split('/').map(encodeURIComponent).join('/')}`,
+        CopySourceIfMatch: `"${checksum}"`,
+        MetadataDirective: 'COPY',
+      }),
     );
   }
 

@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "activation": "disabled",
+  "allowedOrigins": ["https://pub-0c5e4704556345429a9c6120e9983b1b.r2.dev"],
+  "trustedKeys": []
+}

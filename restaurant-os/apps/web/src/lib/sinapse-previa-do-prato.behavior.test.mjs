@@ -22,12 +22,21 @@ const require = createRequire(import.meta.url);
 const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
 const h = React.createElement;
 const translate = (key) => key;
+const formatting = loadComponent("ui/formatters.ts", {
+  "../i18n": { __esModule: true, default: { t: translate } },
+});
+formatting.configureFormatting({
+  locale: "pt-BR",
+  currency: "BRL",
+  timeZone: "America/Sao_Paulo",
+});
 
 const requests = [];
 const { ChatActionCards } = loadComponent(
   "components/brain/ChatActionCards.tsx",
   {
     "react-i18next": { useTranslation: () => ({ t: translate }) },
+    "../../ui/formatters": formatting,
     "../../lib/api": {
       api: {
         request: (path, options) => {

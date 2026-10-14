@@ -1,5 +1,6 @@
 import {
   IsIn,
+  IsISO8601,
   IsOptional,
   IsString,
   IsUUID,
@@ -34,4 +35,8 @@ export class CreateRestaurantMemoryDto {
   @IsOptional()
   @IsUUID('4')
   sourceConversationId?: string;
+
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  validUntil?: string;
 }

@@ -1,0 +1,1551 @@
+{
+  "schemaVersion": 1,
+  "baseline": "d257526894e2c066858a0f19badd354ea94e02d3",
+  "branch": "codex/agency-evolution-20261013",
+  "statusLegend": {
+    "pendente": "Ainda nao implementado",
+    "implementando": "Mudancas em andamento, nao certificadas",
+    "implementado": "Codigo integrado, verificacao pendente",
+    "validado_local": "Provas locais listadas, nao equivale a producao",
+    "dependencia_externa": "Parte implementavel e dependencia externa explicitadas"
+  },
+  "fixes": [
+    {
+      "id": "IA-01",
+      "front": "ia",
+      "title": "Resposta extraída de anexo perde a permissão settings.manage na conversa",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/ia/implementation.json"
+      ],
+      "limits": [
+        "Provas locais com provider simulado; rollout/migrações de produção não executados."
+      ]
+    },
+    {
+      "id": "IA-02",
+      "front": "ia",
+      "title": "Texto de documento é enviado como mensagem de instrução system/developer",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/ia/implementation.json"
+      ],
+      "limits": [
+        "Provas locais com provider simulado; rollout/migrações de produção não executados."
+      ]
+    },
+    {
+      "id": "IA-03",
+      "front": "ia",
+      "title": "Execução continua após perder o lease distribuído de concorrência",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/ia/implementation.json"
+      ],
+      "limits": [
+        "Provas locais com provider simulado; rollout/migrações de produção não executados."
+      ]
+    },
+    {
+      "id": "IA-04",
+      "front": "ia",
+      "title": "Grounding literal aceita comparações falsas e a avaliação difícil mantém erros semânticos",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/financial-ai/receipt.json"
+      ],
+      "limits": [
+        "202 casos locais; não equivale a fidelidade semântica geral nem avaliação paga em provider real."
+      ]
+    },
+    {
+      "id": "SEC-01",
+      "front": "seguranca",
+      "title": "Refresh em voo pode recriar sessão depois da revogação global",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/auth/receipt.json"
+      ],
+      "limits": [
+        "Migração e rollout em produção não executados; não misturar binários auth antigos/novos."
+      ]
+    },
+    {
+      "id": "SEC-02",
+      "front": "seguranca",
+      "title": "Limite de tamanho de mídia não acompanha a credencial de upload",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/media/receipt.json"
+      ],
+      "limits": [
+        "Enforcement Content-Length, ACL e lifecycle reais do R2 aguardam homologação externa."
+      ]
+    },
+    {
+      "id": "BE-01",
+      "front": "backend-dados",
+      "title": "Checkpoint por BIGSERIAL ignora permanentemente eventos confirmados fora de ordem",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/backend/implementation.json",
+        "artifacts/agency-evolution/backend/postgres.json"
+      ],
+      "limits": [
+        "Migração/rebuild em produção não executados; rollout exige pausa coordenada dos runners antigos."
+      ]
+    },
+    {
+      "id": "BE-02",
+      "front": "backend-dados",
+      "title": "Estorno atualiza Bill canônico, mas BillStateView continua com pagamento anterior mesmo após replay",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/backend/implementation.json",
+        "artifacts/agency-evolution/backend/postgres.json"
+      ],
+      "limits": [
+        "Migração/rebuild em produção não executados; rollout exige pausa coordenada dos runners antigos."
+      ]
+    },
+    {
+      "id": "UX-01",
+      "front": "ux-design",
+      "title": "Teclado nos controles da linha de produto dispara a seleção da linha",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/ux/focused-final.log"
+      ],
+      "limits": [
+        "Provas locais de componente e navegador possuem recibos separados; validação em aparelhos físicos não executada."
+      ]
+    },
+    {
+      "id": "UX-02",
+      "front": "ux-design",
+      "title": "Valores exatos dos gráficos da Sinapse ficam invisíveis para quem usa apenas teclado",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/ux/focused-final.log"
+      ],
+      "limits": [
+        "Provas locais de componente e navegador possuem recibos separados; validação em aparelhos físicos não executada."
+      ]
+    },
+    {
+      "id": "UX-03",
+      "front": "ux-design",
+      "title": "Abas locais do Cardápio e do lançador divergem do contrato de teclado já disponível",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/ux/focused-final.log"
+      ],
+      "limits": [
+        "Provas locais de componente e navegador possuem recibos separados; validação em aparelhos físicos não executada."
+      ]
+    },
+    {
+      "id": "UX-04",
+      "front": "ux-design",
+      "title": "Botão global de fechar modal permanece em português no web em inglês",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/ux/focused-final.log"
+      ],
+      "limits": [
+        "Provas locais de componente e navegador possuem recibos separados; validação em aparelhos físicos não executada."
+      ]
+    },
+    {
+      "id": "OPS-01",
+      "front": "operacao-desempenho",
+      "title": "Gatilhos de publicação não cobrem helpers compartilhados executados no build",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/tooling-tests.log"
+      ],
+      "limits": [
+        "Provas locais; sem deploy, rotação de segredo ou GitHub Actions."
+      ]
+    },
+    {
+      "id": "OPS-02",
+      "front": "operacao-desempenho",
+      "title": "Runbook manual do vigia pede uma linha que o emissor não imprime",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/tooling-tests.log"
+      ],
+      "limits": [
+        "Provas locais; sem deploy, rotação de segredo ou GitHub Actions."
+      ]
+    },
+    {
+      "id": "QA-01",
+      "front": "qualidade-arquitetura",
+      "title": "Inventário do runbook de rotação pode declarar drenagem sem contar ciphertexts atuais",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/tooling-tests.log"
+      ],
+      "limits": [
+        "Provas locais; sem deploy, rotação de segredo ou GitHub Actions."
+      ]
+    },
+    {
+      "id": "PROD-01",
+      "front": "produto-criacao",
+      "title": "Onboarding aprova catálogo composto apenas por itens que não podem ser vendidos",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/product-integration.log",
+        "artifacts/product-catalog-tests.log"
+      ],
+      "limits": [
+        "Provas locais de onboarding/catálogo; pedido ainda revalida preço, estoque e modificadores."
+      ]
+    },
+    {
+      "id": "PROD-02",
+      "front": "produto-criacao",
+      "title": "Funil compara visitas e pedidos de janelas temporais diferentes",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/feedback-funnel-tests.log"
+      ],
+      "limits": [
+        "Janelas alinhadas; cobertura de visitas permanece desconhecida e não é inferida."
+      ]
+    },
+    {
+      "id": "DM-01",
+      "front": "desktop-mapas",
+      "title": "Correção da entrada no minimapa depende de ponteiro",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/ux/focused-final.log"
+      ],
+      "limits": [
+        "Provas locais de componente e navegador possuem recibos separados; validação em aparelhos físicos não executada."
+      ]
+    },
+    {
+      "id": "DM-02",
+      "front": "desktop-mapas",
+      "title": "Anéis do minimapa conservam cores do tema anterior",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/ux/focused-final.log"
+      ],
+      "limits": [
+        "Provas locais de componente e navegador possuem recibos separados; validação em aparelhos físicos não executada."
+      ]
+    }
+  ],
+  "opportunities": [
+    {
+      "number": 1,
+      "id": "EVO-01",
+      "front": "ia",
+      "priority": "next",
+      "theme": "Confiança por fonte",
+      "proposal": "Unificar refs e requiredPermissions em um envelope de evidência para todas as origens (tools, preload, anexos, memória, cálculos), com permissões herdadas e revalidadas. Isso evita o mesmo desvio em features futuras.",
+      "acceptance": "Nenhuma evidência pode ser persistida/compartilhada sem pegada e proveniência; cobertura de revogação e composição de múltiplas fontes.",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/ia/implementation.json"
+      ],
+      "limits": [
+        "Prova de provider externo/autenticada em produção não executada."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "EVO-02",
+      "front": "ia",
+      "priority": "next",
+      "theme": "IA mais fiel e útil",
+      "proposal": "Ferramenta de comparação financeira determinística e cenário com contribuição/lucro separados; modo de resposta que explicita o que falta para concluir. Evoluir com casos reais anonimizados e golden cases de erros encontrados.",
+      "acceptance": "Zerar desigualdades falsas nos golden cases; medir completude da resposta visível e não somente sucesso do schema; preservar orçamentos e latência.",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/financial-ai/receipt.json"
+      ],
+      "limits": [
+        "Corpus local controlado; provider real, casos de campo e latência da jornada permanecem sem medição."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "EVO-03",
+      "front": "ia",
+      "priority": "later",
+      "theme": "RAG de ajuda do produto",
+      "proposal": "Se houver demanda, recuperar documentação versionada do MaWall com citações e separação entre ajuda e dados da filial. Avaliar recuperação relacional/lexical primeiro; embeddings só se houver benefício medido.",
+      "acceptance": "Corpus revisado, atualização/indexação rastreável, testes de relevância/abstenção e isolamento, nenhum documento virando system/developer.",
+      "status": "dependencia_externa",
+      "evidence": [
+        "artifacts/agency-evolution/help-retrieval.log",
+        "docs/agency-evolution/help-review.md"
+      ],
+      "limits": [
+        "Recuperação lexical com proveniência implementada; catálogo ainda tem zero páginas revisadas por pessoa de domínio."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "EVO-04",
+      "front": "ia",
+      "priority": "later",
+      "theme": "Memória com validade",
+      "proposal": "Associar fonte, data de validade e revogação explícita a preferências operacionais e encadeamentos de evidência; invalidar dependências quando a origem mudar.",
+      "acceptance": "Nota antiga não é apresentada como observação atual; usuário entende e pode corrigir/remover a origem; custo de contexto medido.",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/ia/implementation.json",
+        "artifacts/agency-evolution/ux/receipt.json"
+      ],
+      "limits": [
+        "Memória com proveniência, permissão e validade; retenção de bytes é distinta de invalidação. Sem prova de ganho de custo em produção."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "EVO-05",
+      "front": "ia",
+      "priority": "later",
+      "theme": "Voz operacional",
+      "proposal": "Explorar entrada push-to-talk para consulta/rascunho em cozinha/estoque, transcrição visível e confirmação antes de ação. Benchmark em português com ruído de restaurante e diferentes dispositivos.",
+      "acceptance": "Taxa de erro e latência medidas, interrupção confiável, nenhum comando executado por transcrição incerta; retenção/consentimento definidos. Fluxo local de ditado implementado; medição em aparelhos e ruído reais permanece pendente.",
+      "status": "dependencia_externa",
+      "evidence": [
+        "artifacts/agency-evolution/ux/voice-feedback-focused.log",
+        "docs/agency-evolution/sinapse-feedback-voice.md"
+      ],
+      "limits": [
+        "WER, latência e consentimento operacional em aparelhos/ruído reais não medidos."
+      ]
+    },
+    {
+      "number": 6,
+      "id": "EVO-06",
+      "front": "ia",
+      "priority": "conditional",
+      "theme": "Post-training",
+      "proposal": "Só considerar treinamento após demonstrar que ferramentas, retrieval e prompts não resolvem classes relevantes. Preparar dados consentidos, splits sem vazamento, holdout temporal e gate de regressão/custo.",
+      "acceptance": "Ganho reproducível em holdout, proveniência de dados, rollback e autorização de orçamento. Ausência de fine-tuning não é defeito.",
+      "status": "dependencia_externa",
+      "evidence": [
+        "artifacts/agency-evolution/security-review/review-root.json",
+        "docs/agency-evolution/feedback-curation.md"
+      ],
+      "limits": [
+        "Curadoria/validação implementada; nenhum dataset real autorizado, treinamento pago, melhoria de modelo ou implantação autorizada pelo relatório."
+      ]
+    },
+    {
+      "number": 7,
+      "id": "EVO-07",
+      "front": "ia",
+      "priority": "next",
+      "theme": "Desempenho percebido",
+      "proposal": "Usar tempos de primeira claim validada sobrevivente e resposta útil completa para orientar streaming e reparos; distinguir remoções posteriores e latência de provider, ferramentas, gateway, browser.",
+      "acceptance": "Não usar somente p95 do modelo; medir caminho SSE/navegador autenticado em ambiente autorizado, sem antecipar números de produção.",
+      "status": "dependencia_externa",
+      "evidence": [
+        "artifacts/agency-evolution/ia/implementation.json"
+      ],
+      "limits": [
+        "Instrumentação servidor pronta; medição SSE/browser autenticada em ambiente autorizado pendente."
+      ]
+    },
+    {
+      "number": 8,
+      "id": "EVO-08",
+      "front": "seguranca",
+      "status": "dependencia_externa",
+      "evidence": [
+        "artifacts/agency-evolution/auth-alerts-unit.log",
+        "artifacts/agency-evolution/alerts-promtool.log"
+      ],
+      "limits": [
+        "Regras e ruído/reset testados localmente; entrega de alerta ao destinatário e calibração de tráfego real não comprovadas."
+      ],
+      "proposal": "Transformar auth.refresh_reuse_detected e sequências MFA/lockout em alertas versionados com dados sintéticos e limites de ruído; hoje auditoria não equivale a alerta entregue."
+    },
+    {
+      "number": 9,
+      "id": "EVO-09",
+      "front": "seguranca",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/auth/receipt.json"
+      ],
+      "limits": [],
+      "proposal": "Executar prova PostgreSQL concorrente de emissão x revogação, além dos unitários sequenciais."
+    },
+    {
+      "number": 10,
+      "id": "EVO-10",
+      "front": "seguranca",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/cost-retention.log",
+        "docs/lgpd-inventario-dados-pessoais.md"
+      ],
+      "limits": [
+        "Inventário técnico e testes locais; mensagens derivadas ARCHIVE_ONLY não são apagadas pelo purge de anexos. Aprovação de política humana e retenção do provider não comprovadas."
+      ],
+      "proposal": "Mapear anexos da Sinapse no inventário de propósito/retenção/exclusão e tratar campos extraídos como entrada não confiável; detalhes na frente IA."
+    },
+    {
+      "number": 11,
+      "id": "EVO-11",
+      "front": "seguranca",
+      "status": "dependencia_externa",
+      "evidence": [
+        "artifacts/agency-evolution/security-homologation/receipt.json"
+      ],
+      "limits": [
+        "Harness read-only implementado. KMS cloud, ACL, rede e lifecycle reais não homologados; independentHomologation continua false."
+      ],
+      "proposal": "Revalidar KMS/ACL/redes e lifecycle real do bucket em homologação com evidência, sem inferi-los da configuração fonte."
+    },
+    {
+      "number": 12,
+      "id": "BE-O1",
+      "front": "backend-dados",
+      "status": "validado_local",
+      "priority": "alta",
+      "title": "Convergência de projeções como gate",
+      "basis": "BE-01 e BE-02 mostram divergência incremental/replay e lacuna na cobertura do evento de estorno.",
+      "proposal": "Criar corpus de eventos financeiros e operacionais que compare fonte canônica, processamento incremental e reconstrução; incluir commits invertidos, rollback, duplicatas, estornos e deadlines. O gate deve distinguir drift real de backlog.",
+      "evidence": [
+        "artifacts/agency-evolution/backend/postgres.json"
+      ],
+      "limits": []
+    },
+    {
+      "number": 13,
+      "id": "BE-O2",
+      "front": "backend-dados",
+      "status": "validado_local",
+      "priority": "média",
+      "title": "Diagnóstico de drift com custo previsível",
+      "basis": "restaurant-os/services/api/src/projections/projection-drift.service.ts materializa coleções por filial para comparar canônico e views.",
+      "proposal": "Medir cardinalidade/memória/latência e avaliar agregações SQL com contagens exatas e amostras limitadas de divergência. Não impor índice ou paginação que perca inconsistências sem comparar planos.",
+      "evidence": [
+        "artifacts/agency-evolution/backend/scale-implementation.json"
+      ],
+      "limits": [
+        "Corpus10k em snapshot RepeatableRead; tempo local não é SLO nem limite de RSS."
+      ]
+    },
+    {
+      "number": 14,
+      "id": "BE-O3",
+      "front": "backend-dados",
+      "status": "validado_local",
+      "priority": "média",
+      "title": "Busca avaliada com exemplos comerciais em português",
+      "basis": "Produtos/clientes usam contains insensitive e trim, com catálogo ordenado comercialmente.",
+      "proposal": "Montar casos julgados de acentos, termos parciais, telefone formatado, SKU exato e campos de categoria; medir relevância e latência em volume representativo antes de normalização, pg_trgm ou mecanismo externo. Preservar a ordem comercial quando aplicável.",
+      "evidence": [
+        "artifacts/agency-evolution/backend/scale-implementation.json"
+      ],
+      "limits": [
+        "Corpus comercial português15casos; qualidade geral de busca requer feedback real. Nova migração local, sem rollout de produção."
+      ]
+    },
+    {
+      "number": 15,
+      "id": "BE-O4",
+      "front": "backend-dados",
+      "status": "validado_local",
+      "priority": "média",
+      "title": "Controle de custo da revalidação de sockets",
+      "basis": "restaurant-os/services/api/src/realtime/realtime.gateway.ts revalida sockets periodicamente com Promise.allSettled.",
+      "proposal": "Medir consultas por conexão/usuário e latência do pool sob fan-out; se necessário, agrupar usuários e limitar concorrência sem aumentar a janela de revogação. Exercitar reconexão e revogação multirréplica.",
+      "evidence": [
+        "artifacts/agency-evolution/backend/scale-implementation.json"
+      ],
+      "limits": [
+        "Redução de consultas por usuário e concorrência4 em cada sweep; sem cache entre sweeps. Carga sintética, sem afirmação de latência de produção."
+      ]
+    },
+    {
+      "number": 16,
+      "id": "BE-O5",
+      "front": "backend-dados",
+      "status": "validado_local",
+      "priority": "alta",
+      "title": "Retomar certificação de recuperação e concorrência no banco",
+      "basis": "Runbooks e testes de integração existem; Docker indisponível nesta rodada.",
+      "proposal": "Em ambiente isolado, executar restore com comparação de fingerprint financeiro, testes de corrida de pagamento/cancelamento e reprodução BE-01 com duas conexões. Registrar ambiente e tempos antes de declarar RPO/RTO ou robustez concorrente.",
+      "evidence": [
+        "artifacts/agency-evolution/backup-full-docker.json",
+        "artifacts/agency-evolution/backup-postgres.json",
+        "artifacts/agency-evolution/payment-concurrency/receipt.json"
+      ],
+      "limits": [
+        "Backup completo PostgreSQL18+MinIO+age em Docker e snapshotPG16;45 testes concorrênciaPG. Nenhum backup real restaurado; RPO da fixture usa relógio fixo, não é RPO/RTO de produção."
+      ]
+    },
+    {
+      "number": 17,
+      "id": "UX-O1",
+      "front": "ux-design",
+      "priority": "P2",
+      "status": "validado_local",
+      "title": "Caderno de jornadas operacionais com evidência por tentativa",
+      "rationale": "Gate por contagem de contratos não demonstra conclusão de tarefas reais. Usar os três contextos já modelados no produto.",
+      "scope": [
+        "Operador: corrigir disponibilidade e selecionar três produtos só teclado.",
+        "Cliente: perda de rede durante pagamento e recuperação sem pedido duplicado.",
+        "Entregador: servidor sem confirmação do envio; conferir sem repetir outro comando."
+      ],
+      "measure": [
+        "Conclusão sem ajuda, tempo por tarefa, acionamentos incorretos e recuperação.",
+        "Comparar baseline e mudança; registrar navegador, viewport, leitor de tela, SHA e respostas sintéticas/reais."
+      ],
+      "validation": "Estudo com participantes apenas com consentimento e dados de teste; nenhuma sessão real foi realizada.",
+      "files": [
+        "restaurant-os/apps/web/src/components/menu/ProductTable.tsx:60",
+        "restaurant-os/apps/menu/src/screens/CheckoutScreen.tsx:234",
+        "restaurant-os/apps/menu/src/courier/render.ts:120"
+      ],
+      "evidence": [
+        "artifacts/agency-evolution/lab/implementation.json"
+      ],
+      "limits": [
+        "Laboratório operável com três cenários e caderno opt-in; seis percursos sintéticos em duas execuções. Sem participante humano, baseline humana, pagamento real ou afirmação de eficácia. Pico completo e retorno com dinheiro não compõem estes três cenários."
+      ]
+    },
+    {
+      "number": 18,
+      "id": "UX-O2",
+      "front": "ux-design",
+      "priority": "P2",
+      "status": "validado_local",
+      "title": "Feedback da Sinapse que vira caso de avaliação revisável",
+      "rationale": "Já existem thumbs up/down por feedbackDecisionId, mas o voto sozinho não explica se a falha é dado errado, contexto, ação, fonte ou clareza.",
+      "scope": [
+        "Depois de Não ajudou, motivos opcionais curtos e texto livre com limite.",
+        "Vincular ao requestId e snapshot seguro de evidência; revisão humana antes de entrar no corpus.",
+        "Mostrar correção e fonte quando houver; não confundir maioria de votos com verdade nem ampliar permissões da Sinapse."
+      ],
+      "measure": [
+        "Percentual de rejeições com motivo utilizável, casos reproduzíveis aceitos e resolução em evals por categoria."
+      ],
+      "validation": "Tratar como funcionalidade proposta; exige política de retenção/privacidade e API canônica. Sem coletar conversas privadas ou promover modelo.",
+      "files": [
+        "restaurant-os/apps/web/src/components/brain/BrainChat.tsx:1830",
+        "restaurant-os/apps/web/src/components/brain/ChatClarificationCard.tsx:84"
+      ],
+      "evidence": [
+        "artifacts/agency-evolution/product-integration.log",
+        "artifacts/agency-evolution/ux/voice-feedback-focused.log"
+      ],
+      "limits": [
+        "Motivos e deduplicação concorrente testados; triagem humana não foi realizada."
+      ]
+    },
+    {
+      "number": 19,
+      "id": "UX-O3",
+      "front": "ux-design",
+      "priority": "P2",
+      "status": "validado_local",
+      "title": "Contratos de interação compartilhados sem inflar rotas",
+      "rationale": "Há primitivas boas e duplicações justificadas por bundle; compartilhar apenas implementação de forma ingênua pode piorar desempenho.",
+      "scope": [
+        "Criar matriz de teclado para linha com filhos, tabs/filtros, modal aninhado, galeria e gráfico.",
+        "Executar a mesma especificação contra componentes locais e DS.",
+        "Reusar APIs pequenas ou exportar helper sem mover componente pesado ao bundle comum."
+      ],
+      "measure": [
+        "Falhas comportamentais por componente e delta gzip por rota no build real; metas vêm dos budgets existentes."
+      ],
+      "validation": "Primeira prova: bug UX-01 deve falhar antes e passar depois, preservando ação da própria linha.",
+      "files": [
+        "restaurant-os/apps/web/src/components/settings/storefront/PanelTabs.tsx:3",
+        "restaurant-os/apps/web/src/ui/components/Tabs.tsx:26",
+        "restaurant-os/apps/web/src/components/menu/ProductTable.tsx:60"
+      ],
+      "evidence": [
+        "artifacts/agency-evolution/ux/focused-final.log"
+      ],
+      "limits": []
+    },
+    {
+      "number": 20,
+      "id": "UX-O4",
+      "front": "ux-design",
+      "priority": "P3",
+      "status": "validado_local",
+      "title": "Briefing de fotografia fiel ao cardápio e à marca da filial",
+      "rationale": "Galeria e vídeo existem; a oportunidade é aumentar consistência e fidelidade do conteúdo, não redesenhar ou fabricar aparência de pratos.",
+      "brief": "Sujeito: prato real da foto fornecida, mesmos ingredientes, quantidade e louça. Ambiente: mesa neutra da filial, sem textos ou marcas inventados. Câmera: enquadramento 3:2 em três quartos, prato inteiro dentro de margem segura para recorte mobile. Luz: lateral difusa com sombras coerentes; manter textura e cor reais da comida. Estilo: fotografia comercial natural alinhada às cores da filial. Excluir: ingredientes novos, porção inflada, utensílios deformados, brilho artificial e texto gerado. Produzir variante apenas se solicitada; comparar com a foto real antes de publicar.",
+      "scope": [
+        "Versões de capa e detalhe com alt específico sobre diferença entre fotos.",
+        "Vídeo mantém início por escolha e descrição textual; incluir legendas/transcrição quando houver fala informativa.",
+        "Se houver equipe, usar identidade autorizada, diversidade contextual sem inferência sensível nem associação de função a aparência."
+      ],
+      "measure": [
+        "Conferência humana de fidelidade e legibilidade do recorte; bytes e dimensões por imagem; não prometer conversão sem experimento."
+      ],
+      "validation": "Nenhuma imagem gerada nesta auditoria; geração exigiria ferramenta de imagens e revisão de referência.",
+      "files": [
+        "restaurant-os/apps/menu/src/components/ProductMedia.tsx:166",
+        "restaurant-os/apps/menu/src/components/ProductMedia.tsx:146",
+        "restaurant-os/apps/web/src/components/floor-map/studio-arcade-geometry.ts:9"
+      ],
+      "evidence": [
+        "artifacts/agency-evolution/photo-brief-tests.log",
+        "docs/agency-evolution/product-photo-brief.md",
+        "artifacts/agency-evolution/ux/photo-mobile/receipt.json",
+        "artifacts/agency-evolution/ux/browser-evolution-verified/receipt.json",
+        "artifacts/agency-evolution/photo-brief-final-tests.log",
+        "artifacts/agency-evolution/ux/photo-mobile-enter-final/receipt.json",
+        "artifacts/agency-evolution/ux/browser-handoff-final/receipt.json"
+      ],
+      "limits": [
+        "Briefing, revisão de crops, foco e movimento testados nos três motores, inclusive componente isolado de 390px. Nenhuma foto real fornecida, gerada ou publicada; alt por imagem é briefing e ainda não persiste na galeria pública."
+      ]
+    },
+    {
+      "number": 21,
+      "id": "UX-O5",
+      "front": "ux-design",
+      "priority": "P3",
+      "status": "validado_local",
+      "title": "Contrato visual curto por superfície para evitar regressão genérica",
+      "rationale": "Produto já possui hierarquia própria e diferentes condições de uso; preservar decisões é mais útil que uniformizar tudo em cartões iguais.",
+      "scope": [
+        "Cardápio: estado de venda + motivo + próxima ação visíveis na linha.",
+        "Courier: parada atual, endereço, cobrança devida e confirmação como primeira leitura.",
+        "Sinapse: pergunta, resposta, evidência e ação preparada; gráficos conferíveis e estados de interrupção.",
+        "Login: identidade visual constante entre MFA/recuperação, com movimento opcional."
+      ],
+      "measure": [
+        "Screenshots com estados e viewports especificados; conclusão das tarefas sem conteúdo cortado e sem depender de cor."
+      ],
+      "validation": "Revisar 1440x900, 390x844 e 320x568, zoom 200/400%, pt-BR/en-US onde suportados, reduced-motion e forced-colors. Esta auditoria estática não certifica esses cenários.",
+      "files": [
+        "restaurant-os/apps/web/src/components/menu/ProductTable.tsx:118",
+        "restaurant-os/apps/menu/src/courier/render.ts:14",
+        "restaurant-os/apps/web/src/auth/AuthLayout.tsx:10"
+      ],
+      "evidence": [
+        "artifacts/agency-evolution/ux/browser-final/receipt.json",
+        "docs/agency-evolution/ui-browser-platforms.md"
+      ],
+      "limits": [
+        "48 verificações locais em três motores com fixtures; sem aparelho físico/leitor de tela/homologação de produção."
+      ]
+    },
+    {
+      "number": 22,
+      "id": "OPS-P01",
+      "front": "operacao-desempenho",
+      "priority": "P2",
+      "title": "Fechar baseline de desempenho por jornada e ambiente",
+      "proposal": "Usar a matriz atual para cold/warm e temas, orçamento de bytes, long tasks, LCP/INP/CLS e cauda. Registrar build/configFingerprint, fixture, CPU/rede, repetições e dispensar ruído de suites concorrentes; depois repetir no Android básico alvo.",
+      "acceptance": "Artefatos rastreáveis ao SHA com resultados por rota e condições, sem rebaseline automático nem comparação entre ambientes distintos.",
+      "status": "dependencia_externa",
+      "evidence": [
+        "artifacts/agency-evolution/ux/browser-final/receipt.json"
+      ],
+      "limits": [
+        "Coortes/tempos locais sintéticos com trabalho concorrente no host; não são CWV de campo ou certificação MacIntel/iOS. Benchmarks existentes e probe de mapa mantêm métricas separadas."
+      ]
+    },
+    {
+      "number": 23,
+      "id": "OPS-P02",
+      "front": "operacao-desempenho",
+      "priority": "P2",
+      "title": "Usar métricas canônicas e coortes deliberadas no RUM",
+      "proposal": "Substituir as aproximações explícitas de INP/CLS por algoritmos canônicos (incluindo lifecycle/bfcache), com testes de comportamento, antes de certificar CWV. Se a decisão exigir Android básico/4G, manter uma dimensão de desempenho controlada ou pipeline de amostras próprio: os contadores de device/rede atuais não permitem filtrar os histogramas de latência.",
+      "acceptance": "Testes com múltiplas interações/janelas CLS, visibilidade e bfcache; orçamento de cardinalidade; demonstração de consulta que responde à coorte alvo. Sem ativar coleta em produção nesta auditoria.",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/rum-unit.log",
+        "artifacts/agency-evolution/rum-api.log",
+        "docs/agency-evolution/rum.md"
+      ],
+      "limits": [
+        "60 testes locais; observações são checkpoints, não visitantes únicos ou percentis CrUX. Campo/coortes reais não medidos."
+      ]
+    },
+    {
+      "number": 24,
+      "id": "OPS-P03",
+      "front": "operacao-desempenho",
+      "priority": "P2",
+      "title": "Formalizar SLO por jornada e medir recuperação",
+      "proposal": "Derivar SLIs de pedido/pagamento/entrega e alertas por consumo de orçamento, com janela e volume mínimo, a partir das séries reais. Executar drill descartável de backup/restore e registrar RPO/RTO observados, reconciliação e entrega do alerta ao destinatário definido.",
+      "acceptance": "SLO com denominador claro, simulação de alerta e recibo de restore; timeouts de ambiente não substituem prova operacional.",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/journey-slo-promtool.log",
+        "artifacts/agency-evolution/security-review/review-root.json",
+        "artifacts/agency-evolution/backup-full-docker.json",
+        "docs/agency-evolution/journey-slo.md"
+      ],
+      "limits": [
+        "SLI de tentativasHTTP2xx+5xx e alertas em séries sintéticas; não disponibilidade fim a fim. Objetivo engenharia inicial, sem SLA/cobertura28dias/alerta entregue a pessoa/RPO real."
+      ]
+    },
+    {
+      "number": 25,
+      "id": "OPS-P04",
+      "front": "operacao-desempenho",
+      "priority": "P2",
+      "title": "Conciliar custo estimado de IA com custo faturado",
+      "proposal": "Separar custo reservado, calculado e faturado por tenant/modelo/ação, com versão da tabela e câmbio. Reconciliar com exportação financeira autorizada e expor divergência, tentativas e custo por fluxo concluído. Dimensionar infraestrutura só após CPU/RAM/IO e p95 com folga.",
+      "acceptance": "Relatório de alocação e divergência sem conteúdo do usuário, percentuais de economia somente após baseline e sem enfraquecer limites de segurança.",
+      "status": "dependencia_externa",
+      "evidence": [
+        "artifacts/agency-evolution/security-review/review-root.json",
+        "docs/agency-evolution/ai-cost-reconciliation.md",
+        "artifacts/agency-evolution/cost-missing-usage-tests.log",
+        "artifacts/agency-evolution/security-review/review-missing-usage.json"
+      ],
+      "limits": [
+        "Conciliação offline e preservação de reserva quando falta consumo: 109 testes locais. Sem fatura autenticada, exportador ou telemetria completa de produção. Reserva, referência calculada e fatura continuam distintos."
+      ]
+    },
+    {
+      "number": 26,
+      "id": "OPS-P05",
+      "front": "operacao-desempenho",
+      "priority": "P3",
+      "title": "Unificar recibo de distribuição desktop/PWA",
+      "proposal": "Atualizar versão declarada no README a partir do package/manifest; separar build local, hash, assinatura, instalação, atualização, impressão física e prova de rede/offline. Planejar assinatura e atualização autenticada para sair do piloto online.",
+      "acceptance": "Cada superfície tem matriz de evidência por versão e plataforma; não usar testes web ou pacote beta como homologação iOS/Android/hardware.",
+      "status": "dependencia_externa",
+      "evidence": [
+        "artifacts/agency-evolution/desktop/receipt.json"
+      ],
+      "limits": [
+        "Inventário e recibos implementados. Instalações, assinaturas reais e distribuiçãoWindows/MacIntel/iOS não comprovadas."
+      ]
+    },
+    {
+      "number": 27,
+      "id": "OPS-P06",
+      "front": "operacao-desempenho",
+      "priority": "P3",
+      "title": "Medir e reduzir fricção do gate local",
+      "proposal": "Registrar duração por etapa e timeout explícito de ferramentas externas, preservando causa/exitcode. Tornar o pré-requisito Docker diagnosticável antes dos checks dependentes. Não ocultar falhas de ferramenta nem converter indisponibilidade em PASS.",
+      "acceptance": "Reprodução do caminho sem Docker e de processo sem stdout com saída limitada no tempo; mantém visível a lista de provas não executadas. Relacionado à proposta da frente qualidade.",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/developer-doctor.json",
+        "artifacts/agency-evolution/semgrep-current.json",
+        "artifacts/agency-evolution/workflow-final-precheck.log"
+      ],
+      "limits": [
+        "Probes com prazo finito, diagnóstico Docker e quatro workflows validados localmente. O doctor informa a ausência do .env oficial. A atestação agregada do commit é separada destes testes focados."
+      ]
+    },
+    {
+      "number": 28,
+      "id": "QA-OP01",
+      "front": "qualidade-arquitetura",
+      "priority": "P2",
+      "status": "validado_local",
+      "title": "Pré-checagem e prazo explícito para ferramentas externas do gate",
+      "files": [
+        "restaurant-os/scripts/check-workflow-lint.mjs:193",
+        "restaurant-os/scripts/check-workflow-lint.mjs:283",
+        "restaurant-os/scripts/check-workflow-lint.mjs:305"
+      ],
+      "proposal": "Adicionar timeout finito aos probes de versão/download/lint nativos, diagnóstico de indisponibilidade e encerramento dos processos filhos que o próprio runner iniciou. A opção Docker já limita a120s. Não aceitar indisponível como verde. Testar com executável fake que não termina e verificar saída/limpeza determinísticas. O travamento observado motivou a proposta, sem atribuir causa ao código MaWall.",
+      "evidence": [
+        "artifacts/agency-evolution/tooling-tests.log",
+        "artifacts/agency-evolution/workflow-lint-wsl.log"
+      ],
+      "limits": [
+        "Ferramentas alteradas têm prazo finito; não significa atestação do gate completo."
+      ]
+    },
+    {
+      "number": 29,
+      "id": "QA-OP02",
+      "front": "qualidade-arquitetura",
+      "priority": "P3",
+      "status": "validado_local",
+      "title": "README da API específico do MaWall",
+      "files": [
+        "restaurant-os/services/api/README.md:25",
+        "restaurant-os/docs/desenvolvimento-local.md",
+        "CONTRIBUTING.md"
+      ],
+      "proposal": "Trocar o starter de Nest, inclusive sugestão genérica Mau, por toolchain pinada, bootstrap canônico, mapa AppModule/domínios, suites unit/integration/process, fronteiras de providers e links para protocolo de release local. Não criar uma segunda fonte concorrente ao CONTRIBUTING.",
+      "evidence": [
+        "artifacts/agency-evolution/fresh-account/receipt.json",
+        "artifacts/agency-evolution/developer-doctor.json"
+      ],
+      "limits": [
+        "40 invariantes em40HTTP com API local, PostgreSQL/Redis descartáveis. Ambiente .env oficial do worktree permanece ausente; não prova produção, browser ou hardware."
+      ]
+    },
+    {
+      "number": 30,
+      "id": "QA-OP03",
+      "front": "qualidade-arquitetura",
+      "priority": "P2",
+      "status": "validado_local",
+      "title": "Separar políticas testáveis na orquestração da Sinapse",
+      "files": [
+        "restaurant-os/services/api/src/core-ai/chat/assistant-chat.service.ts:628",
+        "restaurant-os/services/api/src/core-ai/chat/assistant-chat.service.ts:826",
+        "restaurant-os/services/api/src/core-ai/chat/assistant-chat.service.ts:2079"
+      ],
+      "proposal": "Após corrigir os achados IA, extrair construção do contexto/permission footprint, despacho de ferramentas e adaptação de resposta como interfaces pequenas. Preservar orquestrador e contratos externos; começar por casos de permissão/cancelamento/anexos do serviço real. Critério: mesmos resultados e novas regressões controladas, não número arbitrário de linhas.",
+      "evidence": [
+        "artifacts/agency-evolution/ia/implementation.json"
+      ],
+      "limits": [
+        "Extração limitada de políticas; nenhuma reescrita geral de orquestração."
+      ]
+    },
+    {
+      "number": 31,
+      "id": "QA-OP04",
+      "front": "qualidade-arquitetura",
+      "priority": "P2",
+      "status": "validado_local",
+      "title": "Priorizar comportamento adverso na expansão de testes",
+      "files": [
+        "restaurant-os/apps/web/src/lib/brain-chat-ux.behavior.test.mjs",
+        "restaurant-os/apps/web/src/lib/architecture-recovery.test.mjs",
+        "restaurant-os/scripts/tests/gate-local-required-database.test.mjs"
+      ],
+      "proposal": "Usar os harnesses comportamentais existentes para concorrência, respostas fora de ordem, revogação, perda de permissão e retries. Manter regex para invariantes de configuração; para efeito de produto, preferir chamadas observáveis/asserts. Incluir os probes SEC-01 e UX confirmados como regressão permanente quando autorizada a correção.",
+      "evidence": [
+        "artifacts/agency-evolution/auth/receipt.json",
+        "artifacts/agency-evolution/media/receipt.json",
+        "artifacts/agency-evolution/ia/implementation.json",
+        "artifacts/agency-evolution/backend/postgres.json",
+        "artifacts/agency-evolution/product-integration.log",
+        "artifacts/agency-evolution/payment-concurrency/receipt.json",
+        "artifacts/agency-evolution/handoff/receipt.json"
+      ],
+      "limits": [
+        "Regressões comportamentais de permissões, revogação, concorrência, lifecycle e retries executadas. A atestação agregada do commit é separada destas provas focadas."
+      ]
+    },
+    {
+      "number": 32,
+      "id": "QA-OP05",
+      "front": "qualidade-arquitetura",
+      "priority": "P3",
+      "status": "validado_local",
+      "title": "Inventário de provas e deriva documental junto ao SHA",
+      "files": [
+        "restaurant-os/docs/README.md",
+        "restaurant-os/docs/program/current-state.md",
+        "restaurant-os/scripts/lib/gate-local-report.mjs"
+      ],
+      "proposal": "Derivar resumo do gate do JSON atual e ligar runbooks a seus registries executáveis (segredos, suite de testes, capacidades), com check barato de alvos. Tratar docs de releases anteriores como evidência histórica; nunca usar930 specs registrados ou screenshots como certificação do release.",
+      "evidence": [
+        "artifacts/agency-evolution/tooling-tests.log",
+        "docs/agency-evolution/README.md"
+      ],
+      "limits": [
+        "Inventário detecta deriva; não atesta que provas antigas foram geradas pela fonte atual."
+      ]
+    },
+    {
+      "number": 33,
+      "id": "OP-01",
+      "front": "produto-criacao",
+      "status": "validado_local",
+      "title": "Onboarding leva diretamente à próxima configuração verificável",
+      "problem": "A tela lista nove etapas e botões de estado, mas a tarefa de corrigir a configuração exige sair e descobrir o destino; catálogo ainda aceita inativos.",
+      "existing": [
+        "restaurant-os/apps/web/src/components/onboarding/OnboardingChecklist.tsx:325",
+        "restaurant-os/services/api/src/onboarding/onboarding.service.ts:514",
+        "restaurant-os/docs/onboarding-assistido-runbook.md:84"
+      ],
+      "scope": [
+        "Corrigir PROD-01. Adicionar destino contextual por key (empresa/filial/cardápio/equipe/pagamentos), preservando filial e retornando ao run.",
+        "Mostrar evidência verificada e causa de bloqueio na etapa. Para fiscal, explicar requisito externo e manter falha fechada.",
+        "Em vez de iniciar todas, sugerir uma próxima tarefa elegível; progresso vem do servidor."
+      ],
+      "acceptance": [
+        "Um usuário autorizado resolve categoria/prato inativo e volta para verificar o mesmo run sem duplicá-lo.",
+        "Sem permissão, offline ou leitura stale: destino/ação claramente indisponível, sem marcar COMPLETED localmente.",
+        "Fiscal não pode ser ignorado por obrigatório; repetir verificação é seguro.",
+        "pt-BR/en-US, teclado e pequeno viewport cobrem as etapas alteradas."
+      ],
+      "dependencies": [
+        "Mapa de destinos existentes por permissão",
+        "PROD-01",
+        "Revisão do fluxo por operador real antes de prometer redução de onboarding"
+      ],
+      "effort_estimate": "M:4–7 dias de engenharia + sessão de validação, estimativa sem capacidade confirmada",
+      "measurement": "Baseline: tempo por etapa, tentativas de verificar antes de configurar e abandonos; medir antes/depois por causa, sem confundir fim do checklist com operação homologada.",
+      "owner_role": "Product + Frontend + API",
+      "automation_verdict": "Automatizar leitura/verificação; pessoa configura e confirma. Não remover bloqueio externo.",
+      "evidence": [
+        "artifacts/agency-evolution/ux/receipt.json",
+        "docs/agency-evolution/onboarding-navigation.md"
+      ],
+      "limits": [
+        "33 destinos reais com permissão/offline/contextoTTL e6testes; perfil comercial externo permanece explícito."
+      ]
+    },
+    {
+      "number": 34,
+      "id": "OP-02",
+      "front": "produto-criacao",
+      "status": "dependencia_externa",
+      "title": "Publicar ajuda operacional revisada por jornada",
+      "problem": "Há30 páginas,57 rotas,127 superfícies e149 ações estruturais, mas0 páginas revisadas; UI e IA corretamente filtram esse conteúdo.",
+      "existing": [
+        "restaurant-os/packages/help-catalog/artifacts/help-coverage.json",
+        "restaurant-os/packages/help-catalog/src/procedures.ts:47",
+        "restaurant-os/packages/help-catalog/src/search.ts:34",
+        "restaurant-os/services/api/src/core-ai/help/reviewed-help.service.ts:65"
+      ],
+      "scope": [
+        "Organizar revisão de abrir turno, atender mesa, enviar pedido, cobrar/recuperar resposta perdida e encerrar operação. Reutilizar procedimentos escritos.",
+        "Nomear revisor de domínio por página e registrar release, data, papel, limites e teste da instrução.",
+        "Criar painel editorial interno de prontidão/revisão; não mostrar processo editorial no fluxo do garçom."
+      ],
+      "acceptance": [
+        "Não alterar STRUCTURAL_ONLY para REVIEWED por geração automática.",
+        "Revisor executa cada passo e resultado com a permissão correspondente, incluindo falha e recuperação.",
+        "Catálogo validado por check:help-catalog; require-reviewed permanece reprovando até cobertura exigida por escopo.",
+        "Flags Help só entram em release após escopo e evidências próprios; subset não autoriza driblar gate vigente100%."
+      ],
+      "dependencies": [
+        "BLK-HELP-CONTENT-001",
+        "BLK-HELP-SCOPE-001",
+        "Owners de operação; código sozinho não fecha revisão"
+      ],
+      "effort_estimate": "M/L:3–6 dias de engenharia para instrumentos + tempo editorial a estimar por 30 páginas",
+      "measurement": "Medir buscas sem resultado, tarefa concluída sem suporte e relato de instrução incorreta; baseline ainda desconhecida.",
+      "owner_role": "Product + Customer Operations + Domain Owners",
+      "automation_verdict": "Assistência na redação/classificação; aprovação humana e gate determinístico.",
+      "evidence": [
+        "docs/agency-evolution/help-review.md",
+        "artifacts/agency-evolution/help-review/catalog-snapshot.json",
+        "artifacts/agency-evolution/help-review/browser/receipt.json"
+      ],
+      "limits": [
+        "Caderno de revisão local implementado; zero páginas aprovadas por responsável de domínio, sem publicação."
+      ]
+    },
+    {
+      "number": 35,
+      "id": "OP-03",
+      "front": "produto-criacao",
+      "status": "validado_local",
+      "title": "Recibo de diagnóstico para suporte com contexto mínimo",
+      "problem": "O diagnóstico de erro é sanitizado e suporte tem trilha própria, mas o fluxo de compartilhar evidência operacional exige reunir partes manualmente.",
+      "existing": [
+        "restaurant-os/apps/web/src/lib/client-error-telemetry.ts:3",
+        "restaurant-os/services/api/src/auth/auth.service.ts:487",
+        "restaurant-os/docs/program/blockers.md:188"
+      ],
+      "scope": [
+        "Botão Copiar diagnóstico após erro persistente: versão, classe de rota, fingerprint, instante, estado da rede e código de erro aprovado.",
+        "Adicionar id de tentativa/recibo somente onde permitido pela autoridade; mascarar identificadores e nunca incluir token, carrinho, senha, stack ou texto de conversa por padrão.",
+        "Triagem distingue pagamento incerto, acesso, integração e UI; exibe passo seguro e como verificar resolução. Usuário escolhe compartilhar arquivo/texto."
+      ],
+      "acceptance": [
+        "Export determinístico por allowlist e inspecionável antes de copiar.",
+        "Falha ao gerar nunca bloqueia venda; nenhum envio automático ou nova sessão de impersonação.",
+        "Pagamento incerto orienta consultar a tentativa existente, nunca criar outra cobrança.",
+        "Reprodução de erro em ambiente local chega ao suporte com versão e estado suficientes, sem dados pessoais reais."
+      ],
+      "dependencies": [
+        "Taxonomia de erros existente",
+        "Revisão dos campos identificadores por Segurança",
+        "Processo de ticket e owner a definir, sem contratação de ferramenta automática"
+      ],
+      "effort_estimate": "M:4–6 dias de engenharia",
+      "measurement": "Medir recontatos por falta de informação e tempo até reprodução; não assumir SLA2h ou80% FCR do perfil.",
+      "owner_role": "Support + Frontend + Security",
+      "automation_verdict": "Coleta mínima automatizada; compartilhamento pelo usuário e análise assistida. Escrita financeira/manual permanece restrita.",
+      "evidence": [
+        "artifacts/agency-evolution/support/receipt.json"
+      ],
+      "limits": [
+        "Prévia antes de copiar em SafeErrorBoundary; não cobre cada toastAPI. Não transmite diagnóstico automaticamente."
+      ]
+    },
+    {
+      "number": 36,
+      "id": "OP-04",
+      "front": "produto-criacao",
+      "status": "validado_local",
+      "title": "Ensaio de qualidade das ações que a Sinapse prepara",
+      "problem": "confirm já existe; documento W1 registra risco sem canário específico de qualidade das ações, e avaliação 13/10 usa ferramentas de leitura sintéticas.",
+      "existing": [
+        "restaurant-os/services/api/src/core-ai/chat-actions/chat-action.service.ts:106",
+        "restaurant-os/services/api/src/core-ai/chat-actions/chat-action-drafts.ts:20",
+        "restaurant-os/docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md:114",
+        "restaurant-os/docs/releases/evidence/sinapse-chat-eval-2026-10-13/SUMMARY.md:35"
+      ],
+      "scope": [
+        "Corpus versionado de criação/alteração de prato e settings com resultado esperado por campo, permissões e valores de Money Core.",
+        "Casos planejados: nome ambíguo, unidade incompatível, insumo sem custo, estoque incompleto, confirmação dupla, rascunho vencido/cancelado, perda de resposta, permissão revogada, falha no meio da escrita e mudança concorrente.",
+        "Fase determinística sem provedor; depois ensaio autorizado de modelo com teto de custo, banco descartável e controle de rede. Não habilitar shadow/autonomous."
+      ],
+      "acceptance": [
+        "Nenhuma escrita antes da confirmação; resultado usa serviço oficial e uma transação/idempotência observável.",
+        "Mesmo comando retomado gera um recibo/efeito. Casos de falha preservam estado ou exibem recuperação explicitamente.",
+        "Rubrica separa cálculo correto, completude, necessidade de esclarecimento, efeito de escrita e recusa indevida.",
+        "Falhas conservadas no denominador; revisão independente da resposta visível e do banco. Passar testes locais não publica capacidade."
+      ],
+      "dependencies": [
+        "Frente IA/Security desta auditoria",
+        "Banco descartável para escrita",
+        "Orçamento/provider apenas em etapa posterior autorizada"
+      ],
+      "effort_estimate": "M/L:6–10 dias de engenharia para corpus+harness; custo de provedor não estimado",
+      "measurement": "Por actionKey: completude, campo incorreto, confirmação/efeito divergente, p50/p95 até proposta validada, custo por caso e falhas; baseline específica ainda não existe.",
+      "owner_role": "AI Platform + API + QA + Product",
+      "automation_verdict": "Automatizar ensaio e checagem; confirmar mutações pelo usuário. Não promover autonomia por número de votos ou seis outcomes.",
+      "evidence": [
+        "artifacts/agency-evolution/ia/actions-implementation.json",
+        "artifacts/agency-evolution/ux/browser-dish-photo-final/receipt.json"
+      ],
+      "limits": [
+        "128 unidades,20HTTP/PG e8casos locais; provider simulado, sem avaliação paga. UI com fixtures, não autenticação real em navegador. Preparação de variação cria somente draft e exige confirmação separada."
+      ]
+    },
+    {
+      "number": 37,
+      "id": "OP-05",
+      "front": "produto-criacao",
+      "status": "validado_local",
+      "title": "Funil utilizável com qualidade dos dados explícita",
+      "problem": "Pontas já existem no banco; cart/checkout/address e origem já chegam em logs, mas o painel mostra somente visitas/pedidos e as janelas divergem.",
+      "existing": [
+        "restaurant-os/services/api/src/public-store/storefront-funnel.service.ts:90",
+        "restaurant-os/services/api/src/public-store/storefront-telemetry.service.ts:93",
+        "restaurant-os/apps/menu/src/telemetry.ts:239",
+        "restaurant-os/apps/web/src/components/settings/storefront/home/FunnelTile.tsx:19"
+      ],
+      "scope": [
+        "Corrigir PROD-02 antes de comparar versões. Retornar intervalos efetivos e método de contagem.",
+        "Projetar resumo agregado dos degraus já coletados, com versão do schema, frescor e cobertura do coletor; evitar gravar cada beacon anônimo no banco.",
+        "Distinguir abertura de página, pedido criado, pedido aceito e receita liquidada; não renomear tickets como vendas pagas.",
+        "Explicar que sem identificador não se mede conversão de pessoa única nem caminho individual."
+      ],
+      "acceptance": [
+        "Visitas/pedidos usam mesmo início/fim; buckets faltantes não viram zero de comportamento.",
+        "Sem cobertura comprovada, campo fica indisponível com motivo; tráfego bloqueado/perdido tem limite conhecido.",
+        "Relações acima de 100% não são corrigidas silenciosamente no valor: mostrar numerador/denominador e definição.",
+        "Nenhuma URL bruta, cookie ou id de cliente adicionados à telemetria; API tenant-scoped."
+      ],
+      "dependencies": [
+        "PROD-02",
+        "Decidir agregação log→resumo e retenção/cobertura",
+        "Verificação da cadeia logger/coletor existente"
+      ],
+      "effort_estimate": "M/L:5–9 dias de engenharia",
+      "measurement": "Reconciliar contagens em fixtures e intervalo fechado; acompanhar taxa de cobertura/atraso; validar queda de etapa somente como sinal agregado.",
+      "owner_role": "Analytics + Backend + Product",
+      "automation_verdict": "Agregação determinística. IA pode explicar a definição, não corrigir dados ou afirmar causalidade.",
+      "evidence": [
+        "artifacts/agency-evolution/ux/browser-final/receipt.json",
+        "artifacts/agency-evolution/ux/receipt.json"
+      ],
+      "limits": [
+        "JanelaUTC fechada coerente, cobertura desconhecida explícita; sem inferir causalidade ou conversão individual."
+      ]
+    },
+    {
+      "number": 38,
+      "id": "OP-06",
+      "front": "produto-criacao",
+      "status": "validado_local",
+      "title": "Transformar feedback em melhoria verificável",
+      "problem": "Backend já tem note e statementRef; thumbs up/down da conversa não explica falha nem garante que uma recomendação foi correta.",
+      "existing": [
+        "restaurant-os/apps/web/src/components/brain/BrainChat.tsx:1830",
+        "restaurant-os/services/api/src/core-ai/dto/ai-feedback.dto.ts:4",
+        "restaurant-os/services/api/src/core-ai/feedback/feedback.service.ts:32",
+        "restaurant-os/services/api/src/core-ai/feedback/evaluation.ts:18"
+      ],
+      "scope": [
+        "Após Não útil, oferecer motivo curto opcional: faltou informação, dado incorreto, ação inadequada, resposta lenta, outro; manter acesso rápido sem formulário obrigatório.",
+        "Reaproveitar note/statementRef com retenção limitada e aviso para não colar dados pessoais; estruturar categoria em evolução de schema revisada.",
+        "Fila interna deduplica tema e liga sinal→resposta/claim→correção→fixture→resultado de regressão, preservando origem e quantidade de autores distintos quando permitido."
+      ],
+      "acceptance": [
+        "Voto não vira fato de domínio nem treino automático.",
+        "Duplo clique/retry não infla análise de usuários; testar revisão de voto e concorrência antes de escolher regra de dedup.",
+        "Casos sanitizados, revisados e com expected outcome entram em corpus, separados de dataset de validação.",
+        "Declara volume/amostra e vieses de quem responde; não apresenta aceitação como causalidade ou qualidade absoluta."
+      ],
+      "dependencies": [
+        "OP-04 para ação; corpus de leitura já existente",
+        "Política de retenção/escopo",
+        "Owner de triagem semanal a designar"
+      ],
+      "effort_estimate": "M:4–7 dias de engenharia",
+      "measurement": "Taxa de feedback com motivo e percentual de defeitos recorrentes cobertos por regressão; qualidade deve ser confirmada por tarefa, não só avaliação positiva.",
+      "owner_role": "Product + AI Platform + Support",
+      "automation_verdict": "Classificar/agrupamento assistido com revisão; nenhuma mensagem ou retreinamento automático.",
+      "evidence": [
+        "artifacts/agency-evolution/feedback-curation.log",
+        "artifacts/agency-evolution/feedback-review-postgres.log",
+        "artifacts/agency-evolution/security-review/review-root.json"
+      ],
+      "limits": [
+        "Triage bounded/permissionada e candidatos de avaliação; falta revisão humana de casos reais. Nenhum feedback vira treino automaticamente."
+      ]
+    },
+    {
+      "number": 39,
+      "id": "OP-07",
+      "front": "produto-criacao",
+      "status": "validado_local",
+      "title": "Laboratório de operação e recuperação com cenários reais do produto",
+      "problem": "Há bons harnesses e fixtures determinísticas, mas evidências técnicas não substituem prática do operador ao recuperar estado incerto.",
+      "existing": [
+        "restaurant-os/apps/web/src/lib/testing/delivery-fixtures.mjs:1",
+        "restaurant-os/apps/web/src/lib/testing/studio-fixtures.mjs:1",
+        "restaurant-os/scripts/dev-entry.mjs:6",
+        "restaurant-os/docs/runbooks/checklist-38-4-abertura-diaria-piloto.md:24"
+      ],
+      "scope": [
+        "Montar showroom de tarefa a partir dos componentes reais com seed e relógio fixos: pico de entregas, retorno com dinheiro desconhecido, checkout com resposta perdida e catálogo indisponível.",
+        "Injetar perda/reconexão/403 e registrar sequência de ações esperada; rótulo permanente ambiente sintético.",
+        "Acrescentar roteiro de instrução humana e transformar regressões de campo sanitizadas em novos cenários."
+      ],
+      "acceptance": [
+        "Rede e pagamentos externos bloqueados no harness; nenhum segredo de produção.",
+        "Repetição com mesma seed reproduz o estado e o resultado.",
+        "Operador identifica pendência e segue fluxo existente sem duplicar pedido/cobrança; eficácia só é alegada após sessão real.",
+        "Fixtures verificadas contra contrato atual; nenhuma verdade financeira calculada apenas pela UI."
+      ],
+      "dependencies": [
+        "Harneses existentes de menu/courier/admin",
+        "OP-02 para instruções revisadas",
+        "Operador piloto posterior"
+      ],
+      "effort_estimate": "M:5–8 dias de engenharia para 3 cenários iniciais completos",
+      "measurement": "Medir conclusão correta, erros de repetição e tempo de recuperação antes/depois em tarefas pareadas; não substitui GPS/impressora/aparelho real.",
+      "owner_role": "QA + Product + Customer Operations",
+      "automation_verdict": "Simulação e verificação automatizadas; treino/avaliação com pessoa.",
+      "evidence": [
+        "artifacts/agency-evolution/lab/implementation.json"
+      ],
+      "limits": [
+        "Laboratório operável com três cenários e caderno opt-in; seis percursos sintéticos em duas execuções. Sem participante humano, baseline humana, pagamento real ou afirmação de eficácia. Pico completo e retorno com dinheiro não compõem estes três cenários."
+      ]
+    },
+    {
+      "number": 40,
+      "id": "OP-08",
+      "front": "produto-criacao",
+      "status": "validado_local",
+      "title": "Comparar variações de prato antes de escolher uma para cadastrar",
+      "problem": "Sinapse já prepara prato com ficha, insumos, CMV/margem e PREVIEW sem escrita. A evolução útil é comparar alternativas sob a mesma base de custos.",
+      "existing": [
+        "restaurant-os/services/api/src/core-ai/chat-actions/chat-action.service.ts:201",
+        "restaurant-os/services/api/src/core-ai/chat-actions/chat-action-drafts.ts:50",
+        "restaurant-os/services/api/src/core-ai/chat-actions/chat-action-drafts.ts:855"
+      ],
+      "scope": [
+        "Prototipar comparação de duas ou três variações de porção/ingrediente/preço com snapshot de insumos e fontes iguais.",
+        "Mostrar custo por porção, CMV, margem de contribuição dos insumos, disponibilidade e dados faltantes; não declarar lucro líquido sem despesas/canais.",
+        "Escolher uma alternativa gera o rascunho normal atualizado para confirmação. Fotos opcionais só com briefing fiel ao prato real."
+      ],
+      "acceptance": [
+        "Nenhum cadastro/estoque/preço muda durante comparação; IDs PREVIEW continuam não confirmáveis.",
+        "Unidades incompatíveis e custo ausente pedem dado, não estimativa disfarçada.",
+        "Na escolha, valores são recalculados/revalidados; alteração de custo ou permissão invalida proposta desatualizada.",
+        "Regras/cálculos reutilizam o domínio existente; avaliação OP-04 inclui comparação e interpretação financeira correta."
+      ],
+      "dependencies": [
+        "OP-04",
+        "Critérios contábeis/operacionais revisados para nomenclatura",
+        "Decisão de interface após protótipo de tarefa"
+      ],
+      "effort_estimate": "M/L:6–10 dias de engenharia",
+      "measurement": "Comparar tarefas de formular 2 variantes e escolher corretamente; medir correções manuais e custo/latência. Sem prometer crescimento de vendas.",
+      "owner_role": "Product + AI Platform + Design + Domain Owner",
+      "automation_verdict": "Criação assistida e comparação determinística; humano escolhe e confirma.",
+      "evidence": [
+        "artifacts/agency-evolution/ia/actions-implementation.json",
+        "artifacts/agency-evolution/ux/browser-dish-photo-final/receipt.json"
+      ],
+      "limits": [
+        "128 unidades,20HTTP/PG e8casos locais; provider simulado, sem avaliação paga. UI com fixtures, não autenticação real em navegador. Preparação de variação cria somente draft e exige confirmação separada."
+      ]
+    },
+    {
+      "number": 41,
+      "id": "OP-09",
+      "front": "produto-criacao",
+      "status": "validado_local",
+      "title": "Diagnóstico local sem mutação e recibo de primeiro fluxo",
+      "problem": "pnpm dev já oferece bootstrap seguro, mas preparar o ambiente altera.env/migrations; um diagnóstico isolado ajuda quem ainda não sabe qual pré-requisito falhou.",
+      "existing": [
+        "restaurant-os/scripts/dev-bootstrap.mjs:57",
+        "restaurant-os/scripts/dev-entry.mjs:6",
+        "restaurant-os/docs/desenvolvimento-local.md:3",
+        "restaurant-os/package.json:5"
+      ],
+      "scope": [
+        "Modo doctor/check que valida versões pinadas, presença das dependências, Docker, host do banco, chaves só por validade e portas; nunca exibe valores de segredo.",
+        "Saída compacta com correção pontual, separando preview de front isolado versus fluxo completo com API/banco.",
+        "Recibo JSON do primeiro fluxo em banco descartável: login de fixture, um prato, pedido e consulta; SHA/runtime/limites, sem credenciais."
+      ],
+      "acceptance": [
+        "doctor não escreve.env, inicia container, aplica migration ou se conecta a banco remoto.",
+        "Condição ausente tem diagnóstico único e comando seguro existente; não instalar versão arbitrária nem apagar node_modules automaticamente.",
+        "Documentação acompanha duas rotas de desenvolvimento e chaves atuais MFA/SECRETS_MASTER_KEY."
+      ],
+      "dependencies": [
+        "Reusar verificações existentes sem disparar bloco de bootstrap",
+        "Fixtures locais",
+        "Nenhuma dependência de Actions"
+      ],
+      "effort_estimate": "S/M:2–4 dias de engenharia",
+      "measurement": "Tempo até primeira falha compreendida e primeiro sucesso em máquinas novas; baseline de instalação atual não foi medido.",
+      "owner_role": "DX + Backend",
+      "automation_verdict": "Checks determinísticos; reparo explícito em comandos separados.",
+      "evidence": [
+        "artifacts/agency-evolution/fresh-account/receipt.json",
+        "artifacts/agency-evolution/developer-doctor.json"
+      ],
+      "limits": [
+        "40 invariantes em40HTTP com API local, PostgreSQL/Redis descartáveis. Ambiente .env oficial do worktree permanece ausente; não prova produção, browser ou hardware."
+      ]
+    },
+    {
+      "number": 42,
+      "id": "OP-10",
+      "front": "produto-criacao",
+      "status": "validado_local",
+      "title": "Passagem de turno centrada em pendências e responsabilidade",
+      "problem": "Comando do turno já resume operação, fase e qualidade; evolução específica é preservar a entrega entre responsáveis sem uma segunda fila ou estado inventado.",
+      "existing": [
+        "restaurant-os/apps/web/src/components/brain/shift-command-model.ts:339",
+        "restaurant-os/apps/web/src/components/brain/shift-command-model.ts:409",
+        "restaurant-os/docs/runbooks/checklist-38-4-abertura-diaria-piloto.md:24",
+        "restaurant-os/docs/prova-operacional-90-dias.md:83"
+      ],
+      "scope": [
+        "Preparar recibo de passagem com snapshot/hora, pendências atuais, fonte e responsável de cada ação; listar dinheiro/entrega/produção separadamente.",
+        "Operador escolhe quais notas operacionais transmitir e confirma recebimento no fluxo interno; resumo de IA só cita dados recuperados.",
+        "Estado de pendência segue serviço de origem; recebimento do resumo não fecha cobrança, pedido ou alerta."
+      ],
+      "acceptance": [
+        "Recibo mostra frescor e versão; se fila mudou, reconsultar antes de ação.",
+        "Offline/403/unknown preservam desconhecido, nunca ausência de pendências.",
+        "Não cria notificações externas, metas manipulativas ou um segundo dashboard genérico.",
+        "Retomada do turno encontra ação original com autoridade atual e trilha de quem registrou nota."
+      ],
+      "dependencies": [
+        "Validação de dor real com operadores",
+        "OP-02 para procedimento",
+        "Modelo de retenção e permissões de notas"
+      ],
+      "effort_estimate": "M/L:6–10 dias de engenharia após descoberta curta",
+      "measurement": "Pendências perdidas entre turnos e recontatos; medir baseline antes de decidir construir.",
+      "owner_role": "Product + Operations + API",
+      "automation_verdict": "Resumo assistido; transferência e ações reconhecidas por pessoa, sem execução autônoma.",
+      "evidence": [
+        "artifacts/agency-evolution/handoff/receipt.json",
+        "artifacts/agency-evolution/ux/receipt.json",
+        "artifacts/agency-evolution/ux/browser-evolution-verified/receipt.json",
+        "artifacts/agency-evolution/ux/browser-handoff-final/receipt.json"
+      ],
+      "limits": [
+        "Recibo, notas, recebimento, retenção e disputa entre operações com 15 testes PostgreSQL/105 unitários; UI em fixtures. Fontes reconsultadas de modo otimista, sem congelar pagamentos ou operação. Autenticação HTTP integrada dos novos endpoints e uso com operador não comprovados."
+      ]
+    },
+    {
+      "number": 43,
+      "id": "DM-OP01",
+      "front": "desktop-mapas",
+      "status": "dependencia_externa",
+      "priority": "P1",
+      "title": "Fechar homologação física por modelo antes de promover o Desktop",
+      "basis": [
+        "restaurant-os/apps/desktop/README.md:122",
+        "restaurant-os/apps/desktop/README.md:214",
+        "restaurant-os/apps/desktop/src/printing.cjs:80"
+      ],
+      "delta": "O código e o roteiro já existem. Completar recibos por OS, driver e modelo; não renomear o piloto como homologado com base em teste simulado.",
+      "acceptance": [
+        "Recibo de instalação limpa/update/reinstalação preservando rotas e histórico.",
+        "Impressão longa, acentos, largura, corte, falta de papel, desconexão, reinício e queda após spooler; nenhuma repetição automática incerta.",
+        "Gaveta somente com ligação compatível e confirmação, sem registro financeiro falso.",
+        "Somente após validação CUPS real, decidir habilitar darwin no painel."
+      ],
+      "dependencies": [
+        "Windows e Mac físicos",
+        "Térmica e gaveta compatíveis",
+        "Operador com ambiente de piloto"
+      ],
+      "effort": "2–4 dias de engenharia + agenda de hardware; estimativa sem execução física nesta auditoria",
+      "evidence": [
+        "artifacts/agency-evolution/desktop/receipt.json"
+      ],
+      "limits": [
+        "Matriz e proteção local de impressão prontas; periféricos, hardware e certificados reais não homologados. Usuário pediu otimização por sistema sem informar modelos."
+      ]
+    },
+    {
+      "number": 44,
+      "id": "DM-OP02",
+      "front": "desktop-mapas",
+      "status": "dependencia_externa",
+      "priority": "P1",
+      "title": "Canal assinado com atualização e rollback verificáveis",
+      "basis": [
+        "restaurant-os/apps/desktop/README.md:184",
+        "restaurant-os/apps/desktop/README.md:199"
+      ],
+      "delta": "Há publicação versionada e verificação de hash descritas; falta transformar em distribuição assinada e ciclo de atualização recuperável, não substituir esse processo por download irrestrito.",
+      "acceptance": [
+        "Instaladores assinados e verificados no OS; notarização de Mac quando aplicável.",
+        "Manifesto por canal aponta versão/hash/compatibilidade e preserva artefato anterior.",
+        "Atualização não interrompe fila submitting/uncertain; piloto canário antes de ampliação.",
+        "Rollback preserva devices-v1 e recusa downgrade incompatível; falha de rede/assinatura mantém versão boa."
+      ],
+      "dependencies": [
+        "Identidades/certificados no ambiente restrito de build",
+        "Decisão de canal e operação de release",
+        "DM-OP01"
+      ],
+      "effort": "4–8 dias técnicos, sem contar obtenção de certificados",
+      "evidence": [
+        "artifacts/agency-evolution/desktop/receipt.json"
+      ],
+      "limits": [
+        "Manifesto offline Ed25519/hash/canal/arquitetura/expiração/antirreplay e rollback implementados; auto-update não ativado, sem certificado externo/artefato assinado publicado."
+      ]
+    },
+    {
+      "number": 45,
+      "id": "DM-OP03",
+      "front": "desktop-mapas",
+      "status": "validado_local",
+      "priority": "P2",
+      "title": "Matriz mobile de recuperação durante uma corrida",
+      "basis": [
+        "restaurant-os/apps/menu/src/courier/app.ts:1715",
+        "restaurant-os/apps/menu/src/courier/position.ts:88",
+        "restaurant-os/apps/web/pwa-policy.mjs:67"
+      ],
+      "delta": "App já pausa GPS por visibilidade e reconcilia retorno. Testar esse contrato em aparelho, incluindo perda de resposta de conclusão e reinstalação PWA, antes de propor rastreamento em segundo plano.",
+      "acceptance": [
+        "Android Chrome e Safari iOS: alternar app, bloquear tela, negar/revogar GPS, perder rede e retomar sem duplicar conclusão/cobrança.",
+        "UI distingue última posição, posição não enviada e confirmação pendente; não desenha deslocamento inventado.",
+        "Consentimento desligado não envia posição; amostra atrasada depois de ocultar não publica.",
+        "Medir bateria/memória por sessão definida; fixar piso a partir do aparelho alvo, sem meta numérica inventada."
+      ],
+      "dependencies": [
+        "Aparelhos reais representativos",
+        "Contas de teste e fixtures sem dados pessoais",
+        "Recibos existentes de reconciliação"
+      ],
+      "effort": "2–4 dias de execução e correções conforme falhas",
+      "evidence": [
+        "artifacts/agency-evolution/mobile-position-tests.log",
+        "docs/agency-evolution/mobile-and-map-recovery.md"
+      ],
+      "limits": [
+        "110 casos de GPS/retomada/conclusão/sync locais; sistema otimizado sem depender de modelo. Bateria, suspensãoSafari físico e reinstalaçãoPWA real não medidos."
+      ]
+    },
+    {
+      "number": 46,
+      "id": "DM-OP04",
+      "front": "desktop-mapas",
+      "status": "validado_local",
+      "priority": "P2",
+      "title": "Regressão de documento paginado sobre templates reais",
+      "basis": [
+        "restaurant-os/apps/web/src/documents.print.css:612",
+        "restaurant-os/apps/web/src/lib/print-theme-contract.test.mjs:27"
+      ],
+      "delta": "A impressão HTML, contratos de tema e confirmação de papel já existem. Acrescentar evidência renderizada e semântica sem criar um segundo template divergente.",
+      "acceptance": [
+        "Fixtures de comanda/conta/recibo/relatório A4 e térmica suportada com nomes longos, notas multilinha, muitas linhas e moedas.",
+        "Gerar PDFs de teste em Chromium com fontes prontas, extrair texto/contagem de páginas e conferir totais/acentos sem cortes/linhas perdidas.",
+        "Renderizar páginas e revisar margens, separação de linhas, QR legível e tema claro/escuro; aprovar baseline por tipo.",
+        "A largura 58mm só entra se explicitamente suportada; não declarar PDF/UA ou PDF/A sem ferramenta e critérios próprios."
+      ],
+      "dependencies": [
+        "Fixtures determinísticas",
+        "Runtime de browser/PDF local",
+        "Hardware para prova de corte térmico"
+      ],
+      "effort": "2–4 dias para corpus e gate inicial; prova física separada",
+      "evidence": [
+        "artifacts/agency-evolution/ux/pdf/receipt.json",
+        "artifacts/agency-evolution/ux/receipt.json"
+      ],
+      "limits": [
+        "18PDFs/40páginas/2QR comChromiumWindows. Sem papel real, impressora, requisito fiscal ou conformidadePDF-A/UA."
+      ]
+    },
+    {
+      "number": 47,
+      "id": "DM-OP05",
+      "front": "desktop-mapas",
+      "status": "validado_local",
+      "priority": "P2",
+      "title": "Inspecionar valores e proveniência no próprio gráfico da Sinapse",
+      "basis": [
+        "restaurant-os/apps/web/src/components/brain/SinapseChart.tsx:203",
+        "restaurant-os/services/api/src/core-ai/chat/chat-charts.ts:84"
+      ],
+      "delta": "Dados, referência, período, notas e tabela de leitor de tela já existem. Expor toggle de tabela visível e origem/período para conferência, junto à correção UX-02.",
+      "acceptance": [
+        "Teclado e toque consultam cada valor exato; tabela visível usa mesma points, formato e ordem do gráfico.",
+        "Mostrar intervalo e nota de parcial/truncamento sem sugerir que valor foi gerado pelo modelo.",
+        "Se novas métricas de saldo/margem negativa forem introduzidas, acrescentar domínio com zero cruzado e testes específicos antes de usar este renderer."
+      ],
+      "dependencies": [
+        "Correção UX-02",
+        "Contrato atual de ChatChart e autorização"
+      ],
+      "effort": "1–2 dias, sem nova biblioteca de gráficos",
+      "evidence": [
+        "artifacts/agency-evolution/ux/focused-final.log"
+      ],
+      "limits": []
+    },
+    {
+      "number": 48,
+      "id": "DM-OP06",
+      "front": "desktop-mapas",
+      "status": "dependencia_externa",
+      "priority": "P2",
+      "title": "Orçamento de mapa no dispositivo de menor capacidade suportado",
+      "basis": [
+        "restaurant-os/apps/web/src/components/delivery/geo-sim.ts:601",
+        "restaurant-os/apps/web/src/components/delivery/MapboxDeliveryMap.tsx:1413",
+        "auditoria/agency-agents-2026-10-13/checks/geo-sim/geo-sim.json"
+      ],
+      "delta": "Benchmark de geometria e modos auto/leve existem; adicionar limite observável do mapa completo com input, tiles e GPU. Não atribuir todo custo ao algoritmo nem prometer ganho trocando SDK.",
+      "acceptance": [
+        "Mesmas seeds/cenários para Mapbox e Leaflet em tablet alvo, Windows integrado e Mac Intel quando suportado.",
+        "Registrar p50/p95 de seleção/arraste, tarefas longas, FPS durante movimento, memória após ciclos e transição de qualidade; comparar mesma carga.",
+        "Falha de tile/contexto mantém listagem/ações e recuperação de câmera; diagnósticos continuam sem endereços/nomes.",
+        "Gate computacional separado do gate GPU/rede; paralelismo de outras suites deve constar no recibo."
+      ],
+      "dependencies": [
+        "Aparelhos/GPU alvo",
+        "Ambiente autorizado com token público e fixtures",
+        "Bench atual sem duplicação"
+      ],
+      "effort": "2–3 dias de instrumentação/replay + execução em dispositivos",
+      "evidence": [
+        "artifacts/agency-evolution/map-field-tests.log",
+        "artifacts/agency-evolution/leaflet-photo-tests.log",
+        "docs/agency-evolution/mobile-and-map-recovery.md"
+      ],
+      "limits": [
+        "Probe opt-in bounded nos componentes Mapbox/Leaflet sem overhead de medição por padrão. rAF não éFPSGPU/INP; nenhuma memóriaGPU/bateria/aparelho real medido."
+      ]
+    },
+    {
+      "number": 49,
+      "id": "DM-OP07",
+      "front": "desktop-mapas",
+      "status": "dependencia_externa",
+      "priority": "P2",
+      "title": "Corpus geográfico controlado de portas, zonas e proveniência",
+      "basis": [
+        "restaurant-os/services/api/src/delivery/mapbox-address-precision.ts:46",
+        "restaurant-os/apps/web/src/components/delivery/map-address-labels.ts:8",
+        "restaurant-os/apps/web/src/components/delivery/courier-gps-motion.ts:163"
+      ],
+      "delta": "As heurísticas de precisão e proteção temporal já existem. Fechar evidência de campo e percepção do operador sobre porta confirmada, rota calculada e ponto estimado; não equiparar rooftop=15 a erro medido de 15m.",
+      "acceptance": [
+        "Conjunto consentido ou sintético versionado com entrada lateral, condomínio, S/N, rua homônima, limite de zona e ausência de housenum.",
+        "Cada caso registra fonte, data, precisão declarada e resultado esperado; pontos reais de campo com método de medição explicitado.",
+        "Mapbox/Leaflet mostram mesmos destinos, etapas, estado fresco/antigo e âncoras; falha de mapa não vira confirmação.",
+        "Revisão cartográfica claro/escuro, zoom e daltonismo, com cenário denso e origem/destino próximos; DM-01/02 resolvidos antes."
+      ],
+      "dependencies": [
+        "Correções DM-01/02",
+        "Critério de amostragem e dados permitidos",
+        "Operadores para validar tarefa"
+      ],
+      "effort": "2–4 dias para corpus e revisão inicial; coleta de campo separada",
+      "evidence": [
+        "apps/web/src/lib/test-support/geographic-quality-corpus.json"
+      ],
+      "limits": [
+        "24 casos sintéticos; não equivalem a localização de campo nem GPS real."
+      ]
+    },
+    {
+      "number": 50,
+      "id": "DM-OP08",
+      "front": "desktop-mapas",
+      "status": "validado_local",
+      "priority": "P2",
+      "title": "Limite de custo de parsing de PDF antes da extração de IA",
+      "basis": [
+        "restaurant-os/services/api/src/core-ai/chat/chat-attachments.service.ts:90"
+      ],
+      "delta": "Há teto de bytes/páginas e recusa de senha. Avaliar PDFs estruturalmente complexos abaixo de 10MB para decidir se parse precisa de worker/processo com orçamento; é endurecimento proposto, não DoS confirmado.",
+      "acceptance": [
+        "Corpus benigno de PDF malformado, object streams, muitas referências e página única complexa mede tempo/RSS/event-loop.",
+        "Limite de concorrência cobre validação, não só chamadas ao provider; cancelamento de request não deixa trabalho ilimitado.",
+        "Se orçamento for excedido, erro acionável e telemetria sem conteúdo do anexo; manter limite por arquivo/por solicitação."
+      ],
+      "dependencies": [
+        "Frente de segurança/IA para evitar duplicação",
+        "Corpus controlado local",
+        "Medições antes da escolha arquitetural"
+      ],
+      "effort": "1–2 dias para avaliação; isolamento somente se evidência justificar",
+      "evidence": [
+        "artifacts/agency-evolution/ia/implementation.json"
+      ],
+      "limits": [
+        "Oito amostras benignas offline; limite heap/tempo/concurrency, não RSS máximo imposto pelo sistema operacional."
+      ]
+    }
+  ],
+  "additionalScope": [
+    {
+      "id": "MOTION-01",
+      "title": "Motion consistente sidebar, topbar e componentes: entrada, saida, foco, hover, press, expansao e estados async com reduced-motion",
+      "status": "validado_local",
+      "evidence": [
+        "artifacts/agency-evolution/ux/browser-final/receipt.json",
+        "artifacts/agency-evolution/photo-brief-tests.log",
+        "docs/agency-evolution/ui-motion.md"
+      ],
+      "limits": [
+        "Motion central preserva lógica/foco, reduced-motion e cancelamento; prova local nas superfícies listadas. Modal desmontado diretamente pelo pai não garante saída visual; nenhum atraso de mutação para animar."
+      ]
+    },
+    {
+      "id": "PLATFORM-01",
+      "title": "Matriz Windows, macOS Intel/Apple Silicon, iOS e Android; fluxos, cenarios e hardware; separar emulacao de dispositivo fisico",
+      "status": "dependencia_externa",
+      "evidence": [
+        "artifacts/agency-evolution/ux/browser-final/receipt.json",
+        "artifacts/agency-evolution/desktop/receipt.json",
+        "artifacts/agency-evolution/mobile-position-tests.log",
+        "docs/agency-evolution/mobile-and-map-recovery.md"
+      ],
+      "limits": [
+        "OtimizaçõesWindows/MacIntel/iOS e fallback compatível implementados, três motores testados emWindows. Usuário pediu não depender de modelos; aparelho físico/AppleSilicon/Android/periféricos não homologados."
+      ]
+    }
+  ]
+}

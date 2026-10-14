@@ -42,6 +42,7 @@ import {
   type MapBusyFlag,
 } from "../../lib/map-busy";
 import { mapDiagnostics } from "../../lib/map-diagnostics";
+import { loadMapFieldProbe } from "../../lib/map-field-probe-loader";
 import { createMapPixelRatioController, readMapDevicePixelRatio } from "../../lib/map-pixel-ratio";
 import { refitMapPixelRatio } from "../../lib/map-dpr-refit";
 import { isLowPowerMode } from "../../design-system/v2/theme";
@@ -1522,6 +1523,7 @@ export const MapboxDeliveryMap = memo(
           return;
         }
         diag.count("mapCreated");
+        const disposeFieldProbe = loadMapFieldProbe({ enabled: diag.enabled, host, events: created, engine: "mapbox", quality: () => liteRef.current ? "lite" : "full" });
         diag.note(resumed ? "map:recreated-after-context-loss" : "map:created");
         // O enquadramento inicial ja aconteceu na vida anterior deste mapa.
         if (resumed) initialFitDone.current = true;
@@ -1769,6 +1771,7 @@ export const MapboxDeliveryMap = memo(
           window.clearTimeout(deadline.id);
           window.clearTimeout(contextLoss.timer);
           document.removeEventListener("visibilitychange", refreshDeadline);
+          disposeFieldProbe();
           diag.count("listeners", -1);
           // React disposes this effect before the animation effect. Mapbox
           // deletes its style in remove(), so later cleanup must not query it.

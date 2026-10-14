@@ -1049,25 +1049,36 @@ function claudeSystem(
  */
 function claudeUsage(usage: BetaUsage): AiProviderUsage {
   const attempts =
-    usage.iterations && usage.iterations.length > 0
+    usage?.iterations && usage.iterations.length > 0
       ? usage.iterations
       : [usage];
   let uncached = 0;
   let cacheRead = 0;
   let cacheWrite = 0;
   let output = 0;
+  let complete = true;
   for (const attempt of attempts) {
-    uncached += count(attempt.input_tokens);
-    cacheRead += count(attempt.cache_read_input_tokens);
-    cacheWrite += count(attempt.cache_creation_input_tokens);
-    output += count(attempt.output_tokens);
+    const valid = (value: unknown) =>
+      typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+    complete &&=
+      valid(attempt?.input_tokens) &&
+      valid(attempt?.output_tokens) &&
+      (attempt?.cache_read_input_tokens == null ||
+        valid(attempt.cache_read_input_tokens)) &&
+      (attempt?.cache_creation_input_tokens == null ||
+        valid(attempt.cache_creation_input_tokens));
+    uncached += count(attempt?.input_tokens);
+    cacheRead += count(attempt?.cache_read_input_tokens);
+    cacheWrite += count(attempt?.cache_creation_input_tokens);
+    output += count(attempt?.output_tokens);
   }
   return {
+    ...(!complete ? { costUsageComplete: false } : {}),
     inputTokens: uncached + cacheRead + cacheWrite,
     cachedInputTokens: cacheRead,
     cacheWriteInputTokens: cacheWrite,
     outputTokens: output,
-    ...(usage.output_tokens_details
+    ...(usage?.output_tokens_details
       ? { thinkingTokens: count(usage.output_tokens_details.thinking_tokens) }
       : {}),
   };
@@ -1075,16 +1086,17 @@ function claudeUsage(usage: BetaUsage): AiProviderUsage {
 
 function addUsage(target: AiProviderUsage, usage: BetaUsage): void {
   const tokens = claudeUsage(usage);
+  if (tokens.costUsageComplete === false) target.costUsageComplete = false;
   target.inputTokens += tokens.inputTokens;
   target.cachedInputTokens += tokens.cachedInputTokens;
   target.cacheWriteInputTokens += tokens.cacheWriteInputTokens;
   target.outputTokens += tokens.outputTokens;
   target.webSearchRequests =
     (target.webSearchRequests ?? 0) +
-    count(usage.server_tool_use?.web_search_requests);
+    count(usage?.server_tool_use?.web_search_requests);
   target.webFetchRequests =
     (target.webFetchRequests ?? 0) +
-    count(usage.server_tool_use?.web_fetch_requests);
+    count(usage?.server_tool_use?.web_fetch_requests);
   if (tokens.thinkingTokens !== undefined)
     target.thinkingTokens =
       (target.thinkingTokens ?? 0) + tokens.thinkingTokens;

@@ -1,4 +1,5 @@
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useTabList } from "../use-tab-list";
 
 export type TabItem<T extends string> = {
   id: T;
@@ -21,37 +22,17 @@ export function Tabs<T extends string>({
   onChange: (id: T) => void;
   className?: string;
 }) {
-  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-
-  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-    const lastIndex = tabs.length - 1;
-    const nextIndex =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? lastIndex
-          : event.key === "ArrowRight"
-            ? (index + 1) % tabs.length
-            : (index - 1 + tabs.length) % tabs.length;
-    const nextTab = tabs[nextIndex];
-    if (!nextTab) return;
-    onChange(nextTab.id);
-    tabRefs.current[nextIndex]?.focus();
-  }
+  const navigation = useTabList({ items: tabs.map((tab) => tab.id), active, onChange });
 
   return (
     <div
       className={["ds-tabs", className].filter(Boolean).join(" ")}
-      role="tablist"
+      {...navigation.listProps}
     >
-      {tabs.map((tab, index) => (
+      {tabs.map((tab) => (
         <button
           key={tab.id}
-          ref={(element) => {
-            tabRefs.current[index] = element;
-          }}
+          {...navigation.tabProps(tab.id)}
           type="button"
           role="tab"
           id={tab.tabId}
@@ -59,8 +40,6 @@ export function Tabs<T extends string>({
           aria-selected={tab.id === active}
           tabIndex={tab.id === active ? 0 : -1}
           className={tab.id === active ? "ds-tab is-active" : "ds-tab"}
-          onClick={() => onChange(tab.id)}
-          onKeyDown={(event) => handleKeyDown(event, index)}
         >
           {tab.icon}
           <span>{tab.label}</span>

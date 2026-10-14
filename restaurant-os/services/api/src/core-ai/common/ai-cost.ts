@@ -1,6 +1,8 @@
 import type { AiProviderId } from '../providers/ai-provider.port';
 
-const USD_TO_BRL_REFERENCE = 5;
+export const USD_TO_BRL_REFERENCE = 5;
+/** Budget reference only; not the settled FX rate on a provider invoice. */
+export const AI_FX_REFERENCE_VERSION = 'reference-brl-5.v1';
 
 /**
  * Prices verified against official provider pages: OpenAI on 2026-08-09,

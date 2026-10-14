@@ -12,7 +12,12 @@
     "package:win": "electron-builder --win nsis --x64 --publish never",
     "package:dir": "electron-builder --win --x64 --dir --publish never",
     "package:mac:dir": "electron-builder --mac dir --arm64 --x64 --publish never",
-    "publish:win": "node scripts/publish-release.mjs"
+    "publish:win": "node scripts/publish-release.mjs",
+    "distribution:inventory": "node scripts/distribution-inventory.mjs",
+    "distribution:readme": "node scripts/distribution-inventory.mjs --write-readme",
+    "distribution:check": "node scripts/distribution-inventory.mjs --check-readme",
+    "release:preflight": "node scripts/release-preflight.mjs",
+    "release:sign": "node scripts/sign-release-manifest.mjs"
   },
   "devDependencies": {
     "electron": "44.4.4",
@@ -44,6 +49,7 @@
       "!assets/x86-unicode{,/**/*}",
       "!assets/installer.nsh",
       "!assets/installer-process-check.ps1",
+      "!assets/installer-device-check.ps1",
       "!assets/icon-mac.png",
       "package.json"
     ],

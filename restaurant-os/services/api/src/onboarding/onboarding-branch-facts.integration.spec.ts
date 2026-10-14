@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
-import { OnboardingStepStatus } from '@prisma/client';
+import { OnboardingStepStatus, ProductType } from '@prisma/client';
+import { saleAvailabilityBlocker } from '../products/sale-availability';
 import { AuditLogService } from '../audit/audit.service';
 import type { EntitlementsService } from '../commercial/entitlements.service';
 import { PrismaService } from '../database/prisma.service';
@@ -176,6 +177,85 @@ describe('onboarding — verificadores de filial (ONB-ASSISTED-002)', () => {
   });
 
   type Account = Awaited<ReturnType<typeof seedAccount>>;
+
+  it.each([
+    { name: 'inactive product', isActive: false, passes: false },
+    { name: 'unavailable product', isAvailable: false, passes: false },
+    { name: 'inactive category', categoryActive: false, passes: false },
+    { name: 'inactive station', stationActive: false, passes: false },
+    { name: 'missing station', station: false, passes: false },
+    { name: 'minimum valid product', passes: true },
+    {
+      name: 'service without station',
+      station: false,
+      type: ProductType.SERVICE,
+      passes: true,
+    },
+    {
+      name: 'street without station',
+      station: false,
+      street: true,
+      passes: true,
+    },
+    {
+      name: 'street inactive linked station',
+      stationActive: false,
+      street: true,
+      passes: false,
+    },
+    { name: 'uncategorized canonical sale', category: false, passes: true },
+  ])('catalog availability matches direct sale: $name', async (scenario) => {
+    const account = await seedAccount();
+    const scope = { tenantId: account.tenantId, branchId: account.branchId };
+    if (scenario.street)
+      await fixtures.user.update({
+        where: { id: account.userId },
+        data: { operationalView: 'STREET' },
+      });
+    const category =
+      scenario.category === false
+        ? null
+        : await fixtures.category.create({
+            data: {
+              ...scope,
+              name: 'Categoria',
+              isActive: scenario.categoryActive ?? true,
+            },
+          });
+    const station =
+      scenario.station === false
+        ? null
+        : await fixtures.kitchenStation.create({
+            data: {
+              ...scope,
+              name: 'Praca',
+              isActive: scenario.stationActive ?? true,
+            },
+          });
+    const product = await fixtures.product.create({
+      data: {
+        ...scope,
+        name: 'Produto',
+        priceCents: 1000,
+        categoryId: category?.id,
+        kitchenStationId: station?.id,
+        type: scenario.type ?? ProductType.SIMPLE,
+        isActive: scenario.isActive ?? true,
+        isAvailable: scenario.isAvailable ?? true,
+      },
+      include: { category: true, kitchenStation: true },
+    });
+    const canonicalPasses =
+      saleAvailabilityBlocker(product, scenario.street ?? false) === null;
+    expect(canonicalPasses).toBe(scenario.passes);
+    const result = await verify(account, 'catalog');
+    expect(result.status).toBe(
+      canonicalPasses
+        ? OnboardingStepStatus.COMPLETED
+        : OnboardingStepStatus.BLOCKED,
+    );
+    expect(result.evidence.verifier).toBe('catalog.availability.v2');
+  });
 
   /** Roda uma verificacao ponta a ponta e devolve a etapa carimbada. */
   async function verify(account: Account, key: string) {

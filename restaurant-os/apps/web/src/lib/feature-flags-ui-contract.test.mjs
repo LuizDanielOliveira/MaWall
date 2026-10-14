@@ -66,7 +66,10 @@ test("flag-routed Help and Integration surfaces wait for the server decision", a
   const pendingGuard = app.indexOf(
     "sectionRequiresCapability(dashboardRoute.section)",
   );
-  const authorizationGuard = app.indexOf("sectionAccessDecision(");
+  // The draft also checks access; identify authorization of the routed section.
+  const authorizationGuard = app.search(
+    /sectionAccessDecision\(\s*dashboardRoute\.section,\s*sectionAccessContext,?\s*\)/,
+  );
   const dashboardMount = app.indexOf("loader={loadOperationalDashboard}");
 
   assert.ok(pendingGuard >= 0, "missing manifest capability pending guard");
@@ -82,7 +85,10 @@ test("mobile Help opens directly only for a ready server-authoritative flag", as
   const pendingGuard = app.indexOf(
     "sectionRequiresCapability(dashboardRoute.section)",
   );
-  const authorizationGuard = app.indexOf("sectionAccessDecision(");
+  // The draft also checks access; identify authorization of the routed section.
+  const authorizationGuard = app.search(
+    /sectionAccessDecision\(\s*dashboardRoute\.section,\s*sectionAccessContext,?\s*\)/,
+  );
   const readyGuard = app.indexOf('effectiveFeatureFlags.status === "ready"');
   const flagGuard = app.indexOf(
     'effectiveFeatureFlags.isEnabled("HELP_CENTER_ENABLED")',

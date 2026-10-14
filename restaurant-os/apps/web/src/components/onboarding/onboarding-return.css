@@ -1,0 +1,6 @@
+.onboarding-return { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; flex: none; padding: 0.75rem 1rem; border: 1px solid var(--ros-border); border-radius: 12px; background: var(--ros-surface); color: var(--ros-text); }
+.onboarding-return > div { flex: 1 1 15rem; min-width: 0; }
+.onboarding-return p { margin: 0.25rem 0 0; font-size: 0.875rem; color: var(--ros-text-muted); }
+.onboarding-return button { min-height: 44px; padding: 0.5rem 0.75rem; border: 1px solid var(--ros-border); border-radius: 8px; color: inherit; background: var(--ros-surface-raised); font: inherit; cursor: pointer; }
+.onboarding-return button:disabled { opacity: 0.65; cursor: not-allowed; }
+.onboarding-return button:focus-visible { outline: 2px solid var(--ros-brand-action); outline-offset: 2px; }

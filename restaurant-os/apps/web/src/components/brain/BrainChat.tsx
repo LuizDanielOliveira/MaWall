@@ -23,8 +23,6 @@ import {
   Square,
   SquarePen,
   Table2,
-  ThumbsDown,
-  ThumbsUp,
   X,
 } from "lucide-react";
 import {
@@ -75,7 +73,10 @@ import {
   formatTime,
 } from "../../ui/formatters";
 import { SinapseCharts } from "./SinapseChart";
+import { SinapseFeedback, type FeedbackDetails } from "./SinapseFeedback";
+import { VoiceDraftInput } from "./VoiceDraftInput";
 import { SinapseOrb, type OrbState } from "./SinapseOrb";
+import { useSinapseMascotBroadcast } from "./sinapse-mascot-status";
 import { SinapseHero, SinapseNudges } from "./SinapseHome";
 import { SinapseSteps } from "./SinapseSteps";
 import {
@@ -333,6 +334,21 @@ export function BrainChat({
   const pending = activeRequestId !== null;
   const still = useStillness(rootRef, pending);
   useSinapseGaze(rootRef, still, turns.at(-1)?.id);
+  const activeTurn = pending
+    ? turns.find((turn) => turn.requestId === activeRequestId && turn.pending)
+    : undefined;
+  // O menu acompanha os fatos do chat, inclusive as frases ja recebidas por SSE.
+  const mascot = useSinapseMascotBroadcast(
+    pending
+      ? activeTurn?.streamClaims?.length
+        ? "responding"
+        : searchingWeb(activeTurn?.steps ?? [])
+          ? "searching"
+          : "thinking"
+      : focused || draft.trim().length > 0
+        ? "focused"
+        : "idle",
+  );
 
   /* ---------------------------- capacidades ---------------------------- */
 
@@ -409,6 +425,7 @@ export function BrainChat({
       return;
     }
     setTurns(result.value.map(historyMessageToTurn));
+    mascot.reset();
     setConversationId(item.id);
     setConversationMeta({ title: item.title, createdAt: item.createdAt });
     closeHistory();
@@ -687,6 +704,7 @@ export function BrainChat({
       (!retry && attachments.isProcessing)
     )
       return;
+    mascot.reset();
     const startedAt = Date.now();
     const payload: ChatRequestPayload = retry ?? {
       question: trimmed,
@@ -756,6 +774,7 @@ export function BrainChat({
       },
       {
         onSuccess: (reply) => {
+          if (!controller.signal.aborted) mascot.mark("responding", 2_600);
           if (
             !retry ||
             (attachments.attachments.length === (payload.files?.length ?? 0) &&
@@ -814,6 +833,9 @@ export function BrainChat({
             .catch(() => undefined);
         },
         onError: (error) => {
+          // Cancelar nao e falha e nunca dispara a reacao de erro.
+          if (!controller.signal.aborted) mascot.mark("error", 4_200);
+          else mascot.reset();
           setTurns((prev) =>
             prev.map((turn) =>
               turn.id === pendingId
@@ -881,6 +903,7 @@ export function BrainChat({
 
   async function stop() {
     if (!activeRequestId || !token) return;
+    mascot.reset();
     requestControllerRef.current?.abort();
     await api
       .cancelAssistantChat(token, activeRequestId)
@@ -889,6 +912,7 @@ export function BrainChat({
 
   function startNewConversation() {
     if (pending) return;
+    mascot.reset();
     measureFlight(null, null);
     setTurns([]);
     setConversationId(undefined);
@@ -908,13 +932,13 @@ export function BrainChat({
     }
   }
 
-  async function giveFeedback(turn: Turn, verdict: AiVerdict) {
+  async function giveFeedback(turn: Turn, verdict: AiVerdict, details?: FeedbackDetails): Promise<boolean> {
     if (
       !token ||
       !turn.feedbackDecisionId ||
       feedbackInFlight.current.has(turn.id)
     )
-      return;
+      return false;
     feedbackInFlight.current.add(turn.id);
     setFeedbackBusy((current) => ({ ...current, [turn.id]: true }));
     setActionError(null);
@@ -922,12 +946,15 @@ export function BrainChat({
       await api.assistantFeedback(token, {
         decisionLogId: turn.feedbackDecisionId,
         verdict,
+        ...details,
       });
       setFeedbackByTurn((current) => ({ ...current, [turn.id]: verdict }));
+      return true;
     } catch (error) {
       setActionError(
         operatorErrorMessage(error, t, t("brain.chat.feedbackError")),
       );
+      return false;
     } finally {
       feedbackInFlight.current.delete(turn.id);
       setFeedbackBusy((current) => ({ ...current, [turn.id]: false }));
@@ -940,9 +967,9 @@ export function BrainChat({
         candidate.id === turnId
           ? {
               ...candidate,
-              actions: candidate.actions?.map((card) =>
-                card.id === updated.id ? updated : card,
-              ),
+              actions: candidate.actions?.some((card) => card.id === updated.id)
+                ? candidate.actions.map((card) => card.id === updated.id ? updated : card)
+                : [...(candidate.actions ?? []), updated],
             }
           : candidate,
       ),
@@ -1141,21 +1168,23 @@ export function BrainChat({
                   verdict={feedbackByTurn[turn.id]}
                   feedbackBusy={Boolean(feedbackBusy[turn.id])}
                   onCopy={() => void copyTurn(turn)}
-                  onFeedback={(verdict) => void giveFeedback(turn, verdict)}
+                  onFeedback={(verdict, details) => giveFeedback(turn, verdict, details)}
                   onRetry={(question) => send(question, turn)}
                   onAsk={(question) => send(question)}
                   onOpenTable={onOpenTable}
                   onCardChange={(card) => updateCard(turn.id, card)}
                   onAdjust={adjustCard}
-                  onDone={() =>
+                  onDone={() => {
+                    // O cartao so chama aqui depois do EXECUTED do servidor.
+                    mascot.mark("success", 2_400);
                     setTurns((prev) =>
                       prev.map((candidate) =>
                         candidate.id === turn.id
                           ? { ...candidate, doneAt: Date.now() }
                           : candidate,
                       ),
-                    )
-                  }
+                    );
+                  }}
                 />
               ),
             )}
@@ -1301,6 +1330,10 @@ export function BrainChat({
             </button>
           )}
         </div>
+        <VoiceDraftInput key={`${memoryScope}:${conversationId ?? "draft"}`} disabled={pending || attachments.isProcessing} onInsert={(text) => {
+          setDraft(current => current.trim() ? `${current}\n${text}` : text);
+          textareaRef.current?.focus();
+        }} />
       </form>
 
       {isHome && (
@@ -1543,7 +1576,7 @@ function AssistantTurn({
   verdict: AiVerdict | undefined;
   feedbackBusy: boolean;
   onCopy: () => void;
-  onFeedback: (verdict: AiVerdict) => void;
+  onFeedback: (verdict: AiVerdict, details?: FeedbackDetails) => Promise<boolean>;
   onRetry: (question: string) => void;
   onAsk: (question: string) => void;
   onOpenTable?: (tableId: string) => void;
@@ -1828,30 +1861,7 @@ function AssistantTurn({
             </button>
           )}
           {turn.feedbackDecisionId && (
-            <>
-              <button
-                type="button"
-                onClick={() => onFeedback("ACCEPTED")}
-                aria-label={t("brain.chat.feedbackUsefulAria")}
-                aria-pressed={verdict === "ACCEPTED"}
-                disabled={feedbackBusy}
-                aria-busy={feedbackBusy}
-              >
-                <ThumbsUp size={14} aria-hidden="true" />{" "}
-                {t("brain.chat.useful")}
-              </button>
-              <button
-                type="button"
-                onClick={() => onFeedback("REJECTED")}
-                aria-label={t("brain.chat.feedbackNotUsefulAria")}
-                aria-pressed={verdict === "REJECTED"}
-                disabled={feedbackBusy}
-                aria-busy={feedbackBusy}
-              >
-                <ThumbsDown size={14} aria-hidden="true" />{" "}
-                {t("brain.chat.notUseful")}
-              </button>
-            </>
+            <SinapseFeedback verdict={verdict} busy={feedbackBusy} onFeedback={onFeedback} />
           )}
           {retryQuestion && (
             <button

@@ -168,15 +168,27 @@ export function useDialogLifecycle<T extends HTMLElement>(
     );
     const isTopmost = () => activeDialogs[activeDialogs.length - 1] === dialog;
     const unlockBodyScroll = acquireBodyScrollLock();
-    const focusFrame = window.requestAnimationFrame(() => {
-      if (dialog.contains(document.activeElement)) return;
+    const focusDialog = () => {
+      if (!dialog.isConnected || !isTopmost() || dialog.closest("[inert]") ||
+        dialog.contains(document.activeElement)) return;
       const preferredTarget = dialog.querySelector<HTMLElement>(
         "[autofocus], [data-autofocus]",
       );
       (preferredTarget ?? getFocusableElements(dialog)[0] ?? dialog).focus({
         preventScroll: true,
       });
+    };
+    let focusFrame = window.requestAnimationFrame(focusDialog);
+    // Refetch can mount a dialog below inert ancestors. Its initial focus is
+    // then refused; retry only when those authorities allow interaction again.
+    const observer = new MutationObserver(() => {
+      if (dialog.closest("[inert]")) return;
+      window.cancelAnimationFrame(focusFrame);
+      focusFrame = window.requestAnimationFrame(focusDialog);
     });
+    for (let ancestor: HTMLElement | null = dialog; ancestor; ancestor = ancestor.parentElement) {
+      observer.observe(ancestor, { attributes: true, attributeFilter: ["inert"] });
+    }
 
     const onKey = (event: KeyboardEvent) => {
       if (!isTopmost()) return;
@@ -221,6 +233,7 @@ export function useDialogLifecycle<T extends HTMLElement>(
     document.addEventListener("focusin", onFocusIn);
 
     return () => {
+      observer.disconnect();
       window.cancelAnimationFrame(focusFrame);
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("focusin", onFocusIn);

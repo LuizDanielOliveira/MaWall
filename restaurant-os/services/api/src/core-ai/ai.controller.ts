@@ -40,9 +40,12 @@ import { ActionService } from './actions/action.service';
 import { AutopilotService } from './actions/autopilot.service';
 import { AssistantChatService } from './chat/assistant-chat.service';
 import { ChatActionService } from './chat-actions/chat-action.service';
+import { ChatActionAccessGuard } from './chat-actions/chat-action-access.guard';
+import { COMPARISON_WRITE_PERMISSIONS } from './chat-actions/dish-comparison';
 import { InterventionExposureService } from './exposure/intervention-exposure.service';
 import { LaborService } from './labor/labor.service';
 import { AiFeedbackDto } from './dto/ai-feedback.dto';
+import { SelectDishComparisonDto } from './dto/dish-comparison.dto';
 import { AutopilotToggleDto } from './dto/autopilot-toggle.dto';
 import {
   AssistantChatDto,
@@ -116,6 +119,24 @@ export class AiController {
       dto.note,
       user.sub,
       dto.statementRef,
+      dto.reasonCode,
+    );
+  }
+
+  // Dashboard de aceitação/precisão das recomendações.
+  @RequirePermissions('report.view', 'settings.manage')
+  @Get('feedback/review-queue')
+  feedbackReview(
+    @CurrentUser() user: JwtPayload,
+    @Query('sinceDays') sinceDays?: string,
+  ) {
+    const days = sinceDays === undefined ? 7 : Number(sinceDays);
+    if (!/^(?:[1-9]|[12][0-9]|30)$/.test(sinceDays ?? '7'))
+      throw new BadRequestException('Use uma janela de 1 a 30 dias.');
+    return this.feedback.reviewQueue(
+      user.tenantId,
+      this.requireBranch(user),
+      days,
     );
   }
 
@@ -333,11 +354,28 @@ export class AiController {
     });
   }
 
+  @RequirePermissions(...COMPARISON_WRITE_PERMISSIONS)
+  @RequireReleaseCapability('AI_MODE', AI_MODES_WITH_CONFIRMED_ACTIONS)
+  @Post('chat/dish-comparisons/select')
+  selectDishComparison(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: SelectDishComparisonDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.chatActions.selectDishComparison(
+      user,
+      request.authUser?.permissions ?? [],
+      dto.snapshotToken,
+      dto.indice,
+    );
+  }
+
   // Acao que a Sinapse preparou no chat: so acontece com este clique, com a
   // permissao de quem clica, na transacao idempotente da rota.
   @RequirePermissions('report.view')
   @RequireReleaseCapability('AI_MODE', AI_MODES_WITH_CONFIRMED_ACTIONS)
   @Post('chat/actions/:id/confirm')
+  @UseGuards(ChatActionAccessGuard)
   confirmChatAction(
     @CurrentUser() user: JwtPayload,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -354,6 +392,7 @@ export class AiController {
   @RequirePermissions('report.view')
   @RequireReleaseCapability('AI_MODE', AI_MODES_WITH_CONFIRMED_ACTIONS)
   @Post('chat/actions/:id/cancel')
+  @UseGuards(ChatActionAccessGuard)
   cancelChatAction(
     @CurrentUser() user: JwtPayload,
     @Param('id', new ParseUUIDPipe()) id: string,

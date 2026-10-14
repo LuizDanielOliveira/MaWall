@@ -10,6 +10,7 @@ import {
   type BundleRecoveryResult,
 } from "../../lib/stale-bundle-recovery";
 import { retryRejectedLazy } from "../../lib/retryable-lazy";
+import { SupportDiagnosticPanel } from "./SupportDiagnosticPanel";
 import "./safe-error-boundary.css";
 
 type SafeFailureScreenProps = {
@@ -95,6 +96,7 @@ export function SafeFailureScreen({
             <dd>{diagnostic?.fingerprint ?? "bootstrap"}</dd>
           </div>
         </dl>
+        {diagnostic && <SupportDiagnosticPanel key={`${diagnostic.fingerprint}:${diagnostic.occurredAt}`} diagnostic={diagnostic} />}
       </section>
     </main>
   );

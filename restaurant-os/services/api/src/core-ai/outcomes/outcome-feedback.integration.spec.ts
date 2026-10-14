@@ -65,6 +65,89 @@ describe('Outcome + granular feedback concurrent database boundary', () => {
   });
 
   ti(
+    'retries and corrected votes keep one row per actor and statement',
+    async () => {
+      const decision = await prismaA.aiDecisionLog.create({
+        data: {
+          tenantId,
+          branchId,
+          decisionType: 'assistant_chat',
+          decisionData: { evidence: [] },
+        },
+      });
+      const a = new FeedbackService(prismaA);
+      const b = new FeedbackService(prismaB);
+      const cast = (service: FeedbackService) =>
+        service.record(
+          tenantId,
+          branchId,
+          decision.id,
+          AiFeedbackVerdict.REJECTED,
+          undefined,
+          'reviewer-a',
+          undefined,
+          'INCOMPLETE',
+        );
+      const votes = await Promise.all([cast(a), cast(b)]);
+      expect(votes[0].id).toBe(votes[1].id);
+      await a.record(
+        tenantId,
+        branchId,
+        decision.id,
+        AiFeedbackVerdict.ACCEPTED,
+        undefined,
+        'reviewer-a',
+      );
+      const rows = await prismaA.aiFeedback.findMany({
+        where: { tenantId, branchId, decisionLogId: decision.id },
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ verdict: 'ACCEPTED', reasonCode: null });
+      await b.record(
+        tenantId,
+        branchId,
+        decision.id,
+        AiFeedbackVerdict.REJECTED,
+        undefined,
+        'reviewer-b',
+        'claim:1',
+        'INCORRECT',
+      );
+      expect(
+        await prismaA.aiFeedback.count({
+          where: { tenantId, branchId, decisionLogId: decision.id },
+        }),
+      ).toBe(2);
+      const review = await a.reviewQueue(tenantId, branchId);
+      expect(review.groups).toEqual([
+        expect.objectContaining({
+          reasonCode: 'INCORRECT',
+          signals: 1,
+          distinctKnownRespondents: 1,
+        }),
+      ]);
+      expect(JSON.stringify(review)).not.toContain('reviewer-b');
+      expect(JSON.stringify(review)).not.toContain('claim:1');
+      expect((await a.reviewQueue(tenantId, randomUUID())).sampleSize).toBe(0);
+      const foreignTenant = randomUUID();
+      const foreignReview = await fixture.runInTenant(foreignTenant, () =>
+        a.reviewQueue(foreignTenant, branchId),
+      );
+      expect(foreignReview.sampleSize).toBe(0);
+      await expect(
+        a.record(
+          tenantId,
+          randomUUID(),
+          decision.id,
+          AiFeedbackVerdict.ACCEPTED,
+          undefined,
+          'reviewer-a',
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    },
+  );
+
+  ti(
     'preserva outcome, metadados e feedbacks sob writers concorrentes',
     async () => {
       const now = new Date('2026-07-14T18:00:00.000Z');

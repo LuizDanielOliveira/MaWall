@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
+import { loadCompiledFixture } from "./testing/compiled-fixture.mjs";
 import {
   React,
   act,
@@ -44,35 +46,53 @@ test("o boot estampa o tema salvo na raiz antes do primeiro render", async (t) =
     rendered = resolve;
   });
   const stub = (name) => ({ [name]: () => null });
-  loadComponent("main.tsx", {
-    "react-dom/client": {
-      createRoot: (element) => {
-        seen.push(["createRoot", element.id, root.dataset.theme]);
-        return {
-          render() {
-            seen.push(["render", root.dataset.theme, root.style.colorScheme]);
-            rendered();
-          },
-        };
+  const mainUrl = new URL("../main.tsx", import.meta.url);
+  const publicEnv = { VITE_RUM_SAMPLE_RATE: "0", MODE: "test", DEV: true };
+  let rumPreparations = 0;
+  // Model Vite's explicit build environment without rewriting main's control
+  // flow. Theme initialization remains real; optional metrics are a boundary.
+  const source = readFileSync(mainUrl, "utf8").replaceAll(
+    "import.meta.env", "(" + JSON.stringify(publicEnv) + ")",
+  );
+  await loadCompiledFixture(mainUrl, {
+    source,
+    overrides: {
+      "react-dom/client": {
+        createRoot: (element) => {
+          seen.push(["createRoot", element.id, root.dataset.theme]);
+          return {
+            render() {
+              seen.push(["render", root.dataset.theme, root.style.colorScheme]);
+              rendered();
+            },
+          };
+        },
       },
+      "@fontsource-variable/space-grotesk": {},
+      "@fontsource-variable/hanken-grotesk": {},
+      "@fontsource-variable/jetbrains-mono": {},
+      "./i18n": { initI18n: async () => undefined },
+      "./app/providers": stub("Providers"),
+      "./components/errors/SafeErrorBoundary": {
+        ...stub("SafeErrorBoundary"),
+        ...stub("BootstrapFailure"),
+      },
+      "./lib/config": { config: { apiUrl: "http://fixture.invalid" } },
+      "./lib/rum-bootstrap": {
+        prepareRum(_send, env) {
+          assert.deepEqual(env, publicEnv);
+          rumPreparations += 1;
+          return Promise.resolve();
+        },
+      },
+      "./lib/stale-bundle-recovery": {
+        installStaleBundleRecovery: () => undefined,
+      },
+      "./design-system/v2": {},
     },
-    "@fontsource-variable/space-grotesk": {},
-    "@fontsource-variable/hanken-grotesk": {},
-    "@fontsource-variable/jetbrains-mono": {},
-    "./i18n": { initI18n: async () => undefined },
-    "./app/providers": stub("Providers"),
-    "./components/errors/SafeErrorBoundary": {
-      ...stub("SafeErrorBoundary"),
-      ...stub("BootstrapFailure"),
-    },
-    "./lib/config": { config: { apiUrl: "http://fixture.invalid" } },
-    "./lib/rum": { armRum: () => undefined },
-    "./lib/stale-bundle-recovery": {
-      installStaleBundleRecovery: () => undefined,
-    },
-    "./design-system/v2": {},
   });
   await firstRender;
+  assert.equal(rumPreparations, 1, "main prepares optional metrics once");
   assert.deepEqual(seen, [
     ["createRoot", "root", "dark"],
     ["render", "dark", "dark"],

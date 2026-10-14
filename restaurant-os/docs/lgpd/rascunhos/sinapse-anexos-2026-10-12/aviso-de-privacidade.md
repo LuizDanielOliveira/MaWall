@@ -23,6 +23,14 @@ dias, com exclusão pelo serviço de retenção conforme as regras de bloqueio l
 e exclusão no encerramento da conta. Documentos fiscais originais continuam
 sob responsabilidade do restaurante: a extração não os substitui.
 
+Valores e trechos usados nas respostas podem permanecer no histórico da
+conversa. Apagar a extração após esse prazo não apaga automaticamente o
+histórico nem uma nota operacional que uma pessoa decidiu salvar. Esses dados
+seguem suas políticas específicas; notas com validade vencida deixam de ser
+usadas como contexto atual, mas precisam de exclusão explícita para sair do
+banco. Antes da ativação, confirmar no aviso aprovado o alcance de uma
+solicitação de exclusão, inclusive cópias em arquivos e backups.
+
 O operador deve conferir os valores extraídos antes de confirmar qualquer
 mudança no sistema. O processamento não autoriza ações automáticas.
 

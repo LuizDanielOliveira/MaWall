@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HEAVY_STUDIO_CHUNK, STUDIO_ENTRY } from '../../../../scripts/check-salon-studio-bundle.mjs';
-import { LOGIN_MOTION_ASSET, OFFLINE_SHELL_URL, offlineShellManifest, webWorkboxPolicy, withoutLoginMotion, withoutOptionalStudio } from '../../pwa-policy.mjs';
+import { LOGIN_MOTION_ASSET, OFFLINE_SHELL_URL, SINAPSE_MASCOT_ASSET, offlineShellManifest, webWorkboxPolicy, withoutLoginMotion, withoutOptionalStudio, withoutSinapseMascot } from '../../pwa-policy.mjs';
 
 const [navigation, code, fonts] = webWorkboxPolicy.runtimeCaching;
 
@@ -59,7 +59,7 @@ test('the optional 3D salon never enters the precache, and nothing else leaves i
   const transformed = withoutOptionalStudio(entries);
   assert.deepEqual(transformed.manifest.map(entry => entry.url), kept);
   assert.equal(entries.length, kept.length + studio.length, 'do not mutate the build manifest');
-  assert.deepEqual(webWorkboxPolicy.manifestTransforms, [withoutOptionalStudio, withoutLoginMotion, offlineShellManifest]);
+  assert.deepEqual(webWorkboxPolicy.manifestTransforms, [withoutOptionalStudio, withoutLoginMotion, withoutSinapseMascot, offlineShellManifest]);
 });
 
 test('the login live illustration worker is fetched on use, never precached', () => {
@@ -70,6 +70,16 @@ test('the login live illustration worker is fetched on use, never precached', ()
   const entries = [...kept, ...motion].map(url => ({ url, revision: null, size: 100 }));
   assert.deepEqual(withoutLoginMotion(entries).manifest.map(entry => entry.url), kept);
   assert.equal(entries.length, kept.length + motion.length, 'do not mutate the build manifest');
+});
+
+test('the Sinapse mascot runtime is fetched on use, never precached', () => {
+  const kept = ['index.html', 'assets/index-c1.js', 'assets/BrainChat-c2.js', 'assets/SinapseMascot-c3.js', 'assets/SinapseMascot-c4.css', 'assets/sinapse-mascot-contract-c5.js', 'assets/sinapse-mascot-status-c6.js'];
+  const runtime = ['assets/sinapse-mascot-runtime-d1.js'];
+  for (const url of runtime) assert.ok(SINAPSE_MASCOT_ASSET.test(url), url);
+  for (const url of kept) assert.ok(!SINAPSE_MASCOT_ASSET.test(url), url);
+  const entries = [...kept, ...runtime].map(url => ({ url, revision: null, size: 100 }));
+  assert.deepEqual(withoutSinapseMascot(entries).manifest.map(entry => entry.url), kept);
+  assert.equal(entries.length, kept.length + runtime.length, 'do not mutate the build manifest');
 });
 
 test('only same-origin document navigation has an offline shell, never API or sockets', () => {

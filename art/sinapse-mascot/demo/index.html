@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mascote da Sinapse — demonstração</title>
+<style>
+  :root { color-scheme: dark; --bg: #14171c; --panel: #1c2026; --line: #2c323b; --text: #e6eaf0; --soft: #9aa4b2; --accent: #2f8fff; --warn: #ffb454; --hero: 132px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 16px; max-width: 1280px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
+  h1 { font-size: 18px; margin: 0 0 2px; } h2 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); margin: 18px 0 8px; }
+  p { margin: 0 0 8px; color: var(--soft); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .banner { border: 1px solid var(--warn); color: var(--warn); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; display: none; }
+  .banner b { color: #fff; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  button, select, input[type=range] { font: inherit; }
+  button { background: #262c35; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  button:hover { border-color: #45505f; } button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  label { display: flex; align-items: center; gap: 8px; color: var(--soft); margin: 6px 0; }
+  label input[type=range] { flex: 1; }
+  code { font: 12px/1.4 ui-monospace, Consolas, monospace; color: #b9c4d3; }
+  pre { margin: 0; font: 12px/1.5 ui-monospace, Consolas, monospace; color: #b9c4d3; white-space: pre-wrap; max-height: 150px; overflow: auto; }
+
+  /* stage: the Sinapse home in miniature (zone = where the pointer counts) */
+  .stage { border-radius: 14px; border: 1px solid var(--line); overflow: hidden; }
+  .stage[data-bg=dark] { background: #101216; color: #f1f3f6; }
+  .stage[data-bg=light] { background: #f6f3ee; color: #1b1d21; }
+  .stage[data-bg=check] { background: conic-gradient(#3a404a 25%, #2a2f37 0 50%, #3a404a 0 75%, #2a2f37 0) 0 0 / 22px 22px; color: #f1f3f6; }
+  .home { display: grid; grid-template-columns: 80px minmax(0, 1fr); min-height: 440px; }
+  .rail { border-inline-end: 1px solid color-mix(in srgb, currentColor 14%, transparent); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; }
+  .rail a { inline-size: 48px; block-size: 48px; border-radius: 13px; display: grid; place-items: center; color: inherit; text-decoration: none; opacity: .75; }
+  .rail a:hover { background: color-mix(in srgb, currentColor 8%, transparent); opacity: 1; }
+  .rail a[aria-current=page] { background: color-mix(in srgb, var(--accent) 22%, transparent); opacity: 1; }
+  .rail .dot { inline-size: 18px; block-size: 18px; border-radius: 6px; border: 2px solid currentColor; opacity: .5; }
+  .hero { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: calc(var(--hero) * .62) 16px 20px; }
+  .hero h3 { font: 500 34px/1.05 Georgia, "Times New Roman", serif; letter-spacing: -.02em; margin: 0; }
+  .hero p { color: inherit; opacity: .65; margin: 8px 0 14px; }
+  .hero textarea { inline-size: min(100%, 460px); min-block-size: 54px; resize: none; border-radius: 14px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); background: color-mix(in srgb, currentColor 5%, transparent); color: inherit; font: inherit; padding: 10px 12px; }
+
+  /* same geometry as apps/web/src/components/brain/sinapse-mascot.css */
+  .mascot { --size: 26px; --fill: 1; --ground: 1; --stage: calc(100% * var(--fill) * 960 / 573); position: relative; display: inline-block; flex: none; inline-size: var(--size); block-size: var(--size); line-height: 0; }
+  .mascot.is-hero { --size: var(--hero); margin-block-end: 36px; }
+  .mascot.is-sidebar { --fill: .8; --ground: .92; overflow: hidden; }
+  .mascot > img, .mascot > canvas { position: absolute; inset-inline-start: calc(50% - var(--stage) / 2); inset-block-start: calc(100% * var(--ground) - var(--stage) * 905 / 960); inline-size: var(--stage); block-size: var(--stage); max-inline-size: none; pointer-events: none; user-select: none; }
+  .mascot > canvas { opacity: 0; } .mascot[data-ready] > canvas { opacity: 1; } .mascot[data-ready] > img { opacity: 0; }
+  .outline .mascot { outline: 1px dashed color-mix(in srgb, currentColor 45%, transparent); }
+  .preview { display: block; inline-size: 100%; max-inline-size: 360px; border-radius: 10px; border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>Mascote da Sinapse</h1>
+    <p>Runtime oficial <code>@rive-app/canvas-lite</code> + <code>rive/sinapse-mascot.riv</code>. Toda a animação mora no arquivo; esta página só escreve o View Model <code>SinapseMascot</code>.</p>
+    <div class="banner" id="watermark"><b>Exportação com marca d'água do Rive.</b> Este <code>.riv</code> veio de um workspace no plano gratuito: a cada carga o runtime mostra o logotipo do Rive em tela cheia por alguns segundos e só depois o mascote aparece e se move. Para o app, isso exige um arquivo exportado em plano pago; aqui, basta esperar a abertura passar.</div>
+    <div class="banner" id="failed"><b>Runtime ou arquivo indisponível.</b> O mascote ficou na imagem parada transparente (é o comportamento de falha do componente).</div>
+
+    <div class="stage" id="stage" data-bg="dark">
+      <div class="home">
+        <nav class="rail" aria-label="Menu (demonstração)">
+          <a href="#" aria-label="Início (exemplo)"><span class="dot"></span></a>
+          <a href="#" aria-label="Sinapse — o que precisa de você agora" aria-current="page" id="navlink"><span class="mascot is-sidebar" id="side" aria-hidden="true"><img alt="" src="/preview/sinapse-mascot-still.webp" draggable="false"></span></a>
+          <a href="#" aria-label="Pedidos (exemplo)"><span class="dot"></span></a>
+        </nav>
+        <div class="hero" id="zone">
+          <span class="mascot is-hero" id="hero" aria-hidden="true"><img alt="" src="/preview/sinapse-mascot-still.webp" draggable="false"></span>
+          <h3>Boa tarde, <em>Luiz.</em></h3>
+          <p>O que você quer resolver agora?</p>
+          <textarea id="field" placeholder="Pergunte à Sinapse (digitar leva o estado para focused)" aria-label="Mensagem"></textarea>
+        </div>
+      </div>
+    </div>
+    <p style="margin-top:8px">O ponteiro só conta dentro da área do início (não na tela inteira). Clique ou segure o mascote do centro; passe o mouse, foque com Tab e aperte Enter no ícone do menu.</p>
+  </section>
+
+  <aside class="panel">
+    <h2 style="margin-top:0">status (estado real do app)</h2>
+    <div class="row" id="statuses"></div>
+    <h2>gatilhos</h2>
+    <div class="row" id="triggers"></div>
+    <h2>interação</h2>
+    <div class="row">
+      <button id="hover" aria-pressed="false">hovered</button>
+      <button id="press" aria-pressed="false">pressed</button>
+      <button id="reduced" aria-pressed="false">reducedMotion</button>
+    </div>
+    <label>motionIntensity <input type="range" id="intensity" min="0" max="1" step="0.05" value="1"><code id="intensityValue">1.00</code></label>
+    <label>lookX <input type="range" id="lookX" min="-1" max="1" step="0.05" value="0"></label>
+    <label>lookY <input type="range" id="lookY" min="-1" max="1" step="0.05" value="0"></label>
+    <h2>cenários</h2>
+    <div class="row">
+      <button data-scenario="answer">pergunta → resposta</button>
+      <button data-scenario="web">pergunta → pesquisa → resposta</button>
+      <button data-scenario="fail">pergunta → erro</button>
+      <button data-scenario="cancel">pergunta → cancelar</button>
+      <button data-scenario="action">ação confirmada</button>
+      <button data-scenario="spam">10 cliques rápidos</button>
+    </div>
+    <h2>apresentação</h2>
+    <div class="row">
+      <button data-bg="dark" aria-pressed="true">fundo escuro</button>
+      <button data-bg="light" aria-pressed="false">claro</button>
+      <button data-bg="check" aria-pressed="false">transparente</button>
+      <button id="outline" aria-pressed="false">caixas do layout</button>
+    </div>
+    <label>hero <input type="range" id="heroSize" min="52" max="180" step="2" value="132"><code id="heroSizeValue">132px</code></label>
+    <label>ícone <input type="range" id="sideSize" min="20" max="40" step="1" value="26"><code id="sideSizeValue">26px</code></label>
+    <div class="row">
+      <button id="reload">remontar os dois</button>
+      <button id="break">simular falha de carga</button>
+      <button id="pause" aria-pressed="false">pausar desenho</button>
+    </div>
+    <h2>registro do contrato</h2>
+    <pre id="log" aria-live="off"></pre>
+    <h2>prévia em movimento (runtime)</h2>
+    <img class="preview" src="/preview/sinapse-mascot-preview.webp" alt="Prévia: saudação, repouso, toque, pensando, comemoração" loading="lazy">
+  </aside>
+</main>
+
+<script src="/node_modules/@rive-app/canvas-lite/rive.js"></script>
+<script>
+// Mirrors apps/web/src/components/brain/SinapseMascot.tsx + sinapse-mascot-runtime.ts without React.
+rive.RuntimeLoader.setWasmUrl('/node_modules/@rive-app/canvas-lite/rive.wasm');
+rive.RuntimeLoader.setWasmFallbackUrl('/node_modules/@rive-app/canvas-lite/rive_fallback.wasm');
+const $ = (id) => document.getElementById(id);
+const logEl = $('log'); const lines = [];
+const log = (text) => { lines.unshift(new Date().toLocaleTimeString() + '  ' + text); lines.length = Math.min(lines.length, 40); logEl.textContent = lines.join('\n'); };
+let fileUrl = '/rive/sinapse-mascot.riv?' + Date.now();
+const state = { status: 'idle', intensity: 1, reduced: false, paused: false };
+const mascots = [];
+
+function mount(root, variant) {
+  const self = { root, variant, rive: null, vmi: null, ready: false, set() {}, fire() {}, destroy() {} };
+  const canvas = document.createElement('canvas'); root.append(canvas);
+  const instance = new rive.Rive({
+    src: fileUrl, canvas, artboard: 'Mascot', stateMachines: 'Mascot', autoplay: false, autoBind: true,
+    layout: new rive.Layout({ fit: rive.Fit.Contain, alignment: rive.Alignment.Center }),
+    shouldDisableRiveListeners: true, enableRiveAssetCDN: false,
+    onLoadError: () => { instance.cleanup(); canvas.remove(); $('failed').style.display = 'block'; log(variant + ': falha de carga → imagem parada'); },
+    onLoad: () => {
+      const watermarked = (instance.contents.artboards || []).some((a) => a.name === 'Watermark');
+      if (watermarked) $('watermark').style.display = 'block';
+      const v = instance.viewModelInstance; if (!v) { instance.cleanup(); canvas.remove(); $('failed').style.display = 'block'; return; }
+      self.rive = instance; self.vmi = v; self.ready = true;
+      v.enum('variant').value = variant; v.enum('status').value = state.status; v.number('motionIntensity').value = variant === 'sidebar' ? state.intensity * 0.6 : state.intensity; v.boolean('reducedMotion').value = state.reduced;
+      instance.resizeDrawingSurfaceToCanvas(Math.min(2, window.devicePixelRatio || 1));
+      if (!state.paused) instance.play();
+      // the product component falls back to the still image for a watermarked file; the demo keeps the canvas so the notice is visible
+      root.toggleAttribute('data-ready', true);
+      log(variant + ': carregado' + (watermarked ? ' (com marca d\'água)' : ''));
+      if (variant === 'hero') self.fire('greet');
+    },
+  });
+  self.set = (kind, name, value) => { if (self.ready) self.vmi[kind](name).value = value; };
+  self.fire = (name) => { if (self.ready) self.vmi.trigger(name).trigger(); };
+  self.resize = () => { if (self.ready) self.rive.resizeDrawingSurfaceToCanvas(Math.min(2, window.devicePixelRatio || 1)); };
+  self.destroy = () => { try { instance.cleanup(); } catch {} canvas.remove(); root.removeAttribute('data-ready'); };
+  return self;
+}
+function mountAll() {
+  for (const m of mascots.splice(0)) m.destroy();
+  $('failed').style.display = 'none'; $('watermark').style.display = 'none';
+  mascots.push(mount($('hero'), 'hero'));
+  // the sidebar instance starts a moment later: two clocks, not two copies
+  setTimeout(() => mascots.push(mount($('side'), 'sidebar')), 250 + Math.random() * 900);
+}
+const all = (fn) => mascots.forEach(fn);
+const setStatus = (s) => { state.status = s; all((m) => m.set('enum', 'status', s)); document.querySelectorAll('#statuses button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.status === s))); log('status = ' + s); };
+const fire = (name) => { all((m) => m.fire(name)); log('trigger ' + name); };
+
+for (const s of ['idle', 'focused', 'thinking', 'searching', 'responding', 'success', 'error']) { const b = document.createElement('button'); b.textContent = s; b.dataset.status = s; b.setAttribute('aria-pressed', String(s === 'idle')); b.onclick = () => setStatus(s); $('statuses').append(b); }
+for (const t of ['greet', 'blink', 'tap', 'celebrate']) { const b = document.createElement('button'); b.textContent = t; b.onclick = () => fire(t); $('triggers').append(b); }
+const toggle = (id, apply) => { const b = $(id); b.onclick = () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); apply(on); }; };
+toggle('hover', (on) => { all((m) => m.set('boolean', 'hovered', on)); log('hovered = ' + on); });
+toggle('press', (on) => { all((m) => m.set('boolean', 'pressed', on)); log('pressed = ' + on); });
+toggle('reduced', (on) => { state.reduced = on; all((m) => m.set('boolean', 'reducedMotion', on)); log('reducedMotion = ' + on); });
+toggle('pause', (on) => { state.paused = on; all((m) => m.ready && (on ? m.rive.pause() : m.rive.play())); log(on ? 'desenho pausado' : 'desenho retomado'); });
+toggle('outline', (on) => $('stage').classList.toggle('outline', on));
+$('intensity').oninput = (e) => { state.intensity = +e.target.value; $('intensityValue').textContent = state.intensity.toFixed(2); all((m) => m.set('number', 'motionIntensity', m.variant === 'sidebar' ? state.intensity * 0.6 : state.intensity)); };
+$('lookX').oninput = (e) => all((m) => m.set('number', 'lookX', +e.target.value));
+$('lookY').oninput = (e) => all((m) => m.set('number', 'lookY', +e.target.value));
+document.querySelectorAll('[data-bg]').forEach((b) => (b.onclick = () => { $('stage').dataset.bg = b.dataset.bg; document.querySelectorAll('[data-bg]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }));
+$('heroSize').oninput = (e) => { document.documentElement.style.setProperty('--hero', e.target.value + 'px'); $('heroSizeValue').textContent = e.target.value + 'px'; all((m) => m.resize()); };
+$('sideSize').oninput = (e) => { $('side').style.setProperty('--size', e.target.value + 'px'); $('sideSizeValue').textContent = e.target.value + 'px'; all((m) => m.resize()); };
+$('reload').onclick = () => { fileUrl = '/rive/sinapse-mascot.riv?' + Date.now(); mountAll(); };
+$('break').onclick = () => { fileUrl = '/rive/does-not-exist.riv'; mountAll(); };
+
+// scenarios: what the chat does in the app (apps/web/src/components/brain/BrainChat.tsx)
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const SCENARIOS = {
+  answer: async () => { setStatus('thinking'); await wait(3200); setStatus('responding'); await wait(2600); setStatus('idle'); },
+  web: async () => { setStatus('thinking'); await wait(1800); setStatus('searching'); await wait(4200); setStatus('thinking'); await wait(1400); setStatus('responding'); await wait(2600); setStatus('idle'); },
+  fail: async () => { setStatus('thinking'); await wait(2400); setStatus('error'); await wait(4200); setStatus('idle'); },
+  cancel: async () => { setStatus('thinking'); await wait(1800); setStatus('idle'); },
+  action: async () => { setStatus('success'); await wait(2400); setStatus('idle'); },
+  spam: async () => { for (let i = 0; i < 10; i++) { fire('tap'); await wait(70); } },
+};
+document.querySelectorAll('[data-scenario]').forEach((b) => (b.onclick = () => SCENARIOS[b.dataset.scenario]()));
+
+// typing: focused while the field has focus or text (same rule as the app)
+const field = $('field'); const typing = () => { if (!['thinking', 'searching', 'responding', 'success', 'error'].includes(state.status)) setStatus(document.activeElement === field || field.value.trim() ? 'focused' : 'idle'); };
+field.addEventListener('focus', typing); field.addEventListener('blur', typing); field.addEventListener('input', typing);
+
+// pointer: hero follows inside the zone only; sidebar listens to its own link
+const zone = $('zone'), heroRoot = $('hero'); let frame = 0, pointer = null;
+const hero = () => mascots.find((m) => m.variant === 'hero'), side = () => mascots.find((m) => m.variant === 'sidebar');
+zone.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; pointer = { x: e.clientX, y: e.clientY }; if (!frame) frame = requestAnimationFrame(() => { frame = 0; const h = hero(); if (!h || !pointer) return; const box = heroRoot.getBoundingClientRect(), area = zone.getBoundingClientRect(); const dx = pointer.x - (box.left + box.width / 2), dy = pointer.y - (box.top + box.height / 2); h.set('number', 'lookX', Math.max(-1, Math.min(1, dx / (area.width / 2)))); h.set('number', 'lookY', Math.max(-1, Math.min(1, dy / (area.height / 2)))); h.set('boolean', 'hovered', Math.hypot(dx, dy) < box.width * 1.25); }); }, { passive: true });
+zone.addEventListener('pointerleave', () => { pointer = null; const h = hero(); if (h) { h.set('number', 'lookX', 0); h.set('number', 'lookY', 0); h.set('boolean', 'hovered', false); h.set('boolean', 'pressed', false); } }, { passive: true });
+heroRoot.addEventListener('pointerdown', () => hero()?.set('boolean', 'pressed', true), { passive: true });
+for (const type of ['pointerup', 'pointercancel']) heroRoot.addEventListener(type, () => hero()?.set('boolean', 'pressed', false), { passive: true });
+const link = $('navlink');
+link.addEventListener('click', (e) => { e.preventDefault(); if (e.detail === 0) side()?.fire('tap'); log('clique no botão do menu (a navegação real continua do botão)'); });
+link.addEventListener('pointerenter', () => side()?.set('boolean', 'hovered', true), { passive: true });
+link.addEventListener('pointerleave', () => { side()?.set('boolean', 'hovered', false); side()?.set('boolean', 'pressed', false); }, { passive: true });
+link.addEventListener('focus', () => { if (link.matches(':focus-visible')) side()?.set('boolean', 'hovered', true); });
+link.addEventListener('blur', () => side()?.set('boolean', 'hovered', false));
+link.addEventListener('pointerdown', () => side()?.set('boolean', 'pressed', true), { passive: true });
+link.addEventListener('pointerup', () => side()?.set('boolean', 'pressed', false), { passive: true });
+
+// nobody looking: stop drawing
+document.addEventListener('visibilitychange', () => all((m) => m.ready && (document.hidden || state.paused ? m.rive.pause() : m.rive.play())));
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { state.reduced = true; $('reduced').setAttribute('aria-pressed', 'true'); }
+mountAll();
+window.mascots = mascots;
+</script>
+</body>
+</html>
