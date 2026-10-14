@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -789,7 +790,7 @@ export function ReservationsCenter({
         </aside>
       </div>
 
-      {canManageReservations && dialog?.kind === "new-reservation" && (
+      <DialogPresence>{canManageReservations && dialog?.kind === "new-reservation" && (
         <ReservationFormDialog
           token={token as string}
           defaultDate={date}
@@ -800,9 +801,9 @@ export function ReservationsCenter({
             notify("Reserva criada e sincronizada.");
           }}
         />
-      )}
+      )}</DialogPresence>
 
-      {canManageReservations && dialog?.kind === "edit-reservation" && (
+      <DialogPresence>{canManageReservations && dialog?.kind === "edit-reservation" && (
         <ReservationFormDialog
           token={token as string}
           reservation={dialog.reservation}
@@ -814,9 +815,9 @@ export function ReservationsCenter({
             notify("Reserva atualizada.");
           }}
         />
-      )}
+      )}</DialogPresence>
 
-      {canManageWaitlist && dialog?.kind === "new-waitlist" && (
+      <DialogPresence>{canManageWaitlist && dialog?.kind === "new-waitlist" && (
         <WaitlistFormDialog
           token={token as string}
           onClose={() => setDialog(null)}
@@ -826,9 +827,9 @@ export function ReservationsCenter({
             notify("Entrada adicionada a fila.");
           }}
         />
-      )}
+      )}</DialogPresence>
 
-      {canManageWaitlist && dialog?.kind === "edit-waitlist" && (
+      <DialogPresence>{canManageWaitlist && dialog?.kind === "edit-waitlist" && (
         <WaitlistFormDialog
           token={token as string}
           entry={dialog.entry}
@@ -839,9 +840,9 @@ export function ReservationsCenter({
             notify("Fila atualizada.");
           }}
         />
-      )}
+      )}</DialogPresence>
 
-      {canManageReservations && dialog?.kind === "seat-reservation" && (
+      <DialogPresence>{canManageReservations && dialog?.kind === "seat-reservation" && (
         <SeatDialog
           token={token as string}
           partySize={dialog.reservation.partySize}
@@ -861,9 +862,9 @@ export function ReservationsCenter({
             notify("Cliente sentado e mesa aberta.");
           }}
         />
-      )}
+      )}</DialogPresence>
 
-      {canManageWaitlist &&
+      <DialogPresence>{canManageWaitlist &&
         canViewTables &&
         dialog?.kind === "seat-waitlist" && (
           <SeatDialog
@@ -892,7 +893,7 @@ export function ReservationsCenter({
               notify("Cliente da fila sentado e mesa aberta.");
             }}
           />
-        )}
+        )}</DialogPresence>
       </div>
     </RemoteDataGroup>
   );

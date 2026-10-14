@@ -353,7 +353,8 @@ test("board, gaveta, estado vazio e folha: um historico so, Foco como vista, tom
   const history = read("kds/KdsHistory.tsx");
   assert.match(history, /export function KdsHistoryDrawer/);
   assert.match(history, /role="dialog"[\s\S]*aria-modal="true"/);
-  assert.match(history, /useDialogLifecycle\(dialogRef, onClose, canRender\)/);
+  assert.match(history, /useDialogLifecycle\(dialogRef, onClose, canRender, closing\)/);
+  assert.match(history, /useSurfacePresence\(canRender, CLOSE_MS\)/);
 
   const css = read("kds/kds.css");
   assert.doesNotMatch(css, /kds-empty-recent|kds-history-toggle/);

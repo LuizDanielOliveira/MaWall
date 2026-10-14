@@ -1,3 +1,4 @@
+import { DialogPresence, DialogSurface } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBranchSettingsContext } from "../../app/use-branch-settings-context";
@@ -3238,9 +3239,9 @@ export function FloorMapCanvas({
           </div>
         )}
 
-        {editorMode && showCreateForm && (
+        <DialogPresence>{editorMode && showCreateForm && (
           <div className="editor-shell-overlay" role="presentation">
-            <form
+            <DialogSurface as="form"
               className="floor-create-card editor-shell-dialog"
               onSubmit={handleCreateTable}
               ref={createTableDialogRef}
@@ -3386,11 +3387,11 @@ export function FloorMapCanvas({
                   {t("floor.canvas.create.submit")}
                 </button>
               </div>
-            </form>
+            </DialogSurface>
           </div>
-        )}
+        )}</DialogPresence>
 
-        {deleteConfirmOpen && selectedTable && (
+        <DialogPresence>{deleteConfirmOpen && selectedTable && (
           <FloorModal
             title={t("floor.editorShell.deleteTitle", "Excluir mesa")}
             body={t("floor.canvas.messages.confirmDelete", {
@@ -3417,9 +3418,9 @@ export function FloorMapCanvas({
               },
             ]}
           />
-        )}
+        )}</DialogPresence>
 
-        {exitConfirmOpen && (
+        <DialogPresence>{exitConfirmOpen && (
           <FloorModal
             title={t("floor.editorShell.exitTitle", "Sair do editor")}
             body={t(
@@ -3462,19 +3463,19 @@ export function FloorMapCanvas({
               },
             ]}
           />
-        )}
+        )}</DialogPresence>
 
-        {operationPreviewOpen && (
+        <DialogPresence>{operationPreviewOpen && (
           <EditorOperationPreview
             stageSize={stageSize}
             visualTables={visualTables}
             visualObjects={visualObjects}
             onClose={() => setOperationPreviewOpen(false)}
           />
-        )}
+        )}</DialogPresence>
 
-        {editorMode && validationIssues && (
-          <div
+        <DialogPresence>{editorMode && validationIssues && (
+          <DialogSurface as="div"
             className="editor-shell-overlay"
             role="dialog"
             aria-modal="true"
@@ -3549,8 +3550,8 @@ export function FloorMapCanvas({
                 </button>
               </div>
             </div>
-          </div>
-        )}
+          </DialogSurface>
+        )}</DialogPresence>
 
         <div
           className={[
@@ -5579,7 +5580,7 @@ function EditorOperationPreview({
   }, [visualTables, t]);
 
   return (
-    <div className="floor-editor-preview" role="dialog" aria-modal="true">
+    <DialogSurface as="div" className="floor-editor-preview" role="dialog" aria-modal="true">
       <header className="floor-editor-preview-bar">
         <Eye size={16} aria-hidden="true" />
         <strong>
@@ -5614,7 +5615,7 @@ function EditorOperationPreview({
           onOpenMovementQueue={() => undefined}
         />
       </div>
-    </div>
+    </DialogSurface>
   );
 }
 

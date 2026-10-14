@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CirclePlus,
@@ -456,7 +457,7 @@ export function ModifierGroupsCenter({
         )}
       </div>
 
-      {editingModifier && (
+      <DialogPresence>{editingModifier && (
         <Modal
           title={
             editingModifier.modifier
@@ -500,7 +501,7 @@ export function ModifierGroupsCenter({
             chromeless
           />
         </Modal>
-      )}
+      )}</DialogPresence>
 
       {message && <div className="menu-message">{message}</div>}
     </section>

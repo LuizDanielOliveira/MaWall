@@ -27,6 +27,7 @@ import {
   type ExternalOrderForm,
 } from "../../lib/external-order-address";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { useDialogClosing } from "../../ui/dialog-presence-context";
 import { applyPressOrigin } from "../../ui/press-origin";
 import { brl } from "./geo-sim";
 
@@ -269,6 +270,7 @@ export function IfoodDriverModal({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const closing = useDialogClosing();
   useDialogLifecycle(dialogRef, onClose);
   // ORIGEM (Movimento Brasa): antes do primeiro quadro, o dialogo descobre
   // onde foi o toque que o abriu e escala a partir dali (a folha le
@@ -285,7 +287,7 @@ export function IfoodDriverModal({
   const stateQuery = useQuery({
     queryKey: ["channel-shipping", "request", delivery.id],
     queryFn: () => api.channelDriverRequest(token, delivery.id),
-    enabled: Boolean(token),
+    enabled: Boolean(token) && !closing,
   });
   const state = stateQuery.data ?? null;
 
@@ -300,7 +302,7 @@ export function IfoodDriverModal({
   const externalQuery = useQuery({
     queryKey: ["channel-shipping", "external-order", delivery.id],
     queryFn: () => api.channelExternalOrder(token, delivery.id),
-    enabled: Boolean(token),
+    enabled: Boolean(token) && !closing,
   });
   const requirement = externalQuery.data ?? null;
 
@@ -313,10 +315,10 @@ export function IfoodDriverModal({
   // evento). Sondar os outros seria bater na API para reler o que ja sabemos.
   const searching = state?.status === "REQUESTED";
   useEffect(() => {
-    if (!searching) return;
+    if (!searching || closing) return;
     const timer = setInterval(() => void refetchState(), 15_000);
     return () => clearInterval(timer);
-  }, [searching, refetchState]);
+  }, [searching, refetchState, closing]);
 
   // O pai guarda o ultimo estado conhecido para pintar a pilula na linha. O
   // ref evita depender da identidade do callback (que o pai recria a cada
@@ -326,17 +328,17 @@ export function IfoodDriverModal({
   onStateRef.current = onState;
   const status = state?.status ?? null;
   useEffect(() => {
-    if (reportedStatus.current === status) return;
+    if (closing || reportedStatus.current === status) return;
     reportedStatus.current = status;
     onStateRef.current(status);
-  }, [status]);
+  }, [status, closing]);
 
   const expiresMs = quoteExpiryMs(quote);
   useEffect(() => {
-    if (expiresMs === null) return;
+    if (expiresMs === null || closing) return;
     const timer = setInterval(() => setNowTs(Date.now()), QUOTE_EXPIRY_TICK_MS);
     return () => clearInterval(timer);
-  }, [expiresMs]);
+  }, [expiresMs, closing]);
   const quoteExpired = expiresMs !== null && expiresMs <= nowTs;
 
   /**

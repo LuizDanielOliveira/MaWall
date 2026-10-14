@@ -7,6 +7,7 @@ import {
   type SinapseMascotVariant,
 } from "./sinapse-mascot-contract";
 import type { SinapseMascotController } from "./sinapse-mascot-runtime";
+import { SINAPSE_MASCOT_APPROVED_SPLASH_SHA256 } from "./sinapse-mascot-asset-policy";
 import "./sinapse-mascot.css";
 
 /*
@@ -76,6 +77,7 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
     const rootRef = useRef<HTMLSpanElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const controllerRef = useRef<SinapseMascotController | null>(null);
+    const greetedRef = useRef(false);
     const [ready, setReady] = useState(false);
     const [inView, setInView] = useState(
       () => typeof IntersectionObserver === "undefined",
@@ -178,9 +180,10 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
 
     // A saudacao e do momento em que ele aparece, nao de cada render.
     useEffect(() => {
-      if (!ready || !greet || variant !== "hero" || resting) return;
+      if (!ready || !greet || variant !== "hero" || resting || greetedRef.current) return;
       const now = Date.now();
       if (now - lastGreetAt < GREET_GAP_MS) return;
+      greetedRef.current = true;
       lastGreetAt = now;
       controllerRef.current?.fire("greet");
     }, [ready, greet, variant, resting]);
@@ -268,6 +271,7 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
         on(root, "pointerdown", () => controller.setPressed(true));
         on(root, "pointerup", () => controller.setPressed(false));
         on(root, "pointercancel", () => controller.setPressed(false));
+        on(root, "pointerleave", () => controller.setPressed(false));
         off.push(() => {
           if (frame) window.cancelAnimationFrame(frame);
           leave();
@@ -284,7 +288,7 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
       "span",
       {
         ref: setRoot,
-        className: `bchat-mascot is-${variant}${className ? ` ${className}` : ""}`,
+        className: `bchat-mascot is-${variant}${SINAPSE_MASCOT_APPROVED_SPLASH_SHA256 ? " is-rive-splash" : ""}${className ? ` ${className}` : ""}`,
         "data-ready": ready ? "" : undefined,
         "data-status": status,
         "aria-hidden": "true",

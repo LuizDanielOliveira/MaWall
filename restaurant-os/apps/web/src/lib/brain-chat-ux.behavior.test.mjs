@@ -334,8 +334,11 @@ test("o historico e um dialogo modal: prende o Tab e o Escape devolve o foco a q
         }),
       );
     });
-    assert.ok(dialog() == null);
+    assert.equal(dialog()?.getAttribute("aria-hidden"), "true");
+    assert.equal(dialog()?.hasAttribute("inert"), true);
     assert.ok(document.activeElement === trigger);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 175)));
+    assert.ok(dialog() == null);
   } finally {
     await env.close();
   }

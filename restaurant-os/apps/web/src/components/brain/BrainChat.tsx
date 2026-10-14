@@ -1,3 +1,4 @@
+import { DialogPresence, DialogSurface } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -1345,7 +1346,7 @@ export function BrainChat({
         />
       )}
 
-      {memoryPanel && token && (
+      <DialogPresence>{memoryPanel && token && (
         <SinapseMemoryPanel
           mode={memoryPanel}
           token={token}
@@ -1354,9 +1355,9 @@ export function BrainChat({
           canManage={capabilitiesQuery.data?.memoryManage === true}
           onClose={closeMemory}
         />
-      )}
-      {historyOpen && (
-        <div
+      )}</DialogPresence>
+      <DialogPresence>{historyOpen && (
+        <DialogSurface as="div"
           className="bchat-history"
           role="dialog"
           aria-label={t("brain.chat.historyAria")}
@@ -1530,8 +1531,8 @@ export function BrainChat({
               )}
             </div>
           </aside>
-        </div>
-      )}
+        </DialogSurface>
+      )}</DialogPresence>
     </div>
   );
 }

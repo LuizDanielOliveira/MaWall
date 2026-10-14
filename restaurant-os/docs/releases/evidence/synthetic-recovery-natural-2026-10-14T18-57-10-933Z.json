@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "scope": "READ_ONLY_NATURAL_SYNTHETIC_CRON_LOGS",
+  "startedAt": "2026-10-14T18:57:10.933Z",
+  "manualRuns": 0,
+  "alertsSent": 0,
+  "tenantWrites": 0,
+  "sourceDatabaseConnections": 0,
+  "humanAcknowledgementProven": false,
+  "deploymentReads": 2,
+  "logReads": 1,
+  "observations": [
+    {
+      "timestamp": "2026-10-14T18:25:19.832980635Z",
+      "event": "synthetic_monitor_completed",
+      "status": "HEALTHY",
+      "observedAt": "2026-10-14T18:25:16.989Z",
+      "recovered": false,
+      "durationMs": 2837,
+      "code": null
+    },
+    {
+      "timestamp": "2026-10-14T18:31:23.448876973Z",
+      "event": "synthetic_monitor_completed",
+      "status": "HEALTHY",
+      "observedAt": "2026-10-14T18:31:17.858Z",
+      "recovered": false,
+      "durationMs": 1673,
+      "code": null
+    },
+    {
+      "timestamp": "2026-10-14T18:47:03.985476422Z",
+      "event": "synthetic_monitor_completed",
+      "status": "HEALTHY",
+      "observedAt": "2026-10-14T18:46:56.839Z",
+      "recovered": false,
+      "durationMs": 1466,
+      "code": null
+    }
+  ],
+  "limitations": [
+    "HEALTHY is the monitor contract after tracking, cancellation verification and accepted heartbeat; no fresh customer payment is performed by this observer.",
+    "Log observations do not prove human acknowledgement or production browser/mobile behavior.",
+    "The monitor may retain an older source SHA under watch patterns; it is not the API artifact identity.",
+    "Image identity is recorded and optionally pinned, never inferred equivalent to an earlier image. Logs do not identify who triggered a deployment or independently prove trigger origin."
+  ],
+  "deployments": [
+    {
+      "id": "0be75be5-3e44-4023-9743-c96c695a2d57",
+      "status": "SUCCESS",
+      "createdAt": "2026-10-14T17:47:57.098Z",
+      "sourceSha": "1e567491aa6f4e3f5263b99da14dde1054354f76",
+      "imageDigest": "sha256:d3aa265140f1fc98e6ecbabb6465a1cfe3d96fd7cf45ab456c4729ebd395b8fb",
+      "cronSchedule": "*/15 * * * *"
+    }
+  ],
+  "expectedDeploymentId": "0be75be5-3e44-4023-9743-c96c695a2d57",
+  "expectedImageDigest": "sha256:d3aa265140f1fc98e6ecbabb6465a1cfe3d96fd7cf45ab456c4729ebd395b8fb",
+  "observedDeploymentId": "0be75be5-3e44-4023-9743-c96c695a2d57",
+  "duplicateObservations": 0,
+  "validationIssues": [],
+  "twoLatestConsecutiveHealthy": true,
+  "twoLatestWithinWindow": true,
+  "lastSuccessAgeSeconds": 617,
+  "status": "VERIFIED_TWO_RECENT_NATURAL_JOURNEYS",
+  "deploymentIdentityStable": true,
+  "finishedAt": "2026-10-14T18:57:15.617Z",
+  "runnerSha256": "0690681bc57d480bdf41080b776171303e8649f8d2762a20b3c9110c661943ea",
+  "parserSha256": "320a9885e585e187c3f1a2fbda62d09877b1e5dea6487ed2df5bffd0157c1e49"
+}

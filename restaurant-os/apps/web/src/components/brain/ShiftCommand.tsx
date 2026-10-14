@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import {
   useEffect,
   useMemo,
@@ -605,7 +606,7 @@ export function ShiftCommand(props: ShiftCommandProps) {
           </PanelsMenu>
         </div>
       </header>
-      {handoffOpen && props.token && canAll(HANDOFF_PERMISSIONS) && props.canOpenHandoffSource && props.onOpenHandoffSource && <ShiftHandoff key={props.handoffScope} token={props.token} onClose={() => setHandoffOpen(false)} canOpenSource={props.canOpenHandoffSource} onOpenSource={props.onOpenHandoffSource} />}
+      <DialogPresence>{handoffOpen && props.token && canAll(HANDOFF_PERMISSIONS) && props.canOpenHandoffSource && props.onOpenHandoffSource && <ShiftHandoff key={props.handoffScope} token={props.token} onClose={() => setHandoffOpen(false)} canOpenSource={props.canOpenHandoffSource} onOpenSource={props.onOpenHandoffSource} />}</DialogPresence>
 
       {/* =================== barra da Sinapse =================== */}
       <div className="cmd-ask-bar">
@@ -924,7 +925,7 @@ export function ShiftCommand(props: ShiftCommandProps) {
       )}
 
       {/* =================== confirmacao antes de executar =================== */}
-      {confirming && (
+      <DialogPresence>{confirming && (
         <ConfirmDialog
           title={confirming.actionLabel}
           icon={<Sparkles size={18} />}
@@ -960,10 +961,10 @@ export function ShiftCommand(props: ShiftCommandProps) {
           onConfirm={confirmPriority}
           onClose={() => setConfirming(null)}
         />
-      )}
+      )}</DialogPresence>
 
       {/* =================== gavetas =================== */}
-      {drawer === "trail" && trailFor && (
+      <DialogPresence>{drawer === "trail" && trailFor && (
         <ShiftDrawer
           title={t("shift.priority.why")}
           subtitle={trailFor.headline}
@@ -972,9 +973,9 @@ export function ShiftCommand(props: ShiftCommandProps) {
         >
           <TrailBody priority={trailFor} />
         </ShiftDrawer>
-      )}
+      )}</DialogPresence>
 
-      {drawer === "domain" && selectedDomain && (
+      <DialogPresence>{drawer === "domain" && selectedDomain && (
         <ShiftDrawer
           title={selectedDomain.label}
           subtitle={selectedDomain.detail}
@@ -993,9 +994,9 @@ export function ShiftCommand(props: ShiftCommandProps) {
             deliveryLate={deliveryQuery.data?.intel.late.length ?? 0}
           />
         </ShiftDrawer>
-      )}
+      )}</DialogPresence>
 
-      {drawer === "summary" && (
+      <DialogPresence>{drawer === "summary" && (
         <ShiftDrawer
           title={t("shift.menu.summary")}
           subtitle={props.daily?.date}
@@ -1026,9 +1027,9 @@ export function ShiftCommand(props: ShiftCommandProps) {
             </p>
           )}
         </ShiftDrawer>
-      )}
+      )}</DialogPresence>
 
-      {drawer === "outlook" && (
+      <DialogPresence>{drawer === "outlook" && (
         <ShiftDrawer
           title={t("shift.menu.outlook")}
           subtitle={outlook?.reading}
@@ -1042,9 +1043,9 @@ export function ShiftCommand(props: ShiftCommandProps) {
             profile={props.profile}
           />
         </ShiftDrawer>
-      )}
+      )}</DialogPresence>
 
-      {drawer === "learnings" && (
+      <DialogPresence>{drawer === "learnings" && (
         <ShiftDrawer
           title={t("shift.menu.learnings")}
           subtitle={t("shift.learn.subtitle")}
@@ -1060,9 +1061,9 @@ export function ShiftCommand(props: ShiftCommandProps) {
             economics={props.economics}
           />
         </ShiftDrawer>
-      )}
+      )}</DialogPresence>
 
-      {drawer === "autonomy" && (
+      <DialogPresence>{drawer === "autonomy" && (
         <ShiftDrawer
           title={t("shift.menu.autonomy")}
           subtitle={t("shift.autonomy.subtitle")}
@@ -1086,9 +1087,9 @@ export function ShiftCommand(props: ShiftCommandProps) {
             onInitiativeConfig={props.onInitiativeConfig}
           />
         </ShiftDrawer>
-      )}
+      )}</DialogPresence>
 
-      {drawer === "diagnostics" && (
+      <DialogPresence>{drawer === "diagnostics" && (
         <ShiftDrawer
           title={t("shift.menu.diagnostics")}
           subtitle={t("shift.diag.subtitle")}
@@ -1104,9 +1105,9 @@ export function ShiftCommand(props: ShiftCommandProps) {
             lastRead={lastRead}
           />
         </ShiftDrawer>
-      )}
+      )}</DialogPresence>
 
-      {drawer === "audit" && (
+      <DialogPresence>{drawer === "audit" && (
         <ShiftDrawer
           title={t("shift.menu.audit")}
           subtitle={t("shift.audit.subtitle")}
@@ -1122,9 +1123,9 @@ export function ShiftCommand(props: ShiftCommandProps) {
             agents={props.agents}
           />
         </ShiftDrawer>
-      )}
+      )}</DialogPresence>
 
-      {drawer === "menu" && props.menu && (
+      <DialogPresence>{drawer === "menu" && props.menu && (
         <ShiftDrawer
           title={t("shift.menu.menuEngineering")}
           icon={<UtensilsCrossed size={18} />}
@@ -1133,9 +1134,9 @@ export function ShiftCommand(props: ShiftCommandProps) {
         >
           <MenuEngineering matrix={props.menu} />
         </ShiftDrawer>
-      )}
+      )}</DialogPresence>
 
-      {drawer === "benchmark" && props.benchmark && (
+      <DialogPresence>{drawer === "benchmark" && props.benchmark && (
         <ShiftDrawer
           title={t("shift.menu.benchmark")}
           icon={<BarChart3 size={18} />}
@@ -1144,7 +1145,7 @@ export function ShiftCommand(props: ShiftCommandProps) {
         >
           <Benchmark data={props.benchmark} />
         </ShiftDrawer>
-      )}
+      )}</DialogPresence>
     </div>
   );
 }

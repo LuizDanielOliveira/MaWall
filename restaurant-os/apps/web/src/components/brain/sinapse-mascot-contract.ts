@@ -43,7 +43,7 @@ export const SINAPSE_MASCOT_STATE_MACHINE = "Mascot";
  * `public/assets/*` sai com cache imutavel e sem hash no nome: quem trocar um
  * destes arquivos sobe o `v` junto (mesma regra do poster do login).
  */
-export const SINAPSE_MASCOT_RIV_URL = "/assets/sinapse/sinapse-mascot.riv?v=1";
+export const SINAPSE_MASCOT_RIV_URL = "/assets/sinapse/sinapse-mascot.riv?v=d5acf7a1700831fcc";
 export const SINAPSE_MASCOT_STILL_URL =
   "/assets/sinapse/sinapse-mascot-still.webp?v=3";
 
@@ -61,11 +61,10 @@ export const SINAPSE_MASCOT_FRAME = {
 } as const;
 
 /*
- * DESLIGADO de proposito ate existir um .riv exportado sem a marca d'agua do
- * Rive (a exportacao para runtime e de plano pago; o arquivo do plano gratis
- * abre com a marca do Rive em tela cheia por alguns segundos, a cada carga,
- * antes de mostrar o mascote). Com a chave desligada a tela continua com a
- * esfera e o icone de sempre.
+ * A exportacao gratuita abre com a marca oficial do Rive, aprovada pelo
+ * usuario para o arquivo identificado em sinapse-mascot-asset-policy.ts.
+ * O runtime e o enquadramento preservam a abertura. Uma nova exportacao
+ * marcada exige nova revisao, nunca remocao ou ocultacao da marca.
  *
  * Para conferir antes de ligar para todo mundo, sem trocar o codigo:
  * `localStorage.setItem("ros:sinapse-mascot", "1")` e recarregar.

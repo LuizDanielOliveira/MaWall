@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import {
   useIsMutating,
@@ -896,7 +897,7 @@ function SettingsPanel({
             </div>
           )}
 
-          {confirming === "discard" && (
+          <DialogPresence>{confirming === "discard" && (
             <ConfirmDialog
               title={t("settings.discard.title")}
               consequences={[
@@ -913,8 +914,8 @@ function SettingsPanel({
               }}
               onClose={() => setConfirming(null)}
             />
-          )}
-          {confirming === "currency" && (
+          )}</DialogPresence>
+          <DialogPresence>{confirming === "currency" && (
             <ConfirmDialog
               title={t("settings.currencyConfirm.title")}
               icon={<Banknote size={18} />}
@@ -936,7 +937,7 @@ function SettingsPanel({
               }}
               onClose={() => setConfirming(null)}
             />
-          )}
+          )}</DialogPresence>
         </div>
       ) : (
         <div className="cust-muted">{t("settings.loadError")}</div>

@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import {
   BarChart3,
@@ -2037,7 +2038,7 @@ export function AppShell({
       )}
 
       {/* ===== Busca global (command palette real) ===== */}
-      {paletteOpen && (
+      <DialogPresence>{paletteOpen && (
         <Suspense
           fallback={
             <div
@@ -2074,10 +2075,10 @@ export function AppShell({
             permissions={user?.permissions ?? []}
           />
         </Suspense>
-      )}
+      )}</DialogPresence>
 
       {/* ===== Meus dados (LGPD art. 18 — o titular sobre si mesmo) ===== */}
-      {personalDataOpen && token && (
+      <DialogPresence>{personalDataOpen && token && (
         <Suspense
           fallback={
             <div
@@ -2097,7 +2098,7 @@ export function AppShell({
             onClose={() => setPersonalDataOpen(false)}
           />
         </Suspense>
-      )}
+      )}</DialogPresence>
 
       {/* ===== Conteúdo + topbar ===== */}
       <main

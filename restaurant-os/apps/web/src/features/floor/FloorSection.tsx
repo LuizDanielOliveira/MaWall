@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Map } from "lucide-react";
 import {
@@ -356,7 +357,7 @@ export function FloorSection({
         onRemoteSourcesChange={reportChildRemoteSources}
       />
       {/* Editor é experiência separada: modal próprio (sem window.confirm). */}
-      {enterEditorOpen && (
+      <DialogPresence>{enterEditorOpen && (
         <FloorModal
           title={t("floor.editor.enterTitle")}
           body={t("floor.editor.enterNotice")}
@@ -379,7 +380,7 @@ export function FloorSection({
             },
           ]}
         />
-      )}
+      )}</DialogPresence>
     </div>
   );
 }

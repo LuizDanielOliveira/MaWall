@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -1585,7 +1586,7 @@ export function WaiterOrder() {
           </div>
         )}
 
-      {pending && (
+      <DialogPresence>{pending && (
         <ModifierSheet
           product={pending.product}
           groups={pending.groups}
@@ -1625,7 +1626,7 @@ export function WaiterOrder() {
               });
           }}
         />
-      )}
+      )}</DialogPresence>
     </div>
   );
 }

@@ -75,3 +75,17 @@
   --mascot-ground: 0.92;
   overflow: hidden;
 }
+
+/* A abertura oficial usa a prancheta inteira, inclusive no menu. Mantemos o
+ * mesmo enquadramento depois dela: nenhum recorte ou troca para esconder marca. */
+.bchat-mascot.is-rive-splash .bchat-mascot-still,
+.bchat-mascot.is-rive-splash .bchat-mascot-stage {
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* Exibe o primeiro quadro que o runtime desenhar, inclusive durante a carga. */
+.bchat-mascot.is-rive-splash .bchat-mascot-stage {
+  opacity: 1;
+}

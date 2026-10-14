@@ -5,9 +5,10 @@ import {
   Rive,
   RuntimeLoader,
   type ViewModelInstance,
-} from "@rive-app/canvas-lite";
-import riveWasmUrl from "@rive-app/canvas-lite/rive.wasm?url";
-import riveFallbackWasmUrl from "@rive-app/canvas-lite/rive_fallback.wasm?url";
+} from "@rive-app/canvas";
+import riveWasmUrl from "@rive-app/canvas/rive.wasm?url";
+import riveFallbackWasmUrl from "@rive-app/canvas/rive_fallback.wasm?url";
+import { SINAPSE_MASCOT_APPROVED_SPLASH_SHA256 } from "./sinapse-mascot-asset-policy";
 import {
   SINAPSE_MASCOT_ARTBOARD,
   SINAPSE_MASCOT_RIV_URL,
@@ -20,7 +21,7 @@ import {
 /*
  * O RUNTIME DO MASCOTE (pedaco sob demanda).
  *
- * Este modulo e o unico que importa o runtime oficial do Rive (canvas-lite) e
+ * Este modulo e o unico que importa o runtime oficial do Rive (canvas) e
  * o WebAssembly dele; a tela so o carrega quando o mascote pode se mexer. O
  * WASM vem do proprio app (nada de CDN), e o .riv e baixado uma vez so e
  * dividido entre o mascote do centro e o do menu.
@@ -34,22 +35,33 @@ import {
 RuntimeLoader.setWasmUrl(riveWasmUrl);
 RuntimeLoader.setWasmFallbackUrl(riveFallbackWasmUrl);
 
-let fileRequest: Promise<ArrayBuffer> | null = null;
+type MascotFile = { buffer: ArrayBuffer; approvedSplash: boolean };
+let fileRequest: Promise<MascotFile> | null = null;
 
-function loadMascotFile(): Promise<ArrayBuffer> {
+function loadMascotFile(): Promise<MascotFile> {
   fileRequest ??= fetch(SINAPSE_MASCOT_RIV_URL, { credentials: "same-origin" })
     .then((response) => {
       if (!response.ok) throw new Error(`mascot file: HTTP ${response.status}`);
       return response.arrayBuffer();
     })
-    .then((buffer) => {
+    .then(async (buffer) => {
       // O servidor devolve o index.html para caminho que nao existe: um .riv
       // de verdade comeca com a assinatura "RIVE".
       const head = new Uint8Array(buffer, 0, Math.min(4, buffer.byteLength));
       if (String.fromCharCode(...head) !== "RIVE") {
         throw new Error("mascot file: not a Rive file");
       }
-      return buffer;
+      const contents = new TextDecoder("latin1").decode(buffer);
+      const hasSplash = ["Watermark", "NuRiveBrandmark", "NuRiveWordmark"]
+        .some((name) => contents.includes(name));
+      let approvedSplash = false;
+      if (hasSplash) {
+        const digest = await crypto.subtle.digest("SHA-256", buffer);
+        const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+        approvedSplash = hash === SINAPSE_MASCOT_APPROVED_SPLASH_SHA256;
+        if (!approvedSplash) throw new Error("mascot file: unapproved Rive splash export");
+      }
+      return { buffer, approvedSplash };
     })
     .catch((error: unknown) => {
       fileRequest = null; // a proxima montagem tenta de novo
@@ -87,16 +99,26 @@ export async function createSinapseMascot(
   options: SinapseMascotOptions,
 ): Promise<SinapseMascotController> {
   const { canvas, signal } = options;
-  const buffer = await loadMascotFile();
+  if (signal.aborted) throw new DOMException("aborted", "AbortError");
+  const { buffer, approvedSplash } = await loadMascotFile();
   if (signal.aborted) throw new DOMException("aborted", "AbortError");
 
   const rive = await new Promise<Rive>((resolve, reject) => {
+    let settled = false;
+    const cancel = () => {
+      if (settled) return;
+      settled = true;
+      instance?.cleanup();
+      signal.removeEventListener("abort", cancel);
+      reject(new DOMException("aborted", "AbortError"));
+    };
+    signal.addEventListener("abort", cancel, { once: true });
     const instance = new Rive({
       // O runtime fica com o buffer; cada instancia recebe a sua copia.
       buffer: buffer.slice(0),
       canvas,
       artboard: SINAPSE_MASCOT_ARTBOARD,
-      stateMachines: SINAPSE_MASCOT_STATE_MACHINE,
+      stateMachine: SINAPSE_MASCOT_STATE_MACHINE,
       autoplay: false,
       autoBind: true,
       layout: new Layout({ fit: Fit.Contain, alignment: Alignment.Center }),
@@ -104,9 +126,17 @@ export async function createSinapseMascot(
       shouldDisableRiveListeners: true,
       automaticallyHandleEvents: false,
       enableRiveAssetCDN: false,
-      onLoad: () => resolve(instance),
+      onLoad: () => {
+        if (settled || !instance) return;
+        settled = true;
+        signal.removeEventListener("abort", cancel);
+        resolve(instance);
+      },
       onLoadError: (event) => {
-        instance.cleanup();
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", cancel);
+        instance?.cleanup();
         reject(new Error(`mascot file: ${String(event.data ?? "load error")}`));
       },
     });
@@ -122,10 +152,9 @@ export async function createSinapseMascot(
     rive.cleanup();
     throw new DOMException("aborted", "AbortError");
   }
-  // Exportacao do plano gratuito do Rive: o runtime abre cobrindo a prancheta
-  // com a marca por alguns segundos. Melhor a imagem parada do que isso.
-  if (rive.contents?.artboards?.some((artboard) => artboard.name === "Watermark")) {
-    fail("mascot file: watermarked export");
+  // A abertura oficial e preservada apenas no arquivo aprovado por hash.
+  if (!approvedSplash && rive.contents?.artboards?.some((artboard) => artboard.name === "Watermark")) {
+    fail("mascot file: unapproved Rive splash export");
   }
   const model: ViewModelInstance = need(rive.viewModelInstance, "view model");
   const status = need(model.enum("status"), "status");

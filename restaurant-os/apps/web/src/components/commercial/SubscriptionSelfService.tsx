@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -260,7 +261,7 @@ export function SubscriptionSelfService({
         </p>
       )}
 
-      {confirming === "cancel" && (
+      <DialogPresence>{confirming === "cancel" && (
         <ConfirmDialog
           tone="danger"
           icon={<CalendarX2 size={20} />}
@@ -278,9 +279,9 @@ export function SubscriptionSelfService({
           onClose={() => setConfirming(null)}
           onConfirm={() => cancel.mutate()}
         />
-      )}
+      )}</DialogPresence>
 
-      {confirming === "revoke" && (
+      <DialogPresence>{confirming === "revoke" && (
         <ConfirmDialog
           icon={<RotateCcw size={20} />}
           title={t("commercial.selfService.revoke.confirmTitle")}
@@ -292,7 +293,7 @@ export function SubscriptionSelfService({
           onClose={() => setConfirming(null)}
           onConfirm={() => revoke.mutate()}
         />
-      )}
+      )}</DialogPresence>
     </section>
   );
 }

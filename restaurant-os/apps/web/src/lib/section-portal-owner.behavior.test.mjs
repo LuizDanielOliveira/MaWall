@@ -285,7 +285,7 @@ test("production Routes keeps Settlement Suspense outside host elements; Dashboa
     }
     walk(ast); return found;
   }
-  assert.deepEqual(jsxAncestors("components/delivery/RoutesDeliveries.tsx", "DeliverySettlementModal"), [["Suspense", "Fragment"]]);
+  assert.deepEqual(jsxAncestors("components/delivery/RoutesDeliveries.tsx", "DeliverySettlementModal"), [["Suspense", "DialogPresence", "Fragment"]]);
   assert.deepEqual(jsxAncestors("pages/OperationalDashboard.tsx", "TableOperationModal"), [["SectionPortalBodyScope"]]);
   const path = source("components/delivery/DeliverySettlementModal.tsx");
   const ast = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);

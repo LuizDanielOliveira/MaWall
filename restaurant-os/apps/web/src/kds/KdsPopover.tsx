@@ -1,3 +1,5 @@
+import { DialogSurface } from "../ui/dialog-presence";
+import { useDialogClosing } from "../ui/dialog-presence-context";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 /** Nonmodal tools stay attached to their launcher and dismiss consistently. */
@@ -12,12 +14,14 @@ export function KdsPopover({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const closing = useDialogClosing();
   const ref = useRef<HTMLDivElement | null>(null);
   const close = useRef(onClose);
   useLayoutEffect(() => {
     close.current = onClose;
   });
   useLayoutEffect(() => {
+    if (closing) return;
     const node = ref.current;
     if (!node) return;
     const document = node.ownerDocument;
@@ -72,9 +76,9 @@ export function KdsPopover({
         trigger.focus({ preventScroll: true });
       }
     };
-  }, []);
+  }, [closing]);
   return (
-    <div
+    <DialogSurface as="div"
       ref={ref}
       className={`kds-popover${className ? ` ${className}` : ""}`}
       role="dialog"
@@ -83,6 +87,6 @@ export function KdsPopover({
       data-operation-reveal
     >
       {children}
-    </div>
+    </DialogSurface>
   );
 }

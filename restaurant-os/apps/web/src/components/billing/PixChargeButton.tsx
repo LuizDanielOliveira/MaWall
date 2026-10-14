@@ -1,3 +1,5 @@
+import { DialogPresence } from "../../ui/dialog-presence";
+import { useDialogClosing } from "../../ui/dialog-presence-context";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -90,19 +92,21 @@ export function PixChargeButton({
           {creating ? t("billing.pix.creating") : t("billing.pix.button")}
         </button>
       )}
-      {charge && (
-        <PixChargeDialog
-          charge={charge}
-          origin={pressOrigin.current}
-          onSettled={() => {
-            toast.success(t("billing.pix.settled"));
-            void queryClient.invalidateQueries({ queryKey: ["bills"] });
-            void queryClient.invalidateQueries({ queryKey: ["billing"] });
-            setCharge(null);
-          }}
-          onClose={() => setCharge(null)}
-        />
-      )}
+      <DialogPresence>
+        {charge && (
+          <PixChargeDialog
+            charge={charge}
+            origin={pressOrigin.current}
+            onSettled={() => {
+              toast.success(t("billing.pix.settled"));
+              void queryClient.invalidateQueries({ queryKey: ["bills"] });
+              void queryClient.invalidateQueries({ queryKey: ["billing"] });
+              setCharge(null);
+            }}
+            onClose={() => setCharge(null)}
+          />
+        )}
+      </DialogPresence>
     </>
   );
 }
@@ -124,6 +128,7 @@ function PixChargeDialog({
   const toast = useToast();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const [current, setCurrent] = useState(charge);
+  const closing = useDialogClosing();
   // Escape fecha e o foco volta ao botao que abriu: `useDialogLifecycle`.
   useDialogLifecycle(dialogRef, onClose);
   // ORIGEM (Movimento Brasa): o dialogo nasce no botao "Pix integrado" que o
@@ -139,23 +144,27 @@ function PixChargeDialog({
   }, []);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || closing) return;
     if (current.status === "SETTLED") {
       onSettled();
       return;
     }
     if (current.status === "EXPIRED" || current.status === "FAILED") return;
+    let cancelled = false;
     const timer = window.setInterval(async () => {
       try {
         const refreshed = await api.payments.refreshCharge(token, current.id);
-        setCurrent(refreshed);
+        if (!cancelled) setCurrent(refreshed);
       } catch {
         /* rede oscilou: proxima volta tenta de novo */
       }
     }, POLL_MS);
-    return () => window.clearInterval(timer);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, current.id, current.status]);
+  }, [token, current.id, current.status, closing]);
 
   async function copyCode() {
     if (!current.qrText) return;

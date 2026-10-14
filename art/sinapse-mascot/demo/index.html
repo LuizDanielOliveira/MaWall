@@ -55,7 +55,7 @@
 <main>
   <section>
     <h1>Mascote da Sinapse</h1>
-    <p>Runtime oficial <code>@rive-app/canvas-lite</code> + <code>rive/sinapse-mascot.riv</code>. Toda a animação mora no arquivo; esta página só escreve o View Model <code>SinapseMascot</code>.</p>
+    <p>Runtime oficial <code>@rive-app/canvas</code> + <code>rive/sinapse-mascot.riv</code>. Toda a animação mora no arquivo; esta página só escreve o View Model <code>SinapseMascot</code>.</p>
     <div class="banner" id="watermark"><b>Exportação com marca d'água do Rive.</b> Este <code>.riv</code> veio de um workspace no plano gratuito: a cada carga o runtime mostra o logotipo do Rive em tela cheia por alguns segundos e só depois o mascote aparece e se move. Para o app, isso exige um arquivo exportado em plano pago; aqui, basta esperar a abertura passar.</div>
     <div class="banner" id="failed"><b>Runtime ou arquivo indisponível.</b> O mascote ficou na imagem parada transparente (é o comportamento de falha do componente).</div>
 
@@ -121,11 +121,11 @@
   </aside>
 </main>
 
-<script src="/node_modules/@rive-app/canvas-lite/rive.js"></script>
+<script src="/node_modules/@rive-app/canvas/rive.js"></script>
 <script>
 // Mirrors apps/web/src/components/brain/SinapseMascot.tsx + sinapse-mascot-runtime.ts without React.
-rive.RuntimeLoader.setWasmUrl('/node_modules/@rive-app/canvas-lite/rive.wasm');
-rive.RuntimeLoader.setWasmFallbackUrl('/node_modules/@rive-app/canvas-lite/rive_fallback.wasm');
+rive.RuntimeLoader.setWasmUrl('/node_modules/@rive-app/canvas/rive.wasm');
+rive.RuntimeLoader.setWasmFallbackUrl('/node_modules/@rive-app/canvas/rive_fallback.wasm');
 const $ = (id) => document.getElementById(id);
 const logEl = $('log'); const lines = [];
 const log = (text) => { lines.unshift(new Date().toLocaleTimeString() + '  ' + text); lines.length = Math.min(lines.length, 40); logEl.textContent = lines.join('\n'); };

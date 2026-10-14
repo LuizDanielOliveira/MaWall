@@ -1,3 +1,4 @@
+import { DialogSurface } from "../../ui/dialog-presence";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Plus, X } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -81,7 +82,7 @@ export function GuidedRecipeDialog({
   });
 
   return (
-    <div className="grd" role="dialog" aria-modal="true" aria-labelledby="grd-title">
+    <DialogSurface as="div" className="grd" role="dialog" aria-modal="true" aria-labelledby="grd-title">
       <div className="grd__card">
         <header className="grd__head">
           <div>
@@ -260,6 +261,6 @@ export function GuidedRecipeDialog({
           </section>
         )}
       </div>
-    </div>
+    </DialogSurface>
   );
 }

@@ -1,3 +1,4 @@
+import { DialogPresence } from "../ui/dialog-presence";
 import { KeyRound, ShieldAlert, ShieldCheck } from "lucide-react";
 import {
   useCallback,
@@ -183,7 +184,7 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
-      {open && (
+      <DialogPresence>{open && (
         <Modal
           title={t("auth.stepUp.title")}
           subtitle={t("auth.stepUp.subtitle")}
@@ -296,7 +297,7 @@ export function MfaStepUpProvider({ children }: { children: ReactNode }) {
             </form>
           )}
         </Modal>
-      )}
+      )}</DialogPresence>
     </>
   );
 }

@@ -46,8 +46,11 @@ test("the local preview override agrees with the hero and loads only when exactl
     if (value === null) window.localStorage.removeItem("ros:sinapse-mascot");
     else window.localStorage.setItem("ros:sinapse-mascot", value);
     let loads = 0;
-    const { SINAPSE_MASCOT_ACTIVE } = loadComponent("components/brain/sinapse-mascot-contract.ts");
+    const { SINAPSE_MASCOT_ACTIVE } = loadComponent("components/brain/sinapse-mascot-contract.ts", {
+      "./sinapse-mascot-enabled": { SINAPSE_MASCOT_ENABLED: false },
+    });
     const { SinapseNavIcon } = loadComponent("components/brain/SinapseNavIcon.tsx", {
+      "./sinapse-mascot-enabled": { SINAPSE_MASCOT_ENABLED: false },
       get "./SinapseNavMascot"() {
         loads += 1;
         return { SinapseNavMascot: () => React.createElement("span", { "data-preview": true }) };
@@ -75,8 +78,11 @@ test("blocked storage preserves the navigation and hero defaults without loading
   let view;
   let loads = 0;
   try {
-    const { SINAPSE_MASCOT_ACTIVE } = loadComponent("components/brain/sinapse-mascot-contract.ts");
+    const { SINAPSE_MASCOT_ACTIVE } = loadComponent("components/brain/sinapse-mascot-contract.ts", {
+      "./sinapse-mascot-enabled": { SINAPSE_MASCOT_ENABLED: false },
+    });
     const { SinapseNavIcon } = loadComponent("components/brain/SinapseNavIcon.tsx", {
+      "./sinapse-mascot-enabled": { SINAPSE_MASCOT_ENABLED: false },
       get "./SinapseNavMascot"() {
         loads += 1;
         throw new Error("disabled decoration must stay unloaded");
@@ -233,5 +239,41 @@ test("low power mode arriving between render and subscription prevents runtime l
     Object.defineProperty(globalThis, "MutationObserver", descriptor);
     if (previousPower === null) root.removeAttribute("data-ros-power");
     else root.setAttribute("data-ros-power", previousPower);
+  }
+});
+
+test("returning to the visible hero does not replay its greeting and dragging away releases the press", async () => {
+  const previousNow = Date.now;
+  let now = 10_000;
+  Date.now = () => now;
+  const triggers = [];
+  const presses = [];
+  const controller = {
+    setStatus() {}, setLook() {}, setHovered() {}, setIntensity() {}, setPaused() {}, resize() {}, destroy() {},
+    fire(trigger) { triggers.push(trigger); },
+    setPressed(pressed) { presses.push(pressed); },
+  };
+  const { SinapseMascot } = loadComponent("components/brain/SinapseMascot.tsx", {
+    "../../lib/immersive-performance": {
+      useImmersiveRenderPolicy: () => ({ dpr: 1, isDocumentVisible: true, prefersReducedMotion: false }),
+    },
+    "./sinapse-mascot-runtime": { async createSinapseMascot() { return controller; } },
+  });
+  let view;
+  try {
+    view = await mount(SinapseMascot, { variant: "hero", greet: true });
+    await waitFor(() => triggers.length === 1);
+    assert.deepEqual(triggers, ["greet"]);
+    await view.render({ variant: "hero", greet: true, paused: true });
+    now += 10_000;
+    await view.render({ variant: "hero", greet: true, paused: false });
+    assert.deepEqual(triggers, ["greet"]);
+    const mascot = view.element.querySelector(".bchat-mascot");
+    mascot.dispatchEvent(new window.Event("pointerdown"));
+    mascot.dispatchEvent(new window.Event("pointerleave"));
+    assert.deepEqual(presses.slice(-2), [true, false]);
+  } finally {
+    await view?.unmount();
+    Date.now = previousNow;
   }
 });

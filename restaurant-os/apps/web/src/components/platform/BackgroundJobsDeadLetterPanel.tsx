@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -543,7 +544,7 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
         </div>
       )}
 
-      {selected && (
+      <DialogPresence>{selected && (
         <Modal
           title={t("platformPage.dlq.modal.title")}
           subtitle={t("platformPage.dlq.modal.subtitle")}
@@ -700,7 +701,7 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
             )}
           </div>
         </Modal>
-      )}
+      )}</DialogPresence>
     </section>
   );
 }

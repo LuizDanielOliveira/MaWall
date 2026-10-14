@@ -19,8 +19,9 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
  * 03/09/2026 a linhas do `MfaSecurityPanel.tsx` (`onClick={() =>
  * setShowRegenerate(true)}`, `const resumable = !enrollment && ...`). Aqui o
  * painel real e montado com o react-query real, o `ApiError` real, o tradutor
- * de erro real e os componentes reais de campo, botao e confirmacao (so o
- * `Modal` vira uma casca, porque portal e foco nao sao o assunto). O que se
+ * de erro real e os componentes reais de campo, botao, confirmacao e Modal.
+ * O portal usa o body de teste; fechamento e contexto de presenca sao reais.
+ * O que se
  * afirma e o que a pessoa ve e o que vai ao servidor.
  *
  * Fica no contrato antigo so o que e folha de estilo: o tom de perigo e o QR
@@ -30,6 +31,12 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
 const require = createRequire(import.meta.url);
 const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
 const i18next = require("i18next");
+const dialogContext = loadComponent("ui/dialog-presence-context.ts");
+globalThis.getComputedStyle = (element) =>
+  new Proxy(window.getComputedStyle(element), {
+    get: (target, key) =>
+      key === "scrollbarGutter" ? "stable" : Reflect.get(target, key),
+  });
 
 const keyT = (key, options) =>
   options && typeof options === "object"
@@ -97,22 +104,14 @@ async function panel({
   const { ConfirmDialog } = loadComponent("ui/components/ConfirmDialog.tsx", {
     "react-i18next": i18nStub,
     "./Button": { Button },
-    // Casca do Modal: titulo, corpo e rodape, sem portal nem foco.
-    "./Modal": {
-      Modal: ({ title, className, children, footer }) =>
-        React.createElement(
-          "div",
-          { role: "dialog", className },
-          React.createElement("h3", null, title),
-          children,
-          React.createElement("footer", null, footer),
-        ),
-    },
+    "../dialog-presence-context": dialogContext,
+    "../../lib/section-portals": { useSectionPortalTarget: () => document.body },
   });
   const { MfaSecurityPanel } = loadComponent(
     "components/settings/MfaSecurityPanel.tsx",
     {
       "react-i18next": i18nStub,
+      "../../ui/dialog-presence-context": dialogContext,
       "../../auth/use-auth": {
         useAuth: () => ({
           user: { id: "u-1", supportSession },
@@ -151,7 +150,10 @@ async function panel({
     network,
     text,
     button,
-    dialog: () => view.element.querySelector('[role="dialog"]'),
+    dialog: () =>
+      [...document.querySelectorAll('[role="dialog"]')].find(
+        (dialog) => !dialog.closest('[inert], [hidden], [aria-hidden="true"]'),
+      ),
     field: (id) => view.element.querySelector(`#${id}`),
     async submit(form) {
       await click(form.querySelector('button[type="submit"]'));
@@ -244,6 +246,33 @@ test("desativar diz as quatro consequencias, com o tom de perigo", async () => {
       "settings.mfa.disableFootnote",
     );
     assert.equal(view.calls.includes("disable"), false);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("trocar a confirmacao nao deixa a acao antiga executar durante a saida", async () => {
+  const view = await panel({ status: ENABLED(5) });
+  try {
+    await waitFor(() => view.button("settings.mfa.regenerate"));
+    await click(view.button("settings.mfa.regenerate"));
+    const regenerate = view.dialog();
+    const [cancel, staleConfirm] = regenerate.querySelectorAll("footer button");
+    await click(cancel);
+    assert.equal(regenerate.closest("[inert]") != null, true);
+    assert.equal(view.dialog(), undefined, "no active confirmation remains");
+    await click(view.button("settings.mfa.disable"));
+    const disable = view.dialog();
+    assert.notEqual(disable, regenerate);
+    assert.equal(disable.querySelectorAll(".ds-confirm-consequences li").length, 4);
+    await click(staleConfirm);
+    assert.deepEqual(view.calls, ["status"], "closing confirmation cannot mutate MFA");
+    assert.equal(view.dialog(), disable);
+    await click(disable.querySelectorAll("footer button")[1]);
+    await waitFor(() => view.reauth.length === 1);
+    assert.equal(view.calls.filter((call) => call === "disable").length, 1);
+    assert.equal(view.calls.includes("regenerate"), false);
+    assert.deepEqual(view.presented, [], "old recovery codes are never presented");
   } finally {
     await view.cleanup();
   }

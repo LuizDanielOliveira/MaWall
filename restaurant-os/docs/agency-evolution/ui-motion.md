@@ -20,10 +20,23 @@ Esta entrega implementa UX-01–04 e DM-01–02, amplia a infraestrutura de inte
 | Flyout, central, conta, tema e filtros | Saída de 140 ms, transform/opacity | Estado lógico fecha imediatamente; resto visual fica inert/aria-hidden |
 | Abas | Press e mudança do painel por evento, sem replay em render comum | O helper cancela fora da tela, em aba oculta ou movimento reduzido |
 | Ajuste do mapa e valores do gráfico | Entrada curta na abertura explícita | Fechamento funcional imediato; nenhuma captura de teclado oculta |
-| Modal, Drawer, Toast, KDS, pedidos e números | Mantêm seus lifecycles/motion já existentes | Modal desmontado pelo pai continua sem saída; não atrasamos mutações para animá-lo |
+| Modais, sheets e popovers condicionais | `DialogPresence` mantém a mesma árvore React durante a saída de 140 ms | 103 pontos com `DialogPresence` e um fullscreen do salão com presença controlada própria; fechamento lógico imediato, sem atrasar mutações |
+| Drawer, KDS e StorefrontDrawer | Presença controlada sem desmontar/remontar em um quadro; Drawer/KDS 220 ms e Storefront 140 ms | Preserva rascunhos nos fluxos que já os mantinham; encerra interação e polling ao fechar |
+| Toast, pedidos e números | Mantêm seus lifecycles/motion existentes | `StorefrontAlert` é notificação, fora do inventário de diálogos |
+| Mascote da Sinapse | Movimento do arquivo Rive; abertura oficial integral no hero e menu | Runtime completo sob demanda; imagem parada com movimento reduzido ou modo leve |
 | Electron | Recebe o mesmo frontend web | Não prova GPU, impressora, gaveta, instalador ou comportamento nativo |
 
 `useSurfacePresence` cancela prazos antigos ao reabrir e termina ao ocultar a aba ou ativar movimento reduzido. Não usa clones de formulários, timers infinitos ou transição global em todos os descendentes. Estado de loading, erro e confirmação deve continuar expresso por texto/semântica, independentemente do movimento.
+
+## Fechamento dos diálogos em 14/10/2026
+
+São 103 pontos condicionais com `DialogPresence` e um fullscreen do salão com presença controlada própria, totalizando 104, além de quatro superfícies do shell que já tinham presença. O fullscreen mantém uma única cena/GPU durante a saída e controla foco e scroll. `DialogPresence` retém a árvore React existente durante a saída; uma nova abertura cria uma geração nova para não reaproveitar formulário de outro registro. `DialogSurface` preserva a tag DOM e o ref do chamador. O contexto de fechamento aplica `inert`, `aria-hidden` e captura nativa de eventos, libera o foco e impede clique/envio programático do formulário que está saindo. A conclusão de um import lazy depois do fechamento também não pode capturar o foco por `autoFocus`.
+
+Consultas de Pix e iFood cessam no fechamento lógico. O estado financeiro continua autoritativo no servidor. Nenhuma confirmação, envio ou mutação espera o prazo visual. Reabertura rápida, troca de registro, aba oculta e preferência de movimento reduzido encerram ou substituem corretamente a presença anterior.
+
+Foram relatados **53 testes focados aprovados** para a alteração de motions, incluindo oito casos novos e regressões de foco lazy, histórico da Sinapse e Storefront. A revisão independente executou nove casos focados antes do último acréscimo. Essas contagens se sobrepõem e não devem ser somadas. O gate agregado e a matriz do navegador do candidato têm recibos próprios; não equivalem a prova física nos sistemas abaixo.
+
+O mascote foi autorizado com a abertura oficial do Rive, vinculada ao hash do arquivo público. A comparação em navegador identificou abertura preta em `canvas-lite` 2.44.2 e marca RIVE correta no runtime completo `@rive-app/canvas` 2.44.2, agora selecionado. O enquadramento usa a prancheta inteira durante e depois da abertura, sem ocultar a marca. Ver [projeto do mascote](../../../art/sinapse-mascot/README.md).
 
 ## Painéis do cardápio e mudança de largura
 

@@ -1,3 +1,4 @@
+import { DialogPresence, DialogSurface } from "../../ui/dialog-presence";
 /* -------------------------------------------------------------------------- */
 /* Modal "Operacao da mesa" — redesign (Claude Design 2026-07).                */
 /* Um unico modal para toda a operacao da mesa:                                */
@@ -2231,8 +2232,8 @@ export function TableOperationModal({
                   />
                 </div>
                 {/* Personalizacao (modificadores/observacao) */}
-                {customizingProductId && (
-                  <div
+                <DialogPresence>{customizingProductId && (
+                  <DialogSurface as="div"
                     ref={customizerRef}
                     className="salon-customizer"
                     role="dialog"
@@ -2343,8 +2344,8 @@ export function TableOperationModal({
                         })}
                       </button>
                     </div>
-                  </div>
-                )}
+                  </DialogSurface>
+                )}</DialogPresence>
               </div>
             ) : (
               <div
@@ -2633,7 +2634,7 @@ export function TableOperationModal({
         Por ser `role="dialog"`, a guarda de Esc da tela o reconhece e devolve
         a tecla a ele.
       */}
-      {confirmacao ? (
+      <DialogPresence>{confirmacao ? (
         <ConfirmDialog
           title={confirmacao.title}
           description={confirmacao.body}
@@ -2646,7 +2647,7 @@ export function TableOperationModal({
           onConfirm={() => responderConfirmacao(true)}
           onClose={() => responderConfirmacao(false)}
         />
-      ) : null}
+      ) : null}</DialogPresence>
     </div>
   );
 }

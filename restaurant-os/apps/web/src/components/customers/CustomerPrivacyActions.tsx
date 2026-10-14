@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation } from "@tanstack/react-query";
 import { AlertTriangle, Download, Trash2 } from "lucide-react";
@@ -112,7 +113,7 @@ export function CustomerPrivacyActions({
           })}
         </p>
       )}
-      {open && (
+      <DialogPresence>{open && (
         <ErasureDialog
           token={token}
           customerId={customerId}
@@ -123,7 +124,7 @@ export function CustomerPrivacyActions({
             onErased();
           }}
         />
-      )}
+      )}</DialogPresence>
     </>
   );
 }

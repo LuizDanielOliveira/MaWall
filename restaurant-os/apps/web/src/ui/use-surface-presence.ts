@@ -8,7 +8,7 @@ export const SURFACE_EXIT_MS = rosMotion.duration.fast * 1000;
  * wait for animation. Only an inert, aria-hidden visual remains for one exit.
  * Reopening cancels the old deadline; hidden tabs/reduced motion finish at once.
  */
-export function useSurfacePresence(open: boolean) {
+export function useSurfacePresence(open: boolean, exitMs = SURFACE_EXIT_MS) {
   const [retained, setRetained] = useState(open);
   useLayoutEffect(() => {
     if (open) {
@@ -24,7 +24,7 @@ export function useSurfacePresence(open: boolean) {
     const finish = () => setRetained(false);
     const onVisibility = () => { if (document.hidden) finish(); };
     const onPreference = () => { if (preference?.matches) finish(); };
-    const timeout = window.setTimeout(finish, SURFACE_EXIT_MS);
+    const timeout = window.setTimeout(finish, exitMs);
     document.addEventListener("visibilitychange", onVisibility);
     preference?.addEventListener("change", onPreference);
     return () => {
@@ -32,7 +32,7 @@ export function useSurfacePresence(open: boolean) {
       document.removeEventListener("visibilitychange", onVisibility);
       preference?.removeEventListener("change", onPreference);
     };
-  }, [open, retained]);
+  }, [open, retained, exitMs]);
   return {
     present: open || retained,
     props: {

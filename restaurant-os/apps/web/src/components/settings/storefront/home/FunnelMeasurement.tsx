@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../../../ui/dialog-presence";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,11 +24,11 @@ export function FunnelMeasurement({ children }: { children?: ReactNode }) {
       aria-label={t("storefrontV5.home.funnel.measurementTitle")}>
       {children ?? t("storefrontV5.home.funnel.measurementTitle")}<Info size={14} aria-hidden="true" />
     </button>
-    {open && <Modal title={t("storefrontV5.home.funnel.measurementTitle")} onClose={() => setOpen(false)} size="sm">
+    <DialogPresence>{open && <Modal title={t("storefrontV5.home.funnel.measurementTitle")} onClose={() => setOpen(false)} size="sm">
       {interval && funnel.startsAt && funnel.endsAt && <p>{t("storefrontV5.home.funnel.interval", {
         start: interval.format(new Date(funnel.startsAt)), end: interval.format(new Date(funnel.endsAt)),
       })}</p>}
       <p>{t("storefrontV5.home.funnel.measurement")}</p>
-    </Modal>}
+    </Modal>}</DialogPresence>
   </>;
 }

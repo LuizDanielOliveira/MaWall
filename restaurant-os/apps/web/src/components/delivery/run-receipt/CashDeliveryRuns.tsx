@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../../ui/dialog-presence";
 import { Suspense, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -131,13 +132,13 @@ export function DeliveryRunsPendingPanel({
           )}
         </section>
       )}
-      {open && (
+      <DialogPresence>{open && (
         <RunReceiptDrawer
           token={token}
           item={open}
           onClose={() => setOpen(null)}
         />
-      )}
+      )}</DialogPresence>
     </RemoteDataBoundary>
   );
 }
@@ -190,13 +191,13 @@ export function CashRegisterRunsSection({
           <RunRows items={items} onOpen={setOpen} />
         )}
       </section>
-      {open && (
+      <DialogPresence>{open && (
         <RunReceiptDrawer
           token={token}
           item={open}
           onClose={() => setOpen(null)}
         />
-      )}
+      )}</DialogPresence>
     </RemoteDataBoundary>
   );
 }

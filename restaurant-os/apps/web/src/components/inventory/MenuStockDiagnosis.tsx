@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, PackageX, ShieldCheck, Store } from "lucide-react";
 import { useState } from "react";
@@ -275,13 +276,13 @@ export function MenuStockDiagnosis({
         </section>
       ) : null}
 
-      {guiding ? (
+      <DialogPresence>{guiding ? (
         <GuidedRecipeDialog
           token={token}
           product={guiding}
           onClose={() => setGuiding(null)}
         />
-      ) : null}
+      ) : null}</DialogPresence>
     </section>
   );
 }

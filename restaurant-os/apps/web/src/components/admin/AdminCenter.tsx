@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../ui/dialog-presence";
 import { i18nTranslate, operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDateTime as fmtDateTime } from "../../ui/formatters";
@@ -384,7 +385,7 @@ function UsersPanel({
         )}
       </section>
 
-      {creating && (
+      <DialogPresence>{creating && (
         <UserForm
           token={token}
           roles={rolesQuery.data ?? []}
@@ -398,7 +399,7 @@ function UsersPanel({
             onNotify(t("admin.users.created"));
           }}
         />
-      )}
+      )}</DialogPresence>
     </div>
   );
 }
@@ -1044,7 +1045,7 @@ function RolesPanel({
         )}
       </section>
 
-      {creating && (
+      <DialogPresence>{creating && (
         <RoleForm
           token={token}
           onClose={() => setCreating(false)}
@@ -1055,7 +1056,7 @@ function RolesPanel({
             onNotify(t("admin.roles.created"));
           }}
         />
-      )}
+      )}</DialogPresence>
     </div>
   );
 }

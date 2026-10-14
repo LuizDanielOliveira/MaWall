@@ -1,3 +1,5 @@
+import { DialogSurface } from "../../ui/dialog-presence";
+import { useDialogClosing } from "../../ui/dialog-presence-context";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Check, Trash2, X } from "lucide-react";
@@ -179,7 +181,9 @@ export function SinapseMemoryPanel({
       });
     },
   });
+  const closing = useDialogClosing();
   useEffect(() => {
+    if (closing) return;
     const trigger = document.activeElement as HTMLElement | null;
     panel.current
       ?.querySelector<HTMLElement>("button")
@@ -209,11 +213,11 @@ export function SinapseMemoryPanel({
       document.removeEventListener("keydown", handle);
       trigger?.focus({ preventScroll: true });
     };
-  }, [onClose]);
+  }, [onClose, closing]);
   const error = mode === "restaurant" ? notes.error : summary.error;
   const loading = mode === "restaurant" ? notes.isPending : summary.isPending;
   return (
-    <div
+    <DialogSurface as="div"
       className="bchat-history"
       role="dialog"
       aria-modal="true"
@@ -389,6 +393,6 @@ export function SinapseMemoryPanel({
           )}
         </div>
       </aside>
-    </div>
+    </DialogSurface>
   );
 }

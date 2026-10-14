@@ -181,7 +181,11 @@ test("reativar outra maquininha pede confirmacao dizendo qual sai do ar", async 
     await click(
       view.button(dialog, "settings.pointTerminal.actions.keepCurrent"),
     );
-    assert.equal(view.q("[data-ptp-switch-confirm]") == null, true);
+    assert.equal(dialog.hasAttribute("inert"), true);
+    assert.equal(dialog.getAttribute("aria-hidden"), "true");
+    await click(
+      view.button(dialog, "settings.pointTerminal.switchActive.confirm Balcao"),
+    );
     assert.deepEqual(view.names(), ["list"], "manter a atual nao chama nada");
 
     await click(
@@ -198,7 +202,13 @@ test("reativar outra maquininha pede confirmacao dizendo qual sai do ar", async 
     );
     await waitFor(() => view.names().includes("activate"));
     assert.deepEqual(view.calls.at(-1), ["activate", "term-b"]);
-    await waitFor(() => view.q("[data-ptp-switch-confirm]") == null);
+    await waitFor(
+      () =>
+        !view.q("[data-ptp-switch-confirm]") ||
+        view.q("[data-ptp-switch-confirm]").hasAttribute("inert"),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 180)));
+    assert.equal(view.q("[data-ptp-switch-confirm]"), null);
   } finally {
     await view.cleanup();
   }

@@ -336,11 +336,14 @@ test("flush que nao esvazia: pergunta em alertdialog, com o que fica e as duas s
       ["waiter.offline.addItem · 2", "waiter.offline.sendOrder · 1"],
     );
     assert.deepEqual(named("logout"), [], "sair com fila nunca e silencioso");
+    const oldConfirm = env.button("waiter.shell.logoutAnyway");
     await click(env.button("waiter.shell.logoutStay"));
-    assert.ok(env.view.element.querySelector('[role="alertdialog"]') == null);
+    assert.ok(dialog.closest('[inert][aria-hidden="true"]'));
+    await click(oldConfirm);
     assert.deepEqual(named("logout"), []);
     await click(env.button("waiter.shell.logout"));
     await waitFor(() => env.button("waiter.shell.logoutAnyway"));
+    assert.notEqual(env.view.element.querySelector('[role="alertdialog"]'), dialog);
     await click(env.button("waiter.shell.logoutAnyway"));
     assert.equal(named("logout").length, 1);
   } finally {
