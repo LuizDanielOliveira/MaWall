@@ -752,6 +752,40 @@ test("a real chat failure marks error and a retry clears it before the next requ
   }
 });
 
+test("retrying an older failed turn drives mascot progress from that request, not the last reply", async () => {
+  const env = await open({ streaming: true });
+  try {
+    await env.ask("Primeira pergunta com falha");
+    await act(async () => server.replies[0].reject(new Error("fixture unavailable")));
+    await waitFor(() => env.mascot() === "error");
+    await env.ask("Segunda pergunta");
+    await act(async () => server.replies[1].resolve(mascotReply({ answer: "Resposta mais recente." })));
+    await waitFor(() => env.button("brain.chat.copyResponse"));
+    const retry = [...env.view.element.querySelectorAll(".bchat-answer-actions button")]
+      .find((node) => node.textContent.includes("brain.chat.retry"));
+    await click(retry);
+    assert.deepEqual(server.asked[2], server.asked[0]);
+    assert.equal(env.mascot(), "thinking");
+    await act(async () => server.streamOptions.onEvent({
+      event: "progress",
+      data: { steps: [{ key: "web.search", tool: "search_web", label: "Web", state: "running" }] },
+    }));
+    assert.equal(env.mascot(), "searching");
+    await act(async () => server.streamOptions.onEvent({
+      event: "claim",
+      data: { index: 0, kind: "fact", text: "Frase da tentativa antiga.", refs: [], figures: [], entities: [], sources: [] },
+    }));
+    assert.equal(env.mascot(), "responding");
+    assert.match(env.view.element.textContent, /Frase da tentativa antiga/);
+    assert.match(env.view.element.textContent, /Resposta mais recente/);
+    await click(env.button("brain.chat.stopAria"));
+    await waitFor(() => env.mascot() === "idle");
+    assert.equal(env.view.element.querySelectorAll(".bchat-turn.is-user").length, 2);
+  } finally {
+    await env.close();
+  }
+});
+
 test("the mascot celebrates only the server EXECUTED result, never a click, failure, preview or reopened action", async () => {
   const env = await open();
   const card = {

@@ -334,12 +334,15 @@ export function BrainChat({
   const pending = activeRequestId !== null;
   const still = useStillness(rootRef, pending);
   useSinapseGaze(rootRef, still, turns.at(-1)?.id);
+  const activeTurn = pending
+    ? turns.find((turn) => turn.requestId === activeRequestId && turn.pending)
+    : undefined;
   // O menu acompanha os fatos do chat, inclusive as frases ja recebidas por SSE.
   const mascot = useSinapseMascotBroadcast(
     pending
-      ? turns.at(-1)?.streamClaims?.length
+      ? activeTurn?.streamClaims?.length
         ? "responding"
-        : searchingWeb(turns.at(-1)?.steps ?? [])
+        : searchingWeb(activeTurn?.steps ?? [])
           ? "searching"
           : "thinking"
       : focused || draft.trim().length > 0

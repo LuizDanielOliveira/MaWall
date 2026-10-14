@@ -1,4 +1,4 @@
-import { createElement, forwardRef, useCallback, useEffect, useRef, useState } from "react";
+import { createElement, forwardRef, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isLowPowerMode } from "../../design-system/v2/theme";
 import { useImmersiveRenderPolicy } from "../../lib/immersive-performance";
 import {
@@ -49,6 +49,17 @@ const MAX_DPR = 2;
 const GREET_GAP_MS = 4_000;
 let lastGreetAt = 0;
 
+function subscribePowerMode(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-ros-power"],
+  });
+  return () => observer.disconnect();
+}
+
+const readServerPowerMode = () => false;
+
 export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
   function SinapseMascot(
     {
@@ -70,9 +81,14 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
       () => typeof IntersectionObserver === "undefined",
     );
     const policy = useImmersiveRenderPolicy();
+    const lowPowerMode = useSyncExternalStore(
+      subscribePowerMode,
+      isLowPowerMode,
+      readServerPowerMode,
+    );
     const dpr = Math.min(MAX_DPR, policy.dpr);
     // Movimento reduzido e modo leve: so a pose neutra, sem baixar o runtime.
-    const mayAnimate = !policy.prefersReducedMotion && !isLowPowerMode();
+    const mayAnimate = !policy.prefersReducedMotion && !lowPowerMode;
 
     const setRoot = useCallback(
       (node: HTMLSpanElement | null) => {

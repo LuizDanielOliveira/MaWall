@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { React, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
+import { React, act, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
 
 const originalMark = '<span class="ros-sinapse-mark" aria-hidden="true"></span>';
 
@@ -143,4 +143,95 @@ test("the mascot hero keeps its forwarded reference and additional class", async
     await view.unmount();
   }
   assert.equal(ref.current, null);
+});
+
+test("changing low power mode at DPR 1 stops and restarts the mounted mascot", async () => {
+  const root = document.documentElement;
+  const previousPower = root.getAttribute("data-ros-power");
+  root.removeAttribute("data-ros-power");
+  const controllers = [];
+  const { SinapseMascot } = loadComponent("components/brain/SinapseMascot.tsx", {
+    "../../lib/immersive-performance": {
+      // DPR stays at 1 in both power modes; no parent/policy rerender can help.
+      useImmersiveRenderPolicy: () => ({ dpr: 1, isDocumentVisible: true, prefersReducedMotion: false }),
+    },
+    "./sinapse-mascot-runtime": {
+      async createSinapseMascot(options) {
+        const controller = {
+          options, destroyed: 0,
+          setStatus() {}, setLook() {}, setHovered() {}, setPressed() {},
+          setIntensity() {}, fire() {}, setPaused() {}, resize() {},
+          destroy() { this.destroyed += 1; },
+        };
+        controllers.push(controller);
+        return controller;
+      },
+    },
+  });
+  const view = await mount(SinapseMascot, { variant: "hero" });
+  try {
+    await waitFor(() => view.element.querySelector("[data-ready]"));
+    assert.equal(controllers.length, 1);
+    assert.equal(controllers[0].options.devicePixelRatio, 1);
+    await act(async () => root.setAttribute("data-ros-power", "lite"));
+    await waitFor(() => view.element.querySelector("canvas") === null);
+    assert.equal(controllers[0].destroyed, 1);
+    assert.equal(controllers[0].options.signal.aborted, true);
+    assert.ok(view.element.querySelector("img.bchat-mascot-still"));
+    assert.equal(view.element.querySelector("[data-ready]"), null);
+
+    await act(async () => root.removeAttribute("data-ros-power"));
+    await waitFor(() => view.element.querySelector("[data-ready]"));
+    assert.equal(controllers.length, 2);
+    assert.equal(controllers[1].options.devicePixelRatio, 1);
+    assert.equal(controllers[1].destroyed, 0);
+  } finally {
+    await view.unmount();
+    if (previousPower === null) root.removeAttribute("data-ros-power");
+    else root.setAttribute("data-ros-power", previousPower);
+  }
+  assert.equal(controllers[1].destroyed, 1);
+});
+
+test("low power mode arriving between render and subscription prevents runtime loading", async () => {
+  const root = document.documentElement;
+  const previousPower = root.getAttribute("data-ros-power");
+  root.removeAttribute("data-ros-power");
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "MutationObserver");
+  const NativeObserver = globalThis.MutationObserver;
+  let changed = false;
+  let loads = 0;
+  Object.defineProperty(globalThis, "MutationObserver", {
+    configurable: true,
+    value: class extends NativeObserver {
+      observe(...args) {
+        if (!changed) {
+          changed = true;
+          root.setAttribute("data-ros-power", "lite");
+        }
+        super.observe(...args);
+      }
+    },
+  });
+  let view;
+  try {
+    const { SinapseMascot } = loadComponent("components/brain/SinapseMascot.tsx", {
+      "../../lib/immersive-performance": {
+        useImmersiveRenderPolicy: () => ({ dpr: 1, isDocumentVisible: true, prefersReducedMotion: false }),
+      },
+      get "./sinapse-mascot-runtime"() {
+        loads += 1;
+        throw new Error("low power mode must not load animation");
+      },
+    });
+    view = await mount(SinapseMascot, { variant: "hero" });
+    assert.equal(changed, true);
+    assert.equal(view.element.querySelector("canvas"), null);
+    assert.equal(loads, 0);
+  } finally {
+    await view?.unmount();
+    Object.defineProperty(globalThis, "MutationObserver", descriptor);
+    if (previousPower === null) root.removeAttribute("data-ros-power");
+    else root.setAttribute("data-ros-power", previousPower);
+  }
 });

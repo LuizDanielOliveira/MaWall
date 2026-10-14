@@ -83,7 +83,7 @@ test("the mascot is decorative, never the only signal, and falls back to a still
 
 test("no continuous loop for people who asked for less motion or are not looking", () => {
   assert.match(mascot, /prefersReducedMotion/);
-  assert.match(mascot, /isLowPowerMode\(\)/);
+  assert.match(mascot, /useSyncExternalStore\(\s*subscribePowerMode,\s*isLowPowerMode,/);
   assert.match(mascot, /isDocumentVisible/);
   assert.match(mascot, /IntersectionObserver/);
   assert.match(mascot, /setPaused\(resting\)/);
@@ -98,9 +98,10 @@ test("the application state outranks decoration", () => {
   assert.equal((chat.match(/mascot\.mark\("success"/g) ?? []).length, 1);
   assert.match(chat, /mascot\.reset\(\);/);
   assert.match(statusStore, /base === "thinking" \|\| base === "searching" \|\| base === "responding"\s+\? base/);
-  assert.match(chat, /turns\.at\(-1\)\?\.streamClaims\?\.length\s+\? "responding"/);
+  assert.match(chat, /turns\.find\(\(turn\) => turn\.requestId === activeRequestId && turn\.pending\)/);
+  assert.match(chat, /activeTurn\?\.streamClaims\?\.length\s+\? "responding"/);
   // looking outside for the answer is its own state, taken from the real progress steps
-  assert.match(chat, /searchingWeb\(turns\.at\(-1\)\?\.steps \?\? \[\]\)\s+\? "searching"/);
+  assert.match(chat, /searchingWeb\(activeTurn\?\.steps \?\? \[\]\)\s+\? "searching"/);
 });
 
 test("the mascot takes the sphere's place without touching the screen around it", () => {
