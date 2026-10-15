@@ -1,5 +1,5 @@
 {
-  "version": 17,
+  "version": 18,
   "scopeClasses": {
     "global": [
       "PlatformRetentionRun",
@@ -65,6 +65,7 @@
       "Bill",
       "BillItem",
       "BillSplit",
+      "BranchFiscalProfile",
       "BranchOpeningException",
       "BranchOpeningHours",
       "BranchSettings",
@@ -75,6 +76,7 @@
       "CashRegister",
       "CashWalletEntry",
       "Category",
+      "CategoryFiscalCode",
       "ChannelDriverRequest",
       "ChannelFinanceLedgerEntry",
       "ChannelFinanceOnDemandRequest",
@@ -137,6 +139,7 @@
       "PaymentTerminal",
       "Product",
       "ProductChannelPrice",
+      "ProductFiscalCode",
       "ProductModifierGroup",
       "ProviderCommandJournal",
       "PublicOrderTicket",
@@ -1898,6 +1901,52 @@
         "id"
       ],
       "constraint": "TerminalOrdersGrant_tenantId_branchId_fkey"
+    },
+    {
+      "model": "BranchFiscalProfile",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "BranchFiscalProfile_branch_scope_fkey"
+    },
+    {
+      "model": "CategoryFiscalCode",
+      "field": "category",
+      "target": "Category",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "categoryId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "CategoryFiscalCode_category_scope_fkey"
+    },
+    {
+      "model": "ProductFiscalCode",
+      "field": "product",
+      "target": "Product",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "productId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "ProductFiscalCode_product_scope_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -2110,7 +2159,22 @@
     "PaymentTerminal_tenantId_holderUserId_fkey",
     "CardMachineReceipt_acquirerReference_check",
     "TerminalOrdersGrant_tenantId_branchId_fkey",
-    "TerminalOrdersGrant_shape_check"
+    "TerminalOrdersGrant_shape_check",
+    "BranchFiscalProfile_branch_scope_fkey",
+    "BranchFiscalProfile_cnpj_check",
+    "BranchFiscalProfile_identity_check",
+    "BranchFiscalProfile_address_check",
+    "BranchFiscalProfile_city_state_check",
+    "BranchFiscalProfile_nfce_check",
+    "BranchFiscalProfile_certificate_check",
+    "BranchFiscalProfile_line_mode_check",
+    "BranchFiscalProfile_enabled_check",
+    "CategoryFiscalCode_category_scope_fkey",
+    "CategoryFiscalCode_codes_check",
+    "CategoryFiscalCode_source_check",
+    "ProductFiscalCode_product_scope_fkey",
+    "ProductFiscalCode_codes_check",
+    "ProductFiscalCode_source_check"
   ],
   "acceptedDebt": [
     {

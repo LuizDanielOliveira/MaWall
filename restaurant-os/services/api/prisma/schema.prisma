@@ -899,6 +899,8 @@ model Branch {
   idempotencyKeys    IdempotencyKey[]
 
   settings          BranchSettings?
+  /// O emitente da nota fiscal (NFC-e). Nulo = a filial opera sem nota.
+  fiscalProfile     BranchFiscalProfile?
   openingHours      BranchOpeningHours[]
   openingExceptions BranchOpeningException[]
   coupons           Coupon[]
@@ -3993,7 +3995,14 @@ model Category {
 
   branch   Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
   products Product[]
+  /// Os codigos fiscais que o contador confirma uma vez por categoria (D7).
+  fiscalCode CategoryFiscalCode?
 
+  /// Alvo da FK composta de `CategoryFiscalCode` (cadastro fiscal, 16/10/2026):
+  /// sem esta unicidade o codigo de uma filial poderia apontar para a categoria
+  /// de outra filial ou de outro tenant. Criado CONCURRENTLY em migracao
+  /// propria (20261016140000), como o de ModifierGroup.
+  @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
   @@index([isActive])
   /// Database-generated Portuguese search fields; never supplied by clients.
@@ -4084,6 +4093,8 @@ model Product {
   channelPrices  ProductChannelPrice[]
   /// Recompensas do clube que entregam ESTE produto (Loja App v5).
   loyaltyRewards LoyaltyReward[]
+  /// A excecao fiscal do produto; sem ela, o produto herda da categoria.
+  fiscalCode     ProductFiscalCode?
 
   components       ProductComponent[] @relation("ProductComponentsParent")
   usedInComponents ProductComponent[] @relation("ProductComponentsChild")
@@ -4100,6 +4111,138 @@ model Product {
   /// Database-generated Portuguese search fields; never supplied by clients.
   searchFolded String @default(dbgenerated())
 
+}
+
+/// O EMITENTE DA NOTA FISCAL (NFC-e) da filial — cadastro fiscal, passo F1
+/// (16/10/2026). Uma linha por filial, e nenhuma linha e o normal: a nota e
+/// opcional e a filial opera sem ela.
+///
+/// Tabela propria, e nao colunas em `Branch`: coluna nova num modelo lido em
+/// todo lugar pede barreira no preflight do schema e a API anterior recusa
+/// campo desconhecido. As colunas do emitente nascem nulas para o cadastro ser
+/// salvo aos poucos; o banco so exige o emitente completo quando a nota LIGA
+/// (`issuanceEnabledAt`, gravado so pelo assistente do F6, dentro do teto
+/// global `NFCE_ISSUANCE_*`). Os formatos (CNPJ alfanumerico com digito
+/// conferido, CEP, IBGE coerente com a UF, serie) sao CHECKs da migracao
+/// 20261016140100.
+///
+/// Do certificado A1 so ficam a validade e o SHA-256: o arquivo e a senha vao
+/// direto para a Focus NFe pela API de empresas e nunca sao gravados.
+model BranchFiscalProfile {
+  id                     String    @id @default(uuid())
+  tenantId               String
+  branchId               String
+  /// 12 posicoes [0-9A-Z] + 2 digitos verificadores (CNPJ alfanumerico).
+  cnpj                   String?   @db.Char(14)
+  /// Inscricao estadual, so digitos.
+  stateRegistration      String?   @db.VarChar(14)
+  /// CRT: 1 Simples, 2 Simples com excesso, 3 regime normal, 4 MEI.
+  taxRegime              Int?
+  legalName              String?   @db.VarChar(60)
+  tradeName              String?   @db.VarChar(60)
+  addressStreet          String?   @db.VarChar(60)
+  addressNumber          String?   @db.VarChar(60)
+  addressComplement      String?   @db.VarChar(60)
+  addressDistrict        String?   @db.VarChar(60)
+  addressPostalCode      String?   @db.Char(8)
+  /// Codigo IBGE do municipio; os dois primeiros digitos sao os da UF.
+  cityIbgeCode           String?   @db.Char(7)
+  cityName               String?   @db.VarChar(60)
+  state                  String?   @db.Char(2)
+  nfceSeries             Int       @default(1)
+  /// `HOMOLOGACAO` | `PRODUCAO`.
+  sefazEnvironment       String    @default("HOMOLOGACAO")
+  /// So `FOCUS_NFE` (D2): uma conta do MaWall para todos os restaurantes.
+  issuerProvider         String    @default("FOCUS_NFE")
+  /// Id da empresa que a API de empresas da Focus devolveu.
+  issuerCompanyRef       String?   @db.VarChar(64)
+  certificateValidUntil  DateTime?
+  /// SHA-256 do certificado A1, hex minusculo.
+  certificateFingerprint String?   @db.Char(64)
+  /// Nulo = nota desligada. So o assistente do F6 grava.
+  issuanceEnabledAt      DateTime?
+  /// Linhas da conta que nao sao produto: `OMIT` | `OTHER_EXPENSES` | `ITEM`.
+  /// Taxa de servico (`Bill.serviceFeeCents`), taxa de entrega (BillItem sem
+  /// pedido) e a linha residual do canal ("Outros valores do canal").
+  serviceFeeMode         String    @default("OMIT")
+  deliveryFeeMode        String    @default("OTHER_EXPENSES")
+  residualLineMode       String    @default("OTHER_EXPENSES")
+  /// Codigos de cada linha em `ITEM`, sob `SERVICE_FEE`, `DELIVERY_FEE` e
+  /// `RESIDUAL`. O banco recusa `ITEM` sem a chave daquela linha.
+  nonProductLineCodes    Json?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "BranchFiscalProfile_branch_scope_fkey")
+
+  @@unique([tenantId, branchId])
+}
+
+/// OS CODIGOS FISCAIS DA CATEGORIA (D7): o contador confirma uma vez por
+/// categoria e cada produto herda. O MaWall nao calcula imposto, e a Focus
+/// tambem nao: aqui ficam os codigos que o contador manda. O banco confere o
+/// formato (NCM de 8, CFOP de saida interna 5xxx, CSOSN/CST do leiaute...),
+/// nunca a escolha tributaria. Coluna nula = ainda nao informado.
+///
+/// `source`: `MANUAL` | `SUGGESTED` (tabela de sugestoes do MaWall, "a
+/// confirmar pelo contador") | `CSV_IMPORT`. `confirmedAt` e `confirmedBy`
+/// andam juntos.
+model CategoryFiscalCode {
+  id          String    @id @default(uuid())
+  tenantId    String
+  branchId    String
+  categoryId  String
+  ncm         String?   @db.Char(8)
+  cfop        String?   @db.Char(4)
+  csosn       String?   @db.Char(3)
+  cstIcms     String?   @db.Char(2)
+  cest        String?   @db.Char(7)
+  /// Origem da mercadoria, 0 a 8.
+  origin      Int?
+  unit        String?   @db.VarChar(6)
+  /// Reforma tributaria: obrigatorios no regime normal desde 03/08/2026 e no
+  /// Simples a partir de 2027.
+  cClassTrib  String?   @db.Char(6)
+  cstIbsCbs   String?   @db.Char(3)
+  source      String    @default("MANUAL")
+  confirmedAt DateTime?
+  confirmedBy String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  category Category @relation(fields: [tenantId, branchId, categoryId], references: [tenantId, branchId, id], onDelete: Cascade, map: "CategoryFiscalCode_category_scope_fkey")
+
+  @@unique([tenantId, branchId, categoryId])
+}
+
+/// A EXCECAO FISCAL DO PRODUTO. Mesmas colunas da categoria, mais o GTIN;
+/// coluna nula herda da categoria, campo a campo. Produto sem linha aqui herda
+/// tudo.
+model ProductFiscalCode {
+  id          String    @id @default(uuid())
+  tenantId    String
+  branchId    String
+  productId   String
+  ncm         String?   @db.Char(8)
+  cfop        String?   @db.Char(4)
+  csosn       String?   @db.Char(3)
+  cstIcms     String?   @db.Char(2)
+  cest        String?   @db.Char(7)
+  origin      Int?
+  unit        String?   @db.VarChar(6)
+  cClassTrib  String?   @db.Char(6)
+  cstIbsCbs   String?   @db.Char(3)
+  /// 8, 12, 13 ou 14 digitos. Nulo = a nota leva "SEM GTIN".
+  gtin        String?   @db.VarChar(14)
+  source      String    @default("MANUAL")
+  confirmedAt DateTime?
+  confirmedBy String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  product Product @relation(fields: [tenantId, branchId, productId], references: [tenantId, branchId, id], onDelete: Cascade, map: "ProductFiscalCode_product_scope_fkey")
+
+  @@unique([tenantId, branchId, productId])
 }
 
 model ProductComponent {

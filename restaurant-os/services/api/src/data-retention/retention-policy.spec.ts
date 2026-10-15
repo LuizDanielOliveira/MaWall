@@ -574,9 +574,11 @@ describe('retention policy', () => {
    * medida e nao gosto. Rodar o radical largo (com `name` e `note`) contra os
    * 139 modelos nao classificados devolve dezenas de `Product.name`,
    * `Category.name`, `Printer.name` — um teste que grita sempre e um teste que
-   * alguem desliga. O radical estreito devolve QUATRO linhas no schema de hoje,
-   * as quatro do `Branch`, e as quatro sao a mesma decisao escrita abaixo. Um
-   * teto de quatro excecoes e um teste que continua sendo lido.
+   * alguem desliga. O radical estreito devolvia QUATRO linhas, as quatro do
+   * `Branch`, e as quatro sao a mesma decisao escrita abaixo. Em 16/10/2026 o
+   * emitente da nota fiscal (`BranchFiscalProfile`) somou seis, pela MESMA
+   * decisao: dado do restaurante, nao de um titular. Dez excecoes de um motivo
+   * so continuam sendo um teste que se le.
    *
    * A SEGUNDA REDE, para o que o radical estreito perderia: uma coluna cujo
    * nome COMECA com o ator ("customerName", "recipientNotes") tambem obriga a
@@ -601,7 +603,7 @@ describe('retention policy', () => {
     /**
      * AS EXCECOES, com o motivo escrito — mesma disciplina da varredura acima.
      *
-     * As quatro de hoje sao a MESMA decisao: `Branch` e o CONTROLADOR, e nao um
+     * As quatro primeiras sao a MESMA decisao: `Branch` e o CONTROLADOR, e nao um
      * titular. O endereco, as coordenadas e o telefone dali sao os do
      * restaurante, publicados de proposito no perfil publico da loja (o aviso
      * de privacidade do checkout identifica o controlador justamente com eles).
@@ -614,6 +616,24 @@ describe('retention policy', () => {
       'Branch.longitude': 'coordenada do restaurante (controlador), publicada',
       'Branch.publicStoreContactPhone':
         'telefone do restaurante (controlador), publicado no perfil da loja',
+      // 16/10/2026 (nota fiscal, F1) — a MESMA decisao, um passo adiante: o
+      // emitente da NFC-e e o restaurante. CNPJ e endereco sao impressos em
+      // TODA nota, por obrigacao legal, e a SEFAZ os publica na consulta da
+      // chave; nao ha prazo de eliminacao que a lei deixe cumprir enquanto a
+      // filial emite. Nem o MEI muda a resposta: o endereco que ele cadastra
+      // no CNPJ e o do estabelecimento, o mesmo que vai na nota.
+      'BranchFiscalProfile.cnpj':
+        'CNPJ do emitente (o restaurante, controlador), impresso em toda nota',
+      'BranchFiscalProfile.addressStreet':
+        'endereco do emitente (o restaurante, controlador), impresso em toda nota',
+      'BranchFiscalProfile.addressNumber':
+        'endereco do emitente (o restaurante, controlador), impresso em toda nota',
+      'BranchFiscalProfile.addressComplement':
+        'endereco do emitente (o restaurante, controlador), impresso em toda nota',
+      'BranchFiscalProfile.addressDistrict':
+        'endereco do emitente (o restaurante, controlador), impresso em toda nota',
+      'BranchFiscalProfile.addressPostalCode':
+        'CEP do emitente (o restaurante, controlador), impresso em toda nota',
     };
 
     const declarados = new Set(
