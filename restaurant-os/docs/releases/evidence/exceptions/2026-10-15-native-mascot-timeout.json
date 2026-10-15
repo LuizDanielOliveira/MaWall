@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "kind": "ONE_OFF_RELEASE_EXCEPTION",
+  "exceptionId": "2026-10-15-native-mascot-timeout",
+  "sourceSha": "378637a7323637f70c84df95651f3fc555d290e1",
+  "baseSha": "ea3c1ad8a2713907172e2c8df1973f5159662a44",
+  "canonicalAttestationValid": false,
+  "scope": {
+    "oneOff": true,
+    "futurePolicyChange": false,
+    "allowedDeviation": "gate-local-step-52-timeout"
+  },
+  "authorization": {
+    "authorizedBy": "user",
+    "source": "current-user-conversation",
+    "quote": "dessa vez pode passar e continuar aproveitando o resultado anterior sim",
+    "authorizedAt": null,
+    "recordedAt": "2026-10-15T01:38:12.912Z"
+  },
+  "canonicalGate": {
+    "status": "FAIL",
+    "rawResult": "FALHA",
+    "passedSteps": 52,
+    "indeterminateSteps": 1,
+    "totalSteps": 53,
+    "exceptionStep": {
+      "number": 52,
+      "status": "INDETERMINADO",
+      "timeoutMs": 900000,
+      "signal": "SIGTERM"
+    },
+    "evidence": [
+      {
+        "path": "artifacts/gate-attest/378637a7323637f70c84df95651f3fc555d290e1/20261015T002927Z.gate-report.json",
+        "sha256": "9fafe413fe676812ff99c21666d2c09263dce56d33ac4ab880f936b637e67a94"
+      },
+      {
+        "path": "artifacts/gate-attest/378637a7323637f70c84df95651f3fc555d290e1/20261015T002927Z-378637a7323637f70c84df95651f3fc555d290e1.json",
+        "sha256": "2ab8dd6f77327005ee6e12f07fc441d07996cf431e5790323ecc8452d3b648cf"
+      },
+      {
+        "path": "artifacts/gate-attest/378637a7323637f70c84df95651f3fc555d290e1/20261015T002927Z.log",
+        "sha256": "39363d6bcc8f5458cba62e004e090adf9b40ba4786709ceadaee0970a7737953"
+      }
+    ]
+  },
+  "lateIntegration": {
+    "status": "PASS",
+    "suites": 154,
+    "tests": 1274,
+    "changesCanonicalResult": false,
+    "evidence": [
+      {
+        "path": "artifacts/gate-attest/378637a7323637f70c84df95651f3fc555d290e1/20261015T002927Z.log",
+        "sha256": "39363d6bcc8f5458cba62e004e090adf9b40ba4786709ceadaee0970a7737953"
+      }
+    ]
+  },
+  "completedTests": {
+    "api": 11597,
+    "web": 4776,
+    "storefront": 1512
+  },
+  "freshAccount": {
+    "step": 53,
+    "status": "OK",
+    "seconds": 67.1
+  },
+  "security": {
+    "status": "PASS",
+    "lanes": [
+      {
+        "name": "semgrep",
+        "status": "PASS",
+        "evidence": [
+          {
+            "path": "artifacts/gate-attest/378637a7323637f70c84df95651f3fc555d290e1/20261015T002927Z-378637a7323637f70c84df95651f3fc555d290e1.json",
+            "sha256": "2ab8dd6f77327005ee6e12f07fc441d07996cf431e5790323ecc8452d3b648cf"
+          }
+        ]
+      },
+      {
+        "name": "dependencyAudit",
+        "status": "PASS",
+        "evidence": [
+          {
+            "path": "artifacts/gate-attest/378637a7323637f70c84df95651f3fc555d290e1/20261015T002927Z-378637a7323637f70c84df95651f3fc555d290e1.json",
+            "sha256": "2ab8dd6f77327005ee6e12f07fc441d07996cf431e5790323ecc8452d3b648cf"
+          }
+        ]
+      },
+      {
+        "name": "secretScan",
+        "status": "PASS",
+        "evidence": [
+          {
+            "path": "artifacts/gate-attest/378637a7323637f70c84df95651f3fc555d290e1/20261015T002927Z-378637a7323637f70c84df95651f3fc555d290e1.json",
+            "sha256": "2ab8dd6f77327005ee6e12f07fc441d07996cf431e5790323ecc8452d3b648cf"
+          }
+        ]
+      }
+    ],
+    "evidence": [
+      {
+        "path": "artifacts/gate-attest/378637a7323637f70c84df95651f3fc555d290e1/20261015T002927Z-378637a7323637f70c84df95651f3fc555d290e1.json",
+        "sha256": "2ab8dd6f77327005ee6e12f07fc441d07996cf431e5790323ecc8452d3b648cf"
+      },
+      {
+        "path": "artifacts/gate-attest/378637a7323637f70c84df95651f3fc555d290e1/20261015T002927Z.log",
+        "sha256": "39363d6bcc8f5458cba62e004e090adf9b40ba4786709ceadaee0970a7737953"
+      }
+    ]
+  },
+  "disposition": {
+    "status": "AUTHORIZED_EXCEPTION_READY",
+    "securityPassRequired": true
+  },
+  "existingBuild": {
+    "path": "artifacts/agency-evolution/gate-repairs/build-receipt-378637a7.json",
+    "sha256": "b411211c75ffd90cc7d928582a0f56dea674032f9ec54afe63fd133a206f8f38",
+    "sourceSha": "378637a7323637f70c84df95651f3fc555d290e1",
+    "provenance": "EXISTING_CANONICAL_GATE_BUILD_NO_RERUN"
+  }
+}
