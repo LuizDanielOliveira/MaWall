@@ -198,7 +198,7 @@ function buildNarrative(
       ? ` custando ${formatMoney(i.aiCostCents, i.regionalization)}${cacheHitRate !== null ? ` (${pct(cacheHitRate)} de cache)` : ''}`
       : '';
   const aiSentence = aiBits.length
-    ? `A Sinapse registrou ${aiBits.join(', ')}${cost}.`
+    ? `A ALI registrou ${aiBits.join(', ')}${cost}.`
     : i.aiCostCents > 0
       ? `A IA custou ${formatMoney(i.aiCostCents, i.regionalization)} no dia.`
       : '';

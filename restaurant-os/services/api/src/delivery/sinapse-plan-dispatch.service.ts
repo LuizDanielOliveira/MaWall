@@ -325,7 +325,7 @@ export class SinapsePlanDispatchService {
     if (mode.mode !== 'ASSIST') {
       throw conflict(
         SINAPSE_MODE_NOT_ASSIST,
-        'A Sinapse nao esta no modo assistido nesta filial: nada e aplicado.',
+        'A ALI nao esta no modo assistido nesta filial: nada e aplicado.',
         { mode: mode.mode, limitedBy: mode.limitedBy },
       );
     }

@@ -240,7 +240,7 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   {
     definition: {
       name: 'get_ai_performance',
-      description: 'Desempenho medido das recomendações da Sinapse.',
+      description: 'Desempenho medido das recomendações da ALI.',
       parameters: emptyParameters(),
       strict: true,
     },
@@ -370,7 +370,7 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
   {
     definition: {
       name: 'get_ai_impact',
-      description: 'Impacto realizado e medido da Sinapse.',
+      description: 'Impacto realizado e medido da ALI.',
       parameters: emptyParameters(),
       strict: true,
     },
@@ -556,7 +556,7 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     definition: {
       name: 'get_account',
       description:
-        'A conta: nome público do restaurante, unidades, o cargo da pessoa, o que ela pode alterar pelas telas e se as ações da Sinapse estão ligadas, plano e uso da Sinapse, equipe por cargo, integrações (iFood, nota fiscal, Mercado Pago), implantação e o tamanho do cadastro. Seções que a pessoa não pode ver voltam em "ocultas".',
+        'A conta: nome público do restaurante, unidades, o cargo da pessoa, o que ela pode alterar pelas telas e se as ações da ALI estão ligadas, plano e uso da ALI, equipe por cargo, integrações (iFood, nota fiscal, Mercado Pago), implantação e o tamanho do cadastro. Seções que a pessoa não pode ver voltam em "ocultas".',
       parameters: emptyParameters(),
       strict: true,
     },
@@ -595,7 +595,7 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     definition: {
       name: 'get_settings',
       description:
-        'Configurações da filial que a Sinapse pode ler e preparar para mudar: chave, nome e valor atual.',
+        'Configurações da filial que a ALI pode ler e preparar para mudar: chave, nome e valor atual.',
       parameters: emptyParameters(),
       strict: true,
     },

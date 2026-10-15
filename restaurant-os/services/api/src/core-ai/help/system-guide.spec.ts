@@ -28,7 +28,7 @@ type Acao = {
 };
 type Tela = { ref: string; tela: string; acoes?: Acao[]; areas?: string[] };
 
-describe('mapa do sistema da Sinapse', () => {
+describe('mapa do sistema da ALI', () => {
   let pages: HelpPage[];
 
   beforeAll(() => {
@@ -231,17 +231,17 @@ describe('mapa do sistema da Sinapse', () => {
     const guide = buildSystemGuide({ pages, permissions: [], query: 'xyz' });
     expect(guide.telas.length).toBe(Object.keys(SYSTEM_SCREENS).length);
     expect(guide.telas.every((screen) => !('acoes' in screen))).toBe(true);
-    // O menu chama a tela da IA de "Sinapse" desde 11/10/2026.
-    expect(guide.telas.map((screen) => screen.tela)).toContain('Sinapse');
+    // O guia acompanha o nome atual da assistente no menu.
+    expect(guide.telas.map((screen) => screen.tela)).toContain('ALI');
     expect(guide.telas.map((screen) => screen.tela)).not.toContain(
       'Comando do turno',
     );
   });
 
-  it('a tela da Sinapse explica a conversa e a aba Turno', () => {
+  it('a tela da ALI explica a conversa e a aba Turno', () => {
     const guide = buildSystemGuide({ pages, permissions: [], query: 'xyz' });
     expect(screenOf(guide, 'dashboard.ai')).toMatchObject({
-      tela: 'Sinapse',
+      tela: 'ALI',
       paraQueServe: 'Pergunte, decida e acompanhe o turno',
       detalhe: expect.stringContaining('aba Turno') as unknown,
     });

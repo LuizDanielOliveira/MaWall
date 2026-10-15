@@ -61,7 +61,7 @@ const ACTION_TTL_MS = 60 * 60 * 1000;
  * falta de permissao, e qual e a parte util que continua cabendo a ela.
  */
 export const CHAT_ACTIONS_OFF_MESSAGE =
-  'As ações da Sinapse estão desligadas nesta instalação (modo só leitura): ela não prepara nem faz mudanças. Isso não é falta de permissão de ninguém. Entregue o plano completo e o caminho exato na tela para a pessoa fazer a mudança.';
+  'As ações da ALI estão desligadas nesta instalação (modo só leitura): ela não prepara nem faz mudanças. Isso não é falta de permissão de ninguém. Entregue o plano completo e o caminho exato na tela para a pessoa fazer a mudança.';
 
 /**
  * `PREVIEW` e o cartao de previa (`plan_dish`): nada foi gravado, nao tem
@@ -666,13 +666,13 @@ export class ChatActionService {
     if (action.status !== 'PROPOSED') {
       throw new ConflictException(
         action.status === 'CANCELLED'
-          ? 'Esta ação foi cancelada; peça de novo à Sinapse.'
-          : 'Esta ação não pode mais ser confirmada; peça de novo à Sinapse.',
+          ? 'Esta ação foi cancelada; peça de novo à ALI.'
+          : 'Esta ação não pode mais ser confirmada; peça de novo à ALI.',
       );
     }
     if (action.expiresAt.getTime() <= Date.now()) {
       throw new ConflictException(
-        'Esta ação expirou. Peça de novo à Sinapse para conferir os dados atuais.',
+        'Esta ação expirou. Peça de novo à ALI para conferir os dados atuais.',
       );
     }
     const previousValues = (action.payload as Record<string, unknown>)

@@ -157,7 +157,7 @@ const ptBRDeliveryOnDemand = {
         loadingPeriod: "Carregando período...",
         periodUnavailable: "Período indisponível",
         loadError: "Não foi possível carregar o resumo do período.",
-        insightKicker: "Sinapse · decisão explicável",
+        insightKicker: "ALI · decisão explicável",
         kpiCouriers: "Motoboys operando",
         kpiDelivered: "Entregas concluídas",
         kpiGross: "Vendas entregues",

@@ -48,7 +48,7 @@ const enUSSinapseDispatch = {
       },
       refusal: {
         SINAPSE_PLAN_EXPIRED: "The plan expired before the tap.",
-        SINAPSE_MODE_NOT_ASSIST: "Sinapse left assisted mode at this branch.",
+        SINAPSE_MODE_NOT_ASSIST: "ALI left assisted mode at this branch.",
         SINAPSE_PLAN_MISMATCH: "The suggestion changed before the tap.",
         SINAPSE_NOT_APPLICABLE: "This suggestion is not a ready departure.",
         SINAPSE_ALREADY_APPLIED: "This suggestion already became a run.",

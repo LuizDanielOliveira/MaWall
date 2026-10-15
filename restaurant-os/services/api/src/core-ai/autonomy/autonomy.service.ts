@@ -215,14 +215,14 @@ export class AutonomyService {
         await this.notify(
           tenantId,
           branchId,
-          'A Sinapse conquistou piloto automático',
+          'A ALI conquistou piloto automático',
           `"${t.label}" passou a rodar sozinha por mérito. ${t.reason}`,
         );
       } else if (t.from === 'auto' && t.to !== 'auto') {
         await this.notify(
           tenantId,
           branchId,
-          'A Sinapse recuou o piloto automático',
+          'A ALI recuou o piloto automático',
           `"${t.label}" voltou a pedir você. ${t.reason}`,
         );
       }

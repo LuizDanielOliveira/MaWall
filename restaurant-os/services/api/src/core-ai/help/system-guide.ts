@@ -75,13 +75,12 @@ export const SYSTEM_SCREENS: Readonly<
     menu: 'Rotas & Entregas',
     paraQueServe: 'Mapa vivo + rota da IA',
   },
-  // Desde 11/10/2026 o menu chama esta tela de "Sinapse": ela abre na
-  // conversa, e o antigo Comando do turno virou a aba "Turno".
+  // A tela da ALI abre na conversa e oferece a aba "Turno" ao lado.
   'dashboard.ai': {
-    menu: 'Sinapse',
+    menu: 'ALI',
     paraQueServe: 'Pergunte, decida e acompanhe o turno',
     detalhe:
-      'Abre na conversa com a Sinapse. A aba Turno mostra o estado do turno, os próximos 90 minutos, a faixa ao vivo, a prioridade agora, a fila de decisões e os resultados recentes; o menu Painéis abre os demais painéis.',
+      'Abre na conversa com a ALI. A aba Turno mostra o estado do turno, os próximos 90 minutos, a faixa ao vivo, a prioridade agora, a fila de decisões e os resultados recentes; o menu Painéis abre os demais painéis.',
   },
   'dashboard.settings': {
     menu: 'Configurações',

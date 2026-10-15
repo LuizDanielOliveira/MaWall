@@ -3,7 +3,7 @@
     "HELP_CONTENT_OWNER_AND_REVIEW_REQUIRED",
     "HELP_VISIBLE_ACTION_INVENTORY_REQUIRES_FULL_AUDIT"
   ],
-  "catalogHash": "sha256:f965bd10ca05e912ee7feb46b1afe9116a76b554a58a0dfe1c9d30f8321c392f",
+  "catalogHash": "sha256:0ea9ed3fac20c9e049eb2683d32c15386e3efa1e62909c3cc09dd2e173e8df71",
   "counts": {
     "actionsDocumented": 149,
     "actionsExpected": 149,

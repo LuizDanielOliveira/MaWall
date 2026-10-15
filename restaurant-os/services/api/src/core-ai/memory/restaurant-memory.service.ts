@@ -535,7 +535,7 @@ export class RestaurantMemoryService {
     if (!this.enabled())
       throw new NotFoundException({
         code: 'AI_MEMORY_DISABLED',
-        message: 'A memória da Sinapse está desativada.',
+        message: 'A memória da ALI está desativada.',
       });
   }
 }

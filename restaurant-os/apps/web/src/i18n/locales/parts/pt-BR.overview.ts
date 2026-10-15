@@ -174,23 +174,23 @@ const overview = {
       closed: "Caixa fechado",
     },
     recommendation: {
-      kicker: "Sinapse · síntese auditável",
+      kicker: "ALI · síntese auditável",
       title: "Recomendação operacional",
       aiBadge: "IA assistiva",
       confidence: "Confiança",
       origin: "Origem",
       evidenceToggle: "Ver evidências usadas",
-      humanNote: "Recomendação da Sinapse. Quem decide e executa é você.",
+      humanNote: "Recomendação da ALI. Quem decide e executa é você.",
       noBasisTitle: "Sem base para recomendar.",
       noBasis: {
         loading:
           "A leitura do salão ainda não chegou; sem ela não há o que recomendar.",
         error:
-          "A leitura do salão falhou; sem ela a Sinapse não recomenda nada.",
+          "A leitura do salão falhou; sem ela a ALI não recomenda nada.",
         forbidden:
           "O servidor recusou a leitura do salão; sem ela não há recomendação.",
         unavailable:
-          "Seu perfil não acessa o salão; a Sinapse não tem base aqui.",
+          "Seu perfil não acessa o salão; a ALI não tem base aqui.",
       },
       confidenceNone: "Nenhuma · sem fonte",
       noBasisSource: "Salão · fonte necessária",

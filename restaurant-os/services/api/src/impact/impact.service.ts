@@ -98,7 +98,7 @@ export class ImpactService {
       semantics: {
         impactLabel: 'ESTIMATE_AND_OBSERVATIONAL_ASSOCIATION',
         causalClaim: false,
-        note: 'Comparações são observacionais. O valor da Sinapse é uma estimativa conservadora, não um efeito causal comprovado.',
+        note: 'Comparações são observacionais. O valor da ALI é uma estimativa conservadora, não um efeito causal comprovado.',
       },
       summary: {
         improved: metrics.filter(

@@ -20,8 +20,8 @@ const ptBRSinapse = {
      * "sem dado", nunca "ok"; "Despachar esta corrida" só aparece quando o servidor diz que dá.
      */
     sinapse: {
-      aria: "Sugestão de saída da Sinapse",
-      eyebrow: "A Sinapse sugere",
+      aria: "Sugestão de saída da ALI",
+      eyebrow: "A ALI sugere",
       departNow_one: "Sair agora com {{courier}} · {{count}} pedido",
       departNow_other: "Sair agora com {{courier}} · {{count}} pedidos",
       departAt_one: "Sair às {{time}} com {{courier}} · {{count}} pedido",

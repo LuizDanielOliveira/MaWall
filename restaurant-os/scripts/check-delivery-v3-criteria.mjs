@@ -282,7 +282,7 @@ const GROUP_TITLES = {
   UX: "Experiência do portal",
   FIN: "Recolhimento, recibo e histórico",
   PER: "Desempenho",
-  AI: "Sinapse Chegada",
+  AI: "ALI Chegada",
   MIG: "Migração e convivência de versões",
 };
 

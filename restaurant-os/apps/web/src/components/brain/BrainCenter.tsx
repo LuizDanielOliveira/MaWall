@@ -735,7 +735,7 @@ export function BrainCenter({
       <aside
         className="cmd-chat-pane"
         hidden={!chatOpen}
-        aria-label={t("brain.chat.dockAria", "Conversa com a Sinapse")}
+        aria-label={t("brain.chat.dockAria", "Conversa com a ALI")}
       >
         <Suspense
           fallback={

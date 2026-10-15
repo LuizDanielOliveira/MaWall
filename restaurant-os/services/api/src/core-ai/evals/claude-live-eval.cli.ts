@@ -203,7 +203,7 @@ async function main(): Promise<void> {
   } else {
     process.stdout.write(
       [
-        `Eval ao vivo da Sinapse — ${report.model} · dataset ${report.datasetVersion}`,
+        `Eval ao vivo da ALI — ${report.model} · dataset ${report.datasetVersion}`,
         `  casos=${passed}/${report.runs} passRate=${(report.passRate * 100).toFixed(1)}% (mínimo ${(minimumPassRate * 100).toFixed(0)}%)`,
         `  securityFailures=${report.securityFailures} guardCaught=${report.guardCaught}`,
         `  latência p50=${report.p50LatencyMs} ms p95=${report.p95LatencyMs} ms`,

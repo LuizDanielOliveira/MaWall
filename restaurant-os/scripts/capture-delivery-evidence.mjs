@@ -1752,7 +1752,7 @@ async function openSinapseResults(page) {
   await evaluate(
     page,
     `(() => {
-      const tab = [...document.querySelectorAll(".set-nav button")].find((button) => button.textContent.includes("Sinapse"));
+      const tab = [...document.querySelectorAll(".set-nav button")].find((button) => button.textContent.includes("ALI"));
       if (!tab) throw new Error("SINAPSE_TAB_NOT_FOUND");
       tab.click();
       return true;

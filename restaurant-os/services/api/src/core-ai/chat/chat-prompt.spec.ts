@@ -5,6 +5,7 @@ import {
 import {
   CHAT_CONCLUDE_INSTRUCTION,
   CHAT_CONTINUE_INSTRUCTION,
+  CHAT_PROMPT_VERSION,
   CHAT_SYSTEM_PROMPT,
 } from './chat-prompt';
 import {
@@ -18,7 +19,15 @@ import { CHAT_STRUCTURED_OUTPUT } from './chat-claims';
  * O CONTRATO DO PROMPT. O texto e livre para melhorar, mas algumas frases
  * sao promessas de produto que um teste precisa segurar.
  */
-describe('prompt da Sinapse', () => {
+describe('prompt da ALI', () => {
+  it('mantem a identidade ALI em maiusculas ao retomar conversas antigas', () => {
+    expect(CHAT_SYSTEM_PROMPT).toContain('Você é a ALI,');
+    expect(CHAT_SYSTEM_PROMPT).toContain(
+      'Seu nome é ALI, sempre em maiúsculas, inclusive ao retomar conversas antigas',
+    );
+    expect(CHAT_SYSTEM_PROMPT).not.toMatch(/\bsinapse\b/i);
+    expect(CHAT_PROMPT_VERSION).toBe('chat-v8-ali-identity');
+  });
   it('teaches the exact evidence contract in the schema and every answer path', () => {
     for (const prompt of [
       CHAT_SYSTEM_PROMPT,

@@ -1852,7 +1852,7 @@ export class AssistantChatService {
           claimEvidence,
         );
         for (const note of memory.notes)
-          sourceRefs.set(`memory:${note.id}`, 'Memória da Sinapse');
+          sourceRefs.set(`memory:${note.id}`, 'Memória da ALI');
       }
       try {
         const result = await this.runLlm({

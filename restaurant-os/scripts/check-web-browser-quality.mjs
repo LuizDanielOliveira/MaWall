@@ -7448,7 +7448,7 @@ async function browserInteractionAudit(pathname) {
     const autonomyEntry = [
       ...document.querySelectorAll(".cmd-menu-list button"),
     ].find((node) =>
-      /autonom|sinapse pode|may do/i.test(node.textContent ?? ""),
+      /autonom|ali pode|may do/i.test(node.textContent ?? ""),
     );
     if (autonomyEntry instanceof HTMLElement) {
       autonomyEntry.click();

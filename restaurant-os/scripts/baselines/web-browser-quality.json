@@ -5,7 +5,7 @@
   "updateCommand": "pnpm check:web:browser:update",
   "entries": {
     "compact:/app/ai": {
-      "signatureSha256": "9625876f7b53ba8f58884efa4d175a6f76f8d1bb5f8b417cecf4b1ef5203f70d",
+      "signatureSha256": "2e9e7905a2d6ad2a483ccfa4a346726ff48d0f5f777cf3d41dabfc9930809ac0",
       "contract": {
         "path": "/app/ai",
         "viewport": "compact",
@@ -21,8 +21,8 @@
           ]
         },
         "mainVisible": true,
-        "h1Text": "Sinapse",
-        "stableVisibleTextLengthBand": 832,
+        "h1Text": "ALI",
+        "stableVisibleTextLengthBand": 800,
         "visibleInteractiveCount": 26,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
@@ -38,7 +38,7 @@
             ],
             "rect4": {
               "x": 332,
-              "y": 420,
+              "y": 436,
               "width": 780,
               "height": 188
             },
@@ -159,7 +159,7 @@
               "x": 80,
               "y": 140,
               "width": 1276,
-              "height": 260
+              "height": 280
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -174,7 +174,7 @@
             ],
             "rect4": {
               "x": 332,
-              "y": 616,
+              "y": 636,
               "width": 780,
               "height": 108
             },
@@ -469,7 +469,7 @@
             "rect4": {
               "x": 116,
               "y": 84,
-              "width": 88,
+              "width": 72,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -484,9 +484,9 @@
               "cmd-view"
             ],
             "rect4": {
-              "x": 208,
+              "x": 196,
               "y": 84,
-              "width": 88,
+              "width": 72,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -517,7 +517,7 @@
             "classes": [],
             "rect4": {
               "x": 348,
-              "y": 432,
+              "y": 448,
               "width": 756,
               "height": 48
             },
@@ -535,7 +535,7 @@
             ],
             "rect4": {
               "x": 348,
-              "y": 492,
+              "y": 512,
               "width": 156,
               "height": 44
             },
@@ -553,7 +553,7 @@
             ],
             "rect4": {
               "x": 512,
-              "y": 492,
+              "y": 512,
               "width": 172,
               "height": 44
             },
@@ -570,7 +570,7 @@
             ],
             "rect4": {
               "x": 348,
-              "y": 552,
+              "y": 572,
               "width": 128,
               "height": 44
             },
@@ -588,7 +588,7 @@
             ],
             "rect4": {
               "x": 332,
-              "y": 616,
+              "y": 636,
               "width": 252,
               "height": 108
             },
@@ -606,7 +606,7 @@
             ],
             "rect4": {
               "x": 596,
-              "y": 616,
+              "y": 636,
               "width": 252,
               "height": 108
             },
@@ -624,7 +624,7 @@
             ],
             "rect4": {
               "x": 860,
-              "y": 616,
+              "y": 636,
               "width": 252,
               "height": 108
             },
@@ -17819,7 +17819,7 @@
       }
     },
     "desktop:/app/ai": {
-      "signatureSha256": "69af8056e672bbca0a2b9dc2715d2d1f65863da6ba377cdd3a370d5f40a1c2ee",
+      "signatureSha256": "0ce045a0b571ac2dcdebc61accbf61c963da826fdc5fc8de68101251ee299454",
       "contract": {
         "path": "/app/ai",
         "viewport": "desktop",
@@ -17835,8 +17835,8 @@
           ]
         },
         "mainVisible": true,
-        "h1Text": "Sinapse",
-        "stableVisibleTextLengthBand": 832,
+        "h1Text": "ALI",
+        "stableVisibleTextLengthBand": 800,
         "visibleInteractiveCount": 26,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
@@ -17852,7 +17852,7 @@
             ],
             "rect4": {
               "x": 372,
-              "y": 520,
+              "y": 528,
               "width": 780,
               "height": 196
             },
@@ -17971,9 +17971,9 @@
             ],
             "rect4": {
               "x": 80,
-              "y": 144,
-              "width": 1360,
-              "height": 356
+              "y": 140,
+              "width": 1352,
+              "height": 364
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -17988,7 +17988,7 @@
             ],
             "rect4": {
               "x": 372,
-              "y": 732,
+              "y": 740,
               "width": 780,
               "height": 116
             },
@@ -18283,7 +18283,7 @@
             "rect4": {
               "x": 120,
               "y": 84,
-              "width": 88,
+              "width": 72,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -18298,9 +18298,9 @@
               "cmd-view"
             ],
             "rect4": {
-              "x": 212,
+              "x": 196,
               "y": 84,
-              "width": 88,
+              "width": 72,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -18331,7 +18331,7 @@
             "classes": [],
             "rect4": {
               "x": 384,
-              "y": 532,
+              "y": 540,
               "width": 756,
               "height": 56
             },
@@ -18349,7 +18349,7 @@
             ],
             "rect4": {
               "x": 384,
-              "y": 604,
+              "y": 612,
               "width": 156,
               "height": 44
             },
@@ -18367,7 +18367,7 @@
             ],
             "rect4": {
               "x": 548,
-              "y": 604,
+              "y": 612,
               "width": 172,
               "height": 44
             },
@@ -18384,7 +18384,7 @@
             ],
             "rect4": {
               "x": 388,
-              "y": 664,
+              "y": 672,
               "width": 128,
               "height": 44
             },
@@ -18402,7 +18402,7 @@
             ],
             "rect4": {
               "x": 372,
-              "y": 732,
+              "y": 740,
               "width": 252,
               "height": 116
             },
@@ -18420,7 +18420,7 @@
             ],
             "rect4": {
               "x": 636,
-              "y": 732,
+              "y": 740,
               "width": 252,
               "height": 116
             },
@@ -18438,7 +18438,7 @@
             ],
             "rect4": {
               "x": 900,
-              "y": 732,
+              "y": 740,
               "width": 252,
               "height": 116
             },
@@ -41069,7 +41069,7 @@
       }
     },
     "short:/app/ai": {
-      "signatureSha256": "4c22bfb4fc62fcd3be83694ebd9a1513070bfea4c307428683a7eee96a9b3392",
+      "signatureSha256": "aa3d528a46087bc1240556ec9e2e9c53777d1c0d7c0a8b99b976bd1d561f0750",
       "contract": {
         "path": "/app/ai",
         "viewport": "short",
@@ -41085,8 +41085,8 @@
           ]
         },
         "mainVisible": true,
-        "h1Text": "Sinapse",
-        "stableVisibleTextLengthBand": 800,
+        "h1Text": "ALI",
+        "stableVisibleTextLengthBand": 768,
         "visibleInteractiveCount": 26,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
@@ -41102,7 +41102,7 @@
             ],
             "rect4": {
               "x": 292,
-              "y": 324,
+              "y": 348,
               "width": 780,
               "height": 188
             },
@@ -41223,7 +41223,7 @@
               "x": 80,
               "y": 140,
               "width": 1192,
-              "height": 168
+              "height": 192
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -41238,7 +41238,7 @@
             ],
             "rect4": {
               "x": 292,
-              "y": 524,
+              "y": 544,
               "width": 780,
               "height": 56
             },
@@ -41533,7 +41533,7 @@
             "rect4": {
               "x": 116,
               "y": 84,
-              "width": 88,
+              "width": 72,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -41548,9 +41548,9 @@
               "cmd-view"
             ],
             "rect4": {
-              "x": 208,
+              "x": 192,
               "y": 84,
-              "width": 88,
+              "width": 72,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -41581,7 +41581,7 @@
             "classes": [],
             "rect4": {
               "x": 304,
-              "y": 336,
+              "y": 360,
               "width": 756,
               "height": 48
             },
@@ -41599,7 +41599,7 @@
             ],
             "rect4": {
               "x": 304,
-              "y": 400,
+              "y": 420,
               "width": 156,
               "height": 44
             },
@@ -41617,7 +41617,7 @@
             ],
             "rect4": {
               "x": 468,
-              "y": 400,
+              "y": 420,
               "width": 172,
               "height": 44
             },
@@ -41634,7 +41634,7 @@
             ],
             "rect4": {
               "x": 308,
-              "y": 460,
+              "y": 480,
               "width": 128,
               "height": 44
             },
@@ -41652,7 +41652,7 @@
             ],
             "rect4": {
               "x": 292,
-              "y": 524,
+              "y": 544,
               "width": 252,
               "height": 56
             },
@@ -41670,7 +41670,7 @@
             ],
             "rect4": {
               "x": 556,
-              "y": 524,
+              "y": 544,
               "width": 252,
               "height": 56
             },
@@ -41688,7 +41688,7 @@
             ],
             "rect4": {
               "x": 820,
-              "y": 524,
+              "y": 544,
               "width": 252,
               "height": 56
             },
@@ -58883,7 +58883,7 @@
       }
     },
     "tablet-landscape:/app/ai": {
-      "signatureSha256": "fc34c245e5425e22cec6b7deb910b169c7a43f5c0910a50fdebaa7d87117d78f",
+      "signatureSha256": "0fb819a40eee72e2d867b141415187e2aacabd5e5249e9b58ccbab72f09a93ec",
       "contract": {
         "path": "/app/ai",
         "viewport": "tablet-landscape",
@@ -58899,8 +58899,8 @@
           ]
         },
         "mainVisible": true,
-        "h1Text": "Sinapse",
-        "stableVisibleTextLengthBand": 832,
+        "h1Text": "ALI",
+        "stableVisibleTextLengthBand": 800,
         "visibleInteractiveCount": 26,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
@@ -58916,7 +58916,7 @@
             ],
             "rect4": {
               "x": 160,
-              "y": 420,
+              "y": 436,
               "width": 780,
               "height": 188
             },
@@ -59037,7 +59037,7 @@
               "x": 72,
               "y": 140,
               "width": 944,
-              "height": 260
+              "height": 280
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -59052,7 +59052,7 @@
             ],
             "rect4": {
               "x": 160,
-              "y": 616,
+              "y": 636,
               "width": 780,
               "height": 108
             },
@@ -59347,7 +59347,7 @@
             "rect4": {
               "x": 100,
               "y": 84,
-              "width": 88,
+              "width": 72,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -59362,9 +59362,9 @@
               "cmd-view"
             ],
             "rect4": {
-              "x": 192,
+              "x": 180,
               "y": 84,
-              "width": 88,
+              "width": 72,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -59395,7 +59395,7 @@
             "classes": [],
             "rect4": {
               "x": 172,
-              "y": 432,
+              "y": 448,
               "width": 756,
               "height": 48
             },
@@ -59413,7 +59413,7 @@
             ],
             "rect4": {
               "x": 172,
-              "y": 492,
+              "y": 512,
               "width": 156,
               "height": 44
             },
@@ -59431,7 +59431,7 @@
             ],
             "rect4": {
               "x": 336,
-              "y": 492,
+              "y": 512,
               "width": 172,
               "height": 44
             },
@@ -59448,7 +59448,7 @@
             ],
             "rect4": {
               "x": 176,
-              "y": 552,
+              "y": 572,
               "width": 128,
               "height": 44
             },
@@ -59466,7 +59466,7 @@
             ],
             "rect4": {
               "x": 160,
-              "y": 616,
+              "y": 636,
               "width": 252,
               "height": 108
             },
@@ -59484,7 +59484,7 @@
             ],
             "rect4": {
               "x": 424,
-              "y": 616,
+              "y": 636,
               "width": 252,
               "height": 108
             },
@@ -59502,7 +59502,7 @@
             ],
             "rect4": {
               "x": 688,
-              "y": 616,
+              "y": 636,
               "width": 252,
               "height": 108
             },
@@ -76680,7 +76680,7 @@
       }
     },
     "tablet-portrait:/app/ai": {
-      "signatureSha256": "3bc7272f32986104fe3322309b517f6267fe7085cfd6a6deb1ce881cbfa2196e",
+      "signatureSha256": "4cdf1959b015bcb8f1a21656b7053df00d221b478793cd4af92f18bb835f8e8a",
       "contract": {
         "path": "/app/ai",
         "viewport": "tablet-portrait",
@@ -76696,7 +76696,7 @@
           ]
         },
         "mainVisible": true,
-        "h1Text": "Sinapse",
+        "h1Text": "ALI",
         "stableVisibleTextLengthBand": 864,
         "visibleInteractiveCount": 26,
         "visibleSectionCount": 2,
@@ -77144,7 +77144,7 @@
             "rect4": {
               "x": 96,
               "y": 84,
-              "width": 88,
+              "width": 72,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -77159,9 +77159,9 @@
               "cmd-view"
             ],
             "rect4": {
-              "x": 188,
+              "x": 172,
               "y": 84,
-              "width": 88,
+              "width": 72,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -99041,7 +99041,7 @@
       }
     },
     "wide:/app/ai": {
-      "signatureSha256": "9baf170f68b5d582fe3b2e6741e95ce8feaa78dadce7a866c6c581b4f1996010",
+      "signatureSha256": "025ed773a5415208d40209793d3f00c0aef8095fd4076ccd1d4f3e37abb38a72",
       "contract": {
         "path": "/app/ai",
         "viewport": "wide",
@@ -99057,8 +99057,8 @@
           ]
         },
         "mainVisible": true,
-        "h1Text": "Sinapse",
-        "stableVisibleTextLengthBand": 928,
+        "h1Text": "ALI",
+        "stableVisibleTextLengthBand": 896,
         "visibleInteractiveCount": 26,
         "visibleSectionCount": 2,
         "visibleDialogCount": 0,
@@ -99074,7 +99074,7 @@
             ],
             "rect4": {
               "x": 520,
-              "y": 528,
+              "y": 532,
               "width": 956,
               "height": 196
             },
@@ -99193,9 +99193,9 @@
             ],
             "rect4": {
               "x": 80,
-              "y": 152,
+              "y": 148,
               "width": 1840,
-              "height": 356
+              "height": 364
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -99210,7 +99210,7 @@
             ],
             "rect4": {
               "x": 520,
-              "y": 740,
+              "y": 744,
               "width": 956,
               "height": 112
             },
@@ -99505,7 +99505,7 @@
             "rect4": {
               "x": 120,
               "y": 84,
-              "width": 88,
+              "width": 72,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -99520,9 +99520,9 @@
               "cmd-view"
             ],
             "rect4": {
-              "x": 212,
+              "x": 196,
               "y": 84,
-              "width": 88,
+              "width": 72,
               "height": 44
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
@@ -99553,7 +99553,7 @@
             "classes": [],
             "rect4": {
               "x": 536,
-              "y": 540,
+              "y": 544,
               "width": 932,
               "height": 56
             },
@@ -99571,7 +99571,7 @@
             ],
             "rect4": {
               "x": 536,
-              "y": 612,
+              "y": 616,
               "width": 156,
               "height": 44
             },
@@ -99589,7 +99589,7 @@
             ],
             "rect4": {
               "x": 700,
-              "y": 612,
+              "y": 616,
               "width": 172,
               "height": 44
             },
@@ -99606,7 +99606,7 @@
             ],
             "rect4": {
               "x": 536,
-              "y": 672,
+              "y": 676,
               "width": 128,
               "height": 44
             },
@@ -99624,7 +99624,7 @@
             ],
             "rect4": {
               "x": 520,
-              "y": 740,
+              "y": 744,
               "width": 312,
               "height": 112
             },
@@ -99642,7 +99642,7 @@
             ],
             "rect4": {
               "x": 844,
-              "y": 740,
+              "y": 744,
               "width": 312,
               "height": 112
             },
@@ -99660,7 +99660,7 @@
             ],
             "rect4": {
               "x": 1168,
-              "y": 740,
+              "y": 744,
               "width": 312,
               "height": 112
             },

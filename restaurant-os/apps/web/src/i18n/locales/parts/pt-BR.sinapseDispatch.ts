@@ -57,7 +57,7 @@ const ptBRSinapseDispatch = {
       refusal: {
         SINAPSE_PLAN_EXPIRED: "O plano expirou antes do toque.",
         SINAPSE_MODE_NOT_ASSIST:
-          "A Sinapse saiu do modo assistido nesta filial.",
+          "A ALI saiu do modo assistido nesta filial.",
         SINAPSE_PLAN_MISMATCH: "A sugestão mudou antes do toque.",
         SINAPSE_NOT_APPLICABLE: "Esta sugestão não é uma saída pronta.",
         SINAPSE_ALREADY_APPLIED: "Esta sugestão já virou uma corrida.",

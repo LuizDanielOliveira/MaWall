@@ -309,7 +309,7 @@ const kds = {
       disabledBySettings: "O som está desligado nas Configurações → Alertas.",
     },
     sinapse: {
-      aria: "Recomendações da Sinapse",
+      aria: "Recomendações da ALI",
       dismiss: "Dispensar recomendação",
       item: "item",
       ranked: "Priorize {{product}} — {{minutes}} min além do prazo.",

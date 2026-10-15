@@ -365,15 +365,15 @@ const tratarAlerta = {
 };
 const conversarComSinapse = {
     procedureId: "ai.guided-chat-and-memory",
-    title: text("Completar pedidos e retomar conversas com a Sinapse", "Complete requests and resume Sinapse conversations"),
+    title: text("Completar pedidos e retomar conversas com a ALI", "Complete requests and resume ALI conversations"),
     whenToUse: text("Quando faltam detalhes de um pedido ou você quer retomar o contexto depois.", "When a request needs details or you want to resume its context later."),
     preconditions: [text("Alterações no restaurante continuam exigindo a confirmação no cartão da ação.", "Restaurant changes still require confirmation on the action card.")],
     steps: [
         step("Complete as opções e os campos no cartão de respostas.", "Fill in the choices and fields in the answer card.", "Use Outra resposta para escrever livremente. Envie tudo junto em Continuar com essas respostas; isso prepara a próxima etapa, sem executar mudanças.", "Use Another answer to write freely. Send everything with Continue with these answers; this prepares the next step without executing changes."),
         step("Abra Histórico para retomar uma conversa.", "Open History to resume a conversation.", "Busque pelo título ou trecho e escolha a conversa no dia correspondente.", "Search by title or excerpt and choose the conversation under its date."),
-        step("Consulte a memória pelo menu de opções da conversa.", "Review memory in the conversation options menu.", "O resumo desta conversa mantém decisões e pontos em aberto. Memória da Sinapse mostra as notas salvas para outras conversas. Salvar memória e Apagar exigem acesso às configurações; a IA só propõe a nota.", "The conversation summary keeps decisions and open questions. Sinapse memory shows notes saved for other conversations. Saving and deleting memories require settings access; AI only proposes the note."),
+        step("Consulte a memória pelo menu de opções da conversa.", "Review memory in the conversation options menu.", "O resumo desta conversa mantém decisões e pontos em aberto. Memória da ALI mostra as notas salvas para outras conversas. Salvar memória e Apagar exigem acesso às configurações; a IA só propõe a nota.", "The conversation summary keeps decisions and open questions. ALI memory shows notes saved for other conversations. Saving and deleting memories require settings access; AI only proposes the note."),
     ],
-    outcome: text("Os detalhes chegam juntos à Sinapse, e você controla o que fica lembrado entre conversas.", "Sinapse receives the details together, and you control what is remembered between conversations."),
+    outcome: text("Os detalhes chegam juntos à ALI, e você controla o que fica lembrado entre conversas.", "ALI receives the details together, and you control what is remembered between conversations."),
     troubleshooting: [problema("O clipe de anexos não aparece.", "The attachment button is not visible.", "Anexos exigem acesso às configurações e o recurso habilitado. Quando disponível, confira o aviso antes de enviar uma foto ou PDF.", "Attachments require settings access and the feature enabled. When available, review the notice before sending a photo or PDF.")],
     requiredPermissions: ["report.view"],
     permissionMode: "all",
@@ -382,10 +382,10 @@ const conversarComSinapse = {
 };
 const lerASinapse = {
     procedureId: "ai.read-and-decide",
-    title: text("Usar a Sinapse e saber quando ela está limitada", "Use Sinapse and know when it is limited"),
+    title: text("Usar a ALI e saber quando ela está limitada", "Use ALI and know when it is limited"),
     whenToUse: text("Quando quiser saber o que está pressionando a operação agora, e o que fazer a respeito.", "When you want to know what is pressuring operations right now, and what to do about it."),
     preconditions: [
-        text("A Sinapse só afirma o que a evidência sustenta: sem sinal operacional, ela diz que não há.", "Sinapse only states what the evidence supports: with no operational signal, it says so."),
+        text("A ALI só afirma o que a evidência sustenta: sem sinal operacional, ela diz que não há.", "ALI only states what the evidence supports: with no operational signal, it says so."),
     ],
     steps: [
         step("Abra IA operacional e leia o estado no topo.", "Open Operational AI and read the state at the top.", "O chip diz se o motor de linguagem está conectado ou se a leitura está saindo por regras determinísticas.", "The chip says whether the language engine is connected or the reading is coming from deterministic rules."),
@@ -395,7 +395,7 @@ const lerASinapse = {
     outcome: text("As decisões ficam auditáveis de ponta a ponta: evento, evidência, proposta, quem decidiu e o que aconteceu depois.", "Decisions become auditable end to end: event, evidence, proposal, who decided and what happened next."),
     troubleshooting: [
         problema("O estado aparece como degradado.", "The state shows as degraded.", "O próprio aviso diz a causa e para onde ir. As causas são diferentes entre si: recurso desligado nesta conta, servidor sem provedor configurado, orçamento do período esgotado, provedor congestionado, ou conta do provedor sem crédito — esta última só se resolve adicionando saldo no provedor, fora do sistema.", "The warning itself states the cause and where to go. The causes differ: feature off for this account, server with no provider configured, exhausted period budget, congested provider, or a provider account with no credit — the last one is only fixed by adding funds at the provider, outside this system."),
-        problema("Degradada, mas a operação segue.", "Degraded, yet operations continue.", "É o desenho: sem o modelo de linguagem a Sinapse continua lendo os dados e recomendando por regras. Perde-se a redação, não a vigilância.", "That is by design: without the language model Sinapse keeps reading the data and recommending by rules. What is lost is the wording, not the watch."),
+        problema("Degradada, mas a operação segue.", "Degraded, yet operations continue.", "É o desenho: sem o modelo de linguagem a ALI continua lendo os dados e recomendando por regras. Perde-se a redação, não a vigilância.", "That is by design: without the language model ALI keeps reading the data and recommending by rules. What is lost is the wording, not the watch."),
     ],
     requiredPermissions: ["report.view"],
     permissionMode: "all",

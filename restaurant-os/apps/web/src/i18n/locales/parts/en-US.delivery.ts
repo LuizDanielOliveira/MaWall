@@ -128,7 +128,7 @@ const enUSDelivery = {
        * and the assigned one is NOT in this sum.
        */
       statOnTheWay: "awaiting assignment",
-      intelTitle: "Sinapse recommends",
+      intelTitle: "ALI recommends",
       lateEntry: "Delivery",
       lateOverdue: "is late by",
       latePrioritize: "— prioritize it.",
@@ -505,7 +505,7 @@ const enUSDelivery = {
       change: "Change",
       proofNote: "Receipt or note",
       proofPlaceholder: "E.g.: Pix verified, received by Maria, no issues",
-      ruleTitle: "Sinapse will connect this settlement.",
+      ruleTitle: "ALI will connect this settlement.",
       ruleText:
         "The payment goes into the open cash register, the order is closed and the courier starts the return trip. The final distance is only closed once they are back at the store.",
       cancel: "Cancel",

@@ -147,7 +147,7 @@ describe('Guard v2 — entailment numérico (%/R$)', () => {
   it('recusa R$ INVENTADO (contradiz a evidência)', () => {
     const s: Statement[] = [
       {
-        text: 'A Sinapse protegeu R$ 5.000,00 de giro',
+        text: 'A ALI protegeu R$ 5.000,00 de giro',
         evidenceRefs: ['eco:1'],
       },
     ];

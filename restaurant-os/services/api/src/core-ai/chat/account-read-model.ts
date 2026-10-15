@@ -246,7 +246,7 @@ export async function readAccount(
             acoesDaSinapse: {
               situacao: 'desligadas',
               motivo:
-                'modo só leitura desta instalação: a Sinapse lê, analisa e planeja, e a mudança é feita pelas telas; não é falta de permissão',
+                'modo só leitura desta instalação: a ALI lê, analisa e planeja, e a mudança é feita pelas telas; não é falta de permissão',
             },
           }),
     },

@@ -117,7 +117,7 @@ async function build(
   return { context, prisma, pending };
 }
 
-describe('contexto da pergunta da Sinapse', () => {
+describe('contexto da pergunta da ALI', () => {
   it('traz data, dia da semana e hora no fuso da filial, e as datas relativas', async () => {
     const { context } = await build();
     expect(context.text).toContain(
@@ -236,9 +236,7 @@ describe('contexto da pergunta da Sinapse', () => {
 
   it('so leitura: diz que as acoes estao desligadas e que nao e falta de permissao', async () => {
     const { context } = await build({ actionsEnabled: false });
-    expect(context.text).toContain(
-      'Modo da Sinapse nesta instalação: SÓ LEITURA.',
-    );
+    expect(context.text).toContain('Modo da ALI nesta instalação: SÓ LEITURA.');
     expect(context.text).toContain(
       'não cria, não altera e não prepara ação para confirmar',
     );

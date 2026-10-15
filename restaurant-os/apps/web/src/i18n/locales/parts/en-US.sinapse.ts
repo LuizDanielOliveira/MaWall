@@ -5,8 +5,8 @@
 const enUSSinapse = {
   delivery: {
     sinapse: {
-      aria: "Sinapse departure suggestion",
-      eyebrow: "Sinapse suggests",
+      aria: "ALI departure suggestion",
+      eyebrow: "ALI suggests",
       departNow_one: "Leave now with {{courier}} · {{count}} order",
       departNow_other: "Leave now with {{courier}} · {{count}} orders",
       departAt_one: "Leave at {{time}} with {{courier}} · {{count}} order",

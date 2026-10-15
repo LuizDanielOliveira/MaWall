@@ -121,7 +121,7 @@ const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
     AGENT_COLOR: {},
     AGENT_FALLBACK_ICON: () => null,
     AGENT_ICON: {},
-    SINAPSE_NAME: "Sinapse",
+    SINAPSE_NAME: "ALI",
   },
   "../../ui/formatters": {
     branchDateKey: () => "2026-10-11",

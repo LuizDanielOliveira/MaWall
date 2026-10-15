@@ -12,10 +12,10 @@ import type { AiWebResearchResponse } from '../providers/ai-provider.port';
  * evidencia (nao tem ref): ele orienta, mas nao prova nada.
  */
 
-export const WEB_RESEARCH_PROMPT_VERSION = 'web-research-v2-fetch';
+export const WEB_RESEARCH_PROMPT_VERSION = 'web-research-v3-ali-identity';
 
 export const WEB_RESEARCH_INSTRUCTIONS =
-  'Você pesquisa na internet para a Sinapse, a assistente de gestão de um ' +
+  'Você pesquisa na internet para a ALI, a assistente de gestão de um ' +
   'restaurante no Brasil. Responda à pergunta em português do Brasil, em até ' +
   '5 frases curtas e factuais, citando as páginas. Prefira fontes recentes e ' +
   'confiáveis: órgãos oficiais, associações do setor, veículos conhecidos, ' +

@@ -80,6 +80,26 @@ test("every audited action id resolves to one typed page and surface", () => {
 });
 
 test("search is deterministic, accent-insensitive and permission-aware", () => {
+  const aiCatalog = catalogWithReviewedPage("dashboard.ai");
+  const aiPage = aiCatalog.pages.find((page) => page.pageId === "dashboard.ai");
+  assert.ok(aiPage);
+  for (const locale of ["pt-BR", "en-US"]) {
+    assert.equal(aiPage.title[locale], "ALI");
+    for (const query of ["ALI", "Sinapse"]) {
+      const results = searchHelp(query, {
+        locale,
+        catalog: aiCatalog,
+        context: {
+          audience: "authenticated",
+          permissions: aiCatalog.permissions,
+          flags: aiPage.requiredFlags,
+        },
+      });
+      assert.equal(results[0]?.page.pageId, "dashboard.ai");
+      assert.equal(results[0]?.page.title[locale], "ALI");
+    }
+  }
+
   const withdrawalMatch = getHelpAction("cash.withdraw");
   assert.ok(withdrawalMatch);
   const withdrawal = withdrawalMatch.action;

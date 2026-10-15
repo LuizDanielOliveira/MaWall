@@ -101,7 +101,7 @@ export const IMPACT_METRIC_DEFINITIONS: readonly MetricDefinition[] = [
   },
   {
     key: 'sinapse_estimated_value',
-    label: 'Valor estimado da Sinapse',
+    label: 'Valor estimado da ALI',
     definition:
       'Estimativa conservadora associada a desfechos observados, líquida do custo registrado de IA; não é efeito causal.',
     unit: 'cents',

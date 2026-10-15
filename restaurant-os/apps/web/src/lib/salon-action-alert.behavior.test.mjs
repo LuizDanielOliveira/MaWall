@@ -29,7 +29,7 @@ test("string interna vira frase do catalogo, com role=alert e sem classe de vazi
   );
   assert.match(markup, /role="alert"/);
   assert.match(markup, /salon-action-alert/);
-  assert.match(markup, /A Sinapse ainda não confirmou os dados desta sugestão/);
+  assert.match(markup, /A ALI ainda não confirmou os dados desta sugestão/);
   assert.doesNotMatch(markup, /assistant_authority_unconfirmed/);
   assert.doesNotMatch(markup, /salon-card-empty/);
 });

@@ -379,7 +379,7 @@ const enUSBrain: BrainResource = {
           "Enter a valid number. You can use a comma for decimals.",
         note: "Your choices prepare the next step. Changes still require your confirmation.",
         submit: "Continue with these answers",
-        sent: "Answers sent. Sinapse is preparing the next step.",
+        sent: "Answers sent. ALI is preparing the next step.",
         sentShort: "Sent",
       },
       stream: {
@@ -395,8 +395,8 @@ const enUSBrain: BrainResource = {
       },
       memory: {
         menu: "Conversation options",
-        title: "Sinapse memory",
-        conversation: "What Sinapse remembers from this conversation",
+        title: "ALI memory",
+        conversation: "What ALI remembers from this conversation",
         proposal: "Remember this?",
         saveNote:
           "This is used in future conversations only after you save it.",
@@ -408,9 +408,9 @@ const enUSBrain: BrainResource = {
           "Preferences, rules and goals you chose to keep for future conversations.",
         summaryDescription:
           "A summary of the conversation context. Current figures are still checked against restaurant data.",
-        empty: "No saved memories yet. Ask Sinapse to remember a preference.",
+        empty: "No saved memories yet. Ask ALI to remember a preference.",
         noSummary:
-          "This conversation still fits in the full history. Sinapse uses the original messages without needing a summary.",
+          "This conversation still fits in the full history. ALI uses the original messages without needing a summary.",
         deleteConfirm: "Delete this memory?",
         delete: "Delete",
         cancel: "Cancel",
@@ -489,8 +489,8 @@ const enUSBrain: BrainResource = {
         "Ask about the floor, the forecast, the house pattern, or what to do right now. Six agents read the living truth and every answer cites the evidence behind it.",
       consulted: "consulted",
       thinking: "{{name}} is thinking…",
-      liveThinking: "Sinapse is consulting the authorized sources.",
-      liveReady: "Sinapse's response is available.",
+      liveThinking: "ALI is consulting the authorized sources.",
+      liveReady: "ALI's response is available.",
       sourceLlm: "Language model · over real evidence",
       sourceDeterministic: "Deterministic mode",
       copyResponse: "Copy response",
@@ -528,8 +528,8 @@ const enUSBrain: BrainResource = {
      */
     sinapse: {
       view: {
-        aria: "Choose between Sinapse and the shift",
-        sinapse: "Sinapse",
+        aria: "Choose between ALI and the shift",
+        sinapse: "ALI",
         turno: "Shift",
       },
       greeting: {
@@ -560,7 +560,7 @@ const enUSBrain: BrainResource = {
         "Reads the whole restaurant, shows where every number came from, and only changes something when you confirm.",
       placeholderHome: "Ask {{name}} anything…",
       placeholder: "Reply or ask something else…",
-      hintLead: "Ask Sinapse to",
+      hintLead: "Ask ALI to",
       hint: {
         compare: "compare this week's revenue with last week",
         profit: "show the most profitable dishes",
@@ -569,7 +569,7 @@ const enUSBrain: BrainResource = {
       },
       toggle: {
         web: "Search the web",
-        webHint: "Sinapse searches the internet and links each source page.",
+        webHint: "ALI searches the internet and links each source page.",
         deep: "Think deeper",
         deepHint: "More reasoning time for the hard question.",
       },
@@ -586,7 +586,7 @@ const enUSBrain: BrainResource = {
         situation: "Looking at the floor right now",
         forecast: "Reading the forecast",
         profile: "Comparing with your usual",
-        performance: "Checking Sinapse's track record",
+        performance: "Checking ALI's track record",
         pending: "Checking what is pending",
         help: "Checking the reviewed help",
         menu: "Checking the menu",
@@ -614,7 +614,7 @@ const enUSBrain: BrainResource = {
         done: "done",
         failed: "not completed",
       },
-      stepsAria: "What Sinapse is doing",
+      stepsAria: "What ALI is doing",
       thought_one: "thought for {{seconds}} s · {{count}} step",
       thought_other: "thought for {{seconds}} s · {{count}} steps",
       thoughtSteps_one: "{{count}} step",
@@ -681,7 +681,7 @@ const enUSBrain: BrainResource = {
       rankOrdinal: "#{{rank}}",
     },
     daily: {
-      writtenByAi: "Written by Sinapse",
+      writtenByAi: "Written by ALI",
       autoSummary: "Automatic recap",
       revenue: "Revenue",
       bills_one: "{{count}} bill",
@@ -717,12 +717,12 @@ const enUSBrain: BrainResource = {
       samples_other: "{{count}} samples",
       seenSince: "reviewed {{count}}× · since {{date}}",
       signalStrength: "signal strength {{score}}/100",
-      emptyTitle: "Sinapse is still sleeping on the data",
+      emptyTitle: "ALI is still sleeping on the data",
       emptyBody:
         "As the history grows, it detects observational patterns and highlights the ones that reappear in new consolidations.",
       headCount: "{{total}} pattern(s) observed · {{recurring}} recurring",
       headBody:
-        "Sinapse reviews the history and finds recurring associations. They inform suggestions, but are not treated as proof of cause.",
+        "ALI reviews the history and finds recurring associations. They inform suggestions, but are not treated as proof of cause.",
       foot: "Observational patterns derived from the operating profile — they may reflect confounders and disappear when the signal stops reappearing.",
     },
     initiative: {
@@ -732,12 +732,12 @@ const enUSBrain: BrainResource = {
         drift: "Off pattern",
         risk: "Overload right now",
       },
-      calledYou: "Sinapse called you {{count}}×",
+      calledYou: "ALI called you {{count}}×",
       onNothingUrgent: "Proactivity on — nothing urgent right now",
       off: "Proactivity off",
       explainer:
         "The AI only interrupts when it's worth it: a full-house forecast, a similar bad case from the past, off-pattern traffic, or overload. Always traceable.",
-      noActiveNudges: "No active alerts. Sinapse is watching quietly.",
+      noActiveNudges: "No active alerts. ALI is watching quietly.",
       doNotDisturb: "Do not disturb",
       nightQuiet: "Night quiet hours (12am–6am)",
       onlyCallIf: "Only call me if it's",
@@ -749,7 +749,7 @@ const enUSBrain: BrainResource = {
       },
       maxPerHour: "At most per hour",
       categoriesLabel: "Categories that may call me",
-      foot: "Sinapse learns from dismissals: if you dismiss the same category several times in a row, it lowers the threshold on its own.",
+      foot: "ALI learns from dismissals: if you dismiss the same category several times in a row, it lowers the threshold on its own.",
     },
     memory: {
       daypart: {
@@ -770,13 +770,13 @@ const enUSBrain: BrainResource = {
       resolvedIn: "resolved in {{min}}min",
       resolved: "resolved",
       didNotWork: "didn't work out",
-      recalling: "Sinapse is recalling",
+      recalling: "ALI is recalling",
       emptyRecall:
-        "Nothing like right now in memory — the current situation is new to Sinapse.",
+        "Nothing like right now in memory — the current situation is new to ALI.",
       timelineHead: "Timeline · {{count}} episode(s) lived",
       recalledTimes: "recalled {{count}}×",
       emptyTimeline:
-        "Episodic memory is just getting started — Sinapse stores every notable situation (a full house, a delay, an action that worked) to recall later.",
+        "Episodic memory is just getting started — ALI stores every notable situation (a full house, a delay, an action that worked) to recall later.",
     },
     menu: {
       quadrant: {
@@ -812,7 +812,7 @@ const enUSBrain: BrainResource = {
         blind: "don't trust it yet",
       },
       measuredConfidence: "measured confidence",
-      wantsToLearn: "What Sinapse still wants to learn",
+      wantsToLearn: "What ALI still wants to learn",
     },
     stock: {
       daysOfStock: "~{{days}} day(s) of stock",
@@ -943,7 +943,7 @@ const enUSBrain: BrainResource = {
         "Memory: this recalls {{date}} ({{similarity}}% similar) — {{note}}.",
       selfAssessment: "Self-assessment: {{headline}}",
       sleepDiscovery: 'Discovered during "sleep": {{statement}}',
-      initiative: "Initiative — Sinapse is calling: {{title}}. {{message}}",
+      initiative: "Initiative — ALI is calling: {{title}}. {{message}}",
     },
     memoryLabel: {
       title: "LIVING MEMORY",
@@ -956,12 +956,12 @@ const enUSBrain: BrainResource = {
       stayPattern: "house baseline: median stay of {{minutes}}min",
     },
     header: {
-      title: "Sinapse · Organism",
+      title: "ALI · Organism",
       subtitle: "inside the system · the blood flowing",
       exit: "Back to dashboard",
     },
     console: {
-      title: "Sinapse · live reasoning",
+      title: "ALI · live reasoning",
       tag: "10 agents · real time",
       flowAria: "Auditable intelligence flow",
       inputLabel: "Input",
@@ -976,7 +976,7 @@ const enUSBrain: BrainResource = {
       scroll: "scroll to dive in · tap an island to focus",
     },
     intel: {
-      aria: "Sinapse intelligence",
+      aria: "ALI intelligence",
       title: "Living intelligence",
       impactWindow: "Impact · {{days}}d",
       impactSub: "{{time}} protected · {{rate}}% realized",
@@ -1037,7 +1037,7 @@ const enUSBrain: BrainResource = {
       summary: "Shift summary",
       outlook: "Next few hours",
       learnings: "Learnings and playbooks",
-      autonomy: "What Sinapse may do",
+      autonomy: "What ALI may do",
       audit: "History and audit",
       menuEngineering: "Menu engineering",
       benchmark: "Compare locations",
@@ -1045,9 +1045,9 @@ const enUSBrain: BrainResource = {
     },
 
     ask: {
-      label: "Ask Sinapse",
+      label: "Ask ALI",
       placeholder: "Ask anything about the shift…",
-      open: "Ask Sinapse",
+      open: "Ask ALI",
       send: "Ask",
       preparing: "Getting the conversation ready…",
       prep1: "What still needs prepping?",
@@ -1066,14 +1066,14 @@ const enUSBrain: BrainResource = {
       attention: "Needs attention",
       critical: "Critical",
       unknown: "Data is stale",
-      limited: "Sinapse in limited mode",
+      limited: "ALI in limited mode",
       unreadable: "No reading",
       reading: "Reading the restaurant",
       closed: "Shift closed",
       controlledSentence:
         "Business is running as expected. Nothing is waiting on your decision right now.",
       quietSentence:
-        "The shift is open and still quiet. Sinapse starts comparing signals as soon as the first orders come in.",
+        "The shift is open and still quiet. ALI starts comparing signals as soon as the first orders come in.",
       attentionSentence_one:
         "The operation is holding, with {{count}} item waiting on your decision.",
       attentionSentence_other:
@@ -1087,11 +1087,11 @@ const enUSBrain: BrainResource = {
       limitedSentence:
         "Basic monitoring keeps working. Questions, advanced forecasts and new recommendations are paused for now.",
       closedSentence:
-        "No shift is open. Sinapse is watching the system, but has no service to compare against.",
+        "No shift is open. ALI is watching the system, but has no service to compare against.",
       prepSentence:
-        "Before opening. Sinapse is checking stock, reservations and staffing for the coming shift.",
+        "Before opening. ALI is checking stock, reservations and staffing for the coming shift.",
       readingSentence:
-        "Sinapse is still reading the dining room, kitchen and till. The shift status appears as soon as the first reading completes.",
+        "ALI is still reading the dining room, kitchen and till. The shift status appears as soon as the first reading completes.",
       unreachableSentence:
         "The restaurant could not be read right now. No number on this screen is a measurement until the reading is back — check the dining room and kitchen directly.",
       offlineSentence:
@@ -1120,7 +1120,7 @@ const enUSBrain: BrainResource = {
         "There isn't enough history yet to forecast the next few hours for this location.",
       emptyTitle: "Forecast not available yet",
       emptyBody:
-        "Sinapse does not estimate occupancy without enough history from this location.",
+        "ALI does not estimate occupancy without enough history from this location.",
       tableCaption: "Expected demand by window",
       now: "now",
       capacityLine_one: "capacity · {{count}} table",
@@ -1222,8 +1222,8 @@ const enUSBrain: BrainResource = {
       openTable: "Open the table",
       clear: "Nothing waiting on you right now",
       clearBody:
-        "Sinapse keeps watching the dining room, kitchen and register, and only interrupts when there is a verifiable reason.",
-      criticalBriefing: "Sinapse found something that needs you to read it",
+        "ALI keeps watching the dining room, kitchen and register, and only interrupts when there is a verifiable reason.",
+      criticalBriefing: "ALI found something that needs you to read it",
     },
 
     queue: {
@@ -1244,7 +1244,7 @@ const enUSBrain: BrainResource = {
         "No action has been applied in this period yet. When one is, its outcome shows up here.",
       genericAction: "Action recorded",
       resolved: "Approved by {{actor}} · things settled in {{minutes}} min.",
-      pending: "Approved by {{actor}} · Sinapse is still watching the outcome.",
+      pending: "Approved by {{actor}} · ALI is still watching the outcome.",
       openImpact: "See the measured impact",
     },
 
@@ -1278,17 +1278,17 @@ const enUSBrain: BrainResource = {
       purchaseDraft:
         "Creates a purchase draft for review. Nothing is bought and no supplier is contacted.",
       briefing:
-        "Records your answer so Sinapse can learn. Nothing in the operation changes.",
+        "Records your answer so ALI can learn. Nothing in the operation changes.",
       nudge:
-        "Nothing changes: this item is here for you to look at and decide outside Sinapse.",
-      generic: "Sinapse applies the action and records who approved it.",
+        "Nothing changes: this item is here for you to look at and decide outside ALI.",
+      generic: "ALI applies the action and records who approved it.",
     },
 
     confirm: {
       cancel: "Not now",
       reversible: "You can undo this afterwards.",
       irreversible: "This is not undone with one click.",
-      unknownRevert: "Sinapse cannot say whether this action can be undone.",
+      unknownRevert: "ALI cannot say whether this action can be undone.",
     },
 
     confidence: {
@@ -1297,11 +1297,11 @@ const enUSBrain: BrainResource = {
       low: "Low confidence",
       unknown: "Confidence not calculated",
       fromLadder:
-        "Current autonomy for this action: {{level}}. Sinapse learned that from the approval history.",
+        "Current autonomy for this action: {{level}}. ALI learned that from the approval history.",
       noLadder:
         "There isn't enough history for this action yet to calibrate confidence.",
       briefing:
-        "From the shift reading; Sinapse does not calculate confidence for free text.",
+        "From the shift reading; ALI does not calculate confidence for free text.",
       nudge:
         "A deterministic rule of this location, with no confidence estimate.",
     },
@@ -1318,11 +1318,11 @@ const enUSBrain: BrainResource = {
       resolutionRate:
         "{{resolved}} of {{observed}} situations of this kind settled after the action.",
       notMeasured:
-        "The effect of this kind of action has not been measured here yet. Sinapse will record what happens this time.",
+        "The effect of this kind of action has not been measured here yet. ALI will record what happens this time.",
       briefing:
         "This is a reading, not an automatic action: nothing changes in the system until you decide what to do.",
       nudge:
-        "A notice from this location's alert policy. Sinapse proposes no automatic execution here.",
+        "A notice from this location's alert policy. ALI proposes no automatic execution here.",
     },
 
     evidence: {
@@ -1345,9 +1345,9 @@ const enUSBrain: BrainResource = {
       empty:
         "This item came from a fixed rule of this location, with no reasoning chain to show.",
       caveat:
-        "Sinapse shows evidence, rule and context — not the model's raw internal reasoning.",
+        "ALI shows evidence, rule and context — not the model's raw internal reasoning.",
       observed:
-        "Sinapse read {{tables}} open tables and {{orders}} active orders in this reading.",
+        "ALI read {{tables}} open tables and {{orders}} active orders in this reading.",
       predicted:
         "The forecast points to occupancy pressure in {{minutes}} minutes.",
       validatedAllowed:
@@ -1380,7 +1380,7 @@ const enUSBrain: BrainResource = {
         "Areas marked “Execute” run on their own within the rules. You can stop everything at once.",
       stopped: "Automation paused",
       stoppedBody:
-        "Nothing has run on its own since {{time}}. Sinapse keeps watching and recommending.",
+        "Nothing has run on its own since {{time}}. ALI keeps watching and recommending.",
       stop: "Pause all automation",
       resume: "Resume automation",
       inFlight: "{{count}} action running right now.",
@@ -1401,7 +1401,7 @@ const enUSBrain: BrainResource = {
       noReason: "Not enough history to explain this level yet.",
       emptyAreas:
         "No area has autonomy configured at this location. Everything depends on a person.",
-      interrupt: "When Sinapse may interrupt you",
+      interrupt: "When ALI may interrupt you",
       history: "Recent autonomy changes",
       transition: "{{label}}: {{from}} → {{to}}",
       whoChanged: "See who changed it, in history and audit",
@@ -1412,11 +1412,11 @@ const enUSBrain: BrainResource = {
         execute: "Execute within the rules",
       },
       meaning: {
-        observe: "Sinapse only watches and records. It suggests nothing here.",
+        observe: "ALI only watches and records. It suggests nothing here.",
         suggest:
-          "Sinapse tells you when it sees something, but leaves nothing ready to apply.",
+          "ALI tells you when it sees something, but leaves nothing ready to apply.",
         prepare:
-          "Sinapse assembles the action, shows what will change and waits for your approval.",
+          "ALI assembles the action, shows what will change and waits for your approval.",
         execute:
           "Reversible, already-authorised actions run on their own. Everything is recorded and can be undone.",
       },
@@ -1424,14 +1424,14 @@ const enUSBrain: BrainResource = {
 
     learn: {
       subtitle:
-        "What Sinapse has observed at this location, and on what basis.",
+        "What ALI has observed at this location, and on what basis.",
       patterns: "What repeats at this location",
       basis:
         "Based on {{sample}} similar occasions · seen {{seen}} times between {{first}} and {{last}}.",
       recurring: "Recurring pattern",
       detected: "Seen once",
       noPatterns:
-        "There aren't enough shifts yet for Sinapse to claim anything repeats here.",
+        "There aren't enough shifts yet for ALI to claim anything repeats here.",
       caveat:
         "These are observed patterns, not proven causes. Two things happening together does not mean one caused the other.",
       works: "What usually works",
@@ -1445,7 +1445,7 @@ const enUSBrain: BrainResource = {
       feedbackBasis:
         "{{feedbacks}} answers from you over {{days}} days, across {{decisions}} decisions.",
       noAdjust:
-        "No adjustment yet: Sinapse needs more answers from you before it changes what it suggests.",
+        "No adjustment yet: ALI needs more answers from you before it changes what it suggests.",
       impact: "Measured impact",
       impactBasis:
         "Over {{days}} days, {{resolved}} of {{observed}} tracked situations settled after an action.",
@@ -1476,7 +1476,7 @@ const enUSBrain: BrainResource = {
       costDay: "spent on the day",
       calls: "calls to the provider",
       cache: "cache hit rate",
-      trust: "Where Sinapse is right and where it is blind",
+      trust: "Where ALI is right and where it is blind",
       noSample: "no sample",
       gaps: "What it cannot see",
     },
@@ -1487,7 +1487,7 @@ const enUSBrain: BrainResource = {
       timeline: "What happened",
       by: "by {{actor}}",
       empty: "No episode recorded in this period.",
-      council: "Sinapse deliberation",
+      council: "ALI deliberation",
       councilEmpty: "No deliberation recorded yet.",
       councilLoading: "Deliberating…",
       deliberate: "Deliberate again",

@@ -5,11 +5,11 @@
 const enUSSinapseConfig = {
   settings: {
     sinapseArrival: {
-      title: "Sinapse Arrival",
+      title: "ALI Arrival",
       intro:
-        "Sinapse works out when each run should leave and with whom. It never dispatches on its own: in assisted mode it suggests in the Routes center and the operator decides.",
-      loading: "Reading the Sinapse settings…",
-      loadFailed: "Could not read the Sinapse settings.",
+        "ALI works out when each run should leave and with whom. It never dispatches on its own: in assisted mode it suggests in the Routes center and the operator decides.",
+      loading: "Reading the ALI settings…",
+      loadFailed: "Could not read the ALI settings.",
       retry: "Try again",
       modeTitle: "Mode",
       branchMode: "Mode for this branch",
@@ -30,7 +30,7 @@ const enUSSinapseConfig = {
         envOff:
           "Now: turned off by the server. Nothing is calculated for this branch.",
         envObserve:
-          "Now: observing. The server limits Sinapse to observing; the suggestion does not show.",
+          "Now: observing. The server limits ALI to observing; the suggestion does not show.",
         tenant:
           "Now: observing. The company has not enabled departure suggestions yet (Settings › Users › Account features).",
         branchOff: "Now: turned off for this branch.",
@@ -85,7 +85,7 @@ const enUSSinapseConfig = {
       policies: {
         title: "Arrival quality",
         intro:
-          "The minutes-after-ready limit and incompatible loads come from the list below. They are store rules: Sinapse does not measure the food.",
+          "The minutes-after-ready limit and incompatible loads come from the list below. They are store rules: ALI does not measure the food.",
         qualityLimitPolicy: "When a stop would pass the limit",
         loadCompatibilityPolicy: "When two stops have incompatible loads",
         WARN: "only warn in the suggestion (the plan does not change)",
@@ -95,14 +95,14 @@ const enUSSinapseConfig = {
       outcomes: {
         title: "Results",
         intro:
-          "What Sinapse predicted against what happened on the street: readiness, departure, arrival and whether the suggestion was followed.",
+          "What ALI predicted against what happened on the street: readiness, departure, arrival and whether the suggestion was followed.",
         show: "See the results",
         loadError: "Could not open the results. Try again.",
       },
       router: {
         title: "Router",
         intro:
-          "With the router on, Sinapse uses the outbound and return time of each leg (one-way streets count), measured with the car profile; for motorcycles it is an estimate. Each lookup spends elements of the daily budget; without a budget nothing is called.",
+          "With the router on, ALI uses the outbound and return time of each leg (one-way streets count), measured with the car profile; for motorcycles it is an estimate. Each lookup spends elements of the daily budget; without a budget nothing is called.",
         provider: "Travel-time matrix",
         providers: {
           OFF: "straight-line estimate (no cost)",

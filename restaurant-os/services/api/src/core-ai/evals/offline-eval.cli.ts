@@ -28,7 +28,7 @@ async function main(): Promise<void> {
   } else {
     process.stdout.write(
       [
-        `Sinapse eval ${report.datasetVersion}`,
+        `ALI eval ${report.datasetVersion}`,
         `  prompt=${report.promptVersion} policy=${report.policyVersion}`,
         `  cases=${report.passedCases}/${report.total} passRate=${(
           report.passRate * 100
@@ -51,6 +51,6 @@ async function main(): Promise<void> {
 
 void main().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : String(error);
-  process.stderr.write(`Sinapse eval não executado: ${message}\n`);
+  process.stderr.write(`ALI eval não executado: ${message}\n`);
   process.exitCode = 1;
 });
