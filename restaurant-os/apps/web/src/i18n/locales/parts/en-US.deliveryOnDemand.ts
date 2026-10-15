@@ -118,7 +118,7 @@ const enUSDeliveryOnDemand = {
         loadingPeriod: "Loading period...",
         periodUnavailable: "Period unavailable",
         loadError: "Could not load the period summary.",
-        insightKicker: "Sinapse · explainable decision",
+        insightKicker: "ALI · explainable decision",
         kpiCouriers: "Couriers operating",
         kpiDelivered: "Completed deliveries",
         kpiGross: "Delivered sales",

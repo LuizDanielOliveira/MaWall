@@ -300,7 +300,7 @@ export const SINAPSE_MATRIX_BUDGET_REQUIRED = 'SINAPSE_MATRIX_BUDGET_REQUIRED';
 export function parseConfigIfMatch(raw: string | undefined): number {
   if (!raw) {
     throw new HttpException(
-      'Envie If-Match com a revisao atual da configuracao da Sinapse.',
+      'Envie If-Match com a revisao atual da configuracao da ALI.',
       HttpStatus.PRECONDITION_REQUIRED,
     );
   }
@@ -380,7 +380,7 @@ export class ArrivalConfigService {
           {
             code: SINAPSE_CONFIG_STALE,
             message:
-              'A configuracao da Sinapse mudou desde que voce a abriu. Recarregue e confira antes de salvar.',
+              'A configuracao da ALI mudou desde que voce a abriu. Recarregue e confira antes de salvar.',
             currentRevision,
           },
           HttpStatus.PRECONDITION_FAILED,
@@ -423,7 +423,7 @@ export class ArrivalConfigService {
         reason.length < SINAPSE_CONFIG_REASON_MIN
       ) {
         throw new BadRequestException(
-          `Mudar o modo da Sinapse exige um motivo de ${SINAPSE_CONFIG_REASON_MIN} a ${SINAPSE_CONFIG_REASON_MAX} caracteres.`,
+          `Mudar o modo da ALI exige um motivo de ${SINAPSE_CONFIG_REASON_MIN} a ${SINAPSE_CONFIG_REASON_MAX} caracteres.`,
         );
       }
       if (changedKeys.includes('mode')) {
@@ -438,8 +438,8 @@ export class ArrivalConfigService {
             code: SINAPSE_MODE_ABOVE_CEILING,
             message:
               limitedBy === 'ENV'
-                ? `O ambiente limita a Sinapse a ${ceiling}. O ASSIST so vale com SINAPSE_ARRIVAL_MODE=ASSIST.`
-                : 'O tenant ainda nao liberou o ASSIST da Sinapse (chave SINAPSE_ARRIVAL_ASSIST_ENABLED).',
+                ? `O ambiente limita a ALI a ${ceiling}. O ASSIST so vale com SINAPSE_ARRIVAL_MODE=ASSIST.`
+                : 'O tenant ainda nao liberou o ASSIST da ALI (chave SINAPSE_ARRIVAL_ASSIST_ENABLED).',
             ceiling,
             limitedBy,
           });
@@ -462,7 +462,7 @@ export class ArrivalConfigService {
             {
               code: SINAPSE_CONFIG_STALE,
               message:
-                'A configuracao da Sinapse mudou durante a gravacao. Recarregue e confira.',
+                'A configuracao da ALI mudou durante a gravacao. Recarregue e confira.',
             },
             HttpStatus.PRECONDITION_FAILED,
           );

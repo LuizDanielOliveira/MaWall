@@ -24,7 +24,7 @@ export type Translator = (
   options?: Record<string, unknown>,
 ) => string;
 
-export const SINAPSE_NAME = "Sinapse";
+export const SINAPSE_NAME = "ALI";
 
 export function sinapseTagline(t: Translator) {
   return t("brain.agents.tagline");

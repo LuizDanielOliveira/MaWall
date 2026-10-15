@@ -292,7 +292,7 @@ const kds: KdsResource = {
       disabledBySettings: "Sound is off in Settings → Alerts.",
     },
     sinapse: {
-      aria: "Sinapse recommendations",
+      aria: "ALI recommendations",
       dismiss: "Dismiss recommendation",
       item: "item",
       ranked: "Prioritize {{product}} — {{minutes}} min past the deadline.",

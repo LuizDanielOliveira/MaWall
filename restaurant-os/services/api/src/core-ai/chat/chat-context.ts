@@ -454,10 +454,10 @@ function modeLines(input: AmbientContextInput): string[] {
       (action) => !granted.has(action.permission),
     );
     lines.push(
-      'Modo da Sinapse nesta instalação: PREPARA AÇÕES para a pessoa confirmar no cartão abaixo da resposta; nada muda sem o clique dela.' +
+      'Modo da ALI nesta instalação: PREPARA AÇÕES para a pessoa confirmar no cartão abaixo da resposta; nada muda sem o clique dela.' +
         (allowed.length > 0
           ? ` Ações que você pode preparar para esta pessoa: ${allowed.map((action) => action.label).join('; ')}.`
-          : ' Esta pessoa não pode confirmar nenhuma das ações da Sinapse.'),
+          : ' Esta pessoa não pode confirmar nenhuma das ações da ALI.'),
     );
     if (missing.length > 0) {
       lines.push(
@@ -473,7 +473,7 @@ function modeLines(input: AmbientContextInput): string[] {
     }
   } else {
     lines.push(
-      'Modo da Sinapse nesta instalação: SÓ LEITURA. Você lê os dados, analisa, planeja e sugere; não cria, não altera e não prepara ação para confirmar. Quem faz a mudança é a pessoa, pelas telas do sistema. Isso não é falta de permissão dela nem algo que um administrador libere: nunca mande procurar administrador por causa disso.',
+      'Modo da ALI nesta instalação: SÓ LEITURA. Você lê os dados, analisa, planeja e sugere; não cria, não altera e não prepara ação para confirmar. Quem faz a mudança é a pessoa, pelas telas do sistema. Isso não é falta de permissão dela nem algo que um administrador libere: nunca mande procurar administrador por causa disso.',
     );
   }
   const web = !input.webSearch.available

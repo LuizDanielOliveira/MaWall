@@ -40,7 +40,7 @@ const enUSSettings = {
       alertDelivery: "Alert delivery",
       storefront: "Public store",
       paymentAccount: "Payouts",
-      sinapseArrival: "Sinapse Arrival",
+      sinapseArrival: "ALI Arrival",
     },
 
     /*
@@ -1509,17 +1509,17 @@ const enUSSettings = {
       items: {
         AI_LLM_ENABLED: {
           title: "AI with a language model",
-          what: "Sinapse starts reading the operation with the language model (Claude, by Anthropic), which receives minimized operational facts — no phone, email, ID document or address. Off, it keeps working deterministically — fixed rules, no wording of its own.",
+          what: "ALI starts reading the operation with the language model (Claude, by Anthropic), which receives minimized operational facts — no phone, email, ID document or address. Off, it keeps working deterministically — fixed rules, no wording of its own.",
           warn: "Spends the paid provider key on every read. The server daily cap still applies and cuts spending before it overruns.",
         },
         AI_CONVERSATIONS_V2_ENABLED: {
-          title: "Sinapse conversations",
+          title: "ALI conversations",
           what: "Enables conversation history with the AI instead of loose, independent questions.",
           warn: "Requires the language model AI to be on.",
         },
         AI_CONTEXTUAL_DRAWER_ENABLED: {
           title: "AI panel in context",
-          what: "Opens Sinapse beside the screen you are on, with that screen's context, instead of taking you to another page.",
+          what: "Opens ALI beside the screen you are on, with that screen's context, instead of taking you to another page.",
         },
         INTEGRATION_HUB_V2_ENABLED: {
           title: "New integrations center",
@@ -1530,7 +1530,7 @@ const enUSSettings = {
           what: "Shows the help button in the header and the search by screen, surface and action.",
         },
         SINAPSE_ARRIVAL_ASSIST_ENABLED: {
-          title: "Sinapse departure suggestions",
+          title: "ALI departure suggestions",
           what: "Lets each branch turn on departure suggestions in the Routes center. The branch still has to turn on assisted mode.",
         },
       },

@@ -85,7 +85,7 @@ const ptBR = {
      * "Comando do turno" em cima da conversa.
      */
     ai: {
-      label: "Sinapse",
+      label: "ALI",
       desc: "Pergunte, decida e acompanhe o turno",
     },
     settings: {
@@ -703,7 +703,7 @@ const ptBR = {
       // A tela ainda não confirmou a autoridade da IA (leitura pendente ou
       // falha): a frase substitui a string interna que o operador lia.
       authorityUnconfirmed:
-        "A Sinapse ainda não confirmou os dados desta sugestão. Atualize a tela antes de aplicar ou descartar.",
+        "A ALI ainda não confirmou os dados desta sugestão. Atualize a tela antes de aplicar ou descartar.",
     },
     cards: {
       priorityNow: "Prioridade agora",
@@ -2997,7 +2997,7 @@ const ptBR = {
       title: "Aonde você quer ir?",
       closeAria: "Fechar busca",
       help: "Digite para filtrar as áreas. Use as setas para navegar pelos resultados, Enter para abrir e Escape para fechar.",
-      placeholder: "Busque por salão, caixa, estoque, Sinapse…",
+      placeholder: "Busque por salão, caixa, estoque, ALI…",
       inputAria: "Buscar área do sistema",
       results_one: "{{count}} resultado disponível.",
       results_other: "{{count}} resultados disponíveis.",
@@ -3009,11 +3009,11 @@ const ptBR = {
       footer: "Busca global Restaurant OS",
     },
     sinapse: {
-      nudgeTitle: "A Sinapse te chama: {{title}} — {{message}}",
-      askFull: "Pergunte à Sinapse — a inteligência do sistema",
-      nudgeAria_one: "Sinapse tem {{count}} aviso: {{title}}",
-      nudgeAria_other: "Sinapse tem {{count}} avisos: {{title}}",
-      ask: "Pergunte à Sinapse",
+      nudgeTitle: "A ALI te chama: {{title}} — {{message}}",
+      askFull: "Pergunte à ALI — a inteligência do sistema",
+      nudgeAria_one: "ALI tem {{count}} aviso: {{title}}",
+      nudgeAria_other: "ALI tem {{count}} avisos: {{title}}",
+      ask: "Pergunte à ALI",
     },
   },
   app: {
@@ -3842,8 +3842,8 @@ const ptBR = {
         cancelled: "Cancelado",
       },
       capabilities: {
-        aiRecommendations: "Recomendações da Sinapse",
-        aiExecutions: "Execuções da Sinapse",
+        aiRecommendations: "Recomendações da ALI",
+        aiExecutions: "Execuções da ALI",
         integrationConnections: "Conexões de integração",
         partnerApiRequests: "Requisições da API parceira",
         webhookDeliveries: "Entregas de webhook",

@@ -86,7 +86,7 @@ const enUS: TranslationResource = {
      * come looking for what to do in the shift that is running right now.
      */
     ai: {
-      label: "Sinapse",
+      label: "ALI",
       desc: "Ask, decide and follow the shift",
     },
     settings: {
@@ -2884,7 +2884,7 @@ const enUS: TranslationResource = {
       title: "Where do you want to go?",
       closeAria: "Close search",
       help: "Type to filter the areas. Use the arrow keys to move through the results, Enter to open and Escape to close.",
-      placeholder: "Search for floor, cash, inventory, Sinapse…",
+      placeholder: "Search for floor, cash, inventory, ALI…",
       inputAria: "Search system areas",
       results_one: "{{count}} result available.",
       results_other: "{{count}} results available.",
@@ -2896,11 +2896,11 @@ const enUS: TranslationResource = {
       footer: "Restaurant OS global search",
     },
     sinapse: {
-      nudgeTitle: "Sinapse is calling you: {{title}} — {{message}}",
-      askFull: "Ask Sinapse — the system's intelligence",
-      nudgeAria_one: "Sinapse has {{count}} notice: {{title}}",
-      nudgeAria_other: "Sinapse has {{count}} notices: {{title}}",
-      ask: "Ask Sinapse",
+      nudgeTitle: "ALI is calling you: {{title}} — {{message}}",
+      askFull: "Ask ALI — the system's intelligence",
+      nudgeAria_one: "ALI has {{count}} notice: {{title}}",
+      nudgeAria_other: "ALI has {{count}} notices: {{title}}",
+      ask: "Ask ALI",
     },
   },
   app: {
@@ -3669,8 +3669,8 @@ const enUS: TranslationResource = {
         cancelled: "Cancelled",
       },
       capabilities: {
-        aiRecommendations: "Sinapse recommendations",
-        aiExecutions: "Sinapse executions",
+        aiRecommendations: "ALI recommendations",
+        aiExecutions: "ALI executions",
         integrationConnections: "Integration connections",
         partnerApiRequests: "Partner API requests",
         webhookDeliveries: "Webhook deliveries",

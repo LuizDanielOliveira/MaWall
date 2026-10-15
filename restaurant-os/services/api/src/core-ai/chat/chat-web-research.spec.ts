@@ -3,6 +3,8 @@ import {
   extractResearchUserUrls,
   countryFromLocale,
   WEB_SOURCE_LIMIT,
+  WEB_RESEARCH_INSTRUCTIONS,
+  WEB_RESEARCH_PROMPT_VERSION,
   webSiteOf,
 } from './chat-web-research';
 
@@ -19,7 +21,12 @@ const research = (citations: Array<[string, string]>) => ({
   searches: ['consulta'],
 });
 
-describe('buildWebResearchOutput: fontes da internet para a Sinapse', () => {
+describe('buildWebResearchOutput: fontes da internet para a ALI', () => {
+  it('identifica a assistente como ALI na pesquisa externa', () => {
+    expect(WEB_RESEARCH_INSTRUCTIONS).toContain('para a ALI,');
+    expect(WEB_RESEARCH_INSTRUCTIONS).not.toMatch(/\bsinapse\b/i);
+    expect(WEB_RESEARCH_PROMPT_VERSION).toBe('web-research-v3-ali-identity');
+  });
   it('agrupa as citacoes por pagina, com o trecho literal e uma ref por fonte', () => {
     const counter = { next: 0 };
     const output = buildWebResearchOutput(

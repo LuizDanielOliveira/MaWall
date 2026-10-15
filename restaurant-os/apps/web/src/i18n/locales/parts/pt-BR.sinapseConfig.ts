@@ -11,11 +11,11 @@
 const ptBRSinapseConfig = {
   settings: {
     sinapseArrival: {
-      title: "Sinapse Chegada",
+      title: "ALI Chegada",
       intro:
-        "A Sinapse calcula quando cada corrida deve sair e com quem. Ela nunca despacha sozinha: no modo assistido, sugere na Central de Rotas e o operador decide.",
-      loading: "Lendo a configuração da Sinapse…",
-      loadFailed: "Não foi possível ler a configuração da Sinapse.",
+        "A ALI calcula quando cada corrida deve sair e com quem. Ela nunca despacha sozinha: no modo assistido, sugere na Central de Rotas e o operador decide.",
+      loading: "Lendo a configuração da ALI…",
+      loadFailed: "Não foi possível ler a configuração da ALI.",
       retry: "Tentar de novo",
       modeTitle: "Modo",
       branchMode: "Modo desta filial",
@@ -36,7 +36,7 @@ const ptBRSinapseConfig = {
         envOff:
           "Agora: desligada pelo servidor. Nada é calculado nesta filial.",
         envObserve:
-          "Agora: observando. O servidor limita a Sinapse a observar; a sugestão não aparece.",
+          "Agora: observando. O servidor limita a ALI a observar; a sugestão não aparece.",
         tenant:
           "Agora: observando. A empresa ainda não liberou as sugestões de saída (Configurações › Usuários › Recursos da conta).",
         branchOff: "Agora: desligada nesta filial.",
@@ -93,7 +93,7 @@ const ptBRSinapseConfig = {
       policies: {
         title: "Qualidade na chegada",
         intro:
-          "O limite de minutos depois de pronto e as cargas incompatíveis vêm do cadastro abaixo. É regra da loja: a Sinapse não mede o alimento.",
+          "O limite de minutos depois de pronto e as cargas incompatíveis vêm do cadastro abaixo. É regra da loja: a ALI não mede o alimento.",
         qualityLimitPolicy: "Quando uma parada passaria do limite",
         loadCompatibilityPolicy: "Quando duas paradas têm carga incompatível",
         WARN: "só avisar na sugestão (o plano não muda)",
@@ -106,14 +106,14 @@ const ptBRSinapseConfig = {
       outcomes: {
         title: "Resultados",
         intro:
-          "O que a Sinapse previu contra o que aconteceu na rua: prontidão, saída, chegada e se a sugestão foi seguida.",
+          "O que a ALI previu contra o que aconteceu na rua: prontidão, saída, chegada e se a sugestão foi seguida.",
         show: "Ver os resultados",
         loadError: "Não deu para abrir os resultados. Tente de novo.",
       },
       router: {
         title: "Roteirizador",
         intro:
-          "Com o roteirizador ligado, a Sinapse usa os tempos de ida e de volta de cada trecho (rua de mão única conta), medidos pelo perfil de carro; para a moto é estimativa. Cada consulta gasta elementos do orçamento do dia; sem orçamento, nada é chamado.",
+          "Com o roteirizador ligado, a ALI usa os tempos de ida e de volta de cada trecho (rua de mão única conta), medidos pelo perfil de carro; para a moto é estimativa. Cada consulta gasta elementos do orçamento do dia; sem orçamento, nada é chamado.",
         provider: "Matriz de tempos",
         providers: {
           OFF: "estimativa em linha reta (sem custo)",

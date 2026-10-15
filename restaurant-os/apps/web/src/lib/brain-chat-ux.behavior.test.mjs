@@ -121,7 +121,7 @@ const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
     AGENT_COLOR: {},
     AGENT_FALLBACK_ICON: () => null,
     AGENT_ICON: {},
-    SINAPSE_NAME: "Sinapse",
+    SINAPSE_NAME: "ALI",
   },
   "../../ui/formatters": {
     branchDateKey: () => "2026-10-11",
@@ -690,6 +690,110 @@ const mascotReply = (overrides = {}) => ({
   actions: [],
   ...overrides,
 });
+
+test("progress details stay collapsed through streamed claims, reset and completion until explicitly opened", async () => {
+  const env = await open({ streaming: true });
+  try {
+    await env.ask("Confira os calculos");
+    await waitFor(() => server.streamOptions);
+    const toggle = env.q(".bchat-details-toggle");
+    const panel = document.getElementById(toggle.getAttribute("aria-controls"));
+    const live = env.q('[aria-live="polite"]');
+    const pendingAnnouncement = live.textContent;
+    assert.equal(toggle.type, "button");
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    assert.match(toggle.textContent, /brain.sinapse.showDetails/);
+    assert.ok(panel.hidden);
+    assert.equal(env.q(".bchat-steps"), null);
+    assert.ok(env.q(".bchat-who-thinking"));
+    assert.ok(env.button("brain.chat.stopAria"));
+
+    const steps = Array.from({ length: 12 }, (_, index) => ({
+      key: `calculate-${index}`, tool: "calculate", label: "Conferindo calculos",
+      state: index === 11 ? "running" : "done",
+    }));
+    await act(async () => server.streamOptions.onEvent({ event: "progress", data: { steps } }));
+    assert.ok(panel.hidden);
+    assert.equal(env.q(".bchat-steps"), null);
+    assert.equal(live.textContent, pendingAnnouncement, "individual tool steps must not spam the live region");
+    const claim = { index: 0, kind: "fact", text: "Calculo validado.", refs: [], figures: [], entities: [], sources: [] };
+    await act(async () => server.streamOptions.onEvent({ event: "claim", data: claim }));
+    assert.match(env.q(".bchat-answer").textContent, /Calculo validado/);
+    assert.equal(env.q(".bchat-steps"), null);
+    await act(async () => server.streamOptions.onEvent({ event: "reset", data: { reason: "fallback" } }));
+    assert.equal(env.q(".bchat-steps"), null);
+    await act(async () => server.replies[0].resolve(mascotReply()));
+    await waitFor(() => env.button("brain.chat.copyResponse"));
+    assert.equal(env.q(".bchat-details-toggle"), toggle);
+    assert.equal(document.getElementById(toggle.getAttribute("aria-controls")), panel);
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    assert.ok(panel.hidden);
+    assert.equal(env.q(".bchat-steps"), null, "completion must never flash the hidden list");
+    assert.equal(live.textContent, "brain.chat.liveReady");
+
+    toggle.focus();
+    await click(toggle);
+    assert.equal(toggle.getAttribute("aria-expanded"), "true");
+    assert.match(toggle.textContent, /brain.sinapse.hideDetails/);
+    assert.equal(panel.hidden, false);
+    assert.equal(panel.querySelectorAll(".bchat-step").length, 12, "final detail retains every actual step");
+    assert.equal(panel.querySelector(".is-running"), null);
+    assert.equal(panel.querySelector(".bchat-steps").closest("[aria-live]"), null);
+    await click(toggle);
+    assert.ok(panel.hidden);
+    assert.equal(env.q(".bchat-steps"), null);
+    assert.equal(document.activeElement, toggle);
+  } finally {
+    await env.close();
+  }
+});
+
+for (const outcome of ["done", "error", "stopped"]) {
+  test(`an explicitly opened progress disclosure preserves the choice through streaming and ${outcome}`, async () => {
+    const env = await open({ streaming: true });
+    try {
+      await env.ask("Pesquise e confira");
+      await waitFor(() => server.streamOptions);
+      const toggle = env.q(".bchat-details-toggle");
+      const panel = document.getElementById(toggle.getAttribute("aria-controls"));
+      await click(toggle);
+      assert.equal(panel.hidden, false);
+      assert.equal(panel.querySelectorAll(".bchat-step").length, 1);
+      await act(async () => server.streamOptions.onEvent({
+        event: "progress", data: { steps: [
+          { key: "web.search", tool: "search_web", label: "Web", state: "done" },
+          { key: "calculate", tool: "calculate", label: "Conferindo", state: "running" },
+        ] },
+      }));
+      assert.equal(panel.querySelectorAll(".bchat-step").length, 2);
+      await act(async () => server.streamOptions.onEvent({
+        event: "claim", data: { index: 0, kind: "fact", text: "Uma frase conferida.", refs: [], figures: [], entities: [], sources: [] },
+      }));
+      assert.match(env.q(".bchat-answer").textContent, /Uma frase conferida/);
+      assert.equal(panel.hidden, false);
+      if (outcome === "stopped") {
+        await click(env.button("brain.chat.stopAria"));
+        await waitFor(() => server.cancelled.length === 1);
+        assert.deepEqual(server.cancelled[0], ["tok", server.asked[0].clientRequestId]);
+      } else {
+        await act(async () => {
+          if (outcome === "error") server.replies[0].reject(new Error("fixture unavailable"));
+          else server.replies[0].resolve(mascotReply());
+        });
+      }
+      await waitFor(() => env.q(".bchat-turn.is-assistant:not(.is-pending)"));
+      assert.equal(env.q(".bchat-details-toggle"), toggle);
+      assert.equal(toggle.getAttribute("aria-expanded"), "true");
+      assert.equal(panel.hidden, false);
+      assert.equal(panel.querySelectorAll(".bchat-step").length, 2);
+      await click(toggle);
+      assert.ok(panel.hidden);
+      assert.equal(env.q(".bchat-steps"), null);
+    } finally {
+      await env.close();
+    }
+  });
+}
 
 test("reopened history keeps the blue mascot on every answer without replaying motion", async () => {
   const env = await open();

@@ -171,23 +171,23 @@ const overview: OverviewResource = {
       closed: "Cash closed",
     },
     recommendation: {
-      kicker: "Sinapse · auditable synthesis",
+      kicker: "ALI · auditable synthesis",
       title: "Operational recommendation",
       aiBadge: "Assistive AI",
       confidence: "Confidence",
       origin: "Source",
       evidenceToggle: "View evidence used",
-      humanNote: "A Sinapse recommendation. You decide and act.",
+      humanNote: "A ALI recommendation. You decide and act.",
       noBasisTitle: "No basis to recommend.",
       noBasis: {
         loading:
           "The floor reading has not arrived yet; there is nothing to recommend without it.",
         error:
-          "The floor reading failed; without it Sinapse recommends nothing.",
+          "The floor reading failed; without it ALI recommends nothing.",
         forbidden:
           "The server refused the floor reading; there is no recommendation without it.",
         unavailable:
-          "Your profile cannot access the floor; Sinapse has no basis here.",
+          "Your profile cannot access the floor; ALI has no basis here.",
       },
       confidenceNone: "None · no source",
       noBasisSource: "Floor · required source",

@@ -143,9 +143,8 @@ const DASHBOARD_LABELS: Record<(typeof DASHBOARD_SECTIONS)[number], LocalizedTex
   integrations: text("Integrações", "Integrations"),
   onboarding: text("Implantação", "Implementation"),
   delivery: text("Rotas e entregas", "Routes and delivery"),
-  // O menu do painel chama esta tela de "Sinapse" desde 11/10/2026: abre na
-  // conversa, com a aba "Turno" ao lado.
-  ai: text("Sinapse", "Sinapse"),
+  // A tela da ALI abre na conversa, com a aba "Turno" ao lado.
+  ai: text("ALI", "ALI"),
   settings: text("Configurações", "Settings"),
   help: text("Central de Ajuda", "Help Center"),
 };
@@ -193,8 +192,8 @@ const SETTINGS_LABELS: Record<(typeof SETTINGS_SURFACES)[number], LocalizedText>
 
 const BRAIN_LABELS: Record<(typeof BRAIN_SURFACES)[number], LocalizedText> = {
   clarification: text("Respostas guiadas", "Guided answers"),
-  "restaurant-memory": text("Memória da Sinapse", "Sinapse memory"),
-  "conversation-memory": text("O que a Sinapse lembra desta conversa", "What Sinapse remembers from this conversation"),
+  "restaurant-memory": text("Memória da ALI", "ALI memory"),
+  "conversation-memory": text("O que a ALI lembra desta conversa", "What ALI remembers from this conversation"),
   attachments: text("Anexos da conversa", "Conversation attachments"),
   now: text("Agora", "Now"),
   forecast: text("Previsão", "Forecast"),
@@ -390,8 +389,8 @@ const ACTION_SPECS: readonly ActionSpec[] = [
   action("delivery.register-courier", "dashboard.delivery.main", "Cadastrar", "Register", ["delivery.courier.manage"]),
   action("delivery.notify-customer", "dashboard.delivery.main", "Avisar cliente", "Notify customer", ["delivery.view"]),
   action("ai.answer-choices", "dashboard.ai.clarification", "Continuar com essas respostas", "Continue with these answers", ["report.view"]),
-  action("ai.read-conversation-memory", "dashboard.ai.conversation-memory", "O que a Sinapse lembra desta conversa", "What Sinapse remembers from this conversation", ["report.view"]),
-  action("ai.read-restaurant-memory", "dashboard.ai.restaurant-memory", "Memória da Sinapse", "Sinapse memory", ["report.view"]),
+  action("ai.read-conversation-memory", "dashboard.ai.conversation-memory", "O que a ALI lembra desta conversa", "What ALI remembers from this conversation", ["report.view"]),
+  action("ai.read-restaurant-memory", "dashboard.ai.restaurant-memory", "Memória da ALI", "ALI memory", ["report.view"]),
   action("ai.save-memory", "dashboard.ai.restaurant-memory", "Salvar memória", "Save memory", ["settings.manage"]),
   action("ai.delete-memory", "dashboard.ai.restaurant-memory", "Apagar", "Delete", ["settings.manage"]),
   action("ai.attach-document", "dashboard.ai.attachments", "Anexar foto ou PDF", "Attach photo or PDF", ["settings.manage"]),
@@ -663,8 +662,8 @@ const DASHBOARD_SYNONYMS: Partial<
     "en-US": ["report", "revenue", "sales", "margin"],
   },
   ai: {
-    "pt-BR": ["Sinapse", "turno", "comando do turno", "conversa", "recomendação", "memória", "lembrar", "anexo", "respostas guiadas"],
-    "en-US": ["Sinapse", "shift", "chat", "recommendation", "memory", "remember", "attachment", "guided answers"],
+    "pt-BR": ["ALI", "Sinapse", "turno", "comando do turno", "conversa", "recomendação", "memória", "lembrar", "anexo", "respostas guiadas"],
+    "en-US": ["ALI", "Sinapse", "shift", "chat", "recommendation", "memory", "remember", "attachment", "guided answers"],
   },
   sell: {
     "pt-BR": ["venda rápida", "balcão", "venda sem mesa"],

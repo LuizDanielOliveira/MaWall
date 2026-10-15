@@ -176,7 +176,7 @@ export class InitiativeService {
           branchId,
           type: 'GENERAL',
           title: CONFIG_TITLE,
-          summary: 'Governança da iniciativa da Sinapse',
+          summary: 'Governança da iniciativa da ALI',
           data,
         },
       });

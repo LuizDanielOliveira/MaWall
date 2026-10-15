@@ -381,7 +381,7 @@ const ptBRBrain = {
           "Informe um número válido. Você pode usar vírgula nos decimais.",
         note: "Suas escolhas preparam a próxima etapa. Alterações ainda passam pela sua confirmação.",
         submit: "Continuar com essas respostas",
-        sent: "Respostas enviadas. A Sinapse está preparando o próximo passo.",
+        sent: "Respostas enviadas. A ALI está preparando o próximo passo.",
         sentShort: "Enviado",
       },
       stream: {
@@ -397,8 +397,8 @@ const ptBRBrain = {
       },
       memory: {
         menu: "Opções da conversa",
-        title: "Memória da Sinapse",
-        conversation: "O que a Sinapse lembra desta conversa",
+        title: "Memória da ALI",
+        conversation: "O que a ALI lembra desta conversa",
         proposal: "Lembrar isto?",
         saveNote: "Só será lembrado nas próximas conversas se você salvar.",
         permission:
@@ -412,9 +412,9 @@ const ptBRBrain = {
         summaryDescription:
           "Resumo de contexto da conversa. Os números atuais continuam sendo conferidos nos dados do restaurante.",
         empty:
-          "Nenhuma memória salva ainda. Você pode pedir à Sinapse para lembrar uma preferência.",
+          "Nenhuma memória salva ainda. Você pode pedir à ALI para lembrar uma preferência.",
         noSummary:
-          "Esta conversa ainda cabe no histórico completo. A Sinapse usa as mensagens originais, sem precisar de um resumo.",
+          "Esta conversa ainda cabe no histórico completo. A ALI usa as mensagens originais, sem precisar de um resumo.",
         deleteConfirm: "Apagar esta memória?",
         delete: "Apagar",
         cancel: "Cancelar",
@@ -496,8 +496,8 @@ const ptBRBrain = {
         "Pergunte sobre o salão, a previsão, o padrão da casa ou o que fazer agora. Seis agentes leem a verdade viva e cada resposta cita a evidência que a sustenta.",
       consulted: "consultados",
       thinking: "A {{name}} está pensando…",
-      liveThinking: "A Sinapse está consultando as fontes autorizadas.",
-      liveReady: "Resposta da Sinapse disponível.",
+      liveThinking: "A ALI está consultando as fontes autorizadas.",
+      liveReady: "Resposta da ALI disponível.",
       sourceLlm: "Modelo de linguagem · sobre evidência real",
       sourceDeterministic: "Modo determinístico",
       copyResponse: "Copiar resposta",
@@ -535,8 +535,8 @@ const ptBRBrain = {
      */
     sinapse: {
       view: {
-        aria: "Escolher entre a Sinapse e o turno",
-        sinapse: "Sinapse",
+        aria: "Escolher entre a ALI e o turno",
+        sinapse: "ALI",
         turno: "Turno",
       },
       greeting: {
@@ -567,7 +567,7 @@ const ptBRBrain = {
         "Lê o restaurante inteiro, mostra de onde tirou cada número e só muda algo quando você confirma.",
       placeholderHome: "Pergunte ou peça qualquer coisa à {{name}}…",
       placeholder: "Responda ou peça outra coisa…",
-      hintLead: "Peça para a Sinapse",
+      hintLead: "Peça para a ALI",
       hint: {
         compare: "comparar o faturamento desta semana com a anterior",
         profit: "mostrar os pratos que mais dão lucro",
@@ -577,7 +577,7 @@ const ptBRBrain = {
       toggle: {
         web: "Pesquisar na web",
         webHint:
-          "A Sinapse pesquisa na internet e mostra a página de cada fonte.",
+          "A ALI pesquisa na internet e mostra a página de cada fonte.",
         deep: "Pensar mais a fundo",
         deepHint: "Mais tempo de raciocínio para a pergunta difícil.",
       },
@@ -594,7 +594,7 @@ const ptBRBrain = {
         situation: "Olhando o salão agora",
         forecast: "Lendo a previsão",
         profile: "Comparando com o normal da casa",
-        performance: "Conferindo o histórico da Sinapse",
+        performance: "Conferindo o histórico da ALI",
         pending: "Vendo o que está pendente",
         help: "Consultando a ajuda revisada",
         menu: "Conferindo o cardápio",
@@ -622,7 +622,9 @@ const ptBRBrain = {
         done: "concluído",
         failed: "não concluído",
       },
-      stepsAria: "O que a Sinapse está fazendo",
+      stepsAria: "O que a ALI está fazendo",
+      showDetails: "Ver detalhes",
+      hideDetails: "Ocultar detalhes",
       thought_one: "pensou por {{seconds}} s · {{count}} passo",
       thought_other: "pensou por {{seconds}} s · {{count}} passos",
       thoughtSteps_one: "{{count}} passo",
@@ -689,7 +691,7 @@ const ptBRBrain = {
       rankOrdinal: "{{rank}}º",
     },
     daily: {
-      writtenByAi: "Escrito pela Sinapse",
+      writtenByAi: "Escrito pela ALI",
       autoSummary: "Resumo automático",
       revenue: "Faturamento",
       bills_one: "{{count}} conta",
@@ -725,13 +727,13 @@ const ptBRBrain = {
       samples_other: "{{count}} amostras",
       seenSince: "revista {{count}}× · desde {{date}}",
       signalStrength: "força do sinal {{score}}/100",
-      emptyTitle: "A Sinapse ainda está dormindo sobre os dados",
+      emptyTitle: "A ALI ainda está dormindo sobre os dados",
       emptyBody:
         "Conforme o histórico cresce, ela detecta padrões observacionais e destaca os que reaparecem em novas consolidações.",
       headCount:
         "{{total}} padrão(ões) observado(s) · {{recurring}} recorrente(s)",
       headBody:
-        "A Sinapse revê o histórico e encontra associações recorrentes. Elas informam sugestões, mas não são tratadas como prova de causa.",
+        "A ALI revê o histórico e encontra associações recorrentes. Elas informam sugestões, mas não são tratadas como prova de causa.",
       foot: "Padrões observacionais derivados do perfil operacional — podem refletir confundidores e somem quando o sinal deixa de reaparecer.",
     },
     initiative: {
@@ -741,12 +743,12 @@ const ptBRBrain = {
         drift: "Fora do padrão",
         risk: "Sobrecarga agora",
       },
-      calledYou: "A Sinapse te chamou {{count}}×",
+      calledYou: "A ALI te chamou {{count}}×",
       onNothingUrgent: "Proatividade ligada — nada urgente agora",
       off: "Proatividade desligada",
       explainer:
         "A IA só interrompe quando vale: previsão de lotação, um caso passado ruim parecido, movimento fora do padrão ou sobrecarga. Sempre rastreável.",
-      noActiveNudges: "Sem avisos ativos. A Sinapse está vigiando em silêncio.",
+      noActiveNudges: "Sem avisos ativos. A ALI está vigiando em silêncio.",
       doNotDisturb: "Não incomodar",
       nightQuiet: "Silêncio noturno (00h–06h)",
       onlyCallIf: "Só me chame se for",
@@ -758,7 +760,7 @@ const ptBRBrain = {
       },
       maxPerHour: "No máximo por hora",
       categoriesLabel: "Categorias que podem me chamar",
-      foot: "A Sinapse aprende com o descarte: se você dispensa a mesma categoria várias vezes seguidas, ela recua o limiar sozinha.",
+      foot: "A ALI aprende com o descarte: se você dispensa a mesma categoria várias vezes seguidas, ela recua o limiar sozinha.",
     },
     memory: {
       daypart: {
@@ -779,13 +781,13 @@ const ptBRBrain = {
       resolvedIn: "resolveu em {{min}}min",
       resolved: "resolveu",
       didNotWork: "não deu certo",
-      recalling: "A Sinapse está lembrando",
+      recalling: "A ALI está lembrando",
       emptyRecall:
-        "Nada parecido com agora na memória — a situação atual é nova para a Sinapse.",
+        "Nada parecido com agora na memória — a situação atual é nova para a ALI.",
       timelineHead: "Linha do tempo · {{count}} episódio(s) vivido(s)",
       recalledTimes: "lembrado {{count}}×",
       emptyTimeline:
-        "A memória episódica está começando — a Sinapse guarda cada situação notável (lotação, atraso, uma ação que deu certo) para recordar depois.",
+        "A memória episódica está começando — a ALI guarda cada situação notável (lotação, atraso, uma ação que deu certo) para recordar depois.",
     },
     menu: {
       quadrant: {
@@ -821,7 +823,7 @@ const ptBRBrain = {
         blind: "não confio ainda",
       },
       measuredConfidence: "confiança medida",
-      wantsToLearn: "O que a Sinapse ainda quer aprender",
+      wantsToLearn: "O que a ALI ainda quer aprender",
     },
     stock: {
       daysOfStock: "~{{days}} dia(s) de estoque",
@@ -952,7 +954,7 @@ const ptBRBrain = {
         "Memória: isso lembra {{date}} ({{similarity}}% parecido) — {{note}}.",
       selfAssessment: "Autoavaliação: {{headline}}",
       sleepDiscovery: 'Descoberta no "sono": {{statement}}',
-      initiative: "Iniciativa — a Sinapse chama: {{title}}. {{message}}",
+      initiative: "Iniciativa — a ALI chama: {{title}}. {{message}}",
     },
     memoryLabel: {
       title: "MEMÓRIA VIVA",
@@ -965,12 +967,12 @@ const ptBRBrain = {
       stayPattern: "normal da casa: permanência mediana de {{minutes}}min",
     },
     header: {
-      title: "Sinapse · Organismo",
+      title: "ALI · Organismo",
       subtitle: "dentro do sistema · o sangue correndo",
       exit: "Voltar ao painel",
     },
     console: {
-      title: "Sinapse · raciocínio ao vivo",
+      title: "ALI · raciocínio ao vivo",
       tag: "10 agentes · tempo real",
       flowAria: "Fluxo auditável da inteligência",
       inputLabel: "Entrada",
@@ -985,7 +987,7 @@ const ptBRBrain = {
       scroll: "scroll para mergulhar · toque numa ilha para focar",
     },
     intel: {
-      aria: "Inteligência da Sinapse",
+      aria: "Inteligência da ALI",
       title: "Inteligência viva",
       impactWindow: "Impacto · {{days}}d",
       impactSub: "{{time}} protegidos · {{rate}}% concretizadas",
@@ -1047,7 +1049,7 @@ const ptBRBrain = {
       summary: "Resumo do turno",
       outlook: "Previsão das próximas horas",
       learnings: "Aprendizados e playbooks",
-      autonomy: "O que a Sinapse pode fazer",
+      autonomy: "O que a ALI pode fazer",
       audit: "Histórico e auditoria",
       menuEngineering: "Engenharia de cardápio",
       benchmark: "Comparar unidades",
@@ -1055,9 +1057,9 @@ const ptBRBrain = {
     },
 
     ask: {
-      label: "Pergunte à Sinapse",
+      label: "Pergunte à ALI",
       placeholder: "Pergunte qualquer coisa sobre o turno…",
-      open: "Perguntar à Sinapse",
+      open: "Perguntar à ALI",
       send: "Perguntar",
       preparing: "Preparando a conversa…",
       prep1: "O que falta preparar?",
@@ -1076,14 +1078,14 @@ const ptBRBrain = {
       attention: "Atenção",
       critical: "Crítico",
       unknown: "Dados desatualizados",
-      limited: "Sinapse em modo limitado",
+      limited: "ALI em modo limitado",
       unreadable: "Sem leitura",
       reading: "Lendo o restaurante",
       closed: "Turno fechado",
       controlledSentence:
         "Movimento dentro do esperado. Nenhuma decisão aguardando você neste momento.",
       quietSentence:
-        "Turno aberto e ainda sem movimento. A Sinapse começa a comparar os sinais assim que os primeiros pedidos entrarem.",
+        "Turno aberto e ainda sem movimento. A ALI começa a comparar os sinais assim que os primeiros pedidos entrarem.",
       attentionSentence_one:
         "A operação está de pé, com {{count}} ponto aguardando sua decisão.",
       attentionSentence_other:
@@ -1097,11 +1099,11 @@ const ptBRBrain = {
       limitedSentence:
         "O monitoramento básico continua funcionando. Perguntas, previsões avançadas e novas recomendações estão temporariamente pausadas.",
       closedSentence:
-        "Nenhum turno aberto agora. A Sinapse acompanha o sistema, mas não tem operação para comparar.",
+        "Nenhum turno aberto agora. A ALI acompanha o sistema, mas não tem operação para comparar.",
       prepSentence:
-        "Antes da abertura. A Sinapse está conferindo estoque, reservas e escala para o turno que vem.",
+        "Antes da abertura. A ALI está conferindo estoque, reservas e escala para o turno que vem.",
       readingSentence:
-        "A Sinapse ainda está lendo salão, cozinha e caixa. O estado do turno aparece assim que a primeira leitura terminar.",
+        "A ALI ainda está lendo salão, cozinha e caixa. O estado do turno aparece assim que a primeira leitura terminar.",
       unreachableSentence:
         "Não foi possível ler o restaurante agora. Nenhum número desta tela é medição até a leitura voltar — confira o salão e a cozinha diretamente.",
       offlineSentence:
@@ -1130,7 +1132,7 @@ const ptBRBrain = {
         "Ainda não há histórico suficiente para prever as próximas horas desta unidade.",
       emptyTitle: "Previsão ainda indisponível",
       emptyBody:
-        "A Sinapse não estima ocupação sem histórico suficiente desta unidade.",
+        "A ALI não estima ocupação sem histórico suficiente desta unidade.",
       tableCaption: "Procura prevista por janela",
       now: "agora",
       capacityLine_one: "capacidade · {{count}} mesa",
@@ -1232,8 +1234,8 @@ const ptBRBrain = {
       openTable: "Abrir a mesa",
       clear: "Nada aguardando você agora",
       clearBody:
-        "A Sinapse continua acompanhando salão, cozinha e caixa, e só interrompe quando houver motivo verificável.",
-      criticalBriefing: "A Sinapse encontrou algo que precisa da sua leitura",
+        "A ALI continua acompanhando salão, cozinha e caixa, e só interrompe quando houver motivo verificável.",
+      criticalBriefing: "A ALI encontrou algo que precisa da sua leitura",
     },
 
     queue: {
@@ -1256,7 +1258,7 @@ const ptBRBrain = {
       resolved:
         "Aprovada por {{actor}} · a situação normalizou em {{minutes}} min.",
       pending:
-        "Aprovada por {{actor}} · a Sinapse ainda está observando o desfecho.",
+        "Aprovada por {{actor}} · a ALI ainda está observando o desfecho.",
       openImpact: "Ver o impacto medido",
     },
 
@@ -1290,17 +1292,17 @@ const ptBRBrain = {
       purchaseDraft:
         "Cria um rascunho de compra para conferência. Nada é comprado e nenhum fornecedor é acionado.",
       briefing:
-        "Registra a sua resposta para a Sinapse aprender. Nenhuma alteração é feita na operação.",
+        "Registra a sua resposta para a ALI aprender. Nenhuma alteração é feita na operação.",
       nudge:
-        "Nada é alterado: este item existe para você olhar e decidir fora da Sinapse.",
-      generic: "A Sinapse aplica a ação e registra quem aprovou.",
+        "Nada é alterado: este item existe para você olhar e decidir fora da ALI.",
+      generic: "A ALI aplica a ação e registra quem aprovou.",
     },
 
     confirm: {
       cancel: "Agora não",
       reversible: "Você pode desfazer isso depois.",
       irreversible: "Isto não se desfaz com um clique.",
-      unknownRevert: "A Sinapse não sabe dizer se esta ação se desfaz.",
+      unknownRevert: "A ALI não sabe dizer se esta ação se desfaz.",
     },
 
     confidence: {
@@ -1309,11 +1311,11 @@ const ptBRBrain = {
       low: "Confiança baixa",
       unknown: "Confiança não calculada",
       fromLadder:
-        "Autonomia atual desta ação: {{level}}. A Sinapse aprendeu isso com o histórico de aprovações.",
+        "Autonomia atual desta ação: {{level}}. A ALI aprendeu isso com o histórico de aprovações.",
       noLadder:
         "Ainda não há histórico suficiente desta ação para calibrar a confiança.",
       briefing:
-        "Vinda da leitura do turno; a Sinapse não calcula confiança para texto livre.",
+        "Vinda da leitura do turno; a ALI não calcula confiança para texto livre.",
       nudge: "Regra determinística da unidade, sem estimativa de confiança.",
     },
 
@@ -1329,11 +1331,11 @@ const ptBRBrain = {
       resolutionRate:
         "{{resolved}} de {{observed}} situações deste tipo se resolveram depois da ação.",
       notMeasured:
-        "O efeito deste tipo de ação ainda não foi medido aqui. A Sinapse vai registrar o resultado desta vez.",
+        "O efeito deste tipo de ação ainda não foi medido aqui. A ALI vai registrar o resultado desta vez.",
       briefing:
         "Esta é uma leitura, não uma ação automática: nada muda no sistema até você decidir o que fazer.",
       nudge:
-        "Aviso da política de alertas da unidade. A Sinapse não propõe execução automática aqui.",
+        "Aviso da política de alertas da unidade. A ALI não propõe execução automática aqui.",
     },
 
     evidence: {
@@ -1356,9 +1358,9 @@ const ptBRBrain = {
       empty:
         "Este item veio de uma regra fixa da unidade, sem cadeia de raciocínio para mostrar.",
       caveat:
-        "A Sinapse mostra evidência, regra e contexto — não o raciocínio interno bruto do modelo.",
+        "A ALI mostra evidência, regra e contexto — não o raciocínio interno bruto do modelo.",
       observed:
-        "A Sinapse leu {{tables}} mesas abertas e {{orders}} pedidos ativos nesta leitura.",
+        "A ALI leu {{tables}} mesas abertas e {{orders}} pedidos ativos nesta leitura.",
       predicted:
         "A previsão aponta pressão de ocupação em {{minutes}} minutos.",
       validatedAllowed:
@@ -1391,7 +1393,7 @@ const ptBRBrain = {
         "As áreas marcadas como “Executar” seguem sozinhas dentro das regras. Você pode parar tudo de uma vez.",
       stopped: "Automação pausada",
       stoppedBody:
-        "Nenhuma ação segue sozinha desde {{time}}. A Sinapse continua observando e recomendando.",
+        "Nenhuma ação segue sozinha desde {{time}}. A ALI continua observando e recomendando.",
       stop: "Pausar toda automação",
       resume: "Retomar automação",
       inFlight: "{{count}} ação em execução neste momento.",
@@ -1412,7 +1414,7 @@ const ptBRBrain = {
       noReason: "Sem histórico suficiente para explicar este nível ainda.",
       emptyAreas:
         "Nenhuma área com autonomia configurada nesta unidade. Tudo depende de uma pessoa.",
-      interrupt: "Quando a Sinapse pode te interromper",
+      interrupt: "Quando a ALI pode te interromper",
       history: "Últimas mudanças de autonomia",
       transition: "{{label}}: {{from}} → {{to}}",
       whoChanged: "Ver quem alterou, no histórico e auditoria",
@@ -1424,25 +1426,25 @@ const ptBRBrain = {
       },
       meaning: {
         observe:
-          "A Sinapse apenas acompanha e registra. Não sugere nada nesta área.",
+          "A ALI apenas acompanha e registra. Não sugere nada nesta área.",
         suggest:
-          "A Sinapse avisa quando vê algo, mas não deixa nada pronto para aplicar.",
+          "A ALI avisa quando vê algo, mas não deixa nada pronto para aplicar.",
         prepare:
-          "A Sinapse monta a ação, mostra o que vai mudar e espera a sua aprovação.",
+          "A ALI monta a ação, mostra o que vai mudar e espera a sua aprovação.",
         execute:
           "Ações reversíveis já autorizadas seguem sozinhas. Tudo fica registrado e pode ser revertido.",
       },
     },
 
     learn: {
-      subtitle: "O que a Sinapse observou nesta unidade e com que base.",
+      subtitle: "O que a ALI observou nesta unidade e com que base.",
       patterns: "O que se repete nesta unidade",
       basis:
         "Baseado em {{sample}} ocasiões parecidas · visto {{seen}} vezes entre {{first}} e {{last}}.",
       recurring: "Padrão recorrente",
       detected: "Observado uma vez",
       noPatterns:
-        "Ainda não há turnos suficientes para a Sinapse afirmar que algo se repete aqui.",
+        "Ainda não há turnos suficientes para a ALI afirmar que algo se repete aqui.",
       caveat:
         "Estes são padrões observados, não causas comprovadas. Duas coisas acontecerem juntas não significa que uma causou a outra.",
       works: "O que costuma funcionar",
@@ -1456,7 +1458,7 @@ const ptBRBrain = {
       feedbackBasis:
         "{{feedbacks}} respostas suas em {{days}} dias, sobre {{decisions}} decisões.",
       noAdjust:
-        "Nenhum ajuste ainda: a Sinapse precisa de mais respostas suas para mudar o que sugere.",
+        "Nenhum ajuste ainda: a ALI precisa de mais respostas suas para mudar o que sugere.",
       impact: "Impacto medido",
       impactBasis:
         "Em {{days}} dias, {{resolved}} de {{observed}} situações acompanhadas se resolveram depois de uma ação.",
@@ -1487,7 +1489,7 @@ const ptBRBrain = {
       costDay: "gasto no dia",
       calls: "chamadas ao provedor",
       cache: "aproveitamento de cache",
-      trust: "Onde a Sinapse acerta e onde ela é cega",
+      trust: "Onde a ALI acerta e onde ela é cega",
       noSample: "sem amostra",
       gaps: "O que ela não consegue ver",
     },
@@ -1498,7 +1500,7 @@ const ptBRBrain = {
       timeline: "O que aconteceu",
       by: "por {{actor}}",
       empty: "Nenhum episódio registrado neste período.",
-      council: "Deliberação da Sinapse",
+      council: "Deliberação da ALI",
       councilEmpty: "Nenhuma deliberação registrada ainda.",
       councilLoading: "Deliberando…",
       deliberate: "Deliberar de novo",

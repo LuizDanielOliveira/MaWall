@@ -6,7 +6,7 @@ import type { AiWebResearchInvocation } from '../ai-provider.port';
 
 const input: AiWebResearchInvocation = {
   workload: 'chat',
-  promptVersion: 'web-research-v2-fetch',
+  promptVersion: 'web-research-v3-ali-identity',
   modelClass: 'default',
   instructions: 'Research with citations.',
   query: 'preço de farinha',

@@ -328,7 +328,7 @@ export class AgentsService {
                 ? 'tudo saudável'
                 : 'aquecendo',
         detail: !this.llmConfigured
-          ? 'Nenhum provedor de linguagem ativo — a Sinapse responde por regras. Defina AI_PROVIDER e a chave correspondente no deploy, e ligue o recurso em Configurações › Usuários › Recursos.'
+          ? 'Nenhum provedor de linguagem ativo — a ALI responde por regras. Defina AI_PROVIDER e a chave correspondente no deploy, e ligue o recurso em Configurações › Usuários › Recursos.'
           : promptErrors > 0
             ? 'Chamadas de IA falharam nas últimas 24h — vigiando'
             : forecastDegraded

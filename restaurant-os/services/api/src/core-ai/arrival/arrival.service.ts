@@ -1193,7 +1193,7 @@ export class ArrivalService {
       throw new ConflictException({
         code: SINAPSE_MODE_OFF,
         message:
-          'A Sinapse esta desligada nesta filial; nenhuma resposta a sugestao e registrada.',
+          'A ALI esta desligada nesta filial; nenhuma resposta a sugestao e registrada.',
         limitedBy: current.limitedBy,
       });
     }

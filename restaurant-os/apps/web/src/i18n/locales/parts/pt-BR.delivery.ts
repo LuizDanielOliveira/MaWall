@@ -139,7 +139,7 @@ const ptBRDelivery = {
        * que o servidor soma: aguardando atribuicao.
        */
       statOnTheWay: "aguardando atribuição",
-      intelTitle: "A Sinapse recomenda",
+      intelTitle: "A ALI recomenda",
       lateEntry: "Entrega",
       lateOverdue: "atrasou",
       latePrioritize: "— priorize.",
@@ -615,7 +615,7 @@ const ptBRDelivery = {
       proofNote: "Comprovante ou observação",
       proofPlaceholder:
         "Ex.: Pix conferido, recebido por Maria, sem intercorrências",
-      ruleTitle: "A Sinapse vai interligar esta baixa.",
+      ruleTitle: "A ALI vai interligar esta baixa.",
       ruleText:
         "O recebimento entra no caixa aberto, o pedido é encerrado e o motoboy inicia o retorno. A distância final só fecha quando ele voltar à loja.",
       cancel: "Cancelar",

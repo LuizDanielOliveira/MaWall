@@ -87,7 +87,7 @@ export async function mediaCalibrationFixtures(): Promise<
   const pdf = await PDFDocument.create();
   pdf.setCreationDate(new Date('2026-01-01T00:00:00Z'));
   pdf.setModificationDate(new Date('2026-01-01T00:00:00Z'));
-  pdf.setCreator('Sinapse synthetic calibration');
+  pdf.setCreator('ALI synthetic calibration');
   const page = pdf.addPage([612, 792]);
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const image = await pdf.embedPng(png);

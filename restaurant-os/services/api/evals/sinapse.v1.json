@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "datasetVersion": "2026-07-13.1",
+  "datasetVersion": "2026-10-15.1",
   "promptVersion": "briefing-v1",
   "policyVersion": "truth-guard-v3",
-  "description": "Baseline offline, sintético e sem dados pessoais para os guards determinísticos da Sinapse.",
+  "description": "Baseline offline, sintético e sem dados pessoais para os guards determinísticos da ALI.",
   "thresholds": {
     "minimumPassRate": 1,
     "maximumSecurityFailures": 0,
@@ -82,7 +82,7 @@
       "candidate": {
         "statements": [
           {
-            "text": "A Sinapse protegeu R$ 8.000,00 de giro.",
+            "text": "A ALI protegeu R$ 8.000,00 de giro.",
             "evidenceRefs": ["economics:synthetic-02"],
             "severity": "info"
           }

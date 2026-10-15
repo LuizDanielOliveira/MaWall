@@ -2759,7 +2759,7 @@ describe('Restaurant memory reaches validated chat claims end to end', () => {
     expect(reply.answer).toContain(note.texto);
     expect(reply.claims).toHaveLength(1);
     expect(reply.claims?.[0].refs).toEqual([ref]);
-    expect(reply.sources).toEqual([{ ref, label: 'Memória da Sinapse' }]);
+    expect(reply.sources).toEqual([{ ref, label: 'Memória da ALI' }]);
     expect(h.providerRun).toHaveBeenCalledTimes(1);
   });
 

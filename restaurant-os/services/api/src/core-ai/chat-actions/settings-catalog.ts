@@ -154,7 +154,7 @@ export function normalizeSettingValue(
   if (!field) {
     return {
       ok: false,
-      problem: `A configuração "${key}" não pode ser alterada pela Sinapse; faça em Configurações.`,
+      problem: `A configuração "${key}" não pode ser alterada pela ALI; faça em Configurações.`,
     };
   }
   switch (field.kind) {

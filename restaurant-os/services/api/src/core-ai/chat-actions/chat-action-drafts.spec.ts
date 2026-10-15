@@ -702,8 +702,8 @@ describe('configuracoes', () => {
     expect(draft).toEqual({
       ok: false,
       problemas: [
-        'A configuração "sessionTimeoutMinutes" não pode ser alterada pela Sinapse; faça em Configurações.',
-        'A configuração "currency" não pode ser alterada pela Sinapse; faça em Configurações.',
+        'A configuração "sessionTimeoutMinutes" não pode ser alterada pela ALI; faça em Configurações.',
+        'A configuração "currency" não pode ser alterada pela ALI; faça em Configurações.',
         'Pedido atrasado após: o valor precisa estar entre 1 e 240 min, sem casas decimais.',
       ],
     });

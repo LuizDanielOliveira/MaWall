@@ -3327,7 +3327,7 @@ export class DeliveryService {
                 0,
               ),
             },
-            title: 'Sinapse encontrou valor ainda não conciliado',
+            title: 'ALI encontrou valor ainda não conciliado',
             message: `Há ${formatMoney(reconciliationDifferenceCents, regionalization)} entre vendas entregues e recebimentos vinculados ao período. Revise baixas, pré-pagamentos e caixa.`,
             evidence: [
               `${rows.reduce((sum, row) => sum + row.delivered, 0)} entrega(s) concluída(s)`,
@@ -3342,7 +3342,7 @@ export class DeliveryService {
               status: 'ATTENTION' as const,
               code: 'AWAITING_RETURN' as const,
               data: { awaitingReturn },
-              title: 'Sinapse aguarda retorno operacional',
+              title: 'ALI aguarda retorno operacional',
               message: `${awaitingReturn} entrega(s) já foram baixadas, mas o retorno à loja ainda não foi confirmado. A quilometragem do turno permanece provisória.`,
               evidence: [
                 `${awaitingReturn} retorno(s) pendente(s)`,
@@ -3354,7 +3354,7 @@ export class DeliveryService {
                 status: 'INSUFFICIENT_EVIDENCE' as const,
                 code: 'NO_EVIDENCE' as const,
                 data: {},
-                title: 'Sinapse aguardando evidência',
+                title: 'ALI aguardando evidência',
                 message:
                   'Ainda não há entregas concluídas neste período para comparar desempenho.',
                 evidence: ['0 entregas concluídas no intervalo'],
@@ -3370,7 +3370,7 @@ export class DeliveryService {
                     onTimeRate: worstDelay.onTimeRate ?? 0,
                     averageMinutes: worstDelay.averageDeliveryMinutes ?? 0,
                   },
-                  title: 'Sinapse detectou concentração de atrasos',
+                  title: 'ALI detectou concentração de atrasos',
                   message: `${worstDelay.courier.name} concentrou ${worstDelay.lateCount} atraso(s). Revise sequência, raio e carga antes da próxima saída.`,
                   evidence: [
                     `${worstDelay.delivered} entrega(s) concluída(s)`,
@@ -3386,7 +3386,7 @@ export class DeliveryService {
                       pendingDeliveries: pay.pendentes,
                       couriers: couriersComPagamentoPendente,
                     },
-                    title: 'Sinapse encontrou entrega sem valor de entregador',
+                    title: 'ALI encontrou entrega sem valor de entregador',
                     message: `${pay.pendentes} entrega(s) concluída(s) ainda não têm quanto pagar ao entregador. O acerto do período fica incompleto até isso ser resolvido.`,
                     evidence: [
                       `${pay.pendentes} entrega(s) sem valor`,
@@ -3402,7 +3402,7 @@ export class DeliveryService {
                         0,
                       ),
                     },
-                    title: 'Sinapse confirma operação no prazo',
+                    title: 'ALI confirma operação no prazo',
                     message:
                       'As entregas observadas no período foram concluídas dentro do ETA registrado.',
                     evidence: [

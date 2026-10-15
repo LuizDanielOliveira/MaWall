@@ -1615,10 +1615,8 @@ function AssistantTurn({
   const steps = turn.steps ?? [];
   const shownSteps = turn.pending && steps.length === 0 ? [FIRST_STEP] : steps;
   const [expanded, setExpanded] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const [doneFlash, setDoneFlash] = useState(false);
   const lastConfirmedAt = useRef(turn.doneAt);
-  const wasPending = useRef(Boolean(turn.pending));
 
   const blocks = useMemo(
     () =>
@@ -1637,22 +1635,6 @@ function AssistantTurn({
     ],
   );
   const revealMs = 300 + Math.min(blocks.length, 12) * BLOCK_STEP_MS;
-
-  // Os passos saem com um esmaecer curto enquanto a resposta acende no lugar.
-  useEffect(() => {
-    if (turn.pending) {
-      wasPending.current = true;
-      return;
-    }
-    if (!wasPending.current) return;
-    wasPending.current = false;
-    if (!turn.live) return;
-    setLeaving(true);
-    const leave = window.setTimeout(() => setLeaving(false), 420);
-    return () => {
-      window.clearTimeout(leave);
-    };
-  }, [turn.pending, turn.live, turn.error, revealMs]);
 
   // So a confirmacao do servidor permite um gesto de sucesso nesta resposta.
   useEffect(() => {
@@ -1690,10 +1672,7 @@ function AssistantTurn({
     .reverse()
     .find((step) => step.state === "running");
   const stepsId = `bchat-steps-${turn.id}`;
-  const showSteps =
-    (Boolean(turn.pending) && !turn.streamClaims?.length) ||
-    leaving ||
-    expanded;
+  const showSteps = expanded && shownSteps.length > 0;
   const webSources = (turn.sources ?? []).filter(
     (source) => sourceKind(source.ref) === "web",
   ).length;
@@ -1733,37 +1712,46 @@ function AssistantTurn({
               )}
             </span>
           ) : answered && steps.length > 0 ? (
-            <button
-              type="button"
-              className="bchat-who-meta"
-              aria-expanded={expanded}
-              aria-controls={stepsId}
-              onClick={() => setExpanded((value) => !value)}
-            >
+            <span className="bchat-who-meta is-static">
               {thoughtLabel(t, turn, steps.length)}
               {webSources > 0 &&
                 ` · ${t("brain.sinapse.webSourcesMeta", { count: webSources })}`}
               {turn.source === "deterministic" &&
                 t("brain.chat.localModeSuffix")}
-              <ChevronDown size={14} aria-hidden="true" />
-            </button>
+            </span>
           ) : answered && turn.source === "deterministic" ? (
             <span className="bchat-who-meta is-static">
               {t("brain.chat.sourceDeterministic")}
             </span>
           ) : null}
+          {shownSteps.length > 0 && (
+            <button
+              type="button"
+              className="bchat-who-meta bchat-details-toggle"
+              aria-expanded={expanded}
+              aria-controls={stepsId}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {t(
+                expanded
+                  ? "brain.sinapse.hideDetails"
+                  : "brain.sinapse.showDetails",
+              )}
+              <ChevronDown size={14} aria-hidden="true" />
+            </button>
+          )}
         </span>
       </div>
 
       <div className="bchat-body">
-        {showSteps && (
-          <SinapseSteps
-            id={stepsId}
-            steps={shownSteps}
-            deepThinking={Boolean(turn.deepThinking)}
-            leaving={leaving && !expanded}
-          />
-        )}
+        <div id={stepsId} hidden={!showSteps}>
+          {showSteps && (
+            <SinapseSteps
+              steps={shownSteps}
+              deepThinking={Boolean(turn.deepThinking)}
+            />
+          )}
+        </div>
         {(!turn.pending || blocks.length > 0) && (
           <div className="bchat-bubble">
             {turn.error && blocks.length === 0 ? (

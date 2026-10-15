@@ -45,7 +45,7 @@ const ptBRSettings = {
       // Os selos de origem do pedido ("Loja online") sao outro conceito e ficam.
       storefront: "Loja pública",
       paymentAccount: "Recebimento",
-      sinapseArrival: "Sinapse Chegada",
+      sinapseArrival: "ALI Chegada",
     },
 
     /*
@@ -1587,17 +1587,17 @@ const ptBRSettings = {
       items: {
         AI_LLM_ENABLED: {
           title: "IA com modelo de linguagem",
-          what: "A Sinapse passa a interpretar a operação com o modelo de linguagem (o Claude, da Anthropic), que recebe fatos operacionais minimizados — sem telefone, e-mail, documento nem endereço. Desligada, ela continua funcionando em modo determinístico — com regras fixas, sem redação própria.",
+          what: "A ALI passa a interpretar a operação com o modelo de linguagem (o Claude, da Anthropic), que recebe fatos operacionais minimizados — sem telefone, e-mail, documento nem endereço. Desligada, ela continua funcionando em modo determinístico — com regras fixas, sem redação própria.",
           warn: "Consome a chave paga do provedor a cada leitura. O teto diário do servidor continua valendo e corta o gasto antes de estourar.",
         },
         AI_CONVERSATIONS_V2_ENABLED: {
-          title: "Conversas da Sinapse",
+          title: "Conversas da ALI",
           what: "Habilita o histórico de conversa com a IA em vez de perguntas soltas e independentes.",
           warn: "Depende da IA com modelo de linguagem estar ligada.",
         },
         AI_CONTEXTUAL_DRAWER_ENABLED: {
           title: "Painel da IA no contexto",
-          what: "Abre a Sinapse ao lado da tela em que você está, com o contexto daquela tela, em vez de levar para outra página.",
+          what: "Abre a ALI ao lado da tela em que você está, com o contexto daquela tela, em vez de levar para outra página.",
         },
         INTEGRATION_HUB_V2_ENABLED: {
           title: "Central de integrações nova",
@@ -1608,7 +1608,7 @@ const ptBRSettings = {
           what: "Mostra o botão de ajuda no cabeçalho e a busca por tela, superfície e ação.",
         },
         SINAPSE_ARRIVAL_ASSIST_ENABLED: {
-          title: "Sugestões de saída da Sinapse",
+          title: "Sugestões de saída da ALI",
           what: "Permite que cada filial ligue as sugestões de saída na Central de Rotas. A filial ainda precisa ligar o modo assistido.",
         },
       },
