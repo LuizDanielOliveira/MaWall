@@ -283,7 +283,7 @@ export function UsageMeter({
             : t("commercial.subscription.unavailable")
           : `${formatNumber(used)} / ${formatNumber(entitlement.limit)}`}
       </strong>
-      <div
+      {entitlement.limit !== null && <div
         className="usage-track"
         role="progressbar"
         aria-label={t("commercial.subscription.usageAria", {
@@ -294,7 +294,7 @@ export function UsageMeter({
         aria-valuenow={clampUsageForAria(used, entitlement.limit)}
       >
         <span style={{ width: `${percentage}%` }} />
-      </div>
+      </div>}
       <footer>
         <span>
           {t("commercial.subscription.consumed", {

@@ -5,6 +5,7 @@ import {
   type TenantSubscription,
 } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { effectiveCapabilityLimit } from './ai-account-limits';
 import {
   LIVE_SUBSCRIPTION_STATUSES,
   OPERATING_SUBSCRIPTION_STATUSES,
@@ -139,11 +140,14 @@ export class EntitlementsService {
         .map((entry) => ({
           capability: entry.capability,
           enabled: entry.enabled,
-          limit: entry.limit,
+          limit: effectiveCapabilityLimit(entry.capability, entry.limit),
           config: entry.config,
         }))
         .sort((left, right) => left.capability.localeCompare(right.capability)),
-      overrides,
+      overrides: overrides.map((entry) => ({
+        ...entry,
+        limit: effectiveCapabilityLimit(entry.capability, entry.limit),
+      })),
     };
   }
 
@@ -253,7 +257,10 @@ export class EntitlementsService {
       return {
         capability,
         enabled: override.enabled ?? planEntitlement?.enabled ?? false,
-        limit: override.limit ?? planEntitlement?.limit ?? null,
+        limit: effectiveCapabilityLimit(
+          capability,
+          override.limit ?? planEntitlement?.limit ?? null,
+        ),
         config: override.config ?? planEntitlement?.config ?? null,
         source: 'OVERRIDE',
         subscriptionId: subscription.id,
@@ -297,7 +304,7 @@ export class EntitlementsService {
     return {
       capability,
       enabled: degraded ? false : planEntitlement.enabled,
-      limit: planEntitlement.limit,
+      limit: effectiveCapabilityLimit(capability, planEntitlement.limit),
       config: planEntitlement.config,
       source: 'PLAN',
       subscriptionId: subscription.id,

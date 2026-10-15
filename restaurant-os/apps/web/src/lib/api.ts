@@ -5101,6 +5101,7 @@ export type KitchenTicket = {
 };
 
 export type ProductionTicketQuery = {
+  view?: "dashboard";
   status?: KitchenTicketStatus;
   stationId?: string;
   tableId?: string;

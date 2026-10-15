@@ -85,35 +85,90 @@ export class KitchenService {
     ];
     // So a fila ATIVA ganha o filtro do passe: o historico e a busca por
     // status explicito continuam vendo tudo. Ver `activePassOrderWhere`.
-    const onlyActive = !query.status && !query.includeFinished;
+    const dashboard = query.view === 'dashboard';
+    const onlyActive = !dashboard && !query.status && !query.includeFinished;
+    const now = Date.now();
 
-    const tickets = await this.prisma.kitchenTicket.findMany({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        status: query.status
-          ? query.status
-          : query.includeFinished
-            ? undefined
-            : { in: activeStatuses },
-        kitchenStation: {
-          ...this.getStationWhere(scope),
-          ...(query.stationId ? { id: query.stationId } : {}),
-        },
-        order: {
-          ...(query.orderId ? { id: query.orderId } : {}),
-          ...(query.tableId
-            ? {
-                session: {
-                  tableId: query.tableId,
-                },
-              }
-            : {}),
-          ...(onlyActive ? this.activePassOrderWhere() : {}),
-        },
+    const where: Prisma.KitchenTicketWhereInput = {
+      tenantId: user.tenantId,
+      branchId,
+      status: query.status
+        ? query.status
+        : dashboard || query.includeFinished
+          ? undefined
+          : { in: activeStatuses },
+      kitchenStation: {
+        ...this.getStationWhere(scope),
+        ...(query.stationId ? { id: query.stationId } : {}),
       },
-      orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
-      include: this.ticketInclude(),
+      order: {
+        ...(query.orderId ? { id: query.orderId } : {}),
+        ...(query.tableId
+          ? {
+              session: {
+                tableId: query.tableId,
+              },
+            }
+          : {}),
+        ...(onlyActive ? this.activePassOrderWhere() : {}),
+      },
+      // O painel precisa da fila viva e das entregas das ultimas duas horas,
+      // nunca de todos os meses do restaurante. Tickets ainda ativos nao
+      // recebem corte de idade; o filtro do passe acompanha o proprio KDS.
+      ...(dashboard
+        ? {
+            OR: [
+              {
+                status: { in: activeStatuses },
+                order: this.activePassOrderWhere(),
+              },
+              {
+                status: KitchenTicketStatus.DELIVERED,
+                deliveredAt: {
+                  gte: new Date(now - 2 * 60 * 60_000),
+                  lte: new Date(now),
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+    const orderBy: Prisma.KitchenTicketOrderByWithRelationInput[] = [
+      { priority: 'desc' },
+      { createdAt: 'asc' },
+      { id: 'asc' },
+    ];
+    const include = this.ticketInclude();
+    if (!dashboard && (query.includeFinished || query.status)) {
+      // O historico continua completo. Hidratar todas as relacoes de meses
+      // em uma unica consulta estoura o limite de parametros do Postgres.
+      const ids = await this.prisma.kitchenTicket.findMany({
+        where,
+        orderBy,
+        select: { id: true },
+      });
+      type Ticket = Prisma.KitchenTicketGetPayload<{ include: typeof include }>;
+      const byId = new Map<string, Ticket>();
+      for (let offset = 0; offset < ids.length; offset += 250) {
+        const batch = await this.prisma.kitchenTicket.findMany({
+          where: {
+            ...where,
+            id: { in: ids.slice(offset, offset + 250).map((row) => row.id) },
+          },
+          include,
+        });
+        for (const ticket of batch) byId.set(ticket.id, ticket);
+      }
+      const tickets = ids.flatMap(({ id }) => {
+        const ticket = byId.get(id);
+        return ticket ? [ticket] : [];
+      });
+      return this.attachWaiterNames(user.tenantId, tickets);
+    }
+    const tickets = await this.prisma.kitchenTicket.findMany({
+      where,
+      orderBy,
+      include,
     });
 
     return this.attachWaiterNames(user.tenantId, tickets);
@@ -170,11 +225,14 @@ export class KitchenService {
     );
     if (waiterIds.length === 0) return tickets;
 
-    const users = await this.prisma.user.findMany({
-      where: { id: { in: waiterIds }, tenantId },
-      select: { id: true, name: true },
-    });
-    const nameById = new Map(users.map((u) => [u.id, u.name]));
+    const nameById = new Map<string, string>();
+    for (let offset = 0; offset < waiterIds.length; offset += 250) {
+      const users = await this.prisma.user.findMany({
+        where: { id: { in: waiterIds.slice(offset, offset + 250) }, tenantId },
+        select: { id: true, name: true },
+      });
+      for (const user of users) nameById.set(user.id, user.name);
+    }
 
     for (const ticket of tickets) {
       const session = ticket.order?.session;

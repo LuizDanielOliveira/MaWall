@@ -1585,13 +1585,6 @@ export const PROOF_VALIDATORS = Object.freeze({
     if (valores.AI_ANTHROPIC_ROLLBACK_ENABLED === "true") {
       problems.push("AI_ANTHROPIC_ROLLBACK_ENABLED=true na API");
     }
-    const capText = String(valores.AI_DAILY_COST_CAP_CENTS ?? "");
-    const cap = /^\d+$/u.test(capText) ? Number(capText) : 0;
-    if (!(cap > 0)) {
-      problems.push(
-        "AI_DAILY_COST_CAP_CENTS ausente ou zero: sem teto diario por conta",
-      );
-    }
     if (presentes.ANTHROPIC_API_KEY !== true)
       problems.push("ANTHROPIC_API_KEY ausente na API");
     if (presentes.OPENAI_API_KEY !== false)
@@ -1651,13 +1644,13 @@ export const PROOF_VALIDATORS = Object.freeze({
     const custo = payload.custo;
     if (
       !plainObject(custo) ||
-      !Number.isInteger(custo.diasDeContaAcimaDoTeto) ||
-      custo.tetoDiarioCentavos !== cap
+      custo.tetoDiarioCentavos !== null ||
+      custo.diasDeContaAcimaDoTeto !== null ||
+      !Number.isSafeInteger(custo.maiorDiaDeContaCentavos) ||
+      custo.maiorDiaDeContaCentavos < 0
     ) {
-      problems.push("custo diario por conta nao medido contra o teto da API");
-    } else if (custo.diasDeContaAcimaDoTeto > 0) {
       problems.push(
-        `${custo.diasDeContaAcimaDoTeto} dia(s) de conta acima do teto de ${cap} centavos`,
+        "custo da IA deve ser medido sem franquia monetaria por conta",
       );
     }
     const privacidade = payload.privacidade;

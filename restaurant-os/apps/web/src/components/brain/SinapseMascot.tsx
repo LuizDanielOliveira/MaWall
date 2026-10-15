@@ -23,7 +23,8 @@ import "./sinapse-mascot.css";
  * renderizador o estado, o ponteiro e os gatilhos (sinapse-mascot-contract.ts), sem
  * re-renderizar por quadro. O desenho para com a aba escondida, fora da tela
  * e quando o pai diz que ninguem esta olhando (`paused`). Com movimento
- * reduzido ou no modo leve o runtime nem e baixado: fica a pose neutra.
+ * reduzido o runtime nem e baixado. Modo leve conserva animacoes com menos
+ * pixels e quadros, e descansa depois de uma breve janela sem interacao.
  *
  * Decorativo: aria-hidden. O estado em palavras mora no texto da tela, e o
  * nome acessivel do botao do menu e do proprio botao.
@@ -90,9 +91,9 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
       isLowPowerMode,
       readServerPowerMode,
     );
-    const dpr = Math.min(MAX_DPR, policy.dpr);
-    // Movimento reduzido e modo leve: so a pose neutra, sem baixar o runtime.
-    const mayAnimate = !policy.prefersReducedMotion && !lowPowerMode;
+    const dpr = lowPowerMode ? 1 : Math.min(MAX_DPR, policy.dpr);
+    // Modo leve limita o custo; so movimento reduzido desliga a animacao.
+    const mayAnimate = !policy.prefersReducedMotion;
 
     const setRoot = useCallback(
       (node: HTMLSpanElement | null) => {
@@ -120,10 +121,10 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
     const [armed, setArmed] = useState(false);
     if (wanted && !armed) setArmed(true); // uma vez armado, pausa em vez de destruir
     const alive = armed && mayAnimate && animated;
-    const initial = useRef({ status, intensity, dpr });
+    const initial = useRef({ status, intensity, dpr, lowPowerMode });
     useEffect(() => {
-      initial.current = { status, intensity, dpr };
-    }, [status, intensity, dpr]);
+      initial.current = { status, intensity, dpr, lowPowerMode };
+    }, [status, intensity, dpr, lowPowerMode]);
 
     useEffect(() => {
       if (!alive) return;
@@ -142,6 +143,7 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
               status: initial.current.status,
               intensity: initial.current.intensity,
               devicePixelRatio: initial.current.dpr,
+              lowPowerMode: initial.current.lowPowerMode,
               signal: abort.signal,
             }),
           )
@@ -174,6 +176,10 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
     useEffect(() => {
       if (ready) controllerRef.current?.setIntensity(intensity);
     }, [ready, intensity]);
+
+    useEffect(() => {
+      if (ready) controllerRef.current?.setLowPowerMode(lowPowerMode);
+    }, [ready, lowPowerMode]);
 
     const resting = paused || !inView || !policy.isDocumentVisible;
     useEffect(() => {
@@ -296,6 +302,7 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
         className: `bchat-mascot is-${variant}${className ? ` ${className}` : ""}`,
         "data-ready": ready ? "" : undefined,
         "data-status": status,
+        "data-motion-profile": !animated || !mayAnimate ? "static" : lowPowerMode ? "lite" : "full",
         "aria-hidden": "true",
       },
       createElement("img", {

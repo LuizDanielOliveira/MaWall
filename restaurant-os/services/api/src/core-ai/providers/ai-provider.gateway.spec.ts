@@ -416,7 +416,7 @@ describe('AiProviderGateway contract and fault handling', () => {
     },
   );
 
-  it('fails closed on cost and quota denial without touching the network', async () => {
+  it('fails closed on invalid call cost and reservation failure without touching the network', async () => {
     const budget = harness('openai', () => Promise.resolve(success('openai')), {
       safetySecret: 's'.repeat(32),
       budget: false,
@@ -426,7 +426,7 @@ describe('AiProviderGateway contract and fault handling', () => {
         { tenantId: 'tenant-1', branchId: 'branch-1' },
         request,
       ),
-    ).rejects.toMatchObject({ code: 'budget_exceeded' });
+    ).rejects.toMatchObject({ code: 'misconfigured' });
     expect(budget.provider.createResponse).not.toHaveBeenCalled();
     expect(budget.quota.reserveCall).not.toHaveBeenCalled();
 

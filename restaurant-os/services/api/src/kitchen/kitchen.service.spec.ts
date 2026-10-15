@@ -22,6 +22,7 @@ describe('KitchenService ticket filters', () => {
       kitchenTicket: {
         findMany: jest.fn().mockResolvedValue([]),
       },
+      user: { findMany: jest.fn().mockResolvedValue([]) },
     };
 
     const service = new KitchenService(
@@ -167,6 +168,141 @@ describe('KitchenService ticket filters', () => {
         }) as unknown,
       }),
     );
+  });
+
+  it('dashboard bounds only delivered history using the server clock and retains every scope filter', async () => {
+    const { prisma, service } = createService();
+    const now = Date.parse('2026-10-15T18:00:00Z');
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      await service.findTickets(user as never, 'bar', {
+        view: 'dashboard',
+        includeFinished: true,
+        stationId: 'station-1',
+        tableId: 'table-1',
+        orderId: 'order-1',
+      });
+      expect(prisma.kitchenTicket.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            tenantId: user.tenantId,
+            branchId: user.branchId,
+            kitchenStation: { type: StationType.BAR, id: 'station-1' },
+            order: { id: 'order-1', session: { tableId: 'table-1' } },
+            OR: [
+              expect.objectContaining({
+                status: {
+                  in: [
+                    KitchenTicketStatus.OPEN,
+                    KitchenTicketStatus.IN_PREPARATION,
+                    KitchenTicketStatus.READY,
+                  ],
+                },
+                order: expect.objectContaining({
+                  status: {
+                    notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED],
+                  },
+                }) as unknown,
+              }),
+              {
+                status: KitchenTicketStatus.DELIVERED,
+                deliveredAt: {
+                  gte: new Date(now - 2 * 60 * 60_000),
+                  lte: new Date(now),
+                },
+              },
+            ],
+          }) as unknown,
+        }),
+      );
+      const args = prisma.kitchenTicket.findMany.mock.calls[0][0] as {
+        take?: number;
+        where: { OR: Array<Record<string, unknown>> };
+      };
+      expect(args.take).toBeUndefined();
+      expect(args.where.OR[0].createdAt).toBeUndefined();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('hydrates complete history in bounded batches and restores the selected order', async () => {
+    const { prisma, service } = createService();
+    const ids = Array.from({ length: 501 }, (_, index) => ({
+      id: `ticket-${index}`,
+    }));
+    const records = ids.map(({ id }) => ({ id, order: { session: null } }));
+    prisma.kitchenTicket.findMany.mockResolvedValueOnce(ids);
+    for (let offset = 0; offset < ids.length; offset += 250) {
+      prisma.kitchenTicket.findMany.mockResolvedValueOnce(
+        records.slice(offset, offset + 250).reverse(),
+      );
+    }
+    expect(
+      await service.findTickets(user as never, 'kitchen', {
+        includeFinished: true,
+        orderId: 'order-1',
+      }),
+    ).toEqual(records);
+    expect(prisma.kitchenTicket.findMany).toHaveBeenCalledTimes(4);
+    const calls = prisma.kitchenTicket.findMany.mock.calls as Array<
+      [{ where: Record<string, unknown>; select?: unknown; include?: unknown }]
+    >;
+    expect(calls[0][0].select).toEqual({ id: true });
+    expect(calls[0][0].include).toBeUndefined();
+    expect(
+      calls
+        .slice(1)
+        .map(([args]) => (args.where.id as { in: string[] }).in.length),
+    ).toEqual([250, 250, 1]);
+    for (const [args] of calls) {
+      expect(args.where).toMatchObject({
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        order: { id: 'order-1' },
+      });
+    }
+  });
+
+  it('deduplicates and batches historical waiter enrichment within the tenant', async () => {
+    const { prisma, service } = createService();
+    const ids = Array.from({ length: 501 }, (_, index) => ({
+      id: `ticket-${index}`,
+    }));
+    const records = ids.map(({ id }, index) => ({
+      id,
+      order: { session: { waiterId: `waiter-${Math.floor(index / 2)}` } },
+    }));
+    prisma.kitchenTicket.findMany.mockResolvedValueOnce(ids);
+    for (let offset = 0; offset < ids.length; offset += 250) {
+      prisma.kitchenTicket.findMany.mockResolvedValueOnce(
+        records.slice(offset, offset + 250),
+      );
+    }
+    prisma.user.findMany.mockImplementation(
+      ({ where }: { where: { id: { in: string[] } } }) =>
+        Promise.resolve(where.id.in.map((id) => ({ id, name: `Name ${id}` }))),
+    );
+    const actual = await service.findTickets(user as never, 'kitchen', {
+      includeFinished: true,
+    });
+    expect(prisma.user.findMany).toHaveBeenCalledTimes(2);
+    expect(
+      prisma.user.findMany.mock.calls.map(
+        ([args]) =>
+          (args as { where: { id: { in: string[] } } }).where.id.in.length,
+      ),
+    ).toEqual([250, 1]);
+    for (const [args] of prisma.user.findMany.mock.calls) {
+      expect(args).toMatchObject({
+        where: { tenantId: user.tenantId },
+        select: { id: true, name: true },
+      });
+    }
+    expect(actual[500].order.session).toMatchObject({
+      waiterId: 'waiter-250',
+      waiterName: 'Name waiter-250',
+    });
   });
 });
 

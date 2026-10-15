@@ -48,9 +48,11 @@ test('the mascot stays decorative and its original still survives load failures'
   assert.match(chat, /aria-live="polite"/);
 });
 
-test('no animation download for historical answers, reduced motion, low power or hidden documents', () => {
+test('no animation download for historical answers, reduced motion or hidden documents; lite remains animated', () => {
   assert.match(mascot, /prefersReducedMotion/);
   assert.match(mascot, /useSyncExternalStore\(\s*subscribePowerMode,\s*isLowPowerMode,/);
+  assert.match(mascot, /const mayAnimate = !policy\.prefersReducedMotion;/);
+  assert.match(mascot, /setLowPowerMode\(lowPowerMode\)/);
   assert.match(mascot, /const wanted = animated && mayAnimate && inView && !paused && policy\.isDocumentVisible;/);
   assert.match(mascot, /IntersectionObserver/);
   assert.match(mascot, /setPaused\(resting\)/);

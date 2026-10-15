@@ -4,6 +4,16 @@ import { AI_PROVIDER_ERROR_CODES } from '../providers/ai-provider.errors';
 import { MOTIVO_DO_FALLBACK } from './assistant-chat.service';
 import { ONDE_CONSERTAR } from '../providers/ai-fallback-reason';
 
+it('does not attribute reservation failures to a removed account allowance', () => {
+  expect(MOTIVO_DO_FALLBACK.quota_denied).toMatch(/autorizar e registrar/);
+  expect(MOTIVO_DO_FALLBACK.quota_denied).not.toMatch(
+    /orçamento|cota|limite por/,
+  );
+  expect(ONDE_CONSERTAR.quota_denied?.label).not.toMatch(/custo/);
+  expect(MOTIVO_DO_FALLBACK.budget_exceeded).toMatch(/limite antigo/);
+  expect(ONDE_CONSERTAR.budget_exceeded).toBeNull();
+});
+
 /**
  * A Sinapse responde sem LLM em varias situacoes diferentes. Ate 10/08/2026
  * todas produziam a MESMA frase — "IA textual indisponivel (sem chave de LLM)"

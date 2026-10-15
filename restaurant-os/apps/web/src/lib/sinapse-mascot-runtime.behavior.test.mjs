@@ -40,8 +40,13 @@ function runtime({ autoLoad = true, missingContext = false, size = 160 } = {}) {
     "components/brain/sinapse-mascot-runtime.ts",
     {
       "./sinapse-mascot-native-renderer": {
-        renderNativeMascot(ctx, _images, pose, compact) {
-          drawings.push({ canvas: ctx.canvas, pose: { ...pose }, compact });
+        renderNativeMascot(ctx, _images, pose, compact, lowDetail) {
+          drawings.push({
+            canvas: ctx.canvas,
+            pose: { ...pose },
+            compact,
+            lowDetail,
+          });
         },
       },
     },
@@ -149,6 +154,239 @@ test("pause cancels drawing and resume does not jump ahead after a hidden tab", 
   }
 });
 
+test("lite keeps both variants animated with bounded DPR and 30/20 fps without slowing choreography", async () => {
+  const r = runtime();
+  try {
+    const { NativeMascotModel } = loadComponent(
+      "components/brain/sinapse-mascot-native-model.ts",
+    );
+    for (const refreshRate of [60, 120])
+      for (const variant of ["hero", "sidebar"]) {
+        const { controller, canvas } = await r.create({
+          variant,
+          status: "thinking",
+          lowPowerMode: true,
+          devicePixelRatio: 2,
+        });
+        assert.equal(canvas.width, 160);
+        assert.equal(canvas.height, 160);
+        const expected = new NativeMascotModel("thinking", variant, 1);
+        const frameMs = variant === "hero" ? 1000 / 30 : 50;
+        const initialCount = r.drawings.length;
+        r.tick(0);
+        for (let index = 1; index <= refreshRate; index++)
+          r.tick(index * (1000 / refreshRate));
+        const draws = r.drawings
+          .slice(initialCount)
+          .filter((draw) => draw.canvas === canvas);
+        assert.equal(draws.length, variant === "hero" ? 30 : 20);
+        let expectedPose;
+        for (let index = 0; index < draws.length; index++)
+          expectedPose = expected.advance(frameMs / 1000);
+        for (const [name, value] of Object.entries(expectedPose)) {
+          assert(
+            Math.abs(draws.at(-1).pose[name] - value) < 1e-8,
+            `${variant} ${name} keeps authored timing`,
+          );
+        }
+        assert(draws.every((draw) => draw.lowDetail));
+        assert.equal(
+          draws.at(-1).compact,
+          variant === "sidebar",
+          "lite hero retains its props",
+        );
+        controller.destroy();
+      }
+  } finally {
+    r.restore();
+  }
+});
+
+test("lite hero reduces mesh drawing cost while retaining all visible prop artwork", () => {
+  const { renderNativeMascot } = loadComponent(
+    "components/brain/sinapse-mascot-native-renderer.ts",
+  );
+  const { sampleMascotClip } = loadComponent(
+    "components/brain/sinapse-mascot-native-model.ts",
+  );
+  const images = Object.fromEntries(
+    ["body", "lobe-big", "lobe-small", "eye-left", "eye-right"].map((name) => [
+      name,
+      { naturalWidth: 100, naturalHeight: 100 },
+    ]),
+  );
+  const draw = (pose, compact, lowDetail) => {
+    const calls = [];
+    const ctx = new Proxy(
+      { canvas: { width: 320, height: 320 } },
+      {
+        get(target, key) {
+          if (key in target) return target[key];
+          return (...args) => calls.push([key, ...args]);
+        },
+      },
+    );
+    renderNativeMascot(ctx, images, pose, compact, lowDetail);
+    return calls;
+  };
+  for (const [clip, frame] of [
+    ["searching", 60],
+    ["responding", 60],
+    ["celebrate", 40],
+  ]) {
+    const pose = sampleMascotClip(clip, frame);
+    const full = draw(pose, false, false);
+    const lite = draw(pose, false, true);
+    assert(
+      lite.filter(([call]) => call === "drawImage").length <
+        full.filter(([call]) => call === "drawImage").length,
+    );
+    const props = (calls) =>
+      calls.filter(([call]) =>
+        [
+          "ellipse",
+          "stroke",
+          "arcTo",
+          "bezierCurveTo",
+          "quadraticCurveTo",
+        ].includes(call),
+      );
+    assert(props(full).length > 0, `${clip} fixture contains props`);
+    assert.deepEqual(
+      props(lite),
+      props(full),
+      `${clip} keeps the same prop geometry`,
+    );
+    assert.equal(
+      props(draw(pose, true, true)).length,
+      0,
+      "compact remains independently controlled",
+    );
+  }
+});
+
+test("lite idle stops scheduling and interactions wake it without jumping through sleeping time", async () => {
+  const r = runtime();
+  try {
+    const { controller } = await r.create({
+      variant: "sidebar",
+      lowPowerMode: true,
+    });
+    let now = 0;
+    const settle = () => {
+      for (let index = 0; index < 180; index++) {
+        r.tick(now);
+        now += 50;
+      }
+      assert.equal(r.pending.size, 0, "idle lite leaves no RAF scheduled");
+    };
+    settle();
+    const count = r.drawings.length;
+    now += 99_000;
+    r.tick(now);
+    assert.equal(r.drawings.length, count);
+    for (const wake of [
+      () => controller.setHovered(true),
+      () => controller.setHovered(false),
+      () => controller.setPressed(true),
+      () => controller.setPressed(false),
+      () => controller.fire("tap"),
+      () => controller.setLook(0.5, 0.2),
+      () => controller.setStatus("focused"),
+    ]) {
+      wake();
+      assert.equal(r.pending.size, 1);
+      const before = r.drawings.length;
+      r.tick(now);
+      assert.equal(r.drawings.length, before, "waking starts a fresh clock");
+      now += 50;
+      r.tick(now);
+      assert.equal(r.drawings.length, before + 1);
+      settle();
+    }
+  } finally {
+    r.restore();
+  }
+});
+
+test("lite work statuses continue until completion and remain externally pausable", async () => {
+  const r = runtime();
+  try {
+    const { controller } = await r.create({
+      variant: "sidebar",
+      lowPowerMode: true,
+    });
+    let now = 0;
+    for (const status of ["thinking", "searching", "responding"]) {
+      controller.setStatus(status);
+      for (let index = 0; index < 240; index++) {
+        r.tick(now);
+        now += 50;
+      }
+      assert.equal(
+        r.pending.size,
+        1,
+        `${status} must continue beyond the idle window`,
+      );
+      controller.setPaused(true);
+      assert.equal(r.pending.size, 0);
+      const count = r.drawings.length;
+      now += 50_000;
+      r.tick(now);
+      controller.setHovered(true);
+      controller.fire("tap");
+      assert.equal(
+        r.pending.size,
+        0,
+        "interactions cannot override visibility or parent pause",
+      );
+      controller.setPaused(false);
+      r.tick(now);
+      assert.equal(r.drawings.length, count);
+      now += 50;
+    }
+    controller.setStatus("success");
+    for (let index = 0; index < 180; index++) {
+      r.tick(now);
+      now += 50;
+    }
+    assert.equal(r.pending.size, 0);
+  } finally {
+    r.restore();
+  }
+});
+
+test("live power changes update resolution and scheduling without restarting the model", async () => {
+  const r = runtime();
+  try {
+    const { controller, canvas } = await r.create({
+      devicePixelRatio: 2,
+      status: "thinking",
+    });
+    r.tick(0);
+    r.tick(50);
+    const pose = r.drawings.at(-1).pose;
+    controller.setLowPowerMode(true);
+    assert.equal(canvas.width, 160);
+    assert.deepEqual(r.drawings.at(-1).pose, pose);
+    assert.equal(r.pending.size, 1);
+    controller.resize(2);
+    assert.equal(canvas.width, 160);
+    controller.setPaused(true);
+    controller.setLowPowerMode(false);
+    assert.equal(canvas.width, 320);
+    assert.equal(r.pending.size, 0, "profile change must not override pause");
+    assert.deepEqual(r.drawings.at(-1).pose, pose);
+    controller.setPaused(false);
+    r.tick(20_000);
+    assert.deepEqual(r.drawings.at(-1).pose, pose);
+    r.tick(20_017);
+    assert.notDeepEqual(r.drawings.at(-1).pose, pose);
+  } finally {
+    r.restore();
+  }
+});
+
 test("abort during shared image loading rejects promptly without breaking the other avatar", async () => {
   const r = runtime({ autoLoad: false });
   try {
@@ -204,6 +442,7 @@ test("DPR and surface allocation are bounded; destruction and late calls are ide
     const count = r.drawings.length;
     controller.destroy();
     controller.setStatus("success");
+    controller.setLowPowerMode(true);
     controller.setLook(1, 1);
     controller.setHovered(true);
     controller.setPressed(true);

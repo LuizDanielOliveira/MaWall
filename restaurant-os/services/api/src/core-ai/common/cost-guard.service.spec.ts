@@ -1,48 +1,45 @@
 import { CostGuardService } from './cost-guard.service';
 
-function build(cap: unknown, aggregate: jest.Mock = jest.fn()) {
+function build(aggregate: jest.Mock = jest.fn()) {
   const prisma = { aiPromptLog: { aggregate } };
-  const config = {
-    get: jest.fn((_key: string, fallback?: unknown) => cap ?? fallback),
-  };
   return {
-    service: new CostGuardService(prisma as never, config as never),
+    service: new CostGuardService(prisma as never),
     aggregate,
   };
 }
 
-describe('CostGuardService fail-closed boundary', () => {
-  it.each([undefined, 0, '0', -1, 'invalid'])(
-    'refuses a billable call when the cap is %p',
-    async (cap) => {
-      const { service, aggregate } = build(cap);
-      await expect(service.withinBudget('tenant-1', 1)).resolves.toBe(false);
+describe('CostGuardService without account allowances', () => {
+  it.each([0, -1, NaN, Infinity, -Infinity])(
+    'refuses an invalid maximum call cost %p',
+    async (maximumCallCostCents) => {
+      const { service, aggregate } = build();
+      await expect(
+        service.withinBudget('tenant-1', maximumCallCostCents),
+      ).resolves.toBe(false);
       expect(aggregate).not.toHaveBeenCalled();
     },
   );
 
-  it('refuses a call when spend cannot be measured', async () => {
+  it('does not block existing or new accounts based on accumulated spend', async () => {
     const { service, aggregate } = build(
-      1_000,
-      jest.fn().mockRejectedValue(new Error('private database detail')),
+      jest.fn().mockResolvedValue({ _sum: { costCents: 1_000_000_000 } }),
     );
-    await expect(service.withinBudget('tenant-1', 1)).resolves.toBe(false);
-    expect(aggregate).toHaveBeenCalledTimes(1);
+    for (const tenant of ['existing-account', 'new-account']) {
+      await expect(service.withinBudget(tenant, 500)).resolves.toBe(true);
+    }
+    expect(aggregate).not.toHaveBeenCalled();
   });
 
-  it('allows only measured spend below a positive cap', async () => {
-    const { service } = build(
-      1_000,
-      jest.fn().mockResolvedValue({ _sum: { costCents: 999 } }),
+  it('keeps the read-only usage report scoped to the account', async () => {
+    const { service, aggregate } = build(
+      jest.fn().mockResolvedValue({ _sum: { costCents: 5_001 } }),
     );
-    await expect(service.withinBudget('tenant-1', 1)).resolves.toBe(true);
-  });
-
-  it('reserves headroom for the whole maximum call cost', async () => {
-    const { service } = build(
-      1_000,
-      jest.fn().mockResolvedValue({ _sum: { costCents: 999 } }),
-    );
-    await expect(service.withinBudget('tenant-1', 2)).resolves.toBe(false);
+    await expect(service.spentToday('tenant-1')).resolves.toBe(5_001);
+    const calls = aggregate.mock.calls as unknown as Array<
+      [{ where: { tenantId: string; createdAt: { gte: Date } } }]
+    >;
+    const query = calls[0][0];
+    expect(query.where.tenantId).toBe('tenant-1');
+    expect(query.where.createdAt.gte).toBeInstanceOf(Date);
   });
 });

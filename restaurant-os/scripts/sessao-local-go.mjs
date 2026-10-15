@@ -627,8 +627,6 @@ export function leituraDoClaude({ lidoEm, valores, presentes, saida }) {
       .map(([chave, valor]) => [chave.slice("erro.".length), valor]),
   );
   const dias = lerSerie(saida, "dia");
-  const tetoTexto = String(valores?.AI_DAILY_COST_CAP_CENTS ?? "");
-  const teto = /^\d+$/.test(tetoTexto) ? Number(tetoTexto) : null;
   return {
     lidoEm,
     api: { valores, presentes },
@@ -642,9 +640,8 @@ export function leituraDoClaude({ lidoEm, valores, presentes, saida }) {
     },
     latenciaChatP95Ms: campo("p95chat"),
     custo: {
-      tetoDiarioCentavos: teto,
-      diasDeContaAcimaDoTeto:
-        teto === null ? null : dias.filter((custo) => custo > teto).length,
+      tetoDiarioCentavos: null,
+      diasDeContaAcimaDoTeto: null,
       maiorDiaDeContaCentavos: dias.length ? Math.max(...dias) : 0,
     },
     privacidade: {

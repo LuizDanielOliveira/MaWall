@@ -577,15 +577,12 @@ test("Claude: leitura de producao sai da allowlist, da presenca das chaves e das
     erros: { refused: 1, timeout: 1 },
   });
   assert.deepEqual(leitura.custo, {
-    tetoDiarioCentavos: 500,
-    diasDeContaAcimaDoTeto: 1,
+    tetoDiarioCentavos: null,
+    diasDeContaAcimaDoTeto: null,
     maiorDiaDeContaCentavos: 501,
   });
   const { PROOF_VALIDATORS } = await import("../lib/release-scope.mjs");
-  assert.match(
-    PROOF_VALIDATORS["claude-production"](leitura).join("\n"),
-    /1 dia\(s\) de conta acima do teto de 500 centavos/u,
-  );
+  assert.deepEqual(PROOF_VALIDATORS["claude-production"](leitura), []);
   // AI_MODE=confirm na Railway e o que o W1 exige desde 12/10/2026; o
   // read-only de 11/10 reprova a mesma leitura.
   assert.doesNotMatch(
@@ -602,7 +599,7 @@ test("Claude: leitura de producao sai da allowlist, da presenca das chaves e das
     PROOF_VALIDATORS["claude-production"](leituraSoLeitura).join("\n"),
     /AI_MODE="read-only" na API; o W1 exige "confirm"/u,
   );
-  // Sem teto na API nao ha como medir o custo: reprova pelos dois lados.
+  // O custo continua medido mesmo sem a antiga configuracao de teto.
   const semTeto = leituraDoClaude({
     lidoEm: "2026-10-14T10:00:00.000Z",
     valores: { ...valores, AI_DAILY_COST_CAP_CENTS: null },
@@ -610,10 +607,7 @@ test("Claude: leitura de producao sai da allowlist, da presenca das chaves e das
     saida,
   });
   assert.equal(semTeto.custo.diasDeContaAcimaDoTeto, null);
-  assert.match(
-    PROOF_VALIDATORS["claude-production"](semTeto).join("\n"),
-    /sem teto diario por conta/u,
-  );
+  assert.deepEqual(PROOF_VALIDATORS["claude-production"](semTeto), []);
 });
 
 test("Claude: relatorio do eval sai do --json (com cabecalho do pnpm) sem o texto dos casos", async () => {

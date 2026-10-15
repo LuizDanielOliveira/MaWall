@@ -4,6 +4,7 @@
   "testEnvironment": "node",
   "globalSetup": "<rootDir>/../test/onda3-preflight.global-setup.ts",
   "testMatch": [
+    "<rootDir>/kitchen/kitchen-dashboard.integration.spec.ts",
     "<rootDir>/shifts/handoff/handoff.integration.spec.ts",
     "<rootDir>/projections/projection-drift-pagination.integration.spec.ts",
     "<rootDir>/products/commercial-search.integration.spec.ts",
