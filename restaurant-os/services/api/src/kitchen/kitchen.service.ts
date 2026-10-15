@@ -143,7 +143,7 @@ export class KitchenService {
       // O historico continua completo. Hidratar todas as relacoes de meses
       // em uma unica consulta estoura o limite de parametros do Postgres.
       const ids = await this.prisma.kitchenTicket.findMany({
-        where,
+        where: { ...where, tenantId: user.tenantId },
         orderBy,
         select: { id: true },
       });
@@ -153,6 +153,7 @@ export class KitchenService {
         const batch = await this.prisma.kitchenTicket.findMany({
           where: {
             ...where,
+            tenantId: user.tenantId,
             id: { in: ids.slice(offset, offset + 250).map((row) => row.id) },
           },
           include,
@@ -166,7 +167,7 @@ export class KitchenService {
       return this.attachWaiterNames(user.tenantId, tickets);
     }
     const tickets = await this.prisma.kitchenTicket.findMany({
-      where,
+      where: { ...where, tenantId: user.tenantId },
       orderBy,
       include,
     });
