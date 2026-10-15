@@ -171,6 +171,14 @@ function withoutInlineCitations(text: string): string {
   return text.replace(INLINE_CITATION, "").trim();
 }
 
+function answerParagraphs(text: string): string[] {
+  return text
+    .replace(/\r\n?/g, "\n")
+    .split(/\n[\t ]*\n(?:[\t ]*\n)*/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
 /**
  * A resposta da Sinapse e uma afirmacao por paragrafo, na ordem das claims
  * validadas (o servidor monta assim). Cada paragrafo reencontra a sua claim
@@ -185,62 +193,85 @@ export function answerBlocks(
 ): AnswerBlock[] {
   const index = citationIndex(sources);
   const pending = [...claims];
-  return answer
-    .split(/\n{2,}/)
-    .map((raw) => raw.trim())
-    .filter(Boolean)
-    .map((block): AnswerBlock => {
-      if (block.startsWith(UNCERTAINTY_PREFIX)) {
-        return {
-          kind: "uncertainty",
-          text: withoutInlineCitations(block.slice(UNCERTAINTY_PREFIX.length)),
-          citations: [],
-          highlights: [],
-        };
-      }
-      const suggestion = block.startsWith(SUGGESTION_PREFIX);
-      const raw = suggestion ? block.slice(SUGGESTION_PREFIX.length) : block;
-      // A claim e reencontrada pelo texto, com ou sem as marcas (o servidor
-      // monta a resposta com o texto dela); a tela recebe o texto sem marcas.
-      const text = withoutInlineCitations(raw);
-      const at = pending.findIndex((claim) => {
-        const said = claim.text.trim();
-        const bare = withoutInlineCitations(said);
-        return (
-          (said.length > 0 && raw.startsWith(said)) ||
-          (bare.length > 0 && text.startsWith(bare))
-        );
-      });
-      if (at < 0) {
-        return {
-          kind: suggestion ? "suggestion" : "text",
-          text,
-          citations: [],
-          highlights: [],
-        };
-      }
-      const [claim] = pending.splice(at, 1);
-      const citations = [
-        ...new Set(
-          claim.refs
-            .map((ref) => index.get(ref))
-            .filter((value): value is number => typeof value === "number"),
-        ),
-      ].sort((a, b) => a - b);
-      const highlights = [
-        ...new Set(
-          claim.figures
-            .map((figure) => figure.display.trim())
-            .filter((display) => display.length > 0 && text.includes(display)),
-        ),
-      ];
-      return {
-        kind: suggestion ? "suggestion" : "fact",
-        text,
-        citations,
-        highlights,
-      };
+  const paragraphs = answerParagraphs(answer);
+  const blocks: AnswerBlock[] = [];
+  for (let position = 0; position < paragraphs.length; position += 1) {
+    let block = paragraphs[position];
+    // A validated claim may contain a heading, paragraphs and a list. Keep
+    // those together so its evidence does not disappear after a blank line.
+    const claimWithParagraphs = pending.find((claim) => {
+      const said = withoutInlineCitations(
+        answerParagraphs(claim.text).join("\n\n"),
+      );
+      const count = answerParagraphs(claim.text).length;
+      if (count < 2) return false;
+      const candidate = paragraphs
+        .slice(position, position + count)
+        .join("\n\n");
+      const raw = candidate.startsWith(SUGGESTION_PREFIX)
+        ? candidate.slice(SUGGESTION_PREFIX.length)
+        : candidate;
+      return withoutInlineCitations(raw).startsWith(said);
     });
+    if (claimWithParagraphs) {
+      const count = answerParagraphs(claimWithParagraphs.text).length;
+      block = paragraphs.slice(position, position + count).join("\n\n");
+      position += count - 1;
+    }
+    if (block.startsWith(UNCERTAINTY_PREFIX)) {
+      blocks.push({
+        kind: "uncertainty",
+        text: withoutInlineCitations(block.slice(UNCERTAINTY_PREFIX.length)),
+        citations: [],
+        highlights: [],
+      });
+      continue;
+    }
+    const suggestion = block.startsWith(SUGGESTION_PREFIX);
+    const raw = suggestion ? block.slice(SUGGESTION_PREFIX.length) : block;
+    // A claim e reencontrada pelo texto, com ou sem as marcas (o servidor
+    // monta a resposta com o texto dela); a tela recebe o texto sem marcas.
+    const text = withoutInlineCitations(raw);
+    const at = pending.findIndex((claim) => {
+      const said = answerParagraphs(claim.text).join("\n\n");
+      const bare = withoutInlineCitations(said);
+      return (
+        (said.length > 0 && raw.startsWith(said)) ||
+        (bare.length > 0 && text.startsWith(bare))
+      );
+    });
+    if (at < 0) {
+      blocks.push({
+        kind: suggestion ? "suggestion" : "text",
+        text,
+        citations: [],
+        highlights: [],
+      });
+      continue;
+    }
+    const [claim] = pending.splice(at, 1);
+    const citations = [
+      ...new Set(
+        claim.refs
+          .map((ref) => index.get(ref))
+          .filter((value): value is number => typeof value === "number"),
+      ),
+    ].sort((a, b) => a - b);
+    const highlights = [
+      ...new Set(
+        claim.figures
+          .map((figure) => figure.display.trim())
+          .filter((display) => display.length > 0 && text.includes(display)),
+      ),
+    ];
+    blocks.push({
+      kind: suggestion ? "suggestion" : "fact",
+      text,
+      citations,
+      highlights,
+    });
+  }
+  return blocks;
 }
 
 /** Quebra o texto nos numeros com fonte, do mais longo para o mais curto. */

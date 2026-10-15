@@ -644,6 +644,8 @@ const ptBRBrain = {
       uncertainty: "Incerteza",
       sourceN: "fonte {{n}}",
       sourcesAria: "Fontes desta resposta",
+      sourcesCount_one: "{{count}} fonte consultada",
+      sourcesCount_other: "{{count}} fontes consultadas",
       continue: "Continuar",
       continueAria: "Perguntas para continuar",
       action: {

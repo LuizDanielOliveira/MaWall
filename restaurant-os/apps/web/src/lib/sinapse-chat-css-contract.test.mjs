@@ -199,13 +199,11 @@ test("toda acao do chat tem alvo de 2.75rem (44px)", () => {
   ]) {
     assert.match(rule(chatCss, selector), /block-size: 2\.75rem/, selector);
   }
-  // Chips: desenho de 2rem, area de toque estendida a 2.75rem pelo ::after.
-  for (const selector of [
-    ".bchat-source::after",
-    ".bchat-answer-actions button::after",
-  ]) {
-    assert.match(rule(chatCss, selector), /inset: -0\.375rem 0/, selector);
-  }
+  // Expanded sources have their own 44px row; no overlapping hit extensions.
+  assert.match(rule(chatCss, ".bchat-source"), /min-block-size: 2\.75rem/);
+  assert.match(rule(chatCss, ".bchat-sources-toggle"), /min-block-size: 2\.75rem/);
+  // The compact answer actions retain their extended touch target.
+  assert.match(rule(chatCss, ".bchat-answer-actions button::after"), /inset: -0\.375rem 0/);
 });
 
 test("prefers-reduced-motion cobre todas as animacoes do chat", () => {
@@ -262,4 +260,12 @@ test("parar nao e enviar: a folha nao anima o botao de parar", () => {
     chatCss,
     /\.bchat-composer button\[data-action="stop"\] \{[^}]*animation: none/,
   );
+});
+
+test("markdown restores ordered and unordered markers after the global list reset", () => {
+  // The production stylesheet resets list-style to none. Semantic ol/ul alone
+  // cannot restore visible numbers/bullets, including lists nested in a claim.
+  assert.match(rule(chatCss, ".brain-chat ol.md-list"), /list-style-type: decimal/);
+  assert.match(rule(chatCss, ".brain-chat ul.md-list"), /list-style-type: disc/);
+  assert.match(rule(chatCss, ".brain-chat .md-list"), /padding-inline-start: 1\.5rem/);
 });

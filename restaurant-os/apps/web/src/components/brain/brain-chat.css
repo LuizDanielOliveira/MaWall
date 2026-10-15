@@ -2662,19 +2662,20 @@ html[data-sinapse-chat] {
 
 .bchat-answer {
   display: grid;
-  gap: 0.875rem;
-  font-size: 1.0625rem;
-  line-height: 1.62;
+  gap: 1.125rem;
+  min-inline-size: 0;
+  max-inline-size: 74ch;
+  font-size: 1rem;
+  line-height: 1.75;
 }
 
-/*
- * A RESPOSTA SE ESCREVE: cada paragrafo aparece como tinta correndo da
- * esquerda para a direita (uma mascara com a borda macia), um depois do
- * outro. Os numeros com fonte ganham o marca-texto logo que a tinta passa.
- */
+.bchat-turn.is-assistant {
+  max-inline-size: 52rem;
+}
+
+/* Keep the text stable while each validated block arrives. */
 .bchat-turn.is-live .bchat-block {
-  animation: bchat-ink 0.95s var(--bchat-ease-draw) backwards;
-  animation-delay: calc(120ms + var(--bchat-i, 0) * 110ms);
+  animation: bchat-fade 0.25s ease backwards;
 }
 
 .bchat-block.is-suggestion,
@@ -2691,10 +2692,8 @@ html[data-sinapse-chat] {
 
 .bchat-block.is-suggestion {
   flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.125rem 0 0.125rem 0.875rem;
-  border-inline-start: 2px solid
-    color-mix(in srgb, var(--ros-brand) 36%, var(--ros-border));
+  align-items: stretch;
+  gap: 0.5rem;
 }
 
 /* Uma nota junto da resposta, com o mesmo texto e as mesmas fontes. */
@@ -2703,6 +2702,7 @@ html[data-sinapse-chat] {
   padding: 0;
   border-radius: 0;
   background: transparent;
+  color: var(--ros-text-muted);
   font-weight: 600;
   line-height: 1.5;
 }
@@ -2713,6 +2713,7 @@ html[data-sinapse-chat] {
 }
 
 .bchat-block.is-uncertainty {
+  flex-wrap: wrap;
   color: var(--ros-text-muted);
   font-size: 0.9375rem;
 }
@@ -2736,110 +2737,56 @@ html[data-sinapse-chat] {
   color: var(--ros-text-muted);
 }
 
-/*
- * O NUMERO COM FONTE e grifado como num papel: marca-texto mostarda na
- * metade de baixo, a mesma letra do texto (a pilula em fonte de codigo
- * pesava e parecia um erro de digitacao). Na resposta que acabou de chegar o
- * grifo corre da esquerda para a direita depois que a tinta passou.
- */
+/* Evidence numbers remain readable without painting every figure yellow. */
 .bchat-num {
-  position: relative;
-  z-index: 0;
-  padding: 0 0.125rem;
-  border-radius: 0.25rem;
   background: transparent;
-  color: var(--ros-text);
+  color: inherit;
   font: inherit;
-  font-weight: 680;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  isolation: isolate;
-}
-
-.bchat-num::before {
-  content: "";
-  position: absolute;
-  inset: 0.5em -0.0625rem 0.04em;
-  z-index: -1;
-  border-radius: 0.2em;
-  background: color-mix(in srgb, var(--ros-warning) 34%, transparent);
-  transform-origin: left center;
-}
-
-.bchat-turn.is-live .bchat-num::before {
-  animation: bchat-marker 0.6s var(--bchat-ease-draw) backwards;
-  animation-delay: calc(560ms + var(--bchat-i, 0) * 110ms);
 }
 
 .bchat-cites {
   display: inline-flex;
   gap: 0.1875rem;
   margin-inline-start: 0.25rem;
-  vertical-align: 0.125rem;
+  vertical-align: middle;
 }
 
 .bchat-cite {
   position: relative;
   display: inline-grid;
   place-items: center;
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
-  border-radius: 50%;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
+  font: 600 0.6875rem/1 var(--ros-font-ui);
+  cursor: pointer;
+}
+
+.bchat-cite:hover {
   background: var(--bchat-chip);
-  color: var(--ros-text-soft);
-  font: 700 0.65625rem/1 var(--ros-font-ui);
-  cursor: default;
+  color: var(--ros-text);
 }
 
-.bchat-cite.is-web {
-  background: var(--ros-info-soft);
-  color: var(--ros-info);
-}
-
-.bchat-turn.is-live .bchat-cite {
-  animation: bchat-pop 0.45s var(--bchat-ease-spring) both;
-  animation-delay: calc(
-    420ms + var(--bchat-i, 0) * 90ms + var(--bchat-c, 0) * 120ms
-  );
-}
-
-.bchat-cite-pop {
-  position: absolute;
-  inset-block-end: calc(100% + 0.5rem);
-  inset-inline-start: 50%;
-  z-index: 5;
-  max-inline-size: 18rem;
-  padding: 0.375rem 0.625rem;
-  overflow: hidden;
-  border-radius: 0.5rem;
-  background: var(--ros-surface-inverse);
-  color: var(--ros-text-inverse);
-  font: 600 0.75rem/1.3 var(--ros-font-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  opacity: 0;
-  visibility: hidden;
-  translate: -50% 0.25rem;
-  pointer-events: none;
-  transition:
-    opacity var(--ros-duration-fast, 140ms) ease,
-    translate var(--ros-duration-base, 220ms) var(--bchat-ease-enter),
-    visibility 0s linear var(--ros-duration-fast, 140ms);
-}
-
-@media (hover: hover) {
-  .bchat-cite:hover .bchat-cite-pop {
-    opacity: 1;
-    visibility: visible;
-    translate: -50% 0;
-    transition-delay: 0s;
-  }
+.bchat-cite:focus-visible,
+.bchat-sources-toggle:focus-visible,
+.bchat-sources > li:focus-visible,
+.brain-chat .md a:focus-visible,
+.brain-chat .md-table-wrap:focus-visible,
+.brain-chat .md-code:focus-visible {
+  outline: 2px solid var(--ros-brand-strong);
+  outline-offset: 3px;
 }
 
 /* markdown da resposta (Markdown.tsx) */
 .brain-chat .md {
   display: grid;
-  gap: 0.625rem;
+  gap: 0.875rem;
+  min-inline-size: 0;
 }
 
 .brain-chat .md p {
@@ -2847,7 +2794,12 @@ html[data-sinapse-chat] {
 }
 
 .brain-chat .md strong {
-  font-weight: 700;
+  font-weight: 650;
+}
+
+.brain-chat .md a {
+  color: var(--ros-info);
+  text-underline-offset: 0.18em;
 }
 
 .brain-chat .md code {
@@ -2859,28 +2811,81 @@ html[data-sinapse-chat] {
 }
 
 .brain-chat .md-h {
-  margin-block-start: 0.25rem;
-  font: 600 1.0625rem/1.3 var(--ros-font-display);
+  margin: 0.5rem 0 0;
+  font: 700 1rem/1.4 var(--ros-font-ui);
   letter-spacing: -0.01em;
 }
 
 .brain-chat .md-h1,
 .brain-chat .md-h2 {
-  font-size: 1.25rem;
+  font-size: 1.125rem;
+}
+
+.brain-chat .md > .md-h:first-child {
+  margin-block-start: 0;
 }
 
 .brain-chat .md-list {
   display: grid;
-  gap: 0.375rem;
+  gap: 0.625rem;
   margin: 0;
-  padding-inline-start: 1.25rem;
+  padding-inline-start: 1.5rem;
+}
+
+/* Restore semantic markers after the application-wide list reset. */
+.brain-chat ol.md-list {
+  list-style-type: decimal;
+}
+
+.brain-chat ul.md-list {
+  list-style-type: disc;
 }
 
 .brain-chat .md-list li::marker {
-  color: var(--ros-brand);
+  color: var(--ros-text-muted);
+  font-weight: 600;
+}
+
+.brain-chat .md-list li {
+  padding-inline-start: 0.25rem;
+}
+
+.brain-chat .md-list li > * + * {
+  margin-block-start: 0.5rem;
+}
+
+.brain-chat .md-code {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.625rem;
+  background: var(--ros-surface-soft);
+  white-space: pre;
+}
+
+.brain-chat .md-code code {
+  padding: 0;
+  background: transparent;
+}
+
+.brain-chat .md-quote {
+  margin: 0;
+  padding-inline-start: 1rem;
+  border-inline-start: 2px solid var(--ros-border-strong);
+  color: var(--ros-text-soft);
+}
+
+.brain-chat .md-rule {
+  inline-size: 100%;
+  margin: 0.5rem 0;
+  border: 0;
+  border-block-start: 1px solid var(--ros-border);
 }
 
 .brain-chat .md-table-wrap {
+  min-inline-size: 0;
   overflow-x: auto;
   border: 1px solid var(--ros-border);
   border-radius: 0.875rem;
@@ -2916,18 +2921,51 @@ html[data-sinapse-chat] {
 
 /* ------------------------------ as fontes ------------------------------ */
 
-.bchat-sources {
-  display: flex;
-  flex-wrap: wrap;
+.bchat-sources-panel {
+  margin-inline-start: var(--bchat-gutter);
+}
+
+.bchat-sources-toggle {
+  display: inline-flex;
+  align-items: center;
   gap: 0.5rem;
+  min-block-size: 2.75rem;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--ros-text-muted);
+  font: 500 0.8125rem/1.4 var(--ros-font-ui);
+  cursor: pointer;
+}
+
+.bchat-sources-toggle:hover {
+  color: var(--ros-text);
+}
+
+.bchat-sources-toggle > svg:last-child {
+  transition: rotate var(--ros-duration-fast, 140ms) ease;
+}
+
+.bchat-sources-toggle[aria-expanded="true"] > svg:last-child {
+  rotate: 180deg;
+}
+
+.bchat-sources {
+  display: grid;
+  gap: 0.25rem;
   margin: 0;
-  padding: 0 0 0 var(--bchat-gutter);
+  padding: 0.375rem 0;
   list-style: none;
 }
 
-.bchat-turn.is-live .bchat-sources > li {
-  animation: bchat-slide-in 0.6s var(--bchat-ease-enter) both;
-  animation-delay: calc(var(--bchat-reveal, 0ms) + var(--bchat-i, 0) * 80ms);
+.bchat-sources[hidden] {
+  display: none;
+}
+
+.bchat-sources > li {
+  min-inline-size: 0;
+  border-radius: 0.5rem;
 }
 
 .bchat-source {
@@ -2935,21 +2973,15 @@ html[data-sinapse-chat] {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  min-block-size: 2rem;
-  max-inline-size: 20rem;
-  padding: 0 0.75rem 0 0.25rem;
-  border: 1px solid var(--ros-border);
-  border-radius: var(--ros-radius-pill, 999px);
-  background: var(--ros-surface-raised);
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  padding: 0.375rem 0.625rem 0.375rem 0.25rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
   color: var(--ros-text-soft);
-  font: 600 0.78125rem/1 var(--ros-font-ui);
+  font: 500 0.8125rem/1.5 var(--ros-font-ui);
   text-decoration: none;
-}
-
-.bchat-source::after {
-  content: "";
-  position: absolute;
-  inset: -0.375rem 0;
 }
 
 a.bchat-source,
@@ -2988,30 +3020,28 @@ button.bchat-source:hover {
 
 .bchat-source-label {
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-align: start;
 }
 
 /* ------------------------------ continuar ------------------------------ */
 
 .bchat-followups {
   margin-inline-start: var(--bchat-gutter);
-  padding-block-start: 0.5rem;
+  padding-block-start: 0.375rem;
 }
 
 .bchat-followups-label {
   display: block;
-  margin-block-end: 0.625rem;
+  margin-block-end: 0.25rem;
   color: var(--ros-text-muted);
   font-size: 0.8125rem;
   font-weight: 650;
 }
 
 .bchat-followups ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  display: grid;
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3042,11 +3072,11 @@ button.bchat-source:hover {
   gap: 0.625rem;
   inline-size: 100%;
   min-block-size: 2.75rem;
-  padding: 0.5625rem 0.875rem;
-  border: 1px solid var(--ros-border);
-  border-radius: 1rem;
+  padding: 0.5rem 0.375rem;
+  border: 0;
+  border-radius: 0.375rem;
   background: transparent;
-  color: var(--ros-text);
+  color: var(--ros-text-soft);
   font: 500 0.875rem/1.45 var(--ros-font-ui);
   text-align: start;
   cursor: pointer;
@@ -3072,7 +3102,7 @@ button.bchat-source:hover {
 
 .bchat-followups button svg {
   flex: none;
-  color: var(--ros-brand-strong);
+  color: var(--ros-text-muted);
   transition: transform var(--ros-duration-base, 220ms) var(--bchat-ease-enter);
 }
 

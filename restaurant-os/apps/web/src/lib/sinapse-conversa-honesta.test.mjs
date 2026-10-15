@@ -136,6 +136,85 @@ test("resposta sem claim (modo deterministico) nao recebe citacao nenhuma", () =
   }
 });
 
+test("multi-paragraph claims retain complete content and evidence in final and streamed answers", () => {
+  const sources = [
+    { ref: "orders:open", label: "Pedidos" },
+    { ref: "table:01", label: "Mesa 01" },
+  ];
+  const claims = [
+    {
+      kind: "fact",
+      text: "## Cozinha\n\nHa **20** itens em preparo.\n\n- Conferir o painel.\n- Acompanhar a fila.",
+      refs: ["orders:open"],
+      figures: [figure("orders:open", "20")],
+      entities: [],
+    },
+    {
+      kind: "suggestion",
+      text: "## Atendimento\n\nOuvir o cliente antes de incluir itens.",
+      refs: ["table:01"],
+      figures: [],
+      entities: [],
+    },
+  ];
+  const answer = model.streamedClaimText(claims);
+  const blocks = model.answerBlocks(answer, claims, sources);
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[0].text, claims[0].text);
+  assert.deepEqual(blocks[0].citations, [1]);
+  assert.deepEqual(blocks[0].highlights, ["20"]);
+  assert.equal(blocks[1].kind, "suggestion");
+  assert.deepEqual(blocks[1].citations, [2]);
+  assert.deepEqual(model.blocksFromStreamedClaims(claims, sources), blocks);
+});
+
+test("extra blank lines and CRLF cannot detach a structured claim from its sources", () => {
+  const claim = {
+    text: "## Cozinha\r\n \r\n\r\nHa **20** itens.\r\n\r\n- Conferir o painel.",
+    refs: ["orders:open"],
+    figures: [figure("orders:open", "20")],
+    entities: [],
+  };
+  const blocks = model.answerBlocks(
+    claim.text,
+    [claim],
+    [{ ref: "orders:open", label: "Pedidos" }],
+  );
+  assert.equal(blocks.length, 1);
+  assert.equal(
+    blocks[0].text,
+    "## Cozinha\n\nHa **20** itens.\n\n- Conferir o painel.",
+  );
+  assert.deepEqual(blocks[0].citations, [1]);
+});
+
+test("a heading shared by different claims never transfers evidence between their contents", () => {
+  const claims = [
+    {
+      text: "## Cozinha\n\nPedido A pronto.",
+      refs: ["orders:a"],
+      figures: [],
+      entities: [],
+    },
+    {
+      text: "## Cozinha\n\nPedido B em preparo.",
+      refs: ["orders:b"],
+      figures: [],
+      entities: [],
+    },
+  ];
+  const blocks = model.answerBlocks(
+    claims[1].text + "\n\nNota sem fonte.",
+    claims,
+    [
+      { ref: "orders:a", label: "A" },
+      { ref: "orders:b", label: "B" },
+    ],
+  );
+  assert.deepEqual(blocks[0].citations, [2]);
+  assert.deepEqual(blocks[1].citations, []);
+});
+
 /*
  * A auditoria de tela de 12/10/2026 viu "[1]" e "[2]" crus no meio da
  * resposta, ao lado do selo numerado. A marca sai do texto, mas NAO vira
@@ -178,7 +257,10 @@ test("marca [n] escrita no texto sai da tela e nao inventa citacao", () => {
     highlights: [],
   });
   // Link de markdown fica como esta.
-  assert.equal(blocks[2].text, "Veja [1](https://exemplo.com.br) para o detalhe.");
+  assert.equal(
+    blocks[2].text,
+    "Veja [1](https://exemplo.com.br) para o detalhe.",
+  );
 });
 
 test("o selo quebra o texto so nos numeros com fonte, do mais longo ao mais curto", () => {

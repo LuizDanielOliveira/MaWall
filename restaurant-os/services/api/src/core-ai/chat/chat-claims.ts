@@ -375,7 +375,7 @@ function validateClaim(
     return false;
   }
   const proposed = unique(claim.proposedFigures.map(normalizeDisplay));
-  const textTokens = unique(extractFigureTokens(claim.text));
+  const textTokens = unique(extractClaimFigureTokens(claim.text));
   if (
     proposed.length !== claim.proposedFigures.length ||
     proposed.some((display) => !textTokens.includes(display))
@@ -559,7 +559,9 @@ function isGroundingFreeProse(
 ): boolean {
   if (
     !text.trim() ||
-    extractFigureTokens(text).some((display) => !proposed.includes(display))
+    extractClaimFigureTokens(text).some(
+      (display) => !proposed.includes(display),
+    )
   ) {
     return false;
   }
@@ -607,6 +609,35 @@ function extractFigureTokens(text: string): string[] {
   return [...text.matchAll(expression)].map((match) =>
     normalizeDisplay(match[0]),
   );
+}
+
+/**
+ * Only sequential Markdown list markers are presentation, not restaurant data.
+ * Source fields and figure displays still use the literal extractor above.
+ * Keep isolated numbers, nonsequential lists, indented code and fenced code
+ * subject to the normal numeric evidence checks.
+ */
+function extractClaimFigureTokens(text: string): string[] {
+  if (/```|~~~/u.test(text)) return extractFigureTokens(text);
+  const lines = text.split(/\r?\n/u);
+  const marker = /^( {0,3})([1-9]\d{0,8})\.[\t ]+(\S.*)$/u;
+  for (let start = 0; start < lines.length; start += 1) {
+    const first = marker.exec(lines[start]);
+    if (!first || first[2] !== '1') continue;
+    let end = start + 1;
+    while (end < lines.length) {
+      const item = marker.exec(lines[end]);
+      if (!item || item[1] !== first[1] || Number(item[2]) !== end - start + 1)
+        break;
+      end += 1;
+    }
+    if (end - start < 2) continue;
+    for (let index = start; index < end; index += 1) {
+      lines[index] = lines[index].replace(marker, '$1$3');
+    }
+    start = end - 1;
+  }
+  return extractFigureTokens(lines.join('\n'));
 }
 
 function parseCurrency(

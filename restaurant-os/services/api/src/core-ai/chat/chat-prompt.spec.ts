@@ -6,6 +6,7 @@ import {
   CHAT_CONCLUDE_INSTRUCTION,
   CHAT_CONTINUE_INSTRUCTION,
   CHAT_PROMPT_VERSION,
+  CHAT_PRESENTATION_RULES,
   CHAT_SYSTEM_PROMPT,
 } from './chat-prompt';
 import {
@@ -26,7 +27,7 @@ describe('prompt da ALI', () => {
       'Seu nome é ALI, sempre em maiúsculas, inclusive ao retomar conversas antigas',
     );
     expect(CHAT_SYSTEM_PROMPT).not.toMatch(/\bsinapse\b/i);
-    expect(CHAT_PROMPT_VERSION).toBe('chat-v8-ali-identity');
+    expect(CHAT_PROMPT_VERSION).toBe('chat-v9-organized-answers');
   });
   it('teaches the exact evidence contract in the schema and every answer path', () => {
     for (const prompt of [
@@ -46,6 +47,16 @@ describe('prompt da ALI', () => {
     expect(claim.properties!.proposedFigures.description).toContain(
       CHAT_CLAIM_NUMBERS_RULE,
     );
+  });
+  it('shares presentation guidance without repeating the entire system prompt per tool round', () => {
+    expect(CHAT_SYSTEM_PROMPT).toContain(CHAT_PRESENTATION_RULES);
+    for (const instruction of [
+      CHAT_CONTINUE_INSTRUCTION,
+      CHAT_CONCLUDE_INSTRUCTION,
+    ]) {
+      expect(instruction).toContain('Siga ORGANIZAÇÃO E PROFUNDIDADE');
+      expect(instruction).not.toContain(CHAT_PRESENTATION_RULES);
+    }
   });
   describe('o que ela consegue fazer, com honestidade', () => {
     it('em so leitura, nao culpa permissao nem manda procurar administrador', () => {
@@ -130,7 +141,7 @@ describe('prompt da ALI', () => {
     });
   });
 
-  it('de 3 a 5 rodadas conforme o esforço; a resposta pede ate 12 claims, calorosa, especifica e decidida', () => {
+  it('mantem o orçamento de ferramentas e claims sem impor resposta superficial', () => {
     expect(CHAT_SYSTEM_PROMPT).toContain('de 3 a 5 rodadas de ferramentas');
     expect(CHAT_SYSTEM_PROMPT).not.toContain('UMA rodada');
     for (const instruction of [
@@ -139,6 +150,7 @@ describe('prompt da ALI', () => {
     ]) {
       expect(instruction).toContain('até 12 claims');
       expect(instruction).toMatch(/caloroso.*específico.*decidido/s);
+      expect(instruction).not.toContain('uma ou duas frases cada');
     }
     expect(CHAT_CONCLUDE_INSTRUCTION).toMatch(/^Conclua agora, sem novas/);
     expect(CHAT_CONTINUE_INSTRUCTION).toContain(
