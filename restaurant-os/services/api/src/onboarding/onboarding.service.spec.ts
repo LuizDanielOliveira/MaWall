@@ -32,12 +32,12 @@ describe('onboarding run state', () => {
     expect(deriveRunStatus(steps)).toBe(OnboardingRunStatus.READY);
   });
 
-  it('treats canonical fiscal as required even when an old row says optional', () => {
+  it('a lista canonica manda: linha antiga nao torna opcional uma etapa obrigatoria', () => {
     const steps = STANDARD_ONBOARDING_STEPS.map((step) => ({
       ...step,
-      required: step.key === 'fiscal_setup' ? false : step.required,
+      required: step.key === 'payments_setup' ? false : step.required,
       status:
-        step.key === 'fiscal_setup'
+        step.key === 'payments_setup'
           ? OnboardingStepStatus.PENDING
           : step.required
             ? OnboardingStepStatus.COMPLETED
@@ -45,8 +45,24 @@ describe('onboarding run state', () => {
     }));
     expect(deriveRunStatus(steps)).toBe(OnboardingRunStatus.IN_PROGRESS);
     expect(
-      deriveRunStatus(steps.filter((step) => step.key !== 'fiscal_setup')),
+      deriveRunStatus(steps.filter((step) => step.key !== 'payments_setup')),
     ).toBe(OnboardingRunStatus.IN_PROGRESS);
+  });
+
+  it('a nota fiscal e opcional mesmo quando a linha antiga a grava como obrigatoria e bloqueada', () => {
+    // A migracao 20260721110000 regravou `required = TRUE` na etapa fiscal de
+    // toda execucao aberta; a decisao do dono de 15/10/2026 a tornou opcional.
+    const steps = STANDARD_ONBOARDING_STEPS.map((step) => ({
+      ...step,
+      required: step.key === 'fiscal_setup' ? true : step.required,
+      status:
+        step.key === 'fiscal_setup'
+          ? OnboardingStepStatus.BLOCKED
+          : step.required
+            ? OnboardingStepStatus.COMPLETED
+            : OnboardingStepStatus.SKIPPED,
+    }));
+    expect(deriveRunStatus(steps)).toBe(OnboardingRunStatus.READY);
   });
 
   it.each([null, '', '   ', [], {}, 42, true])(
@@ -90,10 +106,12 @@ describe('onboarding run state', () => {
     ).toThrow('evidencia verificavel');
   });
 
-  it('mantem fiscal como bloqueador obrigatorio ate existir emissor homologado', async () => {
+  it('a nota fiscal e opcional, e o verificador nao passa sem emissor homologado', async () => {
     expect(
       STANDARD_ONBOARDING_STEPS.find((step) => step.key === 'fiscal_setup'),
-    ).toEqual(expect.objectContaining({ key: 'fiscal_setup', required: true }));
+    ).toEqual(
+      expect.objectContaining({ key: 'fiscal_setup', required: false }),
+    );
     const tx = {
       branch: {
         findFirst: jest.fn().mockResolvedValue({
@@ -115,7 +133,11 @@ describe('onboarding run state', () => {
         systemVerification(
           client: typeof tx,
           input: Record<string, unknown>,
-        ): Promise<{ passed: boolean; facts: Record<string, unknown> }>;
+        ): Promise<{
+          passed: boolean;
+          summary: string;
+          facts: Record<string, unknown>;
+        }>;
       }
     ).systemVerification(tx, {
       tenantId: 'tenant-1',
@@ -126,6 +148,9 @@ describe('onboarding run state', () => {
     });
 
     expect(verification.passed).toBe(false);
+    // A frase diz o que fazer, e nao chama de bloqueio o que nao bloqueia.
+    expect(verification.summary).toContain('opcional');
+    expect(verification.summary).not.toContain('bloqueado');
     expect(verification.facts).toEqual(
       expect.objectContaining({
         activeFiscalMirrorConnections: 1,
@@ -135,7 +160,7 @@ describe('onboarding run state', () => {
     );
   });
 
-  it('reprova a revisao de go-live mesmo com fiscal legado marcado completo', async () => {
+  it('a revisao de go-live passa sem nota fiscal e registra o fato', async () => {
     const tx = {
       branch: {
         findFirst: jest.fn().mockResolvedValue({
@@ -163,30 +188,38 @@ describe('onboarding run state', () => {
       tenantId: 'tenant-1',
       branchId: 'branch-1',
       key: 'go_live_review',
+      // Linha antiga: fiscal gravada como obrigatoria e bloqueada.
       steps: STANDARD_ONBOARDING_STEPS.map((step) => ({
         key: step.key,
-        required: step.key === 'fiscal_setup' ? false : step.required,
-        status: OnboardingStepStatus.COMPLETED,
+        required: step.key === 'fiscal_setup' ? true : step.required,
+        status:
+          step.key === 'fiscal_setup'
+            ? OnboardingStepStatus.BLOCKED
+            : OnboardingStepStatus.COMPLETED,
       })),
       baselineStartedAt: new Date(),
     });
 
-    expect(verification.passed).toBe(false);
+    expect(verification.passed).toBe(true);
     expect(verification.facts).toEqual(
       expect.objectContaining({
-        incompleteRequiredSteps: ['fiscal_setup'],
+        incompleteRequiredSteps: [],
         fiscalReady: false,
       }),
     );
   });
 
-  it('revalida fiscal ao concluir e bloqueia um run READY criado por binario antigo', async () => {
+  it('conclui um run READY sem nota fiscal e devolve a etapa fiscal como opcional', async () => {
     const now = new Date();
     const steps = STANDARD_ONBOARDING_STEPS.map((step, index) => ({
       id: `step-${index}`,
       key: step.key,
-      required: step.key === 'fiscal_setup' ? false : step.required,
-      status: OnboardingStepStatus.COMPLETED,
+      // Linha gravada antes de 15/10/2026: fiscal obrigatoria e bloqueada.
+      required: step.key === 'fiscal_setup' ? true : step.required,
+      status:
+        step.key === 'fiscal_setup'
+          ? OnboardingStepStatus.BLOCKED
+          : OnboardingStepStatus.COMPLETED,
     }));
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([]),
@@ -198,17 +231,70 @@ describe('onboarding run state', () => {
           createdAt: now,
           steps,
         }),
-        update: jest.fn(),
-      },
-      branch: {
-        findFirst: jest.fn().mockResolvedValue({
-          id: 'branch-1',
-          name: 'Matriz',
-          timezone: 'America/Sao_Paulo',
-          currency: 'BRL',
+        update: jest.fn().mockResolvedValue({
+          id: 'run-legacy',
+          status: OnboardingRunStatus.COMPLETED,
+          completedAt: now,
+          steps,
         }),
       },
-      integrationConnection: { count: jest.fn().mockResolvedValue(1) },
+    };
+    const audit = { createWithin: jest.fn() };
+    const service = new OnboardingService(
+      {
+        $transaction: jest.fn((operation: (client: typeof tx) => unknown) =>
+          operation(tx),
+        ),
+      } as never,
+      {
+        resolveWithin: jest.fn().mockResolvedValue({ enabled: true }),
+      } as never,
+      audit as never,
+    );
+
+    const completed = await service.complete({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      runId: 'run-legacy',
+      actorId: 'admin-1',
+    });
+
+    const [updateArgs] = tx.onboardingRun.update.mock.calls[0] as [
+      { data: { status: OnboardingRunStatus } },
+    ];
+    expect(updateArgs.data.status).toBe(OnboardingRunStatus.COMPLETED);
+    expect(completed.steps.find((step) => step.key === 'fiscal_setup')).toEqual(
+      expect.objectContaining({ required: false }),
+    );
+    expect(audit.createWithin).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({ action: 'onboarding.run.completed' }),
+    );
+  });
+
+  it('nao conclui enquanto uma etapa obrigatoria de hoje estiver pendente', async () => {
+    const now = new Date();
+    const steps = STANDARD_ONBOARDING_STEPS.map((step, index) => ({
+      id: `step-${index}`,
+      key: step.key,
+      required: step.required,
+      status:
+        step.key === 'payments_setup'
+          ? OnboardingStepStatus.PENDING
+          : OnboardingStepStatus.COMPLETED,
+    }));
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      onboardingRun: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'run-1',
+          status: OnboardingRunStatus.READY,
+          startedAt: now,
+          createdAt: now,
+          steps,
+        }),
+        update: jest.fn(),
+      },
     };
     const service = new OnboardingService(
       {
@@ -226,10 +312,10 @@ describe('onboarding run state', () => {
       service.complete({
         tenantId: 'tenant-1',
         branchId: 'branch-1',
-        runId: 'run-legacy',
+        runId: 'run-1',
         actorId: 'admin-1',
       }),
-    ).rejects.toThrow('falta emissor NFC-e homologado');
+    ).rejects.toThrow('etapas obrigatorias pendentes');
     expect(tx.onboardingRun.update).not.toHaveBeenCalled();
   });
 

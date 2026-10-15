@@ -66,8 +66,25 @@ function harness() {
     },
     onboardingStep: {
       findMany: jest.fn().mockResolvedValue([
-        { label: 'Cardápio', status: 'COMPLETED', required: true },
-        { label: 'Pagamentos', status: 'PENDING', required: true },
+        {
+          key: 'catalog',
+          label: 'Cardápio',
+          status: 'COMPLETED',
+          required: true,
+        },
+        {
+          key: 'payments_setup',
+          label: 'Pagamentos',
+          status: 'PENDING',
+          required: true,
+        },
+        // Linha gravada antes de 15/10/2026, quando a nota era obrigatoria.
+        {
+          key: 'fiscal_setup',
+          label: 'Configuracao fiscal',
+          status: 'BLOCKED',
+          required: true,
+        },
       ]),
     },
     plan: { findFirst: jest.fn().mockResolvedValue({ name: 'Pro' }) },
@@ -173,7 +190,17 @@ describe('readAccount: a conta para a Sinapse', () => {
       ],
       mercadoPago: 'conectado',
     });
-    expect(account.implantacao).toMatchObject({ etapasFeitas: 1, etapas: 2 });
+    expect(account.implantacao).toMatchObject({ etapasFeitas: 1, etapas: 3 });
+    // A IA fala a regra de hoje: a nota fiscal e opcional mesmo na linha
+    // antiga que a gravou como obrigatoria.
+    expect(account.implantacao?.lista).toEqual([
+      expect.objectContaining({ etapa: 'Cardápio', obrigatoria: true }),
+      expect.objectContaining({ etapa: 'Pagamentos', obrigatoria: true }),
+      expect.objectContaining({
+        etapa: 'Configuracao fiscal',
+        obrigatoria: false,
+      }),
+    ]);
     expect(account.tamanho).toMatchObject({
       pratosAtivos: 84,
       insumosAtivos: 212,

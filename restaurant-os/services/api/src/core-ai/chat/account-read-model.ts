@@ -1,5 +1,6 @@
 import type { PrismaService } from '../../database/prisma.service';
 import type { EntitlementsService } from '../../commercial/entitlements.service';
+import { canonicalStepRequired } from '../../onboarding/onboarding-steps';
 
 /**
  * A CONTA PARA A SINAPSE.
@@ -409,7 +410,7 @@ async function readOnboarding(
   const steps = await prisma.onboardingStep.findMany({
     where: { tenantId, runId: run.id },
     orderBy: { sortOrder: 'asc' },
-    select: { label: true, status: true, required: true },
+    select: { key: true, label: true, status: true, required: true },
     take: 20,
   });
   return {
@@ -420,7 +421,9 @@ async function readOnboarding(
     lista: steps.map((step) => ({
       etapa: step.label,
       situacao: ONBOARDING_STEP_STATUS[step.status] ?? step.status,
-      obrigatoria: step.required,
+      // A lista canonica, nao a linha gravada: a nota fiscal e opcional desde
+      // 15/10/2026, inclusive nas execucoes abertas antes disso.
+      obrigatoria: canonicalStepRequired(step.key, step.required),
     })),
   };
 }

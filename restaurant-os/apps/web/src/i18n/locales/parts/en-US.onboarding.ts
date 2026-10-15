@@ -67,7 +67,7 @@ const onboarding = {
       catalog: "Menu, recipes and minimum balances ready to operate.",
       teamAccess: "Team registered with the least privilege needed.",
       paymentsSetup: "Branch payment policies reviewed and persisted.",
-      fiscalSetup: "Fiscal connection configured and healthy when applicable.",
+      fiscalSetup: "Tax receipts in MaWall. Optional: the branch runs without them and turns them on later.",
       posIntegration:
         "POS in shadow read, without replacing the current fiscal system.",
       impactBaseline: "Initial KPI window recorded before the recommendations.",
