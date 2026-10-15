@@ -25,6 +25,8 @@ import { MercadoPagoCardRegistry } from './mercadopago-card.registry';
 import { POINT_TERMINAL_REGISTRY } from './point-terminal.port';
 import { MercadoPagoPointRegistry } from './mercadopago-point.registry';
 import { PaymentTerminalsService } from './payment-terminals.service';
+import { MercadoPagoCardMachineRegistry } from './mercadopago-card-machine.registry';
+import { CardMachinePaymentsService } from './card-machine-payments.service';
 import { PaymentTerminalsController } from './payment-terminals.controller';
 import { PixChargeReconcilerMonitor } from './pix-charge-reconciler.monitor';
 import { PublicOrderReleaseHub } from './public-order-release.port';
@@ -121,6 +123,14 @@ import { PaymentSettlementService } from './settlement/payment-settlement.servic
       useExisting: MercadoPagoPointRegistry,
     },
     PaymentTerminalsService,
+    /*
+     * A MAQUININHA NAO INTEGRADA (Point Mini NFC 2, 15/10/2026). Nao ha porta
+     * nem simbolo: a Mini nao e comandada por sistema nenhum, entao este
+     * registry so abre a conta da filial para LER o pagamento, e o servico o
+     * guarda como comprovante do registro manual.
+     */
+    MercadoPagoCardMachineRegistry,
+    CardMachinePaymentsService,
     /*
      * O renovador e o proprio servico de OAuth. Amarrado por SIMBOLO e nao por
      * classe para que o registry nao dependa dele em tempo de compilacao: o

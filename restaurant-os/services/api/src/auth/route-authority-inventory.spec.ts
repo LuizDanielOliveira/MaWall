@@ -468,6 +468,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /partner-applications | settings.manage',
   'GET /payments/accounts/mercadopago | settings.view',
   'GET /payments/accounts/mercadopago/callback | PUBLIC',
+  // 15/10/2026: o cartao da Point Mini NFC 2 (maquininha nao integrada). As
+  // duas leituras e o registro com comprovante usam a chave de quem anota
+  // "debito na maquininha" a mao: vincular so prova o que ja se podia anotar.
+  'GET /payments/bills/:billId/card-machine-candidates | bill.payment.register',
+  'GET /payments/card-machine/availability | bill.payment.register',
   'GET /payments/charges | bill.payment.register',
   'GET /payments/charges/:id | bill.payment.register',
   // 26/09/2026: conciliacao D+1 do relatorio de liberacoes do Mercado Pago.
@@ -894,6 +899,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /partner-applications/:applicationId/credentials | settings.manage | StepUpGuard',
   'POST /payments/accounts/mercadopago/link | settings.manage',
   'POST /payments/accounts/mercadopago/unlink | settings.manage',
+  'POST /payments/bills/:billId/card-machine-payments | bill.payment.register',
   'POST /payments/bills/:billId/pix-charges | bill.payment.register',
   'POST /payments/bills/:billId/terminal-charges | bill.payment.register',
   'POST /payments/charges/:id/refresh | bill.payment.register',

@@ -40,6 +40,18 @@ export const MONEY_COMMAND_SCOPES = {
    */
   createTerminalCharge: 'payment.terminal-charge.create',
   /**
+   * Rota HTTP real: POST payments/bills/:billId/card-machine-payments
+   * (15/10/2026, kernel transacional aberto no controller). Registra o cartao
+   * passado na maquininha NAO integrada (Point Mini NFC 2) e guarda, na mesma
+   * transacao, o comprovante lido da conta do Mercado Pago da filial. A
+   * releitura no provedor acontece ANTES do kernel, fora de transacao.
+   *
+   * ESCOPO PROPRIO e nao reuso do registro manual: o journal e lido por
+   * conciliacao, e quem investigar um debito com comprovante precisa achar o
+   * comando que leu o provedor, nao o que so anotou um valor.
+   */
+  registerCardMachinePayment: 'payment.card-machine.register',
+  /**
    * Rota HTTP real: POST payments/charges/:id/refund (recibo aberto pelo
    * interceptor). O request grava RefundIntent + outbox e nada mais; quem fala
    * com o PSP e o worker do PX-02, fora de qualquer transacao.

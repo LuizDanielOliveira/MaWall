@@ -13,10 +13,13 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
+import { Transform } from 'class-transformer';
 import {
   IsIn,
   IsInt,
   IsOptional,
+  Matches,
   Max,
   IsString,
   IsUUID,
@@ -45,6 +48,7 @@ import {
 } from './dto/refund-dead-letter.dto';
 import { listChargesNeedingAttention } from './payment-attention.query';
 import { RefundIntentService } from './refund-intent.service';
+import { CardMachinePaymentsService } from './card-machine-payments.service';
 
 export class CreatePixChargeDto {
   @IsInt()
@@ -85,6 +89,45 @@ export class CreateTerminalChargeDto {
   billSplitId?: string;
 }
 
+/**
+ * O valor para procurar o cartao passado na maquininha nao integrada (Point
+ * Mini NFC 2). `Transform` porque query string chega como texto.
+ */
+export class CardMachineCandidatesQueryDto {
+  @Transform(({ value }) => Number(value))
+  @IsInt()
+  @Min(1)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  amountCents!: number;
+}
+
+/**
+ * Registrar o cartao da Point Mini JA vinculado ao pagamento que o caixa
+ * escolheu na lista. O metodo (debito ou credito) nao vem do corpo: vem do
+ * proprio pagamento no Mercado Pago, para o registro nunca contradizer o
+ * comprovante.
+ */
+export class RegisterCardMachinePaymentDto {
+  @IsString()
+  @Matches(/^[1-9]\d{0,30}$/)
+  providerPaymentId!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  amountCents!: number;
+
+  @IsOptional()
+  @IsUUID()
+  billSplitId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  walletReason?: string;
+}
+
 export class RefundPixChargeDto {
   /** Ausente = estorno total da cobranca. */
   @IsOptional()
@@ -122,6 +165,12 @@ const PIX_CHARGE_IDEMPOTENCY = {
    * comanda enquanto uma pessoa procura o cartao na carteira.
    */
   terminal: { scope: MONEY_COMMAND_SCOPES.createTerminalCharge },
+  /**
+   * O cartao da Point Mini com comprovante. Kernel aberto a mao, como os dois
+   * acima, mas com as metades na ordem inversa: a releitura no Mercado Pago
+   * vem ANTES (fora de transacao) e o registro com o comprovante vem dentro.
+   */
+  cardMachine: { scope: MONEY_COMMAND_SCOPES.registerCardMachinePayment },
   /**
    * Aqui o interceptor pode ser o dono (`execution: 'http'`): o request de
    * estorno nao toca em rede nenhuma. Ele grava RefundIntent + outbox e
@@ -181,7 +230,93 @@ export class PaymentsController {
      * 503 com nome, e nao um `undefined` estourando dentro de uma transacao.
      */
     @Optional() private readonly refunds?: RefundIntentService,
+    /**
+     * O cartao da maquininha nao integrada (Point Mini NFC 2). Por ultimo e
+     * `@Optional()`, pela mesma regra dos irmaos acima.
+     */
+    @Optional() private readonly cardMachine?: CardMachinePaymentsService,
   ) {}
+
+  /**
+   * A TELA MOSTRA A BUSCA DA POINT MINI? So com conta do Mercado Pago ativa na
+   * filial. Responde sem abrir credencial.
+   */
+  @RequirePermissions('bill.payment.register')
+  @Get('card-machine/availability')
+  cardMachineAvailability(@CurrentUser() user: JwtPayload) {
+    return this.requireCardMachine().availability(user);
+  }
+
+  /**
+   * OS CANDIDATOS: pagamentos de cartao aprovados, do mesmo valor, na conta do
+   * Mercado Pago da filial, nos ultimos minutos. So leitura; o limite por
+   * minuto protege a conta do lojista de uma tela que pergunte sem parar.
+   */
+  @RequirePermissions('bill.payment.register')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get('bills/:billId/card-machine-candidates')
+  cardMachineCandidates(
+    @CurrentUser() user: JwtPayload,
+    @Param('billId') billId: string,
+    @Query() query: CardMachineCandidatesQueryDto,
+  ) {
+    return this.requireCardMachine().listCandidates(user, billId, query);
+  }
+
+  /**
+   * REGISTRAR O CARTAO DA POINT MINI COM O COMPROVANTE.
+   *
+   * `bill.payment.register`, a mesma chave de quem anota "debito na
+   * maquininha" a mao: vincular o comprovante nao da poder nenhum a mais, so
+   * prova o que ja se podia anotar.
+   */
+  @RequirePermissions('bill.payment.register')
+  @RequireIdempotency(PIX_CHARGE_IDEMPOTENCY.cardMachine)
+  @Post('bills/:billId/card-machine-payments')
+  async registerCardMachinePayment(
+    @CurrentUser() user: JwtPayload,
+    @Param('billId') billId: string,
+    @Body() dto: RegisterCardMachinePaymentDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    const service = this.requireCardMachine();
+    // FASE 0 — a releitura no Mercado Pago, fora de qualquer transacao. O erro
+    // nao sobe aqui: ele so e lancado na precondicao do kernel, que um replay
+    // ja concluido pula. O recibo de um vinculo feito nao depende de o
+    // provedor continuar no ar.
+    const prepared = await service.prepareLink(user, dto);
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...PIX_CHARGE_IDEMPOTENCY.cardMachine,
+      key: idempotencyKey,
+      request: { billId, ...dto },
+      resourceType: 'Bill',
+      resourceId: billId,
+      executePrecondition: () => {
+        if (!prepared.ok) throw prepared.error;
+      },
+      // FASE 1 — o registro de sempre e o comprovante, na mesma transacao.
+      handler: (command) => {
+        if (!prepared.ok) throw prepared.error;
+        return service.registerLinkedWithin(
+          command,
+          user,
+          billId,
+          dto,
+          prepared.snapshot,
+          idempotencyKey,
+        );
+      },
+    });
+  }
+
+  private requireCardMachine(): CardMachinePaymentsService {
+    if (!this.cardMachine) {
+      throw new ServiceUnavailableException(
+        'Busca do cartao da maquininha indisponivel neste momento.',
+      );
+    }
+    return this.cardMachine;
+  }
 
   @RequirePermissions('bill.payment.register')
   @RequireIdempotency(PIX_CHARGE_IDEMPOTENCY.create)

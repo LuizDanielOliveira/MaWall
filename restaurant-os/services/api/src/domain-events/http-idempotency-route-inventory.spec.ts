@@ -502,7 +502,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `assistant.select-dish-comparison`; criar/receber passagem de turno
   // usam recibos do dominio que guardam apenas { id } e releem a vista.
   // Nenhuma nova excecao ou rota sem politica: 66 explicitSkip, zero legacy.
-  total: 365,
+  // +1 REQUIRED (15/10/2026), o cartao da Point Mini NFC 2:
+  // `POST /payments/bills/:billId/card-machine-payments`, `execution: 'domain'`
+  // aberto no controller (releitura no Mercado Pago antes do kernel; registro e
+  // comprovante dentro). As duas leituras da busca sao GET. 366 / 300 / 66.
+  total: 366,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -543,10 +547,10 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // igual (342), `required` 289 - 1 = 288, `explicitSkip` 53 + 1 = 54.
   // Password auth uses six purpose-bound/CAS AUTH_PROTOCOL routes. Address editing
   // retains the existing account-bound domain transaction and command receipt.
-  required: 299,
+  required: 300,
   explicitSkip: 66,
   legacy: 0,
-  sha256: '39d9b8567d3c55a3399d16ca867f7f46091484867b7fbd4793e4cf367d066653',
+  sha256: '023f40fb58a91eca68ca5eed03a92d82e5b97abec16ae2259eac6357fcc907a4',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -756,6 +760,12 @@ const CRITICAL_COMMAND_ROUTES = {
   // e a trava da comanda por esse tempo — em toda cobranca, na hora do rush.
   'POST /payments/bills/:billId/terminal-charges':
     'payment.terminal-charge.create',
+  // O cartao da Point Mini NFC 2 (15/10/2026): a releitura no Mercado Pago fica
+  // FORA da transacao (antes do kernel) e o registro com o comprovante fica
+  // dentro. Embrulhar o handler no interceptor seguraria a conexao esperando
+  // a rede do provedor.
+  'POST /payments/bills/:billId/card-machine-payments':
+    'payment.card-machine.register',
   // Os relatos do portal do entregador (18/09/2026): sem `user`, o controller
   // abre o kernel com o tenant da corrida, como o cancelamento pelo cliente.
   // O recibo guarda `{ ok: true }` e o replay rele a vista — ver a nota em

@@ -139,6 +139,21 @@ const KERNEL_OWNED_MONEY_ROUTES: Record<string, HttpCommandProof> = {
     service: 'PaymentChargesService',
     proof: 'payments/terminal-charge-lifecycle.integration.spec.ts',
   },
+  /**
+   * O CARTAO DA POINT MINI NFC 2 (15/10/2026), com as metades na ordem inversa
+   * da Pix e da maquininha integrada: a releitura no Mercado Pago vem ANTES do
+   * kernel, fora de transacao, e o registro de sempre com o comprovante vem
+   * dentro. A prova pela rota e a unica que ve o que importa aqui: o replay
+   * devolve a mesma conta pelo recibo mesmo com o provedor fora do ar, e o
+   * mesmo pagamento do provedor nunca prova duas contas.
+   */
+  'POST /payments/bills/:billId/card-machine-payments': {
+    scope: 'payment.card-machine.register',
+    controller: 'PaymentsController',
+    handler: 'registerCardMachinePayment',
+    service: 'CardMachinePaymentsService',
+    proof: 'payments/card-machine-payment.integration.spec.ts',
+  },
 };
 
 /**

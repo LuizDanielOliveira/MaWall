@@ -855,10 +855,11 @@ model Branch {
   stockMovements StockMovement[]
   wasteRecords   WasteRecord[]
 
-  cashRegisters     CashRegister[]
-  cashWalletEntries CashWalletEntry[]
-  shifts            Shift[]
-  shiftHandoffs     ShiftHandoff[]
+  cashRegisters       CashRegister[]
+  cashWalletEntries   CashWalletEntry[]
+  cardMachineReceipts CardMachineReceipt[]
+  shifts              Shift[]
+  shiftHandoffs       ShiftHandoff[]
 
   kitchenTickets KitchenTicket[]
   orders         Order[]
@@ -5035,6 +5036,9 @@ model ExternalPaymentRecord {
   idempotencyKey IdempotencyKey?   @relation(fields: [tenantId, branchId, idempotencyKeyId], references: [tenantId, branchId, id], onDelete: Restrict)
   reversals      PaymentReversal[]
   walletEntry    CashWalletEntry?
+  // O comprovante lido do Mercado Pago, quando o caixa vinculou o pagamento
+  // feito na maquininha nao integrada (Point Mini NFC 2). Ver o modelo.
+  cardMachineReceipt CardMachineReceipt?
 
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, idempotencyKeyId], map: "ExternalPaymentRecord_tenant_branch_idempotency_key")
@@ -5045,6 +5049,59 @@ model ExternalPaymentRecord {
   @@index([billSplitId])
   @@index([cashRegisterId])
   @@index([method])
+}
+
+/// O COMPROVANTE DO CARTAO PASSADO NA MAQUININHA NAO INTEGRADA.
+///
+/// A Point Mini NFC 2 (decisao do dono de 15/10/2026: "eu so tenho a POINT
+/// MINI NFC 2") e um leitor Bluetooth ligado ao celular: nenhum sistema manda
+/// o valor para ela. O caixa cobra na Mini pelo app do Mercado Pago e registra
+/// "cartao na maquininha" no MaWall. Esta linha e o que o MaWall LEU da conta
+/// do Mercado Pago da filial para provar aquele registro: o pagamento aprovado,
+/// de mesmo valor, que o caixa escolheu.
+///
+/// Uma linha por pagamento (`paymentId` unico) e um pagamento do provedor por
+/// linha (`provider` + `providerPaymentId` unicos): o mesmo cartao nunca prova
+/// duas contas. O pagamento continua `DEBIT_MACHINE`/`CREDIT_MACHINE` e
+/// imutavel; o comprovante so o descreve. Sem numero do cartao nem validade
+/// (PCI): bandeira, os quatro ultimos digitos e o codigo de autorizacao sao o
+/// que a nota fiscal (`tpIntegra = 2`) e a conciliacao precisam.
+model CardMachineReceipt {
+  id                String    @id @default(uuid())
+  tenantId          String
+  branchId          String
+  paymentId         String
+  provider          String
+  providerPaymentId String
+  /// `collector_id` da conta que recebeu. Nao e segredo.
+  accountRef        String
+  liveMode          Boolean
+  /// `credit` | `debit` | `prepaid`, como o provedor diz em `payment_type_id`.
+  /// Texto e nao enum: valor novo de enum e irreversivel na revisao de
+  /// migracao, e o vocabulario e do provedor, nao nosso.
+  cardType          String
+  cardBrand         String?
+  cardLast4         String?
+  installments      Int?
+  authorizationCode String?
+  amountCents       Int
+  /// Taxa, liquido e liberacao como o provedor informou NA HORA do vinculo.
+  /// Nulos honestos quando ele nao informou (ver `PaymentCharge.feeCents`).
+  feeCents          Int?
+  netCents          Int?
+  settlementDate    DateTime?
+  approvedAt        DateTime
+  linkedBy          String
+  createdAt         DateTime  @default(now())
+
+  branch  Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "CardMachineReceipt_branch_scope_fkey")
+  // RESTRICT, como o pagamento: o comprovante prova dinheiro que entrou.
+  payment ExternalPaymentRecord @relation(fields: [tenantId, branchId, paymentId], references: [tenantId, branchId, id], onDelete: Restrict, map: "CardMachineReceipt_payment_scope_fkey")
+
+  @@unique([tenantId, branchId, id])
+  @@unique([tenantId, branchId, paymentId], map: "CardMachineReceipt_tenant_branch_payment_key")
+  @@unique([provider, providerPaymentId], map: "CardMachineReceipt_provider_payment_key")
+  @@index([tenantId, branchId, createdAt])
 }
 
 // Estorno/void e sempre um lancamento compensatorio. O pagamento original

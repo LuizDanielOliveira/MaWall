@@ -69,6 +69,7 @@
       "BranchOpeningHours",
       "BranchSettings",
       "BranchStorefrontSlug",
+      "CardMachineReceipt",
       "CashMethodReconciliation",
       "CashMovement",
       "CashRegister",
@@ -1838,6 +1839,36 @@
         "id"
       ],
       "constraint": "AiRestaurantMemory_created_by_scope_fkey"
+    },
+    {
+      "model": "CardMachineReceipt",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "CardMachineReceipt_branch_scope_fkey"
+    },
+    {
+      "model": "CardMachineReceipt",
+      "field": "payment",
+      "target": "ExternalPaymentRecord",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "paymentId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "CardMachineReceipt_payment_scope_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -2041,7 +2072,10 @@
     "ShiftHandoff_branch_scope_fkey",
     "ShiftHandoff_created_by_scope_fkey",
     "ShiftHandoff_received_by_scope_fkey",
-    "ShiftHandoff_shape_check"
+    "ShiftHandoff_shape_check",
+    "CardMachineReceipt_branch_scope_fkey",
+    "CardMachineReceipt_payment_scope_fkey",
+    "CardMachineReceipt_shape_check"
   ],
   "acceptedDebt": [
     {

@@ -3341,6 +3341,19 @@ export class BillsService {
           reversals: {
             orderBy: { createdAt: 'asc' },
           },
+          // O comprovante lido do Mercado Pago para o cartao da Point Mini
+          // (15/10/2026). So o que a tela mostra e o estorno usa como NSU:
+          // taxa, liquido e conta ficam para a conciliacao.
+          cardMachineReceipt: {
+            select: {
+              providerPaymentId: true,
+              cardType: true,
+              cardBrand: true,
+              cardLast4: true,
+              installments: true,
+              authorizationCode: true,
+            },
+          },
         },
       },
       splits: {
