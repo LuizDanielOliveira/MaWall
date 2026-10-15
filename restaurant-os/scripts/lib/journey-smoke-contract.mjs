@@ -150,6 +150,9 @@ export const I18N_NAMESPACES = [
   "billing",
   "boot",
   "brain",
+  // Maquininha de cartao (Point Mini por vinculo, Point Smart integrada) —
+  // ver components/billing/CardMachineLinkPicker.
+  "cardMachine",
   "cash",
   "commercial",
   "common",
