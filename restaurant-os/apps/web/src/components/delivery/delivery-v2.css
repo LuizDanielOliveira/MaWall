@@ -6284,6 +6284,10 @@ html::view-transition-group(.rd-queue-row) {
   line-height: 1.25;
 }
 
+[data-ui-version="2"] .rd-sinapse-eyebrow .ros-sinapse-mark {
+  --ros-sinapse-mark: 20px;
+}
+
 [data-ui-version="2"] .rd-sinapse-title svg {
   flex: none;
   color: var(--rd-tone);

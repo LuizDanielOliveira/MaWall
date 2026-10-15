@@ -1,121 +1,220 @@
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import test from 'node:test';
-import { loadComponent, waitFor } from './test-support/component-harness.mjs';
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadComponent } from "./test-support/component-harness.mjs";
 
-const approvedFile = readFileSync(new URL('../../public/assets/sinapse/sinapse-mascot.riv', import.meta.url));
-const approvedSha = 'd5acf7a1700831fcc417681be09ba6c1dd14810422c5e2695d39e2f15c478260';
-const asBuffer = (bytes) => Uint8Array.from(bytes).buffer;
-
-function runtime({ autoLoad = true, approved = approvedSha, missingProperty = null } = {}) {
-  const instances = [];
-  class Rive {
-    constructor(options) {
-      this.options = options;
-      this.cleanups = 0;
-      this.plays = 0;
-      this.pauses = 0;
-      this.properties = new Map();
-      this.contents = { artboards: [{ name: 'Mascot' }, { name: 'Watermark' }] };
-      const property = (name) => {
-        if (name === missingProperty) return null;
-        if (!this.properties.has(name)) this.properties.set(name, { value: null });
-        return this.properties.get(name);
-      };
-      this.viewModelInstance = { enum: property, number: property, boolean: property, trigger: () => ({ trigger() {} }) };
-      instances.push(this);
-      if (autoLoad) queueMicrotask(options.onLoad);
+function runtime({ autoLoad = true, missingContext = false, size = 160 } = {}) {
+  const originals = {
+    Image: globalThis.Image,
+    raf: globalThis.requestAnimationFrame,
+    cancel: globalThis.cancelAnimationFrame,
+  };
+  const images = [],
+    pending = new Map(),
+    drawings = [];
+  let id = 0,
+    failNext = false;
+  globalThis.Image = class {
+    constructor() {
+      this.naturalWidth = 100;
+      this.naturalHeight = 100;
+      images.push(this);
     }
-    cleanup() { this.cleanups += 1; }
-    resizeDrawingSurfaceToCanvas(dpr) { this.dpr = dpr; }
-    play() { this.plays += 1; }
-    pause() { this.pauses += 1; }
-  }
-  const { createSinapseMascot } = loadComponent('components/brain/sinapse-mascot-runtime.ts', {
-    '@rive-app/canvas': {
-      Alignment: { Center: 'center' }, Fit: { Contain: 'contain' }, Layout: class { constructor(value) { Object.assign(this, value); } },
-      Rive, RuntimeLoader: { setWasmUrl() {}, setWasmFallbackUrl() {} },
+    set src(url) {
+      this.url = url;
+      if (autoLoad)
+        queueMicrotask(() => {
+          if (failNext) {
+            failNext = false;
+            this.onerror?.();
+          } else this.onload?.();
+        });
+    }
+  };
+  globalThis.requestAnimationFrame = (fn) => {
+    const next = ++id;
+    pending.set(next, fn);
+    return next;
+  };
+  globalThis.cancelAnimationFrame = (next) => pending.delete(next);
+  const { createSinapseMascot } = loadComponent(
+    "components/brain/sinapse-mascot-runtime.ts",
+    {
+      "./sinapse-mascot-native-renderer": {
+        renderNativeMascot(ctx, _images, pose, compact) {
+          drawings.push({ canvas: ctx.canvas, pose: { ...pose }, compact });
+        },
+      },
     },
-    '@rive-app/canvas/rive.wasm?url': { default: '/test.wasm', __esModule: true },
-    '@rive-app/canvas/rive_fallback.wasm?url': { default: '/fallback.wasm', __esModule: true },
-    './sinapse-mascot-asset-policy': { SINAPSE_MASCOT_APPROVED_SPLASH_SHA256: approved },
-  });
-  const create = (signal = new AbortController().signal) => createSinapseMascot({
-    canvas: document.createElement('canvas'), variant: 'hero', status: 'idle', intensity: 1, devicePixelRatio: 1, signal,
-  });
-  return { instances, create };
+  );
+  const controllers = [];
+  const create = async (overrides = {}) => {
+    const canvas = {
+      width: 0,
+      height: 0,
+      getBoundingClientRect: () => ({ width: size, height: size }),
+    };
+    canvas.getContext = () =>
+      missingContext ? null : { canvas, setTransform() {}, clearRect() {} };
+    const controller = await createSinapseMascot({
+      canvas,
+      variant: "hero",
+      status: "idle",
+      intensity: 1,
+      devicePixelRatio: 1,
+      signal: new AbortController().signal,
+      ...overrides,
+    });
+    controllers.push(controller);
+    return { controller, canvas };
+  };
+  return {
+    create,
+    drawings,
+    images,
+    pending,
+    fail() {
+      failNext = true;
+    },
+    tick(now) {
+      const frames = [...pending.values()];
+      pending.clear();
+      for (const frame of frames) frame(now);
+    },
+    restore() {
+      controllers.forEach((controller) => controller.destroy());
+      Object.assign(globalThis, {
+        Image: originals.Image,
+        requestAnimationFrame: originals.raf,
+        cancelAnimationFrame: originals.cancel,
+      });
+    },
+  };
 }
 
-test('only the approved bytes reach the normal high-level runtime, unchanged and contained', async () => {
-  const originalFetch = globalThis.fetch;
-  let fetches = 0;
-  globalThis.fetch = async () => { fetches += 1; return { ok: true, arrayBuffer: async () => asBuffer(approvedFile) }; };
+test("five original images are decoded once and shared across independent hero/sidebar clocks", async () => {
   const r = runtime();
-  const controllers = [];
   try {
-    controllers.push(...await Promise.all([r.create(), r.create()]));
-    assert.equal(fetches, 1);
-    assert.equal(r.instances.length, 2);
-    for (const instance of r.instances) {
-      assert.deepEqual(Buffer.from(instance.options.buffer), approvedFile);
-      assert.equal(instance.options.artboard, 'Mascot');
-      assert.equal(instance.options.stateMachine, 'Mascot');
-      assert.equal(instance.options.layout.fit, 'contain');
-      assert.equal(instance.options.enableRiveAssetCDN, false);
-      assert.equal(instance.plays, 1);
-    }
-    controllers[0].setPaused(true);
-    assert.equal(r.instances[0].pauses, 1);
-    controllers[0].setPaused(false);
-    assert.equal(r.instances[0].plays, 2);
-    controllers[0].setStatus('searching');
-    assert.equal(r.instances[0].properties.get('status').value, 'searching');
+    const [hero, sidebar] = await Promise.all([
+      r.create(),
+      r.create({ variant: "sidebar" }),
+    ]);
+    assert.equal(r.images.length, 5);
+    assert(
+      r.images.every(
+        (image) =>
+          image.url.startsWith("/assets/sinapse/native/") &&
+          image.decoding === "async",
+      ),
+    );
+    r.tick(0);
+    r.tick(17);
+    assert.equal(
+      r.drawings.filter((draw) => draw.canvas === sidebar.canvas).length,
+      1,
+    );
+    r.tick(34);
+    assert.equal(
+      r.drawings.filter((draw) => draw.canvas === sidebar.canvas).length,
+      2,
+    );
+    assert.equal(
+      r.drawings.filter((draw) => draw.canvas === hero.canvas).length,
+      4,
+    );
   } finally {
-    for (const controller of controllers) controller.destroy();
-    globalThis.fetch = originalFetch;
+    r.restore();
   }
 });
 
-test('changed or unapproved marked bytes are rejected before a Rive instance exists', async () => {
-  const originalFetch = globalThis.fetch;
+test("pause cancels drawing and resume does not jump ahead after a hidden tab", async () => {
+  const r = runtime();
   try {
-    for (const [file, approval] of [[Buffer.concat([approvedFile, Buffer.from('changed')]), approvedSha], [approvedFile, null]]) {
-      globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => asBuffer(file) });
-      const r = runtime({ approved: approval });
-      await assert.rejects(r.create(), /unapproved Rive splash/);
-      assert.equal(r.instances.length, 0);
-    }
-  } finally { globalThis.fetch = originalFetch; }
+    const { controller } = await r.create({ status: "thinking" });
+    r.tick(0);
+    r.tick(17);
+    r.tick(34);
+    const before = r.drawings.at(-1).pose;
+    controller.setPaused(true);
+    assert.equal(r.pending.size, 0);
+    const count = r.drawings.length;
+    r.tick(99_000);
+    assert.equal(r.drawings.length, count);
+    controller.setPaused(false);
+    r.tick(100_000);
+    assert.deepEqual(r.drawings.at(-1).pose, before);
+    r.tick(100_017);
+    assert.notDeepEqual(r.drawings.at(-1).pose, before);
+  } finally {
+    r.restore();
+  }
 });
 
-test('aborting while the runtime loads cleans the pending instance without waiting for WASM', async () => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => asBuffer(approvedFile) });
+test("abort during shared image loading rejects promptly without breaking the other avatar", async () => {
+  const r = runtime({ autoLoad: false });
   try {
-    const r = runtime({ autoLoad: false });
     const abort = new AbortController();
-    const loading = r.create(abort.signal);
-    await waitFor(() => r.instances.length === 1);
+    const first = r.create({ signal: abort.signal });
+    const second = r.create({ variant: "sidebar" });
     abort.abort();
-    await assert.rejects(loading, { name: 'AbortError' });
-    assert.equal(r.instances[0].cleanups, 1);
-    r.instances[0].options.onLoad();
-    r.instances[0].options.onLoadError({ data: 'late error' });
-    assert.equal(r.instances[0].cleanups, 1);
-    assert.equal(r.instances[0].plays, 0);
-  } finally { globalThis.fetch = originalFetch; }
+    await assert.rejects(first, { name: "AbortError" });
+    assert.equal(r.pending.size, 0);
+    for (const image of r.images) image.onload();
+    await second;
+    assert.equal(r.pending.size, 1);
+    assert.equal(r.images.length, 5);
+  } finally {
+    r.restore();
+  }
 });
 
-test('invalid HTTP fallback is retryable and a missing view-model property cleans the instance', async () => {
-  const originalFetch = globalThis.fetch;
+test("failed images are retryable and unavailable Canvas2D rejects before a clock is started", async () => {
+  const failed = runtime();
   try {
-    globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => asBuffer(Buffer.from('<html>not a riv</html>')) });
-    const r = runtime({ missingProperty: 'lookY' });
-    await assert.rejects(r.create(), /not a Rive file/);
-    assert.equal(r.instances.length, 0);
-    globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => asBuffer(approvedFile) });
-    await assert.rejects(r.create(), /contract mismatch \(lookY\)/);
-    assert.equal(r.instances[0].cleanups, 1);
-    assert.equal(r.instances[0].plays, 0);
-  } finally { globalThis.fetch = originalFetch; }
+    failed.fail();
+    await assert.rejects(failed.create(), /illustration layer unavailable/);
+    assert.equal(failed.pending.size, 0);
+    await failed.create();
+    assert.equal(failed.images.length, 10);
+  } finally {
+    failed.restore();
+  }
+  const unavailable = runtime({ missingContext: true });
+  try {
+    await assert.rejects(unavailable.create(), /Canvas2D unavailable/);
+    assert.equal(unavailable.pending.size, 0);
+  } finally {
+    unavailable.restore();
+  }
+});
+
+test("DPR and surface allocation are bounded; destruction and late calls are idempotent", async () => {
+  const r = runtime({ size: 10_000 });
+  try {
+    const abort = new AbortController();
+    const { controller, canvas } = await r.create({
+      devicePixelRatio: 100,
+      signal: abort.signal,
+    });
+    assert.equal(canvas.width, 1024);
+    assert.equal(canvas.height, 1024);
+    abort.abort();
+    assert.equal(r.pending.size, 0);
+    assert.equal(canvas.width, 0);
+    assert.equal(canvas.height, 0);
+    const count = r.drawings.length;
+    controller.destroy();
+    controller.setStatus("success");
+    controller.setLook(1, 1);
+    controller.setHovered(true);
+    controller.setPressed(true);
+    controller.setIntensity(1);
+    controller.fire("celebrate");
+    controller.setPaused(false);
+    controller.resize(2);
+    r.tick(100);
+    assert.equal(r.drawings.length, count);
+    assert.equal(r.pending.size, 0);
+  } finally {
+    r.restore();
+  }
 });

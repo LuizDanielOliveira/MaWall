@@ -3,13 +3,38 @@
 Projeto-fonte do mascote animado da Sinapse: as camadas recortadas da imagem original, os scripts que
 montaram o arquivo no Rive, o roteiro das animações, a demonstração interativa e o contrato com o app.
 
-> **Decisão em 14/10/2026.** O usuário autorizou **ativar com a abertura oficial do Rive**.
-> O `.riv` gratuito abre com a marca do Rive antes do mascote; essa abertura é preservada pelo
-> runtime oficial, com a prancheta inteira visível no centro e no menu. A autorização está vinculada
-> ao SHA-256 `d5acf7a1700831fcc417681be09ba6c1dd14810422c5e2695d39e2f15c478260`, em
-> `sinapse-mascot-asset-policy.ts`. Outro arquivo marcado é recusado até revisão explícita.
-> Nada foi contratado, e a marca não foi removida, ocultada ou contornada. Para retirar a abertura,
-> é necessária uma exportação legítima de um workspace com essa opção ([planos do Rive](https://rive.app/pricing)).
+> **Decisão atual: recriação por código.** Após a entrega com a abertura oficial,
+> o usuário pediu recriar a animação e usar a mesma personagem em toda a Sinapse,
+> incluindo as respostas da conversa. O app passa a renderizar as cinco camadas
+> originais em Canvas 2D, com a coreografia escrita em código. Não carrega Rive,
+> WebAssembly nem o `.riv`. O projeto e a exportação do Rive abaixo permanecem
+> intactos como histórico de autoria; nenhuma marca foi removida do arquivo.
+
+## Integração nativa atual
+
+- `restaurant-os/apps/web/src/components/brain/SinapseMascot.tsx` controla carga
+  sob demanda, visibilidade, preferência por movimento reduzido e modo leve.
+- `sinapse-mascot-runtime.ts` desenha as camadas originais e recebe os mesmos sete
+  estados funcionais, olhar, hover, aperto e gatilhos pontuais.
+- `public/assets/sinapse/native/` contém cópias byte a byte das cinco texturas
+  de `layers/riv/`. Suas URLs são versionadas pelo conteúdo no contrato.
+- Tela inicial, respostas, menu e busca de navegação mantêm a personagem azul,
+  inclusive em falhas de carga e com animações desligadas. Respostas antigas não
+  inicializam um renderizador; a resposta ativa acompanha o estado real do chat.
+- O renderer e as texturas são opcionais e ficam fora do precache do PWA. A pose
+  estática ocupa a mesma geometria, evitando mudança de posição quando carregam.
+- O estado `success` continua reservado à confirmação de uma ação pelo servidor.
+  A recriação não muda contratos de IA, autorização ou efeitos das ações.
+
+Os dados compactos são gerados pelo script
+`restaurant-os/apps/web/scripts/generate-sinapse-native.mjs` a partir do roteiro,
+do rig e da paleta originais deste diretório. Execute com Node 22.23.3 e
+`--check` para conferir a reprodução sem alterar arquivos. A suíte
+`sinapse-mascot-native.behavior.test.mjs` verifica a fidelidade dos canais,
+cores, geometria e transições; as capturas visuais complementam esses testes.
+
+Os resultados e limitações da validação desta versão são registrados na entrega
+correspondente; as evidências e os custos de Rive abaixo são **históricos**.
 
 ## O que tem aqui
 
@@ -193,7 +218,7 @@ Ressalvas:
 - Um defeito que a marca d'água escondia foi corrigido nesta passagem: os binds de rotação estavam em
   graus e o runtime lê radianos (as saliências apareciam dobradas).
 
-## Ligar no MaWall
+## Histórico: integração Rive no MaWall (substituída pelo renderizador nativo)
 
 O app já tem o componente (`restaurant-os/apps/web/src/components/brain/`):
 

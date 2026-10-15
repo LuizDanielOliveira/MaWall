@@ -7,21 +7,20 @@ import {
   type SinapseMascotVariant,
 } from "./sinapse-mascot-contract";
 import type { SinapseMascotController } from "./sinapse-mascot-runtime";
-import { SINAPSE_MASCOT_APPROVED_SPLASH_SHA256 } from "./sinapse-mascot-asset-policy";
 import "./sinapse-mascot.css";
 
 /*
  * O MASCOTE DA SINAPSE.
  *
  * Uma caixa do tamanho do corpo dele com duas camadas: a imagem parada
- * (transparente, pinta na hora) e o canvas do Rive por cima, que entra quando
- * o arquivo carregou. Se o runtime ou o arquivo falharem, a imagem fica.
+ * (transparente, pinta na hora) e o canvas nativo por cima, que entra quando
+ * as camadas carregam. Se o runtime ou uma camada falhar, a imagem fica.
  *
  * O canvas e maior que a caixa: a sobra e o espaco do salto, e nao empurra
  * nada. No menu (`sidebar`) a caixa corta a sobra e nada sai do botao.
  *
  * Este componente nao anima nada com CSS nem com React: ele repassa ao
- * arquivo o estado, o ponteiro e os gatilhos (sinapse-mascot-contract.ts), sem
+ * renderizador o estado, o ponteiro e os gatilhos (sinapse-mascot-contract.ts), sem
  * re-renderizar por quadro. O desenho para com a aba escondida, fora da tela
  * e quando o pai diz que ninguem esta olhando (`paused`). Com movimento
  * reduzido ou no modo leve o runtime nem e baixado: fica a pose neutra.
@@ -43,6 +42,8 @@ export type SinapseMascotProps = {
   greet?: boolean;
   /** O pai avisa que ninguem esta olhando: o desenho para na pose atual. */
   paused?: boolean;
+  /** Desliga e libera o renderizador de respostas antigas, mantendo a arte. */
+  animated?: boolean;
   className?: string;
 };
 
@@ -70,6 +71,7 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
       interactive = true,
       greet = false,
       paused = false,
+      animated = true,
       className,
     },
     forwardedRef,
@@ -114,10 +116,10 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
     }, []);
 
     // Vida do runtime: nasce quando pode animar e ja apareceu; morre junto.
-    const wanted = mayAnimate && inView;
+    const wanted = animated && mayAnimate && inView && !paused && policy.isDocumentVisible;
     const [armed, setArmed] = useState(false);
     if (wanted && !armed) setArmed(true); // uma vez armado, pausa em vez de destruir
-    const alive = armed && mayAnimate;
+    const alive = armed && mayAnimate && animated;
     const initial = useRef({ status, intensity, dpr });
     useEffect(() => {
       initial.current = { status, intensity, dpr };
@@ -153,7 +155,7 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
             setReady(true);
           })
           .catch(() => {
-            // Runtime, WASM ou arquivo indisponivel: a imagem parada fica.
+            // Runtime ou textura indisponivel: a mesma personagem fica parada.
           });
       }, delay);
       return () => {
@@ -228,7 +230,10 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
         on(host, "focus", () => {
           if (host.matches(":focus-visible")) controller.setHovered(true);
         });
-        on(host, "blur", () => controller.setHovered(false));
+        on(host, "blur", () => {
+          controller.setHovered(false);
+          release();
+        });
         on(host, "pointerdown", () => controller.setPressed(true));
         on(host, "pointerup", release);
         on(host, "pointercancel", release);
@@ -288,7 +293,7 @@ export const SinapseMascot = forwardRef<HTMLSpanElement, SinapseMascotProps>(
       "span",
       {
         ref: setRoot,
-        className: `bchat-mascot is-${variant}${SINAPSE_MASCOT_APPROVED_SPLASH_SHA256 ? " is-rive-splash" : ""}${className ? ` ${className}` : ""}`,
+        className: `bchat-mascot is-${variant}${className ? ` ${className}` : ""}`,
         "data-ready": ready ? "" : undefined,
         "data-status": status,
         "aria-hidden": "true",

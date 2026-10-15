@@ -77,12 +77,13 @@ const [
   ].map((file) => readFile(new URL(file, BASE), "utf8")),
 );
 
-const [chartDataCss, feedback] = await Promise.all([
+const [chartDataCss, feedback, mascotCss] = await Promise.all([
   "components/brain/sinapse-chart-data.css",
   "components/brain/SinapseFeedback.tsx",
+  "components/brain/sinapse-mascot.css",
 ].map(file => readFile(new URL(file, BASE), "utf8")));
 assert.match(sinapseChart, /import "\.\/sinapse-chart-data\.css"/);
-const FOLHAS = [shiftCss, chatCss, brainCss, globalCss, dsCss, chartDataCss].join("\n");
+const FOLHAS = [shiftCss, chatCss, brainCss, globalCss, dsCss, chartDataCss, mascotCss].join("\n");
 
 /** Classes literais escritas no JSX (estáticas e dentro de template). */
 function classesDe(source) {

@@ -36,12 +36,12 @@ export function withoutLoginMotion(manifest) {
 }
 
 /**
- * The Sinapse mascot is decorative too: its Rive runtime (JS + WebAssembly,
+ * The Sinapse mascot is decorative too: its native renderer and textures
  * src/components/brain/sinapse-mascot-runtime.ts) is fetched only when the
  * mascot may move, after the still image painted. It stays out of the precache;
  * offline, the chunk fails to load and the mascot keeps the still image.
  */
-export const SINAPSE_MASCOT_ASSET = /^assets\/(?:sinapse-mascot-runtime-|rive(?:_fallback)?-[^/]+\.wasm$|sinapse\/sinapse-mascot\.riv(?:\?|$))/;
+export const SINAPSE_MASCOT_ASSET = /^assets\/(?:sinapse-mascot-(?:runtime|native)-|sinapse\/native\/)/;
 
 export function withoutSinapseMascot(manifest) {
   return { manifest: manifest.filter((entry) => !SINAPSE_MASCOT_ASSET.test(entry.url)), warnings: [] };

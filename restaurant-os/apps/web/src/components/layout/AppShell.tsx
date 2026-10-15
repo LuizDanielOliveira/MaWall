@@ -6,7 +6,6 @@ import {
   Monitor,
   Moon,
   ShieldCheck,
-  Sparkles,
   Sun,
 } from "lucide-react";
 import {
@@ -2324,7 +2323,7 @@ export function AppShell({
               : t("shell.sinapse.ask")
           }
         >
-          <Sparkles size={18} />
+          <i className="ros-sinapse-mark" aria-hidden="true" />
           <span>{topNudge ? topNudge.title : t("shell.sinapse.ask")}</span>
           {nudges.length > 0 && (
             <em className="sinapse-fab-badge">{nudges.length}</em>

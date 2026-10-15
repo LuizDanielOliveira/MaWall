@@ -57,11 +57,16 @@ const ask = (_token, body, signal) => {
 const { BrainChat } = loadComponent("components/brain/BrainChat.tsx", {
   "react-i18next": { useTranslation: () => ({ t: translate }) },
   "./sinapse-mascot-status": mascotStatus,
+  // This suite exercises the real chat and mascot DOM; Canvas motion has
+  // separate lifecycle tests and is disabled in the non-rendering DOM.
+  "../../lib/immersive-performance": {
+    useImmersiveRenderPolicy: () => ({ dpr: 1, isDocumentVisible: true, prefersReducedMotion: true }),
+  },
   "../../lib/api": {
     api: {
       brainAgents: async () => [],
       assistantChatHistory: async () => server.history,
-      assistantChatMessages: async () => [],
+      assistantChatMessages: async () => server.messages,
       assistantChat: ask,
       // A Sinapse nova pergunta por `api.request` (o prazo cresce com web ou
       // "pensar mais a fundo") e le os passos ao vivo e o que a conta oferece.
@@ -151,6 +156,7 @@ async function open(options = {}) {
     feedback: [],
     copied: [],
     mascotStates: [],
+    messages: [],
     actionRequests: [],
     actionReplies: [],
     history: [
@@ -525,7 +531,7 @@ test("validated stream claims appear before done, reset safely and preserve the 
     const first = env.q(".bchat-block");
     assert.ok(first);
     assert.match(first.textContent, /Vendemos hoje/);
-    assert.equal(env.q(".bchat-orb").getAttribute("data-state"), "speaking");
+    assert.equal(env.q(".bchat-response-mascot").getAttribute("data-status"), "responding");
     assert.equal(env.q(".bchat-steps"), null);
     await act(async () =>
       server.streamOptions.onEvent({
@@ -555,7 +561,8 @@ test("validated stream claims appear before done, reset safely and preserve the 
       resumed,
       "the final response keeps the same DOM block",
     );
-    assert.equal(env.view.element.querySelectorAll(".bchat-orb").length, 1);
+    assert.equal(env.view.element.querySelectorAll(".bchat-response-mascot").length, 1);
+    assert.equal(env.q(".bchat-orb"), null);
   } finally {
     await env.close();
   }
@@ -684,34 +691,73 @@ const mascotReply = (overrides = {}) => ({
   ...overrides,
 });
 
+test("reopened history keeps the blue mascot on every answer without replaying motion", async () => {
+  const env = await open();
+  try {
+    server.messages = [
+      { id: "old-user-1", role: "user", content: "Vendas?", createdAt: "2026-10-11T12:00:00Z" },
+      { id: "old-answer-1", role: "assistant", content: "Primeira resposta.", source: "llm", createdAt: "2026-10-11T12:00:01Z", doneAt: Date.now() },
+      { id: "old-user-2", role: "user", content: "Estoque?", createdAt: "2026-10-11T12:01:00Z" },
+      { id: "old-answer-2", role: "assistant", content: "Segunda resposta.", source: "llm", createdAt: "2026-10-11T12:01:01Z", doneAt: Date.now() },
+    ];
+    await click(env.q('button[title="brain.chat.historyTitle"]'));
+    await waitFor(() => env.q(".bchat-history-item"));
+    await click(env.q(".bchat-history-item"));
+    await waitFor(() => env.q('[data-turn="old-answer-2"]'));
+    const mascots = [...env.view.element.querySelectorAll(".bchat-who .bchat-response-mascot")];
+    assert.equal(mascots.length, 2);
+    for (const mascot of mascots) {
+      assert.equal(mascot.dataset.status, "idle");
+      assert.match(mascot.querySelector("img").getAttribute("src"), /sinapse-mascot-still\.webp/);
+      assert.equal(mascot.querySelector("canvas"), null);
+    }
+    assert.equal(env.q(".bchat-orb, .bchat-char"), null);
+    assert.equal(server.asked.length, 0);
+    assert.equal(server.mascotStates.includes("success"), false);
+  } finally {
+    await env.close();
+  }
+});
+
 test("the mascot follows real streaming progress, claims and reset without celebrating a reply", async () => {
   const env = await open({ streaming: true });
   try {
     assert.equal(env.mascot(), "idle");
+    const heroImage = env.q(".bchat-hero .bchat-mascot-still").getAttribute("src");
+    assert.match(heroImage, /assets\/sinapse\/sinapse-mascot-still\.webp/);
     await input(env.q("#sinapse-chat-question"), "Procure o preco");
     assert.equal(env.mascot(), "focused");
     await env.ask("Procure o preco");
     await waitFor(() => server.streamOptions);
     assert.equal(env.mascot(), "thinking");
+    const responseMascot = () => env.q(".bchat-who .bchat-response-mascot");
+    assert.equal(responseMascot().getAttribute("data-status"), "thinking");
+    assert.equal(responseMascot().querySelector("img").getAttribute("src"), heroImage);
+    assert.equal(env.q(".bchat-char"), null, "sending a question must never revive the orange character");
     await act(async () => server.streamOptions.onEvent({
       event: "progress",
       data: { steps: [{ key: "web.search", tool: "search_web", label: "Web", state: "running" }] },
     }));
     assert.equal(env.mascot(), "searching");
+    assert.equal(responseMascot().getAttribute("data-status"), "searching");
     const claim = {
       index: 0, kind: "fact", text: "Uma frase validada.",
       refs: [], figures: [], entities: [], sources: [],
     };
     await act(async () => server.streamOptions.onEvent({ event: "claim", data: claim }));
     assert.equal(env.mascot(), "responding", "claims are already visible before done");
+    assert.equal(responseMascot().getAttribute("data-status"), "responding");
     await act(async () => server.streamOptions.onEvent({ event: "reset", data: { reason: "fallback" } }));
     assert.equal(env.mascot(), "searching", "reset removes the provisional streamed answer");
+    assert.equal(responseMascot().getAttribute("data-status"), "searching");
     await act(async () => server.replies[0].resolve(mascotReply()));
     await waitFor(() => env.button("brain.chat.copyResponse"));
     assert.equal(env.mascot(), "responding");
+    assert.equal(responseMascot().getAttribute("data-status"), "responding");
     assert.equal(server.mascotStates.includes("success"), false);
     await click(env.q('button[title="brain.chat.newChatTitle"]'));
     assert.equal(env.mascot(), "idle", "a new conversation clears the previous response moment");
+    assert.equal(env.q(".bchat-hero .bchat-mascot-still").getAttribute("src"), heroImage);
   } finally {
     await env.close();
   }
@@ -744,10 +790,12 @@ test("a real chat failure marks error and a retry clears it before the next requ
     await env.ask("Pergunta com falha");
     await act(async () => server.replies[0].reject(new Error("fixture unavailable")));
     await waitFor(() => env.mascot() === "error");
+    assert.equal(env.q(".bchat-response-mascot").getAttribute("data-status"), "error");
     const retry = [...env.view.element.querySelectorAll(".bchat-answer-actions button")]
       .find((node) => node.textContent.includes("brain.chat.retry"));
     await click(retry);
     assert.equal(env.mascot(), "thinking");
+    assert.equal(env.q(".bchat-response-mascot").getAttribute("data-status"), "thinking");
     assert.deepEqual(server.asked[1], server.asked[0]);
     assert.equal(server.mascotStates.includes("success"), false);
   } finally {
@@ -769,16 +817,21 @@ test("retrying an older failed turn drives mascot progress from that request, no
     await click(retry);
     assert.deepEqual(server.asked[2], server.asked[0]);
     assert.equal(env.mascot(), "thinking");
+    const avatars = () => [...env.view.element.querySelectorAll(".bchat-response-mascot")];
+    assert.equal(avatars().length, 2, "both replies retain the new identity");
+    assert.deepEqual(avatars().map((node) => node.dataset.status), ["thinking", "idle"]);
     await act(async () => server.streamOptions.onEvent({
       event: "progress",
       data: { steps: [{ key: "web.search", tool: "search_web", label: "Web", state: "running" }] },
     }));
     assert.equal(env.mascot(), "searching");
+    assert.deepEqual(avatars().map((node) => node.dataset.status), ["searching", "idle"]);
     await act(async () => server.streamOptions.onEvent({
       event: "claim",
       data: { index: 0, kind: "fact", text: "Frase da tentativa antiga.", refs: [], figures: [], entities: [], sources: [] },
     }));
     assert.equal(env.mascot(), "responding");
+    assert.deepEqual(avatars().map((node) => node.dataset.status), ["responding", "idle"]);
     assert.match(env.view.element.textContent, /Frase da tentativa antiga/);
     assert.match(env.view.element.textContent, /Resposta mais recente/);
     await click(env.button("brain.chat.stopAria"));
@@ -786,6 +839,71 @@ test("retrying an older failed turn drives mascot progress from that request, no
     assert.equal(env.view.element.querySelectorAll(".bchat-turn.is-user").length, 2);
   } finally {
     await env.close();
+  }
+});
+
+test("the final reply or error from an older retry stays attached to its own avatar", async () => {
+  for (const outcome of ["responding", "error"]) {
+    const env = await open();
+    try {
+      await env.ask("Primeira pergunta");
+      await act(async () => server.replies[0].reject(new Error("fixture unavailable")));
+      await waitFor(() => env.mascot() === "error");
+      await env.ask("Segunda pergunta");
+      await act(async () => server.replies[1].resolve(mascotReply()));
+      await waitFor(() => env.button("brain.chat.copyResponse"));
+      const retry = [...env.view.element.querySelectorAll(".bchat-answer-actions button")]
+        .find((node) => node.textContent.includes("brain.chat.retry"));
+      await click(retry);
+      await act(async () => {
+        if (outcome === "error") server.replies[2].reject(new Error("fixture retry failed"));
+        else server.replies[2].resolve(mascotReply({ answer: "Resposta da primeira pergunta." }));
+      });
+      await waitFor(() => env.mascot() === outcome);
+      assert.deepEqual(
+        [...env.view.element.querySelectorAll(".bchat-response-mascot")].map((node) => node.dataset.status),
+        [outcome, "idle"],
+      );
+    } finally {
+      await env.close();
+    }
+  }
+});
+
+test("an older action completing during a new request cannot steal that request's mascot", async () => {
+  for (const outcome of ["responding", "error"]) {
+    const env = await open();
+    const card = {
+      id: "overlap-action", actionKey: "menu.update_dish", status: "PROPOSED",
+      titulo: "Ajustar prato", linhas: [], avisos: [], resultado: null,
+      expiresAt: "2099-01-01T00:00:00Z", detalhe: null,
+    };
+    const avatars = () => [...env.view.element.querySelectorAll(".bchat-response-mascot")]
+      .map((node) => node.dataset.status);
+    try {
+      await env.ask("Prepare a primeira acao");
+      await act(async () => server.replies[0].resolve(mascotReply({ actions: [card] })));
+      await waitFor(() => env.q(".bchat-action-confirm"));
+      await click(env.q(".bchat-action-confirm"));
+      await env.ask("Agora responda a segunda pergunta");
+      assert.equal(env.mascot(), "thinking");
+      assert.deepEqual(avatars(), ["idle", "thinking"]);
+
+      await act(async () => server.actionReplies[0].resolve({ ...card, status: "EXECUTED" }));
+      await waitFor(() => env.q(".bchat-action.is-executed"));
+      assert.equal(env.mascot(), "thinking", "the sidebar keeps the current request state");
+      assert.deepEqual(avatars(), ["success", "thinking"], "only the confirmed action gets its local success gesture");
+      assert.equal(server.mascotStates.includes("success"), false);
+
+      await act(async () => {
+        if (outcome === "error") server.replies[1].reject(new Error("fixture second request failed"));
+        else server.replies[1].resolve(mascotReply({ answer: "Resposta da segunda pergunta." }));
+      });
+      await waitFor(() => env.mascot() === outcome);
+      assert.deepEqual(avatars(), ["success", outcome], "the terminal moment belongs to the second request");
+    } finally {
+      await env.close();
+    }
   }
 });
 
@@ -815,6 +933,7 @@ test("the mascot celebrates only the server EXECUTED result, never a click, fail
     await click(env.q(".bchat-action-confirm"));
     await act(async () => server.actionReplies[1].resolve({ ...card, status: "EXECUTED" }));
     await waitFor(() => env.mascot() === "success");
+    assert.equal(env.q(".bchat-response-mascot").getAttribute("data-status"), "success");
     assert.equal(env.view.element.querySelectorAll(".bchat-action.is-executed").length, 2);
   } finally {
     await env.close();

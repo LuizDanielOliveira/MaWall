@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { React, act, loadComponent, mount, waitFor } from "./test-support/component-harness.mjs";
 
-const originalMark = '<span class="ros-sinapse-mark" aria-hidden="true"></span>';
+const staticMark = '<span class="ros-sinapse-mark" aria-hidden="true"></span>';
 
-test("disabled Rive preserves the existing navigation mark and never loads the mascot chunk", async () => {
+test("the unloaded shell and command palette use the same blue resting artwork", () => {
+  const markCss = readFileSync(new URL("../components/brain/sinapse-mark.css", import.meta.url), "utf8");
+  assert.match(markCss, /sinapse-mascot-still\.webp\?v=3/);
+  assert.doesNotMatch(markCss, /data:image\/svg|ros-sinapse-whip/);
+  assert.match(markCss, /overflow: hidden/);
+});
+
+test("disabled animation preserves the blue navigation mark and never loads the mascot chunk", async () => {
   let loads = 0;
   const { SinapseNavIcon } = loadComponent("components/brain/SinapseNavIcon.tsx", {
     "./sinapse-mascot-enabled": { SINAPSE_MASCOT_ENABLED: false },
@@ -15,14 +23,14 @@ test("disabled Rive preserves the existing navigation mark and never loads the m
   });
   const view = await mount(SinapseNavIcon);
   try {
-    assert.equal(view.element.innerHTML, originalMark);
+    assert.equal(view.element.innerHTML, staticMark);
     assert.equal(loads, 0);
   } finally {
     await view.unmount();
   }
 });
 
-test("a failed optional Rive chunk leaves the same navigation mark without a shell error", async () => {
+test("a failed optional animation chunk leaves the same blue navigation mark without a shell error", async () => {
   let loads = 0;
   const { SinapseNavIcon } = loadComponent("components/brain/SinapseNavIcon.tsx", {
     "./sinapse-mascot-enabled": { SINAPSE_MASCOT_ENABLED: true },
@@ -34,7 +42,7 @@ test("a failed optional Rive chunk leaves the same navigation mark without a she
   const view = await mount(SinapseNavIcon);
   try {
     await waitFor(() => loads === 1);
-    assert.equal(view.element.innerHTML, originalMark);
+    assert.equal(view.element.innerHTML, staticMark);
     assert.equal(view.element.querySelector("canvas"), null);
   } finally {
     await view.unmount();
@@ -60,7 +68,7 @@ test("the local preview override agrees with the hero and loads only when exactl
     try {
       assert.equal(SINAPSE_MASCOT_ACTIVE, value === "1");
       if (SINAPSE_MASCOT_ACTIVE) await waitFor(() => view.element.querySelector("[data-preview]"));
-      else assert.equal(view.element.innerHTML, originalMark);
+      else assert.equal(view.element.innerHTML, staticMark);
       assert.equal(loads, SINAPSE_MASCOT_ACTIVE ? 1 : 0);
     } finally {
       await view.unmount();
@@ -90,7 +98,7 @@ test("blocked storage preserves the navigation and hero defaults without loading
     });
     view = await mount(SinapseNavIcon);
     assert.equal(SINAPSE_MASCOT_ACTIVE, false);
-    assert.equal(view.element.innerHTML, originalMark);
+    assert.equal(view.element.innerHTML, staticMark);
     assert.equal(loads, 0);
   } finally {
     await view?.unmount();
@@ -149,6 +157,115 @@ test("the mascot hero keeps its forwarded reference and additional class", async
     await view.unmount();
   }
   assert.equal(ref.current, null);
+});
+
+test("disabling motion keeps the home and legacy callers on the same blue identity", async () => {
+  const stubs = {
+    "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
+    "./sinapse-mascot-contract": {
+      SINAPSE_MASCOT_ACTIVE: false,
+      SINAPSE_MASCOT_STILL_URL: "/assets/sinapse/sinapse-mascot-still.webp?v=3",
+    },
+    "../../lib/immersive-performance": {
+      useImmersiveRenderPolicy: () => ({ dpr: 1, isDocumentVisible: true, prefersReducedMotion: false }),
+    },
+    get "./sinapse-mascot-runtime"() { throw new Error("disabled motion must not load the renderer"); },
+  };
+  const { SinapseHero } = loadComponent("components/brain/SinapseHome.tsx", stubs);
+  const view = await mount(SinapseHero, { home: null, name: null, orbState: "idle" });
+  try {
+    assert.match(view.element.querySelector("img").getAttribute("src"), /sinapse-mascot-still\.webp/);
+    assert.equal(view.element.querySelector(".bchat-char"), null);
+    assert.equal(view.element.querySelector("canvas"), null);
+  } finally {
+    await view.unmount();
+  }
+  const { SinapseOrb } = loadComponent("components/brain/SinapseOrb.tsx", stubs);
+  for (const size of ["hero", "row", "mini"]) {
+    const legacy = await mount(SinapseOrb, { size, state: "thinking" });
+    try {
+      assert.equal(legacy.element.querySelector(".bchat-mascot").dataset.status, "thinking");
+      assert.match(legacy.element.querySelector("img").getAttribute("src"), /sinapse-mascot-still\.webp/);
+      assert.equal(legacy.element.querySelector("svg, canvas"), null);
+    } finally {
+      await legacy.unmount();
+    }
+  }
+});
+
+test("historical response avatars and a hidden first render never load animation", async () => {
+  for (const mode of ["historical", "hidden"]) {
+    let loads = 0;
+    const { SinapseMascot } = loadComponent("components/brain/SinapseMascot.tsx", {
+      "../../lib/immersive-performance": {
+        useImmersiveRenderPolicy: () => ({ dpr: 1, isDocumentVisible: mode !== "hidden", prefersReducedMotion: false }),
+      },
+      get "./sinapse-mascot-runtime"() {
+        loads += 1;
+        throw new Error("a paused or hidden avatar must remain static");
+      },
+    });
+    const view = await mount(SinapseMascot, {
+      variant: "sidebar", paused: mode === "historical", interactive: false,
+    });
+    try {
+      assert.equal(view.element.querySelector("canvas"), null, mode);
+      assert.equal(loads, 0, mode);
+      assert.match(view.element.querySelector("img").getAttribute("src"), /sinapse-mascot-still\.webp/);
+    } finally {
+      await view.unmount();
+    }
+  }
+});
+
+test("a paused avatar starts once on activation, then pauses without recreating its renderer", async () => {
+  let loads = 0;
+  let destroys = 0;
+  const pauses = [];
+  const { SinapseMascot } = loadComponent("components/brain/SinapseMascot.tsx", {
+    "../../lib/immersive-performance": {
+      useImmersiveRenderPolicy: () => ({ dpr: 1, isDocumentVisible: true, prefersReducedMotion: false }),
+    },
+    "./sinapse-mascot-runtime": {
+      async createSinapseMascot() {
+        loads += 1;
+        return {
+          setStatus() {}, setLook() {}, setHovered() {}, setPressed() {},
+          setIntensity() {}, fire() {}, resize() {},
+          setPaused(value) { pauses.push(value); },
+          destroy() { destroys += 1; },
+        };
+      },
+    },
+  });
+  const props = { variant: "hero", interactive: false };
+  const view = await mount(SinapseMascot, { ...props, paused: true });
+  try {
+    assert.equal(loads, 0);
+    assert.equal(view.element.querySelector("canvas"), null);
+    await view.render({ ...props, paused: false });
+    await waitFor(() => view.element.querySelector("[data-ready]"));
+    const canvas = view.element.querySelector("canvas");
+    assert.equal(loads, 1);
+    assert.equal(pauses.at(-1), false);
+    await view.render({ ...props, paused: true });
+    assert.equal(pauses.at(-1), true);
+    assert.equal(view.element.querySelector("canvas"), canvas);
+    assert.equal(destroys, 0);
+    await view.render({ ...props, paused: false });
+    assert.equal(pauses.at(-1), false);
+    assert.equal(loads, 1);
+    await view.render({ ...props, animated: false });
+    assert.equal(destroys, 1, "a historical avatar releases its renderer");
+    assert.equal(view.element.querySelector("canvas"), null);
+    assert.ok(view.element.querySelector("img.bchat-mascot-still"));
+    await view.render({ ...props, animated: true, paused: false });
+    await waitFor(() => loads === 2);
+    assert.equal(destroys, 1, "retrying an old turn creates only its renderer");
+  } finally {
+    await view.unmount();
+  }
+  assert.equal(destroys, 2);
 });
 
 test("changing low power mode at DPR 1 stops and restarts the mounted mascot", async () => {
