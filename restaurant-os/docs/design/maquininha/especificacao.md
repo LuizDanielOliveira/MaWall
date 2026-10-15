@@ -1,5 +1,7 @@
 # Cobrança na maquininha: especificação final (Mini por vínculo + Smart/Pro pela API de Orders)
 
+> **Revisão de 15/10/2026 (regra 8 do dono):** o garçom vai à mesa só com a maquininha. O caminho escolhido é envio para a Smart pelo caixa ou ao pedir a conta, o modo novo **Conta na Mesa**, a Mini sem nada a mais, e o SmartApp só depois do Mercado Pago. As seções que isso muda estão em [`especificacao-v2.md`](especificacao-v2.md), que vence esta onde as duas divergirem. As pesquisas estão em [`pesquisas/`](pesquisas/).
+
 Síntese de 15/10/2026. Base: desenho **resiliência** (vencedor nos dois juízes), com enxertos de **experiência** (motion, célula única, Trânsito/Fôlego, `.maq-fly`, plano B "Procurar pagamento na conta") e de **velocidade** (polegar fixo, guarda de 300 ms, resolução de aparelho com o "por quê", contexto numa chamada só, chave de consulta sob o prefixo `bill`, fallback do webhook por `external_reference`, Mini sem perguntar débito/crédito). Todos os erros apontados pelos juízes foram conferidos no código e corrigidos (tabela em §0.3).
 
 Worktree `plano-fiscal`, ramo `feat/nota-fiscal-maquininha`, HEAD `18848999` (o código é o de `ae74ffc3`). Caminhos relativos a `restaurant-os/`. `api/` = `services/api/src/`, `web/` = `apps/web/src/`.

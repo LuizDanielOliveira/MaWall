@@ -11,6 +11,11 @@ Plano de 15/10/2026, medido na `main` `873f71a7` e conferido por um verificador 
 5. _"Tem que também funcionar com maquininhas com tela, daí direto o app do garçom já implementado ... nas telas tudo mais"_ e _"precisa ser bem inteligente esse fluxo e cenários"_ (15/10, à tarde). A maquininha com tela (Apêndice A) deixa de ser adiada e entra neste plano.
 6. _"Tudo o que você fizer de design novo e frontend novo precisa ser bem detalhado com motions, bonito, UI/UX extremamente bem feito e trabalhado seguindo o padrão e elevando os motions sempre."_
 7. _"E sim, desenho aprovado por mim!! Pode aprovar e dar início!"_ (15/10, depois do resumo da [especificação da maquininha](../design/maquininha/especificacao.md)). Fecha a decisão D-1 da especificação: o desenho é lei visual e o código de tela começa.
+8. _"Em restaurantes o garçom só vem com a máquina, não com o celular ... adicionar mais um aparelho na mão do garçom é regresso!"_ e _"rodar dentro da máquina é o ideal"_ (15/10). Depois das [pesquisas](../design/maquininha/pesquisas/), o dono escolheu o caminho: _"Sim, siga por esse caminho: envio para a Smart agora, Conta na Mesa, Mini sem nada a mais, e o SmartApp quando o Mercado Pago responder. Vou mandar a mensagem para eles."_
+   - **Envio para a Smart agora:** o garçom vai à mesa só com a Point Smart; o valor chega nela pela API de Orders (pelo caixa, ou sozinho quando a mesa pede a conta), com a pré-conta impressa na própria Smart.
+   - **Conta na Mesa** (modo novo do MaWall): a pré-conta traz um QR da conta; quem quiser paga a sua parte pelo celular (Pix); a maquininha recebe só o que falta; a mesa fecha quando o último centavo entra.
+   - **Mini sem nada a mais:** o garçom cobra na Mini como sempre; o MaWall acha o pagamento na conta do Mercado Pago e o caixa confirma com um toque.
+   - **SmartApp** (o MaWall dentro da Point Smart 2, app Android nativo) só depois da resposta do time de Negócios do Mercado Pago, que o dono vai contatar (T9).
 
 Elas substituem duas decisões anteriores: a ordem de 26/08/2026 ("nota fiscal só depois que o pagamento inteiro funcionar") e o escopo W1 de 11/10/2026, que deixava nota e maquininha fora do GO.
 
@@ -153,6 +158,7 @@ Tudo abaixo espera o código ficar pronto. Nenhum item trava o trabalho dos pass
 | T5 | Um pagamento real pequeno na Point Mini, com estorno | Confirmar que o vínculo do P1 acha o pagamento |
 | T6 | Dizer se a loja tem impressora (D4) | Contingência |
 | T7 | Autorizações escritas, uma por vez: merge de cada PR, variáveis na Railway, ligar a nota na filial piloto | Regra da casa para produção e dinheiro real |
+| T9 | Mandar ao time de Negócios do Mercado Pago a consulta sobre SmartApps (distribuição para vários restaurantes, homologação, terminal de desenvolvimento, Pix no SDK, o que a tela mostra na order, custo). O dono disse em 15/10: "Vou mandar a mensagem para eles." | Fase 2: o MaWall dentro da Point Smart 2 |
 | T8 | Quando houver uma Point Smart/Pro: parear o aparelho na filial piloto e fazer a bateria do Apêndice A (débito, crédito, parcelado, cancelar, recusado, queda de rede, estorno, nota de qualidade ≥ 73) | Liberar a maquininha com tela por filial e tirar BLK-TEF-001 |
 
 ## 4. Passos sem o dono, na ordem
