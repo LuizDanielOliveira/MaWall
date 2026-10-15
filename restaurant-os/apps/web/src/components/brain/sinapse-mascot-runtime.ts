@@ -71,6 +71,7 @@ export type SinapseMascotController = {
   setIntensity: (intensity: number) => void;
   fire: (trigger: SinapseMascotTrigger) => void;
   setPaused: (paused: boolean) => void;
+  setLowPowerMode: (enabled: boolean) => void;
   resize: (devicePixelRatio: number) => void;
   destroy: () => void;
 };
@@ -80,6 +81,7 @@ export type SinapseMascotOptions = {
   status: SinapseMascotStatus;
   intensity: number;
   devicePixelRatio: number;
+  lowPowerMode?: boolean;
   signal: AbortSignal;
 };
 
@@ -99,14 +101,29 @@ export async function createSinapseMascot(
   );
   let destroyed = false,
     paused = false,
+    lowPowerMode = options.lowPowerMode ?? false,
+    requestedDpr = options.devicePixelRatio,
+    idleSeconds = 0,
     raf = 0,
     last: number | null = null;
+  const IDLE_WINDOW_SECONDS = 8;
+  const isBusy = () =>
+    model.status === "thinking" ||
+    model.status === "searching" ||
+    model.status === "responding";
   const draw = (dt: number) =>
-    renderNativeMascot(ctx, images, model.advance(dt), variant === "sidebar");
+    renderNativeMascot(
+      ctx,
+      images,
+      model.advance(dt),
+      variant === "sidebar",
+      lowPowerMode || variant === "sidebar",
+    );
   const resize = (ratio: number) => {
     if (destroyed) return;
+    requestedDpr = ratio;
     const bounds = canvas.getBoundingClientRect(),
-      dpr = finiteClamp(ratio, 1, 2);
+      dpr = lowPowerMode ? 1 : finiteClamp(ratio, 1, 2);
     const width = Math.max(
       1,
       Math.min(
@@ -132,11 +149,26 @@ export async function createSinapseMascot(
     if (destroyed || paused) return;
     if (last === null) last = now;
     const elapsed = (now - last) / 1000;
-    if (variant === "hero" || elapsed >= 1 / 30 - 0.001) {
+    const fps = lowPowerMode ? (variant === "hero" ? 30 : 20) : 30;
+    if ((!lowPowerMode && variant === "hero") || elapsed >= 1 / fps - 1e-8) {
       draw(elapsed);
+      // Count foreground animation time, never time spent hidden or asleep.
+      idleSeconds += finiteClamp(elapsed, 0, 0.1);
       last = now;
     }
-    raf = requestAnimationFrame(frame);
+    if (!lowPowerMode || isBusy() || idleSeconds < IDLE_WINDOW_SECONDS) {
+      raf = requestAnimationFrame(frame);
+    } else {
+      // A stationary lite avatar must leave no perpetual background RAF.
+      last = null;
+    }
+  };
+  const wake = () => {
+    idleSeconds = 0;
+    if (!destroyed && !paused && !raf) {
+      last = null;
+      raf = requestAnimationFrame(frame);
+    }
   };
   const destroy = () => {
     if (destroyed) return;
@@ -154,25 +186,38 @@ export async function createSinapseMascot(
   raf = requestAnimationFrame(frame);
   return {
     setStatus(next) {
-      if (!destroyed) {
+      if (!destroyed && next !== model.status) {
         model.setStatus(next);
+        wake();
         if (paused) draw(0);
       }
     },
     setLook(x, y) {
-      if (!destroyed) model.setLook(x, y);
+      if (!destroyed) {
+        model.setLook(x, y);
+        wake();
+      }
     },
     setHovered(value) {
-      if (!destroyed) model.setHovered(value);
+      if (!destroyed) {
+        model.setHovered(value);
+        wake();
+      }
     },
     setPressed(value) {
-      if (!destroyed) model.setPressed(value);
+      if (!destroyed) {
+        model.setPressed(value);
+        wake();
+      }
     },
     setIntensity(value) {
       if (!destroyed) model.setIntensity(value);
     },
     fire(trigger) {
-      if (!destroyed && !paused) model.fire(trigger);
+      if (!destroyed && !paused) {
+        model.fire(trigger);
+        wake();
+      }
     },
     setPaused(value) {
       if (destroyed || paused === value) return;
@@ -180,7 +225,13 @@ export async function createSinapseMascot(
       last = null;
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
-      if (!paused) raf = requestAnimationFrame(frame);
+      if (!paused) wake();
+    },
+    setLowPowerMode(value) {
+      if (destroyed || lowPowerMode === value) return;
+      lowPowerMode = value;
+      resize(requestedDpr);
+      wake();
     },
     resize,
     destroy,

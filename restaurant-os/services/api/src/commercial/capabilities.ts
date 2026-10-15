@@ -53,18 +53,9 @@ export const COMMERCIAL_CAPABILITIES = Object.freeze({
   WEBHOOKS_DELIVERIES_MONTHLY: 'webhooks.deliveries.monthly',
 
   /**
-   * Teto de CUSTO da IA, em centavos por dia.
-   *
-   * Ele nao e franquia comercial e nao aparece na tabela de planos: e a rede de
-   * seguranca do dono contra o proprio codigo. A politica comercial de
-   * 25/08/2026 diz, com razao e com justica, que "erros e retentativas de IA
-   * nao consomem franquia" — e esse e exatamente o cenario em que o custo
-   * estoura sem a franquia estourar. Um laco de retentativa gasta dinheiro na
-   * conta do provedor sem gastar uma unica acao.
-   *
-   * Por isso os dois convivem: o cliente enxerga e entende ACOES; o sistema
-   * mantem um teto de gasto que uso normal nunca encosta e que um defeito
-   * encosta na primeira hora.
+   * Medicao de custo da IA, em centavos por dia, sem franquia monetaria.
+   * Os limites efetivos das quatro metricas de IA sao null em todas as contas.
+   * Tokens, tempo, iteracoes, autorizacao e rate limits continuam limitados.
    */
   AI_COST_DAILY_CENTS: 'ai.cost.daily.cents',
 

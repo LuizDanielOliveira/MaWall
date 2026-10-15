@@ -345,6 +345,7 @@ export function renderNativeMascot(
   images: MascotImages,
   pose: MascotPose,
   compact: boolean,
+  lowDetail = compact,
 ) {
   const { width, height } = ctx.canvas,
     scale = Math.min(width, height) / 960;
@@ -361,7 +362,7 @@ export function renderNativeMascot(
   const rig = mascotRig(pose);
   if (!compact) props(ctx, pose, rig, true);
   for (const name of ["lobe-small", "body", "lobe-big"])
-    drawMesh(ctx, images, name, rig, compact, 0.45 / Math.max(0.01, scale));
+    drawMesh(ctx, images, name, rig, lowDetail, 0.45 / Math.max(0.01, scale));
   for (const name of ["eye-left", "eye-right"] as const) {
     const size = nativeLayers[name];
     ctx.save();

@@ -1063,7 +1063,7 @@ describe('production deploy preflight', () => {
       );
     });
 
-    it('com aceite, ainda exige chave e teto de custo', () => {
+    it('com aceite, exige chave mas nao franquia monetaria por conta', () => {
       const approved = {
         ...claude,
         AI_PRODUCTION_APPROVED_PROVIDER: 'anthropic',
@@ -1080,10 +1080,7 @@ describe('production deploy preflight', () => {
           { ...approved, AI_DAILY_COST_CAP_CENTS: 0 },
           'api',
         ).issues,
-      ).toContainEqual({
-        code: 'AI_DAILY_COST_CAP_REQUIRED',
-        name: 'AI_DAILY_COST_CAP_CENTS',
-      });
+      ).toEqual([]);
     });
 
     it('com aceite, shadow e autonomous seguem bloqueados', () => {
@@ -1115,7 +1112,7 @@ describe('production deploy preflight', () => {
       name: 'OPENAI_API_KEY',
     });
 
-    const missingCap = checkProductionDeploy(
+    const withoutCap = checkProductionDeploy(
       {
         ...base,
         AI_PROVIDER: 'openai',
@@ -1125,10 +1122,11 @@ describe('production deploy preflight', () => {
       },
       'api',
     );
-    expect(missingCap.issues).toContainEqual({
-      code: 'AI_DAILY_COST_CAP_REQUIRED',
-      name: 'AI_DAILY_COST_CAP_CENTS',
-    });
+    expect(withoutCap.issues).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'AI_DAILY_COST_CAP_CENTS' }),
+      ]),
+    );
     expect(JSON.stringify(missingKey)).not.toContain('sk-');
   });
 

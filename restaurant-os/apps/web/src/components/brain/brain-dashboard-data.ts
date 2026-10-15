@@ -199,32 +199,39 @@ export function useBrainDashboard(
   const canViewCash = has("cash_register.view");
   const canViewBill = has("bill.view");
 
-  // Tempo real de verdade: com socket conectado, quem atualiza e a invalidacao
-  // por evento (realtime-query-router); o polling vira so fallback offline.
+  // Eventos atualizam leituras saudaveis. Uma falha precisa de recuperacao
+  // mesmo com socket conectado: nao depende de chegar um novo pedido.
+  const refetchInterval =
+    (fallbackMs: number) =>
+    (query: { state: { status: string; fetchFailureCount: number } }) =>
+      !realtimeActive
+        ? fallbackMs
+        : query.state.status === "error" || query.state.fetchFailureCount > 0
+          ? 30_000
+          : false;
   const tablesQuery = useQuery({
     queryKey: ["tables"],
     queryFn: () => api.tables(token as string),
     enabled: Boolean(token && has("table.view")),
-    refetchInterval: realtimeActive ? false : 5_000,
+    refetchInterval: refetchInterval(5_000),
   });
   const kitchenQuery = useQuery({
     queryKey: ["kitchen", "tickets", "dashboard"],
-    queryFn: () =>
-      api.kitchenTickets(token as string, { includeFinished: true }),
+    queryFn: () => api.kitchenTickets(token as string, { view: "dashboard" }),
     enabled: Boolean(token && has("kitchen.queue.view")),
-    refetchInterval: realtimeActive ? false : 5_000,
+    refetchInterval: refetchInterval(5_000),
   });
   const barQuery = useQuery({
     queryKey: ["bar", "tickets", "dashboard"],
-    queryFn: () => api.barTickets(token as string, { includeFinished: true }),
+    queryFn: () => api.barTickets(token as string, { view: "dashboard" }),
     enabled: Boolean(token && has("bar.queue.view")),
-    refetchInterval: realtimeActive ? false : 5_000,
+    refetchInterval: refetchInterval(5_000),
   });
   const shiftCurrentQuery = useQuery({
     queryKey: ["shift-current", "brain"],
     queryFn: () => api.shiftCurrent(token as string),
     enabled: Boolean(token && canViewCash),
-    refetchInterval: realtimeActive ? false : 15_000,
+    refetchInterval: refetchInterval(15_000),
   });
 
   // Sem usuario nao ha permissao para consultar: a fonte fica `off` (ainda nao

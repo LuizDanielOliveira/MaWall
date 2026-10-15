@@ -1377,6 +1377,7 @@ export const envSchema = z
       .min(1_000)
       .max(24 * 60 * 60_000)
       .default(180_000),
+    // Legacy compatibility only: AI has no per-account monetary allowance.
     AI_DAILY_COST_CAP_CENTS: z.coerce
       .number()
       .int()
@@ -2026,17 +2027,6 @@ export const envSchema = z
       } else {
         throw error;
       }
-    }
-    if (
-      env.AI_PROVIDER !== 'deterministic' &&
-      env.AI_DAILY_COST_CAP_CENTS <= 0
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['AI_DAILY_COST_CAP_CENTS'],
-        message:
-          'providers de rede exigem AI_DAILY_COST_CAP_CENTS positivo; use AI_PROVIDER=deterministic sem teto',
-      });
     }
     if (env.AI_PROVIDER === 'openai') {
       if (!env.OPENAI_API_KEY) {

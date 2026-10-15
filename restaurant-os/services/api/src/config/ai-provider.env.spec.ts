@@ -45,7 +45,7 @@ describe('CoreAI provider environment contract', () => {
     ).toThrow('OPENAI_STORE_RESPONSES');
   });
 
-  it('selects Claude with only its credential and a cost cap', () => {
+  it('selects Claude with its credential', () => {
     expect(() => validateEnv({ ...base, AI_PROVIDER: 'anthropic' })).toThrow(
       'ANTHROPIC_API_KEY',
     );
@@ -83,22 +83,25 @@ describe('CoreAI provider environment contract', () => {
     ).toThrow('ANTHROPIC_DEFAULT_EFFORT');
   });
 
-  it('requires a positive local cost cap for every network provider', () => {
+  it('allows network providers without a per-account cost cap', () => {
     const openai = {
       ...base,
       AI_PROVIDER: 'openai',
       OPENAI_API_KEY: `sk-${'x'.repeat(32)}`,
       AI_SAFETY_IDENTIFIER_SECRET: 's'.repeat(32),
     } as const;
-    expect(() => validateEnv(openai)).toThrow('AI_DAILY_COST_CAP_CENTS');
+    expect(validateEnv(openai).AI_DAILY_COST_CAP_CENTS).toBe(0);
     expect(() =>
       validateEnv({ ...openai, AI_DAILY_COST_CAP_CENTS: 0 }),
-    ).toThrow('AI_DAILY_COST_CAP_CENTS');
+    ).not.toThrow();
     const claude = {
       ...base,
       AI_PROVIDER: 'anthropic',
       ANTHROPIC_API_KEY: `sk-ant-${'x'.repeat(32)}`,
     } as const;
-    expect(() => validateEnv(claude)).toThrow('AI_DAILY_COST_CAP_CENTS');
+    expect(() => validateEnv(claude)).not.toThrow();
+    expect(() =>
+      validateEnv({ ...claude, AI_DAILY_COST_CAP_CENTS: 5_000 }),
+    ).not.toThrow();
   });
 });

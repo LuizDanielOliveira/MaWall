@@ -100,8 +100,8 @@ export class AiProviderGateway {
       model,
       capabilities: provider.capabilities,
     } as const;
-    // Com fallback de recusa, o pior caso de UMA chamada cobra mais de uma
-    // tentativa; a reserva cobre todas para o teto diario nunca estourar.
+    // A reserva contabiliza o pior caso de UMA chamada, incluindo fallback.
+    // Nao existe teto diario de gasto por conta.
     const attempts = Math.max(
       1,
       provider.billableAttempts?.(safeRequest.modelClass) ?? 1,
@@ -116,7 +116,7 @@ export class AiProviderGateway {
     if (
       !(await this.costGuard.withinBudget(context.tenantId, maximumCostCents))
     ) {
-      throw new AiProviderError('budget_exceeded', provider.id, false);
+      throw new AiProviderError('misconfigured', provider.id, false);
     }
     options.signal?.throwIfAborted();
     let lease;
@@ -262,7 +262,7 @@ export class AiProviderGateway {
     if (
       !(await this.costGuard.withinBudget(context.tenantId, maximumCostCents))
     ) {
-      throw new AiProviderError('budget_exceeded', provider.id, false);
+      throw new AiProviderError('misconfigured', provider.id, false);
     }
     options.signal?.throwIfAborted();
     let lease;

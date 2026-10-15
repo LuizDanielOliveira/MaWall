@@ -344,8 +344,8 @@ export function claudePayloads() {
         },
         latenciaChatP95Ms: 18_700,
         custo: {
-          tetoDiarioCentavos: 500,
-          diasDeContaAcimaDoTeto: 0,
+          tetoDiarioCentavos: null,
+          diasDeContaAcimaDoTeto: null,
           maiorDiaDeContaCentavos: 87,
         },
         privacidade: { linhas: 40, foraDoContrato: 0, foraDaRetencao: 0 },

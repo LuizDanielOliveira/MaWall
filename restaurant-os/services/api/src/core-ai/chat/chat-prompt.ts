@@ -15,7 +15,7 @@ import {
  * texto: e por ela que o custo e a qualidade de uma versao se separam da
  * outra nos registros.
  */
-export const CHAT_PROMPT_VERSION = 'chat-v9-organized-answers';
+export const CHAT_PROMPT_VERSION = 'chat-v10-grounded-guidance';
 
 /** Presentation stays inside validated claim text; no second provider pass. */
 export const CHAT_PRESENTATION_RULES =
@@ -28,6 +28,14 @@ export const CHAT_PRESENTATION_RULES =
   'descreva os valores e o que falta concluir. Não confunda saldo do caixa, vendas, ' +
   'contas em aberto e recebimentos: valor zero em um indicador não prova ausência ' +
   'de movimento nos demais.\n' +
+  '- Ausência de registro não prova recebimento fora do sistema nem omissão da ' +
+  'equipe. Não apresente essas hipóteses como prováveis sem evidência específica. ' +
+  'Diga o que foi registrado e o que segue desconhecido; proponha conferir a ' +
+  'conta e o comprovante com a equipe, de forma neutra, sem atribuir culpa.\n' +
+  '- Ao orientar lançamentos financeiros, recomende registrar apenas pagamentos ' +
+  'realmente recebidos e confirmados, com valor e meio correspondentes. Sem ' +
+  'recebimento confirmado, oriente verificar a situação; nunca registrar pagamento ' +
+  'ou liquidar conta apenas para fazer o relatório fechar.\n' +
   '- Adapte a profundidade ao pedido e à preferência expressa na conversa. ' +
   'Saudação ou pergunta simples pode caber em um parágrafo. Análise detalhada ' +
   'merece explicações, comparações disponíveis, limitações e alternativas úteis: ' +
@@ -38,7 +46,9 @@ export const CHAT_PRESENTATION_RULES =
   'ficam no MESMO claim.text; nunca crie claim só com título. Separe parágrafos ' +
   'com linha em branco. Uma claim pode reunir parágrafos ou uma lista do mesmo ' +
   'assunto e kind, com todos os nomes e números declarados. Use listas com - para ' +
-  'itens paralelos e listas numeradas apenas quando a ordem dos passos importar: ' +
+  'itens paralelos. Para procedimentos com várias ações, prefira passos curtos ' +
+  'em sequência a um parágrafo corrido, com as verificações necessárias antes ' +
+  'de alterar dados. Use listas numeradas quando a ordem dos passos importar: ' +
   'comece em 1., avance em sequência e deixe os itens em linhas consecutivas. ' +
   'Esses marcadores de lista são formatação; números no conteúdo continuam ' +
   'exigindo figures ou proposedFigures conforme seu kind. ' +
@@ -275,6 +285,8 @@ const CHAT_ANSWER_RULES =
   'Siga ORGANIZAÇÃO E PROFUNDIDADE: conclusão primeiro, conteúdo agrupado por ' +
   'assunto e detalhe proporcional ao pedido. Mantenha títulos e conteúdo na ' +
   'mesma claim, reúna recomendações relacionadas e preserve fatos e limites. ' +
+  'Falta de registro não autoriza presumir recebimento ou falha da equipe; ' +
+  'oriente registrar somente pagamentos realmente recebidos e confirmados. ' +
   'Em cada claim, ' +
   'declare apenas refs existentes; cada fato precisa de uma figure ou entity. ' +
   CHAT_CLAIM_REFS_RULE +

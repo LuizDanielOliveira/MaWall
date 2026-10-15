@@ -35,11 +35,11 @@ export const MOTIVO_DO_FALLBACK: Readonly<Record<AiProviderErrorCode, string>> =
       'completo volta quando AI_PROVIDER=anthropic e ANTHROPIC_API_KEY ' +
       'entrarem no deploy com crédito na conta do Claude.',
     budget_exceeded:
-      'O orçamento de IA desta conta se esgotou no período. Ele volta na ' +
-      'virada, ou pode ser ampliado nas configurações.',
+      'Esta leitura foi interrompida por um limite antigo da IA da conta. ' +
+      'A franquia foi removida; faça uma nova pergunta.',
     quota_denied:
-      'A cota de IA desta conta foi negada para esta chamada — normalmente o ' +
-      'limite por usuário ou por hora.',
+      'Não foi possível autorizar e registrar esta chamada de IA. Tente ' +
+      'novamente; se persistir, confira o acesso à IA e a assinatura da conta.',
     rate_limited:
       'O provedor de IA recusou por excesso de chamadas simultâneas. Isso ' +
       'passa sozinho: tente de novo em alguns instantes.',
@@ -81,8 +81,8 @@ export const MOTIVO_DO_FALLBACK: Readonly<Record<AiProviderErrorCode, string>> =
 export const MOTIVO_CURTO: Readonly<Record<AiProviderErrorCode, string>> = {
   disabled: 'Desligada para esta conta',
   misconfigured: 'Motor determinístico',
-  budget_exceeded: 'Orçamento do período esgotado',
-  quota_denied: 'Cota negada',
+  budget_exceeded: 'Limite antigo da IA',
+  quota_denied: 'Chamada não autorizada ou registrada',
   rate_limited: 'Provedor congestionado',
   credit_exhausted: 'Provedor sem crédito',
   refused: 'Pergunta recusada pelo provedor',
@@ -104,8 +104,11 @@ export const ONDE_CONSERTAR: Readonly<
 > = {
   disabled: { label: 'Abrir Administração › Recursos', href: '/app/settings' },
   misconfigured: null,
-  budget_exceeded: { label: 'Ver custo da IA', href: '/app/settings' },
-  quota_denied: { label: 'Ver custo da IA', href: '/app/settings' },
+  budget_exceeded: null,
+  quota_denied: {
+    label: 'Ver acesso à IA e assinatura',
+    href: '/app/settings',
+  },
   rate_limited: null,
   credit_exhausted: {
     label: 'Adicionar crédito no Claude',

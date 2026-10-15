@@ -1136,7 +1136,10 @@ test("validadores: claude-production reprova com read-only e passa com confirm (
   for (const mode of ["shadow", "autonomous", "off", null]) {
     assert.match(
       claude(withMode(mode), CONTEXT).join("\n"),
-      new RegExp(`AI_MODE=${JSON.stringify(mode)} na API; o W1 exige "confirm"`, "u"),
+      new RegExp(
+        `AI_MODE=${JSON.stringify(mode)} na API; o W1 exige "confirm"`,
+        "u",
+      ),
       String(mode),
     );
   }
@@ -1159,8 +1162,6 @@ test("validadores: Claude em producao (variaveis, canario, privacidade)", () => 
       withValues({ AI_PRODUCTION_APPROVED_PROVIDER: null }),
       /AI_PRODUCTION_APPROVED_PROVIDER=null/u,
     ],
-    [withValues({ AI_DAILY_COST_CAP_CENTS: "0" }), /sem teto diario/u],
-    [withValues({ AI_DAILY_COST_CAP_CENTS: null }), /sem teto diario/u],
     [
       withValues({ AI_ANTHROPIC_ROLLBACK_ENABLED: "true" }),
       /AI_ANTHROPIC_ROLLBACK_ENABLED=true/u,
@@ -1199,11 +1200,11 @@ test("validadores: Claude em producao (variaveis, canario, privacidade)", () => 
     [{ ...ok, latenciaChatP95Ms: -1 }, /latencia p95 do chat -1/u],
     [
       { ...ok, custo: { ...ok.custo, diasDeContaAcimaDoTeto: 1 } },
-      /1 dia\(s\) de conta acima do teto de 500/u,
+      /sem franquia monetaria por conta/u,
     ],
     [
       { ...ok, custo: { ...ok.custo, tetoDiarioCentavos: 900 } },
-      /custo diario por conta nao medido contra o teto/u,
+      /sem franquia monetaria por conta/u,
     ],
     [
       { ...ok, privacidade: { ...ok.privacidade, foraDoContrato: 2 } },
@@ -1217,6 +1218,12 @@ test("validadores: Claude em producao (variaveis, canario, privacidade)", () => 
   ];
   for (const [payload, pattern] of cases) {
     assert.match(claude(payload, CONTEXT).join("\n"), pattern, String(pattern));
+  }
+  for (const cap of [null, "0", "500"]) {
+    assert.deepEqual(
+      claude(withValues({ AI_DAILY_COST_CAP_CENTS: cap }), CONTEXT),
+      [],
+    );
   }
   // Recusa por politica ou guarda nao e falha do provedor.
   assert.deepEqual(

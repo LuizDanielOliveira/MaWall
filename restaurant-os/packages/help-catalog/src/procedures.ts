@@ -441,8 +441,8 @@ const ligarRecurso: HelpProcedure = {
     problema(
       "A IA continua respondendo sem o modelo de linguagem.",
       "The AI still answers without the language model.",
-      "A própria resposta diz o motivo: chave ausente no servidor, recurso desligado aqui, orçamento esgotado ou provedor fora do ar são causas diferentes com saídas diferentes.",
-      "The answer itself states the reason: missing server key, feature off here, exhausted budget or provider outage are different causes with different fixes.",
+      "A própria resposta diz o motivo: chave ausente no servidor, recurso desligado aqui, falha ao autorizar ou registrar a chamada e provedor fora do ar são causas diferentes com saídas diferentes. A IA não tem franquia de gasto por conta.",
+      "The answer itself states the reason: missing server key, feature off here, failure to authorize or record the call and provider outage are different causes with different fixes. AI has no per-account spending allowance.",
     ),
   ],
   requiredPermissions: ["settings.manage"],
@@ -967,8 +967,8 @@ const lerASinapse: HelpProcedure = {
     problema(
       "O estado aparece como degradado.",
       "The state shows as degraded.",
-      "O próprio aviso diz a causa e para onde ir. As causas são diferentes entre si: recurso desligado nesta conta, servidor sem provedor configurado, orçamento do período esgotado, provedor congestionado, ou conta do provedor sem crédito — esta última só se resolve adicionando saldo no provedor, fora do sistema.",
-      "The warning itself states the cause and where to go. The causes differ: feature off for this account, server with no provider configured, exhausted period budget, congested provider, or a provider account with no credit — the last one is only fixed by adding funds at the provider, outside this system.",
+      "O próprio aviso diz a causa e para onde ir. As causas são diferentes entre si: recurso desligado nesta conta, servidor sem provedor configurado, falha ao autorizar ou registrar a chamada, provedor congestionado, ou conta do provedor sem crédito — esta última só se resolve adicionando saldo no provedor, fora do sistema. A IA não tem franquia de gasto por conta.",
+      "The warning itself states the cause and where to go. The causes differ: feature off for this account, server with no provider configured, failure to authorize or record the call, congested provider, or a provider account with no credit — the last one is only fixed by adding funds at the provider, outside this system. AI has no per-account spending allowance.",
     ),
     problema(
       "Degradada, mas a operação segue.",

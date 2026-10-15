@@ -27,7 +27,7 @@ describe('prompt da ALI', () => {
       'Seu nome é ALI, sempre em maiúsculas, inclusive ao retomar conversas antigas',
     );
     expect(CHAT_SYSTEM_PROMPT).not.toMatch(/\bsinapse\b/i);
-    expect(CHAT_PROMPT_VERSION).toBe('chat-v9-organized-answers');
+    expect(CHAT_PROMPT_VERSION).toBe('chat-v10-grounded-guidance');
   });
   it('teaches the exact evidence contract in the schema and every answer path', () => {
     for (const prompt of [
@@ -57,6 +57,43 @@ describe('prompt da ALI', () => {
       expect(instruction).toContain('Siga ORGANIZAÇÃO E PROFUNDIDADE');
       expect(instruction).not.toContain(CHAT_PRESENTATION_RULES);
     }
+  });
+  it('does not attribute missing receipts to staff or prescribe fictitious financial completion', () => {
+    expect(CHAT_SYSTEM_PROMPT).toContain(
+      'Ausência de registro não prova recebimento fora do sistema nem omissão da equipe',
+    );
+    expect(CHAT_SYSTEM_PROMPT).toContain(
+      'Não apresente essas hipóteses como prováveis sem evidência específica',
+    );
+    expect(CHAT_SYSTEM_PROMPT).toContain(
+      'Diga o que foi registrado e o que segue desconhecido',
+    );
+    expect(CHAT_SYSTEM_PROMPT).toContain('de forma neutra, sem atribuir culpa');
+    expect(CHAT_SYSTEM_PROMPT).toContain(
+      'nunca registrar pagamento ou liquidar conta apenas para fazer o relatório fechar',
+    );
+    for (const instruction of [
+      CHAT_CONTINUE_INSTRUCTION,
+      CHAT_CONCLUDE_INSTRUCTION,
+    ]) {
+      expect(instruction).toContain(
+        'Falta de registro não autoriza presumir recebimento ou falha da equipe',
+      );
+      expect(instruction).toContain(
+        'pagamentos realmente recebidos e confirmados',
+      );
+    }
+  });
+  it('prefers clear sequential procedures without forcing every answer into a template', () => {
+    expect(CHAT_SYSTEM_PROMPT).toContain(
+      'Para procedimentos com várias ações, prefira passos curtos em sequência a um parágrafo corrido',
+    );
+    expect(CHAT_SYSTEM_PROMPT).toContain(
+      'verificações necessárias antes de alterar dados',
+    );
+    expect(CHAT_SYSTEM_PROMPT).toContain(
+      'Não transforme toda resposta em um roteiro fixo',
+    );
   });
   describe('o que ela consegue fazer, com honestidade', () => {
     it('em so leitura, nao culpa permissao nem manda procurar administrador', () => {

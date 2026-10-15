@@ -1,8 +1,12 @@
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsEnum, IsIn, IsOptional, IsString } from 'class-validator';
 import { KitchenTicketStatus } from '@prisma/client';
 
 export class TicketQueryDto {
+  @IsOptional()
+  @IsIn(['dashboard'])
+  view?: 'dashboard';
+
   @IsOptional()
   @IsEnum(KitchenTicketStatus)
   status?: KitchenTicketStatus;
