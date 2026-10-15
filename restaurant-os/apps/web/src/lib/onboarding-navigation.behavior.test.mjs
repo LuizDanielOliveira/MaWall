@@ -28,7 +28,8 @@ test("return context rejects changed identity, stale/future values and untrusted
 const run = { id: "run-1", status: "IN_PROGRESS", createdAt: "2026-10-13T12:00:00Z", startedAt: null, targetAt: null,
   steps: [
     { id: "catalog-1", key: "catalog", label: "Catálogo", status: "PENDING", required: true, evidence: { summary: "Nenhum produto ativo" } },
-    { id: "fiscal-1", key: "fiscal_setup", label: "Fiscal", status: "BLOCKED", required: true, evidence: null, blockedReason: "Validação externa pendente" },
+    // Desde 15/10/2026 a API devolve a nota fiscal como opcional (decisao do dono).
+    { id: "fiscal-1", key: "fiscal_setup", label: "Fiscal", status: "BLOCKED", required: false, evidence: null, blockedReason: "Nota fiscal opcional, ainda nao ligada" },
   ] };
 let online = true;
 let refetchPending = false;
@@ -63,7 +64,9 @@ test("configuration opens with same run/key but never completes or creates a run
     assert.match(view.element.textContent, /Nenhum produto ativo/);
     const fiscal = view.element.querySelectorAll(".onboarding-step")[1];
     assert.match(fiscal.textContent, /onboarding.navigation.external/);
-    assert.doesNotMatch(fiscal.textContent, /onboarding.stepSkip/);
+    // Opcional: o restaurante pode ignorar a nota e seguir operando.
+    assert.match(fiscal.textContent, /onboarding.optional/);
+    assert.match(fiscal.textContent, /onboarding.stepSkip/);
   } finally { await view.close(); }
 });
 test("offline and unsaved configuration disable navigation without losing evidence", async () => {

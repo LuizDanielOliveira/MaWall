@@ -329,14 +329,14 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
       // um contrato que le a mesma constante que valida nao consegue reprovar
       // nada. Mudar o blueprint tem que obrigar a revisar esta linha — foi
       // exatamente o que faltou quando `payments_setup` e `fiscal_setup` viraram
-      // obrigatorios e este spec continuou pedindo 6 etapas.
+      // obrigatorios e este spec continuou pedindo 6 etapas. Desde 15/10/2026
+      // a nota fiscal e opcional (decisao do dono: comecar a usar em horas).
       expect(requiredKeys).toEqual([
         'business_profile',
         'branch_operations',
         'catalog',
         'team_access',
         'payments_setup',
-        'fiscal_setup',
         'impact_baseline',
         'go_live_review',
       ]);
@@ -424,7 +424,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
       // Com os fatos reais, o mesmo verificador conclui — sem nenhuma evidencia
       // vinda do cliente.
       for (const key of requiredKeys) {
-        if (key === 'fiscal_setup' || key === 'go_live_review') continue;
+        if (key === 'go_live_review') continue;
         const verified = await request(app.getHttpServer())
           .post(`/api/onboarding/${runId}/steps/${key}/verify`)
           .set('Authorization', `Bearer ${token}`)
@@ -441,9 +441,9 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
         ).toBe('SYSTEM_VERIFICATION');
       }
 
-      // PAREDE DE PRODUTO, nao defeito: `fiscalVerification` recusa go-live
-      // enquanto nao houver emissor NFC-e homologado ligado ao fechamento. Nao
-      // existe dado de teste que faca esta etapa passar, e e assim de proposito.
+      // A nota fiscal ainda nao existe no MaWall, entao o verificador fiscal
+      // nao passa; desde 15/10/2026 isso deixa a etapa opcional sem prova, e
+      // nao trava a filial. A frase diz que e opcional e o que fazer.
       const fiscal = await request(app.getHttpServer())
         .post(`/api/onboarding/${runId}/steps/fiscal_setup/verify`)
         .set('Authorization', `Bearer ${token}`)
@@ -452,6 +452,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
         .expect(201);
       expect(stepOf(fiscal, 'fiscal_setup')).toMatchObject({
         status: OnboardingStepStatus.BLOCKED,
+        required: false,
         completedAt: null,
       });
       expect(
@@ -459,7 +460,18 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
           stepOf(fiscal, 'fiscal_setup').blockedReason,
           'fiscal blocked reason',
         ),
-      ).toContain('NFC-e');
+      ).toContain('opcional');
+      expect(requireRecord(jsonBody(fiscal), 'fiscal run').status).not.toBe(
+        OnboardingRunStatus.BLOCKED,
+      );
+
+      // O restaurante ignora a nota por enquanto: etapa opcional aceita.
+      await request(app.getHttpServer())
+        .post(`/api/onboarding/${runId}/steps/fiscal_setup`)
+        .set('Authorization', `Bearer ${token}`)
+        .set('Idempotency-Key', nextIdempotencyKey('onboarding-step'))
+        .send({ status: 'SKIPPED' })
+        .expect(201);
 
       const goLive = await request(app.getHttpServer())
         .post(`/api/onboarding/${runId}/steps/go_live_review/verify`)
@@ -468,23 +480,18 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
         .send({})
         .expect(201);
       expect(stepOf(goLive, 'go_live_review')).toMatchObject({
-        status: OnboardingStepStatus.BLOCKED,
+        status: OnboardingStepStatus.COMPLETED,
+        blockedReason: null,
       });
-      expect(
-        requireString(
-          stepOf(goLive, 'go_live_review').blockedReason,
-          'go-live blocked reason',
-        ),
-      ).toContain('fiscal_setup');
 
-      // Fail-closed no encerramento: o run nao conclui com etapa obrigatoria
-      // bloqueada, por mais que todas as outras tenham evidencia de sistema.
+      // Todas as obrigatorias com evidencia de sistema: o onboarding conclui,
+      // sem nota fiscal.
       await request(app.getHttpServer())
         .post(`/api/onboarding/${runId}/complete`)
         .set('Authorization', `Bearer ${token}`)
         .set('Idempotency-Key', nextIdempotencyKey('onboarding-complete'))
         .send({})
-        .expect(409);
+        .expect(201);
 
       const current = await request(app.getHttpServer())
         .get('/api/onboarding/current')
@@ -495,7 +502,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
         'current onboarding',
       );
       expect(currentBody.id).toBe(runId);
-      expect(currentBody.status).toBe(OnboardingRunStatus.BLOCKED);
+      expect(currentBody.status).toBe(OnboardingRunStatus.COMPLETED);
       expect(
         requireArray(currentBody.steps, 'current onboarding steps')
           .map((entry) => requireRecord(entry, 'current onboarding step'))
@@ -508,6 +515,7 @@ describe('Onda 3 HTTP control plane (e2e)', () => {
         'team_access',
         'payments_setup',
         'impact_baseline',
+        'go_live_review',
       ]);
     }));
 
