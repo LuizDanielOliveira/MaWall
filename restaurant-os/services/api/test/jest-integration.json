@@ -135,6 +135,7 @@
     "<rootDir>/payments/pix-online-webhook.integration.spec.ts",
     "<rootDir>/payments/refund-dead-letter-disposition.integration.spec.ts",
     "<rootDir>/payments/terminal-charge-lifecycle.integration.spec.ts",
+    "<rootDir>/payments/terminal-order-indexes.integration.spec.ts",
     "<rootDir>/products/product-modifier-group-isolation.integration.spec.ts",
     "<rootDir>/products/product-gallery.integration.spec.ts",
     "<rootDir>/products/showcase-order.integration.spec.ts",

@@ -869,6 +869,7 @@ model Branch {
 
   paymentProviderAccounts  PaymentProviderAccount[]
   paymentTerminals         PaymentTerminal[]
+  terminalOrdersGrants     TerminalOrdersGrant[]
   paymentSettlementImports PaymentSettlementImport[]
 
   aiInsights               AiInsight[]
@@ -2219,6 +2220,7 @@ model User {
   aiChatSharesReceived AiChatConversationShare[] @relation("AiChatShareRecipient")
   aiChatUserRateLimit  AiChatUserRateLimit?      @relation("AiChatRateUser")
   aiRestaurantMemories AiRestaurantMemory[]    @relation("AiRestaurantMemoryCreator")
+  heldPaymentTerminals PaymentTerminal[]       @relation("PaymentTerminalHolder")
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -4783,6 +4785,72 @@ model PaymentCharge {
   /// contrato que ninguem assinou.
   terminalKind      String?
 
+  // ── MAQUININHA PELA API DE ORDERS (Point Smart/Pro, 16/10/2026) ──────────
+  //
+  // A FASE da cobranca (RESERVED, DISPATCHING, QUEUED, ON_DEVICE, REVIEW...)
+  // nao e gravada: e derivada destas colunas por `terminalPhaseOf`, funcao
+  // pura. Gravar a fase ao lado do `status` abriria a porta para as duas
+  // discordarem. O vocabulario e TEXT com CHECK no banco, e nao enum: valor de
+  // enum novo e irreversivel e bloqueia a revisao de migracao do beta.
+  //
+  // Tres indices parciais que o Prisma nao sabe declarar vivem so na migracao
+  // `20261016120000_maquininha_orders_retomada`, todos restritos a
+  // `terminalProtocol IN ('orders','sdk')` (o legado nao entra em nenhum):
+  //   - `PaymentCharge_provider_terminalIntentId_key`: uma order nunca vira
+  //     duas cobrancas;
+  //   - `PaymentCharge_one_live_order_per_device`: uma order viva por aparelho
+  //     (PENDING com `terminalOrderStatus` nulo, `created` ou `at_terminal`);
+  //   - `PaymentCharge_terminal_orders_sweep_idx`: a varredura de
+  //     `payment.reconcile` acha as cobrancas Orders sem consulta recente.
+
+  /// `orders` na linha do trilho novo; `sdk` na cobranca que o SmartApp cria
+  /// na propria Smart (fase 2, so reservado); nulo no legado (payment-intents).
+  terminalProtocol          String?
+  /// O estado da order como o provedor o devolve, em minusculas (`created`,
+  /// `at_terminal`, `processed`, `failed`, `canceled`, `expired`,
+  /// `action_required`, `refunded`). Nulo antes da primeira resposta.
+  terminalOrderStatus       String?
+  /// `status_detail` do provedor (motivo da recusa, quem cancelou). Ate 64.
+  terminalOrderDetail       String?
+  /// `data.version` da order: nunca diminui; aviso com versao menor e velho.
+  terminalOrderVersion      Int?
+  /// Gravado e COMMITADO antes do POST: e o que separa "nunca saiu daqui" de
+  /// "saiu e a resposta se perdeu". A repeticao do POST identico so vale ate
+  /// 90 s depois deste carimbo.
+  terminalDispatchedAt      DateTime?
+  /// Tentativas do POST identico, incrementadas por CAS (uma replica por vez).
+  terminalDispatchAttempts  Int       @default(0)
+  /// Gravado antes do pedido de cancelamento: depois dele, nenhum POST de
+  /// criacao se repete.
+  terminalCancelRequestedAt DateTime?
+  /// Numero da tentativa na chave `mw-cancel-<chargeId>-<n>`.
+  terminalCancelAttempts    Int       @default(0)
+  /// CAS de consulta: no maximo uma leitura no provedor a cada 3 s por
+  /// cobranca, com qualquer numero de telas e de replicas.
+  terminalSyncedAt          DateTime?
+  /// O prazo que o PROVEDOR deu a order. So o provedor vence uma linha com
+  /// order; o MaWall nunca vence localmente.
+  terminalProviderExpiresAt DateTime?
+  /// `approved_on_device` | `not_approved_on_device`: a resposta humana na
+  /// conferencia (`action_required`). Nunca declara pago sem busca.
+  terminalReviewVerdict     String?
+  /// Quem respondeu a conferencia, e quando. Autoria e auditoria.
+  terminalReviewedBy        String?
+  terminalReviewedAt        DateTime?
+  /// A vigia de pagamento orfao (envio nao confirmado, cancelado no meio,
+  /// "nao aprovou"): ate aqui a varredura procura o dinheiro.
+  terminalWatchUntil        DateTime?
+  /// De qual tela saiu a cobranca (`WAITER`, `TABLE`, `SELL`, `BILLING`,
+  /// `CASH`), ou `QUEUE` (despachada pela fila da Smart) e `TERMINAL_APP`
+  /// (criada pelo SmartApp, fase 2).
+  terminalSurface           String?
+  /// `payment_type_id` REAL do pagamento (`debit_card`, `credit_card`...). E
+  /// ele, e nao o tipo pedido, que decide o lancamento no trilho Orders.
+  cardPaymentType           String?
+  /// `acquirer_reference` do pagamento, relido na liquidacao. Candidato a NSU
+  /// da nota. Ate 64.
+  cardAcquirerReference     String?
+
   status      PaymentChargeStatus @default(PENDING)
   settleError String?
   createdBy   String
@@ -5084,6 +5152,9 @@ model CardMachineReceipt {
   cardLast4         String?
   installments      Int?
   authorizationCode String?
+  /// `acquirer_reference` do pagamento, para a nota (NSU, se a UF pedir).
+  /// Ate 64. Nulo quando o provedor nao informou.
+  acquirerReference String?
   amountCents       Int
   /// Taxa, liquido e liberacao como o provedor informou NA HORA do vinculo.
   /// Nulos honestos quando ele nao informou (ver `PaymentCharge.feeCents`).
@@ -8700,16 +8771,51 @@ model PaymentTerminal {
   /// cobranca real trata a recusa que vier do provedor.
   acceptsRemoteOrders Boolean @default(false)
 
-  /// A maquininha que a filial usa AGORA.
+  /// O APARELHO PADRAO da filial.
   ///
-  /// Uma casa pode ter varias pareadas e so uma ativa por vez — trocar de
-  /// aparelho no meio do turno e comum (bateria, sinal). Quem garante a resposta
-  /// unica para "para qual aparelho mando esta cobranca?" e o indice unico
-  /// parcial criado na migration, que o Prisma nao sabe declarar.
+  /// Uma casa pode ter varias pareadas e so uma padrao por vez. No legado e o
+  /// aparelho para onde toda cobranca vai; no trilho Orders varias ficam em
+  /// servico ao mesmo tempo (`inService`) e esta e so a preferida quando
+  /// nenhuma outra regra escolhe. Quem garante a resposta unica e o indice
+  /// unico parcial criado na migration, que o Prisma nao sabe declarar.
   active Boolean @default(false)
 
   /// Ultima vez que o provedor confirmou a existencia deste aparelho.
   lastSeenAt DateTime?
+
+  // ── TRILHO ORDERS (Point Smart/Pro, 16/10/2026) ──────────────────────────
+
+  /// Pronta para receber cobranca pelo trilho Orders. So a verificacao com o
+  /// aparelho em modo PDV liga; nasce false em toda linha.
+  inService             Boolean   @default(false)
+  /// `LEGACY` (payment-intents) | `ORDERS` | `SMARTAPP` (o app do MaWall na
+  /// propria Smart, fase 2: a fila nunca faz POST de order para ele). Texto
+  /// com CHECK, nao enum. Toda linha pareada antes desta coluna existir
+  /// continua `LEGACY`.
+  apiVersion            String    @default("LEGACY")
+  /// `SMART` | `PRO`: decide cancelar pela tela (Smart) e pre-escolher
+  /// parcelas (Pro). Nulo enquanto ninguem informou.
+  family                String?
+  /// Posto do aparelho: `FLOOR` | `COUNTER` | `CASH`. Uma das regras de
+  /// escolha do aparelho por tela.
+  homeSurface           String?
+  /// `PDV` | `STANDALONE` | `UNDEFINED`, como o provedor respondeu na ultima
+  /// leitura. Retrato, nao autoridade.
+  operatingMode         String?
+  /// Quando pedimos a troca de modo, e quando a conferimos depois.
+  modeRequestedAt       DateTime?
+  modeCheckedAt         DateTime?
+  /// Loja e caixa do Mercado Pago a que o aparelho esta vinculado.
+  providerStoreId       String?
+  providerPosId         String?
+  /// `external_id` do caixa que o MaWall criou (alfanumerico, ate 40).
+  providerPosExternalId String?
+  /// Imprimir a via do vendedor na maquininha (`print_on_terminal`).
+  printOnTerminal       Boolean   @default(false)
+  /// POSSE: quem esta com o aparelho neste turno, e desde quando. Preferencia,
+  /// nao trava. Os dois andam juntos (CHECK no banco); a posse vale 12 h.
+  holderUserId          String?
+  heldAt                DateTime?
 
   createdBy String?
   createdAt DateTime @default(now())
@@ -8717,6 +8823,9 @@ model PaymentTerminal {
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  // FK composta: o dono da posse e sempre um usuario do MESMO tenant.
+  // RESTRICT: usuario e desativado, nao apagado.
+  holder User?  @relation("PaymentTerminalHolder", fields: [tenantId, holderUserId], references: [tenantId, id], onDelete: Restrict, map: "PaymentTerminal_tenantId_holderUserId_fkey")
 
   @@unique([tenantId, id])
   /// O MESMO APARELHO NAO PODE ESTAR EM DUAS FILIAIS.
@@ -8727,6 +8836,31 @@ model PaymentTerminal {
   /// numa conta que nao e a da mesa dele.
   @@unique([provider, deviceId])
   @@index([tenantId, branchId, active])
+  @@index([tenantId, branchId, inService])
+}
+
+/// LIBERACAO DO TRILHO ORDERS POR FILIAL, em producao.
+///
+/// A capacidade `TERMINAL_ORDERS` diz que o trilho existe; esta linha diz que
+/// ESTA filial pode cobrar por ele, com motivo, evidencia, autor e prazo
+/// (molde `IntegrationProductionGrant` do iFood). Revogar grava `revokedAt`:
+/// a linha fica como prova de quem liberou e de quem tirou.
+model TerminalOrdersGrant {
+  id          String    @id @default(uuid())
+  tenantId    String
+  branchId    String
+  reason      String
+  evidenceRef String
+  grantedBy   String
+  grantedAt   DateTime  @default(now())
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  revokedBy   String?
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "TerminalOrdersGrant_tenantId_branchId_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, revokedAt])
 }
 
 enum PaymentProviderAccountStatus {

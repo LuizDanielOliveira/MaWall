@@ -165,6 +165,7 @@
       "TableSession",
       "TableSessionEvent",
       "TableStatusHistory",
+      "TerminalOrdersGrant",
       "WaitlistEntry",
       "WasteRecord"
     ],
@@ -1869,6 +1870,34 @@
         "id"
       ],
       "constraint": "CardMachineReceipt_payment_scope_fkey"
+    },
+    {
+      "model": "PaymentTerminal",
+      "field": "holder",
+      "target": "User",
+      "fields": [
+        "tenantId",
+        "holderUserId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "PaymentTerminal_tenantId_holderUserId_fkey"
+    },
+    {
+      "model": "TerminalOrdersGrant",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "TerminalOrdersGrant_tenantId_branchId_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -2075,7 +2104,13 @@
     "ShiftHandoff_shape_check",
     "CardMachineReceipt_branch_scope_fkey",
     "CardMachineReceipt_payment_scope_fkey",
-    "CardMachineReceipt_shape_check"
+    "CardMachineReceipt_shape_check",
+    "PaymentCharge_terminal_order_shape_check",
+    "PaymentTerminal_orders_shape_check",
+    "PaymentTerminal_tenantId_holderUserId_fkey",
+    "CardMachineReceipt_acquirerReference_check",
+    "TerminalOrdersGrant_tenantId_branchId_fkey",
+    "TerminalOrdersGrant_shape_check"
   ],
   "acceptedDebt": [
     {
