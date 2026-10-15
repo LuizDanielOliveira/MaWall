@@ -1,0 +1,46 @@
+{
+  "origem": "documentacao",
+  "fonte": "D4 https://www.mercadopago.com.br/developers/pt/docs/mp-point/notifications",
+  "aviso": "Corpo copiado da DOCUMENTACAO do Mercado Pago (lida em 15/10/2026), NAO do simulador nem de aparelho. O PK-01/PK-21 regrava com a resposta real.",
+  "query": {
+    "data.id": "ORD01JYH1Z1YJN4HZ8J3Q0RB3YP6D",
+    "type": "order"
+  },
+  "body": {
+    "action": "order.processed",
+    "api_version": "v1",
+    "application_id": "123456",
+    "data": {
+      "external_reference": "ext_ref_1235",
+      "id": "ORD01JYH1Z1YJN4HZ8J3Q0RB3YP6D",
+      "status": "processed",
+      "status_detail": "accredited",
+      "total_paid_amount": "120",
+      "transactions": {
+        "payments": [
+          {
+            "amount": "120",
+            "id": "PAY01K22Y503EJ8JHGF64KGY1PZ2B",
+            "paid_amount": "120",
+            "payment_method": {
+              "id": "debvisa",
+              "installments": 1,
+              "type": "debit_card"
+            },
+            "reference": {
+              "id": "123456789980"
+            },
+            "status": "processed",
+            "status_detail": "accredited"
+          }
+        ]
+      },
+      "type": "point",
+      "version": 3
+    },
+    "date_created": "2025-08-07T18:54:40.851374414Z",
+    "live_mode": true,
+    "type": "order",
+    "user_id": "123456"
+  }
+}

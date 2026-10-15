@@ -24,6 +24,8 @@ import { CARD_ONLINE_PROVIDER_REGISTRY } from './card-online-provider.port';
 import { MercadoPagoCardRegistry } from './mercadopago-card.registry';
 import { POINT_TERMINAL_REGISTRY } from './point-terminal.port';
 import { MercadoPagoPointRegistry } from './mercadopago-point.registry';
+import { POINT_ORDERS_REGISTRY } from './point-orders.port';
+import { MercadoPagoPointOrdersRegistry } from './mercadopago-point-orders.registry';
 import { PaymentTerminalsService } from './payment-terminals.service';
 import { MercadoPagoCardMachineRegistry } from './mercadopago-card-machine.registry';
 import { CardMachinePaymentsService } from './card-machine-payments.service';
@@ -121,6 +123,16 @@ import { PaymentSettlementService } from './settlement/payment-settlement.servic
     {
       provide: POINT_TERMINAL_REGISTRY,
       useExisting: MercadoPagoPointRegistry,
+    },
+    /*
+     * A MAQUININHA COM TELA PELA API DE ORDERS (Smart/Pro, 15/10/2026). Quarta
+     * classe, irma da de cima e nao substituta: o legado continua servindo o
+     * aparelho `LEGACY`, e a escolha e por aparelho. Mesma resolucao de conta.
+     */
+    MercadoPagoPointOrdersRegistry,
+    {
+      provide: POINT_ORDERS_REGISTRY,
+      useExisting: MercadoPagoPointOrdersRegistry,
     },
     PaymentTerminalsService,
     /*
