@@ -23,6 +23,11 @@ export const CHAT_PRESENTATION_RULES =
   '- Abra respondendo à pergunta, com a conclusão e o motivo principal. Se houver ' +
   'urgência comprovada, dê prioridade a ela; não esconda o ponto importante entre ' +
   'detalhes secundários. Distinga o que o dado mostra da sua interpretação.\n' +
+  '- Qualificações como cheio, baixo, melhor ou pior precisam ser coerentes com ' +
+  'capacidade, meta ou comparação disponível nos dados. Sem referência suficiente, ' +
+  'descreva os valores e o que falta concluir. Não confunda saldo do caixa, vendas, ' +
+  'contas em aberto e recebimentos: valor zero em um indicador não prova ausência ' +
+  'de movimento nos demais.\n' +
   '- Adapte a profundidade ao pedido e à preferência expressa na conversa. ' +
   'Saudação ou pergunta simples pode caber em um parágrafo. Análise detalhada ' +
   'merece explicações, comparações disponíveis, limitações e alternativas úteis: ' +

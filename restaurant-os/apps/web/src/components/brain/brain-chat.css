@@ -2850,7 +2850,14 @@ html[data-sinapse-chat] {
   padding-inline-start: 0.25rem;
 }
 
-.brain-chat .md-list li > * + * {
+.brain-chat .md-list li > p:not(:first-child),
+.brain-chat .md-list li > .md-h:not(:first-child),
+.brain-chat .md-list li > .md-list:not(:first-child),
+.brain-chat .md-list li > .md-table-wrap:not(:first-child),
+.brain-chat .md-list li > .md-code:not(:first-child),
+.brain-chat .md-list li > .md-rule:not(:first-child),
+.brain-chat .md-list li > .md-quote:not(:first-child),
+.brain-chat .md-list li > .bchat-cites:not(:first-child) {
   margin-block-start: 0.5rem;
 }
 
