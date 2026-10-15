@@ -10,6 +10,7 @@ Plano de 15/10/2026, medido na `main` `873f71a7` e conferido por um verificador 
 4. _"Isso precisa ser 100% simplificado, para no máximo ter 1 dia ou horas para alguém se interessar pelo sistema e começar a usar ele!"_
 5. _"Tem que também funcionar com maquininhas com tela, daí direto o app do garçom já implementado ... nas telas tudo mais"_ e _"precisa ser bem inteligente esse fluxo e cenários"_ (15/10, à tarde). A maquininha com tela (Apêndice A) deixa de ser adiada e entra neste plano.
 6. _"Tudo o que você fizer de design novo e frontend novo precisa ser bem detalhado com motions, bonito, UI/UX extremamente bem feito e trabalhado seguindo o padrão e elevando os motions sempre."_
+7. _"E sim, desenho aprovado por mim!! Pode aprovar e dar início!"_ (15/10, depois do resumo da [especificação da maquininha](../design/maquininha/especificacao.md)). Fecha a decisão D-1 da especificação: o desenho é lei visual e o código de tela começa.
 
 Elas substituem duas decisões anteriores: a ordem de 26/08/2026 ("nota fiscal só depois que o pagamento inteiro funcionar") e o escopo W1 de 11/10/2026, que deixava nota e maquininha fora do GO.
 

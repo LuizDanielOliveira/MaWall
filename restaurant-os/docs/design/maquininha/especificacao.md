@@ -1196,7 +1196,7 @@ Ordem de dependência: (PK-01 ∥ PK-02) → (PK-03 ∥ PK-04) → (PK-05 ∥ PK
 
 | # | O quê | Por quê |
 | --- | --- | --- |
-| D-1 | Aprovar o mockup do PK-02 | Lei visual antes do código de tela |
+| D-1 | ~~Aprovar o mockup do PK-02~~ **Aprovado pelo dono em 15/10/2026:** _"e sim, desenho aprovado por mim!! pode aprovar e dar inicio!"_. O desenho desta especificação (o resumo acima, §1, §4 e §7) é a lei visual; o `mockup.html` do PK-02 o materializa e não pode contrariá-lo | Lei visual antes do código de tela |
 | D-2 | Decisões de produto: (a) Mini com comprovante sai da contagem manual do caixa (proposta: sim, no grupo "Cartão conferido pelo Mercado Pago"); (b) som de aprovado no balcão (proposta: não); (c) quem pode "Não aprovou" na conferência: qualquer um com `bill.payment.register` ou só o gerente (proposta: qualquer um, porque a busca vem antes e o autor fica gravado); (d) a cobrança de teste de R$ 1,00 no pareamento em produção; (e) deixar o cliente escolher débito/crédito/vale na Smart (proposta: não por enquanto; o MaWall manda o tipo); (f) vínculo automático da Mini quando inequívoco (proposta: desligado); (g) imprimir a via do vendedor na Smart (`printOnTerminal`, proposta: desligado, mais rápido) | Mudam texto, caixa e permissões |
 | D-3 | Criar os usuários de teste no Mercado Pago Developers e configurar o webhook **logado como o usuário de teste** (mapa-orders-api §9). Os tokens vão como variáveis de ambiente, **nunca pelo chat** | PK-01 e PK-21 no simulador |
 | D-4 | No painel da aplicação do MaWall: marcar "Order (Mercado Pago)" em modo produção, **desligar** `point_integration_wh`, conferir que o segredo é o de `MERCADOPAGO_WEBHOOK_SECRET` (NÃO MEDIDO se Orders assina com o mesmo) | O webhook `order` |
