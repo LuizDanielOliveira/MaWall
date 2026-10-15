@@ -59,6 +59,11 @@ export type CardMachinePayment = {
   cardLast4: string | null;
   installments: number | null;
   authorizationCode: string | null;
+  /**
+   * `transaction_details.acquirer_reference`: a referencia da credenciadora,
+   * guardada no comprovante para a nota (candidato a NSU, NAO MEDIDO).
+   */
+  acquirerReference: string | null;
   externalReference: string | null;
   pointOfInteractionType: string | null;
   feeCents: number | null;
@@ -110,6 +115,21 @@ function textoCurto(value: unknown, max: number): string | null {
 }
 
 /**
+ * Uma referencia que pode vir como texto ou como numero: o formato de
+ * `acquirer_reference` NAO foi medido (a sondagem e do PK-01). Numero inteiro
+ * seguro vira texto, como o id do pagamento; numero quebrado ou enorme ja
+ * perdeu digitos no JSON e vira nulo, que e honesto.
+ */
+function referencia(value: unknown, max: number): string | null {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0
+      ? textoCurto(String(value), max)
+      : null;
+  }
+  return textoCurto(value, max);
+}
+
+/**
  * Le um item de pagamento. Sem id legivel nao ha pagamento: devolve `null` e o
  * item some da lista em vez de virar um candidato que nao se consegue reler.
  */
@@ -148,6 +168,9 @@ export function lerPagamentoDeMaquininha(
         ? installments
         : null,
     authorizationCode: textoCurto(corpo.authorization_code, 64),
+    // Ate 64, o teto da coluna: maior que isso nao e uma referencia que se
+    // possa provar na nota, e nulo e honesto.
+    acquirerReference: referencia(details?.acquirer_reference, 64),
     externalReference: texto(corpo.external_reference),
     pointOfInteractionType: texto(pointOfInteraction?.type),
     // Taxa e liquido so fazem sentido em dinheiro creditado.

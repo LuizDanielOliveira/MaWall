@@ -7,6 +7,7 @@ import {
 } from './mercadopago-card-machine.client';
 import {
   cardMachineRejection,
+  cardMachineSearchBegin,
   paymentMethodForCard,
 } from './card-machine-payments.service';
 
@@ -29,7 +30,10 @@ function pagamento(overrides: Record<string, unknown> = {}) {
     card: { last_four_digits: '1234', first_six_digits: '650487' },
     point_of_interaction: { type: 'POINT' },
     fee_details: [{ amount: 0.5 }, { amount: 0.25 }],
-    transaction_details: { net_received_amount: 44.25 },
+    transaction_details: {
+      net_received_amount: 44.25,
+      acquirer_reference: '000123456789',
+    },
     money_release_date: '2026-10-16T00:00:00.000-03:00',
     ...overrides,
   };
@@ -62,6 +66,7 @@ describe('cartao da Point Mini lido do Mercado Pago', () => {
       cardLast4: '1234',
       installments: 1,
       authorizationCode: '123456',
+      acquirerReference: '000123456789',
       externalReference: null,
       pointOfInteractionType: 'POINT',
       feeCents: 75,
@@ -92,6 +97,43 @@ describe('cartao da Point Mini lido do Mercado Pago', () => {
       netCents: null,
       settlementDate: null,
     });
+  });
+
+  it('referencia da credenciadora: ate 64, senao nulo honesto', () => {
+    const longa = lerPagamentoDeMaquininha(
+      pagamento({
+        transaction_details: {
+          net_received_amount: 44.25,
+          acquirer_reference: '9'.repeat(65),
+        },
+      }),
+    );
+    expect(longa?.acquirerReference).toBeNull();
+    const ausente = lerPagamentoDeMaquininha(
+      pagamento({ transaction_details: { net_received_amount: 44.25 } }),
+    );
+    expect(ausente?.acquirerReference).toBeNull();
+    // Ausente nao derruba o resto do retrato: o liquido continua lido.
+    expect(ausente?.netCents).toBe(4_425);
+  });
+
+  it('referencia da credenciadora em numero vira texto; numero que perdeu digitos e nulo', () => {
+    const comReferencia = (acquirer_reference: unknown) =>
+      lerPagamentoDeMaquininha(
+        pagamento({
+          transaction_details: {
+            net_received_amount: 44.25,
+            acquirer_reference,
+          },
+        }),
+      )?.acquirerReference;
+    expect(comReferencia(123456789012)).toBe('123456789012');
+    expect(comReferencia(0)).toBe('0');
+    // Acima de 2^53 o JSON ja arredondou: guardar seria provar outro numero.
+    expect(comReferencia(2 ** 53 + 2)).toBeNull();
+    expect(comReferencia(12.5)).toBeNull();
+    expect(comReferencia(-1)).toBeNull();
+    expect(comReferencia({ nsu: '1' })).toBeNull();
   });
 
   it('item sem id legivel some da lista em vez de virar candidato', () => {
@@ -194,9 +236,84 @@ describe('o crivo do vinculo', () => {
     expect(cardMachineRejection(lido(overrides), expected)?.code).toBe(code);
   });
 
+  it('qualquer valor larga so o valor: o resto do crivo continua', () => {
+    const largo = { ...expected, amountCents: null };
+    expect(
+      cardMachineRejection(lido({ transaction_amount: 64 }), largo),
+    ).toBeNull();
+    expect(
+      cardMachineRejection(lido({ transaction_amount: 12.5 }), largo),
+    ).toBeNull();
+    // Sem valor legivel nao ha o que registrar.
+    expect(
+      cardMachineRejection(lido({ transaction_amount: 'abc' }), largo)?.code,
+    ).toBe('CARD_MACHINE_PAYMENT_AMOUNT_MISMATCH');
+    expect(
+      cardMachineRejection(
+        lido({ collector_id: 1, transaction_amount: 64 }),
+        largo,
+      )?.code,
+    ).toBe('CARD_MACHINE_PAYMENT_OTHER_ACCOUNT');
+    expect(
+      cardMachineRejection(
+        lido({ transaction_amount: 64, date_approved: '2026-10-15T15:00:00Z' }),
+        largo,
+      )?.code,
+    ).toBe('CARD_MACHINE_PAYMENT_TOO_OLD');
+  });
+
   it('debito e pre-pago entram como debito; credito como credito', () => {
     expect(paymentMethodForCard('debit')).toBe('DEBIT_MACHINE');
     expect(paymentMethodForCard('prepaid')).toBe('DEBIT_MACHINE');
     expect(paymentMethodForCard('credit')).toBe('CREDIT_MACHINE');
+  });
+});
+
+describe('o comeco da busca da Mini (since)', () => {
+  const now = new Date('2026-10-15T20:41:00.000Z');
+  const iso = (value: Date) => value.toISOString();
+
+  it('respeita a hora em que a tela armou, menos o minuto que ela ja tirou', () => {
+    expect(iso(cardMachineSearchBegin('2026-10-15T20:35:00.000Z', now))).toBe(
+      '2026-10-15T20:35:00.000Z',
+    );
+    expect(
+      iso(cardMachineSearchBegin(new Date('2026-10-15T20:30:00.000Z'), now)),
+    ).toBe('2026-10-15T20:30:00.000Z');
+  });
+
+  it('since do passado recente vale como veio: o cartao da mesa anterior fica de fora', () => {
+    // Armou ha 20 s (20:40:40) e pede desde 20:39:40: nada de recuar 2 min,
+    // senao o cartao de mesmo valor aprovado as 20:39:30 voltaria candidato.
+    expect(iso(cardMachineSearchBegin('2026-10-15T20:39:40.000Z', now))).toBe(
+      '2026-10-15T20:39:40.000Z',
+    );
+    // Armou agora: since = agora - 60 s, na borda, intocado.
+    expect(iso(cardMachineSearchBegin('2026-10-15T20:40:00.000Z', now))).toBe(
+      '2026-10-15T20:40:00.000Z',
+    );
+  });
+
+  it('nunca antes de agora - 30 min: e o "Ja cobrei" de sempre', () => {
+    expect(iso(cardMachineSearchBegin('2026-10-15T18:00:00.000Z', now))).toBe(
+      '2026-10-15T20:11:00.000Z',
+    );
+    expect(iso(cardMachineSearchBegin(undefined, now))).toBe(
+      '2026-10-15T20:11:00.000Z',
+    );
+    expect(iso(cardMachineSearchBegin('ontem a noite', now))).toBe(
+      '2026-10-15T20:11:00.000Z',
+    );
+  });
+
+  it('tela com relogio adiantado nao esconde o cartao que acabou de passar', () => {
+    // A tela nao arma no futuro: since depois de agora - 60 s e relogio
+    // adiantado, e vale como se ela tivesse armado agora.
+    expect(iso(cardMachineSearchBegin('2026-10-15T20:50:00.000Z', now))).toBe(
+      '2026-10-15T20:40:00.000Z',
+    );
+    expect(iso(cardMachineSearchBegin('2026-10-15T20:40:30.000Z', now))).toBe(
+      '2026-10-15T20:40:00.000Z',
+    );
   });
 });
