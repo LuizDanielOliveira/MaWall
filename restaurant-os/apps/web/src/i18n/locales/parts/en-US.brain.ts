@@ -636,6 +636,8 @@ const enUSBrain: BrainResource = {
       uncertainty: "Uncertainty",
       sourceN: "source {{n}}",
       sourcesAria: "Sources for this answer",
+      sourcesCount_one: "{{count}} source consulted",
+      sourcesCount_other: "{{count}} sources consulted",
       continue: "Keep going",
       continueAria: "Questions to keep going",
       action: {

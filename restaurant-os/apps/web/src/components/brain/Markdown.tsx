@@ -1,30 +1,20 @@
 import { Fragment, type ReactNode } from "react";
 import { splitHighlights } from "./sinapse-chat-model";
 
-/**
- * Renderizador de markdown MINIMO e seguro (sem dependencia): as respostas da
- * Sinapse voltam em markdown (titulos, negrito, listas, tabelas, codigo).
- * Renderizamos so o subconjunto que o modelo usa — nada de HTML cru.
- *
- * Dois extras da conversa nova (11/10/2026), os dois opcionais:
- * - `highlights`: os numeros exibidos que TEM fonte (as figuras validadas da
- *   claim) ganham o selo; numero sem fonte fica texto comum;
- * - `trailing`: as citacoes entram no fim do ultimo paragrafo (ou do ultimo
- *   item de lista), coladas ao texto que elas sustentam.
- */
-
+// React escapes every text node. Raw HTML, images and executable URL schemes
+// never become active content in this deliberately small Markdown subset.
 type InlineOptions = { highlights: readonly string[] };
 
 function renderPlain(
   text: string,
-  keyPrefix: string,
+  key: string,
   options: InlineOptions,
 ): ReactNode[] {
   return splitHighlights(text, options.highlights).map((part, index) =>
     part.highlight ? (
-      <mark key={`${keyPrefix}-n${index}`} className="bchat-num">
+      <span key={key + "-" + index} className="bchat-num">
         {part.text}
-      </mark>
+      </span>
     ) : (
       part.text
     ),
@@ -33,148 +23,306 @@ function renderPlain(
 
 function renderInline(
   text: string,
-  keyPrefix: string,
+  key: string,
   options: InlineOptions,
+  depth = 0,
 ): ReactNode[] {
+  if (depth > 4) return renderPlain(text, key, options);
   const nodes: ReactNode[] = [];
-  // negrito **x**, codigo `x`
-  const regex = /(\*\*([^*]+)\*\*|`([^`]+)`)/g;
-  let last = 0;
+  const tokens =
+    /\x60([^\x60\n]+)\x60|\*\*([^\n]+?)\*\*|__([^\n]+?)__|\[([^\]\n]+)\]\(([^\s)]+)\)|\*([^*\n]+)\*/g;
+  let end = 0;
   let match: RegExpExecArray | null;
-  let index = 0;
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > last) {
+  while ((match = tokens.exec(text)) !== null) {
+    const tokenKey = key + "-" + match.index;
+    nodes.push(
+      ...renderPlain(text.slice(end, match.index), tokenKey + "-text", options),
+    );
+    if (match[1] !== undefined)
+      nodes.push(<code key={tokenKey}>{match[1]}</code>);
+    else if (match[2] !== undefined || match[3] !== undefined) {
       nodes.push(
-        ...renderPlain(
-          text.slice(last, match.index),
-          `${keyPrefix}-t${index}`,
-          options,
-        ),
-      );
-    }
-    if (match[2] !== undefined) {
-      nodes.push(
-        <strong key={`${keyPrefix}-b${index}`}>
-          {renderPlain(match[2], `${keyPrefix}-bn${index}`, options)}
+        <strong key={tokenKey}>
+          {renderInline(match[2] ?? match[3], tokenKey, options, depth + 1)}
         </strong>,
       );
-    } else if (match[3] !== undefined) {
-      nodes.push(<code key={`${keyPrefix}-c${index}`}>{match[3]}</code>);
-    }
-    last = regex.lastIndex;
-    index += 1;
+    } else if (match[4] !== undefined) {
+      let url: URL | null = null;
+      try {
+        url = new URL(match[5]);
+      } catch {
+        /* Invalid links stay as text. */
+      }
+      nodes.push(
+        url && ["http:", "https:"].includes(url.protocol) ? (
+          <a
+            key={tokenKey}
+            href={url.href}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {renderPlain(match[4], tokenKey, options)}
+          </a>
+        ) : (
+          match[0]
+        ),
+      );
+    } else
+      nodes.push(
+        <em key={tokenKey}>{renderPlain(match[6], tokenKey, options)}</em>,
+      );
+    end = tokens.lastIndex;
   }
-  if (last < text.length) {
-    nodes.push(...renderPlain(text.slice(last), `${keyPrefix}-end`, options));
-  }
+  nodes.push(...renderPlain(text.slice(end), key + "-end", options));
   return nodes;
 }
 
-function renderTable(
-  rows: string[],
-  key: string,
-  options: InlineOptions,
-): ReactNode {
-  const parse = (line: string) =>
-    line
-      .replace(/^\||\|$/g, "")
-      .split("|")
-      .map((c) => c.trim());
-  const header = parse(rows[0]);
-  const bodyRows = rows.slice(2).map(parse);
-  return (
-    <div className="md-table-wrap" key={key}>
-      <table className="md-table">
-        <thead>
-          <tr>
-            {header.map((cell, i) => (
-              <th key={i}>{renderInline(cell, `${key}-h${i}`, options)}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {bodyRows.map((cells, r) => (
-            <tr key={r}>
-              {cells.map((cell, c) => (
-                <td key={c}>
-                  {renderInline(cell, `${key}-r${r}c${c}`, options)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 type Block =
-  | { kind: "p"; key: string; text: string }
+  | { kind: "p" | "quote"; key: string; text: string }
   | { kind: "h"; key: string; level: number; text: string }
-  | { kind: "ul"; key: string; items: string[] }
-  | { kind: "table"; key: string; rows: string[] };
+  | {
+      kind: "list";
+      key: string;
+      ordered: boolean;
+      items: { value?: number; blocks: Block[] }[];
+    }
+  | { kind: "table"; key: string; rows: string[][] }
+  | { kind: "code"; key: string; text: string }
+  | { kind: "rule"; key: string };
 
-function parseBlocks(text: string): Block[] {
+const listItem = (line: string) =>
+  line.match(/^(\s*)(?:([-*+\u2022])|(\d{1,9})[.)])\s+(.+)$/);
+const tableCells = (line: string) =>
+  line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((cell) => cell.trim());
+const isTableDivider = (line: string) =>
+  line.includes("|") &&
+  tableCells(line).every((cell) => /^:?-{3,}:?$/.test(cell));
+
+function parseBlocks(text: string, prefix = "md", depth = 0): Block[] {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];
-  let listBuffer: string[] = [];
-  let tableBuffer: string[] = [];
-
-  const flushList = (key: string) => {
-    if (listBuffer.length === 0) return;
-    blocks.push({ kind: "ul", key, items: listBuffer });
-    listBuffer = [];
-  };
-  const flushTable = (key: string) => {
-    if (tableBuffer.length === 0) return;
-    if (tableBuffer.length < 2) {
-      // nao era tabela valida → devolve como paragrafos
-      for (const [i, row] of tableBuffer.entries()) {
-        blocks.push({ kind: "p", key: `${key}-p${i}`, text: row });
-      }
-    } else {
-      blocks.push({ kind: "table", key, rows: tableBuffer });
+  let index = 0;
+  const beginsBlock = (at: number) =>
+    /^(?:#{1,4}\s|\s*\x60{3}|\s*~~~|\s*>\s?|\s*---+\s*$)/.test(lines[at]) ||
+    Boolean(listItem(lines[at])) ||
+    (lines[at].includes("|") && isTableDivider(lines[at + 1] ?? ""));
+  while (index < lines.length) {
+    const line = lines[index];
+    const key = prefix + "-" + index;
+    if (!line.trim()) {
+      index += 1;
+      continue;
     }
-    tableBuffer = [];
-  };
-
-  text.split("\n").forEach((raw, i) => {
-    const line = raw.trimEnd();
-    const key = `md-${i}`;
-
-    if (/^\s*\|.*\|\s*$/.test(line)) {
-      flushList(`l-${key}`);
-      tableBuffer.push(line);
-      return;
+    const fence = line.match(/^\s*(\x60{3,}|~{3,})[^\x60~]*$/);
+    if (fence) {
+      const content: string[] = [];
+      index += 1;
+      while (index < lines.length && !lines[index].trim().startsWith(fence[1]))
+        content.push(lines[index++]);
+      if (index < lines.length) index += 1;
+      blocks.push({ kind: "code", key, text: content.join("\n") });
+      continue;
     }
-    flushTable(`t-${key}`);
-
-    if (line.trim() === "" || /^\s*---+\s*$/.test(line)) {
-      flushList(`l-${key}`);
-      return;
-    }
-    const heading = line.match(/^(#{1,4})\s+(.*)$/);
+    const heading = line.match(/^(#{1,4})\s+(.+?)(?:\s+#+)?$/);
     if (heading) {
-      flushList(`l-${key}`);
       blocks.push({
         kind: "h",
         key,
         level: heading[1].length,
         text: heading[2],
       });
-      return;
+      index += 1;
+      continue;
     }
-    const listItem = line.match(/^\s*[-*•]\s+(.*)$/);
-    if (listItem) {
-      listBuffer.push(listItem[1]);
-      return;
+    if (/^\s*---+\s*$/.test(line)) {
+      blocks.push({ kind: "rule", key });
+      index += 1;
+      continue;
     }
-    flushList(`l-${key}`);
-    blocks.push({ kind: "p", key, text: line });
-  });
-
-  flushList("l-end");
-  flushTable("t-end");
+    if (line.includes("|") && isTableDivider(lines[index + 1] ?? "")) {
+      const rows = [tableCells(line)];
+      index += 2;
+      while (
+        index < lines.length &&
+        lines[index].includes("|") &&
+        lines[index].trim()
+      )
+        rows.push(tableCells(lines[index++]));
+      blocks.push({ kind: "table", key, rows });
+      continue;
+    }
+    const first = listItem(line);
+    if (first && depth < 8) {
+      const ordered = first[3] !== undefined;
+      const indent = first[1].length;
+      const items: Extract<Block, { kind: "list" }>["items"] = [];
+      while (index < lines.length) {
+        const item = listItem(lines[index]);
+        if (
+          !item ||
+          item[1].length !== indent ||
+          (item[3] !== undefined) !== ordered
+        )
+          break;
+        const content = [item[4]];
+        const itemKey = key + "-" + index;
+        const contentIndent = lines[index].indexOf(item[4], indent + 2);
+        index += 1;
+        while (index < lines.length && lines[index].trim()) {
+          const nextItem = listItem(lines[index]);
+          const nextIndent = lines[index].match(/^\s*/)?.[0].length ?? 0;
+          if (
+            nextIndent <= indent ||
+            (nextItem && nextItem[1].length <= indent)
+          )
+            break;
+          content.push(lines[index].slice(Math.min(contentIndent, nextIndent)));
+          index += 1;
+        }
+        items.push({
+          value: ordered ? Number(item[3]) : undefined,
+          blocks: parseBlocks(content.join("\n"), itemKey, depth + 1),
+        });
+        let next = index;
+        while (next < lines.length && !lines[next].trim()) next += 1;
+        const nextItem = listItem(lines[next] ?? "");
+        if (
+          nextItem &&
+          nextItem[1].length === indent &&
+          (nextItem[3] !== undefined) === ordered
+        )
+          index = next;
+        else break;
+      }
+      blocks.push({ kind: "list", key, ordered, items });
+      continue;
+    }
+    if (/^\s*>/.test(line)) {
+      const quote: string[] = [];
+      while (index < lines.length && /^\s*>/.test(lines[index]))
+        quote.push(lines[index++].replace(/^\s*>\s?/, ""));
+      blocks.push({ kind: "quote", key, text: quote.join(" ") });
+      continue;
+    }
+    const paragraph = [line.trim()];
+    index += 1;
+    while (index < lines.length && lines[index].trim() && !beginsBlock(index))
+      paragraph.push(lines[index++].trim());
+    blocks.push({ kind: "p", key, text: paragraph.join(" ") });
+  }
   return blocks;
+}
+
+function renderBlocks(
+  blocks: Block[],
+  options: InlineOptions,
+  trailing?: ReactNode,
+): ReactNode[] {
+  const nodes = blocks.map((block, index) => {
+    const tail = index === blocks.length - 1 ? trailing : undefined;
+    switch (block.kind) {
+      case "h": {
+        const Heading =
+          block.level <= 2 ? "h2" : block.level === 3 ? "h3" : "h4";
+        return (
+          <Heading className={"md-h md-h" + block.level} key={block.key}>
+            {renderInline(block.text, block.key, options)}
+            {tail}
+          </Heading>
+        );
+      }
+      case "list": {
+        const List = block.ordered ? "ol" : "ul";
+        return (
+          <List
+            className="md-list"
+            key={block.key}
+            start={block.ordered ? block.items[0].value : undefined}
+          >
+            {block.items.map((item, at) => (
+              <li key={at} value={item.value}>
+                {renderBlocks(
+                  item.blocks,
+                  options,
+                  at === block.items.length - 1 ? tail : undefined,
+                )}
+              </li>
+            ))}
+          </List>
+        );
+      }
+      case "table":
+        return (
+          <Fragment key={block.key}>
+            <div className="md-table-wrap" tabIndex={0}>
+              <table className="md-table">
+                <thead>
+                  <tr>
+                    {block.rows[0].map((cell, at) => (
+                      <th key={at} scope="col">
+                        {renderInline(cell, block.key + "-h" + at, options)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {block.rows.slice(1).map((row, at) => (
+                    <tr key={at}>
+                      {row.map((cell, column) => (
+                        <td key={column}>
+                          {renderInline(
+                            cell,
+                            block.key + "-" + at + "-" + column,
+                            options,
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {tail}
+          </Fragment>
+        );
+      case "code":
+        return (
+          <Fragment key={block.key}>
+            <pre className="md-code" tabIndex={0}>
+              <code>{block.text}</code>
+            </pre>
+            {tail}
+          </Fragment>
+        );
+      case "rule":
+        return (
+          <Fragment key={block.key}>
+            <hr className="md-rule" />
+            {tail}
+          </Fragment>
+        );
+      case "quote":
+        return (
+          <blockquote className="md-quote" key={block.key}>
+            {renderInline(block.text, block.key, options)}
+            {tail}
+          </blockquote>
+        );
+      default:
+        return (
+          <p key={block.key}>
+            {renderInline(block.text, block.key, options)}
+            {tail}
+          </p>
+        );
+    }
+  });
+  return blocks.length ? nodes : [<Fragment key="empty">{trailing}</Fragment>];
 }
 
 export function Markdown({
@@ -186,50 +334,9 @@ export function Markdown({
   highlights?: readonly string[];
   trailing?: ReactNode;
 }) {
-  const options: InlineOptions = { highlights };
-  const blocks = parseBlocks(text);
-  const lastIndex = blocks.length - 1;
-  // A citacao cola no ultimo texto corrido; depois de tabela, vem em seguida.
-  const trailingInside =
-    trailing != null && lastIndex >= 0 && blocks[lastIndex].kind !== "table";
-
   return (
     <div className="md">
-      {blocks.map((block, index) => {
-        const tail = trailingInside && index === lastIndex ? trailing : null;
-        switch (block.kind) {
-          case "h":
-            return (
-              <div className={`md-h md-h${block.level}`} key={block.key}>
-                {renderInline(block.text, block.key, options)}
-                {tail}
-              </div>
-            );
-          case "ul":
-            return (
-              <ul className="md-list" key={block.key}>
-                {block.items.map((item, i) => (
-                  <li key={i}>
-                    {renderInline(item, `${block.key}-${i}`, options)}
-                    {tail && i === block.items.length - 1 ? tail : null}
-                  </li>
-                ))}
-              </ul>
-            );
-          case "table":
-            return renderTable(block.rows, block.key, options);
-          default:
-            return (
-              <p key={block.key}>
-                {renderInline(block.text, block.key, options)}
-                {tail}
-              </p>
-            );
-        }
-      })}
-      {trailing != null && !trailingInside ? (
-        <Fragment>{trailing}</Fragment>
-      ) : null}
+      {renderBlocks(parseBlocks(text), { highlights }, trailing)}
     </div>
   );
 }

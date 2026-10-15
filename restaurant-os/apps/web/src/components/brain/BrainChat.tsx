@@ -11,7 +11,6 @@ import {
   BookOpen,
   Ellipsis,
   ArrowUp,
-  ArrowUpRight,
   Check,
   ChevronDown,
   Copy,
@@ -23,7 +22,6 @@ import {
   Search,
   Square,
   SquarePen,
-  Table2,
   X,
 } from "lucide-react";
 import {
@@ -54,15 +52,16 @@ import {
   type ChatSource,
 } from "../../lib/api";
 import type { ChatStreamEvent } from "../../lib/sse-stream";
-import {
-  ChatAttachments,
-  ChatAttachmentButton,
-  ChatAttachmentSource,
-} from "./ChatAttachments";
+import { ChatAttachments, ChatAttachmentButton } from "./ChatAttachments";
 import { useChatAttachments } from "./use-chat-attachments";
 import { ChatClarificationCard } from "./ChatClarificationCard";
 import { ChatMemoryProposalCard, SinapseMemoryPanel } from "./SinapseMemory";
 import { Markdown } from "./Markdown";
+import {
+  AnswerSources,
+  Citations,
+  type SourceFocusRequest,
+} from "./AnswerSources";
 import { ChatActionCards } from "./ChatActionCards";
 import { SINAPSE_NAME, type Translator } from "./agents";
 import {
@@ -92,7 +91,6 @@ import {
   conversationTitle,
   groupConversations,
   mergeSteps,
-  safeSourceUrl,
   searchingWeb,
   settleSteps,
   sourceKind,
@@ -1616,6 +1614,7 @@ function AssistantTurn({
   const shownSteps = turn.pending && steps.length === 0 ? [FIRST_STEP] : steps;
   const [expanded, setExpanded] = useState(false);
   const [doneFlash, setDoneFlash] = useState(false);
+  const [sourceFocus, setSourceFocus] = useState<SourceFocusRequest | null>(null);
   const lastConfirmedAt = useRef(turn.doneAt);
 
   const blocks = useMemo(
@@ -1764,12 +1763,12 @@ function AssistantTurn({
                     className={`bchat-block is-${block.kind}`}
                     style={{ "--bchat-i": index } as React.CSSProperties}
                   >
-                    {block.kind === "suggestion" && (
-                      <span className="bchat-block-tag">
-                        <Lightbulb size={13} aria-hidden="true" />
-                        {t("brain.sinapse.suggestion")}
-                      </span>
-                    )}
+                    {block.kind === "suggestion" &&
+                      blocks[index - 1]?.kind !== "suggestion" && (
+                        <span className="bchat-block-tag">
+                          {t("brain.sinapse.suggestion")}
+                        </span>
+                      )}
                     {block.kind === "uncertainty" && (
                       <span className="bchat-block-tag is-quiet">
                         <Info size={13} aria-hidden="true" />
@@ -1784,6 +1783,7 @@ function AssistantTurn({
                           <Citations
                             numbers={block.citations}
                             sources={turn.sources ?? []}
+                            onActivate={(number) => setSourceFocus({ number })}
                           />
                         ) : undefined
                       }
@@ -1823,12 +1823,14 @@ function AssistantTurn({
         <SinapseCharts charts={turn.charts ?? []} live={Boolean(turn.live)} />
       )}
 
-      {answered && (turn.sources?.length ?? 0) > 0 && (
-        <SourceList
+      {(answered || blocks.length > 0) && (turn.sources?.length ?? 0) > 0 && (
+        <AnswerSources
+          id={`bchat-sources-${turn.id}`}
           sources={turn.sources ?? []}
           onOpenTable={onOpenTable}
           token={token}
           conversationId={conversationId}
+          focusRequest={sourceFocus}
         />
       )}
 
@@ -1916,123 +1918,6 @@ function thoughtLabel(t: Translator, turn: Turn, count: number): string {
     maximumFractionDigits: 1,
   });
   return t("brain.sinapse.thought", { seconds, count });
-}
-
-/** O numero da fonte colado ao texto que ela sustenta. */
-function Citations({
-  numbers,
-  sources,
-}: {
-  numbers: readonly number[];
-  sources: readonly ChatSource[];
-}) {
-  const { t } = useTranslation();
-  return (
-    <span className="bchat-cites">
-      {numbers.map((number, index) => {
-        const source = sources[number - 1];
-        if (!source) return null;
-        const web = sourceKind(source.ref) === "web";
-        return (
-          <span
-            key={number}
-            className={`bchat-cite${web ? " is-web" : ""}`}
-            style={{ "--bchat-c": index } as React.CSSProperties}
-          >
-            <span aria-hidden="true">{number}</span>
-            <span className="sr-only">
-              {t("brain.sinapse.sourceN", { n: number })}
-            </span>
-            <span className="bchat-cite-pop" aria-hidden="true">
-              {source.label}
-            </span>
-          </span>
-        );
-      })}
-    </span>
-  );
-}
-
-/** As fontes da resposta: a da web abre a pagina; a da mesa abre o salao. */
-function SourceList({
-  sources,
-  onOpenTable,
-  token,
-  conversationId,
-}: {
-  sources: readonly ChatSource[];
-  token: string | null;
-  conversationId?: string;
-  onOpenTable?: (tableId: string) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <ul className="bchat-sources" aria-label={t("brain.sinapse.sourcesAria")}>
-      {sources.map((source, index) => {
-        const number = index + 1;
-        const kind = sourceKind(source.ref);
-        const url = safeSourceUrl(source);
-        const tableId =
-          kind === "table" ? source.ref.slice("table:".length) : null;
-        const content = (
-          <>
-            <span className="bchat-source-n" aria-hidden="true">
-              {number}
-            </span>
-            <span className="sr-only">
-              {t("brain.sinapse.sourceN", { n: number })}
-            </span>
-            {kind === "web" && <Globe size={13} aria-hidden="true" />}
-            {kind === "table" && <Table2 size={13} aria-hidden="true" />}
-            {["memory", "calc", "doc"].includes(kind) && (
-              <span>{t(`brain.chat.sourceKind.${kind}`)}</span>
-            )}
-            <span className="bchat-source-label">{source.label}</span>
-            {url && <ArrowUpRight size={13} aria-hidden="true" />}
-          </>
-        );
-        return (
-          <li
-            key={source.ref}
-            style={{ "--bchat-i": index } as React.CSSProperties}
-          >
-            {url ? (
-              <a
-                className="bchat-source is-web"
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={source.label}
-              >
-                {content}
-              </a>
-            ) : kind === "doc" && token && conversationId ? (
-              <ChatAttachmentSource
-                token={token}
-                conversationId={conversationId}
-                source={source}
-              >
-                {content}
-              </ChatAttachmentSource>
-            ) : tableId && onOpenTable ? (
-              <button
-                type="button"
-                className="bchat-source is-table"
-                title={t("brain.common.openTableInSalon")}
-                onClick={() => onOpenTable(tableId)}
-              >
-                {content}
-              </button>
-            ) : (
-              <span className="bchat-source" title={source.label}>
-                {content}
-              </span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
 }
 
 /**
