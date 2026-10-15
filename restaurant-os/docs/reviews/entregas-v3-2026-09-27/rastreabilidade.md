@@ -143,7 +143,7 @@ Dimensões separadas: implementação · integração · verificação · aceite
 | V3-PER11 | Solver em carga e plano obsoleto retornando tarde | implemented · integrated · passed · approved | `apps/web/src/components/delivery/MapboxDeliveryMap.tsx`; `apps/web/src/components/delivery/LeafletDeliveryMap.tsx`; `apps/web/src/components/delivery/RoutesDeliveries.tsx`; `services/api/src/delivery/delivery-run-replan.service.ts` | teste: roteirizador-em-carga: a previa obsoleta que volta tarde e descartada; teste: delivery-run-replan.integration: nenhuma transacao aberta enquanto o roteirizador calcula; a aplicacao atrasada e DELIVERY_RUN_REPLAN_STALE sem escrita; `e5f0d920` pnpm gate:local -- --required --fail-fast → OK - 53 etapas; unitarios 672/9337; integracao 138/1066; menu 992/992; web 3706/3706; `e5f0d920` pnpm --filter api test:e2e → 13 suites, 41/41 | — |
 | V3-PER12 | Benchmark antes/depois do motor real | implemented · integrated · blocked · not_evaluated | `scripts/bench-delivery-dock.mjs`; `scripts/bench-delivery-scenarios.mjs`; `scripts/compare-delivery-bench.mjs` | `4149f50b` node scripts/bench-delivery-dock.mjs --profiles=pequeno,operacao,pico,estresse --runs=5 --warmup=1 → antes x depois com 5 execucoes e metricas separadas de rede (leituras), quadro (rAF, long tasks), thread (layout, estilo, script) e memoria (heap, nos, ouvintes) | bloqueio: o antes x depois rodou com Leaflet e renderizacao por software; o motor real (Mapbox com GPU) nao existe nesta VM; fonte externa: mapbox-gl-gpu (device); metodologia cumprida com o motor de laboratorio |
 
-## V3-AI — Sinapse Chegada
+## V3-AI — ALI Chegada
 
 | id | cenário | estado | caminho / decisão | testes e evidência | bloqueio / notas |
 | --- | --- | --- | --- | --- | --- |
