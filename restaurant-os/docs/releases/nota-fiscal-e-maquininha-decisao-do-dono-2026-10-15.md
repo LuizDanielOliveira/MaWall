@@ -8,6 +8,8 @@ Plano de 15/10/2026, medido na `main` `873f71a7` e conferido por um verificador 
 2. _"Mantenha a Focus NFe como está no plano; o contador entrega os códigos de cada produto."_
 3. _"Pode fazer as coisas, e as coisas que dependem de mim, deixe para o final!"_ e _"eu só tenho a POINT MINI NFC 2"_.
 4. _"Isso precisa ser 100% simplificado, para no máximo ter 1 dia ou horas para alguém se interessar pelo sistema e começar a usar ele!"_
+5. _"Tem que também funcionar com maquininhas com tela, daí direto o app do garçom já implementado ... nas telas tudo mais"_ e _"precisa ser bem inteligente esse fluxo e cenários"_ (15/10, à tarde). A maquininha com tela (Apêndice A) deixa de ser adiada e entra neste plano.
+6. _"Tudo o que você fizer de design novo e frontend novo precisa ser bem detalhado com motions, bonito, UI/UX extremamente bem feito e trabalhado seguindo o padrão e elevando os motions sempre."_
 
 Elas substituem duas decisões anteriores: a ordem de 26/08/2026 ("nota fiscal só depois que o pagamento inteiro funcionar") e o escopo W1 de 11/10/2026, que deixava nota e maquininha fora do GO.
 
@@ -26,8 +28,9 @@ Elas substituem duas decisões anteriores: a ordem de 26/08/2026 ("nota fiscal s
    - Nenhum sistema comanda a Mini: ela fica fora da API de integração do Mercado Pago.
    - O caixa cobra na Mini como sempre e toca "Cartão na maquininha" no MaWall. O MaWall acha o pagamento na conta do Mercado Pago da filial e o vincula à conta, trazendo bandeira, autorização, taxa e data de liberação.
    - Não há nada para configurar além do vínculo da conta do Mercado Pago, o mesmo que o Pix já usa.
+   - **Maquininha com tela (Point Smart 1/2, Pro 2/3), regra 5:** o MaWall manda o valor para o aparelho pela API de Orders, de todas as telas de cobrança (mesa/PDV, balcão, caixa, Conta e app do garçom), e a conta baixa sozinha quando o cartão é aprovado. Caminho no Apêndice A; a especificação do fluxo e dos cenários sai do desenho de 15/10 e entra aqui antes do código.
 5. **A nota sai na tela:** QR e link no celular ou tablet, porque a Mini não imprime. Papel só para quem tiver impressora, e ele é obrigatório quando a SEFAZ cai.
-6. **GO:** escopo W2 = W1 + nota fiscal, com duas provas novas. A maquininha integrada (Point Smart) continua fora, então não há prova de aparelho. O GO sai três dias depois do último deploy com migration.
+6. **GO:** escopo W2 = W1 + nota fiscal, com duas provas novas. A maquininha integrada (Point Smart) é feita e provada no simulador do Mercado Pago, mas só entra no GO com a prova num aparelho real; sem aparelho, ela fica liberada só por filial e fora do escopo. O GO sai três dias depois do último deploy com migration.
 7. **O que depende do dono fica no fim** (§3).
 
 ---
@@ -62,7 +65,7 @@ Elas substituem duas decisões anteriores: a ordem de 26/08/2026 ("nota fiscal s
   - cobrança em `payments/payment-charges.service.ts:2086-2306`;
   - tela só no checkout do garçom (`WaiterCheckout.tsx:925`, único chamador).
 
-  Ele não serve para a Point Mini NFC 2. Continua desligado pela trava `BLK_TEF_001_NOT_CERTIFIED` (`config/release-capabilities.ts:305-315, 724-729`) e fica guardado para o dia em que houver uma Point Smart (Apêndice A).
+  Ele não serve para a Point Mini NFC 2. Continua desligado pela trava `BLK_TEF_001_NOT_CERTIFIED` (`config/release-capabilities.ts:305-315, 724-729`) e é a base da Point Smart integrada (Apêndice A, regra 5 do dono).
 - **O que serve à Mini já existe:**
   - os pagamentos manuais de maquininha (`DEBIT_MACHINE`/`CREDIT_MACHINE`, `table-action/PaymentPanel.tsx:97-98`);
   - o vínculo da conta do Mercado Pago da filial por OAuth, que o Pix usa;
@@ -130,7 +133,7 @@ Elas substituem duas decisões anteriores: a ordem de 26/08/2026 ("nota fiscal s
 | D2 | Provedor | **Focus NFe**, confirmada pelo dono. O MaWall tem uma conta e cadastra cada restaurante pela API (E9). O motor de impostos da NFE.io foi oferecido e recusado; a NFE.io só volta se a Focus falhar na prova do fim. |
 | D3 | Quando a nota sai | **Em toda venda, sozinha.** Mesa e balcão: no fechamento da conta. Delivery: no despacho, porque a comida sai antes da baixa. CPF opcional na mesa e no balcão; obrigatório no delivery quando a UF exigir (E4). |
 | D4 | Onde o DANFE sai | **Na tela:** QR para o cliente apontar o celular, link na página do pedido e e-mail. Papel pela impressora do Desktop ou do navegador, para quem tiver. Em contingência, papel é obrigatório (E6); sem impressora, a nota fica pendente e sai sozinha quando a SEFAZ volta (risco a combinar com o contador, §6). |
-| D5 | Maquininha | **Point Mini NFC 2, não integrada, com vínculo do pagamento** (P1). A integração de aparelho fica adiada (Apêndice A). |
+| D5 | Maquininha | **Point Mini NFC 2, não integrada, com vínculo do pagamento** (P1). **Point Smart/Pro integrada pela API de Orders em todas as telas** (Apêndice A, regra 5 do dono), provada no simulador; aparelho real no fim. |
 | D6 | Conta dividida | Uma nota por conta na primeira versão. |
 | D7 | Códigos fiscais | **Por categoria, com exceção por produto.** O MaWall traz uma tabela de sugestões para categorias comuns de restaurante; o contador confirma ou corrige a tabela, e cada produto herda da sua categoria. Isso cumpre a regra 2 ("o contador entrega os códigos") em minutos, não em horas. |
 | D8 | Onboarding | A nota é **opcional** no onboarding; o restaurante opera sem ela. |
@@ -149,6 +152,7 @@ Tudo abaixo espera o código ficar pronto. Nenhum item trava o trabalho dos pass
 | T5 | Um pagamento real pequeno na Point Mini, com estorno | Confirmar que o vínculo do P1 acha o pagamento |
 | T6 | Dizer se a loja tem impressora (D4) | Contingência |
 | T7 | Autorizações escritas, uma por vez: merge de cada PR, variáveis na Railway, ligar a nota na filial piloto | Regra da casa para produção e dinheiro real |
+| T8 | Quando houver uma Point Smart/Pro: parear o aparelho na filial piloto e fazer a bateria do Apêndice A (débito, crédito, parcelado, cancelar, recusado, queda de rede, estorno, nota de qualidade ≥ 73) | Liberar a maquininha com tela por filial e tirar BLK-TEF-001 |
 
 ## 4. Passos sem o dono, na ordem
 
@@ -265,9 +269,9 @@ Para quem não tem um dos itens, o assistente explica como conseguir (E10 e o po
 
 ---
 
-## Apêndice A: maquininha integrada (Point Smart), adiada
+## Apêndice A: maquininha integrada (Point Smart), em execução desde 15/10
 
-Vale só se um dia houver uma Point Smart 1/2 ou Pro 2/3. O código existente (26/08, revisado em setembro) cobre o caminho feliz contra transporte falso e tem estas lacunas medidas:
+Entrou no plano pela regra 5 do dono (15/10, à tarde). O código existente (26/08, revisado em setembro) cobre o caminho feliz contra transporte falso e tem estas lacunas medidas:
 
 - usa a API legada (`/point/integration-api/.../payment-intents`, `payments/mercadopago-point.client.ts:57-58`) em vez da API de Orders;
 - o resultado só chega por consulta: o webhook processa só `payment` e chargebacks (`mercadopago-webhook.controller.ts:208, 232`);
@@ -280,7 +284,7 @@ Vale só se um dia houver uma Point Smart 1/2 ou Pro 2/3. O código existente (2
 - crédito parcelado vira `DUPLICATE_RELEASE` na conciliação (`settlement/settlement-matcher.ts:438-456`);
 - nada medido no provedor (`mercadopago-point.client.ts:24-33`).
 
-O caminho, se um dia for retomado:
+O caminho:
 1. adaptador na API de Orders com webhook `order` e o simulador do Mercado Pago (aparelho virtual `NEWLAND_N950__SBX0000001`, [testar a integração](https://www.mercadopago.com.br/developers/pt/docs/mp-point/integration-test));
 2. queda e retomada (`action_required`);
 3. telas em todos os pontos de cobrança;
