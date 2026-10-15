@@ -43,6 +43,11 @@ export type ReleaseCapabilities = Readonly<{
    * dinheiro.
    */
   TERMINAL_PAYMENTS: boolean;
+  /**
+   * A Smart pela API de Orders do Mercado Pago: chave propria, separada do
+   * legado acima (um nao liga o outro). Fechada sem resposta do servidor.
+   */
+  TERMINAL_ORDERS: boolean;
   PUBLIC_VOUCHER_ON_DELIVERY: boolean;
   AI_MODE: "off" | "shadow" | "read-only" | "confirm" | "autonomous";
   IFOOD_ENABLED: boolean;

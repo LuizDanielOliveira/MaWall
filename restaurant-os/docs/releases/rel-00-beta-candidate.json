@@ -28,6 +28,7 @@
     "PUBLIC_PIX_ONLINE": "true",
     "PUBLIC_CARD_ONLINE": "true",
     "TERMINAL_PAYMENTS": "false",
+    "TERMINAL_ORDERS": "true",
     "PUBLIC_VOUCHER_ON_DELIVERY": "true",
     "AI_MODE": "confirm",
     "IFOOD_ENABLED": "false",

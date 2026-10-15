@@ -29,6 +29,7 @@ export const CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE = Object.freeze({
     PUBLIC_PIX_ONLINE: false,
     PUBLIC_CARD_ONLINE: false,
     TERMINAL_PAYMENTS: false,
+    TERMINAL_ORDERS: false,
     PUBLIC_VOUCHER_ON_DELIVERY: false,
     AI_MODE: "off",
     IFOOD_ENABLED: false,
@@ -83,6 +84,9 @@ export function normalizeEffectiveFeatureFlagsResponse(value) {
     "PUBLIC_PIX_ONLINE",
     "PUBLIC_CARD_ONLINE",
     "TERMINAL_PAYMENTS",
+    // A Smart pela API de Orders (15/10/2026): chave propria, separada do
+    // legado acima. Fechada sem resposta, como todas.
+    "TERMINAL_ORDERS",
     "PUBLIC_VOUCHER_ON_DELIVERY",
     "IFOOD_ENABLED",
     "IFOOD_ORDERS_ENABLED",

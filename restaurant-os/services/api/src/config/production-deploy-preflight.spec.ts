@@ -47,6 +47,7 @@ describe('production deploy preflight', () => {
     PUBLIC_PIX_ONLINE: 'false',
     PUBLIC_CARD_ONLINE: 'false',
     TERMINAL_PAYMENTS: 'false',
+    TERMINAL_ORDERS: 'false',
     PUBLIC_VOUCHER_ON_DELIVERY: 'false',
     AI_MODE: 'off',
     IFOOD_ENABLED: 'false',

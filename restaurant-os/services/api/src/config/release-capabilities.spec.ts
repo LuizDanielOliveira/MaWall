@@ -82,6 +82,7 @@ describe('release capabilities', () => {
       PUBLIC_PIX_ONLINE: false,
       PUBLIC_CARD_ONLINE: false,
       TERMINAL_PAYMENTS: false,
+      TERMINAL_ORDERS: false,
       PUBLIC_VOUCHER_ON_DELIVERY: false,
       AI_MODE: 'off',
       IFOOD_ENABLED: false,
@@ -867,6 +868,130 @@ describe('release capabilities', () => {
         });
       },
     );
+  });
+
+  /*
+   * A SMART PELA API DE ORDERS GANHOU CHAVE PROPRIA (15/10/2026, especificacao
+   * da maquininha §6.13, saida B).
+   *
+   * `TERMINAL_ORDERS` nasce desligada e FORA da parede de catalogo: a liberacao
+   * dela e por filial (grant), nao por certificacao global. O que estes casos
+   * prendem e a separacao das duas chaves nos dois sentidos — a Smart liberada
+   * nao destranca o legado (BLK-TEF-001 continua valendo em producao, com o
+   * mesmo opt-in no mesmo ambiente) e o legado trancado nao segura a Smart.
+   */
+  describe('TERMINAL_ORDERS: a Smart pela API de Orders, separada do legado', () => {
+    it('nasce desligada por ausencia ou valor invalido, dentro e fora de producao', () => {
+      for (const NODE_ENV of ['test', 'production']) {
+        for (const value of [undefined, 'false', 'TRUE', '1', 'yes', '']) {
+          expect(
+            resolveReleaseCapabilities({
+              ...explicitOff,
+              NODE_ENV,
+              TERMINAL_ORDERS: value,
+            }).TERMINAL_ORDERS,
+          ).toBe(false);
+        }
+      }
+    });
+
+    it('liga em producao com opt-in explicito, sem destrancar o legado', () => {
+      const values = {
+        ...explicitOff,
+        NODE_ENV: 'production',
+        TERMINAL_PAYMENTS: 'true',
+        TERMINAL_ORDERS: 'true',
+      };
+
+      expect(resolveReleaseCapabilities(values)).toMatchObject({
+        TERMINAL_ORDERS: true,
+        TERMINAL_PAYMENTS: false,
+      });
+      const issues = releaseCapabilityIssues(values);
+      expect(issues).toEqual([
+        { code: 'BLK_TEF_001_NOT_CERTIFIED', name: 'TERMINAL_PAYMENTS' },
+      ]);
+      expect(issues.map((issue) => issue.name)).not.toContain(
+        'TERMINAL_ORDERS',
+      );
+    });
+
+    it('o legado trancado nao segura a Smart, e o legado ligado fora de producao nao liga a Smart', () => {
+      const soASmart = resolveReleaseCapabilities({
+        ...explicitOff,
+        NODE_ENV: 'production',
+        TERMINAL_ORDERS: 'true',
+      });
+      expect(soASmart).toMatchObject({
+        TERMINAL_ORDERS: true,
+        TERMINAL_PAYMENTS: false,
+      });
+
+      const soOLegadoForaDeProducao = resolveReleaseCapabilities({
+        ...explicitOff,
+        NODE_ENV: 'test',
+        TERMINAL_PAYMENTS: 'true',
+      });
+      expect(soOLegadoForaDeProducao).toMatchObject({
+        TERMINAL_PAYMENTS: true,
+        TERMINAL_ORDERS: false,
+      });
+    });
+
+    it('nao paga pedagio de vitrine: liga com a loja publica fechada e sem recusa', () => {
+      const values = {
+        ...explicitOff,
+        NODE_ENV: 'production',
+        PUBLIC_STOREFRONT: 'false',
+        PUBLIC_STORE_ENABLED: 'false',
+        TERMINAL_ORDERS: 'true',
+      };
+
+      expect(resolveReleaseCapabilities(values)).toMatchObject({
+        TERMINAL_ORDERS: true,
+        PUBLIC_STOREFRONT: false,
+      });
+      expect(releaseCapabilityIssues(values)).toEqual([]);
+    });
+
+    it('o preflight exige a chave declarada e recusa valor fora de true/false', () => {
+      const semAChave = Object.fromEntries(
+        Object.entries(explicitOff).filter(
+          ([key]) => key !== 'TERMINAL_ORDERS',
+        ),
+      );
+      expect(releaseCapabilityIssues(semAChave)).toContainEqual({
+        code: 'RELEASE_CAPABILITY_REQUIRED',
+        name: 'TERMINAL_ORDERS',
+      });
+      for (const invalido of ['TRUE', '1', 'on']) {
+        expect(
+          releaseCapabilityIssues({
+            ...explicitOff,
+            TERMINAL_ORDERS: invalido,
+          }),
+        ).toContainEqual({
+          code: 'RELEASE_CAPABILITY_INVALID',
+          name: 'TERMINAL_ORDERS',
+        });
+      }
+    });
+
+    it('chega aos consumidores Nest pelo adaptador do ConfigService', () => {
+      const env: Record<string, string> = {
+        ...explicitOff,
+        NODE_ENV: 'production',
+        TERMINAL_ORDERS: 'true',
+      };
+      expect(
+        resolveReleaseCapabilitiesFrom((key) => env[key]).TERMINAL_ORDERS,
+      ).toBe(true);
+      expect(
+        resolveReleaseCapabilitiesFrom((key) =>
+          key === 'TERMINAL_ORDERS' ? undefined : env[key],
+        ).TERMINAL_ORDERS,
+      ).toBe(false);
+    });
   });
 
   it('producao aceita entregas admin e IA read-only sobre o adapter deterministico', () => {
