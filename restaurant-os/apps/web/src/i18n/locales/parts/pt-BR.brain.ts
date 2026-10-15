@@ -623,6 +623,8 @@ const ptBRBrain = {
         failed: "não concluído",
       },
       stepsAria: "O que a ALI está fazendo",
+      showDetails: "Ver detalhes",
+      hideDetails: "Ocultar detalhes",
       thought_one: "pensou por {{seconds}} s · {{count}} passo",
       thought_other: "pensou por {{seconds}} s · {{count}} passos",
       thoughtSteps_one: "{{count}} passo",

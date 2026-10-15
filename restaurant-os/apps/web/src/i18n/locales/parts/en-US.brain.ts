@@ -615,6 +615,8 @@ const enUSBrain: BrainResource = {
         failed: "not completed",
       },
       stepsAria: "What ALI is doing",
+      showDetails: "View details",
+      hideDetails: "Hide details",
       thought_one: "thought for {{seconds}} s · {{count}} step",
       thought_other: "thought for {{seconds}} s · {{count}} steps",
       thoughtSteps_one: "{{count}} step",

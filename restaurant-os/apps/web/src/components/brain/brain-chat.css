@@ -2444,6 +2444,10 @@ html[data-sinapse-chat] {
 }
 
 .bchat-who-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
   min-inline-size: 0;
   color: var(--ros-text-muted);
 }
@@ -2494,6 +2498,15 @@ html[data-sinapse-chat] {
 
 .bchat-who-meta.is-static {
   cursor: default;
+}
+
+.bchat-details-toggle {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+
+.bchat-details-toggle::after {
+  inset: 0;
 }
 
 .bchat-body {
