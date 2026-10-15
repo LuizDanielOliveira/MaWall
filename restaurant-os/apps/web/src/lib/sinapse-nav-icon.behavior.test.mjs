@@ -231,7 +231,7 @@ test("a paused avatar starts once on activation, then pauses without recreating 
         loads += 1;
         return {
           setStatus() {}, setLook() {}, setHovered() {}, setPressed() {},
-          setIntensity() {}, fire() {}, resize() {},
+          setIntensity() {}, setLowPowerMode() {}, fire() {}, resize() {},
           setPaused(value) { pauses.push(value); },
           destroy() { destroys += 1; },
         };
@@ -268,7 +268,7 @@ test("a paused avatar starts once on activation, then pauses without recreating 
   assert.equal(destroys, 2);
 });
 
-test("changing low power mode at DPR 1 stops and restarts the mounted mascot", async () => {
+test("changing low power mode at DPR 1 reconfigures the mounted mascot without restarting it", async () => {
   const root = document.documentElement;
   const previousPower = root.getAttribute("data-ros-power");
   root.removeAttribute("data-ros-power");
@@ -281,9 +281,10 @@ test("changing low power mode at DPR 1 stops and restarts the mounted mascot", a
     "./sinapse-mascot-runtime": {
       async createSinapseMascot(options) {
         const controller = {
-          options, destroyed: 0,
+          options, destroyed: 0, powerModes: [],
           setStatus() {}, setLook() {}, setHovered() {}, setPressed() {},
           setIntensity() {}, fire() {}, setPaused() {}, resize() {},
+          setLowPowerMode(value) { this.powerModes.push(value); },
           destroy() { this.destroyed += 1; },
         };
         controllers.push(controller);
@@ -296,38 +297,54 @@ test("changing low power mode at DPR 1 stops and restarts the mounted mascot", a
     await waitFor(() => view.element.querySelector("[data-ready]"));
     assert.equal(controllers.length, 1);
     assert.equal(controllers[0].options.devicePixelRatio, 1);
+    assert.equal(controllers[0].options.lowPowerMode, false);
+    assert.deepEqual(controllers[0].powerModes, [false]);
+    const canvas = view.element.querySelector("canvas");
+    assert.ok(canvas);
     await act(async () => root.setAttribute("data-ros-power", "lite"));
-    await waitFor(() => view.element.querySelector("canvas") === null);
-    assert.equal(controllers[0].destroyed, 1);
-    assert.equal(controllers[0].options.signal.aborted, true);
+    await waitFor(() => controllers[0].powerModes.at(-1) === true);
+    assert.equal(view.element.querySelector(".bchat-mascot").dataset.motionProfile, "lite");
+    assert.equal(controllers.length, 1);
+    assert.equal(controllers[0].destroyed, 0);
+    assert.equal(controllers[0].options.signal.aborted, false);
+    assert.equal(view.element.querySelector("canvas"), canvas);
     assert.ok(view.element.querySelector("img.bchat-mascot-still"));
-    assert.equal(view.element.querySelector("[data-ready]"), null);
+    assert.ok(view.element.querySelector("[data-ready]"));
 
     await act(async () => root.removeAttribute("data-ros-power"));
-    await waitFor(() => view.element.querySelector("[data-ready]"));
-    assert.equal(controllers.length, 2);
-    assert.equal(controllers[1].options.devicePixelRatio, 1);
-    assert.equal(controllers[1].destroyed, 0);
+    await waitFor(() => controllers[0].powerModes.at(-1) === false);
+    assert.equal(view.element.querySelector(".bchat-mascot").dataset.motionProfile, "full");
+    assert.deepEqual(controllers[0].powerModes, [false, true, false]);
+    assert.equal(controllers.length, 1);
+    assert.equal(controllers[0].destroyed, 0);
+    assert.equal(view.element.querySelector("canvas"), canvas);
+    assert.ok(view.element.querySelector("[data-ready]"));
   } finally {
     await view.unmount();
     if (previousPower === null) root.removeAttribute("data-ros-power");
     else root.setAttribute("data-ros-power", previousPower);
   }
-  assert.equal(controllers[1].destroyed, 1);
+  assert.equal(controllers[0].destroyed, 1);
+  assert.equal(controllers[0].options.signal.aborted, true);
 });
 
-test("low power mode arriving between render and subscription prevents runtime loading", async () => {
+test("low power mode arriving between render and subscription loads one runtime with the current profile", async () => {
   const root = document.documentElement;
   const previousPower = root.getAttribute("data-ros-power");
   root.removeAttribute("data-ros-power");
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "MutationObserver");
   const NativeObserver = globalThis.MutationObserver;
   let changed = false;
+  let observations = 0;
   let loads = 0;
+  const creations = [];
+  const powerModes = [];
+  let destroys = 0;
   Object.defineProperty(globalThis, "MutationObserver", {
     configurable: true,
     value: class extends NativeObserver {
       observe(...args) {
+        observations += 1;
         if (!changed) {
           changed = true;
           root.setAttribute("data-ros-power", "lite");
@@ -344,19 +361,39 @@ test("low power mode arriving between render and subscription prevents runtime l
       },
       get "./sinapse-mascot-runtime"() {
         loads += 1;
-        throw new Error("low power mode must not load animation");
+        return {
+          async createSinapseMascot(options) {
+            creations.push(options);
+            return {
+              setStatus() {}, setLook() {}, setHovered() {}, setPressed() {},
+              setIntensity() {}, fire() {}, setPaused() {}, resize() {},
+              setLowPowerMode(value) { powerModes.push(value); },
+              destroy() { destroys += 1; },
+            };
+          },
+        };
       },
     });
     view = await mount(SinapseMascot, { variant: "hero" });
+    await waitFor(() => view.element.querySelector("[data-ready]"));
     assert.equal(changed, true);
-    assert.equal(view.element.querySelector("canvas"), null);
-    assert.equal(loads, 0);
+    assert.equal(observations, 1, "the subscription race does not cause a render/subscription loop");
+    assert.equal(loads, 1);
+    assert.equal(creations.length, 1);
+    assert.equal(creations[0].lowPowerMode, true, "the runtime must receive the latest power setting");
+    assert.equal(creations[0].devicePixelRatio, 1);
+    assert.deepEqual(powerModes, [true]);
+    assert.equal(view.element.querySelector(".bchat-mascot").dataset.motionProfile, "lite");
+    assert.ok(view.element.querySelector("canvas"));
+    assert.equal(destroys, 0);
   } finally {
     await view?.unmount();
     Object.defineProperty(globalThis, "MutationObserver", descriptor);
     if (previousPower === null) root.removeAttribute("data-ros-power");
     else root.setAttribute("data-ros-power", previousPower);
   }
+  assert.equal(destroys, 1);
+  assert.equal(creations[0].signal.aborted, true);
 });
 
 test("returning to the visible hero does not replay its greeting and dragging away releases the press", async () => {
@@ -366,7 +403,7 @@ test("returning to the visible hero does not replay its greeting and dragging aw
   const triggers = [];
   const presses = [];
   const controller = {
-    setStatus() {}, setLook() {}, setHovered() {}, setIntensity() {}, setPaused() {}, resize() {}, destroy() {},
+    setStatus() {}, setLook() {}, setHovered() {}, setIntensity() {}, setPaused() {}, setLowPowerMode() {}, resize() {}, destroy() {},
     fire(trigger) { triggers.push(trigger); },
     setPressed(pressed) { presses.push(pressed); },
   };
