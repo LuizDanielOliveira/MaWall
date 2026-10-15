@@ -16,6 +16,9 @@ const {
   skinMascotMesh,
   transformPoint,
 } = loadComponent("components/brain/sinapse-mascot-native-rig.ts");
+const { renderNativeMascot } = loadComponent(
+  "components/brain/sinapse-mascot-native-renderer.ts",
+);
 const dataText = readFileSync(
   new URL("../components/brain/sinapse-mascot-native-data.ts", import.meta.url),
   "utf8",
@@ -32,6 +35,142 @@ const step = (model, seconds) => {
     pose = model.advance(1 / 60);
   return pose;
 };
+
+test("the full renderer draws every clip and prop without Canvas roundRect", () => {
+  let path = [],
+    depth = 0,
+    imagesDrawn = 0;
+  const roundedPaths = [];
+  const finite = (...args) =>
+    assert(args.every(Number.isFinite), "Canvas coordinates must stay finite");
+  const append = (name, args) => {
+    finite(...args);
+    path.push([name, ...args]);
+  };
+  const paintPath = () => {
+    if (path.some(([name]) => name === "arcTo"))
+      roundedPaths.push(path.map((command) => [...command]));
+  };
+  const ctx = {
+    canvas: { width: 320, height: 320 },
+    save() {
+      depth++;
+    },
+    restore() {
+      depth--;
+      assert(depth >= 0);
+    },
+    beginPath() {
+      path = [];
+    },
+    closePath() {
+      path.push(["closePath"]);
+    },
+    moveTo(...args) {
+      append("moveTo", args);
+    },
+    lineTo(...args) {
+      append("lineTo", args);
+    },
+    arcTo(...args) {
+      append("arcTo", args);
+    },
+    quadraticCurveTo(...args) {
+      append("quadraticCurveTo", args);
+    },
+    bezierCurveTo(...args) {
+      append("bezierCurveTo", args);
+    },
+    ellipse(...args) {
+      append("ellipse", args);
+    },
+    translate: finite,
+    rotate: finite,
+    scale: finite,
+    transform: finite,
+    setTransform: finite,
+    clearRect: finite,
+    clip() {},
+    fill: paintPath,
+    stroke: paintPath,
+    drawImage(image, ...args) {
+      assert(image.naturalWidth > 0);
+      finite(...args);
+      imagesDrawn++;
+    },
+  };
+  assert.equal(ctx.roundRect, undefined);
+  const images = Object.fromEntries(
+    Object.entries(nativeLayers).map(([name, layer]) => [
+      name,
+      { naturalWidth: layer.w, naturalHeight: layer.h },
+    ]),
+  );
+  for (const [name, clip] of Object.entries(data.clips)) {
+    for (const frame of [
+      0,
+      clip.frames * 0.2,
+      clip.frames * 0.5,
+      clip.frames * 0.8,
+    ]) {
+      const pose = sampleMascotClip(name, frame);
+      renderNativeMascot(ctx, images, pose, false);
+      renderNativeMascot(ctx, images, pose, true);
+      assert.equal(depth, 0, `Balanced drawing state for ${name}`);
+    }
+  }
+  // Exercise every sticker, including all three writing lines and tiny widths.
+  const props = Object.fromEntries(
+    Object.keys(data.props).map((name) => [`${name}.o`, 100]),
+  );
+  for (const percent of [0.01, 10, 100]) {
+    for (const name of ["ln1", "ln2", "ln3"]) props[`${name}.sx`] = percent;
+    renderNativeMascot(ctx, images, props, false);
+  }
+  assert(imagesDrawn > 20_000);
+  const sizes = new Set();
+  for (const commands of roundedPaths) {
+    const arcs = commands.filter(([name]) => name === "arcTo");
+    assert.equal(arcs.length, 4);
+    assert.equal(commands.at(-1)[0], "closePath");
+    const corners = arcs.map(([, x, y]) => [x, y]);
+    const left = Math.min(...corners.map(([x]) => x)),
+      right = Math.max(...corners.map(([x]) => x));
+    const top = Math.min(...corners.map(([, y]) => y)),
+      bottom = Math.max(...corners.map(([, y]) => y));
+    const width = right - left,
+      height = bottom - top;
+    const radius = arcs[0][5];
+    assert(radius >= 0 && radius <= Math.min(width, height) / 2 + 1e-10);
+    for (const [, x1, y1, x2, y2, r] of arcs) {
+      assert.equal(r, radius);
+      assert(x1 >= left && x1 <= right && x2 >= left && x2 <= right);
+      assert(y1 >= top && y1 <= bottom && y2 >= top && y2 <= bottom);
+    }
+    sizes.add(`${width}:${height}:${radius}`);
+  }
+  assert(
+    sizes.has("20:11:3"),
+    "Original confetti dimensions and circular radius",
+  );
+  assert(
+    sizes.has("19:48:9.5"),
+    "Original alert dimensions and circular radius",
+  );
+  assert(
+    sizes.has("98:13:6.5"),
+    "Original full-width speech line and circular radius",
+  );
+  assert(
+    [...sizes].some((size) => Number(size.split(":")[0]) < 0.01),
+    "A writing line can start subpixel-small without oversized corners",
+  );
+  assert.equal(
+    ctx.roundRect,
+    undefined,
+    "No global or context polyfill is installed",
+  );
+});
 
 test("native prop palette retains the original authored paints and transparency", () => {
   const source = readFileSync(

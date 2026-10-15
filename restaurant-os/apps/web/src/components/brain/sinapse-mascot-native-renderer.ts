@@ -21,6 +21,36 @@ const blue = paint(palette.blue),
   coral = paint(palette.coral);
 const confetti = palette.confetti.map(paint);
 
+// Canvas roundRect is newer than the oldest supported Firefox. The original
+// props only need a uniform circular radius, which arcTo preserves exactly.
+function roundedRectangle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+) {
+  const left = Math.min(x, x + width),
+    right = Math.max(x, x + width);
+  const top = Math.min(y, y + height),
+    bottom = Math.max(y, y + height);
+  const r = Math.max(
+    0,
+    Math.min(radius, (right - left) / 2, (bottom - top) / 2),
+  );
+  ctx.moveTo(left + r, top);
+  ctx.lineTo(right - r, top);
+  ctx.arcTo(right, top, right, top + r, r);
+  ctx.lineTo(right, bottom - r);
+  ctx.arcTo(right, bottom, right - r, bottom, r);
+  ctx.lineTo(left + r, bottom);
+  ctx.arcTo(left, bottom, left, bottom - r, r);
+  ctx.lineTo(left, top + r);
+  ctx.arcTo(left, top, left + r, top, r);
+  ctx.closePath();
+}
+
 function triangle(
   ctx: CanvasRenderingContext2D,
   image: HTMLImageElement,
@@ -155,7 +185,7 @@ function props(
       prop(`C${i}`, () => {
         ctx.fillStyle = confetti[(i - 1) % confetti.length];
         ctx.beginPath();
-        ctx.roundRect(-10, -5.5, 20, 11, 3);
+        roundedRectangle(ctx, -10, -5.5, 20, 11, 3);
         ctx.fill();
       });
     return;
@@ -196,7 +226,14 @@ function props(
       const w = ([98, 74, 50][i - 1] * poseValue(pose, `ln${i}.sx`)) / 100;
       if (w > 0) {
         ctx.beginPath();
-        ctx.roundRect(-50, (i - 2) * 24 - 6.5, w, 13, Math.min(6.5, w / 2));
+        roundedRectangle(
+          ctx,
+          -50,
+          (i - 2) * 24 - 6.5,
+          w,
+          13,
+          Math.min(6.5, w / 2),
+        );
         ctx.fill();
       }
     }
@@ -267,7 +304,7 @@ function props(
     ctx.strokeStyle = white;
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(-9.5, -38, 19, 48, 9.5);
+    roundedRectangle(ctx, -9.5, -38, 19, 48, 9.5);
     ctx.fill();
     ctx.stroke();
     ellipse(0, 30, 10, 10);
