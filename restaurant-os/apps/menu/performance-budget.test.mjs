@@ -232,15 +232,19 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 // Recibo: auditoria/loja-app-v5/correcoes-20261002/r4-n1/.
 //
 // DOIS TETOS DE JS, UM POR DOCUMENTO (decisao do dono, 16/10/2026, PR #451:
-// "Separe os tetos: a loja fica exatamente no numero dela (209.576 B) e o
-// portal ganha teto proprio no medido (41.076 B)"). O `totalJs` somava a loja
+// "Separe os tetos: a loja fica exatamente no numero dela e o portal ganha
+// teto proprio no medido"). O `totalJs` somava a loja
 // e o Portal do Entregador (`courier.html`, outro documento do mesmo `dist`,
 // que nenhum cliente da loja baixa). O Portal v2 (desenho do Claude Design)
-// cresceu o portal de 36.670 para 41.076 B e estourava o teto da LOJA sem
-// mexer num byte dela. Os dois numeros sao os medidos, pelo metodo acima, na
-// arvore da PR #451: loja 209.576 B (a parte da loja nos 246.246 B da R4/N1,
-// intocada) e portal 41.076 B. A regra continua a mesma nos dois: o teto e o
-// medido, nunca mais alto, e crescimento paga o proprio peso com corte.
+// cresceu o portal e estourava o teto da LOJA sem mexer num byte dela. Os dois
+// numeros sao os do BUILD HERMETICO do gate (`createHermeticViteBuildEnvironment`,
+// perfil `rel00-beta-v1`), que e o que este teste mede no `gate:local`: loja
+// 209.744 B e portal 41.039 B. Um build local sem o perfil mede outra coisa
+// (loja 209.576, portal 41.076 — foram esses os numeros levados ao dono antes
+// da primeira atestacao reprovar). A loja e a MESMA da main: os 38 pedacos dela,
+// construidos no build hermetico com a configuracao da `origin/main`, saem byte
+// a byte iguais (sha256) aos desta arvore. A regra continua a mesma nos dois: o
+// teto e o medido, nunca mais alto, e crescimento paga o proprio peso com corte.
 //
 // E AS FONTES PELA MESMA REGRA (o dono, na mesma data: "Mesma regra"). O teto
 // de 120 KiB fica com a loja, que mede 111.552 B (Hanken Grotesk e Space
@@ -249,8 +253,8 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 // quando um nome usa esses caracteres, pelo `unicode-range`).
 const LIMITS = {
   entryJs: 128 * 1024,
-  storeJs: 209_576,
-  courierJs: 41_076,
+  storeJs: 209_744,
+  courierJs: 41_039,
   css: 96 * 1024,
   fonts: 120 * 1024,
   courierFonts: 30_436,
