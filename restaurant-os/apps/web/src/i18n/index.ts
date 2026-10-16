@@ -168,6 +168,13 @@ export const LOCALE_PARTS = [
    * (`waiter-authority-honesty-contract`) prende as frases dele la.
    */
   "tableOperation",
+  /*
+   * A nota fiscal (passo F1) NAO e uma parte daqui, de proposito: cada parte
+   * paga os dois carregadores no fecho de entrada, e a entrada estava no teto
+   * (16/10/2026). O texto dela chega pelo proprio chunk sob demanda —
+   * `components/settings/fiscal/fiscal-locale.ts`. So o nome da aba fica na
+   * parte `settings`.
+   */
 ] as const;
 export type LocalePart = (typeof LOCALE_PARTS)[number];
 

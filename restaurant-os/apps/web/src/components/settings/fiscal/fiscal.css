@@ -1,0 +1,1717 @@
+/**
+ * A ABA "NOTA FISCAL" E O PAINEL FISCAL DO PRODUTO (nota fiscal, passo F1).
+ *
+ * Folha do chunk lazy: viaja so com a aba e com o painel do inspetor.
+ * Tokens do design system e nada mais — nenhuma cor literal, nenhum
+ * gradiente (superficie plana, como `check-web-design-contract` cobra das
+ * folhas visuais). Movimento Brasa (docs/movimento-brasa.md):
+ *
+ *  - FILA: os quatro blocos chegam por `ros-cascade`; dentro deles, o que
+ *    falta, as linhas da previa do CSV e os campos que o CEP preencheu chegam
+ *    com `--ros-stagger` entre vizinhos (indice em `--fsc-i`, com teto no
+ *    oitavo filho — `cascadeIndex` em fiscal-view.ts). O PRIMEIRO de cada
+ *    fila so pousa (`fsc-land`, sem opacidade zero), como
+ *    `.ros-cascade > :first-child`; todo atraso e multiplo de
+ *    `--ros-stagger`, nenhum numero solto;
+ *  - PESO: o que se toca comprime em `--ros-duration-press` e volta na mola;
+ *  - CONFIRMACAO NO LUGAR: o campo gravado acende em verde e apaga sozinho em
+ *    `--ros-duration-hold`; nunca um aviso flutuante (tela sem toast);
+ *  - ACENDER: a lampada do estado acende UMA vez quando a filial fica pronta
+ *    para ligar; nada pulsa para sempre (Folego: nenhum `infinite` aqui);
+ *  - SILENCIO: com movimento reduzido, tudo para no estado final (bloco no
+ *    fim da folha).
+ *
+ * Alvos de toque com piso de 44px (`max()` deixa a densidade AUMENTAR e
+ * nunca encolher), campos com fonte de 16px (o iPhone nao amplia no foco).
+ */
+
+.fsc {
+  container: fsc / inline-size;
+  display: grid;
+  gap: var(--ros-space-5);
+  min-width: 0;
+  --fsc-touch: max(44px, var(--ros-control-md));
+}
+
+.fsc-slot {
+  min-width: 0;
+}
+
+.fsc-card {
+  display: grid;
+  gap: var(--ros-space-4);
+  min-width: 0;
+  padding: var(--ros-space-5);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.fsc-state {
+  justify-items: start;
+  color: var(--ros-text-muted);
+}
+
+.fsc-state p {
+  margin: 0;
+}
+
+.fsc-skeleton {
+  display: block;
+  width: min(100%, 22rem);
+  height: var(--ros-space-6);
+  border-radius: var(--ros-radius-xs);
+  background: var(--ros-surface-soft);
+}
+
+.fsc-muted {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  line-height: var(--ros-leading-body);
+}
+
+.fsc-empty {
+  margin: 0;
+  padding: var(--ros-space-4);
+  border: 1px dashed var(--ros-border-strong);
+  border-radius: var(--ros-radius-sm);
+  color: var(--ros-text-muted);
+  text-align: center;
+}
+
+/* ------------------------------ cabecalho ------------------------------ */
+
+.fsc-section-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ros-space-3);
+}
+
+.fsc-section-head h3 {
+  margin: 0 0 var(--ros-space-1);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  border-radius: var(--ros-radius-xs);
+}
+
+.fsc-section-head h3:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.fsc-section-head p {
+  margin: 0;
+  max-width: 42rem;
+  color: var(--ros-text-muted);
+  line-height: var(--ros-leading-body);
+}
+
+.fsc-section-head p + p {
+  margin-top: var(--ros-space-1);
+}
+
+.fsc-section-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--ros-space-10);
+  height: var(--ros-space-10);
+  border-radius: var(--ros-radius-sm);
+  color: var(--ros-brand-strong);
+  background: var(--ros-brand-soft);
+}
+
+/* O bloco chamado por "Resolver" acende uma vez, para o olho achar. */
+.fsc-slot.is-called > .fsc-card {
+  animation: fsc-called var(--ros-duration-hold) var(--ros-ease-standard) both;
+}
+
+/* ------------------------------- estado ------------------------------- */
+
+.fsc-status__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+}
+
+.fsc-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-1);
+  margin-right: auto;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  letter-spacing: var(--ros-tracking-label);
+  text-transform: uppercase;
+}
+
+.fsc-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--ros-space-1) var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-text-muted);
+  background: var(--ros-surface-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+}
+
+.fsc-chip.is-env {
+  color: var(--ros-info-strong);
+  background: var(--ros-info-soft);
+  border-color: color-mix(in srgb, var(--ros-info-strong) 24%, transparent);
+}
+
+.fsc-status__lead {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-4);
+}
+
+.fsc-status__copy h3 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.fsc-status__copy p {
+  margin: var(--ros-space-1) 0 0;
+  max-width: 40rem;
+  color: var(--ros-text-muted);
+  line-height: var(--ros-leading-body);
+}
+
+/*
+ * A LAMPADA. Apagada (pontilhada) enquanto falta algo; acende na cor da
+ * marca quando a filial fica pronta para ligar — uma vez, na mola, com um
+ * halo que se abre e some; ligada, fica verde com o risco de confirmacao.
+ */
+.fsc-lamp {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--ros-space-12);
+  height: var(--ros-space-12);
+}
+
+.fsc-lamp__core {
+  display: inline-grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 2px dashed var(--ros-border-strong);
+  border-radius: 50%;
+  color: var(--ros-on-brand);
+  background: var(--ros-surface-soft);
+}
+
+.fsc-lamp::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--ros-brand);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fsc-status.is-ready_to_enable .fsc-lamp__core {
+  border: 0;
+  background: var(--ros-brand-action);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--ros-brand) 16%, transparent);
+  animation: fsc-ignite var(--ros-duration-story) var(--ros-ease-spring) both;
+}
+
+.fsc-status.is-ready_to_enable .fsc-lamp::after {
+  animation: fsc-halo var(--ros-duration-story) var(--ros-ease-enter)
+    calc(var(--ros-stagger) * 3) 1 both;
+}
+
+.fsc-status.is-enabled .fsc-lamp__core {
+  border: 0;
+  background: var(--ros-success-strong);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--ros-success) 16%, transparent);
+  animation: fsc-pop var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+/* ------------------------------- trilho ------------------------------- */
+
+.fsc-track {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ros-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fsc-track__step {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: var(--ros-space-2);
+  padding-top: var(--ros-space-1);
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+
+/* O traco ate o proximo passo enche na mola quando o passo conclui. */
+.fsc-track__step::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--ros-space-1) + 0.6875rem);
+  left: calc(1.375rem + var(--ros-space-2));
+  right: var(--ros-space-2);
+  height: 2px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-border);
+  transform-origin: left center;
+  transition: background-color var(--ros-duration-context)
+    var(--ros-ease-standard);
+}
+
+.fsc-track__step:last-child::after {
+  display: none;
+}
+
+.fsc-track__step.is-done::after {
+  background: var(--ros-success);
+  animation: fsc-grow var(--ros-duration-drawer) var(--ros-ease-spring)
+    calc(var(--ros-stagger) * 4) backwards;
+}
+
+.fsc-track__dot {
+  display: inline-grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 2px solid var(--ros-border-strong);
+  border-radius: 50%;
+  color: var(--ros-on-brand);
+  background: var(--ros-surface);
+}
+
+.fsc-track__step.is-done {
+  color: var(--ros-text);
+}
+
+.fsc-track__step.is-done .fsc-track__dot {
+  border-color: var(--ros-success-strong);
+  background: var(--ros-success-strong);
+  animation: fsc-pop var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+.fsc-track__step.is-current {
+  color: var(--ros-text);
+}
+
+.fsc-track__step.is-current .fsc-track__dot {
+  border-color: var(--ros-brand);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ros-brand) 18%, transparent);
+}
+
+/* ------------------------------ contadores ------------------------------ */
+
+.fsc-meters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr));
+  gap: var(--ros-space-3);
+  margin: 0;
+}
+
+.fsc-meter {
+  display: grid;
+  align-content: start;
+  gap: var(--ros-space-1);
+  padding: var(--ros-space-3) var(--ros-space-4);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-soft);
+}
+
+.fsc-meter dt {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+}
+
+.fsc-meter dd {
+  display: grid;
+  gap: var(--ros-space-2);
+  margin: 0;
+}
+
+.fsc-meter__value {
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fsc-meter.is-warn .fsc-meter__value {
+  color: var(--ros-warning-strong);
+}
+
+.fsc-meter__note {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+.fsc-bar {
+  display: block;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-border);
+}
+
+.fsc-bar__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ros-success);
+  transform: scaleX(var(--fsc-fill, 0));
+  transform-origin: left center;
+  transition: transform var(--ros-duration-drawer) var(--ros-ease-spring);
+  animation: fsc-grow var(--ros-duration-drawer) var(--ros-ease-spring)
+    calc(var(--ros-stagger) * 6) backwards;
+}
+
+/* --------------------------- o que falta --------------------------- */
+
+.fsc-todo {
+  display: grid;
+  gap: var(--ros-space-2);
+}
+
+.fsc-todo h4 {
+  margin: 0;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+}
+
+.fsc-todo.is-mawall {
+  padding-top: var(--ros-space-3);
+  border-top: 1px solid var(--ros-border);
+}
+
+.fsc-todo__list {
+  display: grid;
+  gap: var(--ros-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fsc-todo__list > li {
+  animation: fsc-rise var(--ros-duration-spring) var(--ros-ease-spring)
+    calc(var(--ros-stagger) * var(--fsc-i, 0)) both;
+}
+
+.fsc-todo__list > li:first-child {
+  animation-name: fsc-land;
+}
+
+.fsc-todo__item {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  width: 100%;
+  min-height: var(--fsc-touch);
+  padding: var(--ros-space-3) var(--ros-space-4);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  color: var(--ros-text);
+  background: var(--ros-surface);
+  font: inherit;
+  text-align: left;
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+button.fsc-todo__item {
+  cursor: pointer;
+}
+
+button.fsc-todo__item:hover {
+  border-color: color-mix(in srgb, var(--ros-brand) 40%, var(--ros-border));
+  background: color-mix(in srgb, var(--ros-brand-soft) 45%, var(--ros-surface));
+}
+
+button.fsc-todo__item:active {
+  transform: scale(0.985);
+  transition-duration: var(--ros-duration-press);
+}
+
+button.fsc-todo__item:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.fsc-todo__item.is-static {
+  background: var(--ros-surface-soft);
+}
+
+.fsc-todo__mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--ros-warning-strong);
+}
+
+.is-mawall .fsc-todo__mark {
+  color: var(--ros-text-muted);
+}
+
+.fsc-todo__copy {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.fsc-todo__copy strong {
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+}
+
+/* No maximo duas linhas a 360-390px: a frase ja cabe (dois nomes e "e mais
+   N", em FiscalStatusCard); o corte so protege uma traducao mais longa. */
+.fsc-todo__copy small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  line-height: 1.4;
+}
+
+.fsc-todo__go {
+  display: inline-grid;
+  flex: none;
+  color: var(--ros-brand-strong);
+  transition: transform var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+button.fsc-todo__item:hover .fsc-todo__go,
+button.fsc-todo__item:focus-visible .fsc-todo__go {
+  transform: translateX(3px);
+}
+
+.fsc-todo__none {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  margin: 0;
+  color: var(--ros-success-strong);
+  font-weight: 650;
+}
+
+.fsc-missing {
+  display: grid;
+  gap: var(--ros-space-2);
+}
+
+.fsc-missing__list {
+  display: grid;
+  gap: var(--ros-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fsc-missing__list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ros-space-2);
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border-radius: var(--ros-radius-xs);
+  background: var(--ros-surface-soft);
+  animation: fsc-rise var(--ros-duration-spring) var(--ros-ease-spring)
+    calc(var(--ros-stagger) * var(--fsc-i, 0)) both;
+}
+
+.fsc-missing__list > li:first-child {
+  animation-name: fsc-land;
+}
+
+.fsc-missing__copy {
+  display: grid;
+  min-width: 0;
+}
+
+.fsc-missing__copy small {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+.fsc-missing__more {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+/* ----------------------------- controles ----------------------------- */
+
+.fsc-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--fsc-touch);
+  padding: 0 var(--ros-space-1);
+  border: 0;
+  border-radius: var(--ros-radius-xs);
+  color: var(--ros-brand-strong);
+  background: transparent;
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.fsc-link:focus-visible,
+.fsc-btn:focus-visible,
+.fsc-segment__option:focus-visible,
+.fsc-product__toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.fsc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ros-space-1);
+  min-height: var(--fsc-touch);
+  padding: 0 var(--ros-space-3);
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-xs);
+  color: var(--ros-text);
+  background: var(--ros-surface);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.fsc-btn:hover {
+  background: var(--ros-surface-soft);
+}
+
+.fsc-btn:active {
+  transform: scale(0.965);
+  transition-duration: var(--ros-duration-press);
+}
+
+.fsc-btn.is-confirm {
+  color: var(--ros-success-strong);
+  border-color: color-mix(in srgb, var(--ros-success-strong) 40%, transparent);
+  background: var(--ros-success-soft);
+}
+
+.fsc-btn.is-quiet {
+  border-color: transparent;
+  color: var(--ros-brand-strong);
+  background: transparent;
+}
+
+/* Com um salvar no ar os botoes da linha esperam: apagam sem sumir. */
+.fsc-btn:disabled {
+  color: var(--ros-text-disabled);
+  border-color: var(--ros-border);
+  background: var(--ros-surface-soft);
+  cursor: progress;
+  transform: none;
+}
+
+.fsc-cta {
+  min-height: var(--fsc-touch);
+}
+
+.fsc-segment {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--ros-space-1);
+  padding: var(--ros-space-1);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+  justify-self: start;
+}
+
+.fsc-segment__option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--fsc-touch);
+  padding: 0 var(--ros-space-4);
+  border: 0;
+  border-radius: var(--ros-radius-xs);
+  color: var(--ros-text-muted);
+  background: transparent;
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-base) var(--ros-ease-standard),
+    color var(--ros-duration-base) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-base) var(--ros-ease-standard),
+    transform var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.fsc-segment__option:active {
+  transform: scale(0.965);
+  transition-duration: var(--ros-duration-press);
+}
+
+.fsc-segment__option.is-on {
+  color: var(--ros-text);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.fsc-segment__option.is-blocked {
+  color: var(--ros-text-disabled);
+  cursor: not-allowed;
+}
+
+.fsc-segment__option input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.fsc-segment__option:has(input:focus-visible) {
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* -------------------------------- campos -------------------------------- */
+
+.fsc-form {
+  display: grid;
+  gap: var(--ros-space-5);
+}
+
+.fsc-group {
+  display: grid;
+  gap: var(--ros-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ros-radius-sm);
+}
+
+.fsc-group:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.fsc-group legend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-1);
+  margin-bottom: var(--ros-space-2);
+  padding: 0;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  letter-spacing: var(--ros-tracking-label);
+  text-transform: uppercase;
+}
+
+.fsc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  gap: var(--ros-space-3) var(--ros-space-4);
+}
+
+.fsc-field {
+  display: grid;
+  align-content: start;
+  gap: var(--ros-space-1);
+  min-width: 0;
+}
+
+.fsc-field.is-wide {
+  grid-column: span 2;
+}
+
+.fsc-field__label {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+}
+
+.fsc-field input,
+.fsc-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--fsc-touch);
+  padding: 0 var(--ros-space-3);
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-xs);
+  color: var(--ros-text);
+  background: var(--ros-surface);
+  font: inherit;
+  font-size: var(--ros-text-md);
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-fast) var(--ros-ease-standard),
+    background-color var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.fsc-field.is-code input {
+  font-family: var(--ros-font-mono);
+  letter-spacing: 0.02em;
+}
+
+.fsc-field input:focus,
+.fsc-field select:focus {
+  outline: none;
+  border-color: var(--ros-brand-action);
+  box-shadow: var(--ros-focus-ring);
+}
+
+.fsc-field input[readonly],
+.fsc-field select:disabled,
+.fsc-field input:disabled {
+  color: var(--ros-text-muted);
+  background: var(--ros-surface-soft);
+  cursor: default;
+}
+
+.fsc-field__hint {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  line-height: 1.4;
+}
+
+.fsc-field.is-invalid input,
+.fsc-field.is-invalid select {
+  border-color: var(--ros-danger-strong);
+}
+
+.fsc-field.is-invalid .fsc-field__hint {
+  color: var(--ros-danger-strong);
+  font-weight: 600;
+  animation: fsc-nudge var(--ros-duration-context) var(--ros-ease-spring) both;
+}
+
+/* O CEP preencheu: cada campo acende no lugar, em fila, e apaga sozinho. */
+.fsc-field.is-filled input {
+  animation: fsc-fill var(--ros-duration-hold) var(--ros-ease-standard)
+    calc(var(--ros-stagger) * 2 * var(--fsc-i, 0)) both;
+}
+
+.fsc-codes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--ros-space-3);
+}
+
+.fsc-lines-modes {
+  display: grid;
+  gap: var(--ros-space-4);
+}
+
+.fsc-line-mode {
+  display: grid;
+  gap: var(--ros-space-3);
+}
+
+.fsc-line-mode > .fsc-field {
+  max-width: 24rem;
+}
+
+.fsc-line-codes {
+  padding: var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+  animation: fsc-unfold var(--ros-duration-spring) var(--ros-ease-spring) both;
+  transform-origin: top center;
+}
+
+.fsc-form__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-3);
+}
+
+/* O aviso mora no lugar da acao: no maximo duas linhas a 360-390px. */
+.fsc-notice {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  flex: 1 1 14rem;
+  margin: 0;
+  max-width: 34rem;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  animation: fsc-rise var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+.fsc-notice.is-ok {
+  color: var(--ros-success-strong);
+}
+
+.fsc-notice.is-error {
+  color: var(--ros-danger-strong);
+}
+
+/* "Salve ou cancele antes", "mudou em outro lugar": orienta, nao acusa. */
+.fsc-notice.is-info {
+  color: var(--ros-info-strong);
+}
+
+/* ------------------------------- tabela ------------------------------- */
+
+.fsc-table-wrap {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+}
+
+.fsc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ros-text-sm);
+}
+
+.fsc-table th,
+.fsc-table td {
+  padding: var(--ros-space-3);
+  border-bottom: 1px solid var(--ros-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.fsc-table thead th {
+  color: var(--ros-text-muted);
+  background: var(--ros-surface-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fsc-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.fsc-row {
+  transition: background-color var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.fsc-row:hover {
+  background: color-mix(in srgb, var(--ros-surface-soft) 60%, transparent);
+}
+
+.fsc-row__name {
+  min-width: 9rem;
+}
+
+.fsc-row__name strong {
+  display: block;
+  font-weight: 650;
+}
+
+.fsc-row__name small,
+.fsc-cell__note {
+  display: block;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 500;
+}
+
+.fsc-cell {
+  position: relative;
+  white-space: nowrap;
+}
+
+.fsc-cell__value {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.fsc-cell.is-gap .fsc-cell__value {
+  color: var(--ros-danger-strong);
+}
+
+.fsc-cell.is-confirmed {
+  animation: fsc-confirm var(--ros-duration-hold) var(--ros-ease-standard)
+    calc(var(--ros-stagger) * var(--fsc-i, 0)) both;
+}
+
+.fsc-cell__tick {
+  display: inline-grid;
+  place-items: center;
+  margin-left: var(--ros-space-1);
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  color: var(--ros-on-brand);
+  background: var(--ros-success-strong);
+  vertical-align: middle;
+  animation: fsc-tick var(--ros-duration-hold) var(--ros-ease-spring)
+    calc(var(--ros-stagger) * var(--fsc-i, 0)) both;
+}
+
+.fsc-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1875rem var(--ros-space-2);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-text-muted);
+  background: var(--ros-surface-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.fsc-badge.is-confirmed {
+  color: var(--ros-success-strong);
+  background: var(--ros-success-soft);
+  border-color: color-mix(in srgb, var(--ros-success-strong) 26%, transparent);
+}
+
+.fsc-badge.is-toConfirm {
+  justify-self: start;
+  color: var(--ros-warning-strong);
+  background: var(--ros-warning-soft);
+  border-color: color-mix(in srgb, var(--ros-warning-strong) 26%, transparent);
+}
+
+.fsc-badge.is-missing,
+.fsc-badge.is-incomplete {
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  border-color: color-mix(in srgb, var(--ros-danger-strong) 26%, transparent);
+}
+
+.fsc-row__actions {
+  text-align: right;
+}
+
+.fsc-row__buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ros-space-2);
+}
+
+.fsc-row__actions .fsc-notice {
+  display: block;
+  margin-top: var(--ros-space-1);
+  text-align: right;
+}
+
+.fsc-row.is-editing {
+  background: var(--ros-surface-soft);
+}
+
+.fsc-editor {
+  display: grid;
+  gap: var(--ros-space-3);
+  animation: fsc-unfold var(--ros-duration-spring) var(--ros-ease-spring) both;
+  transform-origin: top center;
+}
+
+.fsc-editor__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ros-space-2);
+}
+
+.fsc-editor__head small {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+.fsc-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+}
+
+/* No celular a tabela vira cartoes: rotulo ao lado de cada codigo. */
+@container fsc (max-width: 40rem) {
+  .fsc-card {
+    padding: var(--ros-space-4);
+  }
+
+  .fsc-meters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fsc-meter.is-lead {
+    grid-column: 1 / -1;
+  }
+
+  .fsc-field.is-wide {
+    grid-column: auto;
+  }
+
+  .fsc-table-wrap {
+    overflow: visible;
+    border: 0;
+  }
+
+  .fsc-table,
+  .fsc-table tbody,
+  .fsc-table tr,
+  .fsc-table th,
+  .fsc-table td {
+    display: block;
+  }
+
+  .fsc-table thead {
+    display: none;
+  }
+
+  .fsc-table tbody {
+    display: grid;
+    gap: var(--ros-space-3);
+  }
+
+  .fsc-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ros-space-2) var(--ros-space-3);
+    padding: var(--ros-space-3);
+    border: 1px solid var(--ros-border);
+    border-radius: var(--ros-radius-md);
+  }
+
+  .fsc-table tr.is-editing {
+    display: block;
+  }
+
+  .fsc-table th,
+  .fsc-table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .fsc-row__name,
+  .fsc-cell.is-status,
+  .fsc-row__actions {
+    grid-column: 1 / -1;
+  }
+
+  .fsc-cell[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ros-text-muted);
+    font-family: var(--ros-font-ui);
+    font-size: var(--ros-text-2xs);
+    font-weight: 650;
+  }
+
+  .fsc-cell.is-status::before {
+    display: none;
+  }
+
+  .fsc-row__actions {
+    text-align: left;
+  }
+
+  .fsc-row__buttons {
+    justify-content: flex-start;
+  }
+
+  .fsc-row__actions .fsc-notice {
+    text-align: left;
+  }
+}
+
+/* -------------------------------- CSV -------------------------------- */
+
+.fsc-import__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2);
+}
+
+.fsc-preview {
+  display: grid;
+  gap: var(--ros-space-3);
+}
+
+.fsc-preview:empty {
+  display: none;
+}
+
+.fsc-preview__file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+  color: var(--ros-text-soft);
+  animation: fsc-rise var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+.fsc-preview__file strong {
+  overflow-wrap: anywhere;
+}
+
+.fsc-preview__file small {
+  color: var(--ros-text-muted);
+}
+
+.fsc-file-issues {
+  display: grid;
+  gap: var(--ros-space-1);
+  margin: 0;
+  padding: var(--ros-space-3) var(--ros-space-4);
+  border-left: 3px solid var(--ros-danger-strong);
+  border-radius: var(--ros-radius-xs);
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  list-style: none;
+}
+
+.fsc-tally {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+  gap: var(--ros-space-2);
+  margin: 0;
+}
+
+.fsc-tally__item {
+  display: grid;
+  gap: 0.125rem;
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+  animation: fsc-rise var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+.fsc-tally__item:first-child {
+  animation-name: fsc-land;
+}
+.fsc-tally__item:nth-child(2) {
+  animation-delay: calc(var(--ros-stagger) * 1);
+}
+.fsc-tally__item:nth-child(3) {
+  animation-delay: calc(var(--ros-stagger) * 2);
+}
+.fsc-tally__item:nth-child(4) {
+  animation-delay: calc(var(--ros-stagger) * 3);
+}
+.fsc-tally__item:nth-child(5) {
+  animation-delay: calc(var(--ros-stagger) * 4);
+}
+
+.fsc-tally__item dt {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+}
+
+.fsc-tally__item dd {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fsc-tally__item.is-create.has-value dd,
+.fsc-tally__item.is-update.has-value dd {
+  color: var(--ros-success-strong);
+}
+
+.fsc-tally__item.is-clear.has-value dd {
+  color: var(--ros-warning-strong);
+}
+
+.fsc-tally__item.is-errors.has-value {
+  border-color: color-mix(in srgb, var(--ros-danger-strong) 36%, transparent);
+  background: var(--ros-danger-soft);
+}
+
+.fsc-tally__item.is-errors.has-value dd {
+  color: var(--ros-danger-strong);
+}
+
+.fsc-csv-lines {
+  display: grid;
+  gap: var(--ros-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A previa se monta: cada linha pousa na sua vez (teto no oitavo filho). */
+.fsc-csv-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--ros-space-2);
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border-radius: var(--ros-radius-xs);
+  background: var(--ros-surface-soft);
+  font-size: var(--ros-text-sm);
+  animation: fsc-line-in var(--ros-duration-spring) var(--ros-ease-spring)
+    calc(var(--ros-stagger) * var(--fsc-i, 0)) both;
+}
+
+.fsc-csv-line:first-child {
+  animation-name: fsc-land;
+}
+
+.fsc-csv-line::before {
+  content: "";
+  position: absolute;
+  top: var(--ros-space-1);
+  bottom: var(--ros-space-1);
+  left: 0;
+  width: 3px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-border-strong);
+  transform-origin: top center;
+}
+
+.fsc-csv-line.is-create::before,
+.fsc-csv-line.is-update::before {
+  background: var(--ros-success);
+}
+
+.fsc-csv-line.is-clear::before {
+  background: var(--ros-warning);
+}
+
+.fsc-csv-line.is-unchanged {
+  color: var(--ros-text-muted);
+}
+
+.fsc-csv-line.is-error {
+  background: var(--ros-danger-soft);
+}
+
+.fsc-csv-line.is-error::before {
+  background: var(--ros-danger-strong);
+  animation: fsc-draw var(--ros-duration-spring) var(--ros-ease-spring)
+    calc(var(--ros-stagger) * var(--fsc-i, 0) + var(--ros-duration-fast)) both;
+}
+
+.fsc-csv-line__no {
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-mono);
+  font-size: var(--ros-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.fsc-csv-line__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem var(--ros-space-2);
+  min-width: 0;
+}
+
+.fsc-csv-line__body strong {
+  overflow-wrap: anywhere;
+}
+
+.fsc-csv-line__kind {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: var(--ros-tracking-label);
+}
+
+.fsc-csv-line__action {
+  color: var(--ros-text-soft);
+}
+
+.fsc-csv-line.is-error .fsc-csv-line__issue {
+  color: var(--ros-danger-strong);
+  font-weight: 600;
+}
+
+/* ------------------------------ produto ------------------------------ */
+
+.fsc-product {
+  container: fsc-product / inline-size;
+  --fsc-touch: max(44px, var(--ros-control-md));
+}
+
+.fsc-product__heading {
+  margin: 0;
+}
+
+.fsc-product__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  width: 100%;
+  min-height: var(--fsc-touch);
+  padding: 0 var(--ros-space-1);
+  border: 0;
+  border-radius: var(--ros-radius-xs);
+  color: var(--ros-text);
+  background: transparent;
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.fsc-product__toggle:active {
+  transform: scale(0.985);
+  transition-duration: var(--ros-duration-press);
+}
+
+.fsc-product__toggle small {
+  margin-left: auto;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+}
+
+.fsc-product__toggle small.is-gap {
+  color: var(--ros-danger-strong);
+}
+
+.fsc-product__chevron {
+  flex: none;
+  transition: transform var(--ros-duration-spring) var(--ros-ease-spring);
+}
+
+.fsc-product.is-open .fsc-product__chevron {
+  transform: rotate(180deg);
+}
+
+.fsc-product__body {
+  display: grid;
+  gap: var(--ros-space-3);
+  padding-top: var(--ros-space-2);
+  animation: fsc-unfold var(--ros-duration-spring) var(--ros-ease-spring) both;
+  transform-origin: top center;
+}
+
+.fsc-product__state {
+  display: grid;
+  justify-items: start;
+  gap: var(--ros-space-1);
+}
+
+.fsc-product__state p {
+  margin: 0;
+}
+
+.fsc-product__codes {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  overflow: hidden;
+}
+
+.fsc-product__code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ros-space-1) var(--ros-space-3);
+  padding: var(--ros-space-2) var(--ros-space-3);
+  border-top: 1px solid var(--ros-border);
+  animation: fsc-rise var(--ros-duration-spring) var(--ros-ease-spring)
+    calc(var(--ros-stagger) * var(--fsc-i, 0)) both;
+}
+
+.fsc-product__code:first-child {
+  border-top: 0;
+  animation-name: fsc-land;
+}
+
+.fsc-product__code.is-confirmed {
+  animation: fsc-confirm var(--ros-duration-hold) var(--ros-ease-standard)
+    calc(var(--ros-stagger) * var(--fsc-i, 0)) both;
+}
+
+.fsc-product__code dt {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+
+.fsc-product__code dd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  margin: 0;
+}
+
+.fsc-origin {
+  padding: 0.125rem var(--ros-space-2);
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-text-muted);
+  background: var(--ros-surface-soft);
+  font-size: var(--ros-text-2xs);
+  font-weight: 650;
+}
+
+.fsc-origin.is-own {
+  color: var(--ros-brand-strong);
+  background: var(--ros-brand-soft);
+}
+
+.fsc-origin.is-missing {
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+}
+
+.fsc-editor.is-product .fsc-codes-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+}
+
+/* ------------------------------ keyframes ------------------------------ */
+
+/* O primeiro da fila so pousa: nunca nasce com opacidade zero. */
+@keyframes fsc-land {
+  from {
+    transform: translateY(6px);
+  }
+}
+
+@keyframes fsc-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes fsc-line-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+}
+
+@keyframes fsc-unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scaleY(0.97);
+  }
+}
+
+@keyframes fsc-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes fsc-draw {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes fsc-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes fsc-ignite {
+  0% {
+    transform: scale(0.55);
+    background: var(--ros-surface-soft);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ros-brand) 0%, transparent);
+  }
+  55% {
+    transform: scale(1.08);
+    background: var(--ros-brand-action);
+  }
+  100% {
+    transform: scale(1);
+    background: var(--ros-brand-action);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--ros-brand) 16%, transparent);
+  }
+}
+
+@keyframes fsc-halo {
+  0% {
+    opacity: 0.6;
+    transform: scale(0.7);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+@keyframes fsc-fill {
+  0%,
+  45% {
+    border-color: var(--ros-brand);
+    background: var(--ros-brand-soft);
+  }
+  100% {
+    border-color: var(--ros-border-strong);
+    background: var(--ros-surface);
+  }
+}
+
+@keyframes fsc-confirm {
+  0%,
+  55% {
+    background: var(--ros-success-soft);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--ros-success-strong) 45%, transparent);
+  }
+  100% {
+    background: transparent;
+    box-shadow: inset 0 0 0 0 transparent;
+  }
+}
+
+@keyframes fsc-tick {
+  0% {
+    opacity: 0;
+    transform: scale(0);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  30%,
+  80% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes fsc-nudge {
+  0% {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes fsc-called {
+  0% {
+    box-shadow: var(--ros-shadow-xs);
+  }
+  20% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ros-brand) 26%, transparent);
+  }
+  100% {
+    box-shadow: var(--ros-shadow-xs);
+  }
+}
+
+/*
+ * SILENCIO: com movimento reduzido nada anda e o estado final fica — a
+ * lampada ja acesa, a barra cheia, o campo sem o lampejo (a frase do aviso
+ * continua dizendo o que aconteceu).
+ */
+@media (prefers-reduced-motion: reduce) {
+  .fsc-slot.is-called > .fsc-card,
+  .fsc-status.is-ready_to_enable .fsc-lamp__core,
+  .fsc-status.is-ready_to_enable .fsc-lamp::after,
+  .fsc-status.is-enabled .fsc-lamp__core,
+  .fsc-track__step.is-done::after,
+  .fsc-track__step.is-done .fsc-track__dot,
+  .fsc-bar__fill,
+  .fsc-todo__list > li,
+  .fsc-todo__list > li:first-child,
+  .fsc-missing__list > li,
+  .fsc-missing__list > li:first-child,
+  .fsc-tally__item:first-child,
+  .fsc-csv-line:first-child,
+  .fsc-product__code:first-child,
+  .fsc-field.is-invalid .fsc-field__hint,
+  .fsc-field.is-filled input,
+  .fsc-line-codes,
+  .fsc-notice,
+  .fsc-cell.is-confirmed,
+  .fsc-cell__tick,
+  .fsc-editor,
+  .fsc-preview__file,
+  .fsc-tally__item,
+  .fsc-csv-line,
+  .fsc-csv-line.is-error::before,
+  .fsc-product__body,
+  .fsc-product__code,
+  .fsc-product__code.is-confirmed {
+    animation: none;
+  }
+
+  .fsc-bar__fill,
+  .fsc-todo__item,
+  .fsc-todo__go,
+  .fsc-btn,
+  .fsc-segment__option,
+  .fsc-field input,
+  .fsc-field select,
+  .fsc-row,
+  .fsc-track__step::after,
+  .fsc-product__toggle,
+  .fsc-product__chevron {
+    transition: none;
+  }
+
+  /* Sem o lampejo, o campo gravado mostra o risco parado. */
+  .fsc-cell__tick {
+    opacity: 1;
+  }
+}

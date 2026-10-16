@@ -1,0 +1,414 @@
+import { apiFetch } from "./api";
+
+/**
+ * O CADASTRO FISCAL DA FILIAL NO PAINEL (nota fiscal, passo F1): o emitente,
+ * os codigos por categoria com excecao por produto (D7), o CSV do contador e
+ * a prontidao para ligar a nota.
+ *
+ * Estas chamadas NAO moram no objeto `api` de `lib/api.ts` pelo mesmo motivo
+ * do recibo da corrida e das ocorrencias: aquele modulo viaja no fecho
+ * estatico de toda rota do painel, e Configuracoes encosta no teto de script.
+ * Aqui elas chegam so com a aba "Nota fiscal" e com o painel fiscal do
+ * produto, os dois buscados por `import()`, pelo mesmo `apiFetch` (sessao,
+ * CSRF, renovacao do token, tempo limite, chave de idempotencia).
+ *
+ * As rotas sao as de `services/api/src/fiscal/fiscal.controller.ts`; o
+ * contrato `api-routes-exist-contract.test.mjs` cruza cada caminho daqui com
+ * o decorator do servidor.
+ *
+ * UM GESTO, UMA CHAVE: quem grava passa a chave do gesto (o duplo clique e a
+ * retentativa depois de um timeout levam a mesma, e o servidor grava uma vez).
+ */
+
+/** Os codigos que a categoria e o produto guardam, na ordem do leiaute. */
+export const FISCAL_CODE_FIELDS = [
+  "ncm",
+  "cfop",
+  "csosn",
+  "cstIcms",
+  "cest",
+  "origin",
+  "unit",
+  "cClassTrib",
+  "cstIbsCbs",
+] as const;
+
+export type FiscalCodeField = (typeof FISCAL_CODE_FIELDS)[number];
+export type ProductFiscalField = FiscalCodeField | "gtin";
+
+export type FiscalCodes = {
+  ncm: string | null;
+  cfop: string | null;
+  csosn: string | null;
+  cstIcms: string | null;
+  cest: string | null;
+  origin: number | null;
+  unit: string | null;
+  cClassTrib: string | null;
+  cstIbsCbs: string | null;
+};
+
+export type ProductFiscalCodes = FiscalCodes & { gtin: string | null };
+
+export type FiscalCodeSource = "MANUAL" | "SUGGESTED" | "CSV_IMPORT";
+export type SefazEnvironment = "HOMOLOGACAO" | "PRODUCAO";
+export type NonProductLineMode = "OMIT" | "OTHER_EXPENSES" | "ITEM";
+export type NonProductLineKey = "SERVICE_FEE" | "DELIVERY_FEE" | "RESIDUAL";
+
+export type FiscalIssuanceCeiling = {
+  open: boolean;
+  environment: "homologation" | "production";
+  productionAllowed: boolean;
+};
+
+/** O que o PUT do emitente grava (cada campo e opcional; `null` limpa). */
+export type FiscalProfileFields = {
+  cnpj: string | null;
+  stateRegistration: string | null;
+  taxRegime: number | null;
+  legalName: string | null;
+  tradeName: string | null;
+  addressStreet: string | null;
+  addressNumber: string | null;
+  addressComplement: string | null;
+  addressDistrict: string | null;
+  addressPostalCode: string | null;
+  cityIbgeCode: string | null;
+  cityName: string | null;
+  state: string | null;
+  nfceSeries: number;
+  sefazEnvironment: SefazEnvironment;
+  serviceFeeMode: NonProductLineMode;
+  deliveryFeeMode: NonProductLineMode;
+  residualLineMode: NonProductLineMode;
+  nonProductLineCodes: Partial<
+    Record<
+      NonProductLineKey,
+      Partial<Record<FiscalCodeField, string | number | null>>
+    >
+  > | null;
+};
+
+export type FiscalProfileField = keyof FiscalProfileFields;
+
+/** `GET /fiscal/profile`: o emitente como esta, com o que falta e o teto D9. */
+export type FiscalProfile = FiscalProfileFields & {
+  exists: boolean;
+  missingFields: string[];
+  issuerProvider: "FOCUS_NFE";
+  issuerCompanyRegistered: boolean;
+  certificateValidUntil: string | null;
+  issuanceEnabledAt: string | null;
+  updatedAt: string | null;
+  ceiling: FiscalIssuanceCeiling;
+};
+
+export type FiscalProfilePatch = Partial<FiscalProfileFields>;
+
+/** `GET /fiscal/postal-codes/:cep`: o endereco com o codigo IBGE do municipio. */
+export type FiscalPostalCodeAddress = {
+  postalCode: string;
+  street: string | null;
+  district: string | null;
+  cityName: string;
+  state: string;
+  cityIbgeCode: string | null;
+};
+
+export type NonProductLineGap = {
+  line: NonProductLineKey;
+  missingFields: FiscalCodeField[];
+};
+
+/**
+ * O QUE FALTA, e de quem: `BRANCH` o restaurante resolve; `MAWALL` a equipe
+ * do MaWall resolve. A tela nunca pede ao restaurante o que nao e dele.
+ */
+export type FiscalBlocker =
+  | { code: "PROFILE_INCOMPLETE"; owner: "BRANCH"; fields: string[] }
+  | { code: "NO_ACTIVE_PRODUCTS"; owner: "BRANCH" }
+  | { code: "PRODUCTS_WITHOUT_CODES"; owner: "BRANCH"; count: number }
+  | {
+      code: "CODES_TO_CONFIRM";
+      owner: "BRANCH";
+      count: number;
+      categories: number;
+      products: number;
+      affectedProducts: number;
+    }
+  | {
+      code: "NON_PRODUCT_LINE_CODES_MISSING";
+      owner: "BRANCH";
+      lines: NonProductLineGap[];
+    }
+  | { code: "CERTIFICATE_MISSING"; owner: "BRANCH" }
+  | { code: "CERTIFICATE_EXPIRED"; owner: "BRANCH" }
+  | { code: "PROVIDER_COMPANY_MISSING"; owner: "MAWALL" }
+  | { code: "GLOBAL_CEILING_CLOSED"; owner: "MAWALL" }
+  | { code: "PRODUCTION_NOT_RELEASED"; owner: "MAWALL" };
+
+export type FiscalBlockerCode = FiscalBlocker["code"];
+
+export type FiscalReadinessState =
+  "ENABLED" | "READY_TO_ENABLE" | "NOT_ENABLED";
+
+export type FiscalMissingProduct = {
+  productId: string;
+  name: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  reason: "NO_CATEGORY" | "MISSING_FIELDS";
+  missingFields: FiscalCodeField[];
+};
+
+/** `GET /fiscal/readiness`: a prontidao da nota da filial. */
+export type FiscalReadiness = {
+  state: FiscalReadinessState;
+  cadastroComplete: boolean;
+  blockers: FiscalBlocker[];
+  profile: {
+    exists: boolean;
+    missingFields: string[];
+    taxRegime: number | null;
+    sefazEnvironment: SefazEnvironment;
+    certificateValidUntil: string | null;
+    issuanceEnabledAt: string | null;
+  };
+  products: {
+    active: number;
+    covered: number;
+    missingCount: number;
+    missing: FiscalMissingProduct[];
+    truncated: boolean;
+  };
+  categories: { total: number; withCodes: number; toConfirm: number };
+  ceiling: FiscalIssuanceCeiling;
+};
+
+export type FiscalCategoryCodes = {
+  categoryId: string;
+  name: string;
+  isActive: boolean;
+  codes: FiscalCodes | null;
+  source: FiscalCodeSource | null;
+  confirmedAt: string | null;
+  toConfirm: boolean;
+  updatedAt: string | null;
+};
+
+export type FiscalCategoryRow = FiscalCategoryCodes & { productCount: number };
+
+export type FiscalProductView = {
+  productId: string;
+  name: string;
+  sku: string | null;
+  isActive: boolean;
+  categoryId: string | null;
+  categoryName: string | null;
+  /** O que o produto guarda (excecao). `null` = herda tudo. */
+  own: (ProductFiscalCodes & { source: FiscalCodeSource }) | null;
+  /** O que a nota leva: o proprio, e o vazio vindo da categoria. */
+  effective: ProductFiscalCodes;
+  inherited: FiscalCodeField[];
+  missing: FiscalCodeField[];
+  toConfirm: boolean;
+};
+
+/** `GET /fiscal/codes`. */
+export type FiscalCodesList = {
+  taxRegime: number | null;
+  categories: FiscalCategoryRow[];
+  products: FiscalProductView[];
+};
+
+/** `GET /fiscal/products/:id/codes` e a resposta das gravacoes do produto. */
+export type FiscalProductDetail = FiscalProductView & {
+  taxRegime: number | null;
+  category: FiscalCategoryCodes | null;
+};
+
+export type FiscalCodeAction = "CREATE" | "UPDATE" | "CLEAR" | "UNCHANGED";
+
+export type FiscalCategoryWrite = FiscalCategoryCodes & {
+  action: FiscalCodeAction;
+};
+
+export type FiscalProductWrite = FiscalProductDetail & {
+  action: FiscalCodeAction;
+};
+
+export type FiscalCsvColumn =
+  | "TIPO"
+  | "CATEGORIA"
+  | "PRODUTO"
+  | "SKU"
+  | "NCM"
+  | "CFOP"
+  | "CSOSN"
+  | "CST_ICMS"
+  | "CEST"
+  | "ORIGEM"
+  | "UNIDADE"
+  | "CCLASSTRIB"
+  | "CST_IBS_CBS"
+  | "GTIN";
+
+export type FiscalCsvIssue = {
+  /** Linha do arquivo; 0 para o arquivo inteiro. */
+  line: number;
+  code: string;
+  column?: FiscalCsvColumn;
+  field?: ProductFiscalField;
+  reason?: string;
+};
+
+export type FiscalImportCounts = Record<FiscalCodeAction, number>;
+
+export type FiscalImportItem = {
+  line: number;
+  kind: "CATEGORY" | "PRODUCT";
+  id: string;
+  name: string;
+  action: FiscalCodeAction;
+  changedFields: ProductFiscalField[];
+};
+
+/** A previa e a importacao devolvem o mesmo relatorio. */
+export type FiscalImportReport = {
+  sha256: string;
+  applied: boolean;
+  delimiter: ";" | ",";
+  columns: FiscalCsvColumn[];
+  ignoredColumns: string[];
+  rowCount: number;
+  errorCount: number;
+  firstErrorLine: number | null;
+  errors: FiscalCsvIssue[];
+  importable: boolean;
+  summary: { categories: FiscalImportCounts; products: FiscalImportCounts };
+  items: FiscalImportItem[];
+  itemsTruncated: boolean;
+};
+
+/** O corpo do PUT de codigos: campo ausente ou `null` fica vazio. */
+export type FiscalCodesBody = Partial<
+  Record<ProductFiscalField, string | number | null>
+>;
+
+export function readFiscalProfile(token: string, signal?: AbortSignal) {
+  return apiFetch<FiscalProfile>(`/fiscal/profile`, { token, signal });
+}
+
+export function updateFiscalProfile(
+  token: string,
+  patch: FiscalProfilePatch,
+  idempotencyKey: string,
+) {
+  return apiFetch<FiscalProfile>(`/fiscal/profile`, {
+    token,
+    method: "PUT",
+    body: patch,
+    idempotencyKey,
+  });
+}
+
+export function lookupFiscalPostalCode(
+  token: string,
+  postalCode: string,
+  signal?: AbortSignal,
+) {
+  return apiFetch<FiscalPostalCodeAddress>(
+    `/fiscal/postal-codes/${encodeURIComponent(postalCode)}`,
+    { token, signal },
+  );
+}
+
+export function readFiscalReadiness(token: string, signal?: AbortSignal) {
+  return apiFetch<FiscalReadiness>(`/fiscal/readiness`, { token, signal });
+}
+
+export function listFiscalCodes(token: string, signal?: AbortSignal) {
+  return apiFetch<FiscalCodesList>(`/fiscal/codes`, { token, signal });
+}
+
+export function readProductFiscalCodes(
+  token: string,
+  productId: string,
+  signal?: AbortSignal,
+) {
+  return apiFetch<FiscalProductDetail>(
+    `/fiscal/products/${encodeURIComponent(productId)}/codes`,
+    { token, signal },
+  );
+}
+
+export function putCategoryFiscalCodes(
+  token: string,
+  categoryId: string,
+  body: FiscalCodesBody,
+  idempotencyKey: string,
+) {
+  return apiFetch<FiscalCategoryWrite>(
+    `/fiscal/categories/${encodeURIComponent(categoryId)}/codes`,
+    { token, method: "PUT", body, idempotencyKey },
+  );
+}
+
+export function putProductFiscalCodes(
+  token: string,
+  productId: string,
+  body: FiscalCodesBody,
+  idempotencyKey: string,
+) {
+  return apiFetch<FiscalProductWrite>(
+    `/fiscal/products/${encodeURIComponent(productId)}/codes`,
+    { token, method: "PUT", body, idempotencyKey },
+  );
+}
+
+/** Volta a herdar tudo da categoria. Repetir nao muda nada. */
+export function clearProductFiscalCodes(
+  token: string,
+  productId: string,
+  idempotencyKey: string,
+) {
+  return apiFetch<FiscalProductWrite>(
+    `/fiscal/products/${encodeURIComponent(productId)}/codes`,
+    { token, method: "DELETE", idempotencyKey },
+  );
+}
+
+/** A previa do CSV do contador: o que o arquivo faria, sem gravar nada. */
+export function previewFiscalImport(token: string, csv: string) {
+  return apiFetch<FiscalImportReport>(`/fiscal/codes/import/preview`, {
+    token,
+    method: "POST",
+    body: { csv },
+  });
+}
+
+/**
+ * Tudo ou nada. `expectedSha256` e o hash que a previa devolveu: o servidor
+ * recusa (`FISCAL_CSV_CHANGED`) se o texto nao for o que a pessoa viu.
+ */
+export function importFiscalCodes(
+  token: string,
+  csv: string,
+  expectedSha256: string,
+  idempotencyKey: string,
+) {
+  return apiFetch<FiscalImportReport>(`/fiscal/codes/import`, {
+    token,
+    method: "POST",
+    body: { csv, expectedSha256 },
+    idempotencyKey,
+  });
+}
+
+/** A chave de um gesto: prefixo do comando + nonce do gesto. */
+export function fiscalGestureKey(command: string): string {
+  const nonce =
+    globalThis.crypto?.randomUUID?.() ??
+    `${Date.now()}.${Math.random().toString(36).slice(2)}`;
+  return `fiscal.${command}.${nonce}`;
+}

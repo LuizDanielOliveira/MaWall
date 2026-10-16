@@ -159,6 +159,9 @@ export const I18N_NAMESPACES = [
   "customers",
   "delivery",
   "documents",
+  // Nota fiscal (passo F1): a aba de Configuracoes e o painel do produto,
+  // texto no chunk lazy `fiscal-locale.ts` — ver components/settings/fiscal/.
+  "fiscal",
   "floor",
   "floorIntel",
   "help",

@@ -77,6 +77,8 @@ export const DASHBOARD_SETTINGS_PANEL_IDS: readonly [
   "alert-delivery",
   "storefront",
   "payment-account",
+  "sinapse-arrival",
+  "fiscal",
   "users",
   "subscription",
 ];
