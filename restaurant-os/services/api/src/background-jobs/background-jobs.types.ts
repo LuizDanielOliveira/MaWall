@@ -39,6 +39,8 @@ export const BackgroundJobName = {
   // Loja App v5 / B3 (29/09/2026): o clube de pontos e a retencao da avaliacao.
   LoyaltyReconcile: 'loyalty.reconcile',
   StoreOrderReviewRedact: 'store-order-review.redact',
+  // PK-30 (16/10/2026): a caixa de entrada da Point Mini.
+  CardMachineInboxSync: 'card-machine-inbox.sync',
 } as const;
 
 export type BackgroundJobName =
@@ -62,6 +64,19 @@ export type BackgroundJobData =
       schemaVersion: 2;
       source: 'manual-redrive';
       scheduledAt: string | null;
+    }
+  /**
+   * TRABALHO POSTO POR UMA TELA, para UMA filial (PK-30, 16/10/2026). Hoje so
+   * `card-machine-inbox.sync`: o GET da caixa de entrada da Mini nao escreve e
+   * nao espera o provedor, entao poe a passada da filial aqui, com `jobId` por
+   * filial e janela de 8 s (dez telas viram uma passada). `scheduledAt` e o
+   * comeco da janela, em ISO canonico: e o instante logico da execucao.
+   */
+  | {
+      schemaVersion: 2;
+      source: 'on-demand';
+      scheduledAt: string;
+      scope: { tenantId: string; branchId: string };
     };
 
 interface DeadLetterJobDataBase {
@@ -265,6 +280,23 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
     intervalConfigKey: 'STORE_ORDER_REVIEW_REDACT_INTERVAL_MS',
     defaultIntervalMs: 24 * 60 * 60_000,
     enabledConfigKey: 'STORE_ORDER_REVIEW_REDACT_ENABLED',
+  },
+  {
+    // A CAIXA DE ENTRADA DA POINT MINI (PK-30, especificacao-v2 secao 4.5).
+    // Duas formas do mesmo job. A posta pela tela (`source: 'on-demand'`,
+    // com a filial) le a conta do Mercado Pago e grava os itens; o GET nunca
+    // escreve. A agendada (esta definicao, sem filial) so vence o item aberto
+    // ha mais de 12 h na frota inteira, para o fechamento ler a verdade mesmo
+    // sem ninguem com o Caixa aberto; nenhuma rede. Lane critica (a unica que
+    // todo ambiente tem: `enqueueCritical` exige); prioridade 20, atras do
+    // dinheiro parado (15) e na frente das varreduras do clube.
+    schedulerId: 'card-machine-inbox-sync-v1',
+    name: BackgroundJobName.CardMachineInboxSync,
+    lane: BackgroundJobLane.Critical,
+    priority: 20,
+    intervalConfigKey: 'CARD_MACHINE_INBOX_SYNC_INTERVAL_MS',
+    defaultIntervalMs: 5 * 60_000,
+    enabledConfigKey: 'CARD_MACHINE_INBOX_SYNC_ENABLED',
   },
 ] as const;
 

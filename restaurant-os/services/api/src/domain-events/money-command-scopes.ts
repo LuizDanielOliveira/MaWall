@@ -52,6 +52,29 @@ export const MONEY_COMMAND_SCOPES = {
    */
   registerCardMachinePayment: 'payment.card-machine.register',
   /**
+   * Rota HTTP real: POST payments/card-machine/inbox/:itemId/attach (PK-30,
+   * 16/10/2026, kernel aberto no controller como o registro acima). ANEXA o
+   * comprovante da Point Mini a um "Debito/Credito na maquininha" que o caixa
+   * ja anotou a mao (S184): nenhum dinheiro novo, so a prova. A releitura no
+   * Mercado Pago vem antes do kernel, fora de transacao.
+   *
+   * ESCOPO PROPRIO: quem investigar um comprovante precisa saber se ele nasceu
+   * com o registro (`register`) ou foi anexado depois a um registro que ja
+   * existia (`attach`).
+   */
+  attachCardMachineReceipt: 'payment.card-machine.attach',
+  /**
+   * As tres decisoes sobre um item da caixa de entrada da Point Mini (PK-30),
+   * pelo interceptor (`execution: 'http'`): "Nao e de conta", "Desfazer" e
+   * "Nao vincular". Nenhuma move centavo. ENTRAM NESTA LISTA pelo argumento do
+   * redrive acima: um pagamento aprovado marcado como "fora de conta" aparece
+   * no fechamento do caixa, e quem o marcou (e quem desfez) e exatamente o que
+   * alguem vai procurar meses depois. Guardar demais e o lado seguro.
+   */
+  dismissCardMachineInboxItem: 'payment.card-machine.dismiss',
+  restoreCardMachineInboxItem: 'payment.card-machine.restore',
+  stopCardMachineAutoLink: 'payment.card-machine.stop-auto',
+  /**
    * Rota HTTP real: POST payments/charges/:id/refund (recibo aberto pelo
    * interceptor). O request grava RefundIntent + outbox e nada mais; quem fala
    * com o PSP e o worker do PX-02, fora de qualquer transacao.

@@ -484,6 +484,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // "debito na maquininha" a mao: vincular so prova o que ja se podia anotar.
   'GET /payments/bills/:billId/card-machine-candidates | bill.payment.register',
   'GET /payments/card-machine/availability | bill.payment.register',
+  // 16/10/2026 (PK-30): a caixa de entrada da Point Mini. A leitura e o
+  // vinculo usam a chave de quem anota "debito na maquininha"; a especificacao
+  // tambem admite `cash_register.view` (OU), que o guard so conhecendo E nao
+  // expressa: pendencia registrada, a chave aqui e a do registro.
+  'GET /payments/card-machine/inbox | bill.payment.register',
   'GET /payments/charges | bill.payment.register',
   'GET /payments/charges/:id | bill.payment.register',
   // 26/09/2026: conciliacao D+1 do relatorio de liberacoes do Mercado Pago.
@@ -915,6 +920,13 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /payments/bills/:billId/card-machine-payments | bill.payment.register',
   'POST /payments/bills/:billId/pix-charges | bill.payment.register',
   'POST /payments/bills/:billId/terminal-charges | bill.payment.register',
+  // PK-30: anexar o comprovante e "Nao vincular" sao de quem vincula;
+  // "Nao e de conta" e "Desfazer" sao de quem confere o caixa (D-30), porque
+  // tiram um pagamento aprovado da conta e o mandam ao fechamento.
+  'POST /payments/card-machine/inbox/:itemId/attach | bill.payment.register',
+  'POST /payments/card-machine/inbox/:itemId/dismiss | cash_register.manage',
+  'POST /payments/card-machine/inbox/:itemId/restore | cash_register.manage',
+  'POST /payments/card-machine/inbox/:itemId/stop-auto | bill.payment.register',
   'POST /payments/charges/:id/refresh | bill.payment.register',
   'POST /payments/charges/:id/refund | bill.payment.reverse',
   'POST /payments/charges/:id/terminal/cancel | bill.payment.register',

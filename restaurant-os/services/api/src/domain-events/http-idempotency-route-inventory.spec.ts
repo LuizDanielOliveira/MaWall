@@ -506,7 +506,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `POST /payments/bills/:billId/card-machine-payments`, `execution: 'domain'`
   // aberto no controller (releitura no Mercado Pago antes do kernel; registro e
   // comprovante dentro). As duas leituras da busca sao GET. 366 / 300 / 66.
-  total: 372,
+  total: 376,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -554,10 +554,17 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `POST /fiscal/codes/import`) e um `READ_ONLY_POST`, a previa do CSV do
   // contador, que nao grava nada. Medido: 366 + 6 = 372 em `total`,
   // 300 + 5 = 305 em `required`, 66 + 1 = 67 em `explicitSkip`; sha repinado.
-  required: 305,
+  // +4 em `total` e `required` (16/10/2026, PK-30, caixa de entrada da Point
+  // Mini): `POST /payments/card-machine/inbox/:itemId/attach` com
+  // `execution: 'domain'` aberto no controller (releitura no Mercado Pago
+  // antes do kernel, comprovante e baixa do item dentro), e `dismiss`,
+  // `restore` e `stop-auto` com `execution: 'http'` (so o nosso banco, CAS
+  // sobre o status do item). O GET da caixa nao e inseguro. Medido: 372 + 4 =
+  // 376 em `total`, 305 + 4 = 309 em `required`; sha repinado.
+  required: 309,
   explicitSkip: 67,
   legacy: 0,
-  sha256: 'fb0baa25589f17fc48604b9fac5f5653ab7dca529095531a66cff4b76d19949b',
+  sha256: '73dc82925c31fe073727a58ad2cde5c4aff09b80741328604a4842e76cacdf67',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -777,6 +784,10 @@ const CRITICAL_COMMAND_ROUTES = {
   // a rede do provedor.
   'POST /payments/bills/:billId/card-machine-payments':
     'payment.card-machine.register',
+  // O anexo do comprovante da Mini a um registro manual (PK-30), pela mesma
+  // divisao do vinculo acima: a releitura no provedor fica fora da transacao.
+  'POST /payments/card-machine/inbox/:itemId/attach':
+    'payment.card-machine.attach',
   // Os relatos do portal do entregador (18/09/2026): sem `user`, o controller
   // abre o kernel com o tenant da corrida, como o cancelamento pelo cliente.
   // O recibo guarda `{ ok: true }` e o replay rele a vista — ver a nota em

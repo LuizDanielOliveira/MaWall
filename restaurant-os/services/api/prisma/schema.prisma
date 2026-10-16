@@ -858,6 +858,8 @@ model Branch {
   cashRegisters       CashRegister[]
   cashWalletEntries   CashWalletEntry[]
   cardMachineReceipts CardMachineReceipt[]
+  cardMachineInboxItems   CardMachineInboxItem[]
+  cardMachineInboxCursors CardMachineInboxCursor[]
   shifts              Shift[]
   shiftHandoffs       ShiftHandoff[]
 
@@ -1994,6 +1996,10 @@ model BranchSettings {
   /// vendendo; nascer desligado tiraria a maquininha de debito de toda loja
   /// no deploy. A tela esconde e o servidor RECUSA a forma desligada.
   publicOrderAcceptsDebitOnDelivery Boolean @default(true)
+  /// VINCULO AUTOMATICO DA POINT MINI (D-2f, especificacao-v2 secao 4.3).
+  /// Desligado: so o dono liga, em Configuracoes > Recebimento. Quem executa
+  /// e o job da caixa de entrada (PK-31); a coluna nasce com a caixa.
+  miniAutoLink Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -5031,6 +5037,9 @@ model PaymentCharge {
   publicOrderTicket PublicOrderTicket? @relation(fields: [tenantId, branchId, publicOrderTicketId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentCharge_publicTicket_scope_fkey")
   refundIntent      RefundIntent?
   settlementEntries PaymentSettlementEntry[]
+  /// Itens da caixa de entrada da Point Mini em espera por esta cobranca
+  /// Orders de mesmo valor (especificacao-v2 secao 4.2, passo 0).
+  cardMachineInboxSuspects CardMachineInboxItem[]
 
   @@unique([tenantId, branchId, id])
   @@unique([provider, providerChargeId])
@@ -5312,10 +5321,101 @@ model CardMachineReceipt {
   // RESTRICT, como o pagamento: o comprovante prova dinheiro que entrou.
   payment ExternalPaymentRecord @relation(fields: [tenantId, branchId, paymentId], references: [tenantId, branchId, id], onDelete: Restrict, map: "CardMachineReceipt_payment_scope_fkey")
 
+  /// O item da caixa de entrada que este comprovante baixou (toque, automatico
+  /// ou anexo). Vazio quando o vinculo veio da busca e o item nunca existiu.
+  inboxItems CardMachineInboxItem[]
+
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, paymentId], map: "CardMachineReceipt_tenant_branch_payment_key")
   @@unique([provider, providerPaymentId], map: "CardMachineReceipt_provider_payment_key")
   @@index([tenantId, branchId, createdAt])
+}
+
+/// A CAIXA DE ENTRADA DA POINT MINI (PK-30, especificacao-v2 secao 4.4).
+///
+/// Um pagamento aprovado de cartao na conta do Mercado Pago da filial que nao
+/// e cobranca integrada: o garcom cobrou na Mini pelo app do provedor, e o
+/// Caixa vincula com um toque. A SUGESTAO de conta nao mora aqui: e
+/// recalculada a cada leitura (`matchCardMachineInbox`, funcao pura).
+///
+/// Estados (texto com CHECK): OPEN (para vincular), LINKED (com comprovante,
+/// nao sai), DISMISSED ("Nao e de conta", volta no mesmo dia), GONE (a
+/// releitura diz que nao esta aprovado, outra filial vinculou ou era da Smart)
+/// e EXPIRED (passou de 12 h). Toda transicao e por CAS sobre o status lido.
+model CardMachineInboxItem {
+  id                String    @id @default(uuid())
+  tenantId          String
+  branchId          String
+  provider          String
+  providerPaymentId String
+  amountCents       Int
+  approvedAt        DateTime
+  /// `credit` | `debit` | `prepaid`, como `CardMachineReceipt.cardType`.
+  cardType          String
+  cardBrand         String?
+  cardLast4         String?
+  installments      Int?
+  /// 1 a 3 digitos tirados da descricao do pagamento. A descricao crua NUNCA e
+  /// guardada: e texto livre de quem cobrou.
+  tableHint         String?
+  status            String    @default("OPEN")
+  /// `TAP` | `AUTO` | `ATTACH`: o toque, o automatico (PK-31) ou o anexo
+  /// a um registro manual que ja existia.
+  linkMode          String?
+  linkedReceiptId   String?
+  linkedBy          String?
+  linkedAt          DateTime?
+  dismissReason     String?
+  /// Ate 200. Nota do operador sobre o motivo, nunca dado do cliente.
+  dismissNote       String?
+  dismissedBy       String?
+  dismissedAt       DateTime?
+  /// `NOT_APPROVED` | `NOT_FOUND` | `OTHER_BRANCH` | `TERMINAL_CHARGE`.
+  goneReason        String?
+  goneAt            DateTime?
+  /// Estornado no app do provedor depois do vinculo (S200, PK-31).
+  refundedAfterLinkAt DateTime?
+  /// A cobranca Orders viva de mesmo valor que deixa o item em espera (passo 0).
+  terminalSuspectChargeId String?
+  autoLinkEligibleAt DateTime?
+  autoLinkHeldBy     String?
+  autoLinkHeldAt     DateTime?
+  autoLinkStartedAt  DateTime?
+  autoLinkFailedCode String?
+  firstSeenAt       DateTime  @default(now())
+  lastSeenAt        DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  branch  Branch              @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "CardMachineInboxItem_branch_scope_fkey")
+  receipt CardMachineReceipt? @relation(fields: [tenantId, branchId, linkedReceiptId], references: [tenantId, branchId, id], onDelete: Restrict, map: "CardMachineInboxItem_receipt_scope_fkey")
+  terminalSuspectCharge PaymentCharge? @relation(fields: [tenantId, branchId, terminalSuspectChargeId], references: [tenantId, branchId, id], onDelete: Restrict, map: "CardMachineInboxItem_terminal_charge_scope_fkey")
+
+  @@unique([tenantId, branchId, provider, providerPaymentId], map: "CardMachineInboxItem_tenant_branch_provider_payment_key")
+  @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId, status, approvedAt])
+  @@index([tenantId, provider, providerPaymentId])
+}
+
+/// O CURSOR DA SINCRONIZACAO DA CAIXA DE ENTRADA, um por filial (secao 4.5).
+/// `syncedAt` e o CAS de 8 s que segura o teto de buscas no provedor;
+/// `windowEnd` e onde a proxima janela comeca (menos 5 min de folga);
+/// `lastErrorCode` e a banda da tela (`ACCOUNT_REVOKED` = revogada).
+model CardMachineInboxCursor {
+  id                  String    @id @default(uuid())
+  tenantId            String
+  branchId            String
+  syncedAt            DateTime?
+  windowEnd           DateTime?
+  lastSuccessAt       DateTime?
+  lastErrorCode       String?
+  consecutiveFailures Int       @default(0)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "CardMachineInboxCursor_branch_scope_fkey")
+
+  @@unique([tenantId, branchId])
 }
 
 // Estorno/void e sempre um lancamento compensatorio. O pagamento original

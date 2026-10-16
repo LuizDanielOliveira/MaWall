@@ -1,7 +1,9 @@
 import { ScriptedTransport } from '../../test/provider-harness';
 import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
 import {
+  CARD_MACHINE_SEARCH_MAX_PAGES,
   CardMachineProviderUnavailableError,
+  dicaDeMesa,
   lerPagamentoDeMaquininha,
   MercadoPagoCardMachineClient,
 } from './mercadopago-card-machine.client';
@@ -68,6 +70,7 @@ describe('cartao da Point Mini lido do Mercado Pago', () => {
       authorizationCode: '123456',
       acquirerReference: '000123456789',
       externalReference: null,
+      tableHint: null,
       pointOfInteractionType: 'POINT',
       feeCents: 75,
       netCents: 4_425,
@@ -315,5 +318,141 @@ describe('o comeco da busca da Mini (since)', () => {
     expect(iso(cardMachineSearchBegin('2026-10-15T20:40:30.000Z', now))).toBe(
       '2026-10-15T20:40:00.000Z',
     );
+  });
+});
+
+describe('a dica de mesa na descricao do pagamento (caixa de entrada)', () => {
+  it.each([
+    ['Mesa 12', '12'],
+    ['mesa 07', '7'],
+    ['MESA N. 3', '3'],
+    ['m12', '12'],
+    ['Cobranca M-4 varanda', '4'],
+    ['12', '12'],
+    [' 012 ', '12'],
+    ['0', '0'],
+  ])('%p vira a dica %p', (descricao, dica) => {
+    expect(dicaDeMesa(descricao)).toBe(dica);
+  });
+
+  // Sem a palavra "mesa", numero no meio do texto e de pedido ou de produto:
+  // a dica errada desempataria duas mesas pedidas para a mesa errada.
+  it.each([
+    ['Mesa 1234'],
+    ['2x 12'],
+    ['Point'],
+    [''],
+    ['1234'],
+    ['Pedido 12'],
+    ['Pedido 012'],
+    ['Coca 350'],
+    ['Chopp 500'],
+  ])('%p nao e dica', (descricao) => {
+    expect(dicaDeMesa(descricao)).toBeNull();
+  });
+
+  it('nao le o que nao e texto', () => {
+    expect(dicaDeMesa(12)).toBeNull();
+    expect(dicaDeMesa(null)).toBeNull();
+    expect(dicaDeMesa({ mesa: 12 })).toBeNull();
+  });
+
+  it('o retrato do pagamento leva so a dica: a descricao crua nunca sai do cliente', () => {
+    const descricao = 'Mesa 12 - cliente Joao Silva cpf 123';
+    const lido = lerPagamentoDeMaquininha(
+      pagamento({ description: descricao }),
+    );
+    // Tres grupos de digitos, mas a palavra "mesa" decide.
+    expect(lido?.tableHint).toBe('12');
+    expect(Object.keys(lido ?? {})).not.toContain('description');
+    expect(JSON.stringify(lido)).not.toContain('Joao');
+  });
+});
+
+describe('a busca paginada da caixa de entrada', () => {
+  const janela = {
+    begin: new Date('2026-10-15T05:00:00Z'),
+    end: new Date('2026-10-15T17:02:00Z'),
+  };
+  const pagina = (inicio: number, quantos: number, total?: number) => ({
+    status: 200,
+    body: {
+      results: Array.from({ length: quantos }, (_, i) =>
+        pagamento({
+          id: 1_000 + inicio + i,
+          date_created: new Date(
+            Date.UTC(2026, 9, 15, 12, 0, inicio + i),
+          ).toISOString(),
+        }),
+      ),
+      ...(total === undefined ? {} : { paging: { total } }),
+    },
+  });
+  const offsets = (transport: ScriptedTransport) =>
+    transport.calls.map((call) => new URL(call.url).searchParams.get('offset'));
+
+  it('le de 50 em 50, do mais antigo ao mais novo, ate a pagina curta', async () => {
+    const transport = new ScriptedTransport({
+      '/v1/payments/search': [pagina(0, 50), pagina(50, 50), pagina(100, 7)],
+    });
+    const lido = await client(transport).searchApprovedPaged(janela);
+    expect(lido.payments).toHaveLength(107);
+    expect(lido.truncated).toBe(false);
+    expect(lido.lastCreatedAt).toBe('2026-10-15T12:01:46.000Z');
+    expect(offsets(transport)).toEqual(['0', '50', '100']);
+    const query = new URL(transport.calls[0].url).searchParams;
+    expect(query.get('criteria')).toBe('asc');
+    expect(query.get('limit')).toBe('50');
+    expect(query.get('status')).toBe('approved');
+  });
+
+  it('para no total que o provedor informa, sem uma pagina vazia a mais', async () => {
+    const transport = new ScriptedTransport({
+      '/v1/payments/search': [pagina(0, 50, 100), pagina(50, 50, 100)],
+    });
+    const lido = await client(transport).searchApprovedPaged(janela);
+    expect(lido.payments).toHaveLength(100);
+    expect(offsets(transport)).toEqual(['0', '50']);
+  });
+
+  it('ate 10 paginas: o que sobra fica para a passada seguinte, marcado', async () => {
+    const transport = new ScriptedTransport({
+      // O ultimo roteiro se repete: o provedor nunca acaba.
+      '/v1/payments/search': [pagina(0, 50, 10_000)],
+    });
+    const lido = await client(transport).searchApprovedPaged(janela);
+    expect(CARD_MACHINE_SEARCH_MAX_PAGES).toBe(10);
+    expect(transport.calls).toHaveLength(10);
+    expect(lido.truncated).toBe(true);
+  });
+
+  it('pagina ilegivel no meio e erro retentavel, nunca uma lista pela metade', async () => {
+    const transport = new ScriptedTransport({
+      '/v1/payments/search': [
+        pagina(0, 50),
+        { status: 200, body: { results: null } },
+      ],
+    });
+    await expect(
+      client(transport).searchApprovedPaged(janela),
+    ).rejects.toMatchObject({
+      code: 'MERCADOPAGO_CARD_MACHINE_SEARCH_MALFORMED',
+      retryable: true,
+    });
+  });
+
+  it('401 vira conta revogada e 429 vira retentavel', async () => {
+    const revogada = new ScriptedTransport({
+      '/v1/payments/search': [{ status: 401, body: {} }],
+    });
+    await expect(
+      client(revogada).searchApprovedPaged(janela),
+    ).rejects.toBeInstanceOf(CardMachineProviderUnavailableError);
+    const cheia = new ScriptedTransport({
+      '/v1/payments/search': [{ status: 429, body: {} }],
+    });
+    await expect(
+      client(cheia).searchApprovedPaged(janela),
+    ).rejects.toMatchObject({ retryable: true });
   });
 });

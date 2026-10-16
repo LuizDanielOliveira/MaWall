@@ -262,6 +262,36 @@ test("os clientes sob demanda da Central tambem so chamam rotas que o servidor d
   assert.deepEqual([...orfas].sort(), []);
 });
 
+/*
+ * A CAIXA DE ENTRADA DA POINT MINI (PK-30): as cinco rotas que a tela chama
+ * existem no servidor com o verbo certo. O cruzamento geral acima ja pegaria
+ * uma rota morta; este caso nomeia as cinco para que sumir uma do cliente
+ * (e nao so do servidor) tambem reprove.
+ */
+test("a caixa de entrada da Point Mini chama rotas que o servidor declara", async () => {
+  const rotas = new Set(
+    (await rotasDoServidor(raizServidor)).map(
+      (rota) => `${rota.verbo} ${esqueleto(rota.caminho)}`,
+    ),
+  );
+  const chamadas = new Set(
+    chamadasDoCliente(await readFile(clienteUrl, "utf8")).map(
+      (chamada) =>
+        `${chamada.verbo} ${esqueleto(chamada.caminho.split("?")[0])}`,
+    ),
+  );
+  for (const rota of [
+    "GET payments/card-machine/inbox",
+    "POST payments/card-machine/inbox/*/attach",
+    "POST payments/card-machine/inbox/*/dismiss",
+    "POST payments/card-machine/inbox/*/restore",
+    "POST payments/card-machine/inbox/*/stop-auto",
+  ]) {
+    assert.ok(rotas.has(rota), `o servidor nao declara ${rota}`);
+    assert.ok(chamadas.has(rota), `o cliente nao chama ${rota}`);
+  }
+});
+
 test("Sinapse streaming, memory and document readers target declared routes", async () => {
   const routes = new Set(
     (await rotasDoServidor(raizServidor)).map(

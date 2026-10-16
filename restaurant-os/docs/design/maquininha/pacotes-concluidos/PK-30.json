@@ -1,0 +1,123 @@
+{
+  "pacote": "PK-30",
+  "titulo": "Caixa de entrada da Point Mini (servidor): passada por job, casamento puro, livre do alvo, anexo, dispensa e rotas que nao escrevem no GET",
+  "concluidoEm": "2026-10-16",
+  "aceite": [
+    "MIG: services/api prisma generate (ok); node scripts/check-tenant-isolation.mjs (OK: 205 modelos, 114 relacoes compostas, 232 restricoes validadas); node --test scripts/tests/migration-corpus.test.mjs scripts/tests/migration-review-local.test.mjs (16/16)",
+    "MIG: node scripts/check-tenant-query-scoping.mjs reprova por dois arquivos de FORA do pacote (fiscal/fiscal-codes.service.ts e payments/card-terminal-orders.service.ts, ja commitados); nenhum arquivo do PK-30 aparece na lista (o CAS cru do cursor filtra por tenantId)",
+    "services/api UNIT: card-machine-inbox-match.spec, bill-payment-targets.spec, mercadopago-card-machine.client.spec, retention-policy.spec (122/122)",
+    "services/api UNIT (agendamento): background-job.processor.spec (36/36, com o despacho de card-machine-inbox.sync: tela sob o tenant da filial + aviso pelo Redis, tique agendado so vence, servico ausente falha com nome, chave desligada)",
+    "restaurant-os INT: test:integration --runTestsByPath src/payments/card-machine-inbox.integration.spec.ts src/payments/card-machine-payment.integration.spec.ts (37/37), com a prova GETS, o anexo x estorno concorrentes (mutacao sem a trava da conta reprova: o anexo terminava dentro da trava do estorno) e o CAS no relogio do banco",
+    "services/api INV: route-authority-inventory, route-authentication-contract, http-idempotency-route-inventory, financial-http-command-proof, role-negative-authority (247/247)",
+    "restaurant-os: node scripts/check-integration-specs-registered.mjs (OK)",
+    "services/api: tsc --noEmit -p tsconfig.build.json (limpo); eslint dos arquivos tocados (limpo)",
+    "apps/web: node --test src/lib/api-routes-exist-contract.test.mjs src/lib/card-terminal-scenario-coverage.contract.test.mjs (10/10); tsc --noEmit (limpo)"
+  ],
+  "cenarios": {
+    "S177": [
+      "services/api/src/payments/card-machine-inbox-match.spec.ts",
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S181": [
+      "services/api/src/payments/card-machine-inbox-match.spec.ts",
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S182": [
+      "services/api/src/payments/card-machine-inbox-match.spec.ts",
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S183": [
+      "services/api/src/payments/card-machine-inbox-match.spec.ts",
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S184": [
+      "services/api/src/payments/card-machine-inbox-match.spec.ts",
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S185": [
+      "services/api/src/payments/card-machine-inbox-match.spec.ts",
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S187": [
+      "services/api/src/payments/card-machine-inbox-match.spec.ts",
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S188": [
+      "services/api/src/payments/card-machine-inbox-match.spec.ts",
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S190": [
+      "services/api/src/payments/card-machine-inbox-match.spec.ts",
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S191": [
+      "services/api/src/payments/card-machine-inbox-match.spec.ts"
+    ],
+    "S192": [
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S193": [
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S194": [
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S196": [
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S197": [
+      "services/api/src/payments/card-machine-inbox-match.spec.ts",
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S198": [
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S201": [
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S202": [
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S203": [
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S204": [
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S205": [
+      "services/api/src/payments/card-machine-inbox-match.spec.ts",
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S223": [
+      "services/api/src/payments/card-machine-inbox-match.spec.ts",
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ],
+    "S233": [
+      "services/api/src/payments/card-machine-inbox-match.spec.ts",
+      "services/api/src/payments/card-machine-inbox.integration.spec.ts"
+    ]
+  },
+  "decisoes": [
+    "Migracao 20261016150000_mini_caixa_de_entrada (o nome indicado na especificacao, 20261016130000, ja ficava abaixo das migracoes do trilho fiscal 20261016140000/140100; vale a regra do timestamp maior). Tabelas CardMachineInboxItem e CardMachineInboxCursor em branchRequired, FKs compostas NOT VALID + VALIDATE com Branch, CardMachineReceipt (linkedReceiptId) e PaymentCharge (terminalSuspectChargeId); CHECKs de formato e de estado; BranchSettings.miniAutoLink (desligado; o executor e o PK-31). Colunas a mais que a secao 4.10: goneReason/goneAt (a tela precisa distinguir S203, S204 e S233) e lastSuccessAt no cursor (a idade da ultima leitura boa, separada do CAS).",
+    "livreDoAlvo (bills/bill-payment-targets.ts): A(t) = min(R(t) - Res(t), R - Res), uma linha por alvo (conta inteira, parte, saldo fora das partes). O restante da parte e o do registro (registerPaymentInternal), nao o do espelho da tela; o saldo fora das partes mede o total contra a soma das partes. Hoje so o casamento da Mini a usa; o registro, o despachante e o QR passam a usa-la nos pacotes deles (PK-22, PK-43).",
+    "Casamento puro (card-machine-inbox-match.ts): as partes iguais de uma mesma conta sao UM exato (um por conta), e cada cartao fica com a primeira parte que um cartao mais antigo ainda nao tomou; sem isso a S181 viraria duvida ou duplicado. Exato numa parte e sempre EXACT_PART (nunca automatico). A dica so decide entre exatos pedidos; a dica que aponta outra mesa exata contradiz o unico pedido e vira duvida. Soma: 2 a 4 cartoes sem exato, em 20 min, iguais ao livre de UMA conta pedida. Gemeo manual: registro DEBIT/CREDIT_MACHINE sem comprovante e sem estorno, do mesmo valor e tipo, criado entre t-10 min e t+3 h, e SO de conta pedida na janela do cartao (o ultimo bill.payment_requested da sessao entre t-3 h e t+10 min; secao 4.2 \"o alvo pedido tem manualTwin\"); a conta quitada pelo proprio registro conta, porque o pedido veio antes. Alvos do casamento: TODA conta OPEN/PAYMENT_REQUESTED/PARTIALLY_PAID da filial (secao 4.2); a conta sem mesa (balcao, entrega) entra com requestedAt nulo e chega no maximo a exato aberto, duvida ou nada.",
+    "O GET so le: listInbox poe a passada na fila (enqueueCritical com source on-demand, jobId cmi-sync-<tenant>-<filial>-<janela de 8 s>, sem ':' que o BullMQ recusa) sem await e le o banco. Produtor fora ou sem worker critico: silencio (a banda mostra a idade da ultima leitura). Prova GETS: espioes em create/createMany/update/updateMany/upsert/delete/deleteMany de CardMachineInboxItem, CardMachineInboxCursor, PaymentCharge e ExternalPaymentRecord, com o produtor que nunca responde.",
+    "Job card-machine-inbox.sync com duas formas: a posta pela tela (BackgroundJobData novo, source on-demand com scope e scheduledAt canonico; resolveBackgroundJobSchedule aceita) sincroniza a filial em runWithTenantScope, sem lease por nome (o CAS de 8 s no cursor e a barreira por filial); a agendada (5 min, sem filial) so vence OPEN > 12 h na frota inteira por UPDATE cru sob o SystemScope do job (assunto na allowlist de tenant-context). DLQ SelfSuperseding; prioridade 20 na lane critica.",
+    "Sem mexer em payments.module.ts: CardMachineInboxService e classe plana montada por CardMachinePaymentsService (o crivo cardMachineRejection entra por parametro para nao fechar ciclo de import); o servico alcanca o BackgroundJobsService e o processor alcanca o CardMachinePaymentsService por ModuleRef.get(strict:false), ambos @Optional() por ultimo no construtor.",
+    "Sincronizacao: janela [agora-12 h, agora+2 min] na primeira, depois [fim-5 min, agora+2 min]; busca paginada crescente (offset de 50 ate 10 paginas; truncada continua do ultimo date_created); crivo identico ao vinculo + sem external_reference + fora de alreadyTaken (comprovante em qualquer filial do tenant ou providerChargeId de cobranca nossa); upsert por (tenant, filial, provider, providerPaymentId) que so atualiza lastSeenAt (estado nunca regride). Reavaliacao dos OPEN: comprovante nesta filial vira LINKED, em outra vira GONE OTHER_BRANCH, cobranca nossa vira GONE TERMINAL_CHARGE, suspeita cuja order ficou final sai da espera (ou GONE se o id for o dela). Falha: 401/403 -> ACCOUNT_REVOKED (banda revoked), resto -> codigo do adaptador (banda stale); nunca lanca.",
+    "Vinculo (registerLinkedWithin) baixa o item na MESMA transacao do comprovante (OPEN ou DISMISSED -> LINKED TAP) e marca GONE OTHER_BRANCH o mesmo pagamento aberto nas outras filiais do tenant (S204). A releitura que diz nao aprovado (ou 404) marca o item GONE (S203), fora da transacao, por CAS. Anexo (S184) pelo kernel com escopo payment.card-machine.attach, sem dinheiro novo; dismiss/restore/stop-auto por CAS com recibo http e escopos proprios em MONEY_COMMAND_SCOPES (guarda de retencao).",
+    "Retencao: as duas tabelas em COMMERCIAL_LEDGER, ARCHIVE_ONLY, 1.825 dias (o item segue o comprovante; dispensado e vencido sao rastro do fechamento). Nenhum DELETE novo; RETENTION_POLICY_VERSION nao mudou (nada que purga mudou).",
+    "Rodada 2 (revisao independente): (1) attachReceiptWithin trava a conta (lockBillForUpdate) ANTES de ler o registro, a mesma trava do reversePayment: sem ela, anexo e estorno concorrentes colavam o comprovante num registro estornado; (2) o CAS de 8 s do cursor roda no relogio do banco (UPDATE cru com now() AT TIME ZONE UTC e COALESCE no lugar de OR, que o guarda do SQL cru recusa); o teto e de PASSADAS (7,5/min), e cada passada busca ate 10 paginas; (3) a dica de mesa sem a palavra \"mesa\"/\"m\" so vale quando a descricao inteira e o numero (\"Pedido 12\", \"Coca 350\" e \"Chopp 500\" nao sao dica); (4) a auditoria payment.card_machine.gone usa o id do item (providerPaymentId no corpo); (5) caso [S197] no INB (cobranca Orders viva de mesmo valor: TERMINAL_SUSPECT, sem alvo, nunca automatico)."
+  ],
+  "pendencias": [
+    "DECISAO DO DONO (retencao): a secao 4.10 diz \"dispensados ficam ate o fechamento do mes\"; o PK-30 leu isso como \"o dispensado precisa existir ate o fechamento\" e pos as duas tabelas em COMMERCIAL_LEDGER, ARCHIVE_ONLY, 1.825 dias (o item segue o comprovante, sem purga mensal). Se o dono quiser purgar dispensados/vencidos depois do fechamento do mes, e uma regra nova de retencao (e RETENTION_POLICY_VERSION muda).",
+    "Permissao do GET da caixa: a especificacao pede bill.payment.register OU cash_register.view; o PermissionGuard so conhece E. Hoje a rota exige bill.payment.register. Precisa de um decorator \"uma ou outra\" em auth/ (fora do pacote); depois, trocar a permissao da rota e a linha do route-authority-inventory.",
+    "Corpo do aviso que sai do worker: o processor publica pelo publishIntegrationInvalidation (eventType payment.card_machine.inbox_updated, nas salas da filial), e a tela recebe { eventId, deliveryId, identityVersion }, nao { count, revision } da secao 4.4. A tela rele pelo nome do evento, entao funciona; o contrato unico pede um metodo proprio em domain-events/redis-realtime-effect.publisher.ts (publishCardMachineInboxUpdated), fora do pacote.",
+    "S183 e S223 com o Pix do QR VIVO: os casos de integracao simulam o Pix com um registro PIX_EXTERNAL ja liquidado. Com uma cobranca viva no alvo, liveTerminal tira o alvo do casamento (daria NONE). Quando o payLinkId existir (PK-42/PK-22), as cobrancas do QR saem da trava liveTerminal (secao 3.6) e os dois casos ganham a metade \"antes de o Pix liquidar\".",
+    "Chaves CARD_MACHINE_INBOX_SYNC_INTERVAL_MS e CARD_MACHINE_INBOX_SYNC_ENABLED nao declaradas em config/env.schema.ts (fora do pacote): valem os padroes (5 min, auto).",
+    "payments.module.ts (fora do pacote): exportar CardMachinePaymentsService tiraria o ModuleRef.get do processor.",
+    "PK-31: vinculo automatico (miniAutoLink, autoLinkEligibleAt, MINI_AUTO_LINK_QUIET_MS, executor no job e na payment.reconcile), S200 (refundedAfterLinkAt) e o alerta CARD_MACHINE_UNLINKED. PK-10: CardTerminalContext.miniInbox. PK-19: bloco \"Mini sem conta\" no fechamento (o GET ja devolve foot.dismissed e foot.expired). PK-32: a tela.",
+    "Fora do pacote, achado ao rodar as provas: check-tenant-query-scoping.mjs reprova por fiscal/fiscal-codes.service.ts (8) e payments/card-terminal-orders.service.ts (2); payment-charges.tenant-boundary.spec.ts reprova (a varredura entra duas vezes no SystemScope payment-reconciliation-sweep). Nenhum dos dois arquivos foi tocado aqui.",
+    "FREEZE (payment-rail-freeze.spec.ts) reprova no ramo, como esperado: o PK-30 muda e cria arquivos em services/api/src/payments (card-machine-payments.service.ts, mercadopago-card-machine.client.ts, payments.controller.ts, card-machine-inbox.service.ts, card-machine-inbox-match.ts). So o PK-28 repina, com a frase do dono (D-47)."
+  ]
+}

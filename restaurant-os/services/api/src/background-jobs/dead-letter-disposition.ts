@@ -92,6 +92,13 @@ export const DEAD_LETTER_DISPOSITIONS = {
   [BackgroundJobName.LoyaltyReconcile]: DeadLetterDisposition.SelfSuperseding,
   [BackgroundJobName.StoreOrderReviewRedact]:
     DeadLetterDisposition.SelfSuperseding,
+
+  // PK-30: a caixa de entrada da Mini e um espelho da conta do Mercado Pago.
+  // A passada seguinte (a proxima tela aberta, ou o tique de 5 min) le a
+  // mesma janela de novo, e o `upsert` pela chave do pagamento nao duplica.
+  // Nenhum dinheiro se move aqui: o vinculo e sempre um toque (ou o PK-31).
+  [BackgroundJobName.CardMachineInboxSync]:
+    DeadLetterDisposition.SelfSuperseding,
 } as const satisfies Record<BackgroundJobName, DeadLetterDisposition>;
 
 /**

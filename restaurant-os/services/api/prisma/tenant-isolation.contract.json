@@ -70,6 +70,8 @@
       "BranchOpeningHours",
       "BranchSettings",
       "BranchStorefrontSlug",
+      "CardMachineInboxCursor",
+      "CardMachineInboxItem",
       "CardMachineReceipt",
       "CashMethodReconciliation",
       "CashMovement",
@@ -1947,6 +1949,66 @@
         "id"
       ],
       "constraint": "ProductFiscalCode_product_scope_fkey"
+    },
+    {
+      "model": "CardMachineInboxItem",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "CardMachineInboxItem_branch_scope_fkey"
+    },
+    {
+      "model": "CardMachineInboxItem",
+      "field": "receipt",
+      "target": "CardMachineReceipt",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "linkedReceiptId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "CardMachineInboxItem_receipt_scope_fkey"
+    },
+    {
+      "model": "CardMachineInboxItem",
+      "field": "terminalSuspectCharge",
+      "target": "PaymentCharge",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "terminalSuspectChargeId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "CardMachineInboxItem_terminal_charge_scope_fkey"
+    },
+    {
+      "model": "CardMachineInboxCursor",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "CardMachineInboxCursor_branch_scope_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -2174,7 +2236,14 @@
     "CategoryFiscalCode_source_check",
     "ProductFiscalCode_product_scope_fkey",
     "ProductFiscalCode_codes_check",
-    "ProductFiscalCode_source_check"
+    "ProductFiscalCode_source_check",
+    "CardMachineInboxItem_branch_scope_fkey",
+    "CardMachineInboxItem_receipt_scope_fkey",
+    "CardMachineInboxItem_terminal_charge_scope_fkey",
+    "CardMachineInboxItem_shape_check",
+    "CardMachineInboxItem_state_check",
+    "CardMachineInboxCursor_branch_scope_fkey",
+    "CardMachineInboxCursor_shape_check"
   ],
   "acceptedDebt": [
     {

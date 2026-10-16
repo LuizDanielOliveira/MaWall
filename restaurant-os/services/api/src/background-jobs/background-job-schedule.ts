@@ -40,6 +40,16 @@ export function resolveBackgroundJobSchedule(
       : { schemaVersion: 1, source: 'bullmq-job-scheduler', timestamp };
   }
 
+  if (isOnDemandV2(data)) {
+    // Trabalho posto por uma tela: nunca tem identidade de scheduler, e o
+    // instante logico e o comeco da janela que ela carimbou.
+    if (job.repeatJobKey !== undefined) return null;
+    const timestamp = canonicalEpoch(data.scheduledAt);
+    return timestamp === null
+      ? null
+      : { schemaVersion: 1, source: 'legacy-job-timestamp', timestamp };
+  }
+
   if (isManualRedriveV2(data)) {
     if (job.repeatJobKey !== undefined) return null;
     if (data.scheduledAt !== null) {
@@ -120,6 +130,30 @@ function isManualRedriveV2(
     candidate.source === 'manual-redrive' &&
     (candidate.scheduledAt === null ||
       typeof candidate.scheduledAt === 'string')
+  );
+}
+
+/**
+ * O envelope sob demanda (PK-30): carimbo canonico e a filial com os dois ids
+ * em texto. Job slot-based nunca chega por aqui (nao tem watermark para um
+ * carimbo injetado avancar).
+ */
+export function isOnDemandV2(
+  value: unknown,
+): value is Extract<BackgroundJobData, { source: 'on-demand' }> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  const scope = candidate.scope as Record<string, unknown> | null | undefined;
+  return (
+    candidate.schemaVersion === 2 &&
+    candidate.source === 'on-demand' &&
+    typeof candidate.scheduledAt === 'string' &&
+    !!scope &&
+    typeof scope === 'object' &&
+    typeof scope.tenantId === 'string' &&
+    scope.tenantId.length > 0 &&
+    typeof scope.branchId === 'string' &&
+    scope.branchId.length > 0
   );
 }
 

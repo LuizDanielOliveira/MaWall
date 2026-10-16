@@ -1438,6 +1438,50 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
       'Referencia PSP e consentimento, sem PAN/CVV. A anonimizacao da conta impede uso; o monitor diario elimina o customer no PSP antes da referencia local. Falha/revogacao do merchant conserva a referencia para retentativa, nunca declara purga externa concluida.',
   },
   {
+    // PK-30 (16/10/2026), a caixa de entrada da Point Mini: um item por
+    // pagamento aprovado de cartao lido da conta do Mercado Pago da filial. O
+    // item VINCULADO segue o comprovante (`CardMachineReceipt`, que prova
+    // dinheiro que entrou); o DISPENSADO ("Nao e de conta") e o VENCIDO sao o
+    // rastro do fechamento do caixa ("Mini sem conta"). Nenhum dado do
+    // pagador: quatro ultimos digitos, bandeira, valor e a dica de mesa (so
+    // digitos; a descricao crua nunca e gravada). A nota da dispensa e do
+    // operador, ate 200. Arquivo como o razao comercial, nunca DELETE.
+    // DECISAO sobre a secao 4.10 ("dispensados ficam ate o fechamento do
+    // mes"): lida como piso de visibilidade, nao como prazo de purga. O
+    // dispensado tem de existir pelo menos ate o fechamento do mes (e la que
+    // "Mini sem conta" e conferido); purga-lo depois pediria um executor de
+    // DELETE novo para uma linha sem dado pessoal, e o vinculado na mesma
+    // tabela segue o comprovante (5 anos). Fica tudo no prazo do comprovante.
+    key: 'card-machine-inbox-item',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'CardMachineInboxItem',
+    table: 'CardMachineInboxItem',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: false,
+    rationale:
+      'Rastro de pagamento aprovado na Point Mini: vinculado segue o comprovante, dispensado e vencido aparecem no fechamento do caixa; arquivo de 5 anos como o razao comercial, sem dado do pagador (so os quatro ultimos digitos).',
+  },
+  {
+    // O cursor da sincronizacao, uma linha por filial: hora da ultima leitura,
+    // fim da janela e o codigo da ultima falha. Reconstruivel (sem ele, a
+    // passada seguinte le as 12 h de novo), mas fica com a caixa de entrada
+    // pela mesma politica de arquivo: e a prova de quando a filial leu a conta.
+    key: 'card-machine-inbox-cursor',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'CardMachineInboxCursor',
+    table: 'CardMachineInboxCursor',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: false,
+    rationale:
+      'Cursor tecnico da leitura da conta do Mercado Pago por filial, sem dado pessoal; acompanha a politica da caixa de entrada.',
+  },
+  {
     key: 'loyalty-ledger-entry',
     dataClass: 'COMMERCIAL_LEDGER',
     model: 'LoyaltyLedgerEntry',

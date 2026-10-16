@@ -18,21 +18,45 @@
  * Mercado Pago (`prepareLink`) e rede e NAO pode acontecer com transacao aberta;
  * o registro e o comprovante vao para o kernel transacional junto com o recibo
  * de idempotencia. Comentario sem acento de proposito (catraca de i18n).
+ *
+ * A CAIXA DE ENTRADA (PK-30, especificacao-v2 secao 4): o garcom com a Mini
+ * nao abre o MaWall. O job `card-machine-inbox.sync` le a conta da filial e
+ * grava cada pagamento aprovado como item (`CardMachineInboxService`); a tela
+ * le a caixa (`listInbox`, so banco, e poe a passada na fila sem esperar) e
+ * vincula com um toque pelo MESMO `registerLinkedWithin`, que baixa o item na
+ * mesma transacao do comprovante. "Anexar comprovante" a um registro manual
+ * que ja existia e `attachReceiptWithin`; "Nao e de conta", "Desfazer" e
+ * "Nao vincular" sao CAS sobre o status do item.
  */
 
 import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { BillStatus, PaymentMethod, Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { effectiveActorId } from '../auth/effective-actor';
 import { AuditLogService } from '../audit/audit.service';
+import { BackgroundJobsService } from '../background-jobs/background-jobs.service';
+import { BackgroundJobName } from '../background-jobs/background-jobs.types';
 import { BillsService } from '../bills/bills.service';
 import { PrismaService } from '../database/prisma.service';
+import { lockBillForUpdate } from '../database/transaction-locks';
 import type { TransactionalIdempotencyCommandContext } from '../domain-events/idempotency.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import {
+  CARD_MACHINE_INBOX_SYNC_MIN_INTERVAL_MS,
+  CardMachineInboxService,
+  type CardMachineInboxAviso,
+  inicioDoDiaLocal,
+  type CardMachineInboxScope,
+  type CardMachineInboxSyncResult,
+  type CardMachineInboxView,
+} from './card-machine-inbox.service';
 import {
   CardMachineProviderUnavailableError,
   type CardMachineCardType,
@@ -115,6 +139,34 @@ export type CardMachineLinkSnapshot = CardMachinePayment & {
 
 export type PreparedCardMachineLink =
   { ok: true; snapshot: CardMachineLinkSnapshot } | { ok: false; error: Error };
+
+/** Os motivos de "Nao e de conta" (D-30), na ordem da folha da tela. */
+export const CARD_MACHINE_DISMISS_REASONS = [
+  'NOT_A_BILL',
+  'TIP',
+  'OTHER_BRANCH',
+  'TEST',
+  'OVER_BILL',
+  'OTHER',
+] as const;
+export type CardMachineDismissReason =
+  (typeof CARD_MACHINE_DISMISS_REASONS)[number];
+
+export type CardMachineAttachInput = { billId: string; paymentId: string };
+
+/** O anexo conferido, pronto para o comprovante (fase 0 do anexo). */
+export type PreparedCardMachineAttach =
+  | { ok: true; itemId: string; snapshot: CardMachineLinkSnapshot }
+  | { ok: false; error: Error };
+
+/** O item da caixa como as rotas de escrita devolvem. */
+export type CardMachineInboxItemOutcome = {
+  itemId: string;
+  status: string;
+  dismissReason: string | null;
+  dismissedAt: string | null;
+  autoLinkHeld: boolean;
+};
 
 /** Debito e pre-pago entram no caixa como debito; credito como credito. */
 export function paymentMethodForCard(
@@ -230,12 +282,30 @@ export function cardMachineRejection(
 
 @Injectable()
 export class CardMachinePaymentsService {
+  /** A caixa de entrada: mesmo banco, mesmo registry, o MESMO crivo. */
+  readonly inbox: CardMachineInboxService;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly registry: MercadoPagoCardMachineRegistry,
     private readonly bills: BillsService,
     private readonly audit: AuditLogService,
-  ) {}
+    /**
+     * NOVOS E POR ULTIMO, `@Optional()`: as provas montam este servico por
+     * posicao. O `ModuleRef` alcanca o produtor de jobs sem importar o modulo
+     * dele (`BackgroundJobsModule` ja importa `PaymentsModule`; o inverso
+     * fecharia um ciclo). Sem ele, o GET da caixa so le o banco.
+     */
+    @Optional() private readonly moduleRef?: ModuleRef,
+    @Optional() private readonly realtime?: RealtimeService,
+  ) {
+    this.inbox = new CardMachineInboxService(
+      prisma,
+      registry,
+      cardMachineRejection,
+      () => this.realtime,
+    );
+  }
 
   /** A tela mostra a busca? So se ha conta do Mercado Pago ativa na filial. */
   async availability(user: JwtPayload): Promise<{ available: boolean }> {
@@ -348,6 +418,12 @@ export class CardMachinePaymentsService {
         throw translateProviderError(error);
       }
       if (!payment || payment.providerPaymentId !== input.providerPaymentId) {
+        await this.inboxItemGone(
+          user,
+          input.providerPaymentId,
+          'NOT_FOUND',
+          now,
+        );
         throw conflict(
           'CARD_MACHINE_PAYMENT_NOT_FOUND',
           'Pagamento nao encontrado na conta do Mercado Pago da filial.',
@@ -377,14 +453,27 @@ export class CardMachinePaymentsService {
         now,
         maxAgeMs: CARD_MACHINE_LINK_MAX_AGE_HOURS * 3_600_000,
       });
-      if (rejection) throw conflict(rejection.code, rejection.message);
+      if (rejection) {
+        // A releitura diz que o dinheiro nao esta mais la (estornado, em
+        // disputa): o item da caixa de entrada sai com a frase da S203, e nada
+        // e registrado.
+        if (rejection.code === 'CARD_MACHINE_PAYMENT_NOT_APPROVED') {
+          await this.inboxItemGone(
+            user,
+            input.providerPaymentId,
+            'NOT_APPROVED',
+            now,
+          );
+        }
+        throw conflict(rejection.code, rejection.message);
+      }
       const taken = await this.alreadyTaken(user.tenantId, [
         payment.providerPaymentId,
       ]);
       if (taken.has(payment.providerPaymentId)) {
-        throw conflict(
-          'CARD_MACHINE_PAYMENT_ALREADY_LINKED',
-          'Este pagamento ja esta vinculado ou e uma cobranca do proprio MaWall.',
+        throw await this.alreadyLinkedConflict(
+          user.tenantId,
+          payment.providerPaymentId,
         );
       }
       return {
@@ -491,6 +580,11 @@ export class CardMachinePaymentsService {
       }
       throw error;
     }
+    await this.settleInboxItemWithin(command.tx, user, {
+      providerPaymentId: snapshot.providerPaymentId,
+      receiptId,
+      linkMode: 'TAP',
+    });
     await this.audit.createWithin(command.tx, {
       tenantId: user.tenantId,
       branchId,
@@ -510,6 +604,765 @@ export class CardMachinePaymentsService {
       },
     });
     return bill;
+  }
+
+  /**
+   * A BAIXA DO ITEM DA CAIXA DE ENTRADA, dentro da transacao do comprovante
+   * (secao 4.4: "na mesma transacao"). O item desta filial vira LINKED (de
+   * OPEN, ou de DISMISSED: o dinheiro foi parar numa conta, entao nao e "fora
+   * de conta"); o mesmo pagamento aberto em OUTRA filial do tenant (a mesma
+   * conta do Mercado Pago servindo duas filiais) vira GONE, com a frase da
+   * S204. Sem item (o vinculo veio da busca antes da sincronizacao), nada a
+   * baixar: a sincronizacao nunca cria item de pagamento com comprovante.
+   */
+  private async settleInboxItemWithin(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    input: {
+      providerPaymentId: string;
+      receiptId: string;
+      linkMode: 'TAP' | 'ATTACH';
+      itemId?: string;
+    },
+  ): Promise<number> {
+    const branchId = requireBranch(user);
+    const now = new Date();
+    const baixado = await tx.cardMachineInboxItem.updateMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        provider: MERCADOPAGO_PROVIDER,
+        providerPaymentId: input.providerPaymentId,
+        ...(input.itemId
+          ? { id: input.itemId, status: 'OPEN' }
+          : { status: { in: ['OPEN', 'DISMISSED'] } }),
+      },
+      data: {
+        status: 'LINKED',
+        linkMode: input.linkMode,
+        linkedReceiptId: input.receiptId,
+        linkedBy: effectiveActorId(user),
+        linkedAt: now,
+        dismissReason: null,
+        dismissNote: null,
+        dismissedBy: null,
+        dismissedAt: null,
+      },
+    });
+    await tx.cardMachineInboxItem.updateMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId: { not: branchId },
+        provider: MERCADOPAGO_PROVIDER,
+        providerPaymentId: input.providerPaymentId,
+        status: 'OPEN',
+      },
+      data: { status: 'GONE', goneReason: 'OTHER_BRANCH', goneAt: now },
+    });
+    return baixado.count;
+  }
+
+  /**
+   * Depois do commit de um vinculo ou anexo: a caixa desta filial e a das
+   * outras filiais que tinham o mesmo pagamento releem. Nunca lanca.
+   */
+  async announceInboxLink(
+    user: JwtPayload,
+    providerPaymentId: string,
+  ): Promise<void> {
+    try {
+      const itens = await this.prisma.cardMachineInboxItem.findMany({
+        where: {
+          tenantId: user.tenantId,
+          provider: MERCADOPAGO_PROVIDER,
+          providerPaymentId,
+        },
+        select: { branchId: true },
+      });
+      const filiais = new Set(itens.map((item) => item.branchId));
+      if (user.branchId) filiais.add(user.branchId);
+      for (const branchId of filiais) {
+        await this.inbox.announce({ tenantId: user.tenantId, branchId });
+      }
+    } catch {
+      /* aviso e conveniencia: a tela tambem rele pela cadencia */
+    }
+  }
+
+  /**
+   * A releitura no provedor disse que o pagamento nao esta aprovado (ou nao
+   * existe): o item ABERTO desta filial sai da caixa como GONE. Fora de
+   * transacao (fase 0), por CAS; falha aqui nao muda a recusa que o toque
+   * recebe.
+   */
+  private async inboxItemGone(
+    user: JwtPayload,
+    providerPaymentId: string,
+    reason: 'NOT_APPROVED' | 'NOT_FOUND',
+    now: Date,
+  ): Promise<void> {
+    if (!user.branchId) return;
+    try {
+      // O id do item, para a auditoria ficar no mesmo rastro das outras
+      // transicoes dele (dispensado, desfeito, "nao vincular").
+      const item = await this.prisma.cardMachineInboxItem.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          branchId: user.branchId,
+          provider: MERCADOPAGO_PROVIDER,
+          providerPaymentId,
+          status: 'OPEN',
+        },
+        select: { id: true },
+      });
+      if (!item) return;
+      const feito = await this.prisma.cardMachineInboxItem.updateMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId: user.branchId,
+          id: item.id,
+          status: 'OPEN',
+        },
+        data: { status: 'GONE', goneReason: reason, goneAt: now },
+      });
+      if (feito.count > 0) {
+        await this.audit.create({
+          tenantId: user.tenantId,
+          branchId: user.branchId,
+          userId: effectiveActorId(user),
+          action: 'payment.card_machine.gone',
+          entity: 'CardMachineInboxItem',
+          entityId: item.id,
+          after: { providerPaymentId, reason },
+        });
+        await this.inbox.announce(
+          { tenantId: user.tenantId, branchId: user.branchId },
+          now,
+        );
+      }
+    } catch {
+      /* a recusa do toque e o que importa; a passada seguinte reavalia */
+    }
+  }
+
+  /**
+   * A CAIXA DE ENTRADA DA TELA (`GET /payments/card-machine/inbox`). So le o
+   * banco; a passada no Mercado Pago vai para a fila do job, sem esperar.
+   *
+   * Sem conta do Mercado Pago e sem historico na filial, a banda e `off` e a
+   * secao nao monta. A conta que deixou de valer (o gerente desvinculou no
+   * meio do turno, a renovacao falhou) nao esconde nada: os itens abertos, o
+   * "fora de conta hoje" e os vencidos continuam, com a banda `revoked`
+   * (S201), e nenhuma passada vai para a fila.
+   */
+  async listInbox(
+    user: JwtPayload,
+    now: Date = new Date(),
+  ): Promise<CardMachineInboxView> {
+    const branchId = requireBranch(user);
+    const scope = { tenantId: user.tenantId, branchId };
+    if (!(await this.registry.availableFor(scope))) {
+      if (await this.inboxTemRastro(scope)) {
+        return this.inbox.read(scope, now, { revoked: true });
+      }
+      return {
+        serverNow: now.toISOString(),
+        revision: 'off',
+        count: 0,
+        connection: {
+          state: 'off',
+          syncedAt: null,
+          lastSuccessAt: null,
+          errorCode: null,
+        },
+        items: [],
+        recent: [],
+        foot: {
+          dismissed: { count: 0, amountCents: 0, items: [] },
+          expired: { count: 0, amountCents: 0 },
+        },
+      };
+    }
+    this.requestInboxSync(scope, now);
+    return this.inbox.read(scope, now);
+  }
+
+  /**
+   * Ha o que mostrar com a conta fora? Uma conta do Mercado Pago que ja foi
+   * autorizada (revogada, desligada) ou um cursor ou item da caixa na filial.
+   * A conta so pendente de autorizacao, sem historico, e "sem conta".
+   */
+  private async inboxTemRastro(scope: CardMachineInboxScope): Promise<boolean> {
+    const conta = await this.prisma.paymentProviderAccount.findFirst({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        provider: MERCADOPAGO_PROVIDER,
+        status: { not: 'PENDING_AUTHORIZATION' },
+      },
+      select: { id: true },
+    });
+    return conta !== null || (await this.inbox.temHistorico(scope));
+  }
+
+  /**
+   * O aviso da caixa depois do COMMIT: sob o kernel HTTP (`execution:
+   * 'http'`, a transacao ambiente), ele espera a transacao fechar; fora dela,
+   * a transacao do proprio servico ja fechou e o aviso sai agora.
+   */
+  private async announceAfterCommit(
+    scope: CardMachineInboxScope,
+    now: Date,
+  ): Promise<void> {
+    const avisar = () => this.inbox.announce(scope, now);
+    if (!this.prisma.deferAfterCommitIfActive(avisar)) await avisar();
+  }
+
+  /**
+   * O 409 ALREADY_LINKED com quem vinculou e a que conta (S194: "Ana ja
+   * vinculou a Mesa 7 / Nada foi registrado duas vezes"). Lido fora da
+   * transacao que perdeu; sem comprovante, a recusa de sempre.
+   */
+  async alreadyLinkedConflict(
+    tenantId: string,
+    providerPaymentId: string,
+  ): Promise<ConflictException> {
+    const quem = await this.inbox
+      .quemVinculou(tenantId, providerPaymentId)
+      .catch(() => null);
+    return new ConflictException({
+      code: 'CARD_MACHINE_PAYMENT_ALREADY_LINKED',
+      message: quem
+        ? 'Este pagamento ja foi vinculado. Nada foi registrado duas vezes.'
+        : 'Este pagamento ja esta vinculado ou e uma cobranca do proprio MaWall.',
+      linkedBy: quem?.linkedBy ?? null,
+      linkedTo: quem?.linkedTo ?? null,
+    });
+  }
+
+  /**
+   * Poe a passada da filial na fila do job, sem esperar e sem escrever no
+   * banco. `jobId` por filial e janela de 8 s: dez telas abertas no mesmo
+   * salao viram uma passada so. Produtor fora do ar e silencio: a tela le o
+   * que o banco tem, e a banda mostra a idade da ultima passada.
+   */
+  requestInboxSync(scope: CardMachineInboxScope, now: Date = new Date()): void {
+    let jobs: Pick<BackgroundJobsService, 'enqueueCritical'> | undefined;
+    try {
+      jobs = this.moduleRef?.get(BackgroundJobsService, { strict: false });
+    } catch {
+      jobs = undefined;
+    }
+    if (!jobs) return;
+    const janela = Math.floor(
+      now.getTime() / CARD_MACHINE_INBOX_SYNC_MIN_INTERVAL_MS,
+    );
+    void jobs
+      .enqueueCritical(
+        BackgroundJobName.CardMachineInboxSync,
+        {
+          schemaVersion: 2,
+          source: 'on-demand',
+          scheduledAt: new Date(
+            janela * CARD_MACHINE_INBOX_SYNC_MIN_INTERVAL_MS,
+          ).toISOString(),
+          scope: { tenantId: scope.tenantId, branchId: scope.branchId },
+        },
+        { jobId: `cmi-sync-${scope.tenantId}-${scope.branchId}-${janela}` },
+      )
+      .catch(() => undefined);
+  }
+
+  /** O corpo do job por filial (so o job chama). */
+  syncInbox(
+    scope: CardMachineInboxScope,
+    now: Date = new Date(),
+    aviso?: CardMachineInboxAviso,
+  ): Promise<CardMachineInboxSyncResult> {
+    return this.inbox.syncIfStale(scope, now, aviso);
+  }
+
+  /** O corpo do job periodico, sem filial: vence o que passou das 12 h. */
+  expireInbox(
+    now: Date = new Date(),
+    aviso?: CardMachineInboxAviso,
+  ): Promise<{ expired: number }> {
+    return this.inbox.expireStale(now, aviso);
+  }
+
+  /**
+   * "NAO E DE CONTA" (D-30, `cash_register.manage`). CAS sobre OPEN: duas
+   * telas, uma dispensa; a outra recebe 409 e rele. O item continua visivel no
+   * rodape "Fora de conta hoje" e no fechamento do caixa.
+   */
+  async dismissInboxItem(
+    user: JwtPayload,
+    itemId: string,
+    input: { reason: CardMachineDismissReason; note?: string },
+    now: Date = new Date(),
+  ): Promise<CardMachineInboxItemOutcome> {
+    const branchId = requireBranch(user);
+    const actorId = effectiveActorId(user);
+    const note = input.note?.trim() ? input.note.trim().slice(0, 200) : null;
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const feito = await tx.cardMachineInboxItem.updateMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          id: itemId,
+          status: 'OPEN',
+        },
+        data: {
+          status: 'DISMISSED',
+          dismissReason: input.reason,
+          dismissNote: note,
+          dismissedBy: actorId,
+          dismissedAt: now,
+        },
+      });
+      if (feito.count === 0) throw await this.itemNotOpen(tx, user, itemId);
+      await this.audit.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: actorId,
+        action: 'payment.card_machine.dismissed',
+        entity: 'CardMachineInboxItem',
+        entityId: itemId,
+        after: { reason: input.reason, hasNote: note !== null },
+      });
+      return this.itemOutcome(tx, user, itemId);
+    });
+    await this.announceAfterCommit({ tenantId: user.tenantId, branchId }, now);
+    return outcome;
+  }
+
+  /** "DESFAZER" a dispensa, so no mesmo dia da filial (S193). */
+  async restoreInboxItem(
+    user: JwtPayload,
+    itemId: string,
+    now: Date = new Date(),
+  ): Promise<CardMachineInboxItemOutcome> {
+    const branchId = requireBranch(user);
+    const actorId = effectiveActorId(user);
+    const settings = await this.prisma.branchSettings.findFirst({
+      where: { tenantId: user.tenantId, branchId },
+      select: { timezone: true },
+    });
+    const inicioDoDia = inicioDoDiaLocal(
+      now,
+      settings?.timezone ?? 'America/Sao_Paulo',
+    );
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const antes = await tx.cardMachineInboxItem.findFirst({
+        where: { tenantId: user.tenantId, branchId, id: itemId },
+        select: { status: true, dismissReason: true, dismissedAt: true },
+      });
+      if (!antes) throw itemNotFound();
+      if (antes.status !== 'DISMISSED') {
+        throw conflict(
+          'CARD_MACHINE_INBOX_ITEM_NOT_DISMISSED',
+          'Este pagamento nao esta marcado como fora de conta.',
+        );
+      }
+      const feito = await tx.cardMachineInboxItem.updateMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          id: itemId,
+          status: 'DISMISSED',
+          dismissedAt: { gte: inicioDoDia },
+        },
+        data: {
+          status: 'OPEN',
+          dismissReason: null,
+          dismissNote: null,
+          dismissedBy: null,
+          dismissedAt: null,
+        },
+      });
+      if (feito.count === 0) {
+        throw conflict(
+          'CARD_MACHINE_INBOX_RESTORE_EXPIRED',
+          'So da para desfazer no mesmo dia. Chame o gerente.',
+        );
+      }
+      await this.audit.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: actorId,
+        action: 'payment.card_machine.restored',
+        entity: 'CardMachineInboxItem',
+        entityId: itemId,
+        before: {
+          reason: antes.dismissReason,
+          dismissedAt: antes.dismissedAt?.toISOString() ?? null,
+        },
+      });
+      return this.itemOutcome(tx, user, itemId);
+    });
+    await this.announceAfterCommit({ tenantId: user.tenantId, branchId }, now);
+    return outcome;
+  }
+
+  /**
+   * "NAO VINCULAR" (secao 4.3): segura o automatico deste item. O item
+   * continua aberto, com a sugestao; so o toque vincula. Repetir e o mesmo
+   * desfecho, sem segunda auditoria.
+   */
+  async stopInboxAutoLink(
+    user: JwtPayload,
+    itemId: string,
+    now: Date = new Date(),
+  ): Promise<CardMachineInboxItemOutcome> {
+    const branchId = requireBranch(user);
+    const actorId = effectiveActorId(user);
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const feito = await tx.cardMachineInboxItem.updateMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          id: itemId,
+          status: 'OPEN',
+          autoLinkStartedAt: null,
+          autoLinkHeldBy: null,
+        },
+        data: { autoLinkHeldBy: actorId, autoLinkHeldAt: now },
+      });
+      if (feito.count === 0) {
+        const atual = await tx.cardMachineInboxItem.findFirst({
+          where: { tenantId: user.tenantId, branchId, id: itemId },
+          select: {
+            status: true,
+            autoLinkHeldBy: true,
+            autoLinkStartedAt: true,
+          },
+        });
+        if (atual?.status === 'OPEN' && atual.autoLinkHeldBy !== null) {
+          return this.itemOutcome(tx, user, itemId);
+        }
+        if (atual?.status === 'OPEN' && atual.autoLinkStartedAt !== null) {
+          throw conflict(
+            'CARD_MACHINE_AUTO_LINK_RUNNING',
+            'O vinculo automatico ja comecou. Confira a conta em instantes.',
+          );
+        }
+        throw await this.itemNotOpen(tx, user, itemId);
+      }
+      await this.audit.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: actorId,
+        action: 'payment.card_machine.auto_link_held',
+        entity: 'CardMachineInboxItem',
+        entityId: itemId,
+        after: { heldAt: now.toISOString() },
+      });
+      return this.itemOutcome(tx, user, itemId);
+    });
+    await this.announceAfterCommit({ tenantId: user.tenantId, branchId }, now);
+    return outcome;
+  }
+
+  /**
+   * FASE 0 DO ANEXO, fora de transacao: o item precisa ser desta filial, e o
+   * pagamento e relido no Mercado Pago pelo MESMO crivo do vinculo (com o
+   * valor do item). Nunca lanca: o erro volta embrulhado, como no
+   * `prepareLink`, e so e lancado na precondicao do kernel.
+   */
+  async prepareAttach(
+    user: JwtPayload,
+    itemId: string,
+    now: Date = new Date(),
+  ): Promise<PreparedCardMachineAttach> {
+    try {
+      const branchId = requireBranch(user);
+      const item = await this.prisma.cardMachineInboxItem.findFirst({
+        where: { tenantId: user.tenantId, branchId, id: itemId },
+        select: { id: true, providerPaymentId: true, amountCents: true },
+      });
+      if (!item) throw itemNotFound();
+      const prepared = await this.prepareLink(
+        user,
+        {
+          providerPaymentId: item.providerPaymentId,
+          amountCents: item.amountCents,
+        },
+        now,
+      );
+      if (!prepared.ok) throw prepared.error;
+      return { ok: true, itemId: item.id, snapshot: prepared.snapshot };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error : new Error(String(error)),
+      };
+    }
+  }
+
+  /**
+   * FASE 1 DO ANEXO, dentro do kernel: o comprovante vai para um registro
+   * "Debito/Credito na maquininha" que JA existe (S184), sem dinheiro novo. O
+   * registro tem de ser desta conta, sem comprovante, sem estorno, do mesmo
+   * valor e do mesmo tipo do cartao (debito e pre-pago anotam debito).
+   *
+   * Tudo sob a trava da conta (secao 3.4), a MESMA do estorno
+   * (`reversePayment`): sem ela, um estorno ainda sem commit nao aparece na
+   * leitura do registro, o comprovante cola num registro estornado e a
+   * unicidade dele impede vincular o cartao de novo.
+   */
+  async attachReceiptWithin(
+    command: TransactionalIdempotencyCommandContext,
+    user: JwtPayload,
+    itemId: string,
+    input: CardMachineAttachInput,
+    snapshot: CardMachineLinkSnapshot,
+  ): Promise<{
+    itemId: string;
+    status: 'LINKED';
+    billId: string;
+    paymentId: string;
+    receiptId: string;
+  }> {
+    const branchId = requireBranch(user);
+    const actorId = effectiveActorId(user);
+    const travada = await lockBillForUpdate(
+      command.tx,
+      user.tenantId,
+      branchId,
+      input.billId,
+    );
+    if (!travada) {
+      throw new NotFoundException({
+        code: 'CARD_MACHINE_ATTACH_PAYMENT_NOT_FOUND',
+        message: 'Registro de pagamento nao encontrado nesta conta.',
+      });
+    }
+    const item = await command.tx.cardMachineInboxItem.findFirst({
+      where: { tenantId: user.tenantId, branchId, id: itemId },
+      select: { status: true, providerPaymentId: true, amountCents: true },
+    });
+    if (!item || item.providerPaymentId !== snapshot.providerPaymentId) {
+      throw itemNotFound();
+    }
+    if (item.status !== 'OPEN') {
+      throw await this.itemNotOpen(command.tx, user, itemId);
+    }
+    const registro = await command.tx.externalPaymentRecord.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        id: input.paymentId,
+        billId: input.billId,
+      },
+      select: {
+        id: true,
+        method: true,
+        amountCents: true,
+        reversals: { select: { id: true } },
+        cardMachineReceipt: { select: { id: true } },
+      },
+    });
+    if (!registro) {
+      throw new NotFoundException({
+        code: 'CARD_MACHINE_ATTACH_PAYMENT_NOT_FOUND',
+        message: 'Registro de pagamento nao encontrado nesta conta.',
+      });
+    }
+    if (registro.method !== paymentMethodForCard(snapshot.cardType)) {
+      throw conflict(
+        'CARD_MACHINE_ATTACH_METHOD_MISMATCH',
+        snapshot.cardType === 'credit'
+          ? 'Este cartao e de credito: anexe a um registro de credito na maquininha.'
+          : 'Este cartao e de debito: anexe a um registro de debito na maquininha.',
+      );
+    }
+    if (registro.reversals.length > 0) {
+      throw conflict(
+        'CARD_MACHINE_ATTACH_PAYMENT_REVERSED',
+        'Este registro foi estornado e nao recebe comprovante.',
+      );
+    }
+    if (registro.cardMachineReceipt) {
+      throw conflict(
+        'CARD_MACHINE_PAYMENT_ALREADY_LINKED',
+        'Este registro ja tem comprovante.',
+      );
+    }
+    if (
+      registro.amountCents !== item.amountCents ||
+      registro.amountCents !== snapshot.amountCents
+    ) {
+      throw conflict(
+        'CARD_MACHINE_ATTACH_AMOUNT_MISMATCH',
+        'O valor do registro e diferente do valor deste pagamento.',
+      );
+    }
+    let receiptId: string;
+    try {
+      const receipt = await command.tx.cardMachineReceipt.create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          paymentId: registro.id,
+          provider: MERCADOPAGO_PROVIDER,
+          providerPaymentId: snapshot.providerPaymentId,
+          accountRef: snapshot.accountRef,
+          liveMode: snapshot.liveMode,
+          cardType: snapshot.cardType,
+          cardBrand: snapshot.cardBrand,
+          cardLast4: snapshot.cardLast4,
+          installments: snapshot.installments,
+          authorizationCode: snapshot.authorizationCode,
+          acquirerReference: snapshot.acquirerReference,
+          amountCents: registro.amountCents,
+          feeCents: snapshot.feeCents,
+          netCents: snapshot.netCents,
+          settlementDate: snapshot.settlementDate
+            ? new Date(snapshot.settlementDate)
+            : null,
+          approvedAt: new Date(snapshot.approvedAt),
+          linkedBy: actorId,
+        },
+        select: { id: true },
+      });
+      receiptId = receipt.id;
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw conflict(
+          'CARD_MACHINE_PAYMENT_ALREADY_LINKED',
+          'Este pagamento ja esta vinculado ou e uma cobranca do proprio MaWall.',
+        );
+      }
+      throw error;
+    }
+    const baixados = await this.settleInboxItemWithin(command.tx, user, {
+      providerPaymentId: snapshot.providerPaymentId,
+      receiptId,
+      linkMode: 'ATTACH',
+      itemId,
+    });
+    if (baixados !== 1) throw await this.itemNotOpen(command.tx, user, itemId);
+    await this.audit.createWithin(command.tx, {
+      tenantId: user.tenantId,
+      branchId,
+      userId: actorId,
+      action: 'payment.card_machine.attached',
+      entity: 'CardMachineReceipt',
+      entityId: receiptId,
+      after: {
+        itemId,
+        billId: input.billId,
+        paymentId: registro.id,
+        provider: MERCADOPAGO_PROVIDER,
+        providerPaymentId: snapshot.providerPaymentId,
+        cardType: snapshot.cardType,
+        cardBrand: snapshot.cardBrand,
+        cardLast4: snapshot.cardLast4,
+        amountCents: registro.amountCents,
+      },
+    });
+    return {
+      itemId,
+      status: 'LINKED',
+      billId: input.billId,
+      paymentId: registro.id,
+      receiptId,
+    };
+  }
+
+  /** O 409 que diz POR QUE o item nao esta aberto (S194: "Ana ja vinculou"). */
+  private async itemNotOpen(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    itemId: string,
+  ): Promise<Error> {
+    const item = await tx.cardMachineInboxItem.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId: requireBranch(user),
+        id: itemId,
+      },
+      select: {
+        status: true,
+        providerPaymentId: true,
+        linkedBy: true,
+        goneReason: true,
+      },
+    });
+    if (!item) return itemNotFound();
+    switch (item.status) {
+      case 'LINKED': {
+        // S194: quem vinculou (nome de exibicao) e a que conta.
+        const quem = await this.inbox.quemVinculou(
+          user.tenantId,
+          item.providerPaymentId,
+          tx,
+        );
+        return new ConflictException({
+          code: 'CARD_MACHINE_PAYMENT_ALREADY_LINKED',
+          message:
+            'Este pagamento ja foi vinculado. Nada foi registrado duas vezes.',
+          linkedBy: quem?.linkedBy ?? {
+            userId: item.linkedBy,
+            name: null,
+          },
+          linkedTo: quem?.linkedTo ?? null,
+        });
+      }
+      case 'DISMISSED':
+        return conflict(
+          'CARD_MACHINE_INBOX_ITEM_DISMISSED',
+          'Este pagamento esta marcado como fora de conta.',
+        );
+      case 'GONE':
+        return new ConflictException({
+          code: 'CARD_MACHINE_INBOX_ITEM_GONE',
+          message: 'Este pagamento saiu da lista; nada foi registrado.',
+          reason: item.goneReason,
+        });
+      case 'EXPIRED':
+        return conflict(
+          'CARD_MACHINE_INBOX_ITEM_EXPIRED',
+          'Passou do prazo para vincular. Registre sem vinculo ou chame o gerente.',
+        );
+      default:
+        return conflict(
+          'CARD_MACHINE_INBOX_ITEM_CHANGED',
+          'Este pagamento mudou. Atualize a lista.',
+        );
+    }
+  }
+
+  private async itemOutcome(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    itemId: string,
+  ): Promise<CardMachineInboxItemOutcome> {
+    const item = await tx.cardMachineInboxItem.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId: requireBranch(user),
+        id: itemId,
+      },
+      select: {
+        id: true,
+        status: true,
+        dismissReason: true,
+        dismissedAt: true,
+        autoLinkHeldBy: true,
+      },
+    });
+    if (!item) throw itemNotFound();
+    return {
+      itemId: item.id,
+      status: item.status,
+      dismissReason: item.dismissReason,
+      dismissedAt: item.dismissedAt?.toISOString() ?? null,
+      autoLinkHeld: item.autoLinkHeldBy !== null,
+    };
   }
 
   private async clientFor(tenantId: string, branchId: string) {
@@ -667,4 +1520,11 @@ function translateProviderError(error: unknown): Error {
     return error;
   }
   return unavailable('PROVIDER_ERROR');
+}
+
+function itemNotFound() {
+  return new NotFoundException({
+    code: 'CARD_MACHINE_INBOX_ITEM_NOT_FOUND',
+    message: 'Pagamento nao encontrado na caixa de entrada.',
+  });
 }
