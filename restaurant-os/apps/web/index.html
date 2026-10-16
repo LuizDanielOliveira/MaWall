@@ -35,7 +35,13 @@
       content="black-translucent"
     />
     <meta name="apple-mobile-web-app-title" content="Restaurant OS" />
-    <link rel="apple-touch-icon" href="/icons/icon.svg" />
+    <!--
+      Mesma marca e mesmos arquivos do site (mawall.com.br): sem `rel="icon"`
+      a aba do navegador mostrava o globo generico. O iOS ignora SVG em
+      `apple-touch-icon`, por isso o PNG de 180 px.
+    -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Restaurant OS</title>
     <style>
       :root {
