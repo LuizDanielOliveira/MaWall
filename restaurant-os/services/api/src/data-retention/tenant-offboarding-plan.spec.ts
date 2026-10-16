@@ -41,8 +41,9 @@ describe('plano de encerramento de conta', () => {
     // 4.4), os dois com texto livre redigido, e o plano da corrida (Entregas
     // V3 5.2). 29 desde 29/09/2026 (Loja App v5): a conta do cliente da loja
     // publica (REDACT), o desafio de login, o endereco salvo e a avaliacao do
-    // pedido (os tres DELETE).
-    expect(decided).toHaveLength(35);
+    // pedido (os tres DELETE). 36 desde 16/10/2026 (nota fiscal, F2): o
+    // CPF/CNPJ do destinatario da NFC-e (PRESERVE).
+    expect(decided).toHaveLength(36);
   });
 
   it('decide sobre TODA coluna pessoal declarada — tratada ou preservada, nunca esquecida', () => {
@@ -146,7 +147,8 @@ describe('plano de encerramento de conta', () => {
      * ESTES QUATRO SAO A RESPOSTA HONESTA A PERGUNTA "entao nao sobrou nada?".
      * Dois ficam por obrigacao declarada (fornecedor e ledger comercial) e dois
      * porque a tabela nao tem `tenantId` e nao existe consulta escopada por
-     * conta que os alcance.
+     * conta que os alcance. Desde 16/10/2026 a nota fiscal (NFC-e) tambem
+     * fica, pela obrigacao fiscal: o CPF/CNPJ esta no documento autorizado.
      */
     expect(
       tenantOffboardingRemainders()
@@ -154,6 +156,7 @@ describe('plano de encerramento de conta', () => {
         .sort(),
     ).toEqual([
       'EmailSuppression',
+      'FiscalDocument',
       'SaasBillingCustomer',
       'SignupAttempt',
       'StoreCustomerPaymentProfile',

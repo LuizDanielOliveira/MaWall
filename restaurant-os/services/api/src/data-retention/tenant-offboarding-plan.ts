@@ -446,6 +446,14 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
       'Identificacao do LOJISTA junto ao provedor de cobranca — e a contraparte do contrato entre a plataforma e o restaurante, e nao dado de cliente final. Faz parte do ledger comercial com obrigacao fiscal de cinco anos declarada em COMMERCIAL_LEDGER. Some junto com a fatura, quando a fatura puder sumir, e nao antes.',
   },
   {
+    model: 'FiscalDocument',
+    disposition: 'PRESERVE',
+    fields: [],
+    preservedFields: ['recipientTaxId'],
+    rationale:
+      'A NOTA FISCAL (NFC-e) autorizada pela SEFAZ e prova fiscal do restaurante por cinco anos (COMMERCIAL_LEDGER, ARCHIVE_ONLY). O CPF/CNPJ do destinatario esta no XML autorizado e na nota que o fisco guarda; redigir a coluna faria o registro local divergir do documento oficial sem apagar o dado de lugar nenhum. A guarda vence a minimizacao (LGPD art. 16, I); a linha some quando o prazo fiscal puder vencer, nao no encerramento.',
+  },
+  {
     model: 'SignupAttempt',
     disposition: 'OUT_OF_TENANT_SCOPE',
     fields: [],

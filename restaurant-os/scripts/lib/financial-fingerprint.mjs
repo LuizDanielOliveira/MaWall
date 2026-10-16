@@ -381,6 +381,13 @@ export const FINANCIAL_TABLES = Object.freeze(
       group: "status",
     },
     {
+      table: "FiscalDocument",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: ["totalCents"],
+      group: "status",
+    },
+    {
       table: "Product",
       scope: ["tenantId", "branchId"],
       identity: ["id"],
