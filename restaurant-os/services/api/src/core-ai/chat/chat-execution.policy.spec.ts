@@ -7,7 +7,7 @@ import {
 describe('independent deep question deadline', () => {
   it('keeps ordinary and web canary deadlines unchanged', () => {
     expect(AI_CHAT_DEADLINE_MS).toBe(40_000);
-    expect(AI_CHAT_EXTENDED_DEADLINE_MS).toBe(75_000);
+    expect(AI_CHAT_EXTENDED_DEADLINE_MS).toBe(110_000);
     expect(chatDeepDeadlineMs()).toBe(120_000);
   });
 

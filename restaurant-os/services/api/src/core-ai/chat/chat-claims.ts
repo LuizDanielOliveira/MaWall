@@ -6,6 +6,11 @@ import {
 } from './chat-claim-contract';
 import { CHAT_CHART_LIMIT, type ChatChartRequest } from './chat-charts';
 import { financialSemanticsAreGrounded } from './financial-analysis';
+import {
+  CHAT_PLACES_SCHEMA,
+  parsePlaceRequests,
+  type ChatPlaceRequest,
+} from './chat-places';
 
 export const CHAT_UNCERTAINTY_REASON_CODES = [
   'WINDOW_LIMITED',
@@ -61,6 +66,7 @@ type StructuredChatAnswer = Readonly<{
   uncertaintyReasons: readonly ChatUncertaintyReasonCode[];
   followUps: readonly string[];
   charts: readonly ChatChartRequest[];
+  places: readonly ChatPlaceRequest[];
 }>;
 
 /** Ate 3 proximas perguntas curtas; viram botoes "Continuar" na tela. */
@@ -211,8 +217,9 @@ export const CHAT_STRUCTURED_OUTPUT: AiStructuredOutput = {
           additionalProperties: false,
         },
       },
+      places: CHAT_PLACES_SCHEMA,
     },
-    required: ['claims', 'uncertaintyReasons', 'followUps', 'charts'],
+    required: ['claims', 'uncertaintyReasons', 'followUps', 'charts', 'places'],
     additionalProperties: false,
   },
 };
@@ -228,6 +235,8 @@ export type ValidatedChatClaims = Readonly<{
    * ref contra o dado desta pergunta e monta os pontos e `chat-charts.ts`.
    */
   charts: readonly ChatChartRequest[];
+  /** Os lugares que o modelo pediu; quem confere na fonte e `chat-places.ts`. */
+  places: readonly ChatPlaceRequest[];
 }>;
 
 /**
@@ -339,6 +348,7 @@ export function validateStructuredChatAnswer(
     // a que cita uma ref crua fica de fora.
     followUps: parsed.followUps,
     charts: parsed.charts,
+    places: parsed.places,
   };
 }
 
@@ -353,11 +363,56 @@ export function validateClaimForStream(
     : claim;
 }
 
+/**
+ * As claims que a validacao recusaria, com o motivo de cada uma. Resposta que
+ * nem e o JSON do contrato volta como uma recusa so.
+ */
+export function explainRefusedClaims(
+  raw: string,
+  evidenceByRef: ReadonlyMap<string, unknown>,
+): Array<{ text: string; reason: string }> {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return [{ text: '', reason: 'a resposta não é o JSON do contrato' }];
+  }
+  if (!parseStructuredAnswer(raw) || !isRecord(value))
+    return [
+      {
+        text: '',
+        reason:
+          'o JSON não segue o contrato (claims, uncertaintyReasons, followUps, charts, places)',
+      },
+    ];
+  const refused: Array<{ text: string; reason: string }> = [];
+  for (const item of value.claims as unknown[]) {
+    const claim = parseClaim(item);
+    if (!claim) continue;
+    const reason = claimRefusalReason(claim, evidenceByRef);
+    if (reason) refused.push({ text: claim.text.slice(0, 240), reason });
+  }
+  return refused;
+}
+
 function validateClaim(
   claim: StructuredChatClaim,
   evidenceByRef: ReadonlyMap<string, unknown>,
 ): boolean {
-  if (INLINE_REF_PATTERN.test(claim.text)) return false;
+  return claimRefusalReason(claim, evidenceByRef) === null;
+}
+
+/**
+ * POR QUE A CLAIM CAIU, em palavras que o modelo entende. Volta para ele na
+ * rodada de autocorrecao: antes a resposta inteira virava "Nao ha evidencia
+ * suficiente" sem que ninguem soubesse o que faltou declarar.
+ */
+export function claimRefusalReason(
+  claim: StructuredChatClaim,
+  evidenceByRef: ReadonlyMap<string, unknown>,
+): string | null {
+  if (INLINE_REF_PATTERN.test(claim.text))
+    return 'há uma ref escrita no texto; tire a ref do texto (ela vai só em refs)';
   // Calculated scenarios never become observed facts, including chained calculations.
   if (
     claim.kind === 'fact' &&
@@ -370,9 +425,9 @@ function validateClaim(
       );
     })
   )
-    return false;
+    return 'cálculo de simulação só pode aparecer em kind suggestion';
   if (claim.kind !== 'suggestion' && claim.proposedFigures.length > 0) {
-    return false;
+    return 'fact não pode ter proposedFigures; mova a proposta para uma suggestion';
   }
   const proposed = unique(claim.proposedFigures.map(normalizeDisplay));
   const textTokens = unique(extractClaimFigureTokens(claim.text));
@@ -380,14 +435,16 @@ function validateClaim(
     proposed.length !== claim.proposedFigures.length ||
     proposed.some((display) => !textTokens.includes(display))
   ) {
-    return false;
+    return 'cada item de proposedFigures precisa aparecer literalmente no texto, sem repetição';
   }
   if (
     claim.refs.length === 0 &&
     claim.figures.length === 0 &&
     claim.entities.length === 0
   ) {
-    return isGroundingFreeProse(claim.text, evidenceByRef, proposed);
+    return isGroundingFreeProse(claim.text, evidenceByRef, proposed)
+      ? null
+      : 'o texto tem número ou nome vindo dos dados sem figure ou entity; declare-os ou reescreva sem eles';
   }
   const refs = unique(claim.refs);
   if (
@@ -395,15 +452,20 @@ function validateClaim(
     refs.length === 0 ||
     refs.some((ref) => !evidenceByRef.has(ref))
   ) {
-    return false;
+    return `refs repetidas ou inexistentes (${
+      claim.refs.filter((ref) => !evidenceByRef.has(ref)).join(', ') ||
+      'repetidas'
+    }); use só refs devolvidas pelas ferramentas`;
   }
-  if (claim.figures.length === 0 && claim.entities.length === 0) return false;
+  if (claim.figures.length === 0 && claim.entities.length === 0)
+    return 'a claim tem refs mas nenhuma figure ou entity; declare o nome (entity) ou o número (figure) que vem da fonte';
 
   const boundRefs = unique([
     ...claim.figures.map((figure) => figure.ref),
     ...claim.entities.map((entity) => entity.ref),
   ]).sort();
-  if (!sameStrings([...refs].sort(), boundRefs)) return false;
+  if (!sameStrings([...refs].sort(), boundRefs))
+    return 'refs precisa ser exatamente a união das refs das figures e entities';
 
   // Todo numero do texto e um dado declarado OU uma proposta declarada; os
   // dois conjuntos nao se misturam.
@@ -418,24 +480,31 @@ function validateClaim(
     declaredDisplays.some((display) => proposed.includes(display)) ||
     !sameStrings(textFigures, declaredDisplays)
   ) {
-    return false;
+    const missing = textFigures.filter(
+      (display) => !declaredDisplays.includes(display),
+    );
+    return missing.length > 0
+      ? `os números ${missing.map((display) => `"${display}"`).join(', ')} estão no texto sem figure; declare com a fonte ou tire do texto (em suggestion, use proposedFigures)`
+      : 'há figure declarada cujo display não aparece no texto, ou display repetido';
   }
 
   for (const figure of claim.figures) {
-    if (!refs.includes(figure.ref)) return false;
+    if (!refs.includes(figure.ref))
+      return `a figure "${figure.display}" aponta para uma ref fora de refs`;
     const payload = evidenceByRef.get(figure.ref);
     if (!documentPathIsAvailable(figure.ref, payload, figure.path))
-      return false;
+      return `o trecho ${figure.path} do anexo ${figure.ref} não foi lido`;
     const resolved = resolveJsonPointer(payload, figure.path);
     if (
       figure.ref.startsWith('calc:') &&
       figure.path === '/resultado' &&
       typeof resolved !== 'number'
     )
-      return false;
-    if (!figureIsGrounded(resolved, figure) || !displayMatchesFigure(figure)) {
-      return false;
-    }
+      return `o cálculo ${figure.ref} não tem resultado numérico`;
+    if (!figureIsGrounded(resolved, figure))
+      return `o número "${figure.display}" não está em ${figure.ref} no caminho ${figure.path}; aponte para o campo que o contém (em fonte web, o trecho em /trechos/N) ou tire o número`;
+    if (!displayMatchesFigure(figure))
+      return `a figure "${figure.display}" tem kind/unit/value incoerentes com o display`;
   }
 
   const declaredEntities = new Set<string>();
@@ -445,15 +514,17 @@ function validateClaim(
       isCalculationSyntax(entity.ref, entity.path) ||
       !containsExactText(claim.text, entity.label)
     ) {
-      return false;
+      return `a entity "${entity.label}" precisa aparecer literalmente no texto e apontar para uma ref de refs`;
     }
     const payload = evidenceByRef.get(entity.ref);
     if (!documentPathIsAvailable(entity.ref, payload, entity.path))
-      return false;
+      return `o trecho ${entity.path} do anexo ${entity.ref} não foi lido`;
     const resolved = resolveJsonPointer(payload, entity.path);
-    if (!entityIsGrounded(resolved, entity)) return false;
+    if (!entityIsGrounded(resolved, entity))
+      return `o nome "${entity.label}" não está em ${entity.ref} no caminho ${entity.path}; aponte para o campo que contém esse texto exato (em fonte web: /titulo, /perfil ou /trechos/N)`;
     const identity = `${entity.ref}\u0000${entity.path}\u0000${entity.label}`;
-    if (declaredEntities.has(identity)) return false;
+    if (declaredEntities.has(identity))
+      return `a entity "${entity.label}" foi declarada duas vezes`;
     declaredEntities.add(identity);
   }
 
@@ -490,11 +561,13 @@ function validateClaim(
               value.toLocaleLowerCase('pt-BR'),
         )
       ) {
-        return false;
+        return `o nome "${value}" de ${ref} aparece no texto sem entity; declare a entity desse nome`;
       }
     }
   }
-  return financialSemanticsAreGrounded(claim, evidenceByRef);
+  return financialSemanticsAreGrounded(claim, evidenceByRef)
+    ? null
+    : 'afirmação financeira (lucro, margem, comparação) sem base conferida; use analyze_financial e copie a claim dele';
 }
 
 function documentPathIsAvailable(
@@ -908,6 +981,7 @@ function parseStructuredAnswer(raw: string): StructuredChatAnswer | null {
     'uncertaintyReasons',
     ...(Object.hasOwn(value, 'followUps') ? ['followUps'] : []),
     ...(Object.hasOwn(value, 'charts') ? ['charts'] : []),
+    ...(Object.hasOwn(value, 'places') ? ['places'] : []),
   ];
   if (
     !hasExactKeys(value, keys) ||
@@ -940,11 +1014,14 @@ function parseStructuredAnswer(raw: string): StructuredChatAnswer | null {
   }
   const charts = parseChartRequests(value.charts);
   if (!charts) return null;
+  const places = parsePlaceRequests(value.places);
+  if (!places) return null;
   return {
     claims,
     uncertaintyReasons: uncertaintyReasons as ChatUncertaintyReasonCode[],
     followUps: parseFollowUps(value.followUps),
     charts,
+    places,
   };
 }
 
@@ -1127,6 +1204,7 @@ function invalidStructuredAnswer(): ValidatedChatClaims {
     uncertainty: UNCERTAINTY_TEXT.PROVIDER_LIMITATION,
     followUps: [],
     charts: [],
+    places: [],
   };
 }
 

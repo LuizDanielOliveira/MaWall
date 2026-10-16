@@ -27,7 +27,7 @@ describe('prompt da ALI', () => {
       'Seu nome é ALI, sempre em maiúsculas, inclusive ao retomar conversas antigas',
     );
     expect(CHAT_SYSTEM_PROMPT).not.toMatch(/\bsinapse\b/i);
-    expect(CHAT_PROMPT_VERSION).toBe('chat-v10-grounded-guidance');
+    expect(CHAT_PROMPT_VERSION).toBe('chat-v11-agentic-scout');
   });
   it('teaches the exact evidence contract in the schema and every answer path', () => {
     for (const prompt of [

@@ -3,12 +3,14 @@ import { RestaurantMemoryService } from '../memory/restaurant-memory.service';
 import {
   AssistantChatService,
   WEB_RESEARCH_BUDGET_MS,
+  WEB_RESEARCH_WITH_FETCH_BUDGET_MS,
 } from './assistant-chat.service';
 import {
   CHAT_CONCLUDE_INSTRUCTION,
   CHAT_CONTINUE_INSTRUCTION,
   CHAT_SYSTEM_PROMPT,
 } from './chat-prompt';
+import { CHAT_NO_EVIDENCE_ANSWER } from './chat-claims';
 import { AI_CHAT_DEADLINE_MS } from './chat-execution.policy';
 import type {
   AiProviderContext,
@@ -1967,8 +1969,9 @@ describe('AssistantChatService: inteligencia externa com fonte', () => {
       { tenantId: 'tenant-1', branchId: 'branch-1', subjectId: 'user-1' },
       expect.objectContaining({
         query: 'preço shitake atacado kg',
-        // Cada chamada faz UMA busca; o teto da pergunta conta as chamadas.
-        maxSearches: 1,
+        // Cada chamada reserva metade do saldo (padrao 8), ate 3 buscas: o
+        // pesquisador reformula quando a primeira vem fraca.
+        maxSearches: 3,
         location: { country: 'BR', timezone: 'America/Sao_Paulo' },
       }),
       expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
@@ -2000,11 +2003,29 @@ describe('AssistantChatService: inteligencia externa com fonte', () => {
   });
 
   it('numero da web que nao esta no trecho da fonte e recusado', async () => {
+    const wrongPrice = answer([
+      {
+        ...priceClaim,
+        text: 'O shitake sai a R$ 50 o quilo no atacado.',
+        figures: [
+          {
+            ref: 'source:1',
+            path: '/trechos/0',
+            value: 5_000,
+            display: 'R$ 50',
+            kind: 'currency_minor',
+            unit: 'BRL',
+          },
+        ],
+      },
+    ]);
     const h = makeService({
       providerEnabled: true,
       research: research(),
+      // A revisao devolve a claim; o modelo insiste no numero sem fonte.
       responses: [
         searchCall,
+        wrongPrice,
         answer([
           {
             ...priceClaim,
@@ -2027,10 +2048,179 @@ describe('AssistantChatService: inteligencia externa com fonte', () => {
     const reply = (await h.service.ask({
       ...askInput('Quanto custa o shitake no atacado?'),
       webSearch: true,
-    })) as { claims: unknown[]; answer: string };
+    })) as {
+      claims: unknown[];
+      answer: string;
+      source: string;
+      sources: Array<{ ref: string; url?: string }>;
+    };
 
     expect(reply.claims).toHaveLength(0);
     expect(reply.answer).not.toContain('R$ 50');
+    // Resgate: em vez de "Nao ha evidencia", o que a pagina diz, literal.
+    expect(reply.source).toBe('llm');
+    expect(reply.answer).not.toContain(CHAT_NO_EVIDENCE_ANSWER);
+    expect(reply.answer).toContain('Cotação hortifruti');
+    expect(reply.answer).toContain(
+      'Shitake fresco: R$ 55 a R$ 65 o kg nesta semana.',
+    );
+    expect(reply.sources).toEqual([
+      expect.objectContaining({
+        ref: 'web:1',
+        url: 'https://exemplo.com.br/hortifruti',
+      }),
+    ]);
+  });
+
+  it('a resposta recusada volta uma vez para revisao, com o motivo, e a corrigida passa', async () => {
+    const wrongPath = {
+      ...priceClaim,
+      figures: priceClaim.figures.map((figure) => ({
+        ...figure,
+        path: '/titulo',
+      })),
+    };
+    const h = makeService({
+      providerEnabled: true,
+      research: research(),
+      responses: [searchCall, answer([wrongPath]), answer([priceClaim])],
+    });
+
+    const reply = (await h.service.ask({
+      ...askInput('Quanto custa o shitake no atacado?'),
+      webSearch: true,
+    })) as { claims: unknown[]; answer: string };
+
+    expect(h.providerRun).toHaveBeenCalledTimes(3);
+    const review = h.providerRun.mock.calls[2][1].input.at(-1) as {
+      role: string;
+      content: string;
+    };
+    expect(review.role).toBe('user');
+    expect(review.content).toContain('REVISÃO DA SUA RESPOSTA');
+    expect(review.content).toContain('"R$ 55" não está em source:1');
+    expect(reply.claims).toHaveLength(1);
+    expect(reply.answer).toContain('R$ 55');
+  });
+
+  it('concorrentes: o lugar achado na pesquisa vai para o mapa, conferido na fonte', async () => {
+    const scout = jest.fn().mockResolvedValue({
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+      responseId: 'msg-web',
+      requestId: 'req-web',
+      text: 'Na Nova Sorocaba ha a Cantina Bella e o Bar do Zé.',
+      citations: [
+        {
+          url: 'https://guia.com.br/nova-sorocaba',
+          title: 'Onde comer na Nova Sorocaba',
+          citedText: 'Cantina Bella, massas e pizzas na Nova Sorocaba.',
+        },
+      ],
+      results: [
+        {
+          url: 'https://www.instagram.com/bardoze/',
+          title: 'Bar do Zé (@bardoze) • Instagram',
+          pageAge: null,
+        },
+      ],
+      searches: ['restaurantes nova sorocaba instagram'],
+      searchErrors: [],
+      usage: {
+        inputTokens: 10,
+        cachedInputTokens: 0,
+        cacheWriteInputTokens: 0,
+        outputTokens: 5,
+        webSearchRequests: 1,
+      },
+    });
+    const text = JSON.stringify({
+      claims: [
+        {
+          kind: 'fact',
+          text: 'Perto de você estão a Cantina Bella e o Bar do Zé.',
+          refs: ['source:1', 'source:2'],
+          figures: [],
+          entities: [
+            { ref: 'source:1', path: '/trechos/0', label: 'Cantina Bella' },
+            { ref: 'source:2', path: '/titulo', label: 'Bar do Zé' },
+          ],
+          proposedFigures: [],
+        },
+      ],
+      uncertaintyReasons: [],
+      followUps: [],
+      charts: [],
+      places: [
+        {
+          name: 'Cantina Bella',
+          ref: 'source:1',
+          path: '/trechos/0',
+          area: 'Nova Sorocaba, Sorocaba',
+          note: 'Massas e pizzas',
+        },
+        {
+          name: 'Bar do Zé',
+          ref: 'source:2',
+          path: '/titulo',
+          area: 'Nova Sorocaba, Sorocaba',
+          note: '',
+        },
+        // Nome que nao esta na fonte nao entra no mapa.
+        {
+          name: 'Restaurante Inventado',
+          ref: 'source:1',
+          path: '/trechos/0',
+          area: '',
+          note: '',
+        },
+      ],
+    });
+    const h = makeService({
+      providerEnabled: true,
+      research: scout,
+      responses: [
+        claude([
+          {
+            type: 'tool_call',
+            callId: 'toolu_web',
+            name: 'search_web',
+            arguments: { query: 'restaurantes nova sorocaba instagram' },
+          },
+        ]),
+        claude([{ type: 'message', role: 'assistant', content: text }], text),
+      ],
+    });
+
+    const reply = (await h.service.ask({
+      ...askInput('Quais são meus concorrentes na Nova Sorocaba?'),
+      webSearch: true,
+    })) as {
+      claims: unknown[];
+      places?: Array<Record<string, unknown>>;
+      sources: Array<{ ref: string }>;
+    };
+
+    expect(reply.claims).toHaveLength(1);
+    expect(reply.places).toEqual([
+      expect.objectContaining({
+        name: 'Cantina Bella',
+        mapQuery: 'Cantina Bella, Nova Sorocaba, Sorocaba',
+        url: 'https://guia.com.br/nova-sorocaba',
+        handle: null,
+        note: 'Massas e pizzas',
+      }),
+      expect.objectContaining({
+        name: 'Bar do Zé',
+        url: 'https://www.instagram.com/bardoze/',
+        handle: '@bardoze',
+        note: null,
+      }),
+    ]);
+    expect(reply.sources.map((source) => source.ref).sort()).toEqual([
+      'web:1',
+      'web:2',
+    ]);
   });
 
   it('sem a pessoa ligar a pesquisa, mantém ferramentas estáveis e recusa execução externa', async () => {
@@ -2113,7 +2303,7 @@ describe('AssistantChatService: inteligencia externa com fonte', () => {
   });
 
   it.each([
-    { fetch: 'on', budget: 35_000 },
+    { fetch: 'on', budget: WEB_RESEARCH_WITH_FETCH_BUDGET_MS },
     { fetch: 'off', budget: WEB_RESEARCH_BUDGET_MS },
   ])(
     'a pesquisa com fetch=$fetch respeita seu prazo, vira aviso e a resposta segue',
@@ -2553,9 +2743,12 @@ describe('AssistantChatService: exact calculations and fetch limits', () => {
   });
 
   it('returns the unused fetch allowance for a later round without increasing the per-question cap', async () => {
+    // Cada pesquisa reserva metade das leituras (as paralelas dividem). A
+    // primeira nao leu nada: as 2 dela voltam e a segunda rodada reserva 2
+    // de novo, e nao 1, sem passar do teto de 4.
     const research = jest
       .fn()
-      .mockResolvedValueOnce(researchResult(1))
+      .mockResolvedValueOnce(researchResult(0))
       .mockResolvedValueOnce(researchResult(1));
     const h = makeService({
       providerEnabled: true,
@@ -2563,7 +2756,7 @@ describe('AssistantChatService: exact calculations and fetch limits', () => {
       deadlineMs: 120_000,
       config: {
         AI_WEB_FETCH: 'on',
-        AI_WEB_FETCH_MAX_FETCHES: 2,
+        AI_WEB_FETCH_MAX_FETCHES: 4,
         AI_WEB_SEARCH_MAX_SEARCHES: 2,
       },
       responses: [
@@ -2581,7 +2774,7 @@ describe('AssistantChatService: exact calculations and fetch limits', () => {
       research.mock.calls.map(
         (entry: unknown[]) => (entry[1] as { maxFetches: number }).maxFetches,
       ),
-    ).toEqual([2, 1]);
+    ).toEqual([2, 2]);
   });
 
   it('sends exactly the saved question and literal history, without embedding ambient instructions in their text', async () => {
@@ -2711,17 +2904,17 @@ describe('Restaurant memory reaches validated chat claims end to end', () => {
       uncertaintyReasons: [],
       followUps: [],
     });
+    const modelAnswer = {
+      ...textResponse(),
+      text: output,
+      items: [{ type: 'message', role: 'assistant', content: output }],
+    };
     const h = makeService({
       providerEnabled: true,
       restaurantMemory: memory,
       config: { AI_CHAT_MEMORY: enabled },
-      responses: [
-        {
-          ...textResponse(),
-          text: output,
-          items: [{ type: 'message', role: 'assistant', content: output }],
-        },
-      ],
+      // A claim recusada volta uma vez para revisao; o modelo insiste nela.
+      responses: [modelAnswer, modelAnswer],
     });
     return { ...h, findMany };
   }

@@ -43,10 +43,19 @@ import type {
   AiToolDefinition,
 } from '../providers/ai-provider.port';
 import {
+  CHAT_NO_EVIDENCE_ANSWER,
   CHAT_STRUCTURED_OUTPUT,
+  explainRefusedClaims,
   validateStructuredChatAnswer,
   type StructuredChatClaim,
 } from './chat-claims';
+import { buildChatPlaces, type ChatPlace } from './chat-places';
+import {
+  buildGroundedSalvage,
+  CHAT_SELF_REVIEW_LIMIT,
+  CHAT_SELF_REVIEW_MIN_MS,
+  chatSelfReviewNote,
+} from './chat-self-review';
 import {
   aiToolTimeoutMs,
   ChatExecutionGovernorService,
@@ -80,6 +89,7 @@ import {
   countryFromLocale,
   WEB_RESEARCH_INSTRUCTIONS,
   WEB_RESEARCH_PROMPT_VERSION,
+  type ChatWebSource,
   type WebRefCounter,
 } from './chat-web-research';
 import {
@@ -200,6 +210,11 @@ export interface ChatReply {
    * pergunta (o modelo so escolhe qual). Ausente quando nao ha grafico.
    */
   charts?: readonly ChatChart[];
+  /**
+   * Lugares reais achados na pesquisa web desta pergunta, conferidos contra a
+   * fonte, para a tela mostrar no mapa (ver `chat-places.ts`).
+   */
+  places?: readonly ChatPlace[];
   conversationId?: string;
   messageId?: string;
   requestId?: string;
@@ -250,10 +265,15 @@ const MAX_PREVIEW_CARDS = 3;
  * ai-tool.registry.ts). A que passa dele vira aviso para o modelo e a resposta
  * segue com o que ja ha, em vez de a pergunta inteira cair no modo
  * deterministico; o prazo tambem corta a chamada ao provedor, que para de
- * gastar. Cada chamada de `search_web` faz UMA busca, e a pergunta inteira faz
- * no maximo AI_WEB_SEARCH_MAX_SEARCHES delas (cada busca e cobrada a parte).
+ * gastar. Cada chamada de `search_web` faz ate WEB_SEARCHES_PER_CALL buscas
+ * (o pesquisador reformula quando a primeira vem fraca), e a pergunta inteira
+ * faz no maximo AI_WEB_SEARCH_MAX_SEARCHES delas (cada busca e cobrada a
+ * parte); a busca que nao aconteceu volta para o saldo.
  */
-export const WEB_RESEARCH_BUDGET_MS = 25_000;
+export const WEB_RESEARCH_BUDGET_MS = 30_000;
+/** Com leitura de pagina (web_fetch) a pesquisa leva mais. */
+export const WEB_RESEARCH_WITH_FETCH_BUDGET_MS = 45_000;
+export const WEB_SEARCHES_PER_CALL = 3;
 
 /**
  * As frases moram em `providers/ai-fallback-reason.ts` porque o briefing da
@@ -680,14 +700,18 @@ export class AssistantChatService {
     );
   }
 
-  /** Buscas por PERGUNTA (cada uma custa a parte); padrao 3, teto 5. */
+  /**
+   * Buscas por PERGUNTA (cada uma custa a parte); padrao 8, teto 12. Pesquisa
+   * de concorrencia pede varias (Instagram, iFood, Maps, cardapios): com 3, a
+   * ALI desistia antes de achar o que a pessoa pediu.
+   */
   private webMaxSearches(): number {
     const configured = Number(
-      this.config?.get<number>('AI_WEB_SEARCH_MAX_SEARCHES') ?? 3,
+      this.config?.get<number>('AI_WEB_SEARCH_MAX_SEARCHES') ?? 8,
     );
-    return Number.isInteger(configured) && configured >= 1 && configured <= 5
+    return Number.isInteger(configured) && configured >= 1 && configured <= 12
       ? configured
-      : 3;
+      : 8;
   }
 
   /** Andamento ao vivo da pergunta, so para quem perguntou. */
@@ -1000,13 +1024,16 @@ export class AssistantChatService {
     const previewCards: ChatActionCard[] = [];
     const webRefCounter: WebRefCounter = { next: 0 };
     const webUrls = new Map<string, string>();
+    // As fontes inteiras: o mapa confere o nome do lugar nelas, e a resposta
+    // de resgate mostra o que a pesquisa achou quando nada mais passou.
+    const webSources = new Map<string, ChatWebSource>();
     // Buscas que esta pergunta ainda pode fazer. Desconta na hora da chamada,
     // entao as chamadas paralelas da mesma rodada tambem respeitam o teto.
     let webSearchesLeft = this.webMaxSearches();
     const webFetchEnabled =
       (this.config?.get<string>('AI_WEB_FETCH') ?? 'on') === 'on';
     let webFetchesLeft = webFetchEnabled
-      ? Number(this.config?.get<number>('AI_WEB_FETCH_MAX_FETCHES') ?? 2)
+      ? Number(this.config?.get<number>('AI_WEB_FETCH_MAX_FETCHES') ?? 4)
       : 0;
     const leaseToken = userMessage.requestLeaseToken;
     // O que a tela mostra enquanto a pergunta roda: cada passo e uma chamada
@@ -1459,9 +1486,21 @@ export class AssistantChatService {
                   };
                   break;
                 }
-                webSearchesLeft -= 1;
-                const reservedFetches = webFetchesLeft;
-                webFetchesLeft = 0;
+                // Reserva metade do saldo (ate WEB_SEARCHES_PER_CALL buscas) e
+                // metade das leituras: chamadas paralelas da mesma rodada
+                // (Instagram, iFood, Maps) dividem o saldo em vez de a
+                // primeira levar tudo.
+                const reservedSearches = Math.min(
+                  WEB_SEARCHES_PER_CALL,
+                  Math.max(1, Math.ceil(webSearchesLeft / 2)),
+                );
+                webSearchesLeft -= reservedSearches;
+                const reservedFetches =
+                  webFetchesLeft > 1
+                    ? Math.ceil(webFetchesLeft / 2)
+                    : webFetchesLeft;
+                webFetchesLeft -= reservedFetches;
+                let searchesUsed = reservedSearches;
                 // A pesquisa para com a pergunta (cancelada ou fora do prazo)
                 // ou no prazo dela, o que vier primeiro.
                 const researchStop = new AbortController();
@@ -1475,7 +1514,9 @@ export class AssistantChatService {
                 const researchTimer = setTimeout(
                   () =>
                     researchStop.abort(new Error('AI_WEB_RESEARCH_TIMEOUT')),
-                  webFetchEnabled ? 35_000 : WEB_RESEARCH_BUDGET_MS,
+                  reservedFetches > 0
+                    ? WEB_RESEARCH_WITH_FETCH_BUDGET_MS
+                    : WEB_RESEARCH_BUDGET_MS,
                 );
                 try {
                   const branchRegion = await branchRegionRead;
@@ -1487,7 +1528,7 @@ export class AssistantChatService {
                       modelClass: 'default',
                       instructions: WEB_RESEARCH_INSTRUCTIONS,
                       query,
-                      maxSearches: 1,
+                      maxSearches: reservedSearches,
                       ...(reservedFetches > 0
                         ? {
                             maxFetches: reservedFetches,
@@ -1530,6 +1571,14 @@ export class AssistantChatService {
                     0,
                     reservedFetches - (research.usage.webFetchRequests ?? 0),
                   );
+                  searchesUsed = Math.min(
+                    reservedSearches,
+                    Math.max(
+                      1,
+                      research.usage.webSearchRequests ??
+                        research.searches.length,
+                    ),
+                  );
                   const web = buildWebResearchOutput(
                     query,
                     research,
@@ -1537,6 +1586,7 @@ export class AssistantChatService {
                   );
                   for (const fonte of web.fontes) {
                     webUrls.set(fonte.ref, fonte.url);
+                    webSources.set(fonte.ref, fonte);
                     sourceRefs.set(
                       fonte.ref,
                       `${fonte.site} · ${fonte.titulo}`.slice(0, 160),
@@ -1573,6 +1623,7 @@ export class AssistantChatService {
                     motivo: providerError,
                   };
                 } finally {
+                  webSearchesLeft += reservedSearches - searchesUsed;
                   for (const key of readingSteps)
                     progress.finish(key, researchSucceeded ? 'done' : 'failed');
                   clearTimeout(researchTimer);
@@ -1780,6 +1831,9 @@ export class AssistantChatService {
     let uncertainty: string;
     let followUps: readonly string[] = [];
     let charts: readonly ChatChart[] = [];
+    let places: readonly ChatPlace[] = [];
+    // Refs mostradas pela resposta de resgate (ver `buildGroundedSalvage`).
+    const salvageRefs = new Set<string>();
     let promptTokens: number | undefined;
     let providerResponseId: string | undefined;
     const streamedClaims: StructuredChatClaim[] = [];
@@ -1871,6 +1925,18 @@ export class AssistantChatService {
           media: attachments?.media,
           memoryLine: memory?.line,
           webSearch: webSearchOn,
+          review: (raw, toolsAllowed) => {
+            const refused = explainRefusedClaims(raw, claimEvidence);
+            const validated = validateStructuredChatAnswer(raw, claimEvidence);
+            const truthGuardRefused = guardChatAnswer(validated.answer, [
+              ...guardEvidence.values(),
+            ]).refused;
+            if (refused.length === 0 && truthGuardRefused === 0) return null;
+            return chatSelfReviewNote(refused, {
+              truthGuardRefused,
+              toolsAllowed,
+            });
+          },
           previousResponseId:
             (await this.conversations.previousProviderResponseId?.({
               tenantId,
@@ -1941,6 +2007,15 @@ export class AssistantChatService {
         followUps = validated.followUps;
         // Os pontos saem do dado guardado desta pergunta; ref desconhecida cai.
         charts = buildChatCharts(validated.charts, storedCharts);
+        // O nome de cada lugar e conferido na fonte web desta pergunta.
+        const region = webSources.size > 0 ? await branchRegionRead : null;
+        places = buildChatPlaces(
+          validated.places,
+          webSources,
+          region
+            ? [region.city, region.state].filter(Boolean).join(' - ')
+            : null,
+        );
         source = 'llm';
       } catch (error) {
         signal.throwIfAborted();
@@ -1971,10 +2046,18 @@ export class AssistantChatService {
     if (source === 'llm') {
       const guarded = guardChatAnswer(answer, [...guardEvidence.values()]);
       if (guarded.refused > 0) {
-        answer =
-          guarded.answer ||
-          'Não há evidência suficiente para sustentar a resposta.';
+        answer = guarded.answer || CHAT_NO_EVIDENCE_ANSWER;
         claims = claims.filter((claim) => answer.includes(claim.text.trim()));
+      }
+      // Nada passou, mas a pesquisa trouxe paginas: mostra o que elas dizem
+      // (trecho literal + link) em vez de uma frase vazia.
+      if (claims.length === 0 && webSources.size > 0) {
+        const salvage = buildGroundedSalvage([...webSources.values()]);
+        if (salvage) {
+          answer = salvage.answer;
+          for (const ref of salvage.refs) salvageRefs.add(ref);
+          this.logger.log(JSON.stringify({ event: 'ai_chat_web_salvage' }));
+        }
       }
     }
 
@@ -1984,6 +2067,9 @@ export class AssistantChatService {
       ...claims.flatMap((claim) => claim.refs),
       // O grafico mostrado e fonte da resposta, citado ou nao numa claim.
       ...charts.map((chart) => chart.ref),
+      // Assim como o lugar mostrado no mapa e a pagina do resgate.
+      ...places.map((place) => place.ref),
+      ...salvageRefs,
     ]);
     const shortToken = (ref: string) => ref.split(':')[1]?.slice(0, 8) ?? ref;
     const orderedRefs =
@@ -2027,6 +2113,7 @@ export class AssistantChatService {
       ...(memoryProposal ? { memoryProposal } : {}),
       ...(followUps.length > 0 ? { followUps } : {}),
       ...(charts.length > 0 ? { charts } : {}),
+      ...(places.length > 0 ? { places } : {}),
       ...(preparedActionIds.length > 0 || previewCards.length > 0
         ? {
             actions: [
@@ -2208,6 +2295,11 @@ export class AssistantChatService {
     deadlineAt?: Date | null;
     previousResponseId?: string | null;
     onTruncated?: (toolName: string) => void;
+    /**
+     * Confere a resposta pronta; devolve a nota de revisao quando o servidor
+     * recusaria claims (ver `chat-self-review.ts`), ou null quando passa.
+     */
+    review?: (raw: string, toolsAllowed: boolean) => string | null;
     stream?: {
       evidence: ReadonlyMap<string, unknown>;
       guard: (claim: StructuredChatClaim) => boolean;
@@ -2229,6 +2321,7 @@ export class AssistantChatService {
       deadlineAt,
       onTruncated,
     } = params;
+    let reviewsLeft = CHAT_SELF_REVIEW_LIMIT;
     let effort: ChatEffort = chooseChatEffort({
       question,
       deepThinking: params.deepThinking,
@@ -2306,7 +2399,8 @@ export class AssistantChatService {
             promptVersion: CHAT_PROMPT_VERSION,
             modelClass: 'default',
             instructions: CHAT_SYSTEM_PROMPT,
-            input,
+            // Retrato da conversa ate aqui: o laco continua acrescentando.
+            input: [...input],
             tools: availableTools,
             toolChoice: toolsAllowed ? 'auto' : 'none',
             maxOutputTokens: chatEffortPolicy(effort).maxOutputTokens,
@@ -2350,13 +2444,49 @@ export class AssistantChatService {
       responseId = response.responseId;
       progress?.finish(step);
       if (response.toolCalls.length === 0) {
-        if (response.text)
-          return {
-            answer: restoreChatRefs(response.text, originalRefByAlias),
-            promptTokens,
-            responseId,
-          };
-        throw new AiProviderError('invalid_response', response.provider, false);
+        if (!response.text)
+          throw new AiProviderError(
+            'invalid_response',
+            response.provider,
+            false,
+          );
+        const answer = restoreChatRefs(response.text, originalRefByAlias);
+        const remainingMs = deadlineAt
+          ? deadlineAt.getTime() - Date.now()
+          : Number.POSITIVE_INFINITY;
+        if (
+          params.review &&
+          reviewsLeft > 0 &&
+          remainingMs >= CHAT_SELF_REVIEW_MIN_MS
+        ) {
+          const canSearchMore: boolean =
+            toolsAllowed &&
+            canRunChatToolRound({
+              effort,
+              completedRounds: round,
+              remainingMs,
+            });
+          const reviewed = params.review(answer, canSearchMore);
+          // O modelo conhece as refs pelos apelidos (source:N): a nota usa os
+          // mesmos, senao ele nao acha a fonte que precisa corrigir.
+          const note = reviewed
+            ? aliasRefsInText(reviewed, aliasByOriginalRef)
+            : null;
+          if (note) {
+            reviewsLeft -= 1;
+            this.logger.log(
+              JSON.stringify({ event: 'ai_chat_self_review', round }),
+            );
+            if (partial.length) params.stream?.reset('self_review');
+            progress?.start('review');
+            progress?.finish('review');
+            input.push(...response.items);
+            toolsAllowed = canSearchMore;
+            input.push({ type: 'message', role: 'user', content: note });
+            continue;
+          }
+        }
+        return { answer, promptTokens, responseId };
       }
       if (partial.length) params.stream?.reset('tool_use_after_text');
       if (!toolsAllowed)
@@ -2597,4 +2727,19 @@ export class AssistantChatService {
       entregas: deliveries,
     };
   }
+}
+
+/** Troca cada ref original do texto pelo apelido que o modelo conhece. */
+function aliasRefsInText(
+  text: string,
+  aliasByOriginalRef: ReadonlyMap<string, string>,
+): string {
+  if (aliasByOriginalRef.size === 0) return text;
+  const refs = [...aliasByOriginalRef.keys()]
+    .sort((left, right) => right.length - left.length)
+    .map((ref) => ref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return text.replace(
+    new RegExp(`(?<![\\w:.-])(?:${refs.join('|')})(?![\\w:-]|\\.\\w)`, 'g'),
+    (ref) => aliasByOriginalRef.get(ref) ?? ref,
+  );
 }

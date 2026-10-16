@@ -55,6 +55,25 @@ describe('chat reasoning effort', () => {
     ).toBe('low');
   });
 
+  it('competitor and Instagram research with web on gets the deep budget', () => {
+    for (const question of [
+      'quais sao minhas concorrencias ?',
+      'De uma pesquisa melhor, no padrao no instagram dos restaurantes',
+      'Quanto cobram os restaurantes do meu bairro no iFood?',
+    ]) {
+      expect(chooseChatEffort({ question, webSearch: true })).toBe('high');
+    }
+    expect(
+      chooseChatEffort({
+        question: 'Procure fornecedores de queijo na região',
+        webSearch: true,
+      }),
+    ).toBe('medium');
+    expect(
+      chooseChatEffort({ question: 'quais sao minhas concorrencias ?' }),
+    ).toBe('low');
+  });
+
   it('escalates one level on many tools, truncated data, errors or a third round', () => {
     expect(escalateEffort('low', { round: 1, toolCount: 4 })).toBe('medium');
     expect(escalateEffort('medium', { round: 2, truncated: true })).toBe(

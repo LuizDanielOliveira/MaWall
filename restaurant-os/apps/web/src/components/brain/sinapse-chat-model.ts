@@ -69,6 +69,8 @@ export function stepLabelKey(
   // trouxeram e pode pedir mais.
   if (step.key.startsWith("think:")) return "brain.sinapse.step.thinkMore";
   if (step.key === "write") return "brain.sinapse.step.write";
+  // A ALI conferiu a propria resposta e esta corrigindo o que nao tinha fonte.
+  if (step.key === "review") return "brain.sinapse.step.review";
   return (step.tool && TOOL_STEP_KEYS[step.tool]) || "brain.sinapse.step.tool";
 }
 

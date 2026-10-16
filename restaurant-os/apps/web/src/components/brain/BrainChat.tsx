@@ -40,6 +40,7 @@ import {
   type ChatActionCard,
   type ChatCapabilities,
   type ChatChart,
+  type ChatPlace,
   type ChatClaim,
   type ChatClarification,
   type ChatMemoryProposal,
@@ -73,6 +74,7 @@ import {
   formatTime,
 } from "../../ui/formatters";
 import { SinapseCharts } from "./SinapseChart";
+import { SinapsePlaces } from "./SinapsePlaces";
 import { SinapseFeedback, type FeedbackDetails } from "./SinapseFeedback";
 import { VoiceDraftInput } from "./VoiceDraftInput";
 import type { OrbState } from "./SinapseOrb";
@@ -147,6 +149,8 @@ type Turn = {
   actions?: ChatActionCard[];
   /** Graficos montados pelo servidor com os dados que a Sinapse leu. */
   charts?: ChatChart[];
+  /** Lugares achados na pesquisa, para o mapa. */
+  places?: ChatPlace[];
   requestId?: string;
   steps?: ChatProgressStep[];
   startedAt?: number;
@@ -205,7 +209,7 @@ async function askSinapse(
       body,
       idempotencyKey: body.clientRequestId,
       // O prazo profundo configuravel chega a 300 s; preserve 5 s de margem.
-      timeoutMs: body.deepThinking ? 305_000 : body.webSearch ? 80_000 : 45_000,
+      timeoutMs: body.deepThinking ? 305_000 : body.webSearch ? 115_000 : 45_000,
       signal,
     });
   };
@@ -811,6 +815,7 @@ export function BrainChat({
                     actions: reply.actions,
                     followUps: reply.followUps ?? [],
                     charts: reply.charts ?? [],
+                    places: reply.places ?? [],
                     clarification: reply.clarification,
                     memoryProposal: reply.memoryProposal,
                     streamClaims: undefined,
@@ -1822,6 +1827,9 @@ function AssistantTurn({
       {answered && (turn.charts?.length ?? 0) > 0 && (
         <SinapseCharts charts={turn.charts ?? []} live={Boolean(turn.live)} />
       )}
+      {answered && (turn.places?.length ?? 0) > 0 && (
+        <SinapsePlaces places={turn.places ?? []} live={Boolean(turn.live)} />
+      )}
 
       {(answered || blocks.length > 0) && (turn.sources?.length ?? 0) > 0 && (
         <AnswerSources
@@ -2010,6 +2018,7 @@ function historyMessageToTurn(message: ChatHistoryMessage): Turn {
           followUps: message.followUps ?? [],
           feedbackDecisionId: message.feedbackDecisionId ?? null,
           charts: message.charts ?? [],
+          places: message.places ?? [],
           clarification: message.clarification,
           memoryProposal: message.memoryProposal,
         }

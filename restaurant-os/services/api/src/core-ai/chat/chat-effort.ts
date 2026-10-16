@@ -14,16 +14,20 @@ export function chooseChatEffort(input: {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
   // Having the web toggle on is not itself a reason to slow every greeting.
+  // "concorrencias", "restaurantes", "instagram" e "ifood" tambem sao
+  // pesquisa: antes caiam no esforco baixo e a ALI desistia na 1a busca.
   const externalResearch =
-    /\b(?:pesquis\w*|fornecedor\w*|concorrente\w*|internet|web|site|https?)\b/.test(
+    /\b(?:pesquis\w*|busc\w*|procur\w*|fornecedor\w*|concorr\w*|vizinh\w*|regiao|bairro|cidade|mercado|internet|web|sites?|instagram|insta|ifood|google|maps|tripadvisor|avaliac\w*|https?)\b/.test(
       question,
     );
   const restaurantData =
     input.hasRestaurantData ??
-    /\b(?:cardapio|estoque|vendas|faturamento|restaurante|insumos|cmv|meus?|minhas?|nosso\w*)\b/.test(
+    /\b(?:cardapio|pratos?|precos?|estoque|vendas|faturamento|restaurantes?|insumos?|cmv|margem|meus?|minhas?|nosso\w*|nossa\w*)\b/.test(
       question,
     );
-  if (input.webSearch && externalResearch && restaurantData) return 'high';
+  if (input.webSearch && externalResearch) {
+    return restaurantData ? 'high' : 'medium';
+  }
   if (
     /\b(?:compar\w*|explic\w*|porque|por que|planej\w*|plano|analise|analis\w*|periodo|grafico\w*|tendencia\w*|evolucao|semana\w*|mes|mensal|ano|anual|ultimos|ultimas|entre)\b/.test(
       question,

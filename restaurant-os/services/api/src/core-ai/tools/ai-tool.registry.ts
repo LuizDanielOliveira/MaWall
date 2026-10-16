@@ -569,7 +569,7 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     definition: {
       name: 'search_web',
       description:
-        'Pesquisa na INTERNET o que está fora do restaurante: preço de mercado de insumo, tendência, concorrência na região, lei e regra (vigilância sanitária, nota fiscal, trabalhista), receita e técnica, fornecedor, notícia. Cada chamada faz UMA busca e a pergunta tem poucas: escreva a consulta certa. Devolve fontes com o trecho literal de cada página. Nunca use para dados do próprio restaurante e nunca ponha na consulta nome, telefone, documento ou dado de cliente.',
+        'Pesquisa na INTERNET o que está fora do restaurante: concorrentes e restaurantes da região (Instagram, iFood, Google Maps, TripAdvisor, cardápios), preço de mercado de insumo e de pratos, tendência, lei e regra (vigilância sanitária, nota fiscal, trabalhista), receita e técnica, fornecedor, notícia. Cada chamada é um pesquisador que faz até 3 buscas sobre UM ângulo e pode ler páginas; para cobrir vários ângulos, chame várias vezes na mesma rodada, cada uma com uma consulta diferente (ex.: "restaurantes Nova Sorocaba Sorocaba instagram", "restaurantes Nova Sorocaba ifood cardápio preço"). Devolve fontes com o trecho literal de cada página e, em soResultado, as páginas achadas só pelo título (com o @ do perfil quando houver). Nunca use para dados do próprio restaurante e nunca ponha na consulta nome, telefone, documento ou dado de cliente.',
       parameters: {
         type: 'object',
         properties: {
@@ -588,7 +588,8 @@ export const AI_CHAT_TOOL_CATALOG: readonly AiToolPolicy[] = [
     owner: 'core-ai',
     // A busca roda do lado do provedor e le paginas: leva mais que uma leitura
     // do banco. So entra na lista quando a pessoa liga a pesquisa na web.
-    timeoutMs: 36_000,
+    // Cobre o prazo da pesquisa com leitura de pagina (45 s) e a folga.
+    timeoutMs: 50_000,
     risk: 'read_only',
   },
   {

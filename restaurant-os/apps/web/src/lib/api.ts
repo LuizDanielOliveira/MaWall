@@ -6972,6 +6972,8 @@ export type ChatReply = {
   followUps?: string[];
   /** Graficos montados PELO SERVIDOR a partir dos dados lidos (API antiga nao traz). */
   charts?: ChatChart[];
+  /** Lugares achados na pesquisa web, conferidos na fonte, para o mapa. */
+  places?: ChatPlace[];
 };
 /**
  * Um grafico da resposta. Os pontos sao do servidor (a ferramenta de dados do
@@ -6987,6 +6989,21 @@ export type ChatChart = {
   ref: string;
   note?: string | null;
   period?: { from: string; to: string } | null;
+};
+/**
+ * Um lugar real achado na pesquisa web (concorrente, fornecedor). O servidor
+ * so devolve lugar cujo nome esta na pagina citada; o mapa busca mapQuery.
+ */
+export type ChatPlace = {
+  id: string;
+  name: string;
+  area: string | null;
+  mapQuery: string;
+  ref: string;
+  site: string;
+  url: string;
+  handle: string | null;
+  note: string | null;
 };
 /** O que a conversa pode oferecer a esta conta, antes da primeira pergunta. */
 export type ChatCapabilities = {
@@ -7108,6 +7125,7 @@ export type ChatHistoryMessage = ChatMessage & {
   followUps?: string[];
   feedbackDecisionId?: string | null;
   charts?: ChatChart[];
+  places?: ChatPlace[];
 };
 
 // Catalogo fechado de acoes executaveis da IA (v2 — mesa, cozinha, cardapio, compra).

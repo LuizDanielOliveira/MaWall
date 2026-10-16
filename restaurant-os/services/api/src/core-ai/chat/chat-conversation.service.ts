@@ -34,6 +34,7 @@ import {
   rowsAfterSummary,
 } from './chat-conversation-summary';
 import { parseStoredCharts, type ChatChart } from './chat-charts';
+import { parseStoredPlaces, type ChatPlace } from './chat-places';
 import {
   chatRequestPhase,
   parseChatProgress,
@@ -52,6 +53,8 @@ export type ChatHistoryMessage = ChatMessage &
     followUps?: readonly string[];
     /** Os graficos que a resposta mostrou (gravados com ela). */
     charts?: readonly ChatChart[];
+    /** Os lugares que a resposta mostrou no mapa (gravados com ela). */
+    places?: readonly ChatPlace[];
     feedbackDecisionId?: string | null;
     clarification?: ChatReply['clarification'];
     memoryProposal?: ChatReply['memoryProposal'];
@@ -340,6 +343,9 @@ export class ChatConversationService {
                 followUps: reply.followUps ?? [],
                 ...(reply.charts && reply.charts.length > 0
                   ? { charts: reply.charts }
+                  : {}),
+                ...(reply.places && reply.places.length > 0
+                  ? { places: reply.places }
                   : {}),
                 feedbackDecisionId: reply.feedbackDecisionId,
                 ...(reply.clarification
@@ -704,6 +710,7 @@ export class ChatConversationService {
               actions: reply.actions ?? [],
               followUps: reply.followUps ?? [],
               charts: reply.charts ?? [],
+              places: reply.places ?? [],
               ...(reply.clarification
                 ? { clarification: reply.clarification }
                 : {}),
@@ -1194,6 +1201,7 @@ function replyFromRow(row: MessageRow): ChatReply {
       ? (row.metadata as Record<string, unknown>)
       : {};
   const charts = parseStoredCharts(metadata.charts);
+  const places = parseStoredPlaces(metadata.places);
   const clarification = parseChatClarification(metadata.clarification);
   const memoryProposal = parseStoredMemoryProposal(metadata.memoryProposal);
   // A previa nao muda depois de gravada: a resposta repetida a traz como era.
@@ -1218,6 +1226,7 @@ function replyFromRow(row: MessageRow): ChatReply {
     followUps: arrayOfStrings(metadata.followUps).slice(0, 3),
     // Resposta gravada antes dos graficos nao tem o campo: fica sem grafico.
     ...(charts.length > 0 ? { charts } : {}),
+    ...(places.length > 0 ? { places } : {}),
     ...(previews.length > 0 ? { actions: previews } : {}),
     ...(clarification ? { clarification } : {}),
     ...(memoryProposal ? { memoryProposal } : {}),

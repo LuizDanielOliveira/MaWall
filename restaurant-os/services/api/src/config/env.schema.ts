@@ -1353,15 +1353,18 @@ export const envSchema = z
       .max(300)
       .default(30),
     AI_WEB_FETCH: z.enum(['on', 'off']).default('on'),
-    AI_WEB_FETCH_MAX_FETCHES: z.coerce.number().int().min(1).max(5).default(2),
+    // Leituras de pagina por pergunta (cardapio do iFood, site, PDF).
+    AI_WEB_FETCH_MAX_FETCHES: z.coerce.number().int().min(1).max(8).default(4),
     AI_WEB_FETCH_BLOCKED_DOMAINS: z.string().max(2000).default(''),
-    // Buscas por pesquisa; cada uma e cobrada a parte.
+    // Buscas por pergunta; cada uma e cobrada a parte. Concorrencia pede
+    // varios angulos (Instagram, iFood, Maps, cardapios): com 3 a ALI
+    // desistia antes de achar.
     AI_WEB_SEARCH_MAX_SEARCHES: z.coerce
       .number()
       .int()
       .min(1)
-      .max(5)
-      .default(3),
+      .max(12)
+      .default(8),
     // O default do SDK é 10 min / 2 retries. Numa rota HTTP síncrona com laço
     // de tool-use, isso vira uma requisição de dezenas de minutos.
     ANTHROPIC_TIMEOUT_MS: z.coerce

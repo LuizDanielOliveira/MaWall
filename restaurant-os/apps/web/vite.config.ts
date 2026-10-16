@@ -140,6 +140,9 @@ function buildCsp(env: Record<string, string>): string {
     "media-src 'self' https:",
     `connect-src ${connectSources(env).join(' ')}`,
     "worker-src 'self' blob:",
+    // O mapa dos lugares que a ALI achou na pesquisa (SinapsePlaces.tsx) e o
+    // Google Maps embutido; nenhum outro iframe de fora carrega.
+    "frame-src https://maps.google.com https://www.google.com",
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",

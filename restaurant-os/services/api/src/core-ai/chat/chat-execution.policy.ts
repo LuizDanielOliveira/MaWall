@@ -6,10 +6,11 @@
 export const AI_CHAT_DEADLINE_MS = 40_000;
 /**
  * Prazo quando a pessoa liga a pesquisa na web ou o pensamento mais fundo:
- * a busca le paginas do lado do provedor e o raciocinio vai mais longe. O
- * cliente espera 5 s a mais que isto.
+ * a busca le paginas do lado do provedor e o raciocinio vai mais longe. Cabe
+ * uma rodada de pesquisas em paralelo (45 s), uma segunda rodada curta para o
+ * que a primeira revelou e a escrita. O cliente espera 5 s a mais que isto.
  */
-export const AI_CHAT_EXTENDED_DEADLINE_MS = 75_000;
+export const AI_CHAT_EXTENDED_DEADLINE_MS = 110_000;
 /** Separate deep-question deadline; the ordinary 40 s canary contract stays fixed. */
 export const AI_CHAT_DEEP_DEADLINE_MS = 120_000;
 
