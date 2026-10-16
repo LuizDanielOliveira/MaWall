@@ -200,6 +200,14 @@ async function mount(
 const inc = (id: string, value: string) =>
   `[data-action="inc"][data-id="${id}"][data-method="${value}"]`;
 const REPORT = '[data-action="report"][data-id="del-1042"]';
+/*
+ * NO PORTAL v2 (30/09/2026) "Tive um problema" e uma FOLHA de baixo: na
+ * parada da vez ela abre do detalhe da entrega (ou da porta); a da corrida,
+ * do fim da rota. O acompanhamento continua no contexto da parada.
+ */
+const OPEN_DETAIL = '[data-action="open-stop"][data-id="del-1042"]';
+const OPEN_SHEET = '[data-action="incident-open"][data-id="del-1042"]';
+const SHEET = '.crun-sheet[data-sheet="incident"]';
 
 test("V3-INC01 no portal: relatar na parada leva o envelope v2 e o acompanhamento fica NO CARTAO, de 'Enviado' a 'Em analise', a cada leitura", async () => {
   const sent = (
@@ -221,12 +229,17 @@ test("V3-INC01 no portal: relatar na parada leva o envelope v2 e o acompanhament
     return sent("SENT", 11);
   });
   try {
-    // O painel e uma divulgacao dentro do cartao ativo, nunca um modal.
-    const panel = h.control(
-      '[data-stop="del-1042"] details[data-detail="inc:del-1042"]',
+    // A folha abre do detalhe da parada da vez — e nao de outra parada.
+    h.click(OPEN_DETAIL);
+    assert.match(text(h.control(OPEN_SHEET)), /Tive um problema/);
+    h.click(OPEN_SHEET);
+    const panel = h.control(SHEET);
+    assert.match(text(panel.querySelector("h2")), /O que aconteceu\?/);
+    assert.equal(
+      panel.querySelector('[role="dialog"]')?.getAttribute("aria-modal"),
+      "true",
     );
-    assert.match(text(panel.querySelector("summary")), /Tive um problema/);
-    // Sem tipo escolhido, "Enviar a loja" nao sai.
+    // Sem tipo escolhido, "Avisar a loja" nao sai.
     assert.equal((h.control(REPORT) as HTMLButtonElement).disabled, true);
     h.click(inc("del-1042", "kind:CUSTOMER_ABSENT"));
     h.type(
@@ -249,7 +262,9 @@ test("V3-INC01 no portal: relatar na parada leva o envelope v2 e o acompanhament
       note: "Portão fechado",
       intentId: call!.key.split(".").at(-1),
     });
-    // O acompanhamento e do cartao, com identidade propria — nao um aviso da
+    // Aceito, a folha fecha: um segundo "Avisar" seria outro relato.
+    assert.equal(h.root.querySelector(SHEET), null);
+    // O acompanhamento e da parada, com identidade propria — nao um aviso da
     // pagina que a proxima leitura apaga.
     const strip = () => h.card()?.querySelector('[data-key="i:inc-1"]');
     assert.match(text(strip()), /Cliente não atende · Enviado à loja/);
@@ -281,7 +296,13 @@ test("V3-INC01 no portal: 'Tive um problema na corrida' manda COURIER_UNABLE pel
     ),
   );
   try {
-    h.click(inc("run", "kind:COURIER_UNABLE"));
+    // "Não consigo seguir a rota", no fim da rota: a folha da corrida ja abre
+    // com o unico tipo dela escolhido.
+    h.click('[data-action="incident-open"][data-id="run"]');
+    assert.equal(
+      h.control(inc("run", "kind:COURIER_UNABLE")).getAttribute("aria-pressed"),
+      "true",
+    );
     h.click('[data-action="report"][data-id="run"]');
     await tick();
     await tick();
@@ -321,12 +342,16 @@ test("V3-INC05 no portal: relato sem resposta fica incerto no cartao, com o pain
     );
   });
   try {
+    h.click(OPEN_DETAIL);
+    h.click(OPEN_SHEET);
     h.click(inc("del-1042", "kind:WRONG_ADDRESS"));
     h.click(REPORT);
     await tick();
     await tick();
     assert.match(text(h.card()), /Sem confirmação do envio/);
-    // Travado no que saiu: outro tipo agora seria outra intencao por cima.
+    // Sem desfecho, a folha fica aberta e travada no que saiu: outro tipo
+    // agora seria outra intencao por cima.
+    assert.ok(h.root.querySelector(SHEET));
     assert.equal(
       (h.control(inc("del-1042", "kind:CUSTOMER_ABSENT")) as HTMLButtonElement)
         .disabled,
@@ -361,6 +386,8 @@ test("V3-INC05 no portal: a leitura que ja mostra a intencao confirma o relato i
     throw new CourierRunError("network", 0);
   });
   try {
+    h.click(OPEN_DETAIL);
+    h.click(OPEN_SHEET);
     h.click(inc("del-1042", "kind:ACCESS_BLOCKED"));
     h.click(REPORT);
     await tick();
@@ -445,7 +472,15 @@ test("V3-INC04 no portal: a instrucao da loja aparece no cartao com 'Entendi'; o
 test("V3-INC04 / V3-UX06: a instrucao que chega enquanto ele digita a observacao nao tira o foco, o texto nem o cursor", async () => {
   const h = await mount(v3());
   try {
+    h.click(OPEN_DETAIL);
+    h.click(OPEN_SHEET);
     h.click(inc("del-1042", "kind:ORDER_PROBLEM"));
+    // A observacao mora em "Adicionar observação": ele abre e digita.
+    (
+      h.control(
+        'details[data-detail="inc-note:del-1042"]',
+      ) as HTMLDetailsElement
+    ).open = true;
     const selector = 'input[data-action="inc-note"][data-id="del-1042"]';
     const field = h.control(selector) as HTMLInputElement;
     field.focus();
@@ -491,7 +526,7 @@ test("V3-INC04 / V3-UX06: a instrucao que chega enquanto ele digita a observacao
   }
 });
 
-test("V3-INC03 no portal: a parada cuja volta a loja autorizou vira 'Voltar com a mercadoria' — nao e a ativa — e o cartao da volta lista a mercadoria", async () => {
+test("V3-INC03 no portal: a parada cuja volta a loja autorizou diz para voltar com a mercadoria — nao e a ativa — e a volta lista a mercadoria", async () => {
   const view = v3((raw) => {
     const back = stopOf(raw, "del-1042");
     back.returningGoods = true;
@@ -528,19 +563,25 @@ test("V3-INC03 no portal: a parada cuja volta a loja autorizou vira 'Voltar com 
     }),
     { nowPerf: 1000, timeZone: SP },
   );
-  const card = html.slice(
-    html.indexOf('data-stop="del-1042"'),
-    html.indexOf("</article>", html.indexOf('data-stop="del-1042"')),
+  // Todas as outras relatadas e o servidor libera o "Voltei": e a volta. A
+  // parada da mercadoria esta no resumo da saida, com a resolucao da loja, e
+  // nenhuma chegada e oferecida a ela.
+  const row = html.slice(
+    html.indexOf('data-id="del-1042"'),
+    html.indexOf("</button>", html.indexOf('data-id="del-1042"')),
   );
-  assert.match(html, /<article class="crun-stop" data-state="returning"/);
-  assert.match(card, /Voltar com a mercadoria/);
-  assert.match(card, /Loja: volte com a mercadoria/);
-  assert.doesNotMatch(card, /data-action="arrive"/);
-  const inicio = html.indexOf('class="crun-ret"');
-  const ret = html.slice(inicio, html.indexOf("</section>", inicio));
-  assert.match(ret, /Mercadoria para devolver na loja/);
-  assert.match(ret, /#D-1042 · volta autorizada/);
-  assert.match(ret, /data-action="return"/);
+  assert.match(
+    row,
+    /#D-1042 · Volte com a mercadoria para a loja · Loja: volte com a mercadoria/,
+  );
+  assert.doesNotMatch(html, /data-action="arrive"/);
+  const inicio = html.indexOf('class="crun-goods"');
+  assert.ok(inicio > 0, "a lista da mercadoria existe");
+  const goods = html.slice(inicio, html.indexOf("</section>", inicio));
+  assert.match(goods, /Leve de volta para a loja/);
+  assert.match(goods, /#D-1042 · volta autorizada/);
+  assert.match(html, /<section class="crun-ret" data-state="return"/);
+  assert.match(html, /class="crun-cta" data-tone="warn" data-action="return"/);
 });
 
 test("V3-INC07 / V3-FIN05 no portal: recolhido com acerto pendente — o bloco lista o que a conta ainda deve, sem dizer 'encerrada' nem 'pago'", () => {
@@ -636,17 +677,21 @@ function declared(correctable: boolean, revision = 1, revisionOfView = 10) {
 const FIX = '[data-action="payment"][data-id="del-1041"]';
 const payChip = (value: string) =>
   `[data-action="pay"][data-id="del-1041"][data-method="${value}"]`;
+// No Portal v2 a correcao mora no detalhe da entrega relatada.
+const OPEN_DONE = '[data-action="open-stop"][data-id="del-1041"]';
 
 test("correcao da declaracao (D2): a parada relatada diz o que foi informado, e 'Corrigir pagamento' manda o envelope v2 com a revisao na base", async () => {
   const h = await mount(declared(true), () => declared(true, 2, 11));
   try {
+    h.click(OPEN_DONE);
     const card = () => h.card("del-1041");
+    assert.equal(card()?.className, "crun-detail");
     assert.match(text(card()), /Informado: R\$ 70,00 em dinheiro/);
     assert.ok(card()?.querySelector('details[data-detail="fix:del-1041"]'));
     h.click(payChip("method:PIX_EXTERNAL"));
     assert.equal(text(h.control(FIX)), "Corrigir pagamento");
     assert.equal(
-      text(card()?.querySelector(".crun-payment-commit")),
+      text(card()?.querySelector(".crun-commit")),
       "Ao corrigir, você informa: recebeu R$ 70,00 em Pix.",
     );
     h.click(FIX);
@@ -681,10 +726,11 @@ test("correcao da declaracao: a base recusada (409) diz 'O valor mudou — confi
     );
   });
   try {
+    h.click(OPEN_DONE);
     h.click(payChip("mode:none"));
     assert.equal(text(h.control(FIX)), "Corrigir pagamento");
     assert.equal(
-      text(h.card("del-1041")?.querySelector(".crun-payment-commit")),
+      text(h.card("del-1041")?.querySelector(".crun-commit")),
       "Ao corrigir, você informa: não recebeu o pagamento.",
     );
     h.click(FIX);
@@ -710,6 +756,9 @@ test("correcao da declaracao: a base recusada (409) diz 'O valor mudou — confi
 test("correcao da declaracao: depois do 'Concluir', a correcao comeca do zero — a escolha feita para concluir nao vira a correcao", async () => {
   const active = v3((raw) => {
     Object.assign(stopOf(raw, "del-1042"), {
+      // Na porta: a chegada ja foi relatada.
+      arrivedAt: "2026-09-18T23:02:00.000Z",
+      canArrive: false,
       payment: {
         ...DOOR,
         basis: { ...DOOR.basis, declarationRevision: null },
@@ -749,15 +798,25 @@ test("correcao da declaracao: depois do 'Concluir', a correcao comeca do zero �
   );
   const h = await mount(active, () => reported);
   try {
+    // A porta: "Pagou de outro jeito?" → Pix; o pagamento confirmado; "Entreguei".
+    h.click('[data-action="door"][data-id="del-1042"]');
     h.click(
       '[data-action="pay"][data-id="del-1042"][data-method="method:PIX_EXTERNAL"]',
     );
+    h.click('[data-action="pay-ok"][data-id="del-1042"]');
     h.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
     await tick();
+    assert.equal(h.calls.length, 1);
+    assert.deepEqual(
+      (h.calls[0]!.body?.payment as { parts: unknown[] }).parts,
+      [{ method: "PIX_EXTERNAL", amountCents: 7000 }],
+    );
+    // A porta fechou; o detalhe da relatada traz a correcao do zero.
+    h.click('[data-action="open-stop"][data-id="del-1042"]');
     assert.match(text(h.card()), /Informado: R\$ 70,00 em Pix/);
     assert.equal(
-      text(h.card()?.querySelector(".crun-payment-commit")),
+      text(h.card()?.querySelector(".crun-commit")),
       "Ao corrigir, você informa: recebeu R$ 70,00 em dinheiro.",
       "a forma esperada da porta, nao a escolha do Concluir",
     );
@@ -782,8 +841,13 @@ test("V3-UX08: a entrega relatada nao pede confirmacao do restaurante; a volta d
     );
   const rota = draw(v3());
   assert.doesNotMatch(rota, /o restaurante confirma|aguardando o restaurante/);
-  assert.match(rota, /Em rota · 2 a entregar · 1 entregue/);
-  assert.match(rota, /Entrega registrada 19:51 · aguardando recolhimento/);
+  // A pilula do Portal v2 e uma palavra; o "1 de 3 feitas" conta as relatadas.
+  assert.match(
+    rota,
+    /<p class="crun-pill" data-tone="accent"><i aria-hidden="true"><\/i>Em rota<\/p>/,
+  );
+  assert.match(rota, /1 de 3 feitas/);
+  assert.match(rota, /#D-1041 · entregue 19:51 · aguardando recolhimento/);
   const voltou = draw(
     v3((raw) => {
       for (const stop of raw.run.stops) {
@@ -794,7 +858,11 @@ test("V3-UX08: a entrega relatada nao pede confirmacao do restaurante; a volta d
       raw.run.courierReportedReturnAt = "2026-09-18T23:12:00.000Z";
     }),
   );
-  assert.match(voltou, /Retorno informado · aguardando recolhimento/);
+  // A espera pela loja: ele esta na loja; o que falta e o recolhimento.
+  assert.match(
+    voltou,
+    /<p class="crun-pill" data-tone="ok"><i aria-hidden="true"><\/i>Na loja<\/p>/,
+  );
   assert.match(voltou, /Retorno informado às 20:12 · aguardando recolhimento/);
   assert.doesNotMatch(voltou, /o restaurante confirma|Relatado às/);
 });

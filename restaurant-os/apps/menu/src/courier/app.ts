@@ -445,9 +445,19 @@ export function mountCourierApp(
         focused.getAttribute("data-tab") ??
         focused.getAttribute("data-period"))
       : null;
+    /*
+     * A PARADA DO CONTROLE FOCADO: a do cartao que o contem — ou, no botao
+     * preso embaixo (Portal v2), a do proprio alvo dele (`data-id`), que nao
+     * mora dentro de cartao nenhum.
+     */
+    const focusId = focused?.getAttribute("data-id") ?? null;
     const focusStop =
       focused?.closest<HTMLElement>("[data-stop]")?.getAttribute("data-stop") ??
-      null;
+      (focusId &&
+      /^[A-Za-z0-9_:.-]+$/.test(focusId) &&
+      root.querySelector(`[data-stop="${focusId}"]`)
+        ? focusId
+        : null);
     // Os alvos do seletor "Como o cliente pagou" partilham acao e alvo: e a
     // forma que diz qual deles tinha o dedo.
     const focusMethod = focused?.getAttribute("data-method") ?? null;
@@ -518,12 +528,15 @@ export function mountCourierApp(
        * Quem estava num cartao volta para um controle DESSE cartao, ou para
        * o proprio cartao.
        */
+      const againId = again?.getAttribute("data-id") ?? null;
       const home =
         again?.closest<HTMLElement>("[data-stop]")?.getAttribute("data-stop") ??
-        null;
+        (againId !== null && againId === focusStop ? againId : null);
       if (
         again &&
-        (focusStop === null || home === null || home === focusStop)
+        (focusStop === null || home === null || home === focusStop) &&
+        // O botao preso de OUTRA parada nunca herda o foco desta.
+        (focusId === null || againId === null || againId === focusId)
       ) {
         again.focus({ preventScroll: true });
         if (caret && again instanceof HTMLInputElement) {
@@ -545,7 +558,26 @@ export function mountCourierApp(
       completion = null;
     const next = reduce(state, action);
     if (next === state) return;
+    const prev = state;
     state = next;
+    /*
+     * A CORRIDA NOVA FECHOU A TELA EMPURRADA da anterior (`state.ts`): a
+     * entrada dela no historico sai junto — o "voltar" do celular nao gasta um
+     * toque numa tela que ja nao existe — e a pagina volta ao topo, onde a
+     * corrida nova se apresenta.
+     */
+    if (
+      prev.sync.runId !== null &&
+      next.sync.runId !== null &&
+      prev.sync.runId !== next.sync.runId
+    ) {
+      if (prev.sheet && !next.sheet) sheetTrigger = null;
+      if (prev.screen && !next.screen) {
+        screenTrigger = null;
+        popHistory();
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
+    }
     render();
   };
 
@@ -977,6 +1009,22 @@ export function mountCourierApp(
     }
   }
 
+  /**
+   * O que ainda impede fechar o passo do pagamento desta parada — a mesma
+   * conta do "Entreguei" (`payChoice`/`declarationRequest`). `null` = fecha;
+   * `undefined` = a parada nem esta na tela.
+   */
+  function payRefusal(id: string): string | null | undefined {
+    const stop = state.view?.run.stops.find((entry) => entry.deliveryId === id);
+    if (!stop) return undefined;
+    if (state.view?.doorV2) {
+      const choice = payChoice(stop, state.declarationDraft);
+      return choice.error ?? (choice.wait ? choice.label : null);
+    }
+    const request = declarationRequest(stop, state.declarationDraft);
+    return request.ok ? null : request.error;
+  }
+
   function cancelCompletion(): void {
     completion = null;
     dispatch({ type: "completion", completion: null });
@@ -1262,11 +1310,18 @@ export function mountCourierApp(
       // Advance only after the server accepts this action. The door closes
       // back to the route (`outcome`), which starts at the top: the next
       // destination (or the return card) is the first thing under the header.
+      // The closed door takes its focused button with it; focus he moved to
+      // another control in the meantime stays where he put it (V4-UX07).
+      const orphaned =
+        kind === "deliver" &&
+        (!(focused instanceof HTMLElement) ||
+          focused === document.body ||
+          !focused.isConnected);
       if (
         state.tab === "agora" &&
         !state.journey &&
         visible() &&
-        (advancesFocus || kind === "deliver") &&
+        (advancesFocus || orphaned) &&
         (kind === "deliver" || kind === "return")
       ) {
         const nextStep = root.querySelector<HTMLElement>(
@@ -1512,9 +1567,14 @@ export function mountCourierApp(
     const id = control.getAttribute("data-id") ?? "";
     /*
      * O BOTAO CINZA RESPONDE (Portal v2): ainda falta um passo, e o toque diz
-     * qual — nunca um botao morto debaixo do dedo.
+     * qual — nunca um botao morto debaixo do dedo. O do pagamento confere de
+     * novo: a nota digitada nao redesenha a tela, e o cinza pode ser de antes
+     * da correcao.
      */
-    if (control.getAttribute("aria-disabled") === "true") {
+    if (
+      control.getAttribute("aria-disabled") === "true" &&
+      !(action === "pay-ok" && payRefusal(id) === null)
+    ) {
       toast(
         ct.toast.blocked,
         control.getAttribute("data-hint") || null,
@@ -1613,17 +1673,8 @@ export function mountCourierApp(
       case "pay-ok": {
         // O passo do pagamento so avanca quando o que ele vai declarar fecha:
         // a mesma conta do "Entreguei" (`payChoice`/`declarationRequest`).
-        const stop = state.view?.run.stops.find(
-          (entry) => entry.deliveryId === id,
-        );
-        if (!stop) return;
-        const refusal = state.view?.doorV2
-          ? ((choice) => choice.error ?? (choice.wait ? choice.label : null))(
-              payChoice(stop, state.declarationDraft),
-            )
-          : ((request) => (request.ok ? null : request.error))(
-              declarationRequest(stop, state.declarationDraft),
-            );
+        const refusal = payRefusal(id);
+        if (refusal === undefined) return;
         if (refusal) {
           dispatch({ type: "declare-invalid", stopId: id, text: refusal });
           toast(ct.toast.blocked, refusal, "warn", true);
@@ -2087,7 +2138,13 @@ export function mountCourierApp(
       if (detail.dataset.detail) expandedDetails.add(detail.dataset.detail);
     }
     window.scrollTo({ top: journeyScroll, behavior: "instant" });
-    trigger?.focus({ preventScroll: true });
+    // O gatilho pode ter saido da tela (a entrega foi aceita com a viagem
+    // aberta e a tela empurrada fechou): o plano B e a linha da parada.
+    const fallback =
+      !trigger && journeyTrigger && /^[A-Za-z0-9_:.-]+$/.test(journeyTrigger)
+        ? root.querySelector<HTMLElement>(`[data-stop="${journeyTrigger}"]`)
+        : null;
+    (trigger ?? fallback)?.focus({ preventScroll: true });
     if (opened)
       trigger?.scrollIntoView?.({ block: "nearest", behavior: "auto" });
   }

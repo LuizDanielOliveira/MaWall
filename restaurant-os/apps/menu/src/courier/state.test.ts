@@ -450,7 +450,7 @@ test("tentativa nao cobrada e falha de rede PRESERVAM o que ele digitou", () => 
   ]);
   assert.equal(
     naoCobrada.codeError?.text,
-    "Não deu para registrar a tentativa. Toque em Concluir entrega de novo.",
+    "Não deu para registrar a tentativa. Toque em Conferir código de novo.",
   );
   assert.equal(naoCobrada.codeError?.locked, false);
   assert.deepEqual(naoCobrada.codeDraft, {

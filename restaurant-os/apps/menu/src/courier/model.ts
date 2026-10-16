@@ -801,7 +801,9 @@ export function payChoice(
           }),
   };
   // A nota so em dinheiro, e so quando ha uma: sem nota e sem troco.
-  if (method !== "CASH" || mode === "partial" || choice.wait) return choice;
+  // So sem modo: na divisao a parte em dinheiro e o valor digitado, e o campo
+  // da nota nem aparece (uma nota escondida nunca entra no corpo).
+  if (method !== "CASH" || mode !== null || choice.wait) return choice;
   const note = agreedNote(stop);
   const tendered = parseTendered(
     own?.tendered ?? (note === null ? "" : formatTenderedInput(note)),

@@ -40,6 +40,8 @@ import {
   lateMinutes,
   payBlock,
   PAY_REASONS,
+  periodRangeLabel,
+  returnLegend,
   payChoice,
   parseTendered,
   secondsSince,
@@ -50,6 +52,7 @@ import {
   toldText,
   totalsFor,
   type FormatOptions,
+  type PayChoice,
   type Period,
   type StopState,
 } from "./model.ts";
@@ -71,6 +74,7 @@ import {
   splitAddress,
   type AgoraPhase,
   type DoorStep,
+  type PayKind,
 } from "./portal-model.ts";
 import type { AppState, Tab } from "./state.ts";
 import {
@@ -406,8 +410,6 @@ function renderBanner(state: AppState): string {
   );
 }
 
-const TOAST_ICON = { ok: "✓", err: "✕", warn: "!", info: "i" } as const;
-
 /**
  * O AVISO QUE DESCE DO TOPO (desenho v2): um so por vez, troca o anterior e
  * some sozinho (a barra embaixo conta o tempo). A regiao e permanente para o
@@ -417,10 +419,14 @@ const TOAST_ICON = { ok: "✓", err: "✕", warn: "!", info: "i" } as const;
 function renderToast(state: AppState): string {
   const toast = state.toast;
   return (
-    `<div class="crun-toasts" role="status" data-key="toasts:${toast?.id ?? 0}">` +
+    // O que o leitor de tela ouve mora numa regiao propria, sempre presente;
+    // o cartao que desce e so para os olhos (o desfecho de comando ja e dito
+    // pelo anunciador, uma vez so — V3-UX07).
+    `<p class="crun-sr" role="status" data-key="toast-sr">${toast?.speak ? esc([toast.title, toast.sub].filter(Boolean).join(". ")) : ""}</p>` +
+    `<div class="crun-toasts" aria-hidden="true" data-key="toasts:${toast?.id ?? 0}">` +
     (toast
-      ? `<div class="crun-toast" data-kind="${toast.kind}"${toast.speak ? "" : ' aria-hidden="true"'}>` +
-        `<div class="crun-toast__row"><span class="crun-toast__ic" aria-hidden="true">${TOAST_ICON[toast.kind]}</span>` +
+      ? `<div class="crun-toast" data-kind="${toast.kind}">` +
+        `<div class="crun-toast__row"><i class="crun-toast__ic" aria-hidden="true"></i>` +
         `<p class="crun-toast__txt"><b>${esc(toast.title)}</b>${toast.sub ? `<span>${esc(toast.sub)}</span>` : ""}</p></div>` +
         `<i class="crun-toast__bar" aria-hidden="true"></i></div>`
       : "") +
@@ -555,7 +561,9 @@ function renderIncidentSheet(app: AppState, id: string): string {
     : app.incident?.stopId === id
       ? app.incident
       : null;
-  const held = draft?.kind ?? (run ? "COURIER_UNABLE" : null);
+  // O tipo marcado e o do rascunho, e so ele: a folha da corrida ja abre com
+  // COURIER_UNABLE no rascunho (app.ts); desmarcado, o envio fica cinza.
+  const held = draft?.kind ?? null;
   const off = !!sent || blocked(app, "incident", id);
   const busy = sending(app, "incident", id);
   const reasons =
@@ -674,7 +682,7 @@ function renderShareRow(state: AppState): string {
     `<a class="crun-share" href="#ajustes" data-tab="posicao" data-key="share">` +
     `<i class="crun-share__dot" data-on="${on}" aria-hidden="true"></i>` +
     `<span class="crun-share__txt"><b>${on ? ct.idle.shareOn : ct.idle.shareOff}</b><span>${esc(sub)}</span></span>` +
-    `<span class="crun-chev" aria-hidden="true">›</span></a>`
+    `<i class="crun-chev" aria-hidden="true"></i></a>`
   );
 }
 
@@ -901,7 +909,7 @@ function renderRow(
     `<button type="button" class="crun-stop crun-row" data-state="${state}" data-tone="${tone}" data-stop="${esc(stop.deliveryId)}" data-action="open-stop" data-id="${esc(stop.deliveryId)}" aria-label="${esc(label)}"${stopKey(stop)}>` +
     `<span class="crun-row__dot" aria-hidden="true">${dot}</span>` +
     `<span class="crun-row__body"><b>${esc(title)}</b><span>${esc(meta)}</span></span>` +
-    `<span class="crun-chev" aria-hidden="true">›</span>` +
+    `<i class="crun-chev" aria-hidden="true"></i>` +
     `</button>` +
     (state === "reported" ? renderUnsettled(app, stop.deliveryId) : "")
   );
@@ -965,7 +973,7 @@ function renderReservation(view: CourierRunView): string {
 function renderRunReport(
   state: AppState,
   view: CourierRunView,
-  options: FormatOptions,
+  _options: FormatOptions,
 ): string {
   return view.canReport &&
     view.run.id &&
@@ -973,7 +981,6 @@ function renderRunReport(
     !view.run.returnedAt
     ? `<div class="crun-run-report" data-key="rr">` +
         `<button type="button" class="crun-link" data-action="incident-open" data-id="run">${ct.route.runProblem}</button>` +
-        renderIncidents(state, view.run.incidents, options) +
         (state.sheet ? "" : renderUnsettled(state, "run")) +
         `</div>`
     : "";
@@ -1026,6 +1033,9 @@ function renderRoute(
     `<section class="crun-route" data-key="route-head">` +
     `<div class="crun-route__head"><b>${esc(ct.route.head(out, liveCount))}</b><span>${esc(ct.route.done(done, liveCount))}</span></div>` +
     `<div class="crun-route__bars" role="progressbar" aria-label="Entregas relatadas na rota" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${liveCount}">${bars}</div>` +
+    // A ocorrencia da corrida (4.7) e a loja falando: no topo da rota. O
+    // gatilho "Não consigo seguir a rota" fica depois das paradas.
+    renderIncidents(app, view.run.incidents, options) +
     `</section>` +
     `<div class="crun-stops">${list}` +
     `<div class="crun-home-row"><span class="crun-home-row__ic" aria-hidden="true">⌂</span>` +
@@ -1058,6 +1068,10 @@ function renderSummary(view: CourierRunView, options: FormatOptions): string {
     .map((stop) => {
       const reported = isReported(stop);
       const incident = (stop.incidents ?? [])[0];
+      const resolved =
+        incident?.resolution && ct.inc.done[incident.resolution]
+          ? ` · ${ct.inc.done[incident.resolution]}`
+          : "";
       const when = formatTime(
         stop.courierReportedDeliveredAt ?? stop.deliveredAt,
         options,
@@ -1067,9 +1081,11 @@ function renderSummary(view: CourierRunView, options: FormatOptions): string {
         : splitAddress(stop.address).street;
       const meta = reported
         ? ct.route.delivered(stop.code, when)
-        : incident
-          ? `${ct.detail.incident}: ${ct.inc.kinds[incident.kind] ?? incident.kind}`
-          : stop.code;
+        : stop.returningGoods
+          ? `${stop.code} · ${ct.route.returning}${resolved}`
+          : incident
+            ? `${ct.detail.incident}: ${ct.inc.kinds[incident.kind] ?? incident.kind}${resolved}`
+            : stop.code;
       return (
         `<button type="button" class="crun-sum__row" data-action="open-stop" data-id="${esc(stop.deliveryId)}" data-tone="${reported ? "done" : "warn"}">` +
         `<span class="crun-row__dot" aria-hidden="true">${reported ? "✓" : "!"}</span>` +
@@ -1118,11 +1134,17 @@ function renderReturnPhase(
       `<b>${esc(late ? ct.ret2.late(lateMinutes(view, serverMs)) : ct.ret2.onTime)}</b></span>` +
       `<span class="crun-ret__clock">${esc(late && now ? now : due)}</span></div>`
     : "";
+  // De onde a previsao saiu (V3-RUN05): a ultima entrega de FATO, nao a
+  // ultima parada da lista.
+  const legend = !late ? returnLegend(view) : null;
   return (
     `<section class="crun-ret" data-state="${late ? "late" : "return"}" tabindex="-1" data-key="ret">` +
     tag("warn", ct.ret2.tag) +
     `<div class="crun-ret__head"><h2>${ct.ret2.title}</h2><p>${esc(view.branch.address || view.branch.name)}</p></div>` +
     eta +
+    (legend
+      ? `<p class="crun-ret__legend">${esc(ct.ret.legend(legend.minutes, legend.neighborhood))}</p>`
+      : "") +
     nav +
     `</section>` +
     renderGoods(view) +
@@ -1155,9 +1177,11 @@ function renderWaiting(
   const cash =
     receipt === undefined
       ? "…"
-      : receipt === null || receipt.expectedCashCents === null
-        ? ct.ret2.waitCashUnknown
-        : formatMoney(receipt.expectedCashCents);
+      : receipt === null
+        ? "—"
+        : receipt.expectedCashCents === null
+          ? ct.ret2.waitCashUnknown
+          : formatMoney(receipt.expectedCashCents);
   const cards = receipt
     ? receipt.electronic.filter(
         (entry) =>
@@ -1184,9 +1208,11 @@ function renderWaiting(
     (earn !== null ? row(ct.ret2.waitEarn, formatMoney(earn)) : "") +
     `</section>` +
     renderGoods(view) +
-    (receipt
-      ? `<details class="crun-fold" data-detail="custody"><summary>${ct.ret2.receipt}</summary><div class="crun-fold__body">${renderCustody(receipt)}</div></details>`
-      : "") +
+    (receipt === null
+      ? renderCustody(null)
+      : receipt
+        ? `<details class="crun-fold" data-detail="custody"><summary>${ct.ret2.receipt}</summary><div class="crun-fold__body">${renderCustody(receipt)}</div></details>`
+        : "") +
     renderReservation(view)
   );
 }
@@ -1534,7 +1560,7 @@ function renderStopDetail(
       ? splitAddress(active.stop.address).street
       : null;
   return (
-    `<section class="crun-detail" data-stop="${esc(stop.deliveryId)}"${stopKey(stop, "detail")}>` +
+    `<section class="crun-detail" data-stop="${esc(stop.deliveryId)}" tabindex="-1"${stopKey(stop, "detail")}>` +
     `<div class="crun-map"><span class="crun-map__label">${esc(ct.detail.mapLabel(open ? (stop.neighborhood ?? "") : ""))}</span>` +
     `<span class="crun-map__chip">${esc(stop.code)}</span>${mapNav}</div>` +
     `<div class="crun-detail__head">` +
@@ -1772,7 +1798,27 @@ function payStep(
         `data-action="declare-tendered" data-id="${esc(id)}" value="${esc(draft?.tendered ?? "")}" placeholder="${esc(formatTenderedInput(due))}"${locked ? " disabled" : ""}/></label>`;
     body +=
       `<details class="crun-fold" data-detail="pay:${esc(id)}"${mode ? " open" : ""}><summary>${ct.door.otherWay}</summary>` +
-      `<div class="crun-fold__body">${renderPayModes(stop, app, locked)}</div></details>` +
+      `<div class="crun-fold__body">` +
+      // A FORMA QUE O CLIENTE DE FATO USOU (4.3): Pix no lugar do dinheiro,
+      // debito no lugar do credito — as formas que esta porta aceita, fora as
+      // ja oferecidas acima.
+      (mode === null
+        ? `<p class="crun-door__ask">${ct.door.method}</p>` +
+          chips(
+            "pay",
+            id,
+            "method",
+            allowed.filter(
+              (option) => !(cardChoices as readonly string[]).includes(option),
+            ),
+            ct.declare.method,
+            draft?.method,
+            locked,
+            true,
+          )
+        : "") +
+      renderPayModes(stop, app, locked) +
+      `</div></details>` +
       (choice.wait
         ? ""
         : `<p class="crun-commit">${esc(commitText(choice.label, "deliver"))}</p>`);
@@ -1820,6 +1866,28 @@ function payStep(
   return { title, sub, body, lines };
 }
 
+/** A forma que a porta mostra: a escolhida (`DEBIT_MACHINE`...), senao a combinada. */
+function chosenKind(kind: PayKind, method: string | null | undefined): PayKind {
+  if (method === "CASH") return "cash";
+  if (method === "CREDIT_MACHINE" || method === "DEBIT_MACHINE") return "card";
+  if (method === "PIX_EXTERNAL") return "pix";
+  if (method === "VOUCHER") return "voucher";
+  return kind;
+}
+
+/** O troco de verdade: a nota que ele informou menos o que ficou. */
+function changeOf(choice: PayChoice): number | null {
+  const parts = choice.payment?.parts;
+  const first = Array.isArray(parts)
+    ? (parts[0] as Readonly<Record<string, unknown>> | undefined)
+    : undefined;
+  const note = first?.tenderedCents;
+  const amount = first?.amountCents;
+  return typeof note === "number" && typeof amount === "number" && note > amount
+    ? note - amount
+    : null;
+}
+
 /** O que ficou feito antes do "Entreguei", em verde. */
 function doneList(
   stop: CourierStop,
@@ -1838,6 +1906,8 @@ function doneList(
       : null;
   if (app.view?.doorV2) {
     const choice = payChoice(stop, draft);
+    // A forma que ele ESCOLHEU na porta, nao a combinada no pedido.
+    const shown = chosenKind(kind, choice.method);
     if (draft?.mode)
       out.push(
         ct.door.payDone(
@@ -1846,26 +1916,48 @@ function doneList(
             .replace(/\.$/, ""),
         ),
       );
-    else if (kind === "card")
+    else if (shown === "card")
       out.push(
         `${ct.door.cardDone(formatMoney(pay.due))}${choice.method ? ` · ${ct.declare.method(choice.method).toLowerCase()}` : ""}`,
       );
-    else if (kind === "cash")
+    else if (shown === "cash") {
+      const change = changeOf(choice);
+      out.push(ct.door.cashDone(change === null ? "" : formatMoney(change)));
+    } else
       out.push(
-        ct.door.cashDone(
-          pay.note !== null ? formatMoney(pay.note - pay.due) : "",
+        ct.door.payDone(
+          choice.method
+            ? `${formatMoney(pay.due)} · ${ct.declare.method(choice.method).toLowerCase()}`
+            : formatMoney(pay.due),
         ),
       );
-    else out.push(ct.door.payDone(formatMoney(pay.due)));
     return out;
   }
-  out.push(
-    kind === "card"
-      ? ct.door.cardDone(formatMoney(pay.due))
-      : ct.door.cashDone(
-          pay.note !== null ? formatMoney(pay.note - pay.due) : "",
-        ),
-  );
+  // API antiga: vale o que o entregador ESCOLHEU na porta, nao o combinado
+  // no pedido — quem pagou em debito um pedido "dinheiro" nao recebeu troco.
+  const method = draft?.method ?? null;
+  if (method === "CASH" || (method === null && kind === "cash"))
+    out.push(
+      ct.door.cashDone(
+        pay.note !== null ? formatMoney(pay.note - pay.due) : "",
+      ),
+    );
+  else if (
+    method === "CREDIT_MACHINE" ||
+    method === "DEBIT_MACHINE" ||
+    (method === null && kind === "card")
+  )
+    out.push(
+      `${ct.door.cardDone(formatMoney(pay.due))}${method ? ` · ${ct.declare.method(method).toLowerCase()}` : ""}`,
+    );
+  else
+    out.push(
+      ct.door.payDone(
+        method
+          ? `${formatMoney(pay.due)} · ${ct.declare.method(method).toLowerCase()}`
+          : formatMoney(pay.due),
+      ),
+    );
   return out;
 }
 
@@ -1917,13 +2009,13 @@ function renderDoor(app: AppState, stop: CourierStop): string {
         : "");
   }
   return (
-    `<section class="crun-door" data-stop="${esc(stop.deliveryId)}"${stopKey(stop, "door")}>` +
+    `<section class="crun-door" data-stop="${esc(stop.deliveryId)}" tabindex="-1"${stopKey(stop, "door")}>` +
     `<div class="crun-door__top">` +
     `<div class="crun-door__steps" aria-hidden="true">` +
     steps
       .map(
         (name, at) =>
-          `<span data-state="${at < index ? "done" : at === index ? "now" : "next"}"><i></i>${esc(ct.door.steps[name])}</span>`,
+          `<span data-state="${at < index ? "done" : at === index ? "now" : "next"}"><i></i>${esc(name === "code" ? ct.door.steps.code : name === "pay" ? ct.door.steps.pay : ct.door.steps.final)}</span>`,
       )
       .join("") +
     `</div>` +
@@ -1983,20 +2075,25 @@ function doorCta(app: AppState, stop: CourierStop): Cta | null {
             : choice.label
           : null))
       : null;
-    const label = draft?.mode
-      ? ct.door.otherOk
-      : kind === "cash"
-        ? pay.note !== null
-          ? ct.door.cashOk
-          : ct.door.cashOkExact
-        : kind === "card"
-          ? ct.door.cardOk
-          : ct.door.otherOk;
+    const shown = chosenKind(kind, choice?.method);
+    const none = draft?.mode === "none";
+    const label = none
+      ? ct.door.noneOk
+      : draft?.mode
+        ? ct.door.otherOk
+        : shown === "cash"
+          ? (choice ? changeOf(choice) !== null : pay.note !== null)
+            ? ct.door.cashOk
+            : ct.door.cashOkExact
+          : shown === "card"
+            ? ct.door.cardOk
+            : ct.door.otherOk;
     return {
       action: "pay-ok",
       id,
       label,
-      tone: problem ? "off" : "accent",
+      // "Nao recebi" e um aviso a loja, nao um recebimento: o tom diz isso.
+      tone: problem ? "off" : none ? "warn" : "accent",
       hint: problem,
       disabled: blocked(app, "deliver", id),
     };
@@ -2047,10 +2144,27 @@ function renderPeriodSwitch(period: Period): string {
   );
 }
 
-function renderTotals(state: AppState, view: CourierRunView): string {
+function renderTotals(
+  state: AppState,
+  view: CourierRunView,
+  env: RenderEnv,
+  options: FormatOptions,
+): string {
   const totals = totalsFor(view, state.period);
+  const block = payBlock(totals.pay);
+  const serverMs = serverNowMs(view, state.receivedAt, env.nowPerf);
+  // Quantas do total ainda esperam a volta registrada (6.7) e, no dia, quantas
+  // ainda nao tem acerto com a loja (V3-UX08): o servidor conta, a tela diz.
+  const legend =
+    block.legend +
+    (totals.estimated ? ct.today.estimatedLegend(totals.estimated) : "");
+  const plus =
+    state.period === "today"
+      ? totals.reported > 0
+        ? ct.today.reportedNow(totals.reported)
+        : ""
+      : periodRangeLabel(state.period, serverMs, options);
   const pay = totals.pay;
-  const block = payBlock(pay);
   const model = ct.today.payModel(pay.model);
   const kicker =
     pay.estado === "parcial"
@@ -2058,14 +2172,18 @@ function renderTotals(state: AppState, view: CourierRunView): string {
       : ct.runs2.earn(model);
   const note =
     pay.pendentes > 0
-      ? `<div class="crun-note-warn"><i aria-hidden="true"></i><p><b>${esc(ct.runs2.pending(pay.pendentes))}</b>` +
+      ? `<div class="crun-note-warn"><i aria-hidden="true"></i><div><p><b>${esc(ct.runs2.pending(pay.pendentes))}</b>` +
         pay.motivos.map((motivo) => ` ${esc(motivo.motivo)}`).join("") +
-        `</p></div>`
+        `</p><p class="crun-note-warn__who">${esc(ct.today.pendingWho)}</p></div></div>`
       : "";
   return (
     `<section class="crun-earncard" data-key="totals:${state.period}">` +
-    `<div class="crun-pay" data-pay="${block.kind}"><span>${esc(kicker)}</span><b class="crun-earncard__value" data-kind="${block.kind}">${esc(block.hero)}</b></div>` +
-    `<div class="crun-earncard__grid"><p><b>${totals.delivered}</b><span>${ct.runs2.delivered}</span></p><p><b>${esc(formatKm(totals.km))}</b><span>${ct.runs2.km}</span></p></div>` +
+    `<div class="crun-pay" data-pay="${block.kind}"><span>${esc(kicker)}</span><b class="crun-earncard__value" data-kind="${block.kind}">${esc(block.hero)}</b>` +
+    (legend
+      ? `<small class="crun-earncard__legend">${esc(legend)}</small>`
+      : "") +
+    `</div>` +
+    `<div class="crun-earncard__grid"><p><b>${totals.delivered}</b><span>${ct.runs2.delivered}</span>${plus ? `<small>${esc(plus)}</small>` : ""}</p><p><b>${esc(formatKm(totals.km))}</b><span>${ct.runs2.km}</span></p></div>` +
     note +
     `</section>`
   );
@@ -2108,7 +2226,7 @@ function renderHistory(
       `<span class="crun-hist__body"><b>${esc(entry.neighborhood ?? entry.code)}</b><span>${esc(meta)}</span></span>` +
       `<span class="crun-hist__pay"${pending ? ' data-tone="warn"' : ""}>${esc(value)}${estimated ? `<small>${ct.today.estimated}</small>` : ""}</span>`;
     const row = entry.deliveryId
-      ? `<button type="button" class="crun-hist" data-action="journey" data-id="${esc(entry.deliveryId)}"${flag}>${inner}<span class="crun-chev" aria-hidden="true">›</span></button>`
+      ? `<button type="button" class="crun-hist" data-action="journey" data-id="${esc(entry.deliveryId)}"${flag}>${inner}<i class="crun-chev" aria-hidden="true"></i></button>`
       : `<div class="crun-hist"${flag}>${inner}</div>`;
     const last = groups[groups.length - 1];
     if (last && last.day === day) last.rows.push(row);
@@ -2512,7 +2630,7 @@ export function renderApp(state: AppState, env: RenderEnv): string {
       `<main class="crun-main" data-key="main:hoje">` +
       `<h2 class="crun-title">${ct.runs2.title}</h2>` +
       renderPeriodSwitch(state.period) +
-      renderTotals(state, view) +
+      renderTotals(state, view, env, options) +
       renderHistory(state, view, env, options) +
       renderRuns(
         state,

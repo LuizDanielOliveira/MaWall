@@ -63,7 +63,7 @@
     position: absolute;
     inset-block-end: 12px;
     inset-inline-start: 14px;
-    color: var(--crun-ink-5);
+    color: var(--crun-ink-4);
     font-family: ui-monospace, Menlo, monospace;
     font-size: var(--crun-fs-11);
     font-weight: 500;

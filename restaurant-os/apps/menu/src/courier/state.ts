@@ -340,7 +340,11 @@ export type AppState = Readonly<{
   /** As saidas que ele ja conferiu neste aparelho (`departureKey`). */
   departed: readonly string[];
   /** O pagamento confirmado no passo 2 da porta, preso a parada. */
-  doorPaid: Readonly<{ stopId: string }> | null;
+  /**
+   * O passo do pagamento confirmado (Portal v2) — e o VALOR que ele
+   * confirmou: se a loja muda a conta depois, a confirmacao nao vale mais.
+   */
+  doorPaid: Readonly<{ stopId: string; due: number | null }> | null;
   /** Conta as recusas do codigo: alterna a animacao do campo. */
   shake: number;
   /** O aviso que desce do topo e some sozinho. */
@@ -1014,9 +1018,16 @@ export function reduce(state: AppState, action: Action): AppState {
         };
       }
       const text = failureMessage(action.kind, { code: action.code ?? null });
+      // A base mudou no servidor (409): como a recusa local do PAY10, a porta
+      // volta ao pagamento para ele conferir o valor novo.
+      const rebased =
+        cmd.envelope.kind === "deliver" &&
+        action.code === "COURIER_PAYMENT_BASIS_CHANGED" &&
+        state.doorPaid?.stopId === stopId;
       return {
         ...state,
         commands: rest,
+        doorPaid: rebased ? null : state.doorPaid,
         notice: { tone: "error", text },
         // O mesmo erro, no cartao do alvo e no anunciador: a faixa do topo
         // pode estar fora da tela, e a proxima leitura a apaga.
@@ -1244,13 +1255,23 @@ export function reduce(state: AppState, action: Action): AppState {
             bags: [],
             departed: [...state.departed, action.key].slice(-DEPARTED_LIMIT),
           };
-    case "door-paid":
-      return (state.doorPaid?.stopId ?? null) === action.stopId
-        ? state
-        : {
-            ...state,
-            doorPaid: action.stopId ? { stopId: action.stopId } : null,
-          };
+    case "door-paid": {
+      if ((state.doorPaid?.stopId ?? null) === action.stopId) return state;
+      const paid = action.stopId
+        ? state.view?.run.stops.find(
+            (stop) => stop.deliveryId === action.stopId,
+          )
+        : null;
+      return {
+        ...state,
+        doorPaid: paid ? { stopId: paid.deliveryId, due: doorDue(paid) } : null,
+        // A recusa do passo que ele acabou de fechar nao e mais verdade.
+        declarationError:
+          paid && state.declarationError?.stopId === paid.deliveryId
+            ? null
+            : state.declarationError,
+      };
+    }
     case "shake":
       return { ...state, shake: state.shake + 1 };
     case "toast":
@@ -1326,6 +1347,20 @@ function applyView(
     stillAsks: (stop: CourierStop) => boolean,
   ): T =>
     otherRun ? (null as T) : keepForStop(held, state.view, view, stillAsks);
+  /*
+   * A CONTA MUDOU DEPOIS DO "RECEBI" (PAY10, Portal v2): a confirmacao era de
+   * outro valor. Ela cai, a porta volta ao pagamento, e a frase diz por que —
+   * o "Entreguei" nunca declara um valor que ele nao conferiu.
+   */
+  const paidBefore = !otherRun && state.doorPaid ? state.doorPaid : null;
+  const repriced = paidBefore
+    ? view.run.stops.find(
+        (stop) =>
+          stop.deliveryId === paidBefore.stopId &&
+          stop.canDeliver &&
+          doorDue(stop) !== paidBefore.due,
+      )
+    : undefined;
   return {
     ...state,
     phase: "ready",
@@ -1375,15 +1410,24 @@ function applyView(
      * a retentativa a leva de novo.
      */
     declarationDraft: keep(state.declarationDraft, needsDeclaration),
-    declarationError: keep(state.declarationError, needsDeclaration),
+    declarationError: repriced
+      ? { stopId: repriced.deliveryId, text: ct.pay.changed }
+      : keep(state.declarationError, needsDeclaration),
     codeOk: keep(state.codeOk, (stop) => stop.canDeliver && !stop.requiresCode),
     incident: otherRun ? null : state.incident,
+    /*
+     * A SAIDA NOVA COMECA PELA SAIDA (Portal v2, V3-RUN02): a porta, o detalhe
+     * ou a folha abertos eram da corrida anterior — a tela volta para "Agora",
+     * onde a corrida nova se apresenta.
+     */
+    screen: otherRun ? null : state.screen,
+    sheet: otherRun ? null : state.sheet,
     /*
      * A PORTA v2: o pagamento confirmado no passo 2 vale so enquanto a mesma
      * parada, na mesma tentativa, ainda pode ser concluida. As sacolas
      * marcadas sao da saida que estava na tela.
      */
-    doorPaid: keep(state.doorPaid, (stop) => stop.canDeliver),
+    doorPaid: repriced ? null : keep(state.doorPaid, (stop) => stop.canDeliver),
     bags: otherRun ? [] : state.bags,
     /*
      * O ERRO DO TOQUE NAO E APAGADO POR UMA LEITURA (15.1): fica enquanto o

@@ -51,12 +51,36 @@ test("a folha inteira mora na camada 'screens', e a ordem das camadas nao e rede
   assert.equal(depth, -1);
 });
 
-test("nenhum font-size literal: so papeis da escala e grafismos da loja", () => {
-  const allowed = /^(?:var\(--store-(?:text|glyph)-[a-z-]+\)|inherit)$/;
+/*
+ * O PORTAL v2 (Claude Design, 30/09/2026) TEM ESCALA PROPRIA: os tamanhos do
+ * desenho, em rem, declarados uma vez no bloco `.crun` (`--crun-fs-*`). A
+ * regra continua a mesma — nenhuma declaracao escolhe o proprio numero —, so
+ * que os papeis agora sao os do portal. E em rem, nunca px: a fonte do
+ * aparelho manda.
+ */
+const palette = (() => {
+  const start = css.indexOf("  .crun {\n");
+  assert.ok(start > 0, "o bloco da paleta (.crun) sumiu da folha");
+  const end = css.indexOf("\n  }\n", start);
+  return css.slice(start, end);
+})();
+
+test("nenhum font-size literal: so a escala do portal (em rem) e a da loja", () => {
+  const allowed =
+    /^(?:var\(--store-(?:text|glyph)-[a-z-]+\)|var\(--crun-fs-[0-9-]+\)|inherit)$/;
   const offenders = [...css.matchAll(/font-size\s*:\s*([^;{}]+);/g)]
     .map((match) => match[1].trim())
     .filter((value) => !allowed.test(value));
   assert.deepEqual(offenders, []);
+  // A escala mesma: so rem, nenhum degrau em px.
+  const steps = [...palette.matchAll(/--crun-fs-[0-9-]+:\s*([^;]+);/g)].map(
+    (match) => match[1].trim(),
+  );
+  assert.ok(steps.length >= 20, "a escala do desenho tem mais de 20 degraus");
+  assert.deepEqual(
+    steps.filter((value) => !/^\d*\.?\d+rem$/.test(value)),
+    [],
+  );
 });
 
 test("nenhum !important, e nenhum color-mix em fundo ou texto (a sonda de contraste nao o le)", () => {
@@ -69,16 +93,28 @@ test("nenhum !important, e nenhum color-mix em fundo ou texto (a sonda de contra
   assert.deepEqual(offenders, []);
 });
 
-test("as cores vem dos tokens da loja; os unicos hex proprios sao os suaves de estado", () => {
-  const hexes = new Set(
-    [...css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((match) =>
-      match[0].toLowerCase(),
-    ),
-  );
+test("as cores do desenho moram num bloco so; nenhuma regra escolhe a propria cor", () => {
+  // Fora do bloco da paleta (e do fundo do documento), nenhum hex nem rgba:
+  // toda regra le um token `--crun-*`.
+  const outside = css
+    .replace(palette, "")
+    .replace(/html,\s*body\s*\{[^}]*\}/, "");
   assert.deepEqual(
-    [...hexes].sort(),
-    ["#41392f", "#443436", "#f0e8db", "#f4e5e4", "#fff"].sort(),
+    [...outside.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g)].map((m) => m[0]),
+    [],
   );
+  // O fundo da pagina e o mesmo grafite do token.
+  assert.match(css, /html,\s*body\s*\{[^}]*background:\s*#141416;/);
+  assert.match(palette, /--crun-bg:\s*#141416;/);
+  // Os tons que o desenho fixou: laranja das acoes, verde do entregue, ambar
+  // do dinheiro, azul da maquininha.
+  for (const [token, value] of [
+    ["--crun-accent", "#f0765a"],
+    ["--crun-ok", "#5fd39a"],
+    ["--crun-warn", "#f2b35b"],
+    ["--crun-blue", "#9fb0ff"],
+  ])
+    assert.match(palette, new RegExp(`${token}:\\s*${value};`), token);
 });
 
 test("a acao em voo tem resposta visivel: o botao tocado fica inteiro e pulsa", () => {
@@ -185,31 +221,35 @@ test("o bundle do portal nao importa React nem o cliente da loja", () => {
  * qualquer texto longo o bastante. Por isso o que este caso trava e a CADEIA,
  * e nao o comprimento da frase: ela vai mudar quando o toque do motoboy
  * entrar, e o conserto tem de sobreviver a isso.
+ *
+ * NO PORTAL v2 (30/09/2026) a cadeia e outra e a garantia e a mesma: a pilula
+ * diz UMA palavra de estado (o desenho a fixou assim), e o cabecalho quebra
+ * linha — o nome tem um piso de largura (`flex-basis`) e, quando a pilula nao
+ * cabe ao lado dele, e ELA que desce, nunca o nome que vira coluna.
  */
-test("a linha do cabecalho QUEBRA em vez de espremer o nome ate uma letra", () => {
-  const linha = css.match(/\.crun-hd__row\s*\{([^}]*)\}/);
-  assert.ok(
-    linha,
-    "nao achei .crun-hd__row — se ela foi renomeada, este caso precisa ser reescrito junto",
-  );
+test("o cabecalho QUEBRA em vez de espremer o nome ate uma letra", async () => {
+  const cabecalho = css.match(/\.crun-hd\s*\{([^}]*)\}/);
+  assert.ok(cabecalho, "nao achei .crun-hd");
   assert.match(
-    linha[1],
+    cabecalho[1],
     /flex-wrap:\s*wrap/,
     "sem `flex-wrap`, o espaco negativo cai todo no nome e ele vira uma coluna de letras",
   );
-
-  const pilula = css.match(/\.crun-pill\s*\{([^}]*)\}/);
-  assert.ok(pilula, "nao achei .crun-pill");
+  const nome = css.match(/\.crun-hd__id\s*\{([^}]*)\}/);
+  assert.ok(nome, "nao achei .crun-hd__id");
   assert.match(
-    pilula[1],
-    /min-inline-size:\s*0/,
-    "a pilula precisa PODER ceder; sem piso zero ela volta a ser o item que nunca encolhe",
+    nome[1],
+    /flex:\s*1\s+1\s+\d+(?:\.\d+)?rem/,
+    "o nome precisa de um piso de largura: e ele que obriga a pilula a descer",
   );
-  assert.doesNotMatch(
-    pilula[1],
-    /white-space:\s*nowrap/,
-    "uma frase de ~50 caracteres numa linha so empurra o nome da loja para fora da tela",
-  );
+  const loja = css.match(/\.crun-hd__store\s*\{([^}]*)\}/);
+  assert.ok(loja, "nao achei .crun-hd__store");
+  assert.match(loja[1], /overflow-wrap:\s*break-word/);
+  // A pilula e uma palavra de estado: curta o bastante para nunca ser ela a
+  // empurrar o nome (o maior rotulo cabe numa linha ao lado dele a 360 px).
+  const { ct } = await import("./strings.ts");
+  for (const text of Object.values(ct.pill))
+    assert.ok(text.length <= 16, `pilula longa demais: ${text}`);
 });
 
 test("nenhuma regra desta folha parte palavra no meio", () => {

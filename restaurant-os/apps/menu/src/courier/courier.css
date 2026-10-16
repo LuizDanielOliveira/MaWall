@@ -221,11 +221,20 @@
     line-height: 1.4;
   }
 
+  /*
+   * A SETA E DESENHO, NAO LETRA (gate de contraste, 16/10/2026): o "›" era
+   * texto no cinza do desenho e media 3,3:1, contra o minimo de 4,5:1 do
+   * texto. Desenhada com a borda ela e grafico, e o grafico pede 3:1.
+   */
   .crun-chev {
     flex: none;
+    inline-size: 8px;
+    block-size: 8px;
+    margin-inline: 2px 5px;
+    border-block-start: 2px solid;
+    border-inline-end: 2px solid;
     color: var(--crun-ink-5);
-    font-size: var(--crun-fs-18);
-    line-height: 1;
+    transform: rotate(45deg);
   }
 
   /* ── A etiqueta e a pilula: cor pelo tom ─────────────────────────────── */
@@ -270,6 +279,7 @@
     inset-block-start: 0;
     z-index: 4;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     padding: calc(10px + env(safe-area-inset-top)) 20px 14px;
@@ -291,7 +301,7 @@
   }
 
   .crun-hd__id {
-    flex: 1;
+    flex: 1 1 9rem;
     min-inline-size: 0;
     display: flex;
     flex-direction: column;
@@ -462,7 +472,7 @@
 
   .crun-cta[data-tone="off"] {
     --cta-bg: var(--crun-btn);
-    --cta-fg: var(--crun-ink-5);
+    --cta-fg: var(--crun-ink-3);
   }
 
   .crun-cta:disabled:not([aria-busy="true"]) {
@@ -780,11 +790,73 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    position: relative;
     border-radius: 50%;
     background: var(--toast);
     color: var(--crun-knob);
-    font-size: var(--crun-fs-16);
-    font-weight: 900;
+  }
+
+  /*
+   * O SIMBOLO DO AVISO TAMBEM E DESENHO (gate de contraste, 16/10/2026): o
+   * "✓" branco no verde do desenho media 3,5:1 como letra. Como grafico ele
+   * passa (3:1), e o verde fica o do desenho.
+   */
+  .crun-toast__ic::before,
+  .crun-toast__ic::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    border-radius: 2px;
+    background: currentColor;
+  }
+
+  .crun-toast[data-kind="ok"] .crun-toast__ic::before {
+    inline-size: 14px;
+    block-size: 8px;
+    border-inline-start: 3px solid;
+    border-block-end: 3px solid;
+    border-radius: 0;
+    background: none;
+    transform: translate(-50%, -70%) rotate(-45deg);
+  }
+
+  .crun-toast[data-kind="ok"] .crun-toast__ic::after {
+    content: none;
+  }
+
+  .crun-toast[data-kind="err"] .crun-toast__ic::before,
+  .crun-toast[data-kind="err"] .crun-toast__ic::after {
+    inline-size: 15px;
+    block-size: 3px;
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+
+  .crun-toast[data-kind="err"] .crun-toast__ic::after {
+    transform: translate(-50%, -50%) rotate(-45deg);
+  }
+
+  /* "!" e "i": a mesma barra e o mesmo ponto, em ordem trocada. */
+  .crun-toast:is([data-kind="warn"], [data-kind="info"])
+    .crun-toast__ic::before {
+    inline-size: 3px;
+    block-size: 10px;
+    transform: translate(-50%, -7.5px);
+  }
+
+  .crun-toast:is([data-kind="warn"], [data-kind="info"])
+    .crun-toast__ic::after {
+    inline-size: 3px;
+    block-size: 3px;
+    transform: translate(-50%, 4.5px);
+  }
+
+  .crun-toast[data-kind="info"] .crun-toast__ic::before {
+    transform: translate(-50%, -2.5px);
+  }
+
+  .crun-toast[data-kind="info"] .crun-toast__ic::after {
+    transform: translate(-50%, -7.5px);
   }
 
   .crun-toast__txt {
@@ -822,6 +894,8 @@
     position: fixed;
     inset: 0;
     z-index: 7;
+    /* V3-UX05: a festa e para os olhos; o toque na proxima parada passa. */
+    pointer-events: none;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1011,7 +1085,7 @@
     gap: 10px;
     border-radius: 14px;
     background: var(--crun-btn);
-    color: var(--crun-ink-5);
+    color: var(--crun-ink-3);
     font-size: var(--crun-fs-16);
     font-weight: 800;
     transition:
@@ -1467,7 +1541,6 @@
     border: 1.5px solid var(--crun-accent-soft);
     background: var(--crun-card);
     outline: none;
-    transition: border-color 0.3s ease;
   }
 
   .crun-stop[data-state="arrived"] {
@@ -1518,7 +1591,8 @@
 
   .crun-stop__who {
     color: var(--crun-ink-2);
-    font-size: var(--crun-fs-13-5);
+    font-size: var(--crun-fs-14);
+    overflow-wrap: break-word;
   }
 
   .crun-stop__fixed {
@@ -1680,7 +1754,7 @@
 
   .crun-row[data-tone="closed"] .crun-row__dot {
     background: var(--crun-btn);
-    color: var(--crun-ink-5);
+    color: var(--crun-ink-3);
   }
 
   .crun-row__body {
@@ -1943,6 +2017,13 @@
     color: var(--crun-danger);
   }
 
+  .crun-ret__legend {
+    margin-block-start: -6px;
+    color: var(--crun-ink-3);
+    font-size: var(--crun-fs-13);
+    line-height: 1.4;
+  }
+
   .crun-ret__clock {
     font-size: var(--crun-fs-22);
     font-weight: 800;
@@ -2103,7 +2184,7 @@
   }
 
   .crun-map__label {
-    color: var(--crun-ink-5);
+    color: var(--crun-ink-4);
     font-family: ui-monospace, Menlo, monospace;
     font-size: var(--crun-fs-11);
     font-weight: 500;
@@ -2422,7 +2503,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    color: var(--crun-ink-5);
+    color: var(--crun-ink-4);
     font-size: var(--crun-fs-12);
     font-weight: 700;
     transition: color 0.3s ease;
@@ -2570,7 +2651,7 @@
   }
 
   .crun-code__hint {
-    color: var(--crun-ink-5);
+    color: var(--crun-ink-4);
     font-size: var(--crun-fs-13);
     text-align: center;
   }
@@ -2690,6 +2771,13 @@
     font-size: var(--crun-fs-26);
   }
 
+  .crun-earncard__legend,
+  .crun-earncard__grid small {
+    color: var(--crun-ink-3);
+    font-size: var(--crun-fs-12-5);
+    line-height: 1.35;
+  }
+
   .crun-earncard__grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -2737,6 +2825,12 @@
     color: var(--crun-warn-text);
     font-size: var(--crun-fs-13-5);
     line-height: 1.4;
+  }
+
+  .crun-note-warn .crun-note-warn__who {
+    margin-block-start: 4px;
+    color: var(--crun-ink-2);
+    font-size: var(--crun-fs-12-5);
   }
 
   .crun-day {
@@ -3223,6 +3317,44 @@
     }
   }
 
+  /* ── Alto contraste do sistema (V3-UX09) ─────────────────────────────── */
+
+  @media (forced-colors: active) {
+    .crun :is([aria-pressed="true"], [aria-checked="true"]) {
+      outline: 3px solid Highlight;
+      outline-offset: 2px;
+    }
+
+    .crun-tabs a[aria-current] {
+      outline: 2px solid Highlight;
+      outline-offset: -4px;
+    }
+
+    .crun-stop,
+    .crun-bag,
+    .crun-tile,
+    .crun-cta,
+    .crun-act,
+    .crun-sheet__panel,
+    .crun-toast,
+    .crun-ret,
+    .crun-detail .crun-payblock {
+      border: 1px solid CanvasText;
+    }
+
+    /* As marcas de estado sao a informacao: continuam pintadas. */
+    .crun-route__bars i,
+    .crun-door__steps i,
+    .crun-pill i,
+    .crun-payline i,
+    .crun-row__dot,
+    .crun-tabs a[aria-current] i,
+    .crun-timeline li i,
+    .crun-switch__track {
+      forced-color-adjust: none;
+    }
+  }
+
   /* ── O MOVIMENTO (so para quem aceita) ───────────────────────────────── */
 
   @media (prefers-reduced-motion: no-preference) {
@@ -3246,9 +3378,15 @@
 
     .crun-dispatch,
     .crun-banner,
-    .crun-ret,
-    .crun-stop:is([data-state="active"], [data-state="arrived"]) {
+    .crun-ret {
       animation: crun-up 0.3s ease-out;
+    }
+
+    /* V3-UX05: a passagem de A para B e so cor, curta — nunca segura nada. */
+    .crun-stop {
+      transition:
+        border-color 200ms ease,
+        background-color 200ms ease;
     }
 
     .crun-plan {
