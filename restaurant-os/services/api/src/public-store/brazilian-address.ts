@@ -18,6 +18,13 @@ export type BrazilianAddress = {
   district: string;
   city: string;
   state: string;
+  /**
+   * Codigo IBGE do municipio (7 digitos), quando a base o devolve. O ViaCEP
+   * devolve (campo `ibge`); a BrasilAPI v1 nao. Opcional: so a nota fiscal
+   * precisa dele (o emitente da NFC-e leva o municipio pelo codigo IBGE), e
+   * ela completa pelo servico de localidades do IBGE quando falta.
+   */
+  ibgeCode?: string;
 };
 
 /** Só os 8 dígitos. "01310-100", "01310100" e "01310 100" são o mesmo CEP. */
@@ -37,6 +44,7 @@ type ViaCepResponse = {
   bairro?: string;
   localidade?: string;
   uf?: string;
+  ibge?: string;
   erro?: boolean | string;
 };
 
@@ -129,6 +137,7 @@ function structured(
     district?: string;
     city?: string;
     state?: string;
+    ibgeCode?: string;
   },
 ): ProviderAnswer {
   const address: BrazilianAddress = {
@@ -138,6 +147,10 @@ function structured(
     city: (parts.city ?? '').trim(),
     state: (parts.state ?? '').trim().toUpperCase(),
   };
+  // So entra quando e um codigo de municipio de verdade: chave ausente e o
+  // mesmo objeto de antes para quem nao usa o campo.
+  const ibgeCode = (parts.ibgeCode ?? '').trim();
+  if (/^[0-9]{7}$/u.test(ibgeCode)) address.ibgeCode = ibgeCode;
   // CEP de cidade inteira (final 000) vem sem logradouro. É válido, e o
   // cliente vai ter que digitar a rua — mas cidade e UF já economizam dois
   // campos e evitam erro de digitação no que importa para a taxa. Sem cidade
@@ -169,6 +182,7 @@ async function viaCep(
       district: body.bairro,
       city: body.localidade,
       state: body.uf,
+      ibgeCode: body.ibge,
     });
   } catch (error) {
     return { kind: 'unavailable', reason: reasonOf(error) };

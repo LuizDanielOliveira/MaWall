@@ -506,7 +506,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `POST /payments/bills/:billId/card-machine-payments`, `execution: 'domain'`
   // aberto no controller (releitura no Mercado Pago antes do kernel; registro e
   // comprovante dentro). As duas leituras da busca sao GET. 366 / 300 / 66.
-  total: 366,
+  total: 372,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -547,10 +547,17 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // igual (342), `required` 289 - 1 = 288, `explicitSkip` 53 + 1 = 54.
   // Password auth uses six purpose-bound/CAS AUTH_PROTOCOL routes. Address editing
   // retains the existing account-bound domain transaction and command receipt.
-  required: 300,
-  explicitSkip: 66,
+  // +6 em `total` (16/10/2026, nota fiscal F1, cadastro fiscal): cinco
+  // REQUIRED `execution: 'http'` atras de `@RequireTransactionalMutations('fiscal')`
+  // (`PUT /fiscal/profile`, `PUT /fiscal/categories/:categoryId/codes`,
+  // `PUT`/`DELETE /fiscal/products/:productId/codes` e
+  // `POST /fiscal/codes/import`) e um `READ_ONLY_POST`, a previa do CSV do
+  // contador, que nao grava nada. Medido: 366 + 6 = 372 em `total`,
+  // 300 + 5 = 305 em `required`, 66 + 1 = 67 em `explicitSkip`; sha repinado.
+  required: 305,
+  explicitSkip: 67,
   legacy: 0,
-  sha256: '023f40fb58a91eca68ca5eed03a92d82e5b97abec16ae2259eac6357fcc907a4',
+  sha256: 'fb0baa25589f17fc48604b9fac5f5653ab7dca529095531a66cff4b76d19949b',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -574,6 +581,10 @@ const APPROVED_EXPLICIT_SKIPS = {
   // devolve o retrato. Repetir e o proposito da rota, e um recibo devolveria o
   // retrato da PRIMEIRA batida em todas as seguintes.
   'POST /edge-print/watch/heartbeat': 'READ_ONLY_POST',
+  // A previa do CSV do contador (nota fiscal F1): le o cardapio e devolve o
+  // plano, sem gravar linha nenhuma. POST so porque o arquivo viaja no corpo;
+  // a importacao de verdade, ao lado, leva o recibo.
+  'POST /fiscal/codes/import/preview': 'READ_ONLY_POST',
   'POST /idempotency/commands/:id/reconcile': 'IDEMPOTENCY_PROTOCOL',
   'POST /integrations/connections/:publicId/webhook-secret/rotate':
     'ONE_TIME_SECRET',

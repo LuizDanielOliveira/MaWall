@@ -71,6 +71,7 @@ import { SelfSignupModule } from './onboarding/self-signup.module';
 import { PublicStoreModule } from './public-store/public-store.module';
 import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 import { MediaModule } from './media/media.module';
+import { FiscalModule } from './fiscal/fiscal.module';
 
 @Module({
   imports: [
@@ -143,6 +144,9 @@ import { MediaModule } from './media/media.module';
     PaymentsModule,
     RetentionModule,
     DocumentsModule,
+    // Nota fiscal, passo F1: o cadastro fiscal (emitente, codigos por
+    // categoria e produto, CSV do contador, prontidao). Nada liga sozinho.
+    FiscalModule,
     EdgePrintModule,
     RealtimeModule,
     PublicStoreModule,

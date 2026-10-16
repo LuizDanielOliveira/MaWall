@@ -195,6 +195,12 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // edicao de uma eliminacao aqui nao e outra permissao — e a confirmacao
   // digitada com o nome exato do titular e a trilha nominal que sobra.
   'DELETE /customers/:id | customer.manage',
+  // 16/10/2026, nota fiscal F1 (cadastro fiscal): sem permissao nova. A aba
+  // Nota fiscal mora em Configuracoes, entao `settings.view` le e
+  // `settings.manage` grava; o CEP do emitente e `settings.manage` porque so
+  // serve para preencher o cadastro. Sem segundo fator: nada aqui move
+  // dinheiro nem liga a nota (ligar e do assistente do F6, no teto D9).
+  'DELETE /fiscal/products/:productId/codes | settings.manage',
   'DELETE /integrations/connections/:publicId/merchant/interruptions/:interruptionId | settings.manage | ReleaseCapabilityGuard',
   'DELETE /partner-applications/:applicationId/credentials/:credentialId | settings.manage | StepUpGuard',
   'DELETE /payments/terminals/:publicId | settings.manage',
@@ -397,6 +403,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // impressao parar para quem imprime hoje.
   'GET /edge-print/watch/status | order.view',
   'GET /feature-flags/effective | AUTHENTICATED',
+  'GET /fiscal/codes | settings.view',
+  'GET /fiscal/postal-codes/:postalCode | settings.manage',
+  'GET /fiscal/products/:productId/codes | settings.view',
+  'GET /fiscal/profile | settings.view',
+  'GET /fiscal/readiness | settings.view',
   'GET /floor-maps/:id | floor_map.view',
   'GET /floor-maps/:id/studio | floor_map.view',
   'GET /floor-maps/active | floor_map.view',
@@ -866,6 +877,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /documents/print-log | document.view',
   // 29/08/2026 — o batimento do vigia, mesma permissao da leitura ao lado.
   'POST /edge-print/watch/heartbeat | order.view',
+  'POST /fiscal/codes/import | settings.manage',
+  'POST /fiscal/codes/import/preview | settings.manage',
   'POST /floor-maps | floor_map.edit',
   'POST /floor-maps/seed-default | floor_map.edit',
   'POST /idempotency/commands/:id/reconcile | settings.manage | StepUpGuard',
@@ -1100,6 +1113,9 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // qualidade: a mesma permissao, If-Match da revisao da linha.
   'PUT /delivery/sinapse/quality/packaging/:id | delivery.config.manage | ReleaseCapabilityGuard',
   'PUT /delivery/sinapse/quality/rules/:id | delivery.config.manage | ReleaseCapabilityGuard',
+  'PUT /fiscal/categories/:categoryId/codes | settings.manage',
+  'PUT /fiscal/products/:productId/codes | settings.manage',
+  'PUT /fiscal/profile | settings.manage',
   'PUT /floor-maps/:id/layout | floor_map.edit',
   'PUT /floor-maps/:id/studio | floor_map.edit',
   'PUT /integrations/connections/:publicId/authority | settings.manage | ReleaseCapabilityGuard',
