@@ -1,0 +1,23 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "https://doc.focusnfe.com.br/reference/emitir_nfce.md (exemplo de contingencia offline)",
+  "aviso": "A documentacao diz: os mesmos campos do exemplo autorizado, mais contingencia_offline e contingencia_offline_efetivada. NAO veio da Focus. A prova do fim (T1-T4) regrava com a resposta real.",
+  "adaptacao": "ref trocado para um ref da casa; sem numero_protocolo (a nota emitida fora do ar ainda nao foi autorizada)",
+  "status": 201,
+  "body": {
+    "cnpj_emitente": "12345678000123",
+    "ref": "mw0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+    "status": "autorizado",
+    "status_sefaz": "100",
+    "mensagem_sefaz": "Autorizado o uso da NF-e",
+    "chave_nfe": "NFe41190612345678000123650010000000121743484310",
+    "numero": "12",
+    "serie": "1",
+    "caminho_xml_nota_fiscal": "/arquivos_development/12345678000123/201906/XMLs/41190612345678000123650010000000121743484310-nfe.xml",
+    "caminho_danfe": "/notas_fiscais_consumidor/NFe41190612345678000123650010000000121743484310.html",
+    "qrcode_url": "http://www.fazenda.pr.gov.br/nfce/qrcode/?p=41190612345678000123650010000000121743484310|2|2|1|5E264C0E28D801197219894CDFCF2FCCC5237F08",
+    "url_consulta_nf": "http://www.fazenda.pr.gov.br/nfce/consulta",
+    "contingencia_offline": true,
+    "contingencia_offline_efetivada": false
+  }
+}

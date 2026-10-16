@@ -1,0 +1,11 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "https://doc.focusnfe.com.br/reference/cancelar_nfce.md (tabela de erros, 400)",
+  "aviso": "Corpo no formato ErrorResponse da DOCUMENTACAO (lida em 16/10/2026); acentos tirados. NAO veio da Focus.",
+  "adaptacao": "nenhuma alem dos acentos",
+  "status": 400,
+  "body": {
+    "codigo": "requisicao_invalida",
+    "mensagem": "Parametro 'justificativa' deve ter entre 15 e 255 caracteres"
+  }
+}

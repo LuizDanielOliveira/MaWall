@@ -1,0 +1,75 @@
+{
+  "origem": "montado-pelo-mawall",
+  "fonte": "https://doc.focusnfe.com.br/reference/emitir_nfce.md e https://campos.focusnfe.com.br/nfe/NotaFiscalXML.html (nomes dos campos, lidos em 16/10/2026)",
+  "aviso": "O CORPO QUE O MAWALL MANDA, calculado a mao a partir do cenario (o montador tem de chegar byte a byte a ele). Nomes fora da pagina da NFC-e (valor_troco, valor_outras_despesas, codigo_barras_*, cest) ficam A CONFIRMAR na prova do fim (T1-T4).",
+  "cenario": "Mesa, Simples (CRT 1), SP. X-Burger 2 x 25,00 com NCM proprio e GTIN, herdando o resto da categoria; suco 10,00 so com os codigos da categoria (CSOSN 500, CEST). Servico 6,00 em outras despesas (rateado 5,00 e 1,00), desconto 5,00 rateado 4,17 e 0,83. Dinheiro 21,00 com troco de 9,00 (entregou 30,00) e debito 40,00 na Point Mini vinculada (tipo_integracao 2 com o comprovante). CPF na nota.",
+  "corpo": {
+    "cnpj_emitente": "11222333000181",
+    "data_emissao": "2026-10-16T20:15:00-03:00",
+    "natureza_operacao": "VENDA AO CONSUMIDOR",
+    "presenca_comprador": "1",
+    "modalidade_frete": "9",
+    "local_destino": "1",
+    "nome_destinatario": "Maria Silva",
+    "cpf_destinatario": "52998224725",
+    "indicador_inscricao_estadual_destinatario": "9",
+    "items": [
+      {
+        "numero_item": "1",
+        "codigo_produto": "XBURGER",
+        "descricao": "X-Burger",
+        "codigo_ncm": "16025000",
+        "cfop": "5102",
+        "unidade_comercial": "UN",
+        "quantidade_comercial": "2.0000",
+        "valor_unitario_comercial": "25.00",
+        "valor_bruto": "50.00",
+        "unidade_tributavel": "UN",
+        "quantidade_tributavel": "2.0000",
+        "valor_unitario_tributavel": "25.00",
+        "codigo_barras_comercial": "7891000315507",
+        "codigo_barras_tributavel": "7891000315507",
+        "valor_desconto": "4.17",
+        "valor_outras_despesas": "5.00",
+        "icms_origem": "0",
+        "icms_situacao_tributaria": "102"
+      },
+      {
+        "numero_item": "2",
+        "codigo_produto": "6f1c2a10-0000-4000-8000-000000000002",
+        "descricao": "Suco de laranja",
+        "codigo_ncm": "20091200",
+        "cfop": "5405",
+        "cest": "1700100",
+        "unidade_comercial": "UN",
+        "quantidade_comercial": "1.0000",
+        "valor_unitario_comercial": "10.00",
+        "valor_bruto": "10.00",
+        "unidade_tributavel": "UN",
+        "quantidade_tributavel": "1.0000",
+        "valor_unitario_tributavel": "10.00",
+        "codigo_barras_comercial": "SEM GTIN",
+        "codigo_barras_tributavel": "SEM GTIN",
+        "valor_desconto": "0.83",
+        "valor_outras_despesas": "1.00",
+        "icms_origem": "0",
+        "icms_situacao_tributaria": "500"
+      }
+    ],
+    "formas_pagamento": [
+      {
+        "forma_pagamento": "01",
+        "valor_pagamento": "30.00"
+      },
+      {
+        "forma_pagamento": "04",
+        "valor_pagamento": "40.00",
+        "tipo_integracao": "2",
+        "cnpj_credenciadora": "10573521000191",
+        "bandeira_operadora": "01",
+        "numero_autorizacao": "123456"
+      }
+    ],
+    "valor_troco": "9.00"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "https://doc.focusnfe.com.br/reference/emitir_nfce.md (tabela de erros, 422)",
+  "aviso": "Corpo no formato ErrorResponse da DOCUMENTACAO (lida em 16/10/2026); acento tirado. NAO veio da Focus.",
+  "adaptacao": "nenhuma alem do acento",
+  "status": 422,
+  "body": {
+    "codigo": "pending_operation",
+    "mensagem": "A nota fiscal ainda esta em processamento"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "https://doc.focusnfe.com.br/reference/criar_empresa.md (exemplo de resposta 200, EmpresaResponse)",
+  "aviso": "Recorte do exemplo da DOCUMENTACAO da Focus NFe (lida em 16/10/2026): o exemplo tem ~150 campos e so os que o MaWall le estao aqui. NAO veio da Focus. O T2 regrava com a resposta real.",
+  "adaptacao": "nome sem acento; cnpj e certificado_cnpj trocados de 12345678000123 (digito errado) por 11222333000181; tokens vazios como no exemplo",
+  "status": 200,
+  "body": {
+    "id": 123,
+    "nome": "Razao social da empresa",
+    "cnpj": "11222333000181",
+    "regime_tributario": "3",
+    "cep": "80000000",
+    "codigo_municipio": "4106902",
+    "certificado_valido_de": "2024-04-01T15:03:25-03:00",
+    "certificado_valido_ate": "2025-04-01T15:03:25-03:00",
+    "certificado_cnpj": "11222333000181",
+    "certificado_especifico": false,
+    "habilita_nfce": true,
+    "token_producao": "",
+    "token_homologacao": ""
+  }
+}

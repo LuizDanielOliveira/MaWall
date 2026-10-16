@@ -1,0 +1,14 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "https://doc.focusnfe.com.br/reference/cancelar_nfce.md (campos da resposta 200)",
+  "aviso": "A pagina lista os campos sem valores de exemplo: os valores sao ilustrativos. NAO veio da Focus. A prova do fim (T1-T4) regrava com a resposta real.",
+  "adaptacao": "status_sefaz 135 e a mensagem do evento registrado; caminho no formato dos caminhos da emissao",
+  "status": 200,
+  "body": {
+    "status": "cancelado",
+    "status_sefaz": "135",
+    "mensagem_sefaz": "Evento registrado e vinculado a NF-e",
+    "caminho_xml_cancelamento": "/arquivos_development/12345678000123/201906/XMLs/41190612345678000123650010000000121743484310-can.xml",
+    "numero_protocolo": "141190000000002"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "https://doc.focusnfe.com.br/reference/consultar_nfce.md (exemplo de processamento)",
+  "aviso": "A documentacao mostra processando_autorizacao como exemplo, fora do enum do schema. NAO veio da Focus. A prova do fim (T1-T4) regrava com a resposta real.",
+  "adaptacao": "ref trocado para um ref da casa; so os campos de identificacao",
+  "status": 200,
+  "body": {
+    "cnpj_emitente": "12345678000123",
+    "ref": "mw0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+    "status": "processando_autorizacao"
+  }
+}
