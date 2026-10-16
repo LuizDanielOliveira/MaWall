@@ -31,9 +31,10 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(aviso.title, {
       body: typeof aviso.body === 'string' ? aviso.body : '',
       // Icone da propria PWA: a pessoa reconhece de quem e o aviso na bandeja
-      // antes de ler o texto.
-      icon: '/icons/icon.svg',
-      badge: '/icons/maskable.svg',
+      // antes de ler o texto. O badge e so a silhueta: o Android usa apenas o
+      // canal alfa dele, e um quadrado cheio viraria um quadrado branco.
+      icon: '/favicon.svg',
+      badge: '/icons/notification-badge.svg',
       // A TAG E O ID DO ALERTA, e isso e o que impede a bandeja de virar uma
       // pilha: dois avisos do MESMO alerta se substituem em vez de empilhar.
       tag: typeof aviso.alertId === 'string' ? aviso.alertId : undefined,

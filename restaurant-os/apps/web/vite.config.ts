@@ -440,7 +440,7 @@ export default defineConfig(({ mode }) => {
         // `push-sw.js` entra aqui porque o importScripts o busca em runtime: se
         // ele não estiver publicado ao lado do sw.js, o worker inteiro falha ao
         // instalar — e o app perde o offline junto com o aviso.
-        includeAssets: ['icons/*.svg', 'push-sw.js'],
+        includeAssets: ['favicon.svg', 'icons/*.svg', 'push-sw.js'],
         manifest: {
           name: 'MaWall Garçom',
           short_name: 'MaWall',
@@ -453,13 +453,13 @@ export default defineConfig(({ mode }) => {
           background_color: '#171719',
           icons: [
             {
-              src: '/icons/icon.svg',
+              src: '/favicon.svg',
               sizes: 'any',
               type: 'image/svg+xml',
               purpose: 'any',
             },
             {
-              src: '/icons/maskable.svg',
+              src: '/icons/app-icon-maskable.svg',
               sizes: 'any',
               type: 'image/svg+xml',
               purpose: 'maskable',
