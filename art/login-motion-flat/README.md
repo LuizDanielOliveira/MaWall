@@ -236,6 +236,37 @@ node review/mobile-seq.mjs             # sequência do pedido em 390×200 e 820�
 node review/posters.mjs                # pôsteres em SVG, @2x WebP e PNG
 ```
 
+### Outros filmes (`--film`, 16/10/2026)
+
+As ferramentas servem a qualquer módulo de filme. Os filmes das seções do site moram em
+`art/site-motions/<filme>/film.js`; o modelo, a paleta noturna e o passo a passo estão em
+`art/site-motions/README.md`. Sem `--film`, tudo roda o filme do login como antes. A prova
+está nesse README: 486 arquivos com o mesmo SHA-256 antes e depois, e a mesma saída do
+`validate`.
+
+```sh
+node capture.mjs --film jornada --stills 0,q240     # nome de art/site-motions, ou caminho (relativo à pasta atual ou à raiz)
+node capture.mjs --film jornada                     # → art/site-motions/jornada/render/frames + preview.mp4
+node validate.mjs --film jornada --video render/preview.mp4   # + contrato do ao vivo e o player em Node
+node validate.mjs --contrato                        # o login pelo verificador de contrato (opcional; o padrão não muda)
+node review/sheet.mjs --film jornada --list chaves  # folha de quadros-chave (KEYFRAMES; "cenas" = SCENES)
+node review/secao.mjs --film jornada --frames q0    # compostos da seção (secoes.json) nos 5 tamanhos medidos
+node review/energy.mjs --film jornada               # e svgcheck.mjs, posters.mjs: todos aceitam --film
+node serve.mjs --film jornada                       # palco: stage.html?film=art/site-motions/jornada/film.js
+```
+
+Peças novas em `src/`:
+
+| Arquivo | O que faz |
+|---|---|
+| `film-host.mjs` | metadados do módulo e renderizador para qualquer master e fundo; o login continua no `createRenderer` do motor |
+| `film-node.mjs` | resolve `--film` e diz onde ficam as saídas |
+| `contract.mjs` | contrato do ao vivo e o player em Node |
+| `secao-layout.mjs` | o filme dentro da seção medida |
+
+O servidor passa a servir também `art/site-motions`. O `review/render.mjs` deixou de apontar
+para o caminho fixo do checkout do dono e passou a usar o achador de navegador do próprio checkout.
+
 Entregas desta etapa: `render/preview.mp4` (master), `review/keyframes.png`,
 `review/poster.png|.svg|@2x.webp` (q 0, pôster do modo com vídeo),
 `review/poster-climax.png|.svg|@2x.webp` (q 382, pôster do modo leve),

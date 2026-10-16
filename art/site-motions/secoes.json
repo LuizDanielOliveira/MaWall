@@ -1,0 +1,2834 @@
+{
+  "medido": "16/10/2026 · site local (siteMaWall, node scripts/dev.mjs na porta 4199, fontes ao vivo) · Chrome 155.0.8059.80 sem cabeça (--headless=new) por CDP · retângulos em px CSS · secao relativo à página (y inclui a rolagem); espaco e textos relativos ao canto superior esquerdo da seção (= da captura) · capturas sem o cabeçalho fixo e sem o botão do WhatsApp · celular e tablet emulados (mobile + toque), capturas em 2x",
+  "chrome": "Chrome/155.0.8059.80",
+  "viewports": [
+    [
+      1440,
+      900
+    ],
+    [
+      1920,
+      1080
+    ],
+    [
+      1366,
+      768
+    ],
+    [
+      834,
+      1194
+    ],
+    [
+      390,
+      844
+    ]
+  ],
+  "regua": {
+    "1440x900": {
+      "palco": {
+        "x": 745.9,
+        "y": 235.7,
+        "w": 614.1,
+        "h": 432.5
+      },
+      "proporcao": 1.42,
+      "artQuadrada": {
+        "x": -121.4,
+        "y": -142.5,
+        "lado": 766.4
+      },
+      "escala": 0.532
+    },
+    "1920x1080": {
+      "palco": {
+        "x": 990,
+        "y": 327.2,
+        "w": 610,
+        "h": 429.6
+      },
+      "proporcao": 1.42,
+      "artQuadrada": {
+        "x": -120.6,
+        "y": -141.6,
+        "lado": 761.3
+      },
+      "escala": 0.529
+    },
+    "1366x768": {
+      "palco": {
+        "x": 707.6,
+        "y": 176.3,
+        "w": 595.6,
+        "h": 419.5
+      },
+      "proporcao": 1.42,
+      "artQuadrada": {
+        "x": -117.7,
+        "y": -138.2,
+        "lado": 743.3
+      },
+      "escala": 0.516
+    },
+    "834x1194": {
+      "palco": {
+        "x": 38.4,
+        "y": 650.2,
+        "w": 757.3,
+        "h": 533.4
+      },
+      "proporcao": 1.42,
+      "artQuadrada": {
+        "x": -150.1,
+        "y": -176.2,
+        "lado": 945.7
+      },
+      "escala": 0.657
+    },
+    "390x844": {
+      "palco": {
+        "x": 14,
+        "y": 741.9,
+        "w": 362,
+        "h": 255
+      },
+      "proporcao": 1.42,
+      "artQuadrada": {
+        "x": -71,
+        "y": -83.3,
+        "lado": 450.8
+      },
+      "escala": 0.313
+    }
+  },
+  "secoes": {
+    "jornada": {
+      "filme": "A jornada do #128",
+      "bg": "#f3efe7",
+      "texto": "#201c18",
+      "visualSelector": ".jornada__stage",
+      "master": {
+        "w": 1440,
+        "h": 1080
+      },
+      "fit": "cover",
+      "vistas": {
+        "1440x900": {
+          "secao": {
+            "x": 0,
+            "y": 3476,
+            "w": 1440,
+            "h": 3473.9
+          },
+          "espaco": {
+            "x": 577.7,
+            "y": 458.6,
+            "w": 782.3,
+            "h": 576.7
+          },
+          "espacoSelector": ".jornada__stage",
+          "proporcao": 1.357,
+          "fracaoProxima": "4:3",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 80,
+              "y": 117,
+              "w": 880,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 80,
+              "y": 154.6,
+              "w": 880,
+              "h": 142.1
+            },
+            {
+              "nome": "paragrafo",
+              "x": 80,
+              "y": 318.7,
+              "w": 880,
+              "h": 59.9
+            },
+            {
+              "nome": "etapa-1",
+              "x": 80,
+              "y": 661.8,
+              "w": 440.1,
+              "h": 170.3
+            },
+            {
+              "nome": "etapa-2",
+              "x": 80,
+              "y": 1219,
+              "w": 440.1,
+              "h": 209.1
+            },
+            {
+              "nome": "etapa-3",
+              "x": 80,
+              "y": 1810.1,
+              "w": 440.1,
+              "h": 180.3
+            },
+            {
+              "nome": "etapa-4",
+              "x": 80,
+              "y": 2386.8,
+              "w": 440.1,
+              "h": 180.3
+            },
+            {
+              "nome": "etapa-5",
+              "x": 80,
+              "y": 2968.5,
+              "w": 440.1,
+              "h": 170.3
+            },
+            {
+              "nome": "trilho-paradas",
+              "x": 577.7,
+              "y": 1000.3,
+              "w": 782.3,
+              "h": 35,
+              "dentroDoEspaco": true,
+              "sobrepoe": true,
+              "fracNoEspaco": {
+                "x": 0,
+                "y": 0.939,
+                "w": 1,
+                "h": 0.061
+              }
+            },
+            {
+              "nome": "trilho-ticket",
+              "x": 610.4,
+              "y": 963.3,
+              "w": 90.9,
+              "h": 28,
+              "dentroDoEspaco": true,
+              "sobrepoe": true,
+              "fracNoEspaco": {
+                "x": 0.042,
+                "y": 0.875,
+                "w": 0.116,
+                "h": 0.049
+              }
+            },
+            {
+              "nome": "nota",
+              "x": 415.5,
+              "y": 3390,
+              "w": 609,
+              "h": 19.5
+            }
+          ],
+          "encostadosAoEspaco": [],
+          "caixaRecomendada": {
+            "w": 782.3,
+            "h": 576.7,
+            "de": "o espaço medido"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 0,
+            "y": 9.2,
+            "w": 1440,
+            "h": 1061.5,
+            "escala": 0.543
+          },
+          "captura": "render/secoes/jornada-1440x900.png",
+          "capturaPx": {
+            "w": 1440,
+            "h": 3473
+          },
+          "escalaCaptura": 1,
+          "modo": "palco preso (is-pin)",
+          "palcoPreso": {
+            "stickyTop": 163.652,
+            "palcoNaTela": {
+              "x": 577.7,
+              "y": 163.6,
+              "w": 782.3,
+              "h": 576.7
+            },
+            "janelaNaTela": {
+              "x": 577.7,
+              "y": 163.6,
+              "w": 782.3,
+              "h": 500.7
+            },
+            "trilhoNaTela": {
+              "x": 577.7,
+              "y": 664.3,
+              "w": 782.3,
+              "h": 76
+            },
+            "textoAtivoNaTela": {
+              "x": 80,
+              "y": 362.1,
+              "w": 440.1,
+              "h": 180.3
+            },
+            "rolagemPresa": 2306.7,
+            "captura": "render/secoes/jornada-1440x900-palco.png"
+          },
+          "janelaDoSistema": {
+            "x": 577.7,
+            "y": 458.6,
+            "w": 782.3,
+            "h": 500.7,
+            "proporcao": 1.562
+          },
+          "trilho": {
+            "x": 577.7,
+            "y": 959.3,
+            "w": 782.3,
+            "h": 76
+          }
+        },
+        "1920x1080": {
+          "secao": {
+            "x": 0,
+            "y": 4160,
+            "w": 1920,
+            "h": 3511
+          },
+          "espaco": {
+            "x": 821.8,
+            "y": 496,
+            "w": 778.3,
+            "h": 574.1
+          },
+          "espacoSelector": ".jornada__stage",
+          "proporcao": 1.356,
+          "fracaoProxima": "4:3",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 320,
+              "y": 140.4,
+              "w": 880,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 320,
+              "y": 178,
+              "w": 880,
+              "h": 152
+            },
+            {
+              "nome": "paragrafo",
+              "x": 320,
+              "y": 352,
+              "w": 880,
+              "h": 64
+            },
+            {
+              "nome": "etapa-1",
+              "x": 320,
+              "y": 676.3,
+              "w": 437.8,
+              "h": 213.5
+            },
+            {
+              "nome": "etapa-2",
+              "x": 320,
+              "y": 1250.3,
+              "w": 437.8,
+              "h": 213.5
+            },
+            {
+              "nome": "etapa-3",
+              "x": 320,
+              "y": 1838.8,
+              "w": 437.8,
+              "h": 184.7
+            },
+            {
+              "nome": "etapa-4",
+              "x": 320,
+              "y": 2398,
+              "w": 437.8,
+              "h": 214.5
+            },
+            {
+              "nome": "etapa-5",
+              "x": 320,
+              "y": 2993,
+              "w": 437.8,
+              "h": 172.4
+            },
+            {
+              "nome": "trilho-paradas",
+              "x": 821.8,
+              "y": 1035,
+              "w": 778.3,
+              "h": 35,
+              "dentroDoEspaco": true,
+              "sobrepoe": true,
+              "fracNoEspaco": {
+                "x": 0,
+                "y": 0.939,
+                "w": 1,
+                "h": 0.061
+              }
+            },
+            {
+              "nome": "trilho-ticket",
+              "x": 854.1,
+              "y": 998,
+              "w": 90.9,
+              "h": 28,
+              "dentroDoEspaco": true,
+              "sobrepoe": true,
+              "fracNoEspaco": {
+                "x": 0.042,
+                "y": 0.874,
+                "w": 0.117,
+                "h": 0.049
+              }
+            },
+            {
+              "nome": "nota",
+              "x": 655.5,
+              "y": 3414.3,
+              "w": 609,
+              "h": 19.5
+            }
+          ],
+          "encostadosAoEspaco": [],
+          "caixaRecomendada": {
+            "w": 778.3,
+            "h": 574.1,
+            "de": "o espaço medido"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 0,
+            "y": 8.9,
+            "w": 1440,
+            "h": 1062.2,
+            "escala": 0.54
+          },
+          "captura": "render/secoes/jornada-1920x1080.png",
+          "capturaPx": {
+            "w": 1920,
+            "h": 3511
+          },
+          "escalaCaptura": 1,
+          "modo": "palco preso (is-pin)",
+          "palcoPreso": {
+            "stickyTop": 254.963,
+            "palcoNaTela": {
+              "x": 821.8,
+              "y": 255,
+              "w": 778.3,
+              "h": 574.1
+            },
+            "janelaNaTela": {
+              "x": 821.8,
+              "y": 255,
+              "w": 778.3,
+              "h": 498.1
+            },
+            "trilhoNaTela": {
+              "x": 821.8,
+              "y": 753,
+              "w": 778.3,
+              "h": 76
+            },
+            "textoAtivoNaTela": {
+              "x": 320,
+              "y": 449.8,
+              "w": 437.8,
+              "h": 184.7
+            },
+            "rolagemPresa": 2296.2,
+            "captura": "render/secoes/jornada-1920x1080-palco.png"
+          },
+          "janelaDoSistema": {
+            "x": 821.8,
+            "y": 496,
+            "w": 778.3,
+            "h": 498.1,
+            "proporcao": 1.563
+          },
+          "trilho": {
+            "x": 821.8,
+            "y": 994,
+            "w": 778.3,
+            "h": 76
+          }
+        },
+        "1366x768": {
+          "secao": {
+            "x": 0,
+            "y": 2974.4,
+            "w": 1366,
+            "h": 3360.8
+          },
+          "espaco": {
+            "x": 544.3,
+            "y": 430.1,
+            "w": 758.8,
+            "h": 561.6
+          },
+          "espacoSelector": ".jornada__stage",
+          "proporcao": 1.351,
+          "fracaoProxima": "4:3",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 62.8,
+              "y": 99.8,
+              "w": 880,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 62.8,
+              "y": 137.4,
+              "w": 880,
+              "h": 133.9
+            },
+            {
+              "nome": "paragrafo",
+              "x": 62.8,
+              "y": 293.3,
+              "w": 880,
+              "h": 56.8
+            },
+            {
+              "nome": "etapa-1",
+              "x": 62.8,
+              "y": 629,
+              "w": 426.8,
+              "h": 163.8
+            },
+            {
+              "nome": "etapa-2",
+              "x": 62.8,
+              "y": 1172.2,
+              "w": 426.8,
+              "h": 200.7
+            },
+            {
+              "nome": "etapa-3",
+              "x": 62.8,
+              "y": 1747.5,
+              "w": 426.8,
+              "h": 173.4
+            },
+            {
+              "nome": "etapa-4",
+              "x": 62.8,
+              "y": 2308.7,
+              "w": 426.8,
+              "h": 174.4
+            },
+            {
+              "nome": "etapa-5",
+              "x": 62.8,
+              "y": 2875.6,
+              "w": 426.8,
+              "h": 163.8
+            },
+            {
+              "nome": "trilho-paradas",
+              "x": 544.3,
+              "y": 956.8,
+              "w": 758.8,
+              "h": 35,
+              "dentroDoEspaco": true,
+              "sobrepoe": true,
+              "fracNoEspaco": {
+                "x": 0,
+                "y": 0.938,
+                "w": 1,
+                "h": 0.062
+              }
+            },
+            {
+              "nome": "trilho-ticket",
+              "x": 574.7,
+              "y": 919.8,
+              "w": 90.9,
+              "h": 28,
+              "dentroDoEspaco": true,
+              "sobrepoe": true,
+              "fracNoEspaco": {
+                "x": 0.04,
+                "y": 0.872,
+                "w": 0.12,
+                "h": 0.05
+              }
+            },
+            {
+              "nome": "nota",
+              "x": 378.5,
+              "y": 3286.3,
+              "w": 609,
+              "h": 19.5
+            }
+          ],
+          "encostadosAoEspaco": [],
+          "caixaRecomendada": {
+            "w": 758.8,
+            "h": 561.6,
+            "de": "o espaço medido"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 0,
+            "y": 7.1,
+            "w": 1440,
+            "h": 1065.8,
+            "escala": 0.527
+          },
+          "captura": "render/secoes/jornada-1366x768.png",
+          "capturaPx": {
+            "w": 1366,
+            "h": 3360
+          },
+          "escalaCaptura": 1,
+          "capturaComecaEmY": 0.6,
+          "modo": "palco preso (is-pin)",
+          "palcoPreso": {
+            "stickyTop": 105.174,
+            "palcoNaTela": {
+              "x": 544.3,
+              "y": 105.2,
+              "w": 758.8,
+              "h": 561.6
+            },
+            "janelaNaTela": {
+              "x": 544.3,
+              "y": 105.2,
+              "w": 758.8,
+              "h": 485.6
+            },
+            "trilhoNaTela": {
+              "x": 544.3,
+              "y": 590.8,
+              "w": 758.8,
+              "h": 76
+            },
+            "textoAtivoNaTela": {
+              "x": 62.8,
+              "y": 298.9,
+              "w": 426.8,
+              "h": 173.4
+            },
+            "rolagemPresa": 2246.6,
+            "captura": "render/secoes/jornada-1366x768-palco.png"
+          },
+          "janelaDoSistema": {
+            "x": 544.3,
+            "y": 430.1,
+            "w": 758.8,
+            "h": 485.6,
+            "proporcao": 1.563
+          },
+          "trilho": {
+            "x": 544.3,
+            "y": 915.8,
+            "w": 758.8,
+            "h": 76
+          }
+        },
+        "834x1194": {
+          "secao": {
+            "x": 0,
+            "y": 4694.7,
+            "w": 834,
+            "h": 3629
+          },
+          "espaco": {
+            "x": 39.4,
+            "y": 361.1,
+            "w": 755.3,
+            "h": 411.5
+          },
+          "espacoSelector": ".jornada__step[data-step='0'] > .jr-scr",
+          "proporcao": 1.835,
+          "fracaoProxima": "16:9",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 38.4,
+              "y": 155.2,
+              "w": 757.3,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 38.4,
+              "y": 192.8,
+              "w": 757.3,
+              "h": 40.9
+            },
+            {
+              "nome": "paragrafo",
+              "x": 38.4,
+              "y": 255.7,
+              "w": 757.3,
+              "h": 54.4
+            },
+            {
+              "nome": "etapa-1",
+              "x": 39.4,
+              "y": 772.6,
+              "w": 755.3,
+              "h": 163.4,
+              "fracNoEspaco": {
+                "x": 0,
+                "y": 1,
+                "w": 1,
+                "h": 0.397
+              }
+            },
+            {
+              "nome": "etapa-2",
+              "x": 39.4,
+              "y": 1421.4,
+              "w": 755.3,
+              "h": 163.4
+            },
+            {
+              "nome": "etapa-3",
+              "x": 39.4,
+              "y": 1993.4,
+              "w": 755.3,
+              "h": 163.4
+            },
+            {
+              "nome": "etapa-4",
+              "x": 39.4,
+              "y": 2663.6,
+              "w": 755.3,
+              "h": 163.4
+            },
+            {
+              "nome": "etapa-5",
+              "x": 39.4,
+              "y": 3326.4,
+              "w": 755.3,
+              "h": 163.4
+            },
+            {
+              "nome": "nota",
+              "x": 112.5,
+              "y": 3524.1,
+              "w": 609,
+              "h": 19.5
+            }
+          ],
+          "encostadosAoEspaco": [],
+          "caixaRecomendada": {
+            "w": 757.3,
+            "h": 568,
+            "de": "largura do .wrap, proporção do master (1440:1080)"
+          },
+          "enquadramento": {
+            "fit": "contain (= cover: a caixa tem a proporção do master)",
+            "x": 0,
+            "y": 0,
+            "w": 1440,
+            "h": 1080,
+            "escala": 0.526
+          },
+          "captura": "render/secoes/jornada-834x1194.png",
+          "capturaPx": {
+            "w": 1668,
+            "h": 7256
+          },
+          "escalaCaptura": 2,
+          "capturaComecaEmY": 0.3,
+          "modo": "cartões (is-cards)",
+          "telasDosCartoes": [
+            {
+              "x": 39.4,
+              "y": 361.1,
+              "w": 755.3,
+              "h": 411.5,
+              "proporcao": 1.835
+            },
+            {
+              "x": 39.4,
+              "y": 958,
+              "w": 755.3,
+              "h": 463.4,
+              "proporcao": 1.63
+            },
+            {
+              "x": 39.4,
+              "y": 1606.8,
+              "w": 755.3,
+              "h": 386.6,
+              "proporcao": 1.954
+            },
+            {
+              "x": 39.4,
+              "y": 2178.8,
+              "w": 755.3,
+              "h": 484.8,
+              "proporcao": 1.558
+            },
+            {
+              "x": 39.4,
+              "y": 2849,
+              "w": 755.3,
+              "h": 477.4,
+              "proporcao": 1.582
+            }
+          ]
+        },
+        "390x844": {
+          "secao": {
+            "x": 0,
+            "y": 3012.6,
+            "w": 390,
+            "h": 3758.9
+          },
+          "espaco": {
+            "x": 21,
+            "y": 347,
+            "w": 348,
+            "h": 419.7
+          },
+          "espacoSelector": ".jornada__step[data-step='0'] > .jr-scr",
+          "proporcao": 0.829,
+          "fracaoProxima": "4:5",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 20,
+              "y": 92.9,
+              "w": 350,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 20,
+              "y": 130.5,
+              "w": 350,
+              "h": 72
+            },
+            {
+              "nome": "paragrafo",
+              "x": 20,
+              "y": 224.5,
+              "w": 350,
+              "h": 81.6
+            },
+            {
+              "nome": "etapa-1",
+              "x": 21,
+              "y": 766.7,
+              "w": 348,
+              "h": 201.3,
+              "fracNoEspaco": {
+                "x": 0,
+                "y": 1,
+                "w": 1,
+                "h": 0.48
+              }
+            },
+            {
+              "nome": "etapa-2",
+              "x": 21,
+              "y": 1322.4,
+              "w": 348,
+              "h": 201.7
+            },
+            {
+              "nome": "etapa-3",
+              "x": 21,
+              "y": 1965.9,
+              "w": 348,
+              "h": 201.7
+            },
+            {
+              "nome": "etapa-4",
+              "x": 21,
+              "y": 2678.5,
+              "w": 348,
+              "h": 175.7
+            },
+            {
+              "nome": "etapa-5",
+              "x": 21,
+              "y": 3438.6,
+              "w": 348,
+              "h": 201.3
+            },
+            {
+              "nome": "nota",
+              "x": 20,
+              "y": 3668.9,
+              "w": 350,
+              "h": 39
+            }
+          ],
+          "encostadosAoEspaco": [
+            {
+              "el": "span.jornada__n.mono",
+              "texto": "01",
+              "x": 39,
+              "y": 784.7,
+              "w": 312,
+              "h": 13,
+              "fracNoEspaco": {
+                "x": 0.052,
+                "y": 1.043,
+                "w": 0.897,
+                "h": 0.031
+              }
+            }
+          ],
+          "caixaRecomendada": {
+            "w": 350,
+            "h": 350,
+            "de": "largura do .wrap, caixa 1:1"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 180,
+            "y": 0,
+            "w": 1080,
+            "h": 1080,
+            "escala": 0.324
+          },
+          "captura": "render/secoes/jornada-390x844.png",
+          "capturaPx": {
+            "w": 780,
+            "h": 7516
+          },
+          "escalaCaptura": 2,
+          "capturaComecaEmY": 0.4,
+          "modo": "cartões (is-cards)",
+          "telasDosCartoes": [
+            {
+              "x": 21,
+              "y": 347,
+              "w": 348,
+              "h": 419.7,
+              "proporcao": 0.829
+            },
+            {
+              "x": 21,
+              "y": 986.1,
+              "w": 348,
+              "h": 336.3,
+              "proporcao": 1.035
+            },
+            {
+              "x": 21,
+              "y": 1542,
+              "w": 348,
+              "h": 423.9,
+              "proporcao": 0.821
+            },
+            {
+              "x": 21,
+              "y": 2185.6,
+              "w": 348,
+              "h": 492.9,
+              "proporcao": 0.706
+            },
+            {
+              "x": 21,
+              "y": 2872.3,
+              "w": 348,
+              "h": 566.3,
+              "proporcao": 0.615
+            }
+          ]
+        }
+      },
+      "visualSelectorCelularTablet": ".jornada__step[data-step='0'] > .jr-scr",
+      "faixaSempreVisivel": {
+        "x": 180,
+        "y": 9.3,
+        "w": 1080,
+        "h": 1061.5,
+        "proporcao": 1.017
+      }
+    },
+    "visao": {
+      "filme": "O turno no mesmo pulso",
+      "bg": "#f3efe7",
+      "texto": "#201c18",
+      "visualSelector": ".visao__grid",
+      "master": {
+        "w": 1440,
+        "h": 810
+      },
+      "fit": "cover",
+      "vistas": {
+        "1440x900": {
+          "secao": {
+            "x": 0,
+            "y": 6949.9,
+            "w": 1440,
+            "h": 1104.8
+          },
+          "espaco": {
+            "x": 80,
+            "y": 317,
+            "w": 1280,
+            "h": 670.7
+          },
+          "espacoSelector": ".visao__grid",
+          "proporcao": 1.908,
+          "fracaoProxima": "2:1",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 80,
+              "y": 73.3,
+              "w": 153.3,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 80,
+              "y": 110.9,
+              "w": 664.4,
+              "h": 142.1
+            },
+            {
+              "nome": "paragrafo",
+              "x": 816.4,
+              "y": 141.2,
+              "w": 543.6,
+              "h": 59.9
+            },
+            {
+              "nome": "chips-ao-vivo",
+              "x": 816.4,
+              "y": 221,
+              "w": 543.6,
+              "h": 32
+            }
+          ],
+          "encostadosAoEspaco": [],
+          "caixaRecomendada": {
+            "w": 1280,
+            "h": 670.7,
+            "de": "o espaço medido"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 0,
+            "y": 27.7,
+            "w": 1440,
+            "h": 754.5,
+            "escala": 0.889
+          },
+          "captura": "render/secoes/visao-1440x900.png",
+          "capturaPx": {
+            "w": 1440,
+            "h": 1104
+          },
+          "escalaCaptura": 1,
+          "capturaComecaEmY": 0.1,
+          "cartoes": [
+            {
+              "x": 80,
+              "y": 317,
+              "w": 739.2,
+              "h": 345.9,
+              "proporcao": 2.137
+            },
+            {
+              "x": 837.2,
+              "y": 317,
+              "w": 522.8,
+              "h": 345.9,
+              "proporcao": 1.511
+            },
+            {
+              "x": 80,
+              "y": 680.9,
+              "w": 306.5,
+              "h": 306.9,
+              "proporcao": 0.999
+            },
+            {
+              "x": 404.5,
+              "y": 680.9,
+              "w": 522.8,
+              "h": 306.9,
+              "proporcao": 1.703
+            },
+            {
+              "x": 945.3,
+              "y": 680.9,
+              "w": 414.7,
+              "h": 306.9,
+              "proporcao": 1.351
+            }
+          ]
+        },
+        "1920x1080": {
+          "secao": {
+            "x": 0,
+            "y": 7671,
+            "w": 1920,
+            "h": 1166.5
+          },
+          "espaco": {
+            "x": 320,
+            "y": 339.8,
+            "w": 1280,
+            "h": 686.3
+          },
+          "espacoSelector": ".visao__grid",
+          "proporcao": 1.865,
+          "fracaoProxima": "16:9",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 320,
+              "y": 86.2,
+              "w": 153.3,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 320,
+              "y": 123.8,
+              "w": 660,
+              "h": 152
+            },
+            {
+              "nome": "paragrafo",
+              "x": 1060,
+              "y": 159.8,
+              "w": 540,
+              "h": 64
+            },
+            {
+              "nome": "chips-ao-vivo",
+              "x": 1060,
+              "y": 243.8,
+              "w": 540,
+              "h": 32
+            }
+          ],
+          "encostadosAoEspaco": [],
+          "caixaRecomendada": {
+            "w": 1280,
+            "h": 686.3,
+            "de": "o espaço medido"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 0,
+            "y": 19,
+            "w": 1440,
+            "h": 772.1,
+            "escala": 0.889
+          },
+          "captura": "render/secoes/visao-1920x1080.png",
+          "capturaPx": {
+            "w": 1920,
+            "h": 1166
+          },
+          "escalaCaptura": 1,
+          "cartoes": [
+            {
+              "x": 320,
+              "y": 339.8,
+              "w": 739.2,
+              "h": 353.7,
+              "proporcao": 2.09
+            },
+            {
+              "x": 1077.2,
+              "y": 339.8,
+              "w": 522.8,
+              "h": 353.7,
+              "proporcao": 1.478
+            },
+            {
+              "x": 320,
+              "y": 711.5,
+              "w": 306.5,
+              "h": 314.7,
+              "proporcao": 0.974
+            },
+            {
+              "x": 644.5,
+              "y": 711.5,
+              "w": 522.8,
+              "h": 314.7,
+              "proporcao": 1.661
+            },
+            {
+              "x": 1185.3,
+              "y": 711.5,
+              "w": 414.7,
+              "h": 314.7,
+              "proporcao": 1.318
+            }
+          ]
+        },
+        "1366x768": {
+          "secao": {
+            "x": 0,
+            "y": 6335.1,
+            "w": 1366,
+            "h": 1056.1
+          },
+          "espaco": {
+            "x": 62.8,
+            "y": 299.4,
+            "w": 1240.3,
+            "h": 656.9
+          },
+          "espacoSelector": ".visao__grid",
+          "proporcao": 1.888,
+          "fracaoProxima": "2:1",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 62.8,
+              "y": 63.9,
+              "w": 153.3,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 62.8,
+              "y": 101.5,
+              "w": 644.6,
+              "h": 133.9
+            },
+            {
+              "nome": "paragrafo",
+              "x": 775.7,
+              "y": 126.6,
+              "w": 527.4,
+              "h": 56.8
+            },
+            {
+              "nome": "chips-ao-vivo",
+              "x": 775.7,
+              "y": 203.4,
+              "w": 527.4,
+              "h": 32
+            }
+          ],
+          "encostadosAoEspaco": [],
+          "caixaRecomendada": {
+            "w": 1240.3,
+            "h": 656.9,
+            "de": "o espaço medido"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 0,
+            "y": 23.7,
+            "w": 1440,
+            "h": 762.7,
+            "escala": 0.861
+          },
+          "captura": "render/secoes/visao-1366x768.png",
+          "capturaPx": {
+            "w": 1366,
+            "h": 1055
+          },
+          "escalaCaptura": 1,
+          "capturaComecaEmY": 0.9,
+          "cartoes": [
+            {
+              "x": 62.8,
+              "y": 299.4,
+              "w": 716,
+              "h": 336.4,
+              "proporcao": 2.128
+            },
+            {
+              "x": 796.9,
+              "y": 299.4,
+              "w": 506.3,
+              "h": 336.4,
+              "proporcao": 1.505
+            },
+            {
+              "x": 62.8,
+              "y": 653.8,
+              "w": 296.6,
+              "h": 302.5,
+              "proporcao": 0.98
+            },
+            {
+              "x": 377.4,
+              "y": 653.8,
+              "w": 506.3,
+              "h": 302.5,
+              "proporcao": 1.674
+            },
+            {
+              "x": 901.7,
+              "y": 653.8,
+              "w": 401.4,
+              "h": 302.5,
+              "proporcao": 1.327
+            }
+          ]
+        },
+        "834x1194": {
+          "secao": {
+            "x": 0,
+            "y": 8323.7,
+            "w": 834,
+            "h": 1416.3
+          },
+          "espaco": {
+            "x": 38.4,
+            "y": 348.8,
+            "w": 757.3,
+            "h": 912.2
+          },
+          "espacoSelector": ".visao__grid",
+          "proporcao": 0.83,
+          "fracaoProxima": "4:5",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 38.4,
+              "y": 94.3,
+              "w": 153.3,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 38.4,
+              "y": 131.9,
+              "w": 757.3,
+              "h": 40.9
+            },
+            {
+              "nome": "paragrafo",
+              "x": 38.4,
+              "y": 200.8,
+              "w": 547.5,
+              "h": 54.4
+            },
+            {
+              "nome": "chips-ao-vivo",
+              "x": 38.4,
+              "y": 275.2,
+              "w": 757.3,
+              "h": 32
+            }
+          ],
+          "encostadosAoEspaco": [],
+          "caixaRecomendada": {
+            "w": 757.3,
+            "h": 426,
+            "de": "largura do .wrap, proporção do master (1440:810)"
+          },
+          "enquadramento": {
+            "fit": "contain (= cover: a caixa tem a proporção do master)",
+            "x": 0,
+            "y": 0,
+            "w": 1440,
+            "h": 810,
+            "escala": 0.526
+          },
+          "captura": "render/secoes/visao-834x1194.png",
+          "capturaPx": {
+            "w": 1668,
+            "h": 2832
+          },
+          "escalaCaptura": 2,
+          "capturaComecaEmY": 0.3,
+          "cartoes": [
+            {
+              "x": 38.4,
+              "y": 348.8,
+              "w": 757.3,
+              "h": 247.3,
+              "proporcao": 3.062
+            },
+            {
+              "x": 38.4,
+              "y": 608.1,
+              "w": 372.6,
+              "h": 252.3,
+              "proporcao": 1.477
+            },
+            {
+              "x": 423,
+              "y": 608.1,
+              "w": 372.6,
+              "h": 252.3,
+              "proporcao": 1.477
+            },
+            {
+              "x": 38.4,
+              "y": 872.4,
+              "w": 757.3,
+              "h": 218.4,
+              "proporcao": 3.467
+            },
+            {
+              "x": 38.4,
+              "y": 1102.8,
+              "w": 757.3,
+              "h": 158.3,
+              "proporcao": 4.784
+            }
+          ]
+        },
+        "390x844": {
+          "secao": {
+            "x": 0,
+            "y": 6771.5,
+            "w": 390,
+            "h": 1694.5
+          },
+          "espaco": {
+            "x": 20,
+            "y": 402.3,
+            "w": 350,
+            "h": 1199.5
+          },
+          "espacoSelector": ".visao__grid",
+          "proporcao": 0.292,
+          "fracaoProxima": "1:3.4 (mais alto que 9:16)",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 20,
+              "y": 59.1,
+              "w": 153.3,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 20,
+              "y": 96.7,
+              "w": 350,
+              "h": 72
+            },
+            {
+              "nome": "paragrafo",
+              "x": 20,
+              "y": 196.7,
+              "w": 350,
+              "h": 81.6
+            },
+            {
+              "nome": "chips-ao-vivo",
+              "x": 20,
+              "y": 298.3,
+              "w": 350,
+              "h": 68
+            }
+          ],
+          "encostadosAoEspaco": [],
+          "caixaRecomendada": {
+            "w": 350,
+            "h": 262.5,
+            "de": "largura do .wrap, caixa 4:3"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 180,
+            "y": 0,
+            "w": 1080,
+            "h": 810,
+            "escala": 0.324
+          },
+          "captura": "render/secoes/visao-390x844.png",
+          "capturaPx": {
+            "w": 780,
+            "h": 3388
+          },
+          "escalaCaptura": 2,
+          "capturaComecaEmY": 0.5,
+          "cartoes": [
+            {
+              "x": 20,
+              "y": 402.3,
+              "w": 350,
+              "h": 247.3,
+              "proporcao": 1.415
+            },
+            {
+              "x": 20,
+              "y": 661.5,
+              "w": 350,
+              "h": 216.2,
+              "proporcao": 1.619
+            },
+            {
+              "x": 20,
+              "y": 889.7,
+              "w": 350,
+              "h": 252.3,
+              "proporcao": 1.387
+            },
+            {
+              "x": 20,
+              "y": 1154,
+              "w": 350,
+              "h": 218.4,
+              "proporcao": 1.603
+            },
+            {
+              "x": 20,
+              "y": 1384.4,
+              "w": 350,
+              "h": 217.3,
+              "proporcao": 1.611
+            }
+          ]
+        }
+      },
+      "faixaSempreVisivel": {
+        "x": 180,
+        "y": 27.8,
+        "w": 1080,
+        "h": 754.5,
+        "proporcao": 1.431
+      }
+    },
+    "sinapse": {
+      "filme": "A Sinapse liga os pontos",
+      "bg": "#171719",
+      "texto": "#f5f1eb",
+      "visualSelector": ".ia",
+      "master": {
+        "w": 1440,
+        "h": 900
+      },
+      "fit": "cover",
+      "vistas": {
+        "1440x900": {
+          "secao": {
+            "x": 0,
+            "y": 8054.7,
+            "w": 1440,
+            "h": 1438.6
+          },
+          "espaco": {
+            "x": 80,
+            "y": 519.6,
+            "w": 1280,
+            "h": 802
+          },
+          "espacoSelector": ".ia",
+          "proporcao": 1.596,
+          "fracaoProxima": "16:10",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 80,
+              "y": 126,
+              "w": 301.6,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 80,
+              "y": 159.6,
+              "w": 800.1,
+              "h": 142.1
+            },
+            {
+              "nome": "paragrafo",
+              "x": 80,
+              "y": 327.7,
+              "w": 821.7,
+              "h": 59.9
+            },
+            {
+              "nome": "mascote",
+              "x": 1096.6,
+              "y": 187.6,
+              "w": 200,
+              "h": 200
+            },
+            {
+              "nome": "abas",
+              "x": 80,
+              "y": 447.6,
+              "w": 432,
+              "h": 54,
+              "fracNoEspaco": {
+                "x": 0,
+                "y": -0.09,
+                "w": 0.338,
+                "h": 0.067
+              }
+            },
+            {
+              "nome": "nota-cenario",
+              "x": 1112.1,
+              "y": 466.8,
+              "w": 247.9,
+              "h": 15.6
+            }
+          ],
+          "encostadosAoEspaco": [
+            {
+              "el": "#ia-tab-salao",
+              "texto": "Salão",
+              "x": 85,
+              "y": 452.6,
+              "w": 140.7,
+              "h": 44,
+              "fracNoEspaco": {
+                "x": 0.004,
+                "y": -0.084,
+                "w": 0.11,
+                "h": 0.055
+              }
+            },
+            {
+              "el": "#ia-tab-cozinha",
+              "texto": "Cozinha",
+              "x": 225.7,
+              "y": 452.6,
+              "w": 140.7,
+              "h": 44,
+              "fracNoEspaco": {
+                "x": 0.114,
+                "y": -0.084,
+                "w": 0.11,
+                "h": 0.055
+              }
+            },
+            {
+              "el": "#ia-tab-delivery",
+              "texto": "Delivery",
+              "x": 366.3,
+              "y": 452.6,
+              "w": 140.7,
+              "h": 44,
+              "fracNoEspaco": {
+                "x": 0.224,
+                "y": -0.084,
+                "w": 0.11,
+                "h": 0.055
+              }
+            }
+          ],
+          "caixaRecomendada": {
+            "w": 1280,
+            "h": 802,
+            "de": "o espaço medido"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 1.8,
+            "y": 0,
+            "w": 1436.4,
+            "h": 900,
+            "escala": 0.891
+          },
+          "captura": "render/secoes/sinapse-1440x900.png",
+          "capturaPx": {
+            "w": 1440,
+            "h": 1438
+          },
+          "escalaCaptura": 1,
+          "capturaComecaEmY": 0.3,
+          "abas": {
+            "x": 80,
+            "y": 447.6,
+            "w": 1280,
+            "h": 54
+          },
+          "mascote": {
+            "x": 1096.6,
+            "y": 187.6,
+            "w": 200,
+            "h": 200
+          },
+          "marcaFantasma": {
+            "x": 944.8,
+            "y": -63.2,
+            "w": 576.4,
+            "h": 576.4
+          },
+          "cabeca": {
+            "x": 80,
+            "y": 117,
+            "w": 1280,
+            "h": 270.6
+          },
+          "variacaoPorCenario": [
+            {
+              "aba": "salao",
+              "w": 1280,
+              "h": 802,
+              "secaoH": 1438.6
+            },
+            {
+              "aba": "cozinha",
+              "w": 1280,
+              "h": 802,
+              "secaoH": 1438.6
+            },
+            {
+              "aba": "delivery",
+              "w": 1280,
+              "h": 802,
+              "secaoH": 1438.6
+            }
+          ]
+        },
+        "1920x1080": {
+          "secao": {
+            "x": 0,
+            "y": 8837.5,
+            "w": 1920,
+            "h": 1499.4
+          },
+          "espaco": {
+            "x": 320,
+            "y": 557,
+            "w": 1280,
+            "h": 802
+          },
+          "espacoSelector": ".ia",
+          "proporcao": 1.596,
+          "fracaoProxima": "16:10",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 320,
+              "y": 149.4,
+              "w": 301.6,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 320,
+              "y": 183,
+              "w": 861.8,
+              "h": 152
+            },
+            {
+              "nome": "paragrafo",
+              "x": 320,
+              "y": 361,
+              "w": 878.4,
+              "h": 64
+            },
+            {
+              "nome": "mascote",
+              "x": 1328,
+              "y": 225,
+              "w": 200,
+              "h": 200
+            },
+            {
+              "nome": "abas",
+              "x": 320,
+              "y": 485,
+              "w": 432,
+              "h": 54,
+              "fracNoEspaco": {
+                "x": 0,
+                "y": -0.09,
+                "w": 0.338,
+                "h": 0.067
+              }
+            },
+            {
+              "nome": "nota-cenario",
+              "x": 1352.1,
+              "y": 504.2,
+              "w": 247.9,
+              "h": 15.6
+            }
+          ],
+          "encostadosAoEspaco": [
+            {
+              "el": "#ia-tab-salao",
+              "texto": "Salão",
+              "x": 325,
+              "y": 490,
+              "w": 140.7,
+              "h": 44,
+              "fracNoEspaco": {
+                "x": 0.004,
+                "y": -0.084,
+                "w": 0.11,
+                "h": 0.055
+              }
+            },
+            {
+              "el": "#ia-tab-cozinha",
+              "texto": "Cozinha",
+              "x": 465.7,
+              "y": 490,
+              "w": 140.7,
+              "h": 44,
+              "fracNoEspaco": {
+                "x": 0.114,
+                "y": -0.084,
+                "w": 0.11,
+                "h": 0.055
+              }
+            },
+            {
+              "el": "#ia-tab-delivery",
+              "texto": "Delivery",
+              "x": 606.3,
+              "y": 490,
+              "w": 140.7,
+              "h": 44,
+              "fracNoEspaco": {
+                "x": 0.224,
+                "y": -0.084,
+                "w": 0.11,
+                "h": 0.055
+              }
+            }
+          ],
+          "caixaRecomendada": {
+            "w": 1280,
+            "h": 802,
+            "de": "o espaço medido"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 1.8,
+            "y": 0,
+            "w": 1436.4,
+            "h": 900,
+            "escala": 0.891
+          },
+          "captura": "render/secoes/sinapse-1920x1080.png",
+          "capturaPx": {
+            "w": 1920,
+            "h": 1498
+          },
+          "escalaCaptura": 1,
+          "capturaComecaEmY": 0.5,
+          "abas": {
+            "x": 320,
+            "y": 485,
+            "w": 1280,
+            "h": 54
+          },
+          "mascote": {
+            "x": 1328,
+            "y": 225,
+            "w": 200,
+            "h": 200
+          },
+          "marcaFantasma": {
+            "x": 1354.7,
+            "y": -74.8,
+            "w": 661.7,
+            "h": 661.7
+          },
+          "cabeca": {
+            "x": 320,
+            "y": 140.4,
+            "w": 1280,
+            "h": 284.6
+          }
+        },
+        "1366x768": {
+          "secao": {
+            "x": 0,
+            "y": 7391.2,
+            "w": 1366,
+            "h": 1382.4
+          },
+          "espaco": {
+            "x": 62.8,
+            "y": 491.2,
+            "w": 1240.3,
+            "h": 791.4
+          },
+          "espacoSelector": ".ia",
+          "proporcao": 1.567,
+          "fracaoProxima": "16:10",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 62.8,
+              "y": 108.8,
+              "w": 301.6,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 62.8,
+              "y": 142.4,
+              "w": 759,
+              "h": 133.9
+            },
+            {
+              "nome": "paragrafo",
+              "x": 62.8,
+              "y": 302.3,
+              "w": 779.6,
+              "h": 56.8
+            },
+            {
+              "nome": "mascote",
+              "x": 1051.8,
+              "y": 167.9,
+              "w": 191.2,
+              "h": 191.2
+            },
+            {
+              "nome": "abas",
+              "x": 62.8,
+              "y": 419.2,
+              "w": 432,
+              "h": 54,
+              "fracNoEspaco": {
+                "x": 0,
+                "y": -0.091,
+                "w": 0.348,
+                "h": 0.068
+              }
+            },
+            {
+              "nome": "nota-cenario",
+              "x": 1055.3,
+              "y": 438.4,
+              "w": 247.9,
+              "h": 15.6
+            }
+          ],
+          "encostadosAoEspaco": [
+            {
+              "el": "#ia-tab-salao",
+              "texto": "Salão",
+              "x": 67.8,
+              "y": 424.2,
+              "w": 140.7,
+              "h": 44,
+              "fracNoEspaco": {
+                "x": 0.004,
+                "y": -0.085,
+                "w": 0.113,
+                "h": 0.056
+              }
+            },
+            {
+              "el": "#ia-tab-cozinha",
+              "texto": "Cozinha",
+              "x": 208.5,
+              "y": 424.2,
+              "w": 140.7,
+              "h": 44,
+              "fracNoEspaco": {
+                "x": 0.117,
+                "y": -0.085,
+                "w": 0.113,
+                "h": 0.056
+              }
+            },
+            {
+              "el": "#ia-tab-delivery",
+              "texto": "Delivery",
+              "x": 349.2,
+              "y": 424.2,
+              "w": 140.7,
+              "h": 44,
+              "fracNoEspaco": {
+                "x": 0.231,
+                "y": -0.085,
+                "w": 0.113,
+                "h": 0.056
+              }
+            }
+          ],
+          "caixaRecomendada": {
+            "w": 1240.3,
+            "h": 791.4,
+            "de": "o espaço medido"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 14.7,
+            "y": 0,
+            "w": 1410.5,
+            "h": 900,
+            "escala": 0.879
+          },
+          "captura": "render/secoes/sinapse-1366x768.png",
+          "capturaPx": {
+            "w": 1366,
+            "h": 1381
+          },
+          "escalaCaptura": 1,
+          "capturaComecaEmY": 0.8,
+          "abas": {
+            "x": 62.8,
+            "y": 419.2,
+            "w": 1240.3,
+            "h": 54
+          },
+          "mascote": {
+            "x": 1051.8,
+            "y": 167.9,
+            "w": 191.2,
+            "h": 191.2
+          },
+          "marcaFantasma": {
+            "x": 943.4,
+            "y": -53.9,
+            "w": 491.8,
+            "h": 491.8
+          },
+          "cabeca": {
+            "x": 62.8,
+            "y": 99.8,
+            "w": 1240.3,
+            "h": 259.3
+          },
+          "variacaoPorCenario": [
+            {
+              "aba": "salao",
+              "w": 1240.3,
+              "h": 791.4,
+              "secaoH": 1382.4
+            },
+            {
+              "aba": "cozinha",
+              "w": 1240.3,
+              "h": 791.4,
+              "secaoH": 1382.4
+            },
+            {
+              "aba": "delivery",
+              "w": 1240.3,
+              "h": 791.4,
+              "secaoH": 1382.4
+            }
+          ]
+        },
+        "834x1194": {
+          "secao": {
+            "x": 0,
+            "y": 9740,
+            "w": 834,
+            "h": 1570.3
+          },
+          "espaco": {
+            "x": 38.4,
+            "y": 495.7,
+            "w": 757.3,
+            "h": 919.3
+          },
+          "espacoSelector": ".ia",
+          "proporcao": 0.824,
+          "fracaoProxima": "4:5",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 38.4,
+              "y": 164.2,
+              "w": 301.6,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 38.4,
+              "y": 197.8,
+              "w": 463.3,
+              "h": 81.7
+            },
+            {
+              "nome": "paragrafo",
+              "x": 38.4,
+              "y": 305.5,
+              "w": 551.9,
+              "h": 81.6
+            },
+            {
+              "nome": "mascote",
+              "x": 623.6,
+              "y": 255,
+              "w": 132,
+              "h": 132
+            },
+            {
+              "nome": "abas",
+              "x": 38.4,
+              "y": 423.7,
+              "w": 432,
+              "h": 54,
+              "fracNoEspaco": {
+                "x": 0,
+                "y": -0.078,
+                "w": 0.57,
+                "h": 0.059
+              }
+            },
+            {
+              "nome": "nota-cenario",
+              "x": 547.8,
+              "y": 442.9,
+              "w": 247.9,
+              "h": 15.6
+            }
+          ],
+          "encostadosAoEspaco": [
+            {
+              "el": "#ia-tab-salao",
+              "texto": "Salão",
+              "x": 43.4,
+              "y": 428.7,
+              "w": 140.7,
+              "h": 44,
+              "fracNoEspaco": {
+                "x": 0.007,
+                "y": -0.073,
+                "w": 0.186,
+                "h": 0.048
+              }
+            },
+            {
+              "el": "#ia-tab-cozinha",
+              "texto": "Cozinha",
+              "x": 184,
+              "y": 428.7,
+              "w": 140.7,
+              "h": 44,
+              "fracNoEspaco": {
+                "x": 0.192,
+                "y": -0.073,
+                "w": 0.186,
+                "h": 0.048
+              }
+            },
+            {
+              "el": "#ia-tab-delivery",
+              "texto": "Delivery",
+              "x": 324.7,
+              "y": 428.7,
+              "w": 140.7,
+              "h": 44,
+              "fracNoEspaco": {
+                "x": 0.378,
+                "y": -0.073,
+                "w": 0.186,
+                "h": 0.048
+              }
+            }
+          ],
+          "caixaRecomendada": {
+            "w": 757.3,
+            "h": 473.3,
+            "de": "largura do .wrap, proporção do master (1440:900)"
+          },
+          "enquadramento": {
+            "fit": "contain (= cover: a caixa tem a proporção do master)",
+            "x": 0,
+            "y": 0,
+            "w": 1440,
+            "h": 900,
+            "escala": 0.526
+          },
+          "captura": "render/secoes/sinapse-834x1194.png",
+          "capturaPx": {
+            "w": 1668,
+            "h": 3140
+          },
+          "escalaCaptura": 2,
+          "abas": {
+            "x": 38.4,
+            "y": 423.7,
+            "w": 757.3,
+            "h": 54
+          },
+          "mascote": {
+            "x": 623.6,
+            "y": 255,
+            "w": 132,
+            "h": 132
+          },
+          "marcaFantasma": {
+            "x": 375.1,
+            "y": -58.6,
+            "w": 534.1,
+            "h": 534.1
+          },
+          "cabeca": {
+            "x": 38.4,
+            "y": 155.2,
+            "w": 757.3,
+            "h": 231.9
+          },
+          "variacaoPorCenario": [
+            {
+              "aba": "salao",
+              "w": 757.3,
+              "h": 919.3,
+              "secaoH": 1570.3
+            },
+            {
+              "aba": "cozinha",
+              "w": 757.3,
+              "h": 919.3,
+              "secaoH": 1570.3
+            },
+            {
+              "aba": "delivery",
+              "w": 757.3,
+              "h": 919.3,
+              "secaoH": 1570.3
+            }
+          ]
+        },
+        "390x844": {
+          "secao": {
+            "x": 0,
+            "y": 8466,
+            "w": 390,
+            "h": 2293.7
+          },
+          "espaco": {
+            "x": 20,
+            "y": 587.2,
+            "w": 350,
+            "h": 1613.7
+          },
+          "espacoSelector": ".ia",
+          "proporcao": 0.217,
+          "fracaoProxima": "1:4.6 (mais alto que 9:16)",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 20,
+              "y": 157.7,
+              "w": 212,
+              "h": 31.2
+            },
+            {
+              "nome": "titulo",
+              "x": 20,
+              "y": 206.9,
+              "w": 350,
+              "h": 108
+            },
+            {
+              "nome": "paragrafo",
+              "x": 20,
+              "y": 340.9,
+              "w": 350,
+              "h": 108.8
+            },
+            {
+              "nome": "mascote",
+              "x": 248,
+              "y": 92.9,
+              "w": 104,
+              "h": 104
+            },
+            {
+              "nome": "abas",
+              "x": 20,
+              "y": 485.6,
+              "w": 350,
+              "h": 54
+            },
+            {
+              "nome": "nota-cenario",
+              "x": 20,
+              "y": 553.6,
+              "w": 247.9,
+              "h": 15.6,
+              "fracNoEspaco": {
+                "x": 0,
+                "y": -0.021,
+                "w": 0.708,
+                "h": 0.01
+              }
+            }
+          ],
+          "encostadosAoEspaco": [
+            {
+              "el": "p.ia-bar__note",
+              "texto": "Cenário de exemplo · sexta, 20:04",
+              "x": 20,
+              "y": 553.6,
+              "w": 247.9,
+              "h": 15.6,
+              "fracNoEspaco": {
+                "x": 0,
+                "y": -0.021,
+                "w": 0.708,
+                "h": 0.01
+              }
+            }
+          ],
+          "caixaRecomendada": {
+            "w": 350,
+            "h": 262.5,
+            "de": "largura do .wrap, caixa 4:3"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 120,
+            "y": 0,
+            "w": 1200,
+            "h": 900,
+            "escala": 0.292
+          },
+          "captura": "render/secoes/sinapse-390x844.png",
+          "capturaPx": {
+            "w": 780,
+            "h": 4586
+          },
+          "escalaCaptura": 2,
+          "abas": {
+            "x": 20,
+            "y": 485.6,
+            "w": 350,
+            "h": 83.6
+          },
+          "mascote": {
+            "x": 248,
+            "y": 92.9,
+            "w": 104,
+            "h": 104
+          },
+          "marcaFantasma": {
+            "x": 175.4,
+            "y": -27.3,
+            "w": 249.8,
+            "h": 249.8
+          },
+          "cabeca": {
+            "x": 20,
+            "y": 92.9,
+            "w": 350,
+            "h": 356.8
+          },
+          "variacaoPorCenario": [
+            {
+              "aba": "salao",
+              "w": 350,
+              "h": 1613.7,
+              "secaoH": 2293.7
+            },
+            {
+              "aba": "cozinha",
+              "w": 350,
+              "h": 1554.9,
+              "secaoH": 2234.9
+            },
+            {
+              "aba": "delivery",
+              "w": 350,
+              "h": 1558.7,
+              "secaoH": 2238.7
+            }
+          ]
+        }
+      },
+      "faixaSempreVisivel": {
+        "x": 120,
+        "y": 0,
+        "w": 1200,
+        "h": 900,
+        "proporcao": 1.333
+      }
+    },
+    "canais": {
+      "filme": "Todos os canais, um padrão",
+      "bg": "#f3efe7",
+      "texto": "#201c18",
+      "visualSelector": ".funnel",
+      "master": {
+        "w": 1440,
+        "h": 810
+      },
+      "fit": "cover",
+      "vistas": {
+        "1440x900": {
+          "secao": {
+            "x": 0,
+            "y": 9493.2,
+            "w": 1440,
+            "h": 1252.4
+          },
+          "espaco": {
+            "x": 80,
+            "y": 457.3,
+            "w": 1280,
+            "h": 609.8
+          },
+          "espacoSelector": ".funnel",
+          "proporcao": 2.099,
+          "fracaoProxima": "2:1",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 80,
+              "y": 126,
+              "w": 203.3,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 80,
+              "y": 159.6,
+              "w": 694.6,
+              "h": 213.7
+            },
+            {
+              "nome": "paragrafo",
+              "x": 846.6,
+              "y": 253.6,
+              "w": 513.4,
+              "h": 119.8
+            },
+            {
+              "nome": "letra-miuda",
+              "x": 80,
+              "y": 1095.1,
+              "w": 723.2,
+              "h": 40.3
+            }
+          ],
+          "encostadosAoEspaco": [],
+          "caixaRecomendada": {
+            "w": 1280,
+            "h": 609.8,
+            "de": "o espaço medido"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 0,
+            "y": 62,
+            "w": 1440,
+            "h": 686,
+            "escala": 0.889
+          },
+          "captura": "render/secoes/canais-1440x900.png",
+          "capturaPx": {
+            "w": 1440,
+            "h": 1251
+          },
+          "escalaCaptura": 1,
+          "capturaComecaEmY": 0.8,
+          "partesDoFunil": {
+            "canais": {
+              "x": 80,
+              "y": 563.2,
+              "w": 300,
+              "h": 398
+            },
+            "marca": {
+              "x": 380,
+              "y": 689.2,
+              "w": 510,
+              "h": 146
+            },
+            "fila": {
+              "x": 890,
+              "y": 457.3,
+              "w": 470,
+              "h": 609.8
+            }
+          },
+          "variacaoAltura20s": {
+            "min": 584,
+            "max": 635.6,
+            "proporcaoMin": 2.014,
+            "proporcaoMax": 2.192
+          }
+        },
+        "1920x1080": {
+          "secao": {
+            "x": 0,
+            "y": 10336.9,
+            "w": 1920,
+            "h": 1389.5
+          },
+          "espaco": {
+            "x": 320,
+            "y": 571,
+            "w": 1280,
+            "h": 609.8
+          },
+          "espacoSelector": ".funnel",
+          "proporcao": 2.099,
+          "fracaoProxima": "2:1",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 320,
+              "y": 149.4,
+              "w": 203.3,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 320,
+              "y": 183,
+              "w": 685.4,
+              "h": 304
+            },
+            {
+              "nome": "paragrafo",
+              "x": 1093.4,
+              "y": 327,
+              "w": 506.6,
+              "h": 160
+            },
+            {
+              "nome": "letra-miuda",
+              "x": 320,
+              "y": 1208.8,
+              "w": 723.2,
+              "h": 40.3
+            }
+          ],
+          "encostadosAoEspaco": [],
+          "caixaRecomendada": {
+            "w": 1280,
+            "h": 609.8,
+            "de": "o espaço medido"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 0,
+            "y": 62,
+            "w": 1440,
+            "h": 686,
+            "escala": 0.889
+          },
+          "captura": "render/secoes/canais-1920x1080.png",
+          "capturaPx": {
+            "w": 1920,
+            "h": 1389
+          },
+          "escalaCaptura": 1,
+          "capturaComecaEmY": 0.1,
+          "partesDoFunil": {
+            "canais": {
+              "x": 320,
+              "y": 676.9,
+              "w": 300,
+              "h": 398
+            },
+            "marca": {
+              "x": 620,
+              "y": 802.9,
+              "w": 510,
+              "h": 146
+            },
+            "fila": {
+              "x": 1130,
+              "y": 571,
+              "w": 470,
+              "h": 609.8
+            }
+          }
+        },
+        "1366x768": {
+          "secao": {
+            "x": 0,
+            "y": 8773.6,
+            "w": 1366,
+            "h": 1203.1
+          },
+          "espaco": {
+            "x": 62.8,
+            "y": 425.2,
+            "w": 1240.3,
+            "h": 609.8
+          },
+          "espacoSelector": ".funnel",
+          "proporcao": 2.034,
+          "fracaoProxima": "2:1",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 62.8,
+              "y": 108.9,
+              "w": 203.3,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 62.8,
+              "y": 142.4,
+              "w": 673.9,
+              "h": 200.8
+            },
+            {
+              "nome": "paragrafo",
+              "x": 805,
+              "y": 229.6,
+              "w": 498.1,
+              "h": 113.7
+            },
+            {
+              "nome": "letra-miuda",
+              "x": 62.8,
+              "y": 1063,
+              "w": 723.2,
+              "h": 40.3
+            }
+          ],
+          "encostadosAoEspaco": [],
+          "caixaRecomendada": {
+            "w": 1240.3,
+            "h": 609.8,
+            "de": "o espaço medido"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 0,
+            "y": 51,
+            "w": 1440,
+            "h": 708,
+            "escala": 0.861
+          },
+          "captura": "render/secoes/canais-1366x768.png",
+          "capturaPx": {
+            "w": 1366,
+            "h": 1202
+          },
+          "escalaCaptura": 1,
+          "capturaComecaEmY": 0.4,
+          "partesDoFunil": {
+            "canais": {
+              "x": 62.8,
+              "y": 531.1,
+              "w": 300,
+              "h": 398
+            },
+            "marca": {
+              "x": 362.8,
+              "y": 657.1,
+              "w": 470.3,
+              "h": 146
+            },
+            "fila": {
+              "x": 833.2,
+              "y": 425.2,
+              "w": 470,
+              "h": 609.8
+            }
+          },
+          "variacaoAltura20s": {
+            "min": 584,
+            "max": 635.6,
+            "proporcaoMin": 1.951,
+            "proporcaoMax": 2.124
+          }
+        },
+        "834x1194": {
+          "secao": {
+            "x": 0,
+            "y": 11310.2,
+            "w": 834,
+            "h": 1735.2
+          },
+          "espaco": {
+            "x": 38.4,
+            "y": 435.1,
+            "w": 757.3,
+            "h": 1076.5
+          },
+          "espacoSelector": ".funnel",
+          "proporcao": 0.703,
+          "fracaoProxima": "2:3",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 38.4,
+              "y": 164.2,
+              "w": 203.3,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 38.4,
+              "y": 197.8,
+              "w": 757.3,
+              "h": 81.7
+            },
+            {
+              "nome": "paragrafo",
+              "x": 38.4,
+              "y": 303.5,
+              "w": 547.5,
+              "h": 81.6
+            },
+            {
+              "nome": "letra-miuda",
+              "x": 38.4,
+              "y": 1539.7,
+              "w": 723.2,
+              "h": 40.3
+            }
+          ],
+          "encostadosAoEspaco": [],
+          "caixaRecomendada": {
+            "w": 757.3,
+            "h": 426,
+            "de": "largura do .wrap, proporção do master (1440:810)"
+          },
+          "enquadramento": {
+            "fit": "contain (= cover: a caixa tem a proporção do master)",
+            "x": 0,
+            "y": 0,
+            "w": 1440,
+            "h": 810,
+            "escala": 0.526
+          },
+          "captura": "render/secoes/canais-834x1194.png",
+          "capturaPx": {
+            "w": 1668,
+            "h": 3468
+          },
+          "escalaCaptura": 2,
+          "capturaComecaEmY": 0.8,
+          "partesDoFunil": {
+            "canais": {
+              "x": 38.4,
+              "y": 435.1,
+              "w": 757.3,
+              "h": 234.5
+            },
+            "marca": {
+              "x": 38.4,
+              "y": 731.6,
+              "w": 757.3,
+              "h": 146
+            },
+            "fila": {
+              "x": 38.4,
+              "y": 927.6,
+              "w": 757.3,
+              "h": 584
+            }
+          },
+          "variacaoAltura20s": {
+            "min": 1076.5,
+            "max": 1076.5,
+            "proporcaoMin": 0.703,
+            "proporcaoMax": 0.703
+          }
+        },
+        "390x844": {
+          "secao": {
+            "x": 0,
+            "y": 10759.7,
+            "w": 390,
+            "h": 1830.1
+          },
+          "espaco": {
+            "x": 20,
+            "y": 446.4,
+            "w": 350,
+            "h": 1182.3
+          },
+          "espacoSelector": ".funnel",
+          "proporcao": 0.296,
+          "fracaoProxima": "1:3.4 (mais alto que 9:16)",
+          "textos": [
+            {
+              "nome": "kicker",
+              "x": 20,
+              "y": 100.9,
+              "w": 203.3,
+              "h": 15.6
+            },
+            {
+              "nome": "titulo",
+              "x": 20,
+              "y": 134.5,
+              "w": 350,
+              "h": 108
+            },
+            {
+              "nome": "paragrafo",
+              "x": 20,
+              "y": 266.5,
+              "w": 350,
+              "h": 135.9
+            },
+            {
+              "nome": "letra-miuda",
+              "x": 20,
+              "y": 1656.7,
+              "w": 350,
+              "h": 80.6
+            }
+          ],
+          "encostadosAoEspaco": [],
+          "caixaRecomendada": {
+            "w": 350,
+            "h": 262.5,
+            "de": "largura do .wrap, caixa 4:3"
+          },
+          "enquadramento": {
+            "fit": "cover",
+            "x": 180,
+            "y": 0,
+            "w": 1080,
+            "h": 810,
+            "escala": 0.324
+          },
+          "captura": "render/secoes/canais-390x844.png",
+          "capturaPx": {
+            "w": 780,
+            "h": 3658
+          },
+          "escalaCaptura": 2,
+          "capturaComecaEmY": 0.3,
+          "partesDoFunil": {
+            "canais": {
+              "x": 20,
+              "y": 446.4,
+              "w": 350,
+              "h": 257.3
+            },
+            "marca": {
+              "x": 20,
+              "y": 765.6,
+              "w": 350,
+              "h": 146
+            },
+            "fila": {
+              "x": 20,
+              "y": 961.6,
+              "w": 350,
+              "h": 667.1
+            }
+          },
+          "variacaoAltura20s": {
+            "min": 1156.5,
+            "max": 1208.1,
+            "proporcaoMin": 0.29,
+            "proporcaoMax": 0.303
+          }
+        }
+      },
+      "faixaSempreVisivel": {
+        "x": 180,
+        "y": 76.5,
+        "w": 1080,
+        "h": 657,
+        "proporcao": 1.644
+      }
+    }
+  }
+}

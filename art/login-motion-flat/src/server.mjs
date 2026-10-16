@@ -4,8 +4,9 @@
  *
  * O motor e a arte moram no app do login (restaurant-os/apps/web/src/auth/brand-motion,
  * fonte única: o login os roda num worker). O servidor responde na raiz do
- * repositório, mas só entrega arquivos de duas pastas — esta e a do motor —, então
- * o mesmo caminho relativo ("../../restaurant-os/…") vale no Node e no navegador.
+ * repositório, mas só entrega arquivos de três pastas — esta, a do motor e a dos
+ * filmes do site (art/site-motions, que o palco abre com ?film=…) —, então o mesmo
+ * caminho relativo ("../../restaurant-os/…") vale no Node e no navegador.
  * `url` aponta para esta pasta: `${url}/stage.html` continua sendo o palco.
  * Rota extra: GET <url>/__art → lista JSON dos módulos de arte (caminhos relativos a esta pasta).
  */
@@ -15,6 +16,8 @@ import { resolve, extname, relative, sep } from "node:path";
 
 /** O motor e a arte, relativos a art/login-motion-flat (fonte única no app). */
 export const MOTION_REL = "../../restaurant-os/apps/web/src/auth/brand-motion";
+/** Os filmes das seções do site, relativos a art/login-motion-flat. */
+export const SITE_FILMS_REL = "../site-motions";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -45,7 +48,7 @@ export function startServer(root, { port = 0, host = "127.0.0.1" } = {}) {
   const art = resolve(root);
   const repo = resolve(art, "..", "..");
   const prefix = `/${relative(repo, art).split(sep).join("/")}`;
-  const allowed = [art, resolve(art, MOTION_REL)];
+  const allowed = [art, resolve(art, MOTION_REL), resolve(art, SITE_FILMS_REL)];
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://x");

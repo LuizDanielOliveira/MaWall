@@ -13,8 +13,12 @@
  *   node capture.mjs                                  laço inteiro → render/frames + render/preview.mp4
  *   node capture.mjs --from 0 --to 5 --out render/engine-test.mp4
  *   node capture.mjs --stills 0,q185,8.2              quadros soltos → render/stills/q0185.png
+ *   node capture.mjs --film jornada --stills 0,q240   outro filme (art/site-motions/jornada/film.js)
+ *                                                     → art/site-motions/jornada/render/stills/…
  * Opções:
- *   --res N          lado do quadro em px (padrão 1440; o SVG escala pelo viewBox)
+ *   --film F         módulo do filme (padrão: o do login); nome de art/site-motions ou caminho
+ *                    (src/film-node.mjs); as saídas vão para o render/ do filme
+ *   --res N          largura do quadro em px (padrão 1440; a altura segue o master; o SVG escala pelo viewBox)
  *   --from S --to S  trecho em segundos (ou qN em quadros); --to é exclusivo
  *   --out ARQ        MP4 de saída (padrão render/preview.mp4)
  *   --frames DIR     pasta dos PNG (padrão render/frames)
@@ -29,6 +33,8 @@ import { mkdir, writeFile, readFile, mkdtemp, rm, stat } from "node:fs/promises"
 import { resolve, dirname, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { startServer } from "./src/server.mjs";
+import { openFilm, filmArg, withoutFilm } from "./src/film-node.mjs";
+import { outSize } from "./src/film-host.mjs";
 
 export const ROOT = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(ROOT, "..", "..");
@@ -130,13 +136,13 @@ async function launchBrowser() {
   };
 }
 
-async function openStage(cdp, url, res) {
+async function openStage(cdp, url, res, resH = res) {
   const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
   const S = (m, p, t) => cdp.send(m, p, sessionId, t);
   await S("Page.enable");
   await S("Runtime.enable");
-  await S("Emulation.setDeviceMetricsOverride", { width: res, height: res, deviceScaleFactor: 1, mobile: false });
+  await S("Emulation.setDeviceMetricsOverride", { width: res, height: resH, deviceScaleFactor: 1, mobile: false });
   // várias abas no mesmo navegador: cada uma se comporta como a aba da frente
   await S("Emulation.setFocusEmulationEnabled", { enabled: true });
   await S("Page.setWebLifecycleState", { state: "active" }).catch(() => {});
@@ -164,7 +170,7 @@ async function openStage(cdp, url, res) {
           const t0 = performance.now();
           await evaluate(`window.renderAt(${i}/${FPS})`);
           const t1 = performance.now();
-          const { data } = await S("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: res, height: res, scale: 1 }, captureBeyondViewport: false }, 15000);
+          const { data } = await S("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: res, height: resH, scale: 1 }, captureBeyondViewport: false }, 15000);
           const t2 = performance.now();
           return { png: Buffer.from(data, "base64"), renderMs: t1 - t0, shotMs: t2 - t1, retries: attempt - 1 };
         } catch (e) {
@@ -192,11 +198,14 @@ export function toFrame(v) {
 
 /**
  * Captura uma lista de quadros. Devolve { info, timing }.
- * onFrame(i, png) decide onde gravar.
+ * onFrame(i, png) decide onde gravar. `film`: o filme aberto por openFilm (ou o
+ * caminho/nome dele); sem ele, o do login. `res` é a largura; a altura segue o master.
  */
-export async function captureFrames({ frames, res = 1440, jobs = 4, placeholders = false, onFrame, log = console.log }) {
+export async function captureFrames({ frames, res = 1440, jobs = 4, placeholders = false, onFrame, log = console.log, film = null }) {
+  const F = film && film.meta ? film : await openFilm(film, { placeholders });
+  const { h: resH } = outSize(F.meta, res);
   const server = await startServer(ROOT);
-  const url = `${server.url}/stage.html?capture=1&res=${res}${placeholders ? "&art=placeholders" : ""}`;
+  const url = `${server.url}/stage.html?capture=1&res=${res}${placeholders ? "&art=placeholders" : ""}${F.meta.isDefault ? "" : `&film=${encodeURIComponent(F.paths.rel)}`}`;
   const timing = { renderMs: 0, shotMs: 0, writeMs: 0, count: 0, retries: 0 };
   // Um navegador por aba: abas do mesmo navegador dividem o processo de
   // renderização e serializam (medido: 4 abas = 143 ms/quadro, 1 aba = 82 ms).
@@ -205,7 +214,7 @@ export async function captureFrames({ frames, res = 1440, jobs = 4, placeholders
   let info;
   try {
     for (const b of await Promise.all(Array.from({ length: n }, () => launchBrowser()))) browsers.push(b);
-    const pages = await Promise.all(browsers.map((b) => openStage(b.cdp, url, res)));
+    const pages = await Promise.all(browsers.map((b) => openStage(b.cdp, url, res, resH)));
     info = await pages[0].evaluate("({ duration: window.DURATION, frames: window.FRAMES, fps: window.FPS, art: window.__artReport })");
     const t0 = performance.now();
     let next = 0;
@@ -241,14 +250,17 @@ export async function captureFrames({ frames, res = 1440, jobs = 4, placeholders
   return { info, timing, browser: browsers[0]?.exe };
 }
 
-/** Encode H.264 yuv420p BT.709 (mesmos marcadores de cor do encoder do login). */
-export function encode({ dir, start, count, out, crf = 18 }) {
+/**
+ * Encode H.264 yuv420p BT.709 (mesmos marcadores de cor do encoder do login).
+ * `even`: corta 1 px se a largura ou a altura for ímpar (o yuv420p pede pares; o login é 1440²).
+ */
+export function encode({ dir, start, count, out, crf = 18, even = false }) {
   const color = "setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709";
   const args = [
     "-hide_banner", "-loglevel", "error", "-y",
     "-framerate", String(FPS), "-start_number", String(start), "-i", resolve(dir, "f%05d.png"),
     "-frames:v", String(count),
-    "-vf", `scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1,${color}`,
+    "-vf", `${even ? "crop=trunc(iw/2)*2:trunc(ih/2)*2," : ""}scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1,${color}`,
     "-c:v", "libx264", "-preset", "slow", "-crf", String(crf), "-profile:v", "main",
     "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
     "-g", String(FPS * 2), "-movflags", "+faststart", "-an", out,
@@ -284,16 +296,19 @@ function parseArgs(argv) {
 }
 
 async function main() {
-  const o = parseArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const o = parseArgs(withoutFilm(argv));
   if (o.help) {
     console.log((await readFile(fileURLToPath(import.meta.url), "utf8")).split("*/")[0]);
     return;
   }
   const rel = (p) => relative(process.cwd(), p) || ".";
+  const F = await openFilm(filmArg(argv), { placeholders: o.placeholders });
+  if (!F.meta.isDefault) console.log(`Filme: ${F.paths.rel} (${F.meta.w}×${F.meta.h}, ${F.meta.total} quadros) → ${rel(F.paths.render)}`);
 
   if (o.stills) {
     const list = o.stills.split(",").filter(Boolean).map(toFrame);
-    const dir = resolve(ROOT, o.frames || "render/stills");
+    const dir = o.frames ? F.at(o.frames) : F.out("stills");
     await mkdir(dir, { recursive: true });
     const written = [];
     const { timing } = await captureFrames({
@@ -301,6 +316,7 @@ async function main() {
       res: o.res,
       jobs: o.jobs,
       placeholders: o.placeholders,
+      film: F,
       onFrame: async (i, png) => {
         const file = resolve(dir, `q${String(i).padStart(4, "0")}.png`);
         await writeFile(file, png);
@@ -312,26 +328,30 @@ async function main() {
     return;
   }
 
-  const dir = resolve(ROOT, o.frames || "render/frames");
+  const dir = o.frames ? F.at(o.frames) : F.out("frames");
   await mkdir(dir, { recursive: true });
-  // descobre a duração pelo próprio palco (uma captura de 0 quadros seria cara: usa o score no Node)
-  const { DURATION, TOTAL } = await import("../../restaurant-os/apps/web/src/auth/brand-motion/film.js");
+  // a duração vem do módulo do filme no Node (uma captura de 0 quadros seria cara)
+  const { duration: DURATION, total: TOTAL } = F.meta;
+  const dims = outSize(F.meta, o.res);
   const start = o.from !== undefined ? toFrame(o.from) : 0;
   const end = o.to !== undefined ? toFrame(o.to) : TOTAL;
   if (!(end > start)) throw new Error(`trecho vazio: ${start}..${end}`);
   const frames = Array.from({ length: end - start }, (_, k) => start + k);
-  console.log(`Capturando q ${start}–${end - 1} (${frames.length} quadros, ${o.res}×${o.res}, ${o.jobs} abas)${o.placeholders ? " só com marcadores" : ""}…`);
+  console.log(`Capturando q ${start}–${end - 1} (${frames.length} quadros, ${dims.w}×${dims.h}, ${o.jobs} abas)${o.placeholders ? " só com marcadores" : ""}…`);
   const { info, timing, browser } = await captureFrames({
     frames,
     res: o.res,
     jobs: o.jobs,
     placeholders: o.placeholders,
+    film: F,
     onFrame: (i, png) => writeFile(framePath(dir, i), png),
   });
   const perFrame = timing.wallMs / timing.count;
   const manifest = {
     created: new Date().toISOString(),
+    film: F.paths.rel,
     res: o.res,
+    size: dims,
     fps: FPS,
     start,
     count: frames.length,
@@ -360,10 +380,10 @@ async function main() {
   );
   if (timing.errors.length) console.log("ERROS na arte:", JSON.stringify(timing.errors));
   if (o.video) {
-    const out = resolve(ROOT, o.out || "render/preview.mp4");
+    const out = o.out ? F.at(o.out) : F.out("preview.mp4");
     await mkdir(dirname(out), { recursive: true });
     const e0 = performance.now();
-    await encode({ dir, start, count: frames.length, out, crf: o.crf });
+    await encode({ dir, start, count: frames.length, out, crf: o.crf, even: dims.w % 2 === 1 || dims.h % 2 === 1 });
     const size = (await stat(out)).size;
     console.log(`MP4: ${rel(out)} (${(size / 1e6).toFixed(2)} MB, ${((performance.now() - e0) / 1000).toFixed(1)} s de encode)`);
   }

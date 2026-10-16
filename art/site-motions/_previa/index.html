@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prévias dos filmes</title>
+<style>
+@font-face { font-family: "Sora"; src: url("fonts/sora-latin.woff2") format("woff2"); font-weight: 500 700; font-display: swap; }
+@font-face { font-family: "Plus Jakarta Sans"; src: url("fonts/plus-jakarta-sans-latin.woff2") format("woff2"); font-weight: 400 800; font-display: swap; }
+:root {
+  --paper: #f3efe7; --paper-2: #fbf9f5; --paper-3: #e8e2d6;
+  --ink: #201c18; --ink-2: #4c4142; --ink-3: #6f6566;
+  --accent: #e4502a; --accent-soft: #fbe6de; --sage: #5d7a62; --mustard: #d9a42b;
+  --night: #171719; --night-ink: #f5f1eb; --night-ink-2: #aaa7a4; --ai: #7cb4ff;
+  --f-display: "Sora", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --f-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --f-mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.55 var(--f-body); -webkit-font-smoothing: antialiased; }
+.wrap { width: min(1280px, 100% - 32px); margin-inline: auto; }
+header.top { padding: 56px 0 28px; }
+.eyebrow { font: 500 12px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+h1 { font: 600 clamp(30px, 4.4vw, 52px)/1.06 var(--f-display); letter-spacing: -.02em; margin: 14px 0 14px; max-width: 18ch; }
+.intro { color: var(--ink-2); max-width: 64ch; margin: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 22px; font-size: 14px; color: var(--ink-2); }
+.legend b { color: var(--ink); font-weight: 600; }
+nav.films { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--paper) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--paper-3); }
+nav.films .wrap { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0; scrollbar-width: none; }
+nav.films a { flex: none; text-decoration: none; color: var(--ink-2); font-size: 14px; font-weight: 500; padding: 7px 12px; border-radius: 999px; border: 1px solid transparent; }
+nav.films a:hover { color: var(--ink); border-color: var(--paper-3); background: var(--paper-2); }
+nav.films a span { font-family: var(--f-mono); font-size: 12px; color: var(--ink-3); margin-right: 6px; }
+
+section.film { padding: 72px 0 80px; border-top: 1px solid var(--paper-3); }
+section.film.dark { background: var(--night); color: var(--night-ink); border-top-color: #232326;
+  background-image: linear-gradient(rgba(245,241,235,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(245,241,235,.04) 1px, transparent 1px);
+  background-size: 72px 72px; }
+.head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 64px; align-items: end; margin-bottom: 36px; }
+.kicker { font: 500 12px/1 var(--f-mono); letter-spacing: .06em; color: var(--ink-3); display: flex; align-items: center; gap: 10px; }
+.kicker::after { content: ""; width: 28px; height: 1px; background: currentColor; }
+.dark .kicker { color: var(--night-ink-2); }
+h2 { font: 600 clamp(26px, 3.2vw, 40px)/1.08 var(--f-display); letter-spacing: -.02em; margin: 14px 0 0; }
+.lead { color: var(--ink-2); margin: 0; max-width: 52ch; }
+.dark .lead { color: var(--night-ink-2); }
+
+.stage { position: relative; border-radius: 20px; overflow: hidden; background: var(--paper); box-shadow: 0 1px 0 rgba(32,28,24,.04), 0 24px 60px -32px rgba(32,28,24,.28); }
+.dark .stage { background: var(--night); box-shadow: 0 0 0 1px #2a2a2e, 0 30px 80px -40px #000; }
+.stage video { display: block; width: 100%; height: auto; }
+.stage.r43 { max-width: 1040px; margin-inline: auto; }
+.badge { position: absolute; left: 14px; top: 14px; font: 500 11px/1 var(--f-mono); letter-spacing: .04em; padding: 6px 9px; border-radius: 999px; background: rgba(251,249,245,.9); color: var(--ink-2); border: 1px solid var(--paper-3); }
+.dark .badge { background: rgba(23,23,25,.82); color: var(--night-ink-2); border-color: #2f2f33; }
+
+.below { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 200px; gap: 28px 40px; margin-top: 36px; align-items: start; }
+.below h3 { font: 600 13px/1.2 var(--f-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 12px; }
+.dark .below h3 { color: var(--night-ink-2); }
+ol.story, ul.facts { margin: 0; padding-left: 20px; display: grid; gap: 7px; }
+ol.story li::marker { font-family: var(--f-mono); color: var(--accent); font-size: 13px; }
+ul.facts li::marker { color: var(--ink-3); }
+.dark ul.facts li::marker { color: var(--night-ink-2); }
+.score { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+.score strong { font: 600 34px/1 var(--f-display); letter-spacing: -.02em; }
+.score s { color: var(--ink-3); font-size: 15px; }
+.dark .score s { color: var(--night-ink-2); }
+.score em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--sage); background: #e3ece4; padding: 4px 8px; border-radius: 999px; }
+.dark .score em { background: #23302a; color: #9cc3a3; }
+.score em.wait { color: #8a6a12; background: #f6ecd2; }
+.phone figure { margin: 0; }
+.phone img { display: block; width: 100%; border-radius: 18px; border: 1px solid var(--paper-3); background: var(--paper-2); }
+.dark .phone img { border-color: #2f2f33; }
+.phone figcaption { font-size: 12px; color: var(--ink-3); margin-top: 8px; }
+.dark .phone figcaption { color: var(--night-ink-2); }
+.place { margin-top: 18px; padding: 14px 16px; border-radius: 14px; background: var(--paper-2); border: 1px solid var(--paper-3); font-size: 14px; color: var(--ink-2); }
+.place b { color: var(--ink); }
+.dark .place { background: #1f1f22; border-color: #2f2f33; color: var(--night-ink-2); }
+.dark .place b { color: var(--night-ink); }
+
+section.decide { padding: 72px 0 96px; border-top: 1px solid var(--paper-3); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 28px; }
+.card { background: var(--paper-2); border: 1px solid var(--paper-3); border-radius: 18px; padding: 22px; }
+.card .n { font: 600 12px/1 var(--f-mono); color: var(--accent); }
+.card h4 { font: 600 18px/1.25 var(--f-display); margin: 10px 0 8px; letter-spacing: -.01em; }
+.card p { margin: 0; color: var(--ink-2); font-size: 15px; }
+.card .rec { margin-top: 12px; font-size: 14px; color: var(--ink); }
+.card .rec b { color: var(--sage); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.pair figure { margin: 0; }
+.pair img { width: 100%; display: block; border-radius: 10px; background: var(--night); }
+.pair figcaption { font-size: 12px; color: var(--ink-3); margin-top: 6px; }
+footer { padding: 28px 0 48px; color: var(--ink-3); font-size: 13px; border-top: 1px solid var(--paper-3); }
+
+@media (max-width: 900px) {
+  .head { grid-template-columns: 1fr; }
+  .below { grid-template-columns: 1fr; }
+  .phone { max-width: 220px; }
+  section.film { padding: 52px 0 60px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="top wrap">
+  <div class="eyebrow">MaWall · site · prévias para aprovar</div>
+  <h1>Quatro filmes, no mesmo nível do login.</h1>
+  <p class="intro">Cada filme aparece aqui dentro da sua seção, com o texto que o site já tem. São loops de 16 s em vetor, desenhados ao vivo no navegador, como o login. O vídeo desta página é só a gravação desse desenho; no site ele fica mais nítido e mais leve. Nada foi publicado: o site continua igual até você aprovar.</p>
+  <div class="legend"><span><b>Nota</b> do crítico independente, com o login como régua</span><span><b>No celular</b>: recorte medido em 390 × 844</span></div>
+</header>
+<nav class="films" aria-label="Filmes"><div class="wrap">
+  <a href="#jornada"><span>01</span>A jornada do #128</a>
+  <a href="#visao"><span>02</span>O turno no mesmo pulso</a>
+  <a href="#sinapse"><span>03</span>A Sinapse liga os pontos</a>
+  <a href="#canais"><span>04</span>Todos os canais, um padrão</a>
+  <a href="#decidir"><span>→</span>O que você decide</a>
+</div></nav>
+
+<main>
+<section class="film" id="jornada">
+  <div class="wrap">
+    <div class="head">
+      <div><div class="kicker">01 &nbsp;A jornada de um pedido</div><h2>Acompanhe o #128 do salão até a porta.</h2></div>
+      <p class="lead">Um pedido de exemplo atravessa o turno. A cada etapa, a equipe certa vê o que precisa, sem reconstruir a história.</p>
+    </div>
+    <div class="stage r43"><video src="../jornada/render/preview.mp4" autoplay muted loop playsinline></video><span class="badge">16 s · loop sem corte</span></div>
+    <div class="below">
+      <div>
+        <h3>O que o filme conta</h3>
+        <ol class="story">
+          <li>A linha do turno abre o restaurante, como um livro pop-up: uma luz sai do relógio e cada janela desdobra quando ela passa.</li>
+          <li>Salão: o Rafa lança o #128 da Mesa 12 só com a maquininha.</li>
+          <li>Cozinha: a comanda se divide entre grelha, fritadeira e bar.</li>
+          <li>Passe: tudo se encontra na bandeja, o sino toca e o aviso chega no Rafa.</li>
+          <li>Caixa: Pix sobre a mesa, a mesa fecha e o caixa do dia sobe.</li>
+          <li>Delivery: o #232 da Marina sai com o Leo e a rota anda junto. No fim, tudo dobra de volta para a linha.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>Crítica</h3>
+        <div class="score"><strong>7,5</strong><s>era 5,0</s><em>pronto</em></div>
+        <ul class="facts">
+          <li>As cinco etapas são as mesmas do texto da seção.</li>
+          <li>Os dois ajustes que faltavam (bandeja duplicada e Pix na altura do rosto) foram feitos e conferidos quadro a quadro.</li>
+          <li>Montagem com gatilho: quase o dobro da força da versão anterior.</li>
+        </ul>
+        <div class="place"><b>Onde entra:</b> no lugar do palco preso (a janela do sistema com o trilho do #128). No celular e no tablet, como um bloco único acima dos cartões.</div>
+      </div>
+      <div class="phone"><figure><img src="../jornada/render/secao/jornada-390x844-q0433.png" alt="A jornada no celular" loading="lazy"><figcaption>No celular</figcaption></figure></div>
+    </div>
+  </div>
+</section>
+
+<section class="film" id="visao">
+  <div class="wrap">
+    <div class="head">
+      <div><div class="kicker">02 &nbsp;Visão do turno</div><h2>O turno inteiro, no mesmo pulso.</h2></div>
+      <p class="lead">Salão, cozinha, caixa e delivery no mesmo painel, com a Sinapse apontando o próximo passo.</p>
+    </div>
+    <div class="stage"><video src="../pulso/render/preview.mp4" autoplay muted loop playsinline></video><span class="badge">16 s · loop sem corte</span></div>
+    <div class="below">
+      <div>
+        <h3>O que o filme conta</h3>
+        <ol class="story">
+          <li>Só o coração do sistema. Em três batidas, saem os fios, abrem as telas do sistema e desdobram as cenas.</li>
+          <li>Cada estação faz a sua parte: a mesa muda, a comanda fica pronta, a moto chega, o cliente paga.</li>
+          <li>Cada uma manda o seu ponto para o centro; os quatro chegam juntos e o coração bate em resposta.</li>
+          <li>A Sinapse antecipa o pico: projeta o movimento, marca uma mesa livre e o garçom a abre antes de lotar.</li>
+          <li>Dois ecos recolhem tudo de volta ao coração.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>Crítica</h3>
+        <div class="score" data-visao-score><strong>—</strong><s>era 5,5</s><em class="wait">na 2ª crítica</em></div>
+        <ul class="facts">
+          <li>A marca não repete o topo do site: no centro fica só o coração, e os quatro L viram as cantoneiras das cenas.</li>
+          <li>A causa está no lugar certo: as estações movem o painel, não o contrário.</li>
+          <li>A maquininha é a mesma dos outros filmes, na cintura do garçom.</li>
+        </ul>
+        <div class="place"><b>Onde entra:</b> no lugar da grade de cartões do painel (receita, salão, pedidos, cozinha).</div>
+      </div>
+      <div class="phone"><figure><img src="../pulso/render/secao/visao-390x844-q0428.png" alt="O pulso no celular" loading="lazy"><figcaption>No celular</figcaption></figure></div>
+    </div>
+  </div>
+</section>
+
+<section class="film dark" id="sinapse">
+  <div class="wrap">
+    <div class="head">
+      <div><div class="kicker">03 &nbsp;Sinapse · simulação operacional</div><h2>O turno deixa sinais. A Sinapse liga os pontos.</h2></div>
+      <p class="lead">Ela organiza os sinais do turno, apresenta uma hipótese e mostra o efeito de uma decisão antes de ela acontecer. A equipe vê a evidência e decide.</p>
+    </div>
+    <div class="stage"><video src="../sinapse/render/preview.mp4" autoplay muted loop playsinline></video><span class="badge">16 s · loop sem corte</span></div>
+    <div class="below">
+      <div>
+        <h3>O que o filme conta</h3>
+        <ol class="story">
+          <li>O restaurante à noite, com um ponto terracota no meio.</li>
+          <li>Três sintomas acendem: a mesa esperando, o prato atrasado, a moto parada. Cada linha traz uma peça da marca até o centro.</li>
+          <li>A Sinapse acha a causa no estoque: um pote que esvaziou sem ninguém ver.</li>
+          <li>O cartão mostra a evidência, a hipótese e uma ação só: repor o pote. O gráfico mostra o turno com e sem a ação.</li>
+          <li>O gerente toca, e cozinha, mesa e moto se resolvem nessa ordem. As peças voltam pelas linhas.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>Crítica</h3>
+        <div class="score"><strong>8,0</strong><s>era 6,0</s><em>pronto</em></div>
+        <ul class="facts">
+          <li>Para o crítico, é o gesto mais original dos filmes: os sinais montam a marca, o inverso do login.</li>
+          <li>O garçom leva só a maquininha, igual à dos outros filmes.</li>
+          <li>Feito em versão noturna, para o fundo escuro da seção.</li>
+        </ul>
+        <div class="place"><b>Onde entra:</b> no lugar do painel com as abas e o botão "Comparar cenário". Isso tira a simulação clicável, e a decisão é sua (abaixo).</div>
+      </div>
+      <div class="phone"><figure><img src="../sinapse/render/secao/sinapse-390x844-q0300.png" alt="A Sinapse no celular" loading="lazy"><figcaption>No celular</figcaption></figure></div>
+    </div>
+  </div>
+</section>
+
+<section class="film" id="canais">
+  <div class="wrap">
+    <div class="head">
+      <div><div class="kicker">04 &nbsp;Canais e integrações</div><h2>Cada canal entra do seu jeito. A cozinha recebe num só padrão.</h2></div>
+      <p class="lead">Salão, site próprio, delivery e caixa falam formatos diferentes. A MaWall traduz cada pedido para o mesmo padrão, com origem, cliente, itens, pagamento e prazo, antes de ele seguir para a cozinha.</p>
+    </div>
+    <div class="stage"><video src="../canais/render/preview.mp4" autoplay muted loop playsinline></video><span class="badge">16 s · loop sem corte</span></div>
+    <div class="below">
+      <div>
+        <h3>O que o filme conta</h3>
+        <ol class="story">
+          <li>A marca com as quatro fichas dos canais; dela saem os fios, as janelas e as comandas.</li>
+          <li>Cada canal faz o pedido do seu jeito: o garçom na maquininha, o site próprio, o delivery no app do cliente, o balcão.</li>
+          <li>A ficha corre até a marca, que funciona como prensa: achata, traduz e abre um cartão no padrão da cozinha.</li>
+          <li>A cozinha libera a vaga antes de o pedido chegar, sem fila parada no funil.</li>
+          <li>No clímax, as quatro comandas acendem juntas no mesmo padrão; depois tudo volta para a marca.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>Crítica</h3>
+        <div class="score"><strong>8,0</strong><s>era 6,0</s><em>pronto</em></div>
+        <ul class="facts">
+          <li>A tradução virou o acontecimento do filme, e a cozinha mostra a causa certa (o sino antes da comanda sair).</li>
+          <li>O canal "Telefone", que o site não oferece, virou "Balcão".</li>
+          <li>Não contradiz a letra miúda: Caixa · Pagamentos continua "em desenho".</li>
+        </ul>
+        <div class="place"><b>Onde entra:</b> no lugar do funil (os canais, o centro "um padrão só" e a fila). A letra miúda continua embaixo.</div>
+      </div>
+      <div class="phone"><figure><img src="../canais/render/secao/canais-390x844-q0402.png" alt="Os canais no celular" loading="lazy"><figcaption>No celular</figcaption></figure></div>
+    </div>
+  </div>
+</section>
+
+<section class="decide" id="decidir">
+  <div class="wrap">
+    <div class="eyebrow">Depois de aprovar</div>
+    <h2>O que só você decide.</h2>
+    <p class="intro" style="margin-top:12px">Com a sua resposta, a integração vai para um ramo próprio do site, separado do que você está fazendo. Nada é publicado sem o seu ok.</p>
+    <div class="cards">
+      <div class="card"><div class="n">1</div><h4>Os filmes entram no lugar dos visuais atuais?</h4><p>Hoje cada seção tem um visual próprio: o palco da jornada, os cartões do painel, a simulação da Sinapse e o funil dos canais. Os filmes contam a mesma coisa, com mais vida.</p><p class="rec"><b>Recomendo:</b> sim nas quatro seções. Na Sinapse, a simulação clicável sai junto (veja o item 2).</p></div>
+      <div class="card"><div class="n">2</div><h4>Sinapse: filme no lugar da simulação clicável?</h4><p>As abas Salão, Cozinha e Delivery e o botão "Comparar cenário" deixam o visitante mexer. O filme mostra a mesma ideia sem precisar de clique.</p><p class="rec"><b>Recomendo:</b> o filme no lugar, com o "Comparar cenário" virando um link discreto abaixo dele.</p></div>
+      <div class="card"><div class="n">3</div><h4>A cor da Sinapse nos filmes</h4><p>No site, a Sinapse é o ✦ azul do mascote; nos filmes ela é terracota, a cor da marca. O crítico recomenda manter a marca e pôr um único ✦ azul no cartão, no momento em que ela propõe a ação.</p>
+        <div class="pair"><figure><img src="../sinapse/render/decisao/q248-sem-estrela.png" alt="Sem a estrela azul" loading="lazy"><figcaption>Sem ✦ (como está)</figcaption></figure><figure><img src="../sinapse/render/decisao/q248-com-estrela.png" alt="Com a estrela azul" loading="lazy"><figcaption>Com um ✦ azul no cartão</figcaption></figure></div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<footer><div class="wrap">Prévia local · ramo art/site-motions · 16/10/2026</div></footer>
+</body>
+</html>

@@ -94,10 +94,11 @@
   </aside>
 </div>
 <script type="module">
-import { createRenderer, FPS } from "../../restaurant-os/apps/web/src/auth/brand-motion/engine.js";
-import { buildFilm, SCENES as FILM_SCENES } from "../../restaurant-os/apps/web/src/auth/brand-motion/film.js";
+import { FPS } from "../../restaurant-os/apps/web/src/auth/brand-motion/engine.js";
 import { loadArt } from "../../restaurant-os/apps/web/src/auth/brand-motion/art-loader.js";
 import { MARK, PALETTE, CALM_ZONES, ALWAYS_VISIBLE, FRAME } from "../../restaurant-os/apps/web/src/auth/brand-motion/style.js";
+import { describeFilm, createFilmRenderer, buildFrom, outSize, LOGIN_FILM_REL } from "./src/film-host.mjs";
+import { sectionComposite, compositeHtml, aspectOf } from "./src/secao-layout.mjs";
 import { mobileBoxes, mobileView } from "./src/mobile-boxes.mjs";
 
 const params = new URLSearchParams(location.search);
@@ -106,20 +107,32 @@ const RES = Math.max(64, Math.min(4096, Number(params.get("res")) || 1440));
 const PLACEHOLDERS_ONLY = params.get("art") === "placeholders";
 document.body.classList.add(CAPTURE ? "capture" : "preview");
 
+// ---------- o filme: ?film=art/site-motions/<filme>/film.js (relativo à raiz do repositório); sem ele, o do login ----------
+const FILM = params.get("film");
+if (FILM && (!/^art\/[\w\-./]+\.m?js$/.test(FILM) || FILM.includes(".."))) throw new Error(`?film= inválido: ${FILM}`);
+const mod = await import(FILM ? `/${FILM}` : LOGIN_FILM_REL);
+const meta = describeFilm(mod, { isDefault: !FILM, name: FILM ? FILM.replace(/\/film\.m?js$/, "").split("/").pop() : "login" });
+const IS_LOGIN = meta.isDefault;
+
 // ---------- arte ----------
-let list = [];
-try { list = await (await fetch("./__art", { cache: "no-store" })).json(); } catch { list = []; }
-const art = await loadArt({ list, importer: (rel) => import(`./${rel}`), placeholdersOnly: PLACEHOLDERS_ONLY });
-const score = buildFilm({ art });
-const renderer = createRenderer(score, { size: RES });
+let art = null;
+if (meta.usesArtLoader) {
+  let list = [];
+  try { list = await (await fetch("./__art", { cache: "no-store" })).json(); } catch { list = []; }
+  art = await loadArt({ list, importer: (rel) => import(`./${rel}`), placeholdersOnly: PLACEHOLDERS_ONLY });
+}
+const score = buildFrom(mod, meta, { art });
+const renderer = createFilmRenderer(score, meta, { size: RES });
 const FRAMES = renderer.frames;
+const OUT = outSize(meta, RES);
 
 const stage = document.getElementById("stage");
 window.DURATION = score.duration;
 window.FPS = FPS;
 window.FRAMES = FRAMES;
-window.__artReport = { source: art.source, ...art.report };
-window.__artErrors = () => Object.fromEntries(score.errors);
+window.FILM = { name: meta.name, w: meta.w, h: meta.h, background: meta.background, poster: meta.poster, start: meta.start };
+window.__artReport = art ? { source: art.source, ...art.report } : { source: "importada pelo filme", files: [], errors: [], warnings: [] };
+window.__artErrors = () => Object.fromEntries(score.errors || []);
 /** Monta o quadro do instante t (s) no palco. Puro: nada de relógio. */
 window.renderAt = (t, wrap = false) => {
   stage.innerHTML = renderer.render(t, { wrap });
@@ -128,16 +141,18 @@ window.renderAt = (t, wrap = false) => {
 window.svgAt = (t, wrap = false) => renderer.render(t, { wrap });
 
 if (CAPTURE) {
-  stage.style.width = stage.style.height = `${RES}px`;
+  stage.style.width = `${OUT.w}px`;
+  stage.style.height = `${OUT.h}px`;
+  if (!IS_LOGIN) document.body.style.background = meta.background;
   window.renderAt(0);
   window.__ready = true;
 } else {
-  initPreview();
+  await initPreview();
   window.__ready = true;
 }
 
 // ---------- prévia ----------
-function initPreview() {
+async function initPreview() {
   const $ = (id) => document.getElementById(id);
   const viewport = $("viewport");
   const scrub = $("scrub");
@@ -147,12 +162,37 @@ function initPreview() {
   let last = 0;
   let acc = frame;
 
-  const SCENES = FILM_SCENES;
+  const SCENES = meta.scenes;
+  const W = meta.w;
+  const H = meta.h;
+  // Filme de seção: a vista "frame" no master W × H e uma vista por tamanho medido da seção
+  // (art/site-motions/secoes.json, 00-secoes.md): a captura da seção, o filme no espaço do
+  // visual (fit cover/contain) e os textos da captura de volta por cima.
+  let SECOES = null;
+  let SEC_FIT = "cover";
+  const secKey = meta.section ? String(meta.section).replace(/^#/, "") : null;
+  if (!IS_LOGIN) {
+    const sel = $("view");
+    sel.innerHTML = `<option value="frame">Quadro ${W} × ${H}</option>`;
+    if (secKey) {
+      try {
+        const j = await (await fetch("/art/site-motions/secoes.json", { cache: "no-store" })).json();
+        SECOES = j.secoes?.[secKey] || null;
+      } catch { SECOES = null; }
+      for (const k of Object.keys(SECOES?.vistas || {})) sel.insertAdjacentHTML("beforeend", `<option value="sec:${k}">Seção #${secKey} ${k.replace("x", " × ")}</option>`);
+    }
+    $("ovCrop").closest("label").style.display = "none";
+    if (!meta.band) $("ovBand").closest("label").style.display = "none";
+    $("ovBand").nextSibling.textContent = " Faixa sempre visível (ALWAYS_VISIBLE do filme)";
+    $("ovZones").nextSibling.textContent = " Zonas calmas (CALM_ZONES do filme)";
+    $("ovGrid").nextSibling.textContent = " Grade de 48 px";
+  }
 
   // marca pequena para a simulação do login
   const smallMark = `<svg viewBox="0 0 48 48" width="30" height="30">${["tl", "tr", "br", "bl"].map((k) => `<path d="${MARK.corners[k].d}" fill="${PALETTE.terracota}" opacity="${MARK.corners[k].opacity}"/>`).join("")}<circle cx="24" cy="24" r="5.5" fill="${PALETTE.terracota}"/><circle cx="24" cy="24" r="11.5" fill="none" stroke="${PALETTE.terracota}" stroke-width="1.5" opacity=".25"/></svg>`;
 
   function overlaySvg() {
+    if (!IS_LOGIN) return filmOverlaySvg();
     let s = "";
     if ($("ovGrid").checked) {
       for (let x = 760 - 48 * 9; x <= 760 + 48 * 10; x += 48) s += `<path d="M${x} 0V1440" stroke="#211b1c" stroke-opacity=".08"/>`;
@@ -178,14 +218,47 @@ function initPreview() {
     return s ? `<svg viewBox="0 0 1440 1440" preserveAspectRatio="none">${s}</svg>` : "";
   }
 
+  /** Camadas de ajuda de um filme de seção: grade de 48 a partir da origem e as CALM_ZONES do filme. */
+  function filmOverlaySvg() {
+    let s = "";
+    const ink = meta.background && parseInt(meta.background.slice(1, 3), 16) < 128 ? "#f5f1eb" : "#211b1c";
+    if ($("ovGrid").checked) {
+      for (let x = 0; x <= W; x += 48) s += `<path d="M${x} 0V${H}" stroke="${ink}" stroke-opacity=".1"/>`;
+      for (let y = 0; y <= H; y += 48) s += `<path d="M0 ${y}H${W}" stroke="${ink}" stroke-opacity=".1"/>`;
+    }
+    if ($("ovZones").checked && meta.calmZones) {
+      for (const [id, r] of Object.entries(meta.calmZones)) s += `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="#c33c18" fill-opacity=".08" stroke="#c33c18" stroke-opacity=".7" stroke-dasharray="10 8" stroke-width="2"><title>${id}</title></rect>`;
+    }
+    if ($("ovBand").checked && meta.band) {
+      const b = meta.band;
+      s += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="none" stroke="#46604a" stroke-opacity=".8" stroke-dasharray="4 10" stroke-width="2"><title>faixa sempre visível</title></rect>`;
+    }
+    const par = $("view").value.startsWith("sec:") ? aspectOf(SEC_FIT) : "none";
+    return s ? `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="${par}">${s}</svg>` : "";
+  }
+
   function layout() {
     const view = $("view").value;
     const vw = viewport.clientWidth;
     const vh = viewport.clientHeight;
     viewport.innerHTML = "";
     if (view === "frame") {
-      const side = Math.max(200, Math.min(vw, vh));
-      viewport.innerHTML = `<div class="frame" style="width:${side}px;height:${side}px"><div id="video" style="width:100%;height:100%"></div><div class="overlay" id="ov"></div></div>`;
+      // o master na proporção dele (o do login é quadrado); meta.w/h porque W e H são da vista do login abaixo
+      const mw = meta.w;
+      const mh = meta.h;
+      const k = Math.max(200 / Math.min(mw, mh), Math.min(vw / mw, vh / mh));
+      viewport.innerHTML = `<div class="frame" style="width:${mw * k}px;height:${mh * k}px;background:${meta.background}"><div id="video" style="width:100%;height:100%"></div><div class="overlay" id="ov"></div></div>`;
+      return;
+    }
+    if (view.startsWith("sec:")) {
+      // a seção medida (secoes.json, src/secao-layout.mjs): a captura, a caixa do filme no lugar do
+      // visual de hoje (o resto da seção sobe se a caixa for mais baixa) e o filme enquadrado nela
+      const comp = sectionComposite(SECOES, view.slice(4));
+      SEC_FIT = comp.fit;
+      const scale = Math.min((vw - 8) / comp.width, (vh - 8) / comp.height, 1);
+      const html = compositeHtml(comp, { url: (src) => `/art/site-motions/${src}`, filmHtml: `<div id="video" style="width:100%;height:100%"></div><div class="overlay" id="ov"></div>`, outline: $("ovZones").checked });
+      viewport.innerHTML = `<div style="width:${comp.width * scale}px;height:${comp.height * scale}px"><div style="transform:scale(${scale});transform-origin:top left">${html}</div></div>`;
+      $("scene").title = comp.label;
       return;
     }
     if (view === "mobile") {
@@ -215,6 +288,10 @@ function initPreview() {
     const svg = v.firstElementChild;
     svg.setAttribute("width", "100%");
     svg.setAttribute("height", "100%");
+    if ($("view").value.startsWith("sec:")) {
+      // o enquadramento que a seção vai usar naquela vista (cover = slice; contain = meet)
+      svg.setAttribute("preserveAspectRatio", aspectOf(SEC_FIT));
+    }
     if ($("view").value === "mobile") {
       // a regra de enquadramento do celular (src/mobile-boxes.mjs), em 390 × 200
       const mv = mobileView(390, 200);
@@ -225,9 +302,10 @@ function initPreview() {
     if (ov) ov.innerHTML = overlaySvg();
     scrub.value = String(frame);
     $("readout").textContent = `q ${frame} · ${(frame / FPS).toFixed(2).replace(".", ",")} s`;
-    $("scene").textContent = SCENES.filter(([q]) => q <= frame).pop()[1];
-    history.replaceState(null, "", `#q=${frame}`);
-    const lines = [...art.report.errors.map((e) => `${e.file}: ${e.error}`), ...art.report.warnings, ...[...score.errors].map(([k, e]) => `${k}: ${e}`)];
+    $("scene").textContent = (SCENES.filter(([q]) => q <= frame).pop() || [0, "—"])[1];
+    history.replaceState(null, "", `${location.search}#q=${frame}`);
+    const rep = window.__artReport;
+    const lines = [...rep.errors.map((e) => `${e.file}: ${e.error}`), ...rep.warnings, ...[...(score.errors || [])].map(([k, e]) => `${k}: ${e}`)];
     $("errs").textContent = lines.join("\n");
   }
 
@@ -253,7 +331,7 @@ function initPreview() {
   $("prev").onclick = () => go(frame - 1);
   $("next").onclick = () => go(frame + 1);
   scrub.oninput = () => { setPlaying(false); go(Number(scrub.value)); };
-  for (const id of ["ovZones", "ovBand", "ovCrop", "ovGrid"]) $(id).onchange = paint;
+  for (const id of ["ovZones", "ovBand", "ovCrop", "ovGrid"]) $(id).onchange = () => { if (!IS_LOGIN) layout(); paint(); };
   $("view").onchange = () => { layout(); paint(); };
   addEventListener("resize", () => { layout(); paint(); });
   addEventListener("keydown", (e) => {
@@ -271,9 +349,12 @@ function initPreview() {
   const ovMap = { zones: "ovZones", band: "ovBand", crop: "ovCrop", grid: "ovGrid" };
   for (const k of (params.get("ov") || "").split(",")) if (ovMap[k]) $(ovMap[k]).checked = true;
 
-  // estado da arte
-  const rows = Object.entries(art.source).map(([id, src]) => `<tr><td>${id}</td><td>${src === "placeholder" ? "marcador" : src}</td></tr>`).join("");
+  // estado da arte (filme de seção: a arte é importada pelo próprio módulo)
+  const rows = art
+    ? Object.entries(art.source).map(([id, src]) => `<tr><td>${id}</td><td>${src === "placeholder" ? "marcador" : src}</td></tr>`).join("")
+    : `<tr><td>filme</td><td>${FILM}</td></tr><tr><td>master</td><td>${W} × ${H}, fundo ${meta.background}</td></tr><tr><td>laço</td><td>${FRAMES} q · pôster q ${meta.poster} · abertura q ${meta.start}</td></tr><tr><td>camadas</td><td>${score.LAYER_KEYS?.length ?? "?"}</td></tr><tr><td>arte</td><td>importada pelo filme</td></tr>`;
   $("art").innerHTML = rows;
+  document.title = IS_LOGIN ? document.title : `Palco · ${meta.name}`;
   layout();
   paint();
 }

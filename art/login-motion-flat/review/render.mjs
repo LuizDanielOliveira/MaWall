@@ -5,11 +5,12 @@
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { join, resolve, dirname } from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
 
+// o achador do navegador do próprio checkout (antes apontava para um caminho fixo da máquina do dono)
 const { findBrowserExecutable } = await import(
-  pathToFileURL("C:/Users/Luiz/Documents/GitHub/MaWall/restaurant-os/scripts/lib/headless-browser.mjs").href
+  pathToFileURL(resolve(dirname(fileURLToPath(import.meta.url)), "../../../restaurant-os/scripts/lib/headless-browser.mjs")).href
 );
 
 const args = process.argv.slice(2);
