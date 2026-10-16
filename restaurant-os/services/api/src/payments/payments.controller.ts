@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   Headers,
+  Logger,
   Optional,
   Param,
   Post,
@@ -49,6 +50,12 @@ import {
 import { listChargesNeedingAttention } from './payment-attention.query';
 import { RefundIntentService } from './refund-intent.service';
 import { CardMachinePaymentsService } from './card-machine-payments.service';
+import {
+  erroDaMaquininhaParaTela,
+  TERMINAL_CHARGE_SURFACES,
+} from './card-terminal-orders.service';
+import type { TerminalSurface } from './terminal-device-resolution';
+import { exigirTrilhoDoProtocolo } from './terminal-protocol-reader';
 
 export class CreatePixChargeDto {
   @IsInt()
@@ -87,6 +94,24 @@ export class CreateTerminalChargeDto {
   @IsOptional()
   @IsUUID()
   billSplitId?: string;
+
+  /**
+   * A maquininha escolhida na tela (o chip, ou o posto desta tela). Ausente, a
+   * regra de escolha decide no servidor (`resolveTerminalForCharge`). E o
+   * `publicId`: o id interno do aparelho nunca sai da API.
+   */
+  @IsOptional()
+  @IsUUID()
+  terminalPublicId?: string;
+
+  /**
+   * De qual tela saiu a cobranca. Entra na regra de escolha (posto da
+   * superficie) e fica gravada na linha (`terminalSurface`). `QUEUE` e
+   * `TERMINAL_APP` nao entram por aqui: quem os grava e a fila e o SmartApp.
+   */
+  @IsOptional()
+  @IsIn(TERMINAL_CHARGE_SURFACES)
+  surface?: TerminalSurface;
 }
 
 /**
@@ -203,6 +228,28 @@ const REFUND_DEAD_LETTER_IDEMPOTENCY = {
     execution: 'http' as const,
   },
 } as const;
+
+/**
+ * NUNCA 500 PARA A TELA DA MAQUININHA (secao 6.12).
+ *
+ * Quem esta em pe ao lado da mesa le uma frase que diz o que fazer, e nunca
+ * "Internal server error". A traducao e a MESMA do nucleo
+ * (`erroDaMaquininhaParaTela`, uma copia so das frases): erro HTTP passa como
+ * esta, a recusa do legado (`PointTerminalUnavailableError`) mantem a propria
+ * mensagem, e o resto vira `{ status, code, reason }` pelos dez `kind`. O erro
+ * original nao vai para a resposta. O que nao e do provedor (defeito, banco
+ * fora) vai para ESTE log antes de virar resposta: sem ele sumiria do
+ * monitoramento.
+ */
+const LOG_DA_MAQUININHA = new Logger('PaymentsTerminalRoutes');
+
+async function nuncaQuinhentos<T>(executar: () => Promise<T>): Promise<T> {
+  try {
+    return await executar();
+  } catch (error) {
+    throw erroDaMaquininhaParaTela(error, LOG_DA_MAQUININHA);
+  }
+}
 
 /** M3 — cobranças Pix integradas (PagSeguro), sob as permissões de conta. */
 @UseGuards(JwtAuthGuard, PermissionGuard)
@@ -404,16 +451,37 @@ export class PaymentsController {
          * deixaria cobrancas ja criadas sem como convergir, com o cliente
          * segurando o cartao numa maquininha que ninguem mais consegue
          * consultar.
+         *
+         * A PAREDE E POR PROTOCOLO (secao 6.13): o aparelho alvo e lido no
+         * banco, sem rede. `LEGACY` exige `TERMINAL_PAYMENTS` (trancada, com a
+         * mesma mensagem de sempre); `ORDERS` exige `TERMINAL_ORDERS`. Uma
+         * parede so para os dois faria a chave nova destrancar o legado, ou a
+         * velha barrar toda Smart.
          */
-        executePrecondition: () => {
-          if (!release.TERMINAL_PAYMENTS) {
-            throw new ConflictException(
-              'Cartao na maquininha indisponivel neste momento',
-            );
-          }
+        executePrecondition: async () => {
+          exigirTrilhoDoProtocolo(
+            release,
+            await this.charges.protocoloDaNovaCobranca(user, {
+              terminalPublicId: dto.terminalPublicId,
+            }),
+          );
         },
+        /*
+         * A MESMA PAREDE DENTRO DA TRANSACAO. A precondicao le o protocolo
+         * fora dela; entre as duas leituras a ultima Smart da filial pode ser
+         * despareada (sair de servico NAO muda o protocolo: quem recusa a
+         * Smart fora de servico e a regra de escolha, com 503) e a reserva
+         * cair no legado. Sem esta segunda checagem o legado rodaria com
+         * TERMINAL_PAYMENTS desligada.
+         */
         handler: ({ tx }) =>
-          this.charges.reserveTerminalChargeWithin(tx, user, billId, dto),
+          this.charges.reserveTerminalChargeWithin(
+            tx,
+            user,
+            billId,
+            dto,
+            (alvo) => exigirTrilhoDoProtocolo(release, alvo),
+          ),
       },
     );
 
@@ -426,7 +494,9 @@ export class PaymentsController {
      * vezes para a mesma conta — que e o defeito que o cliente descobre
      * encostando o cartao duas vezes.
      */
-    return this.charges.sendTerminalIntent(user, chargeId);
+    return nuncaQuinhentos(() =>
+      this.charges.sendTerminalIntent(user, chargeId),
+    );
   }
 
   /**
@@ -443,9 +513,26 @@ export class PaymentsController {
     justification:
       'Reconsulta a intencao na maquininha; o unico efeito de dinheiro entra pela chave derivada payment-charge:{id}, e um recibo devolveria o estado velho no lugar do atual.',
   })
+  /*
+   * 40 por minuto (o numero da secao 6.4) POR IP, e nao por tela: nesta casa
+   * o rastreador do throttler e o balde de IP (`ipBucketOf`,
+   * `rate-limit/redis-throttler.storage.ts`) e a chave e controller + handler
+   * + IP. Toda tela do restaurante atras do mesmo NAT, em todas as cobrancas,
+   * divide os mesmos 40. O CAS de consulta no banco segura o PROVEDOR (uma
+   * leitura a cada 3 s por cobranca, com qualquer numero de telas), mas nao
+   * segura este teto: com a consulta de 3 s da secao 2.2 (20 por minuto por
+   * tela viva), duas telas consultando ao mesmo tempo ja o esgotam e a
+   * terceira leva 429.
+   *
+   * RISCO REGISTRADO, sem mudar o numero aqui: o PK-12 trata o 429 como
+   * "conexao lenta" (recua a cadencia, nunca vira erro de cobranca) e o PK-21
+   * mede a carga real do caixa no pico antes de ligar a filial; se a medida
+   * pedir, o teto muda com a chave (por usuario) ou o numero, nos dois lugares.
+   */
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
   @Post('charges/:id/terminal/refresh')
   refreshTerminal(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    return this.charges.refreshTerminalCharge(user, id);
+    return nuncaQuinhentos(() => this.charges.refreshTerminalCharge(user, id));
   }
 
   /**
@@ -468,7 +555,7 @@ export class PaymentsController {
   })
   @Post('charges/:id/terminal/cancel')
   cancelTerminal(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    return this.charges.cancelTerminalCharge(user, id);
+    return nuncaQuinhentos(() => this.charges.cancelTerminalCharge(user, id));
   }
 
   /**

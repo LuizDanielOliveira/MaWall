@@ -1,0 +1,2319 @@
+{
+  "descricao": "Catraca de cenarios da cobranca na maquininha: todos os ids S01-S236 das duas especificacoes, com o pacote dono de cada um. Nasce no PK-07 e nenhum outro pacote edita este arquivo (especificacao-v2.md secao 8.1); correcao vai num commit de integracao serial. Cada pacote, ao fechar, cria docs/design/maquininha/pacotes-concluidos/PK-xx.json e a catraca (apps/web/src/lib/card-terminal-scenario-coverage.contract.test.mjs) passa a cobrar os ids dele.",
+  "regraDoDono": "O pacote que primeiro nomeia o id no aceite (especificacao.md secao 8 e especificacao-v2.md secao 8.4, na ordem da lista); sem nome, o \"(PK-xx)\" da linha (v2) ou o pacote da primeira prova da linha (v1). PK-SA e o SmartApp: so ganha arquivo em pacotes-concluidos na fase 2.",
+  "fontes": [
+    "docs/design/maquininha/especificacao.md secao 3 (S01-S83)",
+    "docs/design/maquininha/especificacao-v2.md secao 6 (S84-S236)"
+  ],
+  "provas": {
+    "ADP": "services/api/src/payments/mercadopago-point-orders.client.spec.ts",
+    "MAQ": "services/api/src/payments/terminal-charge-machine.spec.ts",
+    "RES": "services/api/src/payments/terminal-device-resolution.spec.ts",
+    "TOL": "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts",
+    "TOR": "services/api/src/payments/terminal-order-recovery.integration.spec.ts",
+    "TOV": "services/api/src/payments/terminal-order-review.integration.spec.ts",
+    "CTX": "services/api/src/payments/card-terminal-context.integration.spec.ts",
+    "WH": "services/api/src/payments/mercadopago-webhook.controller.spec.ts",
+    "MINI": "services/api/src/payments/card-machine-payment.integration.spec.ts",
+    "PH": "apps/web/src/lib/card-terminal-phase.test.mjs",
+    "CTC": "apps/web/src/lib/card-terminal-charge.behavior.test.mjs",
+    "CTM": "apps/web/src/lib/card-terminal-mini.behavior.test.mjs",
+    "SURF": "apps/web/src/lib/card-terminal-surfaces.behavior.test.mjs",
+    "MOT": "apps/web/src/lib/card-terminal-motion-contract.test.mjs",
+    "QM": "services/api/src/payments/terminal-queue/terminal-queue-machine.spec.ts",
+    "TQL": "services/api/src/payments/terminal-queue/terminal-queue-lifecycle.integration.spec.ts",
+    "TQR": "services/api/src/payments/terminal-queue-routing.integration.spec.ts",
+    "TQP": "services/api/src/payments/terminal-queue-print.integration.spec.ts",
+    "PRN": "services/api/src/payments/terminal-queue/point-print-prebill.spec.ts",
+    "QB": "apps/web/src/lib/terminal-queue-board.test.mjs",
+    "CQ": "apps/web/src/lib/cash-terminal-queue.behavior.test.mjs",
+    "CMM": "services/api/src/bill-pay-link/pay-link-money.spec.ts",
+    "CMI": "services/api/src/bill-pay-link/bill-pay-link.integration.spec.ts",
+    "CMR": "services/api/src/bill-pay-link/bill-pay-link-race.integration.spec.ts",
+    "CMT": "services/api/src/bill-pay-link/bill-pay-link-trim.integration.spec.ts",
+    "CMG": "services/api/src/bill-pay-link/bill-pay-link.guard.spec.ts",
+    "CMC": "services/api/src/bill-pay-link/bill-pay-link-public.controller.spec.ts",
+    "CNP": "apps/menu/src/conta/phase.test.ts",
+    "CNV": "apps/menu/src/conta/view.test.ts",
+    "CNM": "apps/menu/src/conta/motion-contract.test.ts",
+    "CMW": "apps/web/src/lib/conta-na-mesa-surfaces.behavior.test.mjs",
+    "INB": "services/api/src/payments/card-machine-inbox-match.spec.ts",
+    "INBI": "services/api/src/payments/card-machine-inbox.integration.spec.ts",
+    "AUTO": "services/api/src/payments/card-machine-auto-link.integration.spec.ts",
+    "SURFP": "services/api/src/payments/terminal-surface-policy.integration.spec.ts",
+    "INBW": "apps/web/src/lib/card-machine-inbox.test.mjs",
+    "INBB": "apps/web/src/lib/mini-inbox.behavior.test.mjs",
+    "WPILL": "apps/web/src/lib/waiter-live-pill.behavior.test.mjs",
+    "WTR": "apps/web/src/lib/waiter-checkout-journey.behavior.test.mjs",
+    "TAR": "services/api/src/bills/table-auto-release.integration.spec.ts",
+    "ESC": "services/api/src/printing/escpos.spec.ts",
+    "TAPP": "services/api/src/terminal-app/terminal-app-contract.spec.ts"
+  },
+  "cenarios": [
+    {
+      "id": "S01",
+      "dono": "PK-07",
+      "gatilho": "Débito na Smart, aprovado",
+      "provas": [
+        "TOL",
+        "CTC",
+        "PH"
+      ],
+      "fonte": "especificacao.md 3.1 Caminho feliz e variações (Smart)"
+    },
+    {
+      "id": "S02",
+      "dono": "PK-07",
+      "gatilho": "Crédito 3x",
+      "provas": [
+        "ADP",
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.1 Caminho feliz e variações (Smart)"
+    },
+    {
+      "id": "S03",
+      "dono": "PK-07",
+      "gatilho": "Aprovado e a conta quitou",
+      "provas": [
+        "CTC",
+        "SURF"
+      ],
+      "fonte": "especificacao.md 3.1 Caminho feliz e variações (Smart)"
+    },
+    {
+      "id": "S04",
+      "dono": "PK-07",
+      "gatilho": "Conta dividida, parte A paga",
+      "provas": [
+        "PH",
+        "SURF"
+      ],
+      "fonte": "especificacao.md 3.1 Caminho feliz e variações (Smart)"
+    },
+    {
+      "id": "S05",
+      "dono": "PK-07",
+      "gatilho": "Duplo toque no CTA",
+      "provas": [
+        "TOL",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.1 Caminho feliz e variações (Smart)"
+    },
+    {
+      "id": "S06",
+      "dono": "PK-07",
+      "gatilho": "Duas telas, mesmo valor e tipo",
+      "provas": [
+        "TOL",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.1 Caminho feliz e variações (Smart)"
+    },
+    {
+      "id": "S07",
+      "dono": "PK-07",
+      "gatilho": "Duas telas, valor ou tipo diferente",
+      "provas": [
+        "TOL",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.1 Caminho feliz e variações (Smart)"
+    },
+    {
+      "id": "S08",
+      "dono": "PK-10",
+      "gatilho": "Aparelho preferido ocupado, irmão livre",
+      "provas": [
+        "RES",
+        "CTX"
+      ],
+      "fonte": "especificacao.md 3.2 Aparelho e bloqueios antes do envio"
+    },
+    {
+      "id": "S09",
+      "dono": "PK-10",
+      "gatilho": "Empate (duas livres, sem posse nem posto)",
+      "provas": [
+        "RES",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.2 Aparelho e bloqueios antes do envio"
+    },
+    {
+      "id": "S10",
+      "dono": "PK-07",
+      "gatilho": "Ocupada por cobrança do MaWall",
+      "provas": [
+        "TOL",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.2 Aparelho e bloqueios antes do envio"
+    },
+    {
+      "id": "S11",
+      "dono": "PK-07",
+      "gatilho": "Ocupada por order fora do MaWall",
+      "provas": [
+        "ADP",
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.2 Aparelho e bloqueios antes do envio"
+    },
+    {
+      "id": "S12",
+      "dono": "PK-07",
+      "gatilho": "Fora do PDV ou reinício pendente",
+      "provas": [
+        "CTX",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.2 Aparelho e bloqueios antes do envio"
+    },
+    {
+      "id": "S13",
+      "dono": "PK-07",
+      "gatilho": "Conta MP desconectada (401)",
+      "provas": [
+        "ADP",
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.2 Aparelho e bloqueios antes do envio"
+    },
+    {
+      "id": "S14",
+      "dono": "PK-07",
+      "gatilho": "Aparelho de outra conta (403)",
+      "provas": [
+        "ADP",
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.2 Aparelho e bloqueios antes do envio"
+    },
+    {
+      "id": "S15",
+      "dono": "PK-07",
+      "gatilho": "Parcelado abaixo do mínimo",
+      "provas": [
+        "ADP",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.2 Aparelho e bloqueios antes do envio"
+    },
+    {
+      "id": "S16",
+      "dono": "PK-12",
+      "gatilho": "Valor acima do restante",
+      "provas": [
+        "PH",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.2 Aparelho e bloqueios antes do envio"
+    },
+    {
+      "id": "S17",
+      "dono": "PK-12",
+      "gatilho": "O restante mudou com a tela aberta",
+      "provas": [
+        "PH",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.2 Aparelho e bloqueios antes do envio"
+    },
+    {
+      "id": "S18",
+      "dono": "PK-12",
+      "gatilho": "Conta dividida sem parte",
+      "provas": [
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.2 Aparelho e bloqueios antes do envio"
+    },
+    {
+      "id": "S19",
+      "dono": "PK-07",
+      "gatilho": "Pix online vivo na mesma conta",
+      "provas": [
+        "TOL",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.2 Aparelho e bloqueios antes do envio"
+    },
+    {
+      "id": "S20",
+      "dono": "PK-10",
+      "gatilho": "Filial sem liberação",
+      "provas": [
+        "CTX",
+        "SURF"
+      ],
+      "fonte": "especificacao.md 3.2 Aparelho e bloqueios antes do envio"
+    },
+    {
+      "id": "S21",
+      "dono": "PK-10",
+      "gatilho": "Sem `bill.payment.register`",
+      "provas": [
+        "CTX",
+        "SURF"
+      ],
+      "fonte": "especificacao.md 3.2 Aparelho e bloqueios antes do envio"
+    },
+    {
+      "id": "S22",
+      "dono": "PK-12",
+      "gatilho": "Order em `created` por 15 s (aparelho sem rede)",
+      "provas": [
+        "PH",
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S23",
+      "dono": "PK-12",
+      "gatilho": "Espera longa em `at_terminal`",
+      "provas": [
+        "MOT"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S24",
+      "dono": "PK-12",
+      "gatilho": "Faltam 30 s para vencer",
+      "provas": [
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S25",
+      "dono": "PK-07",
+      "gatilho": "Provedor fora no POST (5xx, timeout)",
+      "provas": [
+        "TOR",
+        "ADP"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S26",
+      "dono": "PK-07",
+      "gatilho": "Resposta perdida, order criada",
+      "provas": [
+        "TOR",
+        "ADP"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S27",
+      "dono": "PK-07",
+      "gatilho": "90 s sem resposta nenhuma",
+      "provas": [
+        "TOR"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S28",
+      "dono": "PK-09",
+      "gatilho": "Webhook chega antes de o id ser gravado",
+      "provas": [
+        "WH",
+        "TOR"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S29",
+      "dono": "PK-07",
+      "gatilho": "Webhook repetido",
+      "provas": [
+        "WH",
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S30",
+      "dono": "PK-09",
+      "gatilho": "Webhook fora de ordem",
+      "provas": [
+        "MAQ",
+        "WH"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada",
+      "nota": "Nomeado pelo WH do PK-09; a tabela estado x evento da MAQ ja existe no PK-07."
+    },
+    {
+      "id": "S31",
+      "dono": "PK-07",
+      "gatilho": "Webhook nunca chega",
+      "provas": [
+        "TOR"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S32",
+      "dono": "PK-09",
+      "gatilho": "Assinatura inválida",
+      "provas": [
+        "WH"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S33",
+      "dono": "PK-07",
+      "gatilho": "GET 5xx ou circuito aberto em `at_terminal`",
+      "provas": [
+        "TOR",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S34",
+      "dono": "PK-12",
+      "gatilho": "A rede do celular cai",
+      "provas": [
+        "PH",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S35",
+      "dono": "PK-14",
+      "gatilho": "F5 / reabrir a mesa",
+      "provas": [
+        "SURF",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S36",
+      "dono": "PK-10",
+      "gatilho": "Garçom sai da mesa ou troca de celular",
+      "provas": [
+        "SURF",
+        "CTX"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S37",
+      "dono": "PK-07",
+      "gatilho": "Aprovado com o app fechado",
+      "provas": [
+        "TOL",
+        "PH"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S38",
+      "dono": "PK-12",
+      "gatilho": "Aba oculta durante a mudança",
+      "provas": [
+        "PH"
+      ],
+      "fonte": "especificacao.md 3.3 Envio, espera e retomada"
+    },
+    {
+      "id": "S39",
+      "dono": "PK-07",
+      "gatilho": "`rejected_by_issuer`",
+      "provas": [
+        "MAQ",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.4 Recusa, cancelamento, vencimento"
+    },
+    {
+      "id": "S40",
+      "dono": "PK-07",
+      "gatilho": "`insufficient_amount` / `amount_limit_exceeded`",
+      "provas": [
+        "MAQ",
+        "PH"
+      ],
+      "fonte": "especificacao.md 3.4 Recusa, cancelamento, vencimento"
+    },
+    {
+      "id": "S41",
+      "dono": "PK-07",
+      "gatilho": "`card_disabled` / `high_risk` / `required_call_for_authorize`",
+      "provas": [
+        "MAQ",
+        "PH"
+      ],
+      "fonte": "especificacao.md 3.4 Recusa, cancelamento, vencimento"
+    },
+    {
+      "id": "S42",
+      "dono": "PK-07",
+      "gatilho": "`max_attempts_exceeded` / `bad_filled_card_data` / `processing_error` / `invalid_installments` / desconhecido",
+      "provas": [
+        "MAQ",
+        "PH"
+      ],
+      "fonte": "especificacao.md 3.4 Recusa, cancelamento, vencimento"
+    },
+    {
+      "id": "S43",
+      "dono": "PK-07",
+      "gatilho": "Cancelar em `created`",
+      "provas": [
+        "ADP",
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.4 Recusa, cancelamento, vencimento"
+    },
+    {
+      "id": "S44",
+      "dono": "PK-07",
+      "gatilho": "Cancelar em `at_terminal` na Smart",
+      "provas": [
+        "ADP",
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.4 Recusa, cancelamento, vencimento"
+    },
+    {
+      "id": "S45",
+      "dono": "PK-07",
+      "gatilho": "Cancelar em `at_terminal` na Pro (409 `cannot_cancel_order`)",
+      "provas": [
+        "ADP",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.4 Recusa, cancelamento, vencimento"
+    },
+    {
+      "id": "S46",
+      "dono": "PK-07",
+      "gatilho": "Corrida: cancelamento pedido, cliente pagou",
+      "provas": [
+        "TOL",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.4 Recusa, cancelamento, vencimento"
+    },
+    {
+      "id": "S47",
+      "dono": "PK-07",
+      "gatilho": "Cancelado no aparelho",
+      "provas": [
+        "WH",
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.4 Recusa, cancelamento, vencimento"
+    },
+    {
+      "id": "S48",
+      "dono": "PK-07",
+      "gatilho": "A resposta do cancelamento se perde",
+      "provas": [
+        "TOR"
+      ],
+      "fonte": "especificacao.md 3.4 Recusa, cancelamento, vencimento"
+    },
+    {
+      "id": "S49",
+      "dono": "PK-07",
+      "gatilho": "Cancelar em DISPATCHING",
+      "provas": [
+        "TOR"
+      ],
+      "fonte": "especificacao.md 3.4 Recusa, cancelamento, vencimento"
+    },
+    {
+      "id": "S50",
+      "dono": "PK-07",
+      "gatilho": "Venceu (`order.expired`)",
+      "provas": [
+        "TOL",
+        "WH"
+      ],
+      "fonte": "especificacao.md 3.4 Recusa, cancelamento, vencimento"
+    },
+    {
+      "id": "S51",
+      "dono": "PK-10",
+      "gatilho": "`action_required`",
+      "provas": [
+        "TOV",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.5 Conferência (`action_required`)"
+    },
+    {
+      "id": "S52",
+      "dono": "PK-10",
+      "gatilho": "\"Aprovou\" e o pagamento existe",
+      "provas": [
+        "TOV"
+      ],
+      "fonte": "especificacao.md 3.5 Conferência (`action_required`)"
+    },
+    {
+      "id": "S53",
+      "dono": "PK-10",
+      "gatilho": "\"Aprovou\" e nada achado",
+      "provas": [
+        "TOV",
+        "PH"
+      ],
+      "fonte": "especificacao.md 3.5 Conferência (`action_required`)"
+    },
+    {
+      "id": "S54",
+      "dono": "PK-10",
+      "gatilho": "\"Não aprovou\", mas o MP diz aprovado",
+      "provas": [
+        "TOV"
+      ],
+      "fonte": "especificacao.md 3.5 Conferência (`action_required`)"
+    },
+    {
+      "id": "S55",
+      "dono": "PK-10",
+      "gatilho": "\"Não aprovou\" e nada achado",
+      "provas": [
+        "TOV"
+      ],
+      "fonte": "especificacao.md 3.5 Conferência (`action_required`)"
+    },
+    {
+      "id": "S56",
+      "dono": "PK-10",
+      "gatilho": "REVIEW sem resposta há 2 min",
+      "provas": [
+        "TOV"
+      ],
+      "fonte": "especificacao.md 3.5 Conferência (`action_required`)"
+    },
+    {
+      "id": "S57",
+      "dono": "PK-07",
+      "gatilho": "Aprovado, o razão recusou",
+      "provas": [
+        "TOR",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.6 Dinheiro que chegou com problema"
+    },
+    {
+      "id": "S58",
+      "dono": "PK-07",
+      "gatilho": "A conta já estava paga por outro meio",
+      "provas": [
+        "TOR"
+      ],
+      "fonte": "especificacao.md 3.6 Dinheiro que chegou com problema"
+    },
+    {
+      "id": "S59",
+      "dono": "PK-07",
+      "gatilho": "Valor pago difere",
+      "provas": [
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.6 Dinheiro que chegou com problema"
+    },
+    {
+      "id": "S60",
+      "dono": "PK-07",
+      "gatilho": "Tipo inesperado (`voucher_card`, `qr`, `account_money`)",
+      "provas": [
+        "MAQ",
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.6 Dinheiro que chegou com problema"
+    },
+    {
+      "id": "S61",
+      "dono": "PK-07",
+      "gatilho": "Caixa fechado",
+      "provas": [
+        "TOL",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.6 Dinheiro que chegou com problema"
+    },
+    {
+      "id": "S62",
+      "dono": "PK-07",
+      "gatilho": "Conta do MP trocada entre envio e pagamento",
+      "provas": [
+        "TOR"
+      ],
+      "fonte": "especificacao.md 3.6 Dinheiro que chegou com problema"
+    },
+    {
+      "id": "S63",
+      "dono": "PK-09",
+      "gatilho": "Pagamento tardio depois de final",
+      "provas": [
+        "TOR",
+        "TOV"
+      ],
+      "fonte": "especificacao.md 3.6 Dinheiro que chegou com problema"
+    },
+    {
+      "id": "S64",
+      "dono": "PK-10",
+      "gatilho": "Chargeback de pagamento da Smart",
+      "provas": [
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.6 Dinheiro que chegou com problema"
+    },
+    {
+      "id": "S65",
+      "dono": "PK-10",
+      "gatilho": "Estorno total pela Conta",
+      "provas": [
+        "ADP",
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.6 Dinheiro que chegou com problema"
+    },
+    {
+      "id": "S66",
+      "dono": "PK-09",
+      "gatilho": "Estorno feito no aparelho ou no painel",
+      "provas": [
+        "TOR"
+      ],
+      "fonte": "especificacao.md 3.6 Dinheiro que chegou com problema"
+    },
+    {
+      "id": "S67",
+      "dono": "PK-10",
+      "gatilho": "Desconto ou taxa de serviço com cobrança TERMINAL viva",
+      "provas": [
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.7 A conta muda com cobrança viva"
+    },
+    {
+      "id": "S68",
+      "dono": "PK-14",
+      "gatilho": "Item cancelado com cobrança armada",
+      "provas": [
+        "SURF"
+      ],
+      "fonte": "especificacao.md 3.7 A conta muda com cobrança viva"
+    },
+    {
+      "id": "S69",
+      "dono": "PK-12",
+      "gatilho": "Gorjeta: valor acima do restante",
+      "provas": [
+        "PH"
+      ],
+      "fonte": "especificacao.md 3.7 A conta muda com cobrança viva"
+    },
+    {
+      "id": "S70",
+      "dono": "PK-07",
+      "gatilho": "Parte A na Smart, parte B no Pix",
+      "provas": [
+        "TOL"
+      ],
+      "fonte": "especificacao.md 3.7 A conta muda com cobrança viva"
+    },
+    {
+      "id": "S71",
+      "dono": "PK-06",
+      "gatilho": "Mini, caminho feliz",
+      "provas": [
+        "CTM",
+        "MINI"
+      ],
+      "fonte": "especificacao.md 3.8 Point Mini e plano B"
+    },
+    {
+      "id": "S72",
+      "dono": "PK-12",
+      "gatilho": "Dois pagamentos iguais",
+      "provas": [
+        "CTM"
+      ],
+      "fonte": "especificacao.md 3.8 Point Mini e plano B"
+    },
+    {
+      "id": "S73",
+      "dono": "PK-06",
+      "gatilho": "Mini cobrada com valor **menor**",
+      "provas": [
+        "MINI",
+        "CTM"
+      ],
+      "fonte": "especificacao.md 3.8 Point Mini e plano B"
+    },
+    {
+      "id": "S74",
+      "dono": "PK-06",
+      "gatilho": "Mini cobrada com valor **maior**",
+      "provas": [
+        "MINI",
+        "CTM"
+      ],
+      "fonte": "especificacao.md 3.8 Point Mini e plano B"
+    },
+    {
+      "id": "S75",
+      "dono": "PK-06",
+      "gatilho": "O mesmo pagamento em duas mesas",
+      "provas": [
+        "MINI"
+      ],
+      "fonte": "especificacao.md 3.8 Point Mini e plano B"
+    },
+    {
+      "id": "S76",
+      "dono": "PK-06",
+      "gatilho": "Pagamento de cobrança integrada aparece",
+      "provas": [
+        "MINI"
+      ],
+      "fonte": "especificacao.md 3.8 Point Mini e plano B"
+    },
+    {
+      "id": "S77",
+      "dono": "PK-12",
+      "gatilho": "10 min sem nada",
+      "provas": [
+        "CTM"
+      ],
+      "fonte": "especificacao.md 3.8 Point Mini e plano B"
+    },
+    {
+      "id": "S78",
+      "dono": "PK-12",
+      "gatilho": "F5 com a Mini armada",
+      "provas": [
+        "CTM"
+      ],
+      "fonte": "especificacao.md 3.8 Point Mini e plano B"
+    },
+    {
+      "id": "S79",
+      "dono": "PK-12",
+      "gatilho": "Smart indisponível (fora do ar, STANDALONE) e conta MP ativa",
+      "provas": [
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.8 Point Mini e plano B"
+    },
+    {
+      "id": "S80",
+      "dono": "PK-10",
+      "gatilho": "Aparelho virtual (sandbox)",
+      "provas": [
+        "TOL",
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.9 Plataforma, acessibilidade, desempenho",
+      "nota": "Primeira prova TOL, mas a rota `terminal/simulate` nasce no PK-10 (salvo indicacao)."
+    },
+    {
+      "id": "S81",
+      "dono": "PK-12",
+      "gatilho": "Movimento reduzido",
+      "provas": [
+        "MOT"
+      ],
+      "fonte": "especificacao.md 3.9 Plataforma, acessibilidade, desempenho"
+    },
+    {
+      "id": "S82",
+      "dono": "PK-12",
+      "gatilho": "Modo leve (Mac do dono)",
+      "provas": [
+        "MOT"
+      ],
+      "fonte": "especificacao.md 3.9 Plataforma, acessibilidade, desempenho"
+    },
+    {
+      "id": "S83",
+      "dono": "PK-12",
+      "gatilho": "Teclado e leitor de tela",
+      "provas": [
+        "CTC"
+      ],
+      "fonte": "especificacao.md 3.9 Plataforma, acessibilidade, desempenho"
+    },
+    {
+      "id": "S84",
+      "dono": "PK-23",
+      "gatilho": "Caixa põe a Salão 1 com João",
+      "provas": [
+        "TQR",
+        "CQ"
+      ],
+      "fonte": "especificacao-v2.md 6.1 Fila: vínculo, roteamento e gatilho (dono: PK-23, salvo indicação)"
+    },
+    {
+      "id": "S85",
+      "dono": "PK-23",
+      "gatilho": "Mesa do João pede a conta, regra ligada",
+      "provas": [
+        "TQR",
+        "QB"
+      ],
+      "fonte": "especificacao-v2.md 6.1 Fila: vínculo, roteamento e gatilho (dono: PK-23, salvo indicação)"
+    },
+    {
+      "id": "S86",
+      "dono": "PK-23",
+      "gatilho": "O garçom gravado na mesa não tem Smart",
+      "provas": [
+        "TQR",
+        "RES"
+      ],
+      "fonte": "especificacao-v2.md 6.1 Fila: vínculo, roteamento e gatilho (dono: PK-23, salvo indicação)"
+    },
+    {
+      "id": "S87",
+      "dono": "PK-23",
+      "gatilho": "Nenhuma Smart serve a mesa",
+      "provas": [
+        "TQR",
+        "CQ"
+      ],
+      "fonte": "especificacao-v2.md 6.1 Fila: vínculo, roteamento e gatilho (dono: PK-23, salvo indicação)"
+    },
+    {
+      "id": "S88",
+      "dono": "PK-23",
+      "gatilho": "Regra desligada (padrão)",
+      "provas": [
+        "TQR",
+        "SURF"
+      ],
+      "fonte": "especificacao-v2.md 6.1 Fila: vínculo, roteamento e gatilho (dono: PK-23, salvo indicação)"
+    },
+    {
+      "id": "S89",
+      "dono": "PK-23",
+      "gatilho": "Caixa pede a conta pela barra",
+      "provas": [
+        "TQR",
+        "CQ"
+      ],
+      "fonte": "especificacao-v2.md 6.1 Fila: vínculo, roteamento e gatilho (dono: PK-23, salvo indicação)"
+    },
+    {
+      "id": "S90",
+      "dono": "PK-23",
+      "gatilho": "\"Pedir a conta em 3\"",
+      "provas": [
+        "TQR",
+        "QB"
+      ],
+      "fonte": "especificacao-v2.md 6.1 Fila: vínculo, roteamento e gatilho (dono: PK-23, salvo indicação)"
+    },
+    {
+      "id": "S91",
+      "dono": "PK-23",
+      "gatilho": "Conta sem mesa (balcão, retirada, entrega)",
+      "provas": [
+        "TQR"
+      ],
+      "fonte": "especificacao-v2.md 6.1 Fila: vínculo, roteamento e gatilho (dono: PK-23, salvo indicação)"
+    },
+    {
+      "id": "S92",
+      "dono": "PK-22",
+      "gatilho": "Pedido de conta por engano, no respiro",
+      "provas": [
+        "TQL",
+        "CQ"
+      ],
+      "fonte": "especificacao-v2.md 6.1 Fila: vínculo, roteamento e gatilho (dono: PK-23, salvo indicação)"
+    },
+    {
+      "id": "S93",
+      "dono": "PK-23",
+      "gatilho": "A posse de João passa para a Salão 2 com mesas dele na fila",
+      "provas": [
+        "TQR"
+      ],
+      "fonte": "especificacao-v2.md 6.1 Fila: vínculo, roteamento e gatilho (dono: PK-23, salvo indicação)"
+    },
+    {
+      "id": "S94",
+      "dono": "PK-23",
+      "gatilho": "Pedir a conta recusado (rascunho, produção pendente)",
+      "provas": [
+        "TQR",
+        "CQ"
+      ],
+      "fonte": "especificacao-v2.md 6.1 Fila: vínculo, roteamento e gatilho (dono: PK-23, salvo indicação)"
+    },
+    {
+      "id": "S95",
+      "dono": "PK-22",
+      "gatilho": "Duas mesas para a mesma Smart",
+      "provas": [
+        "TQL",
+        "QB"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S96",
+      "dono": "PK-24",
+      "gatilho": "Despacho com pré-conta",
+      "provas": [
+        "TQP",
+        "PRN"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S97",
+      "dono": "PK-24",
+      "gatilho": "A impressão não pega em 20 s",
+      "provas": [
+        "TQP"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S98",
+      "dono": "PK-24",
+      "gatilho": "A impressão falha (`failed`/`403`)",
+      "provas": [
+        "TQP",
+        "ADP"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S99",
+      "dono": "PK-24",
+      "gatilho": "Smart Pro (sem impressora)",
+      "provas": [
+        "TQP"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S100",
+      "dono": "PK-22",
+      "gatilho": "Mesa paga, há outra **mesa** na fila",
+      "provas": [
+        "TQL",
+        "CQ"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S101",
+      "dono": "PK-22",
+      "gatilho": "Parte 1 de 3 paga",
+      "provas": [
+        "TQL",
+        "QB"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S102",
+      "dono": "PK-22",
+      "gatilho": "Garçom cancela na Smart (pula)",
+      "provas": [
+        "TQL",
+        "WH"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S103",
+      "dono": "PK-22",
+      "gatilho": "Pulada pela 2ª vez",
+      "provas": [
+        "TQL"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S104",
+      "dono": "PK-22",
+      "gatilho": "Garçom pula uma parte",
+      "provas": [
+        "TQL"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S105",
+      "dono": "PK-22",
+      "gatilho": "Recusado na fila",
+      "provas": [
+        "TQL"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S106",
+      "dono": "PK-22",
+      "gatilho": "Terceira recusa seguida",
+      "provas": [
+        "TQL"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S107",
+      "dono": "PK-22",
+      "gatilho": "A order vence na Smart (`PT15M`)",
+      "provas": [
+        "TQL"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S108",
+      "dono": "PK-22",
+      "gatilho": "Envio não confirmado em 90 s",
+      "provas": [
+        "TQL"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S109",
+      "dono": "PK-22",
+      "gatilho": "Conferência na fila",
+      "provas": [
+        "TQL",
+        "CQ"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S110",
+      "dono": "PK-22",
+      "gatilho": "Smart ocupada fora do MaWall",
+      "provas": [
+        "TQL"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S111",
+      "dono": "PK-23",
+      "gatilho": "Smart sai do modo integrado com fila",
+      "provas": [
+        "TQR"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S112",
+      "dono": "PK-22",
+      "gatilho": "Caixa: \"Mandar agora\"",
+      "provas": [
+        "TQL"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S113",
+      "dono": "PK-22",
+      "gatilho": "Caixa: \"Pular\" a da vez",
+      "provas": [
+        "TQL"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S114",
+      "dono": "PK-22",
+      "gatilho": "Caixa troca de Smart uma mesa na fila",
+      "provas": [
+        "TQL"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S115",
+      "dono": "PK-22",
+      "gatilho": "Troca com a cobrança viva; o cliente paga antes",
+      "provas": [
+        "TQL"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S116",
+      "dono": "PK-22",
+      "gatilho": "Caixa: \"Tirar da fila\"",
+      "provas": [
+        "TQL"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S117",
+      "dono": "PK-22",
+      "gatilho": "Mesa esperando há 45 min",
+      "provas": [
+        "TQL"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S118",
+      "dono": "PK-23",
+      "gatilho": "Irmã do setor livre há 2 min",
+      "provas": [
+        "TQR"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S119",
+      "dono": "PK-23",
+      "gatilho": "Cobrança na mão numa Smart com fila",
+      "provas": [
+        "CTX",
+        "CTC"
+      ],
+      "fonte": "especificacao-v2.md 6.2 Fila: despacho (dono: PK-22, salvo indicação)"
+    },
+    {
+      "id": "S120",
+      "dono": "PK-23",
+      "gatilho": "Pagamento por outro meio quita o alvo",
+      "provas": [
+        "TQR"
+      ],
+      "fonte": "especificacao-v2.md 6.3 Fila: a conta muda com parte na fila (dono: PK-23)"
+    },
+    {
+      "id": "S121",
+      "dono": "PK-23",
+      "gatilho": "Item novo na conta pedida (`allowNewOrdersAfterBillRequested` ligada)",
+      "provas": [
+        "TQR",
+        "QB"
+      ],
+      "fonte": "especificacao-v2.md 6.3 Fila: a conta muda com parte na fila (dono: PK-23)"
+    },
+    {
+      "id": "S122",
+      "dono": "PK-23",
+      "gatilho": "Item novo com a cobrança na Smart",
+      "provas": [
+        "TQR"
+      ],
+      "fonte": "especificacao-v2.md 6.3 Fila: a conta muda com parte na fila (dono: PK-23)"
+    },
+    {
+      "id": "S123",
+      "dono": "PK-23",
+      "gatilho": "Retomar consumo com a mesa na fila",
+      "provas": [
+        "TQR"
+      ],
+      "fonte": "especificacao-v2.md 6.3 Fila: a conta muda com parte na fila (dono: PK-23)"
+    },
+    {
+      "id": "S124",
+      "dono": "PK-23",
+      "gatilho": "Dividir com a conta inteira na fila",
+      "provas": [
+        "TQR"
+      ],
+      "fonte": "especificacao-v2.md 6.3 Fila: a conta muda com parte na fila (dono: PK-23)"
+    },
+    {
+      "id": "S125",
+      "dono": "PK-23",
+      "gatilho": "Dividir com a Smart cobrando ou imprimindo",
+      "provas": [
+        "TQR"
+      ],
+      "fonte": "especificacao-v2.md 6.3 Fila: a conta muda com parte na fila (dono: PK-23)"
+    },
+    {
+      "id": "S126",
+      "dono": "PK-24",
+      "gatilho": "A conta mudou entre imprimir e cobrar",
+      "provas": [
+        "TQP"
+      ],
+      "fonte": "especificacao-v2.md 6.3 Fila: a conta muda com parte na fila (dono: PK-23)"
+    },
+    {
+      "id": "S127",
+      "dono": "PK-23",
+      "gatilho": "O Pix do QR paga uma parte que está na fila",
+      "provas": [
+        "TQR"
+      ],
+      "fonte": "especificacao-v2.md 6.3 Fila: a conta muda com parte na fila (dono: PK-23)"
+    },
+    {
+      "id": "S128",
+      "dono": "PK-17",
+      "gatilho": "F5 no Caixa",
+      "provas": [
+        "CQ"
+      ],
+      "fonte": "especificacao-v2.md 6.4 Fila: retomada, plataforma e celular opcional"
+    },
+    {
+      "id": "S129",
+      "dono": "PK-22",
+      "gatilho": "Dois caixas pulam a mesma mesa",
+      "provas": [
+        "TQL",
+        "CQ"
+      ],
+      "fonte": "especificacao-v2.md 6.4 Fila: retomada, plataforma e celular opcional"
+    },
+    {
+      "id": "S130",
+      "dono": "PK-24",
+      "gatilho": "O servidor cai no meio da impressão",
+      "provas": [
+        "TQP"
+      ],
+      "fonte": "especificacao-v2.md 6.4 Fila: retomada, plataforma e celular opcional"
+    },
+    {
+      "id": "S131",
+      "dono": "PK-23",
+      "gatilho": "Fechamento do caixa",
+      "provas": [
+        "TQR"
+      ],
+      "fonte": "especificacao-v2.md 6.4 Fila: retomada, plataforma e celular opcional"
+    },
+    {
+      "id": "S132",
+      "dono": "PK-33",
+      "gatilho": "Garçom com o app (opcional), mesa na fila",
+      "provas": [
+        "SURF",
+        "WPILL"
+      ],
+      "fonte": "especificacao-v2.md 6.4 Fila: retomada, plataforma e celular opcional"
+    },
+    {
+      "id": "S133",
+      "dono": "PK-17",
+      "gatilho": "Movimento reduzido no Caixa",
+      "provas": [
+        "MOT",
+        "CQ"
+      ],
+      "fonte": "especificacao-v2.md 6.4 Fila: retomada, plataforma e celular opcional"
+    },
+    {
+      "id": "S134",
+      "dono": "PK-17",
+      "gatilho": "Leitor de tela",
+      "provas": [
+        "CQ"
+      ],
+      "fonte": "especificacao-v2.md 6.4 Fila: retomada, plataforma e celular opcional"
+    },
+    {
+      "id": "S135",
+      "dono": "PK-22",
+      "gatilho": "Maquininha virtual",
+      "provas": [
+        "TQL",
+        "CQ"
+      ],
+      "fonte": "especificacao-v2.md 6.4 Fila: retomada, plataforma e celular opcional"
+    },
+    {
+      "id": "S136",
+      "dono": "PK-24",
+      "gatilho": "Painel: \"Imprimir pré-conta na Salão 1\"",
+      "provas": [
+        "TQP"
+      ],
+      "fonte": "especificacao-v2.md 6.4 Fila: retomada, plataforma e celular opcional"
+    },
+    {
+      "id": "S137",
+      "dono": "PK-44",
+      "gatilho": "Cliente abre o QR; conta pedida, nada pago",
+      "provas": [
+        "CMG",
+        "CMC",
+        "CNV"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S138",
+      "dono": "PK-43",
+      "gatilho": "\"Pagar tudo\"",
+      "provas": [
+        "CMI",
+        "CNP"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S139",
+      "dono": "PK-43",
+      "gatilho": "Pix aprovado e quitou",
+      "provas": [
+        "CMI",
+        "CNP"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S140",
+      "dono": "PK-41",
+      "gatilho": "\"Dividir igual\", 4 pessoas (o primeiro)",
+      "provas": [
+        "CMM",
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S141",
+      "dono": "PK-43",
+      "gatilho": "Segundo celular com N = 4 e 1 parte paga",
+      "provas": [
+        "CMI",
+        "CNV"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S142",
+      "dono": "PK-41",
+      "gatilho": "Mudar N depois de uma parte paga ou viva",
+      "provas": [
+        "CMM",
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S143",
+      "dono": "PK-41",
+      "gatilho": "\"Pagar meus itens\", 2 itens",
+      "provas": [
+        "CMM",
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S144",
+      "dono": "PK-43",
+      "gatilho": "Item já reservado por outro Pix vivo",
+      "provas": [
+        "CNV",
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S145",
+      "dono": "PK-43",
+      "gatilho": "Dois celulares tocam o mesmo item",
+      "provas": [
+        "CMR"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S146",
+      "dono": "PK-41",
+      "gatilho": "\"Outro valor\" acima do livre ou abaixo de R$ 1,00",
+      "provas": [
+        "CNP",
+        "CMM"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S147",
+      "dono": "PK-41",
+      "gatilho": "Cliente desmarca o serviço",
+      "provas": [
+        "CMM",
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S148",
+      "dono": "PK-43",
+      "gatilho": "A conta foi retomada (`OPEN`) com o link aberto",
+      "provas": [
+        "CMI",
+        "CNP"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S149",
+      "dono": "PK-46",
+      "gatilho": "Smart viva **da fila** cobre todo o livre",
+      "provas": [
+        "CMT",
+        "CNP"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S150",
+      "dono": "PK-46",
+      "gatilho": "\"Pagar minha parte no Pix\" (order em `created`)",
+      "provas": [
+        "CMT"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S151",
+      "dono": "PK-46",
+      "gatilho": "O cartão passou antes do corte",
+      "provas": [
+        "CMT"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S152",
+      "dono": "PK-46",
+      "gatilho": "Order em `at_terminal` (Smart ou Pro), ou corte sem desfecho em 45 s",
+      "provas": [
+        "CMT"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S153",
+      "dono": "PK-43",
+      "gatilho": "Pix vence sem pagar",
+      "provas": [
+        "CMI",
+        "CNP"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S154",
+      "dono": "PK-43",
+      "gatilho": "\"Desistir deste Pix\" (depois do PK-40)",
+      "provas": [
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S155",
+      "dono": "PK-43",
+      "gatilho": "Desistiu, mas o banco já tinha pago",
+      "provas": [
+        "CMR"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S156",
+      "dono": "PK-43",
+      "gatilho": "F5 ou voltar à página com Pix vivo",
+      "provas": [
+        "CNP",
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S157",
+      "dono": "PK-47",
+      "gatilho": "Outro celular, sem a chave, vê um Pix alheio vivo",
+      "provas": [
+        "CNV"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S158",
+      "dono": "PK-43",
+      "gatilho": "Dois \"Pagar tudo\" ao mesmo tempo",
+      "provas": [
+        "CMR"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S159",
+      "dono": "PK-47",
+      "gatilho": "Alguém paga enquanto eu olho",
+      "provas": [
+        "CNP",
+        "CNM"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S160",
+      "dono": "PK-48",
+      "gatilho": "Quitou pelo QR com \"fechar a conta sozinha\" desligada (`autoCloseBillOnPaid = false`)",
+      "provas": [
+        "CMW"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S161",
+      "dono": "PK-45",
+      "gatilho": "Pix aprovado depois de a conta fechar ou quitar",
+      "provas": [
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S162",
+      "dono": "PK-43",
+      "gatilho": "Devolução confirmada",
+      "provas": [
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S163",
+      "dono": "PK-45",
+      "gatilho": "Devolução recusada",
+      "provas": [
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S164",
+      "dono": "PK-43",
+      "gatilho": "Valor pago diferente",
+      "provas": [
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S165",
+      "dono": "PK-44",
+      "gatilho": "Token inexistente, revogado, vencido, 2 h depois de fechar",
+      "provas": [
+        "CMG"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S166",
+      "dono": "PK-45",
+      "gatilho": "Equipe toca \"Gerar novo QR\"",
+      "provas": [
+        "CMI",
+        "CMW"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S167",
+      "dono": "PK-44",
+      "gatilho": "Teto por link/pagador/IP, ou 4 Pix vivos",
+      "provas": [
+        "CMC"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S168",
+      "dono": "PK-47",
+      "gatilho": "O celular perde a internet",
+      "provas": [
+        "CNP"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S169",
+      "dono": "PK-44",
+      "gatilho": "Pix indisponível (MP desconectado, `PUBLIC_PIX_ONLINE` falsa, filial sem o modo)",
+      "provas": [
+        "CMC",
+        "CNV"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S170",
+      "dono": "PK-41",
+      "gatilho": "Filial sem pagamento parcial",
+      "provas": [
+        "CMM",
+        "CNV"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S171",
+      "dono": "PK-43",
+      "gatilho": "A equipe dividiu (`BillSplit`)",
+      "provas": [
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S172",
+      "dono": "PK-43",
+      "gatilho": "Equipe tenta desconto, dividir, cancelar item reservado ou cancelar a conta com Pix do QR vivo",
+      "provas": [
+        "CMR"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S173",
+      "dono": "PK-43",
+      "gatilho": "Caixa registra dinheiro com Pix do QR vivo",
+      "provas": [
+        "CMR"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S174",
+      "dono": "PK-48",
+      "gatilho": "Alguém pagou pelo QR (o aviso)",
+      "provas": [
+        "CMW",
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S175",
+      "dono": "PK-43",
+      "gatilho": "Duplo toque, duas abas, webhook repetido ou ausente",
+      "provas": [
+        "CMR"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S176",
+      "dono": "PK-47",
+      "gatilho": "Movimento reduzido, leitor de tela, inglês, modo leve",
+      "provas": [
+        "CNM",
+        "CNP"
+      ],
+      "fonte": "especificacao-v2.md 6.5 Conta na Mesa (S137-S176)"
+    },
+    {
+      "id": "S177",
+      "dono": "PK-30",
+      "gatilho": "Mini aprovada, Mesa 7 pedida, único exato",
+      "provas": [
+        "INB",
+        "INBI",
+        "INBB"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S178",
+      "dono": "PK-31",
+      "gatilho": "Igual, com D-2f ligado",
+      "provas": [
+        "AUTO",
+        "INBB"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S179",
+      "dono": "PK-31",
+      "gatilho": "\"Não vincular\" durante os 20 s",
+      "provas": [
+        "AUTO"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S180",
+      "dono": "PK-31",
+      "gatilho": "Ninguém com o Caixa aberto, D-2f ligado",
+      "provas": [
+        "AUTO"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S181",
+      "dono": "PK-30",
+      "gatilho": "Conta dividida em 3, três cartões",
+      "provas": [
+        "INB",
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S182",
+      "dono": "PK-30",
+      "gatilho": "Dois cartões somam a conta pedida",
+      "provas": [
+        "INB",
+        "INBB"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S183",
+      "dono": "PK-30",
+      "gatilho": "Pix do QR pagou R$ 30,00; a Mini cobrou R$ 24,00 antes de o Pix liquidar",
+      "provas": [
+        "INB",
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S184",
+      "dono": "PK-30",
+      "gatilho": "O caixa já anotou \"Débito na maquininha\" R$ 54,00 sem vínculo",
+      "provas": [
+        "INB",
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S185",
+      "dono": "PK-30",
+      "gatilho": "Valor menor que a única conta pedida",
+      "provas": [
+        "INB",
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S186",
+      "dono": "PK-33",
+      "gatilho": "\"Pedir a conta em 3\" pelo celular",
+      "provas": [
+        "WTR",
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S187",
+      "dono": "PK-30",
+      "gatilho": "Um cartão, duas contas pedidas com o mesmo livre",
+      "provas": [
+        "INB",
+        "INBB"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S188",
+      "dono": "PK-30",
+      "gatilho": "Dois cartões iguais, duas contas iguais",
+      "provas": [
+        "INB",
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S189",
+      "dono": "PK-31",
+      "gatilho": "Dois cartões iguais em 4 min, uma conta",
+      "provas": [
+        "INB",
+        "AUTO"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S190",
+      "dono": "PK-30",
+      "gatilho": "Pagamento sem nenhuma conta possível",
+      "provas": [
+        "INB",
+        "INBB"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S191",
+      "dono": "PK-30",
+      "gatilho": "Cartão acima de toda conta pedida",
+      "provas": [
+        "INB",
+        "INBB"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S192",
+      "dono": "PK-30",
+      "gatilho": "\"Não é de conta\" com motivo",
+      "provas": [
+        "INBI",
+        "INBB"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S193",
+      "dono": "PK-30",
+      "gatilho": "\"Desfazer\" no mesmo dia",
+      "provas": [
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S194",
+      "dono": "PK-30",
+      "gatilho": "Duas telas vinculam o mesmo pagamento",
+      "provas": [
+        "INBI",
+        "MINI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S195",
+      "dono": "PK-31",
+      "gatilho": "Item aberto há 30 min",
+      "provas": [
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S196",
+      "dono": "PK-30",
+      "gatilho": "Passou de 12 h sem vínculo",
+      "provas": [
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S197",
+      "dono": "PK-30",
+      "gatilho": "Cobrança integrada (Pix online; Smart Orders)",
+      "provas": [
+        "INB",
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)",
+      "nota": "A parte da Smart Orders fecha so com o recibo do PK-01 (NAO MEDIDO se o pagamento herda o external_reference)."
+    },
+    {
+      "id": "S198",
+      "dono": "PK-30",
+      "gatilho": "Smart em modo avulso (plano B, espec S79) cobrou",
+      "provas": [
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S199",
+      "dono": "PK-12",
+      "gatilho": "Painel da mesa abre e a caixa de entrada já tem o pagamento",
+      "provas": [
+        "CTX",
+        "CTM",
+        "SURF"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S200",
+      "dono": "PK-31",
+      "gatilho": "Estorno no app do MP depois do vínculo",
+      "provas": [
+        "INBI",
+        "WH"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S201",
+      "dono": "PK-30",
+      "gatilho": "Conta do MP desconectada",
+      "provas": [
+        "INBI",
+        "INBB"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S202",
+      "dono": "PK-30",
+      "gatilho": "MP fora do ar na sync",
+      "provas": [
+        "INBI",
+        "INBB"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S203",
+      "dono": "PK-30",
+      "gatilho": "Releitura no vínculo diz estornado",
+      "provas": [
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S204",
+      "dono": "PK-30",
+      "gatilho": "Mesma conta do MP em duas filiais",
+      "provas": [
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S205",
+      "dono": "PK-30",
+      "gatilho": "Dica \"12\" na descrição desfaz a dúvida",
+      "provas": [
+        "INB",
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S206",
+      "dono": "PK-19",
+      "gatilho": "Fechar o caixa com itens abertos ou fora de conta",
+      "provas": [
+        "INBB"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S207",
+      "dono": "PK-33",
+      "gatilho": "Regra `terminalWaiterPhoneCharge` desligada (padrão)",
+      "provas": [
+        "SURFP",
+        "WTR"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S208",
+      "dono": "PK-33",
+      "gatilho": "Regra ligada",
+      "provas": [
+        "WTR",
+        "SURF"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S209",
+      "dono": "PK-33",
+      "gatilho": "O caixa mandou a Mesa 7 do João; ela está na Smart",
+      "provas": [
+        "WPILL",
+        "CTX"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S210",
+      "dono": "PK-33",
+      "gatilho": "Mesa do garçom quitada (Smart, Mini, Pix)",
+      "provas": [
+        "WPILL"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S211",
+      "dono": "PK-33",
+      "gatilho": "Garçom abre \"Receber\" e a caixa de entrada já achou",
+      "provas": [
+        "WTR",
+        "CTM"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S212",
+      "dono": "PK-SA",
+      "gatilho": "Smart logada em outra conta do MP",
+      "provas": [
+        "TAPP"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S213",
+      "dono": "PK-SA",
+      "gatilho": "SDK aprovado e o callback chega",
+      "provas": [
+        "TAPP"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S214",
+      "dono": "PK-SA",
+      "gatilho": "O app fecha antes do callback",
+      "provas": [
+        "TAPP"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S215",
+      "dono": "PK-SA",
+      "gatilho": "App diz aprovado e o MP não mostra",
+      "provas": [
+        "TAPP"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S216",
+      "dono": "PK-SA",
+      "gatilho": "Pedido lançado sem rede",
+      "provas": [
+        "TAPP"
+      ],
+      "fonte": "especificacao-v2.md 6.6 Mini, garçom e SmartApp (S177-S216)"
+    },
+    {
+      "id": "S217",
+      "dono": "PK-46",
+      "gatilho": "A mesa dividiu em 4 pelo QR; 1 pagou por Pix; a conta está na fila da Salão 1",
+      "provas": [
+        "TQL",
+        "CMM",
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S218",
+      "dono": "PK-22",
+      "gatilho": "A cabeça da fila tem livre 0 porque um Pix do cliente está vivo",
+      "provas": [
+        "TQL",
+        "QB"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S219",
+      "dono": "PK-25",
+      "gatilho": "Conta quitada com `autoCloseBillOnPaid` ligada",
+      "provas": [
+        "TAR"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S220",
+      "dono": "PK-25",
+      "gatilho": "Quitou, regra ligada, mas entrou item novo ou cobrança viva nos 20 s",
+      "provas": [
+        "TAR"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S221",
+      "dono": "PK-46",
+      "gatilho": "Cliente pede o corte e a cobrança na Smart é **na mão** (não da fila)",
+      "provas": [
+        "CMT"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S222",
+      "dono": "PK-29",
+      "gatilho": "Pré-conta com QR na térmica do caixa (sem Smart, ou na Pro)",
+      "provas": [
+        "ESC",
+        "CMI"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S223",
+      "dono": "PK-30",
+      "gatilho": "Mini cobra o total depois de um Pix do QR (R$ 46,23 pagos pelo QR; o garçom cobra os R$ 184,90 do papel)",
+      "provas": [
+        "INB",
+        "INBI"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S224",
+      "dono": "PK-22",
+      "gatilho": "Cliente da mesa anterior paga a order da próxima (o valor da Mesa 7 chegou com o garçom ainda na Mesa 12)",
+      "provas": [
+        "TQL"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S225",
+      "dono": "PK-22",
+      "gatilho": "Próxima **mesa** na mesma Smart",
+      "provas": [
+        "TQL",
+        "TQP",
+        "QB"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)",
+      "nota": "Dono PK-22 (TQL); a impressao (TQP [S225]) fecha no PK-24."
+    },
+    {
+      "id": "S226",
+      "dono": "PK-46",
+      "gatilho": "Pix do QR vence depois de a Smart cobrar o resto",
+      "provas": [
+        "TQL",
+        "CMT"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S227",
+      "dono": "PK-46",
+      "gatilho": "Corte pedido e Pix abandonado; um 3º corte na mesma entrada",
+      "provas": [
+        "CMT"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S228",
+      "dono": "PK-43",
+      "gatilho": "Equipe toca \"Liberar o Pix do cliente\"",
+      "provas": [
+        "CMR"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S229",
+      "dono": "PK-22",
+      "gatilho": "Vale-refeição (ou outro meio sem lançamento) pago na fila",
+      "provas": [
+        "TQL",
+        "MAQ"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S230",
+      "dono": "PK-48",
+      "gatilho": "Filial sem impressora (T6), com a Conta na Mesa",
+      "provas": [
+        "CMW",
+        "WTR"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)",
+      "nota": "Dono PK-48 (CMW); o \"Mostrar QR\" do garcom (WTR [S230]) fecha no PK-33."
+    },
+    {
+      "id": "S231",
+      "dono": "PK-23",
+      "gatilho": "Mesa aberta pelo caixa, que segura a Smart do balcão",
+      "provas": [
+        "TQR",
+        "RES"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S232",
+      "dono": "PK-46",
+      "gatilho": "Corte pedido com o cliente já na tela da Smart",
+      "provas": [
+        "CMT"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S233",
+      "dono": "PK-30",
+      "gatilho": "Cartão da Smart aparece na busca da Mini antes do `processed`",
+      "provas": [
+        "INBI",
+        "AUTO"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)",
+      "nota": "Dono PK-30; a parte do automatico (AUTO [S233]) fecha no PK-31."
+    },
+    {
+      "id": "S234",
+      "dono": "PK-46",
+      "gatilho": "O cancelamento do corte chega depois dos 45 s, ou o QR1 recusa na hora",
+      "provas": [
+        "CMT"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S235",
+      "dono": "PK-25",
+      "gatilho": "`autoReleaseTableAfterPaidMin` ligada; a liberação encontra pedido em rascunho ou produção pendente",
+      "provas": [
+        "TAR"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    },
+    {
+      "id": "S236",
+      "dono": "PK-17B",
+      "gatilho": "Barra \"Pedir a conta\": \"1\" e Enter, Enter no pico",
+      "provas": [
+        "CQ"
+      ],
+      "fonte": "especificacao-v2.md 6.7 Cenários do integrador (S217-S222) e da revisão independente (S223-S236)"
+    }
+  ]
+}

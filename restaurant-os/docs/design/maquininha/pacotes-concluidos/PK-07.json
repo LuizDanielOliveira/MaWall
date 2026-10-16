@@ -1,0 +1,176 @@
+{
+  "pacote": "PK-07",
+  "titulo": "Nucleo da cobranca Orders: convergencia unica, retomada, precondicao por protocolo e catraca de cenarios",
+  "concluidoEm": "2026-10-15",
+  "aceite": [
+    "services/api: jest-unit --testPathPatterns terminal-charge-machine|terminal-device-resolution",
+    "services/api: inventarios de rota (route-authority-inventory, route-authentication-contract, http-idempotency-route-inventory, financial-http-command-proof, role-negative-authority)",
+    "restaurant-os: test:integration --runTestsByPath src/payments/terminal-order-lifecycle.integration.spec.ts src/payments/terminal-order-recovery.integration.spec.ts src/payments/terminal-charge-lifecycle.integration.spec.ts",
+    "restaurant-os: node scripts/check-integration-specs-registered.mjs",
+    "apps/web: node --test src/lib/card-terminal-scenario-coverage.contract.test.mjs",
+    "services/api: tsc --noEmit -p tsconfig.build.json",
+    "services/api: eslint dos arquivos do pacote (card-terminal-orders.service, terminal-charge-machine(+spec), terminal-device-resolution(+spec), terminal-protocol-reader, terminal-order-lifecycle/recovery integration specs, payment-charges.service, mercadopago.client, payments.controller) sem erro"
+  ],
+  "cenarios": {
+    "S01": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S02": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S03": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S04": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S05": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S06": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S07": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S10": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S11": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S12": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S13": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S14": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S15": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S19": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S25": [
+      "services/api/src/payments/terminal-order-recovery.integration.spec.ts"
+    ],
+    "S26": [
+      "services/api/src/payments/terminal-order-recovery.integration.spec.ts"
+    ],
+    "S27": [
+      "services/api/src/payments/terminal-order-recovery.integration.spec.ts"
+    ],
+    "S29": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S31": [
+      "services/api/src/payments/terminal-order-recovery.integration.spec.ts"
+    ],
+    "S33": [
+      "services/api/src/payments/terminal-order-recovery.integration.spec.ts"
+    ],
+    "S37": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S39": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts",
+      "services/api/src/payments/terminal-charge-machine.spec.ts"
+    ],
+    "S40": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts",
+      "services/api/src/payments/terminal-charge-machine.spec.ts"
+    ],
+    "S41": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts",
+      "services/api/src/payments/terminal-charge-machine.spec.ts"
+    ],
+    "S42": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts",
+      "services/api/src/payments/terminal-charge-machine.spec.ts"
+    ],
+    "S43": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S44": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S45": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S46": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S47": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S48": [
+      "services/api/src/payments/terminal-order-recovery.integration.spec.ts"
+    ],
+    "S49": [
+      "services/api/src/payments/terminal-order-recovery.integration.spec.ts"
+    ],
+    "S50": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S57": [
+      "services/api/src/payments/terminal-order-recovery.integration.spec.ts"
+    ],
+    "S58": [
+      "services/api/src/payments/terminal-order-recovery.integration.spec.ts"
+    ],
+    "S59": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S60": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts",
+      "services/api/src/payments/terminal-order-recovery.integration.spec.ts",
+      "services/api/src/payments/terminal-charge-machine.spec.ts"
+    ],
+    "S61": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ],
+    "S62": [
+      "services/api/src/payments/terminal-order-recovery.integration.spec.ts",
+      "services/api/src/payments/terminal-charge-machine.spec.ts"
+    ],
+    "S70": [
+      "services/api/src/payments/terminal-order-lifecycle.integration.spec.ts"
+    ]
+  },
+  "decisoes": [
+    "S62 (rodada 2): conta do Mercado Pago trocada NUNCA solta alvo nem aparelho. Com processed/refunded gravado (com ou sem reference_id) a linha vai a PAID/POST_BLOCKED TERMINAL_ACCOUNT_CHANGED pela mesma escrita da liquidacao; com created/at_terminal/action_required ela continua PENDING com settleError TERMINAL_ACCOUNT_CHANGED (a fase derivada nao muda, attention ACCOUNT_CHANGED, hint nulo, cancelHint ON_DEVICE). O marcador TERMINAL_EXPIRED:ACCOUNT_CHANGED da rodada 1 foi removido (fora do vocabulario da v1 secao 2.1 e contra as regras #15/#16). Se o vinculo voltar, o primeiro retrato aplicado tira a marca.",
+    "Repeticao do POST (#5/#6): nenhum POST sai com agora >= envio + 90 s, de nenhuma tentativa. A vaga dos 90 s abre 3 s antes do corte (TERMINAL_DISPATCH_LAST_RETRY_LEAD_MS = 3000, terminal-charge-machine.ts).",
+    "Cancelar decide pela fase antes de qualquer rede (terminalCancelGateOf): QUEUED/ON_DEVICE/CANCEL_REQUESTED/PROVIDER_SILENT vao ao provedor; PAID/AMOUNT_HELD respondem ALREADY_PAID; REVIEW/REVIEW_SEARCHING respondem 409 TERMINAL_CHARGE_IN_REVIEW (a saida e a conferencia do PK-10).",
+    "Auditoria payment.terminal_charge.dispatched e .cancel_requested gravada na mesma transacao do CAS que marca o despacho e o pedido de cancelamento, com autor, id publico do aparelho e valor; sem dado de cartao nem serial. AuditLogService entra como ultimo parametro opcional de PaymentChargesService (modulo de auditoria e global).",
+    "Erro que nao e do provedor nas rotas da maquininha: continua sem 500, mas vai ao log como terminal_route_unexpected_error e a frase nao afirma \"nada foi alterado\".",
+    "onChargeFinal: o nucleo avisa os desfechos sem dinheiro e o POST_BLOCKED de conta trocada que ele mesmo aplica; settleIfPaidWithinTenant avisa toda mudanca de status para PAID/SETTLED de linha Orders (inclusive a varredura que liquida linha com o id ja gravado e as duas paradas sem lancamento), uma vez por desfecho.",
+    "revision continua um token de igualdade (sha256 curto das colunas de estado), e nao o updatedAt da v1 secao 6.4: o CAS de consulta move o updatedAt a cada poll e a tela animaria por poll (R1).",
+    "PK-07c, precondicao por protocolo (v1 secao 6.13): sem terminalPublicId o protocolo e ORDERS quando a filial tem QUALQUER Smart/Pro pareada com apiVersion ORDERS, em servico ou nao. A prontidao (NEEDS_RESTART, NOT_PDV, fora de servico) sai de escolherAparelho como 503 TERMINAL_NOT_READY com reason; fora de servico usa reason NOT_PDV e a frase \"<apelido> esta fora de servico.\". A cobranca seguinte a um S14 nunca cai na parede do legado (TOL [S14], inclusive com TERMINAL_PAYMENTS ligada e um aparelho LEGACY na filial). O TOR dos 10 kind nao religa mais inService: a consulta e o cancelamento vao numa segunda Smart escolhida.",
+    "PK-07c, S62 sem dinheiro visto: a marca TERMINAL_ACCOUNT_CHANGED (linha PENDING) acende o aviso de dinheiro preso PAYMENT_CHARGE_STUCK (o mesmo do POST_BLOCKED, classe SETTLE_BLOCKED) com texto proprio (\"Cobranca na maquininha presa na conta antiga\"; a frase nao sugere cobrar de novo, que o alvo travado recusa), uma vez por marca (so quem ganha o CAS avisa; tela e varredura que repassam nao tocam de novo). Quando o retrato aplicado tira a marca (o vinculo voltou), o aviso se resolve por referencia (OperationalAlertsService.resolveByReference, PaymentCharge/id) antes do desfecho seguinte, que acende o proprio aviso se precisar (TOR [S62]). A saida humana e a D-59 da v2 (PK-10).",
+    "PK-07c, dinheiro visto na order (processed, ou refunded quando o processed se perdeu: a mesma regra orderViuDinheiro da maquina e da conta trocada) com o pagamento que o /v1/payments nao confere: identidade recusada (MERCADOPAGO_REFUND_PAYMENT_UNVERIFIED, exportado como MERCADOPAGO_PAYMENT_UNVERIFIED) OU resposta legivel sem credito (approved sem accredited, como partially_refunded; refunded sobre a linha PENDING, que comDinheiro nao leva a disputa). A liquidacao para em PAID com TERMINAL_PAYMENT_UNVERIFIED (fase POST_BLOCKED, atencao SETTLE_BLOCKED) e o aviso de dinheiro preso com texto proprio, uma vez. A varredura reconsulta; a conferencia que passar tira a marca, lanca e resolve o aviso (TOR). Nunca mais o PAID mudo.",
+    "PK-07c, veredito do cancelamento pela fase (terminalClosedVerdictOf): CANCELED so em DECLINED/CANCELLED/NOT_SENT/EXPIRED/RELEASED; ALREADY_PAID em PAID/POST_BLOCKED/AMOUNT_HELD/SETTLED/REFUNDED/DISPUTED/CHARGED_BACK/LATE_PAYMENT; UNKNOWN em fase viva (o ALREADY_FINAL do provedor sem o desfecho gravado).",
+    "PK-07c, frase do erro por kind (erroDaMaquininhaParaTela): \"nao respondeu\" so em TRANSIENT; NOT_FOUND, CANNOT_CANCEL e as demais recusas legiveis dizem que o Mercado Pago recusou. code/reason nao mudam.",
+    "PK-07c, @Throttle 40/60s do refresh: o comentario diz a verdade (o teto e por IP, todas as telas atras do NAT dividem os 40); o numero nao mudou. Risco registrado para o PK-12 (429 = conexao lenta) e o PK-21 (medir no pico).",
+    "PK-07c, mercadopago.client.ts sem no-base-to-string: exigeCorpo checa PRESENCA do id sem converter objeto em texto (a mesma regra de antes; o recibo de estorno com id objeto continua MISMATCH, como mercadopago-refund-contract.spec.ts prova); consultCharge exige id LEGIVEL (texto ou inteiro seguro: objeto = MERCADOPAGO_CONSULT_MALFORMED, retentavel); findChargeByReference com resultado de id ilegivel lanca MERCADOPAGO_SEARCH_MALFORMED (retentavel) em vez de \"nao achou\". Provado no TOR (it sem banco, como o dos 10 kind).",
+    "PK-07c, v2 escrita: secao 1.1 (linhas da v1 2.1, 6.4 e 7.1-7.2) com TERMINAL_DISPATCH_LAST_RETRY_LEAD_MS = 3000, TERMINAL_PAYMENT_UNVERIFIED, o estado S62 sem dinheiro, revision como token de igualdade, o motionBeat por mudanca de fase nao adjacente, o protocolo por Smart pareada e o teto por IP; D-59 na 9.1 (Fila e Smart) e a saida no escopo do PK-10 (8.4).",
+    "PK-07c rodada 2, um aviso por marca nos TRES POST_BLOCKED da maquininha (TERMINAL_METHOD_UNMAPPED:<tipo>, TERMINAL_PAYMENT_UNVERIFIED, TERMINAL_ACCOUNT_CHANGED), em marcarOrderSemLancamento: marca igual a lida nao regrava o estado nem avisa (a varredura reconsulta toda linha PAID com o id a cada ciclo, e o alerta dispensado nao renasce; desde o PK-07d nem o updatedAt se move, ver a decisao da passada propria); marca nova escreve por CAS sobre status, settleError e providerChargeId LIDOS, e so quem ganha avisa. A consulta velha que recusou nao regrava a marca sobre a conferencia concorrente que passou. Provado no TOR ([S60] com varredura repetida, toques === 1).",
+    "PK-07c rodada 2, findChargeByReference: resultados nao vazios sem nenhum item objeto (como [null]) tambem lancam MERCADOPAGO_SEARCH_MALFORMED (retentavel), nunca \"nao achou\".",
+    "PK-07c rodada 3, o desfecho REAL do refunded sobre a linha sem lancamento (TOR, duas passagens): 1a passagem PAID + TERMINAL_PAYMENT_UNVERIFIED com um aviso PAYMENT_CHARGE_STUCK; na varredura seguinte a linha ja e PAID, comDinheiro a leva a convergirDisputa, e ela vira CHARGED_BACK (fase CHARGED_BACK; STATUS_VIVOS nao a conta, entao a mesa e a Smart soltam e a conta volta a ser cobravel) com o marcador permanente CHARGEBACK_UNSETTLED:<valor>:REFUNDED:CHARGEBACK_JOURNAL_MISSING (nada foi lancado, nada a reverter, nenhum PaymentReversal), o aviso PAYMENT_CHARGE_DISPUTED (SEM_LANCAMENTO) e o aviso da marca resolvido. E o desenho conhecido da casa para PAID sem lancamento devolvida no provedor (EstornoForcadoSemPagamentoNoRazaoError); a varredura que repassa nao toca a campainha da disputa de novo (PK-07d, abaixo) e nao reabre o da marca.",
+    "PK-07c rodada 3, o aviso das tres marcas POST_BLOCKED da maquininha (TERMINAL_PAYMENT_UNVERIFIED, TERMINAL_ACCOUNT_CHANGED com a linha PAID, TERMINAL_METHOD_UNMAPPED:<tipo>) se resolve quando a liquidacao tira a linha de PAID: SETTLED (a conferencia passou e lancou) ou CHARGED_BACK (resolverAvisoSeAMarcaSaiu, por referencia, uma vez). DISPUTED nao resolve (a linha segura a mesa). Provado no TOR (referencia de outra cobranca, partially_refunded sobre refunded, [S62] com o vinculo de volta, e o refunded de duas passagens).",
+    "PK-07c rodada 3, a marca da maquininha nao apaga o que a linha ja diz (terminalMarkMayReplace): escreve sobre nada ou sobre outra das tres marcas; sobre o marcador de valor PAGSEGURO_AMOUNT_* so quando a mesma passagem conferiu o valor (o meio sem trilho depois de recusaDeValor). TARGET_ALREADY_PAID (S58), falha de lancamento e marcador de estorno ficam. A linha AMOUNT_HELD alcancada pela conta trocada continua PENDING com o marcador (antes virava PAID + TERMINAL_ACCOUNT_CHANGED sem conferir nada). Provado no TOR (varredura com a conta trocada) e no MAQ.",
+    "PK-07d (substitui a rodada 3b; corrigida na rodada 1 da revisao), as paradas com marca numa passada propria da varredura, com cota e rodizio: o registrarPassagemSemMudanca saiu. Ele movia o updatedAt, que e o \"Parada desde\" da fila de dinheiro preso (payment-attention.query.ts ordena por updatedAt asc, GatewayPanel mostra a coluna). Paradas com marca sao duas: a linha terminalProtocol orders + PAID + settleError nao nulo (as tres marcas POST_BLOCKED, TARGET_ALREADY_PAID da S58, falha de lancamento) e a CHARGED_BACK com o estorno forcado sem saida (settleError terminando em :CHARGEBACK_JOURNAL_MISSING ou :CHARGEBACK_PAYMENT_MISSING). As duas saem da fila principal (AND com NOT, nulo-seguro: terminalProtocol null escrito a parte; status nunca e nulo) e entram numa passada propria, ordenada por updatedAt e id. A passada roda com as vagas que sobram E com uma cota propria (cotaDasParadas: um quinto de limit distribuido pelos ciclos; 5 de 25 por rodada, ou uma rodada em cada cinco com limit 1), tirada do fim das vivas sem tocar nas prioritarias. So a sobra nao bastava: a fila principal tem linhas que voltam a cada ciclo por desenho (DISPUTED move o updatedAt de proposito, o legado PAID com falha de lancamento regrava o carimbo, o estorno forcado recusado pelo caixa fechado), e com limit delas a sobra seria zero para sempre. Entre as paradas, um rodizio em memoria por escopo (rodizioDasParadas: o cursor updatedAt+id da ultima consultada, que volta ao inicio quando acaba; nada gravado na linha), senao as mais velhas tomariam a cota em todo ciclo. A passada roda tambem sem pointOrders (a CHARGED_BACK sem saida existe no legado) e descarta id ja na rodada, entao as specs com findMany dublado continuam iguais. Provado no TOR: [S60] [S31] limit 1 (rodada 1 a viva, rodada 2 a marcada na sobra, updatedAt e posicao congelados); [S60] [S31] com a fila principal sempre cheia (a viva reenvelhecida antes de cada rodada): quatro rodadas sem consultar a marcada e a quinta a reconsulta pela cota, updatedAt congelado e toques 1; duas CHARGED_BACK sem saida com limit 1: rodada 1 a mais velha, rodada 2 a mais nova (rodizio), rodadas 3 e 4 repassam as duas, e nenhuma e regravada. Mutacao conferida: sem a cota o teste da fila cheia reprova (consultarPagamento 0 na quinta).",
+    "PK-07d (corrigida na rodada 1 da revisao), o cartao da disputa nao renasce e o aviso que um processo caido nao deu ainda sai: completarEstornoForcado so pula o avisarDisputa quando nada mudou (status e settleError lidos e relidos iguais) E o aviso PAYMENT_CHARGE_DISPUTED desta cobranca ja existe na tabela, em qualquer status (disputaJaAvisada; resolvido ou dispensado e aviso dado; createOrUpdate so enxerga ACTIVE, por isso a leitura vai direto a operationalAlert). A igualdade do marcador sozinha perdia o aviso para sempre quando o processo caia entre gravar o marcador sem saida e o primeiro aviso. Leitura que falha cai na regra antiga pelo marcador (sem saida conta como avisado, recusado avisa de novo). Vale tambem para o marcador recusado (caixa fechado) que nao mudou: o cartao dispensado deixa de renascer a cada ciclo; quando o lancamento entra, o marcador muda e o aviso sai. lancarEstornoForcado nao regrava o marcador sem saida igual ao lido (o update de mesmo valor movia o \"Parada desde\" da linha DISPUTE); o recusado continua regravando, porque e isso que o leva ao fim da fila principal. Provado no TOR (refunded de duas passagens + cartao DISMISSED + duas varreduras: toques continuam STUCK, DISPUTED; duas CHARGED_BACK sem saida e sem cartao: cada uma avisa uma vez na sua vez, a dispensada nao renasce, updatedAt congelado). O duble da campainha no TOR grava o cartao como o servico real (um ativo por tipo e cobranca).",
+    "PK-07d rodada 1 da revisao, a linha Orders PAID marcada com TARGET_ALREADY_PAID (S58) ou falha de lancamento nao se regrava na varredura: o PAID so e escrito quando muda algum campo (escritaMudaALinha: undefined nao toca, data pelo instante), e a mesma falha sobre a mesma marca nao chama markSettleFailure (sem regravar o carimbo nem tocar a campainha). O ECO DO JOURNAL tambem nao e novidade: a recusa da primeira tentativa deixa a chave payment-charge:{id} sem resposta concluida, e toda tentativa seguinte ouve IDEMPOTENCY_COMMAND_PENDING (depois IDEMPOTENCY_OUTCOME_UNKNOWN), medido no TOR; antes desta rodada a primeira varredura trocava TARGET_ALREADY_PAID por ConflictException, e a tela trocava \"Estornar R$ X\" por \"Tentar lancar\". Sobre a linha cuja marca a passagem nao limpou, o eco mantem a marca. O legado segue regravando (e o que o leva ao fim da fila principal). Provado no TOR [S58]: duas varreduras reconsultam o pagamento (consultarPagamento +2), a marca continua TARGET_ALREADY_PAID, updatedAt congelado, toques 1 e o razao so com o dinheiro de fora."
+  ],
+  "pendencias": [
+    "DONO: decidir a D-59 (proposta padrao: gerente libera com step-up depois de terminalProviderExpiresAt + 90 s, com vigia de 24 h; alternativa: exigir o vinculo antigo). O PK-10 implementa a saida e a frase de tela da S62; ate la a unica saida automatica e o vinculo voltar a conta antiga.",
+    "PK-09/fila de atencao: payment-attention.query.ts nao lista a linha PENDING com TERMINAL_ACCOUNT_CHANGED (o aviso PAYMENT_CHARGE_STUCK ja toca e se resolve quando a marca sai, e a view mostra ACCOUNT_CHANGED).",
+    "PK-12: motionBeat por mudanca de fase nao adjacente (revision so por igualdade) e o 429 do refresh tratado como conexao lenta. PK-21: medir o teto de 40/min por IP com as telas reais do caixa no pico.",
+    "ACEITA pelo integrador (Claude) em 16/10/2026, NAO bloqueia o merge: as linhas da v2 escritas pelo PK-07 (6.4: revision como token de igualdade, protocolo por Smart pareada, teto de 40/min por IP; 7.1-7.2: motionBeat da S38 pela mudanca de fase nao adjacente; a linha do PK-10 na 8.4) sao decisoes tecnicas dentro do desenho que o dono aprovou (D-1, 15/10). So a D-59 (9.1) e decisao do dono e fica na pendencia DONO acima. O PK-12 implementa a regra de motion.",
+    "Legado (fora do PK-07): a recusa do dominio dentro de registerPayment deixa a chave payment-charge:{id} sem resposta concluida (IDEMPOTENCY_COMMAND_PENDING, depois IDEMPOTENCY_OUTCOME_UNKNOWN), entao a linha legada PAID com falha de lancamento nunca mais lanca pela mesma chave e a varredura troca o carimbo dela por ConflictException. Na Orders o eco ja mantem a marca (PK-07d rodada 1); o legado precisa de decisao propria (liberar a chave na recusa sem efeito, ou reconciliar).",
+    "Rodizio das paradas da varredura e por replica e em memoria: com varias replicas cada uma tem o seu cursor e o seu ciclo (so a ordem muda; a cota de um quinto vale por replica). Se o payment.reconcile passar a rodar em mais de uma replica ao mesmo tempo, medir a fila de paradas antes de mexer."
+  ]
+}
