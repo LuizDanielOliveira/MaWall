@@ -66,6 +66,7 @@ import {
   type CompletionIntent,
 } from "./completion.ts";
 import { buildApp, focusSelectors } from "./render.ts";
+import { agoraPhase, departureKey, splitAddress } from "./portal-model.ts";
 import {
   buildEnvelope,
   canStart,
@@ -80,27 +81,38 @@ import {
   type AppState,
   type CommandBody,
   type CommandEnvelope,
+  type Toast,
 } from "./state.ts";
 import {
   defaultStore,
   readBranchCache,
   readConsent,
+  readDeparted,
   readNavigationApp,
   writeBranchCache,
   writeConsent,
+  writeDeparted,
   writeNavigationApp,
   type MemoryStore,
 } from "./storage.ts";
 import {
   declarationRequest,
+  formatTime,
+  nextOpenStop,
   payChoice,
   PERIODS,
+  timeZoneFor,
   type Period,
 } from "./model.ts";
 import { ct } from "./strings.ts";
+import { NAVIGATION_APPS } from "./navigation.ts";
 import { TRACKING_CONSENT_VERSION } from "./journey-types.ts";
 
 export const REFRESH_INTERVAL_MS = 60_000;
+/** O aviso que desce do topo fica 2,6 s (a barra dele conta o tempo). */
+export const TOAST_MS = 2_600;
+/** A tela verde do "Entreguei" aceito fica 1,5 s. */
+export const CELEBRATE_MS = 1_500;
 /** O "ha N s" da posicao anda sozinho, sem re-render da pagina inteira. */
 const LIVE_TICK_MS = 1_000;
 /**
@@ -192,7 +204,168 @@ export function mountCourierApp(
     consent: readConsent(store),
     navigationApp: readNavigationApp(store),
     goneBranch: readBranchCache(store),
+    departed: readDeparted(store),
   });
+  /*
+   * ── PORTAL v2: telas empurradas, aviso que desce e a festa ──────────────
+   *
+   * O detalhe da entrega, a porta e a viagem sao telas EMPURRADAS: o "voltar"
+   * do celular tem de fecha-las, e nao sair do portal (que no Android leva
+   * de volta ao WhatsApp). Cada uma abre uma entrada no historico; o "‹ Rota"
+   * da tela volta essa entrada, e o `popstate` que isso gera e ignorado.
+   */
+  let historyDepth = 0;
+  let ignorePops = 0;
+  let homeScroll = 0;
+  let screenTrigger: string | null = null;
+  let sheetTrigger: Element | null = null;
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  let celebrateTimer: ReturnType<typeof setTimeout> | null = null;
+  let toastSeq = 0;
+  let lastPhase: string | null = null;
+  const pushHistory = () => {
+    try {
+      history.pushState({ crun: true }, "", location.href);
+      historyDepth++;
+    } catch {
+      /* sem historico manipulavel: o "‹ Rota" da tela continua fechando */
+    }
+  };
+  const popHistory = () => {
+    if (historyDepth <= 0) return;
+    historyDepth--;
+    try {
+      history.back();
+      ignorePops++;
+    } catch {
+      /* sem historico manipulavel: a tela ja fechou pelo estado */
+    }
+  };
+  const toast = (
+    title: string,
+    sub: string | null = null,
+    kind: Toast["kind"] = "ok",
+    speak = false,
+  ) => {
+    if (destroyed) return;
+    const id = ++toastSeq;
+    dispatch({ type: "toast", toast: { id, title, sub, kind, speak } });
+    if (toastTimer !== null) clearTimeout(toastTimer);
+    toastTimer = setTimeout(
+      () => {
+        toastTimer = null;
+        if (state.toast?.id === id) dispatch({ type: "toast", toast: null });
+      },
+      kind === "err" ? TOAST_MS + 1_400 : TOAST_MS,
+    );
+  };
+  const celebrate = (title: string, sub: string) => {
+    if (destroyed) return;
+    dispatch({ type: "celebrate", celebrate: { title, sub } });
+    if (celebrateTimer !== null) clearTimeout(celebrateTimer);
+    celebrateTimer = setTimeout(() => {
+      celebrateTimer = null;
+      dispatch({ type: "celebrate", celebrate: null });
+    }, CELEBRATE_MS);
+  };
+  /** Depois do redesenho: a tela nova comeca no topo, com o foco no "voltar". */
+  const enterScreen = () => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    root
+      .querySelector<HTMLElement>(".crun-back")
+      ?.focus({ preventScroll: true });
+  };
+  const openScreen = (type: "stop" | "door", id: string) => {
+    if (!state.view || state.phase !== "ready") return;
+    const already = state.screen !== null;
+    if (!already) {
+      homeScroll = window.scrollY;
+      screenTrigger = id;
+      pushHistory();
+    }
+    dispatch({ type: "screen", screen: { type, id } });
+    enterScreen();
+  };
+  /** Fecha a tela empurrada e devolve o lugar e o foco de onde ela saiu. */
+  const leaveScreen = (fromHistory = false) => {
+    if (!state.screen) return;
+    const trigger = screenTrigger;
+    dispatch({ type: "screen", screen: null });
+    if (!fromHistory) popHistory();
+    window.scrollTo({ top: homeScroll, behavior: "instant" });
+    if (trigger && /^[A-Za-z0-9_:.-]+$/.test(trigger))
+      (
+        root.querySelector<HTMLElement>(
+          `[data-action="open-stop"][data-id="${trigger}"]`,
+        ) ?? root.querySelector<HTMLElement>(`[data-stop="${trigger}"]`)
+      )?.focus({ preventScroll: true });
+  };
+  const closeSheet = () => {
+    if (!state.sheet) return;
+    const trigger = sheetTrigger;
+    sheetTrigger = null;
+    dispatch({ type: "sheet", sheet: null });
+    if (trigger instanceof HTMLElement && trigger.isConnected)
+      trigger.focus({ preventScroll: true });
+  };
+  /**
+   * O DESFECHO DE UM TOQUE ACEITO, NA TELA: o aviso que desce e, no
+   * "Entreguei", a festa e a volta para a rota. O texto ao leitor de tela ja
+   * saiu pelo anunciador (`announce`), entao o aviso nao fala de novo.
+   */
+  const outcome = (envelope: CommandEnvelope) => {
+    const view = state.view;
+    const id = envelope.target.deliveryId;
+    const stop = view?.run.stops.find((entry) => entry.deliveryId === id);
+    switch (envelope.kind) {
+      case "arrive":
+        toast(
+          ct.toast.arrived,
+          stop ? splitAddress(stop.address).street : null,
+        );
+        return;
+      case "code":
+        toast(ct.toast.codeOk, ct.toast.codeOkSub);
+        return;
+      case "deliver": {
+        const next = view ? nextOpenStop(view) : null;
+        if (state.screen) {
+          dispatch({ type: "screen", screen: null });
+          popHistory();
+        }
+        window.scrollTo({ top: 0, behavior: "instant" });
+        celebrate(
+          ct.celebrate.title,
+          next
+            ? ct.celebrate.next(envelope.target.code)
+            : ct.celebrate.last(envelope.target.code),
+        );
+        return;
+      }
+      case "return":
+        toast(ct.toast.returned, ct.toast.returnedSub);
+        return;
+      case "incident": {
+        if (state.sheet?.type === "incident") closeSheet();
+        const kind = (envelope.body as Readonly<{ kind?: string }> | null)
+          ?.kind;
+        toast(
+          ct.toast.incident(ct.inc.kinds[kind ?? ""] ?? ct.inc.open),
+          ct.toast.incidentSub,
+          "warn",
+        );
+        return;
+      }
+      case "ack":
+        toast(ct.toast.ack);
+        return;
+      case "payment":
+        toast(ct.toast.fixed);
+        return;
+      default:
+        return;
+    }
+  };
   let lastHtml = "";
   let ownedSurface: Element | null = null;
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
@@ -492,8 +665,34 @@ export function mountCourierApp(
      * muda, e so entao.
      */
     const run = view.run;
+    /*
+     * A FASE DA ABA AGORA (Portal v2): a saida nova acorda o aparelho (o
+     * celular vibra, como o desenho promete), e a confirmacao da loja depois
+     * do "Voltei" vira o aviso de que ele esta disponivel de novo.
+     */
+    const phase = agoraPhase(view, state.departed);
+    if (lastPhase !== null && lastPhase !== phase) {
+      if (lastPhase === "idle" && phase === "dispatch")
+        try {
+          navigator.vibrate?.([180, 90, 180]);
+        } catch {
+          /* sem vibracao: a tela muda do mesmo jeito */
+        }
+      if (lastPhase === "waiting" && phase === "idle")
+        toast(ct.toast.confirmed, ct.toast.confirmedSub, "ok", true);
+    }
+    lastPhase = phase;
+    /*
+     * O RECIBO DA SAIDA NOVA mostra o "Você recebe ≈" (o resumo ao vivo da
+     * mesma projecao do recolhimento, Entregas V3 6.6) — so com a corrida
+     * persistida, que e a unica que tem recibo.
+     */
     const target =
-      (run.canReturn || run.courierReportedReturnAt || run.returnedAt) && run.id
+      (run.canReturn ||
+        run.courierReportedReturnAt ||
+        run.returnedAt ||
+        (phase === "dispatch" && run.dispatchedAt)) &&
+      run.id
         ? run.id
         : (run.settlement?.runId ?? null);
     const revision = view.sync?.revision ?? null;
@@ -513,8 +712,10 @@ export function mountCourierApp(
           type: verdict === "applied" ? "command-observed" : "command-stale",
           intentId: command.envelope.intentId,
         });
-        if (verdict === "applied") completionAccepted(command.envelope);
-        else completionRefused(command.envelope);
+        if (verdict === "applied") {
+          completionAccepted(command.envelope);
+          outcome(command.envelope);
+        } else completionRefused(command.envelope);
       }
     }
     continueCompletion();
@@ -675,7 +876,8 @@ export function mountCourierApp(
       dispatch({
         type: "notice",
         notice: {
-          tone: "info",
+          // Fica na faixa ate ele recarregar: e um passo que so ele da.
+          tone: "error",
           text: "Recarregue esta página para conferir o aviso de localização atualizado.",
         },
       });
@@ -1056,21 +1258,21 @@ export function mountCourierApp(
       });
       admitted(shown);
       completionAccepted(envelope);
-      // Advance only after the server accepts this action. The completed card
-      // moves below the remaining stops; leaving its old scroll offset would
-      // hide the next destination (or the return card) above the viewport.
+      outcome(envelope);
+      // Advance only after the server accepts this action. The door closes
+      // back to the route (`outcome`), which starts at the top: the next
+      // destination (or the return card) is the first thing under the header.
       if (
         state.tab === "agora" &&
         !state.journey &&
         visible() &&
-        advancesFocus &&
+        (advancesFocus || kind === "deliver") &&
         (kind === "deliver" || kind === "return")
       ) {
         const nextStep = root.querySelector<HTMLElement>(
           '.crun-stop[data-state="active"], .crun-stop[data-state="arrived"], .crun-ret',
         );
         nextStep?.focus({ preventScroll: true });
-        nextStep?.scrollIntoView?.({ block: "start", behavior: "auto" });
       }
       return "done";
     } catch (error) {
@@ -1108,10 +1310,33 @@ export function mountCourierApp(
               phase: "paused",
             },
           });
+        if (!reconciling)
+          toast(ct.toast.uncertain, ct.toast.uncertainSub, "warn");
         return "uncertain";
       }
       completionRefused(envelope);
       focusTickets.delete(envelope.intentId);
+      /*
+       * A RECUSA NA TELA (Portal v2): o campo do codigo balanca e o aviso
+       * desce; a frase que fica e a do proprio contexto (`codeError`,
+       * `cardError`), que o anunciador ja disse.
+       */
+      if (kind === "code") {
+        dispatch({ type: "shake" });
+        const locked = state.codeError?.stopId === id && state.codeError.locked;
+        toast(
+          locked
+            ? (state.codeError?.text ?? ct.code.locked)
+            : ct.toast.codeWrong,
+          locked ? null : ct.toast.codeWrongSub,
+          "err",
+        );
+      } else
+        toast(
+          ct.toast.failed,
+          state.cardError?.text ?? state.notice?.text ?? null,
+          "err",
+        );
       /*
        * O CODIGO ERRADO LIMPA O CAMPO — a unica escrita de `value` num campo
        * que pode estar focado, e ela e o desfecho do proprio Enter dele. O
@@ -1174,8 +1399,10 @@ export function mountCourierApp(
         type: verdict === "applied" ? "command-observed" : "command-stale",
         intentId,
       });
-      if (verdict === "applied") completionAccepted(command.envelope);
-      else completionRefused(command.envelope);
+      if (verdict === "applied") {
+        completionAccepted(command.envelope);
+        outcome(command.envelope);
+      } else completionRefused(command.envelope);
       return;
     }
     const { envelope } = command;
@@ -1283,7 +1510,132 @@ export function mountCourierApp(
     if (!control || control.hasAttribute("disabled")) return;
     const action = control.getAttribute("data-action");
     const id = control.getAttribute("data-id") ?? "";
+    /*
+     * O BOTAO CINZA RESPONDE (Portal v2): ainda falta um passo, e o toque diz
+     * qual — nunca um botao morto debaixo do dedo.
+     */
+    if (control.getAttribute("aria-disabled") === "true") {
+      toast(
+        ct.toast.blocked,
+        control.getAttribute("data-hint") || null,
+        "warn",
+        true,
+      );
+      return;
+    }
     switch (action) {
+      case "open-stop":
+        if (state.view?.run.stops.some((stop) => stop.deliveryId === id))
+          openScreen("stop", id);
+        return;
+      case "door": {
+        const stop = state.view?.run.stops.find(
+          (entry) => entry.deliveryId === id,
+        );
+        if (stop && (stop.canDeliver || stop.requiresCode))
+          openScreen("door", id);
+        return;
+      }
+      case "back":
+        leaveScreen();
+        return;
+      case "nav-sheet":
+        sheetTrigger = control;
+        dispatch({ type: "sheet", sheet: { type: "nav", id } });
+        root
+          .querySelector<HTMLElement>(".crun-sheet__opt")
+          ?.focus({ preventScroll: true });
+        return;
+      case "incident-open":
+        sheetTrigger = control;
+        if (id === "run" && state.incident?.stopId !== "run")
+          dispatch({
+            type: "inc",
+            stopId: "run",
+            field: "kind",
+            value: "COURIER_UNABLE",
+          });
+        dispatch({ type: "sheet", sheet: { type: "incident", id } });
+        root
+          .querySelector<HTMLElement>(".crun-sheet__panel .crun-reason")
+          ?.focus({ preventScroll: true });
+        return;
+      case "sheet-close":
+        closeSheet();
+        return;
+      case "nav-remember":
+        dispatch({ type: "nav-remember", on: !state.navRemember });
+        return;
+      case "call": {
+        // O `tel:` abre o discador sozinho; o aviso so confirma o toque, e
+        // desce depois, para nao tirar o link do lugar no meio da ativacao.
+        const stop = state.view?.run.stops.find(
+          (entry) => entry.deliveryId === id,
+        );
+        if (stop)
+          setTimeout(
+            () =>
+              toast(
+                ct.toast.calling(stop.customerName.split(/\s+/)[0] ?? ""),
+                stop.phone,
+                "info",
+              ),
+            0,
+          );
+        return;
+      }
+      case "bag":
+        dispatch({ type: "bag", id });
+        return;
+      case "depart": {
+        const view = state.view;
+        const key = view ? departureKey(view) : null;
+        if (!view || !key) return;
+        dispatch({ type: "depart", key });
+        writeDeparted(store, state.departed);
+        window.scrollTo({ top: 0, behavior: "instant" });
+        const zone = timeZoneFor(view, deps.timeZone);
+        const out = formatTime(
+          view.run.dispatchedAt ?? view.run.stops[0]?.dispatchedAt ?? null,
+          zone ? { timeZone: zone } : {},
+        );
+        toast(
+          ct.dispatch.started,
+          out ? ct.dispatch.startedAt(out) : ct.dispatch.startedSub,
+          "ok",
+          true,
+        );
+        root
+          .querySelector<HTMLElement>('.crun-stop[data-state="active"]')
+          ?.focus({ preventScroll: true });
+        return;
+      }
+      case "pay-ok": {
+        // O passo do pagamento so avanca quando o que ele vai declarar fecha:
+        // a mesma conta do "Entreguei" (`payChoice`/`declarationRequest`).
+        const stop = state.view?.run.stops.find(
+          (entry) => entry.deliveryId === id,
+        );
+        if (!stop) return;
+        const refusal = state.view?.doorV2
+          ? ((choice) => choice.error ?? (choice.wait ? choice.label : null))(
+              payChoice(stop, state.declarationDraft),
+            )
+          : ((request) => (request.ok ? null : request.error))(
+              declarationRequest(stop, state.declarationDraft),
+            );
+        if (refusal) {
+          dispatch({ type: "declare-invalid", stopId: id, text: refusal });
+          toast(ct.toast.blocked, refusal, "warn", true);
+          return;
+        }
+        dispatch({ type: "door-paid", stopId: id });
+        enterScreen();
+        return;
+      }
+      case "code-go":
+        submitCode(id);
+        return;
       case "completion-cancel":
         cancelCompletion();
         return;
@@ -1295,52 +1647,47 @@ export function mountCourierApp(
       case "navigate": {
         const provider = control.getAttribute("data-provider");
         if (provider === "google" || provider === "waze") {
-          writeNavigationApp(store, provider);
+          // "Lembrar minha escolha" desmarcado na folha: abre, nao guarda.
+          const remember =
+            action === "navigation-preference" ||
+            !control.closest(".crun-sheet") ||
+            state.navRemember;
+          if (remember) writeNavigationApp(store, provider);
           // Keep the clicked anchor connected until native activation opens
-          // its destination. Returning focus/refresh paints the preference.
-          if (action === "navigate")
-            quietly({ type: "navigation-app", app: provider });
-          else dispatch({ type: "navigation-app", app: provider });
+          // its destination; the sheet closes and the toast lands right after.
+          if (action === "navigate") {
+            if (remember) quietly({ type: "navigation-app", app: provider });
+            const inSheet = Boolean(control.closest(".crun-sheet"));
+            setTimeout(() => {
+              if (inSheet) closeSheet();
+              toast(
+                ct.toast.opening(NAVIGATION_APPS[provider]),
+                ct.toast.openingSub,
+                "info",
+              );
+            }, 0);
+          } else dispatch({ type: "navigation-app", app: provider });
         }
         return;
       }
       case "journey":
+        pushHistory();
         void openJourney(id);
         return;
       case "journey-retry":
         if (state.journey) void openJourney(state.journey.id, true);
         return;
-      case "journey-close": {
-        journeyRequest++;
-        dispatch({ type: "journey-close" });
-        const trigger = Array.from(
-          root.querySelectorAll<HTMLElement>('[data-action="journey"]'),
-        ).find((node) => node.dataset.id === journeyTrigger);
-        // A server update can move this stop into a collapsed completed card
-        // while its trip is open. Restore its disclosure before restoring focus.
-        let opened = false;
-        for (
-          let detail = trigger?.closest<HTMLDetailsElement>(
-            "details[data-detail]",
-          );
-          detail;
-          detail = detail.parentElement?.closest<HTMLDetailsElement>(
-            "details[data-detail]",
-          )
-        ) {
-          opened ||= !detail.open;
-          detail.open = true;
-          if (detail.dataset.detail) expandedDetails.add(detail.dataset.detail);
-        }
-        window.scrollTo({ top: journeyScroll, behavior: "instant" });
-        trigger?.focus({ preventScroll: true });
-        if (opened)
-          trigger?.scrollIntoView?.({ block: "nearest", behavior: "auto" });
+      case "journey-close":
+        closeJourney();
         return;
-      }
       case "journey-leg":
+        // As etiquetas do mapa sao filtros (Portal v2): tocar no trecho que
+        // ja esta sozinho volta a mostrar ida e volta.
         if (id === "all" || id === "outbound" || id === "returning")
-          dispatch({ type: "journey-leg", leg: id });
+          dispatch({
+            type: "journey-leg",
+            leg: id !== "all" && state.journey?.leg === id ? "all" : id,
+          });
         return;
       case "journey-source":
         if (id === "planned" || id === "observed")
@@ -1357,29 +1704,11 @@ export function mountCourierApp(
           id === "branch" ? state.view?.branch.address : stop?.address;
         if (!address) return;
         const copy = navigator.clipboard?.writeText(address);
-        if (!copy)
-          dispatch({
-            type: "notice",
-            notice: {
-              tone: "info",
-              text: "Selecione o endereço na tela para copiar.",
-            },
-          });
+        if (!copy) toast(ct.toast.copyFail, ct.toast.copyFailSub, "warn", true);
         else
           void copy.then(
-            () =>
-              dispatch({
-                type: "notice",
-                notice: { tone: "info", text: "Endereço copiado." },
-              }),
-            () =>
-              dispatch({
-                type: "notice",
-                notice: {
-                  tone: "info",
-                  text: "Selecione o endereço na tela para copiar.",
-                },
-              }),
+            () => toast(ct.toast.copied, null, "ok", true),
+            () => toast(ct.toast.copyFail, ct.toast.copyFailSub, "warn", true),
           );
         return;
       }
@@ -1634,6 +1963,7 @@ export function mountCourierApp(
      * o que sera mandado. O cursor vai para o fim, que e de onde a mao dele
      * continua — sao seis digitos, nao ha meio de palavra para respeitar.
      */
+    const before = state.codeDraft?.value.length === 6;
     const limpo = normalizarCodigoDigitado(target.value);
     if (target.value !== limpo) {
       const caret = normalizarCodigoDigitado(
@@ -1647,6 +1977,13 @@ export function mountCourierApp(
       stopId: target.getAttribute("data-id") ?? "",
       value: limpo,
     });
+    /*
+     * O "CONFERIR CODIGO" ACENDE NO SEXTO DIGITO (Portal v2): o botao preso
+     * embaixo muda de cinza para laranja quando o codigo fica completo — e so
+     * nessa virada a tela e redesenhada. O campo focado nao e tocado
+     * (`patch.ts`), entao cursor e teclado ficam onde estao.
+     */
+    if ((limpo.length === 6) !== before) render();
   };
 
   /**
@@ -1665,6 +2002,23 @@ export function mountCourierApp(
     // Sem isto o navegador navegaria para a propria URL da pagina levando o
     // codigo na query string — e a query string vira log de proxy.
     event.preventDefault();
+    submitForm(form);
+  };
+
+  /**
+   * "CONFERIR CODIGO" (Portal v2) — o botao preso embaixo da porta e o mesmo
+   * gesto do Enter do campo: le o formulario daquela parada e segue pelo
+   * mesmo caminho. O alvo e achado por atributo, nunca por um seletor montado
+   * com texto do servidor.
+   */
+  function submitCode(stopId: string): void {
+    const form = Array.from(
+      root.querySelectorAll<HTMLElement>("form[data-code]"),
+    ).find((node) => node.getAttribute("data-id") === stopId);
+    if (form) submitForm(form);
+  }
+
+  function submitForm(form: HTMLElement): void {
     if (composingCode) return;
     const stopId = form.getAttribute("data-id") ?? "";
     // A programmatic submit/Enter on an exhausted form cannot replace the
@@ -1678,14 +2032,16 @@ export function mountCourierApp(
     // servidor vai comparar, e nao o texto formatado da tela do cliente.
     const typed = normalizarCodigoDigitado(field?.value ?? "");
     quietly({ type: "code-draft", stopId, value: typed });
-    if (typed === "") {
+    // Menos de seis digitos nao sai: seria uma tentativa gasta na calcada
+    // por um codigo que ainda nem foi ditado inteiro.
+    if (typed.length !== 6) {
       dispatch({ type: "code-blank", stopId });
       return;
     }
     if (form.hasAttribute("data-complete"))
       beginCompletion(stopId, null, typed);
     else verifyCode(stopId, typed);
-  };
+  }
 
   const onCompositionStart = (event: Event) => {
     if (
@@ -1706,6 +2062,51 @@ export function mountCourierApp(
 
   const onHashChange = () =>
     dispatch({ type: "tab", tab: tabFromHash(location.hash) });
+
+  /** Fecha a viagem e devolve o lugar e o foco de onde ela saiu. */
+  function closeJourney(fromHistory = false): void {
+    if (!state.journey) return;
+    journeyRequest++;
+    if (!fromHistory) popHistory();
+    dispatch({ type: "journey-close" });
+    const trigger = Array.from(
+      root.querySelectorAll<HTMLElement>('[data-action="journey"]'),
+    ).find((node) => node.dataset.id === journeyTrigger);
+    // A server update can move this stop into a collapsed completed card
+    // while its trip is open. Restore its disclosure before restoring focus.
+    let opened = false;
+    for (
+      let detail = trigger?.closest<HTMLDetailsElement>("details[data-detail]");
+      detail;
+      detail = detail.parentElement?.closest<HTMLDetailsElement>(
+        "details[data-detail]",
+      )
+    ) {
+      opened ||= !detail.open;
+      detail.open = true;
+      if (detail.dataset.detail) expandedDetails.add(detail.dataset.detail);
+    }
+    window.scrollTo({ top: journeyScroll, behavior: "instant" });
+    trigger?.focus({ preventScroll: true });
+    if (opened)
+      trigger?.scrollIntoView?.({ block: "nearest", behavior: "auto" });
+  }
+
+  /**
+   * O "VOLTAR" DO CELULAR (Portal v2): fecha a camada de cima — a viagem, a
+   * tela empurrada — em vez de sair do portal. O `popstate` que o proprio
+   * "‹ Rota" gera e ignorado.
+   */
+  const onPopState = () => {
+    if (ignorePops > 0) {
+      ignorePops--;
+      return;
+    }
+    historyDepth = Math.max(0, historyDepth - 1);
+    if (state.sheet) closeSheet();
+    if (state.journey) closeJourney(true);
+    else if (state.screen) leaveScreen(true);
+  };
 
   /*
    * VOLTAR A TELA E A HORA DE CONFERIR (Entregas V3 3.3): a leitura vem
@@ -1781,6 +2182,13 @@ export function mountCourierApp(
 
   const onKeyDown = (event: KeyboardEvent) => {
     interactionEpoch++;
+    // Esc fecha a camada de cima: a folha, a viagem, a tela empurrada.
+    if (event.key === "Escape" && !event.isComposing) {
+      if (state.sheet) closeSheet();
+      else if (state.journey) closeJourney();
+      else if (state.screen) leaveScreen();
+      return;
+    }
     if (
       event.repeat ||
       event.isComposing ||
@@ -1818,6 +2226,7 @@ export function mountCourierApp(
   root.addEventListener("error", onImageError, true);
   darkQuery?.addEventListener("change", render);
   window.addEventListener("hashchange", onHashChange);
+  window.addEventListener("popstate", onPopState);
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("focus", onFocus);
   window.addEventListener("pagehide", onPageHide);
@@ -1870,12 +2279,15 @@ export function mountCourierApp(
       root.removeEventListener("error", onImageError, true);
       darkQuery?.removeEventListener("change", render);
       window.removeEventListener("hashchange", onHashChange);
+      window.removeEventListener("popstate", onPopState);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
       if (refreshTimer !== null) clearInterval(refreshTimer);
       if (liveTimer !== null) clearInterval(liveTimer);
+      if (toastTimer !== null) clearTimeout(toastTimer);
+      if (celebrateTimer !== null) clearTimeout(celebrateTimer);
     },
   };
 }

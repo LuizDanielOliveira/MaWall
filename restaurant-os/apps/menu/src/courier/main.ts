@@ -6,13 +6,13 @@
  * desta pagina e o produto — e o bundle do checkout nao cresce um byte por
  * causa dela (ver `performance-budget.test.mjs`).
  *
- * As folhas: os TOKENS da loja (as mesmas cores, fontes, raios e sombras —
- * o portal parece a loja publica, nao outro produto) e a folha do portal.
+ * As folhas: a ordem das camadas da loja (`shop-tokens.css`) e as do portal.
+ * Desde o Portal v2 (Claude Design, 30/09/2026) ele tem identidade propria —
+ * escuro, Figtree, o laranja das acoes — e uma fonte so, servida daqui.
  * Nenhuma outra folha da loja entra: elas vestem telas que nao existem aqui.
  */
 
-import "@fontsource-variable/space-grotesk/wght.css";
-import "@fontsource-variable/hanken-grotesk/wght.css";
+import "@fontsource-variable/figtree/wght.css";
 import "../shop-tokens.css";
 import "./courier.css";
 import "./journey.css";

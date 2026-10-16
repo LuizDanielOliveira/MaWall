@@ -233,6 +233,13 @@ export const ct = {
       `${code} foi cancelada — não vá até lá.${goodsOnBoard ? " Traga o pedido de volta." : ""}`,
     ack: "Entendi",
     announce: "Rota atualizada pela loja.",
+    /** O aviso azul do Portal v2: titulo curto, o que mudou, "Ok". */
+    title: "Rota atualizada",
+    changed: (time: string) =>
+      time
+        ? `A loja mudou sua saída às ${time}. A próxima parada já está aberta abaixo.`
+        : "A loja mudou sua saída. A próxima parada já está aberta abaixo.",
+    ok: "Ok",
   },
 
   /*
@@ -615,6 +622,331 @@ export const ct = {
       "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.",
     /** A API nova recusou a chave antiga (so numa tela carregada antes). */
     outdated: "Esta tela está desatualizada. Recarregue a página.",
+  },
+
+  /*
+   * ── PORTAL v2 (Claude Design, 30/09/2026) ─────────────────────────────
+   *
+   * As frases do desenho novo. O tom e o mesmo da casa: curto, no
+   * imperativo quando e acao, e nada que o servidor nao tenha afirmado.
+   */
+
+  /** A pilula do cabecalho: uma palavra de estado, nunca uma frase. */
+  pill: {
+    idle: "Disponível",
+    ready: "Saída pronta",
+    route: "Em rota",
+    returning: "Voltando",
+    late: "Retorno atrasado",
+    waiting: "Na loja",
+    offline: "Fora de turno",
+  },
+
+  /** A conexao, colada no nome dele: minuscula, curta. */
+  connShort: {
+    live: "ao vivo",
+    updated: (minutes: number) =>
+      minutes < 1 ? "atualizado agora" : `atualizado há ${minutes} min`,
+    reconnecting: "reconectando…",
+    offline: "sem conexão",
+  },
+
+  idle: {
+    title: "Pronto para a próxima",
+    body: "Quando a loja despachar, a saída aparece aqui e o celular vibra.",
+    today: "Hoje",
+    seeRuns: "Ver corridas",
+    delivered: "entregas",
+    km: "de rota",
+    pending: "a calcular",
+    shareOn: "Posição compartilhada",
+    shareOff: "Posição desligada",
+    shareOnSub: "A loja vê você no mapa · a cada 30 s",
+    shareOffSub: "A loja não vê onde você está · tocar para ligar",
+  },
+
+  dispatch: {
+    tag: "Nova saída",
+    title: (n: number) =>
+      n === 1 ? "1 entrega nesta saída" : `${n} entregas numa saída`,
+    out: (time: string) => `Saída ${time}`,
+    back: (time: string) => `retorno previsto ${time}`,
+    waitStore: "A loja ainda vai despachar",
+    earn: "Você recebe ≈",
+    earnSub: "estimado · valor final pela rota",
+    backTile: "Volta prevista",
+    backTileSub: "pela rota da loja",
+    stopsTile: "Paradas",
+    carry: "Leve com você",
+    change: (value: string) => `${value} de troco`,
+    machine: (n: number) => `Maquininha · ${n}`,
+    nothing: "Nada a cobrar na porta",
+    check: "Confira os pedidos antes de sair",
+    go: "Conferi tudo, vou sair",
+    hint: (n: number) =>
+      n === 1
+        ? "Marque o pedido para iniciar"
+        : `Marque os ${n} pedidos para iniciar`,
+    waiting: "Aguardando o despacho",
+    waitingHint: "A saída começa quando a loja despachar",
+    started: "Saída iniciada",
+    startedAt: (time: string) => `A loja registrou sua saída às ${time}`,
+    startedSub: "Boa rota",
+    bagAria: (code: string) => `Pedido ${code} conferido`,
+  },
+
+  route: {
+    head: (time: string, n: number) =>
+      time
+        ? `Saída ${time} · ${n} ${n === 1 ? "entrega" : "entregas"}`
+        : `${n} ${n === 1 ? "entrega" : "entregas"} nesta saída`,
+    done: (done: number, total: number) => `${done} de ${total} feitas`,
+    onTheWay: "A caminho",
+    atDoor: (time: string) => (time ? `No local · ${time}` : "No local"),
+    stop: (n: number, code: string) => `Parada ${n} · ${code}`,
+    details: "Ver detalhes da entrega",
+    navigate: "Navegar",
+    call: "Ligar",
+    copy: "Copiar",
+    doorHint: (code: boolean, pay: boolean) =>
+      `Você chegou. Toque em “Concluir entrega”: ${code ? "código, " : ""}${pay ? "pagamento e " : ""}entrega, um passo por vez.`,
+    delivered: (code: string, time: string) => `${code} · entregue ${time}`,
+    awaiting: "aguardando baixa da loja",
+    settled: "acerto confirmado pela loja",
+    closed: "Encerrada pela loja",
+    returning: "Volte com a mercadoria para a loja",
+    incident: (what: string, stage: string) =>
+      `Ocorrência: ${what} · ${stage.toLowerCase()}`,
+    backHome: "Volta para a loja",
+    backSub: (address: string, due: string) =>
+      [address, due ? `previsão ${due}` : ""].filter(Boolean).join(" · "),
+    arrive: "Cheguei no local",
+    conclude: "Concluir entrega",
+    runProblem: "Não consigo seguir a rota",
+    reservation: "Próxima saída · retirar na loja",
+    oneItem: "1 item",
+    items: (n: number) => `${n} itens`,
+    ariaRow: (n: number, address: string, state: string) =>
+      `Parada ${n}, ${address}, ${state}`,
+  },
+
+  pay2: {
+    online: "Pago online",
+    unknownState: "Pagamento não informado",
+    cash: "Dinheiro",
+    card: "Cartão na entrega",
+    cardShort: "Cartão",
+    pix: "Pix na entrega",
+    voucher: "Vale na entrega",
+    nothingDetail: "Não cobre nada na entrega.",
+    cashDetail: (note: string, change: string) =>
+      `Receba ${note} e devolva ${change} de troco.`,
+    cashDetailExact: (value: string) => `Receba ${value} em dinheiro.`,
+    cardDetail: "Leve a maquininha. Confirme o recebimento antes de finalizar.",
+    otherDetail: (value: string) => `Receba ${value} na entrega.`,
+    charge: "Cobrar",
+    paysWith: "Cliente paga com",
+    change: "Troco",
+    chargeCard: "Cobrar no cartão",
+    total: "Total a receber",
+  },
+
+  detail: {
+    title: (n: number) => `Parada ${n}`,
+    back: "Rota",
+    mapLabel: (hood: string) => (hood ? `mapa · ${hood}` : "mapa da entrega"),
+    mapOpen: "Abrir no navegador de rotas",
+    tagNext: "Próxima",
+    tagDone: "Entregue",
+    tagIncident: "Com ocorrência",
+    tagArrived: "No local",
+    tagClosed: "Encerrada",
+    reference: (text: string) => `Referência: ${text}`,
+    copyAddress: "Copiar endereço",
+    note: "Observação do cliente",
+    order: (count: string) => `Pedido · ${count}`,
+    timeline: "Linha do tempo",
+    left: "Saiu da loja",
+    arrived: "Chegou",
+    delivered: "Entregue",
+    incident: "Ocorrência",
+    now: "agora",
+    doneTitle: (time: string) => (time ? `Entregue às ${time}` : "Entregue"),
+    doneSub:
+      "Contato e observações somem depois que a loja der baixa, para proteger os dados do cliente.",
+    settledSub:
+      "A loja deu baixa nesta entrega. Os dados do cliente não aparecem mais.",
+    incidentSub:
+      "A loja foi avisada e vai orientar você. Siga as instruções que aparecerem aqui.",
+    later: (n: number, before: string) =>
+      `Esta é a parada ${n}. Siga a ordem da rota: antes vem ${before}.`,
+    problem: "Tive um problema nesta entrega",
+    journey: "Ver trajeto desta entrega",
+  },
+
+  door: {
+    title: "Na porta",
+    step: (i: number, n: number) => `Passo ${i} de ${n}`,
+    steps: { code: "Código", pay: "Pagamento", final: "Entrega" },
+    codeTitle: "Peça o código de entrega",
+    codeSub: "São 6 números que aparecem no app do cliente.",
+    codeGo: "Conferir código",
+    codeHint: "Digite os 6 números",
+    codeWrong: "Código não confere. Peça para o cliente conferir.",
+    cashTitle: (value: string) => `Receba ${value} em dinheiro`,
+    cashSub:
+      "O cliente vai pagar com uma nota maior. Confira o troco antes de entregar.",
+    cashSubExact: "Confira o valor antes de entregar.",
+    cardTitle: (value: string) => `Cobre ${value} no cartão`,
+    cardSub: "Passe na maquininha e espere aparecer “aprovado”.",
+    pixTitle: (value: string) => `Receba ${value} no Pix`,
+    pixSub: "Confira o comprovante na tela do cliente antes de entregar.",
+    otherTitle: (value: string) => `Receba ${value} na entrega`,
+    otherSub: "Escolha como o cliente pagou.",
+    paysWith: "Cliente paga com",
+    giveChange: "Devolva de troco",
+    onCard: "Valor no cartão",
+    toReceive: "Valor a receber",
+    cardType: "Qual tipo de cartão?",
+    pickCard: "Escolha crédito ou débito",
+    method: "Como o cliente pagou?",
+    otherWay: "Pagou de outro jeito?",
+    otherWayClose: "Voltar ao pagamento combinado",
+    cashOk: "Recebi e dei o troco",
+    cashOkExact: "Recebi o dinheiro",
+    cardOk: "Pagamento aprovado",
+    otherOk: "Confirmar recebimento",
+    finalTitle: (name: string) => `Entregue o pedido para ${name}`,
+    finalSub: "Confira se estão todos os itens na sacola.",
+    finalCta: "Entreguei",
+    codeDone: "Código conferido",
+    cashDone: (change: string) =>
+      change ? `Dinheiro recebido · troco ${change}` : "Dinheiro recebido",
+    cardDone: (value: string) => `Cartão aprovado · ${value}`,
+    payDone: (what: string) => `Pagamento · ${what}`,
+    problem: "Tive um problema nesta entrega",
+    tendered: "Recebeu uma nota maior? Informe o valor",
+  },
+
+  sheet: {
+    navTitle: "Abrir rota no…",
+    remember: "Lembrar minha escolha",
+    incTitle: "O que aconteceu?",
+    incSub: "A loja é avisada na hora e decide o próximo passo.",
+    runTitle: "Não consigo seguir a rota",
+    runSub:
+      "A loja é avisada na hora e orienta você sobre as paradas que faltam.",
+    send: "Avisar a loja",
+    sending: "Avisando…",
+    reason: "Qual o motivo?",
+    note: "Quer contar mais? (opcional)",
+    noteOpen: "Adicionar observação",
+    close: "Fechar",
+    callStore: (name: string) => `Ligar para ${name}`,
+  },
+
+  toast: {
+    arrived: "Chegada avisada à loja",
+    codeOk: "Código correto",
+    codeOkSub: "Pode seguir para o próximo passo",
+    codeWrong: "Código não confere",
+    codeWrongSub: "Peça para o cliente conferir no app",
+    copied: "Endereço copiado",
+    copyFail: "Não deu para copiar",
+    copyFailSub: "Toque e segure o endereço para copiar",
+    opening: (app: string) => `Abrindo ${app}`,
+    openingSub: "Modo moto · sua posição atual como partida",
+    calling: (name: string) => `Ligando para ${name}`,
+    incident: (what: string) => `Loja avisada: ${what.toLowerCase()}`,
+    incidentSub: "A loja decide o próximo passo",
+    ack: "Instrução confirmada",
+    fixed: "Correção enviada à loja",
+    returned: "Volta avisada",
+    returnedSub: "A loja confere sua chegada",
+    confirmed: "Retorno confirmado pela loja",
+    confirmedSub: "Você está disponível de novo",
+    failed: "Não deu certo",
+    uncertain: "Sem confirmação do envio",
+    uncertainSub: "Toque em “Conferir envio” no cartão",
+    blocked: "Falta um passo",
+  },
+
+  celebrate: {
+    title: "Entrega concluída",
+    next: (code: string) => `${code} · próxima parada aberta`,
+    last: (code: string) => `${code} · todas feitas, hora de voltar`,
+  },
+
+  ret2: {
+    tag: "Retorno",
+    title: "Volte para a loja",
+    due: (time: string) => `Previsão era ${time}`,
+    dueOnTime: (time: string) => `Previsão ${time}`,
+    onTime: "No horário",
+    late: (minutes: number) =>
+      minutes > 0
+        ? `${minutes} min atrasado · a loja já sabe`
+        : "Atrasado · a loja já sabe",
+    navigate: "Navegar até a loja",
+    summary: "Resumo da saída",
+    goods: "Leve de volta para a loja",
+    cta: "Voltei para a loja",
+    waitTitle: "Você avisou que voltou",
+    waitBody:
+      "A loja confirma sua chegada. Depois disso você fica disponível para a próxima saída.",
+    waitDeliveries: "Entregas nesta saída",
+    waitCash: "Dinheiro para acertar",
+    waitCashUnknown: "a loja confere",
+    waitCard: "Comprovante do cartão",
+    waitCardVias: (n: number) => (n === 1 ? "1 via" : `${n} vias`),
+    waitEarn: "Seu ganho nesta corrida",
+    receipt: "Ver o recibo do dinheiro",
+    of: (done: number, total: number) => `${done} de ${total}`,
+  },
+
+  runs2: {
+    title: "Corridas",
+    earn: (model: string) => (model ? `Você recebe · ${model}` : "Você recebe"),
+    earnPartial: (model: string) =>
+      model ? `Você recebe até agora · ${model}` : "Você recebe até agora",
+    delivered: "entregas",
+    km: "de rota",
+    pending: (n: number) =>
+      n === 1 ? "1 entrega ainda sem valor." : `${n} entregas ainda sem valor.`,
+    noValue: "a calcular",
+    todayDay: (day: string) => `Hoje · ${day}`,
+    receipts: "Recibos das corridas · 30 dias",
+  },
+
+  settings: {
+    title: "Ajustes",
+    navTitle: "Abrir rotas no",
+    ask: "Perguntar a cada rota",
+    privacy: "Privacidade",
+    share: "Compartilhar posição",
+    shareOn:
+      "Ligado · a loja vê você no mapa enquanto esta página estiver aberta.",
+    shareOff: "Desligado · a loja não vê onde você está.",
+    record: "Registrar trajeto",
+    recordSub: (days: number) =>
+      `Guarda o caminho de cada viagem por ${days} dias. Não altera seu pagamento.`,
+    recordBusy: "Salvando sua escolha…",
+    recordOff: "Registro ligado, mas a posição está desligada neste aparelho.",
+    more: "O que é enviado e quem vê",
+    less: "Ocultar detalhes",
+    store: "Falar com a loja",
+    noPhone: "Telefone da loja não informado",
+  },
+
+  trip: {
+    title: "Viagem",
+    out: "— Ida",
+    back: "— Volta",
+    noMap: "trajeto · mapa indisponível",
+    pay: "você recebe",
+    km: "ida + volta",
+    dur: "duração",
+    running: "em andamento",
   },
 } as const;
 
