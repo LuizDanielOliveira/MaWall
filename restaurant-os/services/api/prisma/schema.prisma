@@ -903,6 +903,8 @@ model Branch {
   settings          BranchSettings?
   /// O emitente da nota fiscal (NFC-e). Nulo = a filial opera sem nota.
   fiscalProfile     BranchFiscalProfile?
+  /// As notas emitidas pela filial (F2). RESTRICT: 5 anos de guarda.
+  fiscalDocuments   FiscalDocument[]
   openingHours      BranchOpeningHours[]
   openingExceptions BranchOpeningException[]
   coupons           Coupon[]
@@ -4251,6 +4253,149 @@ model ProductFiscalCode {
   @@unique([tenantId, branchId, productId])
 }
 
+/// A NOTA FISCAL (NFC-e) DE UMA CONTA — documento fiscal, passo F2
+/// (16/10/2026). Nenhuma linha e o normal: a nota e opcional, e so o passo F3
+/// escreve aqui, dentro do teto global `NFCE_ISSUANCE_*` e da liberacao por
+/// filial (D9).
+///
+/// Presa a CONTA, e nao a um pedido solto: toda venda tem conta (mesa,
+/// balcao, link, delivery e canal), e o pedido do delivery e alcancado por
+/// `Bill.orderId` (unico). Uma nota ABERTA por conta (D6, indice parcial
+/// `FiscalDocument_one_open_per_bill` da migracao 20261016170000): aberta e a
+/// viva (PENDING, PROCESSING, AUTHORIZED, CONTINGENCY) e a REJEITADA. A
+/// rejeitada segura a conta e e reenviada com o MESMO `ref` (REJECTED ->
+/// PROCESSING), sem nota nova. So a denegada, a cancelada e a descartada (a
+/// rejeitada abandonada, REJECTED -> DISCARDED) liberam a conta para uma nota
+/// nova, com `ref` novo; elas ficam no historico.
+///
+/// `status` (TEXT com CHECK): `PENDING` | `PROCESSING` | `AUTHORIZED` |
+/// `CONTINGENCY` | `REJECTED` | `DENIED` | `CANCELLED` | `DISCARDED`
+/// (maquina de estados em `fiscal-document.vocabulary.ts`). O banco exige o que
+/// cada situacao pede (chave, protocolo, serie, numero, prazo de
+/// cancelamento...) e confere a serie e o numero contra a chave.
+///
+/// O XML mora no armazenamento PRIVADO (`fiscal-xml/...`, nunca o bucket
+/// publico de midia); aqui ficam a chave do objeto e o SHA-256. Guarda de 5
+/// anos, so arquivo: toda FK e RESTRICT.
+model FiscalDocument {
+  id                        String    @id @default(uuid())
+  tenantId                  String
+  branchId                  String
+  billId                    String
+  /// So `FOCUS_NFE` (D2).
+  issuerProvider            String    @default("FOCUS_NFE")
+  /// O `ref` da nota na Focus NFe, unico na conta do MaWall inteira.
+  providerRef               String    @db.VarChar(64)
+  status                    String    @default("PENDING")
+  /// `HOMOLOGACAO` | `PRODUCAO`, copiado do emitente na hora da emissao.
+  sefazEnvironment          String
+  series                    Int?
+  number                    Int?
+  /// 44 posicoes; o CNPJ do emitente dentro dela pode ter letras.
+  accessKey                 String?   @unique @db.Char(44)
+  /// nProt, 15 digitos.
+  authorizationProtocol     String?   @db.VarChar(20)
+  totalCents                Int
+  /// CPF (11 digitos) ou CNPJ (alfanumerico) do consumidor, sem mascara. Dado
+  /// pessoal guardado por obrigacao legal (LGPD art. 7, II); a tela mostra o
+  /// CPF mascarado (`fiscal-document.view.ts`).
+  recipientTaxId            String?   @db.VarChar(14)
+  /// indPres: 1 presencial, 4 entrega em domicilio, 5 fora do estabelecimento.
+  presenceIndicator         Int
+  /// Codigo e mensagem da ultima resposta (status_sefaz ou erro do provedor).
+  statusCode                String?   @db.VarChar(64)
+  statusMessage             String?   @db.VarChar(500)
+  authorizedAt              DateTime?
+  /// Ate quando a SEFAZ aceita o cancelamento (30 min na regra geral).
+  cancellableUntil          DateTime?
+  cancelledAt               DateTime?
+  /// Justificativa do cancelamento, 15 a 255 caracteres.
+  cancelReason              String?   @db.VarChar(255)
+  xmlStorageKey             String?   @db.VarChar(255)
+  xmlSha256                 String?   @db.Char(64)
+  cancellationXmlStorageKey String?   @db.VarChar(255)
+  cancellationXmlSha256     String?   @db.Char(64)
+  danfeUrl                  String?   @db.VarChar(1024)
+  qrCodeUrl                 String?   @db.VarChar(1024)
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "FiscalDocument_branch_scope_fkey")
+  bill   Bill   @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Restrict, map: "FiscalDocument_bill_scope_fkey")
+
+  attempts FiscalDocumentAttempt[]
+  events   FiscalDocumentEvent[]
+
+  @@unique([tenantId, branchId, id])
+  // Alvo da FK da tentativa: prende a tentativa a conta da propria nota.
+  @@unique([tenantId, branchId, id, billId])
+  @@unique([issuerProvider, providerRef])
+  @@index([tenantId, branchId, createdAt])
+  @@index([tenantId, branchId, billId])
+}
+
+/// CADA IDA AO PROVEDOR (emitir ou cancelar) de uma nota. A chave idempotente
+/// e POR CONTA e derivada das colunas (`nfce-issue:<conta>:<n>`, CHECK da
+/// migracao): o fechamento da conta e o despacho do delivery que disparam
+/// juntos caem na mesma chave. No maximo UMA tentativa viva (`PENDING` ou
+/// `SENDING`) por conta (indice parcial `FiscalDocumentAttempt_one_live_per_bill`).
+///
+/// `kind`: `ISSUE` | `CANCEL`. `status`: `PENDING` | `SENDING` | `SUCCEEDED` |
+/// `FAILED`; terminada tem `finishedAt`, viva nao tem.
+model FiscalDocumentAttempt {
+  id             String    @id @default(uuid())
+  tenantId       String
+  branchId       String
+  billId         String
+  documentId     String
+  kind           String
+  /// 1 a 100, por conta e por tipo.
+  sequence       Int
+  idempotencyKey String    @db.VarChar(128)
+  status         String    @default("PENDING")
+  /// Quem pediu (id do usuario); nulo = o sistema (fechamento, despacho).
+  requestedBy    String?   @db.VarChar(64)
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  httpStatus     Int?
+  outcomeCode    String?   @db.VarChar(64)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  document FiscalDocument @relation(fields: [tenantId, branchId, documentId, billId], references: [tenantId, branchId, id, billId], onDelete: Restrict, map: "FiscalDocumentAttempt_document_scope_fkey")
+
+  events FiscalDocumentEvent[]
+
+  @@unique([tenantId, branchId, id])
+  // Alvo da FK do evento: o evento cita tentativa da mesma nota.
+  @@unique([tenantId, branchId, id, documentId])
+  @@unique([tenantId, branchId, idempotencyKey])
+  @@index([tenantId, branchId, documentId, createdAt])
+}
+
+/// O DIARIO DA NOTA, so de acrescimo: criada, enviada, autorizada, recusada,
+/// cancelada, XML guardado, DANFE enviado... `detail` e um objeto pequeno de
+/// codigos e valores, nunca o XML nem o CPF.
+model FiscalDocumentEvent {
+  id         String   @id @default(uuid())
+  tenantId   String
+  branchId   String
+  documentId String
+  attemptId  String?
+  type       String
+  fromStatus String?
+  toStatus   String?
+  /// Id do usuario; nulo = o sistema.
+  actorId    String?  @db.VarChar(64)
+  detail     Json?
+  occurredAt DateTime @default(now())
+
+  document FiscalDocument         @relation(fields: [tenantId, branchId, documentId], references: [tenantId, branchId, id], onDelete: Restrict, map: "FiscalDocumentEvent_document_scope_fkey")
+  attempt  FiscalDocumentAttempt? @relation(fields: [tenantId, branchId, attemptId, documentId], references: [tenantId, branchId, id, documentId], onDelete: Restrict, map: "FiscalDocumentEvent_attempt_scope_fkey")
+
+  @@index([tenantId, branchId, documentId, occurredAt])
+}
+
 model ProductComponent {
   id              String   @id @default(uuid())
   parentProductId String
@@ -4631,6 +4776,11 @@ model Bill {
   reversals      PaymentReversal[]
   paymentCharges PaymentCharge[]
   refundIntents  RefundIntent[]
+  /// A nota fiscal da conta (F2): no maximo uma aberta (D6), a viva ou a
+  /// rejeitada, que e reenviada com o mesmo `ref`. A denegada, a cancelada e a
+  /// descartada liberam a conta e ficam no historico. RESTRICT: a conta com
+  /// nota nao some.
+  fiscalDocuments FiscalDocument[]
 
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, tableSessionId])

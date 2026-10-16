@@ -102,6 +102,9 @@
       "DeliveryRunPlanRevision",
       "DeliveryRunReceiptRevision",
       "ExternalPaymentRecord",
+      "FiscalDocument",
+      "FiscalDocumentAttempt",
+      "FiscalDocumentEvent",
       "FiscalDocumentMirror",
       "FloorArea",
       "FloorMap",
@@ -2009,6 +2012,88 @@
         "id"
       ],
       "constraint": "CardMachineInboxCursor_branch_scope_fkey"
+    },
+    {
+      "model": "FiscalDocument",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "FiscalDocument_branch_scope_fkey"
+    },
+    {
+      "model": "FiscalDocument",
+      "field": "bill",
+      "target": "Bill",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "billId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "FiscalDocument_bill_scope_fkey"
+    },
+    {
+      "model": "FiscalDocumentAttempt",
+      "field": "document",
+      "target": "FiscalDocument",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "documentId",
+        "billId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id",
+        "billId"
+      ],
+      "constraint": "FiscalDocumentAttempt_document_scope_fkey"
+    },
+    {
+      "model": "FiscalDocumentEvent",
+      "field": "document",
+      "target": "FiscalDocument",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "documentId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "FiscalDocumentEvent_document_scope_fkey"
+    },
+    {
+      "model": "FiscalDocumentEvent",
+      "field": "attempt",
+      "target": "FiscalDocumentAttempt",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "attemptId",
+        "documentId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id",
+        "documentId"
+      ],
+      "constraint": "FiscalDocumentEvent_attempt_scope_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -2243,7 +2328,16 @@
     "CardMachineInboxItem_shape_check",
     "CardMachineInboxItem_state_check",
     "CardMachineInboxCursor_branch_scope_fkey",
-    "CardMachineInboxCursor_shape_check"
+    "CardMachineInboxCursor_shape_check",
+    "FiscalDocument_branch_scope_fkey",
+    "FiscalDocument_bill_scope_fkey",
+    "FiscalDocument_shape_check",
+    "FiscalDocument_status_check",
+    "FiscalDocumentAttempt_document_scope_fkey",
+    "FiscalDocumentAttempt_shape_check",
+    "FiscalDocumentEvent_document_scope_fkey",
+    "FiscalDocumentEvent_attempt_scope_fkey",
+    "FiscalDocumentEvent_shape_check"
   ],
   "acceptedDebt": [
     {

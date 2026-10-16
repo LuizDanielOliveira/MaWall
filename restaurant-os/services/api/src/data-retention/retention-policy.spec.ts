@@ -281,6 +281,80 @@ describe('retention policy', () => {
     }
   });
 
+  /*
+   * A NOTA FISCAL (NFC-e, passo F2, 16/10/2026): cinco anos, so arquivo, no
+   * molde do razao comercial. A prova e escrita pela falha: um recurso fiscal
+   * que virasse DELETE, encurtasse o prazo ou mudasse de classe, e uma tabela
+   * fiscal NOVA que entrasse no schema sem prazo, reprovam aqui.
+   */
+  it('guarda a nota fiscal por 1.825 dias, so arquivo, como o razao comercial', () => {
+    const fiscais = RETENTION_RESOURCES.filter(({ model }) =>
+      /^FiscalDocument(?!Mirror)/.test(model),
+    );
+    expect(
+      fiscais.map(({ key, model, dataClass, retentionDays, disposition }) => ({
+        key,
+        model,
+        dataClass,
+        retentionDays,
+        disposition,
+      })),
+    ).toEqual([
+      {
+        key: 'fiscal-document',
+        model: 'FiscalDocument',
+        dataClass: 'COMMERCIAL_LEDGER',
+        retentionDays: 1_825,
+        disposition: 'ARCHIVE_ONLY',
+      },
+      {
+        key: 'fiscal-document-attempt',
+        model: 'FiscalDocumentAttempt',
+        dataClass: 'COMMERCIAL_LEDGER',
+        retentionDays: 1_825,
+        disposition: 'ARCHIVE_ONLY',
+      },
+      {
+        key: 'fiscal-document-event',
+        model: 'FiscalDocumentEvent',
+        dataClass: 'COMMERCIAL_LEDGER',
+        retentionDays: 1_825,
+        disposition: 'ARCHIVE_ONLY',
+      },
+    ]);
+
+    // O molde: a classe inteira e cinco anos e arquivo, e o relogio nunca a
+    // purga (`classesPurgaveis` so libera classe toda DELETE).
+    expect(
+      resourcesForClass('COMMERCIAL_LEDGER')
+        .filter(({ retentionDays }) => retentionDays === 1_825)
+        .every(({ disposition }) => disposition === 'ARCHIVE_ONLY'),
+    ).toBe(true);
+    expect(classesPurgaveis()).not.toContain('COMMERCIAL_LEDGER');
+
+    // Toda tabela fiscal do schema tem prazo: a lista acima e o schema
+    // concordam nos dois sentidos (o espelho da Nuvem Fiscal e outro assunto).
+    const noSchema = [...SCHEMA.matchAll(/\nmodel (FiscalDocument\w*) \{/g)]
+      .map(([, modelo]) => modelo)
+      .filter((modelo) => modelo !== 'FiscalDocumentMirror')
+      .sort();
+    expect(noSchema).toEqual(fiscais.map(({ model }) => model).sort());
+
+    // O unico dado pessoal e o CPF/CNPJ do destinatario, na nota; a
+    // tentativa e o diario nao o copiam. (A declaracao da coluna no
+    // inventario e cobrada pela varredura do schema, abaixo.)
+    expect(
+      fiscais.map(({ model, containsPotentialPersonalData }) => [
+        model,
+        containsPotentialPersonalData,
+      ]),
+    ).toEqual([
+      ['FiscalDocument', true],
+      ['FiscalDocumentAttempt', false],
+      ['FiscalDocumentEvent', false],
+    ]);
+  });
+
   it('catalogs private AI conversations without enabling isolated purge', () => {
     const chat = RETENTION_RESOURCES.filter(
       (resource) =>
@@ -634,6 +708,15 @@ describe('retention policy', () => {
         'endereco do emitente (o restaurante, controlador), impresso em toda nota',
       'BranchFiscalProfile.addressPostalCode':
         'CEP do emitente (o restaurante, controlador), impresso em toda nota',
+      // 16/10/2026 (nota fiscal, F2) — falso positivo do radical `document`:
+      // e o id interno (uuid) da nota fiscal a que a tentativa e o evento
+      // pertencem, e nao o documento de uma pessoa. O CPF/CNPJ do consumidor
+      // mora em `FiscalDocument.recipientTaxId`, e essa coluna esta cobrada
+      // por esta mesma varredura (ela NAO tem excecao aqui).
+      'FiscalDocumentAttempt.documentId':
+        'id interno da nota fiscal (uuid), nao documento de pessoa',
+      'FiscalDocumentEvent.documentId':
+        'id interno da nota fiscal (uuid), nao documento de pessoa',
     };
 
     const declarados = new Set(
