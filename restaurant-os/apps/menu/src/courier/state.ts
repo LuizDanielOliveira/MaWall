@@ -650,7 +650,7 @@ function paymentConfirmation(
   return JSON.stringify([
     doorV2,
     stop.payment,
-    doorV2 ? payChoice(stop, draft) : declarationRequest(stop, draft),
+    (doorV2 ? payChoice : declarationRequest)(stop, draft),
   ]);
 }
 
@@ -1109,8 +1109,9 @@ export function reduce(state: AppState, action: Action): AppState {
        * que digitou. A recusa da nota daquela parada sai, porque a proxima
        * tentativa e outra.
        */
-      const same = state.declarationDraft?.stopId === action.stopId;
-      if (same && state.declarationDraft?.method === action.method)
+      const draft = state.declarationDraft;
+      const same = draft?.stopId === action.stopId;
+      if (same && draft.method === action.method)
         return state;
       return {
         ...state,
@@ -1118,7 +1119,7 @@ export function reduce(state: AppState, action: Action): AppState {
         declarationDraft: {
           stopId: action.stopId,
           method: action.method,
-          tendered: same ? (state.declarationDraft?.tendered ?? null) : null,
+          tendered: same ? draft.tendered : null,
         },
         declarationError: clearForStop(state.declarationError, action.stopId),
       };
@@ -1127,17 +1128,18 @@ export function reduce(state: AppState, action: Action): AppState {
       // So o texto muda — e a tela NAO redesenha enquanto ele digita (ver
       // `quietly` em `app.ts`), entao a recusa anterior fica onde esta, como no
       // rascunho do codigo.
-      const same = state.declarationDraft?.stopId === action.stopId;
-      if (same && state.declarationDraft?.tendered === action.value)
+      const draft = state.declarationDraft;
+      const same = draft?.stopId === action.stopId;
+      if (same && draft.tendered === action.value)
         return state;
       return {
         ...state,
         doorPaid: clearForStop(state.doorPaid, action.stopId),
         declarationDraft: {
           // O resto do rascunho (a escolha da porta v2) fica.
-          ...(same ? state.declarationDraft : null),
+          ...(same ? draft : null),
           stopId: action.stopId,
-          method: same ? (state.declarationDraft?.method ?? null) : null,
+          method: same ? draft.method : null,
           tendered: action.value,
         },
       };
@@ -1378,7 +1380,8 @@ function applyView(
    * total igual, outra forma, nota ou base exige nova conferencia. So o
    * aceite local cai; comandos ja enviados conservam o envelope original.
    */
-  const paidBefore = !otherRun && state.doorPaid ? state.doorPaid : null;
+  const declarationDraft = keep(state.declarationDraft, needsDeclaration);
+  const paidBefore = otherRun ? null : state.doorPaid;
   const paymentChanged = paidBefore
     ? view.run.stops.find(
         (stop) =>
@@ -1386,7 +1389,7 @@ function applyView(
           stop.canDeliver &&
           paymentConfirmation(
             stop,
-            keep(state.declarationDraft, needsDeclaration),
+            declarationDraft,
             view.doorV2 === true,
           ) !== paidBefore.confirmation,
       )
@@ -1439,7 +1442,7 @@ function applyView(
      * inclusive depois de um toque que FALHOU na rede — a escolha fica, e
      * a retentativa a leva de novo.
      */
-    declarationDraft: keep(state.declarationDraft, needsDeclaration),
+    declarationDraft,
     declarationError: paymentChanged
       ? { stopId: paymentChanged.deliveryId, text: ct.pay.changed }
       : keep(state.declarationError, needsDeclaration),
