@@ -209,9 +209,9 @@ export function idLegivel(valor: unknown): string | null {
 }
 
 /**
- * HA UM `id` no corpo? A mesma regra de sempre de `exigeCorpo` (antes
- * `texto(String(id ?? ''))`), sem a conversao de objeto em texto: ausente,
- * nulo, texto em branco e lista vazia nao sao id; o resto e, e quem confere o
+ * HA UM `id` no corpo? Ausente, nulo, texto em branco e qualquer lista nao
+ * sao id: uma lista convertida em texto poderia virar um id vazio ou outro
+ * valor sem identidade. Para os demais valores, quem confere o
  * id depois (a identidade do estorno, `idLegivel` na consulta) decide se ele
  * se le. Assim o recibo de estorno com id objeto continua reprovado pela
  * conferencia dele (`MERCADOPAGO_REFUND_MISMATCH`), como o contrato prova.
@@ -219,7 +219,7 @@ export function idLegivel(valor: unknown): string | null {
 function temId(valor: unknown): boolean {
   if (valor === undefined || valor === null) return false;
   if (typeof valor === 'string') return valor.trim() !== '';
-  if (Array.isArray(valor)) return valor.length > 0;
+  if (Array.isArray(valor)) return false;
   return true;
 }
 
