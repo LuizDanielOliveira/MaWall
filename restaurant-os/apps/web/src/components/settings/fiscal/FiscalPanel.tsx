@@ -7,8 +7,10 @@ import {
   readFiscalReadiness,
 } from "../../../lib/fiscal-api";
 import { rosMotion } from "../../../ui/use-surface-presence";
+import { FiscalActivationCard } from "./FiscalActivationCard";
 import { FiscalCodesTable } from "./FiscalCodesTable";
 import { FiscalCsvImport } from "./FiscalCsvImport";
+import { FiscalDocumentsDay } from "./FiscalDocumentsDay";
 import { FiscalProfileForm } from "./FiscalProfileForm";
 import { FiscalStatusCard } from "./FiscalStatusCard";
 import {
@@ -38,7 +40,10 @@ const HOLD_MS = rosMotion.duration.hold * 1000;
  *  2. os DADOS DA EMPRESA, com o CEP que preenche o endereco e o IBGE;
  *  3. os CODIGOS POR CATEGORIA, editados no lugar, com a marca "a confirmar
  *     pelo contador" na sugestao do MaWall;
- *  4. a PLANILHA DO CONTADOR, com previa linha a linha antes de gravar.
+ *  4. a PLANILHA DO CONTADOR, com previa linha a linha antes de gravar;
+ *  5. LIGAR A NOTA (F6): certificado e CSC para a Focus, e o botao de ligar;
+ *  6. as NOTAS DO DIA (F4/F5), com a nota ligada: abrir, cancelar, emitir
+ *     de novo e o CSV do contador.
  *
  * Buscada por `import()` so quando a aba abre, com o texto fiscal junto
  * (`fiscal-locale.ts`): a rota de Configuracoes so paga pelo botao da aba.
@@ -61,6 +66,7 @@ export function FiscalPanel({ token, canManage }: Props) {
   const profileHeading = useRef<HTMLHeadingElement | null>(null);
   const linesGroup = useRef<HTMLFieldSetElement | null>(null);
   const codesHeading = useRef<HTMLHeadingElement | null>(null);
+  const activationHeading = useRef<HTMLHeadingElement | null>(null);
   const [openCategory, setOpenCategory] = useState<{
     categoryId: string;
     nonce: number;
@@ -83,7 +89,9 @@ export function FiscalPanel({ token, canManage }: Props) {
         ? profileHeading.current
         : target === "lines"
           ? linesGroup.current
-          : codesHeading.current;
+          : target === "activation"
+            ? activationHeading.current
+            : codesHeading.current;
     if (!element) return;
     const reduced =
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -178,6 +186,18 @@ export function FiscalPanel({ token, canManage }: Props) {
         list={codes.data ?? null}
         canManage={canManage}
       />
+      <div className={`fsc-slot ${called === "activation" ? "is-called" : ""}`}>
+        <FiscalActivationCard
+          token={token}
+          readiness={readiness.data}
+          canManage={canManage}
+          headingRef={activationHeading}
+        />
+      </div>
+      {readiness.data.state === "ENABLED" ||
+      readiness.data.profile.issuanceEnabledAt ? (
+        <FiscalDocumentsDay token={token} />
+      ) : null}
     </div>
   );
 }

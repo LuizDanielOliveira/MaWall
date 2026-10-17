@@ -1716,3 +1716,103 @@ button.fsc-todo__item:focus-visible .fsc-todo__go {
     opacity: 1;
   }
 }
+
+/* -------------------------------------------------------------------------
+ * Ligar a nota (F6) e as notas do dia (F4/F5).
+ * ---------------------------------------------------------------------- */
+
+.fsc-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  min-height: var(--fsc-touch);
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+}
+
+.fsc-activation__result {
+  display: grid;
+  gap: var(--ros-space-1);
+  padding: var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+  font-size: var(--ros-text-sm);
+}
+
+.fsc-activation__result p,
+.fsc-activation__result h4 {
+  margin: 0;
+}
+
+.fsc-activation__tokens {
+  display: grid;
+  gap: var(--ros-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fsc-activation__tokens li.is-ok {
+  color: var(--ros-success-strong);
+}
+
+.fsc-activation__tokens li.is-warn {
+  color: var(--ros-warning-strong);
+  overflow-wrap: anywhere;
+}
+
+.fsc-activation__switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+}
+
+.fsc-documents__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ros-space-3);
+}
+
+.fsc-documents__table td {
+  vertical-align: top;
+}
+
+.fsc-documents__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-1);
+}
+
+.fsc-documents__cancel {
+  display: grid;
+  flex-basis: 100%;
+  gap: var(--ros-space-1);
+}
+
+.fsc-documents__cancel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2);
+}
+
+.fsc-chip.is-authorized {
+  color: var(--ros-success-strong);
+  background: var(--ros-success-soft);
+}
+
+.fsc-chip.is-rejected,
+.fsc-chip.is-denied {
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+}
+
+.fsc-chip.is-contingency,
+.fsc-chip.is-processing,
+.fsc-chip.is-pending {
+  color: var(--ros-warning-strong);
+  background: var(--ros-warning-soft);
+}

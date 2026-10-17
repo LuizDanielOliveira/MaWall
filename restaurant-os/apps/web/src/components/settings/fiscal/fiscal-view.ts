@@ -146,7 +146,12 @@ export function readinessStep(state: FiscalReadinessState): 0 | 1 | 2 {
 }
 
 /** Onde cada falta se resolve nesta tela (`null`: fora dela). */
-export type FiscalTarget = "profile" | "lines" | "codes" | "import";
+export type FiscalTarget =
+  | "profile"
+  | "lines"
+  | "codes"
+  | "import"
+  | "activation";
 
 export function blockerTarget(blocker: FiscalBlocker): FiscalTarget | null {
   switch (blocker.code) {
@@ -157,6 +162,9 @@ export function blockerTarget(blocker: FiscalBlocker): FiscalTarget | null {
     case "PRODUCTS_WITHOUT_CODES":
     case "CODES_TO_CONFIRM":
       return "codes";
+    case "CERTIFICATE_MISSING":
+    case "CERTIFICATE_EXPIRED":
+      return "activation";
     default:
       return null;
   }

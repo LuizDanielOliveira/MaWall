@@ -241,7 +241,7 @@ test("o que falta e separado por dono e cada falta da filial aponta onde se reso
     "CERTIFICATE_MISSING",
   ]);
   assert.deepEqual(groups.mawall.map((b) => b.code), ["PROVIDER_COMPANY_MISSING"]);
-  assert.deepEqual(groups.branch.map(view.blockerTarget), ["profile", "codes", "lines", null]);
+  assert.deepEqual(groups.branch.map(view.blockerTarget), ["profile", "codes", "lines", "activation"]);
   assert.deepEqual(groups.branch.map(view.blockerCount), [2, 4, 1, 1]);
   assert.equal(view.coverageRatio(0, 0), 0);
   assert.equal(view.coverageRatio(8, 6), 0.75);

@@ -1,4 +1,4 @@
-import { apiFetch } from "./api";
+import { apiFetch, fetchCsv } from "./api";
 
 /**
  * O CADASTRO FISCAL DA FILIAL NO PAINEL (nota fiscal, passo F1): o emitente,
@@ -144,6 +144,8 @@ export type FiscalBlocker =
   | { code: "CERTIFICATE_MISSING"; owner: "BRANCH" }
   | { code: "CERTIFICATE_EXPIRED"; owner: "BRANCH" }
   | { code: "PROVIDER_COMPANY_MISSING"; owner: "MAWALL" }
+  /** A empresa existe na Focus, mas o token dela ainda nao esta no servidor. */
+  | { code: "PROVIDER_TOKEN_MISSING"; owner: "MAWALL"; variable: string }
   | { code: "GLOBAL_CEILING_CLOSED"; owner: "MAWALL" }
   | { code: "PRODUCTION_NOT_RELEASED"; owner: "MAWALL" };
 
@@ -412,3 +414,143 @@ export function fiscalGestureKey(command: string): string {
     `${Date.now()}.${Math.random().toString(36).slice(2)}`;
   return `fiscal.${command}.${nonce}`;
 }
+
+// ---------------------------------------------------------------------------
+// Ligar a nota (passo F6), cancelar (F4) e a nota na tela (F5).
+// ---------------------------------------------------------------------------
+
+export type FiscalCsc = { id: string; code: string };
+
+/** `POST /fiscal/issuer/company`: o certificado, a senha e o CSC vao para a Focus. */
+export type RegisterFiscalCompanyBody = {
+  certificateBase64: string;
+  certificatePassword: string;
+  cscHomologation?: FiscalCsc | null;
+  cscProduction?: FiscalCsc | null;
+  nextHomologationNumber?: number | null;
+  nextProductionNumber?: number | null;
+  dryRun?: boolean;
+};
+
+export type RegisterFiscalCompanyResult = {
+  dryRun: boolean;
+  companyRef: string | null;
+  certificateValidUntil: string | null;
+  certificateCnpjMismatch: boolean;
+  tokenVariables: Array<{
+    environment: SefazEnvironment;
+    name: string;
+    configured: boolean;
+  }>;
+};
+
+export function registerFiscalCompany(
+  token: string,
+  body: RegisterFiscalCompanyBody,
+) {
+  return apiFetch<RegisterFiscalCompanyResult>(`/fiscal/issuer/company`, {
+    token,
+    method: "POST",
+    body,
+    // Fala com a Focus (ate 30 s).
+    timeoutMs: 45_000,
+  });
+}
+
+export function enableFiscalIssuance(token: string, idempotencyKey: string) {
+  return apiFetch<FiscalReadiness>(`/fiscal/issuance/enable`, {
+    token,
+    method: "POST",
+    idempotencyKey,
+  });
+}
+
+export function disableFiscalIssuance(token: string, idempotencyKey: string) {
+  return apiFetch<FiscalReadiness>(`/fiscal/issuance/disable`, {
+    token,
+    method: "POST",
+    idempotencyKey,
+  });
+}
+
+export type FiscalDocumentStatus =
+  | "PENDING"
+  | "PROCESSING"
+  | "AUTHORIZED"
+  | "CONTINGENCY"
+  | "REJECTED"
+  | "DENIED"
+  | "CANCELLED"
+  | "DISCARDED";
+
+/** Espelho de `fiscal-document.view.ts` (o CPF ja vem mascarado). */
+export type FiscalDocumentView = {
+  id: string;
+  billId: string;
+  status: FiscalDocumentStatus;
+  live: boolean;
+  environment: SefazEnvironment;
+  series: number | null;
+  number: number | null;
+  accessKey: string | null;
+  authorizationProtocol: string | null;
+  totalCents: number;
+  recipient: { kind: "CPF" | "CNPJ"; display: string } | null;
+  presenceIndicator: number;
+  statusCode: string | null;
+  statusMessage: string | null;
+  authorizedAt: string | null;
+  cancellableUntil: string | null;
+  cancelSecondsLeft: number;
+  cancelledAt: string | null;
+  xmlStored: boolean;
+  danfeUrl: string | null;
+  qrCodeUrl: string | null;
+  createdAt: string;
+};
+
+export type FiscalDayList = {
+  day: string;
+  timezone: string;
+  documents: FiscalDocumentView[];
+  truncated: boolean;
+  totals: Partial<
+    Record<FiscalDocumentStatus, { count: number; totalCents: number }>
+  >;
+};
+
+export function listFiscalDocuments(
+  token: string,
+  day: string | null,
+  signal?: AbortSignal,
+) {
+  return apiFetch<FiscalDayList>(`/fiscal/documents`, {
+    token,
+    signal,
+    query: day ? { day } : undefined,
+  });
+}
+
+/** O CSV do contador do dia, como o servidor monta (`;` e BOM para o Excel). */
+export function fiscalDocumentsCsv(day: string) {
+  return fetchCsv(`/fiscal/documents.csv?day=${encodeURIComponent(day)}`);
+}
+
+export function cancelFiscalDocument(
+  token: string,
+  documentId: string,
+  reason: string,
+) {
+  return apiFetch<FiscalDocumentView>(
+    `/fiscal/documents/${encodeURIComponent(documentId)}/cancel`,
+    { token, method: "POST", body: { reason }, timeoutMs: 45_000 },
+  );
+}
+
+export function reissueFiscalDocument(token: string, billId: string) {
+  return apiFetch<{ outcome: string }>(
+    `/fiscal/bills/${encodeURIComponent(billId)}/reissue`,
+    { token, method: "POST", timeoutMs: 45_000 },
+  );
+}
+

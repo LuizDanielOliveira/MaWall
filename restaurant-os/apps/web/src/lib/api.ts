@@ -8816,7 +8816,11 @@ async function confirmCookieSession(response: LoginSuccessResponse) {
  * CSV de exportacao: texto, nao JSON. Mesmos cookies de sessao e a mesma
  * renovacao unica de token; erro HTTP vira ApiError com o texto do servidor.
  */
-async function fetchCsv(path: string, retried = false): Promise<string> {
+/** O CSV autenticado (sessao, renovacao do token); reaproveitado por `fiscal-api.ts`. */
+export async function fetchCsv(
+  path: string,
+  retried = false,
+): Promise<string> {
   const response = await fetch(buildUrl(path), {
     credentials: "include",
     headers: { Accept: "text/csv, application/json" },

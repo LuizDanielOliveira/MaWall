@@ -203,6 +203,13 @@ function fakeServer(options = {}) {
   const api = {
     FISCAL_CODE_FIELDS,
     fiscalGestureKey: (command) => `fiscal.${command}.gesture-${(keys += 1)}`,
+    listFiscalDocuments: async (_token, day) => ({
+      day: day ?? "2026-10-17",
+      timezone: "America/Sao_Paulo",
+      documents: [],
+      truncated: false,
+      totals: {},
+    }),
     readFiscalReadiness: async () => {
       if (options.readinessError) throw options.readinessError;
       return clone(state.readiness);
@@ -269,6 +276,12 @@ async function openPanel({ canManage = true, t = keyT, loads = true, ...options 
     "react-i18next": { useTranslation: () => ({ t }) },
     "../../../lib/fiscal-api": server.api,
     "../../../lib/api-error": apiError,
+    // Ligar a nota e as notas do dia formatam data e dinheiro; aqui sem i18n.
+    "../../../ui/formatters": {
+      formatCurrency: (cents) => `R$ ${(cents / 100).toFixed(2)}`,
+      formatDateTime: (value) => String(value),
+      formatTime: (value) => String(value),
+    },
   });
   const client = new QueryClient({
     defaultOptions: {
@@ -315,10 +328,10 @@ test("nao ligada: frase simples, o que falta leva ao lugar, o do MaWall fica sem
   const [branch, mawall] = panel.all(".fsc-todo");
   const branchItems = [...branch.querySelectorAll(".fsc-todo__list > li")];
   assert.equal(branchItems.length, 3);
-  // Emitente e codigos levam ao bloco; o certificado e do assistente, sem botao.
+  // Emitente e codigos levam ao bloco; o certificado leva ao "Ligar a nota".
   assert.deepEqual(
     branchItems.map((item) => item.firstElementChild.tagName),
-    ["BUTTON", "BUTTON", "DIV"],
+    ["BUTTON", "BUTTON", "BUTTON"],
   );
   assert.match(branchItems[0].textContent, /PROFILE_INCOMPLETE\.detail count=2 fields=fiscal\.profile\.labels\.addressStreet, fiscal\.profile\.labels\.cityName/);
   assert.ok(mawall.classList.contains("is-mawall"));
@@ -1416,3 +1429,30 @@ for (const locale of ["pt-BR", "en-US"]) {
     await panel.cleanup();
   });
 }
+
+test("o certificado que falta leva ao quadro Ligar a nota fiscal, e o ligar so acende pronto", async () => {
+  const panel = await openPanel();
+  const items = panel.all("button.fsc-todo__item");
+  const certificate = items.find((item) =>
+    item.textContent.includes("CERTIFICATE_MISSING"),
+  );
+  assert.ok(certificate, "o certificado e acionavel");
+  await click(certificate);
+  const activation = panel.q(".fsc-activation");
+  assert.ok(activation, "o quadro de ligar a nota existe");
+  assert.equal(
+    document.activeElement,
+    activation.querySelector("h3"),
+    "o foco vai para o titulo do quadro",
+  );
+  // Sem certificado e senha nada sai para a Focus; nao pronta, o ligar apaga.
+  const submit = activation.querySelector('button[type="submit"]');
+  assert.equal(submit.disabled, true);
+  const enable = [...activation.querySelectorAll("button")].find((button) =>
+    button.textContent.includes("fiscal.activation.enable"),
+  );
+  assert.equal(enable.disabled, true);
+  assert.ok(activation.textContent.includes("fiscal.activation.notReady"));
+  await panel.cleanup();
+});
+
