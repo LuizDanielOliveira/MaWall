@@ -121,7 +121,10 @@ test("CSS e JS descrevem a MESMA mola e o mesmo passo de fila", () => {
 test("botao: peso pelos tokens, brasa so enquanto apertado, estados sem disabled", () => {
   const press = components.slice(
     components.indexOf(".ds-btn:active:not(:disabled) {"),
-    components.indexOf("}", components.indexOf(".ds-btn:active:not(:disabled) {")),
+    components.indexOf(
+      "}",
+      components.indexOf(".ds-btn:active:not(:disabled) {"),
+    ),
   );
   assert.match(press, /transform: scale\(0\.965\)/);
   assert.match(press, /var\(--ros-duration-press, 90ms\)/);
@@ -130,79 +133,150 @@ test("botao: peso pelos tokens, brasa so enquanto apertado, estados sem disabled
   // superficie plana auditada (check-web-design-contract.mjs).
   assert.doesNotMatch(components, /gradient\(/);
   assert.match(button, /aria-busy=\{busy \|\| undefined\}/);
-  assert.match(button, /if \(busy\) \{\s*event\.preventDefault\(\);\s*return;\s*\}\s*onClick\?\.\(event\);/);
+  assert.match(
+    button,
+    /if \(busy\) \{\s*event\.preventDefault\(\);\s*return;\s*\}\s*onClick\?\.\(event\);/,
+  );
   assert.match(button, /emberPointerDown\(event\)/);
   assert.match(pressEmber, /if \(event\.button !== 0\) return;/);
   // Enquanto carrega, o rotulo fica no fluxo (largura preservada) e o anel por cima.
-  assert.match(components, /\.ds-btn\.is-loading \.ds-btn-content,\s*\.ds-btn\.is-success \.ds-btn-content \{\s*opacity: 0;/);
-  assert.match(components, /\.ds-btn-state \{\s*position: absolute;\s*inset: 0;/);
+  assert.match(
+    components,
+    /\.ds-btn\.is-loading \.ds-btn-content,\s*\.ds-btn\.is-success \.ds-btn-content \{\s*opacity: 0;/,
+  );
+  assert.match(
+    components,
+    /\.ds-btn-state \{\s*position: absolute;\s*inset: 0;/,
+  );
 });
 
 test("so o anel de espera e o esqueleto giram para sempre em components.css", () => {
-  const infinite = [...components.matchAll(/animation:\s*([\w-]+)[^;]*\binfinite\b/g)].map(
-    (match) => match[1],
-  );
-  assert.deepEqual([...new Set(infinite)].sort(), ["ds-skeleton-pulse", "ds-spin"]);
+  const infinite = [
+    ...components.matchAll(/animation:\s*([\w-]+)[^;]*\binfinite\b/g),
+  ].map((match) => match[1]);
+  assert.deepEqual([...new Set(infinite)].sort(), [
+    "ds-skeleton-pulse",
+    "ds-spin",
+  ]);
 });
 
 test("chegada em fila: o primeiro so pousa, os demais esmaecem, teto no oitavo", () => {
-  assert.match(components, /\.ros-cascade > :first-child \{\s*animation-name: ros-cascade-lead;/);
+  assert.match(
+    components,
+    /\.ros-cascade > :first-child \{\s*animation-name: ros-cascade-lead;/,
+  );
   const lead = components.slice(
     components.indexOf("@keyframes ros-cascade-lead"),
-    components.indexOf("}", components.indexOf("@keyframes ros-cascade-lead") + 40) + 1,
+    components.indexOf(
+      "}",
+      components.indexOf("@keyframes ros-cascade-lead") + 40,
+    ) + 1,
   );
-  assert.doesNotMatch(lead, /opacity/, "o primeiro filho carrega o LCP: nunca nasce invisivel");
-  assert.match(components, /\.ros-cascade > :nth-child\(n \+ 8\) \{ --ros-cascade-i: 7; \}/);
-  assert.match(components, /animation-delay: calc\(var\(--ros-stagger, 36ms\) \* var\(--ros-cascade-i, 0\)\)/);
+  assert.doesNotMatch(
+    lead,
+    /opacity/,
+    "o primeiro filho carrega o LCP: nunca nasce invisivel",
+  );
+  assert.match(
+    components,
+    /\.ros-cascade > :nth-child\(n \+ 8\) \{ --ros-cascade-i: 7; \}/,
+  );
+  assert.match(
+    components,
+    /animation-delay: calc\(var\(--ros-stagger, 36ms\) \* var\(--ros-cascade-i, 0\)\)/,
+  );
   // Sem movimento, TODOS os filhos param — e o bloco reduzido precisa vir
   // DEPOIS de `.ros-cascade > *`, senao perde por ordem (medido em 17/09/2026:
   // com o bloco antes, todos os filhos ainda animavam).
-  const cascataReduzida = components.slice(components.indexOf(".ros-cascade > :nth-child(n + 8)"));
+  const cascataReduzida = components.slice(
+    components.indexOf(".ros-cascade > :nth-child(n + 8)"),
+  );
   assert.match(
     cascataReduzida,
     /@media \(prefers-reduced-motion: reduce\) \{\s*\.ros-cascade > \*,\s*\.ros-cascade > :first-child \{\s*animation: none;/,
   );
   for (const [screen, root] of [
-    ["features/overview/OverviewSection.tsx", 'className="ros-overview-root ros-cascade"'],
+    [
+      "features/overview/OverviewSection.tsx",
+      'className="ros-overview-root ros-cascade"',
+    ],
     ["components/sell/SellCenter.tsx", 'className="sell-page ros-cascade"'],
-    ["components/cash/CashCenter.tsx", 'className="commerce-v2 commerce-v2--cash cash-center ros-cascade"'],
+    [
+      "components/cash/CashCenter.tsx",
+      'className="commerce-v2 commerce-v2--cash cash-center ros-cascade"',
+    ],
   ]) {
     assert.ok(read(screen).includes(root), `${screen} chega em fila`);
   }
 });
 
 test("toast: pavio no tempo do relogio, parado com a mao em cima, mudo sem movimento", () => {
-  assert.match(toastCss, /\.ros-toast-fuse \{[\s\S]*?animation: ros-toast-fuse var\(--ros-toast-duration, 3200ms\) linear forwards;/);
-  assert.match(toastCss, /\.ros-toast\[data-paused\] \.ros-toast-fuse \{\s*animation-play-state: paused;/);
-  const reduced = toastCss.slice(toastCss.indexOf("@media (prefers-reduced-motion: reduce)"));
+  assert.match(
+    toastCss,
+    /\.ros-toast-fuse \{[\s\S]*?animation: ros-toast-fuse var\(--ros-toast-duration, 3200ms\) linear forwards;/,
+  );
+  assert.match(
+    toastCss,
+    /\.ros-toast\[data-paused\] \.ros-toast-fuse \{\s*animation-play-state: paused;/,
+  );
+  const reduced = toastCss.slice(
+    toastCss.indexOf("@media (prefers-reduced-motion: reduce)"),
+  );
   assert.match(reduced, /\.ros-toast-fuse \{\s*display: none;/);
   // A saida e a que o contrato de ciclo de vida afirma pelo estilo computado.
-  assert.match(toastCss, /\.ros-toast--leaving \{\s*opacity: 0;\s*transform: translateY\(6px\);\s*pointer-events: none;/);
+  assert.match(
+    toastCss,
+    /\.ros-toast--leaving \{\s*opacity: 0;\s*transform: translateY\(6px\);\s*pointer-events: none;/,
+  );
   assert.match(toastTsx, /data-paused=\{item\.paused \|\| undefined\}/);
   assert.match(toastTsx, /key=\{item\.armed\}/);
   assert.match(toastTsx, /"--ros-toast-duration": `\$\{item\.duration\}ms`/);
   assert.match(toastContext, /title\?: string;/);
   assert.match(toastContext, /action\?: ToastAction;/);
   // Icone por severidade vem da unica biblioteca de icones do produto.
-  assert.match(toastTsx, /import \{ CircleCheck, Info, OctagonAlert, TriangleAlert, X \} from "lucide-react";/);
+  assert.match(
+    toastTsx,
+    /import \{ CircleCheck, Info, OctagonAlert, TriangleAlert, X \} from "lucide-react";/,
+  );
 });
 
 test("origem: o dialogo nasce no ultimo toque, e um toque velho nao conta", () => {
-  assert.match(modal, /useLayoutEffect\(\(\) => \{\s*if \(dialogRef\.current\) applyPressOrigin\(dialogRef\.current\);\s*\}, \[\]\);/);
-  assert.match(components, /transform-origin: var\(--ros-origin-x, 50%\) var\(--ros-origin-y, 50%\);/);
-  assert.match(components, /\.ds-modal \{[\s\S]*?animation: ds-modal-in var\(--ros-duration-spring, 480ms\)/);
+  assert.match(
+    modal,
+    /useLayoutEffect\(\(\) => \{\s*if \(dialogRef\.current\) applyPressOrigin\(dialogRef\.current\);\s*\}, \[\]\);/,
+  );
+  assert.match(
+    components,
+    /transform-origin: var\(--ros-origin-x, 50%\) var\(--ros-origin-y, 50%\);/,
+  );
+  assert.match(
+    components,
+    /\.ds-modal \{[\s\S]*?animation: ds-modal-in var\(--ros-duration-spring, 480ms\)/,
+  );
   assert.match(pressOrigin, /const ORIGIN_MAX_AGE_MS = 800;/);
   assert.match(pressOrigin, /\{ capture: true, passive: true \}/);
   assert.match(pressOrigin, /Math\.min\(100, Math\.max\(0, value\)\)/);
 });
 
 test("gaveta: mola na entrada, saida animada so quando ha movimento", () => {
-  assert.match(helpCss, /\.help-drawer \{[\s\S]*?animation: help-slide-in var\(--ros-duration-drawer, 520ms\)\s*var\(--ros-ease-drawer, ease-out\) both;/);
-  assert.match(helpCss, /@keyframes help-slide-out \{\s*to \{ transform: translateX\(100%\); \}/);
+  assert.match(
+    helpCss,
+    /\.help-drawer \{[\s\S]*?animation: help-slide-in var\(--ros-duration-drawer, 520ms\)\s*var\(--ros-ease-drawer, ease-out\) both;/,
+  );
+  assert.match(
+    helpCss,
+    /@keyframes help-slide-out \{\s*to \{ transform: translateX\(100%\); \}/,
+  );
   assert.match(drawer, /const CLOSE_MS = 220;/);
   assert.match(drawer, /useSurfacePresence\(canRender, CLOSE_MS\)/);
-  assert.match(read("ui/use-surface-presence.ts"), /prefers-reduced-motion: reduce/);
-  assert.match(drawer, /className=\{`help-drawer-backdrop\$\{closing \? " is-closing" : ""\}`\}/);
+  assert.match(
+    read("ui/use-surface-presence.ts"),
+    /prefers-reduced-motion: reduce/,
+  );
+  assert.match(
+    drawer,
+    /className=\{`help-drawer-backdrop\$\{closing \? " is-closing" : ""\}`\}/,
+  );
   assert.match(drawer, /\{\.\.\.presence\.props\}/);
 });
 
@@ -213,7 +287,10 @@ test("numeros vivos: acessivel pelo valor inteiro, colunas decorativas, fora do 
   // Dinheiro quebra de linha como texto e nunca e cortado (varredura 03/09).
   assert.match(rolling, /value\.split\(\/\(\\s\+\)\/\)/);
   assert.doesNotMatch(rollingCss, /\.ros-roll \{[^}]*overflow: hidden/);
-  assert.match(rollingCss, /@media \(prefers-reduced-motion: reduce\) \{\s*\.ros-roll-stack \{\s*transition: none;/);
+  assert.match(
+    rollingCss,
+    /@media \(prefers-reduced-motion: reduce\) \{\s*\.ros-roll-stack \{\s*transition: none;/,
+  );
   assert.doesNotMatch(
     barrel,
     /RollingNumber/,
@@ -224,7 +301,11 @@ test("numeros vivos: acessivel pelo valor inteiro, colunas decorativas, fora do 
     "components/sell/SellCenter.tsx",
     "components/cash/CashCenter.tsx",
   ]) {
-    assert.match(read(screen), /<RollingNumber value=/, `${screen} usa numeros vivos`);
+    assert.match(
+      read(screen),
+      /<RollingNumber value=/,
+      `${screen} usa numeros vivos`,
+    );
   }
 });
 
@@ -277,44 +358,114 @@ test("pedidos: cartoes em fila e anel de brasa so enquanto o status muda de verd
   // O anel vive num pseudo-elemento ligado a um dado que a WAAPI publica e
   // retira: sem movimento a WAAPI nao roda e o atributo nunca existe.
   assert.match(operationalMotion, /element\.dataset\.operationalChange = "";/);
-  assert.match(operationalMotion, /delete element\.dataset\.operationalChange;/);
-  assert.match(commerce, /\.order-status-pill\[data-operational-change\]::after \{/);
+  assert.match(
+    operationalMotion,
+    /delete element\.dataset\.operationalChange;/,
+  );
+  assert.match(
+    commerce,
+    /\.order-status-pill\[data-operational-change\]::after \{/,
+  );
   // O anel termina antes de a WAAPI de 240 ms soltar o atributo.
-  assert.match(commerce, /animation: order-status-ember var\(--ros-duration-base, 220ms\)/);
+  assert.match(
+    commerce,
+    /animation: order-status-ember var\(--ros-duration-base, 220ms\)/,
+  );
 });
 
 test("cozinha: ticket chega na mola, acao tem peso e brasa, confirmacao salta", () => {
-  assert.match(kdsCss, /\.kds-ticket\.is-recent \{[\s\S]*?animation: kds-arrive var\(--ros-duration-spring, 480ms\)/);
-  assert.match(kdsCss, /\.kds-ticket-action:active:not\(:disabled\) \{\s*transform: scale\(0\.965\);\s*transition-duration: var\(--ros-duration-press, 90ms\)/);
-  assert.match(kdsCss, /\.kds-ticket-action\.is-pressed::after \{\s*opacity: 1;/);
+  assert.match(
+    kdsCss,
+    /\.kds-ticket\.is-recent \{[\s\S]*?animation: kds-arrive var\(--ros-duration-spring, 480ms\)/,
+  );
+  assert.match(
+    kdsCss,
+    /\.kds-ticket-action:active:not\(:disabled\) \{\s*transform: scale\(0\.965\);\s*transition-duration: var\(--ros-duration-press, 90ms\)/,
+  );
+  assert.match(
+    kdsCss,
+    /\.kds-ticket-action\.is-pressed::after \{\s*opacity: 1;/,
+  );
   assert.match(kdsCard, /onPointerDown=\{emberPointerDown\}/);
-  assert.match(kdsCss, /\.kds-ticket-undo \{[\s\S]*?animation: kds-confirm-in var\(--ros-duration-spring, 480ms\)/);
-  const reduced = kdsCss.slice(kdsCss.indexOf("@media (prefers-reduced-motion: reduce)"));
-  for (const selector of [".kds-ticket-undo,", ".kds-ticket-action,", ".kds-ticket-action::after"]) {
-    assert.ok(reduced.includes(selector), `kds reduced-motion cobre ${selector}`);
+  assert.match(
+    kdsCss,
+    /\.kds-ticket-undo \{[\s\S]*?animation: kds-confirm-in var\(--ros-duration-spring, 480ms\)/,
+  );
+  const reduced = kdsCss.slice(
+    kdsCss.indexOf("@media (prefers-reduced-motion: reduce)"),
+  );
+  for (const selector of [
+    ".kds-ticket-undo,",
+    ".kds-ticket-action,",
+    ".kds-ticket-action::after",
+  ]) {
+    assert.ok(
+      reduced.includes(selector),
+      `kds reduced-motion cobre ${selector}`,
+    );
   }
 });
 
 test("mapa do salao: popover nasce na ponta da seta e a gaveta nasce na mesa tocada", () => {
-  assert.match(floorCss, /\.salon-live-inspector\.is-anchored \{[\s\S]*?animation: salon-live-anchor-rise var\(--ros-duration-spring, 480ms\)/);
+  assert.match(
+    floorCss,
+    /\.salon-live-inspector\.is-anchored \{[\s\S]*?animation: salon-live-anchor-rise var\(--ros-duration-spring, 480ms\)/,
+  );
   // O keyframe repete o translate de centralizacao: animar so scale mataria o -50%.
-  assert.match(floorCss, /@keyframes salon-live-anchor-rise \{\s*from \{\s*opacity: 0;\s*transform: translate\(-50%, calc\(-100% - 15px\)\) scale\(0\.72\);/);
-  assert.match(floorCss, /\.salon-live-inspector\.is-anchored\.is-below \{[\s\S]*?animation-name: salon-live-anchor-rise-below;/);
-  assert.match(floorCss, /\.salon-table-drawer \{[\s\S]*?transform-origin: var\(--ros-origin-x, 0%\) var\(--ros-origin-y, 20%\);/);
+  assert.match(
+    floorCss,
+    /@keyframes salon-live-anchor-rise \{\s*from \{\s*opacity: 0;\s*transform: translate\(-50%, calc\(-100% - 15px\)\) scale\(0\.72\);/,
+  );
+  assert.match(
+    floorCss,
+    /\.salon-live-inspector\.is-anchored\.is-below \{[\s\S]*?animation-name: salon-live-anchor-rise-below;/,
+  );
+  assert.match(
+    floorCss,
+    /\.salon-table-drawer \{[\s\S]*?transform-origin: var\(--ros-origin-x, 0%\) var\(--ros-origin-y, 20%\);/,
+  );
   assert.match(floorCss, /animation-name: salon-table-sheet-in;/);
-  assert.match(salonView, /className="salon-table-drawer"[\s\S]{0,400}?if \(node\) applyPressOrigin\(node\);/);
+  assert.match(
+    salonView,
+    /className="salon-table-drawer"[\s\S]{0,400}?if \(node\) applyPressOrigin\(node\);/,
+  );
 });
 
 test("caixa: um numero lidera em tinta invertida, a equacao alinha em mono, o ponto respira no compositor", () => {
-  assert.match(commerce, /\.cash-metric\.is-primary \{\s*border-color: transparent;\s*background: var\(--ros-surface-inverse\);\s*color: var\(--ros-text-inverse\);/);
-  assert.match(commerce, /\.cash-equation dd \{\s*font-family: var\(--ros-font-mono\);/);
-  assert.match(commerce, /\.cash-equation-total dd \{\s*font-family: var\(--ros-font-display\);/);
-  const breathe = commerce.slice(commerce.indexOf("@keyframes cash-open-breathe"), commerce.indexOf("}", commerce.indexOf("@keyframes cash-open-breathe") + 200) + 1);
-  assert.doesNotMatch(breathe, /box-shadow|width|height/, "o anel respira so com transform e opacity");
+  assert.match(
+    commerce,
+    /\.cash-metric\.is-primary \{\s*border-color: transparent;\s*background: var\(--ros-surface-inverse\);\s*color: var\(--ros-text-inverse\);/,
+  );
+  assert.match(
+    commerce,
+    /\.cash-equation dd \{\s*font-family: var\(--ros-font-mono\);/,
+  );
+  assert.match(
+    commerce,
+    /\.cash-equation-total dd \{\s*font-family: var\(--ros-font-display\);/,
+  );
+  const breathe = commerce.slice(
+    commerce.indexOf("@keyframes cash-open-breathe"),
+    commerce.indexOf(
+      "}",
+      commerce.indexOf("@keyframes cash-open-breathe") + 200,
+    ) + 1,
+  );
+  assert.doesNotMatch(
+    breathe,
+    /box-shadow|width|height/,
+    "o anel respira so com transform e opacity",
+  );
   // Os pontos de corte do substrato (1120px / 440px) sao repetidos porque a
   // regra mais especifica venceria as media queries do styles.css.
-  assert.match(commerce, /@media \(max-width: 1120px\) \{\s*\.commerce-v2 \.cash-primary-metrics \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
-  assert.match(commerce, /@media \(max-width: 440px\) \{\s*\.commerce-v2 \.cash-primary-metrics \{\s*grid-template-columns: minmax\(0, 1fr\);/);
+  assert.match(
+    commerce,
+    /@media \(max-width: 1120px\) \{\s*\.commerce-v2 \.cash-primary-metrics \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/,
+  );
+  assert.match(
+    commerce,
+    /@media \(max-width: 440px\) \{\s*\.commerce-v2 \.cash-primary-metrics \{\s*grid-template-columns: minmax\(0, 1fr\);/,
+  );
 });
 
 test("venda rapida: selo salta, item voa para o total, confirmar espera e confirma sem apagar", () => {
@@ -322,20 +473,44 @@ test("venda rapida: selo salta, item voa para o total, confirmar espera e confir
   // Espacos tolerantes: o prettier quebra a tag em tres linhas quando a
   // grade esta agrupada por categoria; o que o contrato exige e o selo
   // decorativo (aria-hidden), nao a largura da linha.
-  assert.match(sell, /<span\s+className="sell-product-qty"\s+aria-hidden="true"\s*>/);
+  assert.match(
+    sell,
+    /<span\s+className="sell-product-qty"\s+aria-hidden="true"\s*>/,
+  );
   assert.match(sell, /flyTo\(origin \?\? null, totalRef\.current\);/);
-  assert.match(sell, /disabled=\{!canSell && confirmState === "idle"\}/);
+  // Success preserves the confirmation animation, but an unfinished paid bill
+  // or an active receipt must still block registering another sale.
+  assert.match(
+    sell,
+    /disabled=\{\s*completionBusy\s*\|\|\s*lastSale\?\.bill\?\.status === "PAID"\s*\|\|\s*\(!canSell && confirmState === "idle"\)\s*\}/,
+  );
   assert.match(sell, /state=\{confirmState\}/);
-  assert.match(sell, /window\.setTimeout\(\(\) => setJustRegistered\(false\), 1400\)/);
+  assert.match(
+    sell,
+    /window\.setTimeout\(\(\) => setJustRegistered\(false\), 1400\)/,
+  );
   // O voo do Vender nao muda: sem opcoes, `ros-fly` e 520 ms (provado pelo
   // comportamento no bloco do Transito, abaixo).
   assert.match(flyTo, /prefers-reduced-motion: reduce/);
   assert.match(flyTo, /if \(!view \|\| doc\.hidden\) return;/);
   assert.match(sellCss, /\.sell-confirm\.ds-btn \{/);
-  assert.doesNotMatch(sellCss, /\.sell-confirm:disabled/, "opacidade de disabled e do ds-btn, nao daqui");
-  const reduced = sellCss.slice(sellCss.indexOf("@media (prefers-reduced-motion: reduce)"));
-  for (const selector of [".sell-receipt,", ".sell-product-qty,", ".sell-cart li"]) {
-    assert.ok(reduced.includes(selector), `sell reduced-motion cobre ${selector}`);
+  assert.doesNotMatch(
+    sellCss,
+    /\.sell-confirm:disabled/,
+    "opacidade de disabled e do ds-btn, nao daqui",
+  );
+  const reduced = sellCss.slice(
+    sellCss.indexOf("@media (prefers-reduced-motion: reduce)"),
+  );
+  for (const selector of [
+    ".sell-receipt,",
+    ".sell-product-qty,",
+    ".sell-cart li",
+  ]) {
+    assert.ok(
+      reduced.includes(selector),
+      `sell reduced-motion cobre ${selector}`,
+    );
   }
 });
 /*
@@ -364,10 +539,12 @@ const BRASA_V2 = [
 /** Todas as declaracoes de um token num texto CSS, com o valor cru. */
 function declarations(css, token) {
   const escaped = token.replace(/-/g, "\\-");
-  return [...css.matchAll(new RegExp(`${escaped}:\\s*([^;]+);`, "g"))].map((match) => ({
-    value: match[1].trim(),
-    index: match.index,
-  }));
+  return [...css.matchAll(new RegExp(`${escaped}:\\s*([^;]+);`, "g"))].map(
+    (match) => ({
+      value: match[1].trim(),
+      index: match.index,
+    }),
+  );
 }
 
 /**
@@ -390,19 +567,31 @@ function blocoBase(css) {
 
 test("[Brasa v2] o recorte do bloco base deixa o bloco compacto e o escuro de fora", () => {
   const base = blocoBase(tokens);
-  const compacto = tokens.indexOf('[data-ui-version="2"][data-density="compact"]');
+  const compacto = tokens.indexOf(
+    '[data-ui-version="2"][data-density="compact"]',
+  );
   const escuro = tokens.indexOf('[data-theme="dark"] [data-ui-version="2"]');
   assert.ok(compacto > base.fim && escuro > base.fim);
   // Um token plantado no bloco compacto (antes do escuro) cai fora do recorte.
   const ancora = '[data-ui-version="2"] [data-density="compact"] {';
   assert.ok(tokens.includes(ancora), "o bloco compacto mudou de forma");
-  const plantado = tokens.replace(ancora, `${ancora}\n    --ros-duration-arm: 300ms;`);
+  const plantado = tokens.replace(
+    ancora,
+    `${ancora}\n    --ros-duration-arm: 300ms;`,
+  );
   const recorte = blocoBase(plantado);
   const fora = declarations(plantado, "--ros-duration-arm").filter(
     ({ index }) => index > recorte.fim,
   );
-  assert.equal(fora.length, 1, "o plantio no bloco compacto fica fora do bloco base");
-  assert.ok(fora[0].index < plantado.indexOf('[data-theme="dark"] [data-ui-version="2"]'));
+  assert.equal(
+    fora.length,
+    1,
+    "o plantio no bloco compacto fica fora do bloco base",
+  );
+  assert.ok(
+    fora[0].index <
+      plantado.indexOf('[data-theme="dark"] [data-ui-version="2"]'),
+  );
 });
 
 test("[Brasa v2] os cinco tokens: um valor so, no bloco base, valendo nos dois temas", () => {
@@ -419,7 +608,11 @@ test("[Brasa v2] os cinco tokens: um valor so, no bloco base, valendo nos dois t
       `${token} declarado uma vez, com ${ms}ms`,
     );
     assert.ok(dentroDoBase(found[0]), `${token} mora no bloco base`);
-    assert.equal(declarations(darkCss, token).length, 0, `${token} nao muda com o tema`);
+    assert.equal(
+      declarations(darkCss, token).length,
+      0,
+      `${token} nao muda com o tema`,
+    );
   }
   const count = declarations(tokens, "--ros-breath-count");
   assert.deepEqual(
@@ -437,7 +630,9 @@ test("[Brasa v2] paridade: CSS, espelho JS, mockup aprovado e a pagina da lingua
   assert.notEqual(slow, -1, "o mockup mudou de forma");
   const mockupRoot = mockup.slice(0, slow);
   for (const { token, mirror, ms } of BRASA_V2) {
-    const css = Number(/^(\d+)ms$/.exec(declarations(tokens, token)[0].value)[1]);
+    const css = Number(
+      /^(\d+)ms$/.exec(declarations(tokens, token)[0].value)[1],
+    );
     assert.equal(css, ms);
     assert.equal(
       Math.round(rosMotion.duration[mirror] * 1000),
@@ -455,17 +650,29 @@ test("[Brasa v2] paridade: CSS, espelho JS, mockup aprovado e a pagina da lingua
     );
   }
   assert.equal(rosMotion.breathCount, 3);
-  assert.equal(Number(declarations(tokens, "--ros-breath-count")[0].value), rosMotion.breathCount);
+  assert.equal(
+    Number(declarations(tokens, "--ros-breath-count")[0].value),
+    rosMotion.breathCount,
+  );
   assert.deepEqual(
     declarations(mockupRoot, "--ros-breath-count").map(({ value }) => value),
     ["3"],
   );
   assert.ok(brasaDoc.includes("| `--ros-breath-count` | 3 |"));
   // As duas regras novas estao escritas na tabela das regras, nao so citadas.
-  assert.match(brasaDoc, /\| \*\*Trânsito\*\* \| [^|]*o sentido do voo diz quem manda/);
-  assert.match(brasaDoc, /\| \*\*Fôlego\*\* \| Espera humana respira três vezes e para/);
+  assert.match(
+    brasaDoc,
+    /\| \*\*Trânsito\*\* \| [^|]*o sentido do voo diz quem manda/,
+  );
+  assert.match(
+    brasaDoc,
+    /\| \*\*Fôlego\*\* \| Espera humana respira três vezes e para/,
+  );
   assert.match(brasaDoc, /^## Trânsito: o sentido do voo diz quem manda$/m);
-  assert.match(brasaDoc, /^## Fôlego: espera humana respira três vezes e para$/m);
+  assert.match(
+    brasaDoc,
+    /^## Fôlego: espera humana respira três vezes e para$/m,
+  );
 });
 
 /*
@@ -474,7 +681,12 @@ test("[Brasa v2] paridade: CSS, espelho JS, mockup aprovado e a pagina da lingua
  * palco, e o `<body>` e um no real do jsdom, para provar que o ponto entra e
  * sai.
  */
-function palco({ reduced = false, hidden = false, cssTokens = {}, recusa = () => false } = {}) {
+function palco({
+  reduced = false,
+  hidden = false,
+  cssTokens = {},
+  recusa = () => false,
+} = {}) {
   const voos = [];
   const body = document.createElement("div");
   const view = {
@@ -492,7 +704,8 @@ function palco({ reduced = false, hidden = false, cssTokens = {}, recusa = () =>
     createElement(tag) {
       const node = document.createElement(tag);
       node.animate = (frames, timing) => {
-        if (recusa(timing.easing)) throw new TypeError(`easing invalido: ${timing.easing}`);
+        if (recusa(timing.easing))
+          throw new TypeError(`easing invalido: ${timing.easing}`);
         const voo = { node, frames, timing, onfinish: null, oncancel: null };
         voos.push(voo);
         return voo;
@@ -523,7 +736,10 @@ test("[Transito] sem opcoes o voo do Vender e o de antes: ros-fly, 520 ms, a mes
   // Parte do centro da origem e termina no centro do destino.
   assert.equal(voo.node.style.left, "30px");
   assert.equal(voo.node.style.top, "310px");
-  assert.match(voo.frames.at(-1).transform, /calc\(-50% \+ 200px\), calc\(-50% \+ -260px\)/);
+  assert.match(
+    voo.frames.at(-1).transform,
+    /calc\(-50% \+ 200px\), calc\(-50% \+ -260px\)/,
+  );
   assert.equal(body.children.length, 1, "o ponto voa no <body>");
   voo.onfinish();
   assert.equal(body.children.length, 0, "e sai quando pousa");
@@ -555,7 +771,10 @@ test("[Transito] o voo nao tem numero proprio: segue o espelho rosMotion", () =>
   // fly-to.ts, este voo ainda sairia com 520 ms e cubic-bezier(0.2, 0, 0, 1).
   const { flyTo: voarComOutroEspelho } = loadComponent("ui/fly-to.ts", {
     "../design-system/v2/motion-config": {
-      rosMotion: { duration: { fly: 0.9 }, ease: { standard: [0.1, 0.2, 0.3, 0.4] } },
+      rosMotion: {
+        duration: { fly: 0.9 },
+        ease: { standard: [0.1, 0.2, 0.3, 0.4] },
+      },
     },
   });
   const { voos, from, to } = palco();
@@ -586,7 +805,10 @@ test("[Transito] curva do token que o motor recusa: o voo sai com a curva do esp
     },
   });
   voar(from, to, { className: "maq-fly" });
-  assert.deepEqual(tentativas, ["linear(0, 0.4 30%, 1)", "cubic-bezier(0.2, 0, 0, 1)"]);
+  assert.deepEqual(tentativas, [
+    "linear(0, 0.4 30%, 1)",
+    "cubic-bezier(0.2, 0, 0, 1)",
+  ]);
   assert.equal(voos.length, 1, "o Transito voa, nao some");
   assert.equal(voos[0].timing.easing, "cubic-bezier(0.2, 0, 0, 1)");
   assert.equal(voos[0].node.className, "maq-fly");
@@ -603,7 +825,10 @@ test("[Transito] motor que recusa toda curva nao deixa o ponto preso na tela", (
   });
   assert.doesNotThrow(() => voar(from, to, { className: "maq-fly" }));
   // Tenta o token e o espelho, uma vez cada, e desiste sem erro.
-  assert.deepEqual(tentativas, ["mola-que-nao-existe", "cubic-bezier(0.2, 0, 0, 1)"]);
+  assert.deepEqual(tentativas, [
+    "mola-que-nao-existe",
+    "cubic-bezier(0.2, 0, 0, 1)",
+  ]);
   assert.equal(voos.length, 0);
   assert.equal(body.children.length, 0);
 });
@@ -681,7 +906,8 @@ const RESPIRACAO_SEM_FIM_ANTIGA = new Map([
   ["ember-breathe", ["theme-command.css", "theme-ember.css"]],
 ]);
 const eDividaAntiga = ({ file, nome, vezes }) =>
-  vezes === Number.POSITIVE_INFINITY && (RESPIRACAO_SEM_FIM_ANTIGA.get(nome) ?? []).includes(file);
+  vezes === Number.POSITIVE_INFINITY &&
+  (RESPIRACAO_SEM_FIM_ANTIGA.get(nome) ?? []).includes(file);
 /**
  * Bloco que troca so o NOME da camada e herda a contagem de uma regra menos
  * especifica (a cascata, que um teste estatico nao resolve). A heranca vale
@@ -701,12 +927,16 @@ const CONTAGEM_HERDADA = [
 ];
 const herdaContagem = ({ file, seletor, nome }) =>
   CONTAGEM_HERDADA.some(
-    (heranca) => heranca.file === file && heranca.seletor === seletor && heranca.nome === nome,
+    (heranca) =>
+      heranca.file === file &&
+      heranca.seletor === seletor &&
+      heranca.nome === nome,
   );
 const PALAVRAS_DO_ATALHO =
   /^(none|both|forwards|backwards|infinite|linear|ease|ease-in|ease-out|ease-in-out|step-start|step-end|alternate|alternate-reverse|reverse|normal|running|paused)$/;
 /** Token que, pelo nome, guarda um tempo ou uma curva (nunca uma contagem). */
-const TOKEN_DE_TEMPO_OU_CURVA = /var\(--[\w-]*(duration|dur|delay|ease|curve|spring|stagger)/;
+const TOKEN_DE_TEMPO_OU_CURVA =
+  /var\(--[\w-]*(duration|dur|delay|ease|curve|spring|stagger)/;
 
 const lerFolhas = (raiz, prefixo) =>
   walk(raiz, /\.css$/).map((file) => ({
@@ -717,7 +947,10 @@ const lerFolhas = (raiz, prefixo) =>
   }));
 const folhas = lerFolhas(src, "");
 /** A pagina publica (apps/menu/src): a Conta na Mesa tambem respira tres vezes. */
-const folhasDaLoja = lerFolhas(join(src, "..", "..", "menu", "src"), "menu/src/");
+const folhasDaLoja = lerFolhas(
+  join(src, "..", "..", "menu", "src"),
+  "menu/src/",
+);
 
 /** Divide um valor no separador dado, so no topo (fora de parenteses). */
 function dividirNoTopo(valor, separador) {
@@ -743,7 +976,10 @@ function eTempoOuCurva(parte) {
   if (/^-?\d*\.?\d+m?s$/.test(parte)) return true;
   if (/^(cubic-bezier|steps|linear)\(/.test(parte)) return true;
   if (/^var\(/.test(parte)) return TOKEN_DE_TEMPO_OU_CURVA.test(parte);
-  return /^calc\(/.test(parte) && (/\d(ms|s)\b/.test(parte) || TOKEN_DE_TEMPO_OU_CURVA.test(parte));
+  return (
+    /^calc\(/.test(parte) &&
+    (/\d(ms|s)\b/.test(parte) || TOKEN_DE_TEMPO_OU_CURVA.test(parte))
+  );
 }
 
 /**
@@ -758,12 +994,16 @@ function camadaDoAtalho(camada) {
   );
   const contagem = partes.find(
     (parte) =>
-      /^\d+(\.\d+)?$/.test(parte) || parte === "infinite" || parte === "var(--ros-breath-count)",
+      /^\d+(\.\d+)?$/.test(parte) ||
+      parte === "infinite" ||
+      parte === "var(--ros-breath-count)",
   );
   const desconhecida = partes.find(
     (parte) => /^(var|calc)\(/.test(parte) && !eTempoOuCurva(parte),
   );
-  const direcao = partes.find((parte) => /^(alternate|alternate-reverse)$/.test(parte));
+  const direcao = partes.find((parte) =>
+    /^(alternate|alternate-reverse)$/.test(parte),
+  );
   return {
     nome,
     contagem: contagem ?? desconhecida ?? "1",
@@ -805,13 +1045,18 @@ function medirRespiracoes(lista) {
         } else if (propriedade === "animation-name") nomes = lidas;
         else if (propriedade === "animation-iteration-count") contagens = lidas;
         else if (propriedade === "animation-direction") direcoes = lidas;
-        else respiroNoTempo = lidas.map((tempo) => tempo.includes("var(--ros-duration-breath"));
+        else
+          respiroNoTempo = lidas.map((tempo) =>
+            tempo.includes("var(--ros-duration-breath"),
+          );
       }
       if (!nomes) continue;
       nomes.forEach((nome, i) => {
-        const doIndice = (valores) => (valores ? valores[i % valores.length] : undefined);
+        const doIndice = (valores) =>
+          valores ? valores[i % valores.length] : undefined;
         const respira =
-          (nome !== undefined && /breath/i.test(nome)) || doIndice(respiroNoTempo) === true;
+          (nome !== undefined && /breath/i.test(nome)) ||
+          doIndice(respiroNoTempo) === true;
         if (!respira) return;
         const contagem = doIndice(contagens);
         const idaEVolta = /^alternate/.test(doIndice(direcoes) ?? "normal");
@@ -819,7 +1064,10 @@ function medirRespiracoes(lista) {
         if (contagem === undefined) vezes = null;
         else if (contagem === "infinite") vezes = Number.POSITIVE_INFINITY;
         else if (contagem === "var(--ros-breath-count)") vezes = 3;
-        else vezes = /^\d+(\.\d+)?$/.test(contagem) ? Number(contagem) : Number.NaN;
+        else
+          vezes = /^\d+(\.\d+)?$/.test(contagem)
+            ? Number(contagem)
+            : Number.NaN;
         if (vezes !== null && idaEVolta) vezes /= 2;
         respiracoes.push({
           file,
@@ -839,13 +1087,16 @@ function foraDoFolego(respiracoes) {
   return respiracoes
     .filter((respiracao) => !eDividaAntiga(respiracao))
     .filter((respiracao) =>
-      respiracao.vezes === null ? !herdaContagem(respiracao) : !(respiracao.vezes <= 3),
+      respiracao.vezes === null
+        ? !herdaContagem(respiracao)
+        : !(respiracao.vezes <= 3),
     )
     .map(({ file, nome, contagem }) => `${file}: ${nome} ${contagem}`);
 }
 
 test("[Folego] a medida le cada camada: atalho multiplo, longhand e ida e volta", () => {
-  const sintetica = (css) => foraDoFolego(medirRespiracoes([{ file: "maq.css", css }]));
+  const sintetica = (css) =>
+    foraDoFolego(medirRespiracoes([{ file: "maq.css", css }]));
   // A respiracao escondida atras de outra animacao no mesmo atalho.
   assert.deepEqual(
     sintetica(
@@ -859,12 +1110,16 @@ test("[Folego] a medida le cada camada: atalho multiplo, longhand e ida e volta"
   ]);
   // Pelo tempo do token, mesmo sem "breath" no nome.
   assert.deepEqual(
-    sintetica(".a { animation: maq-pulse var(--ros-duration-breath) ease infinite; }"),
+    sintetica(
+      ".a { animation: maq-pulse var(--ros-duration-breath) ease infinite; }",
+    ),
     ["maq.css: maq-pulse infinite"],
   );
   // Longhands: o nome cita a respiracao e a contagem vem da mesma posicao.
   assert.deepEqual(
-    sintetica(".a { animation-name: maq-rise, maq-breathe; animation-iteration-count: 1, 6; }"),
+    sintetica(
+      ".a { animation-name: maq-rise, maq-breathe; animation-iteration-count: 1, 6; }",
+    ),
     ["maq.css: maq-breathe 6"],
   );
   // Longhand sem contagem no bloco: a contagem viria da cascata, nao vale.
@@ -873,11 +1128,16 @@ test("[Folego] a medida le cada camada: atalho multiplo, longhand e ida e volta"
   ]);
   // O longhand depois do atalho troca so a sua lista.
   assert.deepEqual(
-    sintetica(".a { animation: maq-breathe 2.4s ease 3; animation-iteration-count: infinite; }"),
+    sintetica(
+      ".a { animation: maq-breathe 2.4s ease 3; animation-iteration-count: infinite; }",
+    ),
     ["maq.css: maq-breathe infinite"],
   );
   // Ida e volta e meia respiracao: 6 alternate = 3; 8 alternate = 4.
-  assert.deepEqual(sintetica(".a { animation: cm-breathe 1.2s ease 6 alternate; }"), []);
+  assert.deepEqual(
+    sintetica(".a { animation: cm-breathe 1.2s ease 6 alternate; }"),
+    [],
+  );
   assert.deepEqual(
     sintetica(
       ".a { animation-name: maq-breathe; animation-iteration-count: 8; animation-direction: alternate; }",
@@ -894,7 +1154,9 @@ test("[Folego] a medida le cada camada: atalho multiplo, longhand e ida e volta"
   // Contagem por variavel ou conta que o teste nao le reprova, no atalho e
   // no longhand do mesmo jeito (calc do token x 2 sao 6 respiracoes).
   assert.deepEqual(
-    sintetica(".a { animation: maq-breathe var(--ros-duration-breath) ease var(--maq-n); }"),
+    sintetica(
+      ".a { animation: maq-breathe var(--ros-duration-breath) ease var(--maq-n); }",
+    ),
     ["maq.css: maq-breathe var(--maq-n)"],
   );
   assert.deepEqual(
@@ -922,22 +1184,34 @@ test("[Folego] a divida e a heranca valem so no lugar onde estao", () => {
   const medir = (file, css) => foraDoFolego(medirRespiracoes([{ file, css }]));
   // A divida antiga gira para sempre so na folha onde mora.
   assert.deepEqual(
-    medir("theme-ember.css", ".a { animation: ember-breathe 2.2s ease-in-out infinite; }"),
+    medir(
+      "theme-ember.css",
+      ".a { animation: ember-breathe 2.2s ease-in-out infinite; }",
+    ),
     [],
   );
   assert.deepEqual(
-    medir("maq.css", ".a { animation: ember-breathe 2.2s ease-in-out infinite; }"),
+    medir(
+      "maq.css",
+      ".a { animation: ember-breathe 2.2s ease-in-out infinite; }",
+    ),
     ["maq.css: ember-breathe infinite"],
   );
   // Na propria folha, o nome antigo com contagem finita acima de 3 reprova.
   assert.deepEqual(
-    medir("theme-ember.css", ".a { animation: ember-breathe 2.2s ease-in-out 10; }"),
+    medir(
+      "theme-ember.css",
+      ".a { animation: ember-breathe 2.2s ease-in-out 10; }",
+    ),
     ["theme-ember.css: ember-breathe 10"],
   );
   // A heranca vale no seletor do lead, nao em qualquer bloco da folha.
   const [heranca] = CONTAGEM_HERDADA;
   assert.deepEqual(
-    medir(heranca.file, `${heranca.seletor} { animation-name: ros-cascade-lead, bil-breathe; }`),
+    medir(
+      heranca.file,
+      `${heranca.seletor} { animation-name: ros-cascade-lead, bil-breathe; }`,
+    ),
     [],
   );
   assert.deepEqual(
@@ -951,15 +1225,24 @@ test("[Folego] toda respiracao respira no maximo tres vezes e para (fora a divid
   // A regra so vale se mede algo: hoje ha respiracoes no Caixa, na Conta,
   // nas Entregas, nas Mesas e no Brain, inclusive no atalho multiplo da fila
   // do Caixa.
-  assert.ok(respiracoes.length >= 7, `respiracoes encontradas: ${respiracoes.length}`);
+  assert.ok(
+    respiracoes.length >= 7,
+    `respiracoes encontradas: ${respiracoes.length}`,
+  );
   assert.ok(
     respiracoes.some(
       ({ file, nome, contagem }) =>
-        file === "components/billing/billing-v2.css" && nome === "bil-breathe" && contagem === "3",
+        file === "components/billing/billing-v2.css" &&
+        nome === "bil-breathe" &&
+        contagem === "3",
     ),
     "o atalho multiplo da fila do Caixa e medido",
   );
-  assert.deepEqual(foraDoFolego(respiracoes), [], "espera humana respira tres vezes e para");
+  assert.deepEqual(
+    foraDoFolego(respiracoes),
+    [],
+    "espera humana respira tres vezes e para",
+  );
   // A heranca nomeada existe de verdade no seletor nomeado.
   for (const heranca of CONTAGEM_HERDADA) {
     assert.ok(
@@ -979,7 +1262,9 @@ test("[Folego] toda respiracao respira no maximo tres vezes e para (fora a divid
       assert.ok(
         respiracoes.some(
           (respiracao) =>
-            respiracao.file === file && respiracao.nome === nome && eDividaAntiga(respiracao),
+            respiracao.file === file &&
+            respiracao.nome === nome &&
+            eDividaAntiga(respiracao),
         ),
         `${nome} saiu da divida em ${file}: tire da lista`,
       );
@@ -1005,7 +1290,8 @@ test("[Folego] a pagina publica tambem respira tres vezes e para", () => {
  */
 function infinitePorFolha(lista) {
   const medido = {};
-  const contar = (valor) => camadas(valor).filter((camada) => /\binfinite\b/.test(camada)).length;
+  const contar = (valor) =>
+    camadas(valor).filter((camada) => /\binfinite\b/.test(camada)).length;
   for (const { file, css } of lista) {
     let total = 0;
     for (const [, valor] of css.matchAll(
@@ -1047,7 +1333,10 @@ test("[Folego] a contagem de infinite e por camada, nao por declaracao", () => {
 test("[Folego] so a rede gira: nenhuma folha ganha infinite (a catraca so reprova quando sobe)", (t) => {
   const medido = infinitePorFolha(folhas);
   const arquivos = [
-    ...new Set([...Object.keys(medido), ...Object.keys(INFINITE_POR_FOLHA_EM_15_10)]),
+    ...new Set([
+      ...Object.keys(medido),
+      ...Object.keys(INFINITE_POR_FOLHA_EM_15_10),
+    ]),
   ].sort();
   const cresceu = [];
   const folga = [];
@@ -1064,7 +1353,8 @@ test("[Folego] so a rede gira: nenhuma folha ganha infinite (a catraca so reprov
   );
   // Baixar nao reprova: o pacote que apaga um giro antigo nao precisa tocar
   // este arquivo. A folga fica escrita para o integrador baixar o teto.
-  for (const linha of folga) t.diagnostic(`teto com folga (baixe o mapa): ${linha}`);
+  for (const linha of folga)
+    t.diagnostic(`teto com folga (baixe o mapa): ${linha}`);
   // O giro da rede continua onde sempre esteve.
   assert.match(components, /animation:\s*ds-spin[^;]*\binfinite\b/);
 });

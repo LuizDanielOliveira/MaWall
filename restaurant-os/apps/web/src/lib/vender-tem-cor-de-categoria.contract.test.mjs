@@ -671,7 +671,7 @@ test("toda superficie com brasa tem a regra que a acende, e vice-versa", () => {
 test("enquanto a venda registra, o ladrilho desligado tem cara de espera, sem brasa", () => {
   assert.match(
     tela,
-    /className=\{`sell-product\$\{[^`]*`\}\s*data-cat=\{group\.tone\}\s*disabled=\{sale\.isPending\}/,
+    /className=\{`sell-product\$\{[^`]*`\}\s*data-cat=\{group\.tone\}\s*disabled=\{sale\.isPending\s*\|\|\s*completionBusy\}/,
   );
   const desligado = bloco(folha, ".sell-product:disabled {");
   assert.match(desligado, /opacity: 0\.55;/);

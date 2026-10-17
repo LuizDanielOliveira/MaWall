@@ -1230,7 +1230,7 @@ html::view-transition-group(.sell-queue-tile) {
   gap: var(--ros-space-2);
   font-size: var(--ros-text-sm);
 }
-.sell-completion :where(p) {
+:where(.sell-completion) p {
   margin: 0;
   color: var(--ros-text-muted);
   font-size: var(--ros-text-sm);
@@ -1256,7 +1256,8 @@ html::view-transition-group(.sell-queue-tile) {
   font-size: var(--ros-text-sm);
   font-weight: 600;
 }
-.sell-completion-payments > :not(summary) {
+.sell-completion-payments > p,
+.sell-completion-payments > button {
   margin-top: var(--ros-space-2);
 }
 .sell-completion-hint {
@@ -1265,9 +1266,17 @@ html::view-transition-group(.sell-queue-tile) {
 .sell-completion .sell-completion-hint {
   padding-inline: 0;
 }
-.sell-completion :where(button, summary):focus-visible {
-  outline: 2px solid var(--ros-accent);
-  outline-offset: 3px;
+.sell-completion button:focus-visible,
+.sell-completion summary:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+@media (forced-colors: active) {
+  .sell-completion button:focus-visible,
+  .sell-completion summary:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
 }
 
 .sell-completion-state,

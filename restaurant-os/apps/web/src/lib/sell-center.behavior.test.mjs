@@ -1113,8 +1113,14 @@ test("conta paga continua visivel ate finalizar e impede registrar a proxima sac
     true,
     "queued preview retains the completed sale",
   );
+  assert.equal(
+    ui.product("water").disabled,
+    true,
+    "the current receipt retains the product controls too",
+  );
   await click(ui.element.querySelector('[data-print$="final-bill"]'));
   await waitFor(() => ui.register().disabled === false);
+  assert.equal(ui.product("water").disabled, false);
   assert.equal(ui.element.querySelector(".sell-bar").hidden, false);
   assert.equal(ui.element.querySelector(".sell-bar.is-awaiting-close"), null);
   assert.equal(ui.payments.length, 1);
