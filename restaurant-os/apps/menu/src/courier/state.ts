@@ -647,13 +647,18 @@ function paymentConfirmation(
   draft: DeclarationDraft,
   doorV2: boolean,
 ): string {
-  return JSON.stringify({
+  return JSON.stringify([
     doorV2,
-    payment: stop.payment,
-    declaration: doorV2
-      ? payChoice(stop, draft)
-      : declarationRequest(stop, draft),
-  });
+    stop.payment,
+    doorV2 ? payChoice(stop, draft) : declarationRequest(stop, draft),
+  ]);
+}
+
+function clearForStop<T extends { stopId: string }>(
+  held: T | null,
+  stopId: string,
+): T | null {
+  return held?.stopId === stopId ? null : held;
 }
 
 export function reduce(state: AppState, action: Action): AppState {
@@ -1109,17 +1114,13 @@ export function reduce(state: AppState, action: Action): AppState {
         return state;
       return {
         ...state,
-        doorPaid:
-          state.doorPaid?.stopId === action.stopId ? null : state.doorPaid,
+        doorPaid: clearForStop(state.doorPaid, action.stopId),
         declarationDraft: {
           stopId: action.stopId,
           method: action.method,
           tendered: same ? (state.declarationDraft?.tendered ?? null) : null,
         },
-        declarationError:
-          state.declarationError?.stopId === action.stopId
-            ? null
-            : state.declarationError,
+        declarationError: clearForStop(state.declarationError, action.stopId),
       };
     }
     case "declare-tendered": {
@@ -1131,8 +1132,7 @@ export function reduce(state: AppState, action: Action): AppState {
         return state;
       return {
         ...state,
-        doorPaid:
-          state.doorPaid?.stopId === action.stopId ? null : state.doorPaid,
+        doorPaid: clearForStop(state.doorPaid, action.stopId),
         declarationDraft: {
           // O resto do rascunho (a escolha da porta v2) fica.
           ...(same ? state.declarationDraft : null),
@@ -1149,8 +1149,7 @@ export function reduce(state: AppState, action: Action): AppState {
         ...state,
         declarationError: { stopId: action.stopId, text: action.text },
         // A porta v2: o pagamento que nao fecha volta ao passo do pagamento.
-        doorPaid:
-          state.doorPaid?.stopId === action.stopId ? null : state.doorPaid,
+        doorPaid: clearForStop(state.doorPaid, action.stopId),
       };
     case "pay": {
       /*
@@ -1171,8 +1170,7 @@ export function reduce(state: AppState, action: Action): AppState {
       const held = (draft as Readonly<Record<string, unknown>>)[action.field];
       return {
         ...state,
-        doorPaid:
-          state.doorPaid?.stopId === action.stopId ? null : state.doorPaid,
+        doorPaid: clearForStop(state.doorPaid, action.stopId),
         declarationDraft: {
           ...draft,
           ...(action.field === "method" &&
@@ -1184,10 +1182,7 @@ export function reduce(state: AppState, action: Action): AppState {
               ? action.value
               : null,
         },
-        declarationError:
-          state.declarationError?.stopId === action.stopId
-            ? null
-            : state.declarationError,
+        declarationError: clearForStop(state.declarationError, action.stopId),
       };
     }
     case "inc": {
