@@ -7,10 +7,7 @@ import {
 } from '@nestjs/common';
 import type { JwtPayload } from '../../auth/auth.types';
 import { PrismaService } from '../../database/prisma.service';
-import type {
-  DocumentBranchInfo,
-  DocumentEnvelope,
-} from '../../documents/documents.types';
+import type { DocumentEnvelope } from '../../documents/documents.types';
 import {
   emitterOf,
   FISCAL_XML_STORE,
@@ -314,7 +311,7 @@ export class FiscalDanfeService {
       title: 'DANFE NFC-e',
       issuedAt: new Date().toISOString(),
       layout: 'thermal-80mm',
-      branch: branch as DocumentBranchInfo,
+      branch: branch,
       data,
       footer: [],
     };
