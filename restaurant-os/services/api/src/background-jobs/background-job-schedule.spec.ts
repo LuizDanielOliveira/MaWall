@@ -251,4 +251,34 @@ describe('resolveBackgroundJobSchedule', () => {
       ),
     ).toBeNull();
   });
+
+  it('aceita a conta da nota fiscal no envelope sob demanda (fiscal.issue), e recusa a conta vazia ou torta', () => {
+    const janela = '2026-10-16T23:59:52.000Z';
+    const daConta = (data: unknown) =>
+      ({
+        id: 'fiscal-issue-tenant-1-conta-1',
+        name: BackgroundJobName.FiscalIssue,
+        data,
+        opts: {},
+        repeatJobKey: undefined,
+        timestamp: createdAt,
+      }) as Job<BackgroundJobData>;
+    const valido = {
+      schemaVersion: 2,
+      source: 'on-demand',
+      scheduledAt: janela,
+      scope: { tenantId: 'tenant-1', branchId: 'branch-1' },
+      billId: 'conta-1',
+    };
+    expect(resolveBackgroundJobSchedule(daConta(valido))).toEqual({
+      schemaVersion: 1,
+      source: 'legacy-job-timestamp',
+      timestamp: Date.parse(janela),
+    });
+    for (const billId of ['', 42, null]) {
+      expect(
+        resolveBackgroundJobSchedule(daConta({ ...valido, billId })),
+      ).toBeNull();
+    }
+  });
 });

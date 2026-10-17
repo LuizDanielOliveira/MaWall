@@ -41,6 +41,8 @@ export const BackgroundJobName = {
   StoreOrderReviewRedact: 'store-order-review.redact',
   // PK-30 (16/10/2026): a caixa de entrada da Point Mini.
   CardMachineInboxSync: 'card-machine-inbox.sync',
+  // Nota fiscal F3 (16/10/2026): a emissao da NFC-e pela Focus NFe.
+  FiscalIssue: 'fiscal.issue',
 } as const;
 
 export type BackgroundJobName =
@@ -71,12 +73,17 @@ export type BackgroundJobData =
    * nao espera o provedor, entao poe a passada da filial aqui, com `jobId` por
    * filial e janela de 8 s (dez telas viram uma passada). `scheduledAt` e o
    * comeco da janela, em ISO canonico: e o instante logico da execucao.
+   *
+   * `fiscal.issue` (nota fiscal F3) usa o mesmo envelope com `billId`: o
+   * efeito do `bill.closed` poe a conta fechada da filial ligada na fila, com
+   * `jobId` por conta.
    */
   | {
       schemaVersion: 2;
       source: 'on-demand';
       scheduledAt: string;
       scope: { tenantId: string; branchId: string };
+      billId?: string;
     };
 
 interface DeadLetterJobDataBase {
@@ -297,6 +304,27 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
     intervalConfigKey: 'CARD_MACHINE_INBOX_SYNC_INTERVAL_MS',
     defaultIntervalMs: 5 * 60_000,
     enabledConfigKey: 'CARD_MACHINE_INBOX_SYNC_ENABLED',
+  },
+  {
+    // A NOTA FISCAL (NFC-e, passo F3 da decisao do dono de 15/10/2026). Duas
+    // formas do mesmo job, no molde da caixa de entrada da Mini. A posta pelo
+    // efeito do `bill.closed` (`source: 'on-demand'`, com a filial e a
+    // conta) emite a nota daquela conta. A agendada (esta definicao, sem
+    // filial) e a rede, sob lease por nome e com orcamento de 20 s: acha o
+    // delivery DESPACHADO com CPF (o despacho nao publica evento), a conta
+    // fechada que a fila perdeu, a nota no meio e o XML nao guardado. Com o
+    // teto global `NFCE_ISSUANCE_*` fechado (o padrao), a
+    // passada volta sem uma consulta: nada liga sozinho (D9). Lane critica (a
+    // unica que todo ambiente tem); prioridade 25, atras do dinheiro parado
+    // (15) e da caixa de entrada da Mini (20). 30 s: a nota do delivery sai
+    // logo depois do despacho.
+    schedulerId: 'fiscal-issue-v1',
+    name: BackgroundJobName.FiscalIssue,
+    lane: BackgroundJobLane.Critical,
+    priority: 25,
+    intervalConfigKey: 'FISCAL_ISSUE_INTERVAL_MS',
+    defaultIntervalMs: 30_000,
+    enabledConfigKey: 'FISCAL_ISSUE_ENABLED',
   },
 ] as const;
 

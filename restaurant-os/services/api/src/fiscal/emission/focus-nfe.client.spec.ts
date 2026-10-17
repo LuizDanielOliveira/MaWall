@@ -501,6 +501,70 @@ describe('adaptador da Focus NFe (transporte falso)', () => {
     });
   });
 
+  /*
+   * FS-4b: o XML autorizado vai para o armazenamento privado. O Basic leva o
+   * token da empresa, entao o endereco do retrato e conferido: so o host da
+   * Focus do ambiente, so https, sem usuario embutido.
+   */
+  describe('baixar o XML', () => {
+    const XML = '<?xml version="1.0"?><nfeProc versao="4.00"/>';
+    const PATH = '/arquivos/11222333000181/202610/XMLs/chave-nfe.xml';
+
+    it('no host do ambiente: GET com o Basic da empresa e os bytes como vieram', async () => {
+      const { transport, focus } = client({
+        downloadXml: [{ status: 200, body: XML }],
+      });
+      const bytes = await focus.downloadXml(
+        { token: TOKEN },
+        'HOMOLOGACAO',
+        `${FOCUS_NFE_HOMOLOGATION_HOST}${PATH}`,
+      );
+      expect(bytes.toString('utf8')).toBe(XML);
+      expect(transport.calls).toHaveLength(1);
+      expect(transport.calls[0]).toMatchObject({
+        method: 'GET',
+        url: `${FOCUS_NFE_HOMOLOGATION_HOST}${PATH}`,
+      });
+      expect(transport.calls[0].headers?.Authorization).toBe(basic(TOKEN));
+    });
+
+    it('outro host, o host do outro ambiente, http ou usuario embutido: o token nem sai', async () => {
+      const { transport, focus } = client({});
+      for (const url of [
+        `https://atacante.example.com${PATH}`,
+        `${FOCUS_NFE_PRODUCTION_HOST}${PATH}`,
+        `${FOCUS_NFE_HOMOLOGATION_HOST.replace('https:', 'http:')}${PATH}`,
+        `${FOCUS_NFE_HOMOLOGATION_HOST.replace('https://', 'https://eu:senha@')}${PATH}`,
+        'nao e endereco',
+      ]) {
+        const error = await failure(
+          focus.downloadXml({ token: TOKEN }, 'HOMOLOGACAO', url),
+        );
+        expect(error.kind).toBe('INVALID_REQUEST');
+        expectNoSecret(error, TOKEN);
+      }
+      expect(transport.calls).toHaveLength(0);
+    });
+
+    it('corpo vazio e desfecho incerto (o job tenta de novo); 404 e NOT_FOUND', async () => {
+      const { focus } = client({
+        downloadXml: [
+          { status: 200, body: '' },
+          response('erro-404-nfce-nao-encontrada.json'),
+        ],
+      });
+      const url = `${FOCUS_NFE_HOMOLOGATION_HOST}${PATH}`;
+      const vazio = await failure(
+        focus.downloadXml({ token: TOKEN }, 'HOMOLOGACAO', url),
+      );
+      expect([vazio.kind, vazio.retryable]).toEqual(['UNKNOWN_OUTCOME', true]);
+      const ausente = await failure(
+        focus.downloadXml({ token: TOKEN }, 'HOMOLOGACAO', url),
+      );
+      expect(ausente.kind).toBe('NOT_FOUND');
+    });
+  });
+
   describe('cancelar', () => {
     const JUSTIFICATIVA = 'Cliente desistiu do pedido no balcao';
 

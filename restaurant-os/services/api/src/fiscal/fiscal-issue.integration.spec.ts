@@ -1,0 +1,2477 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { ConfigService } from '@nestjs/config';
+import type { ModuleRef } from '@nestjs/core';
+import type { PaymentMethod } from '@prisma/client';
+import { Client } from 'pg';
+import { BackgroundJobsService } from '../background-jobs/background-jobs.service';
+import { BackgroundJobName } from '../background-jobs/background-jobs.types';
+import { BillEventType } from '../bills/bill-events';
+import { PrismaService } from '../database/prisma.service';
+import type { PublishableOutboxEvent } from '../domain-events/domain-events.types';
+import { IntegrationEventEffectsRegistry } from '../domain-events/integration-event-effects.registry';
+import {
+  defineTenantIntegrationTest,
+  TenantIntegrationHarness,
+  type TenantScopedFixture,
+} from '../testing/tenant-integration-harness';
+import { FiscalDocumentRepository } from './documents/fiscal-document.repository';
+import {
+  buildFiscalXmlKey,
+  InMemoryFiscalXmlStore,
+} from './documents/fiscal-xml-storage';
+import { FiscalBillClosedEffect } from './emission/fiscal-bill-closed.effect';
+import {
+  FiscalEmissionService,
+  type FiscalIssueResult,
+} from './emission/fiscal-emission.service';
+import { EnvFiscalIssuerCredentials } from './emission/fiscal-issuer-credentials';
+import { FocusNfeClient } from './emission/focus-nfe.client';
+import {
+  FakeFocusNfeTransport,
+  type FocusScriptEntry,
+} from './emission/testing/focus-nfe.fake-transport';
+
+jest.setTimeout(90_000);
+
+/**
+ * A EMISSAO DA NOTA CONTRA O POSTGRES DE VERDADE (nota fiscal, passo F3).
+ *
+ * A Focus e falsa (o cliente e o real, o fio e o duble do FS-4a); o banco, o
+ * repositorio do documento fiscal, o armazenamento do XML (em memoria, com as
+ * regras do R2) e o escopo de tenant sao os de verdade. Aqui se prova:
+ *
+ *   - a CONTA FECHADA (balcao) vira nota AUTORIZADA, com a tentativa da chave
+ *     da conta, o diario e o XML guardado com hash;
+ *   - o EFEITO do `bill.closed` poe a conta no job `fiscal.issue` (jobId por
+ *     conta) so com a filial ligada e o teto aberto;
+ *   - a REPETICAO e idempotente POR CONTA: fechamento e varredura juntos fazem
+ *     UMA ida a Focus; a resposta perdida e CONSULTADA antes de reenviar, e
+ *     so a que a Focus nunca recebeu volta, com o MESMO `ref`;
+ *   - a REJEICAO e explicada (codigo estruturado e frase em portugues), nao
+ *     volta sozinha, e "Emitir de novo" reenvia a mesma nota; a SEFAZ fora do
+ *     ar (108) volta SOZINHA, depois do respiro;
+ *   - a RECUPERACAO: o pedido que nem saiu nao gasta tentativa; as 100
+ *     tentativas esgotadas nunca marcam rejeitada uma nota autorizada; a
+ *     SENDING velha e tomada e a nova e respeitada; a autorizada incompleta,
+ *     o XML que faltou guardar, a contingencia e a denegada;
+ *   - a PASSADA: a hora de cada nota e a do proprio envio, e uma filial nao
+ *     come a passada inteira;
+ *   - o DELIVERY so sai no DESPACHO e com o CPF dado ("CPF na nota"), com
+ *     indPres 4 e endereco; sem CPF a entrega ESPERA, sem nota rejeitada e
+ *     sem ir a Focus. O Pix sai integrado quando a cobranca TRAZ o
+ *     endToEndId: aqui ele e semeado na cobranca, porque o escritor (o
+ *     trilho de pagamentos, quando o Pix do Mercado Pago liquida) ainda nao
+ *     existe; sem ele o Pix sai nao integrado (2);
+ *   - a recusa da CONTA DA FILIAL no provedor (401, certificado) nao
+ *     rejeita a venda: a nota espera e sai depois do conserto, sem gastar
+ *     tentativa;
+ *   - a nota criada pelo CPF numa conta que foi cancelada, ou que nunca
+ *     fecha (7 dias), e descartada uma vez pela passada;
+ *   - o freio pelo ambiente da NOTA, e a conta fechada fora da janela de
+ *     24 h contada (nao emitida);
+ *   - os PAGAMENTOS: Mini nao integrada (2) com o comprovante, Smart integrada
+ *     (1), cartao online (1), dinheiro com troco;
+ *   - NADA SAI com o teto global fechado, com a filial desligada, com a
+ *     producao fechada nem para a venda de antes de a filial ligar (D9);
+ *   - a migracao do endToEndId recusa o identificador torto e o de cartao.
+ */
+
+const CNPJ = '11222333000181';
+const COMPANY = '123456';
+const TOKEN = 'tokendeteste0000emissao';
+const CPF = '12345678909';
+const E2E = 'E1823612020261016153012345abcdeF';
+const XML = '<?xml version="1.0" encoding="UTF-8"?><nfeProc versao="4.00"/>';
+
+const OPEN_CEILING: Record<string, string> = {
+  NFCE_ISSUANCE_ENABLED: 'true',
+  NFCE_ISSUANCE_ENV: 'homologation',
+  NFCE_CERTIFICATION_STATE: 'HOMOLOGATION_CERTIFIED',
+  [`FOCUS_NFE_TOKEN_HOMOLOGACAO_${COMPANY}`]: TOKEN,
+};
+
+/** Numeros de nota unicos no banco descartavel (a chave de acesso e unica). */
+let nextNumber = 1000 + Math.floor(Math.random() * 1_000_000);
+
+/** UF 35, AAMM 2610, CNPJ, modelo 65, serie 001, o numero, emissao 1. */
+function chave(numero: number): string {
+  return `35261011222333000181650010${String(numero).padStart(8, '0')}1123456789`;
+}
+
+/**
+ * A resposta autorizada da Focus (sem `ref`: o duble nao o conhece). A
+ * emissao responde 201; a consulta, 200.
+ */
+function autorizada(
+  numero = nextNumber++,
+  status = 201,
+  delayMs?: number,
+): FocusScriptEntry {
+  const key = chave(numero);
+  return {
+    status,
+    ...(delayMs ? { delayMs } : {}),
+    body: {
+      cnpj_emitente: CNPJ,
+      status: 'autorizado',
+      status_sefaz: '100',
+      mensagem_sefaz: 'Autorizado o uso da NF-e',
+      chave_nfe: `NFe${key}`,
+      numero: String(numero),
+      serie: '1',
+      numero_protocolo: '135260000000001',
+      caminho_xml_nota_fiscal: `/arquivos_development/${CNPJ}/202610/XMLs/${key}-nfe.xml`,
+      caminho_danfe: `/notas_fiscais_consumidor/NFe${key}.html`,
+      qrcode_url: `https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p=${key}|2|2|1|ABC`,
+      url_consulta_nf:
+        'https://www.homologacao.nfce.fazenda.sp.gov.br/consulta',
+    },
+  };
+}
+
+/** A resposta da SEFAZ que recusou (`erro_autorizacao`) com o `cStat`. */
+function recusada(
+  statusSefaz: string,
+  campo: string,
+  status = 201,
+): FocusScriptEntry {
+  return {
+    status,
+    body: {
+      cnpj_emitente: CNPJ,
+      status: 'erro_autorizacao',
+      status_sefaz: statusSefaz,
+      mensagem_sefaz: `Rejeicao ${statusSefaz}`,
+      erros: [{ mensagem: 'Campo recusado', campo }],
+    },
+  };
+}
+
+/** Autorizada OFFLINE, ainda nao efetivada: contingencia, sem protocolo. */
+function emContingencia(numero = nextNumber++): FocusScriptEntry {
+  const key = chave(numero);
+  return {
+    status: 201,
+    body: {
+      cnpj_emitente: CNPJ,
+      status: 'autorizado',
+      chave_nfe: `NFe${key}`,
+      numero: String(numero),
+      serie: '1',
+      contingencia_offline: true,
+      contingencia_offline_efetivada: false,
+      caminho_danfe: `/notas_fiscais_consumidor/NFe${key}.html`,
+    },
+  };
+}
+
+function denegada(): FocusScriptEntry {
+  return {
+    status: 201,
+    body: {
+      cnpj_emitente: CNPJ,
+      status: 'denegado',
+      status_sefaz: '302',
+      mensagem_sefaz: 'Uso Denegado: Irregularidade fiscal do destinatario',
+    },
+  };
+}
+
+/** A Focus nao conhece o `ref`: a nota nunca chegou la. */
+const naoEncontrada: FocusScriptEntry = {
+  status: 404,
+  body: { codigo: 'nao_encontrado', mensagem: 'Nota fiscal nao encontrada' },
+};
+
+const xmlOk: FocusScriptEntry = { status: 200, body: XML };
+
+/** O XML autorizado com o protocolo da SEFAZ (`dhRecbto` em -03:00). */
+function xmlComProtocolo(recebidoEm: Date): FocusScriptEntry {
+  const local = new Date(recebidoEm.getTime() - 3 * 60 * 60_000)
+    .toISOString()
+    .slice(0, 19);
+  return {
+    status: 200,
+    body:
+      '<?xml version="1.0" encoding="UTF-8"?><nfeProc versao="4.00">' +
+      '<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb>' +
+      `<dhRecbto>${local}-03:00</dhRecbto>` +
+      '<nProt>135260000000001</nProt><cStat>100</cStat></infProt></protNFe>' +
+      '</nfeProc>',
+  };
+}
+
+type Scope = { tenantId: string; branchId: string };
+
+type Branch = Scope & {
+  categoryId: string;
+  productId: string;
+  productWithoutCodesId: string;
+};
+
+describe('a emissao da nota (integracao, nota fiscal F3)', () => {
+  let prisma: PrismaService;
+  let db: Client;
+  let tenantId: string;
+  let otherTenantId: string;
+  const harness = new TenantIntegrationHarness();
+  const tenantFixture: TenantScopedFixture = {
+    runInTenant: <T>(callback: () => T) =>
+      harness.runInTenant(tenantId, callback),
+  };
+  const ti = defineTenantIntegrationTest(() => tenantFixture);
+
+  beforeAll(async () => {
+    const databaseUrl = process.env.DATABASE_URL;
+    const disposableDb = process.env.TEST_DATABASE_NAME;
+    if (
+      !databaseUrl ||
+      !disposableDb ||
+      !/^mawall_test_[a-z0-9_]+$/i.test(disposableDb)
+    ) {
+      throw new Error('Disposable test database context is required');
+    }
+    prisma = harness.createPrisma(configService({ DATABASE_URL: databaseUrl }));
+    await prisma.onModuleInit();
+    const url = new URL(databaseUrl);
+    url.searchParams.delete('schema');
+    db = new Client({ connectionString: url.toString() });
+    await db.connect();
+    await db.query('SET search_path TO public');
+  });
+
+  beforeEach(async () => {
+    tenantId = randomUUID();
+    otherTenantId = randomUUID();
+    for (const id of [tenantId, otherTenantId]) {
+      await harness.createTenant(prisma, {
+        data: { id, name: 'Emissao da nota', slug: `emissao-nota-${id}` },
+      });
+    }
+  });
+
+  afterEach(async () => {
+    // A nota e o dinheiro sao RESTRICT (5 anos de guarda): o tenant fica no
+    // banco descartavel, mas a filial sai da passada das proximas provas.
+    await db.query(
+      `UPDATE "BranchFiscalProfile" SET "issuanceEnabledAt" = NULL
+        WHERE "tenantId" = ANY($1::text[])`,
+      [[tenantId, otherTenantId]],
+    );
+  });
+
+  afterAll(async () => {
+    await db.end();
+    await prisma.onModuleDestroy();
+  });
+
+  // -------------------------------------------------------------------------
+  // Montagem.
+  // -------------------------------------------------------------------------
+
+  type Kit = {
+    service: FiscalEmissionService;
+    transport: FakeFocusNfeTransport;
+    store: InMemoryFiscalXmlStore;
+    repository: FiscalDocumentRepository;
+    enqueued: Array<{ name: string; data: unknown; jobId: unknown }>;
+  };
+
+  function kit(env: Record<string, string> = OPEN_CEILING): Kit {
+    const transport = new FakeFocusNfeTransport();
+    const store = new InMemoryFiscalXmlStore();
+    const repository = new FiscalDocumentRepository(prisma);
+    const enqueued: Kit['enqueued'] = [];
+    const jobs = {
+      enqueueCritical: (
+        name: string,
+        data: unknown,
+        options?: { jobId?: string },
+      ) => {
+        enqueued.push({ name, data, jobId: options?.jobId });
+        return Promise.resolve({});
+      },
+    };
+    const moduleRef = {
+      get: (token: unknown) =>
+        token === BackgroundJobsService ? jobs : undefined,
+    } as unknown as ModuleRef;
+    const service = new FiscalEmissionService(
+      prisma,
+      repository,
+      new FocusNfeClient(transport),
+      store,
+      new EnvFiscalIssuerCredentials((key) => env[key]),
+      harness.tenantContext,
+      configService(env),
+      moduleRef,
+    );
+    return { service, transport, store, repository, enqueued };
+  }
+
+  /** A passada agendada, no escopo de sistema do job (allowlist). */
+  function sweep(service: FiscalEmissionService) {
+    return harness.tenantContext.runWithSystemScope(
+      {
+        name: 'background-job-execution',
+        owner: 'BackgroundJobProcessor.process',
+        reason: 'Executar job global allowlisted fiscal.issue',
+        subject: 'fiscal.issue',
+      },
+      () => service.sweep(),
+    );
+  }
+
+  async function seedBranch(
+    owner: string,
+    options: {
+      enabledAt?: Date | null;
+      environment?: 'HOMOLOGACAO' | 'PRODUCAO';
+    } = {},
+  ): Promise<Branch> {
+    return harness.runInTenant(owner, async () => {
+      const branch = await prisma.branch.create({
+        data: {
+          tenantId: owner,
+          name: 'Filial da nota',
+          slug: `filial-emissao-${randomUUID()}`,
+        },
+      });
+      const scope = { tenantId: owner, branchId: branch.id };
+      const category = await prisma.category.create({
+        data: { ...scope, name: 'Lanches' },
+      });
+      await prisma.categoryFiscalCode.create({
+        data: {
+          ...scope,
+          categoryId: category.id,
+          ncm: '21069090',
+          cfop: '5102',
+          csosn: '102',
+          origin: 0,
+          unit: 'UN',
+          source: 'MANUAL',
+        },
+      });
+      const product = await prisma.product.create({
+        data: {
+          ...scope,
+          name: 'X-Burger',
+          sku: 'XBURGER',
+          priceCents: 2_500,
+          categoryId: category.id,
+        },
+      });
+      const semCodigo = await prisma.product.create({
+        data: { ...scope, name: 'Prato sem codigo', priceCents: 2_500 },
+      });
+      const enabledAt =
+        options.enabledAt === undefined
+          ? new Date(Date.now() - 60 * 60_000)
+          : options.enabledAt;
+      await prisma.branchFiscalProfile.create({
+        data: {
+          ...scope,
+          cnpj: CNPJ,
+          stateRegistration: '123456789',
+          taxRegime: 1,
+          legalName: 'Restaurante de Teste LTDA',
+          addressStreet: 'Rua Teste',
+          addressNumber: '100',
+          addressDistrict: 'Centro',
+          addressPostalCode: '01001000',
+          cityIbgeCode: '3550308',
+          cityName: 'Sao Paulo',
+          state: 'SP',
+          sefazEnvironment: options.environment ?? 'HOMOLOGACAO',
+          issuerCompanyRef: COMPANY,
+          certificateValidUntil: new Date(Date.now() + 365 * 86_400_000),
+          certificateFingerprint: 'a'.repeat(64),
+          issuanceEnabledAt: enabledAt,
+        },
+      });
+      return {
+        ...scope,
+        categoryId: category.id,
+        productId: product.id,
+        productWithoutCodesId: semCodigo.id,
+      };
+    });
+  }
+
+  type PaymentSeed = {
+    method: PaymentMethod;
+    amountCents: number;
+    changeCents?: number;
+    receipt?: { cardType: 'credit' | 'debit'; brand: string; auth: string };
+    charge?: {
+      rail: 'PIX' | 'CARD' | 'TERMINAL';
+      terminalKind?: 'debit' | 'credit';
+      brand?: string;
+      cardPaymentType?: string;
+      auth?: string;
+      endToEndId?: string;
+    };
+  };
+
+  /** Conta de balcao (pedido para viagem, como no caixa), com pagamentos. */
+  async function counterBill(
+    branch: Branch,
+    input: {
+      productId?: string;
+      quantity?: number;
+      payments: PaymentSeed[];
+      status?: 'CLOSED' | 'OPEN';
+      closedAt?: Date;
+    },
+  ): Promise<string> {
+    const scope = { tenantId: branch.tenantId, branchId: branch.branchId };
+    const quantity = input.quantity ?? 1;
+    const total = 2_500 * quantity;
+    return harness.runInTenant(branch.tenantId, async () => {
+      const order = await prisma.order.create({
+        data: {
+          ...scope,
+          channel: 'COUNTER',
+          createdBy: randomUUID(),
+          totalCents: total,
+        },
+      });
+      const item = await prisma.orderItem.create({
+        data: {
+          ...scope,
+          orderId: order.id,
+          productId: input.productId ?? branch.productId,
+          quantity,
+          unitPriceCents: 2_500,
+        },
+      });
+      const closed = (input.status ?? 'CLOSED') === 'CLOSED';
+      const bill = await prisma.bill.create({
+        data: {
+          ...scope,
+          orderId: order.id,
+          channel: 'COUNTER',
+          status: closed ? 'CLOSED' : 'OPEN',
+          subtotalCents: total,
+          totalCents: total,
+          paidCents: closed ? total : 0,
+          closedAt: closed ? (input.closedAt ?? new Date()) : null,
+        },
+      });
+      await prisma.billItem.create({
+        data: {
+          ...scope,
+          billId: bill.id,
+          orderItemId: item.id,
+          nameSnapshot: 'X-Burger',
+          quantity,
+          unitPriceCents: 2_500,
+          totalCents: total,
+        },
+      });
+      await seedPayments(scope, bill.id, input.payments);
+      return bill.id;
+    });
+  }
+
+  async function seedPayments(
+    scope: Scope,
+    billId: string,
+    payments: PaymentSeed[],
+  ) {
+    const base = Date.now() - 10 * 60_000;
+    for (const [index, payment] of payments.entries()) {
+      const change = payment.changeCents ?? 0;
+      const record = await prisma.externalPaymentRecord.create({
+        data: {
+          ...scope,
+          billId,
+          method: payment.method,
+          amountCents: payment.amountCents,
+          tenderedCents: payment.amountCents + change,
+          changeCents: change,
+          createdBy: randomUUID(),
+          createdAt: new Date(base + index * 1_000),
+        },
+      });
+      if (payment.receipt) {
+        await prisma.cardMachineReceipt.create({
+          data: {
+            ...scope,
+            paymentId: record.id,
+            provider: 'mercadopago',
+            providerPaymentId: String(
+              1_000_000_000 + Math.floor(Math.random() * 8_000_000_000),
+            ),
+            accountRef: 'conta-mp-filial',
+            liveMode: false,
+            cardType: payment.receipt.cardType,
+            cardBrand: payment.receipt.brand,
+            authorizationCode: payment.receipt.auth,
+            amountCents: payment.amountCents,
+            approvedAt: new Date(),
+            linkedBy: randomUUID(),
+          },
+        });
+      }
+      if (payment.charge) {
+        await prisma.paymentCharge.create({
+          data: {
+            ...scope,
+            billId,
+            provider: 'mercadopago',
+            providerChargeId: `mp-${randomUUID()}`,
+            rail: payment.charge.rail,
+            terminalKind: payment.charge.terminalKind ?? null,
+            cardBrand: payment.charge.brand ?? null,
+            cardPaymentType: payment.charge.cardPaymentType ?? null,
+            authorizationCode: payment.charge.auth ?? null,
+            pixEndToEndId: payment.charge.endToEndId ?? null,
+            amountCents: payment.amountCents,
+            status: 'SETTLED',
+            createdBy: randomUUID(),
+            createdAt: new Date(base + index * 1_000),
+          },
+        });
+      }
+    }
+  }
+
+  /** Pedido de entrega do link proprio, pago por Pix online, ainda na loja. */
+  async function deliveryBill(
+    branch: Branch,
+    options: { address?: boolean } = {},
+  ): Promise<{ billId: string; deliveryId: string }> {
+    const scope = { tenantId: branch.tenantId, branchId: branch.branchId };
+    return harness.runInTenant(branch.tenantId, async () => {
+      const order = await prisma.order.create({
+        data: {
+          ...scope,
+          channel: 'DELIVERY',
+          origin: 'PUBLIC_LINK',
+          createdBy: randomUUID(),
+          totalCents: 3_000,
+        },
+      });
+      const item = await prisma.orderItem.create({
+        data: {
+          ...scope,
+          orderId: order.id,
+          productId: branch.productId,
+          quantity: 1,
+          unitPriceCents: 2_500,
+        },
+      });
+      const bill = await prisma.bill.create({
+        data: {
+          ...scope,
+          orderId: order.id,
+          channel: 'DELIVERY',
+          status: 'PAID',
+          subtotalCents: 3_000,
+          totalCents: 3_000,
+          paidCents: 3_000,
+        },
+      });
+      await prisma.billItem.createMany({
+        data: [
+          {
+            ...scope,
+            billId: bill.id,
+            orderItemId: item.id,
+            nameSnapshot: 'X-Burger',
+            quantity: 1,
+            unitPriceCents: 2_500,
+            totalCents: 2_500,
+          },
+          {
+            ...scope,
+            billId: bill.id,
+            orderItemId: null,
+            nameSnapshot: 'Taxa de entrega',
+            quantity: 1,
+            unitPriceCents: 500,
+            totalCents: 500,
+          },
+        ],
+      });
+      await seedPayments(scope, bill.id, [
+        {
+          method: 'PIX_ONLINE',
+          amountCents: 3_000,
+          charge: { rail: 'PIX', endToEndId: E2E },
+        },
+      ]);
+      const withAddress = options.address ?? true;
+      await prisma.publicOrderTicket.create({
+        data: {
+          ...scope,
+          clientRequestId: randomUUID(),
+          trackingTokenHash: randomBytes(32).toString('hex'),
+          status: 'ACCEPTED',
+          channel: 'DELIVERY',
+          customerName: 'Maria Cliente',
+          customerPhone: '+5511999990000',
+          paymentIntent: 'PIX_ONLINE',
+          itemsSnapshot: [],
+          subtotalCents: 2_500,
+          deliveryFeeCents: 500,
+          totalCents: 3_000,
+          menuEtag: 'etag-teste',
+          expiresAt: new Date(Date.now() + 3_600_000),
+          sourceIpHash: 'b'.repeat(64),
+          orderId: order.id,
+          ...(withAddress
+            ? {
+                addressStreet: 'Rua das Flores',
+                addressNumber: '42',
+                addressDistrict: 'Jardim',
+                addressCity: 'Sao Paulo',
+                addressState: 'SP',
+                addressPostalCode: '01310100',
+              }
+            : {}),
+        },
+      });
+      const delivery = await prisma.deliveryOrder.create({
+        data: {
+          ...scope,
+          orderId: order.id,
+          code: `#D-${Math.floor(Math.random() * 9_000) + 1_000}`,
+          customerName: 'Maria Cliente',
+          addressLine: 'Rua das Flores, 42',
+          latitude: -23.56,
+          longitude: -46.65,
+          totalCents: 3_000,
+          status: 'ASSIGNED',
+        },
+      });
+      return { billId: bill.id, deliveryId: delivery.id };
+    });
+  }
+
+  function dispatch(branch: Branch, deliveryId: string) {
+    return harness.runInTenant(branch.tenantId, () =>
+      prisma.deliveryOrder.updateMany({
+        where: {
+          id: deliveryId,
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+        },
+        data: { status: 'DISPATCHED', dispatchedAt: new Date() },
+      }),
+    );
+  }
+
+  /** A entrega cancelada (`cancelDelivery`): a conta continua como estava. */
+  function cancelDelivery(branch: Branch, deliveryId: string) {
+    return harness.runInTenant(branch.tenantId, () =>
+      prisma.deliveryOrder.updateMany({
+        where: {
+          id: deliveryId,
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+        },
+        data: { status: 'CANCELLED' },
+      }),
+    );
+  }
+
+  const recordCpf = (k: Kit, branch: Branch, billId: string) =>
+    harness.runInTenant(branch.tenantId, () =>
+      k.service.recordRecipient(branch, billId, CPF, null),
+    );
+
+  const issue = (k: Kit, branch: Branch, billId: string) =>
+    harness.runInTenant(branch.tenantId, () =>
+      k.service.issueBill(branch, billId, { trigger: 'BILL_CLOSED' }),
+    );
+
+  const documentsOf = (branch: Branch, billId: string) =>
+    harness.runInTenant(branch.tenantId, () =>
+      prisma.fiscalDocument.findMany({
+        where: { tenantId: branch.tenantId, branchId: branch.branchId, billId },
+        orderBy: { createdAt: 'asc' },
+      }),
+    );
+
+  const attemptsOf = (branch: Branch, billId: string) =>
+    harness.runInTenant(branch.tenantId, () =>
+      prisma.fiscalDocumentAttempt.findMany({
+        where: { tenantId: branch.tenantId, branchId: branch.branchId, billId },
+        orderBy: { sequence: 'asc' },
+      }),
+    );
+
+  const eventsOf = (branch: Branch, documentId: string) =>
+    harness.runInTenant(branch.tenantId, () =>
+      prisma.fiscalDocumentEvent.findMany({
+        where: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          documentId,
+        },
+        orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
+      }),
+    );
+
+  /** O corpo que foi para a Focus na chamada `index` de emissao. */
+  function sentBody(k: Kit, index = 0): Record<string, unknown> {
+    const call = k.transport.callsTo('issueNfce')[index];
+    if (!call?.body) throw new Error(`sem emissao ${index}`);
+    return JSON.parse(call.body) as Record<string, unknown>;
+  }
+
+  function outcomeOf(result: FiscalIssueResult) {
+    return result.outcome;
+  }
+
+  /** A nota foi olhada ha `ms`: o respiro da passada conta daqui. */
+  async function lookedAgo(documentId: string, ms: number) {
+    await db.query(
+      `UPDATE "FiscalDocument" SET "updatedAt" = $1 WHERE "id" = $2`,
+      [new Date(Date.now() - ms), documentId],
+    );
+  }
+
+  /** As tentativas 2..100 da conta, gastas (o teto da CHECK do F2). */
+  async function spendAttempts(
+    branch: Branch,
+    billId: string,
+    documentId: string,
+  ) {
+    const startedAt = new Date(Date.now() - 60_000);
+    await harness.runInTenant(branch.tenantId, () =>
+      prisma.fiscalDocumentAttempt.createMany({
+        data: Array.from({ length: 99 }, (_, index) => ({
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          billId,
+          documentId,
+          kind: 'ISSUE',
+          sequence: index + 2,
+          idempotencyKey: `nfce-issue:${billId}:${index + 2}`,
+          status: 'FAILED',
+          startedAt,
+          finishedAt: startedAt,
+          outcomeCode: 'FOCUS_NFE_UNKNOWN_OUTCOME',
+        })),
+      }),
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Provas.
+  // -------------------------------------------------------------------------
+
+  ti(
+    'conta de balcao fechada vira nota AUTORIZADA: a tentativa da chave da conta, o diario e o XML guardado com hash',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        payments: [{ method: 'CASH', amountCents: 2_500, changeCents: 2_500 }],
+      });
+      const k = kit();
+      const numero = nextNumber++;
+      k.transport.push('issueNfce', autorizada(numero));
+      k.transport.push('downloadXml', xmlOk);
+
+      const result = await issue(k, branch, billId);
+      expect(result).toMatchObject({ outcome: 'AUTHORIZED', xml: 'STORED' });
+
+      const [document] = await documentsOf(branch, billId);
+      const key = chave(numero);
+      expect(document).toMatchObject({
+        status: 'AUTHORIZED',
+        accessKey: key,
+        series: 1,
+        number: numero,
+        authorizationProtocol: '135260000000001',
+        sefazEnvironment: 'HOMOLOGACAO',
+        totalCents: 2_500,
+        presenceIndicator: 1,
+        recipientTaxId: null,
+        statusCode: 'SEFAZ_100',
+        danfeUrl: `https://homologacao.focusnfe.com.br/notas_fiscais_consumidor/NFe${key}.html`,
+      });
+      const authorizedAt = document.authorizedAt as Date;
+      expect(
+        (document.cancellableUntil as Date).getTime() - authorizedAt.getTime(),
+      ).toBe(30 * 60_000);
+
+      // A tentativa e a da CONTA: `nfce-issue:<conta>:1`, terminada.
+      const attempts = await attemptsOf(branch, billId);
+      expect(
+        attempts.map(({ idempotencyKey, status, outcomeCode }) => ({
+          idempotencyKey,
+          status,
+          outcomeCode,
+        })),
+      ).toEqual([
+        {
+          idempotencyKey: `nfce-issue:${billId}:1`,
+          status: 'SUCCEEDED',
+          outcomeCode: 'AUTHORIZED',
+        },
+      ]);
+
+      // O diario conta a historia inteira, na ordem.
+      const events = await eventsOf(branch, document.id);
+      expect(events.map(({ type, toStatus }) => [type, toStatus])).toEqual([
+        ['CREATED', 'PENDING'],
+        ['SUBMITTED', 'PROCESSING'],
+        ['AUTHORIZED', 'AUTHORIZED'],
+        ['XML_STORED', null],
+      ]);
+
+      // O XML esta no armazenamento privado, na chave derivada da nota, e o
+      // hash do banco confere com os bytes.
+      const xmlKey = buildFiscalXmlKey({
+        scope: branch,
+        accessKey: key,
+        kind: 'AUTHORIZATION',
+      });
+      expect(document.xmlStorageKey).toBe(xmlKey);
+      const stored = await k.store.get(
+        branch,
+        xmlKey,
+        document.xmlSha256 as string,
+      );
+      expect(stored.toString('utf8')).toBe(XML);
+
+      // O pedido a Focus: o `ref` da nota, o token da empresa no Basic e o
+      // dinheiro com troco.
+      const [call] = k.transport.callsTo('issueNfce');
+      expect(call.url).toBe(
+        `https://homologacao.focusnfe.com.br/v2/nfce?ref=${document.providerRef}`,
+      );
+      expect(call.headers?.Authorization).toBe(
+        `Basic ${Buffer.from(`${TOKEN}:`).toString('base64')}`,
+      );
+      const body = sentBody(k);
+      expect(body).toMatchObject({
+        cnpj_emitente: CNPJ,
+        presenca_comprador: '1',
+        formas_pagamento: [{ forma_pagamento: '01', valor_pagamento: '50.00' }],
+        valor_troco: '25.00',
+      });
+      expect(body).not.toHaveProperty('cpf_destinatario');
+      k.transport.assertEveryCallScripted();
+    },
+  );
+
+  ti(
+    'o efeito do bill.closed poe a conta no job fiscal.issue com jobId por conta, so com a filial ligada e o teto aberto',
+    async () => {
+      const ligada = await seedBranch(tenantId);
+      const desligada = await seedBranch(tenantId, { enabledAt: null });
+      const k = kit();
+      const registry = new IntegrationEventEffectsRegistry();
+      const effect = new FiscalBillClosedEffect(registry, k.service);
+      effect.onModuleInit();
+      const billId = randomUUID();
+      const event = (
+        branch: Scope,
+        eventType: string = BillEventType.Closed,
+      ): PublishableOutboxEvent => ({
+        id: randomUUID(),
+        tenantId: branch.tenantId,
+        branchId: branch.branchId,
+        topic: 'restaurant-os.bill',
+        partitionKey: billId,
+        eventType,
+        eventVersion: 1,
+        aggregateType: 'Bill',
+        aggregateId: billId,
+        payload: { billId, status: 'CLOSED' },
+        metadata: null,
+        createdAt: new Date(),
+      });
+
+      await registry.run(event(ligada));
+      await registry.run(event(ligada, BillEventType.Opened));
+      await registry.run(event(desligada));
+      expect(k.enqueued).toHaveLength(1);
+      const [job] = k.enqueued;
+      expect(job.name).toBe(BackgroundJobName.FiscalIssue);
+      expect(job.jobId).toBe(`fiscal-issue-${tenantId}-${billId}`);
+      expect(job.data).toMatchObject({
+        schemaVersion: 2,
+        source: 'on-demand',
+        scope: { tenantId, branchId: ligada.branchId },
+        billId,
+      });
+
+      // Teto fechado: o efeito nem pergunta pela fila.
+      const fechado = kit({});
+      const otherRegistry = new IntegrationEventEffectsRegistry();
+      new FiscalBillClosedEffect(otherRegistry, fechado.service).onModuleInit();
+      await otherRegistry.run(event(ligada));
+      expect(fechado.enqueued).toHaveLength(0);
+      effect.onModuleDestroy();
+    },
+  );
+
+  ti(
+    'repeticao idempotente por conta: fechamento e varredura juntos fazem UMA ida a Focus, e a seguinte volta ALREADY_DONE',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        payments: [{ method: 'PIX_EXTERNAL', amountCents: 2_500 }],
+      });
+      const k = kit();
+      k.transport.push('issueNfce', autorizada());
+      k.transport.push('downloadXml', xmlOk);
+
+      const [primeira, segunda] = await Promise.all([
+        issue(k, branch, billId),
+        sweep(k.service),
+      ]);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+      const desfechos = [outcomeOf(primeira), ...Object.keys(segunda.outcomes)];
+      expect(desfechos).toContain('AUTHORIZED');
+
+      const depois = await issue(k, branch, billId);
+      expect(depois).toMatchObject({
+        outcome: 'ALREADY_DONE',
+        status: 'AUTHORIZED',
+      });
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+      expect(await documentsOf(branch, billId)).toHaveLength(1);
+      const attempts = await attemptsOf(branch, billId);
+      expect(attempts.map(({ status }) => status)).toEqual(['SUCCEEDED']);
+      const [document] = await documentsOf(branch, billId);
+      const created = (await eventsOf(branch, document.id)).filter(
+        ({ type }) => type === 'CREATED',
+      );
+      expect(created).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'resposta perdida: a nota enviada e CONSULTADA antes de reenviar, sem gastar tentativa; a hora da autorizacao vem do protocolo do XML',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        payments: [{ method: 'CASH', amountCents: 2_500 }],
+      });
+      const k = kit();
+      const numero = nextNumber++;
+      k.transport.push('issueNfce', { kind: 'timeout' });
+      // A consulta responde 200 (a emissao responde 201).
+      k.transport.push('getNfce', autorizada(numero, 200));
+
+      const primeira = await issue(k, branch, billId);
+      expect(primeira).toMatchObject({
+        outcome: 'PENDING_RETRY',
+        code: 'FOCUS_NFE_UNKNOWN_OUTCOME',
+      });
+      const [enviada] = await documentsOf(branch, billId);
+      expect(enviada.status).toBe('PROCESSING');
+      const [tentativa] = await attemptsOf(branch, billId);
+      // A SEFAZ autorizou 2 s depois do envio (o protocolo do XML diz).
+      const recebidaEm = new Date(
+        Math.floor(((tentativa.startedAt as Date).getTime() + 2_000) / 1_000) *
+          1_000,
+      );
+      k.transport.push('downloadXml', xmlComProtocolo(recebidaEm));
+
+      const segunda = await issue(k, branch, billId);
+      expect(segunda).toMatchObject({ outcome: 'AUTHORIZED', xml: 'STORED' });
+
+      // UMA emissao so: a nota que existe foi lida, nao reenviada.
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+      const consultas = k.transport.callsTo('getNfce');
+      expect(consultas).toHaveLength(1);
+      expect(new URL(consultas[0].url).pathname).toBe(
+        `/v2/nfce/${enviada.providerRef}`,
+      );
+      const attempts = await attemptsOf(branch, billId);
+      expect(
+        attempts.map(({ idempotencyKey, status, outcomeCode }) => [
+          idempotencyKey,
+          status,
+          outcomeCode,
+        ]),
+      ).toEqual([
+        [`nfce-issue:${billId}:1`, 'FAILED', 'FOCUS_NFE_UNKNOWN_OUTCOME'],
+      ]);
+      const [document] = await documentsOf(branch, billId);
+      expect(document).toMatchObject({
+        id: enviada.id,
+        status: 'AUTHORIZED',
+        number: numero,
+      });
+      // O prazo de cancelamento conta da autorizacao REAL (o protocolo), nao
+      // da hora em que o MaWall descobriu a nota.
+      expect(document.authorizedAt).toEqual(recebidaEm);
+      expect(document.cancellableUntil).toEqual(
+        new Date(recebidaEm.getTime() + 30 * 60_000),
+      );
+      const diario = await eventsOf(branch, document.id);
+      expect(
+        diario.map(({ type, detail }) => {
+          const value = (detail ?? {}) as Record<string, unknown>;
+          return [type, value.source ?? value.authorizedAtFrom ?? null];
+        }),
+      ).toEqual([
+        ['CREATED', null],
+        ['SUBMITTED', null],
+        ['AUTHORIZED', 'CONSULT'],
+        ['XML_STORED', 'XML_PROTOCOL'],
+      ]);
+      expect(await documentsOf(branch, billId)).toHaveLength(1);
+      k.transport.assertEveryCallScripted();
+    },
+  );
+
+  ti(
+    'resposta perdida que nunca chegou: a consulta da 404 e a nota sai de novo com o MESMO ref, na tentativa 2',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        payments: [{ method: 'CASH', amountCents: 2_500 }],
+      });
+      const k = kit();
+      k.transport.push('issueNfce', { kind: 'timeout' }, autorizada());
+      k.transport.push('getNfce', naoEncontrada);
+      k.transport.push('downloadXml', xmlOk);
+
+      await issue(k, branch, billId);
+      const [enviada] = await documentsOf(branch, billId);
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'AUTHORIZED',
+      });
+      const refs = k.transport
+        .callsTo('issueNfce')
+        .map((call) => new URL(call.url).searchParams.get('ref'));
+      expect(refs).toEqual([enviada.providerRef, enviada.providerRef]);
+      const attempts = await attemptsOf(branch, billId);
+      expect(
+        attempts.map(({ sequence, status }) => [sequence, status]),
+      ).toEqual([
+        [1, 'FAILED'],
+        [2, 'SUCCEEDED'],
+      ]);
+      // A autorizada pelo envio conta o prazo do comeco desse envio (nunca
+      // depois da autorizacao real).
+      const [document] = await documentsOf(branch, billId);
+      expect(document.authorizedAt).toEqual(attempts[1].startedAt);
+    },
+  );
+
+  ti(
+    'rejeicao da SEFAZ explicada: SEFAZ_778 com a frase e o campo; nao volta sozinha; Emitir de novo reenvia a MESMA nota',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        payments: [{ method: 'CASH', amountCents: 2_500 }],
+      });
+      const k = kit();
+      k.transport.push(
+        'issueNfce',
+        recusada('778', 'items[0].codigo_ncm'),
+        autorizada(),
+      );
+      k.transport.push('downloadXml', xmlOk);
+
+      const result = await issue(k, branch, billId);
+      expect(result).toMatchObject({
+        outcome: 'REJECTED',
+        rejection: {
+          code: 'SEFAZ_778',
+          owner: 'ACCOUNTANT',
+          retry: 'AFTER_FIX',
+          fields: ['items[0].codigo_ncm'],
+          sefazStatus: '778',
+        },
+      });
+      const [rejeitada] = await documentsOf(branch, billId);
+      expect(rejeitada).toMatchObject({
+        status: 'REJECTED',
+        statusCode: 'SEFAZ_778',
+        statusMessage:
+          'O NCM de um produto nao existe. Peca o NCM certo ao contador.',
+      });
+      const events = await eventsOf(branch, rejeitada.id);
+      const recusa = events.find(({ type }) => type === 'REJECTED');
+      expect(recusa?.detail).toEqual({
+        code: 'SEFAZ_778',
+        owner: 'ACCOUNTANT',
+        retry: 'AFTER_FIX',
+        fields: ['items[0].codigo_ncm'],
+        sefazStatus: '778',
+      });
+
+      // Nem o fechamento repetido nem a passada reenviam a rejeitada.
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'ALREADY_DONE',
+        status: 'REJECTED',
+      });
+      await sweep(k.service);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+
+      // "Emitir de novo": a MESMA nota, o MESMO ref, autorizada.
+      const reemitida = await harness.runInTenant(tenantId, () =>
+        k.service.reissueBill(branch, billId, randomUUID()),
+      );
+      expect(reemitida).toMatchObject({ outcome: 'AUTHORIZED' });
+      const refs = k.transport
+        .callsTo('issueNfce')
+        .map((call) => new URL(call.url).searchParams.get('ref'));
+      expect(refs).toEqual([rejeitada.providerRef, rejeitada.providerRef]);
+      const notas = await documentsOf(branch, billId);
+      expect(notas.map(({ id, status }) => [id, status])).toEqual([
+        [rejeitada.id, 'AUTHORIZED'],
+      ]);
+      const diario = await eventsOf(branch, rejeitada.id);
+      expect(diario.map(({ type, fromStatus }) => [type, fromStatus])).toEqual([
+        ['CREATED', null],
+        ['SUBMITTED', 'PENDING'],
+        ['REJECTED', 'PROCESSING'],
+        ['SUBMITTED', 'REJECTED'],
+        ['AUTHORIZED', 'PROCESSING'],
+        ['XML_STORED', null],
+      ]);
+    },
+  );
+
+  ti(
+    'recusa do montador sem ir a Focus: produto sem codigo vira nota rejeitada com FISCAL_NFCE_ITEM_CODES_MISSING',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        productId: branch.productWithoutCodesId,
+        payments: [{ method: 'CASH', amountCents: 2_500 }],
+      });
+      const k = kit();
+      const result = await issue(k, branch, billId);
+      expect(result).toMatchObject({
+        outcome: 'REJECTED',
+        rejection: {
+          code: 'FISCAL_NFCE_ITEM_CODES_MISSING',
+          owner: 'ACCOUNTANT',
+          retry: 'AFTER_FIX',
+        },
+      });
+      const [document] = await documentsOf(branch, billId);
+      expect(document).toMatchObject({
+        status: 'REJECTED',
+        statusCode: 'FISCAL_NFCE_ITEM_CODES_MISSING',
+        statusMessage:
+          'Um produto esta sem codigo fiscal. Complete o codigo e emita de novo.',
+      });
+      expect(await attemptsOf(branch, billId)).toHaveLength(0);
+      expect(k.transport.calls).toHaveLength(0);
+    },
+  );
+
+  ti(
+    'nada sai com o teto fechado, com a filial desligada, com producao fechada nem para a venda de antes de ligar',
+    async () => {
+      const ligada = await seedBranch(tenantId);
+      const desligada = await seedBranch(tenantId, { enabledAt: null });
+      const producao = await seedBranch(tenantId, { environment: 'PRODUCAO' });
+      const pagamento: PaymentSeed[] = [{ method: 'CASH', amountCents: 2_500 }];
+      const naLigada = await counterBill(ligada, { payments: pagamento });
+      const naDesligada = await counterBill(desligada, {
+        payments: pagamento,
+      });
+      const naProducao = await counterBill(producao, { payments: pagamento });
+      const antes = await counterBill(ligada, {
+        payments: pagamento,
+        closedAt: new Date(Date.now() - 2 * 60 * 60_000),
+      });
+
+      // Teto global fechado (o padrao): nada, nem a passada consulta.
+      const fechado = kit({});
+      expect(await issue(fechado, ligada, naLigada)).toEqual({
+        outcome: 'SKIPPED',
+        reason: 'CEILING_CLOSED',
+      });
+      expect(await sweep(fechado.service)).toMatchObject({
+        ceiling: 'CLOSED',
+        branches: 0,
+        bills: 0,
+      });
+
+      // Teto aberto so para homologacao.
+      const k = kit();
+      expect(await issue(k, desligada, naDesligada)).toEqual({
+        outcome: 'SKIPPED',
+        reason: 'NOT_ENABLED',
+      });
+      expect(await issue(k, producao, naProducao)).toEqual({
+        outcome: 'SKIPPED',
+        reason: 'PRODUCTION_CLOSED',
+      });
+      expect(await issue(k, ligada, antes)).toEqual({
+        outcome: 'SKIPPED',
+        reason: 'BEFORE_ENABLED',
+      });
+
+      // A passada so acha a conta devida da filial ligada.
+      k.transport.push('issueNfce', autorizada());
+      k.transport.push('downloadXml', xmlOk);
+      const passada = await sweep(k.service);
+      expect(passada.outcomes).toEqual({ AUTHORIZED: 1 });
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+      for (const [branch, billId] of [
+        [desligada, naDesligada],
+        [producao, naProducao],
+        [ligada, antes],
+      ] as const) {
+        expect(await documentsOf(branch, billId)).toHaveLength(0);
+      }
+      expect(await documentsOf(ligada, naLigada)).toHaveLength(1);
+      expect(fechado.transport.calls).toHaveLength(0);
+    },
+  );
+
+  ti(
+    'delivery so no despacho: antes nada sai; despachado, a passada emite com indPres 4, CPF, endereco, e o Pix sai integrado quando a cobranca traz o endToEndId (semeado: o escritor e do trilho de pagamentos)',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const { billId, deliveryId } = await deliveryBill(branch);
+      const k = kit();
+      // O "CPF na nota", dado antes do despacho (o passo F5 chama): a nota
+      // aberta o guarda. CPF torto nao entra.
+      const actor = randomUUID();
+      expect(
+        await harness.runInTenant(tenantId, () =>
+          k.service.recordRecipient(branch, billId, '123.456.789-00', actor),
+        ),
+      ).toEqual({ outcome: 'INVALID' });
+      const aberta = await harness.runInTenant(tenantId, () =>
+        k.service.recordRecipient(branch, billId, '123.456.789-09', actor),
+      );
+      expect(aberta.outcome).toBe('RECORDED');
+
+      // A nota criada espera o despacho (com o respiro tocado).
+      expect(await issue(k, branch, billId)).toEqual({
+        outcome: 'WAITING',
+        documentId: aberta.outcome === 'RECORDED' ? aberta.documentId : '',
+        reason: 'NOT_DUE',
+      });
+      const naLoja = await sweep(k.service);
+      expect(naLoja.bills).toBe(0);
+      expect(k.transport.calls).toHaveLength(0);
+
+      await dispatch(branch, deliveryId);
+      k.transport.push('issueNfce', autorizada());
+      k.transport.push('downloadXml', xmlOk);
+      const despachado = await sweep(k.service);
+      expect(despachado.outcomes).toEqual({ AUTHORIZED: 1 });
+
+      const body = sentBody(k);
+      expect(body).toMatchObject({
+        presenca_comprador: '4',
+        indicador_intermediario: '0',
+        cpf_destinatario: CPF,
+        nome_destinatario:
+          'NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL',
+        logradouro_destinatario: 'Rua das Flores',
+        numero_destinatario: '42',
+        bairro_destinatario: 'Jardim',
+        municipio_destinatario: 'Sao Paulo',
+        uf_destinatario: 'SP',
+        cep_destinatario: '01310100',
+      });
+      // O Pix do QR dinamico com o endToEndId NA COBRANCA (semeado acima, em
+      // `deliveryBill`): integrado, o endToEndId como autorizacao. Em
+      // producao a coluna ainda nao e escrita por ninguem (fora do F3).
+      expect(body.formas_pagamento).toEqual([
+        {
+          forma_pagamento: '17',
+          valor_pagamento: '30.00',
+          tipo_integracao: '1',
+          cnpj_credenciadora: '10573521000191',
+          numero_autorizacao: E2E,
+        },
+      ]);
+      // A taxa de entrega vai como outras despesas (padrao do perfil).
+      const [item] = body.items as Array<Record<string, string>>;
+      expect(item.valor_outras_despesas).toBe('5.00');
+
+      const [document] = await documentsOf(branch, billId);
+      expect(document).toMatchObject({
+        id: aberta.outcome === 'RECORDED' ? aberta.documentId : '',
+        status: 'AUTHORIZED',
+        presenceIndicator: 4,
+        recipientTaxId: CPF,
+        totalCents: 3_000,
+      });
+    },
+  );
+
+  ti(
+    'delivery despachado sem CPF ESPERA: nenhuma nota rejeitada, nada na Focus, e a passada nao gasta vez com ele',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const { billId, deliveryId } = await deliveryBill(branch);
+      await dispatch(branch, deliveryId);
+      const k = kit();
+      const passada = await sweep(k.service);
+      expect(passada).toMatchObject({ bills: 0, outcomes: {} });
+      expect(await issue(k, branch, billId)).toEqual({
+        outcome: 'SKIPPED',
+        reason: 'AWAITS_RECIPIENT',
+      });
+      expect(await documentsOf(branch, billId)).toHaveLength(0);
+      expect(k.transport.calls).toHaveLength(0);
+
+      // Com o CPF dado depois do despacho, a passada seguinte emite.
+      k.transport.push('issueNfce', autorizada());
+      k.transport.push('downloadXml', xmlOk);
+      expect(
+        await harness.runInTenant(tenantId, () =>
+          k.service.recordRecipient(branch, billId, CPF, randomUUID()),
+        ),
+      ).toMatchObject({ outcome: 'RECORDED' });
+      expect((await sweep(k.service)).outcomes).toEqual({ AUTHORIZED: 1 });
+      expect(sentBody(k)).toMatchObject({ cpf_destinatario: CPF });
+    },
+  );
+
+  ti(
+    'os pagamentos na nota: Mini nao integrada (2) com o comprovante, Smart integrada (1), cartao online (1) e dinheiro com troco',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        quantity: 2,
+        payments: [
+          {
+            method: 'CREDIT_MACHINE',
+            amountCents: 1_000,
+            receipt: { cardType: 'credit', brand: 'master', auth: 'A1B2C3' },
+          },
+          {
+            method: 'CARD_TERMINAL_DEBIT',
+            amountCents: 1_500,
+            charge: {
+              rail: 'TERMINAL',
+              terminalKind: 'debit',
+              brand: 'debvisa',
+              auth: '654321',
+            },
+          },
+          {
+            method: 'CARD_ONLINE',
+            amountCents: 2_000,
+            charge: {
+              rail: 'CARD',
+              brand: 'visa',
+              cardPaymentType: 'credit_card',
+              auth: '111222',
+            },
+          },
+          { method: 'CASH', amountCents: 500, changeCents: 500 },
+        ],
+      });
+      const k = kit();
+      k.transport.push('issueNfce', autorizada());
+      k.transport.push('downloadXml', xmlOk);
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'AUTHORIZED',
+      });
+      const body = sentBody(k);
+      expect(body.formas_pagamento).toEqual([
+        {
+          forma_pagamento: '03',
+          valor_pagamento: '10.00',
+          tipo_integracao: '2',
+          cnpj_credenciadora: '10573521000191',
+          bandeira_operadora: '02',
+          numero_autorizacao: 'A1B2C3',
+        },
+        {
+          forma_pagamento: '04',
+          valor_pagamento: '15.00',
+          tipo_integracao: '1',
+          cnpj_credenciadora: '10573521000191',
+          bandeira_operadora: '01',
+          numero_autorizacao: '654321',
+        },
+        {
+          forma_pagamento: '03',
+          valor_pagamento: '20.00',
+          tipo_integracao: '1',
+          cnpj_credenciadora: '10573521000191',
+          bandeira_operadora: '01',
+          numero_autorizacao: '111222',
+        },
+        { forma_pagamento: '01', valor_pagamento: '10.00' },
+      ]);
+      expect(body.valor_troco).toBe('5.00');
+    },
+  );
+
+  // -------------------------------------------------------------------------
+  // Recuperacao: os caminhos de corrida e de estado sem saida.
+  // -------------------------------------------------------------------------
+
+  const dinheiro: PaymentSeed[] = [{ method: 'CASH', amountCents: 2_500 }];
+
+  ti(
+    'SEFAZ fora do ar (108): a nota fica ENVIADA, respira, e a passada a reenvia sozinha com o MESMO ref, sem nota rejeitada',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const k = kit();
+      k.transport.push(
+        'issueNfce',
+        recusada('108', 'data_emissao'),
+        autorizada(),
+      );
+      // A consulta devolve a recusa que a Focus guardou: o reenvio resolve.
+      k.transport.push('getNfce', recusada('108', 'data_emissao', 200));
+      k.transport.push('downloadXml', xmlOk);
+
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'PENDING_RETRY',
+        code: 'SEFAZ_108',
+      });
+      const [enviada] = await documentsOf(branch, billId);
+      expect(enviada).toMatchObject({ status: 'PROCESSING', statusCode: null });
+
+      // Antes do respiro a passada nem olha a nota.
+      expect(await sweep(k.service)).toMatchObject({ bills: 0 });
+      expect(k.transport.callsTo('getNfce')).toHaveLength(0);
+
+      await lookedAgo(enviada.id, 2 * 60_000);
+      expect((await sweep(k.service)).outcomes).toEqual({ AUTHORIZED: 1 });
+      const refs = k.transport
+        .callsTo('issueNfce')
+        .map((call) => new URL(call.url).searchParams.get('ref'));
+      expect(refs).toEqual([enviada.providerRef, enviada.providerRef]);
+      const attempts = await attemptsOf(branch, billId);
+      expect(
+        attempts.map(({ sequence, status, outcomeCode }) => [
+          sequence,
+          status,
+          outcomeCode,
+        ]),
+      ).toEqual([
+        [1, 'FAILED', 'SEFAZ_108'],
+        [2, 'SUCCEEDED', 'AUTHORIZED'],
+      ]);
+      const diario = await eventsOf(branch, enviada.id);
+      expect(diario.map(({ type }) => type)).toEqual([
+        'CREATED',
+        'SUBMITTED',
+        'SUBMITTED',
+        'AUTHORIZED',
+        'XML_STORED',
+      ]);
+    },
+  );
+
+  ti(
+    'o pedido que nem saiu (disjuntor aberto) devolve a tentativa: a proxima ida usa a MESMA sequencia',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const k = kit();
+      k.transport.push('issueNfce', { kind: 'never-dispatched' }, autorizada());
+      k.transport.push('getNfce', naoEncontrada);
+      k.transport.push('downloadXml', xmlOk);
+
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'PENDING_RETRY',
+        code: 'FOCUS_NFE_TRANSIENT',
+      });
+      const [devolvida] = await attemptsOf(branch, billId);
+      expect(devolvida).toMatchObject({
+        sequence: 1,
+        status: 'PENDING',
+        startedAt: null,
+        finishedAt: null,
+      });
+
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'AUTHORIZED',
+      });
+      const attempts = await attemptsOf(branch, billId);
+      expect(
+        attempts.map(({ sequence, status, outcomeCode }) => [
+          sequence,
+          status,
+          outcomeCode,
+        ]),
+      ).toEqual([[1, 'SUCCEEDED', 'AUTHORIZED']]);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(2);
+    },
+  );
+
+  ti(
+    'tentativas esgotadas (100 por conta): a autorizada na Focus e reconhecida pela consulta, nunca marcada rejeitada; a que a Focus nao tem fica rejeitada, e Emitir de novo nao bate no teto',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const autorizadaNaFocus = await counterBill(branch, {
+        payments: dinheiro,
+      });
+      const nuncaChegou = await counterBill(branch, { payments: dinheiro });
+
+      // As duas notas sairam e a resposta se perdeu; depois, 99 voltas sem
+      // desfecho gastaram o resto das tentativas.
+      const antes = kit();
+      antes.transport.push('issueNfce', { kind: 'timeout' });
+      for (const billId of [autorizadaNaFocus, nuncaChegou]) {
+        await issue(antes, branch, billId);
+        const [document] = await documentsOf(branch, billId);
+        await spendAttempts(branch, billId, document.id);
+      }
+
+      // (1) A Focus tem a nota autorizada: a consulta a reconhece, sem 101.
+      const numero = nextNumber++;
+      const k = kit();
+      k.transport.push('getNfce', autorizada(numero, 200));
+      k.transport.push('downloadXml', xmlOk);
+      expect(await issue(k, branch, autorizadaNaFocus)).toMatchObject({
+        outcome: 'AUTHORIZED',
+      });
+      const [salva] = await documentsOf(branch, autorizadaNaFocus);
+      expect(salva).toMatchObject({ status: 'AUTHORIZED', number: numero });
+      expect(await attemptsOf(branch, autorizadaNaFocus)).toHaveLength(100);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(0);
+
+      // (2) A Focus nao tem a nota: so entao ela fica rejeitada, explicada.
+      const vazia = kit();
+      vazia.transport.push('getNfce', naoEncontrada);
+      expect(await issue(vazia, branch, nuncaChegou)).toMatchObject({
+        outcome: 'REJECTED',
+        rejection: { code: 'FISCAL_NFCE_ATTEMPTS_EXHAUSTED', owner: 'MAWALL' },
+      });
+      const [travada] = await documentsOf(branch, nuncaChegou);
+      expect(travada).toMatchObject({
+        status: 'REJECTED',
+        statusCode: 'FISCAL_NFCE_ATTEMPTS_EXHAUSTED',
+        statusMessage:
+          'A nota passou do limite de tentativas. Fale com o suporte do MaWall.',
+      });
+
+      // (3) "Emitir de novo": desfecho nomeado, nada escrito, nada enviado.
+      const diarioAntes = await eventsOf(branch, travada.id);
+      const reemitida = await harness.runInTenant(tenantId, () =>
+        vazia.service.reissueBill(branch, nuncaChegou, randomUUID()),
+      );
+      expect(reemitida).toEqual({
+        outcome: 'EXHAUSTED',
+        documentId: travada.id,
+      });
+      expect(await eventsOf(branch, travada.id)).toHaveLength(
+        diarioAntes.length,
+      );
+      const [depois] = await documentsOf(branch, nuncaChegou);
+      expect(depois).toMatchObject({
+        status: 'REJECTED',
+        statusCode: 'FISCAL_NFCE_ATTEMPTS_EXHAUSTED',
+      });
+      expect(vazia.transport.callsTo('issueNfce')).toHaveLength(0);
+      expect(await attemptsOf(branch, nuncaChegou)).toHaveLength(100);
+    },
+  );
+
+  ti(
+    'SENDING de outra execucao: a recente (menos de 2 min) e respeitada; a velha morreu no meio, vira STALE_SENDING e a nota segue',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const k = kit();
+      k.transport.push('issueNfce', { kind: 'timeout' }, autorizada());
+      k.transport.push('getNfce', naoEncontrada);
+      k.transport.push('downloadXml', xmlOk);
+      await issue(k, branch, billId);
+      const [tentativa] = await attemptsOf(branch, billId);
+      const emVoo = (ms: number) =>
+        db.query(
+          `UPDATE "FiscalDocumentAttempt"
+              SET "status" = 'SENDING', "finishedAt" = NULL,
+                  "outcomeCode" = NULL, "startedAt" = $1
+            WHERE "id" = $2`,
+          [new Date(Date.now() - ms), tentativa.id],
+        );
+
+      await emVoo(10_000);
+      expect(await issue(k, branch, billId)).toEqual({ outcome: 'BUSY' });
+      expect(k.transport.calls).toHaveLength(1);
+
+      await emVoo(3 * 60_000);
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'AUTHORIZED',
+      });
+      const attempts = await attemptsOf(branch, billId);
+      expect(
+        attempts.map(({ sequence, status, outcomeCode }) => [
+          sequence,
+          status,
+          outcomeCode,
+        ]),
+      ).toEqual([
+        [1, 'FAILED', 'STALE_SENDING'],
+        [2, 'SUCCEEDED', 'AUTHORIZED'],
+      ]);
+    },
+  );
+
+  ti(
+    'autorizada sem protocolo legivel fica ENVIADA (AUTHORIZED_INCOMPLETE) e a consulta seguinte completa, sem reenviar',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const numero = nextNumber++;
+      const incompleta = autorizada(numero) as {
+        status: number;
+        body: Record<string, unknown>;
+      };
+      delete incompleta.body.numero_protocolo;
+      const k = kit();
+      k.transport.push('issueNfce', incompleta);
+      k.transport.push('getNfce', autorizada(numero, 200));
+      k.transport.push('downloadXml', xmlOk);
+
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'PENDING_RETRY',
+        code: 'AUTHORIZED_INCOMPLETE',
+      });
+      const [enviada] = await documentsOf(branch, billId);
+      expect(enviada).toMatchObject({ status: 'PROCESSING', accessKey: null });
+
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'AUTHORIZED',
+      });
+      const attempts = await attemptsOf(branch, billId);
+      expect(
+        attempts.map(({ status, outcomeCode }) => [status, outcomeCode]),
+      ).toEqual([['FAILED', 'AUTHORIZED_INCOMPLETE']]);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+      const [document] = await documentsOf(branch, billId);
+      expect(document).toMatchObject({
+        status: 'AUTHORIZED',
+        number: numero,
+        authorizationProtocol: '135260000000001',
+        authorizedAt: attempts[0].startedAt,
+      });
+    },
+  );
+
+  ti(
+    'o XML que falhou na autorizacao e guardado pela passada, depois do respiro (antes dele a Focus nem e consultada)',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const numero = nextNumber++;
+      const k = kit();
+      k.transport.push('issueNfce', autorizada(numero));
+      k.transport.push(
+        'downloadXml',
+        { status: 500, body: { codigo: 'erro_interno', mensagem: 'fora' } },
+        xmlOk,
+      );
+      k.transport.push('getNfce', autorizada(numero, 200));
+
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'AUTHORIZED',
+        xml: 'FAILED',
+      });
+      const [semXml] = await documentsOf(branch, billId);
+      expect(semXml).toMatchObject({
+        status: 'AUTHORIZED',
+        xmlStorageKey: null,
+        xmlSha256: null,
+      });
+
+      expect(await sweep(k.service)).toMatchObject({ xml: 0 });
+      expect(k.transport.callsTo('getNfce')).toHaveLength(0);
+
+      await lookedAgo(semXml.id, 2 * 60_000);
+      expect(await sweep(k.service)).toMatchObject({ bills: 0, xml: 1 });
+      const [comXml] = await documentsOf(branch, billId);
+      const key = buildFiscalXmlKey({
+        scope: branch,
+        accessKey: chave(numero),
+        kind: 'AUTHORIZATION',
+      });
+      expect(comXml.xmlStorageKey).toBe(key);
+      const bytes = await k.store.get(branch, key, comXml.xmlSha256 as string);
+      expect(bytes.toString('utf8')).toBe(XML);
+      const guardados = (await eventsOf(branch, comXml.id)).filter(
+        ({ type }) => type === 'XML_STORED',
+      );
+      expect(guardados).toHaveLength(1);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'contingencia e denegada nao voltam sozinhas: nem o fechamento repetido nem a passada reenviam, e nenhuma nota nova nasce',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const offline = await counterBill(branch, { payments: dinheiro });
+      const negada = await counterBill(branch, { payments: dinheiro });
+
+      const k1 = kit();
+      k1.transport.push('issueNfce', emContingencia());
+      expect(await issue(k1, branch, offline)).toMatchObject({
+        outcome: 'CONTINGENCY',
+      });
+      const [contingencia] = await documentsOf(branch, offline);
+      expect(contingencia).toMatchObject({
+        status: 'CONTINGENCY',
+        authorizationProtocol: null,
+        authorizedAt: null,
+      });
+      expect(contingencia.accessKey).toMatch(/^[0-9]{44}$/u);
+
+      const k2 = kit();
+      k2.transport.push('issueNfce', denegada());
+      expect(await issue(k2, branch, negada)).toMatchObject({
+        outcome: 'DENIED',
+        rejection: { code: 'SEFAZ_302', owner: 'ACCOUNTANT' },
+      });
+      const [denegadaNota] = await documentsOf(branch, negada);
+      expect(denegadaNota).toMatchObject({
+        status: 'DENIED',
+        statusCode: 'SEFAZ_302',
+        statusMessage:
+          'A SEFAZ denegou a nota: cliente irregular. Fale com o contador.',
+      });
+
+      for (const [k, billId, status] of [
+        [k1, offline, 'CONTINGENCY'],
+        [k2, negada, 'DENIED'],
+      ] as const) {
+        expect(await issue(k, branch, billId)).toMatchObject({
+          outcome: 'ALREADY_DONE',
+          status,
+        });
+        const [document] = await documentsOf(branch, billId);
+        await lookedAgo(document.id, 2 * 60 * 60_000);
+      }
+      expect(await sweep(k1.service)).toMatchObject({ bills: 0 });
+      expect(k1.transport.calls).toHaveLength(1);
+      expect(k2.transport.calls).toHaveLength(1);
+      expect(await documentsOf(branch, negada)).toHaveLength(1);
+      expect(await documentsOf(branch, offline)).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'a passada: cada nota sai com a hora do PROPRIO envio (a Focus lenta nao envelhece a seguinte) e uma filial leva no maximo 4 contas',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const contas: string[] = [];
+      for (let index = 0; index < 5; index += 1) {
+        contas.push(
+          await counterBill(branch, {
+            payments: dinheiro,
+            closedAt: new Date(Date.now() - (10 - index) * 60_000),
+          }),
+        );
+      }
+      const k = kit();
+      k.transport.push(
+        'issueNfce',
+        autorizada(nextNumber++, 201, 1_500),
+        autorizada(),
+        autorizada(),
+        autorizada(),
+      );
+      k.transport.push('downloadXml', xmlOk);
+
+      const passada = await sweep(k.service);
+      expect(passada).toMatchObject({
+        branches: 1,
+        bills: 4,
+        outcomes: { AUTHORIZED: 4 },
+      });
+      const [primeira, segunda] = [0, 1].map((index) =>
+        Date.parse(String(sentBody(k, index).data_emissao)),
+      );
+      expect(segunda - primeira).toBeGreaterThanOrEqual(1_000);
+      // A quinta conta fica para a proxima passada.
+      expect(await documentsOf(branch, contas[4])).toHaveLength(0);
+      for (const billId of contas.slice(0, 4)) {
+        expect(await documentsOf(branch, billId)).toHaveLength(1);
+      }
+    },
+  );
+
+  ti(
+    'nota enviada sem resposta e entrega cancelada depois: a passada CONSULTA antes de olhar a venda e reconhece a autorizada',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const { billId, deliveryId } = await deliveryBill(branch);
+      const k = kit();
+      expect(await recordCpf(k, branch, billId)).toMatchObject({
+        outcome: 'RECORDED',
+      });
+      await dispatch(branch, deliveryId);
+      k.transport.push('issueNfce', { kind: 'timeout' });
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'PENDING_RETRY',
+        code: 'FOCUS_NFE_UNKNOWN_OUTCOME',
+      });
+
+      // A entrega e cancelada depois do envio (a conta segue paga): a venda
+      // deixou de ser devida, mas a SEFAZ autorizou a nota.
+      await cancelDelivery(branch, deliveryId);
+      const [enviada] = await documentsOf(branch, billId);
+      await lookedAgo(enviada.id, 2 * 60_000);
+      const numero = nextNumber++;
+      k.transport.push('getNfce', autorizada(numero, 200));
+      k.transport.push('downloadXml', xmlOk);
+
+      expect((await sweep(k.service)).outcomes).toEqual({ AUTHORIZED: 1 });
+      const [document] = await documentsOf(branch, billId);
+      expect(document).toMatchObject({
+        id: enviada.id,
+        status: 'AUTHORIZED',
+        number: numero,
+      });
+      // Reconhecida, a nota tem o prazo de cancelamento (o F4 a cancela).
+      expect(document.cancellableUntil).toBeInstanceOf(Date);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+      k.transport.assertEveryCallScripted();
+    },
+  );
+
+  ti(
+    'nota enviada que a Focus nao tem e conta cancelada depois: a nota e DESCARTADA (rejeitada e descartada no diario) e sai da passada',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const k = kit();
+      k.transport.push('issueNfce', { kind: 'timeout' });
+      await issue(k, branch, billId);
+      await db.query(
+        `UPDATE "Bill" SET "status" = 'CANCELLED' WHERE "id" = $1`,
+        [billId],
+      );
+      const [enviada] = await documentsOf(branch, billId);
+      await lookedAgo(enviada.id, 2 * 60_000);
+      k.transport.push('getNfce', naoEncontrada);
+
+      expect((await sweep(k.service)).outcomes).toEqual({ DISCARDED: 1 });
+      const [descartada] = await documentsOf(branch, billId);
+      expect(descartada).toMatchObject({
+        id: enviada.id,
+        status: 'DISCARDED',
+        statusCode: 'FISCAL_NFCE_SALE_CANCELLED',
+        statusMessage:
+          'A conta foi cancelada antes de a nota sair. Nao ha nota.',
+        authorizedAt: null,
+      });
+      const diario = await eventsOf(branch, descartada.id);
+      expect(
+        diario.map(({ type, fromStatus, toStatus, actorId }) => [
+          type,
+          fromStatus,
+          toStatus,
+          actorId,
+        ]),
+      ).toEqual([
+        ['CREATED', null, 'PENDING', null],
+        ['SUBMITTED', 'PENDING', 'PROCESSING', null],
+        ['REJECTED', 'PROCESSING', 'REJECTED', null],
+        ['DISCARDED', 'REJECTED', 'DISCARDED', null],
+      ]);
+      expect(diario[3].detail).toEqual({
+        reason: 'CANCELLED',
+        code: 'FISCAL_NFCE_SALE_CANCELLED',
+      });
+      const attempts = await attemptsOf(branch, billId);
+      expect(attempts.map(({ status }) => status)).toEqual(['FAILED']);
+
+      // A conta nao volta para a passada, nem depois do respiro.
+      await lookedAgo(descartada.id, 2 * 60 * 60_000);
+      expect(await sweep(k.service)).toMatchObject({ bills: 0, outcomes: {} });
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+      expect(k.transport.callsTo('getNfce')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'quatro notas presas que esperam nao seguram a quinta: a passada as consulta, toca o respiro e a seguinte emite a quinta conta',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const k = kit();
+      // O roteiro inteiro do envio de uma vez: a fila do duble anda ate a
+      // ultima entrada e a ultima repete, entao a autorizada da quinta conta
+      // vem depois dos quatro envios sem resposta.
+      k.transport.push(
+        'issueNfce',
+        { kind: 'timeout' },
+        { kind: 'timeout' },
+        { kind: 'timeout' },
+        { kind: 'timeout' },
+        autorizada(),
+      );
+      const presas: string[] = [];
+      for (let index = 0; index < 4; index += 1) {
+        const { billId, deliveryId } = await deliveryBill(branch);
+        await recordCpf(k, branch, billId);
+        await dispatch(branch, deliveryId);
+        expect(await issue(k, branch, billId)).toMatchObject({
+          outcome: 'PENDING_RETRY',
+          code: 'FOCUS_NFE_UNKNOWN_OUTCOME',
+        });
+        await cancelDelivery(branch, deliveryId);
+        const [enviada] = await documentsOf(branch, billId);
+        await lookedAgo(enviada.id, 2 * 60_000);
+        presas.push(billId);
+      }
+      const quinta = await counterBill(branch, { payments: dinheiro });
+      k.transport.push(
+        'getNfce',
+        naoEncontrada,
+        naoEncontrada,
+        naoEncontrada,
+        naoEncontrada,
+      );
+
+      // A Focus nao tem nenhuma das quatro e a entrega foi cancelada: elas
+      // ESPERAM (a conta segue aberta), com o respiro tocado.
+      const primeira = await sweep(k.service);
+      expect(primeira).toMatchObject({ bills: 4, outcomes: { WAITING: 4 } });
+      expect(await documentsOf(branch, quinta)).toHaveLength(0);
+      for (const billId of presas) {
+        const [nota] = await documentsOf(branch, billId);
+        expect(nota.status).toBe('PROCESSING');
+      }
+
+      // A passada seguinte nao gasta a vez com elas: a quinta sai.
+      k.transport.push('downloadXml', xmlOk);
+      const segunda = await sweep(k.service);
+      expect(segunda).toMatchObject({ bills: 1, outcomes: { AUTHORIZED: 1 } });
+      const [nota] = await documentsOf(branch, quinta);
+      expect(nota.status).toBe('AUTHORIZED');
+      expect(k.transport.callsTo('getNfce')).toHaveLength(4);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(5);
+    },
+  );
+
+  ti(
+    'o CPF na nota passa pela triagem da emissao: venda de aplicativo ou de antes de ligar nao abre nota; a nota criada antes disso e descartada uma vez',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const k = kit();
+      const antiga = await counterBill(branch, {
+        payments: dinheiro,
+        closedAt: new Date(Date.now() - 2 * 60 * 60_000),
+      });
+      const doIfood = await counterBill(branch, { payments: dinheiro });
+      await db.query(
+        `UPDATE "Order" SET "origin" = 'IFOOD'
+          WHERE "id" = (SELECT "orderId" FROM "Bill" WHERE "id" = $1)`,
+        [doIfood],
+      );
+
+      expect(await recordCpf(k, branch, antiga)).toEqual({
+        outcome: 'SKIPPED',
+        reason: 'BEFORE_ENABLED',
+      });
+      expect(await recordCpf(k, branch, doIfood)).toEqual({
+        outcome: 'SKIPPED',
+        reason: 'OUT_OF_SCOPE',
+      });
+      expect(await documentsOf(branch, antiga)).toHaveLength(0);
+      expect(await documentsOf(branch, doIfood)).toHaveLength(0);
+
+      // A nota criada sem a triagem (o caminho de antes): a passada a acha
+      // uma vez, descarta, e nunca mais volta a ela.
+      for (const billId of [antiga, doIfood]) {
+        await harness.runInTenant(tenantId, () =>
+          k.repository.openDocument(branch, {
+            billId,
+            environment: 'HOMOLOGACAO',
+            totalCents: 2_500,
+            presenceIndicator: 1,
+            recipientTaxId: CPF,
+            actorId: null,
+          }),
+        );
+      }
+      expect((await sweep(k.service)).outcomes).toEqual({ DISCARDED: 2 });
+      for (const [billId, code] of [
+        [antiga, 'FISCAL_NFCE_SALE_BEFORE_ENABLED'],
+        [doIfood, 'FISCAL_NFCE_SALE_MARKETPLACE'],
+      ] as const) {
+        const [nota] = await documentsOf(branch, billId);
+        expect(nota).toMatchObject({ status: 'DISCARDED', statusCode: code });
+        const diario = await eventsOf(branch, nota.id);
+        expect(
+          diario.map(({ type, fromStatus, toStatus }) => [
+            type,
+            fromStatus,
+            toStatus,
+          ]),
+        ).toEqual([
+          ['CREATED', null, 'PENDING'],
+          ['REJECTED', 'PENDING', 'REJECTED'],
+          ['DISCARDED', 'REJECTED', 'DISCARDED'],
+        ]);
+      }
+      expect(await sweep(k.service)).toMatchObject({ bills: 0, outcomes: {} });
+      expect(k.transport.calls).toHaveLength(0);
+    },
+  );
+
+  ti(
+    'sem o token da empresa na Focus nada abre nem fica rejeitado: a conta espera e sai quando a variavel chega',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const semToken = Object.fromEntries(
+        Object.entries(OPEN_CEILING).filter(
+          ([key]) => !key.startsWith('FOCUS_NFE_TOKEN_'),
+        ),
+      );
+      const sem = kit(semToken);
+      expect(await issue(sem, branch, billId)).toEqual({
+        outcome: 'SKIPPED',
+        reason: 'CREDENTIAL_MISSING',
+      });
+      expect(await sweep(sem.service)).toMatchObject({
+        credentialMissing: 1,
+        bills: 0,
+        outcomes: {},
+      });
+      expect(await documentsOf(branch, billId)).toHaveLength(0);
+      expect(sem.transport.calls).toHaveLength(0);
+
+      // A equipe do MaWall configura a variavel: a passada seguinte emite.
+      const k = kit();
+      k.transport.push('issueNfce', autorizada());
+      k.transport.push('downloadXml', xmlOk);
+      expect(await sweep(k.service)).toMatchObject({
+        credentialMissing: 0,
+        outcomes: { AUTHORIZED: 1 },
+      });
+      const [nota] = await documentsOf(branch, billId);
+      expect(nota.status).toBe('AUTHORIZED');
+    },
+  );
+
+  ti(
+    'o CPF na nota gravado entre a montagem e o envio nao e apagado: o envio perde o CAS (BUSY) e a ida seguinte leva o CPF',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const k = kit();
+      const original = k.repository.openAttempt.bind(k.repository);
+      let raced = false;
+      k.repository.openAttempt = async (...args) => {
+        const opened = await original(...args);
+        if (!raced) {
+          raced = true;
+          // O "CPF na nota" chega depois da montagem de prova.
+          await db.query(
+            `UPDATE "FiscalDocument" SET "recipientTaxId" = $1 WHERE "id" = $2`,
+            [CPF, args[1].documentId],
+          );
+        }
+        return opened;
+      };
+
+      expect(await issue(k, branch, billId)).toEqual({ outcome: 'BUSY' });
+      const [criada] = await documentsOf(branch, billId);
+      expect(criada).toMatchObject({ status: 'PENDING', recipientTaxId: CPF });
+      expect(k.transport.calls).toHaveLength(0);
+
+      k.transport.push('issueNfce', autorizada());
+      k.transport.push('downloadXml', xmlOk);
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'AUTHORIZED',
+      });
+      expect(sentBody(k)).toMatchObject({ cpf_destinatario: CPF });
+      const [nota] = await documentsOf(branch, billId);
+      expect(nota).toMatchObject({ status: 'AUTHORIZED', recipientTaxId: CPF });
+      expect(raced).toBe(true);
+    },
+  );
+
+  ti(
+    'recusa da conta da filial no provedor (401, certificado vencido) nao rejeita a venda: a nota espera com o motivo, sem gastar tentativa, e sai sozinha depois do conserto',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const tokenRecusado = await counterBill(branch, { payments: dinheiro });
+      const certificadoVencido = await counterBill(branch, {
+        payments: dinheiro,
+      });
+      const k = kit();
+      // O roteiro inteiro de uma vez (a ultima entrada do duble repete).
+      k.transport.push(
+        'issueNfce',
+        {
+          status: 401,
+          body: '<html><body>HTTP Basic: Access denied.</body></html>',
+        },
+        {
+          status: 422,
+          body: {
+            codigo: 'erro_validacao',
+            mensagem: 'Certificado vencido',
+            erros: [
+              { campo: 'arquivo_certificado_base64', mensagem: 'vencido' },
+            ],
+          },
+        },
+        autorizada(),
+        autorizada(),
+      );
+      k.transport.push(
+        'getNfce',
+        { status: 401, body: '<html><body>Access denied.</body></html>' },
+        naoEncontrada,
+        naoEncontrada,
+      );
+      k.transport.push('downloadXml', xmlOk);
+
+      expect(await issue(k, branch, tokenRecusado)).toMatchObject({
+        outcome: 'PENDING_RETRY',
+        code: 'FOCUS_NFE_UNAUTHORIZED',
+      });
+      expect(await issue(k, branch, certificadoVencido)).toMatchObject({
+        outcome: 'PENDING_RETRY',
+        code: 'FOCUS_NFE_CERTIFICATE_REJECTED',
+      });
+      const esperas = [
+        [tokenRecusado, 'FOCUS_NFE_UNAUTHORIZED', 401],
+        [certificadoVencido, 'FOCUS_NFE_CERTIFICATE_REJECTED', 422],
+      ] as const;
+      for (const [billId, code, httpStatus] of esperas) {
+        // Nada rejeitado: a nota fica ENVIADA, com o motivo para a tela.
+        const [nota] = await documentsOf(branch, billId);
+        expect(nota).toMatchObject({ status: 'PROCESSING', statusCode: code });
+        expect(nota.statusMessage).toEqual(expect.stringMatching(/\S/u));
+        // A tentativa volta a PENDING com o codigo e o HTTP da recusa.
+        const attempts = await attemptsOf(branch, billId);
+        expect(
+          attempts.map((row) => [
+            row.sequence,
+            row.status,
+            row.outcomeCode,
+            row.httpStatus,
+            row.startedAt,
+          ]),
+        ).toEqual([[1, 'PENDING', code, httpStatus, null]]);
+        const diario = await eventsOf(branch, nota.id);
+        expect(diario.map(({ type }) => type)).toEqual([
+          'CREATED',
+          'SUBMITTED',
+        ]);
+      }
+      const [certificado] = await documentsOf(branch, certificadoVencido);
+      expect(certificado.statusMessage).toBe(
+        'O certificado digital foi recusado. Envie o certificado de novo.',
+      );
+
+      // O token ainda recusado: a consulta tambem e recusada, e nada e
+      // reenviado (nenhuma tentativa gasta).
+      expect(await issue(k, branch, tokenRecusado)).toMatchObject({
+        outcome: 'PENDING_RETRY',
+        code: 'FOCUS_NFE_UNAUTHORIZED',
+      });
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(2);
+
+      // A equipe conserta o token e o restaurante manda o certificado novo:
+      // depois do respiro, a passada consulta, a Focus nao tem as notas, e
+      // as duas saem com o MESMO ref, na MESMA tentativa.
+      for (const [billId] of esperas) {
+        const [nota] = await documentsOf(branch, billId);
+        await lookedAgo(nota.id, 2 * 60_000);
+      }
+      expect((await sweep(k.service)).outcomes).toEqual({ AUTHORIZED: 2 });
+      for (const [billId] of esperas) {
+        const [nota] = await documentsOf(branch, billId);
+        expect(nota).toMatchObject({
+          status: 'AUTHORIZED',
+          statusCode: 'SEFAZ_100',
+        });
+        const attempts = await attemptsOf(branch, billId);
+        expect(
+          attempts.map(({ sequence, status, outcomeCode }) => [
+            sequence,
+            status,
+            outcomeCode,
+          ]),
+        ).toEqual([[1, 'SUCCEEDED', 'AUTHORIZED']]);
+        const diario = await eventsOf(branch, nota.id);
+        expect(diario.map(({ type }) => type)).not.toContain('REJECTED');
+      }
+      const envios = k.transport.callsTo('issueNfce');
+      expect(envios).toHaveLength(4);
+      // Cada nota reenviada com o MESMO ref da primeira ida.
+      const refs = envios.map((call) =>
+        new URL(call.url).searchParams.get('ref'),
+      );
+      expect(new Set(refs).size).toBe(2);
+    },
+  );
+
+  ti(
+    'a nota criada pelo CPF numa conta cancelada, ou numa conta que nunca fecha (7 dias), e descartada uma vez pela passada; a conta aberta de hoje espera sem gastar vez',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const k = kit();
+      const cancelada = await counterBill(branch, {
+        payments: [],
+        status: 'OPEN',
+      });
+      const esquecida = await counterBill(branch, {
+        payments: [],
+        status: 'OPEN',
+      });
+      const aberta = await counterBill(branch, {
+        payments: [],
+        status: 'OPEN',
+      });
+      for (const billId of [cancelada, esquecida, aberta]) {
+        expect((await recordCpf(k, branch, billId)).outcome).toBe('RECORDED');
+      }
+      // Nada devido: a passada nem olha as tres.
+      expect(await sweep(k.service)).toMatchObject({ bills: 0, outcomes: {} });
+
+      await db.query(
+        `UPDATE "Bill" SET "status" = 'CANCELLED' WHERE "id" = $1`,
+        [cancelada],
+      );
+      const [notaEsquecida] = await documentsOf(branch, esquecida);
+      await db.query(
+        `UPDATE "FiscalDocument" SET "createdAt" = $1 WHERE "id" = $2`,
+        [new Date(Date.now() - 8 * 24 * 60 * 60_000), notaEsquecida.id],
+      );
+
+      expect((await sweep(k.service)).outcomes).toEqual({ DISCARDED: 2 });
+      for (const [billId, reason, code] of [
+        [cancelada, 'CANCELLED', 'FISCAL_NFCE_SALE_CANCELLED'],
+        [esquecida, 'ABANDONED', 'FISCAL_NFCE_SALE_ABANDONED'],
+      ] as const) {
+        const [nota] = await documentsOf(branch, billId);
+        expect(nota).toMatchObject({ status: 'DISCARDED', statusCode: code });
+        const diario = await eventsOf(branch, nota.id);
+        expect(
+          diario.map(({ type, fromStatus, toStatus }) => [
+            type,
+            fromStatus,
+            toStatus,
+          ]),
+        ).toEqual([
+          ['CREATED', null, 'PENDING'],
+          ['REJECTED', 'PENDING', 'REJECTED'],
+          ['DISCARDED', 'REJECTED', 'DISCARDED'],
+        ]);
+        expect(diario[2].detail).toEqual({ reason, code });
+      }
+      const [aindaAberta] = await documentsOf(branch, aberta);
+      expect(aindaAberta).toMatchObject({
+        status: 'PENDING',
+        recipientTaxId: CPF,
+      });
+
+      // Uma vez so: a passada seguinte nao volta a nenhuma.
+      expect(await sweep(k.service)).toMatchObject({ bills: 0, outcomes: {} });
+      expect(k.transport.calls).toHaveLength(0);
+    },
+  );
+
+  ti(
+    'o freio olha o ambiente da NOTA: a enviada em producao nao anda com a producao fechada; a de outro ambiente so e consultada; a criada segue o perfil',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const enviada = await counterBill(branch, { payments: dinheiro });
+      const k = kit();
+      k.transport.push('issueNfce', { kind: 'timeout' });
+      expect(await issue(k, branch, enviada)).toMatchObject({
+        outcome: 'PENDING_RETRY',
+        code: 'FOCUS_NFE_UNKNOWN_OUTCOME',
+      });
+      const [nota] = await documentsOf(branch, enviada);
+      // A nota saiu em producao, e o perfil voltou para homologacao depois.
+      await db.query(
+        `UPDATE "FiscalDocument" SET "sefazEnvironment" = 'PRODUCAO' WHERE "id" = $1`,
+        [nota.id],
+      );
+      await lookedAgo(nota.id, 2 * 60_000);
+
+      // Teto aberto so para homologacao: nem consulta, nem reenvio.
+      expect(await issue(k, branch, enviada)).toEqual({
+        outcome: 'SKIPPED',
+        reason: 'PRODUCTION_CLOSED',
+      });
+      expect(k.transport.callsTo('getNfce')).toHaveLength(0);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+
+      // Teto aberto para producao: a nota e CONSULTADA no ambiente dela; a
+      // Focus nao a tem, e ela NAO e reenviada (o perfil e de homologacao).
+      const producao = kit({
+        NFCE_ISSUANCE_ENABLED: 'true',
+        NFCE_ISSUANCE_ENV: 'production',
+        NFCE_CERTIFICATION_STATE: 'PRODUCTION_CERTIFIED',
+        [`FOCUS_NFE_TOKEN_HOMOLOGACAO_${COMPANY}`]: TOKEN,
+        [`FOCUS_NFE_TOKEN_PRODUCAO_${COMPANY}`]: TOKEN,
+      });
+      producao.transport.push('getNfce', naoEncontrada);
+      expect(await issue(producao, branch, enviada)).toEqual({
+        outcome: 'WAITING',
+        documentId: nota.id,
+        reason: 'ENVIRONMENT_CHANGED',
+      });
+      const [consulta] = producao.transport.callsTo('getNfce');
+      expect(new URL(consulta.url).origin).toBe('https://api.focusnfe.com.br');
+      expect(producao.transport.callsTo('issueNfce')).toHaveLength(0);
+      const [parada] = await documentsOf(branch, enviada);
+      expect(parada).toMatchObject({
+        status: 'PROCESSING',
+        sefazEnvironment: 'PRODUCAO',
+      });
+
+      // A nota CRIADA (nunca saiu) de outro ambiente segue o perfil de agora.
+      const criada = await counterBill(branch, {
+        payments: dinheiro,
+        status: 'OPEN',
+      });
+      expect((await recordCpf(k, branch, criada)).outcome).toBe('RECORDED');
+      const [aCriada] = await documentsOf(branch, criada);
+      await db.query(
+        `UPDATE "FiscalDocument" SET "sefazEnvironment" = 'PRODUCAO' WHERE "id" = $1`,
+        [aCriada.id],
+      );
+      await db.query(
+        `UPDATE "Bill" SET "status" = 'CLOSED', "closedAt" = $2, "paidCents" = "totalCents"
+          WHERE "id" = $1`,
+        [criada, new Date()],
+      );
+      const homologacao = kit();
+      homologacao.transport.push('issueNfce', autorizada());
+      homologacao.transport.push('downloadXml', xmlOk);
+      expect(await issue(homologacao, branch, criada)).toMatchObject({
+        outcome: 'AUTHORIZED',
+      });
+      const [emitida] = await documentsOf(branch, criada);
+      expect(emitida).toMatchObject({
+        id: aCriada.id,
+        status: 'AUTHORIZED',
+        sefazEnvironment: 'HOMOLOGACAO',
+      });
+      const [envio] = homologacao.transport.callsTo('issueNfce');
+      expect(new URL(envio.url).origin).toBe(
+        'https://homologacao.focusnfe.com.br',
+      );
+    },
+  );
+
+  ti(
+    'a conta fechada fora da janela de 24 h da passada nao sai sozinha: a passada a CONTA para o aviso, sem ir a Focus',
+    async () => {
+      const branch = await seedBranch(tenantId, {
+        enabledAt: new Date(Date.now() - 3 * 24 * 60 * 60_000),
+      });
+      const velha = await counterBill(branch, {
+        payments: dinheiro,
+        closedAt: new Date(Date.now() - 30 * 60 * 60_000),
+      });
+      const k = kit();
+      expect(await sweep(k.service)).toMatchObject({
+        bills: 0,
+        outsideLookback: 1,
+        outcomes: {},
+      });
+      expect(await documentsOf(branch, velha)).toHaveLength(0);
+      expect(k.transport.calls).toHaveLength(0);
+    },
+  );
+
+  ti(
+    'isolamento: a conta de outro tenant nao existe para esta filial',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const outro = await seedBranch(otherTenantId);
+      const contaAlheia = await counterBill(outro, {
+        payments: [{ method: 'CASH', amountCents: 2_500 }],
+      });
+      const k = kit();
+      expect(await issue(k, branch, contaAlheia)).toEqual({
+        outcome: 'SKIPPED',
+        reason: 'BILL_NOT_FOUND',
+      });
+      expect(k.transport.calls).toHaveLength(0);
+      expect(await documentsOf(outro, contaAlheia)).toHaveLength(0);
+    },
+  );
+
+  ti(
+    'migracao: o endToEndId so na cobranca de Pix e na forma da SEFAZ',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        payments: [
+          {
+            method: 'CARD_ONLINE',
+            amountCents: 2_500,
+            charge: { rail: 'CARD', brand: 'visa', auth: '999' },
+          },
+        ],
+      });
+      const [charge] = await harness.runInTenant(tenantId, () =>
+        prisma.paymentCharge.findMany({
+          where: { tenantId, branchId: branch.branchId, billId },
+        }),
+      );
+      const refused = async (sql: string, values: unknown[]) => {
+        try {
+          await db.query(sql, values);
+          return null;
+        } catch (error) {
+          const pgError = error as { code?: string; constraint?: string };
+          return { code: pgError.code, constraint: pgError.constraint };
+        }
+      };
+      const check = {
+        code: '23514',
+        constraint: 'PaymentCharge_pix_end_to_end_shape_check',
+      };
+      // Cartao nao tem endToEndId.
+      expect(
+        await refused(
+          `UPDATE "PaymentCharge" SET "pixEndToEndId" = $1 WHERE "id" = $2`,
+          [E2E, charge.id],
+        ),
+      ).toEqual(check);
+      // Forma errada, mesmo no Pix.
+      await db.query(
+        `UPDATE "PaymentCharge" SET "rail" = 'PIX' WHERE "id" = $1`,
+        [charge.id],
+      );
+      expect(
+        await refused(
+          `UPDATE "PaymentCharge" SET "pixEndToEndId" = $1 WHERE "id" = $2`,
+          ['E123', charge.id],
+        ),
+      ).toEqual(check);
+      expect(
+        await refused(
+          `UPDATE "PaymentCharge" SET "pixEndToEndId" = $1 WHERE "id" = $2`,
+          [E2E, charge.id],
+        ),
+      ).toBeNull();
+    },
+  );
+});
+
+function configService(values: Record<string, string>): ConfigService {
+  return {
+    get: jest.fn((key: string, fallback?: unknown) => {
+      if (key in values) return values[key];
+      if (key === 'DATABASE_POOL_SIZE') return 4;
+      if (key === 'NODE_ENV') return 'test';
+      return fallback;
+    }),
+    getOrThrow: jest.fn((key: string) => {
+      if (key in values) return values[key];
+      throw new Error(`Missing test configuration ${key}`);
+    }),
+  } as unknown as ConfigService;
+}

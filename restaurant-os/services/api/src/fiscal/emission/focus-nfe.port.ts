@@ -278,4 +278,15 @@ export interface FiscalIssuerPort {
     ref: string,
     justification: string,
   ): Promise<FocusNfceCancelSnapshot>;
+  /**
+   * O XML autorizado (ou o do cancelamento), pelo endereco que o retrato da
+   * nota trouxe (`xmlUrl`). So no host da Focus do ambiente: o token nunca
+   * vai para outro endereco. Devolve os bytes como vieram, para o
+   * armazenamento privado (F2) calcular o hash.
+   */
+  downloadXml(
+    credential: FocusNfeCredential,
+    environment: FocusNfeEnvironment,
+    url: string,
+  ): Promise<Buffer>;
 }

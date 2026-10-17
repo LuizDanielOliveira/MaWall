@@ -5046,6 +5046,12 @@ model PaymentCharge {
   /// pede quando o dono liga para contestar ou rastrear uma cobranca; sem ele a
   /// conversa comeca sem prova.
   authorizationCode String?
+  /// O endToEndId do Pix (E + ISPB + data e hora + 11 alfanumericos), so na
+  /// cobranca de Pix. A NFC-e do Pix dinamico leva ele como autorizacao do
+  /// grupo de cartao (`tipo_integracao` 1, NT 2023.004); sem ele a nota sai
+  /// como nao integrada (2), certa do mesmo jeito. Migracao
+  /// `20261016190000_pix_end_to_end_na_cobranca` (nota fiscal F3).
+  pixEndToEndId     String?           @db.VarChar(32)
 
   /// A INTENCAO VIVA NA MAQUININHA — e por que ela nao cabe em `providerChargeId`.
   ///

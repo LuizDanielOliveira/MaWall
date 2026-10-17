@@ -19,6 +19,7 @@ import { OutcomeEvaluationRunner } from '../core-ai/outcomes/outcome-evaluation.
 import { PatternCycleService } from '../core-ai/patterns/pattern-cycle.service';
 import { ConsolidationCycleService } from '../core-ai/consolidation/consolidation-cycle.service';
 import { DeadlineService } from '../deadlines/deadline.service';
+import { FiscalEmissionService } from '../fiscal/emission/fiscal-emission.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { OutboxService } from '../domain-events/outbox.service';
 import { RedisRealtimeEffectPublisher } from '../domain-events/redis-realtime-effect.publisher';
@@ -113,6 +114,13 @@ export class BackgroundJobProcessor {
      */
     @Optional()
     private readonly moduleRef?: ModuleRef,
+    /*
+     * Nota fiscal F3 (16/10/2026), por ultimo e `@Optional()` pela mesma
+     * regra: a emissao da NFC-e (`fiscal.issue`). Vem de
+     * `FiscalEmissionModule`, que este modulo importa.
+     */
+    @Optional()
+    private readonly fiscalEmission?: FiscalEmissionService,
   ) {}
 
   async process(
@@ -236,6 +244,32 @@ export class BackgroundJobProcessor {
           )),
         },
       };
+    }
+
+    if (jobName === BackgroundJobName.FiscalIssue) {
+      // A conta posta pelo `bill.closed` roda SEM lease por nome, com o
+      // tenant da filial fixado: duas contas emitem ao mesmo tempo, e quem
+      // impede duas emissoes da MESMA conta e o banco (uma tentativa viva por
+      // conta, CAS PENDING -> SENDING). A passada agendada (a rede da frota)
+      // segue abaixo, SOB LEASE como os outros jobs da lane critica: o
+      // agendador do BullMQ cria a proxima iteracao quando pega a atual, e
+      // uma passada lenta (SEFAZ fora) sem lease se sobreporia ate ocupar a
+      // concorrencia da lane que o dinheiro parado divide.
+      const service = this.fiscalEmission;
+      if (!service) throw new Error('Fiscal issue worker is unavailable');
+      if (data && isOnDemandV2(data) && data.billId) {
+        const billId = data.billId;
+        const result = await this.tenantContext.runWithTenantScope(
+          {
+            tenantId: data.scope.tenantId,
+            branchId: data.scope.branchId,
+            source: 'internal',
+          },
+          () =>
+            service.issueBill(data.scope, billId, { trigger: 'BILL_CLOSED' }),
+        );
+        return { executed: true, detail: { ...result } };
+      }
     }
 
     if (jobName === BackgroundJobName.OutboxRelay) {
@@ -524,6 +558,17 @@ export class BackgroundJobProcessor {
         }
         return { ...(await this.loyalty.reconcile(scheduledAt, execution)) };
       }
+      case BackgroundJobName.FiscalIssue: {
+        // A passada da nota fiscal: o sinal da lease para a passada (lease
+        // perdida, nenhuma conta nova comeca), e ela tem orcamento proprio
+        // de 20 s.
+        if (!this.fiscalEmission) {
+          throw new Error('Fiscal issue worker is unavailable');
+        }
+        return {
+          ...(await this.fiscalEmission.sweep({ signal: execution.signal })),
+        };
+      }
       case BackgroundJobName.StoreOrderReviewRedact: {
         if (!this.storeOrderReviews) {
           throw new Error('Store order review redaction worker is unavailable');
@@ -618,6 +663,13 @@ export class BackgroundJobProcessor {
         return (
           this.config.get<string>('CARD_MACHINE_INBOX_SYNC_ENABLED', 'auto') !==
           'false'
+        );
+      case BackgroundJobName.FiscalIssue:
+        // `auto` liga a PASSADA, nao a nota: quem decide se alguma nota sai e
+        // o teto global `NFCE_ISSUANCE_*` (fechado por padrao) e a liberacao
+        // por filial (D9). Com o teto fechado a passada nao consulta nada.
+        return (
+          this.config.get<string>('FISCAL_ISSUE_ENABLED', 'auto') !== 'false'
         );
     }
   }

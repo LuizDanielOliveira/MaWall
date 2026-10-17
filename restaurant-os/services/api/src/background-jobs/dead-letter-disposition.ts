@@ -99,6 +99,12 @@ export const DEAD_LETTER_DISPOSITIONS = {
   // Nenhum dinheiro se move aqui: o vinculo e sempre um toque (ou o PK-31).
   [BackgroundJobName.CardMachineInboxSync]:
     DeadLetterDisposition.SelfSuperseding,
+
+  // Nota fiscal F3: a passada seguinte acha a mesma conta sem nota (ou a nota
+  // no meio) a partir do banco, e o reenvio usa o MESMO `ref` (a Focus
+  // responde a nota que existe). O envelope perdido nao perde nota nenhuma, e
+  // nenhum dinheiro se move aqui.
+  [BackgroundJobName.FiscalIssue]: DeadLetterDisposition.SelfSuperseding,
 } as const satisfies Record<BackgroundJobName, DeadLetterDisposition>;
 
 /**

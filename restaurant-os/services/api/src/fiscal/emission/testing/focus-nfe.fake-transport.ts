@@ -39,11 +39,22 @@ export type FocusRoute =
   | 'cancelNfce'
   | 'createCompany'
   | 'updateCompany'
-  | 'getCompany';
+  | 'getCompany'
+  /** O XML da nota pelo `caminho_xml_*` do retrato (FS-4b). */
+  | 'downloadXml';
 
 export type FocusScriptEntry =
-  /** Resposta HTTP (status + corpo ja decodificado). */
-  | { status: number; body?: unknown; headers?: Record<string, string> }
+  /**
+   * Resposta HTTP (status + corpo ja decodificado). `delayMs` segura a
+   * resposta (a Focus ou a SEFAZ lentas), para o teste que confere a hora de
+   * cada envio numa passada.
+   */
+  | {
+      status: number;
+      body?: unknown;
+      headers?: Record<string, string>;
+      delayMs?: number;
+    }
   /** O prazo estourou depois de o pedido sair: efeito desconhecido. */
   | { kind: 'timeout' }
   /** Recusado antes do fio (disjuntor aberto, prazo ja vencido). */
@@ -72,6 +83,7 @@ export function focusRoute(request: HttpRequest): FocusRoute | null {
   if (method === 'GET' && /^\/v2\/empresas\/[^/]+$/u.test(path)) {
     return 'getCompany';
   }
+  if (method === 'GET' && /\.xml$/u.test(path)) return 'downloadXml';
   return null;
 }
 
@@ -135,10 +147,14 @@ export class FakeFocusNfeTransport implements IntegrationHttpTransport {
             ),
       );
     }
-    return Promise.resolve({
+    const response: HttpResponse = {
       status: entry.status,
       body: entry.body ?? null,
       headers: entry.headers ?? {},
+    };
+    if (!entry.delayMs) return Promise.resolve(response);
+    return new Promise((resolve) => {
+      setTimeout(() => resolve(response), entry.delayMs);
     });
   }
 }

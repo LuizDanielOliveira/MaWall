@@ -309,6 +309,10 @@ const BACKGROUND_SYSTEM_SCOPE_SUBJECTS = new Set([
   // tenant da filial fixado (`runWithTenantScope`); so a vencida da frota e
   // global.
   'card-machine-inbox.sync',
+  // Nota fiscal F3: a emissao. A conta posta pelo `bill.closed` roda com o
+  // tenant da filial fixado; so a passada agendada le a lista das filiais
+  // ligadas da frota (SQL cru, so as chaves) e entra em cada uma.
+  'fiscal.issue',
   'sinapse.pattern.refresh',
   'sinapse.outcome.evaluate',
   'sinapse.consolidation.run',

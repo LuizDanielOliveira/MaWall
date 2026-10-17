@@ -51,6 +51,8 @@ describe('BackgroundJobProcessor', () => {
       withPaymentServices?: boolean;
       /** O que o `ModuleRef` devolve para a caixa de entrada da Mini. */
       cardMachinePayments?: unknown;
+      /** A emissao da nota fiscal (`fiscal.issue`, F3). */
+      fiscalEmission?: unknown;
     } = {},
   ) {
     const { withPaymentServices = true } = opts;
@@ -261,6 +263,7 @@ describe('BackgroundJobProcessor', () => {
         undefined,
         undefined,
         moduleRef as never,
+        opts.fiscalEmission as never,
       ),
       config,
       projections,
@@ -469,6 +472,173 @@ describe('BackgroundJobProcessor', () => {
       ).resolves.toEqual({ executed: false, reason: 'disabled' });
       expect(service.syncInbox).not.toHaveBeenCalled();
       expect(service.expireInbox).not.toHaveBeenCalled();
+    });
+  });
+
+  /*
+   * NOTA FISCAL F3: a emissao. O efeito do `bill.closed` poe a CONTA no job
+   * (envelope sob demanda com `billId`); o tique agendado e a rede da frota.
+   * Um defeito no despacho deixa toda conta fechada sem nota, sem nenhum outro
+   * teste reprovar.
+   */
+  describe('fiscal.issue (emissao da NFC-e)', () => {
+    const escopo = { tenantId: 'tenant-nota', branchId: 'filial-nota' };
+    const daConta = (): BackgroundJobData => ({
+      schemaVersion: 2,
+      source: 'on-demand',
+      scheduledAt: scheduledAt.toISOString(),
+      scope: escopo,
+      billId: 'conta-1',
+    });
+
+    function emissao() {
+      const contextos: unknown[] = [];
+      const service = {
+        issueBill: jest.fn(() => {
+          contextos.push(new TenantContextService().current()?.scope);
+          return Promise.resolve({ outcome: 'AUTHORIZED', documentId: 'n-1' });
+        }),
+        sweep: jest.fn(() =>
+          Promise.resolve({
+            ceiling: 'CLOSED',
+            branches: 0,
+            bills: 0,
+            xml: 0,
+            outcomes: {},
+          }),
+        ),
+      };
+      return { service, contextos };
+    }
+
+    it('a conta posta pelo bill.closed e emitida sob o tenant da filial, com o gatilho do fechamento', async () => {
+      const { service, contextos } = emissao();
+      const { processor, lease } = build(true, {}, { fiscalEmission: service });
+
+      await expect(
+        processor.process(
+          job(
+            BackgroundJobName.FiscalIssue,
+            scheduledAt.getTime(),
+            {},
+            daConta(),
+          ) as never,
+        ),
+      ).resolves.toEqual({
+        executed: true,
+        detail: { outcome: 'AUTHORIZED', documentId: 'n-1' },
+      });
+      expect(service.issueBill).toHaveBeenCalledWith(escopo, 'conta-1', {
+        trigger: 'BILL_CLOSED',
+      });
+      expect(service.sweep).not.toHaveBeenCalled();
+      const [contexto] = contextos as Array<Record<string, unknown>>;
+      expect({
+        kind: contexto.kind,
+        tenantId: contexto.tenantId,
+        branchId: contexto.branchId,
+      }).toEqual({
+        kind: 'tenant',
+        tenantId: 'tenant-nota',
+        branchId: 'filial-nota',
+      });
+      // Sem lease por nome: quem segura a conta e o banco (CAS da tentativa).
+      expect(lease.runExclusive).not.toHaveBeenCalled();
+    });
+
+    const tiqueAgendado = () =>
+      job(
+        BackgroundJobName.FiscalIssue,
+        scheduledAt.getTime(),
+        { repeatJobKey: 'fiscal-issue-v1' },
+        {
+          schemaVersion: 2,
+          source: 'job-scheduler',
+          schedulerId: 'fiscal-issue-v1',
+        },
+        `repeat:fiscal-issue-v1:${scheduledAt.getTime()}`,
+      ) as never;
+
+    it('o tique agendado (sem conta) roda a passada da frota sob a lease por nome, com o sinal da lease', async () => {
+      const { service } = emissao();
+      const { processor, lease, leaseExecutions } = build(
+        true,
+        {},
+        { fiscalEmission: service },
+      );
+
+      await expect(processor.process(tiqueAgendado())).resolves.toEqual({
+        executed: true,
+        detail: {
+          ceiling: 'CLOSED',
+          branches: 0,
+          bills: 0,
+          xml: 0,
+          outcomes: {},
+        },
+      });
+      expect(service.sweep).toHaveBeenCalledTimes(1);
+      expect(service.issueBill).not.toHaveBeenCalled();
+      // A passada so roda com a lease `fiscal.issue` na mao, e para com ela.
+      expect(lease.runExclusive).toHaveBeenCalledTimes(1);
+      expect(lease.runExclusive.mock.calls[0][0]).toBe('fiscal.issue');
+      expect(service.sweep).toHaveBeenCalledWith({
+        signal: leaseExecutions[0].signal,
+      });
+    });
+
+    it('a passada que ainda roda segura a lease: o tique sobreposto volta sem passada e nao ocupa a lane', async () => {
+      const { service } = emissao();
+      const { processor, lease } = build(
+        false,
+        {},
+        { fiscalEmission: service },
+      );
+
+      await expect(processor.process(tiqueAgendado())).resolves.toEqual({
+        executed: false,
+        reason: 'lease-held',
+      });
+      expect(lease.runExclusive).toHaveBeenCalledTimes(1);
+      expect(service.sweep).not.toHaveBeenCalled();
+      expect(service.issueBill).not.toHaveBeenCalled();
+    });
+
+    it('sem a emissao no modulo, o job falha com nome (a passada seguinte tenta de novo)', async () => {
+      const { processor } = build();
+
+      await expect(
+        processor.process(
+          job(
+            BackgroundJobName.FiscalIssue,
+            scheduledAt.getTime(),
+            {},
+            daConta(),
+          ) as never,
+        ),
+      ).rejects.toThrow('Fiscal issue worker is unavailable');
+    });
+
+    it('desligado por FISCAL_ISSUE_ENABLED=false, nao toca a nota', async () => {
+      const { service } = emissao();
+      const { processor } = build(
+        true,
+        { FISCAL_ISSUE_ENABLED: 'false' },
+        { fiscalEmission: service },
+      );
+
+      await expect(
+        processor.process(
+          job(
+            BackgroundJobName.FiscalIssue,
+            scheduledAt.getTime(),
+            {},
+            daConta(),
+          ) as never,
+        ),
+      ).resolves.toEqual({ executed: false, reason: 'disabled' });
+      expect(service.issueBill).not.toHaveBeenCalled();
+      expect(service.sweep).not.toHaveBeenCalled();
     });
   });
 

@@ -153,7 +153,10 @@ export function isOnDemandV2(
     typeof scope.tenantId === 'string' &&
     scope.tenantId.length > 0 &&
     typeof scope.branchId === 'string' &&
-    scope.branchId.length > 0
+    scope.branchId.length > 0 &&
+    // A conta da nota fiscal (F3), quando o envelope a traz.
+    (candidate.billId === undefined ||
+      (typeof candidate.billId === 'string' && candidate.billId.length > 0))
   );
 }
 

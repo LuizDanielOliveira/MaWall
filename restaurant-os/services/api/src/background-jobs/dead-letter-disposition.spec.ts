@@ -64,6 +64,8 @@ describe('dead-letter-disposition — a fronteira do descarte automatico', () =>
         // PK-30: a caixa de entrada da Mini, espelho da conta do provedor que
         // a passada seguinte le de novo (o `upsert` pela chave nao duplica).
         BackgroundJobName.CardMachineInboxSync,
+        // Nota fiscal F3: a passada seguinte acha a mesma conta no banco.
+        BackgroundJobName.FiscalIssue,
       ].sort(),
     );
   });

@@ -57,6 +57,8 @@ export const FOCUS_NFE_HOMOLOGATION_HOST =
  */
 const ISSUE_TIMEOUT_MS = 30_000;
 const READ_TIMEOUT_MS = 15_000;
+/** O teto do XML guardado (`FISCAL_XML_MAX_BYTES`, 1 MiB). */
+const XML_MAX_BYTES = 1024 * 1024;
 
 /** Codigo de erro do provedor que pode ir para log e mensagem. */
 const PROVIDER_CODE = /^[a-z0-9_]{1,80}$/u;
@@ -499,6 +501,64 @@ export class FocusNfeClient implements FiscalIssuerPort {
       hostFor(environment),
       response.status,
     );
+  }
+
+  /**
+   * O XML DA NOTA, para o armazenamento privado (F2). O endereco vem do
+   * retrato (`caminho_xml_nota_fiscal` ja resolvido no host do ambiente), e
+   * mesmo assim e conferido aqui: o Basic leva o token da empresa, e um
+   * endereco de outro host (retrato adulterado, redirecionamento) o
+   * entregaria a terceiros. Fora do host da Focus do ambiente, ou fora de
+   * `https`, a chamada nem sai.
+   *
+   * Corpo acima do teto do XML fiscal (1 MiB) ou vazio e `UNKNOWN_OUTCOME`:
+   * o job tenta de novo, e o armazenamento confere a forma do XML.
+   */
+  async downloadXml(
+    credential: FocusNfeCredential,
+    environment: FocusNfeEnvironment,
+    url: string,
+  ): Promise<Buffer> {
+    const host = hostFor(environment);
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      throw preflight('INVALID_REQUEST', ['xmlUrl']);
+    }
+    if (
+      parsed.origin !== host ||
+      parsed.protocol !== 'https:' ||
+      parsed.username !== '' ||
+      parsed.password !== ''
+    ) {
+      throw preflight('INVALID_REQUEST', ['xmlUrl']);
+    }
+    const response = await this.send({
+      method: 'GET',
+      url: parsed.toString(),
+      headers: {
+        Authorization: authorization(credential),
+        Accept: 'application/xml',
+      },
+      timeoutMs: READ_TIMEOUT_MS,
+      maxResponseBytes: XML_MAX_BYTES,
+    });
+    if (response.status !== 200) throw classifyFocusRefusal(response);
+    const body = response.body;
+    const bytes =
+      typeof body === 'string'
+        ? Buffer.from(body, 'utf8')
+        : body instanceof Uint8Array
+          ? Buffer.from(body)
+          : null;
+    if (!bytes || bytes.byteLength === 0 || bytes.byteLength > XML_MAX_BYTES) {
+      throw new FocusNfeError('UNKNOWN_OUTCOME', {
+        httpStatus: response.status,
+        origin: 'MALFORMED',
+      });
+    }
+    return bytes;
   }
 
   /** A API de empresas so existe em producao (referencia "Empresas"). */
