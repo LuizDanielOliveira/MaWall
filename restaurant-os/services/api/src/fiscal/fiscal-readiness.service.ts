@@ -1,7 +1,14 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
+import type { FiscalSefazEnvironment } from './documents/fiscal-document.vocabulary';
+import {
+  EnvFiscalIssuerCredentials,
+  FISCAL_ISSUER_CREDENTIALS,
+  focusTokenVariable,
+  type FiscalIssuerCredentials,
+} from './emission/fiscal-issuer-credentials';
 import { loadFiscalCatalog, productViews, unconfirmed } from './fiscal-catalog';
 import {
   missingFiscalFields,
@@ -52,6 +59,12 @@ export type FiscalBlocker =
   | { code: 'CERTIFICATE_MISSING'; owner: 'BRANCH' }
   | { code: 'CERTIFICATE_EXPIRED'; owner: 'BRANCH' }
   | { code: 'PROVIDER_COMPANY_MISSING'; owner: 'MAWALL' }
+  /**
+   * A empresa existe na Focus, mas o token de emissao dela no ambiente da
+   * filial nao esta nas variaveis (`FOCUS_NFE_TOKEN_<AMBIENTE>_<id>`): nada
+   * sairia. A equipe do MaWall preenche; `variable` e so o nome.
+   */
+  | { code: 'PROVIDER_TOKEN_MISSING'; owner: 'MAWALL'; variable: string }
   | { code: 'GLOBAL_CEILING_CLOSED'; owner: 'MAWALL' }
   | { code: 'PRODUCTION_NOT_RELEASED'; owner: 'MAWALL' };
 
@@ -94,6 +107,9 @@ export class FiscalReadinessService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly configService?: ConfigService,
+    @Optional()
+    @Inject(FISCAL_ISSUER_CREDENTIALS)
+    private readonly credentials?: FiscalIssuerCredentials,
   ) {}
 
   async readiness(user: JwtPayload, now: Date = new Date()) {
@@ -186,6 +202,24 @@ export class FiscalReadinessService {
     }
     if (!profile?.issuerCompanyRef) {
       blockers.push({ code: 'PROVIDER_COMPANY_MISSING', owner: 'MAWALL' });
+    } else {
+      const environment = (profile.sefazEnvironment ??
+        'HOMOLOGACAO') as FiscalSefazEnvironment;
+      const credentials =
+        this.credentials ??
+        new EnvFiscalIssuerCredentials((key) => this.configService?.get(key));
+      if (
+        !credentials.tokenFor({
+          companyRef: profile.issuerCompanyRef,
+          environment,
+        })
+      ) {
+        blockers.push({
+          code: 'PROVIDER_TOKEN_MISSING',
+          owner: 'MAWALL',
+          variable: focusTokenVariable(profile.issuerCompanyRef, environment),
+        });
+      }
     }
     blockers.push(...ceilingBlockers(ceiling, profile?.sefazEnvironment));
 

@@ -723,15 +723,33 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
       await prisma.branchFiscalProfile.update({
         where: { tenantId_branchId: { tenantId, branchId: f.branchId } },
         data: {
-          issuerCompanyRef: 'focus-empresa-1',
+          issuerCompanyRef: '424242',
           certificateValidUntil: new Date(Date.now() + 86_400_000),
           certificateFingerprint: 'a'.repeat(64),
         },
       });
-      const aberto = services({
+      const teto = {
         NFCE_ISSUANCE_ENABLED: 'true',
         NFCE_ISSUANCE_ENV: 'homologation',
         NFCE_CERTIFICATION_STATE: 'HOMOLOGATION_CERTIFIED',
+      };
+      // A empresa existe na Focus, mas sem o token dela nas variaveis nada
+      // sairia: a pendencia e da equipe do MaWall, com o nome da variavel.
+      await expect(
+        services(teto).readiness.readiness(owner),
+      ).resolves.toMatchObject({
+        state: 'NOT_ENABLED',
+        blockers: [
+          {
+            code: 'PROVIDER_TOKEN_MISSING',
+            owner: 'MAWALL',
+            variable: 'FOCUS_NFE_TOKEN_HOMOLOGACAO_424242',
+          },
+        ],
+      });
+      const aberto = services({
+        ...teto,
+        FOCUS_NFE_TOKEN_HOMOLOGACAO_424242: 'tokendeteste0000emissao',
       });
       await expect(aberto.readiness.readiness(owner)).resolves.toMatchObject({
         state: 'READY_TO_ENABLE',
@@ -1562,7 +1580,7 @@ const EMITENTE_PUT = {
 /** O emitente completo gravado direto (a nota ligada so o F6 grava). */
 const EMITENTE = {
   ...EMITENTE_PUT,
-  issuerCompanyRef: 'focus-empresa-1',
+  issuerCompanyRef: '424242',
   certificateValidUntil: new Date('2030-01-01T00:00:00Z'),
   certificateFingerprint: 'b'.repeat(64),
 };

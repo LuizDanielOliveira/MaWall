@@ -509,7 +509,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // comprovante dentro). As duas leituras da busca sao GET. 366 / 300 / 66.
   // Juncao de 17/10/2026 da main (+15: impressao e recebimento) com a nota
   // fiscal e a maquininha (+11): 365 + 15 + 11 = 391.
-  total: 391,
+  // +6 (17/10/2026, nota fiscal F4/F5/F6): ligar, desligar e o CPF na nota
+  // com o recibo da classe (`execution: 'http'`, so o nosso banco); cadastrar
+  // na Focus, emitir de novo e cancelar como PROVIDER_CONVERGENCE.
+  // 391 + 6 = 397; 311 + 3 = 314; 80 + 3 = 83.
+  total: 397,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -567,10 +571,10 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // 376 em `total`, 305 + 4 = 309 em `required`; sha repinado.
   // Juncao de 17/10/2026: 299 + 2 + 10 = 311 em `required`, 66 + 13 + 1 = 80
   // em `explicitSkip`; sha repinado na juncao.
-  required: 311,
-  explicitSkip: 80,
+  required: 314,
+  explicitSkip: 83,
   legacy: 0,
-  sha256: '9f0de4e34f146b93ed32825cc70b9ae94e4515489b1d7eda3242b63bcf2e2e8b',
+  sha256: 'df985a75bbe04fd9f12d17c5007d3a1ecd90eb2d17cc480252289ffbca1b56d2',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -624,6 +628,12 @@ const APPROVED_EXPLICIT_SKIPS = {
   // plano, sem gravar linha nenhuma. POST so porque o arquivo viaja no corpo;
   // a importacao de verdade, ao lado, leva o recibo.
   'POST /fiscal/codes/import/preview': 'READ_ONLY_POST',
+  // Nota fiscal F4/F5/F6 (17/10/2026): falam com a Focus por ate 30 s, fora de
+  // transacao; a convergencia vem da chave derivada da conta (tentativa
+  // `nfce-issue:`/`nfce-cancel:<conta>:<n>`) e do CNPJ unico no provedor.
+  'POST /fiscal/issuer/company': 'PROVIDER_CONVERGENCE',
+  'POST /fiscal/bills/:billId/reissue': 'PROVIDER_CONVERGENCE',
+  'POST /fiscal/documents/:documentId/cancel': 'PROVIDER_CONVERGENCE',
   'POST /idempotency/commands/:id/reconcile': 'IDEMPOTENCY_PROTOCOL',
   'POST /integrations/connections/:publicId/webhook-secret/rotate':
     'ONE_TIME_SECRET',

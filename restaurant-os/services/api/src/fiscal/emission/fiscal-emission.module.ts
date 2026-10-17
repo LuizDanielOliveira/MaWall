@@ -5,6 +5,7 @@ import { FetchHttpTransport } from '../../integrations/adapters/fetch-http.trans
 import { FiscalDocumentRepository } from '../documents/fiscal-document.repository';
 import { createFiscalXmlStore } from '../documents/fiscal-xml-storage';
 import { FiscalBillClosedEffect } from './fiscal-bill-closed.effect';
+import { FiscalCancellationService } from './fiscal-cancellation.service';
 import {
   FISCAL_ISSUER,
   FISCAL_XML_STORE,
@@ -49,8 +50,15 @@ import { FocusNfeClient } from './focus-nfe.client';
         new EnvFiscalIssuerCredentials((key) => config.get<unknown>(key)),
     },
     FiscalEmissionService,
+    FiscalCancellationService,
     FiscalBillClosedEffect,
   ],
-  exports: [FiscalEmissionService, FiscalDocumentRepository],
+  exports: [
+    FiscalEmissionService,
+    FiscalCancellationService,
+    FiscalDocumentRepository,
+    FISCAL_ISSUER,
+    FISCAL_ISSUER_CREDENTIALS,
+  ],
 })
 export class FiscalEmissionModule {}

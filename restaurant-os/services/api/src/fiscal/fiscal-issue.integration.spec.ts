@@ -20,6 +20,7 @@ import {
   InMemoryFiscalXmlStore,
 } from './documents/fiscal-xml-storage';
 import { FiscalBillClosedEffect } from './emission/fiscal-bill-closed.effect';
+import { FiscalCancellationService } from './emission/fiscal-cancellation.service';
 import {
   FiscalEmissionService,
   type FiscalIssueResult,
@@ -2457,6 +2458,248 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
           [E2E, charge.id],
         ),
       ).toBeNull();
+    },
+  );
+
+  // -------------------------------------------------------------------------
+  // O cancelamento (passo F4).
+  // -------------------------------------------------------------------------
+
+  const MOTIVO = 'Cliente desistiu da compra no caixa';
+
+  function cancelada(numero: number): FocusScriptEntry {
+    const key = chave(numero);
+    return {
+      status: 200,
+      body: {
+        status: 'cancelado',
+        status_sefaz: '135',
+        mensagem_sefaz: 'Evento registrado e vinculado a NF-e',
+        caminho_xml_cancelamento: `/arquivos_development/${CNPJ}/202610/XMLs/${key}-can.xml`,
+      },
+    };
+  }
+
+  function cancelador(k: Kit, env: Record<string, string> = OPEN_CEILING) {
+    return new FiscalCancellationService(
+      prisma,
+      k.repository,
+      new FocusNfeClient(k.transport),
+      new EnvFiscalIssuerCredentials((key) => env[key]),
+      configService(env),
+    );
+  }
+
+  async function autorizadaNaConta(k: Kit) {
+    const branch = await seedBranch(tenantId);
+    const billId = await counterBill(branch, {
+      payments: [{ method: 'CASH', amountCents: 2_500 }],
+    });
+    const numero = nextNumber++;
+    k.transport.push('issueNfce', autorizada(numero));
+    k.transport.push('downloadXml', xmlOk);
+    expect(await issue(k, branch, billId)).toMatchObject({
+      outcome: 'AUTHORIZED',
+    });
+    const [document] = await documentsOf(branch, billId);
+    return { branch, billId, numero, document };
+  }
+
+  const cancel = (
+    service: FiscalCancellationService,
+    branch: Branch,
+    documentId: string,
+    reason: unknown = MOTIVO,
+  ) =>
+    harness.runInTenant(branch.tenantId, () =>
+      service.cancel(branch, documentId, reason, 'operador-1'),
+    );
+
+  ti(
+    'a autorizada e CANCELADA dentro do prazo: a tentativa da conta, o diario, a justificativa, e o segundo clique nao vai a Focus',
+    async () => {
+      const k = kit();
+      const { branch, billId, numero, document } = await autorizadaNaConta(k);
+      const service = cancelador(k);
+      k.transport.push('cancelNfce', cancelada(numero));
+
+      expect(await cancel(service, branch, document.id)).toEqual({
+        outcome: 'CANCELLED',
+        documentId: document.id,
+      });
+
+      const [depois] = await documentsOf(branch, billId);
+      expect(depois).toMatchObject({
+        status: 'CANCELLED',
+        cancelReason: MOTIVO,
+        statusCode: 'SEFAZ_135',
+      });
+      expect((depois.cancelledAt as Date).getTime()).toBeGreaterThanOrEqual(
+        (depois.authorizedAt as Date).getTime(),
+      );
+      const attempts = await attemptsOf(branch, billId);
+      expect(
+        attempts
+          .filter((attempt) => attempt.kind === 'CANCEL')
+          .map(({ idempotencyKey, status, outcomeCode }) => ({
+            idempotencyKey,
+            status,
+            outcomeCode,
+          })),
+      ).toEqual([
+        {
+          idempotencyKey: `nfce-cancel:${billId}:1`,
+          status: 'SUCCEEDED',
+          outcomeCode: 'CANCELLED',
+        },
+      ]);
+      const events = await eventsOf(branch, document.id);
+      expect(
+        events.slice(-2).map(({ type, toStatus }) => [type, toStatus]),
+      ).toEqual([
+        ['CANCEL_REQUESTED', 'AUTHORIZED'],
+        ['CANCELLED', 'CANCELLED'],
+      ]);
+      const [call] = k.transport.callsTo('cancelNfce');
+      expect(call.url).toBe(
+        `https://homologacao.focusnfe.com.br/v2/nfce/${document.providerRef}`,
+      );
+      expect(JSON.parse(call.body as string)).toEqual({
+        justificativa: MOTIVO,
+      });
+
+      // O segundo clique: a nota ja cancelada devolve o mesmo desfecho, sem
+      // nova ida a Focus.
+      expect(await cancel(service, branch, document.id)).toEqual({
+        outcome: 'CANCELLED',
+        documentId: document.id,
+      });
+      expect(k.transport.callsTo('cancelNfce')).toHaveLength(1);
+      k.transport.assertEveryCallScripted();
+    },
+  );
+
+  ti(
+    'motivo curto e prazo vencido nao saem: nada vai a Focus e a nota continua autorizada',
+    async () => {
+      const k = kit();
+      const { branch, billId, document } = await autorizadaNaConta(k);
+      const service = cancelador(k);
+
+      expect(await cancel(service, branch, document.id, 'curto')).toEqual({
+        outcome: 'INVALID_REASON',
+      });
+      await db.query(
+        `UPDATE "FiscalDocument"
+            SET "authorizedAt" = now() - interval '2 hours',
+                "cancellableUntil" = now() - interval '90 minutes'
+          WHERE "id" = $1`,
+        [document.id],
+      );
+      expect(await cancel(service, branch, document.id)).toEqual({
+        outcome: 'WINDOW_CLOSED',
+        documentId: document.id,
+      });
+      expect(k.transport.callsTo('cancelNfce')).toHaveLength(0);
+      const [depois] = await documentsOf(branch, billId);
+      expect(depois.status).toBe('AUTHORIZED');
+    },
+  );
+
+  ti(
+    'a SEFAZ recusa o cancelamento: a nota segue autorizada com o motivo no diario, e a nova tentativa usa a chave seguinte',
+    async () => {
+      const k = kit();
+      const { branch, billId, numero, document } = await autorizadaNaConta(k);
+      const service = cancelador(k);
+      // A Focus falsa repete a ultima resposta da fila: as duas idas entram
+      // juntas (a recusa e, depois, o cancelamento).
+      k.transport.push(
+        'cancelNfce',
+        {
+          status: 200,
+          body: {
+            status: 'erro_cancelamento',
+            status_sefaz: '218',
+            mensagem_sefaz: 'NF-e ja esta cancelada na base de dados da SEFAZ',
+          },
+        },
+        cancelada(numero),
+      );
+
+      expect(await cancel(service, branch, document.id)).toEqual({
+        outcome: 'REFUSED',
+        documentId: document.id,
+        code: 'SEFAZ_218',
+        message: 'NF-e ja esta cancelada na base de dados da SEFAZ',
+      });
+      let [depois] = await documentsOf(branch, billId);
+      expect(depois).toMatchObject({
+        status: 'AUTHORIZED',
+        cancelReason: null,
+      });
+      const events = await eventsOf(branch, document.id);
+      expect(events.at(-1)).toMatchObject({ type: 'CANCEL_REJECTED' });
+
+      expect(await cancel(service, branch, document.id)).toMatchObject({
+        outcome: 'CANCELLED',
+      });
+      [depois] = await documentsOf(branch, billId);
+      expect(depois.status).toBe('CANCELLED');
+      const keys = (await attemptsOf(branch, billId))
+        .filter((attempt) => attempt.kind === 'CANCEL')
+        .map(({ idempotencyKey, status }) => [idempotencyKey, status]);
+      expect(keys).toEqual([
+        [`nfce-cancel:${billId}:1`, 'FAILED'],
+        [`nfce-cancel:${billId}:2`, 'SUCCEEDED'],
+      ]);
+    },
+  );
+
+  ti(
+    'a Focus cai no meio: "tente de novo", e o reenvio que ja foi processado converge pela consulta',
+    async () => {
+      const k = kit();
+      const { branch, billId, numero, document } = await autorizadaNaConta(k);
+      const service = cancelador(k);
+      // A primeira ida cai (503); a segunda chega a uma nota ja processada.
+      k.transport.push(
+        'cancelNfce',
+        { status: 503, body: {} },
+        {
+          status: 422,
+          body: { codigo: 'already_processed', mensagem: 'ja processado' },
+        },
+      );
+
+      expect(await cancel(service, branch, document.id)).toMatchObject({
+        outcome: 'PENDING_RETRY',
+        documentId: document.id,
+        code: 'FOCUS_NFE_TRANSIENT',
+      });
+      expect((await documentsOf(branch, billId))[0].status).toBe('AUTHORIZED');
+
+      // A primeira ida tinha chegado: a Focus diz `already_processed`, e o
+      // adaptador consulta a nota, que ja esta cancelada.
+      const key = chave(numero);
+      k.transport.push('getNfce', {
+        status: 200,
+        body: {
+          status: 'cancelado',
+          status_sefaz: '135',
+          mensagem_sefaz: 'Evento registrado e vinculado a NF-e',
+          chave_nfe: `NFe${key}`,
+          numero: String(numero),
+          serie: '1',
+        },
+      });
+      expect(await cancel(service, branch, document.id)).toMatchObject({
+        outcome: 'CANCELLED',
+      });
+      expect((await documentsOf(branch, billId))[0]).toMatchObject({
+        status: 'CANCELLED',
+        cancelReason: MOTIVO,
+      });
     },
   );
 });
