@@ -36,7 +36,7 @@
     "deploy:preflight:homologacao": "node dist/config/homologation-deploy-preflight.js",
     "deploy:preflight:worker": "node dist/config/production-deploy-preflight.js worker",
     "deploy:preflight:consumer": "node dist/config/production-deploy-preflight.js consumer",
-    "lint": "node --max-old-space-size=4096 ./scripts/lint-budget.mjs",
+    "lint": "node --max-old-space-size=6144 ./scripts/lint-budget.mjs",
     "lint:fix": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "typecheck": "tsc --noEmit -p tsconfig.build.json",
     "check:mfa-runtime": "node ./scripts/check-mfa-runtime.mjs",
