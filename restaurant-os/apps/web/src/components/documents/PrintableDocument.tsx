@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   CashSummaryDocumentData,
@@ -18,9 +19,17 @@ import { PreBillDocument } from "./PreBillDocument";
 import { PurchaseOrderDocument } from "./PurchaseOrderDocument";
 import { TicketDocument } from "./TicketDocument";
 import { OrderReceiptDocument } from "./OrderReceiptDocument";
-import { NfceDanfeDocument } from "../settings/fiscal/NfceDanfeDocument";
 import type { NfceDanfeData } from "../../lib/fiscal-api";
 import { formatDateTime } from "./documents.utils";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
+
+// A previa do DANFE so carrega quando uma nota abre: todo botao de imprimir
+// (entregas, caixa, mesa) traz este arquivo, e a nota e uma parte pequena.
+const NfceDanfeDocument = retryableLazyComponent(() =>
+  import("../settings/fiscal/NfceDanfeDocument").then((module) => ({
+    default: module.NfceDanfeDocument,
+  })),
+);
 
 function DocumentBody({ envelope }: { envelope: DocumentEnvelope }) {
   switch (envelope.type) {
@@ -75,9 +84,11 @@ function DocumentBody({ envelope }: { envelope: DocumentEnvelope }) {
       );
     case "NFCE_DANFE":
       return (
-        <NfceDanfeDocument
-          envelope={envelope as DocumentEnvelope<NfceDanfeData>}
-        />
+        <Suspense fallback={null}>
+          <NfceDanfeDocument
+            envelope={envelope as DocumentEnvelope<NfceDanfeData>}
+          />
+        </Suspense>
       );
     default:
       return null;

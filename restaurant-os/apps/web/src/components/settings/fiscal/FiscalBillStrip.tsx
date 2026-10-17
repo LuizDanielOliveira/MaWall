@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, MessageCircle, Printer, ReceiptText } from "lucide-react";
+import { ExternalLink, Printer, ReceiptText, Share2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../../auth/use-auth";
@@ -327,7 +327,7 @@ function FiscalBillOutcome({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <MessageCircle size={16} aria-hidden="true" />
+                <Share2 size={16} aria-hidden="true" />
                 {t("fiscal.bill.whatsapp")}
               </a>
             ) : null}
