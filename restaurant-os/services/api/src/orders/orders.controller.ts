@@ -151,7 +151,10 @@ export class OrdersController {
         tenantId: user.tenantId,
         branchId: user.branchId,
         resource: 'orders-auto-print-candidates',
-        filters: { since: canonicalSince },
+        filters: {
+          since: canonicalSince,
+          ...(query.scope ? { scope: query.scope } : {}),
+        },
       },
       now,
     );
@@ -159,6 +162,7 @@ export class OrdersController {
       user,
       since,
       request,
+      query.scope === 'central',
     );
     const page = cursors.page(
       rows,
@@ -172,6 +176,69 @@ export class OrdersController {
         candidateAt,
         order,
       })),
+    };
+  }
+
+  @RequirePermissions('order.view')
+  @Get('auto-print-receipts')
+  async autoPrintReceipts(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: AutoPrintCandidatesQueryDto,
+  ) {
+    if (!user.branchId) {
+      throw new BadRequestException({
+        code: 'ACTIVE_BRANCH_REQUIRED',
+        message: 'Usuario sem filial ativa.',
+      });
+    }
+    const now = new Date();
+    const since = new Date(query.since);
+    if (
+      typeof query.since !== 'string' ||
+      !Number.isFinite(since.getTime()) ||
+      since.getTime() > now.getTime()
+    ) {
+      throw new BadRequestException({
+        code: 'AUTO_PRINT_SINCE_INVALID',
+        message: 'since deve ser um instante ISO valido e nao futuro.',
+      });
+    }
+
+    const canonicalSince = since.toISOString();
+    const cursors = this.cursorCodec();
+    const request = cursors.prepare(
+      query,
+      {
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        resource: 'orders-auto-print-receipts',
+        filters: {
+          since: canonicalSince,
+          ...(query.scope ? { scope: query.scope } : {}),
+        },
+      },
+      now,
+    );
+    const rows = await this.ordersService.findAutoPrintReceiptPage(
+      user,
+      since,
+      request,
+    );
+    const page = cursors.page(
+      rows,
+      request,
+      ({ cursorPosition }) => cursorPosition,
+    );
+    return {
+      ...page,
+      items: page.items.map(
+        ({ orderId, candidateAt, order, documentType }) => ({
+          orderId,
+          documentType,
+          candidateAt,
+          order,
+        }),
+      ),
     };
   }
 

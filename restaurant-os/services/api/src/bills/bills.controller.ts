@@ -128,17 +128,7 @@ export class BillsController {
     return this.billsService.split(user, id, dto);
   }
 
-  /**
-   * A base declarada continua sendo `bill.payment.register` — quem recebe
-   * cartão hoje recebe cartão amanhã. A autoridade de PERDOAR sai do `method`
-   * do corpo, no `BillPaymentAuthorityGuard`: `COURTESY` passa a exigir
-   * `bill.courtesy.apply`, que o cargo Garçom não tem.
-   *
-   * Não endureça o `@RequirePermissions` daqui achando que "reforçou": trocar a
-   * base por `bill.courtesy.apply` tiraria do garçom o recebimento normal, e
-   * deixar as duas juntas exigiria a chave de perdão para receber dinheiro.
-   * A decisão por método é o guard, e o spec lê os metadados REAIS desta rota.
-   */
+  /** Recebimento é do caixa; cortesia exige autoridade adicional por método. */
   @RequirePermissions('bill.payment.register')
   @UseGuards(BillPaymentAuthorityGuard)
   @RequireIdempotency(PAYMENT_IDEMPOTENCY.register)

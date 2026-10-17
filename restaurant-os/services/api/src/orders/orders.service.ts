@@ -1,3 +1,4 @@
+import { centralPrintStart } from '../documents/central-print-start';
 import {
   BadRequestException,
   ConflictException,
@@ -523,7 +524,9 @@ export class OrdersService {
   }
 
   /**
-   * Bounded feed for browser-owned channel auto-print.
+   * Bounded feed for device-owned production auto-print, including waiter
+   * orders (INTERNAL). The origin describes who ordered, not whether the
+   * kitchen/bar needs the ticket.
    *
    * One row is one kitchen ticket. The nested order intentionally carries
    * only that ticket: returning every sibling ticket for every row would
@@ -533,19 +536,23 @@ export class OrdersService {
     user: JwtPayload,
     since: Date,
     request: PreparedCursorRequest,
+    central = false,
   ): Promise<AutoPrintCandidateCursorRow[]> {
     const branchId = this.getBranchId(user);
+    if (central) since = await centralPrintStart(this.prisma, user);
     const rows = await this.prisma.kitchenTicket.findMany({
       where: {
         AND: [
           {
             tenantId: user.tenantId,
             branchId,
+            cancelledAt: null,
+            status: { not: KitchenTicketStatus.CANCELLED },
+            ...(central ? { printDispatch: { is: null } } : {}),
             order: {
               is: {
                 tenantId: user.tenantId,
                 branchId,
-                origin: { not: OrderOrigin.INTERNAL },
                 status: {
                   notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED],
                 },
@@ -554,8 +561,12 @@ export class OrdersService {
           },
           {
             OR: [
-              { createdAt: { gt: since } },
-              { order: { is: { sentAt: { gt: since } } } },
+              { createdAt: central ? { gte: since } : { gt: since } },
+              {
+                order: {
+                  is: { sentAt: central ? { gte: since } : { gt: since } },
+                },
+              },
             ],
           },
           descendingDateIdWhere(
@@ -604,6 +615,73 @@ export class OrdersService {
         cursorPosition: { createdAt: ticket.createdAt, id: ticket.id },
       };
     });
+  }
+
+  /** Accepted manual service lines have a cashier receipt, not a kitchen ticket. */
+  async findAutoPrintReceiptPage(
+    user: JwtPayload,
+    since: Date,
+    request: PreparedCursorRequest,
+  ) {
+    const branchId = this.getBranchId(user);
+    since = await centralPrintStart(this.prisma, user);
+    const rows = await this.prisma.order.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        cancelledAt: null,
+        status: { notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED] },
+        items: {
+          some: {
+            tenantId: user.tenantId,
+            branchId,
+            kitchenStationId: null,
+            cancelledAt: null,
+            sentAt: { not: null },
+            status: {
+              notIn: [
+                OrderItemStatus.DRAFT,
+                OrderItemStatus.QUEUED,
+                OrderItemStatus.CANCELLED,
+              ],
+            },
+            product: {
+              is: {
+                tenantId: user.tenantId,
+                branchId,
+                type: ProductType.SERVICE,
+              },
+            },
+          },
+        },
+        printDispatches: { none: { documentType: 'ORDER_RECEIPT' } },
+        AND: [
+          { OR: [{ createdAt: { gte: since } }, { sentAt: { gte: since } }] },
+          descendingDateIdWhere('createdAt', request) as Prisma.OrderWhereInput,
+        ],
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: request.limit + 1,
+      select: {
+        id: true,
+        origin: true,
+        status: true,
+        sentAt: true,
+        createdAt: true,
+      },
+    });
+    return rows.map(({ createdAt, ...order }) => ({
+      orderId: order.id,
+      documentType: 'ORDER_RECEIPT' as const,
+      candidateAt: new Date(
+        Math.max(
+          createdAt.getTime(),
+          order.sentAt?.getTime() ?? Number.NEGATIVE_INFINITY,
+        ),
+      ).toISOString(),
+      order,
+      cursorPosition: { createdAt, id: order.id },
+    }));
   }
 
   async summary(user: JwtPayload, query: OrderSummaryQueryDto = {}) {
@@ -2437,6 +2515,11 @@ export class OrdersService {
             ? OrderStatus.IN_PREPARATION
             : OrderStatus.DELIVERED,
           sentAt: new Date(),
+          // The note belongs to the order sent to production as well as its
+          // audit event; otherwise the printer silently loses it.
+          ...(dto.note !== undefined
+            ? { fulfillmentNote: dto.note.trim() || null }
+            : {}),
         },
       });
 

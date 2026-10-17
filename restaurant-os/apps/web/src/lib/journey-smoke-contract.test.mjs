@@ -82,20 +82,26 @@ test("nenhuma âncora é igual entre os dois idiomas", () => {
 });
 
 test("as âncoras batem com o catálogo publicado", async () => {
-  const catalogs = {
-    "pt-BR": await readFile(
-      new URL("../i18n/locales/parts/pt-BR.waiter.ts", import.meta.url),
-      "utf8",
+  const catalogs = Object.fromEntries(
+    await Promise.all(
+      ["pt-BR", "en-US"].map(async (locale) => [
+        locale,
+        (
+          await Promise.all(
+            [
+              `../i18n/locales/parts/${locale}.waiter.ts`,
+              `../i18n/locales/parts/${locale}.billing.ts`,
+              `../i18n/locales/${locale}.ts`,
+            ].map((path) => readFile(new URL(path, import.meta.url), "utf8")),
+          )
+        ).join("\n"),
+      ]),
     ),
-    "en-US": await readFile(
-      new URL("../i18n/locales/parts/en-US.waiter.ts", import.meta.url),
-      "utf8",
-    ),
-  };
+  );
   for (const [locale, anchors] of Object.entries(JOURNEY_ANCHORS)) {
     for (const [key, value] of Object.entries(anchors)) {
-      // `checkout.register` carrega interpolação de dinheiro; o smoke a
-      // compara com os dígitos mascarados, então aqui basta o prefixo.
+      // Uma eventual âncora com dinheiro compara dígitos mascarados;
+      // para conferir o catálogo basta seu prefixo literal.
       const literal = value.replace(" #", "");
       assert.ok(
         catalogs[locale].includes(JSON.stringify(literal).slice(1, -1)),
@@ -106,9 +112,7 @@ test("as âncoras batem com o catálogo publicado", async () => {
 });
 
 test("detecta chave crua de i18n vazando na tela", () => {
-  assert.deepEqual(detectRawI18nKeys("help.drawerTitle"), [
-    "help.drawerTitle",
-  ]);
+  assert.deepEqual(detectRawI18nKeys("help.drawerTitle"), ["help.drawerTitle"]);
   assert.deepEqual(detectRawI18nKeys("waiter.detail.openTable"), [
     "waiter.detail.openTable",
   ]);
@@ -225,4 +229,25 @@ test("o cabeçalho separa o que é real do que é dublê", () => {
       `o cabeçalho perdeu a declaração de honestidade: "${promise}"`,
     );
   }
+});
+
+test("a jornada separa ator garçom e caixa sem permissão financeira no garçom", () => {
+  const waiterSeed = smokeSource.slice(
+    smokeSource.indexOf('id: "journey-waiter"'),
+    smokeSource.indexOf(
+      "isSuperAdmin: false",
+      smokeSource.indexOf('id: "journey-waiter"'),
+    ),
+  );
+  assert.doesNotMatch(waiterSeed, /bill\.payment\.register|bill\.close/);
+  assert.match(
+    smokeSource,
+    /switchJourneyActor\(context, "cashier", "\/app\/billing"\)/,
+  );
+  assert.match(smokeSource, /entry.actor === "cashier"/);
+  assert.match(
+    smokeSource,
+    /"garçom não escreveu pagamento, fechamento financeiro ou divisão"/,
+  );
+  assert.match(smokeSource, /"fechar conta não libera a mesa silenciosamente"/);
 });

@@ -1,5 +1,5 @@
 /**
- * Impressao automatica da comanda do pedido de canal — as DECISOES.
+ * Impressao automatica das comandas de todas as origens — as DECISOES.
  *
  * Modulo puro de proposito: a central de pedidos so faz a entrada e saida
  * (localStorage e a fila de previas), e a regra de "o que imprimir agora"
@@ -26,7 +26,7 @@
  */
 
 /** Interruptor do aparelho (nunca do servidor: quem imprime e o navegador). */
-export const AUTO_PRINT_ENABLED_KEY = "mawall.orders.channel-auto-print";
+export { AUTO_PRINT_ENABLED_KEY } from "./print-device-state.js";
 /** Rastro temporal: comandas que JA sairam neste aparelho. */
 export const AUTO_PRINT_DONE_KEY = "mawall.orders.channel-auto-print.done";
 /** Reserva temporaria: comanda que ALGUMA aba esta imprimindo agora. */
@@ -65,12 +65,12 @@ export const AUTO_PRINT_CLAIM_TTL_MS = 2 * 60 * 1000;
  * impressao automatica. `null` = este pedido nao imprime.
  *
  * Pedido em DRAFT espera decisao humana e pode ser recusado; cancelado nao
- * produz; pedido interno tem o proprio caminho (producao/KDS, com a chave da
- * FILIAL). Sem comanda nao ha o que imprimir — e nao carimbar aqui e de
+ * produz. Pedidos internos, inclusive do garcom, entram no mesmo terminal
+ * central que recebe os pedidos dos canais. Sem comanda nao ha o que imprimir — e nao carimbar aqui e de
  * proposito: a comanda pode nascer no instante seguinte.
  */
 export function channelPrintMoment(order) {
-  if (!order || !order.origin || order.origin === "INTERNAL") return null;
+  if (!order || !order.origin) return null;
   if (order.status === "DRAFT" || order.status === "CANCELLED") return null;
   const tickets = order.kitchenTickets ?? [];
   if (tickets.length === 0) return null;
@@ -140,12 +140,12 @@ export function planChannelAutoPrint({
   const jobs = [];
   for (const candidate of candidates ?? []) {
     const order = candidate?.order;
-    if (!order || !order.origin || order.origin === "INTERNAL") continue;
+    if (!order || !order.origin) continue;
     if (order.status === "DRAFT" || order.status === "CANCELLED") continue;
     const ticket = (order.kitchenTickets ?? []).find(
       (item) => item?.id === candidate.ticketId,
     );
-    if (!ticket) continue;
+    if (!ticket || ticket.status === "CANCELLED") continue;
     const moment = Date.parse(candidate.candidateAt ?? "");
     if (Number.isNaN(moment)) continue;
     // Comanda anterior a este aparelho assumir a impressao: abrir a central

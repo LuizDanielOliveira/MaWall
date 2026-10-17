@@ -1272,7 +1272,7 @@ describe('OrdersService workflow guards', () => {
     );
   });
 
-  it('delivers a service-only order without creating a kitchen ticket', async () => {
+  it('delivers a service-only order without a kitchen ticket and preserves its dispatch note for the cashier receipt', async () => {
     const order = {
       id: 'order-service',
       tenantId: user.tenantId,
@@ -1398,12 +1398,15 @@ describe('OrdersService workflow guards', () => {
       stockService as never,
     );
 
-    await service.send(user as never, order.id, {});
+    await service.send(user as never, order.id, {
+      note: '  Servir no jardim\nConferir a mesa 12  ',
+    });
 
     expect(tx.order.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           status: OrderStatus.DELIVERED,
+          fulfillmentNote: 'Servir no jardim\nConferir a mesa 12',
         }) as unknown,
       }),
     );

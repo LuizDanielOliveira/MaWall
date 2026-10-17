@@ -6,6 +6,7 @@ import {
 import type {
   DocumentBranchInfo,
   DocumentEnvelope,
+  OrderReceiptDocumentData,
   TicketChannelInfo,
   TicketDocumentData,
 } from '../documents/documents.types';
@@ -193,28 +194,53 @@ function renderTicket(
   const data = envelope.data as TicketData;
   const channel = data.channel ?? null;
   builder.align('center').doubleSize(true);
-  // Pedido de canal: o rotulo grande e o numero do app ("IFOOD #1234"), que e
-  // o que o entregador e o cliente chamam — "MESA 1234" mentiria sobre o que
-  // ele e. Pedido da casa segue byte a byte como sempre foi.
+  // The heading identifies fulfillment, never labels pickup/delivery as a
+  // table. Older envelopes without channelType keep their table heading.
   if (channel) {
     builder.line(
       channel.displayId
-        ? `${providerLabel(channel.provider)} #${channel.displayId}`
-        : providerLabel(channel.provider),
+        ? `${providerLabel(channel.provider)} #${printableText(channel.displayId)}`
+        : printableText(providerLabel(channel.provider)),
     );
+  } else if (data.channelType && data.channelType !== 'DINE_IN') {
+    builder.line(fulfillmentLabel(data.channelType).toUpperCase());
+    builder.line(printableText(data.orderCode));
   } else {
-    builder.line(`MESA ${data.table}`);
+    builder.line(`MESA ${printableText(data.table)}`);
   }
   builder
     .doubleSize(false)
     .align('left')
-    .row(data.ticketCode, data.orderCode)
-    .row(`Estação: ${data.station}`, '')
-    .row(
-      `Envio: ${clock(data.sentAt, envelope.branch)}`,
-      data.attendant ? `Atend: ${data.attendant}`.slice(0, 20) : '',
-    )
-    .hr();
+    .row(printableText(data.ticketCode), printableText(data.orderCode));
+  for (const line of wrapText(`Destino: ${printableText(data.station)}`)) {
+    builder.line(line);
+  }
+  if (data.origin) {
+    builder.line(`Origem: ${originLabel(data.origin)}`);
+  }
+  if (data.billCode) builder.line(`Comanda: ${printableText(data.billCode)}`);
+  if (data.attendant) {
+    for (const line of wrapText(
+      `Registrado por: ${printableText(data.attendant)}`,
+    )) {
+      builder.line(line);
+    }
+  }
+  if (data.customerName && !channel) {
+    for (const line of wrapText(
+      `Cliente: ${printableText(data.customerName)}`,
+    )) {
+      builder.line(line);
+    }
+  }
+  builder.line(`Envio: ${clock(data.sentAt, envelope.branch)}`).hr();
+  if (data.orderNotes) {
+    builder.bold(true).line('OBSERVACOES DO PEDIDO').bold(false);
+    for (const note of printableText(data.orderNotes).split(/\r?\n/)) {
+      for (const line of wrapText(note)) builder.line(line);
+    }
+    builder.hr();
+  }
 
   for (const item of data.items) {
     builder.bold(true);
@@ -254,6 +280,48 @@ function renderTicket(
   builder.hr().row('Total de itens', String(data.itemCount));
 
   if (channel) renderTicketChannel(builder, channel, envelope.branch);
+}
+
+function fulfillmentLabel(
+  channel: NonNullable<TicketData['channelType']>,
+): string {
+  return {
+    DINE_IN: 'Mesa',
+    COUNTER: 'Balcão',
+    TAKEAWAY: 'Retirada',
+    DELIVERY: 'Entrega',
+  }[channel];
+}
+
+function renderOrderReceipt(
+  builder: EscPosBuilder,
+  envelope: DocumentEnvelope,
+): void {
+  const data = envelope.data as OrderReceiptDocumentData;
+  const ticket: TicketDocumentData = {
+    ticketCode: data.receiptCode,
+    station: 'Caixa',
+    table: data.table ?? 'Sem mesa',
+    orderCode: data.orderCode,
+    attendant: data.registeredBy,
+    origin: data.origin,
+    channelType: data.channelType,
+    billCode: data.billCode,
+    customerName: data.customerName,
+    orderNotes: data.orderNotes,
+    sentAt: data.sentAt,
+    itemCount: data.itemCount,
+    items: data.items,
+  };
+  renderTicket(builder, { ...envelope, data: ticket });
+}
+
+function originLabel(origin: NonNullable<TicketData['origin']>): string {
+  return {
+    INTERNAL: 'Equipe da loja',
+    PUBLIC_LINK: 'Cardápio digital',
+    IFOOD: 'iFood',
+  }[origin];
 }
 
 function providerLabel(provider: string): string {
@@ -805,6 +873,9 @@ export function renderEnvelopeToEscPos(envelope: DocumentEnvelope): Uint8Array {
     case 'KITCHEN_TICKET':
     case 'BAR_TICKET':
       renderTicket(builder, envelope);
+      break;
+    case 'ORDER_RECEIPT':
+      renderOrderReceipt(builder, envelope);
       break;
     case 'CUSTOMER_PRE_BILL':
     case 'CUSTOMER_FINAL_BILL':

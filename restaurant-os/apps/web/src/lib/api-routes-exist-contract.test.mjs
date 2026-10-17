@@ -192,12 +192,27 @@ test("every apiFetch call targets a route the server actually declares", async (
    * `floor-objects/:id`) que sairam do cliente por nao existirem no servidor.
    */
   const inanalisaveis = new Set(["GET documents/*/escpos", "PATCH users/*/*"]);
+  // `kind` is the closed ProductionPrintDocument union. Check every concrete
+  // destination for every dispatch action instead of skipping the dynamic path.
+  const dispatchAlternatives = new Map(
+    ["claim", "result", "reprint", "confirm"].map((action) => [
+      `POST documents/*/*/dispatch/${action}`,
+      ["kitchen-ticket", "bar-ticket", "order-receipt"].map(
+        (kind) => `POST documents/${kind}/*/dispatch/${action}`,
+      ),
+    ]),
+  );
 
   const orfas = new Set();
   for (const chamada of chamadas) {
     const semQuery = chamada.caminho.split("?")[0];
     const chave = `${chamada.verbo} ${esqueleto(semQuery)}`;
     if (inanalisaveis.has(chave)) continue;
+    const alternatives = dispatchAlternatives.get(chave);
+    if (alternatives) {
+      for (const route of alternatives) if (!rotas.has(route)) orfas.add(route);
+      continue;
+    }
     if (!rotas.has(chave)) orfas.add(chave);
   }
 

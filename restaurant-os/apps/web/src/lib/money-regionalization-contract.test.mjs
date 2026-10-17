@@ -250,7 +250,6 @@ test("financial inputs expose numeric keyboards and never use ad-hoc money parse
     tableDrawer,
     paymentPanel,
     adjustments,
-    waiterCheckout,
     deliverySettlement,
     courierOperations,
   ]) {
@@ -263,7 +262,7 @@ test("financial inputs expose numeric keyboards and never use ad-hoc money parse
   assert.match(tableDrawer, /parseMoneyInput\(paymentAmount/);
   assert.match(paymentPanel, /const customResult = parseMoneyInput/);
   assert.match(adjustments, /parseMoneyInput\(reversalAmount/);
-  assert.match(waiterCheckout, /const amountResult = parseMoneyInput/);
+  assert.doesNotMatch(waiterCheckout, /parseMoneyInput|inputMode="decimal"/);
   assert.match(deliverySettlement, /const tenderedResult = parseMoneyInput/);
   // A tela de onde o acerto saiu continua sem parser de dinheiro proprio.
   assert.doesNotMatch(deliveryScreen, /toFixed\(2\).*replace/);

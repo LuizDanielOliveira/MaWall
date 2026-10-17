@@ -15,6 +15,21 @@ import { isActiveProductionTicket } from "../lib/kitchen-production-status";
 import { orderHasReadyToServe } from "../lib/ready-to-serve.js";
 import { demoSessionById, useWaiterDemo } from "./waiter-demo-data";
 
+/** A zero price does not mean the table had no consumption. */
+export function hasWaiterConsumption(
+  bill: Partial<Pick<Bill, "items" | "totalCents">> | null | undefined,
+  orders: Array<{ status: string; items?: Array<{ status?: string }> }> = [],
+): boolean {
+  if ((bill?.items?.length ?? 0) > 0) return true;
+  return orders.some(
+    (order) =>
+      !["DRAFT", "CANCELLED"].includes(order.status) &&
+      order.items?.some(
+        (item) => !["DRAFT", "CANCELLED"].includes(item.status ?? ""),
+      ),
+  );
+}
+
 /** Garcom "puro": tem o papel de garcom e nao e dono/gerente. */
 export function isWaiterOnly(user: AuthUser | null): boolean {
   if (!user) return false;
@@ -244,7 +259,7 @@ export type WaiterPrimaryActionKind =
   | "unblock"
   | "inspect"
   | "resolve"
-  | "receive"
+  | "bill-summary"
   | "finish"
   | "deliver"
   | "follow"
@@ -562,7 +577,10 @@ export function resolveWaiterNeeds(
   ): WaiterTableResolution => ({
     state,
     tone,
-    label: stateLabel(state),
+    label:
+      state === "paid" && bill?.totalCents === 0
+        ? i18n.t("waiter.checkout.handoff.noBalanceTitle")
+        : stateLabel(state),
     category,
     primaryAction,
     severity,
@@ -570,7 +588,7 @@ export function resolveWaiterNeeds(
     evidence,
     actionable:
       primaryAction.allowed &&
-      !["inspect", "follow"].includes(primaryAction.kind),
+      !["inspect", "follow", "bill-summary"].includes(primaryAction.kind),
   });
 
   const openSessions = (table.sessions ?? []).filter(
@@ -835,10 +853,10 @@ export function resolveWaiterNeeds(
         ],
         operationalAction(
           permissions,
-          "receive",
-          i18n.t("waiter.tables.action.receive"),
+          "bill-summary",
+          i18n.t("waiter.checkout.handoff.viewBill"),
           `/tables/${table.id}/checkout`,
-          ["bill.view", "bill.payment.register"],
+          ["bill.view"],
         ),
       ),
     );
@@ -847,22 +865,30 @@ export function resolveWaiterNeeds(
     remainingCents === 0 &&
     (bill.status === "PAID" || bill.status === "CLOSED")
   ) {
-    const required =
+    const finish =
       bill.status === "CLOSED"
-        ? ["bill.view", "table.session.close"]
-        : ["bill.view", "bill.close", "table.session.close"];
-    const finish = operationalAction(
-      permissions,
-      "finish",
-      i18n.t("waiter.detail.finishTable"),
-      `/tables/${table.id}`,
-      required,
-    );
-    const blockedReason = draftOrder
-      ? "draft"
-      : tableHasPendingProduction(table)
-        ? "production"
-        : undefined;
+        ? operationalAction(
+            permissions,
+            "finish",
+            i18n.t("waiter.detail.finishTable"),
+            `/tables/${table.id}`,
+            ["bill.view", "table.session.close"],
+          )
+        : operationalAction(
+            permissions,
+            "bill-summary",
+            i18n.t("waiter.checkout.handoff.viewBill"),
+            `/tables/${table.id}/checkout`,
+            ["bill.view"],
+          );
+    const blockedReason =
+      bill.status !== "CLOSED"
+        ? undefined
+        : draftOrder
+          ? "draft"
+          : tableHasPendingProduction(table)
+            ? "production"
+            : undefined;
     rows.push(
       build(
         "paid",
@@ -870,7 +896,13 @@ export function resolveWaiterNeeds(
         "payment",
         3,
         [
-          i18n.t("waiter.detail.heroPaid"),
+          i18n.t(
+            bill.status === "CLOSED"
+              ? "waiter.detail.heroPaid"
+              : bill.totalCents === 0
+                ? "waiter.checkout.handoff.noBalanceBody"
+                : "waiter.checkout.handoff.paidBody",
+          ),
           `${i18n.t("waiter.detail.summaryTotal")}: ${money(totalCents)}`,
         ],
         blockedReason ? { ...finish, allowed: false, blockedReason } : finish,
@@ -905,10 +937,10 @@ export function resolveWaiterNeeds(
         canReceive
           ? operationalAction(
               permissions,
-              "receive",
-              i18n.t("waiter.tables.action.receive"),
+              "bill-summary",
+              i18n.t("waiter.checkout.handoff.viewBill"),
               `/tables/${table.id}/checkout`,
-              ["bill.view", "bill.payment.register"],
+              ["bill.view"],
             )
           : inspectAction(table, permissions),
       ),
@@ -965,7 +997,11 @@ export function resolveWaiterNeeds(
 
   if (rows.length > 0) return rows;
 
-  if (activeOrders.length === 0 && totalCents === 0) {
+  if (
+    activeOrders.length === 0 &&
+    totalCents === 0 &&
+    !hasWaiterConsumption(bill, activeOrders)
+  ) {
     return [
       build(
         "no-order",

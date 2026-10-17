@@ -44,6 +44,15 @@ export class DocumentsController {
   }
 
   @RequirePermissions('document.print_bill')
+  @Get('order-receipt/:orderId')
+  orderReceipt(
+    @CurrentUser() user: JwtPayload,
+    @Param('orderId') orderId: string,
+  ) {
+    return this.documentsService.orderReceipt(user, orderId);
+  }
+
+  @RequirePermissions('document.print_bill')
   @Get('bills/:billId/pre-bill')
   preBill(@CurrentUser() user: JwtPayload, @Param('billId') billId: string) {
     return this.documentsService.preBill(user, billId);
@@ -109,6 +118,17 @@ export class DocumentsController {
   ) {
     return escposPayload(
       await this.documentsService.ticket(user, ticketId, 'BAR'),
+    );
+  }
+
+  @RequirePermissions('document.print_bill')
+  @Get('order-receipt/:orderId/escpos')
+  async orderReceiptEscPos(
+    @CurrentUser() user: JwtPayload,
+    @Param('orderId') orderId: string,
+  ) {
+    return escposPayload(
+      await this.documentsService.orderReceipt(user, orderId),
     );
   }
 

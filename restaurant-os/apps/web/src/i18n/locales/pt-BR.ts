@@ -1677,22 +1677,22 @@ const ptBR = {
       disputeDeadline: "responda até {{time}}",
       autoPrint: {
         label: "Imprimir comanda automaticamente",
-        hint: "Vale só neste aparelho — quem imprime é o navegador ligado na impressora. A configuração da filial continua mandando nas telas de produção e KDS.",
-        printing_one: "Comanda do pedido do canal pronta para imprimir.",
+        hint: "Ative no computador central ligado às impressoras. No aplicativo Windows, os pedidos de todos os aparelhos são enviados automaticamente à fila, mesmo ao mudar de tela. No navegador, abre a prévia para impressão.",
+        printing_one: "Comanda do pedido pronta para imprimir.",
         printing_other:
-          "{{count}} comandas do canal na fila — uma de cada vez.",
+          "{{count}} comandas na fila — uma de cada vez.",
         open: "Abrir comanda",
       },
       // O vigia: a impressão automática só funciona com a tela aberta, e até
       // aqui a queda dela era invisível. O selo diz o que o servidor sabe da
       // filial inteira — inclusive quando não conseguiu verificar.
       printFeed: {
-        here: "Imprimindo neste aparelho",
-        elsewhere_one: "Outro aparelho está imprimindo",
-        elsewhere_other: "{{count}} aparelhos imprimindo",
-        unattended: "Nenhum aparelho imprimindo",
+        here: "Fila acompanhada neste aparelho",
+        elsewhere_one: "Outro aparelho acompanha a impressão",
+        elsewhere_other: "{{count}} aparelhos acompanham a impressão",
+        unattended: "Nenhum aparelho acompanha a impressão",
         unattendedHint:
-          "Nenhum navegador está consumindo a fila de impressão. Ligue a chave acima no computador ligado na impressora — as comandas do canal não saem sozinhas.",
+          "Nenhum aparelho está consumindo a fila de impressão. Ligue a chave no computador central e confira as impressoras — os pedidos aguardam esse terminal para sair no papel.",
         unknown: "Impressão automática: não foi possível verificar",
       },
     },
@@ -3994,6 +3994,7 @@ const ptBR = {
     type: {
       kitchenTicket: "Comanda Cozinha",
       barTicket: "Comanda Bar",
+      orderReceipt: "Comanda Caixa",
       preBill: "Pré-conta",
       finalBill: "Conta final",
       paymentReceipt: "Recibo de pagamento",
@@ -4040,10 +4041,23 @@ const ptBR = {
     ticket: {
       table: "Mesa",
       order: "Pedido",
+      bill: "Comanda",
+      origin: "Origem",
+      originInternal: "Equipe da casa",
+      originPublicLink: "Loja online",
+      originIfood: "iFood",
+      service: "Atendimento",
+      serviceDelivery: "Entrega",
+      serviceTakeaway: "Retirada",
+      serviceCounter: "Balcão",
+      cashier: "Caixa",
+      noTable: "Sem mesa",
+      serviceDineIn: "Salão",
+      orderNotes: "Observações do pedido: {{notes}}",
       ticket: "Ticket",
       station: "Estação",
       sentAt: "Enviado",
-      attendant: "Atendente",
+      attendant: "Registrado por",
       notes: "Obs: {{notes}}",
       itemCount: "Total de itens: {{count}}",
       channel: {

@@ -8,6 +8,7 @@ import type {
   PreBillDocumentData,
   PurchaseOrderDocumentData,
   TicketDocumentData,
+  OrderReceiptDocumentData,
 } from "../../lib/api";
 import { CashSummaryDocument } from "./CashSummaryDocument";
 import { DailyReportDocument } from "./DailyReportDocument";
@@ -16,10 +17,17 @@ import { PaymentReceiptDocument } from "./PaymentReceiptDocument";
 import { PreBillDocument } from "./PreBillDocument";
 import { PurchaseOrderDocument } from "./PurchaseOrderDocument";
 import { TicketDocument } from "./TicketDocument";
+import { OrderReceiptDocument } from "./OrderReceiptDocument";
 import { formatDateTime } from "./documents.utils";
 
 function DocumentBody({ envelope }: { envelope: DocumentEnvelope }) {
   switch (envelope.type) {
+    case "ORDER_RECEIPT":
+      return (
+        <OrderReceiptDocument
+          envelope={envelope as DocumentEnvelope<OrderReceiptDocumentData>}
+        />
+      );
     case "KITCHEN_TICKET":
     case "BAR_TICKET":
       return (

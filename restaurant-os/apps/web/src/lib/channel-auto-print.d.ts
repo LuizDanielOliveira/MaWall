@@ -7,6 +7,7 @@ export type ChannelAutoPrintOrder = Pick<
 > & {
   kitchenTickets?: ReadonlyArray<{
     id: string;
+    status?: string;
     createdAt?: string | null;
     kitchenStation?: { type?: string | null } | null;
   }>;

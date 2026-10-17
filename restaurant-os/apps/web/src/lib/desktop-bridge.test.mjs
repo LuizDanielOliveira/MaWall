@@ -4,6 +4,7 @@ import {
   DesktopPrintBlockedError,
   DesktopPrintUncertainError,
   getDesktopBridge,
+  centralPrintingSupported,
 } from "./desktop-bridge.ts";
 import {
   printEscPosBase64,
@@ -98,6 +99,17 @@ test("only the complete Windows v1 API is a desktop capability", () => {
   }
   install("window", { mawallDesktop: valid });
   assert.equal(getDesktopBridge(), valid);
+});
+
+test("central printing requires the destination-bound capability while older manual printing stays available", () => {
+  const legacy = bridgeWith();
+  install("window", { mawallDesktop: legacy });
+  assert.equal(getDesktopBridge(), legacy);
+  assert.equal(centralPrintingSupported(), false);
+  legacy.printing.printEscPosTo = async () => ({ status: "submitted", attemptId: "fixture", duplicate: false });
+  assert.equal(centralPrintingSupported(), true);
+  legacy.platform = "darwin";
+  assert.equal(centralPrintingSupported(), false, "the Mac's existing physical-validation gate is preserved");
 });
 
 test("native printing works without navigator.serial", async () => {

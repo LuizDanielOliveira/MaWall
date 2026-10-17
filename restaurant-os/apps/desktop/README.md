@@ -3,13 +3,13 @@
 Primeiro cliente instalável **online**, em piloto. Reaproveita o MaWall de produção em uma janela própria, com perfil de sessão separado do navegador e impressão ESC/POS pelo spooler do Windows (no Mac, pela fila do CUPS; veja [Mac](#mac)).
 
 <!-- distribution-version:start -->
-Versão do código desktop: **0.1.0-beta.8** (derivada de `package.json`). Isto não informa a versão publicada.
+Versão do código desktop: **0.1.0-beta.9** (derivada de `package.json`). Isto não informa a versão publicada.
 
 | Plataforma | Artefato esperado | Operação |
 | --- | --- | --- |
-| Windows x64 | `MaWall-0.1.0-beta.8-windows-x64-setup.exe` | Cliente online; ESC/POS Windows |
-| Mac Intel | `MaWall-0.1.0-beta.8-macos-x64.zip` | Cliente online; CUPS local em piloto |
-| Mac Apple Silicon | `MaWall-0.1.0-beta.8-macos-arm64.zip` | Cliente online; CUPS local em piloto |
+| Windows x64 | `MaWall-0.1.0-beta.9-windows-x64-setup.exe` | Cliente online; ESC/POS Windows |
+| Mac Intel | `MaWall-0.1.0-beta.9-macos-x64.zip` | Cliente online; CUPS local em piloto |
+| Mac Apple Silicon | `MaWall-0.1.0-beta.9-macos-arm64.zip` | Cliente online; CUPS local em piloto |
 | iOS / Android | PWA do build web, identificada por `version.json` | Sem instalador Electron nem ponte de impressão desktop |
 
 Confira `pnpm distribution:inventory` para comparar os manifestos/artefatos **locais**; a publicação e os aparelhos exigem recibos próprios. Atualize este bloco com `pnpm distribution:readme`.
@@ -28,6 +28,16 @@ O [protocolo de distribuição e homologação](DISTRIBUTION.md) separa build, h
 - Uma tentativa de recibo incerta bloqueia novos recibos para a mesma impressora até conferência explícita em Dispositivos, inclusive se o documento for gerado novamente com outro horário. Abertura manual de gaveta possui controle separado, sem repetição automática.
 
 Esta versão não inclui operação integral offline, agente de impressão ativo com o aplicativo encerrado, TEF genérico ou atualização automática do executável. A interface ainda vem do servidor. A evolução planejada inclui interface empacotada, sincronização durável e atualizador assinado.
+
+## Central de impressão (0.1.0-beta.9)
+
+A central do painel exige o aplicativo Windows **0.1.0-beta.9 ou mais novo**. Ela recebe pedidos enviados por qualquer aparelho conectado à mesma filial e encaminha cada comanda para a impressora local de cozinha, bar ou caixa. O aparelho que registra o pedido não precisa estar pareado com a impressora. Mantenha a central aberta, conectada e com uma sessão autorizada.
+
+O envio automático usa a capacidade aditiva `printing.printEscPosTo(base64, role, expectedPrinterName)`: o processo principal confere o destino reservado imediatamente antes de entrar na fila. Alterar a rota em outra janela não redireciona uma comanda já reservada. Aplicativos anteriores continuam oferecendo a prévia; a central pede atualização quando essa capacidade está ausente.
+
+Ethernet e Wi-Fi funcionam por uma fila instalada no Windows; USB e Bluetooth também podem funcionar quando o driver/SO expõe uma fila RAW compatível com ESC/POS. A conexão Bluetooth, sozinha, não garante suporte ao modelo. Android/iOS enviam o pedido ao servidor e a central imprime: não há impressão Bluetooth direta universal no navegador. A ponte automática do Mac continua bloqueada até a validação física CUPS já exigida pelo piloto.
+
+As reservas são persistidas no servidor por filial e unidade de produção. Uma resposta perdida não libera outro envio automático. A aceitação da fila é registrada como envio, não como prova de papel; conferência e reimpressão são ações explícitas do operador. A atualização do executável segue o [protocolo de distribuição](DISTRIBUTION.md); esta versão do código não comprova que o instalador já foi publicado.
 
 ## Janela do MaWall (0.1.0-beta.3)
 
@@ -49,7 +59,7 @@ Esta versão não inclui operação integral offline, agente de impressão ativo
 - **Abrir uma cópia sem registrar atalhos:** no Windows, `--mawall-no-user-tasks` impede somente o registro da tarefa Dispositivos na lista de atalhos da barra de tarefas nesta execução. É útil ao examinar uma cópia temporária sem trocar o caminho dos atalhos já instalados. O argumento precisa ser exato. A identidade da janela, bandeja, notificações, impressão e confirmação ao sair continuam normais; ele não isola a conta nem escolhe um perfil. Sem esse argumento, o comportamento permanece o padrão. No Mac ele não muda o comportamento.
 - **Tamanho e posição** da janela são lembrados em `window-state.json` (no perfil do usuário); se o monitor salvo não existir mais, a janela volta centralizada.
 
-Com a janela na bandeja, o painel continua carregado e sem redução de timers: só a view do painel usa `backgroundThrottling: false`, então a página não é tratada como oculta e as atualizações periódicas seguem. A impressão automática só acontece se a tela de Pedidos estiver aberta com a opção ligada (ela vem desligada). Isso ainda **não foi validado** em Windows real; confira em piloto antes de depender dela. No Mac a regra é outra: veja [Desempenho no Mac](#desempenho-no-mac).
+Com a janela na bandeja, o painel continua carregado e sem redução de timers: só a view do painel usa `backgroundThrottling: false`, então a página não é tratada como oculta e as atualizações periódicas seguem. Na beta.9, a central habilitada permanece no painel ao trocar de seção; ela depende da conexão e das permissões da sessão. A opção vem desligada. Isso ainda **não foi validado** em Windows real; confira em piloto antes de depender dela. No Mac a regra é outra: veja [Desempenho no Mac](#desempenho-no-mac).
 
 - **Diagnóstico de desempenho** (menu **MaWall ⌄**, Windows e Mac; no Mac também no menu do aplicativo): mede o computador por 5 s e copia um texto simples para colar na conversa com o suporte. Traz CPU e memória de cada processo do MaWall (100% = um núcleo inteiro), recursos e placas de vídeo (`app.getGPUFeatureStatus`, `app.getGPUInfo('basic')`), sistema, arquitetura do app e Rosetta, tela (tamanho, escala, Hz), quadros por segundo do painel em 3 s, quantas animações estão rodando nele e, no mesmo intervalo, as tarefas longas e os quadros lentos do painel (se o clique demora porque ele está ocupado). Do painel sai só a seção (`/app/orders`), nunca o endereço inteiro, e nada de nome de usuário, de computador ou de impressora. No fim, o aviso "Diagnóstico copiado." (`src/diagnostics.cjs`).
 

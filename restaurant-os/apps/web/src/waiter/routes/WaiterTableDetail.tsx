@@ -12,7 +12,6 @@ import {
   ChefHat,
   CheckCircle2,
   ChevronRight,
-  CreditCard,
   Lock,
   MoreHorizontal,
   Minus,
@@ -51,6 +50,7 @@ import { paymentMethodLabel } from "../../ui/status";
 import { executeOfflineMutation, offlineQueueScopeFor } from "../offline-queue";
 import {
   billRemainingCents,
+  hasWaiterConsumption,
   elapsedLabel,
   money,
   openSessionOf,
@@ -198,7 +198,11 @@ export function WaiterTableDetail() {
   const total = bill?.totalCents ?? 0;
   const paid = bill?.paidCents ?? 0;
   const remaining = billRemainingCents(bill);
-  const hasConsumption = total > 0 || activeOrders.length > 0;
+  const hasConsumption = total > 0 || hasWaiterConsumption(bill, activeOrders);
+  const emptyConsumptionConfirmed =
+    (!bill || Array.isArray(bill.items)) &&
+    activeOrders.every((order) => Array.isArray(order.items)) &&
+    !hasConsumption;
   const pendingProduction = operationalTable
     ? tableHasPendingProduction(operationalTable)
     : false;
@@ -212,13 +216,13 @@ export function WaiterTableDetail() {
   );
   const isPaymentFlow = bill ? PAYMENT_STATUSES.has(bill.status) : false;
   const canRequestPayment = Boolean(
-    bill && total > 0 && bill.status === "OPEN" && !draftOrder,
+    bill && hasConsumption && bill.status === "OPEN" && !draftOrder,
   );
-  const canReceive = Boolean(
+  const canReviewBill = Boolean(
     bill &&
-    total > 0 &&
-    remaining > 0 &&
-    (bill.status === "PAYMENT_REQUESTED" || bill.status === "PARTIALLY_PAID"),
+    (bill.status === "PAYMENT_REQUESTED" ||
+      bill.status === "PARTIALLY_PAID" ||
+      bill.status === "PAID"),
   );
   const canResumeBill = Boolean(
     bill &&
@@ -236,10 +240,7 @@ export function WaiterTableDetail() {
     Boolean(session) &&
     !draftOrder &&
     canViewBill &&
-    (!bill ||
-      total === 0 ||
-      bill.status === "CLOSED" ||
-      (remaining <= 0 && bill.status === "PAID"));
+    (bill?.status === "CLOSED" || emptyConsumptionConfirmed);
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["tables"] });
@@ -352,12 +353,6 @@ export function WaiterTableDetail() {
     onError: mutationError(t("waiter.detail.errors.status")),
   });
 
-  const requestBill = useMutation({
-    mutationFn: () => api.requestBill(token ?? "", bill!.id, {}),
-    onSuccess: refresh,
-    onError: mutationError(t("waiter.detail.errors.requestBill")),
-  });
-
   const resumeBill = useMutation({
     mutationFn: () => api.resumeBill(token ?? "", bill!.id),
     onSuccess: refresh,
@@ -429,20 +424,7 @@ export function WaiterTableDetail() {
     },
   });
 
-  /**
-   * Finalizar decide sobre a VERDADE DO SERVIDOR, nao sobre o cache.
-   *
-   * O caminho antigo lia o `bill` da tela. Se a resposta do `closeBill` se
-   * perdesse (rede caindo no meio) ou o `closeTableSession` falhasse em
-   * seguida, a mensagem era "Nao foi possivel finalizar a mesa" e a mesa
-   * continuava ocupada com a conta JA FECHADA — estado de onde o app do garcom
-   * nao saia, porque com a conta CLOSED nem receber nem pedir de novo e
-   * possivel, e cada nova tentativa reexecutava um passo ja concluido.
-   *
-   * Reler a conta e a sessao antes de agir mata o beco na origem: a etapa ja
-   * confirmada e simplesmente pulada. O catch/verifica cobre o resto — a
-   * resposta perdida de uma escrita que o servidor aplicou.
-   */
+  // Cashier closes the financial bill. The waiter can then release the table.
   const finishTable = useMutation({
     mutationFn: async () => {
       if (!session)
@@ -453,8 +435,8 @@ export function WaiterTableDetail() {
       const currentSession = await api.tableSession(token ?? "", session.id);
       if (currentSession.status === "CLOSED") return;
 
-      let currentBill = bill
-        ? await api.billBySession(token ?? "", session.id).catch(() => bill)
+      const currentBill = bill
+        ? await api.billBySession(token ?? "", session.id)
         : null;
 
       if (currentBill && billRemainingCents(currentBill) > 0) {
@@ -462,28 +444,11 @@ export function WaiterTableDetail() {
       }
 
       if (
-        currentBill &&
-        currentBill.status === "OPEN" &&
-        currentBill.totalCents > 0
+        currentBill?.status !== "CLOSED" &&
+        ((currentBill?.totalCents ?? 0) > 0 ||
+          hasWaiterConsumption(currentBill, currentSession.orders))
       ) {
-        currentBill = await api.requestBill(token ?? "", currentBill.id, {
-          note: t("waiter.reasons.billRequestedToFinish"),
-        });
-      }
-
-      if (
-        currentBill &&
-        currentBill.status !== "CLOSED" &&
-        currentBill.totalCents > 0
-      ) {
-        currentBill = await commitOrVerify(
-          () =>
-            api.closeBill(token ?? "", currentBill!.id, {
-              note: t("waiter.reasons.billClosed"),
-            }),
-          () => api.bill(token ?? "", currentBill!.id),
-          (value) => value.status === "CLOSED",
-        );
+        throw new WaiterRefusal(t("waiter.checkout.handoff.cashierCompletion"));
       }
 
       await commitOrVerify(
@@ -630,9 +595,6 @@ export function WaiterTableDetail() {
   const canCloseSession = Boolean(
     user?.permissions.includes("table.session.close"),
   );
-  const canRegisterPayment = Boolean(
-    user?.permissions.includes("bill.payment.register"),
-  );
   // Mesmo nome de WaiterOrder.tsx de proposito: as duas telas cancelam com a
   // MESMA chave, e um grep unico tem de encontrar as duas. Sem esta guarda o
   // botao vermelho "Cancelar" aparecia para qualquer cargo com `table.view` —
@@ -668,8 +630,8 @@ export function WaiterTableDetail() {
       <BellOff size={20} />
     ) : readyItems > 0 ? (
       <ChefHat size={20} />
-    ) : canReceive ? (
-      <CreditCard size={20} />
+    ) : canReviewBill ? (
+      <ReceiptText size={20} />
     ) : remaining <= 0 && total > 0 && canFinish ? (
       <CheckCircle2 size={20} />
     ) : (
@@ -688,7 +650,7 @@ export function WaiterTableDetail() {
       case "new-order":
         navigate(`/tables/${table.id}/order`);
         return;
-      case "receive":
+      case "bill-summary":
         navigate(`/tables/${table.id}/checkout`);
         return;
       case "finish":
@@ -1003,7 +965,7 @@ export function WaiterTableDetail() {
             orders={activeOrders}
           />
 
-          {bill && total > 0 && (
+          {bill && (hasConsumption || bill.status !== "OPEN") && (
             <details className="wt-disclosure">
               <summary>
                 <span>
@@ -1012,7 +974,11 @@ export function WaiterTableDetail() {
                 </span>
                 <strong>
                   {remaining <= 0
-                    ? t("waiter.detail.heroPaid")
+                    ? t(
+                        total === 0
+                          ? "waiter.checkout.handoff.noBalanceTitle"
+                          : "waiter.detail.heroPaid",
+                      )
                     : money(remaining)}
                 </strong>
               </summary>
@@ -1041,26 +1007,20 @@ export function WaiterTableDetail() {
                 user?.permissions.includes("bill.request_payment") && (
                   <ActionButton
                     icon={<ReceiptText size={19} />}
-                    label={
-                      requestBill.isPending
-                        ? t("waiter.detail.closing")
-                        : t("waiter.detail.closeBill")
-                    }
+                    label={t("waiter.checkout.handoff.reviewBill")}
                     hint={
                       closeBillBlocked
                         ? t("waiter.detail.closeBillBlocked")
                         : undefined
                     }
-                    disabled={
-                      requestBill.isPending || demoMode || closeBillBlocked
-                    }
-                    onClick={() => requestBill.mutate()}
+                    disabled={demoMode || closeBillBlocked}
+                    onClick={() => navigate(`/tables/${table.id}/checkout`)}
                   />
                 )}
-              {canReceive && canRegisterPayment && (
+              {canReviewBill && canViewBill && (
                 <ActionButton
-                  icon={<CreditCard size={19} />}
-                  label={t("waiter.detail.receive")}
+                  icon={<ReceiptText size={19} />}
+                  label={t("waiter.checkout.handoff.viewBill")}
                   onClick={() => navigate(`/tables/${table.id}/checkout`)}
                 />
               )}
@@ -1122,7 +1082,7 @@ export function WaiterTableDetail() {
                   onClick={() => cancelDraft.mutate()}
                 />
               )}
-              {!hasConsumption && canCloseSession && (
+              {emptyConsumptionConfirmed && !draftOrder && canCloseSession && (
                 <ActionButton
                   icon={<Ban size={19} />}
                   label={
@@ -1154,29 +1114,31 @@ export function WaiterTableDetail() {
         </>
       )}
 
-      <DialogPresence>{transferOpen && session && (
-        <TransferTableSheet
-          tables={(tables ?? []).filter(
-            (candidate) =>
-              candidate.id !== table.id && candidate.status === "AVAILABLE",
-          )}
-          targetId={transferTargetId}
-          busy={transferSession.isPending}
-          error={transferError}
-          onTarget={(id) => {
-            // Trocar de destino invalida o erro anterior: "mesa destino ja
-            // possui sessao aberta" colado numa mesa nova e valida seria uma
-            // mentira sobre a escolha que o garcom acabou de fazer.
-            setTransferError(null);
-            setTransferTargetId(id);
-          }}
-          onClose={() => {
-            setTransferError(null);
-            setTransferOpen(false);
-          }}
-          onConfirm={() => transferSession.mutate()}
-        />
-      )}</DialogPresence>
+      <DialogPresence>
+        {transferOpen && session && (
+          <TransferTableSheet
+            tables={(tables ?? []).filter(
+              (candidate) =>
+                candidate.id !== table.id && candidate.status === "AVAILABLE",
+            )}
+            targetId={transferTargetId}
+            busy={transferSession.isPending}
+            error={transferError}
+            onTarget={(id) => {
+              // Trocar de destino invalida o erro anterior: "mesa destino ja
+              // possui sessao aberta" colado numa mesa nova e valida seria uma
+              // mentira sobre a escolha que o garcom acabou de fazer.
+              setTransferError(null);
+              setTransferTargetId(id);
+            }}
+            onClose={() => {
+              setTransferError(null);
+              setTransferOpen(false);
+            }}
+            onConfirm={() => transferSession.mutate()}
+          />
+        )}
+      </DialogPresence>
     </div>
   );
 }
@@ -1615,7 +1577,11 @@ function SessionTimeline({
       value: paymentComplete
         ? paidAt
           ? formatTimelineTime(paidAt)
-          : t("waiter.detail.heroPaid")
+          : t(
+              bill?.totalCents === 0
+                ? "waiter.checkout.handoff.noBalanceTitle"
+                : "waiter.detail.heroPaid",
+            )
         : paidAt
           ? `${t("waiter.detail.billStatus.partial")} · ${formatTimelineTime(paidAt)}`
           : t("waiter.detail.timelinePending"),

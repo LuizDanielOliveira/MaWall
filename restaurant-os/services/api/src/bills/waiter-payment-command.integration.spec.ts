@@ -31,7 +31,7 @@ jest.setTimeout(30_000);
 const BILL_TOTAL_CENTS = 4_000;
 
 /**
- * O CAMINHO QUE O GARCOM REALMENTE PERCORRE.
+ * O CAMINHO DE RECEBIMENTO DO CAIXA.
  *
  * Todas as provas de dinheiro do repositorio chamavam `bills.registerPayment` —
  * o metodo LEGADO, que nenhuma requisicao HTTP usa. O controller migrou para o
@@ -44,7 +44,7 @@ const BILL_TOTAL_CENTS = 4_000;
  *
  * Por isso este spec fala com o CONTROLLER, e nao com o servico.
  */
-describe('waiter payment through the real HTTP command boundary', () => {
+describe('cashier payment command boundary (controller/kernel)', () => {
   let prisma: PrismaService;
   let prismaControl: PrismaService;
   let controller: BillsController;
@@ -107,7 +107,7 @@ describe('waiter payment through the real HTTP command boundary', () => {
     ]);
   });
 
-  ti('registra o pagamento do garcom pela rota real', async () => {
+  ti('registra o pagamento do caixa pelo comando transacional', async () => {
     const fixture = await seedRequestedBill(prismaControl, tenantId);
     const user = actor(fixture.tenantId, fixture.branchId);
 
@@ -657,7 +657,7 @@ function actor(tenantId: string, branchId: string): JwtPayload {
     sub: 'integration-actor',
     tenantId,
     branchId,
-    email: 'garcom@mawall.invalid',
+    email: 'caixa@mawall.invalid',
     authVersion: 1,
   };
 }
