@@ -4426,6 +4426,10 @@ model KitchenTicket {
   /// sistema — refeita a cada 30s com socket vivo e a cada 5s sem ele, por aba
   /// aberta.
   @@index([tenantId, branchId, createdAt, id])
+  // Active KDS queues and the dashboard's bounded delivered history must not
+  // scan all tickets accumulated by a branch.
+  @@index([tenantId, branchId, status, createdAt, id], map: "KitchenTicket_scope_status_created_idx")
+  @@index([tenantId, branchId, status, deliveredAt], map: "KitchenTicket_scope_status_delivered_idx")
   @@index([orderId])
   @@index([kitchenStationId])
   @@index([status])

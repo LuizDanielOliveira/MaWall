@@ -69,6 +69,8 @@ import {
 } from "../lib/api";
 import { useBranchSettingsContext } from "../app/use-branch-settings-context";
 import { useRealtime, useRealtimeConnection } from "../realtime/use-realtime";
+import { invalidateOperationalQuery } from "../realtime/operational-query-refresh";
+import { invalidateDeliveryQueries } from "../realtime/delivery-query-invalidation";
 import {
   dashboardIntegrationPath,
   dashboardSectionPath,
@@ -1523,6 +1525,30 @@ export function OperationalDashboard() {
     ]);
   }, [queryClient]);
 
+  // A production command changes the queue, orders and table service; ready
+  // can also consume stock. Refresh those projections without reloading the
+  // catalog, cash or AI histories.
+  const refreshProductionData = useCallback(async () => {
+    await Promise.all([
+      ...[
+        "kitchen",
+        "bar",
+        "orders",
+        "bills",
+        "bill",
+        "tables",
+        "table-sessions",
+        "table-session-detail",
+        "ingredients",
+        "ingredient-detail",
+        "stock-movements",
+      ].map((key) =>
+        invalidateOperationalQuery(queryClient, { queryKey: [key] }),
+      ),
+      invalidateDeliveryQueries(queryClient),
+    ]);
+  }, [queryClient]);
+
   async function changeTableStatus(
     table: RestaurantTable,
     status: TableStatus,
@@ -1780,7 +1806,7 @@ export function OperationalDashboard() {
                 sectionAccessContext,
               ),
             }}
-            onRefresh={refreshOperationalData}
+            onRefresh={refreshProductionData}
             focusedTicketId={
               operationTarget?.section === "kitchen"
                 ? operationTarget.entityId
@@ -1824,7 +1850,7 @@ export function OperationalDashboard() {
                 sectionAccessContext,
               ),
             }}
-            onRefresh={refreshOperationalData}
+            onRefresh={refreshProductionData}
             focusedTicketId={
               operationTarget?.section === "bar"
                 ? operationTarget.entityId

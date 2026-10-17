@@ -94,7 +94,7 @@ test("arrastar a camera baixa a resolucao, e soltar devolve a nitidez", () => {
   // outro lado do trato. A excecao e o modo leve (04/10/2026, Mac com GPU
   // integrada): 1x, e sem MSAA — a GPU fraca com Retina e o gargalo.
   assert.match(cena, /const STUDIO_FULL_DPR: \[number, number\] = \[1, 1\.5\]/);
-  assert.match(cena, /const dpr = lite \? 1 : STUDIO_FULL_DPR/);
+  assert.match(cena, /const dpr = lite \|\| detail !== 'high' \? 1 : STUDIO_FULL_DPR/);
   assert.match(cena, /<StudioRetainedCanvas[^>]*dpr=\{dpr\}/);
   assert.match(
     cena,

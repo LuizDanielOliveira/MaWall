@@ -36,6 +36,7 @@ export function KdsPassView({
   onUndo,
   onFocusTicket,
   busyTicketId = null,
+  busyTicketIds,
   layoutKey = "",
 }: {
   orders: KdsPassOrder[];
@@ -53,6 +54,7 @@ export function KdsPassView({
   onUndo: (vm: KdsPassOrder["stations"][number]["vm"]) => void;
   onFocusTicket: (ticketId: string) => void;
   busyTicketId?: string | null;
+  busyTicketIds?: ReadonlySet<string>;
   layoutKey?: string;
 }) {
   const { t } = useTranslation();
@@ -88,7 +90,7 @@ export function KdsPassView({
         );
         const releasing = pendingStations.length > 0;
         const busy = order.stations.some(
-          (station) => station.vm.id === busyTicketId,
+          (station) => (busyTicketIds?.has(station.vm.id) || station.vm.id === busyTicketId),
         );
         // Ate onde o passe leva o pedido: canal para em PRONTO (11/09/2026).
         const release = ticketPassRelease(
@@ -172,12 +174,13 @@ export function KdsPassView({
                   <button
                     type="button"
                     className="kds-ticket-action action-undo"
+                    disabled={busy}
                     onClick={() => {
                       for (const station of pendingStations) onUndo(station.vm);
                     }}
                   >
                     <Undo2 size={18} aria-hidden="true" />
-                    {t("kds.pass.undoRelease")}
+                    {t(busy ? "kds.ticket.updating" : "kds.pass.undoRelease")}
                   </button>
                 ) : (
                   <>

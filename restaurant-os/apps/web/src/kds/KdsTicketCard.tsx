@@ -470,7 +470,7 @@ function KdsTicketCardView({
                   <button
                     type="button"
                     className={`kds-item-bump${done ? " is-done" : ""}`}
-                    disabled={busy || !canBump}
+                    disabled={busy || Boolean(pending) || !canBump}
                     aria-pressed={done}
                     aria-label={
                       done
@@ -600,7 +600,7 @@ function KdsTicketCardView({
 
       {zone && <KdsFuse vm={vm} />}
 
-      {pending ? (
+      {pending && !busy ? (
         <PendingActionStrip vm={vm} pending={pending} onUndo={onUndo} />
       ) : awaitingChannel ? (
         /*

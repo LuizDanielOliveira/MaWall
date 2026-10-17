@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { readCatalogSource } from "./locale-catalog.mjs";
 import { registerTsxHooks } from "./testing/mount-tsx.mjs";
+import { QueryClient } from "@tanstack/react-query";
+import { loadCjs } from "./testing/load-cjs.mjs";
 
 /**
  * Contrato da ONDA 1 de homologacao iFood na interface (cancelamento com
@@ -419,7 +421,7 @@ test("the center shows the dispute badge and the realtime router invalidates the
   );
   assert.match(ordersCenter, /orders-dispute-badge/);
   assert.match(ordersCenter, /orders\.center\.disputes/);
-  // Roteador: 'channel.dispute' invalida a raiz E a chave composta.
+  // Prefix invalidation reaches the dispute list without a duplicate fetch.
   assert.match(
     realtimeRouter,
     /event\.startsWith\("channel\.dispute"\)/,
@@ -429,10 +431,17 @@ test("the center shows the dispute badge and the realtime router invalidates the
     realtimeRouter.indexOf("if (customerEvent) {"),
   );
   assert.match(disputeBlock, /keys\.add\("channel-orders"\)/);
-  assert.match(
-    disputeBlock,
-    /queryKey: \["channel-orders", "disputes"\],/,
-  );
+  const client = new QueryClient();
+  try {
+    client.setQueryData(["channel-orders", "disputes"], []);
+    client.setQueryData(["channel-orders", "inbox"], []);
+    const router = loadCjs("realtime/realtime-query-router.ts");
+    router.invalidateOperationalQueries("channel.dispute.updated", client);
+    assert.equal(client.getQueryState(["channel-orders", "disputes"]).isInvalidated, true);
+    assert.equal(client.getQueryState(["channel-orders", "inbox"]).isInvalidated, true);
+  } finally {
+    client.clear();
+  }
 });
 
 test("every homologation string exists in BOTH catalogues", () => {

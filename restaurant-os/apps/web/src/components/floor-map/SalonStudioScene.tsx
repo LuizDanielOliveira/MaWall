@@ -31,6 +31,8 @@ import type { SalonArcade, ArcadeTrip } from './useSalonArcade';
 import { createStudioWebGLRenderer, type StudioRendererDefaults } from './studio-webgl-renderer';
 import { STUDIO_OCCUPIED_STATUS, STUDIO_STATUS } from './studio-status';
 import { StudioOccupancyGlow } from './StudioOccupancyGlow';
+import { StudioCompactTable } from './StudioCompactTable';
+import { studioSceneDetail, type StudioSceneDetail } from './studio-scene-quality';
 import { studioRadialFalloff } from './studio-radial-falloff';
 import { salonPointerWasTap } from './salon-view-model';
 import { useStudioTheme, type StudioTheme } from './studio-theme';
@@ -195,6 +197,7 @@ const RoomFloor = memo(function RoomFloor({ room, brightness, grid, brand, subti
 
 type SceneObjectProps = {
   object: StudioObject; table?: RestaurantTable; selected: boolean; editing: boolean; labels: boolean; asset?: StudioAsset; occupancy?: ArcadeTableGuests; pending?: ArcadeTrip[]; theme: StudioTheme;
+  detail: StudioSceneDetail;
   stationSignal?: SalonSceneObjectSignal; telemetry?: SalonTableTelemetry; viewMode?: SalonStudioSceneContext['viewMode']; dimmed?: boolean; eligible?: boolean; picking?: boolean; pulsing?: boolean; onOpenTable?: (tableId: string) => void;
   staffSelected: boolean; onSelectStaff: SceneProps['onSelectStaff']; onMoveStaff: SceneProps['onMoveStaff'];
   onSelect: SceneProps['onSelect']; onMove: SceneProps['onMove']; onDragStart: () => void; onDragEnd: () => void; setDragging: (v: boolean) => void;
@@ -219,7 +222,7 @@ const SceneObjectLabel = memo(function SceneObjectLabel({ object, table, selecte
   </Html>;
 });
 
-const SceneObject = memo(function SceneObject({ object, table, selected, editing, labels, asset, occupancy, pending, stationSignal, telemetry, viewMode, dimmed, eligible, picking, pulsing, theme, onOpenTable, staffSelected, onSelectStaff, onMoveStaff, onSelect, onMove, onDragStart, onDragEnd, setDragging }: SceneObjectProps) {
+const SceneObject = memo(function SceneObject({ object, table, selected, editing, labels, asset, occupancy, pending, stationSignal, telemetry, viewMode, dimmed, eligible, picking, pulsing, theme, detail, onOpenTable, staffSelected, onSelectStaff, onMoveStaff, onSelect, onMove, onDragStart, onDragEnd, setDragging }: SceneObjectProps) {
   useTranslation();
   const group = useRef<Group>(null);
   const drag = useRef<{ pointer: number; point: Vector3; x: number; y: number; moved: boolean; element: Element | null } | null>(null);
@@ -316,6 +319,7 @@ const SceneObject = memo(function SceneObject({ object, table, selected, editing
     {!appearance.elevation && !['area', 'rug', 'wall', 'door', 'window', 'art', 'pendant'].includes(appearance.kind) && <StudioContactShadow width={w + (appearance.kind === 'table' ? 1.0 : .5)} depth={d + (appearance.kind === 'table' ? 1.0 : .5)} opacity={appearance.kind === 'table' ? .43 : .48} />}
     {appearance.kind === 'area' ? <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[w, d]} /><meshStandardMaterial color={appearance.color} roughness={.8} /></mesh>
       : asset ? <Suspense fallback={null}><ImportedModel asset={asset} width={w} depth={d} height={appearance.height} /></Suspense>
+      : appearance.kind === 'table' && detail !== 'high' ? <StudioCompactTable appearance={appearance} width={w} depth={d} detail={detail} occupiedSeats={occupiedSeats} guestSeed={occupancy?.groupId ?? object.id} guestIndices={seatedIndices} />
       : <StudioModel kind={appearance.kind === 'stairs' ? 'stairs' : appearance.kind} variant={appearance.variant} text={appearance.text} width={w} depth={d} height={appearance.height} material={appearance.material} color={appearance.color} accent={appearance.accent} seats={appearance.seats} shape={appearance.shape} occupiedSeats={occupiedSeats} guestSeed={occupancy?.groupId ?? object.id} guestIndices={seatedIndices} />}
     {staffRole && staff.visible && <StudioStaffPlacement object={object} editing={editing} selected={staffSelected} onSelect={onSelectStaff} onMove={onMoveStaff} onDragStart={onDragStart} onDragEnd={onDragEnd} setDragging={setDragging}>
       <StudioContactShadow width={.56} depth={.52} opacity={.32} />
@@ -378,7 +382,6 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
   const { onRendererUnavailable } = props;
   const markUnavailable = useCallback(() => setRendererFailed(true), []);
   const lite = useSyncExternalStore(subscribeStudioLite, readStudioLite, () => false);
-  const dpr = lite ? 1 : STUDIO_FULL_DPR;
   // DPR muda no renderer existente; a factory de contexto mantem sua identidade.
   const [rendererLiteAtMount] = useState(readStudioLite);
   const rendererFactory = useMemo(() => {
@@ -388,6 +391,9 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
   }, [props.requireWebGL, markUnavailable, rendererLiteAtMount]);
   useEffect(() => { if (rendererFailed) onRendererUnavailable?.(); }, [rendererFailed, onRendererUnavailable]);
   const roomObjects = useMemo(() => props.document.objects.filter((o) => o.appearance.roomId === props.room.id), [props.document.objects, props.room.id]);
+  const tableCount = useMemo(() => roomObjects.reduce((count, object) => count + Number(object.appearance.kind === 'table'), 0), [roomObjects]);
+  const detail = studioSceneDetail(tableCount, lite);
+  const dpr = lite || detail !== 'high' ? 1 : STUDIO_FULL_DPR;
   // A camera request keeps its own immutable snapshot. Dragging or resizing the
   // selected piece must not move the camera underneath the editor's pointer ray.
   const focus = props.focusObject && roomObjects.some(object => object.id === props.focusObject?.id) ? props.focusObject : undefined;
@@ -458,14 +464,14 @@ export const SalonStudioScene = memo(function SalonStudioScene(props: SceneProps
       leitura dos rotulos das mesas mesmo no pior caso. */}
     <StudioAdaptiveDpr dpr={dpr} />
     <RendererLifecycle onUnavailable={markUnavailable} />
-    <StudioShadowCache layout={props.document} room={props.room} occupancy={props.arcade.guests} trips={props.arcade.trips} editing={props.editing} assets={props.assets} />
+    <StudioShadowCache layout={props.document} room={props.room} occupancy={props.arcade.guests} trips={props.arcade.trips} editing={props.editing} assets={props.assets} geometryKey={detail === 'high' ? undefined : `${detail}:${props.selectedId ?? ''}:${focus?.id ?? ''}`} />
     <StudioMaterialLighting theme={theme} />
     <StudioSceneLighting width={props.room.width / 100} depth={props.room.depth / 100} brightness={props.document.brightness} theme={theme} />
     <CameraFit room={props.room} zoom={props.zoom} fitKey={props.fitKey} focus={focus} />
     <CatalogDropTarget onDrop={props.editing ? props.onCatalogDrop : undefined} />
     <RoomFloor room={props.room} brightness={props.document.brightness} grid={props.editing && props.grid} brand={props.document.brand} subtitle={props.document.signSubtitle} style={props.document.signStyle} signVisible={props.document.signVisible} />
     <StudioLabelLayer anchors={labelAnchors} cameraKey={cameraKey}>
-    {roomObjects.map((object) => <SceneObject key={object.id} object={object} table={object.tableId ? tableMap.get(object.tableId) : undefined} selected={props.selectedId === object.id} editing={props.editing} occupancy={object.tableId ? props.arcade.guests.tables[object.tableId] : undefined} pending={object.tableId ? tripsByTable.get(object.tableId) : undefined} labels={props.labels && (!focus || object.id === focus.id)} stationSignal={studioOperationalStationSignal(object.id, object.appearance.kind, props.operational?.objectSignals, props.operational?.stationSignals, stationSignalAnchors)} telemetry={object.tableId ? props.operational?.telemetry.get(object.tableId) : undefined} viewMode={props.operational?.viewMode} dimmed={object.tableId ? props.operational?.dimmedTableIds.has(object.tableId) : undefined} eligible={object.tableId ? props.operational?.eligibleTableIds?.has(object.tableId) : undefined} picking={!!props.operational?.eligibleTableIds} pulsing={object.tableId ? props.operational?.pulsingTableIds.has(object.tableId) : undefined} theme={theme} onOpenTable={props.operational?.onOpenTable} asset={props.assets?.find((asset) => asset.id === object.appearance.assetId)} staffSelected={props.staffSelectedId === object.id} onSelectStaff={props.onSelectStaff} onMoveStaff={props.onMoveStaff} onSelect={props.onSelect} onMove={props.onMove} onDragStart={props.onDragStart} onDragEnd={props.onDragEnd} setDragging={setDragging} />)}
+    {roomObjects.map((object) => <SceneObject key={object.id} object={object} table={object.tableId ? tableMap.get(object.tableId) : undefined} selected={props.selectedId === object.id} detail={props.selectedId === object.id || focus?.id === object.id ? 'high' : detail} editing={props.editing} occupancy={object.tableId ? props.arcade.guests.tables[object.tableId] : undefined} pending={object.tableId ? tripsByTable.get(object.tableId) : undefined} labels={props.labels && (!focus || object.id === focus.id)} stationSignal={studioOperationalStationSignal(object.id, object.appearance.kind, props.operational?.objectSignals, props.operational?.stationSignals, stationSignalAnchors)} telemetry={object.tableId ? props.operational?.telemetry.get(object.tableId) : undefined} viewMode={props.operational?.viewMode} dimmed={object.tableId ? props.operational?.dimmedTableIds.has(object.tableId) : undefined} eligible={object.tableId ? props.operational?.eligibleTableIds?.has(object.tableId) : undefined} picking={!!props.operational?.eligibleTableIds} pulsing={object.tableId ? props.operational?.pulsingTableIds.has(object.tableId) : undefined} theme={theme} onOpenTable={props.operational?.onOpenTable} asset={props.assets?.find((asset) => asset.id === object.appearance.assetId)} staffSelected={props.staffSelectedId === object.id} onSelectStaff={props.onSelectStaff} onMoveStaff={props.onMoveStaff} onSelect={props.onSelect} onMove={props.onMove} onDragStart={props.onDragStart} onDragEnd={props.onDragEnd} setDragging={setDragging} />)}
     </StudioLabelLayer>
     {!props.editing && <StudioArcadeOverlay trips={props.arcade.trips.filter(trip => trip.roomId === props.room.id)} finish={props.arcade.finishTrip} />}
     {/* UM DEDO DESLOCA. O padrao do three da ONE a rotacao, e era por isso que

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { QueryClient } from '@tanstack/react-query';
 import { loadCompiledFixture } from './testing/compiled-fixture.mjs';
 import { React, act, mount, flush, click } from './test-support/component-harness.mjs';
 
@@ -13,7 +14,7 @@ const cardUrl = new URL('../kds/KdsTicketCard.tsx', import.meta.url);
 const dashboardUrl = new URL('../pages/OperationalDashboard.tsx', import.meta.url);
 const fields = ['canView', 'canStart', 'canReady', 'canDeliver', 'canSignalReady'];
 const allPermissions = () => Object.fromEntries(fields.map(name => [name, true]));
-const refreshKeys = ['tables', 'table-sessions', 'table-session-detail', 'kitchen', 'bar', 'orders', 'bills', 'products', 'categories', 'kitchen-stations', 'ingredients', 'ingredient-detail', 'stock-movements', 'suppliers', 'purchase-orders', 'cash-register-current', 'cash-registers', 'cash-register-summary', 'delivery', 'shift-current', 'shifts', 'brain', 'assistant', 'ai-learning'];
+const refreshKeys = ['kitchen', 'bar', 'orders', 'bills', 'bill', 'tables', 'table-sessions', 'table-session-detail', 'delivery'];
 const epoch = Date.parse('2026-10-05T12:00:00Z');
 const translate = (key, options) => options ? `${key}:${JSON.stringify(options)}` : key;
 const noop = () => {};
@@ -37,7 +38,7 @@ function refreshInitializer() {
   const ast = ts.createSourceFile('OperationalDashboard.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const found = [];
   function visit(node) {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'refreshOperationalData') found.push(node.initializer);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'refreshProductionData') found.push(node.initializer);
     ts.forEachChild(node, visit);
   }
   visit(ast);
@@ -118,7 +119,7 @@ async function fixture() {
       state.view = props;
       return React.createElement(React.Fragment, null, props.filtered.map(vm => React.createElement(KdsTicketCard, {
         key: vm.id, vm, kind: props.kind, mode: props.mode, demo: props.demo,
-        busy: props.busyTicketId === vm.id, recent: props.recentIds.has(vm.id),
+        busy: props.busyTicketIds?.has(vm.id) || props.busyTicketId === vm.id, recent: props.recentIds.has(vm.id),
         selected: props.selectedTicketId === vm.id, pending: props.pending.get(vm.id) ?? null,
         permissions: props.permissions, onAction: props.onAction, onUndo: props.onUndo,
         onItemReady: props.onItemReady, onSelect: props.onSelect, onOpenDetails: props.onOpenDetails,
@@ -126,16 +127,16 @@ async function fixture() {
     }
     const empty = ({ silenced }) => React.createElement('output', { 'data-silenced': String(silenced) });
     const emptyQueue = { pending: [], droppedCount: 0 };
-    const queue = Object.fromEntries(['start', 'ready', 'deliver', 'itemReady'].map(action => [action, async (...args) => { state.requests.push([action, ...args]); }]));
+    const queue = Object.fromEntries(['start', 'ready', 'deliver', 'itemReady'].map(action => [action, async (...args) => { state.requests.push([action, ...args]); return state.respond ? state.respond(action, ...args) : ticket(args[1], action === 'deliver' ? 'DELIVERED' : action === 'start' ? 'IN_PREPARATION' : 'READY'); }]));
     const boardSource = "import { recordBoard } from 'fixture-observation';\n" + insertOnce(
       readFileSync(boardUrl, 'utf8'), '}: KdsBoardProps) {', '}: KdsBoardProps) {\n  recordBoard();',
     );
     const { KdsBoard } = await loadCompiledFixture(boardUrl, { source: boardSource, overrides: {
       ...common,
       'fixture-observation': { recordBoard: () => { state.boardRenders++; } },
-      '@tanstack/react-query': { useQuery: options => { state.queryOptions.push(options); return { data: undefined }; } },
+      '@tanstack/react-query': { useQueryClient: () => state.client, useQuery: options => { state.queryOptions.push(options); return { data: undefined }; } },
       '../auth/use-auth': { useAuth: () => ({ user: state.user }) },
-      '../realtime/use-realtime': { useRealtime: () => ({ connected: true, connecting: false }) },
+      '../realtime/use-realtime': { useRealtimeConnection: () => ({ connected: true, connecting: false }) },
       '../ui/exit-presence': { ExitPresence: ({ children }) => children },
       '../components/remote-data/RemoteDataBoundary': { RemoteDataBoundary: ({ children }) => children },
       './kds-sounds': sound,
@@ -144,7 +145,7 @@ async function fixture() {
         kdsPassMutation: (kind, action, id, item) => ({ labelKey: action, spec: { kind, action, id, item } }) },
       './offline-queue': { useKdsOfflineQueue: () => emptyQueue, kdsOfflineScopeFor: user => user,
         registerKdsFlushToken: noop, clearKdsDroppedCount: noop, flushKdsQueue: failNetwork,
-        executeKdsMutation: async (...args) => { state.requests.push(['queued', ...args]); return { queued: true }; } },
+        executeKdsMutation: async (...args) => { state.requests.push(['queued', ...args]); return state.offlineRespond ? state.offlineRespond(...args) : { queued: true, value: null }; } },
       './KdsFocusView': { KdsFocusView: View }, './KdsFlowView': { KdsFlowView: View },
       './KdsColumns': { KdsColumns: View }, './KdsPassView': { KdsPassView: () => null },
       './KdsEmpty': { KdsEmptyIntegrated: empty, KdsEmptyKiosk: empty },
@@ -159,17 +160,23 @@ async function fixture() {
     const { Parent } = await loadCompiledFixture(dashboardUrl, { source: `
       import { createElement, Activity, useCallback } from 'react';
       import { KdsSection } from 'fixture-section';
+      import { invalidateOperationalQuery, invalidateDeliveryQueries } from 'fixture-refresh';
       export function Parent({ queryClient, observe, hidden = false, unrelated, ...props }) {
-        const refreshOperationalData = ${refreshInitializer()};
-        observe(refreshOperationalData);
+        const refreshProductionData = ${refreshInitializer()};
+        observe(refreshProductionData, queryClient);
         return createElement(Activity, { mode: hidden ? 'hidden' : 'visible' },
-          createElement(KdsSection, { ...props, onRefresh: refreshOperationalData }));
-      }`, overrides: { 'fixture-section': { KdsSection } },
+          createElement(KdsSection, { ...props, onRefresh: refreshProductionData }));
+      }`, overrides: { 'fixture-section': { KdsSection }, 'fixture-refresh': { invalidateOperationalQuery: (client, filters) => client.invalidateQueries(filters), invalidateDeliveryQueries: client => client.invalidateQueries({ queryKey: ['delivery'] }) } },
     });
-    const client = (label = 'a') => ({ invalidateQueries: async ({ queryKey }) => { state.invalidations.push([label, queryKey]); } });
+    const client = (label = 'a') => {
+      const instance = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+      for (const kind of ['kitchen', 'bar']) instance.setQueryData([kind, 'tickets'], [ticket()], { updatedAt: epoch });
+      instance.invalidateQueries = async ({ queryKey }) => { state.invalidations.push([label, queryKey]); await state.refreshResult; };
+      return instance;
+    };
     const props = { kind: 'kitchen', token: 'token-a', tickets: [ticket()], dataUpdatedAt: epoch,
       remoteState: 'ready', permissions: allPermissions(), queryClient: client(),
-      observe: refresh => { state.refresh = refresh; }, focusedTicketId: null };
+      observe: (refresh, client) => { state.refresh = refresh; state.client = client; }, focusedTicketId: null };
     return {
       state, sound, timers, props, client, close,
       setNow: value => { now = value; },
@@ -243,7 +250,7 @@ test('all permission values and remote policies remain current; forbidden and of
   } finally { await f.close(); }
 });
 
-test('current query client and token replace callbacks; the real item button invalidates all 24 keys exactly once', async () => {
+test('current query client and token replace callbacks; the real item button invalidates only production keys exactly once', async () => {
   const f = await fixture();
   try {
     const screen = await f.mount();
@@ -258,9 +265,9 @@ test('current query client and token replace callbacks; the real item button inv
     assert.notEqual(f.state.view.onAction, first.action);
     await click(screen.element.querySelector('.kds-item-bump'));
     assert.deepEqual(f.state.requests[1], ['itemReady', 'token-b', 'ticket-1', 'item-ticket-1']);
-    assert.deepEqual(f.state.invalidations.slice(24), refreshKeys.map(key => ['b', [key]]));
-    assert.equal(f.state.invalidations.length, 48);
-    assert.equal(f.state.invalidations.filter(([client]) => client === 'a').length, 24, 'old client is no longer called');
+    assert.deepEqual(f.state.invalidations.slice(refreshKeys.length), refreshKeys.map(key => ['b', [key]]));
+    assert.equal(f.state.invalidations.length, refreshKeys.length * 2);
+    assert.equal(f.state.invalidations.filter(([client]) => client === 'a').length, refreshKeys.length, 'old client is no longer called');
     await screen.render({ ...f.props, token: null, queryClient: clientB });
     await act(async () => f.state.view.onItemReady(f.state.view.filtered[0], 'item-ticket-1'));
     await flush();
@@ -366,6 +373,7 @@ test('o pendente sobrevive ao F5: a mesma janela volta a contar, e a vencida den
       for (const [key, value] of stored) window.localStorage.setItem(key, value);
       const sent = f.state.requests.length;
       screen = await f.mount();
+      for (const [id, timer] of [...f.timers]) if (timer.kind === 'timeout' && timer.delay === 0) { f.timers.delete(id); await act(async () => timer.callback()); }
       await flush();
       return f.state.requests.length - sent;
     };
@@ -387,5 +395,89 @@ test('chegada de ticket so conta contra fila autoritativa: a primeira fila real 
     assert.equal(f.state.view.recentIds.size, 0, 'baseline nasce da primeira fila confirmada');
     await screen.render({ ...f.props, tickets: [ticket('ticket-1'), ticket('ticket-2')] });
     assert.deepEqual([...f.state.view.recentIds], ['ticket-2']);
+  } finally { await f.close(); }
+});
+
+
+async function expireUndo(f) {
+  f.setNow(epoch + 5_000);
+  for (const [id, timer] of [...f.timers]) {
+    if (timer.kind === 'timeout' && timer.delay === 5_000) {
+      f.timers.delete(id);
+      await act(async () => timer.callback());
+    }
+  }
+  await flush();
+}
+
+test('accepted ready and delivery survive a stale read during undo and render server receipts before slow refresh', async () => {
+  for (const kind of ['kitchen', 'bar']) for (const action of ['ready', 'deliver']) {
+    const f = await fixture();
+    try {
+      const initial = ticket('ticket-1', action === 'ready' ? 'IN_PREPARATION' : 'READY');
+      const props = { ...f.props, kind, tickets: [initial] };
+      props.queryClient.setQueryData([kind, 'tickets'], [initial], { updatedAt: epoch });
+      f.state.refreshResult = new Promise(() => {});
+      const screen = await f.mount(props);
+      await act(async () => f.state.view.onAction(f.state.view.filtered[0], action));
+      await screen.render({ ...props, remoteState: 'stale-refetch' });
+      await expireUndo(f);
+      assert.deepEqual(f.state.requests, [[action, 'token-a', 'ticket-1']]);
+      assert.equal(props.queryClient.getQueryData([kind, 'tickets'])[0].status, action === 'ready' ? 'READY' : 'DELIVERED');
+      assert.equal(f.state.view.busyTicketIds.size, 0, 'refresh latency does not lock a confirmed command');
+      assert.equal(f.state.view.pending.size, 0);
+      assert.equal(beforeUnloadBlocked(), false);
+    } finally { await f.close(); }
+  }
+});
+
+test('intent remains persisted during the network request and cannot be undone after sending', async () => {
+  const f = await fixture();
+  try {
+    f.state.user = { tenantId: 'tenant-a', branchId: 'branch-a', id: 'cook-a' };
+    let finish;
+    f.state.offlineRespond = () => new Promise(resolve => { finish = resolve; });
+    const screen = await f.mount();
+    await act(async () => f.state.view.onAction(f.state.view.filtered[0], 'ready'));
+    await expireUndo(f);
+    assert.equal(f.state.requests.length, 1);
+    assert.equal(f.state.view.busyTicketIds.has('ticket-1'), true);
+    assert.equal(beforeUnloadBlocked(), true);
+    assert.equal(JSON.parse(window.localStorage.getItem('kds-pending-kitchen-v1:tenant-a:branch-a')).entries.length, 1);
+    assert.equal(screen.element.querySelector('.kds-ticket-undo-button'), null);
+    await act(async () => f.state.view.onUndo(f.state.view.filtered[0]));
+    assert.equal(f.state.view.pending.size, 1, 'a sent request cannot be cancelled by a stale undo callback');
+    await act(async () => finish({ queued: false, value: ticket('ticket-1', 'READY') }));
+    await flush();
+    assert.equal(f.state.view.pending.size, 0);
+    assert.equal(beforeUnloadBlocked(), false);
+    assert.equal(window.localStorage.getItem('kds-pending-kitchen-v1:tenant-a:branch-a'), null);
+  } finally { await f.close(); }
+});
+
+test('simultaneous tickets keep independent locks and duplicate taps send only one mutation per ticket', async () => {
+  const f = await fixture();
+  try {
+    const tickets = [ticket('ticket-1'), ticket('ticket-2')];
+    const finish = new Map();
+    f.state.respond = (_action, _token, id) => new Promise(resolve => finish.set(id, resolve));
+    const screen = await f.mount({ ...f.props, tickets });
+    await act(async () => {
+      const [first, second] = f.state.view.filtered;
+      f.state.view.onItemReady(first, 'item-ticket-1');
+      f.state.view.onItemReady(second, 'item-ticket-2');
+      f.state.view.onItemReady(first, 'item-ticket-1');
+    });
+    assert.equal(f.state.requests.length, 2);
+    assert.equal(f.state.view.busyTicketIds.size, 2);
+    assert.equal(screen.element.querySelectorAll('.kds-ticket.is-busy').length, 2);
+    await act(async () => finish.get('ticket-1')(ticket('ticket-1', 'READY')));
+    await flush();
+    assert.deepEqual([...f.state.view.busyTicketIds], ['ticket-2']);
+    await act(async () => f.state.view.onItemReady(f.state.view.filtered.find(vm => vm.id === 'ticket-2'), 'item-ticket-2'));
+    assert.equal(f.state.requests.length, 2, 'finishing another ticket must not unlock this request');
+    await act(async () => finish.get('ticket-2')(ticket('ticket-2', 'READY')));
+    await flush();
+    assert.equal(f.state.view.busyTicketIds.size, 0);
   } finally { await f.close(); }
 });

@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import { QueryClient } from "@tanstack/react-query";
+import { loadCjs } from "./testing/load-cjs.mjs";
 import {
   extractCity,
   extractPostalCode,
@@ -869,6 +870,7 @@ test("the row button requires the permission the backend enforces", () => {
 
 test("the realtime router invalidates shipping and operational delivery data without refetching geometry", async () => {
   const timers = [];
+  const operationalRefresh = loadCjs("realtime/operational-query-refresh.ts");
   function load(
     source,
     require = () => {
@@ -885,7 +887,9 @@ test("the realtime router invalidates shipping and operational delivery data wit
     vm.runInNewContext(output, {
       module,
       exports: module.exports,
-      require,
+      require: (name) => name === "./operational-query-refresh"
+        ? operationalRefresh
+        : require(name),
       setTimeout: (callback) => timers.push(callback),
     });
     return module.exports;

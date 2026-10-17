@@ -106,6 +106,7 @@ test('layout, seated groups, trips, editing and assets each refresh once after t
     { trips: [{ id: 'arriving', guestIds: ['guest-1'] }] },
     { editing: true },
     { assets: [{ id: 'new-model' }] },
+    { geometryKey: 'low:selected-table' },
   ];
   for (const change of changes) {
     gl.consume();

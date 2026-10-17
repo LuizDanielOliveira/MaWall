@@ -62,6 +62,7 @@ type KdsFocusViewProps = {
   mode: KdsMode;
   demo: boolean;
   busyTicketId: string | null;
+  busyTicketIds?: ReadonlySet<string>;
   recentIds: Set<string>;
   selectedTicketId: string | null;
   pending: Map<string, KdsPendingAction>;
@@ -118,6 +119,7 @@ export function KdsFocusView({
   mode,
   demo,
   busyTicketId,
+  busyTicketIds,
   recentIds,
   selectedTicketId,
   pending,
@@ -170,9 +172,10 @@ export function KdsFocusView({
   const keep = useMemo(() => {
     const ids = new Set<string>(pending.keys());
     if (busyTicketId) ids.add(busyTicketId);
+    busyTicketIds?.forEach((id) => ids.add(id));
     if (selectedTicketId) ids.add(selectedTicketId);
     return ids;
-  }, [pending, selectedTicketId, busyTicketId]);
+  }, [pending, selectedTicketId, busyTicketId, busyTicketIds]);
 
   // Anything that changes a HEIGHT on screen measures again; the clock does not.
   const fitKey = useMemo(
@@ -239,7 +242,7 @@ export function KdsFocusView({
   const railOperator = new Set<string>();
   for (const order of railOrders) {
     const touched = order.stations.some(
-      (station) => pending.has(station.vm.id) || station.vm.id === busyTicketId,
+      (station) => pending.has(station.vm.id) || (busyTicketIds?.has(station.vm.id) || station.vm.id === busyTicketId),
     );
     if (touched || order.orderId === signallingOrderId) railOperator.add(order.orderId);
   }
@@ -362,7 +365,7 @@ export function KdsFocusView({
               key={queue.now.id}
               vm={queue.now}
               zone="now"
-              busy={busyTicketId === queue.now.id}
+              busy={busyTicketIds?.has(queue.now.id) || busyTicketId === queue.now.id}
               recent={recentIds.has(queue.now.id)}
               selected={selectedTicketId === queue.now.id}
               pending={pending.get(queue.now.id) ?? null}
@@ -404,7 +407,7 @@ export function KdsFocusView({
                   key={vm.id}
                   vm={vm}
                   zone="next"
-                  busy={busyTicketId === vm.id}
+                  busy={busyTicketIds?.has(vm.id) || busyTicketId === vm.id}
                   recent={recentIds.has(vm.id)}
                   selected={selectedTicketId === vm.id}
                   pending={pending.get(vm.id) ?? null}
@@ -430,7 +433,7 @@ export function KdsFocusView({
                     key={vm.id}
                     vm={vm}
                     demo={demo}
-                    busy={busyTicketId === vm.id}
+                    busy={busyTicketIds?.has(vm.id) || busyTicketId === vm.id}
                     recent={recentIds.has(vm.id)}
                     selected={selectedTicketId === vm.id}
                     pending={pending.get(vm.id) ?? null}
@@ -473,6 +476,7 @@ export function KdsFocusView({
                 order={order}
                 demo={demo}
                 pending={pending}
+                busy={order.stations.some((station) => busyTicketIds?.has(station.vm.id) || station.vm.id === busyTicketId)}
                 selected={order.stations.some((station) => station.vm.id === selectedTicketId)}
                 canDeliver={permissions.canDeliver}
                 canSignalReady={canSignalReady}
@@ -598,7 +602,7 @@ function FocusQueueRow({
             : t("kds.card.remaining", { time: formatElapsed(remainingMs) })}
         </span>
       </button>
-      {pending ? (
+      {pending && !busy ? (
         <button
           type="button"
           className="kds-focus-row-action action-undo"
@@ -641,6 +645,7 @@ function FocusPassOrder({
   order,
   demo,
   pending,
+  busy,
   selected,
   canDeliver,
   canSignalReady,
@@ -654,6 +659,7 @@ function FocusPassOrder({
   order: KdsPassOrder;
   demo: boolean;
   pending: Map<string, KdsPendingAction>;
+  busy: boolean;
   selected: boolean;
   canDeliver: boolean;
   canSignalReady: boolean;
@@ -726,12 +732,13 @@ function FocusPassOrder({
           <button
             type="button"
             className="kds-ticket-action action-undo"
+            disabled={busy}
             onClick={() => {
               for (const station of pendingStations) onUndo(station.vm);
             }}
           >
             <Undo2 size={16} aria-hidden="true" />
-            {t("kds.pass.undoRelease")}
+            {t(busy ? "kds.ticket.updating" : "kds.pass.undoRelease")}
           </button>
         ) : order.complete ? (
           <>
@@ -759,7 +766,7 @@ function FocusPassOrder({
               <button
                 type="button"
                 className="kds-ticket-action action-deliver"
-                disabled={demo || !canDeliver}
+                disabled={demo || busy || !canDeliver}
                 title={demo ? t("kds.card.demoDisabled") : undefined}
                 onPointerDown={emberPointerDown}
                 onClick={() => onRelease(order)}
