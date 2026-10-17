@@ -86,6 +86,18 @@ export function useFloorCamera(input: {
       input.safeInsets?.top,
     ],
   );
+  // A selected rectangle is often reconstructed by the SVG scene each frame.
+  // Depending on that object restarted the 320ms tween on every camera commit.
+  const {
+    x: selectedX, y: selectedY, width: selectedWidth, height: selectedHeight,
+  } = input.selectedBounds ?? {};
+  const selectedBounds = useMemo(
+    () => selectedX === undefined || selectedY === undefined ||
+      selectedWidth === undefined || selectedHeight === undefined
+      ? null
+      : { x: selectedX, y: selectedY, width: selectedWidth, height: selectedHeight },
+    [selectedX, selectedY, selectedWidth, selectedHeight],
+  );
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState<FloorViewport>({
     width: 0,
@@ -132,6 +144,8 @@ export function useFloorCamera(input: {
         });
         if (progress < 1) {
           animationFrameRef.current = window.requestAnimationFrame(tick);
+        } else {
+          animationFrameRef.current = 0;
         }
       };
       animationFrameRef.current = window.requestAnimationFrame(tick);
@@ -222,11 +236,11 @@ export function useFloorCamera(input: {
       }
     }
 
-    if (input.selectedBounds) {
+    if (selectedBounds) {
       animateCamera(
         ensureFloorTargetVisible({
           camera: cameraRef.current,
-          target: input.selectedBounds,
+          target: selectedBounds,
           viewport,
           insets: safeInsets,
         }),
@@ -243,7 +257,7 @@ export function useFloorCamera(input: {
     contentKey,
     fittedCamera,
     safeInsets,
-    input.selectedBounds,
+    selectedBounds,
     input.storageIdentity,
     viewport,
   ]);
@@ -294,7 +308,12 @@ export function useFloorCamera(input: {
     (next: FloorCamera, animate = false) => {
       manuallyAdjustedRef.current = true;
       if (animate) animateCamera(next);
-      else commitCamera(next);
+      else {
+        // A drag/wheel takes over immediately, even while a fit is animating.
+        window.cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = 0;
+        commitCamera(next);
+      }
     },
     [animateCamera, commitCamera],
   );

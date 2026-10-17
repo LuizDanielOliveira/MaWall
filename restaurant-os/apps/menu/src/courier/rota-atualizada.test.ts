@@ -193,34 +193,40 @@ test("o anunciador diz a rota nova enquanto ela nao foi carimbada, e a proxima r
 });
 
 function planRegion(markup: string): string {
-  const start = markup.indexOf('<section class="crun-card crun-plan"');
+  const start = markup.indexOf('<section class="crun-plan"');
   return start < 0 ? "" : markup.slice(start, markup.indexOf("</section>", start) + 10);
 }
 
-test("o banner: regiao da corrida e revisao, hora, tiradas e o Entendi; a proxima e o cartao abaixo", () => {
+test("o aviso azul: regiao da corrida e revisao, hora, tiradas e o Ok (Entendi); a proxima e o cartao abaixo", () => {
   const markup = html(viewWith(PLAN, [REMOVED, { ...REMOVED, code: "#D-1044", goodsOnBoard: false }]));
   const region = planRegion(markup);
-  assert.ok(region.startsWith(`<section class="crun-card crun-plan" data-key="plan:${RUN}:2">`));
-  assert.ok(region.includes("<h2>Rota atualizada pela loja · 20:10</h2>"));
+  assert.ok(region.startsWith(`<section class="crun-plan" data-key="plan:${RUN}:2">`));
+  // O desenho v2: titulo curto e, embaixo, quando a loja mudou.
+  assert.ok(region.includes("<h2>Rota atualizada</h2>"));
+  assert.ok(region.includes("A loja mudou sua saída às 20:10."));
   assert.ok(
     region.includes("<p>#D-1043 foi cancelada — não vá até lá. Traga o pedido de volta.</p>"),
   );
   assert.ok(region.includes("<p>#D-1044 foi cancelada — não vá até lá.</p>"));
   // A proxima parada e o cartao ativo logo abaixo (a #D-1041 ja foi
   // relatada), com o Maps/Waze dele: o banner nao a repete.
-  assert.ok(!region.includes("Próxima"));
-  assert.ok(region.includes('<button type="button" class="crun-btn" data-action="plan-ack">Entendi</button>'));
+  assert.ok(!region.includes("Próxima:"));
+  assert.ok(
+    region.includes(
+      '<button type="button" class="crun-plan__ok" data-action="plan-ack" aria-label="Entendi">Ok</button>',
+    ),
+  );
   // Nada de nome, telefone ou endereco de cliente na regiao.
   for (const stop of fixture.run.stops) {
     assert.ok(!region.includes(stop.customerName), "nome no banner");
     assert.ok(!region.includes(stop.address), "endereco no banner");
   }
-  // O banner vem depois da visao da rota e antes das paradas: a parada ativa
-  // continua logo abaixo, e "Entendi" nunca e condicao para agir.
-  const overview = markup.indexOf('data-key="ov"');
+  // O aviso vem no topo da rota e antes das paradas: a parada ativa continua
+  // logo abaixo, e "Entendi" nunca e condicao para agir.
   const plan = markup.indexOf('data-key="plan:');
+  const route = markup.indexOf('data-key="route-head"');
   const stops = markup.indexOf("data-stop=");
-  assert.ok(overview >= 0 && overview < plan && plan < stops);
+  assert.ok(plan >= 0 && plan < route && route < stops);
   // E o "Cheguei" da parada ativa esta la, com ou sem ciencia.
   assert.match(markup, /data-action="arrive" data-id="del-1042"/);
 });
@@ -229,14 +235,15 @@ test("com ciencia dada, o Entendi some; sem revisao, as tiradas ainda dizem para
   const acknowledged = planRegion(
     html(viewWith({ ...PLAN, receivedAt: PLAN.appliedAt, acknowledgedAt: PLAN.appliedAt })),
   );
-  assert.ok(acknowledged.includes("Rota atualizada pela loja"));
+  assert.ok(acknowledged.includes("Rota atualizada"));
   assert.ok(!acknowledged.includes('data-action="plan-ack"'));
 
   // Cancelada na rua antes de a loja replanejar: a linha aparece sozinha.
   const onlyRemoved = planRegion(html(viewWith(null, [REMOVED])));
-  assert.ok(onlyRemoved.startsWith('<section class="crun-card crun-plan" data-key="plan:">'));
+  assert.ok(onlyRemoved.startsWith('<section class="crun-plan" data-key="plan:">'));
   assert.ok(onlyRemoved.includes("#D-1043 foi cancelada — não vá até lá."));
-  assert.ok(!onlyRemoved.includes("<h2>"));
+  // Sem revisao publicada, nao ha "quando a loja mudou".
+  assert.ok(!onlyRemoved.includes("A loja mudou"));
   assert.ok(!onlyRemoved.includes('data-action="plan-ack"'));
 
   assert.equal(planRegion(html(viewWith(null))), "");

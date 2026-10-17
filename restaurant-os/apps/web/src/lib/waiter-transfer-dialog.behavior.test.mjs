@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { hasWaiterConsumption } from "./test-support/waiter-data-helpers.mjs";
 import {
   act,
   click,
@@ -67,6 +68,7 @@ const model = {
   },
 };
 const data = {
+  hasWaiterConsumption,
   isWaiterOnly: () => false,
   prioritiesFromTables: () => [],
   useWaiterClock: () => 1_800_000_000_000,

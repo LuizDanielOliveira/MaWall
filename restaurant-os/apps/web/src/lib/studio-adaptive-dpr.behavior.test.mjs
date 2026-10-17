@@ -131,7 +131,7 @@ test('public configure DPR changes cannot erase an ongoing adaptive regression a
 
 test('the actual scene gives Canvas and adaptive controller the same policy and preserves min/debounce', () => {
   const scene = readFileSync(new URL('../components/floor-map/SalonStudioScene.tsx', import.meta.url), 'utf8');
-  assert.match(scene, /const dpr = lite \? 1 : STUDIO_FULL_DPR/);
+  assert.match(scene, /const dpr = lite \|\| detail !== 'high' \? 1 : STUDIO_FULL_DPR/);
   assert.match(scene, /STUDIO_FULL_DPR: \[number, number\] = \[1, 1\.5\]/);
   assert.match(scene, /<StudioRetainedCanvas[^>]*dpr=\{dpr\}/);
   assert.match(scene, /<StudioAdaptiveDpr dpr=\{dpr\}/);

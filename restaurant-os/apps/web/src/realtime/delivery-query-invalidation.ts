@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { invalidateOperationalQuery } from "./operational-query-refresh";
 
 /** Order transitions change operational snapshots, never the road-network reach layer. */
 export const DELIVERY_OPERATIONAL_QUERY_KEYS = [
@@ -48,7 +49,7 @@ function coalesce(
       registry.delete(queryClient);
       Promise.all(
         keys.map((key) =>
-          queryClient.invalidateQueries({ queryKey: ["delivery", key] }),
+          invalidateOperationalQuery(queryClient, { queryKey: ["delivery", key] }),
         ),
       ).then(() => resolve(), reject);
     }, windowMs);
@@ -170,7 +171,7 @@ export function patchCourierPosition(
         (old) => withPositions(old, samples, missing),
       );
       if (missing.size > 0) void invalidateCourierPositionQueries(queryClient);
-      else void queryClient.invalidateQueries({ queryKey: ["delivery", "couriers"] });
+      else void invalidateOperationalQuery(queryClient, { queryKey: ["delivery", "couriers"] });
     }, 250);
   }
   const previous = batch.get(courierId);

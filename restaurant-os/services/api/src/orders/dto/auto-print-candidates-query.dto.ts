@@ -2,6 +2,7 @@ import { Transform } from 'class-transformer';
 import {
   IsDateString,
   IsInt,
+  IsIn,
   IsOptional,
   IsString,
   Max,
@@ -29,4 +30,8 @@ export class AutoPrintCandidatesQueryDto {
   @IsString()
   @MaxLength(4_096)
   cursor?: string;
+
+  @IsOptional()
+  @IsIn(['central'])
+  scope?: 'central';
 }

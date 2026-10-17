@@ -17,6 +17,7 @@ export function KdsColumns({
   filtered,
   coarseNow,
   busyTicketId,
+  busyTicketIds,
   recentIds,
   selectedTicketId,
   demo,
@@ -35,6 +36,7 @@ export function KdsColumns({
   filtered: KdsTicketVM[];
   coarseNow: number;
   busyTicketId: string | null;
+  busyTicketIds?: ReadonlySet<string>;
   recentIds: Set<string>;
   selectedTicketId: string | null;
   demo: boolean;
@@ -130,7 +132,7 @@ export function KdsColumns({
                   vm={vm}
                   kind={kind}
                   mode={mode}
-                  busy={busyTicketId === vm.id}
+                  busy={busyTicketIds?.has(vm.id) || busyTicketId === vm.id}
                   recent={recentIds.has(vm.id)}
                   selected={selectedTicketId === vm.id}
                   demo={demo}

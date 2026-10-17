@@ -83,6 +83,7 @@ export function unitLabel(t: Translator, unit: string): string {
 const documentTypeKey: Record<DocumentType, string> = {
   KITCHEN_TICKET: "documents.type.kitchenTicket",
   BAR_TICKET: "documents.type.barTicket",
+  ORDER_RECEIPT: "documents.type.orderReceipt",
   CUSTOMER_PRE_BILL: "documents.type.preBill",
   CUSTOMER_FINAL_BILL: "documents.type.finalBill",
   PAYMENT_RECEIPT: "documents.type.paymentReceipt",

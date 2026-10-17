@@ -266,6 +266,8 @@ export const HELP_ACTION_INVENTORY = Object.freeze([
     "waiter.open-table",
     "waiter.add-item",
     "waiter.request-bill",
+    "waiter.view-bill",
+    // Stable legacy ID: sending the bill to cashier, never recording payment.
     "waiter.register-payment",
     "waiter.release-table",
     "waiter.filter-priorities",
@@ -357,6 +359,7 @@ export const HELP_PERMISSION_INVENTORY = Object.freeze([
     "bar.item.ready",
     "bar.item.start",
     "bar.queue.view",
+    "bill.close",
     "bill.payment.register",
     "bill.request_payment",
     "bill.view",

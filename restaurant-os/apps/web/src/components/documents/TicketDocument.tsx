@@ -45,6 +45,48 @@ export function TicketDocument({
           <dt>{t("documents.ticket.order")}</dt>
           <dd>{d.orderCode}</dd>
         </div>
+        {d.billCode && (
+          <div>
+            <dt>{t("documents.ticket.bill")}</dt>
+            <dd>{d.billCode}</dd>
+          </div>
+        )}
+        {d.origin && (
+          <div>
+            <dt>{t("documents.ticket.origin")}</dt>
+            <dd>
+              {t(
+                d.origin === "IFOOD"
+                  ? "documents.ticket.originIfood"
+                  : d.origin === "PUBLIC_LINK"
+                    ? "documents.ticket.originPublicLink"
+                    : "documents.ticket.originInternal",
+              )}
+            </dd>
+          </div>
+        )}
+        {d.channelType && (
+          <div>
+            <dt>{t("documents.ticket.service")}</dt>
+            <dd>
+              {t(
+                d.channelType === "DELIVERY"
+                  ? "documents.ticket.serviceDelivery"
+                  : d.channelType === "TAKEAWAY"
+                    ? "documents.ticket.serviceTakeaway"
+                    : d.channelType === "COUNTER"
+                      ? "documents.ticket.serviceCounter"
+                      : "documents.ticket.serviceDineIn",
+              )}
+            </dd>
+          </div>
+        )}
+        {d.customerName && !channel?.customerName && (
+          <div>
+            <dt>{t("documents.ticket.channel.customer")}</dt>
+            <dd>{d.customerName}</dd>
+          </div>
+        )}
         <div>
           <dt>{t("documents.ticket.ticket")}</dt>
           <dd>{d.ticketCode}</dd>
@@ -64,6 +106,12 @@ export function TicketDocument({
           </div>
         )}
       </dl>
+
+      {d.orderNotes && (
+        <p className="doc-ticket-note">
+          {t("documents.ticket.orderNotes", { notes: d.orderNotes })}
+        </p>
+      )}
 
       <hr className="doc-rule" />
 
@@ -131,9 +179,7 @@ function TicketChannelBlock({
   return (
     <section className="doc-ticket-channel">
       <hr className="doc-rule" />
-      <p className="doc-section-title">
-        {t("documents.ticket.channel.title")}
-      </p>
+      <p className="doc-section-title">{t("documents.ticket.channel.title")}</p>
       <dl className="doc-meta">
         {channel.customerName && (
           <div>

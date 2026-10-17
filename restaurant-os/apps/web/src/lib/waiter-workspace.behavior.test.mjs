@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { hasWaiterConsumption } from "./test-support/waiter-data-helpers.mjs";
 import {
   act,
   click,
@@ -13,6 +14,7 @@ const translate = (key) => key;
 const balance = (bill) =>
   bill ? Math.max(0, bill.totalCents - bill.paidCents) : 0;
 const data = {
+  hasWaiterConsumption,
   isWaiterOnly: () => false,
   prioritiesFromTables: (...args) =>
     typeof model.priorities === "function"

@@ -3,7 +3,11 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { sectionAccessDecision, sectionAllowsQuery } from "./section-access.js";
+import {
+  sectionAccessDecision,
+  sectionAllowsAction,
+  sectionAllowsQuery,
+} from "./section-access.js";
 
 const srcRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const source = (path) => readFile(resolve(srcRoot, path), "utf8");
@@ -16,6 +20,55 @@ const accessContext = (permissions) => ({
     DELIVERY_ENABLED: true,
     INTEGRATION_WRITES_ENABLED: true,
   },
+});
+
+test("central printing requires a destination and separates reprint from paper confirmation", () => {
+  const operator = accessContext([
+    "system.access",
+    "order.view",
+    "document.view",
+    "document.print_kitchen",
+  ]);
+  assert.equal(
+    sectionAllowsQuery("orders", "production-print", operator),
+    true,
+  );
+  assert.equal(sectionAllowsAction("orders", "print-kitchen", operator), true);
+  assert.equal(sectionAllowsAction("orders", "print-bar", operator), false);
+  assert.equal(sectionAllowsAction("orders", "print-cashier", operator), false);
+  assert.equal(sectionAllowsAction("orders", "print-repeat", operator), false);
+  assert.equal(
+    sectionAllowsAction("orders", "print-repeat", {
+      ...operator,
+      permissions: [...operator.permissions, "document.reprint"],
+    }),
+    true,
+  );
+  assert.equal(
+    sectionAllowsQuery(
+      "orders",
+      "production-print",
+      accessContext(["system.access", "order.view", "document.view"]),
+    ),
+    false,
+  );
+  // A cashier's document grants do not authorize the orders feed.
+  assert.equal(
+    sectionAllowsQuery(
+      "orders",
+      "production-print",
+      accessContext(["system.access", "document.view", "document.print_bill"]),
+    ),
+    false,
+  );
+  assert.equal(
+    sectionAllowsQuery(
+      "orders",
+      "production-print",
+      accessContext(["system.access", "order.view", "document.print_bill"]),
+    ),
+    false,
+  );
 });
 
 test("SECTION_ACCESS substitui as matrizes paralelas de capability, mobile e perfil", async () => {
@@ -351,7 +404,10 @@ test("papel customizado separa Personalizacao de Aviso de alerta em menu, render
   // ganhou o ponto de rascunho); a permissao que abre cada uma continua
   // sendo a mesma, e e ela que este contrato prende.
   assert.match(settings, /\{canView &&\s*navButton\(\s*"personalization",/);
-  assert.match(settings, /\{canViewAlerts &&\s*navButton\(\s*"alert-delivery",/);
+  assert.match(
+    settings,
+    /\{canViewAlerts &&\s*navButton\(\s*"alert-delivery",/,
+  );
   assert.match(
     settings,
     /active === "personalization" && canView \? \([\s\S]*<PersonalizationPanel/,

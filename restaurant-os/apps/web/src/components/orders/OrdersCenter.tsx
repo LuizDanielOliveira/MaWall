@@ -38,6 +38,8 @@ import { usePermissions } from "../../auth/permissions";
 import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { channelOrdersQueryPolicy } from "../../lib/effective-feature-flags";
 import { PrintButton } from "../documents/PrintButton";
+import { centralPrintingSupported } from "../../lib/desktop-bridge";
+import { CENTRAL_PRINT_CHANGE_EVENT } from "../../lib/central-print-preference";
 import { PrintFeedWatchBadge } from "../documents/PrintFeedWatchBadge";
 import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
 import { NewOrderIntakeModal } from "./NewOrderIntakeModal";
@@ -138,6 +140,7 @@ function readAutoPrintEnabled(): boolean {
 function writeAutoPrintEnabled(value: boolean) {
   try {
     window.localStorage.setItem(AUTO_PRINT_ENABLED_KEY, value ? "1" : "0");
+    window.dispatchEvent(new Event(CENTRAL_PRINT_CHANGE_EVENT));
   } catch {
     /* sem persistencia: vale so nesta aba */
   }
@@ -422,7 +425,8 @@ export function OrdersCenter({
   const canQueryChannel = channelReleasePolicy === "mount";
   const canPrintKitchen = can("document.print_kitchen");
   const canPrintBar = can("document.print_bar");
-  const canAutoPrint = canPrintKitchen || canPrintBar;
+  const nativeCentral = centralPrintingSupported();
+  const canAutoPrint = canPrintKitchen || canPrintBar || (nativeCentral && can("document.print_bill"));
   // Callbacks entregues ao painel podem ter sido criados antes de uma
   // atualizacao de permissoes. A ref impede que esse closure antigo alcance a
   // API depois de `order.item.cancel` ser revogada.
@@ -524,6 +528,15 @@ export function OrdersCenter({
     }
   }, [canCreate, canCreateDelivery, newOrderStep]);
   const [autoPrint, setAutoPrint] = useState(readAutoPrintEnabled);
+  useEffect(() => {
+    const refresh = () => setAutoPrint(readAutoPrintEnabled());
+    window.addEventListener(CENTRAL_PRINT_CHANGE_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(CENTRAL_PRINT_CHANGE_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
   const [printQueue, setPrintQueue] = useState<ChannelAutoPrintJob[]>([]);
   /** Comandas que JA sairam neste aparelho (rastro persistido e temporal). */
   const printedRef = useRef<AutoPrintDoneState>(readAutoPrintDone());
@@ -797,7 +810,7 @@ export function OrdersCenter({
 
       return [...byTicketId.values()];
     },
-    enabled: Boolean(token && canView && canAutoPrint && autoPrint),
+    enabled: Boolean(token && canView && canAutoPrint && autoPrint && !nativeCentral),
     // Scheduled production can create a ticket without changing `sentAt`.
     // Keep a temporal safety refresh even while the socket is healthy.
     refetchInterval: realtimeActive ? 30_000 : 5_000,
@@ -1188,7 +1201,7 @@ export function OrdersCenter({
    */
   useEffect(() => {
     const recent = autoPrintQuery.data;
-    if (!recent || !autoPrint) return;
+    if (!recent || !autoPrint || nativeCentral) return;
 
     const nowTs = Date.now();
     // O rastro do APARELHO e relido a cada passada: uma segunda aba do mesmo
@@ -1249,6 +1262,7 @@ export function OrdersCenter({
     if (fresh.length > 0) setPrintQueue((queue) => [...queue, ...fresh]);
   }, [
     autoPrint,
+    nativeCentral,
     canPrintBar,
     canPrintKitchen,
     autoPrintQuery.data,
@@ -1516,7 +1530,7 @@ export function OrdersCenter({
           {canAutoPrint && token && (
             <PrintFeedWatchBadge
               token={token}
-              watching={autoPrint}
+              watching={autoPrint && !nativeCentral}
               watchingSinceMs={watchingSince}
             />
           )}

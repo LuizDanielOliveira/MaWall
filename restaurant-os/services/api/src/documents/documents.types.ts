@@ -1,6 +1,7 @@
 export type DocumentType =
   | 'KITCHEN_TICKET'
   | 'BAR_TICKET'
+  | 'ORDER_RECEIPT'
   | 'CUSTOMER_PRE_BILL'
   | 'CUSTOMER_FINAL_BILL'
   | 'PAYMENT_RECEIPT'
@@ -101,14 +102,38 @@ export interface TicketDocumentData {
   table: string;
   orderCode: string;
   attendant: string | null;
+  /** Operational provenance; optional for older cached document envelopes. */
+  origin?: 'INTERNAL' | 'PUBLIC_LINK' | 'IFOOD';
+  channelType?: 'DINE_IN' | 'COUNTER' | 'TAKEAWAY' | 'DELIVERY';
+  billCode?: string | null;
+  customerName?: string | null;
+  orderNotes?: string | null;
   sentAt: string;
   itemCount: number;
   items: TicketDocumentItem[];
   /**
-   * Presente SO em pedido de canal (iFood). Ausente no pedido da casa: a
-   * comanda de mesa continua byte a byte igual ao que sempre foi.
+   * Presente somente em pedido de canal (iFood). A origem dos demais
+   * pedidos fica nos campos operacionais acima, sem inventar um marketplace.
    */
   channel?: TicketChannelInfo;
+}
+
+/** One accepted order's manually selected service items, routed to the cashier. */
+export interface OrderReceiptDocumentData {
+  orderId: string;
+  receiptCode: string;
+  orderCode: string;
+  billId: string | null;
+  billCode: string | null;
+  table: string | null;
+  registeredBy: string | null;
+  origin: 'INTERNAL' | 'PUBLIC_LINK' | 'IFOOD';
+  channelType: 'DINE_IN' | 'COUNTER' | 'TAKEAWAY' | 'DELIVERY';
+  customerName: string | null;
+  orderNotes: string | null;
+  sentAt: string;
+  itemCount: number;
+  items: TicketDocumentItem[];
 }
 
 export type PrintLogAction =

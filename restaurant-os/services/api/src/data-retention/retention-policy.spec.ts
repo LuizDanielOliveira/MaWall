@@ -614,6 +614,8 @@ describe('retention policy', () => {
       'Branch.longitude': 'coordenada do restaurante (controlador), publicada',
       'Branch.publicStoreContactPhone':
         'telefone do restaurante (controlador), publicado no perfil da loja',
+      'ProductionPrintDispatch.documentType':
+        'tipo operacional fechado por CHECK (KITCHEN_TICKET, BAR_TICKET, ORDER_RECEIPT); nao e documento de identidade nem armazena o conteudo impresso',
     };
 
     const declarados = new Set(

@@ -23,9 +23,11 @@ test('preload exposes frozen, narrow API only to official top frame', async () =
   const api = exposed.mawallDesktop;
   assert.equal(api.version, '1'); assert.equal(api.platform, 'win32');
   assert.equal(Object.isFrozen(api), true); assert.equal(Object.isFrozen(api.printing), true);
-  assert.deepEqual(Object.keys(api.printing).sort(), ['getRoutes', 'listPrinters', 'openSettings', 'printEscPos', 'setRoute']);
+  assert.deepEqual(Object.keys(api.printing).sort(), ['getRoutes', 'listPrinters', 'openSettings', 'printEscPos', 'printEscPosTo', 'setRoute']);
   await api.printing.printEscPos('QQ==', 'cashier');
   assert.deepEqual(calls, [['mawall:print:escpos', 'QQ==', 'cashier']]);
+  await api.printing.printEscPosTo('QQ==', 'kitchen', 'WiFi kitchen');
+  assert.deepEqual(calls[1], ['mawall:print:escpos-to', 'QQ==', 'kitchen', 'WiFi kitchen']);
   assert.deepEqual(load('https://evil.test').exposed, {});
   assert.deepEqual(load('https://restaurant-os.up.railway.app', false).exposed, {});
   assert.equal(exposed.mawallDevices, undefined);

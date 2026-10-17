@@ -230,11 +230,34 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 // formularios sempre o passam). No build hermetico do gate: a arvore sem a N1
 // mede 246.220 B; com a N1 e os dois cortes, 246.246 B, exatamente o teto.
 // Recibo: auditoria/loja-app-v5/correcoes-20261002/r4-n1/.
+//
+// DOIS TETOS DE JS, UM POR DOCUMENTO (decisao do dono, 16/10/2026, PR #451:
+// "Separe os tetos: a loja fica exatamente no numero dela e o portal ganha
+// teto proprio no medido"). O `totalJs` somava a loja
+// e o Portal do Entregador (`courier.html`, outro documento do mesmo `dist`,
+// que nenhum cliente da loja baixa). O Portal v2 (desenho do Claude Design)
+// cresceu o portal e estourava o teto da LOJA sem mexer num byte dela. Os dois
+// numeros sao os do BUILD HERMETICO do gate (`createHermeticViteBuildEnvironment`,
+// perfil `rel00-beta-v1`), que e o que este teste mede no `gate:local`: loja
+// 209.744 B e portal 41.039 B. Um build local sem o perfil mede outra coisa
+// (loja 209.576, portal 41.076 — foram esses os numeros levados ao dono antes
+// da primeira atestacao reprovar). A loja e a MESMA da main: os 38 pedacos dela,
+// construidos no build hermetico com a configuracao da `origin/main`, saem byte
+// a byte iguais (sha256) aos desta arvore. A regra continua a mesma nos dois: o
+// teto e o medido, nunca mais alto, e crescimento paga o proprio peso com corte.
+//
+// E AS FONTES PELA MESMA REGRA (o dono, na mesma data: "Mesma regra"). O teto
+// de 120 KiB fica com a loja, que mede 111.552 B (Hanken Grotesk e Space
+// Grotesk, intocadas); a Figtree do Portal v2 ganha teto proprio no medido,
+// 30.436 B (latin 20.156 + latin-ext 10.280 — o celular so baixa a latin-ext
+// quando um nome usa esses caracteres, pelo `unicode-range`).
 const LIMITS = {
   entryJs: 128 * 1024,
-  totalJs: 246_246,
+  storeJs: 209_744,
+  courierJs: 41_039,
   css: 96 * 1024,
   fonts: 120 * 1024,
+  courierFonts: 30_436,
 };
 const HOME_BASELINE_BROTLI = 81_427;
 
@@ -287,14 +310,46 @@ test("bundle publico respeita budgets de JS, CSS e fontes", (context) => {
   const preloads = [...html.matchAll(/<link\s+rel="modulepreload"[^>]+href="\/assets\/([^"]+)"/g)]
     .map((match) => join(DIST, "assets", match[1]));
   const startupJs = entryJs + preloads.reduce((sum, file) => sum + sizeOf(file), 0);
-  const totalJs = scripts.reduce((sum, file) => sum + sizeOf(file), 0);
-  context.diagnostic(`Brotli Q11 (commit e hashes normalizados): entrada ${entryJs} B; entrada + preloads ${startupJs} B; JS total ${totalJs} B`);
+  // O PORTAL e o chunk `courier-*` (um so — `courier-bundle.test.mjs`); todo o
+  // resto e a loja. Sem a guarda, um portal renomeado cairia na conta da loja.
+  const courierFiles = scripts.filter((file) =>
+    basename(file).startsWith("courier-"),
+  );
+  assert.equal(
+    courierFiles.length,
+    1,
+    `esperava exatamente um chunk do portal "courier-*.js", achei ${courierFiles.length}`,
+  );
+  const courierJs = sizeOf(courierFiles[0]);
+  const storeJs = scripts
+    .filter((file) => !courierFiles.includes(file))
+    .reduce((sum, file) => sum + sizeOf(file), 0);
+  context.diagnostic(`Brotli Q11 (commit e hashes normalizados): entrada ${entryJs} B; entrada + preloads ${startupJs} B; JS da loja ${storeJs} B; JS do portal ${courierJs} B`);
   const css = files
     .filter((file) => extname(file) === ".css")
     .reduce((sum, file) => sum + brotli(file), 0);
-  const fontBytes = files
-    .filter((file) => /\.(?:woff2?|ttf|otf)$/i.test(file))
-    .reduce((sum, file) => sum + readFileSync(file).byteLength, 0);
+  // As fontes tambem se dividem por documento: a do portal e a que SO o CSS
+  // do portal declara (a Figtree do desenho v2); o resto e da loja.
+  const cssText = (keep) =>
+    files
+      .filter((file) => extname(file) === ".css" && keep(basename(file)))
+      .map((file) => readFileSync(file, "utf8"))
+      .join("\n");
+  const courierCssText = cssText((name) => name.startsWith("courier-"));
+  const storeCssText = cssText((name) => !name.startsWith("courier-"));
+  const fontFiles = files.filter((file) => /\.(?:woff2?|ttf|otf)$/i.test(file));
+  const courierFontFiles = fontFiles.filter(
+    (file) =>
+      courierCssText.includes(basename(file)) &&
+      !storeCssText.includes(basename(file)),
+  );
+  const bytesOf = (list) =>
+    list.reduce((sum, file) => sum + readFileSync(file).byteLength, 0);
+  const fontBytes = bytesOf(
+    fontFiles.filter((file) => !courierFontFiles.includes(file)),
+  );
+  const courierFontBytes = bytesOf(courierFontFiles);
+  context.diagnostic(`fontes: loja ${fontBytes} B; portal ${courierFontBytes} B`);
 
   assert.ok(
     entryJs <= LIMITS.entryJs,
@@ -303,11 +358,19 @@ test("bundle publico respeita budgets de JS, CSS e fontes", (context) => {
   assert.ok(entryJs <= HOME_BASELINE_BROTLI + 12 * 1024,
     `entrada ${entryJs} > ${HOME_BASELINE_BROTLI + 12 * 1024} — Home cresceu além dos 12 KiB da campanha`);
   assert.ok(
-    totalJs <= LIMITS.totalJs,
-    `JS TOTAL Brotli ${totalJs} > ${LIMITS.totalJs}`,
+    storeJs <= LIMITS.storeJs,
+    `JS da LOJA Brotli ${storeJs} > ${LIMITS.storeJs}`,
+  );
+  assert.ok(
+    courierJs <= LIMITS.courierJs,
+    `JS do PORTAL Brotli ${courierJs} > ${LIMITS.courierJs}`,
   );
   assert.ok(css <= LIMITS.css, `CSS Brotli ${css} > ${LIMITS.css}`);
-  assert.ok(fontBytes <= LIMITS.fonts, `fontes ${fontBytes} > ${LIMITS.fonts}`);
+  assert.ok(fontBytes <= LIMITS.fonts, `fontes da LOJA ${fontBytes} > ${LIMITS.fonts}`);
+  assert.ok(
+    courierFontBytes <= LIMITS.courierFonts,
+    `fontes do PORTAL ${courierFontBytes} > ${LIMITS.courierFonts}`,
+  );
 });
 
 test("as telas de depois da escolha nao viajam no chunk de entrada", (context) => {

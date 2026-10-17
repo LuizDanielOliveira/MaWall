@@ -1,6 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { OrderOrigin, OrderStatus, StationType } from '@prisma/client';
+import {
+  OrderOrigin,
+  OrderStatus,
+  StationType,
+  KitchenTicketStatus,
+} from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { OpaqueCursorCodec } from '../common/pagination/cursor-page';
 import { OrdersController } from './orders.controller';
@@ -240,15 +245,18 @@ describe('OrdersService auto-print candidate query', () => {
     expect(query.where.AND[0]).toMatchObject({
       tenantId: 'tenant-a',
       branchId: 'branch-a',
+      cancelledAt: null,
+      status: { not: KitchenTicketStatus.CANCELLED },
       order: {
         is: {
           tenantId: 'tenant-a',
           branchId: 'branch-a',
-          origin: { not: OrderOrigin.INTERNAL },
+
           status: { notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED] },
         },
       },
     });
+    expect(query.where.AND[0]).not.toHaveProperty('order.is.origin');
     expect(query.where.AND[1]).toEqual({
       OR: [
         { createdAt: { gt: since } },

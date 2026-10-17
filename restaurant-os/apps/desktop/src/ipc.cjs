@@ -15,6 +15,7 @@ function registerIpc({ ipcMain, windows, printing, openSettings, retry, unavaila
   handle('mawall:routes:get', ['app', 'settings'], 0, () => printing.getRoutes());
   handle('mawall:routes:set', ['app', 'settings'], 2, (role, name) => printing.setRoute(role, name));
   handle('mawall:print:escpos', ['app'], 2, (base64, role) => printing.printEscPos(base64, role));
+  handle('mawall:print:escpos-to', ['app'], 3, (base64, role, printerName) => printing.printEscPosTo(base64, role, printerName));
   handle('mawall:settings:open', ['app', 'unavailable'], 0, openSettings);
   handle('mawall:retry', ['unavailable'], 0, retry);
   // Reason, times and a count of failed openings only; survives the page being loaded again.

@@ -254,7 +254,7 @@ function Centrepiece({ height, terrace, color }: { height: number; terrace: bool
   </group>;
 }
 
-function DiningTable({ appearance, width, depth, occupiedSeats = 0, guestSeed, guestIndices }: StudioSeatingProps) {
+function DiningTable({ appearance, width, depth }: StudioSeatingProps) {
   const { variant, material, color, accent, height, shape } = appearance;
   const round = shape === 'round', terrace = variant === 'table-terrace', banquet = variant === 'table-banquet';
   const marble = material === 'marble', isMetal = material === 'metal';
@@ -266,7 +266,6 @@ function DiningTable({ appearance, width, depth, occupiedSeats = 0, guestSeed, g
   const chairKind: ChairVariant = terrace ? 'chair-terrace' : variant === 'table-marble' ? 'chair-velvet' : banquet ? 'chair-industrial' : 'chair-bistro';
   const chairWidth = seats.length > 8 ? .415 : .48;
   const settingsScale = Math.min(1, Math.max(.52, Math.min(width, depth) / .95), seats.length > 6 ? .8 : 1);
-  const guests = Math.min(seats.length, Math.max(0, Math.floor(Number.isFinite(occupiedSeats) ? occupiedSeats : 0)));
   return <group>
     {round ? <group scale={[1, 1, depth / width]}>
       <Cylinder r={width / 2 + .003} h={.022} at={[0, h - thickness + .003, 0]} color={terrace ? frame : GOLD} metalness={terrace ? .2 : .55} segments={40} />
@@ -292,7 +291,6 @@ function DiningTable({ appearance, width, depth, occupiedSeats = 0, guestSeed, g
     {seats.map((seat, i) => <group key={i}>
       <group position={[seat.x, 0, seat.z]} rotation={[0, seat.angle, 0]}>
         <DetailedChair variant={chairKind} color={accent} accent={accent} frame={frame} width={chairWidth} depth={.47} height={.84} material={material} />
-        {i < guests && <StudioSeatedGuest index={guestIndices?.[i] ?? i} seed={guestSeed} />}
       </group>
       <PlaceSetting at={[seat.px, h, seat.pz]} angle={seat.angle} scale={settingsScale} accent={accent} />
     </group>)}
@@ -306,10 +304,24 @@ export const StudioSeating = memo(function StudioSeating({ appearance, width, de
   if (!variant || !(SEATING_VARIANTS as readonly string[]).includes(variant)) return null;
   const frame = appearance.material === 'metal' ? appearance.color : ['oak', 'walnut'].includes(appearance.material) ? appearance.color : METAL;
   const frameSurface: SurfaceKind = ['oak', 'walnut'].includes(appearance.material) ? 'wood' : 'steel';
-  const key = [variant, appearance.material, appearance.color, appearance.accent, appearance.height, appearance.shape, appearance.seats, width, depth, occupiedSeats ?? 0, guestSeed ?? '', guestIndices?.join(',') ?? ''].join('|');
-  const content = variant.startsWith('table-') ? <DiningTable appearance={appearance} width={width} depth={depth} occupiedSeats={occupiedSeats} guestSeed={guestSeed} guestIndices={guestIndices} />
+  const key = [variant, appearance.material, appearance.color, appearance.accent, appearance.height, appearance.shape, appearance.seats, width, depth].join('|');
+  const isTable = variant.startsWith('table-');
+  const content = isTable ? <DiningTable appearance={appearance} width={width} depth={depth} />
     : variant === 'stool-bar' ? <BarStool width={width} depth={depth} height={appearance.height} color={appearance.color} accent={appearance.accent} frame={frame} frameSurface={frameSurface} />
       : variant === 'bench-booth' || variant === 'sofa-lounge' ? <Lounge width={width} depth={depth} height={appearance.height} color={appearance.color} accent={appearance.accent} frame={frame} frameSurface={frameSurface} booth={variant === 'bench-booth'} />
         : <DetailedChair variant={variant as ChairVariant} width={width} depth={depth} height={appearance.height} color={appearance.color} accent={appearance.accent} frame={frame} material={appearance.material} />;
-  return <StudioSeatingBatch cacheKey={key}>{content}</StudioSeatingBatch>;
+  // Arrivals, transfers and departures only change the people. Rebuilding all
+  // chairs, tableware and the table for each guest used to block the UI during
+  // live operation. Keep furniture and people in separate material batches.
+  const seats = isTable ? studioTableSeats(width, depth, appearance.seats, appearance.shape === 'round') : [];
+  const guests = Math.min(seats.length, Math.max(0, Math.floor(Number.isFinite(occupiedSeats) ? occupiedSeats! : 0)));
+  const guestKey = JSON.stringify([width, depth, appearance.seats, appearance.shape, guests, guestSeed ?? 'mawall', guestIndices]);
+  return <group>
+    <StudioSeatingBatch cacheKey={key}>{content}</StudioSeatingBatch>
+    {guests > 0 && <StudioSeatingBatch cacheKey={guestKey}>
+      {seats.slice(0, guests).map((seat, index) => <group key={index} position={[seat.x, 0, seat.z]} rotation={[0, seat.angle, 0]}>
+        <StudioSeatedGuest index={guestIndices?.[index] ?? index} seed={guestSeed} />
+      </group>)}
+    </StudioSeatingBatch>}
+  </group>;
 });

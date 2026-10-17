@@ -933,10 +933,7 @@ function parseDeclaration(
   if (!isRecord(value)) throw new TypeError(`${field}: object`);
   return {
     method: str(value.method, `${field}.method`),
-    tenderedCents:
-      value.tenderedCents === null || value.tenderedCents === undefined
-        ? null
-        : num(value.tenderedCents, `${field}.tenderedCents`),
+    tenderedCents: numOrNull(value.tenderedCents, `${field}.tenderedCents`),
     at: str(value.at, `${field}.at`),
   };
 }
@@ -1000,14 +997,8 @@ function parsePayment(
   return {
     ...parseDoor(value, field),
     method: str(value.method, `${field}.method`),
-    changeForCents:
-      value.changeForCents === null || value.changeForCents === undefined
-        ? null
-        : num(value.changeForCents, `${field}.changeForCents`),
-    totalCents:
-      value.totalCents === null || value.totalCents === undefined
-        ? null
-        : num(value.totalCents, `${field}.totalCents`),
+    changeForCents: numOrNull(value.changeForCents, `${field}.changeForCents`),
+    totalCents: numOrNull(value.totalCents, `${field}.totalCents`),
     // Ausentes numa API anterior a 26/09/2026: nao declarou, e nada a
     // perguntar — a mesma regra de `requiresCode`, pelo mesmo motivo (o portal
     // e a API sobem em servicos diferentes).
@@ -1024,17 +1015,14 @@ function parseStop(value: unknown, field: string): CourierStop {
   return {
     deliveryId: str(value.deliveryId, `${field}.deliveryId`),
     code: str(value.code, `${field}.code`),
-    sequence:
-      value.sequence === null || value.sequence === undefined
-        ? null
-        : num(value.sequence, `${field}.sequence`),
+    sequence: numOrNull(value.sequence, `${field}.sequence`),
     status: str(value.status, `${field}.status`),
     customerName: str(value.customerName, `${field}.customerName`),
     address: str(value.address, `${field}.address`),
     neighborhood: strOrNull(value.neighborhood, `${field}.neighborhood`),
     phone: strOrNull(value.phone, `${field}.phone`),
-    lat: value.lat == null ? null : num(value.lat, `${field}.lat`),
-    lng: value.lng == null ? null : num(value.lng, `${field}.lng`),
+    lat: numOrNull(value.lat, `${field}.lat`),
+    lng: numOrNull(value.lng, `${field}.lng`),
     note: strOrNull(value.note, `${field}.note`),
     dispatchedAt: strOrNull(value.dispatchedAt, `${field}.dispatchedAt`),
     items: list(value.items, `${field}.items`).map((item, index) =>
@@ -1128,10 +1116,7 @@ function parseReason(value: unknown, field: string): CourierPayReason {
   return {
     codigo: str(value.codigo, `${field}.codigo`),
     motivo: str(value.motivo, `${field}.motivo`),
-    faixa:
-      value.faixa === null || value.faixa === undefined
-        ? null
-        : num(value.faixa, `${field}.faixa`),
+    faixa: numOrNull(value.faixa, `${field}.faixa`),
   };
 }
 
@@ -1198,10 +1183,7 @@ function parseHistory(value: unknown, field: string): CourierHistoryEntry {
     deliveredAt: strOrNull(value.deliveredAt, `${field}.deliveredAt`),
     km: num(value.km, `${field}.km`),
     kmIncludesReturn: bool(value.kmIncludesReturn, `${field}.kmIncludesReturn`),
-    payCents:
-      value.payCents === null || value.payCents === undefined
-        ? null
-        : num(value.payCents, `${field}.payCents`),
+    payCents: numOrNull(value.payCents, `${field}.payCents`),
     payReason: strOrNull(value.payReason, `${field}.payReason`),
     payState: strOrNull(value.payState, field),
   };
@@ -1234,8 +1216,8 @@ export function parseRunView(value: unknown): CourierRunView {
       phone: strOrNull(branch.phone, "branch.phone"),
       timezone: strOrNull(branch.timezone, "branch.timezone"),
       address: strOrNull(branch.address, "branch.address"),
-      lat: branch.lat == null ? null : num(branch.lat, "branch.lat"),
-      lng: branch.lng == null ? null : num(branch.lng, "branch.lng"),
+      lat: numOrNull(branch.lat, "branch.lat"),
+      lng: numOrNull(branch.lng, "branch.lng"),
     },
     run: {
       stops: list(run.stops, "run.stops").map((stop, index) =>

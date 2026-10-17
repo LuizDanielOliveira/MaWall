@@ -9,6 +9,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import {
+  memo,
   startTransition,
   useCallback,
   useEffect,
@@ -338,6 +339,222 @@ function tableSeatNodes(width: number, height: number, capacity: number) {
   });
 }
 
+
+type SceneTableProps = {
+  table: SalonSceneTableGeometry;
+  info: SalonTableTelemetry;
+  selected: boolean;
+  tabbable: boolean;
+  picking: boolean;
+  dimmed: boolean;
+  eligible: boolean;
+  pulsing: boolean;
+  highlighted: boolean;
+  viewMode: SalonLiveSceneProps["viewMode"];
+  registerTable: (id: string, node: SVGGElement | null) => void;
+  selectTable: (id: string | null) => void;
+  onOpenTable: (id: string) => void;
+  onFocusTable: (id: string) => void;
+  onKeyDownTable: (event: ReactKeyboardEvent<SVGGElement>, id: string) => void;
+};
+
+function sameFlatValues<T extends object>(left: T, right: T) {
+  if (left === right) return true;
+  const keys = Object.keys(left) as (keyof T)[];
+  return keys.length === Object.keys(right).length &&
+    keys.every((key) => Object.is(left[key], right[key]));
+}
+
+// Table snapshots can be rebuilt by telemetry without changing any visible field.
+// Keep unchanged SVG trees and refs intact when a single table changes.
+const SceneTable = memo(function SceneTable({
+  table, info, selected, tabbable, picking, dimmed, eligible, pulsing,
+  highlighted, viewMode, registerTable, selectTable, onOpenTable,
+  onFocusTable, onKeyDownTable,
+}: SceneTableProps) {
+  const { t } = useTranslation();
+  const setTableRef = useCallback((node: SVGGElement | null) => {
+    registerTable(table.id, node);
+  }, [registerTable, table.id]);
+  const radius =
+    table.shape === "round"
+      ? Math.min(table.width, table.height) / 2
+      : 16;
+  return (
+    <g
+      ref={setTableRef}
+      data-floor-table-id={table.id}
+      data-floor-geometry-x={table.x}
+      data-floor-geometry-y={table.y}
+      data-floor-geometry-width={table.width}
+      data-floor-geometry-height={table.height}
+      className={[
+        "salon-live-table",
+        `status-${info.statusKey}`,
+        `state-${info.stateKey}`,
+        `risk-${info.riskLevel}`,
+        selected ? "is-selected" : "",
+        info.attention ? "is-attention" : "",
+        viewMode === "heatmap" ? "is-heatmap" : "",
+        dimmed ? "is-dimmed" : "",
+        eligible ? "is-eligible" : "",
+        pulsing ? "is-flow-recent" : "",
+        highlighted ? "is-located" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      transform={geometryTransform(table)}
+      style={
+        {
+          "--table-tone": info.tone,
+          "--table-heat": info.heat.toFixed(3),
+        } as CSSProperties
+      }
+      role="option"
+      aria-selected={selected}
+      aria-disabled={
+        picking && !eligible ? true : undefined
+      }
+      aria-label={`${t("floor.scene.tableAria", { name: info.name, status: info.statusLabel, capacity: info.capacity })}${info.occupied ? t("floor.scene.tableAriaOccupied", { elapsed: info.elapsedLabel, bill: info.billLabel }) : ""}`}
+      tabIndex={
+        tabbable ? 0 : -1
+      }
+      onPointerDown={(event) => {
+        event.stopPropagation();
+        event.currentTarget.focus({ preventScroll: true });
+      }}
+      onPointerUp={(event) => event.stopPropagation()}
+      onFocus={() => {
+        onFocusTable(table.id);
+      }}
+      onClick={(event) => {
+        event.stopPropagation();
+        selectTable(table.id);
+      }}
+      onDoubleClick={(event) => {
+        event.stopPropagation();
+        if (picking) return;
+        onOpenTable(table.id);
+      }}
+      onKeyDown={(event) => onKeyDownTable(event, table.id)}
+    >
+      {tableSeatNodes(table.width, table.height, info.capacity)}
+      <rect
+        className="salon-live-table-halo"
+        x={-table.width / 2 - 7}
+        y={-table.height / 2 - 7}
+        width={table.width + 14}
+        height={table.height + 14}
+        rx={radius + 7}
+        aria-hidden="true"
+      />
+      <rect
+        className="salon-live-table-body"
+        x={-table.width / 2}
+        y={-table.height / 2}
+        width={table.width}
+        height={table.height}
+        rx={radius}
+        filter="url(#salon-table-shadow)"
+      />
+      {/* Faixa fina de estado: cor sem transformar a mesa em borda. */}
+      <rect
+        className="salon-live-table-band"
+        x={-table.width / 2 + radius * 0.6}
+        y={-table.height / 2 + 2.5}
+        width={table.width - radius * 1.2}
+        height={4}
+        rx={2}
+        aria-hidden="true"
+      />
+      <circle
+        className="salon-live-status-dot"
+        cx={-table.width / 2 + 14}
+        cy={-table.height / 2 + 14}
+        r={4}
+      />
+      {(() => {
+        /*
+         * Icone do estado operacional: estado nunca e so cor (a11y).
+         * A tabela mora em `salon-view-model` e e a MESMA que a
+         * maquete 3D le, entao `livre` nao desenha icone em nenhuma
+         * das duas telas.
+         *
+         * SEM ACENTO DE PROPOSITO: check-i18n-adoption.mjs conta
+         * caractere acentuado em todo .ts/.tsx fora de src/i18n,
+         * inclusive dentro de comentario, com catraca monotonica por
+         * arquivo. Escrever "Icone" aqui custa uma letra; afrouxar a
+         * catraca para caber um comentario custaria a catraca.
+         */
+        const StateIcon = salonStateIcon[info.stateKey];
+        return StateIcon ? (
+          <StateIcon
+            className="salon-live-state-icon"
+            size={11}
+            x={-table.width / 2 + 21}
+            y={-table.height / 2 + 8.5}
+            aria-hidden="true"
+          />
+        ) : null;
+      })()}
+      {/* Hierarquia da spec: nome → ESTADO · pessoas → tempo. */}
+      <text
+        className="salon-live-table-name"
+        textAnchor="middle"
+        y={-12}
+      >
+        {info.name}
+      </text>
+      <text
+        className="salon-live-table-status"
+        textAnchor="middle"
+        y={4}
+      >
+        {info.statusLabel.toUpperCase()}
+        {info.occupied
+          ? ` · ${info.partySize || 0}/${info.capacity}`
+          : ""}
+      </text>
+      <text
+        className="salon-live-table-detail"
+        textAnchor="middle"
+        y={20}
+      >
+        {info.detailLabel}
+      </text>
+      {(info.ai || info.reserved) && (
+        <g
+          className="salon-live-table-badge"
+          transform={`translate(${table.width / 2 - 7} ${table.height / 2 - 7})`}
+        >
+          <circle r={9} />
+          <text textAnchor="middle" y={3}>
+            {info.ai
+              ? t("floor.scene.badgeAi")
+              : t("floor.scene.badgeReserved")}
+          </text>
+        </g>
+      )}
+      {viewMode === "xray" && info.riskLevel !== "calm" && (
+        <g
+          className="salon-live-risk"
+          transform={`translate(${-table.width / 2 + 9} ${table.height / 2 - 8})`}
+        >
+          <circle r={11} />
+          <text textAnchor="middle" y={3}>
+            {info.riskScore}
+          </text>
+        </g>
+      )}
+    </g>
+  );
+}, (previous, next) => {
+  const { table: previousTable, info: previousInfo, ...previousState } = previous;
+  const { table: nextTable, info: nextInfo, ...nextState } = next;
+  return sameFlatValues(previousTable, nextTable) &&
+    sameFlatValues(previousInfo, nextInfo) && sameFlatValues(previousState, nextState);
+});
+
 export function SalonLiveScene({
   geometry,
   telemetry,
@@ -526,8 +743,8 @@ export function SalonLiveScene({
     y: number;
     below: boolean;
   } | null>(null);
-  // Tracks the table frame by frame while the popover is open. It follows
-  // camera animation, pan and zoom, and only renders after a meaningful move.
+  // Camera commits and viewport resize already describe every position change.
+  // Do not keep forcing layout reads on every idle frame while a card is open.
   useEffect(() => {
     if (!quickView || !selectedTableId) {
       setPopoverPos(null);
@@ -551,27 +768,17 @@ export function SalonLiveScene({
       const below = topY < 96;
       return { x, y: below ? bottomY : Math.max(60, topY), below };
     };
-    // Measure immediately, even before the animation frame loop starts.
-    let last = measure();
-    if (last) setPopoverPos(last);
-    let raf = 0;
-    const tick = () => {
-      const m = measure();
-      if (
-        m &&
-        (!last ||
-          Math.abs(m.x - last.x) > 0.5 ||
-          Math.abs(m.y - last.y) > 0.5 ||
-          m.below !== last.below)
-      ) {
-        last = m;
-        setPopoverPos(m);
-      }
-      raf = window.requestAnimationFrame(tick);
-    };
-    raf = window.requestAnimationFrame(tick);
+    const raf = window.requestAnimationFrame(() => {
+      const next = measure();
+      if (!next) return;
+      setPopoverPos((previous) => previous &&
+        Math.abs(next.x - previous.x) <= 0.5 &&
+        Math.abs(next.y - previous.y) <= 0.5 && next.below === previous.below
+          ? previous : next);
+    });
     return () => window.cancelAnimationFrame(raf);
-  }, [quickView, selectedTableId, viewportRef]);
+  }, [quickView, selectedTableId, selectedGeometry, viewportRef,
+    viewport.width, viewport.height, camera.centerX, camera.centerY, camera.zoom]);
 
   // Seleção CONTROLADA pelo pai: a cena só reporta o clique; o reducer local
   // é sincronizado pelo efeito em [selectedTableId]. Sem isso, um clique que o
@@ -649,10 +856,10 @@ export function SalonLiveScene({
     [geometry.tables, selectTable],
   );
 
-  function handleTableKeyDown(
+  const handleTableKeyDown = useCallback((
     event: ReactKeyboardEvent<SVGGElement>,
     tableId: string,
-  ) {
+  ) => {
     if (
       event.key === "ArrowLeft" ||
       event.key === "ArrowRight" ||
@@ -676,7 +883,19 @@ export function SalonLiveScene({
       event.preventDefault();
       selectTable(null);
     }
-  }
+  }, [focusSpatialNeighbor, onOpenTable, picking, selectTable]);
+
+  const registerTable = useCallback((id: string, node: SVGGElement | null) => {
+    if (node) tableRefs.current.set(id, node);
+    else tableRefs.current.delete(id);
+  }, []);
+  const focusTable = useCallback((id: string) => {
+    if (suppressSelectionFocusRef.current === id) {
+      suppressSelectionFocusRef.current = null;
+      return;
+    }
+    if (!picking) selectTable(id);
+  }, [picking, selectTable]);
 
   const zoomTo = useCallback(
     (zoom: number) => {
@@ -838,55 +1057,7 @@ export function SalonLiveScene({
     [geometry.tables],
   );
 
-  return (
-    <div
-      ref={viewportRef}
-      className={`salon-map-viewport salon-live-viewport${drawerOpen ? " has-drawer" : ""}`}
-      data-floor-scene="svg"
-      data-camera-x={camera.centerX.toFixed(2)}
-      data-camera-y={camera.centerY.toFixed(2)}
-      data-camera-zoom={camera.zoom.toFixed(3)}
-      data-telemetry-version={telemetryVersionRef.current}
-      role="region"
-      aria-label={t("floor.scene.viewportAria")}
-      aria-describedby="salon-live-navigation-hint"
-      tabIndex={0}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={(event) => finishPan(event.pointerId)}
-      onPointerCancel={(event) => finishPan(event.pointerId)}
-      onLostPointerCapture={() => finishPan(undefined, false)}
-      onBlur={() => finishPan()}
-      onKeyDown={handleViewportKeyDown}
-    >
-      {pending && (
-        <div className="salon-live-loading" role="status" aria-live="polite">
-          <Layers3 size={18} aria-hidden="true" />
-          <span>{t("floor.scene.syncing")}</span>
-        </div>
-      )}
-
-      <svg
-        className={`salon-live-scene zoom-${camera.zoom < 0.72 ? "far" : camera.zoom < 1.1 ? "mid" : "near"}`}
-        data-floor-scene="svg-camera"
-        data-camera-x={camera.centerX.toFixed(2)}
-        data-camera-y={camera.centerY.toFixed(2)}
-        data-camera-zoom={camera.zoom.toFixed(3)}
-        viewBox={viewBoxValue}
-        preserveAspectRatio="xMidYMid meet"
-        aria-label={t("floor.scene.svgAria")}
-      >
-        <defs>
-          <filter
-            id="salon-table-shadow"
-            x="-35%"
-            y="-35%"
-            width="170%"
-            height="170%"
-          >
-            <feDropShadow dx="0" dy="5" stdDeviation="6" floodOpacity="0.12" />
-          </filter>
-        </defs>
+  const architectureNodes = useMemo(() => <>
         {/* Piso sem moldura/grade: operação não é folha de editor. */}
         <rect
           className="salon-live-ground"
@@ -978,6 +1149,76 @@ export function SalonLiveScene({
           );
         })}
 
+  </>, [geometry, contentBox, objectSignals]);
+
+  const tableNodes = useMemo(() => orderedTables.map((table, index) => {
+    const info = telemetry.get(table.id);
+    if (!info) return null;
+    return <SceneTable
+      key={table.id} table={table} info={info}
+      selected={selectedTableId === table.id}
+      tabbable={selectedTableId === table.id || (!selectedTableId && index === 0)}
+      picking={picking} dimmed={dimmedTableIds.has(table.id)}
+      eligible={eligibleTableIds?.has(table.id) ?? false}
+      pulsing={pulsingTableIds?.has(table.id) ?? false}
+      highlighted={highlightedTableId === table.id} viewMode={viewMode}
+      registerTable={registerTable} selectTable={selectTable} onOpenTable={onOpenTable}
+      onFocusTable={focusTable} onKeyDownTable={handleTableKeyDown}
+    />;
+  }), [orderedTables, telemetry, selectedTableId, picking, dimmedTableIds,
+    eligibleTableIds, pulsingTableIds, highlightedTableId, viewMode,
+    registerTable, selectTable, onOpenTable, focusTable, handleTableKeyDown]);
+
+  return (
+    <div
+      ref={viewportRef}
+      className={`salon-map-viewport salon-live-viewport${drawerOpen ? " has-drawer" : ""}`}
+      data-floor-scene="svg"
+      data-camera-x={camera.centerX.toFixed(2)}
+      data-camera-y={camera.centerY.toFixed(2)}
+      data-camera-zoom={camera.zoom.toFixed(3)}
+      data-telemetry-version={telemetryVersionRef.current}
+      role="region"
+      aria-label={t("floor.scene.viewportAria")}
+      aria-describedby="salon-live-navigation-hint"
+      tabIndex={0}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={(event) => finishPan(event.pointerId)}
+      onPointerCancel={(event) => finishPan(event.pointerId)}
+      onLostPointerCapture={() => finishPan(undefined, false)}
+      onBlur={() => finishPan()}
+      onKeyDown={handleViewportKeyDown}
+    >
+      {pending && (
+        <div className="salon-live-loading" role="status" aria-live="polite">
+          <Layers3 size={18} aria-hidden="true" />
+          <span>{t("floor.scene.syncing")}</span>
+        </div>
+      )}
+
+      <svg
+        className={`salon-live-scene zoom-${camera.zoom < 0.72 ? "far" : camera.zoom < 1.1 ? "mid" : "near"}`}
+        data-floor-scene="svg-camera"
+        data-camera-x={camera.centerX.toFixed(2)}
+        data-camera-y={camera.centerY.toFixed(2)}
+        data-camera-zoom={camera.zoom.toFixed(3)}
+        viewBox={viewBoxValue}
+        preserveAspectRatio="xMidYMid meet"
+        aria-label={t("floor.scene.svgAria")}
+      >
+        <defs>
+          <filter
+            id="salon-table-shadow"
+            x="-35%"
+            y="-35%"
+            width="170%"
+            height="170%"
+          >
+            <feDropShadow dx="0" dy="5" stdDeviation="6" floodOpacity="0.12" />
+          </filter>
+        </defs>
+        {architectureNodes}
         {/* Rastros do Fluxo: linha breve mesa→cozinha/caixa, sem loop. */}
         {(viewMode === "heatmap" ? (flowTrails ?? []) : []).map((trail) => {
           const from = geometry.tables.find(
@@ -1001,193 +1242,7 @@ export function SalonLiveScene({
         })}
 
         <g role="listbox" aria-label={t("floor.scene.tablesAria")}>
-          {orderedTables.map((table, index) => {
-            const info = telemetry.get(table.id);
-            if (!info) return null;
-            const selected = selectedTableId === table.id;
-            const radius =
-              table.shape === "round"
-                ? Math.min(table.width, table.height) / 2
-                : 16;
-            return (
-              <g
-                key={table.id}
-                ref={(node) => {
-                  if (node) tableRefs.current.set(table.id, node);
-                  else tableRefs.current.delete(table.id);
-                }}
-                data-floor-table-id={table.id}
-                data-floor-geometry-x={table.x}
-                data-floor-geometry-y={table.y}
-                data-floor-geometry-width={table.width}
-                data-floor-geometry-height={table.height}
-                className={[
-                  "salon-live-table",
-                  `status-${info.statusKey}`,
-                  `state-${info.stateKey}`,
-                  `risk-${info.riskLevel}`,
-                  selected ? "is-selected" : "",
-                  info.attention ? "is-attention" : "",
-                  viewMode === "heatmap" ? "is-heatmap" : "",
-                  dimmedTableIds.has(table.id) ? "is-dimmed" : "",
-                  eligibleTableIds?.has(table.id) ? "is-eligible" : "",
-                  pulsingTableIds?.has(table.id) ? "is-flow-recent" : "",
-                  highlightedTableId === table.id ? "is-located" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                transform={geometryTransform(table)}
-                style={
-                  {
-                    "--table-tone": info.tone,
-                    "--table-heat": info.heat.toFixed(3),
-                  } as CSSProperties
-                }
-                role="option"
-                aria-selected={selected}
-                aria-disabled={
-                  picking && !eligibleTableIds?.has(table.id) ? true : undefined
-                }
-                aria-label={`${t("floor.scene.tableAria", { name: info.name, status: info.statusLabel, capacity: info.capacity })}${info.occupied ? t("floor.scene.tableAriaOccupied", { elapsed: info.elapsedLabel, bill: info.billLabel }) : ""}`}
-                tabIndex={
-                  selected || (!selectedTableId && index === 0) ? 0 : -1
-                }
-                onPointerDown={(event) => {
-                  event.stopPropagation();
-                  event.currentTarget.focus({ preventScroll: true });
-                }}
-                onPointerUp={(event) => event.stopPropagation()}
-                onFocus={() => {
-                  if (suppressSelectionFocusRef.current === table.id) {
-                    suppressSelectionFocusRef.current = null;
-                    return;
-                  }
-                  // No modo de escolha, foco e navegacao: quem escolhe e o toque.
-                  if (picking) return;
-                  selectTable(table.id);
-                }}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  selectTable(table.id);
-                }}
-                onDoubleClick={(event) => {
-                  event.stopPropagation();
-                  if (picking) return;
-                  onOpenTable(table.id);
-                }}
-                onKeyDown={(event) => handleTableKeyDown(event, table.id)}
-              >
-                {tableSeatNodes(table.width, table.height, info.capacity)}
-                <rect
-                  className="salon-live-table-halo"
-                  x={-table.width / 2 - 7}
-                  y={-table.height / 2 - 7}
-                  width={table.width + 14}
-                  height={table.height + 14}
-                  rx={radius + 7}
-                  aria-hidden="true"
-                />
-                <rect
-                  className="salon-live-table-body"
-                  x={-table.width / 2}
-                  y={-table.height / 2}
-                  width={table.width}
-                  height={table.height}
-                  rx={radius}
-                  filter="url(#salon-table-shadow)"
-                />
-                {/* Faixa fina de estado: cor sem transformar a mesa em borda. */}
-                <rect
-                  className="salon-live-table-band"
-                  x={-table.width / 2 + radius * 0.6}
-                  y={-table.height / 2 + 2.5}
-                  width={table.width - radius * 1.2}
-                  height={4}
-                  rx={2}
-                  aria-hidden="true"
-                />
-                <circle
-                  className="salon-live-status-dot"
-                  cx={-table.width / 2 + 14}
-                  cy={-table.height / 2 + 14}
-                  r={4}
-                />
-                {(() => {
-                  /*
-                   * Icone do estado operacional: estado nunca e so cor (a11y).
-                   * A tabela mora em `salon-view-model` e e a MESMA que a
-                   * maquete 3D le, entao `livre` nao desenha icone em nenhuma
-                   * das duas telas.
-                   *
-                   * SEM ACENTO DE PROPOSITO: check-i18n-adoption.mjs conta
-                   * caractere acentuado em todo .ts/.tsx fora de src/i18n,
-                   * inclusive dentro de comentario, com catraca monotonica por
-                   * arquivo. Escrever "Icone" aqui custa uma letra; afrouxar a
-                   * catraca para caber um comentario custaria a catraca.
-                   */
-                  const StateIcon = salonStateIcon[info.stateKey];
-                  return StateIcon ? (
-                    <StateIcon
-                      className="salon-live-state-icon"
-                      size={11}
-                      x={-table.width / 2 + 21}
-                      y={-table.height / 2 + 8.5}
-                      aria-hidden="true"
-                    />
-                  ) : null;
-                })()}
-                {/* Hierarquia da spec: nome → ESTADO · pessoas → tempo. */}
-                <text
-                  className="salon-live-table-name"
-                  textAnchor="middle"
-                  y={-12}
-                >
-                  {info.name}
-                </text>
-                <text
-                  className="salon-live-table-status"
-                  textAnchor="middle"
-                  y={4}
-                >
-                  {info.statusLabel.toUpperCase()}
-                  {info.occupied
-                    ? ` · ${info.partySize || 0}/${info.capacity}`
-                    : ""}
-                </text>
-                <text
-                  className="salon-live-table-detail"
-                  textAnchor="middle"
-                  y={20}
-                >
-                  {info.detailLabel}
-                </text>
-                {(info.ai || info.reserved) && (
-                  <g
-                    className="salon-live-table-badge"
-                    transform={`translate(${table.width / 2 - 7} ${table.height / 2 - 7})`}
-                  >
-                    <circle r={9} />
-                    <text textAnchor="middle" y={3}>
-                      {info.ai
-                        ? t("floor.scene.badgeAi")
-                        : t("floor.scene.badgeReserved")}
-                    </text>
-                  </g>
-                )}
-                {viewMode === "xray" && info.riskLevel !== "calm" && (
-                  <g
-                    className="salon-live-risk"
-                    transform={`translate(${-table.width / 2 + 9} ${table.height / 2 - 8})`}
-                  >
-                    <circle r={11} />
-                    <text textAnchor="middle" y={3}>
-                      {info.riskScore}
-                    </text>
-                  </g>
-                )}
-              </g>
-            );
-          })}
+          {tableNodes}
         </g>
       </svg>
 

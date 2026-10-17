@@ -70,6 +70,11 @@ const enUSSettings = {
         submittedHint:
           "Submission confirms acceptance by the Windows queue. Check the paper output.",
       },
+      connectivityTitle: "Orders from every device",
+      connectivityDescription: "Phones, tablets and computers send orders to the branch. Configure printers on the central computer; waiters' devices do not need to pair with them. Keep MaWall for Windows open with a user authorized to view orders and documents and print at each configured destination.",
+      connectivityNetwork: "Network or Wi-Fi: install the thermal printer on the central computer using its IP address or manufacturer's driver. Select the kitchen, bar or register queue below.",
+      connectivityBluetooth: "Bluetooth or USB: pair and install the printer in the central computer's operating system. It must appear as an installed printer and accept ESC/POS. Bluetooth models requiring a proprietary app are not automatically compatible.",
+      connectivityBrowser: "Direct browser connections depend on the device and model. iPhone and iPad can send orders normally while the central computer handles printing.",
       title: "Printers on this terminal",
       description:
         "Each kind of document prints on the printer you picked here, on this device. The pairing belongs to this terminal's browser: it does not apply to the branch's other terminals and is never sent to the server.",
@@ -81,7 +86,7 @@ const enUSSettings = {
       ambiguous_other:
         "{{count}} printers of the same model are authorised here and the browser can't tell them apart: the choice will be asked again every time this terminal reloads.",
       unsupported:
-        "This browser can't talk to USB thermal printers. Use Chrome or Edge on the terminal to pair them.",
+        "Direct thermal printing is unavailable in this browser. Orders still reach the central computer; use a compatible Chrome or Edge browser to configure a local serial connection.",
       roleKitchen: "Kitchen (prep tickets)",
       roleBar: "Bar (drink tickets)",
       roleCashier: "Register (pre-bill, bill, receipt and summary)",

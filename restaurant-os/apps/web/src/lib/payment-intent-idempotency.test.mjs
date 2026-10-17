@@ -290,7 +290,6 @@ test("the request keeps its key until every UI flow confirms after refresh", () 
     "../components/table-action/TableActionDrawer.tsx",
     // O TableOperationModal delega o registro de pagamentos ao PaymentPanel.
     "../components/table-action/PaymentPanel.tsx",
-    "../waiter/routes/WaiterCheckout.tsx",
   ]) {
     const caller = readFileSync(new URL(relative, import.meta.url), "utf8");
     assert.match(caller, /registerBillPayment[\s\S]*?confirmBillPaymentIntent/);

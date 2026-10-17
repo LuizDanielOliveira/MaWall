@@ -217,9 +217,8 @@ const PODE: Record<string, readonly ActionKey[]> = {
     // conta bancaria o dinheiro vai.
     'cobranca.emitir_pix',
   ],
-  // Garçom: encerra a conta da mesa e nada mais de dinheiro. Nenhuma chave de
-  // caixa — nem a de leitura.
-  waiter: ['conta.fechar', 'cobranca.emitir_pix'],
+  // Garçom solicita a conta; recebimento e encerramento pertencem ao caixa.
+  waiter: [],
   // Produção: zero autoridade financeira.
   kitchen: [],
   bar: [],
@@ -369,7 +368,7 @@ const NUNCA: Record<ActionKey, readonly string[]> = {
   // propósito. Devolver o ajuste ao Caixa — no catálogo ou dissolvendo-o de
   // volta em `manage` — acende esta linha.
   'caixa.ajuste': [...SEM_CAIXA, 'cashier', 'conferente_puro'],
-  'conta.fechar': SEM_NADA,
+  'conta.fechar': [...SEM_NADA, 'waiter'],
   'conta.desconto': SEM_CAIXA,
   // Estorno é a única saída de dinheiro que o Caixa NUNCA teve.
   'conta.estornar': ['cashier', ...SEM_CAIXA, ...POSTURAS_DE_CAIXA],
@@ -386,9 +385,8 @@ const NUNCA: Record<ActionKey, readonly string[]> = {
     ...SEM_CAIXA,
     ...POSTURAS_DE_CAIXA,
   ],
-  // Emitir cobranca e trabalho de quem atende: so quem nao toca em dinheiro
-  // fica de fora.
-  'cobranca.emitir_pix': SEM_NADA,
+  // Cobrança integrada pertence ao caixa; o garçom encaminha a conta.
+  'cobranca.emitir_pix': [...SEM_NADA, 'waiter'],
   // Devolver dinheiro do provedor e a mesma autoridade de estornar pagamento:
   // owner e manager. O Caixa nunca teve, e o garcom muito menos.
   'cobranca.estornar_pix': ['cashier', ...SEM_CAIXA, ...POSTURAS_DE_CAIXA],

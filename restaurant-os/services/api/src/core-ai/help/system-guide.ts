@@ -101,8 +101,10 @@ export const SYSTEM_SCREENS: Readonly<
   },
   'waiter.order': { menu: 'Comanda', paraQueServe: 'App do garçom no celular' },
   'waiter.checkout': {
-    menu: 'Fechamento',
-    paraQueServe: 'App do garçom no celular',
+    menu: 'Conta para o caixa',
+    paraQueServe: 'Conferir a conta e acompanhar o atendimento do caixa',
+    detalhe:
+      'O garçom consulta itens, saldo e pagamentos já registrados. Quem tem permissão para pedir a conta pode encerrar o consumo e encaminhá-la ao caixa, sem registrar pagamento. O caixa recebe, registra o pagamento e conclui a conta na tela Conta (/app/billing). Depois da conclusão pelo caixa, o garçom pode voltar à mesa e encerrar o atendimento.',
   },
   'waiter.priorities': {
     menu: 'Prioridades',

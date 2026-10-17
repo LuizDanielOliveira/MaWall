@@ -367,74 +367,10 @@ test("a cobranca da maquininha entra no razao como CARD_TERMINAL, nao como maqui
   assert.notEqual(terminalChargeMethod("debit"), terminalChargeMethod("credit"));
 });
 
-test("o garcom nao registra a mao enquanto a maquininha cobra", () => {
+test("modo garcom nao oferece cobranca manual, Pix nem maquininha", () => {
   const checkout = read("../waiter/routes/WaiterCheckout.tsx");
-
-  /*
-   * A MESMA REGRA DO PIX, e pelo mesmo defeito: anotar "debito na maquininha" a
-   * mao enquanto o sistema tambem cobra poe DOIS pagamentos na mesma conta.
-   */
-  assert.match(checkout, /pixVivo \|\|\n\s*terminalVivo \|\|/);
-  assert.match(checkout, /waiter\.checkout\.blocked\.terminalLive/);
-  for (const [idioma, catalogo] of catalogos) {
-    assert.equal(
-      typeof busca(catalogo, "waiter.checkout.blocked.terminalLive"),
-      "string",
-      `${idioma} sem o motivo do bloqueio: a CTA ficaria cinza e muda`,
-    );
-  }
-
-  /*
-   * `CARD_TERMINAL_*` NAO pode entrar na barra de metodos que o garcom marca a
-   * mao. Ela lista dinheiro que ja aconteceu FORA; um cracha que as vezes
-   * anota e as vezes cobra e a forma mais direta de cobrar duas vezes.
-   */
-  const barra = /const METHODS: PaymentMethod\[\] = \[([\s\S]*?)\];/.exec(checkout);
-  assert.ok(barra, "a lista de metodos manuais sumiu do checkout do garcom");
-  assert.doesNotMatch(barra[1], /CARD_TERMINAL/);
-  assert.doesNotMatch(barra[1], /PIX_ONLINE|CARD_ONLINE/);
-});
-
-test("a tela do garcom nao decide pago, e o cancelamento passa pela regra compartilhada", () => {
-  const checkout = read("../waiter/routes/WaiterCheckout.tsx");
-
-  /*
-   * Quem carimba pago e `settled` do servidor. Parar no estado `FINISHED`
-   * liberaria a mesa com a conta ainda aberta.
-   */
-  assert.match(checkout, /if \(!atualizada\.settled\) \{/);
-  assert.match(checkout, /terminalChargeNeedsPoll\(terminalCharge\)/);
-
-  /*
-   * O veredito NAO pode virar um `if` escrito dentro do componente: a regra e a
-   * mesma em qualquer tela que venha a cancelar, e so isolada ela e testavel.
-   */
-  assert.match(checkout, /const plano = terminalCancelPlan\(resposta\.verdict\)/);
-
-  /*
-   * O RECADO DO CANCELAMENTO PRECISA VIVER FORA DO RAMO DA COBRANCA VIVA.
-   *
-   * No veredito `CANCELED` a cobranca e SOLTA (`keepCharge: false`): dentro
-   * daquele ramo a explicacao desapareceria no mesmo render em que o botao
-   * sumisse, e o garcom veria a secao se resetar sozinha sem uma palavra sobre
-   * o que aconteceu com o cartao do cliente.
-   */
-  const secao = checkout.slice(
-    checkout.indexOf('<section className="wt-panel wt-terminal">'),
-  );
-  const nota = secao.indexOf("{terminalNote && (");
-  const ramoVivo = secao.indexOf("{terminalCharge && (");
-  assert.notEqual(nota, -1, "a nota do cancelamento sumiu da tela");
-  assert.notEqual(ramoVivo, -1, "o ramo da cobranca viva sumiu da tela");
-  assert.ok(
-    nota < ramoVivo,
-    "a nota do cancelamento voltou para dentro do ramo da cobranca viva, onde o veredito CANCELED nunca a mostra",
-  );
-  assert.doesNotMatch(
-    semComentarios(checkout),
-    /verdict === "ALREADY_PAID"/,
-    "a decisao sobre ALREADY_PAID voltou para dentro da tela, onde nenhum teste a alcanca",
-  );
+  assert.doesNotMatch(semComentarios(checkout), /registerBillPayment|terminalCharge|terminalEnabled|pixCharge/);
+  assert.match(checkout, /handoff\.cashierOnly/);
 });
 
 test("a maquininha so aparece com autoridade EXPLICITA do servidor", () => {
@@ -461,16 +397,7 @@ test("a maquininha so aparece com autoridade EXPLICITA do servidor", () => {
     assert.equal(canOfferTerminalCharge(estado), false);
   }
 
-  const checkout = read("../waiter/routes/WaiterCheckout.tsx");
-  assert.match(checkout, /const terminalEnabled = canOfferTerminalCharge\(/);
-  /*
-   * A secao SOME, e nao fica cinza: botao morto sem explicacao e a mesma
-   * promessa vazia, so que mais lenta de descobrir.
-   */
-  assert.match(
-    checkout,
-    /\{terminalEnabled && \(\s*<section className="wt-panel wt-terminal">/,
-  );
+
 });
 
 test("o painel de pareamento tambem espera a autoridade do servidor", () => {

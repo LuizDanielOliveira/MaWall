@@ -9,10 +9,13 @@ import {
 } from "./api.ts";
 import semValor from "./fixtures/run-sem-valor.json" with { type: "json" };
 import fixture from "./fixtures/run.json" with { type: "json" };
+import { departureKey } from "./portal-model.ts";
 import { esc, focusSelectors, renderApp, renderGone } from "./render.ts";
 import {
   buildEnvelope,
+  canStart,
   CODE_FIELD_MAXLENGTH,
+  commandTarget,
   initialState,
   reduce,
   type AppState,
@@ -24,6 +27,14 @@ import {
  * escrito: sem preco de item, historico sem nome/telefone/endereco, botoes so
  * na parada ativa e so quando o servidor os libera, e a tela "Vencido" com o
  * telefone do cache local.
+ *
+ * PORTAL v2 (Claude Design, 30/09/2026): a aba Agora virou uma ROTA — a
+ * parada da vez aberta, as outras em linhas compactas —, o toque principal
+ * mora no botao preso embaixo (`.crun-dock`), um toque abre o detalhe da
+ * entrega (`state.screen = {type:"stop"}`) e a porta virou passo a passo
+ * (`state.screen = {type:"door"}`: codigo, pagamento, entrega). As garantias
+ * de cada caso abaixo sao as mesmas; o que mudou foi o lugar em que elas
+ * aparecem, e cada caso diz qual.
  */
 
 const SP = "America/Sao_Paulo";
@@ -108,25 +119,78 @@ const PII = [
   "97654-1045",
 ];
 
-test("Agora prioriza paradas a fazer sem mudar a sequência operacional", () => {
+/* ── As telas do Portal v2 ─────────────────────────────────────────────── */
+
+/** O detalhe da entrega, empurrado por cima da rota. */
+const noDetalhe = (id: string): Partial<AppState> => ({
+  screen: { type: "stop", id },
+});
+/** A porta (so abre na parada da vez com `canDeliver`/`requiresCode`). */
+const naPorta = (id = "del-1042"): Partial<AppState> => ({
+  screen: { type: "door", id },
+});
+/** O pagamento ja confirmado no passo 2: a porta cai no "Entreguei". */
+const pago = (id = "del-1042"): Partial<AppState> => ({
+  doorPaid: { stopId: id },
+});
+/** O botao preso embaixo — o proximo passo. Vazio quando nao ha nenhum. */
+const botaoPreso = (html: string) =>
+  html.match(/<div class="crun-dock"[^]*?<\/button>/)?.[0] ?? "";
+/** A parada da vez, aberta (a unica `<article>` da rota). */
+const cartaoAtivo = (html: string) =>
+  html.slice(html.indexOf("<article"), html.indexOf("</article>"));
+/** O formulario do codigo, no passo 1 da porta. */
+const formDoCodigo = (html: string) =>
+  html.slice(
+    html.indexOf('<form class="crun-code"'),
+    html.indexOf("</form>") + "</form>".length,
+  );
+/** A tela da porta inteira (a secao; o botao preso fica fora dela). */
+const aPorta = (html: string) =>
+  html.slice(
+    html.indexOf('<section class="crun-door"'),
+    html.indexOf("</section>", html.indexOf('<section class="crun-door"')),
+  );
+
+test("Agora mostra a rota na sequencia operacional, com a parada da vez aberta", () => {
   const html = nbsp(renderApp(ready(), env()));
-  assert.ok(html.includes("Cantina da Vila · Pinheiros"));
-  assert.ok(html.includes('<p class="crun-hd__name">João Pedro</p>'));
-  // V3-UX08 (4.7): a relatada e "entregue" (ver `model.test.ts`).
-  assert.ok(html.includes("Em rota · 2 a entregar · 1 entregue"));
   assert.ok(
-    html.includes('<nav class="crun-nav" aria-label="Seções do portal">'),
+    html.includes(
+      '<h1 class="crun-hd__store">Cantina da Vila · Pinheiros</h1>',
+    ),
+  );
+  assert.ok(html.includes('<span class="crun-hd__name">João Pedro</span>'));
+  // A pilula e uma palavra; a conta do que ja foi feito mora no cabecalho da
+  // rota e na barra de progresso (a relatada e "feita", ver `model.test.ts`).
+  assert.ok(
+    html.includes(
+      '<p class="crun-pill" data-tone="accent"><i aria-hidden="true"></i>Em rota</p>',
+    ),
+  );
+  assert.ok(html.includes("<span>1 de 3 feitas</span>"));
+  assert.ok(
+    html.includes('aria-valuenow="1" aria-valuemin="0" aria-valuemax="3"'),
+  );
+  assert.ok(
+    html.includes('<nav class="crun-tabs" aria-label="Seções do portal"'),
   );
   assert.ok(
     html.includes('href="#agora" data-tab="agora" aria-current="page"'),
   );
+  // A SEQUENCIA E A DO SERVIDOR: a relatada fica no lugar dela, compacta. A
+  // prioridade do que falta fazer nao e mais a ordem da lista — e a parada da
+  // vez ABERTA, com o botao preso agindo nela.
   assert.deepEqual(
     [...html.matchAll(/class="crun-stop[^"]*" data-state="([a-z]+)"/g)].map(
       (match) => match[1],
     ),
-    ["active", "next", "reported"],
+    ["reported", "active", "next"],
   );
-  assert.ok(html.includes("<b>2 de 3</b><span>·</span><b>#D-1042</b>"));
+  assert.equal(count(html, "<article"), 1, "so a parada da vez abre");
+  assert.ok(cartaoAtivo(html).includes("Parada 2 · #D-1042"));
+  assert.ok(
+    botaoPreso(html).includes('data-action="arrive" data-id="del-1042"'),
+  );
 });
 
 /*
@@ -136,46 +200,66 @@ test("Agora prioriza paradas a fazer sem mudar a sequência operacional", () => 
  * Esconder endereco e telefone ali tirava do mapa mental dele exatamente para
  * onde ele tem de ir, e o unico desfecho que a Central oferece para aquele
  * cartao e a baixa com dinheiro: nao ha como desfazer. Enquanto o operador nao
- * baixa (`deliveredAt === null`) a parada continua ATIVA — endereco, bairro e
- * "Ligar" ficam. Botao nenhum, e a marca do relato continua na cara do cartao.
+ * baixa (`settled` falso) a parada continua ACESSIVEL — o endereco fica na
+ * linha da rota, e o detalhe (um toque) mantem complemento, bairro e "Ligar".
+ * Botao de acao nenhum, e a marca do relato continua na cara da linha.
  */
-const reportedCard = (html: string) =>
-  html.slice(
-    html.indexOf('data-state="reported"'),
-    html.indexOf("</article>", html.indexOf('data-state="reported"')),
-  );
+const reportedCard = (html: string) => {
+  const start = html.indexOf('data-state="reported"');
+  return html.slice(start, html.indexOf("</button>", start));
+};
 
 test("relatada e nao baixada: a marca do relato fica, o endereco e o 'Ligar' tambem", () => {
   const html = renderApp(ready(), env());
   assert.ok(
     html.includes(
-      'data-state="reported" aria-label="Parada 1, relatada como entregue"',
+      'data-state="reported" data-tone="done" data-stop="del-1041" data-action="open-stop" data-id="del-1041" aria-label="Parada 1, Rua Aspicuelta, 88, Entrega registrada 19:51"',
     ),
   );
   const card = reportedCard(html);
-  assert.ok(card.includes("Entrega registrada 19:51"));
+  assert.ok(
+    card.includes('<span class="crun-row__dot" aria-hidden="true">✓</span>'),
+  );
   // V3-UX08 (4.7): a entrega fechou no toque; o eixo que falta e o do
   // dinheiro. "o restaurante confirma" pedia uma confirmacao de entrega que
-  // nao existe mais. A marca continua na cara do cartao.
-  assert.ok(card.includes("aguardando recolhimento"));
+  // nao existe mais. A marca continua na cara da linha.
   assert.ok(
-    card.includes("Rua Aspicuelta, 88 · apto 31"),
+    card.includes("#D-1041 · entregue 19:51 · aguardando recolhimento"),
+  );
+  assert.ok(
+    card.includes("<b>Rua Aspicuelta, 88</b>"),
     "para onde ir continua na tela",
   );
-  assert.ok(card.includes("Vila Madalena"));
-  assert.ok(
-    card.includes(
-      'href="tel:+5511998761041" aria-label="Ligar para Marina Lopes"',
-    ),
-  );
-  // Consultar a viagem continua disponível; relatar ou dar baixa novamente não.
-  assert.doesNotMatch(card, /data-action="(?:arrive|deliver|return)"/);
+  assert.doesNotMatch(card, /data-action="(?:arrive|door|deliver|return)"/);
   assert.equal(
-    card.includes("crun-stop__items"),
+    card.includes("Marmita"),
     false,
     "a conferencia da sacola ja passou",
   );
-  assert.equal(card.includes("crun-stop__pay"), false, "o pagamento tambem");
+  assert.equal(card.includes("crun-payline"), false, "o pagamento tambem");
+  // Um toque abre o detalhe: o endereco inteiro, o bairro e o "Ligar" ficam.
+  const detalhe = renderApp(ready(view, noDetalhe("del-1041")), env());
+  assert.ok(
+    detalhe.includes('<h2 class="crun-detail__addr">Rua Aspicuelta, 88</h2>'),
+  );
+  assert.ok(
+    detalhe.includes(
+      '<p class="crun-detail__hood">apto 31 · Vila Madalena</p>',
+    ),
+  );
+  assert.ok(
+    detalhe.includes(
+      'href="tel:+5511998761041" data-action="call" data-id="del-1041" aria-label="Ligar para Marina Lopes"',
+    ),
+  );
+  assert.ok(detalhe.includes("<b>Entregue às 19:51</b>"));
+  // Consultar a viagem continua disponivel; relatar ou concluir de novo, nao.
+  assert.doesNotMatch(
+    detalhe,
+    /data-action="(?:arrive|door|deliver|return|code-go|pay-ok)"/,
+  );
+  assert.equal(botaoPreso(detalhe), "", "sem botao preso na relatada");
+  assert.ok(detalhe.includes('data-action="journey" data-id="del-1041"'));
 });
 
 test("baixada pelo operador, a parada vira historico: sem endereco e sem telefone", () => {
@@ -195,11 +279,38 @@ test("baixada pelo operador, a parada vira historico: sem endereco e sem telefon
       : stop,
   );
   const card = reportedCard(renderApp(ready(baixada), env()));
-  assert.ok(card.includes("Entregue 19:51"));
-  assert.ok(card.includes("Vila Madalena · acerto confirmado pela loja"));
+  assert.ok(card.includes("<b>Vila Madalena</b>"), "so o bairro fica");
+  assert.ok(
+    card.includes("#D-1041 · entregue 19:51 · acerto confirmado pela loja"),
+  );
   assert.equal(card.includes("Rua Aspicuelta"), false);
   assert.equal(card.includes("tel:"), false);
-  assert.doesNotMatch(card, /data-action="(?:arrive|deliver|return)"/);
+  assert.doesNotMatch(card, /data-action="(?:arrive|door|deliver|return)"/);
+  // E o detalhe, um toque adiante, tambem ja nao tem o cliente: nem nome, nem
+  // endereco, nem telefone, nem o atalho de rota para o endereco que sumiu.
+  const detalhe = renderApp(ready(baixada, noDetalhe("del-1041")), env());
+  for (const secret of [
+    "Marina Lopes",
+    "Rua Aspicuelta",
+    "apto 31",
+    "99876-1041",
+    "tel:",
+  ])
+    assert.equal(
+      detalhe.includes(secret),
+      false,
+      `${secret} no detalhe baixado`,
+    );
+  assert.ok(
+    detalhe.includes('<h2 class="crun-detail__addr">Vila Madalena</h2>'),
+  );
+  assert.ok(
+    detalhe.includes(
+      "A loja deu baixa nesta entrega. Os dados do cliente não aparecem mais.",
+    ),
+  );
+  assert.equal(detalhe.includes('data-action="nav-sheet"'), false);
+  assert.equal(detalhe.includes('data-action="copy-address"'), false);
 });
 
 /*
@@ -225,21 +336,46 @@ test("o toque do motoboy marca a entrega e NAO diz que o restaurante conferiu", 
         }
       : stop,
   );
-  const card = reportedCard(renderApp(ready(tocada), env()));
+  const html = renderApp(ready(tocada), env());
+  const card = reportedCard(html);
   // V3-UX08 (4.7): a marca do relato e o eixo do dinheiro.
   assert.ok(card.includes("aguardando recolhimento"), card);
-  assert.equal(card.includes("acerto confirmado pela loja"), false);
+  assert.equal(html.includes("acerto confirmado pela loja"), false);
   // E o para-onde-ir continua na tela: a comida pode estar na mochila.
-  assert.ok(card.includes("Rua Aspicuelta, 88 · apto 31"));
-  assert.ok(card.includes('href="tel:+5511998761041"'));
-  assert.ok(card.includes("Cheguei 19:49"));
+  assert.ok(card.includes("<b>Rua Aspicuelta, 88</b>"));
+  const detalhe = renderApp(ready(tocada, noDetalhe("del-1041")), env());
+  assert.equal(detalhe.includes("acerto confirmado pela loja"), false);
+  assert.equal(detalhe.includes("A loja deu baixa"), false);
+  assert.ok(detalhe.includes("apto 31 · Vila Madalena"));
+  assert.ok(detalhe.includes('href="tel:+5511998761041"'));
+  assert.ok(detalhe.includes("<span>Chegou</span><time>19:49</time>"));
 });
 
-test("Cheguei e Entreguei so na parada ativa, e so quando canArrive/canDeliver", () => {
+test("Cheguei e Concluir so na parada ativa, e so quando canArrive/canDeliver", () => {
   const html = renderApp(ready(), env());
   assert.equal(count(html, 'data-action="arrive"'), 1);
-  assert.equal(count(html, 'data-action="deliver"'), 1);
-  assert.ok(html.includes('data-action="deliver" data-id="del-1042"'));
+  assert.ok(
+    botaoPreso(html).includes('data-action="arrive" data-id="del-1042"'),
+  );
+  // Antes de chegar nao ha "Concluir": a porta so abre depois do "Cheguei", e
+  // o "Entreguei" so existe no ultimo passo dela.
+  assert.equal(count(html, 'data-action="door"'), 0);
+  assert.equal(count(html, 'data-action="deliver"'), 0);
+  const chegou = withStops(view, (stop) =>
+    stop.deliveryId === "del-1042"
+      ? { ...stop, arrivedAt: "2026-09-18T23:02:00.000Z", canArrive: false }
+      : stop,
+  );
+  assert.ok(
+    botaoPreso(renderApp(ready(chegou), env())).includes(
+      'data-action="door" data-id="del-1042"',
+    ),
+  );
+  const porta = renderApp(ready(chegou, { ...naPorta(), ...pago() }), env());
+  assert.equal(count(porta, 'data-action="deliver"'), 1);
+  assert.ok(
+    botaoPreso(porta).includes('data-action="deliver" data-id="del-1042"'),
+  );
   // A proxima (del-1045) tem canDeliver false no fixture e nao ganha botao;
   // e mesmo que o servidor liberasse, o desenho so age na ativa.
   const liberada = withStops(view, (stop) =>
@@ -248,26 +384,40 @@ test("Cheguei e Entreguei so na parada ativa, e so quando canArrive/canDeliver",
       : stop,
   );
   const html2 = renderApp(ready(liberada), env());
-  assert.equal(count(html2, 'data-action="deliver"'), 1);
-  assert.equal(
-    html2.includes('data-action="deliver" data-id="del-1045"'),
-    false,
-  );
+  assert.equal(count(html2, 'data-action="arrive"'), 1);
   assert.equal(
     html2.includes('data-action="arrive" data-id="del-1045"'),
     false,
   );
-  // canDeliver false na ativa: sem Entreguei.
-  const semEntrega = withStops(view, (stop) =>
+  assert.equal(html2.includes('data-action="door" data-id="del-1045"'), false);
+  // Nem a porta dela abre: pedida a porta de uma parada que nao e a da vez, a
+  // tela cai no detalhe — sem botao preso.
+  const outra = renderApp(
+    ready(liberada, { ...naPorta("del-1045"), ...pago("del-1045") }),
+    env(),
+  );
+  assert.ok(outra.includes('data-screen="stop"'));
+  assert.doesNotMatch(
+    outra,
+    /data-action="(?:arrive|door|deliver|code-go|pay-ok)"/,
+  );
+  // canDeliver false na ativa (e sem codigo): chegou, e nenhum "Concluir"; a
+  // porta pedida tambem cai no detalhe.
+  const semEntrega = withStops(chegou, (stop) =>
     stop.deliveryId === "del-1042" ? { ...stop, canDeliver: false } : stop,
   );
-  assert.equal(
-    count(renderApp(ready(semEntrega), env()), 'data-action="deliver"'),
-    0,
+  const semPorta = renderApp(ready(semEntrega), env());
+  assert.equal(count(semPorta, 'data-action="door"'), 0);
+  assert.equal(count(semPorta, 'data-action="deliver"'), 0);
+  const pedida = renderApp(
+    ready(semEntrega, { ...naPorta(), ...pago() }),
+    env(),
   );
+  assert.ok(pedida.includes('data-screen="stop"'));
+  assert.equal(count(pedida, 'data-action="deliver"'), 0);
 });
 
-test("depois de 'Cheguei' o botao vira o carimbo e sobra so 'Entreguei'", () => {
+test("depois de 'Cheguei' o botao vira o carimbo e o proximo passo e 'Concluir entrega'", () => {
   const arrived = withStops(view, (stop) =>
     stop.deliveryId === "del-1042"
       ? { ...stop, arrivedAt: "2026-09-18T23:02:00.000Z", canArrive: false }
@@ -275,70 +425,165 @@ test("depois de 'Cheguei' o botao vira o carimbo e sobra so 'Entreguei'", () => 
   );
   const html = renderApp(ready(arrived), env());
   assert.ok(html.includes('data-state="arrived"'));
-  assert.ok(html.includes("Na porta"));
-  assert.ok(html.includes("Cheguei às 20:02"));
-  assert.equal(count(html, 'data-action="arrive"'), 0);
-  assert.equal(count(html, 'data-action="deliver"'), 1);
-});
-
-test("com a acao em voo os botoes ficam desabilitados e a parada NAO muda", () => {
-  const html = renderApp(tocado(view, "deliver", "del-1042"), env());
   assert.ok(
     html.includes(
-      'data-action="deliver" data-id="del-1042" disabled aria-busy="true"',
+      '<span class="crun-tag" data-tone="ok">No local · 20:02</span>',
     ),
   );
+  assert.equal(count(html, 'data-action="arrive"'), 0);
+  assert.equal(count(html, 'data-action="door"'), 1);
+  assert.ok(
+    botaoPreso(html).includes(
+      'data-action="door" data-id="del-1042"><span>Concluir entrega</span>',
+    ),
+  );
+  // O "Entreguei" e o ultimo passo da porta, nao um botao da rota.
+  assert.equal(count(html, 'data-action="deliver"'), 0);
+  assert.ok(
+    html.includes(
+      "Você chegou. Toque em “Concluir entrega”: pagamento e entrega, um passo por vez.",
+    ),
+  );
+});
+
+test("com a acao em voo o tocado espera, os irmaos ficam desabilitados e a parada NAO muda", () => {
+  // Na rota: o "Entreguei" em voo apaga o "Cheguei" da mesma parada.
+  const rota = tocado(view, "deliver", "del-1042");
+  const html = renderApp(rota, env());
   assert.ok(html.includes('data-action="arrive" data-id="del-1042" disabled'));
   assert.ok(
     html.includes('data-state="active"'),
     "sem estado otimista: continua 'a caminho'",
   );
-});
-
-test("itens sem preco; o unico valor no cartao e a linha de pagamento na porta", () => {
-  const html = nbsp(renderApp(ready(), env()));
-  const items =
-    html.match(/<ul class="crun-stop__items"[^>]*>.*?<\/ul>/g) ?? [];
-  assert.equal(items.length, 2, "duas paradas abertas com itens");
-  for (const list of items) assert.equal(list.includes("R$"), false);
-  assert.ok(
-    html.includes("<li>2x Marmita P</li><li>Guaraná 2 L</li><li>Farofa</li>"),
+  // Na porta: o proprio botao tocado diz que espera, e a porta continua no
+  // ultimo passo — nada de "entregue" antes do servidor.
+  const porta = renderApp(
+    tocado(view, "deliver", "del-1042", { ...naPorta(), ...pago() }),
+    env(),
   );
   assert.ok(
-    html.includes(
-      '<b>Dinheiro</b> <strong class="crun-payment-value">R$ 84,90</strong></p><p>troco para R$ 100,00',
+    botaoPreso(porta).includes(
+      'data-action="deliver" data-id="del-1042" aria-busy="true">',
+    ),
+  );
+  assert.ok(porta.includes('data-key="step:final:del-1042"'));
+  // O botao ocupado continua focavel (o desenho v2 so usa `disabled` para o
+  // comando de OUTRO botao); o segundo toque nao sai porque o estado so
+  // admite um comando por alvo.
+  assert.equal(
+    canStart(rota, "deliver", commandTarget(rota.view, "deliver", "del-1042")),
+    false,
+  );
+});
+
+test("itens sem preco; o unico valor na rota e a linha de pagamento", () => {
+  const html = nbsp(renderApp(ready(), env()));
+  // Na rota, dinheiro aparece em dois lugares e so neles: a linha de
+  // pagamento da parada da vez e a meta da proxima.
+  assert.equal(count(html, "R$"), 2);
+  assert.ok(
+    cartaoAtivo(html).includes(
+      '<p class="crun-payline" data-tone="cash"><i aria-hidden="true"></i><span>Dinheiro · R$ 84,90</span></p>',
     ),
   );
   // R$ 129,90: o valor desta parada subiu acima de R$ 100,00 na porta quando a
   // fixture passou a carregar `requiresCode` (19/09/2026) — e e exatamente
   // esse limite que faz o servidor exigir o codigo (`LIMITE_NA_PORTA_CENTS`).
+  assert.ok(html.includes("<span>Pinheiros · cartão R$ 129,90</span>"));
+  // A relatada (ja paga) nao mostra linha nenhuma.
+  assert.equal(html.includes("Já pago"), false);
+  assert.equal(html.includes("Pago online"), false);
+  // No detalhe: os itens sem preco, e o valor so no bloco do pagamento.
+  const detalhe = nbsp(renderApp(ready(view, noDetalhe("del-1042")), env()));
+  const itens =
+    detalhe.match(/<div class="crun-items">[^]*?<\/div>/)?.[0] ?? "";
   assert.ok(
-    html.includes(
-      '<b>Cartão na entrega</b> <strong class="crun-payment-value">R$ 129,90</strong>',
+    itens.includes(
+      "<li><b>2×</b><span>Marmita P</span></li><li><b>1×</b><span>Guaraná 2 L</span></li><li><b>1×</b><span>Farofa</span></li>",
     ),
   );
-  // A relatada (ja pago) nao mostra linha nenhuma.
-  assert.equal(html.includes("Já pago"), false);
+  assert.equal(itens.includes("R$"), false);
+  assert.ok(
+    detalhe.includes('<b class="crun-payblock__label">Dinheiro · R$ 84,90</b>'),
+  );
+  assert.ok(
+    detalhe.includes(
+      '<p class="crun-payblock__line"><span>Cliente paga com</span><b>R$ 100,00</b></p>',
+    ),
+  );
+  assert.ok(
+    detalhe.includes(
+      '<p class="crun-payblock__line"><span>Troco</span><b>R$ 15,10</b></p>',
+    ),
+  );
+  assert.equal(
+    detalhe
+      .replace(/<div class="crun-payblock"[^]*?<\/div>/, "")
+      .includes("R$"),
+    false,
+    "fora do bloco do pagamento, nenhum valor",
+  );
+  assert.ok(
+    nbsp(renderApp(ready(view, noDetalhe("del-1045")), env())).includes(
+      '<b class="crun-payblock__label">Cartão na entrega · R$ 129,90</b>',
+    ),
+  );
+  // E na porta, no ultimo passo, a sacola a entregar tambem sai sem preco.
+  const porta = nbsp(
+    renderApp(ready(view, { ...naPorta(), ...pago() }), env()),
+  );
+  const sacola =
+    porta.match(/<ul class="crun-door__items">[^]*?<\/ul>/)?.[0] ?? "";
+  assert.ok(sacola.includes("<span>Marmita P</span>"));
+  assert.equal(sacola.includes("R$"), false);
 });
 
 test("'Ligar' e um tel: real com o nome do cliente; sem telefone o botao some", () => {
   const html = renderApp(ready(), env());
   assert.ok(
-    html.includes(
-      'href="tel:+5511987651042" aria-label="Ligar para Rafael Guimarães"',
+    cartaoAtivo(html).includes(
+      'href="tel:+5511987651042" data-action="call" data-id="del-1042" aria-label="Ligar para Rafael Guimarães"',
+    ),
+  );
+  assert.ok(
+    renderApp(ready(view, noDetalhe("del-1042")), env()).includes(
+      '<a class="crun-contact__call" href="tel:+5511987651042" data-action="call" data-id="del-1042" aria-label="Ligar para Rafael Guimarães">Ligar</a>',
     ),
   );
   const semTelefone = withStops(view, (stop) => ({ ...stop, phone: null }));
   const noCustomerPhones = renderApp(ready(semTelefone), env());
   assert.equal(noCustomerPhones.includes('aria-label="Ligar para'), false);
   assert.ok(
-    noCustomerPhones.includes('href="tel:+551138152040"'),
-    "o contato da loja continua disponível",
+    noCustomerPhones.includes('<div class="crun-acts" data-count="2">'),
+    "Navegar e Copiar ficam",
+  );
+  assert.equal(
+    renderApp(ready(semTelefone, noDetalhe("del-1042")), env()).includes(
+      "crun-contact",
+    ),
+    false,
+  );
+  // O contato da loja continua disponivel: em Ajustes e na folha "Tive um
+  // problema", que e onde ele procura quando a porta nao anda.
+  assert.ok(
+    renderApp(ready(semTelefone, { tab: "posicao" }), env()).includes(
+      '<a class="crun-storecard__call" href="tel:+551138152040">Ligar</a>',
+    ),
+  );
+  assert.ok(
+    renderApp(
+      ready(semTelefone, { sheet: { type: "incident", id: "del-1042" } }),
+      env(),
+    ).includes(
+      'href="tel:+551138152040">Ligar para Cantina da Vila · Pinheiros</a>',
+    ),
   );
 });
 
-test("o retorno so existe com canReturn, no fluxo antes das entregas finalizadas", () => {
-  assert.equal(renderApp(ready(), env()).includes('class="crun-ret"'), false);
+test("o retorno so existe com canReturn, antes do resumo das entregas, e o 'Voltei' e o botao preso", () => {
+  const rota = renderApp(ready(), env());
+  assert.equal(rota.includes('class="crun-ret"'), false);
+  assert.equal(rota.includes('data-action="return"'), false);
   const due: CourierRunView = {
     ...allReported,
     serverNow: "2026-09-18T23:09:00.000Z",
@@ -351,30 +596,52 @@ test("o retorno so existe com canReturn, no fluxo antes das entregas finalizadas
   const html = renderApp(ready(due), env());
   assert.ok(
     html.includes(
-      '<section class="crun-ret" data-state="return" tabindex="-1">',
+      '<section class="crun-ret" data-state="return" tabindex="-1" data-key="ret">',
     ),
   );
-  assert.ok(html.includes("Volta prevista"));
-  assert.ok(html.includes('<span class="crun-hero">20:14</span>'));
-  assert.ok(html.includes("9 min da última parada (Pinheiros) até a loja"));
-  assert.ok(html.includes('data-action="return"'));
-  assert.ok(html.includes("Toque quando chegar na loja"));
+  assert.ok(html.includes("<h2>Volte para a loja</h2>"));
+  assert.ok(html.includes("<span>Previsão 20:14</span><b>No horário</b>"));
+  assert.ok(html.includes('<span class="crun-ret__clock">20:14</span>'));
+  // V3-RUN05: a previsao diz de onde saiu — a ultima entrega de FATO.
+  assert.ok(
+    html.includes(
+      '<p class="crun-ret__legend">9 min da última parada (Pinheiros) até a loja</p>',
+    ),
+  );
+  assert.equal(count(html, 'data-action="return"'), 1);
+  assert.ok(
+    botaoPreso(html).includes(
+      'data-action="return"><span>Voltei para a loja</span>',
+    ),
+  );
   assert.equal(
     html.includes("Relatado"),
     false,
     "sem relato, a palavra 'Relatado' nao existe",
   );
-  assert.ok(html.includes("Voltando"));
+  assert.equal(
+    html.includes("Você avisou que voltou"),
+    false,
+    "antes do toque nada diz que ele ja voltou",
+  );
+  assert.ok(html.includes('<i aria-hidden="true"></i>Voltando</p>'));
   assert.ok(
     html.indexOf('class="crun-main"') < html.indexOf('class="crun-ret"'),
   );
   assert.ok(
-    html.indexOf('class="crun-ret"') < html.indexOf('class="crun-stops"'),
+    html.indexOf('class="crun-ret"') < html.indexOf('class="crun-sum"'),
   );
-  assert.equal(html.includes("crun-foot"), false);
+  // O "Voltei" mora no rodape, fora do corpo: o polegar o acha no mesmo lugar.
+  assert.ok(html.indexOf("</main>") < html.indexOf('data-action="return"'));
 });
 
 test("sem parada nenhuma nao ha Voltei para mandar — o botao some", () => {
+  /*
+   * A chave do "Voltei" nasce da ULTIMA parada (`idempotencyKeyFor`): sem
+   * parada nao ha o que mandar. No Portal v2, sem parada tambem nao ha rota —
+   * a aba Agora cai na fase "sem entregas" (`agoraPhase`), em vez do cartao
+   * da volta com a hora.
+   */
   const vazia: CourierRunView = {
     ...view,
     run: {
@@ -385,14 +652,12 @@ test("sem parada nenhuma nao ha Voltei para mandar — o botao some", () => {
     },
   };
   const html = renderApp(ready(vazia), env());
-  assert.ok(
-    html.includes("crun-ret"),
-    "o cartao do retorno continua dizendo a hora",
-  );
   assert.equal(html.includes('data-action="return"'), false);
+  assert.ok(html.includes('data-key="main:agora:idle"'));
+  assert.ok(html.includes("Pronto para a próxima"));
 });
 
-test("atrasado: tom de perigo, 'Passou N min' a partir de serverNow + tempo decorrido", () => {
+test("atrasado: tom de perigo, minutos de atraso a partir de serverNow + tempo decorrido", () => {
   const late: CourierRunView = {
     ...allReported,
     serverNow: "2026-09-18T23:26:00.000Z",
@@ -405,23 +670,30 @@ test("atrasado: tom de perigo, 'Passou N min' a partir de serverNow + tempo deco
   };
   const html = renderApp(ready(late), env(1000));
   // V3-UX07 (incremento 7): o cartao atrasado deixou de ser regiao viva — o
-  // "Passou N min" anda a cada redesenho e o cartao era relido a cada minuto.
+  // atraso anda a cada redesenho e o cartao era relido a cada minuto.
   assert.ok(
-    html.includes('<section class="crun-ret" data-state="late" tabindex="-1">'),
-  );
-  assert.ok(html.includes("Retorno atrasado"));
-  assert.ok(html.includes("Volta prevista 20:14"));
-  assert.ok(html.includes("Passou 12 min do previsto"));
-  assert.ok(html.includes("O restaurante está esperando sua confirmação."));
-  // Dois minutos depois sem nova leitura: o numero anda com o relogio do servidor.
-  assert.ok(
-    renderApp(ready(late), env(1000 + 2 * 60_000)).includes(
-      "Passou 14 min do previsto",
+    html.includes(
+      '<section class="crun-ret" data-state="late" tabindex="-1" data-key="ret">',
     ),
   );
+  assert.ok(
+    html.includes(
+      '<p class="crun-pill" data-tone="warn"><i aria-hidden="true"></i>Retorno atrasado</p>',
+    ),
+  );
+  assert.ok(html.includes('<div class="crun-ret__eta" data-late="true">'));
+  assert.ok(html.includes("<span>Previsão era 20:14</span>"));
+  assert.ok(html.includes("<b>12 min atrasado · a loja já sabe</b>"));
+  // O relogio grande mostra a hora de AGORA pelo servidor, nao a prevista.
+  assert.ok(html.includes('<span class="crun-ret__clock">20:26</span>'));
+  assert.equal(html.includes("crun-ret__legend"), false);
+  // Dois minutos depois sem nova leitura: o numero anda com o relogio do servidor.
+  const depois = renderApp(ready(late), env(1000 + 2 * 60_000));
+  assert.ok(depois.includes("<b>14 min atrasado · a loja já sabe</b>"));
+  assert.ok(depois.includes('<span class="crun-ret__clock">20:28</span>'));
 });
 
-test("depois de 'Voltei' a nota diz a hora do relato; confirmado, a do retorno", () => {
+test("depois de 'Voltei' a espera diz a hora do relato; recolhida, a espera acaba", () => {
   const reported: CourierRunView = {
     ...allReported,
     run: {
@@ -433,26 +705,36 @@ test("depois de 'Voltei' a nota diz a hora do relato; confirmado, a do retorno",
   const html = renderApp(ready(reported), env());
   // V3-UX08 (4.7): "retorno informado" (presenca relatada) e "aguardando
   // recolhimento" (o gesto da loja), e nao "o restaurante confirma".
-  assert.ok(html.includes("Retorno informado · aguardando recolhimento"));
-  assert.equal(html.includes("Em rota ·"), false);
   assert.ok(
-    html.includes("Retorno informado às 20:12 · aguardando recolhimento"),
+    html.includes(
+      '<p class="crun-fine">Retorno informado às 20:12 · aguardando recolhimento</p>',
+    ),
   );
+  assert.ok(html.includes("<h2>Você avisou que voltou</h2>"));
+  assert.ok(html.includes('<i aria-hidden="true"></i>Na loja</p>'));
+  assert.equal(html.includes("Em rota"), false);
   assert.equal(html.includes('data-action="return"'), false);
+  assert.ok(html.includes("<span>Entregas nesta saída</span><b>3 de 3</b>"));
   // O estado fica na caixa: e por ele que o portao confirma, de fora, que o
   // POST do retorno foi aceito.
   assert.ok(
     html.includes(
-      '<section class="crun-ret" data-state="reported" tabindex="-1">',
+      '<section class="crun-ret crun-wait" data-state="reported" tabindex="-1" data-key="wait">',
     ),
   );
+  // Recolhida pela loja, a espera sai: ele esta livre para a proxima saida (o
+  // aviso "Retorno confirmado pela loja" desce pelo `toast`, em `app.ts`).
   const confirmed: CourierRunView = {
     ...reported,
     run: { ...reported.run, returnedAt: "2026-09-18T23:15:00.000Z" },
   };
   const depois = renderApp(ready(confirmed), env());
-  assert.ok(depois.includes("Corrida recolhida às 20:15"));
-  assert.ok(depois.includes('data-state="confirmed"'));
+  assert.ok(depois.includes('data-key="main:agora:idle"'));
+  assert.ok(depois.includes("Pronto para a próxima"));
+  assert.doesNotMatch(
+    depois,
+    /crun-wait|Você avisou que voltou|Retorno informado|data-action="return"/,
+  );
 });
 
 test("o relato de retorno encerra o atraso e impede repetir Voltei enquanto a loja confirma", () => {
@@ -470,19 +752,18 @@ test("o relato de retorno encerra o atraso e impede repetir Voltei enquanto a lo
   const html = renderApp(ready(reported), env(1000 + 10 * 60000));
   assert.ok(
     html.includes(
-      '<section class="crun-ret" data-state="reported" tabindex="-1">',
+      '<section class="crun-ret crun-wait" data-state="reported" tabindex="-1" data-key="wait">',
     ),
   );
   // V3-UX08 (4.7): os mesmos fatos, nos eixos certos.
-  assert.ok(html.includes("Aguardando recolhimento"));
-  assert.ok(html.includes("Seu retorno foi informado"));
-  assert.equal(html.includes("Hora de voltar à loja"), false);
+  assert.ok(html.includes("<h2>Você avisou que voltou</h2>"));
+  assert.ok(html.includes('<i aria-hidden="true"></i>Na loja</p>'));
   assert.ok(
     html.includes("Retorno informado às 20:12 · aguardando recolhimento"),
   );
   assert.doesNotMatch(
     html,
-    /data-action="return"|Passou \d+ min|Retorno atrasado|Volta prevista|O restaurante está esperando sua confirmação/,
+    /data-action="return"|atrasado|Retorno atrasado|Previsão|Volte para a loja/,
     "a espera da loja não prolonga nem repete uma ação já relatada",
   );
   const confirmed: CourierRunView = {
@@ -496,38 +777,41 @@ test("o relato de retorno encerra o atraso e impede repetir Voltei enquanto a lo
     },
   };
   const after = renderApp(ready(confirmed), env());
-  assert.ok(
-    after.includes(
-      '<section class="crun-ret" data-state="confirmed" tabindex="-1">',
-    ),
-  );
-  assert.ok(after.includes("Corrida recolhida às 20:15"));
+  assert.ok(after.includes('data-key="main:agora:idle"'));
+  assert.ok(after.includes('<i aria-hidden="true"></i>Disponível</p>'));
   assert.doesNotMatch(
     after,
-    /data-action="return"|Aguardando confirmação da loja|Volta prevista/,
+    /data-action="return"|Você avisou que voltou|Previsão/,
   );
 });
 
-test("Hoje: sem PII nenhuma — so codigo, bairro, horarios, km e valor", () => {
+test("Corridas: sem PII nenhuma — so codigo, bairro, horarios, km e valor", () => {
   const html = nbsp(renderApp(ready(view, { tab: "hoje" }), env()));
   for (const secret of PII)
-    assert.equal(html.includes(secret), false, `${secret} vazou para Hoje`);
+    assert.equal(html.includes(secret), false, `${secret} vazou para Corridas`);
   assert.equal(
     html.includes("Dinheiro"),
     false,
     "pagamento na porta nao entra no historico",
   );
-  assert.ok(html.includes("<b>#D-1038</b><span>Pinheiros</span>"));
-  assert.ok(html.includes("19:31 → 19:52"));
-  assert.ok(html.includes("<b>R$ 7,38</b><span>4,1 km</span>"));
-  assert.ok(html.includes('<li data-pay="pending">'));
-  assert.ok(html.includes("<b>sem valor</b><span>— km</span>"));
-  assert.ok(html.includes("Entregas de hoje<span>saiu → entregue</span>"));
+  assert.ok(html.includes('<h3 class="crun-eyebrow">Hoje · 18 set</h3>'));
+  assert.ok(
+    html.includes(
+      "<b>Pinheiros</b><span>#D-1038 · 19:31 → 19:52 · 4,1 km</span>",
+    ),
+  );
+  assert.ok(html.includes('<span class="crun-hist__pay">R$ 7,38</span>'));
+  assert.ok(html.includes('<div class="crun-hist" data-pay="pending">'));
+  assert.ok(
+    html.includes(
+      '<b>Jardim Paulista</b><span>#D-1031 · 18:20 → 18:47 · — km</span></span><span class="crun-hist__pay" data-tone="warn">a calcular</span>',
+    ),
+  );
 });
 
 test("uma linha do historico sem hora de saida nao derruba a tela", () => {
   // `dispatchedAt` e NULAVEL no servidor (`CourierPortalHistoryItem`): uma
-  // linha assim em trinta dias nao pode apagar a rota nem a aba "Hoje".
+  // linha assim em trinta dias nao pode apagar a rota nem a aba Corridas.
   const semSaida: CourierRunView = {
     ...view,
     history: [
@@ -540,16 +824,18 @@ test("uma linha do historico sem hora de saida nao derruba a tela", () => {
   assert.ok(agora.includes("Rafael Guimarães"), "as paradas continuam na tela");
   const hoje = nbsp(renderApp(ready(semSaida, { tab: "hoje" }), env()));
   assert.ok(
-    hoje.includes('<span class="crun-big">7</span>'),
+    hoje.includes("<p><b>7</b><span>entregas</span>"),
     "os totais continuam",
   );
+  // Travessao: a hora que falta e dita, nunca fingida.
+  assert.ok(hoje.includes("#D-1038 · — → 19:52 · 4,1 km"));
   assert.ok(
-    hoje.includes("<b>#D-1035</b>"),
+    hoje.includes("#D-1035 · 18:58 → 19:20"),
     "as outras entregas continuam listadas",
   );
 });
 
-test("Hoje: pagamento como o servidor devolve — modelo, PARCIAL, pendentes e MOTIVO", () => {
+test("Corridas: pagamento como o servidor devolve — modelo, PARCIAL, pendentes e MOTIVO", () => {
   const html = nbsp(renderApp(ready(view, { tab: "hoje" }), env()));
   /*
    * COPIA TROCADA NO 6.7 (V3-FIN07), com o servidor: `delivered` passou a
@@ -562,30 +848,41 @@ test("Hoje: pagamento como o servidor devolve — modelo, PARCIAL, pendentes e M
    */
   assert.ok(
     html.includes(
-      '<span class="crun-big">7</span><span class="crun-lbl">entregas feitas</span>',
+      "<p><b>7</b><span>entregas</span><small>3 ainda sem acerto com a loja</small></p>",
     ),
   );
-  assert.ok(
-    html.includes(
-      '<span class="crun-big">31,4 km</span><span class="crun-lbl">de rota prevista</span>',
-    ),
-  );
-  assert.ok(html.includes("3 ainda sem acerto com a loja"));
+  assert.ok(html.includes("<p><b>31,4 km</b><span>de rota</span></p>"));
   assert.equal(html.includes("restaurante confirmar"), false);
   // `centsCalculados` NAO e o total do periodo, e o kicker colado no numero
   // diz isso: sem "até agora" o heroi anuncia como fechado um valor que ainda
   // tem entrega de fora.
-  assert.ok(html.includes("Seu pagamento até agora · por km de rota prevista"));
-  assert.ok(html.includes('data-pay="money"'));
-  assert.ok(html.includes("R$ 56,52"));
-  assert.ok(html.includes("6 entregas com valor · 1 ainda sem"));
-  assert.ok(html.includes("1 entrega ainda sem valor"));
+  assert.ok(
+    html.includes(
+      "<span>Você recebe até agora · por km de rota prevista</span>",
+    ),
+  );
+  assert.ok(html.includes('<div class="crun-pay" data-pay="money">'));
+  assert.ok(
+    html.includes(
+      '<b class="crun-earncard__value" data-kind="money">R$ 56,52</b>',
+    ),
+  );
+  assert.ok(
+    html.includes(
+      '<small class="crun-earncard__legend">6 entregas com valor · 1 ainda sem</small>',
+    ),
+  );
+  assert.ok(html.includes("<b>1 entrega ainda sem valor.</b>"));
   assert.ok(
     html.includes(
       "A distância desta entrega ainda não foi medida — o valor sai quando a rota for registrada.",
     ),
   );
-  assert.ok(html.includes("Quem fecha esse valor é o restaurante."));
+  // POR ULTIMO, de proposito: quem resolve (ver o caso de NADA abaixo).
+  assert.ok(
+    html.includes("Quem fecha esse valor é o restaurante."),
+    "a nota do pendente diz de quem e a acao (`ct.today.pendingWho`)",
+  );
 });
 
 /*
@@ -602,7 +899,7 @@ test("Hoje: pagamento como o servidor devolve — modelo, PARCIAL, pendentes e M
  * o "R$" reaparece aqui e o teste cai. Funcao pura testada e nunca chamada e
  * exatamente o modo de falhar que este arquivo existe para pegar.
  */
-test("Hoje: com NADA calculado o heroi NAO imprime moeda — diz o motivo e de quem e a acao", () => {
+test("Corridas: com NADA calculado o heroi NAO imprime moeda — diz o motivo e de quem e a acao", () => {
   const nada = parseRunView(semValor);
   const html = nbsp(renderApp(ready(nada, { tab: "hoje" }), env()));
   assert.equal(
@@ -613,35 +910,41 @@ test("Hoje: com NADA calculado o heroi NAO imprime moeda — diz o motivo e de q
   assert.ok(html.includes('<div class="crun-pay" data-pay="reason">'));
   assert.ok(
     html.includes(
-      '<span class="crun-hero crun-hero--txt">Ainda sem valor</span>',
+      '<b class="crun-earncard__value" data-kind="reason">Ainda sem valor</b>',
     ),
   );
   assert.ok(
-    html.includes("Seu pagamento</span>"),
+    html.includes("<span>Você recebe</span>"),
     "sem modelo, o kicker nao diz 'sem modelo definido'",
   );
+  assert.equal(html.includes("sem modelo"), false);
   assert.ok(html.includes("3 entregas esperando valor"));
   // A nota repete a conta e traz a frase do servidor, mais quem resolve.
-  assert.ok(html.includes("3 entregas ainda sem valor"));
+  assert.ok(html.includes("<b>3 entregas ainda sem valor.</b>"));
   assert.ok(
     html.includes("Forma de pagamento não definida para este entregador."),
   );
+  // As tres entregas continuam na lista, cada uma dizendo que falta o valor.
+  assert.equal(
+    count(
+      html,
+      '<span class="crun-hist__pay" data-tone="warn">a calcular</span>',
+    ),
+    3,
+  );
+  assert.equal(count(html, 'data-pay="pending"'), 3);
+  // "entregas feitas" desde o 6.7 (V3-FIN07): ver o caso do PARCIAL acima.
+  assert.ok(html.includes("<p><b>3</b><span>entregas</span>"));
+  // POR ULTIMO, de proposito: todo o resto acima ja passou no desenho v2.
   assert.ok(
     html.includes(
       "Quem fecha esse valor é o restaurante. Não é erro seu, e não há nada para fazer por aqui.",
     ),
-  );
-  // As tres entregas continuam na lista, cada uma dizendo "sem valor".
-  assert.equal(count(html, "<b>sem valor</b>"), 3);
-  // "entregas feitas" desde o 6.7 (V3-FIN07): ver o caso do PARCIAL acima.
-  assert.ok(
-    html.includes(
-      '<span class="crun-big">3</span><span class="crun-lbl">entregas feitas</span>',
-    ),
+    "a nota do pendente diz de quem e a acao (`ct.today.pendingWho`)",
   );
 });
 
-test("Hoje: periodo fechado imprime o total; periodo sem entrega nenhuma imprime R$ 0,00", () => {
+test("Corridas: periodo fechado imprime o total; periodo sem entrega nenhuma imprime R$ 0,00", () => {
   const completo = (cents: number, calculadas: number): CourierRunView => ({
     ...view,
     today: {
@@ -659,21 +962,31 @@ test("Hoje: periodo fechado imprime o total; periodo sem entrega nenhuma imprime
   const fechado = nbsp(
     renderApp(ready(completo(5652, 7), { tab: "hoje" }), env()),
   );
-  assert.ok(fechado.includes("Seu pagamento · por km de rota prevista"));
+  assert.ok(
+    fechado.includes("<span>Você recebe · por km de rota prevista</span>"),
+  );
   assert.ok(fechado.includes("R$ 56,52"));
-  assert.ok(fechado.includes("7 entregas com valor"));
+  assert.ok(
+    fechado.includes(
+      '<small class="crun-earncard__legend">7 entregas com valor</small>',
+    ),
+  );
   assert.equal(
-    fechado.includes("crun-note"),
+    fechado.includes("crun-note-warn"),
     false,
     "sem pendente nao ha nota",
   );
   // Zero entrega vale zero DE VERDADE — este e o unico zero que se imprime.
   const vazio = nbsp(renderApp(ready(completo(0, 0), { tab: "hoje" }), env()));
-  assert.ok(vazio.includes("R$ 0,00"));
-  assert.ok(vazio.includes("Nenhuma entrega neste período."));
+  assert.ok(vazio.includes('data-kind="money">R$ 0,00</b>'));
+  assert.ok(
+    vazio.includes(
+      '<small class="crun-earncard__legend">Nenhuma entrega neste período.</small>',
+    ),
+  );
 });
 
-test("Hoje: as horas e o dia seguem o fuso da FILIAL quando a view o traz", () => {
+test("Corridas: as horas e o dia seguem o fuso da FILIAL quando a view o traz", () => {
   // Filial em Sao Paulo, aparelho em Toquio. Sem o fuso da filial a lista sairia
   // pelo relogio do celular — e a entrega das 19:52 de SP viraria "amanha".
   const comFuso: CourierRunView = {
@@ -687,8 +1000,10 @@ test("Hoje: as horas e o dia seguem o fuso da FILIAL quando a view o traz", () =
     }),
   );
   assert.ok(html.includes("19:31 → 19:52"));
+  // O grupo do dia tambem: "Hoje" e o dia da filial pelo relogio do servidor.
+  assert.ok(html.includes('<h3 class="crun-eyebrow">Hoje · 18 set</h3>'));
   assert.ok(
-    html.includes("<b>#D-1029</b>"),
+    html.includes("#D-1029 ·"),
     "as quatro entregas de hoje continuam na lista",
   );
   // Fuso que o navegador nao conhece nao derruba a tela: vale o do aparelho.
@@ -701,23 +1016,33 @@ test("Hoje: as horas e o dia seguem o fuso da FILIAL quando a view o traz", () =
   assert.ok(plano.includes("19:31 → 19:52"));
 });
 
-test("Hoje: 7 dias troca os numeros, a janela e o titulo", () => {
+test("Corridas: 7 dias troca os numeros, a janela e o titulo", () => {
   const html = nbsp(
     renderApp(ready(view, { tab: "hoje", period: "days7" }), env()),
   );
-  assert.ok(html.includes('data-period="days7" aria-pressed="true"'));
-  assert.ok(html.includes('<span class="crun-big">41</span>'));
+  assert.ok(
+    html.includes('data-period="days7" aria-pressed="true">7 dias</button>'),
+  );
+  assert.ok(html.includes('data-key="totals:days7"'));
+  assert.ok(
+    html.includes(
+      "<p><b>41</b><span>entregas</span><small>12 a 18 de setembro</small></p>",
+    ),
+  );
   assert.ok(html.includes("176,9 km"));
-  assert.ok(html.includes("12 a 18 de setembro"));
   assert.ok(html.includes("R$ 318,42"));
-  assert.ok(html.includes("Últimos 7 dias"));
-  assert.ok(html.includes("Vila Madalena · qua 16"));
+  // O dia de cada entrega e o titulo do grupo dela.
+  assert.ok(
+    html.includes(
+      '<h3 class="crun-eyebrow">16 set</h3><div class="crun-hist"><span class="crun-hist__body"><b>Vila Madalena</b>',
+    ),
+  );
 });
 
-test("Posicao: interruptor opt-in, fatos do desenho e o frescor vindo do servidor", () => {
+test("Ajustes: interruptor opt-in, fatos do desenho e o frescor vindo do servidor", () => {
   const off = renderApp(ready(view, { tab: "posicao" }), env());
   assert.ok(off.includes('role="switch" aria-checked="false"'));
-  assert.ok(off.includes("Desligado · o restaurante não vê onde você está."));
+  assert.ok(off.includes("Desligado · a loja não vê onde você está."));
   assert.ok(
     off.includes(
       "Localização, precisão e hora da leitura do aparelho, a cada 30 s.",
@@ -753,7 +1078,7 @@ test("Posicao: interruptor opt-in, fatos do desenho e o frescor vindo do servido
   );
   assert.ok(on.includes('role="switch" aria-checked="true"'));
   assert.ok(on.includes("Enviando · última posição há 12 s"));
-  assert.ok(on.includes('class="crun-dot crun-dot--live"'));
+  assert.ok(on.includes('<i class="crun-gps__dot" aria-hidden="true"></i>'));
 });
 
 test("Posicao: cada situacao tem a frase honesta", () => {
@@ -821,25 +1146,26 @@ test("falha na primeira leitura: frase por tipo e botao de tentar de novo", () =
 
 test("aviso de rede sobre a tela viva, com botao para fechar", () => {
   /*
-   * Entregas V3 3.6: a rede caida e ESTADO DA CONEXAO e tem faixa propria
-   * (`data-key="conn"`), separada do aviso da pagina. A rota continua na
-   * tela; o aviso fechavel continua existindo para as outras falhas.
+   * Entregas V3 3.6: a rede caida e ESTADO DA CONEXAO e tem regiao propria
+   * (`data-key="conn"`), separada do aviso da pagina — no Portal v2, colada no
+   * nome dele no cabecalho. A rota continua na tela; a faixa fechavel
+   * continua existindo para as outras falhas.
    */
   const stale = reduce(ready(), { type: "load-failed", kind: "network" });
   const html = renderApp(stale, env());
   assert.ok(
     html.includes(
-      '<p class="crun-conn" data-key="conn" data-state="offline" aria-live="polite">Sem conexão — mostrando a última leitura</p>',
+      '<span class="crun-hd__conn" data-key="conn" data-state="offline" aria-live="polite"> · sem conexão</span>',
     ),
   );
-  assert.equal(count(html, 'class="crun-notice"'), 0);
+  assert.equal(count(html, 'class="crun-banner"'), 0);
   assert.ok(html.includes("Rafael Guimarães"), "a rota continua na tela");
   const fora = renderApp(
     reduce(ready(), { type: "load-failed", kind: "unavailable" }),
     env(),
   );
   assert.ok(
-    fora.includes('class="crun-notice" data-tone="error" role="alert"'),
+    fora.includes('class="crun-banner" data-tone="error" role="alert"'),
   );
   assert.ok(fora.includes('data-action="dismiss" aria-label="Fechar aviso"'));
 });
@@ -848,23 +1174,72 @@ test("texto do servidor nunca vira markup", () => {
   const hostile = withStops(view, (stop) => ({
     ...stop,
     customerName: '<script>alert("x")</script>',
+    address: '<img src=x onerror="y"> · <b>apto</b>',
+    items: stop.items.map((item) => ({ ...item, name: "<i>Marmita</i>" })),
   }));
-  const html = renderApp(ready(hostile), env());
-  assert.equal(html.includes("<script>"), false);
-  assert.ok(html.includes("&lt;script&gt;"));
+  // A rota, o detalhe e a porta (o nome tambem vai no "Entregue o pedido
+  // para ..."): todo texto do cliente passa por `esc()`.
+  for (const patch of [
+    {},
+    noDetalhe("del-1042"),
+    { ...naPorta(), ...pago() },
+  ]) {
+    const html = renderApp(ready(hostile, patch), env());
+    assert.equal(html.includes("<script>"), false);
+    assert.equal(html.includes("<img"), false);
+    assert.equal(html.includes("<i>Marmita"), false);
+    assert.ok(html.includes("&lt;script&gt;") || html.includes("&lt;img"));
+  }
+  assert.ok(
+    renderApp(ready(hostile, { ...naPorta(), ...pago() }), env()).includes(
+      "Entregue o pedido para &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;",
+    ),
+  );
   assert.equal(esc(`"'&<>`), "&quot;&#39;&amp;&lt;&gt;");
 });
 
 test("acessibilidade: botoes reais com type, icones escondidos, nomes nos controles", () => {
-  const html = renderApp(ready(view, { tab: "posicao" }), env());
-  const buttons = html.match(/<button[^>]*>/g) ?? [];
-  assert.ok(buttons.length > 0);
-  for (const button of buttons)
-    assert.ok(button.includes('type="button"'), button);
-  const icons = html.match(/<svg[^>]*>/g) ?? [];
-  for (const icon of icons)
-    assert.ok(icon.includes('aria-hidden="true"'), icon);
-  assert.ok(html.includes('aria-labelledby="crun-pos-title"'));
+  const telas = [
+    ready(view, { tab: "posicao" }),
+    ready(),
+    ready(view, noDetalhe("del-1042")),
+    ready(view, { ...naPorta(), ...pago() }),
+    ready(view, { sheet: { type: "incident", id: "del-1042" } }),
+    ready(view, { sheet: { type: "nav", id: "del-1042" } }),
+  ];
+  for (const state of telas) {
+    const html = renderApp(state, env());
+    const buttons = html.match(/<button[^>]*>/g) ?? [];
+    assert.ok(buttons.length > 0);
+    for (const button of buttons)
+      assert.ok(button.includes('type="button"'), button);
+    const icons = html.match(/<svg[^>]*>/g) ?? [];
+    for (const icon of icons)
+      assert.ok(icon.includes('aria-hidden="true"'), icon);
+    // Toda referencia de nome ou descricao aponta para um id que existe.
+    for (const [, ids] of html.matchAll(
+      /aria-(?:labelledby|describedby)="([^"]+)"/g,
+    ))
+      for (const id of ids!.split(" "))
+        assert.ok(html.includes(`id="${id}"`), `id ausente: ${id}`);
+  }
+  // O interruptor leva o nome no proprio texto; o grupo de apps, no rotulo.
+  const ajustes = renderApp(ready(view, { tab: "posicao" }), env());
+  assert.match(
+    ajustes,
+    /<button[^>]*role="switch"[^>]*data-action="toggle-position"><span class="crun-switch__txt"><b>Compartilhar posição<\/b>/,
+  );
+  assert.ok(ajustes.includes('role="radiogroup" aria-label="Abrir rotas no"'));
+  // A folha e um dialogo com titulo.
+  const folha = renderApp(
+    ready(view, { sheet: { type: "incident", id: "del-1042" } }),
+    env(),
+  );
+  assert.ok(
+    folha.includes(
+      'role="dialog" aria-modal="true" aria-labelledby="crun-sheet-title"',
+    ),
+  );
 });
 
 /*
@@ -873,55 +1248,64 @@ test("acessibilidade: botoes reais com type, icones escondidos, nomes nos contro
  * aconteceu". O servidor gravou tudo; a tela e que nao contou nada a ele.
  */
 
-test("o 'Entreguei' NAO apaga o carimbo do 'Cheguei': a nota conta os dois relatos", () => {
+test("o 'Entreguei' NAO apaga o carimbo do 'Cheguei': a linha do tempo conta os dois relatos", () => {
   // A parada 1 do fixture ja tem os dois carimbos: chegada 19:49, relato 19:51.
-  const card = reportedCard(renderApp(ready(), env()));
-  // V3-UX08 (4.7): a mesma linha do tempo, com o eixo do dinheiro no fim.
+  const detalhe = renderApp(ready(view, noDetalhe("del-1041")), env());
   assert.ok(
-    card.includes(
-      "Cheguei 19:49 · Entrega registrada 19:51 · aguardando recolhimento",
+    detalhe.includes(
+      '<li data-reached="true"><i aria-hidden="true"></i><span>Chegou</span><time>19:49</time></li>' +
+        '<li data-reached="true"><i aria-hidden="true"></i><span>Entregue</span><time>19:51</time></li>',
     ),
-    card,
+    detalhe,
+  );
+  // E a linha da rota diz o relato com a marca do dinheiro no fim.
+  assert.ok(
+    reportedCard(renderApp(ready(), env())).includes(
+      "#D-1041 · entregue 19:51 · aguardando recolhimento",
+    ),
   );
   // Baixada pelo operador vira historico, e a regra de PII manda encolher: a
-  // linha do tempo do motoboy sai junto com o endereco.
+  // linha da rota fica so com codigo, bairro e o acerto — nada da porta.
   const baixada = withStops(view, (stop) =>
     stop.deliveryId === "del-1041"
       ? {
           ...stop,
           status: "DELIVERED",
           deliveredAt: "2026-09-18T22:55:00.000Z",
-          // `settled` E O QUE DIZ "O RESTAURANTE CONFERIU", desde 19/09/2026.
-          // Antes o par status+deliveredAt bastava, porque so a baixa do
-          // operador os produzia; agora o toque do motoboy tambem produz os
-          // dois, e so este campo separa os dois fatos. A asserção nao mudou:
-          // mudou o que e preciso montar para que ela seja verdade.
           settled: true,
         }
       : stop,
   );
   const depois = reportedCard(renderApp(ready(baixada), env()));
   assert.equal(depois.includes("Cheguei"), false);
+  assert.equal(depois.includes("Chegou"), false);
 });
 
 test("com a acao em voo o botao tocado diz 'Enviando…' — e so ele", () => {
   const arrive = renderApp(tocado(view, "arrive", "del-1042"), env());
   assert.ok(
-    arrive.includes(
-      'data-action="arrive" data-id="del-1042" disabled aria-busy="true">Enviando…</button>',
+    botaoPreso(arrive).includes(
+      'data-action="arrive" data-id="del-1042" aria-busy="true"><i class="crun-spin" aria-hidden="true"></i><span>Enviando…</span></button>',
     ),
   );
-  assert.ok(
-    arrive.includes("Concluir entrega"),
-    "o irmao desabilitado continua com o verbo dele",
+  assert.equal(count(arrive, "Enviando…"), 1);
+  const deliver = renderApp(
+    tocado(view, "deliver", "del-1042", { ...naPorta(), ...pago() }),
+    env(),
   );
-  const deliver = renderApp(tocado(view, "deliver", "del-1042"), env());
   assert.ok(
-    deliver.includes(
-      'data-action="deliver" data-id="del-1042" disabled aria-busy="true">Enviando…</button>',
+    botaoPreso(deliver).includes(
+      'data-action="deliver" data-id="del-1042" aria-busy="true"><i class="crun-spin" aria-hidden="true"></i><span>Enviando…</span></button>',
     ),
   );
-  assert.ok(deliver.includes(">Cheguei</button>"));
+  assert.equal(count(deliver, "Enviando…"), 1);
+  assert.equal(deliver.includes("<span>Entreguei</span>"), false);
+  // Na rota, o irmao desabilitado continua com o verbo dele.
+  assert.ok(
+    renderApp(tocado(view, "deliver", "del-1042"), env()).includes(
+      'data-action="arrive" data-id="del-1042" disabled><span>Cheguei no local</span></button>',
+    ),
+  );
   const voltando: CourierRunView = {
     ...allReported,
     run: {
@@ -932,14 +1316,14 @@ test("com a acao em voo o botao tocado diz 'Enviando…' — e so ele", () => {
   };
   const back = renderApp(tocado(voltando, "return", "del-1045"), env());
   assert.ok(
-    back.includes(
-      'data-action="return" disabled aria-busy="true">Enviando…</button>',
+    botaoPreso(back).includes(
+      'data-action="return" aria-busy="true"><i class="crun-spin" aria-hidden="true"></i><span>Enviando…</span></button>',
     ),
   );
-  assert.equal(back.includes(">Voltei</button>"), false);
+  assert.equal(back.includes("<span>Voltei para a loja</span>"), false);
 });
 
-test("o relato que deu certo ganha faixa de sucesso, e quem o anuncia e o anunciador", () => {
+test("o relato que deu certo e dito pelo anunciador — sucesso nao vira faixa", () => {
   // O "Cheguei" em voo e a resposta dele: a frase nasce do comando que voltou.
   const chegando = tocado(view, "arrive", "del-1042");
   const ok = reduce(chegando, {
@@ -949,19 +1333,66 @@ test("o relato que deu certo ganha faixa de sucesso, e quem o anuncia e o anunci
     receivedAt: 2000,
   });
   const html = renderApp(ok, env());
-  // V3-UX07 (incremento 7): a faixa era `role="status"` com a MESMA frase do
-  // anunciador, e o leitor de tela dizia o desfecho duas vezes. Agora a faixa
-  // e so para quem ve; o anunciador fala uma vez.
-  assert.ok(
-    html.includes('class="crun-notice" data-tone="info" data-key="notice"'),
-  );
+  // O estado ainda guarda o desfecho (`notice` info) ...
+  assert.equal(ok.notice?.tone, "info");
+  // ... mas a faixa do Portal v2 e so de erro: o sucesso desce no aviso de
+  // cima (`toast`, montado por `app.ts`) e e dito UMA vez, pelo anunciador.
+  assert.equal(html.includes("crun-banner"), false);
   assert.ok(
     html.includes(
       '<p class="crun-sr" role="status" data-key="announce">Chegada registrada no restaurante.</p>',
     ),
   );
-  assert.ok(html.includes("Chegada registrada no restaurante."));
-  // A leitura de rotina que vem depois nao deixa a faixa presa na tela.
+  assert.equal(count(html, "Chegada registrada no restaurante."), 1);
+  // V3-UX07 (incremento 7): o aviso visual nao repete ao leitor de tela o que
+  // o anunciador ja disse.
+  const comAviso = renderApp(
+    {
+      ...ok,
+      toast: {
+        id: 7,
+        title: "Chegada avisada à loja",
+        sub: "Rua Harmonia, 312",
+        kind: "ok",
+        speak: false,
+      },
+    },
+    env(),
+  );
+  assert.ok(
+    comAviso.includes(
+      '<p class="crun-sr" role="status" data-key="toast-sr"></p>',
+    ),
+  );
+  assert.ok(
+    comAviso.includes(
+      '<div class="crun-toasts" aria-hidden="true" data-key="toasts:7">',
+    ),
+  );
+  assert.ok(
+    comAviso.includes("<b>Chegada avisada à loja</b>"),
+    "o cartao e para os olhos",
+  );
+  // O aviso que nao tem outro lugar (`speak`) fala pela regiao propria dele.
+  const falado = renderApp(
+    {
+      ...ok,
+      toast: {
+        id: 8,
+        title: "Falta um passo",
+        sub: null,
+        kind: "warn",
+        speak: true,
+      },
+    },
+    env(),
+  );
+  assert.ok(
+    falado.includes(
+      '<p class="crun-sr" role="status" data-key="toast-sr">Falta um passo</p>',
+    ),
+  );
+  // A leitura de rotina que vem depois limpa o aviso do estado.
   const rotina = reduce(ok, {
     type: "snapshot",
     view,
@@ -969,49 +1400,59 @@ test("o relato que deu certo ganha faixa de sucesso, e quem o anuncia e o anunci
     generation: ok.sync.generation,
     startedEpoch: ok.sync.commandEpoch,
   });
-  assert.equal(renderApp(rotina, env()).includes("crun-notice"), false);
+  assert.equal(rotina.notice, null);
+  assert.equal(renderApp(rotina, env()).includes("crun-banner"), false);
 });
 
-test("'Cheguei' move a linha de estado no TOPO do cartao, longe do polegar", () => {
+test("'Cheguei' move a etiqueta de estado no TOPO do cartao, longe do polegar", () => {
   const arrived = withStops(view, (stop) =>
     stop.deliveryId === "del-1042"
       ? { ...stop, arrivedAt: "2026-09-18T23:02:00.000Z", canArrive: false }
       : stop,
   );
   const html = renderApp(ready(arrived), env());
+  const card = cartaoAtivo(html);
   assert.ok(
-    html.includes('<span class="crun-stop__state">Na porta desde 20:02</span>'),
+    card.includes(
+      '<span class="crun-tag" data-tone="ok">No local · 20:02</span>',
+    ),
   );
-  assert.ok(html.includes('aria-label="Parada 2, Na porta desde 20:02"'));
-  // Antes do toque a mesma linha diz so "A caminho".
+  assert.ok(card.includes('aria-label="Parada 2, No local · 20:02"'));
+  // A etiqueta e a primeira coisa do cartao; o toque mora no botao preso.
+  assert.ok(card.indexOf("crun-tag") < card.indexOf("crun-stop__addr"));
+  assert.ok(html.indexOf("</main>") < html.indexOf('data-action="door"'));
+  // Antes do toque a mesma etiqueta diz so "A caminho".
   assert.ok(
     renderApp(ready(), env()).includes(
-      '<span class="crun-stop__state">A caminho</span>',
+      '<span class="crun-tag" data-tone="accent">A caminho</span>',
     ),
   );
 });
 
-test("a lista NAO e regiao viva, e cada cartao pode receber o foco", () => {
+test("a lista NAO e regiao viva, e cada parada pode receber o foco", () => {
   /*
    * V3-UX07 (incremento 7). Ate aqui a lista inteira era `aria-live`: depois
    * de "Entreguei" o leitor de tela relia as paradas, com o relogio e o
    * cartao da proxima inteiros. O desfecho e a proxima tarefa sao do
-   * anunciador, numa frase so, e o foco vai para o cartao da parada da vez —
-   * que por isso continua focavel.
+   * anunciador, numa frase so, e o foco vai para a parada da vez — que por
+   * isso continua focavel. No Portal v2 a da vez e um `<article tabindex=-1>`
+   * e as outras sao `<button>` (focaveis por natureza), todas com `data-stop`
+   * (o plano B de `focusSelectors`).
    */
   const html = renderApp(ready(), env());
   assert.ok(html.includes('<div class="crun-stops">'));
   assert.equal(html.includes('class="crun-stops" aria-live'), false);
-  assert.equal(
-    count(html, 'tabindex="-1"'),
-    3,
-    "os tres cartoes, aberto ou relatado",
+  assert.match(
+    html,
+    /<article class="crun-stop" [^>]*data-stop="del-1042" tabindex="-1"/,
   );
-  assert.ok(html.includes('data-stop="del-1042" tabindex="-1"'));
+  const comStop = html.match(/<[a-z]+ [^>]*data-stop="[^"]+"[^>]*>/g) ?? [];
+  assert.equal(comStop.length, 3, "as tres paradas, aberta ou compacta");
+  for (const tag of comStop)
+    assert.ok(tag.startsWith("<button ") || tag.includes('tabindex="-1"'), tag);
   // Sem parada nenhuma, o anunciador continua de pe (a regiao viva e ele).
   const vazia: CourierRunView = { ...view, run: { ...view.run, stops: [] } };
   const semParada = renderApp(ready(vazia), env());
-  assert.ok(semParada.includes('<div class="crun-stops">'));
   assert.ok(
     semParada.includes('<p class="crun-sr" role="status" data-key="announce">'),
   );
@@ -1043,36 +1484,42 @@ test("o foco tem plano B: sumindo o controle tocado, ele vai para o cartao", () 
  * O defeito que ele fecha tem data e cara: a parada acima de R$ 100,00 descia
  * com `requiresCode`, o cartao desenhava "Entreguei" como sempre, e o toque
  * voltava `DELIVERY_CODE_REQUIRED` do servidor — entrega travada na rua, sem
- * nenhum lugar onde digitar. Enquanto a parada pedir codigo, aquele lugar e do
- * campo; o botao volta quando a VIEW disser que a parada nao pede mais.
+ * nenhum lugar onde digitar. Enquanto a parada pedir codigo, a porta abre no
+ * passo do codigo e nao ha "Entreguei"; o passo seguinte nasce quando a VIEW
+ * disser que a parada nao pede mais (o servidor manda `requiresCode:false`).
  */
 const pedeCodigo = withStops(view, (stop) =>
   stop.deliveryId === "del-1042" ? { ...stop, requiresCode: true } : stop,
 );
-const cartaoAtivo = (html: string) =>
-  html.slice(
-    html.indexOf('data-state="active"'),
-    html.indexOf('data-state="next"'),
-  );
 
-test("parada que pede codigo: o campo ocupa o lugar do 'Entreguei' — e 'Cheguei' fica", () => {
-  const html = renderApp(ready(pedeCodigo), env());
+test("parada que pede codigo: a porta abre no passo do codigo, sem 'Entreguei' — e 'Cheguei' fica na rota", () => {
+  // Chegar e entregar sao atos diferentes, e chegar nao depende de codigo.
+  const rota = renderApp(ready(pedeCodigo), env());
+  assert.ok(
+    botaoPreso(rota).includes(
+      'data-action="arrive" data-id="del-1042"><span>Cheguei no local</span>',
+    ),
+  );
+  assert.equal(count(rota, "crun-code"), 0, "o campo mora na porta");
+  const html = renderApp(ready(pedeCodigo, naPorta()), env());
   assert.equal(
     count(html, 'data-action="deliver"'),
     0,
     "o botao ali seria um convite ao 409",
   );
-  const card = cartaoAtivo(html);
+  // SEM `data-complete`: o codigo sai sozinho (`POST /code`), e a entrega e
+  // outro passo — nunca codigo e entrega num toque so.
   assert.ok(
-    card.includes(
-      '<form class="crun-code crun-completion" data-code data-complete data-id="del-1042">',
+    html.includes(
+      '<form class="crun-code" data-code data-id="del-1042" data-key="code:del-1042:" novalidate>',
     ),
   );
-  assert.ok(card.includes("Código da entrega"));
-  assert.ok(card.includes("Peça os 6 dígitos ao cliente e digite aqui."));
-  // Chegar e entregar sao atos diferentes, e chegar nao depende de codigo.
-  assert.ok(card.includes('data-action="arrive" data-id="del-1042"'));
-  assert.ok(card.includes("Cheguei"));
+  assert.equal(html.includes("data-complete"), false);
+  assert.ok(
+    html.includes('<h2 class="crun-door__title">Peça o código de entrega</h2>'),
+  );
+  assert.ok(html.includes("Peça os 6 dígitos ao cliente e digite aqui."));
+  const card = formDoCodigo(html);
   // O campo do motoboy: teclado numerico, seis digitos, sem autocompletar.
   assert.ok(card.includes('inputmode="numeric"'));
   /*
@@ -1097,27 +1544,128 @@ test("parada que pede codigo: o campo ocupa o lugar do 'Entreguei' — e 'Chegue
   );
   assert.ok(card.includes('autocomplete="off"'));
   assert.ok(card.includes('aria-label="Código de entrega, 6 dígitos"'));
-  assert.ok(card.includes("Concluir entrega"));
-  // A parada que NAO pede codigo continua exatamente como era.
-  assert.equal(count(renderApp(ready(), env()), "crun-code"), 0);
+  assert.ok(
+    botaoPreso(html).includes(
+      'data-action="code-go" data-id="del-1042" aria-disabled="true"',
+    ),
+  );
+  // A parada que NAO pede codigo continua exatamente como era: porta sem campo.
+  assert.equal(count(renderApp(ready(view, naPorta()), env()), "crun-code"), 0);
+});
+
+test("a porta e um passo a passo — codigo, pagamento, entrega — e o 'Conferir' fica cinza ate 6 digitos", () => {
+  const passos = (html: string) =>
+    [
+      ...html.matchAll(
+        /<span data-state="(done|now|next)"><i><\/i>([^<]+)<\/span>/g,
+      ),
+    ].map((match) => `${match[2]}:${match[1]}`);
+  const codigo = renderApp(ready(pedeCodigo, naPorta()), env());
+  assert.deepEqual(passos(codigo), [
+    "Código:now",
+    "Pagamento:next",
+    "Entrega:next",
+  ]);
+  assert.ok(codigo.includes('<p class="crun-eyebrow">Passo 1 de 3</p>'));
+  // Cinza (`aria-disabled`, tocavel, com a dica) ate os seis digitos.
+  const cinza = botaoPreso(codigo);
+  assert.ok(cinza.includes('data-tone="off"'));
+  assert.ok(cinza.includes('data-hint="Digite os 6 números"'));
+  const quatro = botaoPreso(
+    renderApp(
+      ready(pedeCodigo, {
+        ...naPorta(),
+        codeDraft: { stopId: "del-1042", value: "4829" },
+      }),
+      env(),
+    ),
+  );
+  assert.ok(quatro.includes('aria-disabled="true"'));
+  // Seis digitos — inclusive como o cliente os le, com o espaco — acendem.
+  for (const value of ["482915", "482 915"]) {
+    const seis = botaoPreso(
+      renderApp(
+        ready(pedeCodigo, {
+          ...naPorta(),
+          codeDraft: { stopId: "del-1042", value },
+        }),
+        env(),
+      ),
+    );
+    assert.ok(seis.includes('data-tone="accent" data-action="code-go"'), value);
+    assert.equal(seis.includes("aria-disabled"), false, value);
+  }
+  // Codigo aceito: o servidor manda `requiresCode:false`, o codigo vira passo
+  // feito e a porta cai no pagamento.
+  const conferido = renderApp(
+    ready(view, { ...naPorta(), codeOk: { stopId: "del-1042" } }),
+    env(),
+  );
+  assert.deepEqual(passos(conferido), [
+    "Código:done",
+    "Pagamento:now",
+    "Entrega:next",
+  ]);
+  assert.ok(botaoPreso(conferido).includes('data-action="pay-ok"'));
+  // Pagamento confirmado (local, nada sai): o ultimo passo e o "Entreguei".
+  const final = renderApp(
+    ready(view, { ...naPorta(), codeOk: { stopId: "del-1042" }, ...pago() }),
+    env(),
+  );
+  assert.deepEqual(passos(final), [
+    "Código:done",
+    "Pagamento:done",
+    "Entrega:now",
+  ]);
+  assert.ok(final.includes("<li>✓ Código conferido</li>"));
+  assert.ok(
+    botaoPreso(final).includes(
+      'data-tone="ok" data-action="deliver" data-id="del-1042"><span>Entreguei</span>',
+    ),
+  );
+  // Sem nada a receber na porta, o passo do pagamento nem existe.
+  const semCobranca = withStops(view, (stop) =>
+    stop.deliveryId === "del-1042"
+      ? {
+          ...stop,
+          payment: {
+            method: "PREPAID",
+            changeForCents: null,
+            totalCents: null,
+            declared: null,
+            needsDeclaration: false,
+          },
+        }
+      : stop,
+  );
+  assert.deepEqual(passos(renderApp(ready(semCobranca, naPorta()), env())), [
+    "Entrega:now",
+  ]);
 });
 
 test("o que ele digitou volta no HTML: o redesenho por innerHTML nao apaga o campo", () => {
   const html = renderApp(
-    ready(pedeCodigo, { codeDraft: { stopId: "del-1042", value: "4829" } }),
+    ready(pedeCodigo, {
+      ...naPorta(),
+      codeDraft: { stopId: "del-1042", value: "4829" },
+    }),
     env(),
   );
   assert.ok(html.includes('value="4829"'));
   // O rascunho e DAQUELA parada: numa outra, o campo nasce vazio.
   const deOutra = renderApp(
-    ready(pedeCodigo, { codeDraft: { stopId: "del-1045", value: "4829" } }),
+    ready(pedeCodigo, {
+      ...naPorta(),
+      codeDraft: { stopId: "del-1045", value: "4829" },
+    }),
     env(),
   );
-  assert.ok(deOutra.includes('value=""'));
+  assert.ok(formDoCodigo(deOutra).includes('value=""'));
   assert.equal(deOutra.includes('value="4829"'), false);
   // E aspas no valor nao escapam do atributo.
   const torto = renderApp(
     ready(pedeCodigo, {
+      ...naPorta(),
       codeDraft: { stopId: "del-1042", value: '"><script>' },
     }),
     env(),
@@ -1125,9 +1673,10 @@ test("o que ele digitou volta no HTML: o redesenho por innerHTML nao apaga o cam
   assert.equal(torto.includes("<script>"), false);
 });
 
-test("a recusa do codigo e um alerta DENTRO do cartao, com as tentativas que sobraram", () => {
+test("a recusa do codigo e um alerta DENTRO do bloco do codigo, com as tentativas que sobraram", () => {
   const html = renderApp(
     ready(pedeCodigo, {
+      ...naPorta(),
       codeError: {
         stopId: "del-1042",
         text: "Código errado. Restam 3 tentativas.",
@@ -1136,17 +1685,19 @@ test("a recusa do codigo e um alerta DENTRO do cartao, com as tentativas que sob
     }),
     env(),
   );
-  const card = cartaoAtivo(html);
+  const card = formDoCodigo(html);
   assert.ok(
     card.includes(
       '<p class="crun-code__err" id="crun-code-erro" role="alert">Código errado. Restam 3 tentativas.</p>',
     ),
   );
+  assert.ok(card.includes('aria-invalid="true"'));
   // O campo aponta para a faixa, que por isso existe SEMPRE no HTML (vazia, a
   // folha a esconde) — `aria-describedby` nunca aponta para um id ausente.
   assert.ok(card.includes('aria-describedby="crun-code-dica crun-code-erro"'));
-  const semErro = cartaoAtivo(renderApp(ready(pedeCodigo), env()));
+  const semErro = formDoCodigo(renderApp(ready(pedeCodigo, naPorta()), env()));
   assert.ok(semErro.includes('id="crun-code-erro" role="alert"></p>'));
+  assert.ok(semErro.includes('id="crun-code-dica"'));
 });
 
 test("o codigo como o cliente o le cabe no campo: '482 915' nao e cortado", () => {
@@ -1155,11 +1706,15 @@ test("o codigo como o cliente o le cabe no campo: '482 915' nao e cortado", () =
   // uteis e queimava uma das cinco tentativas.
   const colado = "482 915";
   const html = renderApp(
-    ready(pedeCodigo, { codeDraft: { stopId: "del-1042", value: colado } }),
+    ready(pedeCodigo, {
+      ...naPorta(),
+      codeDraft: { stopId: "del-1042", value: colado },
+    }),
     env(),
   );
   const campo =
-    cartaoAtivo(html).match(/<input class="crun-code__field"[^>]*>/)?.[0] ?? "";
+    formDoCodigo(html).match(/<input class="crun-code__field"[^>]*>/)?.[0] ??
+    "";
   assert.ok(campo.includes(`value="${colado}"`));
   const teto = Number(campo.match(/maxlength="(\d+)"/)?.[1] ?? 0);
   assert.ok(teto >= colado.length, "o teto do campo nao pode comer o espaco");
@@ -1172,6 +1727,7 @@ test("travado: o botao de ligar para a LOJA nasce dentro do bloco do codigo", ()
    */
   const html = renderApp(
     ready(pedeCodigo, {
+      ...naPorta(),
       codeError: {
         stopId: "del-1042",
         text: "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
@@ -1180,11 +1736,7 @@ test("travado: o botao de ligar para a LOJA nasce dentro do bloco do codigo", ()
     }),
     env(),
   );
-  const card = cartaoAtivo(html);
-  const bloco = card.slice(
-    card.indexOf('<form class="crun-code crun-completion"'),
-    card.indexOf("</form>"),
-  );
+  const bloco = formDoCodigo(html);
   assert.ok(
     bloco.includes('href="tel:+551138152040"'),
     "o telefone e o da filial",
@@ -1194,26 +1746,24 @@ test("travado: o botao de ligar para a LOJA nasce dentro do bloco do codigo", ()
   // linha inteira — bem acima dos 44 px do dedo de luva.
   assert.ok(
     bloco.includes(
-      '<a class="crun-btn crun-btn--primary" href="tel:+551138152040">',
+      '<a class="crun-btn crun-btn--primary crun-btn--wide" href="tel:+551138152040">',
     ),
   );
-  // O numero do CLIENTE (o mesmo cartao o desenha logo acima) nao entra aqui:
-  // e o unico link que o bloco oferece, e ele e da loja.
-  assert.deepEqual(bloco.match(/href="tel:[^"]*"/g), [
+  // O numero do CLIENTE nao entra na porta travada: o unico link que ela
+  // oferece e o da loja.
+  assert.deepEqual(aPorta(html).match(/href="tel:[^"]*"/g), [
     'href="tel:+551138152040"',
   ]);
   assert.ok(
-    card.includes('href="tel:+5511987651042"'),
-    "o do cliente segue no cartao",
+    cartaoAtivo(renderApp(ready(pedeCodigo), env())).includes(
+      'href="tel:+5511987651042"',
+    ),
+    "o do cliente segue no cartao da rota",
   );
-  // Help always exposes store contact; code recovery adds it inside the form
-  // only after the server locks verification.
-  const unlocked = cartaoAtivo(renderApp(ready(pedeCodigo), env()));
-  const codeForm = unlocked.slice(
-    unlocked.indexOf("<form "),
-    unlocked.indexOf("</form>"),
-  );
-  assert.equal(codeForm.includes("tel:+551138152040"), false);
+  // A ajuda sempre expoe o contato da loja; o bloco do codigo so o ganha
+  // depois que o servidor trava a conferencia.
+  const unlocked = formDoCodigo(renderApp(ready(pedeCodigo, naPorta()), env()));
+  assert.equal(unlocked.includes("tel:+551138152040"), false);
 });
 
 test("travado sem telefone da filial: a tela DIZ que nao sabe, em vez de mandar ligar", () => {
@@ -1222,6 +1772,7 @@ test("travado sem telefone da filial: a tela DIZ que nao sabe, em vez de mandar 
     branch: { ...pedeCodigo.branch, phone: null },
   };
   const state = ready(semTel, {
+    ...naPorta(),
     codeError: {
       stopId: "del-1042",
       text: "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
@@ -1237,65 +1788,70 @@ test("travado sem telefone da filial: a tela DIZ que nao sabe, em vez de mandar 
     },
     env(),
   );
-  const card = cartaoAtivo(html);
-  const bloco = card.slice(
-    card.indexOf('<form class="crun-code crun-completion"'),
-    card.indexOf("</form>"),
-  );
+  const bloco = formDoCodigo(html);
   assert.ok(bloco.includes("Não tenho o telefone da loja aqui."));
   assert.equal(/href="tel:/.test(bloco), false);
 });
 
 test("travado: o campo e o 'Conferir' param de aceitar dedo", () => {
+  const travado = {
+    codeError: {
+      stopId: "del-1042",
+      text: "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
+      locked: true,
+    },
+  } satisfies Partial<AppState>;
   const html = renderApp(
-    ready(pedeCodigo, {
-      codeError: {
-        stopId: "del-1042",
-        text: "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
-        locked: true,
-      },
-    }),
+    ready(pedeCodigo, { ...naPorta(), ...travado }),
     env(),
   );
-  const card = cartaoAtivo(html);
   assert.ok(
-    card.includes(
+    formDoCodigo(html).includes(
       'aria-describedby="crun-code-dica crun-code-erro" disabled/>',
     ),
   );
+  // O "Conferir código" sai do rodape: a saida da trava e a loja, no bloco.
+  assert.equal(count(html, 'data-action="code-go"'), 0);
+  assert.equal(botaoPreso(html), "");
+  // "Cheguei" continua vivo na rota: a trava e do codigo, nao da chegada.
   assert.ok(
-    card.includes('data-action="code-go" data-id="del-1042" disabled>'),
+    botaoPreso(renderApp(ready(pedeCodigo, travado), env())).includes(
+      'data-action="arrive" data-id="del-1042"><span>Cheguei no local</span>',
+    ),
   );
-  // "Cheguei" continua vivo: a trava e do codigo, nao da chegada.
-  assert.ok(card.includes('data-action="arrive" data-id="del-1042">'));
 });
 
 test("com o codigo em voo o botao diz 'Conferindo…' e o campo continua editavel", () => {
   const html = renderApp(
     tocado(pedeCodigo, "code", "del-1042", {
+      ...naPorta(),
       codeDraft: { stopId: "del-1042", value: "482915" },
     }),
     env(),
   );
-  const card = cartaoAtivo(html);
-  assert.ok(card.includes('aria-busy="true"'));
-  assert.ok(card.includes("Conferindo…"));
+  assert.ok(
+    botaoPreso(html).includes(
+      'data-action="code-go" data-id="del-1042" aria-busy="true"><i class="crun-spin" aria-hidden="true"></i><span>Conferindo…</span>',
+    ),
+  );
   // Desabilitar o campo fecharia o teclado do celular no meio da espera — e o
   // que ele digitou continua la, porque o valor vem do estado.
-  const campo = card.match(/<input class="crun-code__field"[^>]*>/)?.[0] ?? "";
+  const campo =
+    formDoCodigo(html).match(/<input class="crun-code__field"[^>]*>/)?.[0] ??
+    "";
   assert.ok(campo.includes('value="482915"'));
   assert.equal(campo.includes("disabled"), false);
 });
 
 /*
- * O SELETOR "COMO O CLIENTE PAGOU" (26/09/2026).
+ * O SELETOR "COMO O CLIENTE PAGOU" (26/09/2026), NA API ANTERIOR A PORTA v2.
  *
  * O recolhimento da corrida calcula a especie esperada somando o que cada
  * parada recebeu em dinheiro, e ha tres portas em que ele nao sabe: cartao sem
  * credito/debito, balcao sem forma, dinheiro sem nota combinada. O servidor
- * marca essas com `needsDeclaration`, e so nelas o cartao ativo desenha o
- * seletor — curto, com o que faz sentido naquela porta, e SEM travar o
- * "Entreguei": quem nao sabe dizer ainda entregou.
+ * marca essas com `needsDeclaration`, e so nelas o passo do pagamento da porta
+ * desenha o seletor — curto, com o que faz sentido naquela porta, e SEM travar
+ * a entrega: quem nao sabe dizer ainda entregou.
  */
 const ativaCom = (
   payment: Partial<NonNullable<CourierStop["payment"]>> & { method: string },
@@ -1319,16 +1875,18 @@ const alvosDoSeletor = (card: string) =>
     (button) => button.match(/data-method="([A-Z_]+)"/)?.[1],
   );
 
-test("cartao na porta: so Crédito e Débito, no MESMO cartao, e o 'Entreguei' continua livre", () => {
+test("cartao na porta: so Crédito e Débito, no passo do pagamento, e a entrega continua livre", () => {
   const html = renderApp(
-    ready(ativaCom({ method: "CARD_ON_DELIVERY" })),
+    ready(ativaCom({ method: "CARD_ON_DELIVERY" }), naPorta()),
     env(),
   );
-  const card = cartaoAtivo(html);
+  const card = aPorta(html);
+  assert.ok(card.includes('data-key="step:pay:del-1042"'));
   assert.ok(
-    card.includes('<div class="crun-declare" data-declare data-id="del-1042">'),
+    card.includes(
+      '<div class="crun-chips crun-chips--wide" role="group" aria-label="Como o cliente pagou">',
+    ),
   );
-  assert.ok(card.includes("Como o cliente pagou"));
   assert.deepEqual(alvosDoSeletor(card), ["CREDIT_MACHINE", "DEBIT_MACHINE"]);
   assert.ok(card.includes(">Crédito</button>"));
   assert.ok(card.includes(">Débito</button>"));
@@ -1340,22 +1898,45 @@ test("cartao na porta: so Crédito e Débito, no MESMO cartao, e o 'Entreguei' c
   for (const button of card.match(/<button[^>]*data-action="declare"[^>]*>/g) ??
     [])
     assert.ok(button.includes('aria-pressed="false"'), button);
-  // O "Entreguei" esta la, SEM `disabled`, e depois do seletor: a pergunta vem
-  // antes do verbo, e nao o condiciona.
-  assert.ok(card.includes('data-action="deliver" data-id="del-1042">'));
+  // A pergunta NAO condiciona: sem escolha nenhuma, o botao do passo esta
+  // aceso (nem `disabled`, nem cinza)...
+  const passo = botaoPreso(html);
   assert.ok(
-    card.indexOf("data-declare") < card.indexOf('data-action="deliver"'),
+    passo.includes(
+      'data-tone="accent" data-action="pay-ok" data-id="del-1042"',
+    ),
+  );
+  assert.equal(/disabled/.test(passo), false);
+  // ... e o "Entreguei" vem depois dela, livre.
+  const final = renderApp(
+    ready(ativaCom({ method: "CARD_ON_DELIVERY" }), {
+      ...naPorta(),
+      ...pago(),
+    }),
+    env(),
+  );
+  assert.ok(
+    botaoPreso(final).includes(
+      'data-action="deliver" data-id="del-1042"><span>Entreguei</span>',
+    ),
   );
   // Cartao nao tem nota.
   assert.equal(card.includes("Nota recebida"), false);
   // E nada disto na parada "proxima" (del-1045 pede cartao na fixture) nem na
-  // relatada: so a ativa pergunta.
+  // relatada, nem na rota: so a porta da ativa pergunta.
   assert.equal(count(renderApp(ready(), env()), 'data-action="declare"'), 0);
+  assert.equal(
+    count(
+      renderApp(ready(view, noDetalhe("del-1045")), env()),
+      'data-action="declare"',
+    ),
+    0,
+  );
 });
 
 test("sem forma nenhuma (UNKNOWN): as cinco; escolhido Dinheiro, o campo da nota nasce com o total", () => {
-  const card = cartaoAtivo(
-    renderApp(ready(ativaCom({ method: "UNKNOWN" })), env()),
+  const card = aPorta(
+    renderApp(ready(ativaCom({ method: "UNKNOWN" }), naPorta()), env()),
   );
   assert.deepEqual(alvosDoSeletor(card), [
     "CASH",
@@ -1365,9 +1946,10 @@ test("sem forma nenhuma (UNKNOWN): as cinco; escolhido Dinheiro, o campo da nota
     "VOUCHER",
   ]);
   assert.equal(card.includes("Nota recebida"), false, "sem escolha, sem nota");
-  const escolhido = cartaoAtivo(
+  const escolhido = aPorta(
     renderApp(
       ready(ativaCom({ method: "UNKNOWN" }), {
+        ...naPorta(),
         declarationDraft: {
           stopId: "del-1042",
           method: "CASH",
@@ -1391,17 +1973,24 @@ test("sem forma nenhuma (UNKNOWN): as cinco; escolhido Dinheiro, o campo da nota
 });
 
 test("dinheiro sem nota combinada: so o campo 'Nota recebida', ja com o total — sem botoes", () => {
-  const card = cartaoAtivo(
-    renderApp(ready(ativaCom({ method: "CASH", changeForCents: null })), env()),
+  const html = renderApp(
+    ready(ativaCom({ method: "CASH", changeForCents: null }), naPorta()),
+    env(),
   );
+  const card = aPorta(html);
   assert.equal(count(card, 'data-action="declare"'), 0);
   assert.ok(card.includes("Nota recebida"));
   assert.ok(card.includes('value="84,90"'));
-  assert.ok(card.includes('data-action="deliver" data-id="del-1042">'));
+  assert.ok(
+    botaoPreso(html).includes(
+      'data-action="pay-ok" data-id="del-1042"><span>Recebi o dinheiro</span>',
+    ),
+  );
   // O que ele digitou volta no HTML: o redesenho por string nao apaga o campo.
-  const digitado = cartaoAtivo(
+  const digitado = aPorta(
     renderApp(
       ready(ativaCom({ method: "CASH", changeForCents: null }), {
+        ...naPorta(),
         declarationDraft: { stopId: "del-1042", method: null, tendered: "100" },
       }),
       env(),
@@ -1411,9 +2000,12 @@ test("dinheiro sem nota combinada: so o campo 'Nota recebida', ja com o total �
   assert.equal(digitado.includes('value="84,90"'), false);
 });
 
-test("needsDeclaration falso: nenhum seletor, e o cartao e exatamente o de sempre", () => {
+test("needsDeclaration falso: nenhum seletor, e a porta chega ao 'Entreguei' de sempre", () => {
   // A fixture: del-1042 e dinheiro COM nota combinada — nada a perguntar.
-  assert.equal(count(renderApp(ready(), env()), "crun-declare"), 0);
+  assert.equal(
+    count(renderApp(ready(view, naPorta()), env()), 'data-action="declare"'),
+    0,
+  );
   const semPergunta = [
     { method: "PREPAID", totalCents: null, needsDeclaration: false },
     {
@@ -1428,61 +2020,189 @@ test("needsDeclaration falso: nenhum seletor, e o cartao e exatamente o de sempr
     { method: "PIX_ON_DELIVERY", needsDeclaration: false },
   ];
   for (const payment of semPergunta) {
-    const html = renderApp(ready(ativaCom(payment)), env());
-    assert.equal(count(html, "crun-declare"), 0, payment.method);
-    assert.equal(count(html, 'data-action="deliver"'), 1, payment.method);
+    const passo = renderApp(ready(ativaCom(payment), naPorta()), env());
+    assert.equal(count(passo, 'data-action="declare"'), 0, payment.method);
+    const final = renderApp(
+      ready(ativaCom(payment), { ...naPorta(), ...pago() }),
+      env(),
+    );
+    assert.equal(count(final, 'data-action="deliver"'), 1, payment.method);
   }
 });
 
-test("V4: codigo e declaracao compartilham o contexto da mesma conclusao", () => {
-  const html = renderApp(
-    ready(
-      withStops(ativaCom({ method: "CARD_ON_DELIVERY" }), (stop) =>
-        stop.deliveryId === "del-1042" ? { ...stop, requiresCode: true } : stop,
-      ),
-    ),
+test("V4: codigo e declaracao sao passos da MESMA porta, um de cada vez", () => {
+  const cartaoComCodigo = withStops(
+    ativaCom({ method: "CARD_ON_DELIVERY" }),
+    (stop) =>
+      stop.deliveryId === "del-1042" ? { ...stop, requiresCode: true } : stop,
+  );
+  const html = renderApp(ready(cartaoComCodigo, naPorta()), env());
+  const card = aPorta(html);
+  assert.ok(card.includes("crun-code"));
+  assert.ok(card.includes("<i></i>Código</span>"));
+  assert.ok(card.includes("<i></i>Pagamento</span>"));
+  assert.equal(count(html, 'data-action="code-go"'), 1);
+  assert.equal(count(html, 'data-action="deliver"'), 0);
+  assert.equal(
+    count(card, 'data-action="declare"'),
+    0,
+    "a pergunta e o passo 2",
+  );
+  // O codigo passou (a view volta sem `requiresCode`): a mesma porta pergunta
+  // a forma, e o "Entreguei" ainda nao existe.
+  const depois = renderApp(
+    ready(ativaCom({ method: "CARD_ON_DELIVERY" }), {
+      ...naPorta(),
+      codeOk: { stopId: "del-1042" },
+    }),
     env(),
   );
-  const card = cartaoAtivo(html);
-  assert.ok(card.includes("crun-code"));
-  assert.equal(card.includes("crun-declare"), true);
-  assert.equal(count(card, 'data-action="code-go"'), 1);
-  assert.equal(count(card, 'data-action="deliver"'), 0);
+  assert.deepEqual(alvosDoSeletor(aPorta(depois)), [
+    "CREDIT_MACHINE",
+    "DEBIT_MACHINE",
+  ]);
+  assert.equal(count(depois, 'data-action="code-go"'), 0);
+  assert.equal(count(depois, 'data-action="deliver"'), 0);
 });
 
-test("a nota ilegivel e um alerta DENTRO do bloco; em voo os alvos apagam como os irmaos", () => {
+test("a nota ilegivel e um alerta DENTRO do passo do pagamento; em voo os alvos apagam como os irmaos", () => {
   const texto = "Confira a nota recebida: só números, em reais.";
-  const card = cartaoAtivo(
+  const card = aPorta(
     renderApp(
       ready(ativaCom({ method: "UNKNOWN" }), {
+        ...naPorta(),
         declarationError: { stopId: "del-1042", text: texto },
       }),
       env(),
     ),
   );
   assert.ok(
-    card.includes(
-      `<p class="crun-declare__err" id="crun-declare-erro" role="alert">${texto}</p>`,
+    card.includes(`<p class="crun-declare__err" role="alert">${texto}</p>`),
+  );
+  // A faixa existe SEMPRE (vazia): a regiao de alerta ja esta la quando a
+  // recusa chegar.
+  const semErro = aPorta(
+    renderApp(ready(ativaCom({ method: "UNKNOWN" }), naPorta()), env()),
+  );
+  assert.ok(semErro.includes('<p class="crun-declare__err" role="alert"></p>'));
+  const emVoo = renderApp(
+    tocado(ativaCom({ method: "UNKNOWN" }), "deliver", "del-1042", naPorta()),
+    env(),
+  );
+  const alvos =
+    aPorta(emVoo).match(/<button[^>]*data-action="declare"[^>]*>/g) ?? [];
+  assert.equal(alvos.length, 5);
+  for (const alvo of alvos) assert.ok(alvo.includes("disabled"), alvo);
+  assert.match(
+    botaoPreso(emVoo),
+    /data-action="pay-ok" data-id="del-1042" disabled/,
+  );
+});
+
+test("porta v2: o passo do pagamento so avanca quando o que ele vai declarar fecha", () => {
+  // A porta como o servidor 4.2 a manda (`doorV2`): estado, base e formas.
+  const cartaoV2: CourierRunView = {
+    ...withStops(view, (stop) =>
+      stop.deliveryId === "del-1042"
+        ? ({
+            ...stop,
+            payment: {
+              method: "CARD_ON_DELIVERY",
+              changeForCents: null,
+              totalCents: 12990,
+              declared: null,
+              needsDeclaration: false,
+              state: "DUE",
+              dueCents: 12990,
+              expected: "CARD_ON_DELIVERY",
+              allowedMethods: [
+                "CASH",
+                "CREDIT_MACHINE",
+                "DEBIT_MACHINE",
+                "PIX_EXTERNAL",
+              ],
+              basis: {
+                dueCents: 12990,
+                state: "DUE",
+                declarationRevision: null,
+              },
+              declaration: null,
+              proven: { paidCents: 0, online: "NONE" },
+            },
+          } as CourierStop)
+        : stop,
+    ),
+    doorV2: true,
+  } as CourierRunView;
+  // Sem a bandeira, o botao fica cinza e o toque diz o que falta (o mesmo
+  // texto que `payChoice` usa para recusar no `app.ts`).
+  const semBandeira = nbsp(renderApp(ready(cartaoV2, naPorta()), env()));
+  assert.ok(
+    semBandeira.includes(
+      '<h2 class="crun-door__title">Cobre R$ 129,90 no cartão</h2>',
     ),
   );
-  // A faixa existe SEMPRE (vazia): o `aria-describedby` do campo nunca aponta
-  // para um id ausente.
-  const semErro = cartaoAtivo(
-    renderApp(ready(ativaCom({ method: "UNKNOWN" })), env()),
+  assert.deepEqual(
+    [
+      ...semBandeira.matchAll(
+        /data-action="pay" data-id="del-1042" data-method="method:([A-Z_]+)"/g,
+      ),
+    ]
+      .map((match) => match[1])
+      .slice(0, 2),
+    ["CREDIT_MACHINE", "DEBIT_MACHINE"],
   );
-  assert.ok(semErro.includes('id="crun-declare-erro" role="alert"></p>'));
-  const emVoo = cartaoAtivo(
+  assert.ok(
+    botaoPreso(semBandeira).includes(
+      'data-tone="off" data-action="pay-ok" data-id="del-1042" aria-disabled="true" data-hint="Escolha crédito ou débito"',
+    ),
+  );
+  // "Recebi so uma parte" sem o valor: o motivo da espera e o rotulo do
+  // `payChoice` ("Informe o valor recebido").
+  const semValorParcial = renderApp(
+    ready(cartaoV2, {
+      ...naPorta(),
+      declarationDraft: {
+        stopId: "del-1042",
+        method: "DEBIT_MACHINE",
+        tendered: null,
+        mode: "partial",
+      },
+    }),
+    env(),
+  );
+  assert.ok(
+    botaoPreso(semValorParcial).includes(
+      'aria-disabled="true" data-hint="Informe o valor recebido"',
+    ),
+  );
+  // Com a bandeira, acende — e diz o que a entrega vai declarar.
+  const debito = nbsp(
     renderApp(
-      tocado(ativaCom({ method: "UNKNOWN" }), "deliver", "del-1042"),
+      ready(cartaoV2, {
+        ...naPorta(),
+        declarationDraft: {
+          stopId: "del-1042",
+          method: "DEBIT_MACHINE",
+          tendered: null,
+        },
+      }),
       env(),
     ),
   );
-  const alvos = emVoo.match(/<button[^>]*data-action="declare"[^>]*>/g) ?? [];
-  assert.equal(alvos.length, 5);
-  for (const alvo of alvos) assert.ok(alvo.includes("disabled"), alvo);
+  assert.ok(
+    botaoPreso(debito).includes(
+      'data-tone="accent" data-action="pay-ok" data-id="del-1042"><span>Pagamento aprovado</span>',
+    ),
+  );
+  assert.ok(
+    debito.includes(
+      '<p class="crun-commit">Ao concluir, você informa: recebeu R$ 129,90 em débito.</p>',
+    ),
+  );
 });
 
-test("depois da ultima parada o cartao da volta traz o resumo curto — sem repetir a confirmacao por pedido", () => {
+test("depois da ultima parada a volta traz o resumo curto — sem dinheiro e sem repetir a confirmacao por pedido", () => {
   const declarada = withStops(allReported, (stop) =>
     stop.deliveryId === "del-1045"
       ? {
@@ -1508,25 +2228,26 @@ test("depois da ultima parada o cartao da volta traz o resumo curto — sem repe
       returnDueAt: "2026-09-18T23:14:00.000Z",
     },
   };
-  const html = renderApp(ready(due), env());
-  // O recorte e do CARTAO DA VOLTA ate o fechamento DELE: a visao geral da
-  // rota tambem e uma `<section>`, e vem antes.
-  const inicio = html.indexOf('class="crun-ret"');
-  const ret = html.slice(inicio, html.indexOf("</section>", inicio));
-  assert.ok(
-    ret.includes(
-      '<p class="crun-ret__summary">3 entregas relatadas nesta rota · 1 com pagamento informado</p>',
-    ),
+  const html = nbsp(renderApp(ready(due), env()));
+  const inicio = html.indexOf('<section class="crun-sum"');
+  const resumo = html.slice(inicio, html.indexOf("</section>", inicio));
+  assert.ok(resumo.includes('<h3 class="crun-eyebrow">Resumo da saída</h3>'));
+  assert.equal(count(resumo, 'class="crun-sum__row"'), 3);
+  assert.ok(resumo.includes("<span>#D-1045 · entregue 20:05</span>"));
+  // Contagens e marcas, e nenhum dinheiro: a especie esperada e conta da loja.
+  const volta = html.slice(
+    html.indexOf('data-key="main:agora:return"'),
+    html.indexOf("</main>"),
   );
-  // Contagens, e nenhum dinheiro: a especie esperada e conta da loja.
-  assert.equal(ret.includes("R$"), false);
-  // E a confirmacao por pedido fica na lista, nao no cartao da volta.
-  assert.equal(ret.includes("o restaurante confirma"), false);
+  assert.equal(volta.includes("R$"), false);
+  // E a confirmacao por pedido fica na rota, nao no resumo da volta.
+  assert.equal(resumo.includes("aguardando"), false);
+  assert.equal(resumo.includes("o restaurante confirma"), false);
   assert.ok(
-    ret.includes('data-action="return"'),
+    botaoPreso(html).includes('data-action="return"'),
     "Voltei quando o servidor permite",
   );
-  // Confirmado pela loja, o resumo sai: a volta acabou.
+  // Recolhida pela loja, o resumo sai: a volta acabou.
   const confirmed: CourierRunView = {
     ...due,
     run: {
@@ -1535,10 +2256,7 @@ test("depois da ultima parada o cartao da volta traz o resumo curto — sem repe
       returnedAt: "2026-09-18T23:15:00.000Z",
     },
   };
-  assert.equal(
-    renderApp(ready(confirmed), env()).includes("crun-ret__summary"),
-    false,
-  );
+  assert.equal(renderApp(ready(confirmed), env()).includes("crun-sum"), false);
 });
 
 test("o foco reencontra o alvo do seletor pela forma, nao so pela acao", () => {
@@ -1563,11 +2281,13 @@ test("o foco reencontra o alvo do seletor pela forma, nao so pela acao", () => {
 test("o codigo NUNCA aparece em rotulo, aviso ou aria — so no campo que ele digita", () => {
   const html = renderApp(
     ready(pedeCodigo, {
+      ...naPorta(),
       codeDraft: { stopId: "del-1042", value: "482915" },
       notice: { tone: "error", text: "Código errado. Restam 3 tentativas." },
     }),
     env(),
   );
+  assert.ok(html.includes('class="crun-banner"'), "o aviso esta na tela");
   assert.equal(
     count(html, "482915"),
     1,
@@ -1576,12 +2296,14 @@ test("o codigo NUNCA aparece em rotulo, aviso ou aria — so no campo que ele di
   for (const atributo of html.match(/aria-label="[^"]*"/g) ?? []) {
     assert.equal(atributo.includes("482915"), false);
   }
+  // Nem no botao preso, nem na dica dele.
+  assert.equal(botaoPreso(html).includes("482"), false);
 });
 
 /*
  * ENTREGAS V3.5 — REGIOES COM IDENTIDADE, O ERRO NO CARTAO E O ANUNCIADOR.
  */
-test("o erro do toque aparece DENTRO do cartao do alvo, e o anunciador existe sempre", () => {
+test("o erro do toque aparece DENTRO do contexto do alvo, e o anunciador existe sempre", () => {
   const emVoo = tocado(view, "deliver", "del-1042");
   // Uma RECUSA do servidor (409 sem codigo). Desde Entregas V3 3.3 a queda de
   // rede nao e erro, e incerteza — ver o teste do "Sem confirmacao" abaixo.
@@ -1595,14 +2317,20 @@ test("o erro do toque aparece DENTRO do cartao do alvo, e o anunciador existe se
   const texto = "Isso mudou no restaurante. Atualizei a tela.";
   assert.ok(
     cartaoAtivo(html).includes(`<p class="crun-stop__err">${texto}</p>`),
-    "o erro mora no cartao que falhou, debaixo do botao",
+    "o erro mora no cartao que falhou",
   );
   assert.equal(count(html, "crun-stop__err"), 1, "e so nele");
+  // Com a porta aberta, o mesmo erro mora na porta (e so nela).
+  const porta = renderApp({ ...falha, ...naPorta(), ...pago() }, env());
+  assert.ok(aPorta(porta).includes(`<p class="crun-stop__err">${texto}</p>`));
+  assert.equal(count(porta, "crun-stop__err"), 1);
   // A faixa do topo continua (outro ciclo), e o anunciador diz o desfecho.
   // V3-UX07 (incremento 7): com a mesma frase do anunciador a faixa nao e
   // mais `role="alert"` — o leitor de tela a dizia duas vezes.
   assert.ok(
-    html.includes('class="crun-notice" data-tone="error" data-key="notice"'),
+    html.includes(
+      '<div class="crun-banner" data-tone="error" data-key="notice">',
+    ),
   );
   assert.ok(
     html.includes(
@@ -1618,8 +2346,9 @@ test("o erro do toque aparece DENTRO do cartao do alvo, e o anunciador existe se
   );
   // Cada cartao leva a identidade entrega + tentativa; a API de hoje nao
   // manda tentativa, e a chave fica so com a entrega.
-  assert.ok(
-    html.includes('data-stop="del-1042" tabindex="-1" data-key="s:del-1042:"'),
+  assert.match(
+    html,
+    /<article [^>]*data-stop="del-1042" tabindex="-1"[^>]* data-key="s:del-1042:"/,
   );
   const comTentativa = withStops(view, (stop) => ({
     ...stop,
@@ -1638,7 +2367,7 @@ test("o erro do toque aparece DENTRO do cartao do alvo, e o anunciador existe se
   );
 });
 
-test("o erro do 'Voltei' fica no cartao da volta; o do codigo continua na faixa do codigo", () => {
+test("o erro do 'Voltei' fica na tela da volta; o do codigo continua na faixa do codigo", () => {
   const voltando: CourierRunView = {
     ...allReported,
     run: { ...allReported.run, canReturn: true },
@@ -1650,18 +2379,18 @@ test("o erro do 'Voltei' fica no cartao da volta; o do codigo continua na faixa 
     kind: "rate",
   });
   const html = renderApp(falha, env());
-  const ret = html.slice(
-    html.indexOf('class="crun-ret"'),
-    html.indexOf("</section>", html.indexOf('class="crun-ret"')),
+  const volta = html.slice(
+    html.indexOf('data-key="main:agora:return"'),
+    html.indexOf("</main>"),
   );
   assert.ok(
-    ret.includes(
+    volta.includes(
       '<p class="crun-stop__err">Muitas tentativas. Espere um minuto e tente de novo.</p>',
     ),
   );
   assert.equal(count(html, "crun-stop__err"), 1);
-  // O codigo tem a faixa propria (`codeError`): nada duplicado no cartao.
-  const conferindo = tocado(pedeCodigo, "code", "del-1042");
+  // O codigo tem a faixa propria (`codeError`): nada duplicado na porta.
+  const conferindo = tocado(pedeCodigo, "code", "del-1042", naPorta());
   const errou = reduce(conferindo, {
     type: "command-failed",
     intentId: conferindo.commands[0]!.envelope.intentId,
@@ -1671,13 +2400,16 @@ test("o erro do 'Voltei' fica no cartao da volta; o do codigo continua na faixa 
   });
   const codigo = renderApp(errou, env());
   assert.equal(count(codigo, "crun-stop__err"), 0);
-  assert.ok(codigo.includes("Código errado. Restam 3 tentativas."));
+  assert.ok(
+    formDoCodigo(codigo).includes("Código errado. Restam 3 tentativas."),
+  );
+  assert.equal(count(codigo, "Código errado. Restam 3 tentativas."), 1);
 });
 
 /*
- * ENTREGAS V3 3.3 — "SEM CONFIRMACAO DO ENVIO", no cartao do alvo.
+ * ENTREGAS V3 3.3 — "SEM CONFIRMACAO DO ENVIO", no contexto do alvo.
  */
-test("envio sem desfecho: a faixa e o 'Conferir envio' moram no cartao do alvo, o alvo trava mostrando o que foi ENVIADO", () => {
+test("envio sem desfecho: a faixa e o 'Conferir envio' moram no contexto do alvo, o alvo trava mostrando o que foi ENVIADO", () => {
   const base = ready(ativaCom({ method: "UNKNOWN" }));
   const envelope = buildEnvelope(
     base,
@@ -1700,34 +2432,44 @@ test("envio sem desfecho: a faixa e o 'Conferir envio' moram no cartao do alvo, 
     intentId: envelope.intentId,
     kind: "network",
   });
+  const faixa = '<div class="crun-unsettled" data-phase="uncertain"><p>';
+  const conferir = `<button type="button" class="crun-btn crun-btn--quiet" data-action="reconcile" data-id="${envelope.intentId}">Conferir envio</button>`;
+  // Na rota: no cartao da parada da vez, e so nele.
   const html = renderApp(incerto, env());
   const card = cartaoAtivo(html);
-  const faixa = '<div class="crun-unsettled" data-phase="uncertain"><p>';
-  assert.equal(count(html, "crun-unsettled"), 1, "so no cartao do alvo");
+  assert.equal(
+    count(html, 'class="crun-unsettled"'),
+    1,
+    "so no cartao do alvo",
+  );
   assert.ok(card.includes(faixa));
   assert.ok(
     card.includes(
       "<span>Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.</span>",
     ),
   );
-  assert.ok(
-    card.includes(
-      `<button type="button" class="crun-btn" data-action="reconcile" data-id="${envelope.intentId}">Conferir envio</button>`,
-    ),
-  );
-  // O alvo trava: "Entreguei" e o seletor, com a forma ENVIADA marcada.
-  assert.match(card, /<button[^>]*data-action="deliver"[^>]* disabled/);
-  assert.match(
-    card,
-    /data-method="DEBIT_MACHINE" aria-pressed="true" disabled/,
-  );
-  assert.match(
-    card,
-    /data-method="CREDIT_MACHINE" aria-pressed="false" disabled/,
-  );
+  assert.ok(card.includes(conferir));
   // A frase antiga, que afirmava sem saber, nao existe mais.
   assert.equal(html.includes("Não foi registrado"), false);
   assert.equal(count(html, "crun-stop__err"), 0, "incerto nao e erro");
+  // Na porta, no passo da entrega: a mesma faixa, e o "Entreguei" trava.
+  const final = renderApp({ ...incerto, ...naPorta(), ...pago() }, env());
+  assert.equal(count(final, 'class="crun-unsettled"'), 1);
+  assert.ok(aPorta(final).includes(conferir));
+  assert.match(
+    botaoPreso(final),
+    /data-action="deliver" data-id="del-1042" disabled/,
+  );
+  // No passo do pagamento: o seletor trava com a forma ENVIADA marcada.
+  const passo = aPorta(renderApp({ ...incerto, ...naPorta() }, env()));
+  assert.match(
+    passo,
+    /data-method="DEBIT_MACHINE" aria-pressed="true" disabled/,
+  );
+  assert.match(
+    passo,
+    /data-method="CREDIT_MACHINE" aria-pressed="false" disabled/,
+  );
 
   // Conferindo: a frase muda e o botao espera, sem sair do lugar.
   const conferindo = reduce(incerto, {
@@ -1739,12 +2481,12 @@ test("envio sem desfecho: a faixa e o 'Conferir envio' moram no cartao do alvo, 
   assert.ok(agora.includes("<span>Conferindo com o restaurante…</span>"));
   assert.ok(
     agora.includes(
-      `data-action="reconcile" data-id="${envelope.intentId}" disabled aria-busy="true">Conferir envio</button>`,
+      `data-action="reconcile" data-id="${envelope.intentId}" disabled aria-busy="true"><i class="crun-spin" aria-hidden="true"></i><span>Conferir envio</span></button>`,
     ),
   );
 
   // O codigo incerto: o campo trava com os digitos ENVIADOS, e so nele.
-  const pede = ready(pedeCodigo);
+  const pede = ready(pedeCodigo, naPorta());
   const codigo = buildEnvelope(
     pede,
     { kind: "code", deliveryId: "del-1042", body: { code: "482915" } },
@@ -1764,10 +2506,14 @@ test("envio sem desfecho: a faixa e o 'Conferir envio' moram no cartao do alvo, 
     /data-action="code" data-id="del-1042" value="482915"[^>]* disabled\/>/,
   );
   assert.equal(count(campo, "482915"), 1, "o codigo so no proprio campo");
-  assert.ok(cartaoAtivo(campo).includes('class="crun-unsettled"'));
+  assert.ok(aPorta(campo).includes('class="crun-unsettled"'));
+  assert.match(
+    botaoPreso(campo),
+    /data-action="code-go" data-id="del-1042" disabled/,
+  );
 });
 
-test("o 'Voltei' sem desfecho mostra a faixa no cartao da volta", () => {
+test("o 'Voltei' sem desfecho mostra a faixa na tela da volta", () => {
   const voltando = ready({
     ...allReported,
     run: { ...allReported.run, canReturn: true },
@@ -1788,13 +2534,13 @@ test("o 'Voltei' sem desfecho mostra a faixa no cartao da volta", () => {
     },
   );
   const html = renderApp(incerto, env());
-  const ret = html.slice(
-    html.indexOf('class="crun-ret"'),
-    html.indexOf("</section>", html.indexOf('class="crun-ret"')),
+  const volta = html.slice(
+    html.indexOf('data-key="main:agora:return"'),
+    html.indexOf("</main>"),
   );
-  assert.ok(ret.includes('class="crun-unsettled" data-phase="uncertain"'));
-  assert.match(ret, /<button[^>]*data-action="return" disabled/);
-  assert.equal(count(html, "crun-unsettled"), 1);
+  assert.ok(volta.includes('class="crun-unsettled" data-phase="uncertain"'));
+  assert.match(botaoPreso(html), /data-action="return" disabled/);
+  assert.equal(count(html, 'class="crun-unsettled"'), 1);
 });
 
 test("a pilula do GPS e uma regiao so dela, em todos os estados", () => {
@@ -1850,9 +2596,9 @@ test("Entregas V3 3.4: a reserva da proxima saida e uma regiao so dela, FORA da 
   assert.equal(count(comReserva, 'data-key="rsv"'), 1);
   const regiao = comReserva.slice(comReserva.indexOf('data-key="rsv"'));
   const reserva = regiao.slice(0, regiao.indexOf("</section>"));
-  assert.ok(reserva.includes("Próxima saída — retirar na loja"));
+  assert.ok(reserva.includes("Próxima saída · retirar na loja"));
   assert.ok(reserva.includes("#D-2001"));
-  assert.ok(reserva.includes("2x Pizza, Suco"));
+  assert.ok(reserva.includes("2× Pizza, 1× Suco"));
   // Texto do servidor nunca vira markup, e id fora do alfabeto fica sem chave.
   assert.ok(reserva.includes("Vila &lt;b&gt;Nova&lt;/b&gt;"));
   assert.equal(count(reserva, 'data-key="r:del-2001"'), 1);
@@ -1864,7 +2610,9 @@ test("Entregas V3 3.4: a reserva da proxima saida e uma regiao so dela, FORA da 
   const lista = comReserva.indexOf('class="crun-stops"');
   assert.ok(lista >= 0 && comReserva.indexOf('data-key="rsv"') > lista);
   assert.ok(
-    comReserva.includes('</div><section class="crun-card crun-rsv"'),
+    comReserva.includes(
+      '</div></div><section class="crun-rsv" data-key="rsv">',
+    ),
     "a reserva nasce DEPOIS de a lista de paradas fechar",
   );
   assert.equal(count(comReserva, 'data-stop="del-2001"'), 0);
@@ -1872,5 +2620,56 @@ test("Entregas V3 3.4: a reserva da proxima saida e uma regiao so dela, FORA da 
   assert.equal(
     count(renderApp(ready(view, { tab: "hoje" }), env()), 'data-key="rsv"'),
     0,
+  );
+});
+
+/*
+ * A SAIDA NOVA (Portal v2): antes de sair, ele confere as sacolas. Nenhum
+ * comando da rota existe nesta fase — "Cheguei" so depois que ele sai — e o
+ * "Conferi tudo, vou sair" fica cinza (tocavel, com a dica) ate a ultima
+ * sacola marcada. A conferencia e LOCAL: nada vai ao servidor.
+ */
+test("saida nova: sem comando da rota antes da conferencia, e a saida so acende com todas as sacolas", () => {
+  const nova = withStops(view, (stop) => ({
+    ...stop,
+    arrivedAt: null,
+    courierReportedDeliveredAt: null,
+    canArrive: stop.deliveryId === "del-1041",
+    canDeliver: stop.deliveryId === "del-1041",
+  }));
+  const html = nbsp(renderApp(ready(nova), env()));
+  assert.ok(html.includes('data-key="main:agora:dispatch"'));
+  assert.ok(html.includes('<i aria-hidden="true"></i>Saída pronta</p>'));
+  assert.doesNotMatch(html, /data-action="(?:arrive|door|deliver|return)"/);
+  assert.equal(count(html, 'data-action="bag"'), 3);
+  // A sacola diz codigo, itens e o que cobrar — nunca preco de item.
+  assert.ok(
+    html.includes(
+      "<b>#D-1042 · 4 itens</b><span>2× Marmita P, 1× Guaraná 2 L, 1× Farofa</span>",
+    ),
+  );
+  assert.ok(
+    botaoPreso(html).includes(
+      'data-action="depart" aria-disabled="true" data-hint="Marque os 3 pedidos para iniciar"',
+    ),
+  );
+  const marcadas = renderApp(
+    ready(nova, { bags: ["del-1041", "del-1042", "del-1045"] }),
+    env(),
+  );
+  assert.equal(count(marcadas, 'aria-pressed="true"'), 3);
+  assert.ok(
+    botaoPreso(marcadas).includes(
+      'data-tone="accent" data-action="depart"><span>Conferi tudo, vou sair</span>',
+    ),
+  );
+  // Saida conferida neste aparelho: a rota aparece, com o "Cheguei" da vez.
+  const saiu = renderApp(
+    ready(nova, { departed: [departureKey(nova)!] }),
+    env(),
+  );
+  assert.ok(saiu.includes('data-key="main:agora:route"'));
+  assert.ok(
+    botaoPreso(saiu).includes('data-action="arrive" data-id="del-1041"'),
   );
 });

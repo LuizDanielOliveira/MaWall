@@ -13,8 +13,8 @@
  *   2. as âncoras de idioma existem nos DOIS idiomas e são DIFERENTES entre si?
  *   3. o detector de chave crua acha o que tem de achar sem acusar texto real?
  *
- * As âncoras são cópias literais do catálogo (`apps/web/src/i18n/locales/parts/
- * *.waiter.ts`). Duplicação deliberada: se alguém mudar a cópia da tela sem
+ * As âncoras são cópias literais dos catálogos de garçom e caixa
+ * (`apps/web/src/i18n/locales`). Duplicação deliberada: se alguém mudar a cópia da tela sem
  * pensar, o smoke reprova e a pessoa decide conscientemente atualizar as duas
  * pontas — que é o oposto de importar o catálogo aqui e afirmar "o texto é
  * igual a ele mesmo".
@@ -49,17 +49,19 @@ export const JOURNEY_ANCHORS = {
     "tables.emptyFilter": "Nenhuma mesa neste filtro.",
     "tables.nowCalm": "Tudo em ordem por agora",
     "detail.openTable": "Abrir mesa",
-    "detail.closeBill": "Fechar conta",
+    "detail.closeBill": "Encerrar consumo e enviar ao caixa",
     "detail.cleanAction": "Mesa limpa",
     "detail.itemsEmptyTitle": "Nenhum item lançado",
     "detail.deliveryConfirmed": "Entrega confirmada e operação sincronizada.",
     "order.send": "Enviar para preparo",
     "order.sentTitle": "Pedido enviado",
     "order.draftEmpty": "Nenhum item neste rascunho.",
-    "checkout.register": "Registrar #",
-    "checkout.finishTable": "Encerrar atendimento",
-    "checkout.confirmRelease": "Sim, encerrar",
-    "checkout.releasedTitle": "Atendimento encerrado",
+    "checkout.handoff.reviewBill": "Conferir e enviar ao caixa",
+    "checkout.handoff.waitingTitle": "Aguardando o caixa",
+    "detail.finishTable": "Finalizar mesa",
+    "billing.paymentForm.register": "Registrar pagamento",
+    "billing.detail.closeBill": "Fechar conta",
+    "billing.detail.confirm": "Confirmar",
     "priorities.calmTitle": "Tudo encaminhado",
   },
   "en-US": {
@@ -77,10 +79,12 @@ export const JOURNEY_ANCHORS = {
     "order.send": "Send to preparation",
     "order.sentTitle": "Order sent",
     "order.draftEmpty": "No items in this draft.",
-    "checkout.register": "Record #",
-    "checkout.finishTable": "Close service",
-    "checkout.confirmRelease": "Yes, close service",
-    "checkout.releasedTitle": "Service closed",
+    "checkout.handoff.reviewBill": "Review and send to cashier",
+    "checkout.handoff.waitingTitle": "Waiting for the cashier",
+    "detail.finishTable": "Finish table",
+    "billing.paymentForm.register": "Register payment",
+    "billing.detail.closeBill": "Close bill",
+    "billing.detail.confirm": "Confirm",
     "priorities.calmTitle": "All under control",
   },
 };

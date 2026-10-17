@@ -3,7 +3,7 @@ import { Maximize2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/use-auth";
-import { useRealtime } from "../realtime/use-realtime";
+import { useRealtimeConnection } from "../realtime/use-realtime";
 import { dashboardSectionPath } from "../lib/dashboard-route";
 import { StandaloneHelpEntry } from "../components/help/StandaloneHelpEntry";
 import { kdsQueueApi, kdsQueueKey, kdsQueuePermissions } from "./kds-api";
@@ -12,6 +12,7 @@ import { KdsBoard } from "./KdsBoard";
 import "./kds.css";
 import { useOnlineStatus } from "../components/remote-data/use-online-status";
 import { deriveRemoteDataState } from "../lib/remote-data-state";
+import { invalidateOperationalQuery } from "../realtime/operational-query-refresh";
 
 /**
  * Rota dedicada /kds — modo cozinha contínuo para monitor/touchscreen.
@@ -28,7 +29,7 @@ import { deriveRemoteDataState } from "../lib/remote-data-state";
 export function KdsKioskPage() {
   const { t } = useTranslation();
   const { token, user } = useAuth();
-  const { connected } = useRealtime();
+  const { connected } = useRealtimeConnection();
   const online = useOnlineStatus();
   const queryClient = useQueryClient();
   const pendingCount = useRef(0);
@@ -71,7 +72,7 @@ export function KdsKioskPage() {
     stationParam && stationParam !== "pass" ? stationParam : null;
 
   const refresh = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: [queueKey] });
+    await invalidateOperationalQuery(queryClient, { queryKey: [queueKey] });
   }, [queryClient, queueKey]);
 
   // ---- Wake lock: o painel não pode apagar no meio do serviço --------------

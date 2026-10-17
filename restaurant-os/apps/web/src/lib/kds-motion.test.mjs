@@ -187,8 +187,8 @@ test("fonte: a chegada e protegida, o Fluxo nunca mostra 0 cartoes, o trilho nao
     assert.doesNotMatch(source, /overfull|new Set<string>\(\)\s*:\s*arrivalKeep/, `${name}: a protecao nunca cai inteira`);
     assert.match(
       source,
-      /new Set<string>\(pending\.keys\(\)\);\s*if \(busyTicketId\) \w+\.add\(busyTicketId\);\s*if \(selectedTicketId\) \w+\.add\(selectedTicketId\);/,
-      `${name}: desfazer e ocupado antes do selecionado (a chegada vem por ultimo, em arrivalKeep)`,
+      /const (\w+) = new Set<string>\(pending\.keys\(\)\);\s*if \(busyTicketId\) \1\.add\(busyTicketId\);\s*busyTicketIds\?\.forEach\(\(id\) => \1\.add\(id\)\);\s*if \(selectedTicketId\) \1\.add\(selectedTicketId\);/,
+      `${name}: desfazer e TODOS os pedidos ocupados entram no mesmo conjunto antes do selecionado (a chegada vem por ultimo, em arrivalKeep)`,
     );
   }
   assert.match(focus, /yieldTo: \["next", "pass"\]/, "a FILA protegida pede altura a A SEGUIR e ao trilho livre");

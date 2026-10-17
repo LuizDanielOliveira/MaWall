@@ -1,33 +1,6 @@
 import { PaymentMethod } from '@prisma/client';
 
-/**
- * AUTORIDADE DE PERDOAR DINHEIRO — separada da autoridade de RECEBER dinheiro.
- *
- * O DEFEITO QUE ISTO FECHA. O cargo de fábrica Garçom NÃO tem
- * `bill.discount.apply`: ele não consegue dar R$ 1,00 de desconto, e um
- * desconto acima do limite ainda exige step-up financeiro. Mas ele tem
- * `bill.payment.register` — e com essa MESMA chave podia registrar um pagamento
- * `COURTESY` de R$ 500,00 e liquidar a conta inteira. Sem step-up, sem segunda
- * chave, sem aprovação.
- *
- * Cortesia não é uma forma de recebimento: nenhum dinheiro entra. É perdão de
- * até 100% da conta — a operação financeira mais poderosa da tela, escondida
- * atrás da chave que o garçom precisa ter para simplesmente receber cartão.
- * Bastava a filial ligar `allowCourtesy` (o que qualquer restaurante faz para
- * tratar reclamação de mesa) e toda a autoridade de perdoar ficava lá.
- *
- * POR QUE NÃO CABE NUM `@RequirePermissions`. O decorator é metadado ESTÁTICO,
- * lido pelo `PermissionGuard` ANTES do handler; `POST /bills/:id/payments`
- * recebe o método no CORPO. É exatamente a forma do problema que
- * `cash-authority.ts` já resolveu para o movimento manual de caixa, e este
- * arquivo copia aquele mecanismo de propósito — um segundo jeito de fazer a
- * mesma coisa seria um lugar a mais para esquecer.
- *
- * ESCOPO VERIFICADO DO CHOKE POINT: só esta rota cria pagamento com método
- * livre. As rotas de `payments.controller.ts` que compartilham
- * `bill.payment.register` são Pix/PagSeguro (cobrança, refresh, reconcile) e
- * não aceitam `COURTESY`, então guardar uma rota basta.
- */
+/** Cortesia perdoa saldo e exige autoridade adicional à de receber dinheiro. */
 export const BILL_PAYMENT_PERMISSIONS = {
   register: 'bill.payment.register',
   courtesy: 'bill.courtesy.apply',

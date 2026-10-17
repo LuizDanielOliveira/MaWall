@@ -1,0 +1,582 @@
+{
+  "schema": 1,
+  "dateUtc": "2026-10-17",
+  "baseCommit": "d61a4338465cebf14fb475fe60d7370aaaf8ef56",
+  "candidateBranch": "codex/optimize-map-kds-20261016",
+  "environment": {
+    "node": "22.23.3",
+    "pnpm": "11.26.0",
+    "browser": "Chrome/154.0.8037.57",
+    "gpu": "SwiftShader software",
+    "fixtureTables": 120,
+    "api": "in-memory fixtures; no production requests"
+  },
+  "method": [
+    "Build the base commit and candidate with the same lockfile and run sequentially without concurrent builds or test suites.",
+    "Use scripts/check-operation-performance.mjs with --tables=120; inspect actual Chromium/WebGL and screenshots.",
+    "A temporary copy adds a second consecutive 3-second measurement named steadyIdle after the standard idle sample.",
+    "A temporary copy adds 12 zoom clicks (6 in, 6 out) and a right-button orbit with 12 mouse moves, measuring each entire gesture and a 1-second settling interval.",
+    "frames counts requestAnimationFrame callbacks, not rendered 3D frames. drawCalls counts actual WebGL draw methods.",
+    "Rendering and KDS code was unchanged after measurement; the final refresh callback additionally invalidates ingredient balances and stock movements."
+  ],
+  "limits": [
+    "These are synthetic local software-rendering measurements, not physical notebook or production latency measurements.",
+    "Startup and gestures still contain long tasks. This evidence does not demonstrate zero stutters.",
+    "The baseline may still be settling in the second idle window; these samples do not prove a permanent idle render loop.",
+    "The existing 5-second KDS undo window is preserved; command confirmation timing includes that deliberate delay."
+  ],
+  "maps": {
+    "before": [
+      {
+        "name": "floor2d",
+        "idle": {
+          "durationMs": 3014.5999999998603,
+          "frames": 146,
+          "frameP95Ms": 16.800000000000182,
+          "frameMaxMs": 283.3000000000002,
+          "drawCalls": 0,
+          "longTasks": 0,
+          "longestTaskMs": 0,
+          "domNodes": 1996,
+          "errors": [],
+          "scriptMs": 16.26500000000003,
+          "layoutMs": 0,
+          "styleMs": 14.814999999999994,
+          "heapBytes": 12057340
+        },
+        "steadyIdle": {
+          "durationMs": 3008.1999999999534,
+          "frames": 180,
+          "frameP95Ms": 16.800000000000182,
+          "frameMaxMs": 16.80000000000109,
+          "drawCalls": 0,
+          "longTasks": 0,
+          "longestTaskMs": 0,
+          "domNodes": 1996,
+          "errors": [],
+          "scriptMs": 4.554999999999976,
+          "layoutMs": 0.4119999999999957,
+          "styleMs": 2.010999999999999,
+          "heapBytes": 12087856
+        },
+        "zoom": {
+          "durationMs": 3004.5999999998603,
+          "frames": 90,
+          "frameP95Ms": 283.2999999999993,
+          "frameMaxMs": 399.89999999999964,
+          "drawCalls": 0,
+          "longTasks": 0,
+          "longestTaskMs": 0,
+          "domNodes": 1996,
+          "errors": [],
+          "scriptMs": 79.88500000000003,
+          "layoutMs": 91.422,
+          "styleMs": 0.1749999999999946,
+          "heapBytes": 12823880
+        },
+        "canvas": [],
+        "errors": []
+      },
+      {
+        "name": "floor3d",
+        "idle": {
+          "durationMs": 9503.09999999986,
+          "frames": 1,
+          "frameP95Ms": 6999.799999999999,
+          "frameMaxMs": 6999.799999999999,
+          "drawCalls": 58398,
+          "longTasks": 3,
+          "longestTaskMs": 6988,
+          "domNodes": 882,
+          "errors": [],
+          "scriptMs": 9908.669,
+          "layoutMs": 8.799000000000001,
+          "styleMs": 4.506000000000003,
+          "heapBytes": 454075920
+        },
+        "steadyIdle": {
+          "durationMs": 3653.899999999907,
+          "frames": 1,
+          "frameP95Ms": 3566.4680000000008,
+          "frameMaxMs": 3566.4680000000008,
+          "drawCalls": 14872,
+          "longTasks": 2,
+          "longestTaskMs": 3320,
+          "domNodes": 750,
+          "errors": [],
+          "scriptMs": 3637.9190000000003,
+          "layoutMs": 4.29199999999999,
+          "styleMs": 16.346,
+          "heapBytes": 295615540
+        },
+        "canvas": [
+          {
+            "width": 1274,
+            "height": 668,
+            "renderer": "webgl"
+          }
+        ],
+        "errors": []
+      }
+    ],
+    "after": [
+      {
+        "name": "floor2d",
+        "idle": {
+          "durationMs": 3003.399999999907,
+          "frames": 152,
+          "frameP95Ms": 16.800000000000182,
+          "frameMaxMs": 283.3000000000002,
+          "drawCalls": 0,
+          "longTasks": 0,
+          "longestTaskMs": 0,
+          "domNodes": 1997,
+          "errors": [],
+          "scriptMs": 8.054000000000006,
+          "layoutMs": 0.23600000000001398,
+          "styleMs": 10.590000000000002,
+          "heapBytes": 12206640
+        },
+        "steadyIdle": {
+          "durationMs": 3013.3000000000466,
+          "frames": 180,
+          "frameP95Ms": 16.799999999999272,
+          "frameMaxMs": 16.80000000000109,
+          "drawCalls": 0,
+          "longTasks": 0,
+          "longestTaskMs": 0,
+          "domNodes": 1997,
+          "errors": [],
+          "scriptMs": 4.5479999999999965,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "heapBytes": 12236380
+        },
+        "zoom": {
+          "durationMs": 3008.6999999999534,
+          "frames": 104,
+          "frameP95Ms": 16.80000000000109,
+          "frameMaxMs": 400,
+          "drawCalls": 0,
+          "longTasks": 0,
+          "longestTaskMs": 0,
+          "domNodes": 1997,
+          "errors": [],
+          "scriptMs": 26.903999999999982,
+          "layoutMs": 104.95199999999998,
+          "styleMs": 0.11300000000000199,
+          "heapBytes": 10596012
+        },
+        "canvas": [],
+        "errors": []
+      },
+      {
+        "name": "floor3d",
+        "idle": {
+          "durationMs": 3212.5999999998603,
+          "frames": 8,
+          "frameP95Ms": 899.8999999999996,
+          "frameMaxMs": 899.8999999999996,
+          "drawCalls": 1866,
+          "longTasks": 3,
+          "longestTaskMs": 1210,
+          "domNodes": 1093,
+          "errors": [],
+          "scriptMs": 4509.064,
+          "layoutMs": 22.701999999999998,
+          "styleMs": 12.013000000000003,
+          "heapBytes": 34391712
+        },
+        "steadyIdle": {
+          "durationMs": 3016.399999999907,
+          "frames": 181,
+          "frameP95Ms": 16.799999999999272,
+          "frameMaxMs": 16.80000000000109,
+          "drawCalls": 0,
+          "longTasks": 0,
+          "longestTaskMs": 0,
+          "domNodes": 1093,
+          "errors": [],
+          "scriptMs": 4.607999999999279,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "heapBytes": 34426940
+        },
+        "canvas": [
+          {
+            "width": 1274,
+            "height": 668,
+            "renderer": "webgl"
+          }
+        ],
+        "errors": []
+      }
+    ]
+  },
+  "gestures3d": {
+    "before": [
+      {
+        "name": "floor3d",
+        "idle": {
+          "durationMs": 8126.600000000093,
+          "frames": 1,
+          "frameP95Ms": 6099.700000000001,
+          "frameMaxMs": 6099.700000000001,
+          "drawCalls": 29744,
+          "longTasks": 3,
+          "longestTaskMs": 6093,
+          "domNodes": 882,
+          "errors": [],
+          "scriptMs": 14406.901,
+          "layoutMs": 8.203000000000015,
+          "styleMs": 6.977000000000004,
+          "heapBytes": 457389920
+        },
+        "steadyIdle": {
+          "durationMs": 3367.6999999999534,
+          "frames": 1,
+          "frameP95Ms": 3316.5020000000004,
+          "frameMaxMs": 3316.5020000000004,
+          "drawCalls": 14872,
+          "longTasks": 2,
+          "longestTaskMs": 2827,
+          "domNodes": 759,
+          "errors": [],
+          "scriptMs": 3355.6869999999994,
+          "layoutMs": 6.059000000000009,
+          "styleMs": 1.910999999999996,
+          "heapBytes": 299814692
+        },
+        "zoom3d": {
+          "durationMs": 6159.800000000047,
+          "frames": 4,
+          "frameP95Ms": 3033.2000000000007,
+          "frameMaxMs": 3033.2000000000007,
+          "drawCalls": 14872,
+          "longTasks": 5,
+          "longestTaskMs": 486,
+          "errors": [],
+          "scriptMs": 1376.9109999999998,
+          "layoutMs": 73.324,
+          "styleMs": 104.449,
+          "heapBytes": 306501952
+        },
+        "orbit3d": {
+          "durationMs": 24419.5,
+          "frames": 19,
+          "frameP95Ms": 2716.5,
+          "frameMaxMs": 2716.5,
+          "drawCalls": 178464,
+          "longTasks": 16,
+          "longestTaskMs": 2450,
+          "errors": [],
+          "scriptMs": 20028.086,
+          "layoutMs": 4.5739999999999945,
+          "styleMs": 8.383000000000001,
+          "heapBytes": 305684584
+        },
+        "canvas": [
+          {
+            "width": 1274,
+            "height": 668,
+            "renderer": "webgl"
+          }
+        ],
+        "errors": []
+      }
+    ],
+    "after": [
+      {
+        "name": "floor3d",
+        "idle": {
+          "durationMs": 3305.399999999907,
+          "frames": 5,
+          "frameP95Ms": 949.8999999999996,
+          "frameMaxMs": 949.8999999999996,
+          "drawCalls": 2260,
+          "longTasks": 1,
+          "longestTaskMs": 486,
+          "domNodes": 1093,
+          "errors": [],
+          "scriptMs": 1238.2759999999998,
+          "layoutMs": 12.36799999999999,
+          "styleMs": 12.414000000000001,
+          "heapBytes": 37374876
+        },
+        "steadyIdle": {
+          "durationMs": 3014.1999999999534,
+          "frames": 181,
+          "frameP95Ms": 16.799999999999272,
+          "frameMaxMs": 16.80000000000109,
+          "drawCalls": 0,
+          "longTasks": 0,
+          "longestTaskMs": 0,
+          "domNodes": 1093,
+          "errors": [],
+          "scriptMs": 22.046000000000454,
+          "layoutMs": 0,
+          "styleMs": 0,
+          "heapBytes": 26351880
+        },
+        "zoom3d": {
+          "durationMs": 4216.600000000093,
+          "frames": 12,
+          "frameP95Ms": 1400,
+          "frameMaxMs": 1400,
+          "drawCalls": 3089,
+          "longTasks": 5,
+          "longestTaskMs": 1327,
+          "errors": [],
+          "scriptMs": 560.7220000000002,
+          "layoutMs": 46.82200000000002,
+          "styleMs": 106.842,
+          "heapBytes": 52609108
+        },
+        "orbit3d": {
+          "durationMs": 8702,
+          "frames": 47,
+          "frameP95Ms": 666.6000000000022,
+          "frameMaxMs": 916.6000000000022,
+          "drawCalls": 8086,
+          "longTasks": 11,
+          "longestTaskMs": 325,
+          "errors": [],
+          "scriptMs": 3617.095,
+          "layoutMs": 18.214999999999982,
+          "styleMs": 11.213000000000001,
+          "heapBytes": 27953116
+        },
+        "canvas": [
+          {
+            "width": 1274,
+            "height": 668,
+            "renderer": "webgl"
+          }
+        ],
+        "errors": []
+      }
+    ]
+  },
+  "kdsBrowser": {
+    "after": [
+      {
+        "name": "kitchen",
+        "idle": {
+          "durationMs": 3008,
+          "frames": 102,
+          "frameP95Ms": 66.70000000000005,
+          "frameMaxMs": 766.5,
+          "drawCalls": 0,
+          "longTasks": 1,
+          "longestTaskMs": 60,
+          "domNodes": 584,
+          "errors": [],
+          "scriptMs": 70.658,
+          "layoutMs": 8.543999999999997,
+          "styleMs": 16.836,
+          "heapBytes": 8325724
+        },
+        "steps": [
+          {
+            "action": "ready",
+            "confirmedMs": 5531
+          },
+          {
+            "action": "deliver",
+            "confirmedMs": 5517.800000000047
+          }
+        ],
+        "transitions": [
+          {
+            "ticketId": "perf-t128-grelha",
+            "status": "READY",
+            "time": 9467.90000000014
+          },
+          {
+            "ticketId": "perf-t128-grelha",
+            "status": "DELIVERED",
+            "time": 15083.90000000014
+          }
+        ],
+        "errors": []
+      },
+      {
+        "name": "bar",
+        "idle": {
+          "durationMs": 3007,
+          "frames": 139,
+          "frameP95Ms": 50,
+          "frameMaxMs": 333.29999999999995,
+          "drawCalls": 0,
+          "longTasks": 0,
+          "longestTaskMs": 0,
+          "domNodes": 583,
+          "errors": [],
+          "scriptMs": 11.983000000000022,
+          "layoutMs": 18.54699999999998,
+          "styleMs": 34.61,
+          "heapBytes": 8313724
+        },
+        "steps": [
+          {
+            "action": "ready",
+            "confirmedMs": 5540.09999999986
+          },
+          {
+            "action": "deliver",
+            "confirmedMs": 5516.59999999986
+          }
+        ],
+        "transitions": [
+          {
+            "ticketId": "perf-t228-coqueteis",
+            "status": "READY",
+            "time": 9375.800000000047
+          },
+          {
+            "ticketId": "perf-t228-coqueteis",
+            "status": "DELIVERED",
+            "time": 14992
+          }
+        ],
+        "errors": []
+      },
+      {
+        "name": "kitchen-stale",
+        "steps": [
+          {
+            "action": "ready",
+            "confirmedMs": 5531.300000000047
+          }
+        ],
+        "transitions": [
+          {
+            "ticketId": "perf-t128-grelha",
+            "status": "READY",
+            "time": 6300.199999999953
+          }
+        ],
+        "errors": []
+      },
+      {
+        "name": "bar-stale",
+        "steps": [
+          {
+            "action": "ready",
+            "confirmedMs": 5543.300000000047
+          }
+        ],
+        "transitions": [
+          {
+            "ticketId": "perf-t228-coqueteis",
+            "status": "READY",
+            "time": 6310.800000000047
+          }
+        ],
+        "errors": []
+      },
+      {
+        "name": "kitchen-receipt",
+        "steps": [
+          {
+            "action": "ready",
+            "confirmedMs": 5538.600000000093
+          }
+        ],
+        "receiptSurvivesOlderRead": true,
+        "transitions": [
+          {
+            "ticketId": "perf-t128-grelha",
+            "status": "READY",
+            "time": 6357.800000000047
+          }
+        ],
+        "errors": []
+      },
+      {
+        "name": "kitchen-unmount",
+        "steps": [
+          {
+            "action": "ready",
+            "confirmedMs": 1185
+          }
+        ],
+        "transitions": [
+          {
+            "ticketId": "perf-t128-grelha",
+            "status": "READY",
+            "time": 1959.1000000000931
+          },
+          {
+            "ticketId": "perf-t128-grelha",
+            "status": "READY",
+            "time": 6305.700000000186
+          }
+        ],
+        "errors": []
+      }
+    ],
+    "baselineFailures": [
+      "kitchen-stale: Timeout 12000ms: ({ id, status }) => globalThis.__operationProbe.transitions.find(entry => entry.ticketId === id && entry.status === status)",
+      "bar-stale: Timeout 12000ms: ({ id, status }) => globalThis.__operationProbe.transitions.find(entry => entry.ticketId === id && entry.status === status)",
+      "kitchen-receipt: Timeout 1500ms: selector => Boolean(document.querySelector(`${selector} .action-deliver`))"
+    ]
+  },
+  "sqlQueueFilter": {
+    "scope": "Synthetic temporary PostgreSQL table with 120000 tickets; SQL filtering only, not end-to-end API latency",
+    "samples": [
+      {
+        "label": "before",
+        "rows": 120000,
+        "medianMs": 41.598,
+        "plan": [
+          {
+            "node": "Sort",
+            "actualRows": 100
+          },
+          {
+            "node": "Seq Scan",
+            "actualRows": 100,
+            "removedByFilter": 119900
+          }
+        ]
+      },
+      {
+        "label": "after",
+        "rows": 120000,
+        "medianMs": 0.18,
+        "plan": [
+          {
+            "node": "Sort",
+            "actualRows": 100
+          },
+          {
+            "node": "Bitmap Heap Scan",
+            "actualRows": 100,
+            "removedByFilter": 0
+          },
+          {
+            "node": "BitmapOr",
+            "actualRows": 0
+          },
+          {
+            "node": "Bitmap Index Scan",
+            "index": "kds_status_before",
+            "actualRows": 60
+          },
+          {
+            "node": "Bitmap Index Scan",
+            "index": "kds_scope_status_delivered",
+            "actualRows": 40
+          }
+        ]
+      }
+    ]
+  },
+  "deterministicRegressions": [
+    "300 SVG tables: camera changes preserve table subtrees; one table update rerenders only that table.",
+    "100 realtime events during a slow snapshot: two completed reads, zero aborts.",
+    "Furniture GPU buffers survive guest updates; compact geometry preserves seats, shapes and selection.",
+    "KDS receipts cannot regress newer ticket/item state, cross branch boundaries or clear revoked access."
+  ]
+}

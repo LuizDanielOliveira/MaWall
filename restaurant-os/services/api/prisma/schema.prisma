@@ -861,6 +861,7 @@ model Branch {
   shiftHandoffs     ShiftHandoff[]
 
   kitchenTickets KitchenTicket[]
+  productionPrintDispatches ProductionPrintDispatch[]
   orders         Order[]
   bills          Bill[]
   paymentCharges PaymentCharge[]
@@ -1613,6 +1614,9 @@ model BranchSettings {
   printCustomerBill           Boolean @default(false)
   autoPrintKitchenOnOrderSent Boolean @default(false)
   autoPrintBarOnOrderSent     Boolean @default(false)
+  /// First activation of the durable central printer in this branch.
+  /// Device replacement must recover the same unclaimed order window.
+  centralPrintStartedAt DateTime?
 
   // Mapa
   showTableTimers                 Boolean @default(true)
@@ -4295,6 +4299,7 @@ model Order {
 
   items           OrderItem[]
   kitchenTickets  KitchenTicket[]
+  printDispatches ProductionPrintDispatch[]
   channelLink     ChannelOrderLink?
   channelDisputes ChannelOrderDispute[]
 
@@ -4413,7 +4418,9 @@ model KitchenTicket {
   kitchenStation KitchenStation @relation(fields: [tenantId, branchId, kitchenStationId], references: [tenantId, branchId, id], onDelete: Restrict)
 
   items KitchenTicketItem[]
+  printDispatch ProductionPrintDispatch?
 
+  @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
   /// Leitura por cursor da fila de impressao automatica
   /// (`OrdersService.findAutoPrintCandidatePage`). Ela filtra por
@@ -4426,9 +4433,53 @@ model KitchenTicket {
   /// sistema — refeita a cada 30s com socket vivo e a cada 5s sem ele, por aba
   /// aberta.
   @@index([tenantId, branchId, createdAt, id])
+  // Active KDS queues and the dashboard's bounded delivered history must not
+  // scan all tickets accumulated by a branch.
+  @@index([tenantId, branchId, status, createdAt, id], map: "KitchenTicket_scope_status_created_idx")
+  @@index([tenantId, branchId, status, deliveredAt], map: "KitchenTicket_scope_status_delivered_idx")
   @@index([orderId])
   @@index([kitchenStationId])
   @@index([status])
+}
+
+/// Durable at-most-once automatic handoff to a local printer spooler.
+/// SUBMITTED is not physical paper confirmation; uncertain handoffs require
+/// an explicit human review/reprint, never an expiring automatic lease.
+model ProductionPrintDispatch {
+  id String @id @default(uuid())
+  tenantId String
+  branchId String
+  ticketId String?
+  orderId String
+  unitKey String
+  referenceCode String
+  documentType String
+  state String @default("RESERVED")
+  deviceId String
+  printerName String
+  claimTokenHash String
+  lastReprintRequestId String?
+  payloadSha256 String
+  payloadVersion Int @default(1)
+  byteLength Int
+  attempt Int @default(1)
+  createdBy String
+  claimedBy String
+  failureCode String?
+  claimedAt DateTime @default(now())
+  submittedAt DateTime?
+  confirmedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  order Order @relation(fields: [tenantId, branchId, orderId], references: [tenantId, branchId, id], onDelete: Cascade)
+  ticket KitchenTicket? @relation(fields: [tenantId, branchId, ticketId], references: [tenantId, branchId, id], onDelete: Cascade)
+
+  @@unique([tenantId, branchId, ticketId])
+  @@unique([tenantId, branchId, unitKey])
+  @@index([tenantId, branchId, state, claimedAt])
+  @@index([tenantId, branchId, state, submittedAt])
 }
 
 model KitchenTicketItem {

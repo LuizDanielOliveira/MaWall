@@ -15,8 +15,8 @@
  *     estiver por cima do botão, o passo falha em vez de "clicar através".
  *     Nenhum passo chama handler de React na mão.
  *   • O APP. Router, React Query, i18n, fila offline, formatação de dinheiro,
- *     estado de sessão — tudo é o código que vai para produção. A jornada
- *     inteira acontece em UM documento, como no tablet do garçom.
+ *     estado de sessão — tudo é o código que vai para produção. A troca explícita
+ *     garçom/caixa recarrega o app conservando o estado do dublê.
  *   • O ROTEIRO. A sequência é a do salão: abrir mesa → lançar item → enviar →
  *     produção/entrega → pedir conta → receber → fechar. As afirmações são de
  *     EFEITO VISÍVEL (o que apareceu na tela), não de "a requisição saiu 200".
@@ -69,7 +69,8 @@
  * CUSTO DE CI — a decisão, e por que ela é esta
  * ═════════════════════════════════════════════════════════════════════════════
  *
- * UM viewport (`waiter-360`) e UM tema (claro). A matriz do gate de qualidade
+ * UM viewport do garçom (`waiter-360`), caixa em desktop e UM tema (claro).
+ * A matriz do gate de qualidade
  * já cobre 9 larguras × 2 temas × ~26 rotas do garçom e do admin: repetir isso
  * aqui multiplicaria por 4 o passo mais caro do CI para reprovar as mesmas
  * coisas com outro nome. O que este gate mede — sequência, transição de estado
@@ -255,12 +256,13 @@ async function main() {
               "built apps/web artifact served by the quality preview",
               "headless Chromium driven over raw CDP",
               "hit-tested pointer input (elementFromPoint before every tap)",
-              "single document: router, react-query, i18n and offline queue are production code",
+              "router, react-query, i18n and offline queue are production code",
               "assertions are on rendered effect, not on HTTP status",
             ],
             doubled: [
               "the /api backend is an in-page chained state machine, not NestJS",
               "kitchen READY transition (KDS actor) is applied by the double and reported as kind=double",
+              "cashier/waiter identities switch explicitly in the fixture; login security is covered by API integration tests",
               "the clock is frozen",
             ],
             notProven: [
@@ -270,10 +272,11 @@ async function main() {
           },
           matrix: {
             viewport: requestedViewport,
+            cashierViewport: "desktop",
             theme: requestedTheme,
             locales: requestedLocales,
             rationale:
-              "One viewport and one theme on purpose: sequence, state transition and copy are invariant to width and theme, and the browser quality gate already audits 9 widths x 2 themes. The dimension this gate adds is LANGUAGE, and it runs once per language.",
+              "The waiter uses the selected viewport and the cashier uses desktop, as required by the app viewport gate. One theme; geometry remains covered by the browser quality matrix. This gate adds chained role handoff and LANGUAGE.",
           },
           runs: runs.map((run) => ({
             locale: run.locale,
@@ -415,7 +418,7 @@ async function runScenario({
       "document.readyState",
     );
 
-    const context = { cdp, run, previewUrl };
+    const context = { cdp, run, previewUrl, viewport };
     await waitForLanguageSettled(context);
     if (scenario === "journey") await driveJourney(context);
     else await driveEmptyStates(context);
@@ -708,8 +711,13 @@ async function driveJourney(context) {
       context.cdp,
       ".wt-secondary-action-list .wt-action-tile",
     );
-    assertIncludes(actions, anchors["detail.closeBill"], "ação «pedir conta»");
-    context.run.anchors["detail.closeBill"] = anchors["detail.closeBill"];
+    assertIncludes(
+      actions,
+      anchors["checkout.handoff.reviewBill"],
+      "ação «pedir conta»",
+    );
+    context.run.anchors["checkout.handoff.reviewBill"] =
+      anchors["checkout.handoff.reviewBill"];
     const tile = await evaluate(
       context.cdp,
       ({ needle }) => {
@@ -727,7 +735,7 @@ async function driveJourney(context) {
           hint: (hint?.textContent ?? "").trim(),
         };
       },
-      { needle: anchors["detail.closeBill"] },
+      { needle: anchors["checkout.handoff.reviewBill"] },
     );
     assertEqual(Boolean(tile), true, "ação «pedir conta» na lista");
     assertEqual(
@@ -823,127 +831,210 @@ async function driveJourney(context) {
     await tapByText(
       context.cdp,
       ".wt-secondary-action-list .wt-action-tile",
+      anchors["checkout.handoff.reviewBill"],
+    );
+    await waitForSelector(context.cdp, ".wt-cashier-handoff");
+    await tapByText(
+      context.cdp,
+      ".wt-checkout-page .wt-btn-primary",
       anchors["detail.closeBill"],
     );
     await waitForCondition(
       context.cdp,
-      () =>
-        document.querySelector(".wt-now-action .wt-primary-cta")?.textContent ??
-        "",
+      () => globalThis.__journey.snapshot().bills[0]?.status,
       undefined,
       STEP_TIMEOUT_MS,
-      "CTA de recebimento",
-      (value) => String(value).includes(anchors["tables.action.receive"]),
-      { anchor: anchors["tables.action.receive"] },
+      "conta encaminhada ao caixa",
+      (value) => value === "PAYMENT_REQUESTED",
     );
-    context.run.anchors["tables.action.receive"] =
-      anchors["tables.action.receive"];
     const world = await world_(context.cdp);
-    assertEqual(world.bills[0].status, "PAYMENT_REQUESTED", "conta solicitada");
+    assertEqual(world.bills[0].paidCents, 0, "encaminhar não recebe dinheiro");
+    assertEqual(
+      world.bills[0].payments.length,
+      0,
+      "encaminhar não cria pagamento",
+    );
     assertEqual(
       world.tables[0].status,
       "WAITING_PAYMENT",
-      "mesa aguardando pagamento",
+      "mesa aguardando o caixa",
     );
-    return "conta pedida: mesa em WAITING_PAYMENT e a ação da mesa virou «receber»";
+    const handoff = await text(context.cdp, ".wt-cashier-handoff");
+    assertIncludes(
+      [handoff],
+      anchors["checkout.handoff.waitingTitle"],
+      "estado de espera pelo caixa",
+    );
+    context.run.anchors["checkout.handoff.waitingTitle"] =
+      anchors["checkout.handoff.waitingTitle"];
+    const balance = await evaluate(context.cdp, () =>
+      [...document.querySelectorAll(".wt-payment-balance strong")].map(
+        (node) => node.textContent ?? "",
+      ),
+    );
+    assertEqual(
+      balance.some((value) => moneyCents(value) === totalCents),
+      true,
+      "saldo integral preservado no handoff",
+    );
+    const financialWrites = await evaluate(context.cdp, () =>
+      globalThis.__journey.log.filter(
+        (entry) =>
+          entry.method !== "GET" &&
+          /\/bills\/[^/]+\/(payments|close|split)(?:\/|$)/.test(entry.path),
+      ),
+    );
+    assertEqual(
+      financialWrites.length,
+      0,
+      "garçom não escreveu pagamento, fechamento financeiro ou divisão",
+    );
+    return "garçom encaminhou ao caixa: saldo integral, nenhum pagamento e mesa em WAITING_PAYMENT";
   });
 
   await step(context, "11-register-payment", "ui", async () => {
-    await tap(context.cdp, ".wt-now-action .wt-primary-cta");
-    await waitForSelector(context.cdp, ".wt-checkout-page .wt-hero-payment");
-    const hero = await text(context.cdp, ".wt-hero-payment");
-    assertEqual(
-      moneyDigits(hero).startsWith(String(totalCents)),
-      true,
-      "valor em aberto no cabeçalho do recebimento",
-    );
-    // "Pagamento total" preenche o valor exato — é o caminho que o garçom usa.
-    await tap(context.cdp, ".wt-payment-split button:nth-of-type(1)");
-    await waitForCondition(
+    // Outro ator, outra sessão da UI; o estado e o log continuam sendo os mesmos.
+    await switchJourneyActor(context, "cashier", "/app/billing");
+    await waitForSelector(
       context.cdp,
-      () =>
-        document.querySelector(".wt-actions-fixed .wt-btn-primary")?.disabled,
-      undefined,
-      STEP_TIMEOUT_MS,
-      "botão de registrar habilitado",
-      (value) => value === false,
+      ".billing-center .bil-rc-actions .bil-primary",
+    );
+    const receive = await text(context.cdp, ".bil-rc-actions .bil-primary");
+    assertEqual(moneyCents(receive), totalCents, "valor a receber pelo caixa");
+    await tap(context.cdp, ".bil-rc-actions .bil-primary");
+    await waitForSelector(context.cdp, ".register-payment-form");
+    await tap(context.cdp, ".payment-form-actions button:first-child");
+    const amount = await evaluate(
+      context.cdp,
+      () => document.querySelector(".payment-form-fields input")?.value ?? "",
+    );
+    assertEqual(
+      moneyCents(amount),
+      totalCents,
+      "usar restante preenche o saldo exato",
     );
     const registerLabel = await text(
       context.cdp,
-      ".wt-actions-fixed .wt-btn-primary",
+      ".payment-form-actions .is-primary",
     );
     assertEqual(
-      moneyCents(registerLabel),
-      totalCents,
-      "valor no botão de registrar",
+      registerLabel,
+      anchors["billing.paymentForm.register"],
+      "ação de pagamento do caixa",
     );
-    context.run.anchors["checkout.register"] = registerLabel.replace(
-      /[\d.,]+/g,
-      "#",
-    );
-    await tap(context.cdp, ".wt-actions-fixed .wt-btn-primary");
-    // O dinheiro tem de SAIR. Sem esta espera, um toque que não vira requisição
-    // apareceria depois como "a tela de sucesso não abriu" — sintoma três
-    // passos à frente da causa.
+    context.run.anchors["billing.paymentForm.register"] = registerLabel;
+    await tap(context.cdp, ".payment-form-actions .is-primary");
     await waitForCall(context.cdp, "POST", "/payments", async () => ({
-      botão: await text(context.cdp, ".wt-actions-fixed"),
+      tela: await text(context.cdp, ".billing-center"),
     }));
-    await waitForSelector(context.cdp, ".wt-payment-success");
-    const receipt = await text(context.cdp, ".wt-payment-receipt strong");
-    assertEqual(
-      moneyCents(receipt),
-      totalCents,
-      "valor recebido no comprovante",
-    );
-    const balance = await evaluate(
+    await waitForCondition(
       context.cdp,
-      () =>
-        [...document.querySelectorAll(".wt-payment-balance > div")].map(
-          (row) => row.querySelector("strong")?.textContent ?? "",
-        ),
+      () => document.querySelector(".bil-pay-v")?.textContent ?? "",
       undefined,
+      STEP_TIMEOUT_MS,
+      "recibo do caixa",
+      (value) => moneyCents(value) === totalCents,
     );
-    assertEqual(moneyCents(balance[0]), totalCents, "aplicado no comprovante");
-    assertEqual(moneyCents(balance[1]), 0, "restante no comprovante");
+    const balance = await evaluate(context.cdp, () =>
+      [...document.querySelectorAll(".bil-progress-legend b")].map(
+        (node) => node.textContent ?? "",
+      ),
+    );
+    assertEqual(
+      moneyCents(balance[0]),
+      totalCents,
+      "aplicado no comprovante do caixa",
+    );
+    assertEqual(moneyCents(balance[1]), 0, "restante no comprovante do caixa");
     const world = await world_(context.cdp);
     assertEqual(world.bills[0].paidCents, totalCents, "pago no dublê");
-    assertEqual(world.bills[0].status, "PAID", "conta quitada");
-    return "pagamento registrado: comprovante com o valor recebido e restante zerado";
+    assertEqual(world.bills[0].status, "PAID", "conta quitada pelo caixa");
+    assertEqual(
+      world.bills[0].payments[0].createdBy,
+      "journey-cashier",
+      "autoria do recebimento",
+    );
+    return "caixa registrou pagamento: comprovante com valor recebido, restante zerado e autoria do caixa";
   });
 
   await step(context, "12-release-table", "ui", async () => {
+    // A conclusão financeira acontece na tela do caixa antes de liberar o salão.
     await tapByText(
       context.cdp,
-      ".wt-actions-fixed .wt-btn-primary",
-      anchors["checkout.finishTable"],
+      ".bil-rc-actions .bil-primary",
+      anchors["billing.detail.closeBill"],
     );
-    await waitForSelector(context.cdp, ".wt-actions-confirm");
+    await waitForSelector(context.cdp, ".billing-confirmation");
     await tapByText(
       context.cdp,
-      ".wt-actions-confirm .wt-btn-primary",
-      anchors["checkout.confirmRelease"],
+      ".billing-confirmation .is-primary",
+      anchors["billing.detail.confirm"],
     );
     await waitForCondition(
       context.cdp,
-      () => document.querySelector(".wt-payment-receipt")?.textContent ?? "",
+      () => globalThis.__journey.snapshot().bills[0]?.status,
       undefined,
       STEP_TIMEOUT_MS,
-      "título de mesa liberada",
-      (value) => String(value).includes(anchors["checkout.releasedTitle"]),
-      { anchor: anchors["checkout.releasedTitle"] },
+      "conta concluída pelo caixa",
+      (value) => value === "CLOSED",
     );
-    context.run.anchors["checkout.releasedTitle"] =
-      anchors["checkout.releasedTitle"];
+    context.run.anchors["billing.detail.closeBill"] =
+      anchors["billing.detail.closeBill"];
+    const paidWorld = await world_(context.cdp);
+    assertEqual(
+      paidWorld.sessions[0].status,
+      "OPEN",
+      "fechar conta não libera a mesa silenciosamente",
+    );
+    assertEqual(
+      paidWorld.bills[0].closedBy,
+      "journey-cashier",
+      "autoria da conclusão financeira",
+    );
+
+    await switchJourneyActor(
+      context,
+      "waiter",
+      `/waiter/tables/${paidWorld.tables[0].id}`,
+    );
+    await waitForSelector(context.cdp, ".wt-now-action .wt-primary-cta");
+    await tapByText(
+      context.cdp,
+      ".wt-now-action .wt-primary-cta",
+      anchors["detail.finishTable"],
+    );
+    await waitForSelector(context.cdp, ".wt-floor-page");
     const world = await world_(context.cdp);
     assertEqual(world.bills[0].status, "CLOSED", "conta fechada");
-    assertEqual(world.sessions[0].status, "CLOSED", "sessão encerrada");
     assertEqual(
-      world.tables[0].status,
-      "DIRTY",
-      "mesa liberada para limpeza (autoSetTableDirtyAfterSessionClose)",
+      world.sessions[0].status,
+      "CLOSED",
+      "sessão encerrada pelo garçom",
     );
-    await tap(context.cdp, ".wt-actions-fixed .wt-btn-primary");
-    await waitForSelector(context.cdp, ".wt-floor-page");
+    assertEqual(world.tables[0].status, "DIRTY", "mesa liberada para limpeza");
+    const financialWrites = await evaluate(context.cdp, () =>
+      globalThis.__journey.log.filter(
+        (entry) =>
+          entry.method !== "GET" &&
+          /\/bills\/[^/]+\/(payments|close)(?:\/|$)/.test(entry.path),
+      ),
+    );
+    assertEqual(
+      financialWrites.length,
+      2,
+      "uma cobrança e uma conclusão financeira",
+    );
+    assertEqual(
+      financialWrites.every((entry) => entry.actor === "cashier"),
+      true,
+      "somente o caixa executou as escritas financeiras",
+    );
+    // O garçom puro volta a «Minhas mesas»; a mesa liberada já não tem responsável.
+    await tapByText(
+      context.cdp,
+      ".wt-filter-chips .wt-chip",
+      anchors["tables.filters.all"],
+    );
     await waitForCondition(
       context.cdp,
       () =>
@@ -952,12 +1043,11 @@ async function driveJourney(context) {
         )?.textContent ?? "",
       undefined,
       STEP_TIMEOUT_MS,
-      "ação da mesa no salão após a liberação",
+      "ação de limpeza no salão",
       (value) => String(value).includes(anchors["detail.cleanAction"]),
-      { anchor: anchors["detail.cleanAction"] },
     );
     context.run.anchors["detail.cleanAction"] = anchors["detail.cleanAction"];
-    return "mesa fechada e de volta ao salão pedindo limpeza — o ciclo fechou";
+    return "caixa concluiu a conta; garçom encerrou atendimento e a mesa voltou ao salão pedindo limpeza";
   });
 
   const covered = context.run.steps
@@ -1296,6 +1386,21 @@ async function snapshot(cdp) {
 
 function world_(cdp) {
   return evaluate(cdp, () => globalThis.__journey.snapshot(), undefined);
+}
+
+async function switchJourneyActor(context, actor, path) {
+  const viewport = actor === "cashier" ? VIEWPORTS.desktop : context.viewport;
+  await context.cdp.send("Emulation.setDeviceMetricsOverride", {
+    ...viewport,
+    screenWidth: viewport.width,
+    screenHeight: viewport.height,
+  });
+  await evaluate(
+    context.cdp,
+    (nextActor) => globalThis.__journey.continueAs(nextActor),
+    actor,
+  );
+  await navigate(context, path);
 }
 
 async function navigate(context, path) {
@@ -1834,8 +1939,6 @@ function seedFor(locale, scenario) {
         "order.send_to_kitchen",
         "bill.view",
         "bill.request_payment",
-        "bill.payment.register",
-        "bill.close",
         "product.view",
         "category.view",
       ],
@@ -1860,7 +1963,30 @@ function seedFor(locale, scenario) {
  * não tem tela aqui) — tudo o que o smoke lê para afirmar efeito.
  */
 function journeyApiDouble(seed) {
-  const state = {
+  const continuationKey = "ros-journey-continuation";
+  const continuation = JSON.parse(
+    sessionStorage.getItem(continuationKey) ?? "null",
+  );
+  sessionStorage.removeItem(continuationKey);
+  const actor = continuation?.actor ?? "waiter";
+  const currentUser =
+    actor === "cashier"
+      ? {
+          ...seed.user,
+          id: "journey-cashier",
+          email: "journey-cashier@example.invalid",
+          name: "Caixa da jornada",
+          roles: ["cashier"],
+          permissions: [
+            "system.access",
+            "bill.view",
+            "bill.payment.register",
+            "bill.close",
+            "table.view",
+          ],
+        }
+      : seed.user;
+  const state = continuation?.state ?? {
     tables: [],
     sessions: [],
     orders: [],
@@ -1868,11 +1994,14 @@ function journeyApiDouble(seed) {
     tickets: [],
     payments: [],
   };
-  let sequence = 0;
+  let sequence = continuation?.sequence ?? 0;
   const nextId = (prefix) => `${prefix}-${(sequence += 1)}`;
   const nowIso = () => new Date(seed.now).toISOString();
 
-  for (const [index, blueprint] of seed.tables.entries()) {
+  for (const [index, blueprint] of (continuation
+    ? []
+    : seed.tables
+  ).entries()) {
     const table = {
       id: `journey-table-${blueprint.code}`,
       tenantId: "journey-tenant",
@@ -1961,6 +2090,12 @@ function journeyApiDouble(seed) {
     orders: ordersOfSession(session.id).map(orderPayload),
     events: [],
   });
+  const billPayload = (bill) => ({
+    ...bill,
+    session: bill.tableSessionId
+      ? sessionPayload(sessionById(bill.tableSessionId))
+      : null,
+  });
   function tablePayload(table, withSessions = true) {
     const session = table.currentSessionId
       ? sessionById(table.currentSessionId)
@@ -1999,8 +2134,16 @@ function journeyApiDouble(seed) {
     bill.updatedAt = nowIso();
   }
 
-  const log = [];
+  const log = continuation?.log ?? [];
   globalThis.__journey = {
+    continueAs(nextActor) {
+      if (!["cashier", "waiter"].includes(nextActor))
+        throw new Error("Invalid journey actor");
+      sessionStorage.setItem(
+        continuationKey,
+        JSON.stringify({ state, sequence, log, actor: nextActor }),
+      );
+    },
     log,
     snapshot: () => JSON.parse(JSON.stringify(state)),
     /** O KDS é outra tela e outro ator: aqui ele entra como dublê explícito. */
@@ -2045,6 +2188,7 @@ function journeyApiDouble(seed) {
     }
     const entry = {
       method,
+      actor,
       path: url.pathname,
       status: null,
       matched: false,
@@ -2069,8 +2213,16 @@ function journeyApiDouble(seed) {
     const segments = url.pathname.split("/").filter(Boolean).slice(1);
     const at = (index) => segments[index];
 
+    if (
+      method !== "GET" &&
+      at(0) === "bills" &&
+      ["payments", "close", "split"].includes(at(2)) &&
+      actor !== "cashier"
+    ) {
+      return refuse("O recebimento é responsabilidade do caixa", 403);
+    }
     if (method === "GET") {
-      if (url.pathname === "/api/auth/me") return reply(seed.user);
+      if (url.pathname === "/api/auth/me") return reply(currentUser);
       if (url.pathname === "/api/feature-flags/effective") {
         return reply({
           flags: {
@@ -2145,13 +2297,52 @@ function journeyApiDouble(seed) {
           ? reply(sessionPayload(session))
           : refuse("Sessão de mesa não encontrada", 404);
       }
+      if (url.pathname === "/api/bills/outstanding") {
+        const live = state.bills.filter(
+          (bill) => !["CLOSED", "CANCELLED"].includes(bill.status),
+        );
+        return reply({
+          owedCents: live.reduce(
+            (sum, bill) => sum + Math.max(0, bill.totalCents - bill.paidCents),
+            0,
+          ),
+          overpaidCents: 0,
+          counts: {
+            open: live.filter((bill) => bill.status === "OPEN").length,
+            paymentRequested: live.filter(
+              (bill) => bill.status === "PAYMENT_REQUESTED",
+            ).length,
+            partiallyPaid: live.filter(
+              (bill) => bill.status === "PARTIALLY_PAID",
+            ).length,
+          },
+          measuredAt: nowIso(),
+        });
+      }
+      if (url.pathname === "/api/bills") {
+        const bills = state.bills.filter((bill) =>
+          url.searchParams.get("scope") === "closed"
+            ? ["CLOSED", "CANCELLED"].includes(bill.status)
+            : !["CLOSED", "CANCELLED"].includes(bill.status),
+        );
+        return reply({
+          data: bills.map(billPayload),
+          total: bills.length,
+          page: 1,
+          limit: 30,
+        });
+      }
       if (at(0) === "bills" && at(1) === "session") {
         const bill = billOfSession(at(2));
-        return bill ? reply(bill) : refuse("Conta não encontrada", 404);
+        return bill
+          ? reply(billPayload(bill))
+          : refuse("Conta não encontrada", 404);
       }
       if (at(0) === "bills" && segments.length === 2) {
         const bill = state.bills.find((candidate) => candidate.id === at(1));
-        return bill ? reply(bill) : refuse("Conta não encontrada", 404);
+        return bill
+          ? reply(billPayload(bill))
+          : refuse("Conta não encontrada", 404);
       }
     }
 
@@ -2392,7 +2583,7 @@ function journeyApiDouble(seed) {
         table.status = "WAITING_PAYMENT";
         table.updatedAt = nowIso();
       }
-      return reply(bill);
+      return reply(billPayload(bill));
     }
 
     if (method === "POST" && at(0) === "bills" && at(2) === "payments") {
@@ -2414,6 +2605,7 @@ function journeyApiDouble(seed) {
         branchId: "journey-branch",
         billId: bill.id,
         billSplitId: body?.billSplitId ?? null,
+        createdBy: currentUser.id,
         method: body?.method ?? "CASH",
         amountCents: applied,
         tenderedCents: received,
@@ -2425,7 +2617,7 @@ function journeyApiDouble(seed) {
         updatedAt: nowIso(),
       });
       bill.updatedAt = nowIso();
-      return reply(bill, 201);
+      return reply(billPayload(bill), 201);
     }
 
     if (method === "PATCH" && at(0) === "bills" && at(2) === "close") {
@@ -2435,9 +2627,10 @@ function journeyApiDouble(seed) {
         return refuse("A conta ainda possui valor em aberto");
       }
       bill.status = "CLOSED";
+      bill.closedBy = currentUser.id;
       bill.closedAt = nowIso();
       bill.updatedAt = nowIso();
-      return reply(bill);
+      return reply(billPayload(bill));
     }
 
     // table-sessions.service.ts:606 — a sessão só fecha com a conta fechada.
@@ -2446,7 +2639,11 @@ function journeyApiDouble(seed) {
       if (!session) return refuse("Sessão de mesa não encontrada", 404);
       if (session.status !== "OPEN") return refuse("A sessão não está aberta");
       const bill = billOfSession(session.id);
-      if (bill && bill.totalCents > 0 && bill.status !== "CLOSED") {
+      if (
+        bill &&
+        (bill.totalCents > 0 || bill.items.length > 0) &&
+        bill.status !== "CLOSED"
+      ) {
         return refuse(
           "A conta ainda não está fechada. Feche a conta antes de fechar a sessão.",
         );

@@ -48,6 +48,31 @@ const OUTCOME = "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros";
 
 const view = (): CourierRunView => parseRunView(structuredClone(fixture));
 
+/** A da vez ja na porta: no Portal v2 a porta abre depois da chegada. */
+function atDoor(from: CourierRunView): CourierRunView {
+  return {
+    ...from,
+    run: {
+      ...from.run,
+      stops: from.run.stops.map((stop) =>
+        stop.deliveryId === "del-1042"
+          ? { ...stop, arrivedAt: from.serverNow, canArrive: false }
+          : stop,
+      ),
+    },
+  };
+}
+
+/**
+ * CONCLUIR A NO PORTAL v2: abrir a porta, confirmar o pagamento (dinheiro, na
+ * API anterior sem seletor) e tocar "Entreguei" — o unico que envia.
+ */
+const conclude = (h: { click(selector: string): void }) => {
+  h.click('[data-action="door"][data-id="del-1042"]');
+  h.click('[data-action="pay-ok"][data-id="del-1042"]');
+  h.click('[data-action="deliver"][data-id="del-1042"]');
+};
+
 /** A entregue, B na vez (o que o servidor devolve ao "Entreguei" de A). */
 function delivered(from: CourierRunView): CourierRunView {
   return {
@@ -251,8 +276,8 @@ function listen(h: Harness) {
 
 /* ── V3-UX07 ──────────────────────────────────────────────────────────── */
 
-test("V3-UX07: o desfecho de A e a proxima tarefa sao ditos UMA vez, numa regiao pequena; a lista e o aviso nao repetem", async () => {
-  const before = view();
+test("V3-UX07: o desfecho de A e a proxima tarefa sao ditos UMA vez, numa regiao pequena; a lista, a festa e o aviso nao repetem", async () => {
+  const before = atDoor(view());
   const h = await mount({
     view: before,
     api: {
@@ -267,6 +292,8 @@ test("V3-UX07: o desfecho de A e a proxima tarefa sao ditos UMA vez, numa regiao
       null,
       "a lista de paradas nao mora numa regiao viva",
     );
+    h.click('[data-action="door"][data-id="del-1042"]');
+    h.click('[data-action="pay-ok"][data-id="del-1042"]');
     const heard = listen(h);
     h.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
@@ -280,13 +307,20 @@ test("V3-UX07: o desfecho de A e a proxima tarefa sao ditos UMA vez, numa regiao
     // lista, nada repetido pela faixa do topo.
     assert.deepEqual(heard.spoken(), [OUTCOME]);
     heard.stop();
-    // O foco foi para a proxima tarefa.
+    // O foco foi para a proxima tarefa (a porta fechou de volta para a rota).
     assert.equal(
       h.window.document.activeElement?.getAttribute("data-stop"),
       "del-1045",
     );
-    // A faixa visivel continua dizendo o desfecho (quem ve a tela le).
-    assert.equal(text(h.root.querySelector(".crun-notice span")), OUTCOME);
+    // Quem ve a tela le a festa do desenho — e ela e so para os olhos.
+    const party = h.root.querySelector(".crun-celebrate");
+    assert.equal(party?.getAttribute("aria-hidden"), "true");
+    assert.match(
+      text(party),
+      /Entrega concluída\s*#D-1042 · próxima parada aberta/,
+    );
+    // Nenhuma faixa repete o desfecho de um toque aceito.
+    assert.equal(h.root.querySelector(".crun-banner"), null);
   } finally {
     h.close();
   }
@@ -307,14 +341,14 @@ test("V3-UX07 / V2-U14 no portal: o relogio anda sem ser narrado — o atraso da
   });
   try {
     const late = () => text(h.root.querySelector(".crun-ret"));
-    assert.match(late(), /Passou 12 min/);
+    assert.match(late(), /12 min atrasado · a loja já sabe/);
     const heard = listen(h);
     // Dois minutos depois, a batida do GPS redesenha a tela: o atraso anda.
     perf += 2 * 60_000;
     h.interval(POSITION_INTERVAL_MS);
     await tick();
     await tick();
-    assert.match(late(), /Passou 14 min/, "o atraso anda na tela");
+    assert.match(late(), /14 min atrasado/, "o atraso anda na tela");
     // Na aba Posicao o "ha N s" anda a cada segundo.
     h.tab("posicao");
     await tick();
@@ -362,13 +396,14 @@ test("V3-UX07: a faixa de conexao so fala de estado — 'Atualizado ha N min' na
         env(3 * 60_000),
       ),
     ).querySelector('[data-key="conn"]');
+  // No Portal v2 a conexao vem colada no nome dele, curta e minuscula.
   const polling = conn("polling");
-  assert.equal(text(polling), "Atualizado há 3 min");
+  assert.equal(text(polling), "· atualizado há 3 min");
   assert.equal(polling?.closest(LIVE), null, "a idade nao e narrada");
   for (const [connection, said] of [
-    ["offline", "Sem conexão — mostrando a última leitura"],
-    ["reconnecting", "Reconectando…"],
-    ["live", "Conectado"],
+    ["offline", "· sem conexão"],
+    ["reconnecting", "· reconectando…"],
+    ["live", "· ao vivo"],
   ] as const) {
     const node = conn(connection);
     assert.equal(text(node), said);
@@ -380,7 +415,7 @@ test("V3-UX07: a faixa de conexao so fala de estado — 'Atualizado ha N min' na
 
 for (const reduceMotion of [false, true])
   test(`V3-UX05: concluir A com movimento ${reduceMotion ? "reduzido" : "ligado"} — B ja e a da vez e o toque nela sai na hora`, async () => {
-    const before = view();
+    const before = atDoor(view());
     const sent: string[] = [];
     const h = await mount({
       view: before,
@@ -397,14 +432,19 @@ for (const reduceMotion of [false, true])
       },
     });
     try {
-      h.click('[data-action="deliver"][data-id="del-1042"]');
+      conclude(h);
       await tick();
       const next = h.root.querySelector('.crun-stop[data-stop="del-1045"]');
       assert.equal(next?.getAttribute("data-state"), "active");
       assert.equal(h.window.document.activeElement, next);
-      const arrive = next?.querySelector('[data-action="arrive"]');
+      // O "Cheguei no local" de B e o botao preso embaixo, ja aceso — a festa
+      // de A esta na tela, mas nao segura o toque (pointer-events: none).
+      const arrive = h.root.querySelector(
+        '.crun-cta[data-action="arrive"][data-id="del-1045"]',
+      );
       assert.ok(arrive, "o Cheguei de B ja esta la");
       assert.equal(arrive.hasAttribute("disabled"), false);
+      assert.ok(h.root.querySelector(".crun-celebrate"));
       // Nenhuma espera de animacao: o toque em B sai na mesma volta.
       h.click('[data-action="arrive"][data-id="del-1045"]');
       await tick();
@@ -504,31 +544,45 @@ test("V3-UX09: no alto contraste do sistema, a escolha feita, a aba atual e o ca
     /\.crun-stop[^{]*\{[^}]*border[^;]*CanvasText/,
     "o cartao ganha borda",
   );
+  // No Portal v2 o estado mora em marcas pintadas (as barras da rota e da
+  // porta, o ponto da pilula e do pagamento): elas continuam pintadas.
+  const painted = /([^{}]+)\{[^}]*forced-color-adjust:\s*none/.exec(forced);
+  assert.ok(painted, "as marcas de estado continuam pintadas");
+  for (const mark of [
+    ".crun-route__bars i",
+    ".crun-door__steps i",
+    ".crun-pill i",
+  ])
+    assert.ok(painted[1]!.includes(mark), `${mark} sem forced-color-adjust`);
+  // E o festejo nao segura o toque da proxima parada (V3-UX05).
   assert.match(
-    forced,
-    /::before[^{]*\{[^}]*forced-color-adjust:\s*none/,
-    "a borda de estado continua pintada",
+    sheet("courier.css"),
+    /\.crun-celebrate\s*\{[^}]*pointer-events:\s*none/,
   );
 });
 
 /* ── V3-UX01 ──────────────────────────────────────────────────────────── */
 
-test("V3-UX01: na parada da vez, endereco, navegacao, o que cobrar e a acao vem antes dos itens", () => {
+test("V3-UX01: na parada da vez, endereco, navegacao, o que cobrar e a acao — os itens ficam no detalhe", () => {
   const doc = documentOf(renderApp(ready(), env()));
   const card = doc.querySelector('.crun-stop[data-stop="del-1042"]');
   assert.ok(card);
+  // A acao e o botao preso embaixo (Portal v2): sempre a vista, depois do
+  // cartao na leitura. Os itens moram no detalhe e na porta.
   const order = [
-    ".crun-stop__addr",
-    ".crun-navigate",
-    ".crun-stop__pay",
-    '[data-action="deliver"]',
-    '[data-action="arrive"]',
-    'details[data-detail="items:del-1042"]',
-  ].map((selector) => {
-    const node = card.querySelector(selector);
-    assert.ok(node, `falta ${selector}`);
+    card.querySelector(".crun-stop__addr"),
+    card.querySelector(".crun-acts"),
+    card.querySelector(".crun-payline"),
+    doc.querySelector('.crun-dock [data-action="arrive"][data-id="del-1042"]'),
+  ].map((node, index) => {
+    assert.ok(node, `falta o passo ${index}`);
     return node;
   });
+  assert.equal(card.querySelector(".crun-stop__items, .crun-items"), null);
+  const detail = documentOf(
+    renderApp({ ...ready(), screen: { type: "stop", id: "del-1042" } }, env()),
+  );
+  assert.match(text(detail.querySelector(".crun-items")), /2×\s*Marmita P/);
   for (let index = 1; index < order.length; index += 1)
     assert.ok(
       order[index - 1]!.compareDocumentPosition(order[index]!) &
@@ -550,13 +604,11 @@ test("V3-UX01: com a API de hoje, 'Tive um problema na corrida' vem depois das p
     stop.incidents = [];
   }
   const doc = documentOf(renderApp(ready(parseRunView(raw)), env()));
-  const trigger = doc.querySelector('details[data-detail="inc:run"]');
-  assert.ok(trigger, "a saida continua na aba Agora");
-  assert.equal(
-    trigger.closest(".crun-route-overview"),
-    null,
-    "fora do resumo do topo",
+  const trigger = doc.querySelector(
+    '[data-action="incident-open"][data-id="run"]',
   );
+  assert.ok(trigger, "a saida continua na aba Agora");
+  assert.equal(trigger.closest(".crun-route"), null, "fora do resumo do topo");
   const list = doc.querySelector(".crun-stops")!;
   assert.ok(
     list.compareDocumentPosition(trigger) &
@@ -580,9 +632,7 @@ test("V3-UX01: com a API de hoje, 'Tive um problema na corrida' vem depois das p
     },
   ];
   const withIncident = documentOf(renderApp(ready(parseRunView(raw)), env()));
-  assert.ok(
-    withIncident.querySelector('.crun-route-overview [data-key="i:inc-run"]'),
-  );
+  assert.ok(withIncident.querySelector('.crun-route [data-key="i:inc-run"]'));
 });
 
 /* ── V3-INC02 ─────────────────────────────────────────────────────────── */
@@ -640,7 +690,7 @@ test("V3-INC02 / V3-UX07 no portal: a correcao que chega com ele na rua e dita U
     assert.match(
       text(
         h.root.querySelector(
-          '.crun-stop[data-stop="del-1042"] .crun-stop__who',
+          '.crun-stop[data-stop="del-1042"] .crun-stop__open',
         ),
       ),
       /Rua Corrigida, 99.*Endereço corrigido pela loja/,
@@ -658,10 +708,13 @@ test("V3-INC02 / V3-UX07 no portal: a correcao que chega com ele na rua e dita U
 });
 
 test("V3-INC02 no portal: a correcao do destino pela loja e dita no cartao, junto do endereco novo, uma vez so", () => {
-  const doc = documentOf(renderApp(ready(corrected("fixed")), env()));
+  const doc = documentOf(
+    renderApp({ ...ready(corrected("fixed")), navigationApp: "google" }, env()),
+  );
   const card = doc.querySelector('.crun-stop[data-stop="del-1042"]');
   assert.ok(card);
-  const who = card.querySelector(".crun-stop__who");
+  // O destino do cartao (endereco, bairro, cliente e a frase) e um bloco so.
+  const who = card.querySelector(".crun-stop__open");
   assert.match(text(who), /Rua Corrigida, 99/);
   assert.match(
     text(who),
@@ -712,25 +765,41 @@ function longTexts(): CourierRunView {
   return parseRunView(raw);
 }
 
-test("V3-UX02: nome, endereco, bairro e recado longos chegam inteiros ao cartao, no corpo visivel", () => {
+test("V3-UX02: nome, endereco, bairro e recado longos chegam inteiros ao cartao e ao detalhe, no corpo visivel", () => {
   const doc = documentOf(renderApp(ready(longTexts()), env()));
   const card = doc.querySelector('.crun-stop[data-stop="del-1042"]');
   assert.ok(card);
-  assert.equal(text(card.querySelector(".crun-stop__name")), LONG.name);
-  assert.equal(text(card.querySelector(".crun-stop__addr")), LONG.address);
-  assert.equal(text(card.querySelector(".crun-stop__hood")), LONG.hood);
+  assert.equal(text(card.querySelector(".crun-stop__who")), LONG.name);
+  // O desenho poe a rua com o numero no titulo e o complemento embaixo, com o
+  // bairro: nenhuma letra do endereco fica de fora.
+  const [street, rest] = LONG.address.split(" · ");
+  assert.equal(text(card.querySelector(".crun-stop__addr")), street);
   assert.equal(
-    text(card.querySelector(".crun-stop-instructions p")),
-    LONG.note,
+    text(card.querySelector(".crun-stop__hood")),
+    `${rest} · ${LONG.hood}`,
   );
-  // Na parada ja relatada o nome continua inteiro (a folha e que decide se
-  // quebra; o teste de baixo cuida dela).
-  const reported = doc.querySelector('.crun-stop[data-stop="del-1041"]');
-  assert.ok(reported);
-  assert.equal(
-    text(
-      reported.querySelector(".crun-stop__meta > span:not(.crun-stop__state)"),
+  // O recado mora no detalhe da entrega, inteiro.
+  const detail = documentOf(
+    renderApp(
+      { ...ready(longTexts()), screen: { type: "stop", id: "del-1042" } },
+      env(),
     ),
+  );
+  assert.equal(
+    text(detail.querySelector(".crun-note p:last-child")),
+    `“${LONG.note}”`,
+  );
+  assert.equal(text(detail.querySelector(".crun-contact__who b")), LONG.name);
+  assert.equal(text(detail.querySelector(".crun-detail__addr")), street);
+  // Na parada ja relatada (sem baixa) o nome continua inteiro no detalhe.
+  const reported = documentOf(
+    renderApp(
+      { ...ready(longTexts()), screen: { type: "stop", id: "del-1041" } },
+      env(),
+    ),
+  );
+  assert.equal(
+    text(reported.querySelector(".crun-contact__who b")),
     LONG.reportedName,
   );
 });
@@ -744,9 +813,14 @@ function innerRules(css: string): Array<{ selector: string; body: string }> {
   return out;
 }
 
-/** O valor em px de um `font-size` (rem, px ou token `--store-text-*`); clamp vale o piso. */
+/**
+ * O valor em px de um `font-size` (rem, px ou token `--store-text-*` /
+ * `--crun-fs-*` do Portal v2); clamp vale o piso.
+ */
 function fontPx(value: string, tokens: Map<string, string>): number | null {
-  const token = /^var\((--store-text-[a-z]+)\)$/.exec(value.trim());
+  const token = /^var\((--store-text-[a-z]+|--crun-fs-[0-9-]+)\)$/.exec(
+    value.trim(),
+  );
   if (token) {
     const resolved = tokens.get(token[1]!);
     return resolved === undefined ? null : fontPx(resolved, tokens);
@@ -766,16 +840,20 @@ test("V3-UX02: as folhas do portal nao cortam nem encolhem o essencial da parada
     sheet("courier.css") +
     sheet("journey.css");
   for (const match of tokenSources.matchAll(
-    /(--store-text-[a-z]+):\s*([^;]+);/g,
+    /(--store-text-[a-z]+|--crun-fs-[0-9-]+):\s*([^;]+);/g,
   ))
     if (!tokens.has(match[1]!)) tokens.set(match[1]!, match[2]!.trim());
   const rules = innerRules(sheet("courier.css") + sheet("journey.css"));
+  // O essencial da parada no Portal v2: no cartao da vez (cliente, rua,
+  // complemento e bairro) e no detalhe (rua, bairro, recado, contato).
   const ESSENTIAL = [
-    "crun-stop__name",
+    "crun-stop__who",
     "crun-stop__addr",
     "crun-stop__hood",
-    "crun-stop__note",
-    "crun-stop-instructions",
+    "crun-detail__addr",
+    "crun-detail__hood",
+    "crun-note",
+    "crun-contact__who",
   ];
   // A regra estiliza o PROPRIO no essencial quando a classe esta no ultimo
   // composto do seletor (".crun-stop-instructions b" estiliza o rotulo).
@@ -791,7 +869,7 @@ test("V3-UX02: as folhas do portal nao cortam nem encolhem o essencial da parada
       );
     });
   const styled = rules.filter((rule) => targets(rule.selector));
-  assert.ok(styled.length >= 10, `regras achadas: ${styled.length}`);
+  assert.ok(styled.length >= 7, `regras achadas: ${styled.length}`);
   for (const rule of styled) {
     assert.doesNotMatch(
       rule.body,
@@ -815,30 +893,30 @@ test("V3-UX02: as folhas do portal nao cortam nem encolhem o essencial da parada
     assert.ok(px >= 14, `${rule.selector}: ${size} = ${px} px`);
   }
   // Nome, endereco e recado quebram a palavra que sozinha nao cabe.
-  for (const name of [
-    "crun-stop__name",
-    "crun-stop__addr",
-    "crun-stop-instructions",
+  for (const selector of [
+    ".crun-stop__who",
+    ".crun-stop__addr",
+    ".crun-detail__addr",
+    ".crun-note p:last-child",
+    ".crun-row__body b",
   ])
     assert.ok(
       rules.some(
         (rule) =>
-          new RegExp(`^\\.${name}$`).test(rule.selector) &&
+          rule.selector === selector &&
           /overflow-wrap\s*:\s*break-word/.test(rule.body),
       ),
-      `${name} sem overflow-wrap`,
+      `${selector} sem overflow-wrap`,
     );
-  // O nome na parada relatada: `courier.css` o poe numa linha com
-  // reticencias; `journey.css` (mesma camada, seletor mais especifico) devolve
-  // a quebra. Sem esta regra o nome longo sairia cortado.
-  const reportedName = rules.find(
-    (rule) =>
-      rule.selector ===
-      ".crun-stop--done .crun-stop__meta > span:not(.crun-stop__state)",
+  // A linha de cada parada compacta (o endereco, ou o bairro depois da baixa)
+  // tambem nao corta nem vira linha unica.
+  const row = rules.find((rule) => rule.selector === ".crun-row__body b");
+  assert.ok(row);
+  assert.doesNotMatch(
+    row.body,
+    /white-space\s*:\s*nowrap|text-overflow|line-clamp/,
   );
-  assert.ok(reportedName, "a regra que devolve a quebra ao nome relatado");
-  assert.match(reportedName.body, /white-space\s*:\s*normal/);
-  assert.match(reportedName.body, /overflow-wrap\s*:\s*break-word/);
-  const size = /font-size\s*:\s*([^;]+)/.exec(reportedName.body)?.[1];
-  assert.ok(size && (fontPx(size, tokens) ?? 0) >= 14);
+  assert.ok(
+    (fontPx(/font-size\s*:\s*([^;]+)/.exec(row.body)![1]!, tokens) ?? 0) >= 14,
+  );
 });

@@ -3443,6 +3443,7 @@ function authenticatedQualityFixtureScript() {
         id: `quality-waiter-bill-item-${index}`,
         billId: `quality-waiter-bill-${index}`,
         orderItemId: item.id,
+        nameSnapshot: item.product.name,
         description: item.product.name,
         quantity: item.quantity,
         unitPriceCents: item.unitPriceCents,
@@ -3565,8 +3566,6 @@ function authenticatedQualityFixtureScript() {
         "bill.view",
         "bill.manage",
         "bill.request_payment",
-        "bill.close",
-        "bill.payment.register",
         "product.view",
         "category.view",
         "customer.view",
@@ -4886,6 +4885,18 @@ function authenticatedQualityFixtureScript() {
       // assercoes procura. Ler a semente e afirmar sobre uma escolha que o app
       // nunca fez. Sem ela, a varredura encontra exatamente a chave que a tela
       // mantem.
+      if (globalThis.location.pathname === "/waiter/tables/quality-waiter-table-6/checkout") {
+        // Exercise a real handoff from OPEN, even for an owner with finance grants.
+        waiterFixtures["/api/auth/me"].roles = ["owner", "waiter"];
+        waiterFixtures["/api/auth/me"].permissions.push("bill.close", "bill.payment.register");
+        for (const [path, value] of Object.entries(waiterFixtures)) {
+          if (path === "/api/bills/session/quality-waiter-session-6") value.status = "OPEN";
+          if (path === "/api/table-sessions/quality-waiter-session-6" && value.bill) value.bill.status = "OPEN";
+        }
+        const table = waiterFixtures["/api/tables"].find((row) => row.id === "quality-waiter-table-6");
+        table.status = "OCCUPIED";
+        for (const session of table.sessions ?? []) if (session.bill) session.bill.status = "OPEN";
+      }
       const waiterAudit = {
         scenarioCount: waiterFixtures["/api/tables"].length,
         requests: [],
@@ -5215,51 +5226,42 @@ function authenticatedQualityFixtureScript() {
           }
         }
         if (
-          waiterRoute &&
-          method === "POST" &&
-          segments.length === 5 &&
-          segments[2] === "bills" &&
-          segments[4] === "payments"
+          waiterRoute && method === "PATCH" && segments.length === 5 &&
+          segments[2] === "bills" && segments[4] === "request-payment"
         ) {
           const billId = segments[3];
           let updatedBill = null;
-          const updateBill = (bill) => {
+          const requestBill = (bill) => {
             if (!bill || bill.id !== billId) return;
-            const received = Math.max(0, Number(body?.amountCents ?? 0));
-            const applied = Math.min(
-              received,
-              Math.max(0, bill.totalCents - bill.paidCents),
-            );
-            bill.paidCents += applied;
-            bill.status =
-              bill.paidCents >= bill.totalCents ? "PAID" : "PARTIALLY_PAID";
+            bill.status = "PAYMENT_REQUESTED";
             bill.updatedAt = new Date().toISOString();
-            bill.payments = [
-              ...(bill.payments ?? []),
-              {
-                id:
-                  "quality-waiter-payment-runtime-" +
-                  String(bill.payments?.length ?? 0),
-                billId,
-                method: body?.method ?? "CASH",
-                amountCents: received,
-                status: "CONFIRMED",
-                note: body?.note ?? null,
-                createdAt: bill.updatedAt,
-                updatedAt: bill.updatedAt,
-              },
-            ];
             updatedBill = bill;
           };
-          for (const session of waiterSessions()) updateBill(session.bill);
+          for (const session of waiterSessions()) requestBill(session.bill);
           for (const table of waiterFixtures["/api/tables"]) {
-            for (const session of table.sessions ?? []) updateBill(session.bill);
+            for (const session of table.sessions ?? []) {
+              if (session.bill?.id === billId) table.status = "WAITING_PAYMENT";
+              requestBill(session.bill);
+            }
           }
           for (const [path, candidate] of Object.entries(waiterFixtures)) {
-            if (path.startsWith("/api/bills/session/")) updateBill(candidate);
+            if (path.startsWith("/api/bills/session/")) requestBill(candidate);
           }
-          if (updatedBill) return respond(updatedBill);
+          if (updatedBill) {
+            const session = waiterSessions().find((row) => row.bill?.id === billId);
+            waiterAudit.handoff = {
+              billStatus: updatedBill.status,
+              totalCents: updatedBill.totalCents,
+              paidCents: updatedBill.paidCents,
+              sessionStatus: session?.status,
+            };
+            return respond(updatedBill);
+          }
         }
+        if (waiterRoute && method !== "GET" && (
+          segments[2] === "payments" ||
+          (segments[2] === "bills" && ["payments", "close", "split"].includes(segments[4]))
+        )) return respond({ message: "Cashier authority required" }, 403);
         return respond({
           code: "QUALITY_FIXTURE_NOT_IMPLEMENTED",
           message: "Endpoint fora do fixture deterministico do gate.",
@@ -8774,92 +8776,49 @@ async function browserInteractionAudit(pathname) {
 
   if (pathname === "/waiter/tables/quality-waiter-table-6/checkout") {
     const originalPathname = window.location.pathname;
-    const payButton = await waitFor(() => {
-      const candidate = document.querySelector(
-        ".wt-actions-fixed .wt-btn-primary",
-      );
-      return candidate instanceof HTMLButtonElement && !candidate.disabled
-        ? candidate
-        : null;
+    const sendButton = await waitFor(() => {
+      const candidate = document.querySelector(".wt-checkout-page .wt-btn-primary");
+      return candidate instanceof HTMLButtonElement && !candidate.disabled ? candidate : null;
     });
-    /*
-      O ESTADO DE CHEGADA DA TELA, fotografado ANTES do clique.
-
-      "não recebeu resposta" cobria dois mundos opostos: "a CTA nunca ficou
-      clicável" e "cliquei e nada saiu". Foi exatamente o que aconteceu quando
-      dois efeitos disputaram o campo de valor e ele nasceu vazio — a CTA fica
-      cinza por `amountCents === null`, e o gate reprovava três vezes sem
-      apontar o campo. Estes três campos nomeiam a causa na própria evidência:
-      o valor com que a tela nasceu, o rótulo da CTA e o motivo visível do
-      bloqueio, se houver.
-    */
-    const arrivalAmount =
-      document.querySelector(".wt-money-input input")?.value ?? null;
-    const ctaLabel =
-      document
-        .querySelector(".wt-actions-fixed .wt-btn-primary")
-        ?.textContent?.trim() ?? null;
-    const blockedReason =
-      document.querySelector(".wt-blocked-reason")?.textContent?.trim() ?? null;
-    if (payButton instanceof HTMLElement) payButton.click();
-    const paymentResponse = await waitFor(() => {
-      const request = globalThis.__waiterQuality?.requests.find(
-        (request) =>
-          request.method === "POST" &&
-          request.path === "/api/bills/quality-waiter-bill-6/payments",
-      );
+    const balanceBefore = document.querySelector(".wt-payment-balance strong")?.textContent?.trim();
+    if (sendButton instanceof HTMLElement) sendButton.click();
+    const handoffResponse = await waitFor(() => {
+      const request = globalThis.__waiterQuality?.requests.find((request) =>
+        request.method === "PATCH" && request.path === "/api/bills/quality-waiter-bill-6/request-payment");
       return request?.status != null ? request : null;
     });
-    const receipt = await waitFor(() =>
-      document.querySelector(".wt-payment-success .wt-payment-receipt"),
-    );
-    const receiptAmount = receipt?.querySelector("strong")?.textContent?.trim();
-    const stayedOnCheckout = window.location.pathname === originalPathname;
+    const confirmed = await waitFor(() =>
+      !document.querySelector(".wt-checkout-page .wt-btn-primary") && document.querySelector(".wt-cashier-handoff [role=status]"));
+    const balanceAfter = document.querySelector(".wt-payment-balance strong")?.textContent?.trim();
+    const financialWrites = (globalThis.__waiterQuality?.requests ?? []).filter((request) =>
+      request.method !== "GET" && (
+        request.path.startsWith("/api/payments/") ||
+        /\/api\/bills\/[^/]+\/(payments|close|split)(?:\/|$)/.test(request.path) ||
+        /\/api\/table-sessions\/[^/]+\/close$/.test(request.path)));
+    const handoff = globalThis.__waiterQuality?.handoff;
     result.checks.push({
       name: "waiter-checkout-confirmation",
-      arrivalAmount,
-      ctaLabel,
-      blockedReason,
-      payButtonReady: payButton instanceof HTMLElement,
-      paymentStatus: paymentResponse?.status ?? null,
-      paymentSucceeded: paymentResponse?.ok === true,
-      receiptVisible: receipt instanceof HTMLElement,
-      receiptAmount: receiptAmount ?? null,
-      stayedOnCheckout,
+      handoffStatus: handoffResponse?.status ?? null,
+      confirmed: confirmed instanceof HTMLElement,
+      balanceBefore: balanceBefore ?? null,
+      balanceAfter: balanceAfter ?? null,
+      financialWrites: financialWrites.length,
+      handoff: handoff ?? null,
+      stayedOnCheckout: window.location.pathname === originalPathname,
     });
-    /*
-      A TELA DE RECEBER NASCE PRONTA PARA COBRAR.
-
-      O gate clica na CTA e mais nada — que é o que o garçom faz. Se o campo
-      chega vazio, a CTA nasce cinza e o dinheiro só entra para quem adivinhar
-      tocar num atalho de valor. Afirmar isto separado do clique é o que impede
-      a falha de aparecer três passos à frente da causa.
-    */
-    if (!arrivalAmount || !arrivalAmount.replace(/\D/g, "").includes("132")) {
-      failures.push(
-        `waiter checkout arrives without the amount to charge (field: ${JSON.stringify(arrivalAmount)})`,
-      );
+    if (!(sendButton instanceof HTMLElement) || handoffResponse?.ok !== true || !(confirmed instanceof HTMLElement)) {
+      failures.push("waiter cashier handoff did not confirm the request-payment response");
     }
-    if (!(payButton instanceof HTMLElement) || !paymentResponse) {
-      failures.push(
-        "waiter checkout payment interaction did not receive a response",
-      );
-    } else if (paymentResponse.ok !== true) {
-      failures.push(
-        `waiter checkout payment failed with status ${paymentResponse.status}`,
-      );
+    if (!balanceBefore?.includes("132") || balanceAfter !== balanceBefore) {
+      failures.push("waiter handoff changed or lost the unpaid balance");
     }
-    if (!(receipt instanceof HTMLElement)) {
-      failures.push("waiter checkout did not render a payment receipt");
+    if (handoff?.billStatus !== "PAYMENT_REQUESTED" || handoff?.paidCents !== 0 || handoff?.sessionStatus !== "OPEN") {
+      failures.push("waiter handoff must keep the bill unpaid and the table session open");
     }
-    if (!receiptAmount || !receiptAmount.includes("132")) {
-      failures.push(
-        "waiter checkout receipt does not highlight amount received",
-      );
+    if (financialWrites.length || document.querySelector(".wt-money-input,.wt-terminal,.wt-payment-receipt")) {
+      failures.push("waiter mode exposed or invoked a cashier payment operation");
     }
-    if (!stayedOnCheckout) {
-      failures.push("waiter checkout navigated before receipt acknowledgement");
-    }
+    if (window.location.pathname !== originalPathname) failures.push("waiter handoff navigated before confirmation");
   }
 
   if (pathname === "/app/tables") {

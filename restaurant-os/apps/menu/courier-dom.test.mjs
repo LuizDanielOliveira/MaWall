@@ -33,25 +33,44 @@ test("courier DOM keeps hostile server fields and code drafts as text", () => {
       codeDraft: { stopId: view.run.stops[1].deliveryId, value: hostile },
     };
     const root = window.document.getElementById("root");
+    const links = () =>
+      [...root.querySelectorAll("a[href]")].every((a) => {
+        const href = a.getAttribute("href");
+        if (/^(#|tel:)/.test(href)) return true;
+        const url = new URL(href);
+        return url.protocol === "https:" && ["www.google.com", "waze.com"].includes(url.hostname) && a.getAttribute("referrerpolicy") === "no-referrer" && a.rel.includes("noreferrer");
+      });
+    // A rota (Portal v2): cabecalho, cartao da vez e a folha "Abrir rota no…".
     root.replaceChildren(
-      renderAppFragment(state, { nowPerf: 1000 }, window.document),
+      renderAppFragment(
+        { ...state, sheet: { type: "nav", id: view.run.stops[1].deliveryId } },
+        { nowPerf: 1000 },
+        window.document,
+      ),
     );
     assert.equal(
       root.querySelectorAll("script,img,[onerror],[onclick]").length,
       0,
     );
     assert.equal(root.querySelector(".crun-hd__name").textContent, hostile);
-    assert.equal(root.querySelector(".crun-code__field").value, hostile);
-    assert.ok(root.querySelector("svg path"));
-    assert.ok(root.querySelector('[data-action="code-go"]'));
-    assert.ok(
-      [...root.querySelectorAll("a[href]")].every((a) => {
-        const href = a.getAttribute("href");
-        if (/^(#|tel:)/.test(href)) return true;
-        const url = new URL(href);
-        return url.protocol === "https:" && ["www.google.com", "waze.com"].includes(url.hostname) && a.getAttribute("referrerpolicy") === "no-referrer" && a.rel.includes("noreferrer");
-      }),
+    assert.equal(root.querySelector(".crun-hd__store").textContent, hostile);
+    assert.ok(root.querySelector(".crun-glyph--pin"));
+    assert.ok(links());
+    // A porta: o rascunho do codigo volta como VALOR do campo, nunca marcacao.
+    root.replaceChildren(
+      renderAppFragment(
+        { ...state, screen: { type: "door", id: view.run.stops[1].deliveryId } },
+        { nowPerf: 1000 },
+        window.document,
+      ),
     );
+    assert.equal(
+      root.querySelectorAll("script,img,[onerror],[onclick]").length,
+      0,
+    );
+    assert.equal(root.querySelector(".crun-code__field").value, hostile);
+    assert.ok(root.querySelector('[data-action="code-go"]'));
+    assert.ok(links());
   } finally {
     window.close();
   }

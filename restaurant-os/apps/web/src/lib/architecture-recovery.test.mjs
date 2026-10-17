@@ -7,6 +7,7 @@ import ts from "typescript";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { io } from "socket.io-client";
 import { EFFECTIVE_FEATURE_FLAGS_FRESHNESS_MS } from "./effective-feature-flags.js";
+import { loadCjs } from "./testing/load-cjs.mjs";
 
 const require = createRequire(import.meta.url);
 function load(path, overrides = {}) {
@@ -31,12 +32,7 @@ const { createRealtimeAuthRecovery } = load(
   "../realtime/realtime-auth-recovery.ts",
 );
 const { prepareBranchLocale } = load("./locale-preparation.ts");
-const router = load("../realtime/realtime-query-router.ts", {
-  require: (name) =>
-    name === "./delivery-query-invalidation"
-      ? { invalidateDeliveryQueries: () => Promise.resolve() }
-      : require(name),
-});
+const router = loadCjs("realtime/realtime-query-router.ts");
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const deferred = () => {
   let resolve;

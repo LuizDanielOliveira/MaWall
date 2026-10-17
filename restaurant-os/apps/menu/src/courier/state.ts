@@ -325,7 +325,47 @@ export type AppState = Readonly<{
     open?: string | null;
     detail?: CourierReceipt | null;
   }> | null;
+  /*
+   * ── PORTAL v2 (Claude Design, 30/09/2026) ───────────────────────────────
+   * Estado SO DE TELA: nada daqui vai para o servidor nem decide entrega.
+   */
+  /** A tela empurrada por cima das abas: o detalhe da parada ou a porta. */
+  screen: Readonly<{ type: "stop" | "door"; id: string }> | null;
+  /** A folha de baixo: escolher o app de rota, ou "Tive um problema". */
+  sheet: Readonly<{ type: "nav" | "incident"; id: string }> | null;
+  /** "Lembrar minha escolha" da folha de rota. */
+  navRemember: boolean;
+  /** As sacolas marcadas na saida nova (ids de entrega). */
+  bags: readonly string[];
+  /** As saidas que ele ja conferiu neste aparelho (`departureKey`). */
+  departed: readonly string[];
+  /**
+   * O pagamento confirmado no passo 2: base, forma, troco e declaracao
+   * congelados. Uma mudanca nao pode trocar o que ele disse ter recebido.
+   */
+  doorPaid: Readonly<{ stopId: string; confirmation: string }> | null;
+  /** Conta as recusas do codigo: alterna a animacao do campo. */
+  shake: number;
+  /** O aviso que desce do topo e some sozinho. */
+  toast: Toast | null;
+  /** A tela verde do "Entreguei" aceito. */
+  celebrate: Readonly<{ title: string; sub: string }> | null;
 }>;
+
+export type Toast = Readonly<{
+  id: number;
+  title: string;
+  sub: string | null;
+  kind: "ok" | "err" | "warn" | "info";
+  /**
+   * Fala ao leitor de tela? O desfecho de um comando ja e dito pelo
+   * anunciador (`announce`); so o aviso que nao tem outro lugar fala aqui.
+   */
+  speak: boolean;
+}>;
+
+/** Quantas saidas conferidas o aparelho lembra. */
+export const DEPARTED_LIMIT = 20;
 
 export type Action =
   | Readonly<{ type: "journey-open"; id: string }>
@@ -407,7 +447,17 @@ export type Action =
     }>
   | Readonly<{ type: "notice"; notice: Notice }>
   | Readonly<{ type: "position-consent"; consent: boolean }>
-  | Readonly<{ type: "position-status"; status: PositionStatus; at?: number }>;
+  | Readonly<{ type: "position-status"; status: PositionStatus; at?: number }>
+  /* ── PORTAL v2: estado de tela ── */
+  | Readonly<{ type: "screen"; screen: AppState["screen"] }>
+  | Readonly<{ type: "sheet"; sheet: AppState["sheet"] }>
+  | Readonly<{ type: "nav-remember"; on: boolean }>
+  | Readonly<{ type: "bag"; id: string }>
+  | Readonly<{ type: "depart"; key: string }>
+  | Readonly<{ type: "door-paid"; stopId: string | null }>
+  | Readonly<{ type: "shake" }>
+  | Readonly<{ type: "toast"; toast: Toast | null }>
+  | Readonly<{ type: "celebrate"; celebrate: AppState["celebrate"] }>;
 
 export function initialState(
   input: Readonly<{
@@ -415,9 +465,19 @@ export function initialState(
     navigationApp?: "google" | "waze" | null;
     consent?: boolean;
     goneBranch?: BranchCache | null;
+    departed?: readonly string[];
   }> = {},
 ): AppState {
   return {
+    screen: null,
+    sheet: null,
+    navRemember: true,
+    bags: [],
+    departed: (input.departed ?? []).slice(-DEPARTED_LIMIT),
+    doorPaid: null,
+    shake: 0,
+    toast: null,
+    celebrate: null,
     journey: null,
     trackingBusy: false,
     phase: "loading",
@@ -579,12 +639,33 @@ export function uncertainFailure(
   );
 }
 
+/** So entradas do pagamento; revisao da rota e rascunhos de outra parada nao entram. */
+function paymentConfirmation(
+  stop: CourierStop,
+  draft: DeclarationDraft,
+  doorV2: boolean,
+): string {
+  return JSON.stringify([
+    doorV2,
+    stop.payment,
+    draft?.stopId === stop.deliveryId ? draft : null,
+  ]);
+}
+
+function clearForStop<T extends { stopId: string }>(
+  held: T | null,
+  stopId: string,
+): T | null {
+  return held?.stopId === stopId ? null : held;
+}
+
 export function reduce(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "journey-open":
       return {
         ...state,
         completion: null,
+        sheet: null,
         journey: {
           id: action.id,
           data: null,
@@ -696,6 +777,12 @@ export function reduce(state: AppState, action: Action): AppState {
         receipt: null,
         runs: null,
         position: { ...state.position, status: "off" },
+        screen: null,
+        sheet: null,
+        bags: [],
+        doorPaid: null,
+        toast: null,
+        celebrate: null,
       };
     case "connection":
       // "Conectado" so depois de uma revisao observada: o canal de pe sem
@@ -740,7 +827,13 @@ export function reduce(state: AppState, action: Action): AppState {
     case "tab":
       return state.tab === action.tab
         ? state
-        : { ...state, tab: action.tab, completion: null };
+        : {
+            ...state,
+            tab: action.tab,
+            completion: null,
+            screen: null,
+            sheet: null,
+          };
     case "navigation-app":
       return state.navigationApp === action.app
         ? state
@@ -944,9 +1037,16 @@ export function reduce(state: AppState, action: Action): AppState {
         };
       }
       const text = failureMessage(action.kind, { code: action.code ?? null });
+      // A base mudou no servidor (409): como a recusa local do PAY10, a porta
+      // volta ao pagamento para ele conferir o valor novo.
+      const rebased =
+        cmd.envelope.kind === "deliver" &&
+        action.code === "COURIER_PAYMENT_BASIS_CHANGED" &&
+        state.doorPaid?.stopId === stopId;
       return {
         ...state,
         commands: rest,
+        doorPaid: rebased ? null : state.doorPaid,
         notice: { tone: "error", text },
         // O mesmo erro, no cartao do alvo e no anunciador: a faixa do topo
         // pode estar fora da tela, e a proxima leitura a apaga.
@@ -1007,36 +1107,37 @@ export function reduce(state: AppState, action: Action): AppState {
        * que digitou. A recusa da nota daquela parada sai, porque a proxima
        * tentativa e outra.
        */
-      const same = state.declarationDraft?.stopId === action.stopId;
-      if (same && state.declarationDraft?.method === action.method)
+      const draft = state.declarationDraft;
+      const same = draft?.stopId === action.stopId;
+      if (same && draft.method === action.method)
         return state;
       return {
         ...state,
+        doorPaid: clearForStop(state.doorPaid, action.stopId),
         declarationDraft: {
           stopId: action.stopId,
           method: action.method,
-          tendered: same ? (state.declarationDraft?.tendered ?? null) : null,
+          tendered: same ? draft.tendered : null,
         },
-        declarationError:
-          state.declarationError?.stopId === action.stopId
-            ? null
-            : state.declarationError,
+        declarationError: clearForStop(state.declarationError, action.stopId),
       };
     }
     case "declare-tendered": {
       // So o texto muda — e a tela NAO redesenha enquanto ele digita (ver
       // `quietly` em `app.ts`), entao a recusa anterior fica onde esta, como no
       // rascunho do codigo.
-      const same = state.declarationDraft?.stopId === action.stopId;
-      if (same && state.declarationDraft?.tendered === action.value)
+      const draft = state.declarationDraft;
+      const same = draft?.stopId === action.stopId;
+      if (same && draft.tendered === action.value)
         return state;
       return {
         ...state,
+        doorPaid: clearForStop(state.doorPaid, action.stopId),
         declarationDraft: {
           // O resto do rascunho (a escolha da porta v2) fica.
-          ...(same ? state.declarationDraft : null),
+          ...(same ? draft : null),
           stopId: action.stopId,
-          method: same ? (state.declarationDraft?.method ?? null) : null,
+          method: same ? draft.method : null,
           tendered: action.value,
         },
       };
@@ -1047,6 +1148,8 @@ export function reduce(state: AppState, action: Action): AppState {
       return {
         ...state,
         declarationError: { stopId: action.stopId, text: action.text },
+        // A porta v2: o pagamento que nao fecha volta ao passo do pagamento.
+        doorPaid: clearForStop(state.doorPaid, action.stopId),
       };
     case "pay": {
       /*
@@ -1067,6 +1170,7 @@ export function reduce(state: AppState, action: Action): AppState {
       const held = (draft as Readonly<Record<string, unknown>>)[action.field];
       return {
         ...state,
+        doorPaid: clearForStop(state.doorPaid, action.stopId),
         declarationDraft: {
           ...draft,
           ...(action.field === "method" &&
@@ -1078,10 +1182,7 @@ export function reduce(state: AppState, action: Action): AppState {
               ? action.value
               : null,
         },
-        declarationError:
-          state.declarationError?.stopId === action.stopId
-            ? null
-            : state.declarationError,
+        declarationError: clearForStop(state.declarationError, action.stopId),
       };
     }
     case "inc": {
@@ -1134,6 +1235,79 @@ export function reduce(state: AppState, action: Action): AppState {
                 : state.position.lastSentAt,
         },
       };
+    /* ── PORTAL v2: so tela; nenhuma destas toca comando ou view ── */
+    case "screen":
+      return (action.screen !== null && state.phase !== "ready") ||
+        (state.screen?.type === action.screen?.type &&
+          state.screen?.id === action.screen?.id)
+        ? state
+        : {
+            ...state,
+            screen: action.screen,
+            sheet: null,
+            // Sair da porta desarma o que ela montou so para ela.
+            completion: action.screen ? state.completion : null,
+          };
+    case "sheet":
+      return state.sheet?.type === action.sheet?.type &&
+        state.sheet?.id === action.sheet?.id
+        ? state
+        : { ...state, sheet: action.sheet };
+    case "nav-remember":
+      return state.navRemember === action.on
+        ? state
+        : { ...state, navRemember: action.on };
+    case "bag":
+      return {
+        ...state,
+        bags: state.bags.includes(action.id)
+          ? state.bags.filter((id) => id !== action.id)
+          : [...state.bags, action.id],
+      };
+    case "depart":
+      return state.departed.includes(action.key)
+        ? state
+        : {
+            ...state,
+            bags: [],
+            departed: [...state.departed, action.key].slice(-DEPARTED_LIMIT),
+          };
+    case "door-paid": {
+      if ((state.doorPaid?.stopId ?? null) === action.stopId) return state;
+      const paid = action.stopId
+        ? state.view?.run.stops.find(
+            (stop) => stop.deliveryId === action.stopId,
+          )
+        : null;
+      return {
+        ...state,
+        doorPaid: paid
+          ? {
+              stopId: paid.deliveryId,
+              confirmation: paymentConfirmation(
+                paid,
+                state.declarationDraft,
+                state.view?.doorV2 === true,
+              ),
+            }
+          : null,
+        // A recusa do passo que ele acabou de fechar nao e mais verdade.
+        declarationError:
+          paid && state.declarationError?.stopId === paid.deliveryId
+            ? null
+            : state.declarationError,
+      };
+    }
+    case "shake":
+      return { ...state, shake: state.shake + 1 };
+    case "toast":
+      return state.toast === action.toast
+        ? state
+        : { ...state, toast: action.toast };
+    case "celebrate":
+      return state.celebrate === action.celebrate
+        ? state
+        : { ...state, celebrate: action.celebrate };
     default:
       return state;
   }
@@ -1199,6 +1373,25 @@ function applyView(
     stillAsks: (stop: CourierStop) => boolean,
   ): T =>
     otherRun ? (null as T) : keepForStop(held, state.view, view, stillAsks);
+  /*
+   * O PAGAMENTO MUDOU DEPOIS DO "RECEBI" (PAY10, Portal v2): mesmo com o
+   * total igual, outra forma, nota ou base exige nova conferencia. So o
+   * aceite local cai; comandos ja enviados conservam o envelope original.
+   */
+  const declarationDraft = keep(state.declarationDraft, needsDeclaration);
+  const paidBefore = otherRun ? null : state.doorPaid;
+  const paymentChanged = paidBefore
+    ? view.run.stops.find(
+        (stop) =>
+          stop.deliveryId === paidBefore.stopId &&
+          stop.canDeliver &&
+          paymentConfirmation(
+            stop,
+            declarationDraft,
+            view.doorV2 === true,
+          ) !== paidBefore.confirmation,
+      )
+    : undefined;
   return {
     ...state,
     phase: "ready",
@@ -1247,10 +1440,28 @@ function applyView(
      * inclusive depois de um toque que FALHOU na rede — a escolha fica, e
      * a retentativa a leva de novo.
      */
-    declarationDraft: keep(state.declarationDraft, needsDeclaration),
-    declarationError: keep(state.declarationError, needsDeclaration),
+    declarationDraft,
+    declarationError: paymentChanged
+      ? { stopId: paymentChanged.deliveryId, text: ct.pay.changed }
+      : keep(state.declarationError, needsDeclaration),
     codeOk: keep(state.codeOk, (stop) => stop.canDeliver && !stop.requiresCode),
     incident: otherRun ? null : state.incident,
+    /*
+     * A SAIDA NOVA COMECA PELA SAIDA (Portal v2, V3-RUN02): a porta, o detalhe
+     * ou a folha abertos eram da corrida anterior — a tela volta para "Agora",
+     * onde a corrida nova se apresenta.
+     */
+    screen: otherRun ? null : state.screen,
+    sheet: otherRun ? null : state.sheet,
+    /*
+     * A PORTA v2: o pagamento confirmado no passo 2 vale so enquanto a mesma
+     * parada, na mesma tentativa, ainda pode ser concluida. As sacolas
+     * marcadas sao da saida que estava na tela.
+     */
+    doorPaid: paymentChanged
+      ? null
+      : keep(state.doorPaid, (stop) => stop.canDeliver),
+    bags: otherRun ? [] : state.bags,
     /*
      * O ERRO DO TOQUE NAO E APAGADO POR UMA LEITURA (15.1): fica enquanto o
      * alvo ainda pede aquele toque — a parada que ainda chega/entrega (ou

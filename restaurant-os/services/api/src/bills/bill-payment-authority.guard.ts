@@ -15,8 +15,8 @@ import { requiredPermissionForBillPayment } from './bill-payment-authority';
  * `POST /bills/:id/payments` faz coisas muito diferentes conforme o `method` do
  * corpo: `CASH`/`DEBIT_MACHINE`/... registram dinheiro que ENTROU; `COURTESY`
  * liquida a conta sem que nada entre. Uma permissão estática na rota trata as
- * duas como uma só — e foi assim que `bill.payment.register`, a chave que o
- * garçom precisa ter para receber cartão, acabou autorizando o perdão de 100%
+ * duas como uma só — e foi assim que `bill.payment.register`, a chave de
+ * recebimento do caixa, acabou autorizando o perdão de 100%
  * de uma conta que ele nem podia descontar em R$ 1,00.
  *
  * Roda DEPOIS do `PermissionGuard` (que já validou a sessão e fixou

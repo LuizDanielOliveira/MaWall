@@ -55,6 +55,15 @@ class PrintService {
     return this.enqueue(bytes, role, 'receipt');
   }
 
+  printEscPosTo(base64, role, expectedPrinterName) {
+    const bytes = decodeEscPos(base64, role);
+    validatePrinterName(expectedPrinterName);
+    // No await between checking and enqueueing: another Settings window cannot
+    // change the route after the server reserved a particular physical queue.
+    if (this.getRoutes()[role] !== expectedPrinterName) throw new Error('O destino da impressão mudou. Confira a comanda e a impressora antes de reenviar.');
+    return this.enqueue(bytes, role, 'receipt');
+  }
+
   printTest(base64, role) {
     return this.enqueue(decodeEscPos(base64, role), role, 'printer-test');
   }

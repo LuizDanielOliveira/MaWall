@@ -502,7 +502,8 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `assistant.select-dish-comparison`; criar/receber passagem de turno
   // usam recibos do dominio que guardam apenas { id } e releem a vista.
   // Nenhuma nova excecao ou rota sem politica: 66 explicitSkip, zero legacy.
-  total: 365,
+  // +13 durable, one-shot print claim/result/review routes; replay must not regrant printer bytes.
+  total: 378,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -544,9 +545,9 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // Password auth uses six purpose-bound/CAS AUTH_PROTOCOL routes. Address editing
   // retains the existing account-bound domain transaction and command receipt.
   required: 299,
-  explicitSkip: 66,
+  explicitSkip: 79,
   legacy: 0,
-  sha256: '39d9b8567d3c55a3399d16ca867f7f46091484867b7fbd4793e4cf367d066653',
+  sha256: 'a70789fc920192a8616b2f4297d916a8349f6fd68d632c1f0ec09eaf57e67082',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -566,6 +567,32 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /delivery/:id/route-options': 'READ_ONLY_POST',
   'POST /delivery/address/search': 'READ_ONLY_POST',
   'POST /delivery/quote': 'READ_ONLY_POST',
+  // A reserva de impressao nunca devolve bytes em um replay. A chave duravel,
+  // o token da tentativa e a trava do recurso pertencem ao protocolo de dominio.
+  'POST /documents/bar-ticket/:ticketId/dispatch/claim': 'IDEMPOTENCY_PROTOCOL',
+  'POST /documents/bar-ticket/:ticketId/dispatch/confirm':
+    'IDEMPOTENCY_PROTOCOL',
+  'POST /documents/bar-ticket/:ticketId/dispatch/reprint':
+    'IDEMPOTENCY_PROTOCOL',
+  'POST /documents/bar-ticket/:ticketId/dispatch/result':
+    'IDEMPOTENCY_PROTOCOL',
+  'POST /documents/kitchen-ticket/:ticketId/dispatch/claim':
+    'IDEMPOTENCY_PROTOCOL',
+  'POST /documents/kitchen-ticket/:ticketId/dispatch/confirm':
+    'IDEMPOTENCY_PROTOCOL',
+  'POST /documents/kitchen-ticket/:ticketId/dispatch/reprint':
+    'IDEMPOTENCY_PROTOCOL',
+  'POST /documents/kitchen-ticket/:ticketId/dispatch/result':
+    'IDEMPOTENCY_PROTOCOL',
+  'POST /documents/order-receipt/:orderId/dispatch/claim':
+    'IDEMPOTENCY_PROTOCOL',
+  'POST /documents/order-receipt/:orderId/dispatch/confirm':
+    'IDEMPOTENCY_PROTOCOL',
+  'POST /documents/order-receipt/:orderId/dispatch/reprint':
+    'IDEMPOTENCY_PROTOCOL',
+  'POST /documents/order-receipt/:orderId/dispatch/result':
+    'IDEMPOTENCY_PROTOCOL',
+  'POST /documents/production-print/activate': 'IDEMPOTENCY_PROTOCOL',
   // Batimento do vigia da impressao: grava uma chave de liveness com TTL e
   // devolve o retrato. Repetir e o proposito da rota, e um recibo devolveria o
   // retrato da PRIMEIRA batida em todas as seguintes.
