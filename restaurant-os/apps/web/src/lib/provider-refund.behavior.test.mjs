@@ -81,6 +81,10 @@ async function painel({ charges, canReverse = true, refundCharge } = {}) {
       "../../i18n": { __esModule: true, default: { t: translate } },
       "../i18n": { __esModule: true, default: { t: translate } },
       "../../ui/formatters": formatting,
+      // O quadro da nota fiscal chega por import(); aqui fica de fora.
+      "../settings/fiscal/fiscal-bill-entry": {
+        loadFiscalBillStrip: async () => ({ default: () => null }),
+      },
       "../../auth/use-auth": {
         useAuth: () => ({ token: "fixture", user: { permissions: [] } }),
       },
