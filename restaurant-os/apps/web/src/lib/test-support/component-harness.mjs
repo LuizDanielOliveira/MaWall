@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, resolve } from "node:path";
+import { performance as testPerformance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
 
@@ -136,7 +137,10 @@ export async function waitFor(
   check,
   message = "component state did not settle",
 ) {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  // Dialog exits use real time. A fixed number of zero-delay flushes can run
+  // out before a valid animation finishes on a faster machine.
+  const deadline = testPerformance.now() + 1_000;
+  while (testPerformance.now() < deadline) {
     if (check()) return;
     await flush();
   }

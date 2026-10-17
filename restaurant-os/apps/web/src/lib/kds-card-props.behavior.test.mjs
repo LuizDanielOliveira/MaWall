@@ -14,7 +14,8 @@ const cardUrl = new URL('../kds/KdsTicketCard.tsx', import.meta.url);
 const dashboardUrl = new URL('../pages/OperationalDashboard.tsx', import.meta.url);
 const fields = ['canView', 'canStart', 'canReady', 'canDeliver', 'canSignalReady'];
 const allPermissions = () => Object.fromEntries(fields.map(name => [name, true]));
-const refreshKeys = ['kitchen', 'bar', 'orders', 'bills', 'bill', 'tables', 'table-sessions', 'table-session-detail', 'delivery'];
+// Ready may consume ingredients, so production refresh also covers stock.
+const refreshKeys = ['kitchen', 'bar', 'orders', 'bills', 'bill', 'tables', 'table-sessions', 'table-session-detail', 'ingredients', 'ingredient-detail', 'stock-movements', 'delivery'];
 const epoch = Date.parse('2026-10-05T12:00:00Z');
 const translate = (key, options) => options ? `${key}:${JSON.stringify(options)}` : key;
 const noop = () => {};
@@ -250,7 +251,7 @@ test('all permission values and remote policies remain current; forbidden and of
   } finally { await f.close(); }
 });
 
-test('current query client and token replace callbacks; the real item button invalidates only production keys exactly once', async () => {
+test('current query client and token replace callbacks; the real item button invalidates only production and stock keys exactly once', async () => {
   const f = await fixture();
   try {
     const screen = await f.mount();
