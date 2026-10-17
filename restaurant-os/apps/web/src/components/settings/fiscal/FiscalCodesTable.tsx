@@ -20,7 +20,7 @@ import {
   type ProductFiscalField,
 } from "../../../lib/fiscal-api";
 import { serverErrorCode } from "../../../lib/operator-error";
-import { rosMotion } from "../../../design-system/v2/motion-config";
+import { rosMotion } from "../../../ui/use-surface-presence";
 import { Button, type ButtonActionState } from "../../../ui/components/Button";
 import { FiscalCodeFields } from "./FiscalCodeFields";
 import {

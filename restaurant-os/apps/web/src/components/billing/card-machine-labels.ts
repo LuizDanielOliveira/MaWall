@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, type CardMachineReceiptView } from "../../lib/api";
+import { type CardMachineReceiptView } from "../../lib/api";
+import { cardMachineApi } from "../../lib/card-machine-api";
 
 /*
  * Os rotulos e a disponibilidade da maquininha nao integrada (Point Mini NFC
@@ -16,7 +17,7 @@ export function useCardMachineAvailability(
 ): boolean {
   const query = useQuery({
     queryKey: AVAILABILITY_KEY,
-    queryFn: () => api.payments.cardMachineAvailability(token as string),
+    queryFn: () => cardMachineApi.cardMachineAvailability(token as string),
     enabled: Boolean(token),
     staleTime: 5 * 60_000,
     retry: false,

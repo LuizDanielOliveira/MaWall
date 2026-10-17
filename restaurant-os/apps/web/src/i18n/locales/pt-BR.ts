@@ -2137,23 +2137,6 @@ const ptBR = {
       notes: "Obs: {{notes}}",
     },
   },
-  /* O cartao da Point Mini NFC 2 (15/10/2026): a maquininha nao integrada. */
-  cardMachine: {
-    title: "Pagamento na maquininha",
-    hint: "Cobrou na Point? Toque no pagamento para registrar com bandeira e autorização.",
-    searching: "Procurando na conta do Mercado Pago…",
-    none: "Nenhum cartão de {{amount}} nos últimos 30 min.",
-    retry: "Procurar de novo",
-    use: "Usar este",
-    linking: "Registrando…",
-    candidate: "{{brand}} {{type}} •••• {{last4}}",
-    candidateNoLast4: "{{brand}} {{type}}",
-    installments: "{{count}}x",
-    type: { credit: "crédito", debit: "débito", prepaid: "pré-pago" },
-    receipt: "{{brand}} •••• {{last4}} · aut. {{auth}}",
-    receiptNoAuth: "{{brand}} •••• {{last4}}",
-    failed: "Não deu para registrar. Tente de novo ou registre sem vínculo.",
-  },
   billing: {
     /*
      * O ESTORNO PELO PROVEDOR — dinheiro saindo da conta da loja.

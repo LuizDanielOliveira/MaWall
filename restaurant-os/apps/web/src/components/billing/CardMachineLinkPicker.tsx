@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CreditCard, Loader2, RefreshCw } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type Bill, type CardMachineCandidate } from "../../lib/api";
+import { type Bill, type CardMachineCandidate } from "../../lib/api";
+import { cardMachineApi } from "../../lib/card-machine-api";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { formatCurrency, formatTime } from "../../ui/formatters";
 import { cardBrandLabel, type Translate } from "./card-machine-labels";
@@ -56,7 +57,7 @@ export function CardMachineLinkPicker({
   const candidates = useQuery({
     queryKey: ["card-machine", "candidates", billId, amountCents],
     queryFn: () =>
-      api.payments.cardMachineCandidates(
+      cardMachineApi.cardMachineCandidates(
         token as string,
         billId,
         amountCents as number,
@@ -75,7 +76,7 @@ export function CardMachineLinkPicker({
     setLinkingId(candidate.providerPaymentId);
     setFailure(null);
     try {
-      const bill = await api.payments.registerCardMachinePayment(
+      const bill = await cardMachineApi.registerCardMachinePayment(
         token,
         billId,
         {

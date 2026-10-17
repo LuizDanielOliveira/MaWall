@@ -1,6 +1,8 @@
 import { useLayoutEffect, useState } from "react";
 import { rosMotion } from "../design-system/v2/motion-config";
 
+export { rosMotion };
+
 export const SURFACE_EXIT_MS = rosMotion.duration.fast * 1000;
 
 /**

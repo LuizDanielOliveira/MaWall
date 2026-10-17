@@ -10,6 +10,23 @@
  * POR QUE SAIU DO NUCLEO em 09/10/2026: ver `pt-BR.tableOperation.ts`.
  */
 const enUSTableOperation = {
+  /* The Point Mini NFC 2 card (15/10/2026): the non-integrated card machine. */
+  cardMachine: {
+    title: "Card machine payment",
+    hint: "Charged on the Point? Tap the payment to record it with brand and authorization.",
+    searching: "Looking in the Mercado Pago account…",
+    none: "No {{amount}} card payment in the last 30 min.",
+    retry: "Search again",
+    use: "Use this",
+    linking: "Recording…",
+    candidate: "{{brand}} {{type}} •••• {{last4}}",
+    candidateNoLast4: "{{brand}} {{type}}",
+    installments: "{{count}}x",
+    type: { credit: "credit", debit: "debit", prepaid: "prepaid" },
+    receipt: "{{brand}} •••• {{last4}} · auth {{auth}}",
+    receiptNoAuth: "{{brand}} •••• {{last4}}",
+    failed: "Could not record it. Try again or record without linking.",
+  },
   tableOp: {
     leaveWithDraft_one:
       "You have {{count}} item that has not been sent to production. It stays saved on this table, but the kitchen has not received it. Leave anyway?",

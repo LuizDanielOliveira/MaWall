@@ -6,7 +6,7 @@ import {
   readFiscalProfile,
   readFiscalReadiness,
 } from "../../../lib/fiscal-api";
-import { rosMotion } from "../../../design-system/v2/motion-config";
+import { rosMotion } from "../../../ui/use-surface-presence";
 import { FiscalCodesTable } from "./FiscalCodesTable";
 import { FiscalCsvImport } from "./FiscalCsvImport";
 import { FiscalProfileForm } from "./FiscalProfileForm";

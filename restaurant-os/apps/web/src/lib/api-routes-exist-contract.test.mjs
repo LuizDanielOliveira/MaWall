@@ -237,6 +237,7 @@ test("os clientes sob demanda da Central tambem so chamam rotas que o servidor d
   );
   const clientes = [
     "./bill-receipt-api.ts",
+    "./card-machine-api.ts",
     "../components/delivery/incident-api.ts",
     "../components/delivery/run-replan-api.ts",
     "../components/delivery/run-receipt/run-receipt-api.ts",
@@ -290,8 +291,12 @@ test("a caixa de entrada da Point Mini chama rotas que o servidor declara", asyn
       (rota) => `${rota.verbo} ${esqueleto(rota.caminho)}`,
     ),
   );
+  // As chamadas da Mini moram em `card-machine-api.ts` (chunk da tela de
+  // pagamento, fora do fecho estatico do painel).
   const chamadas = new Set(
-    chamadasDoCliente(await readFile(clienteUrl, "utf8")).map(
+    chamadasDoCliente(
+      await readFile(new URL("./card-machine-api.ts", import.meta.url), "utf8"),
+    ).map(
       (chamada) =>
         `${chamada.verbo} ${esqueleto(chamada.caminho.split("?")[0])}`,
     ),
