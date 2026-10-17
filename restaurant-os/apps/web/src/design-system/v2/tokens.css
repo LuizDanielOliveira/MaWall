@@ -386,6 +386,24 @@
       1
     );
 
+    /*
+     * Brasa v2 (15/10/2026, maquininha): Transito e Folego. Cinco numeros que
+     * ja existiam soltos em folhas e componentes viram token, com espelho em
+     * `rosMotion` (motion-config.ts). Movimento nao muda com o tema: vale para
+     * o claro e para o escuro (o bloco escuro abaixo nao os redefine).
+     * Motivo de cada numero em docs/movimento-brasa.md.
+     */
+    /* tempo de leitura de um veredito antes de a tela seguir */
+    --ros-duration-hold: 1400ms;
+    /* uma respiracao da espera humana (Folego) */
+    --ros-duration-breath: 2400ms;
+    /* quantas vezes a espera respira antes de parar acesa */
+    --ros-breath-count: 3;
+    /* o voo do Transito: o dinheiro anda de um lugar a outro */
+    --ros-duration-fly: 520ms;
+    /* guarda do polegar: o botao recem trocado so aceita toque depois disto */
+    --ros-duration-arm: 300ms;
+
     /* Flat color primitives. The historic names remain as compatibility aliases. */
     --ros-gradient-brand: var(--ros-brand-action);
     --ros-gradient-ink: var(--ros-color-graphite-950);

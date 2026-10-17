@@ -31,6 +31,10 @@ describe('background jobs priority contract', () => {
         // mora nela.
         [BackgroundJobName.LoyaltyReconcile, 45],
         [BackgroundJobName.StoreOrderReviewRedact, 60],
+        // PK-30: a caixa de entrada da Mini, atras do dinheiro parado.
+        [BackgroundJobName.CardMachineInboxSync, 20],
+        // Nota fiscal F3: a emissao, atras da caixa de entrada da Mini.
+        [BackgroundJobName.FiscalIssue, 25],
       ]),
     );
     expect(

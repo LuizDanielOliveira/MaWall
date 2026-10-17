@@ -46,6 +46,9 @@ const ptBRSettings = {
       storefront: "Loja pública",
       paymentAccount: "Recebimento",
       sinapseArrival: "ALI Chegada",
+      // Nota fiscal (passo F1): o texto chega com o painel, por import(), em
+      // fiscal-locale.ts (fora de LOCALE_PARTS); aqui so o nome da aba.
+      fiscal: "Nota fiscal",
     },
 
     /*

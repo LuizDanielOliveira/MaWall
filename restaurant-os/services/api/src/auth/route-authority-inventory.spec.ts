@@ -195,6 +195,12 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // edicao de uma eliminacao aqui nao e outra permissao — e a confirmacao
   // digitada com o nome exato do titular e a trilha nominal que sobra.
   'DELETE /customers/:id | customer.manage',
+  // 16/10/2026, nota fiscal F1 (cadastro fiscal): sem permissao nova. A aba
+  // Nota fiscal mora em Configuracoes, entao `settings.view` le e
+  // `settings.manage` grava; o CEP do emitente e `settings.manage` porque so
+  // serve para preencher o cadastro. Sem segundo fator: nada aqui move
+  // dinheiro nem liga a nota (ligar e do assistente do F6, no teto D9).
+  'DELETE /fiscal/products/:productId/codes | settings.manage',
   'DELETE /integrations/connections/:publicId/merchant/interruptions/:interruptionId | settings.manage | ReleaseCapabilityGuard',
   'DELETE /partner-applications/:applicationId/credentials/:credentialId | settings.manage | StepUpGuard',
   'DELETE /payments/terminals/:publicId | settings.manage',
@@ -400,6 +406,11 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // impressao parar para quem imprime hoje.
   'GET /edge-print/watch/status | order.view',
   'GET /feature-flags/effective | AUTHENTICATED',
+  'GET /fiscal/codes | settings.view',
+  'GET /fiscal/postal-codes/:postalCode | settings.manage',
+  'GET /fiscal/products/:productId/codes | settings.view',
+  'GET /fiscal/profile | settings.view',
+  'GET /fiscal/readiness | settings.view',
   'GET /floor-maps/:id | floor_map.view',
   'GET /floor-maps/:id/studio | floor_map.view',
   'GET /floor-maps/active | floor_map.view',
@@ -472,6 +483,16 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /partner-applications | settings.manage',
   'GET /payments/accounts/mercadopago | settings.view',
   'GET /payments/accounts/mercadopago/callback | PUBLIC',
+  // 15/10/2026: o cartao da Point Mini NFC 2 (maquininha nao integrada). As
+  // duas leituras e o registro com comprovante usam a chave de quem anota
+  // "debito na maquininha" a mao: vincular so prova o que ja se podia anotar.
+  'GET /payments/bills/:billId/card-machine-candidates | bill.payment.register',
+  'GET /payments/card-machine/availability | bill.payment.register',
+  // 16/10/2026 (PK-30): a caixa de entrada da Point Mini. A leitura e o
+  // vinculo usam a chave de quem anota "debito na maquininha"; a especificacao
+  // tambem admite `cash_register.view` (OU), que o guard so conhecendo E nao
+  // expressa: pendencia registrada, a chave aqui e a do registro.
+  'GET /payments/card-machine/inbox | bill.payment.register',
   'GET /payments/charges | bill.payment.register',
   'GET /payments/charges/:id | bill.payment.register',
   // 26/09/2026: conciliacao D+1 do relatorio de liberacoes do Mercado Pago.
@@ -880,6 +901,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /documents/production-print/activate | document.view',
   // 29/08/2026 — o batimento do vigia, mesma permissao da leitura ao lado.
   'POST /edge-print/watch/heartbeat | order.view',
+  'POST /fiscal/codes/import | settings.manage',
+  'POST /fiscal/codes/import/preview | settings.manage',
   'POST /floor-maps | floor_map.edit',
   'POST /floor-maps/seed-default | floor_map.edit',
   'POST /idempotency/commands/:id/reconcile | settings.manage | StepUpGuard',
@@ -913,8 +936,16 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /partner-applications/:applicationId/credentials | settings.manage | StepUpGuard',
   'POST /payments/accounts/mercadopago/link | settings.manage',
   'POST /payments/accounts/mercadopago/unlink | settings.manage',
+  'POST /payments/bills/:billId/card-machine-payments | bill.payment.register',
   'POST /payments/bills/:billId/pix-charges | bill.payment.register',
   'POST /payments/bills/:billId/terminal-charges | bill.payment.register',
+  // PK-30: anexar o comprovante e "Nao vincular" sao de quem vincula;
+  // "Nao e de conta" e "Desfazer" sao de quem confere o caixa (D-30), porque
+  // tiram um pagamento aprovado da conta e o mandam ao fechamento.
+  'POST /payments/card-machine/inbox/:itemId/attach | bill.payment.register',
+  'POST /payments/card-machine/inbox/:itemId/dismiss | cash_register.manage',
+  'POST /payments/card-machine/inbox/:itemId/restore | cash_register.manage',
+  'POST /payments/card-machine/inbox/:itemId/stop-auto | bill.payment.register',
   'POST /payments/charges/:id/refresh | bill.payment.register',
   'POST /payments/charges/:id/refund | bill.payment.reverse',
   'POST /payments/charges/:id/terminal/cancel | bill.payment.register',
@@ -1113,6 +1144,9 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // qualidade: a mesma permissao, If-Match da revisao da linha.
   'PUT /delivery/sinapse/quality/packaging/:id | delivery.config.manage | ReleaseCapabilityGuard',
   'PUT /delivery/sinapse/quality/rules/:id | delivery.config.manage | ReleaseCapabilityGuard',
+  'PUT /fiscal/categories/:categoryId/codes | settings.manage',
+  'PUT /fiscal/products/:productId/codes | settings.manage',
+  'PUT /fiscal/profile | settings.manage',
   'PUT /floor-maps/:id/layout | floor_map.edit',
   'PUT /floor-maps/:id/studio | floor_map.edit',
   'PUT /integrations/connections/:publicId/authority | settings.manage | ReleaseCapabilityGuard',

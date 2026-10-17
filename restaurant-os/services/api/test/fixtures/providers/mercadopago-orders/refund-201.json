@@ -1,0 +1,22 @@
+{
+  "origem": "documentacao",
+  "fonte": "R4 https://www.mercadopago.com.br/developers/pt/reference/in-person-payments/point/orders/refund-order/post",
+  "aviso": "Corpo copiado da DOCUMENTACAO do Mercado Pago (lida em 15/10/2026), NAO do simulador nem de aparelho. O PK-01/PK-21 regrava com a resposta real.",
+  "status": 201,
+  "body": {
+    "id": "ORD0000ABCD222233334444555566",
+    "status": "refunded",
+    "status_detail": "refunded",
+    "transactions": {
+      "refunds": [
+        {
+          "id": "REF01J67CQQH5904WDBVZEM1234D",
+          "transaction_id": "PAY01J67CQQH5904WDBVZEM4JMEP3",
+          "reference_id": "12345678",
+          "amount": "24.50",
+          "status": "processing"
+        }
+      ]
+    }
+  }
+}

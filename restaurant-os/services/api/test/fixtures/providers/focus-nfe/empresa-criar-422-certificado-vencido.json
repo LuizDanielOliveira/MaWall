@@ -1,0 +1,18 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "https://doc.focusnfe.com.br/reference/criar_empresa.md (exemplo 422 Certificado vencido)",
+  "aviso": "Corpo no formato do exemplo da DOCUMENTACAO (lida em 16/10/2026); acentos tirados. NAO veio da Focus.",
+  "adaptacao": "codigo do item de erros[] repetido do codigo geral (o exemplo nao foi lido por inteiro)",
+  "status": 422,
+  "body": {
+    "codigo": "erro_validacao",
+    "mensagem": "Erro de validacao",
+    "erros": [
+      {
+        "codigo": "erro_validacao",
+        "mensagem": "Certificado com prazo de validade vencido",
+        "campo": "arquivo_certificado_base64"
+      }
+    ]
+  }
+}

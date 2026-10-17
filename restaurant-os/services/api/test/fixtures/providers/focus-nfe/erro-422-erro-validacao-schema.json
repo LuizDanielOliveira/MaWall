@@ -1,0 +1,21 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "https://doc.focusnfe.com.br/reference/emitir_nfce.md (tabela de erros, 422 erro_validacao_schema)",
+  "aviso": "Corpo no formato ErrorResponse da DOCUMENTACAO (lida em 16/10/2026), com erros[] {mensagem, campo}; acentos tirados. NAO veio da Focus.",
+  "adaptacao": "erros[] montado com o exemplo data_emissao e um CPF que a Focus ecoaria na mensagem (o adaptador nunca pode repassar)",
+  "status": 422,
+  "body": {
+    "codigo": "erro_validacao_schema",
+    "mensagem": "data_emissao nao pode ser vazio",
+    "erros": [
+      {
+        "mensagem": "data_emissao nao pode ser vazio",
+        "campo": "data_emissao"
+      },
+      {
+        "mensagem": "CPF 52998224725 do destinatario invalido",
+        "campo": "cpf_destinatario"
+      }
+    ]
+  }
+}

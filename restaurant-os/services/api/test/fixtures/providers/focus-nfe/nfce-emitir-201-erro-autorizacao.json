@@ -1,0 +1,20 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "https://doc.focusnfe.com.br/reference/emitir_nfce.md (exemplo de erro de autorizacao)",
+  "aviso": "Corpo do exemplo da DOCUMENTACAO da Focus NFe (lida em 16/10/2026); NAO veio da Focus nem da SEFAZ. A prova do fim (T1-T4) regrava com a resposta real.",
+  "adaptacao": "ref trocado para um ref da casa; acento tirado da mensagem (Rejeicao); erros[] com campo acrescentado no formato do schema ErroAutorizacaoResponse da consulta",
+  "status": 201,
+  "body": {
+    "cnpj_emitente": "12345678000123",
+    "ref": "mw0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+    "status": "erro_autorizacao",
+    "status_sefaz": "704",
+    "mensagem_sefaz": "Rejeicao: NFC-e com Data-Hora de emissao atrasada",
+    "erros": [
+      {
+        "mensagem": "Data-Hora de emissao atrasada",
+        "campo": "data_emissao"
+      }
+    ]
+  }
+}

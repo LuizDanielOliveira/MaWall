@@ -45,6 +45,11 @@ import {
   parseMoneyInput,
 } from "../../ui/formatters";
 import { paymentMethodLabel } from "../billing/billing.utils";
+import {
+  CardMachineLinkPicker,
+  cardMachineReceiptLabel,
+  useCardMachineAvailability,
+} from "../billing/CardMachineLinkPicker";
 import { splitRemainingCents } from "../billing/payment-balances";
 import { PrintButton } from "../documents/PrintButton";
 import "./payment-panel.css";
@@ -186,6 +191,9 @@ export function PaymentPanel({
   const flags = useOperationalFlags(token);
   const effectiveFeatureFlags = useEffectiveFeatureFlags();
   const pixOnlineEnabled = canOfferPixOnline(effectiveFeatureFlags);
+  // Point Mini NFC 2 (15/10/2026): com conta do Mercado Pago ativa, o cartao
+  // passado na maquininha pode ser achado na conta e registrado com comprovante.
+  const cardMachineAvailable = useCardMachineAvailability(token);
   const { user } = useAuth();
   const requireCourtesyReason = flags.requireCourtesyReason;
   // Duas condicoes independentes: a filial precisa PERMITIR a cortesia e o
@@ -599,6 +607,22 @@ export function PaymentPanel({
     }
   }
 
+  async function cardMachineLinked(next: Bill) {
+    // Mesmo desfecho do registro de sempre: a conta reflete, a frase diz quanto
+    // falta, e o proximo pagamento volta a cobrar o restante.
+    await Promise.resolve(onBillChange(next));
+    const nextRemaining = Math.max(0, next.totalCents - next.paidCents);
+    onNotify(
+      nextRemaining <= 0
+        ? t("tableOps.paypanel.notifySettled")
+        : t("tableOps.paypanel.notifyRegistered", {
+            amount: formatCurrency(amountCents ?? 0),
+            remaining: formatCurrency(nextRemaining),
+          }),
+    );
+    chargeWholeRemaining();
+  }
+
   async function createPixCharge() {
     if (!pixOnlineEnabled) {
       onNotify(t("billing.pix.disabled"), "danger");
@@ -828,6 +852,12 @@ export function PaymentPanel({
                 </span>
                 <span className="paypanel-history-main">
                   <strong>{meta.label}</strong>
+                  {payment.cardMachineReceipt &&
+                    cardMachineReceiptLabel(payment.cardMachineReceipt, t) && (
+                      <small>
+                        {cardMachineReceiptLabel(payment.cardMachineReceipt, t)}
+                      </small>
+                    )}
                   {payment.note && <small>{payment.note}</small>}
                   {reversedCents > 0 && (
                     <small className="is-reversed">
@@ -881,7 +911,23 @@ export function PaymentPanel({
    * empurrar ninguem, e a maquininha pode ocupar a mesma area sem inventar um
    * segundo lugar para a mesma ideia.
    */
-  const temPagamentoEmCurso = Boolean(pixCharge) || (terminalMethod && busy);
+  /*
+   * A Point Mini NFC 2 nao e comandada por sistema nenhum: com Debito ou
+   * Credito escolhido e conta do Mercado Pago ativa, a faixa mostra os
+   * pagamentos da conta com o mesmo valor. O botao de registrar de sempre
+   * continua valendo para quem nao achar o pagamento na lista.
+   */
+  const showCardMachine =
+    cardMachineAvailable &&
+    terminalMethod &&
+    !busy &&
+    !pixPending &&
+    !wholeBillLocked &&
+    amountCents !== null &&
+    amountCents > 0 &&
+    amountCents <= targetRemaining;
+  const temPagamentoEmCurso =
+    Boolean(pixCharge) || (terminalMethod && busy) || showCardMachine;
   const pagamentoEmCurso = temPagamentoEmCurso ? (
     <section
       className="paypanel-card paypanel-live"
@@ -954,6 +1000,17 @@ export function PaymentPanel({
           <Loader2 size={14} className="paypanel-spin" />
           {t("tableOps.paypanel.terminalWaiting")}
         </p>
+      )}
+
+      {showCardMachine && (
+        <CardMachineLinkPicker
+          token={token}
+          billId={bill.id}
+          amountCents={amountCents}
+          billSplitId={selectedSplit?.id}
+          disabled={locked}
+          onLinked={cardMachineLinked}
+        />
       )}
     </section>
   ) : null;

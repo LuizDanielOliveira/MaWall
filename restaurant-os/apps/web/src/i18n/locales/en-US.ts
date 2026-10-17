@@ -2037,6 +2037,23 @@ const enUS: TranslationResource = {
       notes: "Note: {{notes}}",
     },
   },
+  /* The Point Mini NFC 2 card (15/10/2026): the non-integrated card machine. */
+  cardMachine: {
+    title: "Card machine payment",
+    hint: "Charged on the Point? Tap the payment to record it with brand and authorization.",
+    searching: "Looking in the Mercado Pago account…",
+    none: "No {{amount}} card payment in the last 30 min.",
+    retry: "Search again",
+    use: "Use this",
+    linking: "Recording…",
+    candidate: "{{brand}} {{type}} •••• {{last4}}",
+    candidateNoLast4: "{{brand}} {{type}}",
+    installments: "{{count}}x",
+    type: { credit: "credit", debit: "debit", prepaid: "prepaid" },
+    receipt: "{{brand}} •••• {{last4}} · auth {{auth}}",
+    receiptNoAuth: "{{brand}} •••• {{last4}}",
+    failed: "Could not record it. Try again or record without linking.",
+  },
   billing: {
     providerRefund: {
       review: {
@@ -3219,6 +3236,24 @@ const enUS: TranslationResource = {
     codes: {
       // Session transport, not authority: see the pt-BR note for the 19/09/2026
       // kitchen outage these five exist to stop repeating.
+      /* The Point Mini NFC 2 card (15/10/2026). */
+      CARD_MACHINE_NO_ACCOUNT:
+        "Link the branch Mercado Pago account to find the payment.",
+      CARD_MACHINE_PAYMENT_ALREADY_LINKED:
+        "This payment was already used on another bill.",
+      CARD_MACHINE_PAYMENT_NOT_FOUND:
+        "Payment not found in the Mercado Pago account.",
+      CARD_MACHINE_PAYMENT_NOT_APPROVED:
+        "This payment is not approved in Mercado Pago.",
+      CARD_MACHINE_PAYMENT_AMOUNT_MISMATCH:
+        "This payment amount differs from the amount to record.",
+      CARD_MACHINE_PAYMENT_OTHER_ACCOUNT:
+        "This payment belongs to another Mercado Pago account.",
+      CARD_MACHINE_PAYMENT_NOT_CARD: "This payment is not a card payment.",
+      CARD_MACHINE_PAYMENT_TOO_OLD:
+        "Payment outside the window: record the card without linking.",
+      CARD_MACHINE_PROVIDER_UNAVAILABLE:
+        "Mercado Pago did not answer. Try again or record without linking.",
       CSRF_TOKEN_INVALID:
         "This device's session went stale. Sign out and sign in again to continue.",
       ORIGIN_REQUIRED_COOKIE_SESSION:

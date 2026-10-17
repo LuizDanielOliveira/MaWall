@@ -1,0 +1,272 @@
+import { Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { JwtPayload } from '../auth/auth.types';
+import { PrismaService } from '../database/prisma.service';
+import { loadFiscalCatalog, productViews, unconfirmed } from './fiscal-catalog';
+import {
+  missingFiscalFields,
+  pickFiscalCodes,
+  type FiscalCodeField,
+} from './fiscal-codes';
+import { activeBranchRequired } from './fiscal-errors';
+import {
+  readFiscalIssuanceCeiling,
+  type FiscalIssuanceCeiling,
+} from './fiscal-issuance-ceiling';
+import {
+  missingProfileFields,
+  NON_PRODUCT_LINES,
+  type NonProductLineKey,
+} from './fiscal-profile-rules';
+
+/** Quantos produtos a lista do "o que falta" traz; o total vem sempre. */
+export const READINESS_LISTED_PRODUCTS = 100;
+
+/**
+ * O QUE FALTA, e de quem:
+ *   BRANCH  o restaurante resolve (cadastro, codigos, certificado);
+ *   MAWALL  a equipe do MaWall resolve (empresa na Focus, teto global D9).
+ * A tela separa os dois para nunca pedir ao restaurante o que nao e dele.
+ */
+export type FiscalBlocker =
+  | { code: 'PROFILE_INCOMPLETE'; owner: 'BRANCH'; fields: string[] }
+  | { code: 'NO_ACTIVE_PRODUCTS'; owner: 'BRANCH' }
+  | { code: 'PRODUCTS_WITHOUT_CODES'; owner: 'BRANCH'; count: number }
+  | {
+      code: 'CODES_TO_CONFIRM';
+      owner: 'BRANCH';
+      /** O que o contador confirma: `categories` + `products`. */
+      count: number;
+      /** Categorias sugeridas que valem para a nota (D7). */
+      categories: number;
+      /** Produtos com excecao propria sugerida. */
+      products: number;
+      /** Produtos ativos que sairiam com codigo nao confirmado. */
+      affectedProducts: number;
+    }
+  | {
+      code: 'NON_PRODUCT_LINE_CODES_MISSING';
+      owner: 'BRANCH';
+      lines: NonProductLineGap[];
+    }
+  | { code: 'CERTIFICATE_MISSING'; owner: 'BRANCH' }
+  | { code: 'CERTIFICATE_EXPIRED'; owner: 'BRANCH' }
+  | { code: 'PROVIDER_COMPANY_MISSING'; owner: 'MAWALL' }
+  | { code: 'GLOBAL_CEILING_CLOSED'; owner: 'MAWALL' }
+  | { code: 'PRODUCTION_NOT_RELEASED'; owner: 'MAWALL' };
+
+/** A linha sem produto (taxa de servico, entrega, residuo) que sai como item. */
+export type NonProductLineGap = {
+  line: NonProductLineKey;
+  missingFields: FiscalCodeField[];
+};
+
+export type FiscalReadinessState =
+  'ENABLED' | 'READY_TO_ENABLE' | 'NOT_ENABLED';
+
+export type MissingProduct = {
+  productId: string;
+  name: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  /** Sem categoria e sem codigo proprio, nao ha de onde herdar. */
+  reason: 'NO_CATEGORY' | 'MISSING_FIELDS';
+  missingFields: FiscalCodeField[];
+};
+
+/**
+ * A PRONTIDAO DA NOTA DA FILIAL (nota fiscal, passo F1; trava do F1 na
+ * decisao do dono): a filial so liga a nota quando todo produto ATIVO tiver
+ * codigo, proprio ou herdado da categoria, e a tela lista o que falta.
+ *
+ * Tres estados (o passo fiscal do onboarding ainda nao le esta prontidao;
+ * ligar os dois e de outro pacote):
+ *   ENABLED          a nota esta ligada;
+ *   READY_TO_ENABLE  nada falta: o assistente do F6 pode ligar;
+ *   NOT_ENABLED      falta algo (ver `blockers`).
+ * `cadastroComplete` diz se a parte do RESTAURANTE no cadastro (emitente e
+ * codigos) esta feita, independentemente do certificado e da liberacao.
+ *
+ * Leitura pura: nada e gravado aqui.
+ */
+@Injectable()
+export class FiscalReadinessService {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly configService?: ConfigService,
+  ) {}
+
+  async readiness(user: JwtPayload, now: Date = new Date()) {
+    if (!user.branchId) throw activeBranchRequired();
+    const scope = { tenantId: user.tenantId, branchId: user.branchId };
+    const [profile, catalog] = await Promise.all([
+      this.prisma.branchFiscalProfile.findUnique({
+        where: { tenantId_branchId: scope },
+      }),
+      loadFiscalCatalog(this.prisma, scope),
+    ]);
+    const ceiling = readFiscalIssuanceCeiling(this.configService);
+
+    const active = productViews(catalog).filter((view) => view.isActive);
+    const missing: MissingProduct[] = active
+      .filter((view) => view.missing.length > 0)
+      .map((view) => ({
+        productId: view.productId,
+        name: view.name,
+        categoryId: view.categoryId,
+        categoryName: view.categoryName,
+        reason:
+          !view.own && view.categoryName === null
+            ? ('NO_CATEGORY' as const)
+            : ('MISSING_FIELDS' as const),
+        missingFields: view.missing,
+      }));
+    // A sugestao que o contador ainda nao confirmou (D7), contada uma vez por
+    // linha a confirmar: a categoria (ativa, ou inativa mas ainda herdada por
+    // produto ativo) e a excecao propria do produto ativo. Os produtos que
+    // herdam da categoria sugerida vem a parte, em `affectedProducts`.
+    const inheritedFrom = new Set(
+      active
+        .filter((view) => view.inherited.length > 0 && view.categoryId)
+        .map((view) => view.categoryId),
+    );
+    const categoriesToConfirm = catalog.categories.filter(
+      (category) =>
+        unconfirmed(category.codes) &&
+        (category.isActive || inheritedFrom.has(category.id)),
+    ).length;
+    const productsToConfirm = catalog.products.filter(
+      (product) => product.isActive && unconfirmed(product.codes),
+    ).length;
+    const affectedProducts = active.filter((view) => view.toConfirm).length;
+    const lineGaps = nonProductLineGaps(profile);
+
+    const blockers: FiscalBlocker[] = [];
+    const profileFields = missingProfileFields(profile);
+    if (profileFields.length > 0) {
+      blockers.push({
+        code: 'PROFILE_INCOMPLETE',
+        owner: 'BRANCH',
+        fields: profileFields,
+      });
+    }
+    if (active.length === 0) {
+      blockers.push({ code: 'NO_ACTIVE_PRODUCTS', owner: 'BRANCH' });
+    }
+    if (missing.length > 0) {
+      blockers.push({
+        code: 'PRODUCTS_WITHOUT_CODES',
+        owner: 'BRANCH',
+        count: missing.length,
+      });
+    }
+    if (categoriesToConfirm + productsToConfirm > 0) {
+      blockers.push({
+        code: 'CODES_TO_CONFIRM',
+        owner: 'BRANCH',
+        count: categoriesToConfirm + productsToConfirm,
+        categories: categoriesToConfirm,
+        products: productsToConfirm,
+        affectedProducts,
+      });
+    }
+    if (lineGaps.length > 0) {
+      blockers.push({
+        code: 'NON_PRODUCT_LINE_CODES_MISSING',
+        owner: 'BRANCH',
+        lines: lineGaps,
+      });
+    }
+    const cadastroComplete = blockers.length === 0;
+
+    if (!profile?.certificateValidUntil) {
+      blockers.push({ code: 'CERTIFICATE_MISSING', owner: 'BRANCH' });
+    } else if (profile.certificateValidUntil.getTime() <= now.getTime()) {
+      blockers.push({ code: 'CERTIFICATE_EXPIRED', owner: 'BRANCH' });
+    }
+    if (!profile?.issuerCompanyRef) {
+      blockers.push({ code: 'PROVIDER_COMPANY_MISSING', owner: 'MAWALL' });
+    }
+    blockers.push(...ceilingBlockers(ceiling, profile?.sefazEnvironment));
+
+    const state: FiscalReadinessState = profile?.issuanceEnabledAt
+      ? 'ENABLED'
+      : blockers.length === 0
+        ? 'READY_TO_ENABLE'
+        : 'NOT_ENABLED';
+
+    return {
+      state,
+      cadastroComplete,
+      blockers,
+      profile: {
+        exists: profile !== null,
+        missingFields: profileFields,
+        taxRegime: profile?.taxRegime ?? null,
+        sefazEnvironment: profile?.sefazEnvironment ?? 'HOMOLOGACAO',
+        certificateValidUntil: profile?.certificateValidUntil ?? null,
+        issuanceEnabledAt: profile?.issuanceEnabledAt ?? null,
+      },
+      products: {
+        active: active.length,
+        covered: active.length - missing.length,
+        missingCount: missing.length,
+        missing: missing.slice(0, READINESS_LISTED_PRODUCTS),
+        truncated: missing.length > READINESS_LISTED_PRODUCTS,
+      },
+      categories: {
+        total: catalog.categories.length,
+        withCodes: catalog.categories.filter((category) => category.codes)
+          .length,
+        toConfirm: categoriesToConfirm,
+      },
+      ceiling,
+    };
+  }
+}
+
+/**
+ * A linha sem produto que sai como ITEM precisa dos mesmos codigos que o
+ * produto, pelo regime da filial: sem CFOP, CSOSN ou CST, unidade e origem a
+ * primeira nota com taxa de servico seria recusada.
+ */
+function nonProductLineGaps(
+  profile: {
+    taxRegime: number | null;
+    serviceFeeMode: string;
+    deliveryFeeMode: string;
+    residualLineMode: string;
+    nonProductLineCodes: unknown;
+  } | null,
+): NonProductLineGap[] {
+  if (!profile) return [];
+  const stored =
+    profile.nonProductLineCodes &&
+    typeof profile.nonProductLineCodes === 'object' &&
+    !Array.isArray(profile.nonProductLineCodes)
+      ? (profile.nonProductLineCodes as Record<string, unknown>)
+      : {};
+  const gaps: NonProductLineGap[] = [];
+  for (const [modeField, line] of Object.entries(NON_PRODUCT_LINES) as Array<
+    [keyof typeof NON_PRODUCT_LINES, NonProductLineKey]
+  >) {
+    if (profile[modeField] !== 'ITEM') continue;
+    const raw = stored[line];
+    const codes = pickFiscalCodes(raw && typeof raw === 'object' ? raw : null);
+    const missingFields = missingFiscalFields(codes, profile.taxRegime);
+    if (missingFields.length > 0) gaps.push({ line, missingFields });
+  }
+  return gaps;
+}
+
+function ceilingBlockers(
+  ceiling: FiscalIssuanceCeiling,
+  environment: string | undefined,
+): FiscalBlocker[] {
+  if (!ceiling.open)
+    return [{ code: 'GLOBAL_CEILING_CLOSED', owner: 'MAWALL' }];
+  if (environment === 'PRODUCAO' && !ceiling.productionAllowed) {
+    return [{ code: 'PRODUCTION_NOT_RELEASED', owner: 'MAWALL' }];
+  }
+  return [];
+}

@@ -210,4 +210,75 @@ describe('resolveBackgroundJobSchedule', () => {
       ).toBeNull();
     }
   });
+
+  it('aceita o envelope sob demanda da caixa da Mini pelo carimbo canonico, e so ele', () => {
+    const janela = '2026-10-16T23:59:52.000Z';
+    const sobDemanda = (
+      data: unknown,
+      overrides: Partial<Job<BackgroundJobData>> = {},
+    ) =>
+      ({
+        id: 'cmi-sync-t-b-1',
+        name: BackgroundJobName.CardMachineInboxSync,
+        data,
+        opts: {},
+        repeatJobKey: undefined,
+        timestamp: createdAt,
+        ...overrides,
+      }) as Job<BackgroundJobData>;
+    const valido = {
+      schemaVersion: 2,
+      source: 'on-demand',
+      scheduledAt: janela,
+      scope: { tenantId: 'tenant-1', branchId: 'branch-1' },
+    };
+    expect(resolveBackgroundJobSchedule(sobDemanda(valido))).toEqual({
+      schemaVersion: 1,
+      source: 'legacy-job-timestamp',
+      timestamp: Date.parse(janela),
+    });
+    // Carimbo nao canonico, filial vazia ou identidade de scheduler: recusa.
+    for (const data of [
+      { ...valido, scheduledAt: '2026-10-16 23:59:52' },
+      { ...valido, scope: { tenantId: 'tenant-1', branchId: '' } },
+      { ...valido, scope: null },
+    ]) {
+      expect(resolveBackgroundJobSchedule(sobDemanda(data))).toBeNull();
+    }
+    expect(
+      resolveBackgroundJobSchedule(
+        sobDemanda(valido, { repeatJobKey: 'card-machine-inbox-sync-v1' }),
+      ),
+    ).toBeNull();
+  });
+
+  it('aceita a conta da nota fiscal no envelope sob demanda (fiscal.issue), e recusa a conta vazia ou torta', () => {
+    const janela = '2026-10-16T23:59:52.000Z';
+    const daConta = (data: unknown) =>
+      ({
+        id: 'fiscal-issue-tenant-1-conta-1',
+        name: BackgroundJobName.FiscalIssue,
+        data,
+        opts: {},
+        repeatJobKey: undefined,
+        timestamp: createdAt,
+      }) as Job<BackgroundJobData>;
+    const valido = {
+      schemaVersion: 2,
+      source: 'on-demand',
+      scheduledAt: janela,
+      scope: { tenantId: 'tenant-1', branchId: 'branch-1' },
+      billId: 'conta-1',
+    };
+    expect(resolveBackgroundJobSchedule(daConta(valido))).toEqual({
+      schemaVersion: 1,
+      source: 'legacy-job-timestamp',
+      timestamp: Date.parse(janela),
+    });
+    for (const billId of ['', 42, null]) {
+      expect(
+        resolveBackgroundJobSchedule(daConta({ ...valido, billId })),
+      ).toBeNull();
+    }
+  });
 });

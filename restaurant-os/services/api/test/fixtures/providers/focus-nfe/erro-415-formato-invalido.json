@@ -1,0 +1,11 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "https://doc.focusnfe.com.br/reference/emitir_nfce.md (tabela de erros, 415)",
+  "aviso": "Corpo no formato ErrorResponse da DOCUMENTACAO (lida em 16/10/2026); acentos tirados. NAO veio da Focus.",
+  "adaptacao": "nenhuma alem dos acentos",
+  "status": 415,
+  "body": {
+    "codigo": "formato_invalido",
+    "mensagem": "Recebida requisicao vazia quando eram esperados dados"
+  }
+}

@@ -167,12 +167,18 @@ export const I18N_NAMESPACES = [
   "billing",
   "boot",
   "brain",
+  // Maquininha de cartao (Point Mini por vinculo, Point Smart integrada) —
+  // ver components/billing/CardMachineLinkPicker.
+  "cardMachine",
   "cash",
   "commercial",
   "common",
   "customers",
   "delivery",
   "documents",
+  // Nota fiscal (passo F1): a aba de Configuracoes e o painel do produto,
+  // texto no chunk lazy `fiscal-locale.ts` — ver components/settings/fiscal/.
+  "fiscal",
   "floor",
   "floorIntel",
   "help",

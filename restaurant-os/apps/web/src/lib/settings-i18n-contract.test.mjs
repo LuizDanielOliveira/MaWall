@@ -86,12 +86,17 @@ test("neither catalog carries a settings.tabs label for a group that no longer e
   // Sinapse Chegada moram em `SinapseArrivalBranchConfig`, com `If-Match` e
   // rota propria (`PUT /delivery/sinapse/config`) — nao sao campos de
   // `BranchSettings`. O painel e buscado por `import()` quando a aba abre.
+  //
+  // `fiscal` (nota fiscal, passo F1): o emitente, os codigos por categoria e
+  // o CSV do contador moram em tabelas proprias com rotas proprias
+  // (`/fiscal/*`), nao em `BranchSettings`; o painel chega por `import()`.
   const asideGroups = new Set([
     "storefront",
     "personalization",
     "alertDelivery",
     "paymentAccount",
     "sinapseArrival",
+    "fiscal",
   ]);
 
   for (const [name, catalog] of catalogs) {

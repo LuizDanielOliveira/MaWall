@@ -2137,6 +2137,23 @@ const ptBR = {
       notes: "Obs: {{notes}}",
     },
   },
+  /* O cartao da Point Mini NFC 2 (15/10/2026): a maquininha nao integrada. */
+  cardMachine: {
+    title: "Pagamento na maquininha",
+    hint: "Cobrou na Point? Toque no pagamento para registrar com bandeira e autorização.",
+    searching: "Procurando na conta do Mercado Pago…",
+    none: "Nenhum cartão de {{amount}} nos últimos 30 min.",
+    retry: "Procurar de novo",
+    use: "Usar este",
+    linking: "Registrando…",
+    candidate: "{{brand}} {{type}} •••• {{last4}}",
+    candidateNoLast4: "{{brand}} {{type}}",
+    installments: "{{count}}x",
+    type: { credit: "crédito", debit: "débito", prepaid: "pré-pago" },
+    receipt: "{{brand}} •••• {{last4}} · aut. {{auth}}",
+    receiptNoAuth: "{{brand}} •••• {{last4}}",
+    failed: "Não deu para registrar. Tente de novo ou registre sem vínculo.",
+  },
   billing: {
     /*
      * O ESTORNO PELO PROVEDOR — dinheiro saindo da conta da loja.
@@ -3358,6 +3375,24 @@ const ptBR = {
        *
        * Por isso estas cinco dizem O QUE FAZER, nao o que faltou.
        */
+      /* O cartao da Point Mini NFC 2 (15/10/2026). */
+      CARD_MACHINE_NO_ACCOUNT:
+        "Vincule a conta do Mercado Pago da filial para achar o pagamento.",
+      CARD_MACHINE_PAYMENT_ALREADY_LINKED:
+        "Este pagamento já foi usado em outra conta.",
+      CARD_MACHINE_PAYMENT_NOT_FOUND:
+        "Pagamento não encontrado na conta do Mercado Pago.",
+      CARD_MACHINE_PAYMENT_NOT_APPROVED:
+        "Este pagamento não está aprovado no Mercado Pago.",
+      CARD_MACHINE_PAYMENT_AMOUNT_MISMATCH:
+        "O valor deste pagamento é diferente do valor a registrar.",
+      CARD_MACHINE_PAYMENT_OTHER_ACCOUNT:
+        "Este pagamento é de outra conta do Mercado Pago.",
+      CARD_MACHINE_PAYMENT_NOT_CARD: "Este pagamento não é de cartão.",
+      CARD_MACHINE_PAYMENT_TOO_OLD:
+        "Pagamento fora da janela: registre o cartão sem vínculo.",
+      CARD_MACHINE_PROVIDER_UNAVAILABLE:
+        "O Mercado Pago não respondeu. Tente de novo ou registre sem vínculo.",
       CSRF_TOKEN_INVALID:
         "Sua sessão ficou velha neste aparelho. Saia e entre novamente para continuar.",
       ORIGIN_REQUIRED_COOKIE_SESSION:

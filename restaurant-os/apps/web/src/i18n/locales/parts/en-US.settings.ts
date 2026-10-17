@@ -41,6 +41,7 @@ const enUSSettings = {
       storefront: "Public store",
       paymentAccount: "Payouts",
       sinapseArrival: "ALI Arrival",
+      fiscal: "Tax receipt",
     },
 
     /*

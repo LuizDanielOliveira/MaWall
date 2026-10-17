@@ -4941,6 +4941,179 @@ export type ExternalPaymentRecord = {
   createdBy: string;
   createdAt: string;
   reversals?: PaymentReversal[];
+  /**
+   * O comprovante lido do Mercado Pago quando o cartao passou na Point Mini
+   * NFC 2 e o caixa vinculou o pagamento (15/10/2026). Ausente em todo outro
+   * metodo e em API anterior.
+   */
+  cardMachineReceipt?: CardMachineReceiptView | null;
+};
+
+/** Credito, debito ou pre-pago, como o Mercado Pago diz em `payment_type_id`. */
+export type CardMachineCardType = "credit" | "debit" | "prepaid";
+
+/** Um pagamento da conta do Mercado Pago que pode ser o cartao desta conta. */
+export type CardMachineCandidate = {
+  providerPaymentId: string;
+  approvedAt: string;
+  cardType: CardMachineCardType;
+  cardBrand: string | null;
+  cardLast4: string | null;
+  installments: number | null;
+};
+
+export type CardMachineReceiptView = {
+  providerPaymentId: string;
+  cardType: CardMachineCardType;
+  cardBrand: string | null;
+  cardLast4: string | null;
+  installments: number | null;
+  authorizationCode: string | null;
+};
+
+/*
+ * A CAIXA DE ENTRADA DA POINT MINI (PK-30, especificacao-v2 secao 4). Espelho
+ * de `services/api/src/payments/card-machine-inbox.service.ts` e de
+ * `card-machine-inbox-match.ts`: a sugestao de conta e calculada pelo
+ * servidor a cada leitura; a tela so desenha a fase de cada linha.
+ */
+export type CardMachineInboxMatchKind =
+  | "TERMINAL_SUSPECT"
+  | "EXACT_REQUESTED"
+  | "AMBIGUOUS"
+  | "EXACT_OPEN"
+  | "EXACT_PART"
+  | "DUPLICATE_SUSPECT"
+  | "MANUAL_TWIN"
+  | "SUM_GROUP"
+  | "FITS"
+  | "OVER"
+  | "NONE";
+
+export type CardMachineInboxTarget = {
+  billId: string;
+  billSplitId: string | null;
+  kind: "BILL" | "SPLIT" | "UNALLOCATED";
+  splitIndex: number | null;
+  splitCount: number | null;
+  /** Nulo na conta sem mesa (balcao, entrega): ela nunca e "pedida". */
+  tableNumber: string | null;
+  /** O canal da conta (`OrderChannel`) e o codigo do pedido, se sem mesa. */
+  channel: string | null;
+  orderCode: string | null;
+  requestedAt: string | null;
+  remainingCents: number;
+  freeCents: number;
+};
+
+/** O 409 ALREADY_LINKED (S194): quem vinculou e a que conta, se houver. */
+export type CardMachineAlreadyLinked = {
+  code: "CARD_MACHINE_PAYMENT_ALREADY_LINKED";
+  message: string;
+  linkedBy: { userId: string; name: string | null } | null;
+  linkedTo: { billId: string; tableNumber: string | null } | null;
+};
+
+export type CardMachineInboxMatch = {
+  itemId: string;
+  matchKind: CardMachineInboxMatchKind;
+  targets: CardMachineInboxTarget[];
+  hint: boolean;
+  missingCents: number | null;
+  overCents: number | null;
+  duplicateOf: string | null;
+  sumGroup: {
+    leaderItemId: string;
+    itemIds: string[];
+    totalCents: number;
+    role: "leader" | "member";
+  } | null;
+  twin: {
+    paymentId: string;
+    billId: string;
+    billSplitId: string | null;
+    tableNumber: string | null;
+    amountCents: number;
+  } | null;
+  suspect: { chargeId: string; terminalName: string | null } | null;
+  autoCandidate: boolean;
+};
+
+export type CardMachineInboxItem = {
+  itemId: string;
+  providerPaymentId: string;
+  amountCents: number;
+  approvedAt: string;
+  cardType: CardMachineCardType;
+  cardBrand: string | null;
+  cardLast4: string | null;
+  installments: number | null;
+  tableHint: string | null;
+  firstSeenAt: string;
+  autoLinkEligibleAt: string | null;
+  autoLinkHeld: boolean;
+  match: CardMachineInboxMatch;
+};
+
+export type CardMachineInboxDismissReason =
+  | "NOT_A_BILL"
+  | "TIP"
+  | "OTHER_BRANCH"
+  | "TEST"
+  | "OVER_BILL"
+  | "OTHER";
+
+export type CardMachineInbox = {
+  serverNow: string;
+  /** Token de igualdade: so se compara com `===`. */
+  revision: string;
+  count: number;
+  connection: {
+    state: "fresh" | "stale" | "revoked" | "off";
+    syncedAt: string | null;
+    lastSuccessAt: string | null;
+    errorCode: string | null;
+  };
+  items: CardMachineInboxItem[];
+  recent: Array<{
+    itemId: string;
+    providerPaymentId: string;
+    amountCents: number;
+    status: "LINKED" | "DISMISSED" | "GONE" | "EXPIRED";
+    goneReason: "NOT_APPROVED" | "NOT_FOUND" | "OTHER_BRANCH" | "TERMINAL_CHARGE" | null;
+    linkMode: "TAP" | "AUTO" | "ATTACH" | null;
+    linkedTo: { billId: string; tableNumber: string | null } | null;
+    /** Quem vinculou (S194); `name` nulo para ator de sistema. */
+    linkedBy: { userId: string; name: string | null } | null;
+    changedAt: string;
+  }>;
+  foot: {
+    dismissed: {
+      count: number;
+      amountCents: number;
+      items: Array<{
+        itemId: string;
+        amountCents: number;
+        approvedAt: string;
+        cardType: CardMachineCardType;
+        cardLast4: string | null;
+        reason: CardMachineInboxDismissReason;
+        note: string | null;
+        dismissedBy: string | null;
+        dismissedAt: string;
+        canRestore: boolean;
+      }>;
+    };
+    expired: { count: number; amountCents: number };
+  };
+};
+
+export type CardMachineInboxItemOutcome = {
+  itemId: string;
+  status: string;
+  dismissReason: CardMachineInboxDismissReason | null;
+  dismissedAt: string | null;
+  autoLinkHeld: boolean;
 };
 
 export type PaymentReversal = {
@@ -13348,6 +13521,139 @@ export const api = {
         method: "POST",
         token,
       });
+    },
+
+    /*
+     * O CARTAO DA POINT MINI NFC 2 (15/10/2026) — maquininha NAO integrada.
+     *
+     * Nenhum sistema manda o valor para a Mini: o caixa cobra nela pelo app do
+     * Mercado Pago, e o MaWall procura o pagamento na conta da filial para
+     * vincular o comprovante ao registro. As duas leituras abaixo nao cobram
+     * ninguem; o POST registra o cartao com o comprovante numa transacao so.
+     */
+    cardMachineAvailability(token: string) {
+      return apiFetch<{ available: boolean }>(
+        `/payments/card-machine/availability`,
+        { token },
+      );
+    },
+
+    cardMachineCandidates(token: string, billId: string, amountCents: number) {
+      return apiFetch<{ candidates: CardMachineCandidate[] }>(
+        `/payments/bills/${billId}/card-machine-candidates?amountCents=${encodeURIComponent(String(amountCents))}`,
+        { token },
+      );
+    },
+
+    async registerCardMachinePayment(
+      token: string,
+      billId: string,
+      input: {
+        providerPaymentId: string;
+        amountCents: number;
+        billSplitId?: string;
+        walletReason?: string;
+      },
+    ) {
+      /*
+       * O id do pagamento do provedor entra no METODO da identidade: dois
+       * cartoes de mesmo valor na mesma conta sao dois comandos, e o mesmo
+       * cartao tocado duas vezes (ou um F5 no meio) e um comando so.
+       */
+      const intent = {
+        billId,
+        method: `MP_MACHINE:${input.providerPaymentId}`,
+        amountCents: input.amountCents,
+        billSplitId: input.billSplitId,
+        walletReason: input.walletReason,
+      };
+      const idempotencyKey = await paymentIntentIdempotencyKey(intent);
+      const bill = await apiFetch<Bill>(
+        `/payments/bills/${billId}/card-machine-payments`,
+        {
+          method: "POST",
+          token,
+          body: {
+            providerPaymentId: input.providerPaymentId,
+            amountCents: input.amountCents,
+            billSplitId: input.billSplitId,
+            walletReason: input.walletReason,
+          },
+          idempotencyKey,
+        },
+      );
+      await clearPaymentIntentIdempotencyKey(intent, idempotencyKey);
+      return bill;
+    },
+
+    /*
+     * A CAIXA DE ENTRADA DA POINT MINI (PK-30). O GET so le: a passada no
+     * Mercado Pago o servidor poe na fila sozinho, e a tela rele pelo evento
+     * `payment.card_machine.inbox_updated` (uma dica: a tela rele pelo nome do
+     * evento e nao depende do corpo, que vem da API com `{ count, revision }`
+     * e do worker como invalidacao sanitizada). Vincular uma linha e o MESMO
+     * `registerCardMachinePayment` acima (ele baixa o item na mesma
+     * transacao); anexar o comprovante a um registro manual que ja existe e o
+     * `attachCardMachineReceipt`, com a chave derivada do item e do registro
+     * (o F5 no meio repete o MESMO comando).
+     */
+    cardMachineInbox(token: string, signal?: AbortSignal) {
+      return apiFetch<CardMachineInbox>(`/payments/card-machine/inbox`, {
+        token,
+        signal,
+      });
+    },
+
+    async attachCardMachineReceipt(
+      token: string,
+      itemId: string,
+      input: { billId: string; paymentId: string; amountCents: number },
+    ) {
+      const intent = {
+        billId: input.billId,
+        method: `MP_ATTACH:${itemId}:${input.paymentId}`,
+        amountCents: input.amountCents,
+      };
+      const idempotencyKey = await paymentIntentIdempotencyKey(intent);
+      const result = await apiFetch<{
+        itemId: string;
+        status: "LINKED";
+        billId: string;
+        paymentId: string;
+        receiptId: string;
+      }>(`/payments/card-machine/inbox/${itemId}/attach`, {
+        method: "POST",
+        token,
+        body: { billId: input.billId, paymentId: input.paymentId },
+        idempotencyKey,
+      });
+      await clearPaymentIntentIdempotencyKey(intent, idempotencyKey);
+      return result;
+    },
+
+    dismissCardMachineInboxItem(
+      token: string,
+      itemId: string,
+      input: { reason: CardMachineInboxDismissReason; note?: string },
+    ) {
+      return apiFetch<CardMachineInboxItemOutcome>(
+        `/payments/card-machine/inbox/${itemId}/dismiss`,
+        { method: "POST", token, body: input },
+      );
+    },
+
+    restoreCardMachineInboxItem(token: string, itemId: string) {
+      return apiFetch<CardMachineInboxItemOutcome>(
+        `/payments/card-machine/inbox/${itemId}/restore`,
+        { method: "POST", token },
+      );
+    },
+
+    stopCardMachineAutoLink(token: string, itemId: string) {
+      return apiFetch<CardMachineInboxItemOutcome>(
+        `/payments/card-machine/inbox/${itemId}/stop-auto`,
+        { method: "POST", token },
+      );
     },
 
     /*

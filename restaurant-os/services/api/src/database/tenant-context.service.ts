@@ -305,6 +305,14 @@ const BACKGROUND_SYSTEM_SCOPE_SUBJECTS = new Set([
   // Loja App v5 / B3: as varreduras do clube e a redacao da avaliacao.
   'loyalty.reconcile',
   'store-order-review.redact',
+  // PK-30: a caixa de entrada da Point Mini. A passada por filial roda com o
+  // tenant da filial fixado (`runWithTenantScope`); so a vencida da frota e
+  // global.
+  'card-machine-inbox.sync',
+  // Nota fiscal F3: a emissao. A conta posta pelo `bill.closed` roda com o
+  // tenant da filial fixado; so a passada agendada le a lista das filiais
+  // ligadas da frota (SQL cru, so as chaves) e entra em cada uma.
+  'fiscal.issue',
   'sinapse.pattern.refresh',
   'sinapse.outcome.evaluate',
   'sinapse.consolidation.run',

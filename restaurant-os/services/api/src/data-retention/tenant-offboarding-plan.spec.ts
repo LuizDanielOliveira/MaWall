@@ -41,10 +41,11 @@ describe('plano de encerramento de conta', () => {
     // 4.4), os dois com texto livre redigido, e o plano da corrida (Entregas
     // V3 5.2). 29 desde 29/09/2026 (Loja App v5): a conta do cliente da loja
     // publica (REDACT), o desafio de login, o endereco salvo e a avaliacao do
-    // pedido (os tres DELETE).
-    // 17/10/2026: declaracao de recebimento e conferencia do caixa, preservada
-    // como evidencia financeira e explicitada no relatorio de encerramento.
-    expect(decided).toHaveLength(36);
+    // pedido (os tres DELETE). 16/10/2026 (nota fiscal, F2): o CPF/CNPJ do
+    // destinatario da NFC-e (PRESERVE). 17/10/2026: declaracao de recebimento e
+    // conferencia do caixa, preservada como evidencia financeira e explicitada
+    // no relatorio de encerramento.
+    expect(decided).toHaveLength(37);
   });
 
   it('decide sobre TODA coluna pessoal declarada — tratada ou preservada, nunca esquecida', () => {
@@ -148,7 +149,9 @@ describe('plano de encerramento de conta', () => {
      * ESTAS SOBRAS RESPONDEM "entao nao sobrou nada?". Evidencia financeira,
      * contraparte fiscal e reconciliacao PSP pendente ficam pelas razoes
      * declaradas. Duas tabelas nao tem `tenantId` e nao existe consulta
-     * escopada por conta que as alcance.
+     * escopada por conta que as alcance. Desde 16/10/2026 a nota fiscal
+     * (NFC-e) tambem fica, pela obrigacao fiscal: o CPF/CNPJ esta no
+     * documento autorizado.
      */
     expect(
       tenantOffboardingRemainders()
@@ -157,6 +160,7 @@ describe('plano de encerramento de conta', () => {
     ).toEqual([
       'BillReceiptDeclaration',
       'EmailSuppression',
+      'FiscalDocument',
       'SaasBillingCustomer',
       'SignupAttempt',
       'StoreCustomerPaymentProfile',

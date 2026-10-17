@@ -46,6 +46,12 @@ const stubs = {
   "../documents/PrintButton": { PrintButton: () => null },
   "./PixChargeButton": { PixChargeButton: () => null },
   "./BillReceiptReview": { __esModule: true, default: () => null },
+  // A faixa da maquininha tem prova propria (card-machine-link-picker.behavior).
+  "../billing/CardMachineLinkPicker": {
+    CardMachineLinkPicker: () => null,
+    useCardMachineAvailability: () => false,
+    cardMachineReceiptLabel: () => null,
+  },
 };
 const { RegisterPaymentForm } = loadComponent(
   "components/billing/RegisterPaymentForm.tsx",

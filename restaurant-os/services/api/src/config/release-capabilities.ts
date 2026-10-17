@@ -22,6 +22,28 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
    * a vitrine — exatamente o acoplamento que acabou de sair daqui.
    */
   TERMINAL_PAYMENTS: { kind: 'boolean', scope: 'global', safeDefault: false },
+  /*
+   * A MAQUININHA PELA API DE ORDERS (15/10/2026, especificacao da maquininha
+   * §6.13, saida B). Chave PROPRIA, e nao uma segunda leitura de
+   * `TERMINAL_PAYMENTS`, de proposito.
+   *
+   * `TERMINAL_PAYMENTS` e o trilho LEGADO (Point Integration API, aparelho com
+   * `apiVersion = 'LEGACY'`) e continua trancado em producao sob BLK-TEF-001.
+   * Esta e a Point Smart pela API de Orders do Mercado Pago, o trilho que o
+   * dono escolheu ("envio para a Smart agora") e o mesmo que o SmartApp vai
+   * usar. Se as duas morassem numa chave so, liberar a Smart destrancaria o
+   * legado junto — ou o legado trancado seguraria a Smart para sempre.
+   *
+   * Nasce desligada e NAO entra em BETA_BLOCKED_CONDITIONAL_CAPABILITIES: a
+   * parede dela nao e de catalogo, e por filial. Em producao a cobranca Orders
+   * vai exigir, alem desta chave, um `TerminalOrdersGrant` vivo da filial,
+   * emitido por SuperAdmin com StepUp (PK-20); a precondicao que le o
+   * protocolo do aparelho e escolhe entre esta chave e a do legado e o PK-07.
+   * ATE LA ESTA CHAVE NAO ABRE ROTA NENHUMA: so existe, desligada, nos cinco
+   * servicos. A chave global e o freio rapido; o grant e a liberacao. A Mini
+   * nao passa por aqui (nao recebe valor de sistema nenhum).
+   */
+  TERMINAL_ORDERS: { kind: 'boolean', scope: 'global', safeDefault: false },
   PUBLIC_VOUCHER_ON_DELIVERY: {
     kind: 'boolean',
     scope: 'global',
@@ -125,6 +147,7 @@ export type ReleaseCapabilities = {
   PUBLIC_PIX_ONLINE: boolean;
   PUBLIC_CARD_ONLINE: boolean;
   TERMINAL_PAYMENTS: boolean;
+  TERMINAL_ORDERS: boolean;
   PUBLIC_VOUCHER_ON_DELIVERY: boolean;
   AI_MODE: AiMode;
   IFOOD_ENABLED: boolean;
@@ -311,6 +334,12 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
    *
    * O que o proprio registro do bloqueio autoriza — "protocolo tipado e
    * terminal fake" — cabe inteiro atras desta parede, e e o que existe hoje.
+   *
+   * `TERMINAL_ORDERS` (15/10/2026) NAO esta aqui, e a ausencia e a decisao: a
+   * Smart pela API de Orders sai da parede de catalogo para a parede POR
+   * FILIAL (`TerminalOrdersGrant`, SuperAdmin + StepUp). Esta linha continua
+   * valendo inteira para o legado — liberar a Smart nao destranca o aparelho
+   * `LEGACY`, e o spec deste modulo liga as duas no mesmo ambiente para provar.
    */
   TERMINAL_PAYMENTS: 'BLK_TEF_001_NOT_CERTIFIED',
   /*
@@ -680,6 +709,10 @@ export function resolveReleaseCapabilities(
     // Sem acoplamento com a vitrine, pela mesma razao dos trilhos acima: a
     // maquininha cobra a mesa, e a mesa nao depende de haver link publico.
     TERMINAL_PAYMENTS: configuredBoolean(values.TERMINAL_PAYMENTS, false),
+    // A Smart pela API de Orders: sem cascata nenhuma. Nao depende da vitrine
+    // (mesmo motivo de cima) nem de `TERMINAL_PAYMENTS` (o legado trancado nao
+    // segura a Smart, e a Smart liberada nao destranca o legado).
+    TERMINAL_ORDERS: configuredBoolean(values.TERMINAL_ORDERS, false),
     PUBLIC_VOUCHER_ON_DELIVERY:
       configuredBoolean(values.PUBLIC_VOUCHER_ON_DELIVERY, false) && storefront,
     AI_MODE: effectiveAiMode,
@@ -982,6 +1015,7 @@ function requestedReleaseCapabilities(
     PUBLIC_PIX_ONLINE: configuredBoolean(values.PUBLIC_PIX_ONLINE, false),
     PUBLIC_CARD_ONLINE: configuredBoolean(values.PUBLIC_CARD_ONLINE, false),
     TERMINAL_PAYMENTS: configuredBoolean(values.TERMINAL_PAYMENTS, false),
+    TERMINAL_ORDERS: configuredBoolean(values.TERMINAL_ORDERS, false),
     PUBLIC_VOUCHER_ON_DELIVERY: configuredBoolean(
       values.PUBLIC_VOUCHER_ON_DELIVERY,
       false,

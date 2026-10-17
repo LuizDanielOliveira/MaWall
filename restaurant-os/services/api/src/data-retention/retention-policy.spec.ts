@@ -312,6 +312,80 @@ describe('retention policy', () => {
     }
   });
 
+  /*
+   * A NOTA FISCAL (NFC-e, passo F2, 16/10/2026): cinco anos, so arquivo, no
+   * molde do razao comercial. A prova e escrita pela falha: um recurso fiscal
+   * que virasse DELETE, encurtasse o prazo ou mudasse de classe, e uma tabela
+   * fiscal NOVA que entrasse no schema sem prazo, reprovam aqui.
+   */
+  it('guarda a nota fiscal por 1.825 dias, so arquivo, como o razao comercial', () => {
+    const fiscais = RETENTION_RESOURCES.filter(({ model }) =>
+      /^FiscalDocument(?!Mirror)/.test(model),
+    );
+    expect(
+      fiscais.map(({ key, model, dataClass, retentionDays, disposition }) => ({
+        key,
+        model,
+        dataClass,
+        retentionDays,
+        disposition,
+      })),
+    ).toEqual([
+      {
+        key: 'fiscal-document',
+        model: 'FiscalDocument',
+        dataClass: 'COMMERCIAL_LEDGER',
+        retentionDays: 1_825,
+        disposition: 'ARCHIVE_ONLY',
+      },
+      {
+        key: 'fiscal-document-attempt',
+        model: 'FiscalDocumentAttempt',
+        dataClass: 'COMMERCIAL_LEDGER',
+        retentionDays: 1_825,
+        disposition: 'ARCHIVE_ONLY',
+      },
+      {
+        key: 'fiscal-document-event',
+        model: 'FiscalDocumentEvent',
+        dataClass: 'COMMERCIAL_LEDGER',
+        retentionDays: 1_825,
+        disposition: 'ARCHIVE_ONLY',
+      },
+    ]);
+
+    // O molde: a classe inteira e cinco anos e arquivo, e o relogio nunca a
+    // purga (`classesPurgaveis` so libera classe toda DELETE).
+    expect(
+      resourcesForClass('COMMERCIAL_LEDGER')
+        .filter(({ retentionDays }) => retentionDays === 1_825)
+        .every(({ disposition }) => disposition === 'ARCHIVE_ONLY'),
+    ).toBe(true);
+    expect(classesPurgaveis()).not.toContain('COMMERCIAL_LEDGER');
+
+    // Toda tabela fiscal do schema tem prazo: a lista acima e o schema
+    // concordam nos dois sentidos (o espelho da Nuvem Fiscal e outro assunto).
+    const noSchema = [...SCHEMA.matchAll(/\nmodel (FiscalDocument\w*) \{/g)]
+      .map(([, modelo]) => modelo)
+      .filter((modelo) => modelo !== 'FiscalDocumentMirror')
+      .sort();
+    expect(noSchema).toEqual(fiscais.map(({ model }) => model).sort());
+
+    // O unico dado pessoal e o CPF/CNPJ do destinatario, na nota; a
+    // tentativa e o diario nao o copiam. (A declaracao da coluna no
+    // inventario e cobrada pela varredura do schema, abaixo.)
+    expect(
+      fiscais.map(({ model, containsPotentialPersonalData }) => [
+        model,
+        containsPotentialPersonalData,
+      ]),
+    ).toEqual([
+      ['FiscalDocument', true],
+      ['FiscalDocumentAttempt', false],
+      ['FiscalDocumentEvent', false],
+    ]);
+  });
+
   it('catalogs private AI conversations without enabling isolated purge', () => {
     const chat = RETENTION_RESOURCES.filter(
       (resource) =>
@@ -605,9 +679,11 @@ describe('retention policy', () => {
    * medida e nao gosto. Rodar o radical largo (com `name` e `note`) contra os
    * 139 modelos nao classificados devolve dezenas de `Product.name`,
    * `Category.name`, `Printer.name` — um teste que grita sempre e um teste que
-   * alguem desliga. O radical estreito devolve QUATRO linhas no schema de hoje,
-   * as quatro do `Branch`, e as quatro sao a mesma decisao escrita abaixo. Um
-   * teto de quatro excecoes e um teste que continua sendo lido.
+   * alguem desliga. O radical estreito devolvia QUATRO linhas, as quatro do
+   * `Branch`, e as quatro sao a mesma decisao escrita abaixo. Em 16/10/2026 o
+   * emitente da nota fiscal (`BranchFiscalProfile`) somou seis, pela MESMA
+   * decisao: dado do restaurante, nao de um titular. Dez excecoes de um motivo
+   * so continuam sendo um teste que se le.
    *
    * A SEGUNDA REDE, para o que o radical estreito perderia: uma coluna cujo
    * nome COMECA com o ator ("customerName", "recipientNotes") tambem obriga a
@@ -632,7 +708,7 @@ describe('retention policy', () => {
     /**
      * AS EXCECOES, com o motivo escrito — mesma disciplina da varredura acima.
      *
-     * As quatro de hoje sao a MESMA decisao: `Branch` e o CONTROLADOR, e nao um
+     * As quatro primeiras sao a MESMA decisao: `Branch` e o CONTROLADOR, e nao um
      * titular. O endereco, as coordenadas e o telefone dali sao os do
      * restaurante, publicados de proposito no perfil publico da loja (o aviso
      * de privacidade do checkout identifica o controlador justamente com eles).
@@ -647,6 +723,33 @@ describe('retention policy', () => {
         'telefone do restaurante (controlador), publicado no perfil da loja',
       'ProductionPrintDispatch.documentType':
         'tipo operacional fechado por CHECK (KITCHEN_TICKET, BAR_TICKET, ORDER_RECEIPT); nao e documento de identidade nem armazena o conteudo impresso',
+      // 16/10/2026 (nota fiscal, F1) — a MESMA decisao, um passo adiante: o
+      // emitente da NFC-e e o restaurante. CNPJ e endereco sao impressos em
+      // TODA nota, por obrigacao legal, e a SEFAZ os publica na consulta da
+      // chave; nao ha prazo de eliminacao que a lei deixe cumprir enquanto a
+      // filial emite. Nem o MEI muda a resposta: o endereco que ele cadastra
+      // no CNPJ e o do estabelecimento, o mesmo que vai na nota.
+      'BranchFiscalProfile.cnpj':
+        'CNPJ do emitente (o restaurante, controlador), impresso em toda nota',
+      'BranchFiscalProfile.addressStreet':
+        'endereco do emitente (o restaurante, controlador), impresso em toda nota',
+      'BranchFiscalProfile.addressNumber':
+        'endereco do emitente (o restaurante, controlador), impresso em toda nota',
+      'BranchFiscalProfile.addressComplement':
+        'endereco do emitente (o restaurante, controlador), impresso em toda nota',
+      'BranchFiscalProfile.addressDistrict':
+        'endereco do emitente (o restaurante, controlador), impresso em toda nota',
+      'BranchFiscalProfile.addressPostalCode':
+        'CEP do emitente (o restaurante, controlador), impresso em toda nota',
+      // 16/10/2026 (nota fiscal, F2) — falso positivo do radical `document`:
+      // e o id interno (uuid) da nota fiscal a que a tentativa e o evento
+      // pertencem, e nao o documento de uma pessoa. O CPF/CNPJ do consumidor
+      // mora em `FiscalDocument.recipientTaxId`, e essa coluna esta cobrada
+      // por esta mesma varredura (ela NAO tem excecao aqui).
+      'FiscalDocumentAttempt.documentId':
+        'id interno da nota fiscal (uuid), nao documento de pessoa',
+      'FiscalDocumentEvent.documentId':
+        'id interno da nota fiscal (uuid), nao documento de pessoa',
     };
 
     const declarados = new Set(

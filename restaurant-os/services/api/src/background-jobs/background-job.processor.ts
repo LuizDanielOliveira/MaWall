@@ -1,5 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ModuleRef } from '@nestjs/core';
 import { createHash } from 'node:crypto';
 import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Job } from 'bullmq';
@@ -18,11 +19,17 @@ import { OutcomeEvaluationRunner } from '../core-ai/outcomes/outcome-evaluation.
 import { PatternCycleService } from '../core-ai/patterns/pattern-cycle.service';
 import { ConsolidationCycleService } from '../core-ai/consolidation/consolidation-cycle.service';
 import { DeadlineService } from '../deadlines/deadline.service';
+import { FiscalEmissionService } from '../fiscal/emission/fiscal-emission.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { OutboxService } from '../domain-events/outbox.service';
 import { RedisRealtimeEffectPublisher } from '../domain-events/redis-realtime-effect.publisher';
 import { AlertsEngineService } from '../operational-alerts/alerts-engine.service';
 import { LoadMonitorService } from '../operational-load/load-monitor.service';
+import {
+  CARD_MACHINE_INBOX_UPDATED_EVENT,
+  type CardMachineInboxAviso,
+} from '../payments/card-machine-inbox.service';
+import { CardMachinePaymentsService } from '../payments/card-machine-payments.service';
 import { PaymentChargesService } from '../payments/payment-charges.service';
 import { RefundIntentService } from '../payments/refund-intent.service';
 import { ProjectionScheduler } from '../projections/projection.scheduler';
@@ -35,7 +42,10 @@ import {
   BackgroundJobLeaseUnavailableError,
 } from './background-job-lease.service';
 import { BackgroundJobWatermarkService } from './background-job-watermark.service';
-import { resolveBackgroundJobSchedule } from './background-job-schedule';
+import {
+  isOnDemandV2,
+  resolveBackgroundJobSchedule,
+} from './background-job-schedule';
 import { LoyaltyService } from '../public-store/loyalty/loyalty.service';
 import { StoreOrderReviewService } from '../public-store/reviews/store-order-review.service';
 import {
@@ -95,6 +105,22 @@ export class BackgroundJobProcessor {
     private readonly loyalty?: LoyaltyService,
     @Optional()
     private readonly storeOrderReviews?: StoreOrderReviewService,
+    /*
+     * PK-30 (16/10/2026), por ultimo e `@Optional()` pela mesma regra: a
+     * caixa de entrada da Point Mini. O servico mora em `PaymentsModule`, que
+     * nao o exporta; o `ModuleRef` o alcanca na hora do job, sem mudar o
+     * grafo de modulos. Sem ele, o job falha com nome (e o proximo tique
+     * tenta de novo).
+     */
+    @Optional()
+    private readonly moduleRef?: ModuleRef,
+    /*
+     * Nota fiscal F3 (16/10/2026), por ultimo e `@Optional()` pela mesma
+     * regra: a emissao da NFC-e (`fiscal.issue`). Vem de
+     * `FiscalEmissionModule`, que este modulo importa.
+     */
+    @Optional()
+    private readonly fiscalEmission?: FiscalEmissionService,
   ) {}
 
   async process(
@@ -161,6 +187,7 @@ export class BackgroundJobProcessor {
               jobName,
               this.scheduledAt(job),
               job.attemptsStarted ?? 0,
+              job.data,
             );
             span.setStatus({ code: SpanStatusCode.OK });
             return result;
@@ -180,9 +207,69 @@ export class BackgroundJobProcessor {
     jobName: BackgroundJobName,
     scheduledAt: Date,
     attemptsStarted: number,
+    data?: BackgroundJobData,
   ): Promise<BackgroundJobResult> {
     if (!this.isEnabled(jobName)) {
       return { executed: false, reason: 'disabled' };
+    }
+
+    if (jobName === BackgroundJobName.CardMachineInboxSync) {
+      // Sem lease por nome: duas filiais sincronizam ao mesmo tempo, e quem
+      // impede duas passadas na MESMA filial e o CAS de 8 s no cursor dela.
+      // A passada por filial roda com o tenant da filial fixado; a agendada
+      // (sem filial) so vence o que passou das 12 h, numa escrita por CAS.
+      const service = this.cardMachinePayments();
+      if (data && isOnDemandV2(data)) {
+        const result = await this.tenantContext.runWithTenantScope(
+          {
+            tenantId: data.scope.tenantId,
+            branchId: data.scope.branchId,
+            source: 'internal',
+          },
+          () =>
+            service.syncInbox(
+              data.scope,
+              new Date(),
+              this.avisoDaCaixaDaMini(),
+            ),
+        );
+        return { executed: true, detail: { ...result } };
+      }
+      return {
+        executed: true,
+        detail: {
+          ...(await service.expireInbox(
+            scheduledAt,
+            this.avisoDaCaixaDaMini(),
+          )),
+        },
+      };
+    }
+
+    if (jobName === BackgroundJobName.FiscalIssue) {
+      // A conta posta pelo `bill.closed` roda SEM lease por nome, com o
+      // tenant da filial fixado: duas contas emitem ao mesmo tempo, e quem
+      // impede duas emissoes da MESMA conta e o banco (uma tentativa viva por
+      // conta, CAS PENDING -> SENDING). A passada agendada (a rede da frota)
+      // segue abaixo, SOB LEASE como os outros jobs da lane critica: o
+      // agendador do BullMQ cria a proxima iteracao quando pega a atual, e
+      // uma passada lenta (SEFAZ fora) sem lease se sobreporia ate ocupar a
+      // concorrencia da lane que o dinheiro parado divide.
+      const service = this.fiscalEmission;
+      if (!service) throw new Error('Fiscal issue worker is unavailable');
+      if (data && isOnDemandV2(data) && data.billId) {
+        const billId = data.billId;
+        const result = await this.tenantContext.runWithTenantScope(
+          {
+            tenantId: data.scope.tenantId,
+            branchId: data.scope.branchId,
+            source: 'internal',
+          },
+          () =>
+            service.issueBill(data.scope, billId, { trigger: 'BILL_CLOSED' }),
+        );
+        return { executed: true, detail: { ...result } };
+      }
     }
 
     if (jobName === BackgroundJobName.OutboxRelay) {
@@ -471,6 +558,17 @@ export class BackgroundJobProcessor {
         }
         return { ...(await this.loyalty.reconcile(scheduledAt, execution)) };
       }
+      case BackgroundJobName.FiscalIssue: {
+        // A passada da nota fiscal: o sinal da lease para a passada (lease
+        // perdida, nenhuma conta nova comeca), e ela tem orcamento proprio
+        // de 20 s.
+        if (!this.fiscalEmission) {
+          throw new Error('Fiscal issue worker is unavailable');
+        }
+        return {
+          ...(await this.fiscalEmission.sweep({ signal: execution.signal })),
+        };
+      }
       case BackgroundJobName.StoreOrderReviewRedact: {
         if (!this.storeOrderReviews) {
           throw new Error('Store order review redaction worker is unavailable');
@@ -559,7 +657,64 @@ export class BackgroundJobProcessor {
             'auto',
           ) !== 'false'
         );
+      case BackgroundJobName.CardMachineInboxSync:
+        // `auto` liga: sem a passada, a caixa de entrada da Mini fica parada
+        // no que o banco ja tem, e o garcom que so cobra na Mini some do Caixa.
+        return (
+          this.config.get<string>('CARD_MACHINE_INBOX_SYNC_ENABLED', 'auto') !==
+          'false'
+        );
+      case BackgroundJobName.FiscalIssue:
+        // `auto` liga a PASSADA, nao a nota: quem decide se alguma nota sai e
+        // o teto global `NFCE_ISSUANCE_*` (fechado por padrao) e a liberacao
+        // por filial (D9). Com o teto fechado a passada nao consulta nada.
+        return (
+          this.config.get<string>('FISCAL_ISSUE_ENABLED', 'auto') !== 'false'
+        );
     }
+  }
+
+  /**
+   * O aviso da caixa de entrada da Mini a partir do worker. O socket deste
+   * processo nao tem cliente (a tela esta ligada na API); o publicador de
+   * efeitos atravessa o Redis ate ela, nas mesmas salas (`bill.view` e
+   * `cash_register.view` da filial). Vai a dica de invalidacao sanitizada:
+   * nenhum dado do pagamento, e a tela rele pelo GET autorizado. Sem
+   * publicador (dev sem Redis) ou fora do ar: silencio, a cadencia cobre.
+   */
+  private avisoDaCaixaDaMini(): CardMachineInboxAviso | undefined {
+    const efeitos = this.realtimeEffects;
+    if (!efeitos) return undefined;
+    return async (scope, hint) => {
+      if (!efeitos.isReady()) return;
+      await efeitos.publishIntegrationInvalidation({
+        id: `cmi-${scope.branchId}-${hint.revision}`,
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        eventType: CARD_MACHINE_INBOX_UPDATED_EVENT,
+        eventVersion: 1,
+        aggregateType: 'CardMachineInboxCursor',
+        aggregateId: scope.branchId,
+        payload: { count: hint.count, revision: hint.revision },
+        metadata: null,
+        createdAt: new Date().toISOString(),
+      });
+    };
+  }
+
+  private cardMachinePayments(): CardMachinePaymentsService {
+    let service: CardMachinePaymentsService | undefined;
+    try {
+      service = this.moduleRef?.get(CardMachinePaymentsService, {
+        strict: false,
+      });
+    } catch {
+      service = undefined;
+    }
+    if (!service) {
+      throw new Error('Card machine inbox worker is unavailable');
+    }
+    return service;
   }
 
   private isKnownJob(name: string): name is BackgroundJobName {

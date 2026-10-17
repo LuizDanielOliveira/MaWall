@@ -153,6 +153,34 @@ const KERNEL_OWNED_MONEY_ROUTES: Record<string, HttpCommandProof> = {
     service: 'PaymentChargesService',
     proof: 'payments/terminal-charge-lifecycle.integration.spec.ts',
   },
+  /**
+   * O CARTAO DA POINT MINI NFC 2 (15/10/2026), com as metades na ordem inversa
+   * da Pix e da maquininha integrada: a releitura no Mercado Pago vem ANTES do
+   * kernel, fora de transacao, e o registro de sempre com o comprovante vem
+   * dentro. A prova pela rota e a unica que ve o que importa aqui: o replay
+   * devolve a mesma conta pelo recibo mesmo com o provedor fora do ar, e o
+   * mesmo pagamento do provedor nunca prova duas contas.
+   */
+  'POST /payments/bills/:billId/card-machine-payments': {
+    scope: 'payment.card-machine.register',
+    controller: 'PaymentsController',
+    handler: 'registerCardMachinePayment',
+    service: 'CardMachinePaymentsService',
+    proof: 'payments/card-machine-payment.integration.spec.ts',
+  },
+  /**
+   * O ANEXO do comprovante da Mini a um "Debito na maquininha" que o caixa ja
+   * anotou (PK-30, S184): as metades do vinculo, e nenhum dinheiro novo. A
+   * prova pela rota ve o que importa: o replay devolve o mesmo anexo pelo
+   * recibo, e o registro nunca ganha dois comprovantes.
+   */
+  'POST /payments/card-machine/inbox/:itemId/attach': {
+    scope: 'payment.card-machine.attach',
+    controller: 'PaymentsController',
+    handler: 'attachCardMachineReceipt',
+    service: 'CardMachinePaymentsService',
+    proof: 'payments/card-machine-inbox.integration.spec.ts',
+  },
 };
 
 /**
@@ -206,6 +234,19 @@ const INTERCEPTOR_OWNED_MONEY_ROUTES: Record<string, string> = {
   'POST /payments/refund-intents/:id/close': 'payment.refund.dead-letter.close',
   'POST /payments/refund-intents/:id/redrive':
     'payment.refund.dead-letter.redrive',
+  /*
+   * As tres decisoes sobre um item da caixa de entrada da Point Mini (PK-30):
+   * nenhuma fala com o provedor nem move centavo. "Nao e de conta" manda um
+   * pagamento aprovado ao fechamento do caixa; "Desfazer" o traz de volta no
+   * mesmo dia; "Nao vincular" segura o automatico. Todas por CAS sobre o
+   * status lido, dentro da transacao do recibo.
+   */
+  'POST /payments/card-machine/inbox/:itemId/dismiss':
+    'payment.card-machine.dismiss',
+  'POST /payments/card-machine/inbox/:itemId/restore':
+    'payment.card-machine.restore',
+  'POST /payments/card-machine/inbox/:itemId/stop-auto':
+    'payment.card-machine.stop-auto',
 };
 
 /**

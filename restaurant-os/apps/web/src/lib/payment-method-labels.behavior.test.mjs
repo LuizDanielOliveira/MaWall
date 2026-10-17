@@ -224,6 +224,12 @@ async function tablePanel({ payments = [], registered = [] } = {}) {
       },
       "../documents/PrintButton": { PrintButton: () => null },
       "../billing/PixChargeButton": { PixChargeButton: () => null },
+      // A faixa da maquininha tem prova propria (card-machine-link-picker.behavior).
+      "../billing/CardMachineLinkPicker": {
+        CardMachineLinkPicker: () => null,
+        useCardMachineAvailability: () => false,
+        cardMachineReceiptLabel: () => null,
+      },
     },
   );
   return mount(PaymentPanel, {

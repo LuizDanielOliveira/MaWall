@@ -1,0 +1,11 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "https://doc.focusnfe.com.br/reference/consultar_nfce.md (tabela de erros, 403)",
+  "aviso": "Corpo no formato ErrorResponse da DOCUMENTACAO (lida em 16/10/2026); acento tirado. NAO veio da Focus.",
+  "adaptacao": "nenhuma alem do acento",
+  "status": 403,
+  "body": {
+    "codigo": "permissao_negada",
+    "mensagem": "CNPJ do emitente nao autorizado."
+  }
+}

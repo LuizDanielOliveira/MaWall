@@ -74,6 +74,8 @@ export const DASHBOARD_SETTINGS_PANEL_IDS = Object.freeze([
   "storefront",
   "payment-account",
   "sinapse-arrival",
+  // Nota fiscal (passo F1): o cadastro fiscal da filial, painel por import().
+  "fiscal",
   "users",
   "subscription",
 ]);

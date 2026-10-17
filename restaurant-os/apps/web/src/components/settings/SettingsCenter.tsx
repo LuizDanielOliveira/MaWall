@@ -16,6 +16,7 @@ import {
   CalendarClock,
   ChefHat,
   CreditCard,
+  FileText,
   Landmark,
   Link2,
   Lock,
@@ -81,6 +82,7 @@ import { PersonalizationPanel } from "./PersonalizationPanel";
 import { PowerModePanel } from "./PowerModePanel";
 import { settingGroups, type SettingField } from "./settings.config";
 import { withLocalePart } from "../../i18n";
+import { withFiscalLocale } from "./fiscal/fiscal-locale";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 
 /*
@@ -114,6 +116,22 @@ const SinapseArrivalPanel = retryableLazyComponent(
   withLocalePart("sinapseConfig", () =>
     import("./SinapseArrivalPanel").then((module) => ({
       default: module.SinapseArrivalPanel,
+    })),
+  ),
+);
+
+/*
+ * A NOTA FISCAL DA FILIAL (passo F1): o cadastro fiscal inteiro (estado da
+ * nota, emitente com CEP, codigos por categoria, planilha do contador) chega
+ * por `import()` so quando a aba abre, com o texto dele junto
+ * (`withFiscalLocale`, fora do registro de partes: a entrada do painel esta
+ * no teto). A rota de Configuracoes encosta no teto de script: a abertura
+ * dela so ganha o botao da aba, o nome dele e os dois carregadores do texto.
+ */
+const FiscalPanel = retryableLazyComponent(
+  withFiscalLocale(() =>
+    import("./fiscal/FiscalPanel").then((module) => ({
+      default: module.FiscalPanel,
     })),
   ),
 );
@@ -229,6 +247,10 @@ export function SettingsCenter({
        * botao de vincular fica escondido por `canManage` dentro do painel.
        */
       if (panel === "payment-account") return canView;
+      // A nota e lida com `settings.view` e gravada com `settings.manage`, as
+      // mesmas rotas do servidor (`fiscal.controller.ts`); o painel esconde a
+      // gravacao de quem so ve.
+      if (panel === "fiscal") return canView;
       if (panel === "subscription") return canManage;
       if (panel === "users") return showAdmin;
       // Modo e regras da Sinapse: `delivery.config.manage`, a mesma permissao
@@ -416,6 +438,8 @@ export function SettingsCenter({
           <Landmark size={16} />,
           t("settings.tabs.paymentAccount", "Recebimento"),
         )}
+      {canView &&
+        navButton("fiscal", <FileText size={16} />, t("settings.tabs.fiscal"))}
       {canManageDelivery &&
         navButton(
           "sinapse-arrival",
@@ -529,6 +553,10 @@ export function SettingsCenter({
               />
               <PowerModePanel />
             </div>
+          ) : active === "fiscal" && canView ? (
+            <Suspense fallback={null}>
+              <FiscalPanel token={token as string} canManage={canManage} />
+            </Suspense>
           ) : active === "sinapse-arrival" && canManageDelivery ? (
             <Suspense fallback={null}>
               <SinapseArrivalPanel token={token as string} />

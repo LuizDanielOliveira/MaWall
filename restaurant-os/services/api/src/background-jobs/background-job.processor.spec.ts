@@ -1,4 +1,5 @@
 import type { Job } from 'bullmq';
+import { TenantContextService } from '../database/tenant-context.service';
 import { currentRequestCorrelation } from '../observability/request-context.service';
 import { SafeStructuredLogger } from '../observability/structured-logger';
 import {
@@ -46,7 +47,13 @@ describe('BackgroundJobProcessor', () => {
   function build(
     acquired = true,
     configValues: Record<string, string> = {},
-    opts: { withPaymentServices?: boolean } = {},
+    opts: {
+      withPaymentServices?: boolean;
+      /** O que o `ModuleRef` devolve para a caixa de entrada da Mini. */
+      cardMachinePayments?: unknown;
+      /** A emissao da nota fiscal (`fiscal.issue`, F3). */
+      fiscalEmission?: unknown;
+    } = {},
   ) {
     const { withPaymentServices = true } = opts;
     const config = {
@@ -171,6 +178,16 @@ describe('BackgroundJobProcessor', () => {
       publishOperationalAlertsInvalidated: jest
         .fn()
         .mockResolvedValue({ branches: 2 }),
+      isReady: jest.fn(() => true),
+      publishIntegrationInvalidation: jest
+        .fn()
+        .mockResolvedValue({ published: true }),
+    };
+    const moduleRef = {
+      get: jest.fn(() => {
+        if (!opts.cardMachinePayments) throw new Error('nao registrado');
+        return opts.cardMachinePayments;
+      }),
     };
     const webhookDelivery = {
       processDue: jest
@@ -243,6 +260,10 @@ describe('BackgroundJobProcessor', () => {
         undefined,
         (withPaymentServices ? paymentCharges : undefined) as never,
         (withPaymentServices ? refundIntents : undefined) as never,
+        undefined,
+        undefined,
+        moduleRef as never,
+        opts.fiscalEmission as never,
       ),
       config,
       projections,
@@ -264,8 +285,362 @@ describe('BackgroundJobProcessor', () => {
       publicOrderExpiry,
       paymentCharges,
       refundIntents,
+      moduleRef,
     };
   }
+
+  /*
+   * PK-30: a caixa de entrada da Point Mini. O job e o UNICO escritor da caixa
+   * (especificacao-v2 secao 4.5): um defeito no despacho deixa a caixa vazia
+   * em producao sem nenhum outro teste reprovar.
+   */
+  describe('card-machine-inbox.sync (caixa de entrada da Mini)', () => {
+    const escopo = { tenantId: 'tenant-mini', branchId: 'filial-mini' };
+    const naTela = (): BackgroundJobData => ({
+      schemaVersion: 2,
+      source: 'on-demand',
+      scheduledAt: scheduledAt.toISOString(),
+      scope: escopo,
+    });
+
+    function caixaDaMini() {
+      const contextos: unknown[] = [];
+      const service = {
+        syncInbox: jest.fn(
+          async (
+            _scope: unknown,
+            _now: Date,
+            aviso?: (
+              scope: { tenantId: string; branchId: string },
+              hint: { count: number; revision: string },
+            ) => Promise<void>,
+          ) => {
+            contextos.push(new TenantContextService().current()?.scope);
+            await aviso?.(escopo, { count: 2, revision: 'rev-1' });
+            return { ran: true, errorCode: null, created: 2 };
+          },
+        ),
+        expireInbox: jest.fn<Promise<{ expired: number }>, [Date]>(() =>
+          Promise.resolve({ expired: 3 }),
+        ),
+      };
+      return { service, contextos };
+    }
+
+    it('a passada posta pela tela sincroniza a filial sob o tenant dela e avisa as salas da filial pelo Redis', async () => {
+      const { service, contextos } = caixaDaMini();
+      const { processor, realtimeEffects, lease, moduleRef } = build(
+        true,
+        {},
+        { cardMachinePayments: service },
+      );
+
+      await expect(
+        processor.process(
+          job(
+            BackgroundJobName.CardMachineInboxSync,
+            scheduledAt.getTime(),
+            {},
+            naTela(),
+          ) as never,
+        ),
+      ).resolves.toEqual({
+        executed: true,
+        detail: { ran: true, errorCode: null, created: 2 },
+      });
+
+      expect(moduleRef.get).toHaveBeenCalled();
+      expect(service.syncInbox).toHaveBeenCalledTimes(1);
+      expect(service.syncInbox.mock.calls[0][0]).toEqual(escopo);
+      expect(service.expireInbox).not.toHaveBeenCalled();
+      // Sob o tenant da filial, nunca o SystemScope do job.
+      const [contexto] = contextos as Array<Record<string, unknown>>;
+      expect(contextos).toHaveLength(1);
+      expect({
+        kind: contexto.kind,
+        tenantId: contexto.tenantId,
+        branchId: contexto.branchId,
+        source: contexto.source,
+      }).toEqual({
+        kind: 'tenant',
+        tenantId: 'tenant-mini',
+        branchId: 'filial-mini',
+        source: 'internal',
+      });
+      // Sem lease por nome: o CAS no cursor e a barreira por filial.
+      expect(lease.runExclusive).not.toHaveBeenCalled();
+      expect(
+        realtimeEffects.publishIntegrationInvalidation,
+      ).toHaveBeenCalledTimes(1);
+      const [publicado] = realtimeEffects.publishIntegrationInvalidation.mock
+        .calls[0] as unknown as [Record<string, unknown>];
+      expect({
+        tenantId: publicado.tenantId,
+        branchId: publicado.branchId,
+        eventType: publicado.eventType,
+        payload: publicado.payload,
+      }).toEqual({
+        tenantId: 'tenant-mini',
+        branchId: 'filial-mini',
+        eventType: 'payment.card_machine.inbox_updated',
+        payload: { count: 2, revision: 'rev-1' },
+      });
+    });
+
+    it('com o Redis fora, a passada roda e o aviso fica em silencio (a tela rele pela cadencia)', async () => {
+      const { service } = caixaDaMini();
+      const { processor, realtimeEffects } = build(
+        true,
+        {},
+        { cardMachinePayments: service },
+      );
+      realtimeEffects.isReady.mockReturnValue(false);
+
+      await expect(
+        processor.process(
+          job(
+            BackgroundJobName.CardMachineInboxSync,
+            scheduledAt.getTime(),
+            {},
+            naTela(),
+          ) as never,
+        ),
+      ).resolves.toMatchObject({ executed: true });
+      expect(service.syncInbox).toHaveBeenCalledTimes(1);
+      expect(
+        realtimeEffects.publishIntegrationInvalidation,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('o tique agendado (sem filial) so vence o que passou das 12 h, sem ler o Mercado Pago', async () => {
+      const { service } = caixaDaMini();
+      const { processor } = build(true, {}, { cardMachinePayments: service });
+
+      await expect(
+        processor.process(
+          job(
+            BackgroundJobName.CardMachineInboxSync,
+            scheduledAt.getTime() + 42_000,
+            { repeatJobKey: 'card-machine-inbox-sync-v1' },
+            {
+              schemaVersion: 2,
+              source: 'job-scheduler',
+              schedulerId: 'card-machine-inbox-sync-v1',
+            },
+            `repeat:card-machine-inbox-sync-v1:${scheduledAt.getTime()}`,
+          ) as never,
+        ),
+      ).resolves.toEqual({ executed: true, detail: { expired: 3 } });
+
+      expect(service.expireInbox).toHaveBeenCalledTimes(1);
+      expect(service.expireInbox.mock.calls[0][0]).toEqual(scheduledAt);
+      expect(service.syncInbox).not.toHaveBeenCalled();
+    });
+
+    it('sem o servico da caixa no modulo, o job falha com nome (e o proximo tique tenta de novo)', async () => {
+      const { processor } = build();
+
+      await expect(
+        processor.process(
+          job(
+            BackgroundJobName.CardMachineInboxSync,
+            scheduledAt.getTime(),
+            {},
+            naTela(),
+          ) as never,
+        ),
+      ).rejects.toThrow('Card machine inbox worker is unavailable');
+    });
+
+    it('desligada por CARD_MACHINE_INBOX_SYNC_ENABLED=false, nao toca a caixa', async () => {
+      const { service } = caixaDaMini();
+      const { processor } = build(
+        true,
+        { CARD_MACHINE_INBOX_SYNC_ENABLED: 'false' },
+        { cardMachinePayments: service },
+      );
+
+      await expect(
+        processor.process(
+          job(
+            BackgroundJobName.CardMachineInboxSync,
+            scheduledAt.getTime(),
+            {},
+            naTela(),
+          ) as never,
+        ),
+      ).resolves.toEqual({ executed: false, reason: 'disabled' });
+      expect(service.syncInbox).not.toHaveBeenCalled();
+      expect(service.expireInbox).not.toHaveBeenCalled();
+    });
+  });
+
+  /*
+   * NOTA FISCAL F3: a emissao. O efeito do `bill.closed` poe a CONTA no job
+   * (envelope sob demanda com `billId`); o tique agendado e a rede da frota.
+   * Um defeito no despacho deixa toda conta fechada sem nota, sem nenhum outro
+   * teste reprovar.
+   */
+  describe('fiscal.issue (emissao da NFC-e)', () => {
+    const escopo = { tenantId: 'tenant-nota', branchId: 'filial-nota' };
+    const daConta = (): BackgroundJobData => ({
+      schemaVersion: 2,
+      source: 'on-demand',
+      scheduledAt: scheduledAt.toISOString(),
+      scope: escopo,
+      billId: 'conta-1',
+    });
+
+    function emissao() {
+      const contextos: unknown[] = [];
+      const service = {
+        issueBill: jest.fn(() => {
+          contextos.push(new TenantContextService().current()?.scope);
+          return Promise.resolve({ outcome: 'AUTHORIZED', documentId: 'n-1' });
+        }),
+        sweep: jest.fn(() =>
+          Promise.resolve({
+            ceiling: 'CLOSED',
+            branches: 0,
+            bills: 0,
+            xml: 0,
+            outcomes: {},
+          }),
+        ),
+      };
+      return { service, contextos };
+    }
+
+    it('a conta posta pelo bill.closed e emitida sob o tenant da filial, com o gatilho do fechamento', async () => {
+      const { service, contextos } = emissao();
+      const { processor, lease } = build(true, {}, { fiscalEmission: service });
+
+      await expect(
+        processor.process(
+          job(
+            BackgroundJobName.FiscalIssue,
+            scheduledAt.getTime(),
+            {},
+            daConta(),
+          ) as never,
+        ),
+      ).resolves.toEqual({
+        executed: true,
+        detail: { outcome: 'AUTHORIZED', documentId: 'n-1' },
+      });
+      expect(service.issueBill).toHaveBeenCalledWith(escopo, 'conta-1', {
+        trigger: 'BILL_CLOSED',
+      });
+      expect(service.sweep).not.toHaveBeenCalled();
+      const [contexto] = contextos as Array<Record<string, unknown>>;
+      expect({
+        kind: contexto.kind,
+        tenantId: contexto.tenantId,
+        branchId: contexto.branchId,
+      }).toEqual({
+        kind: 'tenant',
+        tenantId: 'tenant-nota',
+        branchId: 'filial-nota',
+      });
+      // Sem lease por nome: quem segura a conta e o banco (CAS da tentativa).
+      expect(lease.runExclusive).not.toHaveBeenCalled();
+    });
+
+    const tiqueAgendado = () =>
+      job(
+        BackgroundJobName.FiscalIssue,
+        scheduledAt.getTime(),
+        { repeatJobKey: 'fiscal-issue-v1' },
+        {
+          schemaVersion: 2,
+          source: 'job-scheduler',
+          schedulerId: 'fiscal-issue-v1',
+        },
+        `repeat:fiscal-issue-v1:${scheduledAt.getTime()}`,
+      ) as never;
+
+    it('o tique agendado (sem conta) roda a passada da frota sob a lease por nome, com o sinal da lease', async () => {
+      const { service } = emissao();
+      const { processor, lease, leaseExecutions } = build(
+        true,
+        {},
+        { fiscalEmission: service },
+      );
+
+      await expect(processor.process(tiqueAgendado())).resolves.toEqual({
+        executed: true,
+        detail: {
+          ceiling: 'CLOSED',
+          branches: 0,
+          bills: 0,
+          xml: 0,
+          outcomes: {},
+        },
+      });
+      expect(service.sweep).toHaveBeenCalledTimes(1);
+      expect(service.issueBill).not.toHaveBeenCalled();
+      // A passada so roda com a lease `fiscal.issue` na mao, e para com ela.
+      expect(lease.runExclusive).toHaveBeenCalledTimes(1);
+      expect(lease.runExclusive.mock.calls[0][0]).toBe('fiscal.issue');
+      expect(service.sweep).toHaveBeenCalledWith({
+        signal: leaseExecutions[0].signal,
+      });
+    });
+
+    it('a passada que ainda roda segura a lease: o tique sobreposto volta sem passada e nao ocupa a lane', async () => {
+      const { service } = emissao();
+      const { processor, lease } = build(
+        false,
+        {},
+        { fiscalEmission: service },
+      );
+
+      await expect(processor.process(tiqueAgendado())).resolves.toEqual({
+        executed: false,
+        reason: 'lease-held',
+      });
+      expect(lease.runExclusive).toHaveBeenCalledTimes(1);
+      expect(service.sweep).not.toHaveBeenCalled();
+      expect(service.issueBill).not.toHaveBeenCalled();
+    });
+
+    it('sem a emissao no modulo, o job falha com nome (a passada seguinte tenta de novo)', async () => {
+      const { processor } = build();
+
+      await expect(
+        processor.process(
+          job(
+            BackgroundJobName.FiscalIssue,
+            scheduledAt.getTime(),
+            {},
+            daConta(),
+          ) as never,
+        ),
+      ).rejects.toThrow('Fiscal issue worker is unavailable');
+    });
+
+    it('desligado por FISCAL_ISSUE_ENABLED=false, nao toca a nota', async () => {
+      const { service } = emissao();
+      const { processor } = build(
+        true,
+        { FISCAL_ISSUE_ENABLED: 'false' },
+        { fiscalEmission: service },
+      );
+
+      await expect(
+        processor.process(
+          job(
+            BackgroundJobName.FiscalIssue,
+            scheduledAt.getTime(),
+            {},
+            daConta(),
+          ) as never,
+        ),
+      ).resolves.toEqual({ executed: false, reason: 'disabled' });
+      expect(service.issueBill).not.toHaveBeenCalled();
+      expect(service.sweep).not.toHaveBeenCalled();
+    });
+  });
 
   /*
    * CACE-09 (02/09/2026): log de execucao de job saia sem `requestId` e sem

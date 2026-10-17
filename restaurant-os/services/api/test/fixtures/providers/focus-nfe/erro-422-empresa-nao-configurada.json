@@ -1,0 +1,11 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "https://doc.focusnfe.com.br/reference/emitir_nfce.md (tabela de erros, 422)",
+  "aviso": "Corpo no formato ErrorResponse da DOCUMENTACAO (lida em 16/10/2026); acentos tirados. NAO veio da Focus.",
+  "adaptacao": "nenhuma alem dos acentos",
+  "status": 422,
+  "body": {
+    "codigo": "empresa_nao_configurada",
+    "mensagem": "Empresa nao configurada para emissao de NFCe"
+  }
+}

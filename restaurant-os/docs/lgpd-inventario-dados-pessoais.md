@@ -232,6 +232,19 @@ resgate morre com o ticket. Um prazo próprio mais curto seria um defeito — o
 telefone existe para impor o teto por pessoa do cupom, e apagá-lo antes
 devolveria a mesma pessoa ao limite zerado.
 
+### `FiscalDocument` — a nota fiscal de consumidor (NFC-e, passo F2, 16/10/2026)
+
+| Campo | Base legal | Prazo | Quem acessa |
+| --- | --- | --- | --- |
+| `FiscalDocument.recipientTaxId` — o CPF/CNPJ que o consumidor pediu na nota, só dígitos (CNPJ alfanumérico aceito) | Art. 7, II e art. 16, I (obrigação fiscal) | **1.825 dias, `ARCHIVE_ONLY`** (`COMMERCIAL_LEDGER`, o molde do razão comercial; cinco anos ainda hipótese até a validação jurídica). Não é redigido no encerramento da conta nem a pedido do titular: é parte do documento autorizado pela SEFAZ (`tenant-offboarding-plan.ts`, `PRESERVE`) | `bill.view`, com o número **mascarado** na tela (`fiscal-document.view.ts`) |
+
+A nota é opcional: só existe na filial que ligou a emissão. O XML autorizado,
+que também leva o CPF/CNPJ, fica num armazenamento **privado** (sem domínio
+público, nunca o bucket de mídia), citado pela chave do objeto e pelo SHA-256.
+As tentativas (`FiscalDocumentAttempt`) e o diário (`FiscalDocumentEvent`) não
+copiam o documento da pessoa: o diário guarda códigos e valores, com teto de
+tamanho no banco.
+
 ### Canal de marketplace
 
 | Modelo / campo | Base legal | Prazo | Quem acessa |
