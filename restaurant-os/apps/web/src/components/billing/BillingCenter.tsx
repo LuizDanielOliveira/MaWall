@@ -578,10 +578,16 @@ export function BillingCenter({
     deferredSearch,
   ]);
 
-  async function refresh() {
+  async function refresh(requireFresh = false) {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["bills"] }),
-      queryClient.invalidateQueries({ queryKey: ["cash-register-current"] }),
+      queryClient.invalidateQueries(
+        { queryKey: ["bills"] },
+        { throwOnError: requireFresh },
+      ),
+      queryClient.invalidateQueries(
+        { queryKey: ["cash-register-current"] },
+        { throwOnError: requireFresh },
+      ),
       onRefreshOperation(),
     ]);
   }
@@ -739,6 +745,7 @@ export function BillingCenter({
               now={now}
               loading={detailQuery.isLoading}
               busyAction={busyAction}
+              onRefreshReceipts={() => refresh(true)}
               origin={selectOriginRef.current}
               urgent={urgent}
               permissions={{

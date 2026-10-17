@@ -47,6 +47,7 @@ import { haptic } from "../../lib/haptics";
 import { useOperationalFlags } from "../../lib/use-operational-flags";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { paymentMethodLabel } from "../../ui/status";
+import { waiterReceiptBalance } from "../waiter-receipts";
 import { executeOfflineMutation, offlineQueueScopeFor } from "../offline-queue";
 import {
   billRemainingCents,
@@ -955,6 +956,7 @@ export function WaiterTableDetail() {
             paid={paid}
             remaining={remaining}
             canViewBill={canViewBill}
+            receipts={waiterReceiptBalance(bill)}
           />
 
           <OrderItemsPanel orders={activeOrders} />
@@ -1175,6 +1177,7 @@ function SummaryRows({
   paid,
   remaining,
   canViewBill,
+  receipts,
 }: {
   total: number;
   paid: number;
@@ -1186,6 +1189,7 @@ function SummaryRows({
    * corte fechou. Ausencia de dado nao e zero.
    */
   canViewBill: boolean;
+  receipts: ReturnType<typeof waiterReceiptBalance>;
 }) {
   const { t } = useTranslation();
   const hidden = t("waiter.detail.summaryHidden");
@@ -1196,13 +1200,19 @@ function SummaryRows({
         <strong>{canViewBill ? money(total) : hidden}</strong>
       </div>
       <div>
-        <span>{t("waiter.detail.summaryPaid")}</span>
+        <span>{t("waiter.checkout.receipt.confirmed")}</span>
         <strong>{canViewBill ? money(paid) : hidden}</strong>
       </div>
       <div>
-        <span>{t("waiter.detail.summaryRemaining")}</span>
+        <span>{t("waiter.checkout.receipt.remaining")}</span>
         <strong>{canViewBill ? money(remaining) : hidden}</strong>
       </div>
+      {canViewBill && receipts.known && receipts.pending > 0 && (
+        <div>
+          <span>{t("waiter.checkout.receipt.pending")}</span>
+          <strong>{money(receipts.pending)}</strong>
+        </div>
+      )}
     </div>
   );
 }
@@ -1221,6 +1231,7 @@ function BillBreakdown({ bill }: { bill: Bill | null }) {
       ? Math.round((serviceFeeCents / subtotalCents) * 100)
       : 0;
   const remaining = billRemainingCents(bill);
+  const receipts = waiterReceiptBalance(bill);
   const statusKey = billStatusKey(bill.status);
 
   return (
@@ -1256,14 +1267,20 @@ function BillBreakdown({ bill }: { bill: Bill | null }) {
           strong
         />
         <BillLine
-          label={t("waiter.detail.linePaid")}
+          label={t("waiter.checkout.receipt.confirmed")}
           value={money(paidCents)}
         />
         <BillLine
-          label={t("waiter.detail.lineRemaining")}
+          label={t("waiter.checkout.receipt.remaining")}
           value={money(remaining)}
           strong={remaining > 0}
         />
+        {receipts.known && receipts.pending > 0 && (
+          <BillLine
+            label={t("waiter.checkout.receipt.pending")}
+            value={money(receipts.pending)}
+          />
+        )}
       </div>
     </section>
   );

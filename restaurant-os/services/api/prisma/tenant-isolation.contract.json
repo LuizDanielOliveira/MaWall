@@ -64,6 +64,7 @@
       "AlertNotification",
       "Bill",
       "BillItem",
+      "BillReceiptDeclaration",
       "BillSplit",
       "BranchOpeningException",
       "BranchOpeningHours",
@@ -1885,6 +1886,38 @@
         "id"
       ],
       "constraint": "ProductionPrintDispatch_tenantId_branchId_orderId_fkey"
+    },
+    {
+      "model": "BillReceiptDeclaration",
+      "field": "bill",
+      "target": "Bill",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "billId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "BillReceiptDeclaration_bill_scope_fkey"
+    },
+    {
+      "model": "BillReceiptDeclaration",
+      "field": "payment",
+      "target": "ExternalPaymentRecord",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "paymentId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "BillReceiptDeclaration_payment_scope_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -2091,7 +2124,12 @@
     "ShiftHandoff_shape_check",
     "ProductionPrintDispatch_tenantId_branchId_fkey",
     "ProductionPrintDispatch_tenantId_branchId_ticketId_fkey",
-    "ProductionPrintDispatch_tenantId_branchId_orderId_fkey"
+    "ProductionPrintDispatch_tenantId_branchId_orderId_fkey",
+    "BillReceiptDeclaration_bill_scope_fkey",
+    "BillReceiptDeclaration_payment_scope_fkey",
+    "BillReceiptDeclaration_amount_check",
+    "BillReceiptDeclaration_method_check",
+    "BillReceiptDeclaration_review_check"
   ],
   "acceptedDebt": [
     {

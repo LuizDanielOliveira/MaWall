@@ -5,12 +5,17 @@ import { InventoryModule } from '../inventory/inventory.module';
 import { SettingsModule } from '../settings/settings.module';
 import { BillsController } from './bills.controller';
 import { BillsService } from './bills.service';
+import { BillReceiptDeclarationsService } from './receipt-declarations.service';
 import { BillStateProjection } from './bill-state.projection';
 
 @Module({
   imports: [AuthModule, SettingsModule, InventoryModule, CashRegistersModule],
   controllers: [BillsController],
-  providers: [BillsService, BillStateProjection],
+  providers: [
+    BillsService,
+    BillStateProjection,
+    BillReceiptDeclarationsService,
+  ],
   exports: [BillsService, BillStateProjection],
 })
 export class BillsModule {}

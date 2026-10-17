@@ -45,6 +45,7 @@ const stubs = {
   },
   "../documents/PrintButton": { PrintButton: () => null },
   "./PixChargeButton": { PixChargeButton: () => null },
+  "./BillReceiptReview": { __esModule: true, default: () => null },
 };
 const { RegisterPaymentForm } = loadComponent(
   "components/billing/RegisterPaymentForm.tsx",
@@ -458,7 +459,13 @@ test("table payment panel disables a share already settled with real money", asy
         isPaid: true,
         payments: [{ id: "cash-A", method: "CASH", amountCents: 5000 }],
       },
-      { id: "part-B", name: "Bob", totalCents: 5000, isPaid: false, payments: [] },
+      {
+        id: "part-B",
+        name: "Bob",
+        totalCents: 5000,
+        isPaid: false,
+        payments: [],
+      },
     ],
   });
   const { PaymentPanel } = loadComponent(
@@ -476,7 +483,8 @@ test("table payment panel disables a share already settled with real money", asy
       },
       "../../lib/api": {
         api: {
-          registerBillPayment: async () => assert.fail("no payment in this case"),
+          registerBillPayment: async () =>
+            assert.fail("no payment in this case"),
           confirmBillPaymentIntent: async () => {},
         },
       },
@@ -496,4 +504,81 @@ test("table payment panel disables a share already settled with real money", asy
   assert.equal(paid.disabled, true, "a parte quitada nao pode ser escolhida");
   assert.equal(open.classList.contains("is-paid"), false);
   assert.equal(open.disabled, false);
+});
+
+test("cashier prioritizes reported receipts, closes existing payment draft and preserves official paid balance", async (t) => {
+  const props = {
+    bill: bill("bill-A", { receiptDeclarations: [] }),
+    now: Date.now(),
+    loading: false,
+    busyAction: null,
+    origin: null,
+    urgent: [],
+    permissions: {
+      canRegisterPayment: true,
+      canSplit: true,
+      canCloseBill: true,
+    },
+    onRegisterPayment: async () =>
+      assert.fail("pending receipt cannot create another charge"),
+    onRefreshReceipts: async () => {},
+    onClose() {},
+    onOpenTable() {},
+  };
+  const ui = await mount(BillDetailPanel, props);
+  t.after(() => ui.unmount());
+  await click(ui.element.querySelector(".bil-rc-actions .bil-primary"));
+  assert.ok(paymentAmount(ui));
+  await ui.render({
+    ...props,
+    bill: bill("bill-A", {
+      receiptDeclarations: [
+        { id: "receipt-1", status: "PENDING_REVIEW", amountCents: 10000 },
+      ],
+    }),
+  });
+  assert.equal(
+    paymentAmount(ui),
+    null,
+    "an existing payment draft closes when reported money arrives",
+  );
+  assert.equal(
+    ui.element.querySelector(".bil-rc-actions .bil-primary").textContent,
+    "billing.receiptReview.review",
+  );
+  assert.ok(
+    ui.element.textContent.includes("billing.receiptReview.pendingHint"),
+  );
+  const split = [...ui.element.querySelectorAll(".bil-rc-actions button")].find(
+    (el) => el.textContent === "billing.detail.split",
+  );
+  assert.equal(split.disabled, true);
+  assert.ok(
+    ui.element
+      .querySelector(".bil-progress")
+      .textContent.includes(formatting.formatCurrency(0)),
+    "reported money is not settled money",
+  );
+});
+
+test("cashier cannot interpret missing declarations field as a verified empty list", async (t) => {
+  const ui = await mount(BillDetailPanel, {
+    bill: bill(),
+    now: Date.now(),
+    loading: false,
+    busyAction: null,
+    origin: null,
+    urgent: [],
+    permissions: { canRegisterPayment: true },
+    onRefreshReceipts: async () => {},
+    onClose() {},
+  });
+  t.after(() => ui.unmount());
+  assert.equal(
+    ui.element.querySelector(".bil-rc-actions .bil-primary").disabled,
+    true,
+  );
+  assert.ok(
+    ui.element.textContent.includes("billing.receiptReview.refreshRequired"),
+  );
 });

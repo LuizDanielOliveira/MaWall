@@ -24,8 +24,9 @@ import {
   useWaiterTables,
 } from "../waiter-data";
 import { useWaiterDemo } from "../waiter-demo-data";
+import { WaiterReceiptDeclaration } from "../WaiterReceiptDeclaration";
 
-/** The waiter hands the bill to the cashier; only the cashier records money. */
+/** Waiters report external receipts; only cashier review creates payment. */
 export function WaiterCheckout() {
   const { t } = useTranslation();
   const { tableId } = useParams();
@@ -33,7 +34,8 @@ export function WaiterCheckout() {
   const { token, user } = useAuth();
   const { demoMode } = useWaiterDemo();
   const client = useQueryClient();
-  const { blockBillRequestWithPendingProduction } = useOperationalFlags(token);
+  const { blockBillRequestWithPendingProduction, allowPartialPayments } =
+    useOperationalFlags(token);
   const { data: tables, isLoading: tablesLoading } = useWaiterTables();
   const table = tables?.find((candidate) => candidate.id === tableId);
   const tableSession = table ? openSessionOf(table) : null;
@@ -163,6 +165,17 @@ export function WaiterCheckout() {
     </div>
   );
 
+  if (!canViewBill) {
+    return (
+      <div className="wt-page wt-checkout-page">
+        {backbar}
+        <div className="wt-empty" role="status">
+          {t("waiter.intelligence.billHidden")}
+        </div>
+      </div>
+    );
+  }
+
   if (!table || !tableSession || !bill) {
     const loading =
       tablesLoading ||
@@ -259,7 +272,7 @@ export function WaiterCheckout() {
         </h2>
         <p role="status">{t(`waiter.checkout.handoff.${statusKey}Body`)}</p>
         <div className="wt-payment-balance">
-          <span>{t("waiter.detail.summaryRemaining")}</span>
+          <span>{t("waiter.checkout.receipt.remaining")}</span>
           <strong>{money(remaining)}</strong>
         </div>
         <p>
@@ -275,6 +288,14 @@ export function WaiterCheckout() {
           {t("waiter.checkout.errors.staleBill")}
         </div>
       )}
+      <WaiterReceiptDeclaration
+        key={bill.id}
+        bill={bill}
+        sessionId={session?.id ?? tableSession.id}
+        blocked={blocked}
+        readReady={Boolean(sessionBill) && !billError}
+        allowPartialPayments={allowPartialPayments}
+      />
       <section className="wt-panel" aria-label={t("waiter.detail.billSummary")}>
         <h2>{t("waiter.detail.billSummary")}</h2>
         <ul className="wt-cashier-handoff-items">

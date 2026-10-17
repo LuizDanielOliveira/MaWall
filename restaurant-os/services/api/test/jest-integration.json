@@ -25,6 +25,8 @@
     "<rootDir>/bills/bill-split-resume.integration.spec.ts",
     "<rootDir>/bills/bill-state.projection.spec.ts",
     "<rootDir>/bills/waiter-payment-command.integration.spec.ts",
+    "<rootDir>/bills/receipt-declarations.integration.spec.ts",
+    "<rootDir>/bills/waiter-receipt-concurrency.integration.spec.ts",
     "<rootDir>/cash-registers/cash-adjustment-signed-amount.integration.spec.ts",
     "<rootDir>/cash-registers/cash-register-command.integration.spec.ts",
     "<rootDir>/cash-registers/cash-register-state.projection.spec.ts",

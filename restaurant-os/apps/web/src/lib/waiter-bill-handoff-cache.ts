@@ -36,7 +36,22 @@ function denied(query: Query) {
   );
 }
 
-function receiptCanReplace(current: Bill | undefined, receipt: Bill) {
+export function isWaiterHandoffTargetActive(
+  client: QueryClient,
+  target: HandoffTarget,
+) {
+  const active = client.getQueryCache().find({
+    queryKey: ["bill", "session", target.sessionId],
+    exact: true,
+  });
+  return Boolean(active && active === target.sessionQuery && !denied(active));
+}
+
+function receiptCanReplace(
+  current: Bill | undefined,
+  receipt: Bill,
+  declaration: boolean,
+) {
   if (!current) return true;
   if (
     current.id !== receipt.id ||
@@ -45,7 +60,15 @@ function receiptCanReplace(current: Bill | undefined, receipt: Bill) {
   )
     return false;
   // Sending the bill cannot undo cashier payment, cancellation or completion.
-  if (!["OPEN", "PAYMENT_REQUESTED"].includes(current.status)) return false;
+  const states = declaration
+    ? ["OPEN", "PAYMENT_REQUESTED", "PARTIALLY_PAID"]
+    : ["OPEN", "PAYMENT_REQUESTED"];
+  if (!states.includes(current.status)) return false;
+  if (
+    states.includes(receipt.status) &&
+    states.indexOf(receipt.status) < states.indexOf(current.status)
+  )
+    return false;
   const currentTime = Date.parse(current.updatedAt);
   const receiptTime = Date.parse(receipt.updatedAt);
   if (
@@ -54,7 +77,19 @@ function receiptCanReplace(current: Bill | undefined, receipt: Bill) {
     currentTime > receiptTime
   )
     return false;
-  return current.paidCents <= receipt.paidCents;
+  if (current.paidCents > receipt.paidCents) return false;
+  // A declaration can be reviewed while its creation response is in flight.
+  // Preserve every known receipt and its version, even within one millisecond.
+  return (current.receiptDeclarations ?? []).every((known) => {
+    const next = receipt.receiptDeclarations?.find(
+      (row) => row.id === known.id,
+    );
+    return Boolean(
+      next &&
+      next.version >= (known.version ?? 0) &&
+      (known.status === "PENDING_REVIEW" || next.status === known.status),
+    );
+  });
 }
 
 /** Never recreate a removed/forbidden query or replace newer cashier state. */
@@ -62,6 +97,23 @@ export function applyWaiterHandoffReceipt(
   client: QueryClient,
   target: HandoffTarget,
   receipt: Bill,
+) {
+  return applyReceipt(client, target, receipt, false);
+}
+
+export function applyWaiterDeclarationReceipt(
+  client: QueryClient,
+  target: HandoffTarget,
+  receipt: Bill,
+) {
+  return applyReceipt(client, target, receipt, true);
+}
+
+function applyReceipt(
+  client: QueryClient,
+  target: HandoffTarget,
+  receipt: Bill,
+  declaration: boolean,
 ) {
   const key = ["bill", "session", target.sessionId];
   const active = client.getQueryCache().find({ queryKey: key, exact: true });
@@ -81,7 +133,7 @@ export function applyWaiterHandoffReceipt(
       { queryKey: query.queryKey, exact: true },
       { revert: false },
     );
-    if (receiptCanReplace(current, receipt))
+    if (receiptCanReplace(current, receipt, declaration))
       client.setQueryData(query.queryKey, receipt);
   };
   apply(active);

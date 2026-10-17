@@ -44,6 +44,15 @@ describe('TablesService.findAll waiter event clocks', () => {
                 status: true,
                 totalCents: true,
                 paidCents: true,
+                receiptDeclarations: {
+                  where: { status: 'PENDING_REVIEW' },
+                  select: {
+                    id: true,
+                    status: true,
+                    amountCents: true,
+                    version: true,
+                  },
+                },
               },
             }
           : false,

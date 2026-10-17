@@ -1,6 +1,53 @@
 // Route-only copy. Shared payment and notification labels remain in core.
 const billing = {
   billing: {
+    receiptReview: {
+      title: "Recebimentos informados",
+      description:
+        "O garçom informou estes valores. Confira o recebimento antes de registrar o pagamento no caixa.",
+      pending: "A conferir",
+      confirmed: "Confirmado pelo caixa",
+      rejected: "Rejeitado pelo caixa",
+      cancelled: "Cancelado",
+      declaredBy: "Informado por {{name}}",
+      reviewedBy: "Conferido por {{name}}",
+      unknownActor: "Operador não identificado",
+      proof: "Comprovante ou referência",
+      note: "Observação",
+      reason: "Motivo da rejeição",
+      review: "Conferir recebimento",
+      check:
+        "Conferi o valor, a forma de pagamento e o comprovante ou dinheiro recebido.",
+      confirm: "Confirmar e registrar pagamento",
+      reject: "Rejeitar recebimento",
+      rejectConfirm: "Confirmar rejeição",
+      confirmHelp:
+        "Este valor será registrado como pagamento. A conta só será quitada quando todos os valores forem confirmados.",
+      rejectHelp:
+        "A rejeição não registra pagamento. Informe o motivo para o garçom corrigir o recebimento.",
+      reasonHint: "Explique a divergência (mínimo de 3 caracteres).",
+      cancel: "Voltar",
+      working: "Registrando…",
+      success: "Recebimento confirmado e pagamento registrado.",
+      rejectedSuccess:
+        "Recebimento rejeitado. Nenhum pagamento foi registrado.",
+      failed: "Não foi possível concluir a conferência.",
+      unknownResult:
+        "A resposta não chegou. Atualize a conta para conferir o resultado antes de tentar novamente.",
+      refresh: "Atualizar conta",
+      refreshRequired: "Atualize a conta antes de continuar a conferência.",
+      stale:
+        "A conta ou este recebimento mudou. Atualize e confira os dados novamente.",
+      noAuthority: "A conferência exige acesso do caixa e dados atualizados.",
+      pendingHint:
+        "Confira os recebimentos informados antes de cobrar novamente ou encerrar a conta.",
+      load: "Carregando recebimentos…",
+      split: "Parte: {{name}}",
+      history: "Histórico de conferências",
+      loadingRefresh: "Atualizando conta…",
+      refreshFailed:
+        "A decisão foi registrada, mas a atualização da conta falhou. Atualize antes de continuar.",
+    },
     /*
      * O TOPO DA CONTA (17/09/2026). Uma resposta grande — quanto falta entrar —
      * e, ao lado, os contadores que saem da MESMA fonte dela. O painel antigo

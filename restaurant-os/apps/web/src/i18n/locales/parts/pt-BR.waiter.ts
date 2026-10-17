@@ -563,6 +563,51 @@ const ptBRWaiter = {
         },
       },
       checkout: {
+        receipt: {
+          remaining: "Saldo sem baixa pelo caixa",
+          title: "Recebimentos informados",
+          description:
+            "Recebeu do cliente? Informe o valor e a forma usada. O caixa confere o comprovante ou o dinheiro e confirma a baixa.",
+          confirmed: "Confirmado pelo caixa",
+          pending: "Aguardando conferência",
+          available: "Ainda não informado",
+          pendingDetail: "{{amount}} informado · aguardando conferência do caixa",
+          unknown: "Confira os recebimentos na conta antes de cobrar o cliente.",
+          allDeclared:
+            "Todo o saldo já foi informado. Aguarde a conferência do caixa; não cobre novamente.",
+          empty: "Nenhum recebimento informado.",
+          method: "Forma de recebimento",
+          amount: "Valor recebido",
+          amountHint:
+            "Informe o valor líquido, sem o troco devolvido. Para formas diferentes, informe um recebimento de cada vez.",
+          split: "Parte da conta",
+          wholeBill: "Conta inteira",
+          reference: "Referência do comprovante (opcional)",
+          referenceHint:
+            "Ex.: identificação do PIX ou da venda na maquininha. Não informe dados do cartão.",
+          note: "Observação do recebimento (opcional)",
+          submit: "Informar recebimento",
+          sending: "Informando recebimento…",
+          retry: "Verificar e reenviar o mesmo recebimento",
+          uncertain:
+            "Não foi possível confirmar o envio. Mantenha estes dados e tente novamente: o mesmo recebimento não será duplicado.",
+          noPermission:
+            "Seu perfil pode acompanhar a conta, mas não informar recebimentos. Peça ao caixa para conferir.",
+          requestFirst:
+            "Encerre o consumo e envie a conta ao caixa antes de informar o recebimento.",
+          unavailable:
+            "Não foi possível conferir os recebimentos. Atualize a conta antes de informar outro valor.",
+          failure: "Não foi possível informar o recebimento.",
+          declaredBy: "Informado por {{name}}",
+          rejectedReason: "Motivo: {{reason}}",
+          fullAmountRequired:
+            "A filial exige o saldo integral da conta ou da parte selecionada em um único recebimento.",
+          status: {
+            PENDING_REVIEW: "Aguardando conferência do caixa",
+            CONFIRMED: "Confirmado pelo caixa",
+            REJECTED: "Recusado pelo caixa",
+          },
+        },
         handoff: {
           noBalanceTitle: "Sem saldo a receber",
           noBalanceBody: "A conta não tem valor pendente. O caixa precisa conferir e concluir a conta antes de encerrar o atendimento.",
@@ -580,8 +625,8 @@ const ptBRWaiter = {
           openTitle: "Conferir e encaminhar ao caixa",
           openBody: "Confira os itens e encerre o consumo enviando a conta para o caixa. O envio não registra pagamento.",
           waitingTitle: "Aguardando o caixa",
-          waitingBody: "Conta encaminhada. O caixa recebe, registra o pagamento e conclui a conta.",
-          cashierOnly: "No modo garçom, pagamentos e quitação ficam exclusivamente com o caixa.",
+          waitingBody: "Conta encaminhada. Se já recebeu do cliente, informe abaixo. O caixa confere os recebimentos e conclui a conta.",
+          cashierOnly: "Você pode cobrar o cliente e informar o recebimento. Somente o caixa confirma o pagamento e conclui a conta.",
           noteLabel: "Observação para o caixa (opcional)",
           backToTable: "Voltar à mesa",
           viewBill: "Acompanhar conta",

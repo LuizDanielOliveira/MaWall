@@ -127,6 +127,15 @@ export class TablesService {
                     status: true,
                     totalCents: true,
                     paidCents: true,
+                    receiptDeclarations: {
+                      where: { status: 'PENDING_REVIEW' },
+                      select: {
+                        id: true,
+                        status: true,
+                        amountCents: true,
+                        version: true,
+                      },
+                    },
                   },
                 }
               : false,
@@ -203,7 +212,21 @@ export class TablesService {
           take: 10,
           include: {
             // Mesma regra da lista: dinheiro so viaja com `bill.view`.
-            bill: showBill,
+            bill: showBill
+              ? {
+                  include: {
+                    receiptDeclarations: {
+                      where: { status: 'PENDING_REVIEW' },
+                      select: {
+                        id: true,
+                        status: true,
+                        amountCents: true,
+                        version: true,
+                      },
+                    },
+                  },
+                }
+              : false,
             orders: {
               orderBy: {
                 createdAt: 'desc',

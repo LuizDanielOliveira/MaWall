@@ -503,7 +503,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // usam recibos do dominio que guardam apenas { id } e releem a vista.
   // Nenhuma nova excecao ou rota sem politica: 66 explicitSkip, zero legacy.
   // +13 durable, one-shot print claim/result/review routes; replay must not regrant printer bytes.
-  total: 378,
+  total: 380,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -544,10 +544,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // igual (342), `required` 289 - 1 = 288, `explicitSkip` 53 + 1 = 54.
   // Password auth uses six purpose-bound/CAS AUTH_PROTOCOL routes. Address editing
   // retains the existing account-bound domain transaction and command receipt.
-  required: 299,
+  // Garçom declara e caixa rejeita: ambos usam o kernel obrigatório (17/10/2026).
+  required: 301,
   explicitSkip: 79,
   legacy: 0,
-  sha256: 'a70789fc920192a8616b2f4297d916a8349f6fd68d632c1f0ec09eaf57e67082',
+  sha256: '4363a9eb4da67b5cd7cc54f6d9b22a6822f31223cc5152ade313797d2c4c7ac5',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -737,6 +738,9 @@ const CRITICAL_COMMAND_ROUTES = {
   'PATCH /orders/:id/send': 'order.send',
   'POST /bills/:id/payments': 'bill.payment.register',
   'POST /bills/:id/payments/:paymentId/reversals': 'bill.payment.reverse',
+  'POST /bills/:id/receipt-declarations': 'bill.receipt.declare',
+  'POST /bills/:id/receipt-declarations/:declarationId/reject':
+    'bill.receipt.reject',
   'POST /cash-registers/:id/close': 'cash-register.close',
   'POST /cash-registers/:id/movements': 'cash-register.movement.create',
   'POST /cash-registers/:id/reopen': 'cash-register.reopen',

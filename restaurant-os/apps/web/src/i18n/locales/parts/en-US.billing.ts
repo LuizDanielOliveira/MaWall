@@ -1,6 +1,52 @@
 // Route-only copy. Shared payment and notification labels remain in core.
 const billing = {
   billing: {
+    receiptReview: {
+      title: "Reported receipts",
+      description:
+        "A waiter reported these amounts. Verify receipt before recording the payment at the cashier.",
+      pending: "Awaiting review",
+      confirmed: "Confirmed by cashier",
+      rejected: "Rejected by cashier",
+      cancelled: "Cancelled",
+      declaredBy: "Reported by {{name}}",
+      reviewedBy: "Reviewed by {{name}}",
+      unknownActor: "Unidentified operator",
+      proof: "Receipt or reference",
+      note: "Note",
+      reason: "Rejection reason",
+      review: "Review receipt",
+      check:
+        "I checked the amount, payment method, and payment receipt or cash received.",
+      confirm: "Confirm and record payment",
+      reject: "Reject receipt",
+      rejectConfirm: "Confirm rejection",
+      confirmHelp:
+        "This amount will be recorded as a payment. The bill is settled only after all amounts have been confirmed.",
+      rejectHelp:
+        "Rejection does not record a payment. Explain the reason so the waiter can correct the receipt.",
+      reasonHint: "Explain the discrepancy (at least 3 characters).",
+      cancel: "Back",
+      working: "Recording…",
+      success: "Receipt confirmed and payment recorded.",
+      rejectedSuccess: "Receipt rejected. No payment was recorded.",
+      failed: "The review could not be completed.",
+      unknownResult:
+        "No response was received. Refresh the bill to check the outcome before trying again.",
+      refresh: "Refresh bill",
+      refreshRequired: "Refresh the bill before continuing the review.",
+      stale:
+        "The bill or this receipt changed. Refresh and review the details again.",
+      noAuthority: "Review requires cashier access and up-to-date information.",
+      pendingHint:
+        "Review reported receipts before charging again or closing the bill.",
+      load: "Loading receipts…",
+      split: "Share: {{name}}",
+      history: "Review history",
+      loadingRefresh: "Refreshing bill…",
+      refreshFailed:
+        "The decision was recorded, but the bill could not be refreshed. Refresh before continuing.",
+    },
     /*
      * The top of the Bills screen (2026-09-17). One big answer — how much is
      * still owed — with the counters that come from the SAME source next to it.

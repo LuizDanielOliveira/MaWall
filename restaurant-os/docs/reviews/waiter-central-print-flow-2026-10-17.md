@@ -2,13 +2,30 @@
 
 ## Responsabilidade pelo recebimento
 
-O garçom envia pedidos e solicita o fechamento da conta ao caixa. A tela do
-garçom não registra pagamento, desconto, cortesia, estorno ou baixa financeira,
-inclusive quando aberta por um proprietário. O caixa recebe a conta solicitada,
-registra o recebimento e conclui o fechamento pelo fluxo financeiro existente.
+O garçom envia pedidos, solicita a conta e pode cobrar o cliente. Depois de
+receber, informa no sistema o método, o valor e, quando houver, a referência ou
+observação do comprovante. Essa declaração fica aguardando conferência: não é
+um pagamento registrado, não quita a conta e não libera a mesa.
+
+A declaração do garçom pertence ao atendimento de uma mesa aberta. Em dinheiro,
+o valor informado é o valor líquido aplicado à conta, depois do troco. Cada
+forma de pagamento tem sua própria declaração; pagamentos parciais seguem a
+configuração da filial, e contas divididas mantêm a identificação de cada parte.
+Recebimentos pendentes reservam o saldo para evitar nova cobrança do mesmo valor.
+
+O garçom leva ao caixa o dinheiro ou o comprovante da maquininha/transferência.
+O caixa confere o recebimento informado, confirma o pagamento e conclui o
+fechamento pelo fluxo financeiro existente. Uma divergência exige resolução
+explícita; o relato do garçom não comprova sozinho que o dinheiro foi recebido.
+A tela do garçom não registra pagamento financeiro, desconto, cortesia, estorno
+ou baixa definitiva, inclusive quando aberta por um proprietário.
 Uma conta zerada por cortesia, desconto integral ou item gratuito também precisa
 ser concluída no caixa. Somente uma sessão realmente sem consumo pode ser
 liberada sem esse fechamento financeiro.
+Uma declaração pendente impede liberar ou cancelar a sessão, inclusive se os
+itens forem cancelados e o total voltar a zero. Contas com histórico de
+declarações não podem ser unidas a outra mesa: a conferência deve preservar a
+conta e o recebimento originais.
 
 A API retira as permissões financeiras de cargos de garçom antigos e aplica o
 mesmo limite a cada autenticação. Um usuário que também trabalha no caixa só
@@ -19,14 +36,16 @@ dinheiro no caixa nem fecha a comanda por conta própria.
 
 ## Caminho do pedido
 
-| Etapa | Responsável | Resultado |
-| --- | --- | --- |
-| Registrar e enviar | Garçom, operador ou cliente no canal de pedidos | Pedido enviado com origem e autor preservados |
-| Produzir | Cozinha ou bar definido no item | Uma comanda por ticket e destino |
-| Registrar atendimento sem produção | Central do caixa | Recibo dos serviços manuais daquela rodada |
-| Entregar ao sistema de impressão | Desktop da filial | Reserva persistente e resultado do envio |
-| Conferir papel ou reimprimir | Operador autorizado | Confirmação ou nova tentativa explicitamente registrada |
-| Receber e concluir a conta | Caixa | Pagamento e fechamento financeiro |
+| Etapa                                     | Responsável                                     | Resultado                                               |
+| ----------------------------------------- | ----------------------------------------------- | ------------------------------------------------------- |
+| Registrar e enviar                        | Garçom, operador ou cliente no canal de pedidos | Pedido enviado com origem e autor preservados           |
+| Produzir                                  | Cozinha ou bar definido no item                 | Uma comanda por ticket e destino                        |
+| Registrar atendimento sem produção        | Central do caixa                                | Recibo dos serviços manuais daquela rodada              |
+| Entregar ao sistema de impressão          | Desktop da filial                               | Reserva persistente e resultado do envio                |
+| Conferir papel ou reimprimir              | Operador autorizado                             | Confirmação ou nova tentativa explicitamente registrada |
+| Cobrar e informar o recebimento           | Garçom                                          | Declaração aguardando conferência, sem baixa financeira |
+| Conferir dinheiro/comprovante e confirmar | Caixa                                           | Pagamento registrado com responsável identificado       |
+| Concluir a conta                          | Caixa                                           | Fechamento financeiro; mesa pode seguir para liberação  |
 
 As comandas trazem pedido, origem, autor original, mesa/comanda quando existentes,
 destino, quantidades, complementos e observações. Uma nova rodada enviada gera
@@ -85,6 +104,13 @@ centrais, queda antes do resultado, reimpressão, cancelamento, novas rodadas,
 destinos mistos e troca de computador. Testes HTTP verificam o limite financeiro
 do garçom e as duas permissões exigidas para reimprimir. Testes da interface
 verificam respostas atrasadas, perda de permissão e envio para o destino exato.
+
+O recebimento declarado também é testado por HTTP e com banco real: duas caixas
+disputando a confirmação, repetição de intenção, falha com rollback, mudança de
+saldo ou de itens, divisão da conta e reserva contra cobrança duplicada. A
+jornada de interface cobre declarar, conferir, registrar o pagamento, concluir
+a conta e liberar a mesa em português e inglês. A referência do comprovante é
+texto; esta etapa não envia foto nem valida o comprovante no banco ou adquirente.
 
 Esses testes não substituem a conferência de papel em uma impressora física.
 Gerar o instalador também não comprova publicação, assinatura, instalação nem

@@ -136,6 +136,22 @@ export type TenantOffboardingEntry = {
 
 export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
   {
+    model: 'BillReceiptDeclaration',
+    disposition: 'PRESERVE',
+    fields: [],
+    preservedFields: [
+      'declaredBy',
+      'declaredByName',
+      'reviewedBy',
+      'reviewedByName',
+      'note',
+      'proofReference',
+      'reviewNote',
+    ],
+    rationale:
+      'A declaracao e sua conferencia explicam dinheiro recebido, recusado ou confirmado, com autoria, comprovante externo e motivo. Preservar a evidencia segue DeliveryDoorDeclaration e DeliveryRunReceiptRevision, cujo countReason permanece mesmo podendo nomear uma pessoa. A anonimização da conta nao reescreve essa prova financeira nem a apresenta como dado eliminado; o relatorio explicita os campos preservados. A politica AUDIT/ARCHIVE_ONLY existente permite arquivo em 1.825 dias, nao exclusao automatica.',
+  },
+  {
     model: 'ShiftHandoff',
     disposition: 'DELETE',
     fields: ['notes', 'snapshot', 'createdBy', 'receivedBy'],

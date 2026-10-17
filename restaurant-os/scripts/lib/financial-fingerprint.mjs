@@ -66,6 +66,16 @@ export const FINANCIAL_TABLES = Object.freeze(
       group: "status",
     },
     {
+      // Evidencia do valor declarado pelo garcom, ainda sem entrada no caixa.
+      // O restore deve preservar tambem a pendencia e o resultado da revisao;
+      // restaurar apenas o pagamento perderia a origem da conferencia.
+      table: "BillReceiptDeclaration",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: ["amountCents"],
+      group: "status",
+    },
+    {
       table: "BillItem",
       scope: ["tenantId", "branchId"],
       identity: ["id"],

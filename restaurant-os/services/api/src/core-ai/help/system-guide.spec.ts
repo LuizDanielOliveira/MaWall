@@ -280,6 +280,20 @@ describe('mapa do sistema da ALI', () => {
       expect(
         checkout?.acoes?.map((action) => action.acao).join(' '),
       ).not.toMatch(/registrar pagamento|estornar|quitar/i);
+      expect(checkout?.acoes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            acao: 'Informar recebimento',
+            voceTemPermissao: canRequestBill,
+          }),
+        ]),
+      );
+      expect(SYSTEM_SCREENS['waiter.checkout'].detalhe).toContain(
+        'declaração pendente de conferência',
+      );
+      expect(SYSTEM_SCREENS['waiter.checkout'].detalhe).toContain(
+        'o saldo oficial só muda após a confirmação do caixa',
+      );
       expect(SYSTEM_SCREENS['waiter.checkout'].detalhe).toContain(
         '/app/billing',
       );

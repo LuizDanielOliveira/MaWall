@@ -14,6 +14,7 @@ import i18n from "../i18n";
 import { isActiveProductionTicket } from "../lib/kitchen-production-status";
 import { orderHasReadyToServe } from "../lib/ready-to-serve.js";
 import { demoSessionById, useWaiterDemo } from "./waiter-demo-data";
+import { waiterReceiptBalance } from "./waiter-receipts";
 
 /** A zero price does not mean the table had no consumption. */
 export function hasWaiterConsumption(
@@ -553,6 +554,14 @@ export function resolveWaiterNeeds(
   const totalCents = bill?.totalCents ?? 0;
   const paidCents = bill?.paidCents ?? 0;
   const remainingCents = billRemainingCents(bill);
+  const receiptBalance = waiterReceiptBalance(bill);
+  const receiptDetail = !receiptBalance.known
+    ? i18n.t("waiter.checkout.receipt.unknown")
+    : receiptBalance.pending > 0
+      ? i18n.t("waiter.checkout.receipt.pendingDetail", {
+          amount: money(receiptBalance.pending),
+        })
+      : `${i18n.t("waiter.checkout.receipt.available")}: ${money(receiptBalance.available)}`;
   const draftOrder = activeOrders.find((order) => order.status === "DRAFT");
   const readyOrders = activeOrders.filter(orderHasReadyToServe);
   const readyItems = readyOrders.reduce(
@@ -849,7 +858,7 @@ export function resolveWaiterNeeds(
         3,
         [
           i18n.t("waiter.detail.heroPartial", { amount: money(paidCents) }),
-          `${i18n.t("waiter.detail.heroRemaining")}: ${money(remainingCents)}`,
+          receiptDetail,
         ],
         operationalAction(
           permissions,
@@ -912,7 +921,7 @@ export function resolveWaiterNeeds(
     table.status === "WAITING_PAYMENT" ||
     bill?.status === "PAYMENT_REQUESTED"
   ) {
-    const canReceive =
+    const canReview =
       Boolean(bill) &&
       remainingCents > 0 &&
       (bill?.status === "PAYMENT_REQUESTED" ||
@@ -925,16 +934,14 @@ export function resolveWaiterNeeds(
         3,
         [
           bill
-            ? i18n.t("waiter.priorities.paymentDetail", {
-                amount: money(remainingCents),
-              })
+            ? receiptDetail
             : i18n.t(
                 permissionAllowed(permissions, "bill.view")
                   ? "waiter.checkout.errors.noBill"
                   : "waiter.intelligence.billHidden",
               ),
         ],
-        canReceive
+        canReview
           ? operationalAction(
               permissions,
               "bill-summary",

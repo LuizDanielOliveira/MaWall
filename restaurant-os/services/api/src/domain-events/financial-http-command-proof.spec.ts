@@ -62,6 +62,20 @@ type HttpCommandProof = {
  * morreu, e e aqui que a prova pelo controller e obrigatoria.
  */
 const KERNEL_OWNED_MONEY_ROUTES: Record<string, HttpCommandProof> = {
+  'POST /bills/:id/receipt-declarations': {
+    scope: 'bill.receipt.declare',
+    controller: 'BillsController',
+    handler: 'declareReceipt',
+    service: 'BillReceiptDeclarationsService',
+    proof: 'bills/receipt-declarations.integration.spec.ts',
+  },
+  'POST /bills/:id/receipt-declarations/:declarationId/reject': {
+    scope: 'bill.receipt.reject',
+    controller: 'BillsController',
+    handler: 'rejectReceipt',
+    service: 'BillReceiptDeclarationsService',
+    proof: 'bills/receipt-declarations.integration.spec.ts',
+  },
   'POST /bills/:id/payments': {
     scope: 'bill.payment.register',
     controller: 'BillsController',

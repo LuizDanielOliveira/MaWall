@@ -42,7 +42,9 @@ describe('plano de encerramento de conta', () => {
     // V3 5.2). 29 desde 29/09/2026 (Loja App v5): a conta do cliente da loja
     // publica (REDACT), o desafio de login, o endereco salvo e a avaliacao do
     // pedido (os tres DELETE).
-    expect(decided).toHaveLength(35);
+    // 17/10/2026: declaracao de recebimento e conferencia do caixa, preservada
+    // como evidencia financeira e explicitada no relatorio de encerramento.
+    expect(decided).toHaveLength(36);
   });
 
   it('decide sobre TODA coluna pessoal declarada — tratada ou preservada, nunca esquecida', () => {
@@ -143,16 +145,17 @@ describe('plano de encerramento de conta', () => {
     ]);
 
     /*
-     * ESTES QUATRO SAO A RESPOSTA HONESTA A PERGUNTA "entao nao sobrou nada?".
-     * Dois ficam por obrigacao declarada (fornecedor e ledger comercial) e dois
-     * porque a tabela nao tem `tenantId` e nao existe consulta escopada por
-     * conta que os alcance.
+     * ESTAS SOBRAS RESPONDEM "entao nao sobrou nada?". Evidencia financeira,
+     * contraparte fiscal e reconciliacao PSP pendente ficam pelas razoes
+     * declaradas. Duas tabelas nao tem `tenantId` e nao existe consulta
+     * escopada por conta que as alcance.
      */
     expect(
       tenantOffboardingRemainders()
         .map((e) => e.model)
         .sort(),
     ).toEqual([
+      'BillReceiptDeclaration',
       'EmailSuppression',
       'SaasBillingCustomer',
       'SignupAttempt',

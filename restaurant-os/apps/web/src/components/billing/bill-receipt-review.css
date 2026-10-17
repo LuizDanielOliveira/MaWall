@@ -1,0 +1,107 @@
+.bil-receipts {
+  margin-bottom: 24px;
+  min-width: 0;
+  scroll-margin-top: 24px;
+}
+.bil-receipts > p,
+.bil-receipt-help {
+  color: var(--ros-text-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.bil-receipts-list {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+.bil-receipt {
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  padding: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bil-receipt-head,
+.bil-receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bil-receipt-head strong {
+  font-variant-numeric: tabular-nums;
+}
+.bil-receipt-status {
+  display: block;
+  margin-top: 8px;
+  font-size: 11px;
+  font-weight: 650;
+}
+.bil-receipt-meta {
+  color: var(--ros-text-muted);
+  display: grid;
+  font-size: 11px;
+  gap: 3px;
+  margin: 8px 0;
+}
+.bil-receipt dl {
+  margin: 10px 0;
+  font-size: 12px;
+}
+.bil-receipt dt {
+  color: var(--ros-text-muted);
+  font-size: 11px;
+}
+.bil-receipt dd {
+  margin: 3px 0 10px;
+  white-space: pre-wrap;
+}
+.bil-receipt-decision {
+  border-top: 1px solid var(--ros-border);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.bil-receipt-decision label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 10px 0;
+}
+.bil-receipt-decision input[type="checkbox"] {
+  flex: 0 0 auto;
+  margin-top: 3px;
+}
+.bil-receipt-decision .bil-receipt-reason {
+  display: grid;
+}
+.bil-receipt-reason textarea {
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  min-height: 80px;
+  padding: 9px;
+  resize: vertical;
+  width: 100%;
+}
+.bil-receipt-actions .bil-btn {
+  white-space: normal;
+  min-height: 40px;
+  text-align: center;
+}
+.bil-receipt-feedback {
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.bil-receipts summary {
+  cursor: pointer;
+  font-size: 12px;
+  padding: 10px 0;
+}

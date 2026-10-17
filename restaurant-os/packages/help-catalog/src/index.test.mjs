@@ -111,7 +111,7 @@ test("bill readers keep waiter help and balance guidance without permission to r
 
 test("waiter procedures describe confirmed handoff and cashier completion, while financial guidance stays in cashier pages", () => {
   const page = matchHelpPage("/waiter/tables/table-01/checkout");
-  assert.deepEqual(page.procedures.map((row) => row.procedureId), ["waiter.follow-bill", "waiter.send-bill-to-cashier"]);
+  assert.deepEqual(page.procedures.map((row) => row.procedureId), ["waiter.follow-bill", "waiter.send-bill-to-cashier", "waiter.declare-receipt"]);
   assert.deepEqual(page.procedures[1].requiredPermissions, ["bill.view", "bill.request_payment"]);
   for (const waiterPage of HELP_CATALOG.pages.filter((row) => row.audiences.includes("waiter"))) {
     assert.equal(waiterPage.procedures.some((row) => row.procedureId === "floor.charge-and-close"), false);
@@ -125,6 +125,33 @@ test("waiter procedures describe confirmed handoff and cashier completion, while
   const release = getHelpAction("waiter.release-table");
   assert.equal(release.page.pageId, "waiter.table-detail");
   assert.deepEqual(release.action.requiredPermissions, ["bill.view", "table.session.close"]);
+});
+
+test("receipt declaration and cashier review keep separate authority and financial meaning", () => {
+  const declaration = getHelpAction("waiter.declare-receipt");
+  assert.equal(declaration.action.label["pt-BR"], "Informar recebimento");
+  assert.equal(declaration.action.label["en-US"], "Declare receipt");
+  const action = { ...declaration.action, contentStatus: "REVIEWED" };
+  assert.equal(canAccessHelpAction(action, { permissions: ["bill.view"] }), false);
+  assert.equal(canAccessHelpAction(action, { permissions: ["bill.view", "bill.request_payment"] }), true);
+  assert.equal(canAccessHelpAction(action, { permissions: ["bill.view", "bill.payment.register"] }), false);
+  const procedure = declaration.page.procedures.find((row) => row.procedureId === "waiter.declare-receipt");
+  assert.deepEqual(procedure.requiredPermissions, ["bill.view", "bill.request_payment"]);
+  assert.match(procedure.outcome["pt-BR"], /pendente de conferência/);
+  assert.match(procedure.outcome["en-US"], /Only cashier confirmation/);
+  assert.match(JSON.stringify(procedure.steps), /não quita a conta nem libera a mesa/);
+  assert.match(JSON.stringify(procedure.troubleshooting), /sem cobrar o cliente novamente/);
+  for (const id of ["billing.confirm-receipt", "billing.reject-receipt"]) {
+    const review = getHelpAction(id);
+    assert.equal(review.page.pageId, "dashboard.billing");
+    assert.deepEqual(review.action.requiredPermissions, ["bill.view", "bill.payment.register"]);
+    const reviewed = { ...review.action, contentStatus: "REVIEWED" };
+    assert.equal(canAccessHelpAction(reviewed, { permissions: ["bill.view", "bill.request_payment"] }), false);
+    assert.equal(canAccessHelpAction(reviewed, { permissions: ["bill.view", "bill.payment.register"] }), true);
+  }
+  const review = matchHelpPage("/app/billing").procedures.find((row) => row.procedureId === "billing.review-receipt");
+  assert.match(JSON.stringify(review.steps), /rejeição não registra pagamento/);
+  assert.match(JSON.stringify(review.troubleshooting), /Não registre um pagamento manual/);
 });
 
 test("search is deterministic, accent-insensitive and permission-aware", () => {
