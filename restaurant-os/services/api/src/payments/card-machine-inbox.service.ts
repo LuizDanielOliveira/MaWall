@@ -86,7 +86,7 @@ export type CardMachineInboxScope = { tenantId: string; branchId: string };
 export type CardMachineInboxBand = 'fresh' | 'stale' | 'revoked' | 'off';
 
 export type CardMachineInboxSyncResult =
-  | { ran: false; reason: 'FRESH' }
+  | { ran: false; reason: 'FRESH' | 'RELEASE_DISABLED' }
   | {
       ran: true;
       errorCode: string | null;

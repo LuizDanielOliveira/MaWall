@@ -163,11 +163,15 @@ describe('Point Mini (cartao na maquininha nao integrada) contra Postgres', () =
     const audit = {
       createWithin: jest.fn().mockResolvedValue(undefined),
     } as unknown as AuditLogService;
+    const config = new ConfigService({ NODE_ENV: 'test' });
     const service = new CardMachinePaymentsService(
       prisma,
       registry,
       bills,
       audit,
+      undefined,
+      undefined,
+      config,
     );
     const controller = new PaymentsController(
       {} as never,
@@ -178,7 +182,7 @@ describe('Point Mini (cartao na maquininha nao integrada) contra Postgres', () =
       undefined,
       service,
     );
-    return { transport, controller, service, audit };
+    return { transport, controller, service, audit, config };
   }
 
   async function seedRequestedBill(totalCents: number = BILL_TOTAL_CENTS) {
@@ -193,11 +197,116 @@ describe('Point Mini (cartao na maquininha nao integrada) contra Postgres', () =
     return { ...fixture, user };
   }
 
+  for (const nodeEnv of ['production', undefined, '', 'staging']) {
+    ti(
+      `Mini adiada em ${String(nodeEnv)}: sem busca, vinculo, rede ou dinheiro novo`,
+      async () => {
+        const fixture = await seedRequestedBill();
+        const { transport, controller, service, config } = miniHarness({});
+        jest.spyOn(config, 'get').mockReturnValue(nodeEnv);
+        await expect(service.availability(fixture.user)).resolves.toEqual({
+          available: false,
+        });
+        await expect(
+          controller.cardMachineCandidates(fixture.user, fixture.billId, {
+            amountCents: BILL_TOTAL_CENTS,
+          }),
+        ).rejects.toMatchObject({
+          response: { code: 'CARD_MACHINE_INTEGRATION_DEFERRED' },
+        });
+        await expect(
+          controller.registerCardMachinePayment(
+            fixture.user,
+            fixture.billId,
+            {
+              providerPaymentId: PAYMENT_ID,
+              amountCents: BILL_TOTAL_CENTS,
+            },
+            `blocked-mini-${randomUUID()}`,
+          ),
+        ).rejects.toMatchObject({
+          response: { code: 'CARD_MACHINE_INTEGRATION_DEFERRED' },
+        });
+        expect(transport.calls).toHaveLength(0);
+        expect(
+          await prismaControl.externalPaymentRecord.count({
+            where: { tenantId },
+          }),
+        ).toBe(0);
+        expect(
+          await prismaControl.cardMachineReceipt.count({ where: { tenantId } }),
+        ).toBe(0);
+        expect(
+          await prismaControl.paymentCharge.count({ where: { tenantId } }),
+        ).toBe(0);
+        expect(
+          await prismaControl.idempotencyKey.count({
+            where: {
+              tenantId,
+              scope: `branch:${fixture.branchId}:payment.card-machine.register`,
+            },
+          }),
+        ).toBe(0);
+        expect(
+          await prismaControl.bill.findFirst({
+            where: { tenantId, id: fixture.billId },
+            select: { status: true, paidCents: true },
+          }),
+        ).toEqual({ status: BillStatus.PAYMENT_REQUESTED, paidCents: 0 });
+      },
+    );
+  }
+
+  for (const method of [
+    PaymentMethod.CASH,
+    PaymentMethod.DEBIT_MACHINE,
+    PaymentMethod.CREDIT_MACHINE,
+    PaymentMethod.PIX_EXTERNAL,
+  ]) {
+    ti(
+      `maquininha adiada preserva registro manual ${method} e replay`,
+      async () => {
+        const fixture = await seedRequestedBill();
+        const { service, config, transport } = miniHarness({});
+        jest.spyOn(config, 'get').mockReturnValue('production');
+        expect(await service.availability(fixture.user)).toEqual({
+          available: false,
+        });
+        const key = `manual-deferred-${randomUUID()}`;
+        const dto = { method, amountCents: BILL_TOTAL_CENTS };
+        const paid = await bills.registerPayment(
+          fixture.user,
+          fixture.billId,
+          dto,
+          key,
+        );
+        expect(paid.status).toBe(BillStatus.PAID);
+        const replay = await bills.registerPayment(
+          fixture.user,
+          fixture.billId,
+          dto,
+          key,
+        );
+        expect(replay.id).toBe(paid.id);
+        expect(
+          await prismaControl.externalPaymentRecord.findMany({
+            where: { tenantId, billId: fixture.billId },
+            select: { method: true, amountCents: true },
+          }),
+        ).toEqual([{ method, amountCents: BILL_TOTAL_CENTS }]);
+        expect(
+          await prismaControl.cardMachineReceipt.count({ where: { tenantId } }),
+        ).toBe(0);
+        expect(transport.calls).toHaveLength(0);
+      },
+    );
+  }
+
   ti(
     'acha o pagamento da Mini, registra debito com comprovante e o replay nao dobra',
     async () => {
       const fixture = await seedRequestedBill();
-      const { transport, controller } = miniHarness({
+      const { transport, controller, config } = miniHarness({
         buscar: [
           {
             status: 200,
@@ -288,8 +397,10 @@ describe('Point Mini (cartao na maquininha nao integrada) contra Postgres', () =
       expect(journal?.status).toBe('COMPLETED');
       expect(payments[0].idempotencyKeyId).toBe(journal?.id);
 
-      // Replay: o provedor responde 503 agora, e o recibo devolve a mesma conta
-      // sem um segundo pagamento nem um segundo comprovante.
+      // Mesmo apos o adiamento em producao: o recibo COMPLETED continua
+      // valido, sem rede nem segundo pagamento/comprovante.
+      jest.spyOn(config, 'get').mockReturnValue('production');
+      const callsBeforeReplay = transport.calls.length;
       const replay = await controller.registerCardMachinePayment(
         fixture.user,
         fixture.billId,
@@ -297,6 +408,7 @@ describe('Point Mini (cartao na maquininha nao integrada) contra Postgres', () =
         idempotencyKey,
       );
       expect(replay.id).toBe(fixture.billId);
+      expect(transport.calls).toHaveLength(callsBeforeReplay);
       expect(
         await prismaControl.externalPaymentRecord.count({
           where: { tenantId: fixture.tenantId },

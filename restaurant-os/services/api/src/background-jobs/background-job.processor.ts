@@ -12,7 +12,10 @@ import {
   shouldScheduleOutboxRelay,
   shouldSchedulePatternMonitor,
 } from '../config/runtime-flags';
-import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
+import {
+  allowsDeferredCardMachineIntegration,
+  resolveReleaseCapabilitiesFrom,
+} from '../config/release-capabilities';
 import { createRequestCorrelation } from '../observability/correlation';
 import { runWithRequestCorrelation } from '../observability/request-context.service';
 import { OutcomeEvaluationRunner } from '../core-ai/outcomes/outcome-evaluation.runner';
@@ -214,6 +217,13 @@ export class BackgroundJobProcessor {
     }
 
     if (jobName === BackgroundJobName.CardMachineInboxSync) {
+      if (
+        data &&
+        isOnDemandV2(data) &&
+        !allowsDeferredCardMachineIntegration(this.config.get('NODE_ENV'))
+      ) {
+        return { executed: false, reason: 'disabled' };
+      }
       // Sem lease por nome: duas filiais sincronizam ao mesmo tempo, e quem
       // impede duas passadas na MESMA filial e o CAS de 8 s no cursor dela.
       // A passada por filial roda com o tenant da filial fixado; a agendada

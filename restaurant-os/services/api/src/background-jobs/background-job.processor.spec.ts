@@ -46,7 +46,7 @@ function job(
 describe('BackgroundJobProcessor', () => {
   function build(
     acquired = true,
-    configValues: Record<string, string> = {},
+    configValues: Record<string, string | undefined> = {},
     opts: {
       withPaymentServices?: boolean;
       /** O que o `ModuleRef` devolve para a caixa de entrada da Mini. */
@@ -57,22 +57,21 @@ describe('BackgroundJobProcessor', () => {
   ) {
     const { withPaymentServices = true } = opts;
     const config = {
-      get: jest.fn(
-        (key: string, fallback?: string) =>
-          configValues[key] ??
-          ({
-            NODE_ENV: 'test',
-            REDIS_URL: 'redis://redis:6379',
-            BACKGROUND_JOBS_MODE: 'queue',
-            BACKGROUND_JOBS_ROLE: 'worker',
-            KAFKA_BROKERS: 'kafka:9092',
-            AI_MODE: 'read-only',
-            AI_PROVIDER: 'openai',
-            PATTERN_MONITOR_ENABLED: 'true',
-            OUTCOME_MONITOR_ENABLED: 'true',
-            CONSOLIDATION_MONITOR_ENABLED: 'false',
-          }[key] ||
-            fallback),
+      get: jest.fn((key: string, fallback?: string) =>
+        Object.prototype.hasOwnProperty.call(configValues, key)
+          ? configValues[key]
+          : {
+              NODE_ENV: 'test',
+              REDIS_URL: 'redis://redis:6379',
+              BACKGROUND_JOBS_MODE: 'queue',
+              BACKGROUND_JOBS_ROLE: 'worker',
+              KAFKA_BROKERS: 'kafka:9092',
+              AI_MODE: 'read-only',
+              AI_PROVIDER: 'openai',
+              PATTERN_MONITOR_ENABLED: 'true',
+              OUTCOME_MONITOR_ENABLED: 'true',
+              CONSOLIDATION_MONITOR_ENABLED: 'false',
+            }[key] || fallback,
       ),
     };
     const projections = {
@@ -327,65 +326,105 @@ describe('BackgroundJobProcessor', () => {
       return { service, contextos };
     }
 
-    it('a passada posta pela tela sincroniza a filial sob o tenant dela e avisa as salas da filial pelo Redis', async () => {
-      const { service, contextos } = caixaDaMini();
-      const { processor, realtimeEffects, lease, moduleRef } = build(
-        true,
-        {},
-        { cardMachinePayments: service },
-      );
+    it.each(['development', 'test'])(
+      'em %s, a passada posta pela tela sincroniza a filial sob o tenant dela e avisa as salas da filial pelo Redis',
+      async (nodeEnv) => {
+        const { service, contextos } = caixaDaMini();
+        const { processor, realtimeEffects, lease, moduleRef } = build(
+          true,
+          { NODE_ENV: nodeEnv },
+          { cardMachinePayments: service },
+        );
 
-      await expect(
-        processor.process(
-          job(
-            BackgroundJobName.CardMachineInboxSync,
-            scheduledAt.getTime(),
-            {},
-            naTela(),
-          ) as never,
-        ),
-      ).resolves.toEqual({
-        executed: true,
-        detail: { ran: true, errorCode: null, created: 2 },
-      });
+        await expect(
+          processor.process(
+            job(
+              BackgroundJobName.CardMachineInboxSync,
+              scheduledAt.getTime(),
+              {},
+              naTela(),
+            ) as never,
+          ),
+        ).resolves.toEqual({
+          executed: true,
+          detail: { ran: true, errorCode: null, created: 2 },
+        });
 
-      expect(moduleRef.get).toHaveBeenCalled();
-      expect(service.syncInbox).toHaveBeenCalledTimes(1);
-      expect(service.syncInbox.mock.calls[0][0]).toEqual(escopo);
-      expect(service.expireInbox).not.toHaveBeenCalled();
-      // Sob o tenant da filial, nunca o SystemScope do job.
-      const [contexto] = contextos as Array<Record<string, unknown>>;
-      expect(contextos).toHaveLength(1);
-      expect({
-        kind: contexto.kind,
-        tenantId: contexto.tenantId,
-        branchId: contexto.branchId,
-        source: contexto.source,
-      }).toEqual({
-        kind: 'tenant',
-        tenantId: 'tenant-mini',
-        branchId: 'filial-mini',
-        source: 'internal',
-      });
-      // Sem lease por nome: o CAS no cursor e a barreira por filial.
-      expect(lease.runExclusive).not.toHaveBeenCalled();
-      expect(
-        realtimeEffects.publishIntegrationInvalidation,
-      ).toHaveBeenCalledTimes(1);
-      const [publicado] = realtimeEffects.publishIntegrationInvalidation.mock
-        .calls[0] as unknown as [Record<string, unknown>];
-      expect({
-        tenantId: publicado.tenantId,
-        branchId: publicado.branchId,
-        eventType: publicado.eventType,
-        payload: publicado.payload,
-      }).toEqual({
-        tenantId: 'tenant-mini',
-        branchId: 'filial-mini',
-        eventType: 'payment.card_machine.inbox_updated',
-        payload: { count: 2, revision: 'rev-1' },
-      });
-    });
+        expect(moduleRef.get).toHaveBeenCalled();
+        expect(service.syncInbox).toHaveBeenCalledTimes(1);
+        expect(service.syncInbox.mock.calls[0][0]).toEqual(escopo);
+        expect(service.expireInbox).not.toHaveBeenCalled();
+        // Sob o tenant da filial, nunca o SystemScope do job.
+        const [contexto] = contextos as Array<Record<string, unknown>>;
+        expect(contextos).toHaveLength(1);
+        expect({
+          kind: contexto.kind,
+          tenantId: contexto.tenantId,
+          branchId: contexto.branchId,
+          source: contexto.source,
+        }).toEqual({
+          kind: 'tenant',
+          tenantId: 'tenant-mini',
+          branchId: 'filial-mini',
+          source: 'internal',
+        });
+        // Sem lease por nome: o CAS no cursor e a barreira por filial.
+        expect(lease.runExclusive).not.toHaveBeenCalled();
+        expect(
+          realtimeEffects.publishIntegrationInvalidation,
+        ).toHaveBeenCalledTimes(1);
+        const [publicado] = realtimeEffects.publishIntegrationInvalidation.mock
+          .calls[0] as unknown as [Record<string, unknown>];
+        expect({
+          tenantId: publicado.tenantId,
+          branchId: publicado.branchId,
+          eventType: publicado.eventType,
+          payload: publicado.payload,
+        }).toEqual({
+          tenantId: 'tenant-mini',
+          branchId: 'filial-mini',
+          eventType: 'payment.card_machine.inbox_updated',
+          payload: { count: 2, revision: 'rev-1' },
+        });
+      },
+    );
+
+    it.each([
+      ['production', 'production'],
+      ['NODE_ENV ausente', undefined],
+      ['NODE_ENV vazio', ''],
+      ['NODE_ENV invalido', 'staging'],
+    ])(
+      'em %s, recusa a sincronizacao sob demanda mesmo com a flag ligada antes de resolver o servico',
+      async (_label, nodeEnv) => {
+        const { service, contextos } = caixaDaMini();
+        const { processor, moduleRef, lease, realtimeEffects } = build(
+          true,
+          { NODE_ENV: nodeEnv, CARD_MACHINE_INBOX_SYNC_ENABLED: 'true' },
+          { cardMachinePayments: service },
+        );
+
+        await expect(
+          processor.process(
+            job(
+              BackgroundJobName.CardMachineInboxSync,
+              scheduledAt.getTime(),
+              {},
+              naTela(),
+            ) as never,
+          ),
+        ).resolves.toEqual({ executed: false, reason: 'disabled' });
+
+        expect(moduleRef.get).not.toHaveBeenCalled();
+        expect(service.syncInbox).not.toHaveBeenCalled();
+        expect(service.expireInbox).not.toHaveBeenCalled();
+        expect(contextos).toEqual([]);
+        expect(lease.runExclusive).not.toHaveBeenCalled();
+        expect(
+          realtimeEffects.publishIntegrationInvalidation,
+        ).not.toHaveBeenCalled();
+      },
+    );
 
     it('com o Redis fora, a passada roda e o aviso fica em silencio (a tela rele pela cadencia)', async () => {
       const { service } = caixaDaMini();
@@ -412,9 +451,13 @@ describe('BackgroundJobProcessor', () => {
       ).not.toHaveBeenCalled();
     });
 
-    it('o tique agendado (sem filial) so vence o que passou das 12 h, sem ler o Mercado Pago', async () => {
+    it('em production, o tique agendado (sem filial) so vence o que passou das 12 h, sem ler o Mercado Pago', async () => {
       const { service } = caixaDaMini();
-      const { processor } = build(true, {}, { cardMachinePayments: service });
+      const { processor, moduleRef } = build(
+        true,
+        { NODE_ENV: 'production' },
+        { cardMachinePayments: service },
+      );
 
       await expect(
         processor.process(
@@ -433,6 +476,7 @@ describe('BackgroundJobProcessor', () => {
       ).resolves.toEqual({ executed: true, detail: { expired: 3 } });
 
       expect(service.expireInbox).toHaveBeenCalledTimes(1);
+      expect(moduleRef.get).toHaveBeenCalledTimes(1);
       expect(service.expireInbox.mock.calls[0][0]).toEqual(scheduledAt);
       expect(service.syncInbox).not.toHaveBeenCalled();
     });

@@ -3,6 +3,7 @@ import {
   PUBLIC_CUSTOMER_LOGIN_PREREQUISITES_CODE,
   RELEASE_CAPABILITY_KEYS,
   captchaActiveFor,
+  allowsDeferredCardMachineIntegration,
   customerLoginPrerequisitesMet,
   releaseCapabilityIssues,
   resolveReleaseCapabilities,
@@ -874,11 +875,8 @@ describe('release capabilities', () => {
    * A SMART PELA API DE ORDERS GANHOU CHAVE PROPRIA (15/10/2026, especificacao
    * da maquininha §6.13, saida B).
    *
-   * `TERMINAL_ORDERS` nasce desligada e FORA da parede de catalogo: a liberacao
-   * dela e por filial (grant), nao por certificacao global. O que estes casos
-   * prendem e a separacao das duas chaves nos dois sentidos — a Smart liberada
-   * nao destranca o legado (BLK-TEF-001 continua valendo em producao, com o
-   * mesmo opt-in no mesmo ambiente) e o legado trancado nao segura a Smart.
+   * Adiada em 17/10/2026. Nem opt-in global libera producao; development/test
+   * explicitos preservam as provas locais sem destrancar outros trilhos.
    */
   describe('TERMINAL_ORDERS: a Smart pela API de Orders, separada do legado', () => {
     it('nasce desligada por ausencia ou valor invalido, dentro e fora de producao', () => {
@@ -895,7 +893,7 @@ describe('release capabilities', () => {
       }
     });
 
-    it('liga em producao com opt-in explicito, sem destrancar o legado', () => {
+    it('recusa opt-in de Orders em producao e mantem o legado bloqueado', () => {
       const values = {
         ...explicitOff,
         NODE_ENV: 'production',
@@ -904,22 +902,20 @@ describe('release capabilities', () => {
       };
 
       expect(resolveReleaseCapabilities(values)).toMatchObject({
-        TERMINAL_ORDERS: true,
+        TERMINAL_ORDERS: false,
         TERMINAL_PAYMENTS: false,
       });
       const issues = releaseCapabilityIssues(values);
       expect(issues).toEqual([
         { code: 'BLK_TEF_001_NOT_CERTIFIED', name: 'TERMINAL_PAYMENTS' },
+        { code: 'TERMINAL_ORDERS_DEFERRED', name: 'TERMINAL_ORDERS' },
       ]);
-      expect(issues.map((issue) => issue.name)).not.toContain(
-        'TERMINAL_ORDERS',
-      );
     });
 
-    it('o legado trancado nao segura a Smart, e o legado ligado fora de producao nao liga a Smart', () => {
+    it('Orders e legado continuam independentes nos testes locais', () => {
       const soASmart = resolveReleaseCapabilities({
         ...explicitOff,
-        NODE_ENV: 'production',
+        NODE_ENV: 'test',
         TERMINAL_ORDERS: 'true',
       });
       expect(soASmart).toMatchObject({
@@ -941,7 +937,7 @@ describe('release capabilities', () => {
     it('nao paga pedagio de vitrine: liga com a loja publica fechada e sem recusa', () => {
       const values = {
         ...explicitOff,
-        NODE_ENV: 'production',
+        NODE_ENV: 'test',
         PUBLIC_STOREFRONT: 'false',
         PUBLIC_STORE_ENABLED: 'false',
         TERMINAL_ORDERS: 'true',
@@ -980,7 +976,7 @@ describe('release capabilities', () => {
     it('chega aos consumidores Nest pelo adaptador do ConfigService', () => {
       const env: Record<string, string> = {
         ...explicitOff,
-        NODE_ENV: 'production',
+        NODE_ENV: 'test',
         TERMINAL_ORDERS: 'true',
       };
       expect(
@@ -991,6 +987,30 @@ describe('release capabilities', () => {
           key === 'TERMINAL_ORDERS' ? undefined : env[key],
         ).TERMINAL_ORDERS,
       ).toBe(false);
+    });
+
+    it.each([undefined, '', 'production', 'staging', 'TEST'])(
+      'ambiente %s nao permite Mini nem Orders, mesmo com opt-in',
+      (NODE_ENV) => {
+        expect(allowsDeferredCardMachineIntegration(NODE_ENV)).toBe(false);
+        expect(
+          resolveReleaseCapabilities({
+            ...explicitOff,
+            NODE_ENV,
+            TERMINAL_ORDERS: 'true',
+            PUBLIC_PIX_ONLINE: 'true',
+            PUBLIC_CARD_ONLINE: 'true',
+          }),
+        ).toMatchObject({
+          TERMINAL_ORDERS: false,
+          PUBLIC_PIX_ONLINE: true,
+          PUBLIC_CARD_ONLINE: true,
+        });
+      },
+    );
+
+    it.each(['test', 'development'])('mantem provas locais em %s', (env) => {
+      expect(allowsDeferredCardMachineIntegration(env)).toBe(true);
     });
   });
 

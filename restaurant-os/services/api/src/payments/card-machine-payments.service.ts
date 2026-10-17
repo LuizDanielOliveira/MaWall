@@ -37,6 +37,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
+import { ConfigService } from '@nestjs/config';
 import { BillStatus, PaymentMethod, Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { effectiveActorId } from '../auth/effective-actor';
@@ -44,6 +45,7 @@ import { AuditLogService } from '../audit/audit.service';
 import { BackgroundJobsService } from '../background-jobs/background-jobs.service';
 import { BackgroundJobName } from '../background-jobs/background-jobs.types';
 import { BillsService } from '../bills/bills.service';
+import { allowsDeferredCardMachineIntegration } from '../config/release-capabilities';
 import { PrismaService } from '../database/prisma.service';
 import { lockBillForUpdate } from '../database/transaction-locks';
 import type { TransactionalIdempotencyCommandContext } from '../domain-events/idempotency.service';
@@ -298,6 +300,7 @@ export class CardMachinePaymentsService {
      */
     @Optional() private readonly moduleRef?: ModuleRef,
     @Optional() private readonly realtime?: RealtimeService,
+    @Optional() private readonly config?: ConfigService,
   ) {
     this.inbox = new CardMachineInboxService(
       prisma,
@@ -310,6 +313,7 @@ export class CardMachinePaymentsService {
   /** A tela mostra a busca? So se ha conta do Mercado Pago ativa na filial. */
   async availability(user: JwtPayload): Promise<{ available: boolean }> {
     const branchId = requireBranch(user);
+    if (!this.integrationAvailable()) return { available: false };
     return {
       available: await this.registry.availableFor({
         tenantId: user.tenantId,
@@ -331,6 +335,7 @@ export class CardMachinePaymentsService {
     input: CardMachineCandidatesQuery,
     now: Date = new Date(),
   ): Promise<{ candidates: CardMachineCandidate[] }> {
+    this.requireIntegration();
     const branchId = requireBranch(user);
     const bill = await this.requireBill(user.tenantId, branchId, billId);
     const client = await this.clientFor(user.tenantId, branchId);
@@ -409,6 +414,7 @@ export class CardMachinePaymentsService {
     now: Date = new Date(),
   ): Promise<PreparedCardMachineLink> {
     try {
+      this.requireIntegration();
       const branchId = requireBranch(user);
       const client = await this.clientFor(user.tenantId, branchId);
       let payment: CardMachinePayment | null;
@@ -511,6 +517,7 @@ export class CardMachinePaymentsService {
     idempotencyKey: unknown,
   ) {
     const branchId = requireBranch(user);
+    this.requireIntegration();
     const bill = await this.bills.registerPaymentWithinCommand(
       user,
       billId,
@@ -761,6 +768,13 @@ export class CardMachinePaymentsService {
   ): Promise<CardMachineInboxView> {
     const branchId = requireBranch(user);
     const scope = { tenantId: user.tenantId, branchId };
+    if (!this.integrationAvailable()) {
+      const history = await this.inbox.read(scope, now);
+      return {
+        ...history,
+        connection: { ...history.connection, state: 'off' },
+      };
+    }
     if (!(await this.registry.availableFor(scope))) {
       if (await this.inboxTemRastro(scope)) {
         return this.inbox.read(scope, now, { revoked: true });
@@ -847,6 +861,7 @@ export class CardMachinePaymentsService {
    * que o banco tem, e a banda mostra a idade da ultima passada.
    */
   requestInboxSync(scope: CardMachineInboxScope, now: Date = new Date()): void {
+    if (!this.integrationAvailable()) return;
     let jobs: Pick<BackgroundJobsService, 'enqueueCritical'> | undefined;
     try {
       jobs = this.moduleRef?.get(BackgroundJobsService, { strict: false });
@@ -879,6 +894,9 @@ export class CardMachinePaymentsService {
     now: Date = new Date(),
     aviso?: CardMachineInboxAviso,
   ): Promise<CardMachineInboxSyncResult> {
+    if (!this.integrationAvailable()) {
+      return Promise.resolve({ ran: false, reason: 'RELEASE_DISABLED' });
+    }
     return this.inbox.syncIfStale(scope, now, aviso);
   }
 
@@ -1075,6 +1093,7 @@ export class CardMachinePaymentsService {
     now: Date = new Date(),
   ): Promise<PreparedCardMachineAttach> {
     try {
+      this.requireIntegration();
       const branchId = requireBranch(user);
       const item = await this.prisma.cardMachineInboxItem.findFirst({
         where: { tenantId: user.tenantId, branchId, id: itemId },
@@ -1124,6 +1143,7 @@ export class CardMachinePaymentsService {
     receiptId: string;
   }> {
     const branchId = requireBranch(user);
+    this.requireIntegration();
     const actorId = effectiveActorId(user);
     const travada = await lockBillForUpdate(
       command.tx,
@@ -1271,6 +1291,19 @@ export class CardMachinePaymentsService {
       paymentId: registro.id,
       receiptId,
     };
+  }
+
+  private integrationAvailable(): boolean {
+    return allowsDeferredCardMachineIntegration(this.config?.get('NODE_ENV'));
+  }
+
+  private requireIntegration(): void {
+    if (!this.integrationAvailable()) {
+      throw new ConflictException({
+        code: 'CARD_MACHINE_INTEGRATION_DEFERRED',
+        message: 'A integracao da maquininha ainda nao esta liberada.',
+      });
+    }
   }
 
   /** O 409 que diz POR QUE o item nao esta aberto (S194: "Ana ja vinculou"). */

@@ -186,6 +186,7 @@ describe('caixa de entrada da Point Mini contra Postgres', () => {
     };
     const moduleRef = { get: () => jobs } as unknown as ModuleRef;
     const realtime = { emitToBranch: jest.fn() };
+    const config = new ConfigService({ NODE_ENV: 'test' });
     const service = new CardMachinePaymentsService(
       prisma,
       registry,
@@ -193,6 +194,7 @@ describe('caixa de entrada da Point Mini contra Postgres', () => {
       audit as unknown as AuditLogService,
       moduleRef,
       realtime as unknown as RealtimeService,
+      config,
     );
     const controller = new PaymentsController(
       {} as never,
@@ -203,7 +205,7 @@ describe('caixa de entrada da Point Mini contra Postgres', () => {
       undefined,
       service,
     );
-    return { transport, controller, service, audit, jobs, realtime };
+    return { transport, controller, service, audit, jobs, realtime, config };
   }
 
   async function novaFilial() {
@@ -298,6 +300,79 @@ describe('caixa de entrada da Point Mini contra Postgres', () => {
         syncedAt: new Date(cursor.syncedAt.getTime() - segundos * 1_000),
       },
     });
+  }
+
+  for (const nodeEnv of ['production', undefined, '']) {
+    ti(
+      `caixa Mini adiada em ${String(nodeEnv)} preserva historico sem sincronizar ou anexar`,
+      async () => {
+        const filial = await novaFilial();
+        const conta = await mesa(filial, '7', 5_400);
+        const { service, controller, config, transport, jobs } = miniHarness({
+          buscar: [
+            {
+              status: 200,
+              body: { results: [pagamento({ id: '9000000999', reais: 54 })] },
+            },
+          ],
+        });
+        const now = agora();
+        await service.syncInbox(filial, now);
+        const before = await service.listInbox(filial.user, now);
+        const itemId = before.items[0].itemId;
+        const calls = transport.calls.length;
+        const enqueued = jobs.enqueueCritical.mock.calls.length;
+        const cursorBefore =
+          await prismaControl.cardMachineInboxCursor.findFirst({
+            where: { tenantId, branchId: filial.branchId },
+          });
+        jest.spyOn(config, 'get').mockReturnValue(nodeEnv);
+        const history = await service.listInbox(filial.user, now);
+        expect(history.connection.state).toBe('off');
+        expect(history.items.map((item) => item.itemId)).toEqual([itemId]);
+        expect(await service.syncInbox(filial, now)).toEqual({
+          ran: false,
+          reason: 'RELEASE_DISABLED',
+        });
+        service.requestInboxSync(filial, now);
+        await expect(
+          controller.attachCardMachineReceipt(
+            filial.user,
+            itemId,
+            {
+              billId: conta.billId,
+              paymentId: randomUUID(),
+            },
+            `blocked-attach-${randomUUID()}`,
+          ),
+        ).rejects.toMatchObject({
+          response: { code: 'CARD_MACHINE_INTEGRATION_DEFERRED' },
+        });
+        expect(transport.calls).toHaveLength(calls);
+        expect(jobs.enqueueCritical).toHaveBeenCalledTimes(enqueued);
+        expect(
+          await prismaControl.cardMachineInboxCursor.findFirst({
+            where: { tenantId, branchId: filial.branchId },
+          }),
+        ).toEqual(cursorBefore);
+        expect(
+          await prismaControl.cardMachineReceipt.count({ where: { tenantId } }),
+        ).toBe(0);
+        expect(
+          await prismaControl.externalPaymentRecord.count({
+            where: { tenantId },
+          }),
+        ).toBe(0);
+        expect(
+          await prismaControl.idempotencyKey.count({
+            where: {
+              tenantId,
+              scope: `branch:${filial.branchId}:payment.card-machine.attach`,
+            },
+          }),
+        ).toBe(0);
+      },
+    );
   }
 
   ti(
@@ -644,7 +719,7 @@ describe('caixa de entrada da Point Mini contra Postgres', () => {
       });
       const P = '9500000001';
       const corpo = pagamento({ id: P, reais: 54 });
-      const { service, controller } = miniHarness({
+      const { service, controller, config, transport } = miniHarness({
         buscar: [{ status: 200, body: { results: [corpo] } }],
         consultar: [
           { status: 200, body: corpo },
@@ -719,8 +794,9 @@ describe('caixa de entrada da Point Mini contra Postgres', () => {
       });
       expect(journal?.status).toBe('COMPLETED');
 
-      // Replay com o provedor fora: o mesmo anexo pelo recibo, sem segundo
-      // comprovante e sem dinheiro novo.
+      // O bloqueio de producao nao invalida o recibo COMPLETED do anexo.
+      jest.spyOn(config, 'get').mockReturnValue('production');
+      const callsBeforeReplay = transport.calls.length;
       const replay = await controller.attachCardMachineReceipt(
         filial.user,
         itemId,
@@ -728,6 +804,7 @@ describe('caixa de entrada da Point Mini contra Postgres', () => {
         key,
       );
       expect(replay).toEqual(anexo);
+      expect(transport.calls).toHaveLength(callsBeforeReplay);
       expect(
         await prismaControl.cardMachineReceipt.count({ where: { tenantId } }),
       ).toBe(1);

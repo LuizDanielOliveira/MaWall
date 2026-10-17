@@ -162,7 +162,7 @@ describe('Maquininha com tela (Orders) — ciclo de vida contra Postgres (TOL)',
   function montar(
     roteiro: RoteiroDeOrders,
     opcoes: {
-      release?: Record<string, string>;
+      release?: Record<string, string | undefined>;
       contaDoPix?: string;
       contas?: BillsService;
     } = {},
@@ -1218,6 +1218,141 @@ describe('Maquininha com tela (Orders) — ciclo de vida contra Postgres (TOL)',
   // -------------------------------------------------------------------------
   // A parede por protocolo (secao 6.13).
   // -------------------------------------------------------------------------
+
+  for (const ambiente of ['production', undefined]) {
+    for (const legado of ['true', 'false']) {
+      ti(
+        `Orders adiada: NODE_ENV=${ambiente ?? 'ausente'}, TERMINAL_ORDERS=true e TERMINAL_PAYMENTS=${legado} recusam nova cobranca sem linha, journal ou rede`,
+        async () => {
+          const fixture = await semear();
+          const { fio, controller } = montar(
+            {},
+            {
+              release: {
+                NODE_ENV: ambiente,
+                TERMINAL_ORDERS: 'true',
+                TERMINAL_PAYMENTS: legado,
+              },
+            },
+          );
+
+          // A ausencia e devolvida pelo ConfigService como undefined mesmo
+          // que o processo do Jest tenha NODE_ENV=test.
+          for (const escolha of [
+            {},
+            { terminalPublicId: fixture.terminal.publicId },
+          ]) {
+            const chave = `orders-deferred-${randomUUID()}`;
+            const erro = await falhaDe(
+              cobrar(controller, fixture, escolha, chave),
+            );
+            expect(erro.getStatus()).toBe(409);
+            expect(erro.getResponse()).toMatchObject({
+              code: 'TERMINAL_ORDERS_DISABLED',
+            });
+            expect(
+              await prismaControl.idempotencyKey.count({
+                where: { tenantId, key: chave },
+              }),
+            ).toBe(0);
+          }
+
+          expect(fio.fake.calls).toHaveLength(0);
+          expect(await linhas(fixture.billId)).toHaveLength(0);
+          expect(await lancamentos(fixture.billId)).toHaveLength(0);
+        },
+      );
+    }
+  }
+
+  ti(
+    'Orders adiada: cobranca criada em test continua consultavel e cancelavel ao mudar NODE_ENV para production',
+    async () => {
+      const fixture = await semear();
+      const ord = novaOrderId();
+      const release = { NODE_ENV: 'test', TERMINAL_ORDERS: 'true' };
+      const { fio, controller } = montar(
+        {
+          criarOrder: [order(ord, 'created')],
+          consultarOrder: [order(ord, 'at_terminal')],
+          cancelarOrder: [{ status: 200, body: order(ord, 'canceled').body }],
+        },
+        { release },
+      );
+      const enviada = await cobrar(controller, fixture);
+      release.NODE_ENV = 'production';
+
+      expect(
+        await controller.get(fixture.user, enviada.chargeId),
+      ).toMatchObject({ id: enviada.chargeId, status: 'PENDING' });
+      const naTela = await refresh(controller, fixture.user, enviada.chargeId);
+      expect(naTela.phase).toBe('ON_DEVICE');
+      const cancelada = (await controller.cancelTerminal(
+        fixture.user,
+        enviada.chargeId,
+      )) as TerminalOrderChargeView & { verdict: string };
+      expect(cancelada.verdict).toBe('CANCELED');
+      expect(cancelada.phase).toBe('CANCELLED');
+      expect(await linhas(fixture.billId)).toEqual([
+        expect.objectContaining({
+          id: enviada.chargeId,
+          status: 'CANCELLED',
+          settleError: 'TERMINAL_CANCELED:API',
+        }),
+      ]);
+      expect(await lancamentos(fixture.billId)).toHaveLength(0);
+      expect(fio.callsTo('criarOrder')).toHaveLength(1);
+      expect(fio.callsTo('consultarOrder')).toHaveLength(1);
+      expect(fio.callsTo('cancelarOrder')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'Orders adiada: cobranca criada em test liquida uma unica vez ao mudar NODE_ENV para production',
+    async () => {
+      const fixture = await semear();
+      const ord = novaOrderId();
+      const release = { NODE_ENV: 'test', TERMINAL_ORDERS: 'true' };
+      const { fio, controller } = montar(
+        {
+          criarOrder: [order(ord, 'created')],
+          consultarOrder: [order(ord, 'processed')],
+          consultarPagamento: [pagamento({ tipo: 'debit_card' })],
+        },
+        { release },
+      );
+      const enviada = await cobrar(controller, fixture);
+      release.NODE_ENV = 'production';
+
+      const aprovada = await refresh(
+        controller,
+        fixture.user,
+        enviada.chargeId,
+      );
+      expect(aprovada.phase).toBe('SETTLED');
+      expect(aprovada.settled).toBe(true);
+      const repetida = await refresh(
+        controller,
+        fixture.user,
+        enviada.chargeId,
+      );
+      expect(repetida.phase).toBe('SETTLED');
+      expect(await linhas(fixture.billId)).toEqual([
+        expect.objectContaining({
+          id: enviada.chargeId,
+          status: 'SETTLED',
+          providerChargeId: PAYMENT_ID,
+        }),
+      ]);
+      const razao = await lancamentos(fixture.billId);
+      expect(razao).toHaveLength(1);
+      expect(razao[0].method).toBe(PaymentMethod.CARD_TERMINAL_DEBIT);
+      expect(razao[0].amountCents).toBe(BILL_TOTAL_CENTS);
+      expect(fio.callsTo('criarOrder')).toHaveLength(1);
+      expect(fio.callsTo('consultarOrder')).toHaveLength(1);
+      expect(fio.callsTo('consultarPagamento')).toHaveLength(1);
+    },
+  );
 
   ti(
     'parede por protocolo: Smart Orders exige TERMINAL_ORDERS, e TERMINAL_PAYMENTS ligada nao a destranca',
