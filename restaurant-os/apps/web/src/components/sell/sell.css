@@ -707,6 +707,20 @@
   flex-direction: column;
   line-height: 1.15;
 }
+
+/* The next empty cart must not cover payment, closing or receipt actions. */
+.sell-bar[hidden] {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  /* A next draft may coexist with a paid sale. Keep its total in the flow
+     until that sale is closed, so Finalizar remains reachable. */
+  .sell-bar.is-awaiting-close {
+    position: static;
+    inset: auto;
+  }
+}
 /* Filho direto: o rotulo "Total" e filho da barra, mas o valor e um numero vivo
    dentro do <b>, e o rolo tem spans proprios la dentro. Como descendente, esta
    regra encolhia o dinheiro para .72rem e o pintava com a tinta apagada. */

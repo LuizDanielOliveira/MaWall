@@ -1095,7 +1095,10 @@ test("conta paga continua visivel ate finalizar e impede registrar a proxima sac
   await vender(ui);
   await click(ui.receive().querySelector(".payment-form-actions .is-primary"));
   await waitFor(() => ui.element.querySelector(".sell-finish-action"));
+  assert.equal(ui.element.querySelector(".sell-bar").hidden, true);
   await click(ui.product("water"));
+  assert.equal(ui.element.querySelector(".sell-bar").hidden, false);
+  assert.ok(ui.element.querySelector(".sell-bar.is-awaiting-close"));
   assert.ok(ui.element.querySelector(".sell-completion"));
   assert.equal(ui.register().disabled, true);
   assert.match(ui.element.textContent, /sell\.finish\.beforeNextSale/);
@@ -1112,5 +1115,29 @@ test("conta paga continua visivel ate finalizar e impede registrar a proxima sac
   );
   await click(ui.element.querySelector('[data-print$="final-bill"]'));
   await waitFor(() => ui.register().disabled === false);
+  assert.equal(ui.element.querySelector(".sell-bar").hidden, false);
+  assert.equal(ui.element.querySelector(".sell-bar.is-awaiting-close"), null);
   assert.equal(ui.payments.length, 1);
+});
+
+test("a barra da sacola vazia sai durante atendimento e documentos; volta com o proximo item", async (t) => {
+  const ui = await setup(t);
+  assert.equal(ui.element.querySelector(".sell-bar").hidden, false);
+  await vender(ui);
+  assert.equal(ui.element.querySelector(".sell-bar").hidden, true);
+  assert.ok(ui.receive().querySelector(".payment-form-actions .is-primary"));
+  await click(ui.receive().querySelector(".payment-form-actions .is-primary"));
+  await waitFor(() => ui.element.querySelector(".sell-finish-action"));
+  assert.equal(ui.element.querySelector(".sell-bar").hidden, true);
+  await click(ui.element.querySelector(".sell-finish-action"));
+  await waitFor(() =>
+    ui.element.querySelector(
+      '[data-print$="final-bill"][data-auto-open="true"]',
+    ),
+  );
+  await click(ui.element.querySelector('[data-print$="final-bill"]'));
+  assert.equal(ui.element.querySelector(".sell-bar").hidden, true);
+  await click(ui.product("water"));
+  assert.equal(ui.element.querySelector(".sell-bar").hidden, false);
+  assert.equal(ui.register().disabled, false);
 });

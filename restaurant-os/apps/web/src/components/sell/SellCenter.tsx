@@ -1209,7 +1209,10 @@ export function SellCenter({
               </p>
             ) : null}
           </div>
-          <footer className="sell-bar">
+          <footer
+            className={`sell-bar${lastSale?.bill?.status === "PAID" ? " is-awaiting-close" : ""}`}
+            hidden={Boolean(lastSale?.bill && lines.length === 0)}
+          >
             <div className="sell-bar-total" ref={totalRef}>
               <span>{t("sell.total")}</span>
               <b>
