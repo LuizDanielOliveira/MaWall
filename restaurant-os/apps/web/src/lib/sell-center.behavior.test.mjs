@@ -74,6 +74,9 @@ async function setup(t, products = [available, unavailable], options = {}) {
    * estes testes precisam exercitar de verdade.
    */
   const payments = [];
+  const closings = [];
+  let receivedCents = options.alreadyPaidCents ?? 0;
+  let lastBill = null;
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: Infinity },
@@ -123,16 +126,40 @@ async function setup(t, products = [available, unavailable], options = {}) {
           }
           const paid = Math.min(
             options.billTotalCents ?? 1000,
-            (options.alreadyPaidCents ?? 0) + body.amountCents,
+            receivedCents + body.amountCents,
           );
+          receivedCents = paid;
+          lastBill = {
+            id: billId,
+            status:
+              paid >= (options.billTotalCents ?? 1000)
+                ? "PAID"
+                : "PARTIALLY_PAID",
+            totalCents: options.billTotalCents ?? 1000,
+            paidCents: paid,
+            payments: payments
+              .filter(
+                (p) => !options.failFirstWithoutWallet || p.body.walletReason,
+              )
+              .map((p, index) => ({
+                id: `payment-${index}`,
+                amountCents: p.body.amountCents,
+                method: p.body.method,
+              })),
+          };
           return {
-            bill: {
-              id: billId,
-              totalCents: options.billTotalCents ?? 1000,
-              paidCents: paid,
-            },
+            bill: lastBill,
             idempotencyKey: `key-${payments.length}`,
           };
+        },
+        closeBill: async (_token, billId) => {
+          closings.push(billId);
+          return { ...lastBill, id: billId, status: "CLOSED" };
+        },
+        bill: async () => lastBill,
+        documents: {
+          finalBill: async () => ({ data: lastBill }),
+          paymentReceipt: async (_token, id) => ({ data: { id } }),
         },
         confirmBillPaymentIntent: async (billId, body, idempotencyKey) => {
           const attempt = payments.find(
@@ -165,12 +192,40 @@ async function setup(t, products = [available, unavailable], options = {}) {
     "../../auth/use-auth": {
       useAuth: () => ({
         user: {
-          permissions: options.permissions ?? ["bill.payment.register"],
+          permissions: options.permissions ?? [
+            "bill.payment.register",
+            "bill.close",
+            "bill.view",
+            "document.print_bill",
+          ],
         },
       }),
     },
+    "../../app/use-branch-settings-context": {
+      useBranchSettingsContext: () => ({
+        settings: { printCustomerBill: options.printCustomerBill ?? true },
+      }),
+    },
+    "../settings/fiscal/fiscal-bill-entry": {
+      loadFiscalBillStrip: async () => ({ default: () => null }),
+    },
+    "../documents/PrintButton": {
+      PrintButton: (props) =>
+        React.createElement(
+          "button",
+          {
+            "data-print": props.escposPath,
+            "data-auto-open": String(Boolean(props.autoOpen)),
+            onClick: () => props.onClosed?.({ impresso: true }),
+          },
+          props.label,
+        ),
+    },
     "react-i18next": { useTranslation: () => ({ t: translate }) },
-    "../../i18n": { __esModule: true, default: { t: translate } },
+    "../../i18n": {
+      __esModule: true,
+      default: { t: translate, addResourceBundle() {} },
+    },
     /*
      * `billing.utils` REEXPORTA daqui, e o formulario de dinheiro real depende
      * dos tres. Com o duble antigo (so `formatCurrency`), `parseMoneyInput`
@@ -236,6 +291,7 @@ async function setup(t, products = [available, unavailable], options = {}) {
     ...ui,
     requests,
     payments,
+    closings,
     client,
     product,
     cart,
@@ -490,7 +546,13 @@ for (const required of [false, true]) {
  * frente e dinheiro na mao — procurar a conta em outra tela.
  */
 
-const bill = { id: "bill-1", totalCents: 1000, paidCents: 0 };
+const bill = {
+  id: "bill-1",
+  status: "PAYMENT_REQUESTED",
+  totalCents: 1000,
+  paidCents: 0,
+  payments: [],
+};
 const vender = async (ui, code = "A-101", saleBill = bill) => {
   await click(ui.product("water"));
   await click(ui.register());
@@ -999,4 +1061,56 @@ test("com movimento reduzido a remocao nao abre transicao de vista", async (t) =
   );
   assert.equal(aberturas, 0, "a tela checa a preferencia antes de abrir");
   assert.equal(ui.cart(), null, "e a remocao acontece do mesmo jeito");
+});
+
+test("pagamento parcial permanece recebivel; quitar so habilita finalizar e nao fecha sozinho", async (t) => {
+  const ui = await setup(t);
+  await vender(ui);
+  await input(ui.receive().querySelector('input[inputmode="decimal"]'), "4.00");
+  await click(ui.receive().querySelector(".payment-form-actions .is-primary"));
+  await waitFor(() => ui.payments.length === 1 && ui.payments[0].confirmed);
+  assert.equal(ui.closings.length, 0);
+  assert.equal(Boolean(ui.element.querySelector(".sell-finish-action")), false);
+  await input(ui.receive().querySelector('input[inputmode="decimal"]'), "6.00");
+  await click(ui.receive().querySelector(".payment-form-actions .is-primary"));
+  await waitFor(() => ui.payments.length === 2 && ui.payments[1].confirmed);
+  await waitFor(() => ui.element.querySelector(".sell-finish-action"));
+  assert.deepEqual(
+    ui.payments.map((payment) => payment.body.amountCents),
+    [400, 600],
+  );
+  assert.equal(ui.closings.length, 0);
+  await click(ui.element.querySelector(".sell-finish-action"));
+  await waitFor(() =>
+    ui.element.querySelector(
+      '[data-print$="final-bill"][data-auto-open="true"]',
+    ),
+  );
+  assert.deepEqual(ui.closings, ["bill-1"]);
+  assert.equal(ui.payments.length, 2);
+});
+
+test("conta paga continua visivel ate finalizar e impede registrar a proxima sacola", async (t) => {
+  const ui = await setup(t);
+  await vender(ui);
+  await click(ui.receive().querySelector(".payment-form-actions .is-primary"));
+  await waitFor(() => ui.element.querySelector(".sell-finish-action"));
+  await click(ui.product("water"));
+  assert.ok(ui.element.querySelector(".sell-completion"));
+  assert.equal(ui.register().disabled, true);
+  assert.match(ui.element.textContent, /sell\.finish\.beforeNextSale/);
+  await click(ui.element.querySelector(".sell-finish-action"));
+  await waitFor(() =>
+    ui.element.querySelector(
+      '[data-print$="final-bill"][data-auto-open="true"]',
+    ),
+  );
+  assert.equal(
+    ui.register().disabled,
+    true,
+    "queued preview retains the completed sale",
+  );
+  await click(ui.element.querySelector('[data-print$="final-bill"]'));
+  await waitFor(() => ui.register().disabled === false);
+  assert.equal(ui.payments.length, 1);
 });

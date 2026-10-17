@@ -36,6 +36,10 @@ type Props = {
   billId: string;
   /** A situacao da conta (`OPEN`, `PAID`, `CLOSED`, `CANCELLED`...). */
   billStatus: string;
+  /** Blocks financial closing while a recipient change has not been saved. */
+  onRecipientDraftChange?: (pending: boolean) => void;
+  /** The enclosing checkout is confirming its financial close. */
+  recipientDisabled?: boolean;
 };
 
 /** Depois de fechar, a tela pergunta pela nota a cada 2,5 s por ate 3 min. */
@@ -43,7 +47,7 @@ const POLL_MS = 2_500;
 const POLL_WINDOW_MS = 3 * 60_000;
 const WAITING = new Set(["PENDING", "PROCESSING"]);
 const PRINTABLE = new Set(["AUTHORIZED", "CONTINGENCY"]);
-const CLOSED = new Set(["PAID", "CLOSED"]);
+const CLOSED = new Set(["CLOSED"]);
 
 /*
  * A NOTA FISCAL DENTRO DA CONTA (nota fiscal F5), em todo lugar onde a venda
@@ -61,7 +65,12 @@ const CLOSED = new Set(["PAID", "CLOSED"]);
  *
  * Comentario sem acento de proposito (catraca de i18n).
  */
-export function FiscalBillStrip({ billId, billStatus }: Props) {
+export function FiscalBillStrip({
+  billId,
+  billStatus,
+  onRecipientDraftChange,
+  recipientDisabled = false,
+}: Props) {
   const { t } = useTranslation();
   const { token } = useAuth();
   const { can } = usePermissions();
@@ -141,6 +150,18 @@ export function FiscalBillStrip({ billId, billStatus }: Props) {
       setNotice(fiscalErrorMessage(error, t, t("fiscal.bill.failed"))),
   });
 
+  const recipientDraft =
+    Boolean(query.data?.enabled) &&
+    !closed &&
+    (Boolean(taxId.trim()) || recipient.isPending);
+  useEffect(() => {
+    onRecipientDraftChange?.(recipientDraft);
+  }, [recipientDraft, onRecipientDraftChange]);
+  useEffect(
+    () => () => onRecipientDraftChange?.(false),
+    [onRecipientDraftChange],
+  );
+
   if (query.isError && !query.data && billStatus !== "CANCELLED") {
     return (
       <section className="fbs" aria-label={t("fiscal.bill.title")}>
@@ -172,7 +193,7 @@ export function FiscalBillStrip({ billId, billStatus }: Props) {
   function submitRecipient(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTaxIdTouched(true);
-    if (!taxIdValid || recipient.isPending) return;
+    if (!taxIdValid || recipient.isPending || recipientDisabled) return;
     recipient.mutate(normalizeTaxId(taxId));
   }
 
@@ -210,6 +231,7 @@ export function FiscalBillStrip({ billId, billStatus }: Props) {
               inputMode="numeric"
               autoComplete="off"
               maxLength={18}
+              disabled={recipientDisabled || recipient.isPending}
               value={taxId}
               aria-invalid={taxIdTouched && !taxIdValid ? true : undefined}
               aria-describedby={`${baseId}-cpf-hint`}
@@ -219,7 +241,7 @@ export function FiscalBillStrip({ billId, billStatus }: Props) {
             <button
               type="submit"
               className="fbs__btn"
-              disabled={!taxId || recipient.isPending}
+              disabled={!taxId || recipient.isPending || recipientDisabled}
             >
               {t("fiscal.bill.recipientSave")}
             </button>

@@ -1,14 +1,25 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { ConfigService } from '@nestjs/config';
+import { ConfigService } from '@nestjs/config';
 import type { ModuleRef } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
 import type { PaymentMethod } from '@prisma/client';
 import { Client } from 'pg';
+import { AuditLogService } from '../audit/audit.service';
+import type { JwtPayload } from '../auth/auth.types';
 import { BackgroundJobsService } from '../background-jobs/background-jobs.service';
 import { BackgroundJobName } from '../background-jobs/background-jobs.types';
 import { BillEventType } from '../bills/bill-events';
+import { BillsController } from '../bills/bills.controller';
+import { BillsService } from '../bills/bills.service';
+import { CashWalletService } from '../cash-registers/cash-wallet.service';
 import { PrismaService } from '../database/prisma.service';
+import { DomainEventsService } from '../domain-events/domain-events.service';
 import type { PublishableOutboxEvent } from '../domain-events/domain-events.types';
+import { IdempotencyService } from '../domain-events/idempotency.service';
 import { IntegrationEventEffectsRegistry } from '../domain-events/integration-event-effects.registry';
+import { StockService } from '../inventory/stock.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { SettingsService } from '../settings/settings.service';
 import {
   defineTenantIntegrationTest,
   TenantIntegrationHarness,
@@ -432,7 +443,7 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
       productId?: string;
       quantity?: number;
       payments: PaymentSeed[];
-      status?: 'CLOSED' | 'OPEN';
+      status?: 'CLOSED' | 'OPEN' | 'PAYMENT_REQUESTED';
       closedAt?: Date;
     },
   ): Promise<string> {
@@ -463,7 +474,7 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
           ...scope,
           orderId: order.id,
           channel: 'COUNTER',
-          status: closed ? 'CLOSED' : 'OPEN',
+          status: input.status ?? 'CLOSED',
           subtotalCents: total,
           totalCents: total,
           paidCents: closed ? total : 0,
@@ -776,6 +787,160 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
   // -------------------------------------------------------------------------
   // Provas.
   // -------------------------------------------------------------------------
+
+  ti(
+    'balcao pago pelo controller fica PAID sem nota ate close explicito; outbox real dispara uma NFC-e sem repetir pagamento',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      // DirectOrderService creates counter bills already awaiting payment.
+      const billId = await counterBill(branch, {
+        status: 'PAYMENT_REQUESTED',
+        payments: [],
+      });
+      const user: JwtPayload = {
+        sub: randomUUID(),
+        tenantId,
+        branchId: branch.branchId,
+        email: 'caixa-fiscal@mawall.invalid',
+        authVersion: 1,
+      };
+      const settings = {
+        timezone: 'America/Sao_Paulo',
+        timeZone: 'America/Sao_Paulo',
+        currency: 'BRL',
+        locale: 'pt-BR',
+        requireOpenCashRegisterForPayments: false,
+        allowPartialPayments: true,
+        allowOverpayment: false,
+        serviceFeePercent: 0,
+      };
+      // Controller, comando idempotente, dinheiro e outbox reais. Os efeitos
+      // de estoque/realtime nao sao o objeto desta prova de fechamento fiscal.
+      const module = await Test.createTestingModule({
+        providers: [
+          BillsService,
+          IdempotencyService,
+          DomainEventsService,
+          { provide: PrismaService, useValue: prisma },
+          { provide: ConfigService, useValue: configService(OPEN_CEILING) },
+          {
+            provide: AuditLogService,
+            useValue: {
+              create: jest.fn().mockResolvedValue(undefined),
+              createWithin: jest.fn().mockResolvedValue(undefined),
+            },
+          },
+          {
+            provide: SettingsService,
+            useValue: {
+              ensureBranchSettings: jest.fn().mockResolvedValue(settings),
+              getBranchSettings: jest.fn().mockResolvedValue(settings),
+              getRegionalization: jest.fn().mockResolvedValue(settings),
+            },
+          },
+          {
+            provide: StockService,
+            useValue: {
+              consumeOrderItemsAtTiming: jest.fn().mockResolvedValue(undefined),
+            },
+          },
+          {
+            provide: CashWalletService,
+            useValue: { holdWithin: jest.fn().mockResolvedValue(undefined) },
+          },
+          {
+            provide: RealtimeService,
+            useValue: { emitToBranch: jest.fn(), emitToSession: jest.fn() },
+          },
+        ],
+      }).compile();
+      const controller = new BillsController(
+        module.get(BillsService),
+        module.get(IdempotencyService),
+      );
+      const k = kit();
+      const registry = new IntegrationEventEffectsRegistry();
+      const effect = new FiscalBillClosedEffect(registry, k.service);
+      effect.onModuleInit();
+      try {
+        const payment = { method: 'PIX_EXTERNAL' as const, amountCents: 2_500 };
+        const paymentKey = `counter-fiscal-${randomUUID()}`;
+        const paid = await controller.registerPayment(
+          user,
+          billId,
+          payment,
+          paymentKey,
+        );
+        expect(paid).toMatchObject({
+          status: 'PAID',
+          paidCents: 2_500,
+          closedAt: null,
+        });
+        await controller.registerPayment(user, billId, payment, paymentKey);
+        expect(await issue(k, branch, billId)).toMatchObject({
+          outcome: 'SKIPPED',
+          reason: 'NOT_DUE',
+        });
+        expect(await documentsOf(branch, billId)).toHaveLength(0);
+        expect(k.transport.callsTo('issueNfce')).toHaveLength(0);
+
+        const eventScope = {
+          tenantId,
+          branchId: branch.branchId,
+          aggregateType: 'Bill',
+          aggregateId: billId,
+          eventType: BillEventType.Closed,
+        };
+        expect(await prisma.outboxEvent.count({ where: eventScope })).toBe(0);
+        const closed = await controller.close(user, billId, {});
+        expect(closed).toMatchObject({ status: 'CLOSED', paidCents: 2_500 });
+        expect(closed.closedAt).not.toBeNull();
+        const events = await prisma.outboxEvent.findMany({ where: eventScope });
+        expect(events).toHaveLength(1);
+        expect(events[0].payload).toMatchObject({ billId, status: 'CLOSED' });
+        await registry.run(events[0]);
+        expect(k.enqueued).toHaveLength(1);
+        expect(k.enqueued[0]).toMatchObject({
+          name: BackgroundJobName.FiscalIssue,
+          jobId: `fiscal-issue-${tenantId}-${billId}`,
+          data: {
+            source: 'on-demand',
+            scope: { tenantId, branchId: branch.branchId },
+            billId,
+          },
+        });
+
+        k.transport.push('issueNfce', autorizada());
+        k.transport.push('downloadXml', xmlOk);
+        expect(await issue(k, branch, billId)).toMatchObject({
+          outcome: 'AUTHORIZED',
+          xml: 'STORED',
+        });
+        expect(sentBody(k)).toMatchObject({
+          formas_pagamento: [
+            { forma_pagamento: '20', valor_pagamento: '25.00' },
+          ],
+        });
+        await expect(controller.close(user, billId, {})).rejects.toMatchObject({
+          response: { code: 'BILL_ALREADY_CLOSED' },
+        });
+        expect(await issue(k, branch, billId)).toMatchObject({
+          outcome: 'ALREADY_DONE',
+        });
+        expect(await prisma.outboxEvent.count({ where: eventScope })).toBe(1);
+        expect(
+          await prisma.externalPaymentRecord.count({
+            where: { tenantId, branchId: branch.branchId, billId },
+          }),
+        ).toBe(1);
+        expect(await documentsOf(branch, billId)).toHaveLength(1);
+        expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+        k.transport.assertEveryCallScripted();
+      } finally {
+        effect.onModuleDestroy();
+      }
+    },
+  );
 
   ti(
     'conta de balcao fechada vira nota AUTORIZADA: a tentativa da chave da conta, o diario e o XML guardado com hash',

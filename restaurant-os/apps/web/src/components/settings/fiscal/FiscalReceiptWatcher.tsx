@@ -35,9 +35,9 @@ type Ready = { billId: string; document: FiscalDocumentView };
 /*
  * O VIGIA DA NOTA (nota fiscal F5): fica ligado no painel e, para cada conta
  * FECHADA NESTE APARELHO (`mawall:bill-closed`, que `lib/api.ts` avisa no
- * fechamento da conta, da mesa e no pagamento que quita o balcao), espera a
- * SEFAZ autorizar e abre a impressao do DANFE. Assim o papel sai mesmo quando
- * a tela que fechou ja saiu (o modal da mesa fecha junto com a conta).
+ * fechamento da conta, da mesa e na finalizacao da venda no balcao), espera a
+ * SEFAZ autorizar e abre a previa do DANFE. O operador confirma a impressao,
+ * mesmo depois que a tela que fechou a conta saiu.
  *
  *  - impressao automatica DESLIGADA neste aparelho: so a CONTINGENCIA abre
  *    (o papel e obrigatorio); a autorizada fica para o botao da conta;

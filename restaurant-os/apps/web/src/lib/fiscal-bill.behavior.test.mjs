@@ -89,6 +89,7 @@ async function strip(
     status = "OPEN",
     api = {},
     extra = {},
+    props = {},
   } = {},
 ) {
   localStorage.clear();
@@ -123,7 +124,7 @@ async function strip(
   );
   const view = await mount(
     FiscalBillStrip,
-    { billId: "bill-1", billStatus: status },
+    { billId: "bill-1", billStatus: status, ...props },
     (child) => h(QueryClientProvider, { client }, child),
   );
   context.after(async () => {
@@ -454,4 +455,47 @@ test("memoria de notas e contas tem limite, deduplicacao e validade", () => {
   assert.equal(device.readWatchedBills(now).length, 30);
   assert.equal(device.readWatchedBills(now + device.WATCH_WINDOW_MS).length, 0);
   localStorage.clear();
+});
+
+test("conta PAID ainda aceita CPF e nao inicia espera de emissao antes do fechamento", async (context) => {
+  const changes = [];
+  const pending = deferred();
+  const view = await strip(context, {
+    status: "PAID",
+    props: { onRecipientDraftChange: (dirty) => changes.push(dirty) },
+    api: { recordFiscalRecipient: () => pending.promise },
+  });
+  const field = view.element.querySelector(".fbs__cpf input");
+  assert.ok(
+    field,
+    "pagar nao fecha a conta nem a oportunidade de informar CPF",
+  );
+  assert.equal(Boolean(view.element.querySelector(".fbs__outcome")), false);
+  await input(field, "52998224725");
+  await waitFor(() => changes.at(-1) === true);
+  await click(button(view, "fiscal.bill.recipientSave"));
+  await waitFor(() => field.disabled === true);
+  assert.equal(changes.at(-1), true);
+  await act(async () =>
+    pending.resolve(
+      bill(
+        documentView({
+          status: "PENDING",
+          recipient: { kind: "CPF", display: "***.***.***-25" },
+        }),
+      ),
+    ),
+  );
+  await waitFor(() => changes.at(-1) === false);
+  assert.equal(field.value, "");
+});
+
+test("fechamento em andamento bloqueia alteracao tardia de CPF", async (context) => {
+  const view = await strip(context, {
+    status: "PAID",
+    props: { recipientDisabled: true },
+  });
+  assert.equal(view.element.querySelector(".fbs__cpf input").disabled, true);
+  assert.equal(button(view, "fiscal.bill.recipientSave").disabled, true);
+  assert.deepEqual(view.calls, []);
 });

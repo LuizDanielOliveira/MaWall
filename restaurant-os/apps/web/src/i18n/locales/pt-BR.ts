@@ -309,12 +309,19 @@ const ptBR = {
     noProductsInCategory: "Nenhum produto nesta categoria.",
     total: "Total",
     each: "{{price}} cada",
+    finish: {
+      loadingFiscal: "Preparando os documentos da venda…",
+      closedHint:
+        "Conta fechada. Entregue os comprovantes ao cliente antes da próxima venda.",
+      beforeNextSale:
+        "Finalize a venda anterior acima para registrar esta nova sacola.",
+    },
     receive: {
       aria: "Receber a venda",
       title: "Venda {{code}}",
       remaining: "Falta receber {{amount}}",
       settled: "Recebida",
-      doneHint: "Conta fechada. Toque num produto para começar a próxima.",
+      doneHint: "Pagamento registrado. Confira o CPF na nota e finalize a venda abaixo.",
       noPermission:
         "A venda foi registrada e a conta está aberta. Receber exige a permissão de registrar pagamento — o dinheiro pode ser recebido na Conta ou no Caixa.",
       owedChip: "Venda {{code}} · falta {{amount}}",

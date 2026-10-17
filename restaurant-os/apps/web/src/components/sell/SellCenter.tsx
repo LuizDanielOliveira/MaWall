@@ -1,6 +1,7 @@
 import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import {
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -18,6 +19,7 @@ import {
   type PaymentMethod,
   type Product,
 } from "../../lib/api";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { isCashRegisterRequired } from "../../lib/payment-error-code.js";
 import { useOperationalFlags } from "../../lib/use-operational-flags";
 import { useAuth } from "../../auth/use-auth";
@@ -56,6 +58,12 @@ import {
   sellDraftIdempotencyKey,
 } from "./sell-draft.js";
 import "./sell.css";
+
+const SellCompletionPanel = retryableLazyComponent(() =>
+  import("./sell-completion-entry").then((module) =>
+    module.loadSellCompletion(),
+  ),
+);
 
 /** Chave do chip "Sem categoria": produto sem categoryId agrupa aqui. */
 const UNCATEGORIZED = "__uncategorized__";
@@ -223,7 +231,7 @@ export function SellCenter({
    */
   const [lastSale, setLastSale] = useState<{
     code: string;
-    bill: Pick<Bill, "id" | "totalCents" | "paidCents"> | null;
+    bill: Bill | null;
   } | null>(null);
   /*
    * Caixa fechado nao encerra a tentativa: o servidor devolve
@@ -231,6 +239,7 @@ export function SellCenter({
    * declarado) ou BLOQUEADO — `bills/payment-destination.ts` diz que o bloqueio
    * "nao e um erro final: e a pergunta que a tela transforma em escolha".
    */
+  const [completionBusy, setCompletionBusy] = useState(false);
   const [walletPrompt, setWalletPrompt] = useState(false);
   const [walletReason, setWalletReason] = useState("");
   /** Produto aguardando escolha de complemento. `null` = nenhum dialogo. */
@@ -483,7 +492,12 @@ export function SellCenter({
    * direto — pedir confirmacao para uma agua seria um toque a mais em pe.
    */
   const pick = (product: Product, origin?: HTMLElement) => {
-    if (submitting.current || !sellableProductIds.has(product.id)) return;
+    if (
+      submitting.current ||
+      completionBusy ||
+      !sellableProductIds.has(product.id)
+    )
+      return;
     /*
      * A VENDA SEGUINTE NAO APAGA A CONTA QUE AINDA NAO FOI PAGA.
      *
@@ -496,8 +510,7 @@ export function SellCenter({
      */
     setLastSale((current) => {
       if (!current?.bill) return null;
-      const pending = current.bill.totalCents - current.bill.paidCents > 0;
-      return pending ? current : null;
+      return current.bill.status === "CLOSED" ? null : current;
     });
     if (productNeedsChoice(product)) {
       setChoosing(product);
@@ -583,13 +596,7 @@ export function SellCenter({
         code: result.order.code ?? result.order.id.slice(0, 8),
         // Sem `bill` na resposta a tela NAO inventa um painel de recebimento:
         // ela volta a ser o que era, com o comprovante e nada mais.
-        bill: bill
-          ? {
-              id: bill.id,
-              totalCents: bill.totalCents,
-              paidCents: bill.paidCents,
-            }
-          : null,
+        bill: bill ?? null,
       });
       setWalletPrompt(false);
       setWalletReason("");
@@ -641,14 +648,10 @@ export function SellCenter({
       setWalletPrompt(false);
       setWalletReason("");
       setLastSale((current) =>
-        current
+        current?.bill?.id === bill.id
           ? {
               ...current,
-              bill: {
-                id: bill.id,
-                totalCents: bill.totalCents,
-                paidCents: bill.paidCents,
-              },
+              bill,
             }
           : current,
       );
@@ -670,6 +673,9 @@ export function SellCenter({
     choosing === null &&
     Boolean(token) &&
     !sale.isPending &&
+    !completionBusy &&
+    !receive.isPending &&
+    lastSale?.bill?.status !== "PAID" &&
     isRemoteAuthorityKnown(productsState);
 
   const confirmState: ButtonActionState = sale.isPending
@@ -848,7 +854,7 @@ export function SellCenter({
                           type="button"
                           className={`sell-product${quantityByProduct.has(product.id) ? " in-cart" : ""}`}
                           data-cat={group.tone}
-                          disabled={sale.isPending}
+                          disabled={sale.isPending || completionBusy}
                           onPointerDown={emberPointerDown}
                           onClick={(event) =>
                             pick(product, event.currentTarget)
@@ -914,264 +920,295 @@ export function SellCenter({
             )}
           </header>
 
-          {/* A sacola vazia nao e uma sacola: o bloco `.sell-cart` so existe
+          <div className="sell-cart-body">
+            {/* A sacola vazia nao e uma sacola: o bloco `.sell-cart` so existe
               com linhas dentro, e o teste de comportamento se apoia nisso para
               saber que a venda terminou. */}
-          {/*
+            {/*
             O RECEBIMENTO OCUPA A COLUNA DA SACOLA, e nao uma gaveta nova.
             Terminada a venda, a sacola esvazia e este e o espaco para onde o
             operador ja esta olhando — com o cliente na frente, mandar procurar
             outra tela e o mesmo que nao ter a funcionalidade.
           */}
-          {lines.length === 0 && lastSale?.bill ? (
-            <section
-              className="sell-receive"
-              aria-label={t("sell.receive.aria")}
-            >
-              <header className="sell-receive-head">
-                <strong>
-                  {t("sell.receive.title", { code: lastSale.code })}
-                </strong>
-                <span className={settled ? "is-settled" : undefined}>
-                  {settled
-                    ? t("sell.receive.settled")
-                    : t("sell.receive.remaining", {
-                        amount: formatCurrency(remainingCents),
-                      })}
-                </span>
-              </header>
+            {lines.length === 0 && lastSale?.bill ? (
+              <section
+                className="sell-receive"
+                aria-label={t("sell.receive.aria")}
+              >
+                <header className="sell-receive-head">
+                  <strong>
+                    {t("sell.receive.title", { code: lastSale.code })}
+                  </strong>
+                  <span className={settled ? "is-settled" : undefined}>
+                    {settled
+                      ? t("sell.receive.settled")
+                      : t("sell.receive.remaining", {
+                          amount: formatCurrency(remainingCents),
+                        })}
+                  </span>
+                </header>
 
-              {settled ? (
-                <p className="sell-receive-done" role="status">
-                  <Check size={18} aria-hidden="true" />
-                  {t("sell.receive.doneHint")}
-                </p>
-              ) : !canReceive ? (
-                /* Porta pintada e pior que porta ausente: sem a chave de
+                {settled ? (
+                  <p className="sell-receive-done" role="status">
+                    <Check size={18} aria-hidden="true" />
+                    {t(
+                      lastSale.bill.status === "CLOSED"
+                        ? "sell.finish.closedHint"
+                        : "sell.receive.doneHint",
+                    )}
+                  </p>
+                ) : !canReceive ? (
+                  /* Porta pintada e pior que porta ausente: sem a chave de
                    receber, a tela DIZ onde o dinheiro ficou em vez de abrir um
                    formulario que o servidor recusaria. */
-                <p className="sell-receive-blocked" role="status">
-                  {t("sell.receive.noPermission")}
-                </p>
-              ) : (
-                <>
-                  <RegisterPaymentForm
-                    targetId={lastSale.bill.id}
-                    targetLabel={t("sell.receive.title", {
-                      code: lastSale.code,
-                    })}
-                    remainingCents={remainingCents}
-                    busy={receive.isPending}
-                    /* Perdoar conta e decisao de gerencia, nao de balcao. */
-                    allowCourtesy={false}
-                    allowOverpayment={allowOverpayment}
-                    onSubmit={async (payment) => {
-                      try {
-                        await receive.mutateAsync({ payment });
-                        return true;
-                      } catch {
-                        return false;
-                      }
-                    }}
-                  />
+                  <p className="sell-receive-blocked" role="status">
+                    {t("sell.receive.noPermission")}
+                  </p>
+                ) : (
+                  <>
+                    <RegisterPaymentForm
+                      targetId={lastSale.bill.id}
+                      targetLabel={t("sell.receive.title", {
+                        code: lastSale.code,
+                      })}
+                      remainingCents={remainingCents}
+                      busy={receive.isPending}
+                      /* Perdoar conta e decisao de gerencia, nao de balcao. */
+                      allowCourtesy={false}
+                      allowOverpayment={allowOverpayment}
+                      onSubmit={async (payment) => {
+                        try {
+                          await receive.mutateAsync({ payment });
+                          return true;
+                        } catch {
+                          return false;
+                        }
+                      }}
+                    />
 
-                  {walletPrompt && (
-                    <div className="sell-wallet-prompt" role="group">
-                      <strong>{t("sell.receive.wallet.title")}</strong>
-                      <span>{t("sell.receive.wallet.body")}</span>
-                      <label>
-                        <span>{t("sell.receive.wallet.reasonLabel")}</span>
-                        <input
-                          value={walletReason}
-                          disabled={receive.isPending}
-                          onChange={(event) =>
-                            setWalletReason(event.target.value)
-                          }
-                          placeholder={t(
-                            "sell.receive.wallet.reasonPlaceholder",
-                          )}
-                        />
-                      </label>
-                      <div className="sell-wallet-actions">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={receive.isPending}
-                          onClick={() => {
-                            setWalletPrompt(false);
-                            setWalletReason("");
-                          }}
-                        >
-                          {t("sell.receive.wallet.cancel")}
-                        </Button>
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          disabled={
-                            receive.isPending || walletReason.trim().length < 3
-                          }
-                          onClick={() => {
-                            const payment = receive.variables?.payment;
-                            if (!payment) return;
-                            receive.mutate({
-                              payment,
-                              walletReason: walletReason.trim(),
-                            });
-                          }}
-                        >
-                          {t("sell.receive.wallet.confirm")}
-                        </Button>
+                    {walletPrompt && (
+                      <div className="sell-wallet-prompt" role="group">
+                        <strong>{t("sell.receive.wallet.title")}</strong>
+                        <span>{t("sell.receive.wallet.body")}</span>
+                        <label>
+                          <span>{t("sell.receive.wallet.reasonLabel")}</span>
+                          <input
+                            value={walletReason}
+                            disabled={receive.isPending}
+                            onChange={(event) =>
+                              setWalletReason(event.target.value)
+                            }
+                            placeholder={t(
+                              "sell.receive.wallet.reasonPlaceholder",
+                            )}
+                          />
+                        </label>
+                        <div className="sell-wallet-actions">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={receive.isPending}
+                            onClick={() => {
+                              setWalletPrompt(false);
+                              setWalletReason("");
+                            }}
+                          >
+                            {t("sell.receive.wallet.cancel")}
+                          </Button>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            disabled={
+                              receive.isPending ||
+                              walletReason.trim().length < 3
+                            }
+                            onClick={() => {
+                              const payment = receive.variables?.payment;
+                              if (!payment) return;
+                              receive.mutate({
+                                payment,
+                                walletReason: walletReason.trim(),
+                              });
+                            }}
+                          >
+                            {t("sell.receive.wallet.confirm")}
+                          </Button>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                  {receive.isError && !walletPrompt && (
-                    <p className="sell-error" role="alert">
-                      {operatorErrorMessage(
-                        receive.error,
-                        t,
-                        t("sell.receive.failed"),
-                      )}
-                    </p>
-                  )}
-                </>
-              )}
-            </section>
-          ) : lines.length === 0 ? (
-            <p className="sell-cart-empty">
-              <ShoppingBag size={22} aria-hidden="true" />
-              {t("sell.cartEmpty")}
-            </p>
-          ) : (
-            <section
-              className="sell-cart"
-              aria-label={t("sell.cartAria")}
-              ref={cartRef}
-            >
-              <ul>
-                {lines.map((line) => (
-                  /* A linha leva o tom da categoria do produto: o operador
+                    {receive.isError && !walletPrompt && (
+                      <p className="sell-error" role="alert">
+                        {operatorErrorMessage(
+                          receive.error,
+                          t,
+                          t("sell.receive.failed"),
+                        )}
+                      </p>
+                    )}
+                  </>
+                )}
+              </section>
+            ) : lines.length === 0 ? (
+              <p className="sell-cart-empty">
+                <ShoppingBag size={22} aria-hidden="true" />
+                {t("sell.cartEmpty")}
+              </p>
+            ) : (
+              <section
+                className="sell-cart"
+                aria-label={t("sell.cartAria")}
+                ref={cartRef}
+              >
+                <ul>
+                  {lines.map((line) => (
+                    /* A linha leva o tom da categoria do produto: o operador
                      confere o pedido pela cor (quadradinho e rotulo) antes de
                      ler. A borda esquerda NAO: ela e de estado, e aqui nao ha.
                      O nome de transicao so vale enquanto a sacola esta em
                      `data-vt` (uma linha saindo). */
-                  <li
-                    key={line.id}
-                    data-cat={toneOfProduct(line.productId)}
-                    style={
-                      {
-                        "--sell-vt": `sacola-${transitionIdent(line.id)}`,
-                      } as CSSProperties
-                    }
-                  >
-                    <span className="sell-cart-name">
-                      {line.name}
-                      {/* Duas linhas do mesmo produto so se distinguem pela
+                    <li
+                      key={line.id}
+                      data-cat={toneOfProduct(line.productId)}
+                      style={
+                        {
+                          "--sell-vt": `sacola-${transitionIdent(line.id)}`,
+                        } as CSSProperties
+                      }
+                    >
+                      <span className="sell-cart-name">
+                        {line.name}
+                        {/* Duas linhas do mesmo produto so se distinguem pela
                             escolha: sem esta frase o operador nao sabe qual e qual. */}
-                      {line.modifierSummary && (
-                        <small className="sell-cart-choice">
-                          {line.modifierSummary}
+                        {line.modifierSummary && (
+                          <small className="sell-cart-choice">
+                            {line.modifierSummary}
+                          </small>
+                        )}
+                        {toneOfProduct(line.productId) !== undefined && (
+                          <small className="sell-cart-cat">
+                            <span className="sell-swatch" aria-hidden="true" />
+                            {categoryNames.get(
+                              categoryByProduct.get(line.productId) as string,
+                            )}
+                          </small>
+                        )}
+                        <small className="sell-cart-each">
+                          {t("sell.each", {
+                            price: formatCurrency(line.unitPriceCents),
+                          })}
                         </small>
-                      )}
-                      {toneOfProduct(line.productId) !== undefined && (
-                        <small className="sell-cart-cat">
-                          <span className="sell-swatch" aria-hidden="true" />
-                          {categoryNames.get(
-                            categoryByProduct.get(line.productId) as string,
-                          )}
-                        </small>
-                      )}
-                      <small className="sell-cart-each">
-                        {t("sell.each", {
-                          price: formatCurrency(line.unitPriceCents),
-                        })}
-                      </small>
-                      {!sellableProductIds.has(line.productId) && (
-                        <small className="sell-error" role="alert">
-                          {t("sell.unavailableCart", { name: line.name })}
-                        </small>
-                      )}
-                    </span>
-                    <span className="sell-cart-controls">
-                      <button
-                        type="button"
-                        className="sell-cart-btn"
-                        disabled={sale.isPending}
-                        onPointerDown={emberPointerDown}
-                        onClick={() => {
-                          if (submitting.current) return;
-                          const unavailable = !sellableProductIds.has(
-                            line.productId,
-                          );
-                          const update = () => {
-                            if (unavailable) {
-                              setLines((current) =>
-                                removeCartLine(current, line.id),
-                              );
+                        {!sellableProductIds.has(line.productId) && (
+                          <small className="sell-error" role="alert">
+                            {t("sell.unavailableCart", { name: line.name })}
+                          </small>
+                        )}
+                      </span>
+                      <span className="sell-cart-controls">
+                        <button
+                          type="button"
+                          className="sell-cart-btn"
+                          disabled={sale.isPending}
+                          onPointerDown={emberPointerDown}
+                          onClick={() => {
+                            if (submitting.current) return;
+                            const unavailable = !sellableProductIds.has(
+                              line.productId,
+                            );
+                            const update = () => {
+                              if (unavailable) {
+                                setLines((current) =>
+                                  removeCartLine(current, line.id),
+                                );
+                              } else {
+                                changeQuantity(line.id, -1);
+                              }
+                            };
+                            // So a REMOCAO transiciona: um passo de quantidade
+                            // nao desmonta linha nenhuma, e o numero ja tem o
+                            // proprio `aria-live`.
+                            if (unavailable || line.quantity === 1) {
+                              withQueueTransition(cartRef.current, update);
                             } else {
-                              changeQuantity(line.id, -1);
+                              update();
                             }
-                          };
-                          // So a REMOCAO transiciona: um passo de quantidade
-                          // nao desmonta linha nenhuma, e o numero ja tem o
-                          // proprio `aria-live`.
-                          if (unavailable || line.quantity === 1) {
-                            withQueueTransition(cartRef.current, update);
-                          } else {
-                            update();
+                          }}
+                          aria-label={t(
+                            sellableProductIds.has(line.productId)
+                              ? "sell.decrease"
+                              : "sell.remove",
+                            { name: line.name },
+                          )}
+                        >
+                          {line.quantity === 1 ||
+                          !sellableProductIds.has(line.productId) ? (
+                            <Trash2 size={16} />
+                          ) : (
+                            <Minus size={16} />
+                          )}
+                        </button>
+                        <b aria-live="polite">{line.quantity}</b>
+                        <button
+                          type="button"
+                          className="sell-cart-btn"
+                          disabled={
+                            sale.isPending ||
+                            !sellableProductIds.has(line.productId)
                           }
-                        }}
-                        aria-label={t(
-                          sellableProductIds.has(line.productId)
-                            ? "sell.decrease"
-                            : "sell.remove",
-                          { name: line.name },
-                        )}
-                      >
-                        {line.quantity === 1 ||
-                        !sellableProductIds.has(line.productId) ? (
-                          <Trash2 size={16} />
-                        ) : (
-                          <Minus size={16} />
-                        )}
-                      </button>
-                      <b aria-live="polite">{line.quantity}</b>
-                      <button
-                        type="button"
-                        className="sell-cart-btn"
-                        disabled={
-                          sale.isPending ||
-                          !sellableProductIds.has(line.productId)
-                        }
-                        onPointerDown={emberPointerDown}
-                        onClick={() => changeQuantity(line.id, 1)}
-                        aria-label={t("sell.increase", { name: line.name })}
-                      >
-                        <Plus size={16} />
-                      </button>
-                    </span>
-                    <span className="sell-cart-total">
-                      {formatCurrency(line.unitPriceCents * line.quantity)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+                          onPointerDown={emberPointerDown}
+                          onClick={() => changeQuantity(line.id, 1)}
+                          aria-label={t("sell.increase", { name: line.name })}
+                        >
+                          <Plus size={16} />
+                        </button>
+                      </span>
+                      <span className="sell-cart-total">
+                        {formatCurrency(line.unitPriceCents * line.quantity)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
 
-              <label className="sell-customer">
-                <span>{t("sell.customerOptional")}</span>
-                <input
-                  value={customerName}
-                  disabled={sale.isPending}
-                  onChange={(event) => {
-                    if (!submitting.current)
-                      setCustomerName(event.target.value);
-                  }}
-                  placeholder={t("sell.customerPlaceholder")}
+                <label className="sell-customer">
+                  <span>{t("sell.customerOptional")}</span>
+                  <input
+                    value={customerName}
+                    disabled={sale.isPending}
+                    onChange={(event) => {
+                      if (!submitting.current)
+                        setCustomerName(event.target.value);
+                    }}
+                    placeholder={t("sell.customerPlaceholder")}
+                  />
+                </label>
+              </section>
+            )}
+
+            {lastSale?.bill && token ? (
+              <Suspense
+                fallback={<p role="status">{t("sell.finish.loadingFiscal")}</p>}
+              >
+                <SellCompletionPanel
+                  key={lastSale.bill.id}
+                  token={token}
+                  bill={lastSale.bill}
+                  onBusyChange={setCompletionBusy}
+                  onBillChange={(bill) =>
+                    setLastSale((current) =>
+                      current?.bill?.id === bill.id
+                        ? { ...current, bill }
+                        : current,
+                    )
+                  }
                 />
-              </label>
-            </section>
-          )}
-
+              </Suspense>
+            ) : null}
+            {lines.length > 0 && lastSale?.bill?.status === "PAID" ? (
+              <p className="sell-completion-hint" role="status">
+                {t("sell.finish.beforeNextSale")}
+              </p>
+            ) : null}
+          </div>
           <footer className="sell-bar">
             <div className="sell-bar-total" ref={totalRef}>
               <span>{t("sell.total")}</span>
@@ -1186,7 +1223,11 @@ export function SellCenter({
               state={confirmState}
               // Enquanto confirma (success) a sacola ja esvaziou e `canSell` e
               // falso; o botao nao pode apagar no meio do risco verde.
-              disabled={!canSell && confirmState === "idle"}
+              disabled={
+                completionBusy ||
+                lastSale?.bill?.status === "PAID" ||
+                (!canSell && confirmState === "idle")
+              }
               onClick={registerSale}
               iconLeft={<ShoppingBag size={18} aria-hidden="true" />}
             >
@@ -1201,14 +1242,16 @@ export function SellCenter({
           </p>
         )}
 
-        <DialogPresence>{choosing && token && !sale.isPending && (
-          <ProductChoiceDialog
-            token={token}
-            product={choosing}
-            onClose={() => setChoosing(null)}
-            onConfirm={addChosen}
-          />
-        )}</DialogPresence>
+        <DialogPresence>
+          {choosing && token && !sale.isPending && (
+            <ProductChoiceDialog
+              token={token}
+              product={choosing}
+              onClose={() => setChoosing(null)}
+              onConfirm={addChosen}
+            />
+          )}
+        </DialogPresence>
       </div>
     </RemoteDataBoundary>
   );

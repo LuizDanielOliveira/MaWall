@@ -1198,3 +1198,115 @@ html::view-transition-group(.sell-queue-tile) {
   background: var(--ros-brand-action);
   color: var(--ros-text-inverse);
 }
+.sell-completion {
+  display: grid;
+  gap: var(--ros-space-4);
+  padding: var(--ros-space-4);
+  border-top: 1px solid var(--ros-border);
+  color: var(--ros-text);
+}
+.sell-completion-state,
+.sell-completion-documents {
+  display: grid;
+  gap: var(--ros-space-3);
+}
+.sell-completion-state > strong {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  font-size: var(--ros-text-sm);
+}
+.sell-completion :where(p) {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  line-height: var(--ros-leading-body);
+}
+.sell-completion .sell-error {
+  color: var(--ros-danger);
+}
+.sell-completion .doc-print-btn {
+  min-height: 44px;
+  width: 100%;
+  justify-content: center;
+}
+.sell-completion-payments {
+  border-top: 1px solid var(--ros-border);
+  padding-top: var(--ros-space-3);
+}
+.sell-completion-payments > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+.sell-completion-payments > :not(summary) {
+  margin-top: var(--ros-space-2);
+}
+.sell-completion-hint {
+  padding-inline: var(--ros-space-4);
+}
+.sell-completion .sell-completion-hint {
+  padding-inline: 0;
+}
+.sell-completion :where(button, summary):focus-visible {
+  outline: 2px solid var(--ros-accent);
+  outline-offset: 3px;
+}
+
+.sell-completion-state,
+.sell-completion-documents {
+  animation: sell-completion-enter var(--ros-duration-base)
+    var(--ros-ease-enter) both;
+}
+@keyframes sell-completion-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@supports (interpolate-size: allow-keywords) {
+  .sell-completion-payments::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      block-size var(--ros-duration-base) var(--ros-ease-enter),
+      opacity var(--ros-duration-fast),
+      content-visibility var(--ros-duration-base) allow-discrete;
+  }
+  .sell-completion-payments[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sell-completion-state,
+  .sell-completion-documents {
+    animation: none;
+  }
+  .sell-completion-payments::details-content {
+    transition: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .sell-cart-body {
+    min-block-size: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .sell-cart-body .sell-cart {
+    overflow: visible;
+  }
+}
+.sell-completion:empty {
+  display: none;
+}

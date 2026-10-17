@@ -11544,7 +11544,7 @@ export const api = {
         body,
         idempotencyKey,
       });
-      // O balcao: o pagamento que quita fecha a conta no servidor.
+      // Registrar pagamento pode deixar a conta PAID. So CLOSED anuncia o fechamento fiscal.
       if (bill.status === "CLOSED") announceBillClosed(bill.id);
       return { bill, idempotencyKey };
     } catch (error) {

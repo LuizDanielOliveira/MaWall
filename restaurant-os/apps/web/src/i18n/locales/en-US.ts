@@ -296,12 +296,19 @@ const enUS: TranslationResource = {
     noProductsInCategory: "No product in this category.",
     total: "Total",
     each: "{{price}} each",
+    finish: {
+      loadingFiscal: "Preparing sale documents…",
+      closedHint:
+        "Bill closed. Give the customer their receipts before the next sale.",
+      beforeNextSale:
+        "Finish the previous sale above before registering this new cart.",
+    },
     receive: {
       aria: "Take payment for this sale",
       title: "Sale {{code}}",
       remaining: "{{amount}} still owed",
       settled: "Paid",
-      doneHint: "Bill closed. Tap a product to start the next sale.",
+      doneHint: "Payment recorded. Check the invoice tax ID and finish the sale below.",
       noPermission:
         "The sale is registered and the bill is open. Taking payment needs the register-payment permission — the money can be taken in Bills or in Cash.",
       owedChip: "Sale {{code}} · {{amount}} owed",
