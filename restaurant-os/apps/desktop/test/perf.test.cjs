@@ -3,6 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
+const { pathToFileURL } = require('node:url');
 const { AUTO_PRINT_STORAGE_KEY, AUTO_PRINT_REPORT_ARGUMENT, ORDERS_PATH, RELAYOUT_FRAME_MS, FIRST_FRAME_SCRIPT,
   FIRST_FRAME_WORLD_ID, FIRST_FRAME_WAIT_MS, panelKeepsRunning, sameBounds, createFrameCoalescer,
   chromiumSwitchesFor } = require('../src/perf.cjs');
@@ -24,17 +26,35 @@ test('the panel keeps running hidden only on Pedidos with the device switch on',
   }
 });
 
-test('the storage key and the Pedidos path are the panel\'s own, and the preload uses the same literals', () => {
+test('the storage key and Pedidos path match the panel, and the preload reports the exported preference', async () => {
   const web = path.join(__dirname, '../../web/src/lib');
-  assert.match(fs.readFileSync(path.join(web, 'channel-auto-print.js'), 'utf8'),
-    new RegExp(`AUTO_PRINT_ENABLED_KEY = "${AUTO_PRINT_STORAGE_KEY.replaceAll('.', '\\.')}"`));
+  const { AUTO_PRINT_ENABLED_KEY } = await import(pathToFileURL(path.join(web, 'channel-auto-print.js')).href);
+  assert.equal(AUTO_PRINT_ENABLED_KEY, AUTO_PRINT_STORAGE_KEY);
   const routes = fs.readFileSync(path.join(web, 'dashboard-route.js'), 'utf8');
   assert.match(routes, /"orders",/);
   assert.match(routes, /return `\/app\/\$\{section\}`;/);
   assert.equal(ORDERS_PATH, '/app/orders');
   const preload = fs.readFileSync(path.join(__dirname, '../src/preload.cjs'), 'utf8');
-  assert.ok(preload.includes(`'${AUTO_PRINT_STORAGE_KEY}'`));
-  assert.ok(preload.includes(`'${AUTO_PRINT_REPORT_ARGUMENT}'`));
+  const reads = [];
+  const reports = [];
+  vm.runInNewContext(preload, {
+    require(name) {
+      assert.equal(name, 'electron');
+      return {
+        contextBridge: { exposeInMainWorld() {} },
+        ipcRenderer: { invoke(...args) { reports.push(args); return Promise.resolve(); } },
+      };
+    },
+    process: { isMainFrame: true, platform: 'darwin', argv: [AUTO_PRINT_REPORT_ARGUMENT] },
+    window: {
+      location: { origin: ORIGIN, href: `${ORIGIN}${ORDERS_PATH}` },
+      localStorage: { getItem(key) { reads.push(key); return key === AUTO_PRINT_ENABLED_KEY ? '1' : null; } },
+      addEventListener() {},
+    },
+    setTimeout,
+  });
+  assert.deepEqual(reads, [AUTO_PRINT_ENABLED_KEY]);
+  assert.deepEqual(reports, [['mawall:panel:auto-print', true]]);
 });
 
 test('sameBounds compares the four numbers only', () => {
