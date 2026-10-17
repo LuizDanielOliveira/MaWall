@@ -41,10 +41,8 @@ import {
   type CourierStop,
 } from "./api.ts";
 import {
-  declarationRequest,
   doorDue,
   nextOpenStop,
-  payChoice,
   type DeclarationDraft,
   type Period,
 } from "./model.ts";
@@ -641,7 +639,7 @@ export function uncertainFailure(
   );
 }
 
-/** So dados de pagamento; revisao da rota e codigo da porta nao entram. */
+/** So entradas do pagamento; revisao da rota e rascunhos de outra parada nao entram. */
 function paymentConfirmation(
   stop: CourierStop,
   draft: DeclarationDraft,
@@ -650,7 +648,7 @@ function paymentConfirmation(
   return JSON.stringify([
     doorV2,
     stop.payment,
-    (doorV2 ? payChoice : declarationRequest)(stop, draft),
+    draft?.stopId === stop.deliveryId ? draft : null,
   ]);
 }
 
