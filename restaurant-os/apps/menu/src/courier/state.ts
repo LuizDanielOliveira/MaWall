@@ -41,8 +41,10 @@ import {
   type CourierStop,
 } from "./api.ts";
 import {
+  declarationRequest,
   doorDue,
   nextOpenStop,
+  payChoice,
   type DeclarationDraft,
   type Period,
 } from "./model.ts";
@@ -339,12 +341,11 @@ export type AppState = Readonly<{
   bags: readonly string[];
   /** As saidas que ele ja conferiu neste aparelho (`departureKey`). */
   departed: readonly string[];
-  /** O pagamento confirmado no passo 2 da porta, preso a parada. */
   /**
-   * O passo do pagamento confirmado (Portal v2) — e o VALOR que ele
-   * confirmou: se a loja muda a conta depois, a confirmacao nao vale mais.
+   * O pagamento confirmado no passo 2: base, forma, troco e declaracao
+   * congelados. Uma mudanca nao pode trocar o que ele disse ter recebido.
    */
-  doorPaid: Readonly<{ stopId: string; due: number | null }> | null;
+  doorPaid: Readonly<{ stopId: string; confirmation: string }> | null;
   /** Conta as recusas do codigo: alterna a animacao do campo. */
   shake: number;
   /** O aviso que desce do topo e some sozinho. */
@@ -638,6 +639,21 @@ export function uncertainFailure(
     kind === "malformed" ||
     (kind === "other" && code === null && status === 0)
   );
+}
+
+/** So dados de pagamento; revisao da rota e codigo da porta nao entram. */
+function paymentConfirmation(
+  stop: CourierStop,
+  draft: DeclarationDraft,
+  doorV2: boolean,
+): string {
+  return JSON.stringify({
+    doorV2,
+    payment: stop.payment,
+    declaration: doorV2
+      ? payChoice(stop, draft)
+      : declarationRequest(stop, draft),
+  });
 }
 
 export function reduce(state: AppState, action: Action): AppState {
@@ -1093,6 +1109,8 @@ export function reduce(state: AppState, action: Action): AppState {
         return state;
       return {
         ...state,
+        doorPaid:
+          state.doorPaid?.stopId === action.stopId ? null : state.doorPaid,
         declarationDraft: {
           stopId: action.stopId,
           method: action.method,
@@ -1113,6 +1131,8 @@ export function reduce(state: AppState, action: Action): AppState {
         return state;
       return {
         ...state,
+        doorPaid:
+          state.doorPaid?.stopId === action.stopId ? null : state.doorPaid,
         declarationDraft: {
           // O resto do rascunho (a escolha da porta v2) fica.
           ...(same ? state.declarationDraft : null),
@@ -1151,6 +1171,8 @@ export function reduce(state: AppState, action: Action): AppState {
       const held = (draft as Readonly<Record<string, unknown>>)[action.field];
       return {
         ...state,
+        doorPaid:
+          state.doorPaid?.stopId === action.stopId ? null : state.doorPaid,
         declarationDraft: {
           ...draft,
           ...(action.field === "method" &&
@@ -1264,7 +1286,16 @@ export function reduce(state: AppState, action: Action): AppState {
         : null;
       return {
         ...state,
-        doorPaid: paid ? { stopId: paid.deliveryId, due: doorDue(paid) } : null,
+        doorPaid: paid
+          ? {
+              stopId: paid.deliveryId,
+              confirmation: paymentConfirmation(
+                paid,
+                state.declarationDraft,
+                state.view?.doorV2 === true,
+              ),
+            }
+          : null,
         // A recusa do passo que ele acabou de fechar nao e mais verdade.
         declarationError:
           paid && state.declarationError?.stopId === paid.deliveryId
@@ -1348,17 +1379,21 @@ function applyView(
   ): T =>
     otherRun ? (null as T) : keepForStop(held, state.view, view, stillAsks);
   /*
-   * A CONTA MUDOU DEPOIS DO "RECEBI" (PAY10, Portal v2): a confirmacao era de
-   * outro valor. Ela cai, a porta volta ao pagamento, e a frase diz por que —
-   * o "Entreguei" nunca declara um valor que ele nao conferiu.
+   * O PAGAMENTO MUDOU DEPOIS DO "RECEBI" (PAY10, Portal v2): mesmo com o
+   * total igual, outra forma, nota ou base exige nova conferencia. So o
+   * aceite local cai; comandos ja enviados conservam o envelope original.
    */
   const paidBefore = !otherRun && state.doorPaid ? state.doorPaid : null;
-  const repriced = paidBefore
+  const paymentChanged = paidBefore
     ? view.run.stops.find(
         (stop) =>
           stop.deliveryId === paidBefore.stopId &&
           stop.canDeliver &&
-          doorDue(stop) !== paidBefore.due,
+          paymentConfirmation(
+            stop,
+            keep(state.declarationDraft, needsDeclaration),
+            view.doorV2 === true,
+          ) !== paidBefore.confirmation,
       )
     : undefined;
   return {
@@ -1410,8 +1445,8 @@ function applyView(
      * a retentativa a leva de novo.
      */
     declarationDraft: keep(state.declarationDraft, needsDeclaration),
-    declarationError: repriced
-      ? { stopId: repriced.deliveryId, text: ct.pay.changed }
+    declarationError: paymentChanged
+      ? { stopId: paymentChanged.deliveryId, text: ct.pay.changed }
       : keep(state.declarationError, needsDeclaration),
     codeOk: keep(state.codeOk, (stop) => stop.canDeliver && !stop.requiresCode),
     incident: otherRun ? null : state.incident,
@@ -1427,7 +1462,9 @@ function applyView(
      * parada, na mesma tentativa, ainda pode ser concluida. As sacolas
      * marcadas sao da saida que estava na tela.
      */
-    doorPaid: repriced ? null : keep(state.doorPaid, (stop) => stop.canDeliver),
+    doorPaid: paymentChanged
+      ? null
+      : keep(state.doorPaid, (stop) => stop.canDeliver),
     bags: otherRun ? [] : state.bags,
     /*
      * O ERRO DO TOQUE NAO E APAGADO POR UMA LEITURA (15.1): fica enquanto o

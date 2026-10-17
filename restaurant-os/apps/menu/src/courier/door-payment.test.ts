@@ -448,6 +448,116 @@ test("V3-PAY10 (porta v2): a base mudou entre encostar e soltar o Entreguei — 
   }
 });
 
+for (const change of ["method", "change", "basis"] as const) {
+  test(`porta v2: ${change} muda depois do Recebi com o mesmo total — exige nova conferencia antes de declarar`, async () => {
+    const initial = door("DUE", 7000, "CASH_ON_DELIVERY");
+    const updated = {
+      ...initial,
+      ...(change === "method" ? { method: "PIX_ON_DELIVERY" } : {}),
+      ...(change === "change" ? { changeForCents: 10000 } : {}),
+      ...(change === "basis"
+        ? { basis: { ...BASIS_7000, declarationRevision: 2 } }
+        : {}),
+    };
+    const h = await mount(v2(initial));
+    try {
+      h.openDoor();
+      h.click(PAY_OK);
+      assert.equal(h.step(), "final");
+      h.set(v2(updated, { revision: 11 }));
+      await h.app.refresh();
+      assert.equal(
+        h.step(),
+        "pay",
+        "o total igual nao conserva outro pagamento",
+      );
+      assert.equal(h.app.state().doorPaid, null);
+      assert.equal(h.root.querySelector(DELIVER), null);
+      assert.equal(h.calls.length, 0, "a leitura nunca declara dinheiro");
+      assert.match(text(h.door()), /O valor mudou — confira/);
+
+      h.click(PAY_OK);
+      assert.equal(h.step(), "final");
+      h.click(DELIVER);
+      await tick();
+      assert.equal(h.calls.length, 1);
+      assert.deepEqual(h.calls[0]!.body?.paymentBasis, updated.basis);
+      assert.deepEqual(h.calls[0]!.body?.payment, {
+        outcome: "RECEIVED",
+        parts: [
+          {
+            method: change === "method" ? "PIX_EXTERNAL" : "CASH",
+            amountCents: 7000,
+            ...(change === "change" ? { tenderedCents: 10000 } : {}),
+          },
+        ],
+      });
+    } finally {
+      h.close();
+    }
+  });
+}
+
+test("porta v2: uma revisao nova da rota com o mesmo pagamento conserva a conferencia", async () => {
+  const payment = door("DUE", 7000, "CASH_ON_DELIVERY");
+  const h = await mount(v2(payment));
+  try {
+    h.openDoor();
+    h.click(PAY_OK);
+    const confirmed = h.app.state().doorPaid;
+    h.set(v2(payment, { revision: 11 }));
+    await h.app.refresh();
+    assert.equal(h.step(), "final");
+    assert.deepEqual(h.app.state().doorPaid, confirmed);
+    assert.equal(h.calls.length, 0);
+  } finally {
+    h.close();
+  }
+});
+
+test("porta v2: pagamento atualizado nao troca o envelope de uma entrega sem resposta", async () => {
+  const calls: Call[] = [];
+  const current = v2(door("DUE", 7000, "CASH_ON_DELIVERY"));
+  const updated = v2(door("DUE", 7000, "PIX_ON_DELIVERY"), { revision: 11 });
+  const h = await mount(current, {
+    reportDelivered: async (_token, _id, _declaration, deps) => {
+      calls.push({
+        key: deps?.idempotencyKey ?? "",
+        body: JSON.parse(deps!.body!),
+      });
+      if (calls.length === 1) throw new CourierRunError("network", 0);
+      return structuredClone(updated);
+    },
+  });
+  try {
+    h.openDoor();
+    h.click(PAY_OK);
+    h.click(DELIVER);
+    await tick();
+    assert.equal(calls.length, 1);
+    const pending = h.app.state().commands[0]!.envelope;
+    h.set(updated);
+    await h.app.refresh();
+    assert.equal(h.step(), "pay");
+    assert.equal(h.app.state().commands[0]!.envelope, pending);
+    assert.equal(calls.length, 1, "a leitura nao cria nova intencao");
+    h.click('[data-action="reconcile"]');
+    await tick();
+    assert.equal(calls.length, 2);
+    assert.deepEqual(
+      calls[1],
+      calls[0],
+      "mesma chave e mesmos bytes do dinheiro confirmado",
+    );
+    assert.deepEqual(calls[1]!.body?.payment, {
+      outcome: "RECEIVED",
+      parts: [{ method: "CASH", amountCents: 7000 }],
+    });
+  } finally {
+    h.close();
+  }
+});
+
 test("V3-PAY10 (409, porta v2): a base recusada pelo servidor e definitiva — a recusa fica na porta, o rascunho (Pix) fica, e o gesto seguinte e outra intencao com o mesmo Pix", async () => {
   let refuse = true;
   const calls: Call[] = [];
