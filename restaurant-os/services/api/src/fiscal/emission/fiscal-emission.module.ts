@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CircuitBreakerHttpTransport } from '../../integrations/adapters/circuit-breaker-http.transport';
 import { FetchHttpTransport } from '../../integrations/adapters/fetch-http.transport';
+import { FiscalDanfeService } from '../documents/fiscal-danfe.service';
 import { FiscalDocumentRepository } from '../documents/fiscal-document.repository';
 import { createFiscalXmlStore } from '../documents/fiscal-xml-storage';
 import { FiscalBillClosedEffect } from './fiscal-bill-closed.effect';
@@ -51,14 +52,17 @@ import { FocusNfeClient } from './focus-nfe.client';
     },
     FiscalEmissionService,
     FiscalCancellationService,
+    FiscalDanfeService,
     FiscalBillClosedEffect,
   ],
   exports: [
     FiscalEmissionService,
     FiscalCancellationService,
+    FiscalDanfeService,
     FiscalDocumentRepository,
     FISCAL_ISSUER,
     FISCAL_ISSUER_CREDENTIALS,
+    FISCAL_XML_STORE,
   ],
 })
 export class FiscalEmissionModule {}

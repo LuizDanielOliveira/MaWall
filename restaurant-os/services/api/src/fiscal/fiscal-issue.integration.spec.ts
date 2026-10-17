@@ -21,6 +21,8 @@ import {
 } from './documents/fiscal-xml-storage';
 import { FiscalBillClosedEffect } from './emission/fiscal-bill-closed.effect';
 import { FiscalCancellationService } from './emission/fiscal-cancellation.service';
+import { FiscalDanfeService } from './documents/fiscal-danfe.service';
+import { renderEnvelopeToEscPos } from '../printing/escpos-documents';
 import {
   FiscalEmissionService,
   type FiscalIssueResult,
@@ -2794,6 +2796,116 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
       expect((await documentsOf(branch, billId))[0]).toMatchObject({
         status: 'CANCELLED',
         cancelReason: MOTIVO,
+      });
+    },
+  );
+  // -------------------------------------------------------------------------
+  // O DANFE NFC-e (passo F5).
+  // -------------------------------------------------------------------------
+
+  ti(
+    'o DANFE da nota autorizada e o que foi para a SEFAZ: itens, pagamento, troco, chave em blocos, consumidor e o QR na termica',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        payments: [{ method: 'CASH', amountCents: 2_500, changeCents: 2_500 }],
+      });
+      const k = kit();
+      const numero = nextNumber++;
+      k.transport.push('issueNfce', autorizada(numero));
+      k.transport.push('downloadXml', {
+        status: 200,
+        body:
+          '<?xml version="1.0" encoding="UTF-8"?><nfeProc versao="4.00"><NFe><infNFe>' +
+          '<total><ICMSTot><vNF>25.00</vNF><vTotTrib>3.45</vTotTrib></ICMSTot></total>' +
+          '</infNFe></NFe></nfeProc>',
+      });
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'AUTHORIZED',
+        xml: 'STORED',
+      });
+      const [document] = await documentsOf(branch, billId);
+      const service = new FiscalDanfeService(prisma, k.store);
+      const user = {
+        sub: 'caixa-1',
+        tenantId: branch.tenantId,
+        branchId: branch.branchId,
+      } as never;
+
+      const envelope = await harness.runInTenant(branch.tenantId, () =>
+        service.danfe(user, document.id),
+      );
+      expect(envelope.type).toBe('NFCE_DANFE');
+      expect(envelope.data).toMatchObject({
+        itemCount: 1,
+        totalCents: 2_500,
+        grossCents: 2_500,
+        discountCents: 0,
+        changeCents: 2_500,
+        payments: [{ code: '01', label: 'Dinheiro', amountCents: 5_000 }],
+        consumer: null,
+        number: numero,
+        series: 1,
+        protocol: '135260000000001',
+        environment: 'HOMOLOGACAO',
+        contingency: false,
+        approximateTaxesCents: 345,
+        accessKey: chave(numero),
+        consultUrl: 'https://www.homologacao.nfce.fazenda.sp.gov.br/consulta',
+      });
+      // Em homologacao a SEFAZ exige este texto no primeiro item, e o DANFE
+      // mostra o que foi enviado.
+      expect(envelope.data.items[0]).toMatchObject({
+        description:
+          'NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL',
+        quantity: '1',
+        unitPriceCents: 2_500,
+        totalCents: 2_500,
+      });
+      expect(envelope.data.accessKeyGroups.split(' ')).toHaveLength(11);
+
+      const bytes = Buffer.from(renderEnvelopeToEscPos(envelope));
+      const text = bytes.toString('latin1');
+      expect(text).toContain('SEM VALOR FISCAL');
+      expect(text).toContain('CONSUMIDOR N');
+      // A chave (55 caracteres em blocos) quebra em duas linhas de 42.
+      for (const group of envelope.data.accessKeyGroups.split(' ')) {
+        expect(text).toContain(group);
+      }
+      // GS ( k com o QR da SEFAZ guardado e impresso.
+      expect(bytes.includes(Buffer.from([0x1d, 0x28, 0x6b]))).toBe(true);
+      expect(text).toContain(document.qrCodeUrl as string);
+      expect(
+        bytes.includes(
+          Buffer.from([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]),
+        ),
+      ).toBe(true);
+    },
+  );
+
+  ti(
+    'nota que nao saiu nao tem DANFE: a recusada responde com o codigo, sem documento',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const k = kit();
+      k.transport.push('issueNfce', recusada('778', 'items[0].ncm'));
+      await issue(k, branch, billId);
+      const [document] = await documentsOf(branch, billId);
+      const service = new FiscalDanfeService(prisma, k.store);
+      await expect(
+        harness.runInTenant(branch.tenantId, () =>
+          service.danfe(
+            {
+              sub: 'caixa-1',
+              tenantId: branch.tenantId,
+              branchId: branch.branchId,
+            } as never,
+            document.id,
+          ),
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'FISCAL_DANFE_NOT_PRINTABLE' },
       });
     },
   );

@@ -390,6 +390,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /documents/cash-registers/:id/summary/escpos | document.print_cash',
   'GET /documents/kitchen-ticket/:ticketId | document.print_kitchen',
   'GET /documents/kitchen-ticket/:ticketId/escpos | document.print_kitchen',
+  'GET /documents/nfce/:documentId | document.print_bill',
+  'GET /documents/nfce/:documentId/escpos | document.print_bill',
   'GET /documents/order-receipt/:orderId | document.print_bill',
   'GET /documents/order-receipt/:orderId/escpos | document.print_bill',
   'GET /documents/payments/:paymentId/receipt | document.print_bill',

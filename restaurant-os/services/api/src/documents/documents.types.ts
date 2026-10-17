@@ -7,7 +7,9 @@ export type DocumentType =
   | 'PAYMENT_RECEIPT'
   | 'CASH_REGISTER_SUMMARY'
   | 'DAILY_REPORT'
-  | 'PURCHASE_ORDER';
+  | 'PURCHASE_ORDER'
+  /** O DANFE NFC-e (nota fiscal F5): o documento fiscal do cliente. */
+  | 'NFCE_DANFE';
 
 export type DocumentLayout = 'thermal-80mm' | 'a4';
 

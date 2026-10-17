@@ -10,6 +10,7 @@ import type {
   TicketChannelInfo,
   TicketDocumentData,
 } from '../documents/documents.types';
+import type { NfceDanfeData } from '../fiscal/documents/fiscal-danfe.service';
 import { EscPosBuilder, THERMAL_COLUMNS, wrapText } from './escpos-encoder';
 
 /**
@@ -865,8 +866,143 @@ function summarize(value: unknown): string {
     .join(' ');
 }
 
+/**
+ * O DANFE NFC-e no leiaute do Manual do DANFE NFC-e, em 42 colunas: o
+ * emitente no topo (e nao a filial), as divisoes na ordem do manual, o QR
+ * nativo da termica e os avisos de homologacao e contingencia. O QR so sai
+ * quando a nota traz o endereco; sem ele, a chave e a consulta continuam.
+ */
+function renderNfceDanfe(
+  builder: EscPosBuilder,
+  envelope: DocumentEnvelope,
+): void {
+  const data = envelope.data as NfceDanfeData;
+  const brl = (cents: number) => money(cents, envelope.branch);
+  // O DANFE leva a data com o ano (e os segundos), nao o relogio curto.
+  const fullClock = (iso: string) => {
+    try {
+      return formatDateTime(
+        parseExplicitInstant(iso),
+        { locale: envelope.branch.locale, timeZone: envelope.branch.timezone },
+        {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        },
+      );
+    } catch {
+      return iso;
+    }
+  };
+  const center = (text: string, bold = false) => {
+    builder.align('center').bold(bold);
+    for (const line of wrapText(printableText(text))) builder.line(line);
+    builder.bold(false).align('left');
+  };
+
+  builder.init();
+  center(data.emitter.legalName, true);
+  center(
+    `CNPJ: ${data.emitter.cnpj}${data.emitter.stateRegistration ? `  IE: ${data.emitter.stateRegistration}` : ''}`,
+  );
+  if (data.emitter.address) center(data.emitter.address);
+  if (data.emitter.city) center(data.emitter.city);
+  builder.hr();
+  center(
+    'DANFE NFC-e - Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica',
+    true,
+  );
+  if (data.environment === 'HOMOLOGACAO') {
+    builder.hr();
+    center('EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO - SEM VALOR FISCAL', true);
+  }
+  if (data.contingency) {
+    builder.hr();
+    center('EMITIDA EM CONTINGÊNCIA', true);
+    center('Pendente de autorização');
+  }
+  builder.hr();
+
+  builder.line('Código  Descrição');
+  builder.row('Qtde UN x Vl.Unit', 'Vl.Total');
+  builder.hr();
+  for (const item of data.items) {
+    for (const line of wrapText(
+      printableText(`${item.code} ${item.description}`),
+    )) {
+      builder.line(line);
+    }
+    builder.row(
+      `  ${item.quantity} ${item.unit} x ${brl(item.unitPriceCents)}`,
+      brl(item.totalCents),
+    );
+  }
+  builder.hr();
+  builder.row('Qtde. total de itens', String(data.itemCount));
+  builder.row('Valor total', brl(data.grossCents));
+  if (data.discountCents > 0) {
+    builder.row('Desconto', `-${brl(data.discountCents)}`);
+  }
+  if (data.otherCents > 0) {
+    builder.row('Acréscimos', brl(data.otherCents));
+  }
+  builder.bold(true).row('Valor a pagar', brl(data.totalCents)).bold(false);
+  builder.row('FORMA PAGAMENTO', 'VALOR PAGO');
+  for (const payment of data.payments) {
+    builder.row(printableText(payment.label), brl(payment.amountCents));
+  }
+  if (data.changeCents > 0) builder.row('Troco', brl(data.changeCents));
+  builder.hr();
+
+  if (data.approximateTaxesCents !== null) {
+    center(
+      `Tributos totais incidentes (Lei Federal 12.741/2012): ${brl(data.approximateTaxesCents)}`,
+    );
+    builder.hr();
+  }
+
+  if (data.consultUrl) {
+    center('Consulte pela Chave de Acesso em', true);
+    center(data.consultUrl);
+  } else {
+    center('Consulte pela Chave de Acesso no portal da SEFAZ', true);
+  }
+  center(data.accessKeyGroups);
+  builder.hr();
+
+  center(
+    data.consumer
+      ? `CONSUMIDOR ${data.consumer.kind}: ${data.consumer.value}`
+      : 'CONSUMIDOR NÃO IDENTIFICADO',
+    true,
+  );
+  builder.hr();
+
+  center(
+    `NFC-e nº ${data.number ?? '-'}  Série ${data.series ?? '-'}  ${fullClock(data.issuedAt)}`,
+    true,
+  );
+  if (data.protocol) {
+    center(`Protocolo de autorização: ${data.protocol}`);
+    if (data.authorizedAt) {
+      center(`Data de autorização: ${fullClock(data.authorizedAt)}`);
+    }
+  }
+  if (data.qrCodeUrl && /^[\x20-\x7e]+$/u.test(data.qrCodeUrl)) {
+    builder.feed(1).qr(data.qrCodeUrl).align('left');
+  }
+  builder.feed(4).cut();
+}
+
 export function renderEnvelopeToEscPos(envelope: DocumentEnvelope): Uint8Array {
   const builder = new EscPosBuilder();
+  if (envelope.type === 'NFCE_DANFE') {
+    renderNfceDanfe(builder, envelope);
+    return builder.build();
+  }
   header(builder, envelope);
 
   switch (envelope.type) {
