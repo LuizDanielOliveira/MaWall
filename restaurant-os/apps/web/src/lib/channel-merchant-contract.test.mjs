@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync as bytesDoArquivo } from "node:fs";
 import test from "node:test";
 import { readCatalogSource } from "./locale-catalog.mjs";
+import { AUTO_PRINT_ENABLED_KEY } from "./channel-auto-print.js";
 
 /*
  * CRLF NORMALIZADO NA LEITURA (29/08/2026). A arvore no Windows vem em CRLF
@@ -403,10 +404,9 @@ test("every merchant string exists in BOTH catalogs", () => {
 
 test("the channel auto-print switch lives on the DEVICE, never on the server", () => {
   // localStorage, e nada de mandar a preferencia para a API.
-  assert.match(
-    autoPrint,
-    /AUTO_PRINT_ENABLED_KEY = "mawall\.orders\.channel-auto-print"/,
-  );
+  // The shared device-state module owns the value; the legacy planner keeps
+  // exporting the same key so existing preferences survive the lazy split.
+  assert.equal(AUTO_PRINT_ENABLED_KEY, "mawall.orders.channel-auto-print");
   assert.match(
     ordersCenter,
     /window\.localStorage\.getItem\(AUTO_PRINT_ENABLED_KEY\)/,
