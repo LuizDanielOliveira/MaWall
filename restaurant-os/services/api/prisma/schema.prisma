@@ -4530,6 +4530,7 @@ model Bill {
   reversals      PaymentReversal[]
   paymentCharges PaymentCharge[]
   refundIntents  RefundIntent[]
+  receiptDeclarations BillReceiptDeclaration[]
 
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, tableSessionId])
@@ -4538,6 +4539,45 @@ model Bill {
   @@index([tenantId, branchId, closedAt])
   @@index([tenantId, branchId, channel])
   @@index([status])
+}
+
+enum BillReceiptDeclarationStatus {
+  PENDING_REVIEW
+  CONFIRMED
+  REJECTED
+}
+
+/// Declaração operacional. Só a confirmação pelo caixa cria pagamento real.
+model BillReceiptDeclaration {
+  id String @id @default(uuid())
+  tenantId String
+  branchId String
+  billId String
+  billSplitId String?
+  intentId String
+  version Int @default(1)
+  method PaymentMethod
+  amountCents Int
+  status BillReceiptDeclarationStatus @default(PENDING_REVIEW)
+  note String?
+  proofReference String?
+  declaredBy String
+  declaredByName String
+  declaredAt DateTime @default(now())
+  reviewedBy String?
+  reviewedByName String?
+  reviewedAt DateTime?
+  reviewNote String?
+  paymentId String? @unique
+  basisFingerprint String
+
+  bill Bill @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Restrict, map: "BillReceiptDeclaration_bill_scope_fkey")
+  payment ExternalPaymentRecord? @relation(fields: [tenantId, branchId, paymentId], references: [tenantId, branchId, id], onDelete: Restrict, map: "BillReceiptDeclaration_payment_scope_fkey")
+
+  @@unique([tenantId, branchId, id])
+  @@unique([tenantId, branchId, paymentId])
+  @@unique([tenantId, branchId, intentId])
+  @@index([tenantId, branchId, billId, status])
 }
 
 model BillItem {
@@ -5086,6 +5126,7 @@ model ExternalPaymentRecord {
   idempotencyKey IdempotencyKey?   @relation(fields: [tenantId, branchId, idempotencyKeyId], references: [tenantId, branchId, id], onDelete: Restrict)
   reversals      PaymentReversal[]
   walletEntry    CashWalletEntry?
+  receiptDeclaration BillReceiptDeclaration?
 
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, idempotencyKeyId], map: "ExternalPaymentRecord_tenant_branch_idempotency_key")

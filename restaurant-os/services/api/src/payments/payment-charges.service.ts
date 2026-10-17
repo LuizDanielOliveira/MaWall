@@ -25,6 +25,7 @@ import {
   assertPaymentReservationCapacity,
   LIVE_PAYMENT_CHARGE_STATUSES,
   reservedPaymentCentsWithin,
+  pendingReceiptCentsWithin,
 } from './payment-target-reservations';
 import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
 import {
@@ -1516,6 +1517,16 @@ export class PaymentChargesService {
     // o Pix emitiria um QR a maior — dinheiro que entra de verdade no
     // provedor e que o dominio depois recusa em `registerPayment`.
     dueCents = Math.min(dueCents, billRemainingCents);
+    assertPaymentReservationCapacity({
+      remainingCents: dueCents,
+      reservedCents: await pendingReceiptCentsWithin(tx, {
+        tenantId: escopo.tenantId,
+        branchId: escopo.branchId,
+        billId: escopo.billId,
+        billSplitId: escopo.billSplitId ?? null,
+      }),
+      receivingCents: Math.min(escopo.amountCents, dueCents),
+    });
     const reservedCents = await reservedPaymentCentsWithin(tx, {
       tenantId: escopo.tenantId,
       branchId: escopo.branchId,

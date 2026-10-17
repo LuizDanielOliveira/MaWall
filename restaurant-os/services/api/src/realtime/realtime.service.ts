@@ -215,7 +215,7 @@ export class RealtimeService {
 
     this.namespace
       .to(targetRooms)
-      .emit(event, this.envelope(event, data, context));
+      .emit(event, this.envelope(event, withoutReceiptEvidence(data), context));
 
     if (this.loggedEvents.has(event)) {
       const recipients = targetRooms.reduce(
@@ -343,4 +343,49 @@ export class RealtimeService {
       ? null
       : (JSON.parse(serialized) as unknown);
   }
+}
+
+/**
+ * Bill events reach cash-register/table rooms as well as bill.view. Receipt
+ * evidence is returned only by authorized REST reads, never by those shared
+ * rooms. Traverse envelope relations only (not order items/products), and keep
+ * untouched branches by reference so hot kitchen/map events do not get cloned.
+ */
+function withoutReceiptEvidence(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    let changed = false;
+    const filtered = value.map((child: unknown) => {
+      const next = withoutReceiptEvidence(child);
+      changed ||= next !== child;
+      return next;
+    });
+    return changed ? filtered : value;
+  }
+  if (!value || typeof value !== 'object' || value instanceof Date)
+    return value;
+  const source = value as Record<string, unknown>;
+  let filtered: Record<string, unknown> | undefined;
+  if (Object.hasOwn(source, 'receiptDeclarations')) {
+    filtered = { ...source };
+    delete filtered.receiptDeclarations;
+  }
+  for (const key of [
+    'bill',
+    'bills',
+    'session',
+    'sessions',
+    'order',
+    'orders',
+    'table',
+    'tables',
+    'currentSession',
+  ]) {
+    if (!Object.hasOwn(source, key)) continue;
+    const next = withoutReceiptEvidence(source[key]);
+    if (next !== source[key]) {
+      filtered ??= { ...source };
+      filtered[key] = next;
+    }
+  }
+  return filtered ?? value;
 }

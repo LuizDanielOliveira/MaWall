@@ -78,6 +78,72 @@ describe('RealtimeService', () => {
     );
   });
 
+  it('never broadcasts receipt evidence to shared bill/cash/table rooms or mutates the REST result', () => {
+    const emit = jest.fn();
+    const to = jest.fn().mockReturnValue({ emit });
+    const service = new RealtimeService();
+    service.bindNamespace({
+      to,
+      adapter: { rooms: new Map() },
+      server: { engine: { clientsCount: 0 } },
+    } as never);
+    const evidence = [
+      {
+        id: 'receipt-1',
+        note: 'private-proof',
+        proofReference: 'private-proof',
+        declaredByName: 'private-proof',
+      },
+    ];
+    const bill = {
+      id: 'bill-1',
+      totalCents: 1000,
+      receiptDeclarations: evidence,
+    };
+    service.emitToSession('tenant-1', 'branch-1', 'session-1', 'bill.updated', {
+      bill,
+    });
+    expect(to).toHaveBeenCalledWith([
+      'tenant:tenant-1:branch:branch-1:session:session-1:permission:bill.view',
+      'tenant:tenant-1:branch:branch-1:session:session-1:permission:cash_register.view',
+    ]);
+    expect(emit).toHaveBeenLastCalledWith(
+      'bill.updated',
+      expect.objectContaining({
+        data: { bill: { id: 'bill-1', totalCents: 1000 } },
+      }),
+    );
+    service.emitToBranch('tenant-1', 'branch-1', 'table_session.updated', {
+      session: {
+        id: 'session-1',
+        bill,
+        orders: [{ id: 'order-1', session: { bill } }],
+      },
+      note: 'legacy-operational-note',
+    });
+    expect(JSON.stringify(emit.mock.calls)).not.toContain('private-proof');
+    expect(emit).toHaveBeenLastCalledWith(
+      'table_session.updated',
+      expect.objectContaining({
+        data: {
+          session: {
+            id: 'session-1',
+            bill: { id: 'bill-1', totalCents: 1000 },
+            orders: [
+              {
+                id: 'order-1',
+                session: { bill: { id: 'bill-1', totalCents: 1000 } },
+              },
+            ],
+          },
+          note: 'legacy-operational-note',
+        },
+      }),
+    );
+    expect(bill.receiptDeclarations).toBe(evidence);
+    expect(evidence[0].proofReference).toBe('private-proof');
+  });
+
   it('routes Sinapse revision events (ai.*) to the report.view room, never to the whole branch', () => {
     const emit = jest.fn();
     const to = jest.fn().mockReturnValue({ emit });

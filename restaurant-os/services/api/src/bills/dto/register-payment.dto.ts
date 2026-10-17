@@ -10,9 +10,43 @@ import {
   Max,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 export class RegisterPaymentDto {
+  @ValidateIf((o: RegisterPaymentDto) =>
+    [
+      o.receiptDeclarationId,
+      o.expectedDeclarationVersion,
+      o.expectedRemainingCents,
+    ].some((v) => v !== undefined),
+  )
+  @IsUUID()
+  receiptDeclarationId?: string;
+
+  @ValidateIf((o: RegisterPaymentDto) =>
+    [
+      o.receiptDeclarationId,
+      o.expectedDeclarationVersion,
+      o.expectedRemainingCents,
+    ].some((v) => v !== undefined),
+  )
+  @IsInt()
+  @Min(1)
+  expectedDeclarationVersion?: number;
+
+  @ValidateIf((o: RegisterPaymentDto) =>
+    [
+      o.receiptDeclarationId,
+      o.expectedDeclarationVersion,
+      o.expectedRemainingCents,
+    ].some((v) => v !== undefined),
+  )
+  @IsInt()
+  @Min(0)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  expectedRemainingCents?: number;
+
   @IsEnum(PaymentMethod)
   method!: PaymentMethod;
 

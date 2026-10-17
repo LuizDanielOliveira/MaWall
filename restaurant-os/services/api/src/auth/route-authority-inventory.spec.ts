@@ -737,6 +737,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /billing/webhooks/mercadopago | PUBLIC',
   'POST /bills/:id/payments | bill.payment.register | BillPaymentAuthorityGuard',
   'POST /bills/:id/payments/:paymentId/reversals | bill.payment.reverse',
+  'POST /bills/:id/receipt-declarations | bill.view+bill.request_payment',
+  'POST /bills/:id/receipt-declarations/:declarationId/reject | bill.view+bill.payment.register',
   'POST /bills/session/:tableSessionId/recalculate | bill.view',
   'POST /brain/council/deliberations | report.view | ReleaseCapabilityGuard',
   'POST /brain/daily/summaries | report.view | ReleaseCapabilityGuard',

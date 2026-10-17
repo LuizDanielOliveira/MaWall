@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import * as readyToServe from "./ready-to-serve.js";
+import { waiterReceiptBalance } from "./test-support/waiter-data-helpers.mjs";
 
 // Execute the complete production module. Only rendering/transport/translation
 // dependencies are substituted; no decision or comparator is copied here. The
@@ -50,6 +51,7 @@ function load(options = {}) {
     "./waiter-demo-data": {
       useWaiterDemo: () => ({ demoMode: Boolean(options.demo), tables: [] }),
     },
+    "./waiter-receipts": { waiterReceiptBalance },
   };
   const source = readFileSync(
     new URL("../waiter/waiter-data.ts", import.meta.url),
@@ -830,4 +832,46 @@ test("a PAID bill still belongs to cashier completion; waiter only follows its s
   assert.equal(action.requiredPermission, "bill.view");
   assert.equal(data.resolveWaiterTable(subject, ALL, NOW).actionable, false);
   assert.match(queue([subject])[0].evidence.join(" "), /handoff.paidBody/);
+});
+
+test("fully declared balance is awaiting cashier review, never a fresh collection instruction", () => {
+  const subject = table(
+    "review",
+    { status: "WAITING_PAYMENT" },
+    {
+      bill: {
+        ...requested,
+        receiptDeclarations: [
+          {
+            id: "receipt",
+            version: 1,
+            status: "PENDING_REVIEW",
+            amountCents: 4000,
+          },
+        ],
+      },
+    },
+  );
+  const pending = queue([subject]).find((row) => row.state === "payment");
+  assert.match(pending.detail, /receipt\.pendingDetail/);
+  assert.match(pending.detail, /money:4000/);
+  assert.doesNotMatch(
+    pending.detail,
+    /priorities\.paymentDetail|heroRemaining/,
+  );
+  assert.equal(pending.action.kind, "bill-summary");
+  assert.equal(pending.actionable, false);
+  assert.equal(pending.action.href, "/tables/review/checkout");
+});
+
+test("missing declaration projection directs checking the bill without assuming money remains to collect", () => {
+  const subject = table(
+    "unknown",
+    { status: "WAITING_PAYMENT" },
+    { bill: requested },
+  );
+  const pending = queue([subject]).find((row) => row.state === "payment");
+  assert.match(pending.detail, /receipt\.unknown/);
+  assert.doesNotMatch(pending.detail, /money:4000|paymentDetail/);
+  assert.equal(pending.action.href, "/tables/unknown/checkout");
 });

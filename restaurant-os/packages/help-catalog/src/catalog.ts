@@ -427,6 +427,9 @@ const ACTION_SPECS: readonly ActionSpec[] = [
   // Published help IDs are stable. This legacy ID now describes handoff only;
   // it must never advertise a financial command in the waiter workspace.
   action("waiter.register-payment", "waiter.checkout", "Encerrar consumo e enviar ao caixa", "Request bill", ["bill.view", "bill.request_payment"]),
+  action("waiter.declare-receipt", "waiter.checkout", "Informar recebimento", "Declare receipt", ["bill.view", "bill.request_payment"]),
+  action("billing.confirm-receipt", "dashboard.billing.main", "Confirmar e registrar pagamento", "Confirm and record payment", ["bill.view", "bill.payment.register"]),
+  action("billing.reject-receipt", "dashboard.billing.main", "Confirmar rejeição", "Confirm rejection", ["bill.view", "bill.payment.register"]),
   action("waiter.release-table", "waiter.table-detail", "Finalizar mesa", "Finish table", ["bill.view", "table.session.close"]),
   action("waiter.filter-priorities", "waiter.priorities", "Filtrar prioridades", "Filter priorities"),
 ];

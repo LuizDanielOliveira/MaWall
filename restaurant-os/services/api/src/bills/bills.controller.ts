@@ -32,6 +32,11 @@ import { ReversePaymentDto } from './dto/reverse-payment.dto';
 import { RequestPaymentDto } from './dto/request-payment.dto';
 import { SplitBillDto } from './dto/split-bill.dto';
 import { BillsService } from './bills.service';
+import { BillReceiptDeclarationsService } from './receipt-declarations.service';
+import {
+  DeclareReceiptDto,
+  RejectReceiptDto,
+} from './dto/receipt-declaration.dto';
 import { FinancialStepUpPolicy } from '../auth/financial-step-up-policy.service';
 
 const PAYMENT_IDEMPOTENCY = {
@@ -47,6 +52,8 @@ export class BillsController {
     private readonly billsService: BillsService,
     @Optional() private readonly idempotency?: IdempotencyService,
     @Optional() private readonly financialStepUp?: FinancialStepUpPolicy,
+    @Optional()
+    private readonly receiptDeclarations?: BillReceiptDeclarationsService,
   ) {}
 
   @RequirePermissions('bill.view')
@@ -100,6 +107,58 @@ export class BillsController {
   @Patch(':id/resume')
   resume(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.billsService.resume(user, id);
+  }
+
+  @RequirePermissions('bill.view', 'bill.request_payment')
+  @RequireIdempotency({ scope: MONEY_COMMAND_SCOPES.declareBillReceipt })
+  @Post(':id/receipt-declarations')
+  declareReceipt(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: DeclareReceiptDto,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    return runCriticalBranchCommand(this.idempotency, user, {
+      scope: MONEY_COMMAND_SCOPES.declareBillReceipt,
+      key,
+      request: { billId: id, ...dto },
+      resourceType: 'Bill',
+      resourceId: id,
+      serializeResult: () => ({ billId: id }),
+      replayResult: () => this.billsService.findOne(user, id),
+      handler: () => this.requireReceiptDeclarations().declare(user, id, dto),
+    });
+  }
+
+  @RequirePermissions('bill.view', 'bill.payment.register')
+  @RequireIdempotency({ scope: MONEY_COMMAND_SCOPES.rejectBillReceipt })
+  @Post(':id/receipt-declarations/:declarationId/reject')
+  rejectReceipt(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('declarationId') declarationId: string,
+    @Body() dto: RejectReceiptDto,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    return runCriticalBranchCommand(this.idempotency, user, {
+      scope: MONEY_COMMAND_SCOPES.rejectBillReceipt,
+      key,
+      request: { billId: id, declarationId, ...dto },
+      resourceType: 'Bill',
+      resourceId: id,
+      serializeResult: () => ({ billId: id }),
+      replayResult: () => this.billsService.findOne(user, id),
+      handler: () =>
+        this.requireReceiptDeclarations().reject(user, id, declarationId, dto),
+    });
+  }
+
+  private requireReceiptDeclarations() {
+    if (!this.receiptDeclarations)
+      throw new ServiceUnavailableException(
+        'Declarações de recebimento indisponíveis.',
+      );
+    return this.receiptDeclarations;
   }
 
   @RequirePermissions('bill.discount.apply')

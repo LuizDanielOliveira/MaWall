@@ -1,5 +1,9 @@
 import { loadComponent } from "./component-harness.mjs";
 
+export const { waiterReceiptBalance, waiterReceiptTargets } = loadComponent(
+  "waiter/waiter-receipts.ts",
+);
+
 // Decisions stay in the production module; rendering/transport are boundaries.
 export const { hasWaiterConsumption } = loadComponent("waiter/waiter-data.ts", {
   "../auth/use-auth": { useAuth: () => ({}) },

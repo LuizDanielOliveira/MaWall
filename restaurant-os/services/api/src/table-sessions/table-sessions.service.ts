@@ -18,6 +18,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { canViewBillAmounts } from '../bills/bill-visibility';
 import { BillsService } from '../bills/bills.service';
+import { receiptDeclarationSelect } from '../bills/receipt-declaration-state';
 import { PrismaService } from '../database/prisma.service';
 import {
   lockBillForUpdate,
@@ -76,7 +77,21 @@ export class TableSessionsService {
       include: {
         table: true,
         customer: true,
-        bill: showBill,
+        bill: showBill
+          ? {
+              include: {
+                receiptDeclarations: {
+                  where: { status: 'PENDING_REVIEW' },
+                  select: {
+                    id: true,
+                    status: true,
+                    amountCents: true,
+                    version: true,
+                  },
+                },
+              },
+            }
+          : false,
         orders: {
           orderBy: {
             createdAt: 'desc',
@@ -105,6 +120,10 @@ export class TableSessionsService {
               include: {
                 items: true,
                 payments: true,
+                receiptDeclarations: {
+                  select: receiptDeclarationSelect,
+                  orderBy: { declaredAt: 'asc' },
+                },
                 splits: {
                   include: {
                     items: true,
@@ -639,6 +658,28 @@ export class TableSessionsService {
     );
   }
 
+  private async assertNoPendingReceipt(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    billId?: string,
+  ): Promise<void> {
+    // Mesmo após cancelar os itens, a declaração continua sendo uma obrigação
+    // de conferência. Esta leitura ocorre sob a trava da conta.
+    if (
+      billId &&
+      (await tx.billReceiptDeclaration.count({
+        where: { tenantId, branchId, billId, status: 'PENDING_REVIEW' },
+      })) > 0
+    ) {
+      throw new ConflictException({
+        code: 'RECEIPT_DECLARATION_PENDING',
+        message:
+          'Confira ou rejeite o recebimento pendente no caixa antes de liberar a mesa.',
+      });
+    }
+  }
+
   async close(user: JwtPayload, id: string, dto: CloseTableSessionDto) {
     const branchId = this.getBranchId(user);
 
@@ -782,6 +823,13 @@ export class TableSessionsService {
           'Existem itens em produção ou aguardando entrega. Finalize a produção antes de fechar a sessão.',
         );
       }
+
+      await this.assertNoPendingReceipt(
+        tx,
+        user.tenantId,
+        branchId,
+        currentSession.bill?.id,
+      );
 
       if (
         currentSession.bill?.status !== BillStatus.CLOSED &&
@@ -1028,6 +1076,13 @@ export class TableSessionsService {
           'A sessao recebeu pedidos enquanto era cancelada. Atualize o atendimento.',
         );
       }
+
+      await this.assertNoPendingReceipt(
+        tx,
+        user.tenantId,
+        branchId,
+        currentSession.bill?.id,
+      );
 
       // Cancelar uma sessão não pode apagar consumo manual da conta nem
       // contornar o fechamento pelo caixa. Rascunhos e itens cancelados
@@ -1436,6 +1491,7 @@ export class TableSessionsService {
             payments: true,
             splits: true,
             paymentCharges: true,
+            receiptDeclarations: { select: { id: true } },
           },
         },
       },
@@ -1492,6 +1548,7 @@ export class TableSessionsService {
                 payments: true,
                 splits: true,
                 paymentCharges: true,
+                receiptDeclarations: { select: { id: true } },
               },
             },
           },
@@ -1798,6 +1855,7 @@ export class TableSessionsService {
         payments: unknown[];
         splits: unknown[];
         paymentCharges: unknown[];
+        receiptDeclarations: unknown[];
       } | null;
     },
     target: {
@@ -1812,6 +1870,7 @@ export class TableSessionsService {
         payments: unknown[];
         splits: unknown[];
         paymentCharges: unknown[];
+        receiptDeclarations: unknown[];
       } | null;
     },
   ) {
@@ -1840,7 +1899,8 @@ export class TableSessionsService {
         bill.paidCents > 0 ||
         bill.payments.length > 0 ||
         bill.splits.length > 0 ||
-        bill.paymentCharges.length > 0
+        bill.paymentCharges.length > 0 ||
+        bill.receiptDeclarations.length > 0
       ) {
         throw new ConflictException(
           'Nao e possivel juntar mesas depois de dividir, cobrar ou receber a conta.',

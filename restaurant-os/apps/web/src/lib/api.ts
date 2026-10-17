@@ -3780,7 +3780,13 @@ export type RestaurantTable = {
     openedAt: string;
     status: TableSessionStatus;
     customer?: { id: string; name: string } | null;
-    bill?: Pick<Bill, "id" | "status" | "totalCents" | "paidCents"> | null;
+    bill?:
+      | (Pick<Bill, "id" | "status" | "totalCents" | "paidCents"> & {
+          receiptDeclarations?: Array<
+            Pick<BillReceiptDeclaration, "id" | "version" | "status" | "amountCents">
+          >;
+        })
+      | null;
     orders?: Array<{
       id: string;
       status: OrderStatus;
@@ -4974,6 +4980,28 @@ export type BillSplit = {
   }>;
 };
 
+export type BillReceiptMethod = "CASH" | "PIX_EXTERNAL" | "DEBIT_MACHINE" | "CREDIT_MACHINE" | "VOUCHER";
+
+export type BillReceiptDeclaration = {
+  id: string;
+  version: number;
+  intentId: string;
+  billSplitId: string | null;
+  method: BillReceiptMethod;
+  amountCents: number;
+  status: "PENDING_REVIEW" | "CONFIRMED" | "REJECTED";
+  note: string | null;
+  proofReference: string | null;
+  declaredBy: string;
+  declaredByName: string;
+  declaredAt: string;
+  reviewedBy: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  paymentId: string | null;
+};
+
 export type Bill = {
   id: string;
   tenantId: string;
@@ -4993,6 +5021,8 @@ export type Bill = {
   updatedAt: string;
   items?: BillItem[];
   payments?: ExternalPaymentRecord[];
+  /** Declarations awaiting review do not change paidCents or settle the bill. */
+  receiptDeclarations?: BillReceiptDeclaration[];
   /**
    * As cobrancas integradas desta conta: Pix do QR, cartao do link publico e
    * maquininha da casa.

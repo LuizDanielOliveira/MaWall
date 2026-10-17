@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-10-13.v20';
+export const RETENTION_POLICY_VERSION = '2026-10-17.v21';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -446,6 +446,19 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     containsPotentialPersonalData: true,
     rationale:
       'Declaracao do motoboy sobre o pagamento na porta, revisao a revisao: evidencia do acerto do Recolher, sem texto livre; identifica so quem declarou.',
+  },
+  {
+    key: 'bill-receipt-declaration',
+    dataClass: 'AUDIT',
+    model: 'BillReceiptDeclaration',
+    table: 'BillReceiptDeclaration',
+    timestampColumn: 'declaredAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Declaração de recebimento do garçom e conferência do caixa: trilha com autor, valor, método e referência do comprovante; histórico imutável de evidência financeira preservado com a conta.',
   },
   {
     key: 'event-store-entry',
@@ -1581,6 +1594,21 @@ export type PersonalDataModelDeclaration = {
 };
 
 export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
+  {
+    model: 'BillReceiptDeclaration',
+    subject: 'EMPLOYEE',
+    fields: [
+      'declaredBy',
+      'declaredByName',
+      'reviewedBy',
+      'reviewedByName',
+      'note',
+      'proofReference',
+      'reviewNote',
+    ],
+    retentionKey: 'bill-receipt-declaration',
+    note: 'Evidencia financeira da declaracao do garcom e da conferencia do caixa: autoria, nomes congelados, referencia externa e textos que podem identificar pessoas. Segue a guarda AUDIT/ARCHIVE_ONLY de 1.825 dias ja usada por DeliveryDoorDeclaration e DeliveryRunReceiptRevision; nao ha purga automatica. O encerramento da conta preserva expressamente esta evidencia e a informa no relatorio de sobras, como decidido no tenant-offboarding-plan.ts.',
+  },
   {
     model: 'ShiftHandoff',
     subject: 'EMPLOYEE',

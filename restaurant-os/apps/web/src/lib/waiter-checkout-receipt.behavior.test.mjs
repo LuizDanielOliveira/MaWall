@@ -11,8 +11,8 @@ import {
   openCheckout,
 } from "./test-support/waiter-checkout-harness.mjs";
 
-// The former payment receipt has become a cashier handoff. Even a manager
-// entering waiter mode cannot collect, declare payment or close a bill here.
+// Waiters can declare external receipts after handoff. Even a manager entering
+// waiter mode cannot confirm payment or close a bill here.
 for (const roles of [["waiter"], ["owner", "waiter"], ["cashier", "waiter"]]) {
   test(`waiter mode has no financial controls even with all permissions (${roles.join("+")})`, async () => {
     const view = await openCheckout({ roles });
@@ -146,7 +146,7 @@ for (const [status, paidCents, title] of [
         view.q("h2").textContent,
         `waiter.checkout.handoff.${title}Title`,
       );
-      assert.equal(view.q("textarea"), null);
+      assert.equal(view.q('textarea:not([name="receiptNote"])'), null);
       assert.equal(view.button("waiter.detail.closeBill"), null);
       assert.match(
         view.q(".wt-payment-balance").textContent,
@@ -213,7 +213,14 @@ test("existing split balances and reversed payments remain visible as read-only 
       /reversed\{"amount":"money:300"\}/,
     );
     assert.match(view.q(".wt-payments-panel").textContent, /money:700/);
-    assert.equal(view.q("input,select,textarea"), null);
+    assert.equal(
+      Boolean(
+        view.q(
+          ".wt-payments-panel input, .wt-payments-panel select, .wt-payments-panel textarea",
+        ),
+      ),
+      false,
+    );
     assert.deepEqual(view.server.calls, []);
   } finally {
     await view.cleanup();

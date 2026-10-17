@@ -298,6 +298,9 @@ export const HELP_ACTION_INVENTORY = Object.freeze(
     "waiter.view-bill",
     // Stable legacy ID: sending the bill to cashier, never recording payment.
     "waiter.register-payment",
+    "waiter.declare-receipt",
+    "billing.confirm-receipt",
+    "billing.reject-receipt",
     "waiter.release-table",
     "waiter.filter-priorities",
     // Acoes visiveis das telas principais, lidas do codigo das telas em

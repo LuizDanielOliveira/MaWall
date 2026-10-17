@@ -79,6 +79,37 @@ function colunasDeEscopoProibidas(resource: SondaDeRecurso): string[] {
 }
 
 describe('retention policy', () => {
+  it('declara os campos pessoais do recebimento e preserva a mesma guarda da evidencia financeira da entrega', () => {
+    const declaration = PERSONAL_DATA_MODELS.find(
+      (entry) => entry.model === 'BillReceiptDeclaration',
+    );
+    expect(declaration).toMatchObject({
+      subject: 'EMPLOYEE',
+      fields: [
+        'declaredBy',
+        'declaredByName',
+        'reviewedBy',
+        'reviewedByName',
+        'note',
+        'proofReference',
+        'reviewNote',
+      ],
+      retentionKey: 'bill-receipt-declaration',
+    });
+    const receipt = RETENTION_RESOURCES.find(
+      (entry) => entry.key === declaration?.retentionKey,
+    );
+    const courier = RETENTION_RESOURCES.find(
+      (entry) => entry.key === 'delivery-door-declaration',
+    );
+    expect(receipt).toMatchObject({
+      dataClass: courier?.dataClass,
+      retentionDays: courier?.retentionDays,
+      disposition: 'ARCHIVE_ONLY',
+      containsPotentialPersonalData: true,
+    });
+    expect(classesPurgaveis()).not.toContain('AUDIT');
+  });
   it('keeps password identities and credential recovery envelopes out of generic archives', () => {
     expect(
       RETENTION_RESOURCES.find((row) => row.key === 'store-customer-account')

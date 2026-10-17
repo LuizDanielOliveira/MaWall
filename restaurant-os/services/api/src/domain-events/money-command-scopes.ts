@@ -17,6 +17,9 @@
 export const MONEY_COMMAND_SCOPES = {
   /** Rota HTTP real: POST bills/:id/payments (kernel transacional). */
   registerPayment: 'bill.payment.register',
+  /** Receipt assertions/reviews preserve financial evidence, without posting money. */
+  declareBillReceipt: 'bill.receipt.declare',
+  rejectBillReceipt: 'bill.receipt.reject',
   /** Rota HTTP real: POST bills/:id/payments/:paymentId/reversals. */
   reversePayment: 'bill.payment.reverse',
   /**

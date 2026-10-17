@@ -3,10 +3,10 @@
     "HELP_CONTENT_OWNER_AND_REVIEW_REQUIRED",
     "HELP_VISIBLE_ACTION_INVENTORY_REQUIRES_FULL_AUDIT"
   ],
-  "catalogHash": "sha256:cbffc2dbe4cd65d0edd288fef7c8626f9cf80dc18af9d807faaf921656ed5378",
+  "catalogHash": "sha256:5af79b36cadd3764ae855b1fbb3c2ece1e4187376ab77b7edf15d6a595d80264",
   "counts": {
-    "actionsDocumented": 150,
-    "actionsExpected": 150,
+    "actionsDocumented": 153,
+    "actionsExpected": 153,
     "pages": 30,
     "reviewedPages": 0,
     "routesDocumented": 57,

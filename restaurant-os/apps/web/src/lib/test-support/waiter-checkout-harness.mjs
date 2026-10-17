@@ -16,12 +16,72 @@ const {
 } = require("@tanstack/react-query");
 const clone = (value) => structuredClone(value);
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 let state;
+const formatting = loadComponent("ui/formatters.ts", {
+  "../i18n": { __esModule: true, default: { t: (key) => key } },
+});
+const receiptApi = {
+  isUncertainBillReceiptFailure: (error) =>
+    loadComponent("lib/bill-receipt-api.ts", {
+      "./api": { ApiError },
+    }).isUncertainBillReceiptFailure(error),
+  async createBillReceiptDeclaration(_token, id, body, scope, options = {}) {
+    if (state.beforeSendDelay) await state.beforeSendDelay;
+    state.receiptAttempts += 1;
+    if (options.beforeSend && !options.beforeSend())
+      throw new DOMException("Aborted", "AbortError");
+    state.calls.push({
+      method: "declareReceipt",
+      id,
+      body: clone(body),
+      scope: clone(scope),
+    });
+    if (state.declarationFailure) throw state.declarationFailure;
+    const fingerprint = JSON.stringify(body);
+    let intentId = state.receiptIntents.get(fingerprint);
+    if (!intentId) {
+      intentId = `intent-${state.nextReceiptIntent++}`;
+      state.receiptIntents.set(fingerprint, intentId);
+    }
+    if (
+      !state.bill.receiptDeclarations.some((row) => row.intentId === intentId)
+    ) {
+      state.bill.receiptDeclarations.push({
+        id: `declaration-${state.bill.receiptDeclarations.length + 1}`,
+        intentId,
+        version: 1,
+        status: "PENDING_REVIEW",
+        ...body,
+        billSplitId: body.billSplitId ?? null,
+        proofReference: body.proofReference ?? null,
+        note: body.note ?? null,
+        declaredBy: state.userId,
+        declaredByName: "Garçom Joana",
+        declaredAt: "2026-10-17T12:00:00.000Z",
+        reviewedBy: null,
+        reviewedByName: null,
+        reviewedAt: null,
+        reviewNote: null,
+        paymentId: null,
+      });
+    }
+    const bill = clone(state.declarationReceipt ?? state.bill);
+    if (state.declarationDelay) await state.declarationDelay;
+    if (state.declarationLostResponseError)
+      throw state.declarationLostResponseError;
+    return { bill, idempotencyKey: intentId };
+  },
+  async clearBillReceiptDeclarationIntent(scope, billId, body, key) {
+    state.clearedIntents.push({ scope, billId, body, key });
+    state.receiptIntents.delete(JSON.stringify(body));
+  },
+};
 const { WaiterCheckout } = loadComponent("waiter/routes/WaiterCheckout.tsx", {
   "react-i18next": {
     useTranslation: () => ({
@@ -38,7 +98,7 @@ const { WaiterCheckout } = loadComponent("waiter/routes/WaiterCheckout.tsx", {
     useAuth: () => ({
       token: state.token,
       user: {
-        id: "operator",
+        id: state.userId,
         tenantId: "tenant",
         branchId: "branch",
         roles: state.roles,
@@ -46,6 +106,8 @@ const { WaiterCheckout } = loadComponent("waiter/routes/WaiterCheckout.tsx", {
       },
     }),
   },
+  "../../lib/bill-receipt-api": receiptApi,
+  "../lib/bill-receipt-api": receiptApi,
   "../../lib/api": {
     ApiError,
     api: {
@@ -81,12 +143,21 @@ const { WaiterCheckout } = loadComponent("waiter/routes/WaiterCheckout.tsx", {
       ),
     },
   },
-  "../../ui/formatters": { formatDateTime: (value) => value },
-  "../../ui/status": { paymentMethodLabel: { CASH: "Dinheiro" } },
+  "../../ui/formatters": { ...formatting, formatDateTime: (value) => value },
+  "../../ui/status": {
+    paymentMethodLabel: {
+      CASH: "Dinheiro",
+      PIX_EXTERNAL: "PIX externo",
+      DEBIT_MACHINE: "Débito",
+      CREDIT_MACHINE: "Crédito",
+      VOUCHER: "Voucher",
+    },
+  },
   "../../lib/haptics": { haptic: (value) => state.haptics.push(value) },
   "../../lib/use-operational-flags": {
     useOperationalFlags: () => ({
       blockBillRequestWithPendingProduction: state.blockPending,
+      allowPartialPayments: state.allowPartialPayments,
     }),
   },
   "../waiter-demo-data": {
@@ -130,9 +201,15 @@ export async function openCheckout(options = {}) {
   state = {
     tableId: "table-1",
     token: "fixture",
+    userId: "operator",
     paths: [],
     calls: [],
     haptics: [],
+    clearedIntents: [],
+    receiptIntents: new Map(),
+    nextReceiptIntent: 1,
+    receiptAttempts: 0,
+    allowPartialPayments: true,
     roles: ["owner", "waiter"],
     permissions: [
       "table.view",
@@ -158,6 +235,7 @@ export async function openCheckout(options = {}) {
       serviceFeeCents: 200,
       discountCents: 0,
       payments: [],
+      receiptDeclarations: [],
       splits: [],
       items: [
         {
@@ -176,6 +254,11 @@ export async function openCheckout(options = {}) {
       orders: options.orders ?? [],
     }),
   };
+  formatting.configureFormatting({
+    locale: options.locale ?? "pt-BR",
+    currency: "BRL",
+    timeZone: "UTC",
+  });
   const server = state;
   const client = new QueryClient({
     defaultOptions: {

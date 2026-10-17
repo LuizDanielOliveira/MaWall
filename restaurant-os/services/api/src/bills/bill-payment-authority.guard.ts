@@ -38,6 +38,16 @@ export class BillPaymentAuthorityGuard implements CanActivate {
     }
 
     const body = (request.body ?? {}) as Record<string, unknown>;
+    if (
+      [
+        body.receiptDeclarationId,
+        body.expectedDeclarationVersion,
+        body.expectedRemainingCents,
+      ].some((value) => value !== undefined) &&
+      !authUser.permissions.includes('bill.view')
+    ) {
+      throw new ForbiddenException('Permissão insuficiente');
+    }
     const required = requiredPermissionForBillPayment(body.method);
     if (!required || !authUser.permissions.includes(required)) {
       throw new ForbiddenException('Permissão insuficiente');

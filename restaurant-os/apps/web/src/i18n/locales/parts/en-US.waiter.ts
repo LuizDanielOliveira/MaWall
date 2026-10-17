@@ -543,6 +543,51 @@ const enUSWaiter: WaiterResource = {
         },
       },
       checkout: {
+        receipt: {
+          remaining: "Balance not confirmed by cashier",
+          title: "Declared receipts",
+          description:
+            "Already received money from the guest? Enter the amount and method. The cashier checks the proof or cash and confirms the payment.",
+          confirmed: "Confirmed by cashier",
+          pending: "Awaiting review",
+          available: "Not yet declared",
+          pendingDetail: "{{amount}} declared · awaiting cashier review",
+          unknown: "Check the bill's receipts before collecting from the guest.",
+          allDeclared:
+            "The full balance has already been declared. Wait for the cashier to review it; do not collect again.",
+          empty: "No receipts declared.",
+          method: "Receipt method",
+          amount: "Amount received",
+          amountHint:
+            "Enter the net amount, excluding change returned. For mixed methods, declare one receipt at a time.",
+          split: "Bill split",
+          wholeBill: "Whole bill",
+          reference: "Proof reference (optional)",
+          referenceHint:
+            "For example, the PIX or card terminal transaction reference. Do not enter card details.",
+          note: "Receipt note (optional)",
+          submit: "Declare receipt",
+          sending: "Declaring receipt…",
+          retry: "Check and resend the same receipt",
+          uncertain:
+            "The submission could not be confirmed. Keep these details and retry: the same receipt will not be duplicated.",
+          noPermission:
+            "Your role can follow the bill but cannot declare receipts. Ask the cashier to review it.",
+          requestFirst:
+            "End consumption and send the bill to the cashier before declaring a receipt.",
+          unavailable:
+            "Receipts could not be verified. Refresh the bill before declaring another amount.",
+          failure: "The receipt could not be declared.",
+          declaredBy: "Declared by {{name}}",
+          rejectedReason: "Reason: {{reason}}",
+          fullAmountRequired:
+            "This branch requires the full balance of the bill or selected split in one receipt.",
+          status: {
+            PENDING_REVIEW: "Awaiting cashier review",
+            CONFIRMED: "Confirmed by cashier",
+            REJECTED: "Rejected by cashier",
+          },
+        },
         handoff: {
           noBalanceTitle: "No outstanding balance",
           noBalanceBody: "This bill has no outstanding amount. The cashier must review and complete it before service can end.",
@@ -560,8 +605,8 @@ const enUSWaiter: WaiterResource = {
           openTitle: "Review and send to the cashier",
           openBody: "Review the items and finish ordering by sending the bill to the cashier. Sending does not record payment.",
           waitingTitle: "Waiting for the cashier",
-          waitingBody: "Bill sent. The cashier receives and records payment, then completes the bill.",
-          cashierOnly: "In waiter mode, only the cashier records payments and settles bills.",
+          waitingBody: "Bill sent. If you already received money from the guest, declare it below. The cashier reviews receipts and completes the bill.",
+          cashierOnly: "You can collect from the guest and declare the receipt. Only the cashier confirms payments and completes the bill.",
           noteLabel: "Note for the cashier (optional)",
           backToTable: "Back to table",
           viewBill: "View bill status",

@@ -23,6 +23,19 @@ type PaymentIntentOptions = {
   settleMs?: number;
 };
 
+export function commandIdempotencyKey(
+  prefix: string,
+  canonical: string,
+  options?: PaymentIntentOptions,
+): Promise<string>;
+
+export function clearCommandIdempotencyKey(
+  prefix: string,
+  canonical: string,
+  expectedKey: string,
+  options?: PaymentIntentOptions,
+): Promise<void>;
+
 export function paymentIntentIdempotencyKey(
   intent: PaymentIntent,
   options?: PaymentIntentOptions,

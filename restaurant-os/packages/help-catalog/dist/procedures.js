@@ -502,7 +502,7 @@ const atenderNoCelular = {
     outcome: text("O pedido chega à cozinha do lado da mesa, sem fila no terminal — e cada lançamento fica atribuído a quem atendeu.", "The order reaches the kitchen from beside the table, with no queue at the terminal — and each entry is attributed to whoever served."),
     troubleshooting: [
         problema("O celular ficou sem sinal no meio do lançamento.", "The phone lost signal mid-order.", "O pedido fica na fila local e sobe sozinho quando a rede volta. Não lance de novo, ou o item sai duplicado.", "The order stays in the local queue and uploads by itself when the network returns. Do not place it again, or the item comes out duplicated."),
-        problema("O cliente quer pagar.", "The guest wants to pay.", "Confira a conta e envie ao caixa. O caixa recebe, registra o pagamento e conclui a conta; o modo garçom apenas acompanha o saldo e o estado.", "Review the bill and send it to the cashier. The cashier collects, records payment and completes the bill; waiter mode only follows its balance and status."),
+        problema("O cliente quer pagar.", "The guest wants to pay.", "Confira a conta e envie ao caixa. Se você receber o dinheiro ou acompanhar o pagamento, use Informar recebimento para declarar o valor e a forma. A declaração aguarda conferência: só o caixa registra o pagamento definitivo e conclui a conta.", "Review the bill and send it to the cashier. If you collect cash or handle payment, use Declare receipt to report the amount and method. The declaration awaits review: only the cashier records the definitive payment and completes the bill."),
     ],
     requiredPermissions: ["order.create"],
     permissionMode: "all",
@@ -515,7 +515,7 @@ const acompanharConta = {
     whenToUse: text("Para consultar o consumo ou acompanhar a conferência do caixa.", "To review consumption or follow the cashier's review."),
     preconditions: [text("Seu acesso precisa permitir consultar contas.", "Your access must allow viewing bills.")],
     steps: [
-        step("Abra a conta da mesa e confira itens, total e saldo restante.", "Open the table bill and review items, total and outstanding balance.", "Divisões e pagamentos anteriores, quando existentes, continuam visíveis, incluindo estornos.", "Existing splits and previous payments remain visible, including reversals."),
+        step("Abra a conta da mesa e confira itens, total e saldo restante.", "Open the table bill and review items, total and outstanding balance.", "Divisões e pagamentos anteriores continuam visíveis, incluindo estornos. Recebimentos informados pelo garçom aparecem separados dos pagamentos confirmados pelo caixa e não reduzem o saldo oficial enquanto aguardam conferência.", "Existing splits and previous payments remain visible, including reversals. Receipts reported by the waiter appear separately from payments confirmed by the cashier and do not reduce the official balance while awaiting review."),
         step("Acompanhe o estado da conta e peça ao caixa qualquer ajuste financeiro.", "Follow the bill status and ask the cashier for any financial adjustment.", "Consultar a conta não registra pagamento nem conclui a conta ou o atendimento.", "Viewing the bill does not record payment or complete the bill or service."),
     ],
     outcome: text("Você confere o saldo confirmado sem alterar os recebimentos.", "You review the confirmed balance without changing payments."),
@@ -545,6 +545,40 @@ const enviarContaAoCaixa = {
     requiredPermissions: ["bill.view", "bill.request_payment"],
     permissionMode: "all",
     surfaceIds: ["waiter.table-detail", "waiter.checkout"],
+    contentStatus: "STRUCTURAL_ONLY",
+};
+const declararRecebimento = {
+    procedureId: "waiter.declare-receipt",
+    title: text("Informar um recebimento ao caixa", "Declare a receipt for cashier review"),
+    whenToUse: text("Depois de receber um valor do cliente, com a conta já enviada ao caixa.", "After collecting an amount from the guest, with the bill already sent to the cashier."),
+    preconditions: [text("Seu acesso precisa permitir consultar e solicitar contas. Confira a conta atualizada e os recebimentos já informados antes de cobrar.", "Your access must allow viewing and requesting bills. Review the current bill and previously reported receipts before charging.")],
+    steps: [
+        step("Escolha a forma e informe o valor líquido recebido; selecione a parte da conta quando houver divisão.", "Choose the method and enter the net amount received; select the bill portion when it is split.", "Dinheiro, Pix externo, cartão na maquininha e vale são declarações para conferência. Não inclua o troco no valor. Se pagamentos parciais estiverem desativados, informe o valor integral permitido.", "Cash, external Pix, card-terminal payments and vouchers are declarations for review. Exclude change from the amount. If partial payments are disabled, report the allowed full amount."),
+        step("Acrescente a referência do comprovante e uma observação, se necessário; toque em Informar recebimento.", "Add the payment reference and a note if needed; tap Declare receipt.", "Aguarde Aguardando conferência do caixa. A declaração identifica quem informou, valor, forma e horário; não registra pagamento definitivo, não quita a conta nem libera a mesa.", "Wait for Awaiting cashier review. The declaration records who reported it, amount, method and time; it does not post a definitive payment, settle the bill or release the table."),
+        step("Entregue o dinheiro ou a referência ao caixa e acompanhe a conferência.", "Hand the cash or reference to the cashier and follow the review.", "O caixa confirma e registra o pagamento ou rejeita com motivo. Uma declaração rejeitada fica no histórico; confira a divergência antes de informar uma nova.", "The cashier confirms and records payment or rejects it with a reason. A rejected declaration remains in history; check the discrepancy before submitting another."),
+    ],
+    outcome: text("O recebimento fica pendente de conferência, separado do saldo quitado. Só a confirmação do caixa lança o pagamento definitivo.", "The receipt awaits review separately from the settled balance. Only cashier confirmation posts the definitive payment."),
+    troubleshooting: [problema("A resposta não chegou ou a conta mudou durante o envio.", "The response did not arrive or the bill changed while submitting.", "Atualize a conta para conferir o resultado. Se a tentativa continuar incerta, repita a mesma tentativa disponível na tela sem alterar valor, forma ou referência e sem cobrar o cliente novamente.", "Refresh the bill to check the outcome. If the attempt remains uncertain, repeat the same available attempt without changing its amount, method or reference, and do not charge the guest again.")],
+    requiredPermissions: ["bill.view", "bill.request_payment"],
+    permissionMode: "all",
+    surfaceIds: ["waiter.checkout"],
+    contentStatus: "STRUCTURAL_ONLY",
+};
+const conferirRecebimento = {
+    procedureId: "billing.review-receipt",
+    title: text("Conferir recebimentos informados pelo garçom", "Review receipts reported by the waiter"),
+    whenToUse: text("Quando a conta mostra recebimentos a conferir.", "When the bill shows receipts awaiting review."),
+    preconditions: [text("Seu acesso precisa permitir consultar contas e registrar pagamentos. Confira os recebimentos pendentes antes de cobrar novamente ou encerrar a conta.", "Your access must allow viewing bills and recording payments. Review pending receipts before charging again or closing the bill.")],
+    steps: [
+        step("Abra a conta na tela Conta e escolha Conferir recebimento em Recebimentos informados.", "Open the bill on the Bill screen and choose Review receipt under Reported receipts.", "Confira quem informou, horário, valor, forma, parte da conta, observação e referência do comprovante com o dinheiro ou a confirmação efetivamente recebida.", "Check who reported it, time, amount, method, bill portion, note and payment reference against the cash or actual payment confirmation received."),
+        step("Se estiver correto, marque a conferência e escolha Confirmar e registrar pagamento.", "If correct, mark the verification and choose Confirm and record payment.", "Aguarde a confirmação do servidor: ela registra o pagamento vinculado à declaração e atualiza o saldo. A conta só pode ser concluída quando não houver saldo nem recebimentos pendentes.", "Wait for server confirmation: it records the payment linked to the declaration and updates the balance. The bill can only be completed when no balance or pending receipts remain."),
+        step("Se houver divergência, escolha Rejeitar recebimento, explique o motivo e confirme a rejeição.", "If there is a discrepancy, choose Reject receipt, explain the reason and confirm rejection.", "A rejeição não registra pagamento nem apaga o histórico; o garçom vê o motivo para corrigir o recebimento.", "Rejection does not record payment or erase history; the waiter sees the reason to correct the receipt."),
+    ],
+    outcome: text("Cada decisão identifica o responsável e mantém o vínculo com a declaração. Só recebimentos confirmados alteram o financeiro.", "Each decision identifies the reviewer and retains its link to the declaration. Only confirmed receipts change financial records."),
+    troubleshooting: [problema("O resultado ficou incerto ou outra pessoa alterou a conta.", "The outcome is uncertain or someone else changed the bill.", "Atualize a conta e confira o histórico antes de decidir novamente. Não registre um pagamento manual para substituir uma confirmação sem resposta.", "Refresh the bill and review its history before deciding again. Do not record a manual payment to replace a confirmation with no response.")],
+    requiredPermissions: ["bill.view", "bill.payment.register"],
+    permissionMode: "all",
+    surfaceIds: ["dashboard.billing.main"],
     contentStatus: "STRUCTURAL_ONLY",
 };
 const provisionarConta = {
@@ -670,7 +704,7 @@ export const HELP_PROCEDURES = Object.freeze({
     "dashboard.cash": [abrirTurno, fecharCaixa],
     "dashboard.floor": [atenderMesa, enviarPedido, cobrarEFechar],
     "dashboard.tables": [atenderMesa, enviarPedido, cobrarEFechar],
-    "dashboard.billing": [cobrarEFechar],
+    "dashboard.billing": [conferirRecebimento, cobrarEFechar],
     "dashboard.kitchen": [prepararNaCozinha],
     "dashboard.bar": [prepararNaCozinha],
     "dashboard.settings": [controlarUsuario, ligarRecurso],
@@ -691,7 +725,7 @@ export const HELP_PROCEDURES = Object.freeze({
     "waiter.table-detail": [atenderNoCelular, acompanharConta, enviarContaAoCaixa],
     "waiter.order": [atenderNoCelular],
     "waiter.priorities": [atenderNoCelular],
-    "waiter.checkout": [acompanharConta, enviarContaAoCaixa],
+    "waiter.checkout": [acompanharConta, enviarContaAoCaixa, declararRecebimento],
     "kds.board": [prepararNaCozinha],
     "platform.accounts": [provisionarConta, entenderAFilaDeFalhas],
     "dashboard.integrations": [conectarCanal],

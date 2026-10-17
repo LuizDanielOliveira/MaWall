@@ -1,5 +1,13 @@
 # Inventário de dados pessoais — tabela, campo, base legal, prazo, acesso
 
+## Declaração de recebimento do garçom — 17/10/2026
+
+`BillReceiptDeclaration` guarda `declaredBy`, `declaredByName`, `reviewedBy`, `reviewedByName`, `note`, `proofReference` e `reviewNote`. Os identificadores e nomes registram quem informou e quem conferiu; as observações e a referência externa podem conter dados pessoais residuais. A referência é texto do comprovante externo. Não há upload de arquivo nesse fluxo; o campo não deve receber números de cartão nem credenciais bancárias.
+
+A política `bill-receipt-declaration` usa a classe **AUDIT**, **1.825 dias para arquivo** e **ARCHIVE_ONLY**, como `DeliveryDoorDeclaration` e `DeliveryRunReceiptRevision`. Esse prazo técnico não autoriza exclusão automática. No encerramento anonimizado da conta, a declaração e a conferência ficam **PRESERVE**: autoria, comprovante e motivo sustentam a evidência do recebimento, inclusive quando recusado. A decisão segue a guarda já aplicada ao motivo financeiro `DeliveryRunReceiptRevision.countReason`; o relatório de encerramento enumera expressamente os sete campos que permanecem, sem afirmar que foram eliminados. A versão da política é `2026-10-17.v21`.
+
+A leitura exige `bill.view` no tenant e na filial atuais; informar recebimento exige também `bill.request_payment`. A declaração não altera o saldo pago. Conferência e baixa permanecem na autoridade financeira do caixa. Texto pessoal não é copiado para eventos ou auditoria; o recibo de idempotência guarda a referência da declaração, conforme o contrato do comando.
+
 ## Recibo de passagem de turno — 13/10/2026
 
 `ShiftHandoff` guarda `notes`, `snapshot`, `createdBy` e `receivedBy`: texto escolhido pelo operador e identificadores dos responsáveis e das fontes operacionais. O snapshot usa rótulos genéricos, estados e referências, sem copiar nomes, telefones, endereços, notas de ocorrências ou credenciais de pagamentos. Texto livre continua podendo conter dados pessoais residuais; a validação de padrões reconhecidos não é uma garantia de anonimização.

@@ -236,6 +236,7 @@ test("os clientes sob demanda da Central tambem so chamam rotas que o servidor d
     ),
   );
   const clientes = [
+    "./bill-receipt-api.ts",
     "../components/delivery/incident-api.ts",
     "../components/delivery/run-replan-api.ts",
     "../components/delivery/run-receipt/run-receipt-api.ts",
