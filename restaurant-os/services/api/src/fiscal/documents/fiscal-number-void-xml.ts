@@ -30,7 +30,10 @@ export function validateNumberVoidXml(
   parser.on('opentag', (node) => {
     stack.push(node.local);
     if (node.uri !== ns && !stack.includes('Signature')) invalid = true;
-    if (stack.length > 30) invalid = true;
+    // Interrompe antes de construir caminhos de tamanho crescente. Apenas
+    // marcar invalid deixava XML profundo consumir CPU/memoria ate o fim.
+    if (stack.length > 30)
+      throw new Error('FISCAL_NUMBER_VOID_XML_IDENTITY_INVALID');
     const path = stack.join('/');
     if (values.has(path) && !stack.includes('Signature')) invalid = true;
     values.set(path, '');

@@ -1,3 +1,4 @@
+import { SaxesParser } from 'saxes';
 import {
   validateNumberVoidXml,
   type VoidXmlIdentity,
@@ -18,6 +19,32 @@ export function numberVoidXml(identity: VoidXmlIdentity = VOID_IDENTITY) {
   );
 }
 describe('identidade do XML de inutilizacao', () => {
+  it('aceita profundidade30 e interrompe o parser ao ultrapassar o limite', () => {
+    const nested = (levels: number) =>
+      Buffer.from(
+        numberVoidXml()
+          .toString()
+          .replace(
+            '</procInutNFe>',
+            '<a>'.repeat(levels) + '</a>'.repeat(levels) + '</procInutNFe>',
+          ),
+      );
+    // A raiz conta como um nivel; os29 adicionais chegam ao limite exato.
+    expect(validateNumberVoidXml(nested(29), VOID_IDENTITY).protocol).toBe(
+      '135260000000001',
+    );
+    const write = jest.spyOn(SaxesParser.prototype, 'write');
+    try {
+      expect(() => validateNumberVoidXml(nested(3000), VOID_IDENTITY)).toThrow(
+        'FISCAL_NUMBER_VOID_XML_IDENTITY_INVALID',
+      );
+      // Prova que write foi interrompido, sem depender de tempo ou memoria.
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(write.mock.results[0]?.type).toBe('throw');
+    } finally {
+      write.mockRestore();
+    }
+  });
   it('valida autorizacao e protocolo do pedido e resultado do mesmo ano', () => {
     expect(validateNumberVoidXml(numberVoidXml(), VOID_IDENTITY)).toEqual({
       protocol: '135260000000001',
