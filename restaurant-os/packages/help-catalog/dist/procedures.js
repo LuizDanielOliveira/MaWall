@@ -103,7 +103,7 @@ const cobrarEFechar = {
     whenToUse: text("Quando o cliente pede a conta. Fechar a mesa sem receber deixa o dinheiro em aberto na conferência do turno.", "When the guest asks for the bill. Closing the table without collecting leaves money open in the shift reconciliation."),
     preconditions: [
         text("Todos os itens já devem ter sido enviados — o que ficou em rascunho não entra na conta.", "Every item must already have been sent — anything left as a draft is not on the bill."),
-        text("Você precisa de permissão para registrar pagamento (payment.create).", "You need permission to record payment (payment.create)."),
+        text("Seu acesso ao caixa precisa permitir registrar pagamentos e concluir contas.", "Your cashier access must allow recording payments and completing bills."),
     ],
     steps: [
         step("No painel da mesa, escolha Conta.", "In the table panel, choose Bill.", "Aparece o resumo com itens, taxa de serviço e total.", "A summary appears with items, service charge and total."),
@@ -116,7 +116,7 @@ const cobrarEFechar = {
         problema("O sistema não deixa encerrar a mesa.", "The system will not let you close the table.", "Ainda há valor em aberto ou item pendente na cozinha. A tela indica qual dos dois — resolva antes de encerrar.", "There is still an open amount or a pending kitchen item. The screen says which — resolve it before closing."),
         problema("Registrou pagamento a mais.", "You recorded too much payment.", "Estorne o pagamento na própria conta. O estorno fica registrado com autor e motivo; ele não apaga o lançamento original.", "Reverse the payment on the bill itself. The reversal is recorded with author and reason; it does not erase the original entry."),
     ],
-    requiredPermissions: ["bill.view"],
+    requiredPermissions: ["bill.view", "bill.payment.register", "bill.close"],
     permissionMode: "all",
     surfaceIds: ["dashboard.floor.main", "dashboard.billing.main"],
     contentStatus: "STRUCTURAL_ONLY",
@@ -502,11 +502,49 @@ const atenderNoCelular = {
     outcome: text("O pedido chega à cozinha do lado da mesa, sem fila no terminal — e cada lançamento fica atribuído a quem atendeu.", "The order reaches the kitchen from beside the table, with no queue at the terminal — and each entry is attributed to whoever served."),
     troubleshooting: [
         problema("O celular ficou sem sinal no meio do lançamento.", "The phone lost signal mid-order.", "O pedido fica na fila local e sobe sozinho quando a rede volta. Não lance de novo, ou o item sai duplicado.", "The order stays in the local queue and uploads by itself when the network returns. Do not place it again, or the item comes out duplicated."),
-        problema("Pagamento recusado no celular.", "Payment refused on the phone.", "Pagamento e fechamento exigem conexão de verdade — é proteção contra cobrar duas vezes.", "Payment and closing require a real connection — that is protection against charging twice."),
+        problema("O cliente quer pagar.", "The guest wants to pay.", "Confira a conta e envie ao caixa. O caixa recebe, registra o pagamento e conclui a conta; o modo garçom apenas acompanha o saldo e o estado.", "Review the bill and send it to the cashier. The cashier collects, records payment and completes the bill; waiter mode only follows its balance and status."),
     ],
     requiredPermissions: ["order.create"],
     permissionMode: "all",
     surfaceIds: ["waiter.tables", "waiter.order", "waiter.priorities"],
+    contentStatus: "STRUCTURAL_ONLY",
+};
+const acompanharConta = {
+    procedureId: "waiter.follow-bill",
+    title: text("Conferir e acompanhar a conta", "Review and follow the bill"),
+    whenToUse: text("Para consultar o consumo ou acompanhar a conferência do caixa.", "To review consumption or follow the cashier's review."),
+    preconditions: [text("Seu acesso precisa permitir consultar contas.", "Your access must allow viewing bills.")],
+    steps: [
+        step("Abra a conta da mesa e confira itens, total e saldo restante.", "Open the table bill and review items, total and outstanding balance.", "Divisões e pagamentos anteriores, quando existentes, continuam visíveis, incluindo estornos.", "Existing splits and previous payments remain visible, including reversals."),
+        step("Acompanhe o estado da conta e peça ao caixa qualquer ajuste financeiro.", "Follow the bill status and ask the cashier for any financial adjustment.", "Consultar a conta não registra pagamento nem conclui a conta ou o atendimento.", "Viewing the bill does not record payment or complete the bill or service."),
+    ],
+    outcome: text("Você confere o saldo confirmado sem alterar os recebimentos.", "You review the confirmed balance without changing payments."),
+    troubleshooting: [
+        problema("O saldo está zerado, mas o atendimento continua aberto.", "The balance is zero, but service is still open.", "Se houve consumo, aguarde o caixa concluir a conta, inclusive em cortesias. Depois volte à mesa para encerrar o atendimento, se seu acesso permitir e não houver pendências. Sem consumo, siga a ação disponível na mesa.", "If there was consumption, wait for the cashier to complete the bill, including complimentary items. Then return to the table to end service if your access permits and there is no pending work. With no consumption, follow the available table action."),
+    ],
+    requiredPermissions: ["bill.view"],
+    permissionMode: "all",
+    surfaceIds: ["waiter.table-detail", "waiter.checkout"],
+    contentStatus: "STRUCTURAL_ONLY",
+};
+const enviarContaAoCaixa = {
+    procedureId: "waiter.send-bill-to-cashier",
+    title: text("Enviar a conta ao caixa", "Send the bill to the cashier"),
+    whenToUse: text("Quando o cliente encerra o consumo e pede a conta.", "When the guest ends consumption and asks for the bill."),
+    preconditions: [
+        text("Seu acesso precisa permitir consultar e solicitar contas. Resolva rascunhos e pendências indicadas na tela.", "Your access must allow viewing and requesting bills. Resolve drafts and any pending work shown on screen."),
+    ],
+    steps: [
+        step("Na mesa, escolha Conferir e enviar ao caixa; confira o resumo e acrescente uma observação, se necessário.", "On the table, choose Review and send to cashier; review the summary and add a note if needed.", "O resumo mantém os itens, as divisões, os pagamentos anteriores e o valor restante.", "The summary retains items, splits, previous payments and the outstanding amount."),
+        step("Toque em Encerrar consumo e enviar ao caixa e aguarde a confirmação.", "Tap Request bill and wait for confirmation.", "A tela passa a Aguardando o caixa; uma conta zerada mostra Sem saldo a receber. O envio não registra pagamento nem libera a mesa.", "The screen changes to Waiting for the cashier; a zero-value bill shows No outstanding balance. Sending does not record payment or release the table."),
+    ],
+    outcome: text("O caixa confere, registra o pagamento quando há valor a receber e conclui a conta. O garçom acompanha a confirmação.", "The cashier reviews, records payment when there is an amount to collect and completes the bill. The waiter follows confirmation."),
+    troubleshooting: [
+        problema("O envio não foi confirmado.", "Sending was not confirmed.", "Confira a conexão, atualize o estado da conta e tente novamente se ela continuar aberta. Uma animação ou saldo zerado não confirma o encerramento.", "Check the connection, refresh the bill status and retry if it is still open. An animation or zero balance does not confirm completion."),
+    ],
+    requiredPermissions: ["bill.view", "bill.request_payment"],
+    permissionMode: "all",
+    surfaceIds: ["waiter.table-detail", "waiter.checkout"],
     contentStatus: "STRUCTURAL_ONLY",
 };
 const provisionarConta = {
@@ -650,10 +688,10 @@ export const HELP_PROCEDURES = Object.freeze({
     "auth.login": [entrarNoTurno],
     "auth.set-password": [definirSenha],
     "waiter.tables": [atenderNoCelular],
-    "waiter.table-detail": [atenderNoCelular],
+    "waiter.table-detail": [atenderNoCelular, acompanharConta, enviarContaAoCaixa],
     "waiter.order": [atenderNoCelular],
     "waiter.priorities": [atenderNoCelular],
-    "waiter.checkout": [cobrarEFechar],
+    "waiter.checkout": [acompanharConta, enviarContaAoCaixa],
     "kds.board": [prepararNaCozinha],
     "platform.accounts": [provisionarConta, entenderAFilaDeFalhas],
     "dashboard.integrations": [conectarCanal],

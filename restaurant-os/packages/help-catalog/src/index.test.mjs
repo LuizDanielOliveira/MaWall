@@ -8,6 +8,7 @@ const {
   HELP_CENTER_FLAG,
   buildHelpCoverageArtifact,
   canAccessHelpAction,
+  canAccessHelpPage,
   canonicalJson,
   getHelpAction,
   matchHelpPage,
@@ -77,6 +78,53 @@ test("every audited action id resolves to one typed page and surface", () => {
     assert.equal(match.action.actionId, actionId);
     assert.equal(match.action.surfaceId, match.surface.surfaceId);
   }
+});
+
+test("the stable waiter payment help ID now requires authority to send the bill to cashier", () => {
+  const match = getHelpAction("waiter.register-payment");
+  assert.equal(match.page.pageId, "waiter.checkout");
+  assert.equal(match.action.label["pt-BR"], "Encerrar consumo e enviar ao caixa");
+  assert.equal(match.action.label["en-US"], "Request bill");
+  const action = { ...match.action, contentStatus: "REVIEWED" };
+  assert.equal(canAccessHelpAction(action, { permissions: ["bill.view"] }), false);
+  assert.equal(canAccessHelpAction(action, { permissions: ["bill.request_payment"] }), false);
+  assert.equal(canAccessHelpAction(action, { permissions: ["bill.view", "bill.payment.register", "bill.close"] }), false);
+  assert.equal(canAccessHelpAction(action, { permissions: ["bill.view", "bill.request_payment"] }), true);
+  assert.deepEqual(getHelpAction("waiter.request-bill").action.requiredPermissions, ["bill.view", "bill.request_payment"]);
+});
+
+test("bill readers keep waiter help and balance guidance without permission to request or collect payment", () => {
+  const catalog = catalogWithReviewedPage("waiter.checkout");
+  const page = matchHelpPage("/waiter/tables/table-01/checkout", catalog);
+  const context = { audience: "waiter", permissions: ["bill.view"] };
+  assert.equal(page.pageId, "waiter.checkout");
+  assert.equal(page.title["pt-BR"], "Conta para o caixa");
+  assert.equal(canAccessHelpPage(page, context), true);
+  assert.deepEqual(page.procedures.find((row) => row.procedureId === "waiter.follow-bill").requiredPermissions, ["bill.view"]);
+  assert.equal(canAccessHelpAction(getHelpAction("waiter.view-bill", catalog).action, context), true);
+  for (const [locale, query] of [["pt-BR", "Acompanhar conta"], ["en-US", "View bill status"]]) {
+    const hits = searchHelp(query, { locale, context, catalog });
+    assert.ok(hits.some((hit) => hit.action?.actionId === "waiter.view-bill"));
+    assert.equal(hits.some((hit) => hit.action?.actionId === "waiter.register-payment"), false);
+  }
+});
+
+test("waiter procedures describe confirmed handoff and cashier completion, while financial guidance stays in cashier pages", () => {
+  const page = matchHelpPage("/waiter/tables/table-01/checkout");
+  assert.deepEqual(page.procedures.map((row) => row.procedureId), ["waiter.follow-bill", "waiter.send-bill-to-cashier"]);
+  assert.deepEqual(page.procedures[1].requiredPermissions, ["bill.view", "bill.request_payment"]);
+  for (const waiterPage of HELP_CATALOG.pages.filter((row) => row.audiences.includes("waiter"))) {
+    assert.equal(waiterPage.procedures.some((row) => row.procedureId === "floor.charge-and-close"), false);
+    for (const locale of ["pt-BR", "en-US"]) {
+      assert.equal(waiterPage.surfaces.some((surface) => surface.actions.some((action) => /^(Registrar pagamento|Register payment)$/i.test(action.label[locale]))), false);
+      assert.equal(waiterPage.procedures.some((procedure) => procedure.steps.some((step) => /^(Registre cada pagamento|Record each payment)/i.test(step.action[locale]))), false);
+    }
+  }
+  const cashier = matchHelpPage("/app/billing").procedures.find((row) => row.procedureId === "floor.charge-and-close");
+  assert.deepEqual(cashier.requiredPermissions, ["bill.view", "bill.payment.register", "bill.close"]);
+  const release = getHelpAction("waiter.release-table");
+  assert.equal(release.page.pageId, "waiter.table-detail");
+  assert.deepEqual(release.action.requiredPermissions, ["bill.view", "table.session.close"]);
 });
 
 test("search is deterministic, accent-insensitive and permission-aware", () => {

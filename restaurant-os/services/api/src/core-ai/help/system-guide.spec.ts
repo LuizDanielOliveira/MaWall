@@ -246,4 +246,46 @@ describe('mapa do sistema da ALI', () => {
       detalhe: expect.stringContaining('aba Turno') as unknown,
     });
   });
+
+  it.each([false, true])(
+    'a conta do garçom mantém leitura e separa a permissão de envio ao caixa (%s)',
+    (canRequestBill) => {
+      const guide = buildSystemGuide({
+        pages,
+        permissions: [
+          'bill.view',
+          ...(canRequestBill ? ['bill.request_payment'] : []),
+        ],
+        query: '',
+        screen: 'Conta para o caixa',
+      });
+      const checkout = screenOf(guide, 'waiter.checkout');
+      expect(checkout).toMatchObject({
+        tela: 'Conta para o caixa',
+        caminho: '/waiter/tables/:tableId/checkout',
+        voceTemAcesso: true,
+        permissaoParaAbrir: 'bill.view',
+        detalhe: expect.stringContaining('sem registrar pagamento') as unknown,
+      });
+      expect(checkout?.acoes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            permissaoNecessaria: expect.stringContaining(
+              'bill.request_payment',
+            ) as unknown,
+            voceTemPermissao: canRequestBill,
+          }),
+        ]),
+      );
+      expect(
+        checkout?.acoes?.map((action) => action.acao).join(' '),
+      ).not.toMatch(/registrar pagamento|estornar|quitar/i);
+      expect(SYSTEM_SCREENS['waiter.checkout'].detalhe).toContain(
+        '/app/billing',
+      );
+      expect(SYSTEM_SCREENS['waiter.checkout'].detalhe).toContain(
+        'Depois da conclusão pelo caixa',
+      );
+    },
+  );
 });
