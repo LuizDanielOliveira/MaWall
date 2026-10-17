@@ -1936,6 +1936,189 @@ export class FiscalEmissionService {
     return stored;
   }
 
+  /**
+   * A NOTA EM CONTINGENCIA (emitida offline com a SEFAZ fora do ar) ainda
+   * precisa chegar a SEFAZ: a Focus transmite sozinha, e a passada consulta,
+   * com o respiro que cresce desde a emissao. Sem isto a nota ficaria para
+   * sempre em contingencia: sem protocolo, sem prazo de cancelamento, sem o
+   * XML guardado, e a recusa posterior da SEFAZ nunca chegaria a tela.
+   *
+   *  - EFETIVADA (autorizada, com protocolo): CONTINGENCY -> AUTHORIZED, com
+   *    a hora da autorizacao pelo piso seguro (o comeco da ultima tentativa,
+   *    nunca depois da autorizacao real; o XML corrige pelo protocolo) e o
+   *    diario `CONTINGENCY_CONFIRMED`; o XML vai para o armazenamento;
+   *  - RECUSADA ou DENEGADA depois: a nota sai da contingencia com o codigo
+   *    e a frase, e aparece na lista para alguem decidir ("Emitir de novo");
+   *  - ainda em contingencia, ou a Focus fora: so o respiro e tocado.
+   */
+  private async confirmContingencies(
+    scope: FiscalScope,
+    profile: Pick<BranchFiscalProfile, 'issuerCompanyRef'>,
+    productionAllowed: boolean,
+    limit: number,
+    now: Date,
+    outOfTime: () => boolean,
+    outcomes: Record<string, number>,
+  ): Promise<void> {
+    const candidates = await this.prisma.fiscalDocument.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        status: 'CONTINGENCY',
+        updatedAt: { lte: new Date(now.getTime() - FISCAL_RESUME_MIN_MS) },
+      },
+      select: {
+        id: true,
+        providerRef: true,
+        sefazEnvironment: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+      take: limit * STUCK_WINDOW_FACTOR,
+    });
+    const due = candidates
+      .filter((row) =>
+        fiscalResumeDue(
+          { episodeStart: row.createdAt, lastTouch: row.updatedAt },
+          now,
+        ),
+      )
+      .slice(0, limit);
+    const count = (label: string) => {
+      outcomes[label] = (outcomes[label] ?? 0) + 1;
+    };
+    for (const row of due) {
+      if (outOfTime()) break;
+      const environment = row.sefazEnvironment as FiscalSefazEnvironment;
+      if (environment === 'PRODUCAO' && !productionAllowed) continue;
+      const credential = this.credentials.tokenFor({
+        companyRef: profile.issuerCompanyRef,
+        environment,
+      });
+      if (!credential) continue;
+      let snapshot: FocusNfceSnapshot;
+      try {
+        snapshot = await this.issuer.getNfce(
+          credential,
+          environment,
+          row.providerRef,
+        );
+      } catch (error) {
+        if (!(error instanceof FocusNfeError)) {
+          this.logFailure('contingency', error);
+        }
+        await this.touch(scope, row.id, ['CONTINGENCY']);
+        count('CONTINGENCY_WAITING');
+        continue;
+      }
+      const sefazCode = snapshot.sefazStatus
+        ? `SEFAZ_${snapshot.sefazStatus}`
+        : null;
+      if (snapshot.status === 'AUTHORIZED') {
+        const key = keyFacts(snapshot.accessKey);
+        const protocol =
+          snapshot.protocol && PROTOCOL.test(snapshot.protocol)
+            ? snapshot.protocol
+            : null;
+        if (!key || !protocol) {
+          await this.touch(scope, row.id, ['CONTINGENCY']);
+          count('CONTINGENCY_WAITING');
+          continue;
+        }
+        const authorizedAt = await this.authorizationFloor(scope, row.id, now);
+        const confirmed = await this.prisma.$transaction(async (tx) => {
+          const moved = await tx.fiscalDocument.updateMany({
+            where: {
+              id: row.id,
+              tenantId: scope.tenantId,
+              branchId: scope.branchId,
+              status: 'CONTINGENCY',
+              accessKey: key.accessKey,
+            },
+            data: {
+              status: 'AUTHORIZED',
+              authorizationProtocol: protocol,
+              authorizedAt,
+              cancellableUntil: cancellationDeadline(authorizedAt),
+              statusCode: sefazCode,
+              statusMessage: snapshot.sefazMessage,
+              ...(httpsOnly(snapshot.danfeUrl)
+                ? { danfeUrl: httpsOnly(snapshot.danfeUrl) }
+                : {}),
+              ...(snapshot.qrCodeUrl ? { qrCodeUrl: snapshot.qrCodeUrl } : {}),
+            },
+          });
+          if (moved.count !== 1) return false;
+          await this.documents.appendEvent(
+            scope,
+            {
+              documentId: row.id,
+              type: 'CONTINGENCY_CONFIRMED',
+              fromStatus: 'CONTINGENCY',
+              toStatus: 'AUTHORIZED',
+              detail: snapshot.sefazStatus
+                ? { sefazStatus: snapshot.sefazStatus }
+                : {},
+            },
+            tx,
+          );
+          return true;
+        });
+        if (!confirmed) continue;
+        count('CONTINGENCY_CONFIRMED');
+        await this.storeXml(scope, row.id, key.accessKey, {
+          xmlUrl: snapshot.xmlUrl,
+          credential,
+          environment,
+        });
+        continue;
+      }
+      if (snapshot.status === 'REJECTED' || snapshot.status === 'DENIED') {
+        const denied = snapshot.status === 'DENIED';
+        const rejection = explainSefazRefusal({
+          sefazStatus: snapshot.sefazStatus,
+          fields: snapshot.rejectionFields,
+          denied,
+        });
+        const moved = await this.prisma.$transaction(async (tx) => {
+          const changed = await tx.fiscalDocument.updateMany({
+            where: {
+              id: row.id,
+              tenantId: scope.tenantId,
+              branchId: scope.branchId,
+              status: 'CONTINGENCY',
+            },
+            data: {
+              status: snapshot.status,
+              statusCode: rejection.code,
+              statusMessage: rejection.message,
+            },
+          });
+          if (changed.count !== 1) return false;
+          await this.documents.appendEvent(
+            scope,
+            {
+              documentId: row.id,
+              type: denied ? 'DENIED' : 'REJECTED',
+              fromStatus: 'CONTINGENCY',
+              toStatus: snapshot.status,
+              detail: rejectionDetail(rejection),
+            },
+            tx,
+          );
+          return true;
+        });
+        if (moved)
+          count(denied ? 'CONTINGENCY_DENIED' : 'CONTINGENCY_REJECTED');
+        continue;
+      }
+      // Ainda em contingencia (ou processando la): olhada agora.
+      await this.touch(scope, row.id, ['CONTINGENCY']);
+      count('CONTINGENCY_WAITING');
+    }
+  }
+
   // -------------------------------------------------------------------------
   // A passada agendada.
   // -------------------------------------------------------------------------
@@ -2055,6 +2238,16 @@ export class FiscalEmissionService {
             FISCAL_XML_BATCH,
             options.now ?? new Date(),
             outOfTime,
+          );
+          if (outOfTime()) return;
+          await this.confirmContingencies(
+            scope,
+            gate.profile,
+            gate.productionAllowed,
+            FISCAL_XML_BATCH,
+            options.now ?? new Date(),
+            outOfTime,
+            result.outcomes,
           );
         },
       );

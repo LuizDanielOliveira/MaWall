@@ -1750,11 +1750,106 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
         const [document] = await documentsOf(branch, billId);
         await lookedAgo(document.id, 2 * 60 * 60_000);
       }
-      expect(await sweep(k1.service)).toMatchObject({ bills: 0 });
-      expect(k1.transport.calls).toHaveLength(1);
+      // A passada CONSULTA a contingencia (a Focus ainda nao transmitiu), mas
+      // nunca reenvia nenhuma das duas.
+      const key = contingencia.accessKey as string;
+      k1.transport.push('getNfce', {
+        status: 200,
+        body: {
+          status: 'autorizado',
+          chave_nfe: `NFe${key}`,
+          numero: String(Number(key.slice(25, 34))),
+          serie: '1',
+          contingencia_offline: true,
+          contingencia_offline_efetivada: false,
+        },
+      });
+      expect(await sweep(k1.service)).toMatchObject({
+        bills: 0,
+        outcomes: { CONTINGENCY_WAITING: 1 },
+      });
+      expect(k1.transport.callsTo('issueNfce')).toHaveLength(1);
+      expect(k1.transport.callsTo('getNfce')).toHaveLength(1);
       expect(k2.transport.calls).toHaveLength(1);
       expect(await documentsOf(branch, negada)).toHaveLength(1);
       expect(await documentsOf(branch, offline)).toHaveLength(1);
+      expect((await documentsOf(branch, offline))[0].status).toBe(
+        'CONTINGENCY',
+      );
+    },
+  );
+
+  ti(
+    'a contingencia EFETIVADA vira autorizada pela passada: protocolo, prazo de cancelamento, o diario CONTINGENCY_CONFIRMED e o XML',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const k = kit();
+      const numero = nextNumber++;
+      k.transport.push('issueNfce', emContingencia(numero));
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'CONTINGENCY',
+      });
+      const [antes] = await documentsOf(branch, billId);
+      await lookedAgo(antes.id, 2 * 60 * 60_000);
+
+      const efetivada = autorizada(numero, 200);
+      k.transport.push('getNfce', efetivada);
+      k.transport.push('downloadXml', xmlOk);
+      expect(await sweep(k.service)).toMatchObject({
+        outcomes: { CONTINGENCY_CONFIRMED: 1 },
+      });
+
+      const [depois] = await documentsOf(branch, billId);
+      expect(depois).toMatchObject({
+        status: 'AUTHORIZED',
+        accessKey: chave(numero),
+        authorizationProtocol: '135260000000001',
+        statusCode: 'SEFAZ_100',
+      });
+      expect(depois.xmlStorageKey).not.toBeNull();
+      const authorizedAt = depois.authorizedAt as Date;
+      expect(
+        (depois.cancellableUntil as Date).getTime() - authorizedAt.getTime(),
+      ).toBe(30 * 60_000);
+      // O piso nunca depois da emissao em contingencia (a tentativa).
+      const [tentativa] = await attemptsOf(branch, billId);
+      expect(authorizedAt.getTime()).toBeLessThanOrEqual(
+        (tentativa.startedAt as Date).getTime(),
+      );
+      const events = await eventsOf(branch, antes.id);
+      expect(events.map(({ type }) => type)).toEqual(
+        expect.arrayContaining(['CONTINGENCY_ISSUED', 'CONTINGENCY_CONFIRMED']),
+      );
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'a contingencia RECUSADA depois pela SEFAZ sai da contingencia com o motivo, para alguem decidir',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const k = kit();
+      k.transport.push('issueNfce', emContingencia());
+      await issue(k, branch, billId);
+      const [antes] = await documentsOf(branch, billId);
+      await lookedAgo(antes.id, 2 * 60 * 60_000);
+
+      k.transport.push('getNfce', recusada('778', 'items[0].ncm', 200));
+      expect(await sweep(k.service)).toMatchObject({
+        outcomes: { CONTINGENCY_REJECTED: 1 },
+      });
+      const [depois] = await documentsOf(branch, billId);
+      expect(depois).toMatchObject({
+        status: 'REJECTED',
+        statusCode: 'SEFAZ_778',
+      });
+      const events = await eventsOf(branch, antes.id);
+      expect(events.at(-1)).toMatchObject({
+        type: 'REJECTED',
+        fromStatus: 'CONTINGENCY',
+      });
     },
   );
 
