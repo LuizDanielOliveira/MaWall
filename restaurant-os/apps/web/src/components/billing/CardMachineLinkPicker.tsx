@@ -2,14 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CreditCard, Loader2, RefreshCw } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  api,
-  type Bill,
-  type CardMachineCandidate,
-  type CardMachineReceiptView,
-} from "../../lib/api";
+import { api, type Bill, type CardMachineCandidate } from "../../lib/api";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { formatCurrency, formatTime } from "../../ui/formatters";
+import { cardBrandLabel, type Translate } from "./card-machine-labels";
 import "./card-machine-link-picker.css";
 
 /*
@@ -25,49 +21,6 @@ import "./card-machine-link-picker.css";
  * O aviso mora no proprio bloco (role=alert), nunca num toast: e tela de
  * operacao. Comentario sem acento de proposito (catraca de i18n).
  */
-
-const AVAILABILITY_KEY = ["card-machine", "availability"] as const;
-
-/** A filial tem conta do Mercado Pago ativa? Sem ela, a busca nem aparece. */
-export function useCardMachineAvailability(
-  token: string | null | undefined,
-): boolean {
-  const query = useQuery({
-    queryKey: AVAILABILITY_KEY,
-    queryFn: () => api.payments.cardMachineAvailability(token as string),
-    enabled: Boolean(token),
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-  return query.data?.available === true;
-}
-
-/** "debmaster" e "master" sao a mesma bandeira para quem esta no balcao. */
-export function cardBrandLabel(brand: string | null): string {
-  if (!brand) return "";
-  const plain = brand.replace(/^deb/i, "");
-  if (/^master$/i.test(plain)) return "Mastercard";
-  if (/^amex$/i.test(plain)) return "Amex";
-  return plain.charAt(0).toUpperCase() + plain.slice(1).toLowerCase();
-}
-
-type Translate = (key: string, values?: Record<string, unknown>) => string;
-
-/** A linha do historico: "Elo •••• 1234 · aut. 123456". */
-export function cardMachineReceiptLabel(
-  receipt: CardMachineReceiptView,
-  t: Translate,
-): string | null {
-  if (!receipt.cardLast4) return null;
-  const brand = cardBrandLabel(receipt.cardBrand) || t(`cardMachine.type.${receipt.cardType}`);
-  return receipt.authorizationCode
-    ? t("cardMachine.receipt", {
-        brand,
-        last4: receipt.cardLast4,
-        auth: receipt.authorizationCode,
-      })
-    : t("cardMachine.receiptNoAuth", { brand, last4: receipt.cardLast4 });
-}
 
 function candidateLabel(candidate: CardMachineCandidate, t: Translate) {
   const brand = cardBrandLabel(candidate.cardBrand);
@@ -199,7 +152,10 @@ export function CardMachineLinkPicker({
                   <span className="card-machine-picker-candidate-cta">
                     {linkingId === candidate.providerPaymentId ? (
                       <>
-                        <Loader2 size={14} className="card-machine-picker-spin" />
+                        <Loader2
+                          size={14}
+                          className="card-machine-picker-spin"
+                        />
                         {t("cardMachine.linking")}
                       </>
                     ) : (

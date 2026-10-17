@@ -45,11 +45,11 @@ import {
   parseMoneyInput,
 } from "../../ui/formatters";
 import { paymentMethodLabel } from "../billing/billing.utils";
+import { CardMachineLinkPicker } from "../billing/CardMachineLinkPicker";
 import {
-  CardMachineLinkPicker,
   cardMachineReceiptLabel,
   useCardMachineAvailability,
-} from "../billing/CardMachineLinkPicker";
+} from "../billing/card-machine-labels";
 import { splitRemainingCents } from "../billing/payment-balances";
 import { PrintButton } from "../documents/PrintButton";
 import "./payment-panel.css";
@@ -249,9 +249,7 @@ export function PaymentPanel({
   // Alvo do registro: com divisao criada o backend EXIGE billSplitId, entao o
   // alvo e sempre um quinhao em aberto (derivado — quitou por outra via, o
   // alvo avanca sozinho para o proximo quinhao aberto).
-  const openSplits = splits.filter(
-    (split) => splitRemainingCents(split) > 0,
-  );
+  const openSplits = splits.filter((split) => splitRemainingCents(split) > 0);
   const selectedSplit =
     openSplits.find((split) => split.id === targetSplitId) ??
     (splits.length > 0 ? (openSplits[0] ?? null) : null);

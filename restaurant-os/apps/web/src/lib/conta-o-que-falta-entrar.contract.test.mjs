@@ -2025,10 +2025,19 @@ test("o rodape do recibo e fixo: a acao do fluxo no tom, o resto em pilulas que 
   assert.match(pilula, /min-block-size: 2\.75rem;/);
   assert.match(pilula, /border: 1px solid var\(--ros-border-strong\);/);
   assert.match(pilula, /border-radius: var\(--ros-radius-pill\);/);
-  /* Um primario por acao do fluxo, os quatro que `getBillWorkflowState` da. */
+  /*
+   * Um primario por acao do fluxo, os quatro que `getBillWorkflowState` da,
+   * mais "Revisar recebimentos" (17/10/2026), que toma o lugar de "Receber"
+   * enquanto ha recebimento do garcom esperando o caixa: os dois nunca
+   * aparecem juntos.
+   */
   assert.equal(
     painel.split('className="bil-btn is-primary bil-primary"').length - 1,
-    4,
+    5,
+  );
+  assert.match(
+    painel,
+    /primaryAction === "register-payment" && !pendingReceipts && \(/,
   );
   for (const acao of [
     "request-payment",

@@ -54,6 +54,13 @@
       "walls": ["BLK-TEF-001"],
       "reason": "Maquininha/TEF sem homologação em aparelho real; a produção resolve false por parede."
     },
+    "TERMINAL_ORDERS": {
+      "scope": "OUT",
+      "resolved": [false],
+      "enforcement": ["ENV:TERMINAL_ORDERS", "PRODUCTION_GRANT:TerminalOrdersGrant"],
+      "walls": ["BLK-TEF-001"],
+      "reason": "Point Smart pela API de Orders (15/10/2026): provada só no simulador do Mercado Pago; desligada por padrão e, ligada, ainda exige a liberação por filial (SuperAdmin + step-up). Entra no GO só com prova num aparelho real."
+    },
     "PUBLIC_VOUCHER_ON_DELIVERY": {
       "scope": "IN",
       "resolved": [true],

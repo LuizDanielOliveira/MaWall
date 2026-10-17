@@ -47,8 +47,8 @@ const stubs = {
   "./PixChargeButton": { PixChargeButton: () => null },
   "./BillReceiptReview": { __esModule: true, default: () => null },
   // A faixa da maquininha tem prova propria (card-machine-link-picker.behavior).
-  "../billing/CardMachineLinkPicker": {
-    CardMachineLinkPicker: () => null,
+  "../billing/CardMachineLinkPicker": { CardMachineLinkPicker: () => null },
+  "../billing/card-machine-labels": {
     useCardMachineAvailability: () => false,
     cardMachineReceiptLabel: () => null,
   },

@@ -16,7 +16,7 @@ let searchError = null;
 let registerError = null;
 let calls = [];
 
-const module = loadComponent("components/billing/CardMachineLinkPicker.tsx", {
+const apiStub = {
   "react-i18next": { useTranslation: () => ({ t: (key, values) => (values ? `${key}|${JSON.stringify(values)}` : key) }) },
   "../../lib/api": {
     api: {
@@ -37,8 +37,9 @@ const module = loadComponent("components/billing/CardMachineLinkPicker.tsx", {
   },
   "../../lib/operator-error": { operatorErrorMessage: (error, _t, fallback) => error?.mensagem ?? fallback },
   "../../ui/formatters": { formatCurrency: (cents) => `R$ ${(cents / 100).toFixed(2)}`, formatTime: () => "14:32" },
-});
-const { CardMachineLinkPicker, cardBrandLabel, cardMachineReceiptLabel } = module;
+};
+const { CardMachineLinkPicker } = loadComponent("components/billing/CardMachineLinkPicker.tsx", apiStub);
+const { cardBrandLabel, cardMachineReceiptLabel } = loadComponent("components/billing/card-machine-labels.ts", apiStub);
 
 const candidate = {
   providerPaymentId: "9876543210",
