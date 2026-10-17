@@ -162,7 +162,7 @@ describe('PaymentCharges tenant boundary', () => {
     ]);
   });
 
-  it('lists A/B once in SystemScope and processes each owner in its own TenantScope', async () => {
+  it('lists A/B in SystemScope and processes each owner once in its own TenantScope', async () => {
     const rows: ChargeRow[] = ['a', 'b'].map((suffix) => ({
       id: `charge-${suffix}`,
       tenantId: `tenant-${suffix}`,
@@ -180,7 +180,12 @@ describe('PaymentCharges tenant boundary', () => {
 
     await monitor.tick();
 
+    // Duas listagens no SystemScope por ciclo desde a maquininha (16/10/2026):
+    // a fila principal e o rodizio das paradas com marca (`cotaDasParadas`).
+    // As duas so leem id/tenant/branch; cada dono continua processado no
+    // proprio TenantScope, uma vez.
     expect(scopes).toEqual([
+      'system:payment-reconciliation-sweep',
       'system:payment-reconciliation-sweep',
       'tenant:tenant-a',
       'tenant:tenant-b',
@@ -189,7 +194,7 @@ describe('PaymentCharges tenant boundary', () => {
       expect.objectContaining({
         name: 'payment-reconciliation-sweep',
         owner: 'PaymentChargesService.listSystemSweepCharges',
-        count: 1,
+        count: 2,
       }),
     ]);
   });
