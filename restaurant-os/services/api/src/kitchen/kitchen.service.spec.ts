@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import {
+  BillStatus,
   DeliveryStatus,
   KitchenTicketStatus,
   OrderChannel,
@@ -7,6 +8,7 @@ import {
   OrderOrigin,
   OrderStatus,
   StationType,
+  TableStatus,
 } from '@prisma/client';
 import { KitchenService } from './kitchen.service';
 
@@ -21,6 +23,7 @@ describe('KitchenService ticket filters', () => {
     const prisma = {
       kitchenTicket: {
         findMany: jest.fn().mockResolvedValue([]),
+        findFirst: jest.fn(),
       },
       user: { findMany: jest.fn().mockResolvedValue([]) },
     };
@@ -64,6 +67,25 @@ describe('KitchenService ticket filters', () => {
         }) as unknown,
       }),
     );
+  });
+
+  it('detail and mutation snapshots preserve the waiter name used in queue cards', async () => {
+    const { prisma, service } = createService();
+    prisma.kitchenTicket.findFirst.mockResolvedValue({
+      id: 'ticket-1',
+      order: { session: { waiterId: 'waiter-1' } },
+    });
+    prisma.user.findMany.mockResolvedValue([{ id: 'waiter-1', name: 'Ana' }]);
+
+    expect(
+      await service.findOne(user as never, 'kitchen', 'ticket-1'),
+    ).toMatchObject({
+      order: { session: { waiterId: 'waiter-1', waiterName: 'Ana' } },
+    });
+    expect(prisma.user.findMany).toHaveBeenCalledWith({
+      where: { id: { in: ['waiter-1'] }, tenantId: user.tenantId },
+      select: { id: true, name: true },
+    });
   });
 
   it('applies status, station and table filters to the bar queue', async () => {
@@ -215,10 +237,9 @@ describe('KitchenService ticket filters', () => {
           }) as unknown,
         }),
       );
-      const args = prisma.kitchenTicket.findMany.mock.calls[0][0] as {
-        take?: number;
-        where: { OR: Array<Record<string, unknown>> };
-      };
+      const [args] = prisma.kitchenTicket.findMany.mock.calls[0] as [
+        { take?: number; where: { OR: Array<Record<string, unknown>> } },
+      ];
       expect(args.take).toBeUndefined();
       expect(args.where.OR[0].createdAt).toBeUndefined();
     } finally {
@@ -414,9 +435,7 @@ describe('KitchenService delivery concurrency guards', () => {
       'O ticket mudou de sessao. Atualize a mesa antes de entregar.',
     );
 
-    const lockQuery = tx.$queryRaw.mock.calls[0]?.[0] as {
-      values: unknown[];
-    };
+    const [lockQuery] = tx.$queryRaw.mock.calls[0] as [{ values: unknown[] }];
     expect(lockQuery.values).toEqual(
       expect.arrayContaining([
         'ticket-1',
@@ -794,6 +813,249 @@ describe('KitchenService: trava e guarda do passe', () => {
     expect(emit).toHaveBeenCalledTimes(1);
     expect(tx.orderItem.updateMany).toHaveBeenCalledTimes(1);
   });
+
+  it('replaying a ready item on a READY ticket preserves its timestamp without writes or realtime', async () => {
+    const readyAt = new Date('2026-10-16T12:00:00Z');
+    const ticket = {
+      id: 'ticket-1',
+      status: KitchenTicketStatus.READY,
+      readyAt,
+      items: [
+        {
+          orderItemId: 'item-1',
+          orderItem: { status: OrderItemStatus.READY },
+        },
+      ],
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
+      kitchenTicket: {
+        findFirst: jest.fn().mockResolvedValue(ticket),
+        update: jest.fn(),
+      },
+      orderItem: { findMany: jest.fn(), updateMany: jest.fn() },
+    };
+    const { service, realtime } = build(tx, ticket);
+
+    await expect(
+      service.readyItem(user as never, 'kitchen', 'ticket-1', 'item-1'),
+    ).resolves.toMatchObject({ readyAt });
+
+    expect(tx.kitchenTicket.update).not.toHaveBeenCalled();
+    expect(tx.orderItem.findMany).not.toHaveBeenCalled();
+    expect(tx.orderItem.updateMany).not.toHaveBeenCalled();
+    expect(realtime.emitToBranch).not.toHaveBeenCalled();
+  });
+});
+
+describe('KitchenService bounded mutation reads', () => {
+  const user = { sub: 'user-1', tenantId: 'tenant-1', branchId: 'branch-1' };
+
+  function build() {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'ticket-1' }]),
+      kitchenTicket: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'ticket-1',
+          orderId: 'order-1',
+          kitchenStationId: 'station-1',
+          status: KitchenTicketStatus.OPEN,
+          kitchenStation: { name: 'Bar' },
+          order: {
+            tableSessionId: null,
+            origin: OrderOrigin.INTERNAL,
+            channel: OrderChannel.DINE_IN,
+            delivery: null,
+          },
+          items: [{ orderItemId: 'item-1' }],
+        }),
+        update: jest.fn().mockResolvedValue({ id: 'ticket-1' }),
+      },
+      orderItem: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      order: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          tenantId: user.tenantId,
+          branchId: user.branchId,
+          tableSessionId: null,
+          status: OrderStatus.PARTIALLY_READY,
+          items: [
+            { status: OrderItemStatus.IN_PREPARATION },
+            { status: OrderItemStatus.READY },
+          ],
+        }),
+        update: jest.fn().mockResolvedValue({ id: 'order-1' }),
+      },
+      tableSession: { findUnique: jest.fn() },
+      restaurantTable: {
+        update: jest.fn().mockResolvedValue({ id: 'table-1' }),
+      },
+      tableStatusHistory: { create: jest.fn() },
+      tableSessionEvent: { create: jest.fn() },
+    };
+    const prisma = {
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+        callback(tx),
+      ),
+      kitchenTicket: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'ticket-1' }),
+      },
+    };
+    const events = { appendWithin: jest.fn() };
+    const service = new KitchenService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      { emitToBranch: jest.fn() } as never,
+      {
+        consumeOrderItemsAtTiming: jest.fn().mockResolvedValue([]),
+        auditConsumption: jest.fn(),
+      } as never,
+      events as never,
+    );
+    return { tx, prisma, events, service };
+  }
+
+  it('starting bar preparation preserves an order already partly ready in another station', async () => {
+    const { tx, events, service } = build();
+
+    await service.startTicket(user as never, 'bar', 'ticket-1', {});
+
+    expect(tx.order.update).not.toHaveBeenCalled();
+    expect(events.appendWithin).not.toHaveBeenCalled();
+    expect(tx.kitchenTicket.update).toHaveBeenCalledWith({
+      where: { id: 'ticket-1' },
+      data: {
+        status: KitchenTicketStatus.IN_PREPARATION,
+        startedAt: expect.any(Date) as unknown,
+      },
+    });
+    expect(tx.kitchenTicket.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: {
+          kitchenStation: { select: { name: true } },
+          order: {
+            select: {
+              tableSessionId: true,
+              origin: true,
+              channel: true,
+              delivery: { select: { status: true } },
+            },
+          },
+          items: {
+            select: {
+              orderItemId: true,
+              orderItem: { select: { status: true } },
+            },
+          },
+        },
+      }),
+    );
+  });
+
+  it('starting the first ticket also advances the durable order projection', async () => {
+    const { tx, events, service } = build();
+    tx.order.findUnique.mockResolvedValue({
+      id: 'order-1',
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      tableSessionId: null,
+      status: OrderStatus.SENT,
+      items: [{ status: OrderItemStatus.IN_PREPARATION }],
+    });
+
+    await service.startTicket(user as never, 'bar', 'ticket-1', {});
+
+    expect(tx.order.update).toHaveBeenCalledWith({
+      where: { id: 'order-1' },
+      data: { status: OrderStatus.IN_PREPARATION },
+    });
+    expect(events.appendWithin).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        eventType: 'order.status.changed',
+        payload: {
+          orderId: 'order-1',
+          fromStatus: OrderStatus.SENT,
+          status: OrderStatus.IN_PREPARATION,
+        },
+      }),
+    );
+  });
+
+  it.each([
+    { remaining: true, bill: BillStatus.OPEN, expected: null },
+    { remaining: false, bill: BillStatus.OPEN, expected: TableStatus.OCCUPIED },
+    {
+      remaining: false,
+      bill: BillStatus.PARTIALLY_PAID,
+      expected: TableStatus.WAITING_PAYMENT,
+    },
+  ])(
+    'delivery recalculates table state from a bounded existence query: %j',
+    async ({ remaining, bill, expected }) => {
+      const { tx, service } = build();
+      tx.kitchenTicket.findFirst.mockResolvedValue({
+        id: 'ticket-1',
+        orderId: 'order-1',
+        kitchenStationId: 'station-1',
+        status: KitchenTicketStatus.READY,
+        kitchenStation: { name: 'Bar' },
+        order: {
+          tableSessionId: 'session-1',
+          origin: OrderOrigin.INTERNAL,
+          channel: OrderChannel.DINE_IN,
+          delivery: null,
+        },
+        items: [{ orderItemId: 'item-1' }],
+      });
+      tx.tableSession.findUnique.mockResolvedValue({
+        table: {
+          id: 'table-1',
+          status: TableStatus.ORDER_IN_PROGRESS,
+          currentSessionId: 'session-1',
+        },
+        bill: { status: bill },
+        orders: remaining ? [{ id: 'order-2' }] : [],
+      });
+
+      await service.deliverTicket(user as never, 'bar', 'ticket-1', {});
+
+      expect(tx.tableSession.findUnique).toHaveBeenCalledWith({
+        where: { id: 'session-1' },
+        select: {
+          table: { select: { id: true, status: true, currentSessionId: true } },
+          bill: { select: { status: true } },
+          orders: {
+            where: {
+              status: { not: OrderStatus.CANCELLED },
+              items: {
+                some: {
+                  status: {
+                    in: [
+                      OrderItemStatus.QUEUED,
+                      OrderItemStatus.SENT,
+                      OrderItemStatus.IN_PREPARATION,
+                      OrderItemStatus.READY,
+                    ],
+                  },
+                },
+              },
+            },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      });
+      if (expected) {
+        expect(tx.restaurantTable.update).toHaveBeenCalledWith({
+          where: { id: 'table-1' },
+          data: { status: expected },
+        });
+      } else {
+        expect(tx.restaurantTable.update).not.toHaveBeenCalled();
+      }
+    },
+  );
 });
 
 /**
@@ -1044,7 +1306,7 @@ describe('KitchenService: o passe nao conclui pedido de canal', () => {
     // chegaria aqui SEM a corrida, viraria CUSTOMER_HANDOFF e o passe gravaria
     // "Entregue ao cliente" com o entregador ainda na loja. `delivery` virou
     // obrigatorio em `PassReleaseOrder` (o tsc recusa o include sem ele) e esta
-    // assercao trava a consulta, com o `deliveredBy` que a tela usa no rotulo.
+    // assercao trava a consulta minima usada durante a transacao.
     const { service, consultas } = build(
       ticketPronto({
         origin: OrderOrigin.PUBLIC_LINK,
@@ -1060,9 +1322,10 @@ describe('KitchenService: o passe nao conclui pedido de canal', () => {
     expect(consultas[0]).toMatchObject({
       include: {
         order: {
-          include: {
+          select: {
+            origin: true,
+            channel: true,
             delivery: { select: { status: true } },
-            channelLink: { select: { deliveredBy: true } },
           },
         },
       },

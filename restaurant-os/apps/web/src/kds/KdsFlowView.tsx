@@ -35,6 +35,7 @@ type KdsFlowViewProps = {
   filtered: KdsTicketVM[];
   coarseNow: number;
   busyTicketId: string | null;
+  busyTicketIds?: ReadonlySet<string>;
   recentIds: Set<string>;
   selectedTicketId: string | null;
   demo: boolean;
@@ -59,6 +60,7 @@ export function KdsFlowView({
   filtered,
   coarseNow,
   busyTicketId,
+  busyTicketIds,
   recentIds,
   selectedTicketId,
   demo,
@@ -96,6 +98,7 @@ export function KdsFlowView({
   // window or a request in flight, then the selection, then the arrival.
   const keep = new Set<string>(pending.keys());
   if (busyTicketId) keep.add(busyTicketId);
+  busyTicketIds?.forEach((id) => keep.add(id));
   if (selectedTicketId) keep.add(selectedTicketId);
 
   const starts = groups
@@ -232,7 +235,7 @@ export function KdsFlowView({
                   vm={vm}
                   kind={kind}
                   mode={mode}
-                  busy={busyTicketId === vm.id}
+                  busy={busyTicketIds?.has(vm.id) || busyTicketId === vm.id}
                   recent={recentIds.has(vm.id)}
                   selected={selectedTicketId === vm.id}
                   demo={demo}

@@ -15,10 +15,11 @@
  *     estiver por cima do botão, o passo falha em vez de "clicar através".
  *     Nenhum passo chama handler de React na mão.
  *   • O APP. Router, React Query, i18n, fila offline, formatação de dinheiro,
- *     estado de sessão — tudo é o código que vai para produção. A jornada
- *     inteira acontece em UM documento, como no tablet do garçom.
+ *     estado de sessão — tudo é o código que vai para produção. A troca explícita
+ *     garçom/caixa recarrega o app conservando o estado do dublê.
  *   • O ROTEIRO. A sequência é a do salão: abrir mesa → lançar item → enviar →
- *     produção/entrega → pedir conta → receber → fechar. As afirmações são de
+ *     produção/entrega → pedir conta → garçom informa recebimento → caixa
+ *     confere e confirma → fechar. As afirmações são de
  *     EFEITO VISÍVEL (o que apareceu na tela), não de "a requisição saiu 200".
  *
  * DUBLÊ — declarado, não escondido:
@@ -52,7 +53,7 @@
  *
  * nº17 JORNADA EM NAVEGADOR. O gate de qualidade visita rotas ISOLADAS: prova
  *      as TELAS, nunca o FLUXO. Aqui a mesa aberta no passo 1 é a mesma que
- *      recebe item no 3, conta no 9 e liberação no 12.
+ *      recebe item no 3, conta no 10 e liberação no 13.
  *
  * nº16 pt-BR / en-US. A jornada INTEIRA roda duas vezes, uma por idioma — o
  *      idioma vem de onde vem em produção: `locale` das configurações da filial
@@ -69,7 +70,8 @@
  * CUSTO DE CI — a decisão, e por que ela é esta
  * ═════════════════════════════════════════════════════════════════════════════
  *
- * UM viewport (`waiter-360`) e UM tema (claro). A matriz do gate de qualidade
+ * UM viewport do garçom (`waiter-360`), caixa em desktop e UM tema (claro).
+ * A matriz do gate de qualidade
  * já cobre 9 larguras × 2 temas × ~26 rotas do garçom e do admin: repetir isso
  * aqui multiplicaria por 4 o passo mais caro do CI para reprovar as mesmas
  * coisas com outro nome. O que este gate mede — sequência, transição de estado
@@ -91,7 +93,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -135,18 +137,26 @@ const requestedLocales = process.argv
   ?.slice("--locale=".length)
   .split(",")
   .filter(Boolean) ?? ["pt-BR", "en-US"];
+const screenshotsDirectory = process.argv
+  .find((argument) => argument.startsWith("--screenshots-dir="))
+  ?.slice("--screenshots-dir=".length);
 
 const STEP_TIMEOUT_MS = 15_000;
 const FROZEN_NOW = "2026-07-14T12:00:00.000Z";
 
-main().catch((error) => {
-  console.error(
-    `FAIL web journey smoke: ${
-      error instanceof Error ? (error.stack ?? error.message) : String(error)
-    }`,
-  );
-  process.exit(1);
-});
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  main().catch((error) => {
+    console.error(
+      `FAIL web journey smoke: ${
+        error instanceof Error ? (error.stack ?? error.message) : String(error)
+      }`,
+    );
+    process.exit(1);
+  });
+}
 
 async function main() {
   const viewport = VIEWPORTS[requestedViewport];
@@ -242,7 +252,10 @@ async function main() {
           )}`,
         ].join("\n"),
       );
-      process.exit(1);
+      // Preserve the finally block: a failed browser step must also stop
+      // Chromium and the preview instead of orphaning their processes.
+      process.exitCode = 1;
+      return;
     }
 
     console.log(
@@ -255,12 +268,13 @@ async function main() {
               "built apps/web artifact served by the quality preview",
               "headless Chromium driven over raw CDP",
               "hit-tested pointer input (elementFromPoint before every tap)",
-              "single document: router, react-query, i18n and offline queue are production code",
+              "router, react-query, i18n and offline queue are production code",
               "assertions are on rendered effect, not on HTTP status",
             ],
             doubled: [
               "the /api backend is an in-page chained state machine, not NestJS",
               "kitchen READY transition (KDS actor) is applied by the double and reported as kind=double",
+              "cashier/waiter identities switch explicitly in the fixture; login security is covered by API integration tests",
               "the clock is frozen",
             ],
             notProven: [
@@ -270,10 +284,11 @@ async function main() {
           },
           matrix: {
             viewport: requestedViewport,
+            cashierViewport: "desktop",
             theme: requestedTheme,
             locales: requestedLocales,
             rationale:
-              "One viewport and one theme on purpose: sequence, state transition and copy are invariant to width and theme, and the browser quality gate already audits 9 widths x 2 themes. The dimension this gate adds is LANGUAGE, and it runs once per language.",
+              "The waiter uses the selected viewport and the cashier uses desktop, as required by the app viewport gate. One theme; geometry remains covered by the browser quality matrix. This gate adds chained role handoff and LANGUAGE.",
           },
           runs: runs.map((run) => ({
             locale: run.locale,
@@ -290,6 +305,7 @@ async function main() {
             // corrida voltando a crescer.
             languageSettledMs: run.languageSettledMs ?? null,
             anchors: run.anchors,
+            screenshots: run.screenshots,
           })),
         },
         null,
@@ -358,6 +374,7 @@ async function runScenario({
     steps: [],
     anchors: {},
     requests: [],
+    screenshots: [],
     failures: [],
   };
 
@@ -415,7 +432,7 @@ async function runScenario({
       "document.readyState",
     );
 
-    const context = { cdp, run, previewUrl };
+    const context = { cdp, run, previewUrl, viewport };
     await waitForLanguageSettled(context);
     if (scenario === "journey") await driveJourney(context);
     else await driveEmptyStates(context);
@@ -436,6 +453,7 @@ async function runScenario({
       );
     }
   } catch (error) {
+    await captureJourneyScreenshot({ cdp, run }, "failure").catch(() => {});
     const diagnostic = await snapshot(cdp).catch(() => null);
     run.failures.push(
       `${error instanceof Error ? error.message : String(error)}${
@@ -708,8 +726,13 @@ async function driveJourney(context) {
       context.cdp,
       ".wt-secondary-action-list .wt-action-tile",
     );
-    assertIncludes(actions, anchors["detail.closeBill"], "ação «pedir conta»");
-    context.run.anchors["detail.closeBill"] = anchors["detail.closeBill"];
+    assertIncludes(
+      actions,
+      anchors["checkout.handoff.reviewBill"],
+      "ação «pedir conta»",
+    );
+    context.run.anchors["checkout.handoff.reviewBill"] =
+      anchors["checkout.handoff.reviewBill"];
     const tile = await evaluate(
       context.cdp,
       ({ needle }) => {
@@ -727,7 +750,7 @@ async function driveJourney(context) {
           hint: (hint?.textContent ?? "").trim(),
         };
       },
-      { needle: anchors["detail.closeBill"] },
+      { needle: anchors["checkout.handoff.reviewBill"] },
     );
     assertEqual(Boolean(tile), true, "ação «pedir conta» na lista");
     assertEqual(
@@ -823,127 +846,363 @@ async function driveJourney(context) {
     await tapByText(
       context.cdp,
       ".wt-secondary-action-list .wt-action-tile",
+      anchors["checkout.handoff.reviewBill"],
+    );
+    await waitForSelector(context.cdp, ".wt-cashier-handoff");
+    await tapByText(
+      context.cdp,
+      ".wt-checkout-page .wt-btn-primary",
       anchors["detail.closeBill"],
     );
     await waitForCondition(
       context.cdp,
-      () =>
-        document.querySelector(".wt-now-action .wt-primary-cta")?.textContent ??
-        "",
+      () => globalThis.__journey.snapshot().bills[0]?.status,
       undefined,
       STEP_TIMEOUT_MS,
-      "CTA de recebimento",
-      (value) => String(value).includes(anchors["tables.action.receive"]),
-      { anchor: anchors["tables.action.receive"] },
+      "conta encaminhada ao caixa",
+      (value) => value === "PAYMENT_REQUESTED",
     );
-    context.run.anchors["tables.action.receive"] =
-      anchors["tables.action.receive"];
     const world = await world_(context.cdp);
-    assertEqual(world.bills[0].status, "PAYMENT_REQUESTED", "conta solicitada");
+    assertEqual(world.bills[0].paidCents, 0, "encaminhar não recebe dinheiro");
+    assertEqual(
+      world.bills[0].payments.length,
+      0,
+      "encaminhar não cria pagamento",
+    );
     assertEqual(
       world.tables[0].status,
       "WAITING_PAYMENT",
-      "mesa aguardando pagamento",
+      "mesa aguardando o caixa",
     );
-    return "conta pedida: mesa em WAITING_PAYMENT e a ação da mesa virou «receber»";
-  });
-
-  await step(context, "11-register-payment", "ui", async () => {
-    await tap(context.cdp, ".wt-now-action .wt-primary-cta");
-    await waitForSelector(context.cdp, ".wt-checkout-page .wt-hero-payment");
-    const hero = await text(context.cdp, ".wt-hero-payment");
+    const handoff = await text(context.cdp, ".wt-cashier-handoff");
+    assertIncludes(
+      [handoff],
+      anchors["checkout.handoff.waitingTitle"],
+      "estado de espera pelo caixa",
+    );
+    context.run.anchors["checkout.handoff.waitingTitle"] =
+      anchors["checkout.handoff.waitingTitle"];
+    const balance = await evaluate(context.cdp, () =>
+      [...document.querySelectorAll(".wt-payment-balance strong")].map(
+        (node) => node.textContent ?? "",
+      ),
+    );
     assertEqual(
-      moneyDigits(hero).startsWith(String(totalCents)),
+      balance.some((value) => moneyCents(value) === totalCents),
       true,
-      "valor em aberto no cabeçalho do recebimento",
+      "saldo integral preservado no handoff",
     );
-    // "Pagamento total" preenche o valor exato — é o caminho que o garçom usa.
-    await tap(context.cdp, ".wt-payment-split button:nth-of-type(1)");
-    await waitForCondition(
-      context.cdp,
-      () =>
-        document.querySelector(".wt-actions-fixed .wt-btn-primary")?.disabled,
-      undefined,
-      STEP_TIMEOUT_MS,
-      "botão de registrar habilitado",
-      (value) => value === false,
-    );
-    const registerLabel = await text(
-      context.cdp,
-      ".wt-actions-fixed .wt-btn-primary",
+    const financialWrites = await evaluate(context.cdp, () =>
+      globalThis.__journey.log.filter(
+        (entry) =>
+          entry.method !== "GET" &&
+          /\/bills\/[^/]+\/(payments|close|split)(?:\/|$)/.test(entry.path),
+      ),
     );
     assertEqual(
-      moneyCents(registerLabel),
-      totalCents,
-      "valor no botão de registrar",
+      financialWrites.length,
+      0,
+      "garçom não escreveu pagamento, fechamento financeiro ou divisão",
     );
-    context.run.anchors["checkout.register"] = registerLabel.replace(
-      /[\d.,]+/g,
-      "#",
-    );
-    await tap(context.cdp, ".wt-actions-fixed .wt-btn-primary");
-    // O dinheiro tem de SAIR. Sem esta espera, um toque que não vira requisição
-    // apareceria depois como "a tela de sucesso não abriu" — sintoma três
-    // passos à frente da causa.
-    await waitForCall(context.cdp, "POST", "/payments", async () => ({
-      botão: await text(context.cdp, ".wt-actions-fixed"),
-    }));
-    await waitForSelector(context.cdp, ".wt-payment-success");
-    const receipt = await text(context.cdp, ".wt-payment-receipt strong");
-    assertEqual(
-      moneyCents(receipt),
-      totalCents,
-      "valor recebido no comprovante",
-    );
-    const balance = await evaluate(
-      context.cdp,
-      () =>
-        [...document.querySelectorAll(".wt-payment-balance > div")].map(
-          (row) => row.querySelector("strong")?.textContent ?? "",
-        ),
-      undefined,
-    );
-    assertEqual(moneyCents(balance[0]), totalCents, "aplicado no comprovante");
-    assertEqual(moneyCents(balance[1]), 0, "restante no comprovante");
-    const world = await world_(context.cdp);
-    assertEqual(world.bills[0].paidCents, totalCents, "pago no dublê");
-    assertEqual(world.bills[0].status, "PAID", "conta quitada");
-    return "pagamento registrado: comprovante com o valor recebido e restante zerado";
+    return "garçom encaminhou ao caixa: saldo integral, nenhum pagamento e mesa em WAITING_PAYMENT";
   });
 
-  await step(context, "12-release-table", "ui", async () => {
-    await tapByText(
+  await step(context, "11-declare-receipt", "ui", async () => {
+    await waitForSelector(context.cdp, ".wt-receipt-declaration-form");
+    const method = await evaluate(
       context.cdp,
-      ".wt-actions-fixed .wt-btn-primary",
-      anchors["checkout.finishTable"],
+      () => document.querySelector('select[name="receiptMethod"]')?.value,
     );
-    await waitForSelector(context.cdp, ".wt-actions-confirm");
-    await tapByText(
+    assertEqual(method, "CASH", "forma informada pelo garçom");
+    await typeInto(
       context.cdp,
-      ".wt-actions-confirm .wt-btn-primary",
-      anchors["checkout.confirmRelease"],
+      'input[name="receiptAmount"]',
+      (totalCents / 100)
+        .toFixed(2)
+        .replace(".", locale === "pt-BR" ? "," : "."),
     );
-    await waitForCondition(
+    await typeInto(
       context.cdp,
-      () => document.querySelector(".wt-payment-receipt")?.textContent ?? "",
-      undefined,
-      STEP_TIMEOUT_MS,
-      "título de mesa liberada",
-      (value) => String(value).includes(anchors["checkout.releasedTitle"]),
-      { anchor: anchors["checkout.releasedTitle"] },
+      'input[name="receiptReference"]',
+      "REC-JOURNEY-01",
     );
-    context.run.anchors["checkout.releasedTitle"] =
-      anchors["checkout.releasedTitle"];
+    await typeInto(
+      context.cdp,
+      'textarea[name="receiptNote"]',
+      "Mesa 01 · recebido do cliente",
+    );
+    const declareLabel = await text(
+      context.cdp,
+      '.wt-receipt-declaration-form button[type="submit"]',
+    );
+    assertEqual(
+      declareLabel,
+      anchors["checkout.receipt.submit"],
+      "ação de informar recebimento",
+    );
+    context.run.anchors["checkout.receipt.submit"] = declareLabel;
+    await tap(
+      context.cdp,
+      '.wt-receipt-declaration-form button[type="submit"]',
+    );
+    await waitForSelector(
+      context.cdp,
+      '[data-receipt-status="PENDING_REVIEW"]',
+    );
     const world = await world_(context.cdp);
-    assertEqual(world.bills[0].status, "CLOSED", "conta fechada");
-    assertEqual(world.sessions[0].status, "CLOSED", "sessão encerrada");
+    assertEqual(world.bills[0].paidCents, 0, "declaração não baixa o saldo");
+    assertEqual(
+      world.bills[0].payments.length,
+      0,
+      "declaração não cria pagamento",
+    );
+    assertEqual(
+      world.bills[0].status,
+      "PAYMENT_REQUESTED",
+      "declaração não quita a conta",
+    );
     assertEqual(
       world.tables[0].status,
-      "DIRTY",
-      "mesa liberada para limpeza (autoSetTableDirtyAfterSessionClose)",
+      "WAITING_PAYMENT",
+      "mesa ainda aguarda caixa",
     );
-    await tap(context.cdp, ".wt-actions-fixed .wt-btn-primary");
+    assertEqual(
+      world.bills[0].receiptDeclarations.length,
+      1,
+      "um recebimento informado",
+    );
+    const receipt = world.bills[0].receiptDeclarations[0];
+    assertEqual(
+      receipt.status,
+      "PENDING_REVIEW",
+      "recebimento aguarda conferência",
+    );
+    assertEqual(receipt.amountCents, totalCents, "valor informado preservado");
+    assertEqual(receipt.declaredBy, "journey-waiter", "autoria da declaração");
+    assertEqual(
+      receipt.proofReference,
+      "REC-JOURNEY-01",
+      "referência informada preservada",
+    );
+    const visible = await text(context.cdp, ".wt-receipt-declarations");
+    assertIncludes(
+      [visible],
+      anchors["checkout.receipt.allDeclared"],
+      "não cobrar novamente enquanto aguarda conferência",
+    );
+    context.run.anchors["checkout.receipt.allDeclared"] =
+      anchors["checkout.receipt.allDeclared"];
+    const financialWrites = await evaluate(context.cdp, () =>
+      globalThis.__journey.log.filter(
+        (entry) =>
+          entry.method !== "GET" &&
+          /\/bills\/[^/]+\/(payments|close|split)(?:\/|$)/.test(entry.path),
+      ),
+    );
+    assertEqual(
+      financialWrites.length,
+      0,
+      "garçom informou recebimento sem escrita financeira",
+    );
+    return "garçom informou o recebimento e sua referência; saldo integral, nenhum Payment e aviso para não cobrar novamente";
+  });
+
+  await step(context, "12-confirm-receipt", "ui", async () => {
+    // Outro ator, outra sessão da UI; a mesma declaração chega ao caixa.
+    await switchJourneyActor(context, "cashier", "/app/billing");
+    const reviewSelector = '[data-testid="bill-receipt-review"]';
+    await waitForSelector(context.cdp, reviewSelector);
+    const before = await world_(context.cdp);
+    assertEqual(
+      before.bills[0].paidCents,
+      0,
+      "caixa abre declaração ainda sem baixa",
+    );
+    assertEqual(
+      before.bills[0].payments.length,
+      0,
+      "abrir conferência não cria pagamento",
+    );
+    const receipt = before.bills[0].receiptDeclarations[0];
+    const itemSelector = `${reviewSelector} [data-receipt-declaration-id="${receipt.id}"]`;
+    const item = await text(context.cdp, itemSelector);
+    assertIncludes([item], "REC-JOURNEY-01", "caixa vê a referência original");
+    assertIncludes([item], "Garçom da jornada", "caixa vê quem declarou");
+    const title = await text(context.cdp, `${reviewSelector} .bil-eyebrow`);
+    assertEqual(
+      title,
+      anchors["billing.receiptReview.title"],
+      "título da conferência",
+    );
+    context.run.anchors["billing.receiptReview.title"] = title;
+    await tapByText(
+      context.cdp,
+      `${itemSelector} .bil-receipt-actions button`,
+      anchors["billing.receiptReview.review"],
+    );
+    const confirmSelector = `${itemSelector} .bil-receipt-decision .is-primary`;
+    const disabledBeforeCheck = await evaluate(
+      context.cdp,
+      (selector) => document.querySelector(selector)?.disabled,
+      confirmSelector,
+    );
+    assertEqual(
+      disabledBeforeCheck,
+      true,
+      "caixa deve conferir antes de confirmar",
+    );
+    await tap(context.cdp, `${itemSelector} input[type="checkbox"]`);
+    const confirmLabel = await text(context.cdp, confirmSelector);
+    assertEqual(
+      confirmLabel,
+      anchors["billing.receiptReview.confirm"],
+      "ação de confirmação do caixa",
+    );
+    context.run.anchors["billing.receiptReview.confirm"] = confirmLabel;
+    await captureJourneyScreenshot(
+      context,
+      "12-cashier-review-before-confirmation",
+    );
+    await tap(context.cdp, confirmSelector);
+    await waitForCall(context.cdp, "POST", "/payments", async () => ({
+      tela: await text(context.cdp, ".billing-center"),
+    }));
+    await waitForCondition(
+      context.cdp,
+      () => document.querySelector(".bil-pay-v")?.textContent ?? "",
+      undefined,
+      STEP_TIMEOUT_MS,
+      "recibo do caixa",
+      (value) => moneyCents(value) === totalCents,
+    );
+    const balance = await evaluate(context.cdp, () =>
+      [...document.querySelectorAll(".bil-progress-legend b")].map(
+        (node) => node.textContent ?? "",
+      ),
+    );
+    assertEqual(
+      moneyCents(balance[0]),
+      totalCents,
+      "aplicado no comprovante do caixa",
+    );
+    assertEqual(moneyCents(balance[1]), 0, "restante no comprovante do caixa");
+    const world = await world_(context.cdp);
+    assertEqual(world.bills[0].paidCents, totalCents, "pago no dublê");
+    assertEqual(world.bills[0].status, "PAID", "conta quitada pelo caixa");
+    assertEqual(
+      world.bills[0].payments[0].createdBy,
+      "journey-cashier",
+      "autoria do recebimento",
+    );
+    assertEqual(
+      world.bills[0].payments.length,
+      1,
+      "um único pagamento canônico",
+    );
+    const confirmed = world.bills[0].receiptDeclarations[0];
+    assertEqual(confirmed.status, "CONFIRMED", "declaração confirmada");
+    assertEqual(
+      confirmed.reviewedBy,
+      "journey-cashier",
+      "autoria da conferência",
+    );
+    assertEqual(
+      confirmed.paymentId,
+      world.bills[0].payments[0].id,
+      "declaração vinculada ao pagamento",
+    );
+    await tap(context.cdp, `${reviewSelector} details summary`);
+    const confirmation = await text(
+      context.cdp,
+      `${itemSelector} .bil-receipt-status`,
+    );
+    assertEqual(
+      confirmation,
+      anchors["billing.receiptReview.confirmed"],
+      "conferência confirmada na tela",
+    );
+    context.run.anchors["billing.receiptReview.confirmed"] = confirmation;
+    return "caixa conferiu o recebimento do garçom e criou um único pagamento canônico; saldo zerado e autoria do caixa";
+  });
+
+  await step(context, "13-release-table", "ui", async () => {
+    // A conclusão financeira acontece na tela do caixa antes de liberar o salão.
+    await tapByText(
+      context.cdp,
+      ".bil-rc-actions .bil-primary",
+      anchors["billing.detail.closeBill"],
+    );
+    await waitForSelector(context.cdp, ".billing-confirmation");
+    await tapByText(
+      context.cdp,
+      ".billing-confirmation .is-primary",
+      anchors["billing.detail.confirm"],
+    );
+    await waitForCondition(
+      context.cdp,
+      () => globalThis.__journey.snapshot().bills[0]?.status,
+      undefined,
+      STEP_TIMEOUT_MS,
+      "conta concluída pelo caixa",
+      (value) => value === "CLOSED",
+    );
+    context.run.anchors["billing.detail.closeBill"] =
+      anchors["billing.detail.closeBill"];
+    const paidWorld = await world_(context.cdp);
+    assertEqual(
+      paidWorld.sessions[0].status,
+      "OPEN",
+      "fechar conta não libera a mesa silenciosamente",
+    );
+    assertEqual(
+      paidWorld.bills[0].closedBy,
+      "journey-cashier",
+      "autoria da conclusão financeira",
+    );
+
+    await switchJourneyActor(
+      context,
+      "waiter",
+      `/waiter/tables/${paidWorld.tables[0].id}`,
+    );
+    await waitForSelector(context.cdp, ".wt-now-action .wt-primary-cta");
+    await tapByText(
+      context.cdp,
+      ".wt-now-action .wt-primary-cta",
+      anchors["detail.finishTable"],
+    );
     await waitForSelector(context.cdp, ".wt-floor-page");
+    const world = await world_(context.cdp);
+    assertEqual(world.bills[0].status, "CLOSED", "conta fechada");
+    assertEqual(
+      world.sessions[0].status,
+      "CLOSED",
+      "sessão encerrada pelo garçom",
+    );
+    assertEqual(world.tables[0].status, "DIRTY", "mesa liberada para limpeza");
+    const financialWrites = await evaluate(context.cdp, () =>
+      globalThis.__journey.log.filter(
+        (entry) =>
+          entry.method !== "GET" &&
+          /\/bills\/[^/]+\/(payments|close)(?:\/|$)/.test(entry.path),
+      ),
+    );
+    assertEqual(
+      financialWrites.length,
+      2,
+      "uma cobrança e uma conclusão financeira",
+    );
+    assertEqual(
+      financialWrites.every((entry) => entry.actor === "cashier"),
+      true,
+      "somente o caixa executou as escritas financeiras",
+    );
+    // O garçom puro volta a «Minhas mesas»; a mesa liberada já não tem responsável.
+    await tapByText(
+      context.cdp,
+      ".wt-filter-chips .wt-chip",
+      anchors["tables.filters.all"],
+    );
     await waitForCondition(
       context.cdp,
       () =>
@@ -952,12 +1211,11 @@ async function driveJourney(context) {
         )?.textContent ?? "",
       undefined,
       STEP_TIMEOUT_MS,
-      "ação da mesa no salão após a liberação",
+      "ação de limpeza no salão",
       (value) => String(value).includes(anchors["detail.cleanAction"]),
-      { anchor: anchors["detail.cleanAction"] },
     );
     context.run.anchors["detail.cleanAction"] = anchors["detail.cleanAction"];
-    return "mesa fechada e de volta ao salão pedindo limpeza — o ciclo fechou";
+    return "caixa concluiu a conta; garçom encerrou atendimento e a mesa voltou ao salão pedindo limpeza";
   });
 
   const covered = context.run.steps
@@ -1233,6 +1491,45 @@ async function step(context, id, kind, body) {
     path: state.path,
     durationMs: Date.now() - startedAt,
   });
+  if (kind === "ui") await captureJourneyScreenshot(context, id);
+}
+
+/** Capturas opcionais da UI real; não criam nem atualizam baselines. */
+async function captureJourneyScreenshot(context, id) {
+  if (!screenshotsDirectory) return;
+  const directory = resolve(screenshotsDirectory);
+  await mkdir(directory, { recursive: true });
+  const file = join(
+    directory,
+    `${context.run.locale}-${context.run.scenario}-${id}.png`,
+  );
+  let timeout;
+  try {
+    const result = await Promise.race([
+      context.cdp.send("Page.captureScreenshot", {
+        format: "png",
+        fromSurface: false,
+        captureBeyondViewport: false,
+      }),
+      new Promise((_, reject) => {
+        timeout = setTimeout(
+          () => reject(new Error(`JOURNEY_SCREENSHOT_TIMEOUT:${id}`)),
+          10_000,
+        );
+      }),
+    ]);
+    const bytes = Buffer.from(result.data, "base64");
+    if (
+      bytes.length < 2_048 ||
+      !bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))
+    ) {
+      throw new Error(`JOURNEY_SCREENSHOT_INVALID:${id}`);
+    }
+    await writeFile(file, bytes);
+    context.run.screenshots.push({ step: id, file, bytes: bytes.length });
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function environmentScript(theme) {
@@ -1296,6 +1593,21 @@ async function snapshot(cdp) {
 
 function world_(cdp) {
   return evaluate(cdp, () => globalThis.__journey.snapshot(), undefined);
+}
+
+async function switchJourneyActor(context, actor, path) {
+  const viewport = actor === "cashier" ? VIEWPORTS.desktop : context.viewport;
+  await context.cdp.send("Emulation.setDeviceMetricsOverride", {
+    ...viewport,
+    screenWidth: viewport.width,
+    screenHeight: viewport.height,
+  });
+  await evaluate(
+    context.cdp,
+    (nextActor) => globalThis.__journey.continueAs(nextActor),
+    actor,
+  );
+  await navigate(context, path);
 }
 
 async function navigate(context, path) {
@@ -1688,7 +2000,7 @@ function delay(milliseconds) {
 
 // ────────────────────────────────────────────────── semente e dublê de API ──
 
-function seedFor(locale, scenario) {
+export function seedFor(locale, scenario) {
   const now = FROZEN_NOW;
   const settings = {
     id: "journey-settings",
@@ -1834,8 +2146,6 @@ function seedFor(locale, scenario) {
         "order.send_to_kitchen",
         "bill.view",
         "bill.request_payment",
-        "bill.payment.register",
-        "bill.close",
         "product.view",
         "category.view",
       ],
@@ -1859,8 +2169,31 @@ function seedFor(locale, scenario) {
  * `globalThis.__journey` expõe log, snapshot e o gancho da cozinha (o ator que
  * não tem tela aqui) — tudo o que o smoke lê para afirmar efeito.
  */
-function journeyApiDouble(seed) {
-  const state = {
+export function journeyApiDouble(seed) {
+  const continuationKey = "ros-journey-continuation";
+  const continuation = JSON.parse(
+    sessionStorage.getItem(continuationKey) ?? "null",
+  );
+  sessionStorage.removeItem(continuationKey);
+  const actor = continuation?.actor ?? "waiter";
+  const currentUser =
+    actor === "cashier"
+      ? {
+          ...seed.user,
+          id: "journey-cashier",
+          email: "journey-cashier@example.invalid",
+          name: "Caixa da jornada",
+          roles: ["cashier"],
+          permissions: [
+            "system.access",
+            "bill.view",
+            "bill.payment.register",
+            "bill.close",
+            "table.view",
+          ],
+        }
+      : seed.user;
+  const state = continuation?.state ?? {
     tables: [],
     sessions: [],
     orders: [],
@@ -1868,11 +2201,14 @@ function journeyApiDouble(seed) {
     tickets: [],
     payments: [],
   };
-  let sequence = 0;
+  let sequence = continuation?.sequence ?? 0;
   const nextId = (prefix) => `${prefix}-${(sequence += 1)}`;
   const nowIso = () => new Date(seed.now).toISOString();
 
-  for (const [index, blueprint] of seed.tables.entries()) {
+  for (const [index, blueprint] of (continuation
+    ? []
+    : seed.tables
+  ).entries()) {
     const table = {
       id: `journey-table-${blueprint.code}`,
       tenantId: "journey-tenant",
@@ -1935,6 +2271,7 @@ function journeyApiDouble(seed) {
       updatedAt: seed.now,
       items: [],
       payments: [],
+      receiptDeclarations: [],
       splits: [],
     };
   }
@@ -1960,6 +2297,12 @@ function journeyApiDouble(seed) {
     bill: billOfSession(session.id),
     orders: ordersOfSession(session.id).map(orderPayload),
     events: [],
+  });
+  const billPayload = (bill) => ({
+    ...bill,
+    session: bill.tableSessionId
+      ? sessionPayload(sessionById(bill.tableSessionId))
+      : null,
   });
   function tablePayload(table, withSessions = true) {
     const session = table.currentSessionId
@@ -1999,8 +2342,16 @@ function journeyApiDouble(seed) {
     bill.updatedAt = nowIso();
   }
 
-  const log = [];
+  const log = continuation?.log ?? [];
   globalThis.__journey = {
+    continueAs(nextActor) {
+      if (!["cashier", "waiter"].includes(nextActor))
+        throw new Error("Invalid journey actor");
+      sessionStorage.setItem(
+        continuationKey,
+        JSON.stringify({ state, sequence, log, actor: nextActor }),
+      );
+    },
     log,
     snapshot: () => JSON.parse(JSON.stringify(state)),
     /** O KDS é outra tela e outro ator: aqui ele entra como dublê explícito. */
@@ -2045,7 +2396,10 @@ function journeyApiDouble(seed) {
     }
     const entry = {
       method,
+      actor,
       path: url.pathname,
+      body,
+      idempotencyKey: new Headers(init.headers).get("Idempotency-Key"),
       status: null,
       matched: false,
     };
@@ -2069,8 +2423,17 @@ function journeyApiDouble(seed) {
     const segments = url.pathname.split("/").filter(Boolean).slice(1);
     const at = (index) => segments[index];
 
+    if (
+      method !== "GET" &&
+      at(0) === "bills" &&
+      (["payments", "close", "split"].includes(at(2)) ||
+        (at(2) === "receipt-declarations" && at(4) === "reject")) &&
+      actor !== "cashier"
+    ) {
+      return refuse("O recebimento é responsabilidade do caixa", 403);
+    }
     if (method === "GET") {
-      if (url.pathname === "/api/auth/me") return reply(seed.user);
+      if (url.pathname === "/api/auth/me") return reply(currentUser);
       if (url.pathname === "/api/feature-flags/effective") {
         return reply({
           flags: {
@@ -2145,13 +2508,52 @@ function journeyApiDouble(seed) {
           ? reply(sessionPayload(session))
           : refuse("Sessão de mesa não encontrada", 404);
       }
+      if (url.pathname === "/api/bills/outstanding") {
+        const live = state.bills.filter(
+          (bill) => !["CLOSED", "CANCELLED"].includes(bill.status),
+        );
+        return reply({
+          owedCents: live.reduce(
+            (sum, bill) => sum + Math.max(0, bill.totalCents - bill.paidCents),
+            0,
+          ),
+          overpaidCents: 0,
+          counts: {
+            open: live.filter((bill) => bill.status === "OPEN").length,
+            paymentRequested: live.filter(
+              (bill) => bill.status === "PAYMENT_REQUESTED",
+            ).length,
+            partiallyPaid: live.filter(
+              (bill) => bill.status === "PARTIALLY_PAID",
+            ).length,
+          },
+          measuredAt: nowIso(),
+        });
+      }
+      if (url.pathname === "/api/bills") {
+        const bills = state.bills.filter((bill) =>
+          url.searchParams.get("scope") === "closed"
+            ? ["CLOSED", "CANCELLED"].includes(bill.status)
+            : !["CLOSED", "CANCELLED"].includes(bill.status),
+        );
+        return reply({
+          data: bills.map(billPayload),
+          total: bills.length,
+          page: 1,
+          limit: 30,
+        });
+      }
       if (at(0) === "bills" && at(1) === "session") {
         const bill = billOfSession(at(2));
-        return bill ? reply(bill) : refuse("Conta não encontrada", 404);
+        return bill
+          ? reply(billPayload(bill))
+          : refuse("Conta não encontrada", 404);
       }
       if (at(0) === "bills" && segments.length === 2) {
         const bill = state.bills.find((candidate) => candidate.id === at(1));
-        return bill ? reply(bill) : refuse("Conta não encontrada", 404);
+        return bill
+          ? reply(billPayload(bill))
+          : refuse("Conta não encontrada", 404);
       }
     }
 
@@ -2392,12 +2794,137 @@ function journeyApiDouble(seed) {
         table.status = "WAITING_PAYMENT";
         table.updatedAt = nowIso();
       }
-      return reply(bill);
+      return reply(billPayload(bill));
+    }
+
+    // Declaração não é Payment: conserva saldo/status e guarda a autoria do
+    // garçom. A confirmação usa o mesmo endpoint canônico de pagamentos.
+    if (
+      method === "POST" &&
+      at(0) === "bills" &&
+      at(2) === "receipt-declarations" &&
+      segments.length === 3
+    ) {
+      const bill = state.bills.find((candidate) => candidate.id === at(1));
+      if (!bill) return refuse("Conta não encontrada", 404);
+      const previous = bill.receiptDeclarations.find(
+        (receipt) => receipt.intentId === body?.intentId,
+      );
+      if (previous) {
+        if (
+          previous.method !== body?.method ||
+          previous.amountCents !== body?.amountCents ||
+          previous.billSplitId !== (body?.billSplitId ?? null) ||
+          previous.proofReference !== (body?.proofReference ?? null) ||
+          previous.note !== (body?.note ?? null)
+        ) {
+          return refuse("O mesmo recebimento foi alterado", 409);
+        }
+        return reply(billPayload(bill), 201);
+      }
+      const remaining = Math.max(0, bill.totalCents - bill.paidCents);
+      const pending = bill.receiptDeclarations
+        .filter((receipt) => receipt.status === "PENDING_REVIEW")
+        .reduce((sum, receipt) => sum + receipt.amountCents, 0);
+      if (
+        !["PAYMENT_REQUESTED", "PARTIALLY_PAID"].includes(bill.status) ||
+        !body?.intentId ||
+        !entry.idempotencyKey ||
+        body.expectedRemainingCents !== remaining ||
+        !Number.isInteger(body.amountCents) ||
+        body.amountCents <= 0 ||
+        body.amountCents > remaining - pending ||
+        ![
+          "CASH",
+          "PIX_EXTERNAL",
+          "CREDIT_MACHINE",
+          "DEBIT_MACHINE",
+          "VOUCHER",
+        ].includes(body.method)
+      ) {
+        return refuse("Confira o saldo e os dados do recebimento", 409);
+      }
+      bill.receiptDeclarations.push({
+        id: nextId("journey-receipt"),
+        version: 1,
+        intentId: body.intentId,
+        billSplitId: body.billSplitId ?? null,
+        method: body.method,
+        amountCents: body.amountCents,
+        status: "PENDING_REVIEW",
+        note: body.note ?? null,
+        proofReference: body.proofReference ?? null,
+        declaredBy: currentUser.id,
+        declaredByName: currentUser.name,
+        declaredAt: nowIso(),
+        reviewedBy: null,
+        reviewedByName: null,
+        reviewedAt: null,
+        reviewNote: null,
+        paymentId: null,
+      });
+      return reply(billPayload(bill), 201);
+    }
+
+    if (
+      method === "POST" &&
+      at(0) === "bills" &&
+      at(2) === "receipt-declarations" &&
+      at(4) === "reject"
+    ) {
+      const bill = state.bills.find((candidate) => candidate.id === at(1));
+      const receipt = bill?.receiptDeclarations.find(
+        (candidate) => candidate.id === at(3),
+      );
+      if (!receipt) return refuse("Recebimento não encontrado", 404);
+      if (
+        receipt.status !== "PENDING_REVIEW" ||
+        !entry.idempotencyKey ||
+        receipt.version !== body?.expectedVersion ||
+        String(body?.reason ?? "").trim().length < 3
+      ) {
+        return refuse("Confira o recebimento e o motivo da rejeição", 409);
+      }
+      Object.assign(receipt, {
+        status: "REJECTED",
+        version: receipt.version + 1,
+        reviewedBy: currentUser.id,
+        reviewedByName: currentUser.name,
+        reviewedAt: nowIso(),
+        reviewNote: body.reason,
+      });
+      return reply(billPayload(bill), 201);
     }
 
     if (method === "POST" && at(0) === "bills" && at(2) === "payments") {
       const bill = state.bills.find((candidate) => candidate.id === at(1));
       if (!bill) return refuse("Conta não encontrada", 404);
+      const declaration = body?.receiptDeclarationId
+        ? bill.receiptDeclarations.find(
+            (receipt) => receipt.id === body.receiptDeclarationId,
+          )
+        : null;
+      if (body?.receiptDeclarationId) {
+        if (
+          !entry.idempotencyKey ||
+          !declaration ||
+          declaration.method !== body.method ||
+          declaration.amountCents !== body.amountCents ||
+          declaration.billSplitId !== (body.billSplitId ?? null)
+        ) {
+          return refuse("O recebimento mudou; confira novamente", 409);
+        }
+        if (declaration.status === "CONFIRMED") {
+          return reply(billPayload(bill), 201);
+        }
+        if (
+          declaration.status !== "PENDING_REVIEW" ||
+          declaration.version !== body.expectedDeclarationVersion ||
+          bill.totalCents - bill.paidCents !== body.expectedRemainingCents
+        ) {
+          return refuse("O recebimento mudou; confira novamente", 409);
+        }
+      }
       if (!["PAYMENT_REQUESTED", "PARTIALLY_PAID"].includes(bill.status)) {
         return refuse("A conta não está aguardando pagamento");
       }
@@ -2414,6 +2941,7 @@ function journeyApiDouble(seed) {
         branchId: "journey-branch",
         billId: bill.id,
         billSplitId: body?.billSplitId ?? null,
+        createdBy: currentUser.id,
         method: body?.method ?? "CASH",
         amountCents: applied,
         tenderedCents: received,
@@ -2424,20 +2952,41 @@ function journeyApiDouble(seed) {
         createdAt: nowIso(),
         updatedAt: nowIso(),
       });
+      if (declaration) {
+        Object.assign(declaration, {
+          status: "CONFIRMED",
+          version: declaration.version + 1,
+          reviewedBy: currentUser.id,
+          reviewedByName: currentUser.name,
+          reviewedAt: nowIso(),
+          paymentId: bill.payments.at(-1).id,
+        });
+      }
       bill.updatedAt = nowIso();
-      return reply(bill, 201);
+      return reply(billPayload(bill), 201);
     }
 
     if (method === "PATCH" && at(0) === "bills" && at(2) === "close") {
       const bill = state.bills.find((candidate) => candidate.id === at(1));
       if (!bill) return refuse("Conta não encontrada", 404);
+      if (
+        bill.receiptDeclarations.some(
+          (receipt) => receipt.status === "PENDING_REVIEW",
+        )
+      ) {
+        return refuse(
+          "Confira os recebimentos pendentes antes de fechar a conta",
+          409,
+        );
+      }
       if (bill.paidCents < bill.totalCents) {
         return refuse("A conta ainda possui valor em aberto");
       }
       bill.status = "CLOSED";
+      bill.closedBy = currentUser.id;
       bill.closedAt = nowIso();
       bill.updatedAt = nowIso();
-      return reply(bill);
+      return reply(billPayload(bill));
     }
 
     // table-sessions.service.ts:606 — a sessão só fecha com a conta fechada.
@@ -2446,7 +2995,11 @@ function journeyApiDouble(seed) {
       if (!session) return refuse("Sessão de mesa não encontrada", 404);
       if (session.status !== "OPEN") return refuse("A sessão não está aberta");
       const bill = billOfSession(session.id);
-      if (bill && bill.totalCents > 0 && bill.status !== "CLOSED") {
+      if (
+        bill &&
+        (bill.totalCents > 0 || bill.items.length > 0) &&
+        bill.status !== "CLOSED"
+      ) {
         return refuse(
           "A conta ainda não está fechada. Feche a conta antes de fechar a sessão.",
         );

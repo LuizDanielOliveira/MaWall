@@ -1062,6 +1062,7 @@ describe('escada de encerramento — degrau 3: anonimizar', () => {
     );
 
     expect(relatorio.remainders.map((r) => r.model).sort()).toEqual([
+      'BillReceiptDeclaration',
       'EmailSuppression',
       'SaasBillingCustomer',
       'SignupAttempt',
@@ -1071,6 +1072,41 @@ describe('escada de encerramento — degrau 3: anonimizar', () => {
     for (const sobra of relatorio.remainders) {
       expect(sobra.reason.length).toBeGreaterThan(40);
     }
+  });
+
+  it('preserva a evidencia de recebimento e declara os campos pessoais que continuam guardados', async () => {
+    const { service, chamadas } = montar({
+      tenant: { ...TENANT, lifecycleStatus: TenantLifecycleStatus.INACTIVE },
+    });
+    const report = await service.anonymize(
+      comando({ confirmation: confirmar }),
+    );
+
+    expect(
+      report.remainders.find(
+        (entry) => entry.model === 'BillReceiptDeclaration',
+      ),
+    ).toMatchObject({
+      disposition: 'PRESERVE',
+      fields: [
+        'declaredBy',
+        'declaredByName',
+        'reviewedBy',
+        'reviewedByName',
+        'note',
+        'proofReference',
+        'reviewNote',
+      ],
+      reason: expect.stringContaining('prova financeira') as unknown,
+    });
+    expect(report.affectedRows).not.toHaveProperty('BillReceiptDeclaration');
+    expect(
+      chamadas.filter(
+        (entry) =>
+          entry.model === 'billReceiptDeclaration' &&
+          (entry.op === 'updateMany' || entry.op === 'deleteMany'),
+      ),
+    ).toEqual([]);
   });
 });
 

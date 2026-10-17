@@ -422,9 +422,15 @@ const ACTION_SPECS: readonly ActionSpec[] = [
   action("waiter.filter-tables", "waiter.tables", "Filtrar mesas", "Filter tables"),
   action("waiter.open-table", "waiter.tables", "Abrir mesa", "Open table", ["table.view"]),
   action("waiter.add-item", "waiter.order", "Adicionar item", "Add item", ["order.create"]),
-  action("waiter.request-bill", "waiter.table-detail", "Pedir conta", "Request bill", ["bill.view"]),
-  action("waiter.register-payment", "waiter.checkout", "Registrar pagamento", "Register payment", ["bill.view"]),
-  action("waiter.release-table", "waiter.checkout", "Liberar mesa", "Release table", ["table.view"]),
+  action("waiter.request-bill", "waiter.table-detail", "Conferir e enviar ao caixa", "Review and send to cashier", ["bill.view", "bill.request_payment"]),
+  action("waiter.view-bill", "waiter.checkout", "Acompanhar conta", "View bill status", ["bill.view"]),
+  // Published help IDs are stable. This legacy ID now describes handoff only;
+  // it must never advertise a financial command in the waiter workspace.
+  action("waiter.register-payment", "waiter.checkout", "Encerrar consumo e enviar ao caixa", "Request bill", ["bill.view", "bill.request_payment"]),
+  action("waiter.declare-receipt", "waiter.checkout", "Informar recebimento", "Declare receipt", ["bill.view", "bill.request_payment"]),
+  action("billing.confirm-receipt", "dashboard.billing.main", "Confirmar e registrar pagamento", "Confirm and record payment", ["bill.view", "bill.payment.register"]),
+  action("billing.reject-receipt", "dashboard.billing.main", "Confirmar rejeição", "Confirm rejection", ["bill.view", "bill.payment.register"]),
+  action("waiter.release-table", "waiter.table-detail", "Finalizar mesa", "Finish table", ["bill.view", "table.session.close"]),
   action("waiter.filter-priorities", "waiter.priorities", "Filtrar prioridades", "Filter priorities"),
 ];
 
@@ -532,7 +538,7 @@ for (const [id, label] of [
   ["waiter.tables", text("Mesas do garçom", "Waiter tables")],
   ["waiter.table-detail", text("Atendimento da mesa", "Table service")],
   ["waiter.order", text("Comanda do garçom", "Waiter order")],
-  ["waiter.checkout", text("Fechamento do garçom", "Waiter checkout")],
+  ["waiter.checkout", text("Conta para o caixa", "Bill for cashier")],
   ["waiter.priorities", text("Prioridades do garçom", "Waiter priorities")],
 ] as const) {
   SURFACES.set(id, surface(id, label));
@@ -783,7 +789,7 @@ const PAGE_SPECS: readonly PageSpec[] = [
   {
     pageId: "waiter.checkout",
     routes: ["/waiter/tables/:tableId/checkout"],
-    title: text("Fechamento", "Checkout"),
+    title: text("Conta para o caixa", "Bill for cashier"),
     audience: "waiter",
     permissions: ["bill.view"],
     surfaceIds: ["waiter.checkout"],

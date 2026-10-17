@@ -1057,6 +1057,10 @@ describe('BillsService workflow guards', () => {
       reversals: [],
     };
     const tx = {
+      // Legacy direct-payment scenario: no waiter receipts await review.
+      billReceiptDeclaration: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }),
+      },
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'cash-1' }]),
       bill: {
         findUnique: jest
@@ -1171,6 +1175,10 @@ describe('BillsService workflow guards', () => {
       reversals: [],
     };
     const tx = {
+      // Legacy direct-payment scenario: no waiter receipts await review.
+      billReceiptDeclaration: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }),
+      },
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'cash-1' }]),
       bill: {
         findUnique: jest
@@ -1269,6 +1277,10 @@ describe('BillsService workflow guards', () => {
     }> = [];
     let sharedStatus: BillStatus = BillStatus.PAYMENT_REQUESTED;
     const tx = {
+      // Legacy direct-payment scenario: no waiter receipts await review.
+      billReceiptDeclaration: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }),
+      },
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'locked-row' }]),
       bill: {
         findUnique: jest.fn().mockImplementation(() =>

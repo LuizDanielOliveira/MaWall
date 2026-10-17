@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  Suspense,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -34,6 +35,7 @@ import {
   type PaymentMethod,
 } from "../../lib/api";
 import { Skeleton, SkeletonText, useToast } from "../../ui/components";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { emberPointerDown } from "../../ui/press-ember";
 import { applyPressOrigin } from "../../ui/press-origin";
 import { useAuth } from "../../auth/use-auth";
@@ -63,6 +65,10 @@ import {
   paymentMethodLabel as billingPaymentMethodLabel,
   shortBillId,
 } from "./billing.utils";
+
+const BillReceiptReview = retryableLazyComponent(
+  () => import("./BillReceiptReview"),
+);
 
 type Confirmation = "close-bill" | "close-session" | "cancel-order" | null;
 
@@ -641,6 +647,7 @@ function BillDetailContent({
   onOpenTable,
   onSelect,
   onClose,
+  onRefreshReceipts,
 }: {
   bill: Bill | null;
   /** O relogio do centro: o motivo e a espera do recibo sao os da fila. */
@@ -667,6 +674,7 @@ function BillDetailContent({
     canCancelOrder: boolean;
   };
   allowCourtesy?: boolean;
+  onRefreshReceipts?: () => Promise<void>;
   onRequestPayment: () => Promise<boolean>;
   onRegisterPayment: (payment: {
     method: PaymentMethod;
@@ -719,6 +727,13 @@ function BillDetailContent({
     [bill, now],
   );
   const primaryAction = workflow?.primaryAction ?? null;
+  const receiptsKnown =
+    !onRefreshReceipts || Array.isArray(bill?.receiptDeclarations);
+  const pendingReceipts =
+    bill?.receiptDeclarations?.some(
+      (item) => item.status === "PENDING_REVIEW",
+    ) ?? false;
+  const receiptBlocked = !receiptsKnown || pendingReceipts;
 
   // ORIGEM (Movimento Brasa): o recibo nasce do tiquete tocado. A origem e
   // do toque que o abriu e nao muda enquanto este recibo vive.
@@ -765,11 +780,11 @@ function BillDetailContent({
   useEffect(() => {
     if (
       (sheet === "receive" || sheet === "split") &&
-      primaryAction !== "register-payment"
+      (primaryAction !== "register-payment" || receiptBlocked)
     ) {
       setSheet(null);
     }
-  }, [primaryAction, sheet]);
+  }, [primaryAction, sheet, receiptBlocked]);
 
   function closeSheet() {
     setSheet(null);
@@ -892,7 +907,11 @@ function BillDetailContent({
             : true;
   const blockedReason = !actionPermission
     ? t("billing.detail.noPermission")
-    : workflow.blockedReasons[0];
+    : receiptBlocked
+      ? t(
+          `billing.receiptReview.${pendingReceipts ? "pendingHint" : "refreshRequired"}`,
+        )
+      : workflow.blockedReasons[0];
   /*
    * O cabecalho diz so o que existe: o tipo (mesa, balcao, entrega,
    * retirada), a hora de abertura, as pessoas (`session.partySize`, quando
@@ -1107,6 +1126,18 @@ function BillDetailContent({
         </section>
 
         <section className="bil-rc-side">
+          {onRefreshReceipts && (bill.receiptDeclarations?.length ?? 0) > 0 && (
+            <Suspense
+              fallback={<p role="status">{t("billing.receiptReview.load")}</p>}
+            >
+              <BillReceiptReview
+                bill={bill}
+                canReview={permissions.canRegisterPayment}
+                busy={Boolean(busyAction)}
+                onRefresh={onRefreshReceipts}
+              />
+            </Suspense>
+          )}
           <header className="bil-rc-h">
             <span className="bil-eyebrow">
               {t("billing.detail.paymentsTitle")}
@@ -1236,7 +1267,9 @@ function BillDetailContent({
                     .join(" · ")}
                   remainingCents={paymentRemaining}
                   disabled={
-                    !permissions.canRegisterPayment || needsSplitSelection
+                    !permissions.canRegisterPayment ||
+                    needsSplitSelection ||
+                    receiptBlocked
                   }
                   busy={busyAction === "register-payment"}
                   allowCourtesy={allowCourtesy}
@@ -1256,7 +1289,9 @@ function BillDetailContent({
                     remainingCents={paymentRemaining}
                     billSplitId={selectedSplit?.id}
                     disabled={
-                      !permissions.canRegisterPayment || needsSplitSelection
+                      !permissions.canRegisterPayment ||
+                      needsSplitSelection ||
+                      receiptBlocked
                     }
                   />
                 </div>
@@ -1349,6 +1384,7 @@ function BillDetailContent({
                     }
                     disabled={
                       Boolean(busyAction) ||
+                      receiptBlocked ||
                       (confirmation === "cancel-order" &&
                         cancelReason.trim().length < 3)
                     }
@@ -1398,7 +1434,27 @@ function BillDetailContent({
             </button>
           )}
 
-          {primaryAction === "register-payment" && (
+          {pendingReceipts && (
+            <button
+              type="button"
+              className="bil-btn is-primary bil-primary"
+              disabled={!permissions.canRegisterPayment || Boolean(busyAction)}
+              onClick={() => {
+                const review = rootRef.current?.querySelector<HTMLElement>(
+                  '[data-testid="bill-receipt-review"]',
+                );
+                review?.scrollIntoView({
+                  block: "nearest",
+                  behavior: "instant",
+                });
+                review?.focus({ preventScroll: true });
+              }}
+            >
+              <Check size={18} aria-hidden="true" />
+              {t("billing.receiptReview.review")}
+            </button>
+          )}
+          {primaryAction === "register-payment" && !pendingReceipts && (
             <button
               type="button"
               className="bil-btn is-primary bil-primary"
@@ -1447,7 +1503,9 @@ function BillDetailContent({
             <button
               type="button"
               className="bil-btn"
-              disabled={!permissions.canSplit || Boolean(busyAction)}
+              disabled={
+                !permissions.canSplit || Boolean(busyAction) || receiptBlocked
+              }
               title={
                 permissions.canSplit
                   ? undefined

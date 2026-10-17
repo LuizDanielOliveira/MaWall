@@ -31,7 +31,7 @@ import { BillsController } from './bills.controller';
  * producao — se alguem tirar o guard ou mexer na permissao da rota, cai aqui.
  */
 
-const WAITER_LIKE: readonly string[] = [
+const RECEIVE_ONLY: readonly string[] = [
   'table.view',
   'order.item.add',
   BILL_PAYMENT_PERMISSIONS.register,
@@ -101,10 +101,10 @@ describe('BillPaymentAuthorityGuard — a recusa por metodo', () => {
   const guard = new BillPaymentAuthorityGuard();
 
   it('recusa a CORTESIA de quem so tem bill.payment.register', () => {
-    // O defeito relatado, em uma linha: este e o cargo Garcom de fabrica.
+    // Receber dinheiro não autoriza conceder cortesia.
     expect(() =>
       guard.canActivate(
-        contextWith(WAITER_LIKE, {
+        contextWith(RECEIVE_ONLY, {
           method: PaymentMethod.COURTESY,
           amountCents: 50_000,
         }),
@@ -122,7 +122,7 @@ describe('BillPaymentAuthorityGuard — a recusa por metodo', () => {
     ]) {
       expect(
         guard.canActivate(
-          contextWith(WAITER_LIKE, { method, amountCents: 8_700 }),
+          contextWith(RECEIVE_ONLY, { method, amountCents: 8_700 }),
         ),
       ).toBe(true);
     }
@@ -176,7 +176,8 @@ describe('catalogo — a chave existe e o garcom nao a recebe', () => {
 
   it('o cargo Garcom de fabrica NAO nasce podendo perdoar', () => {
     const waiter = seedRolePermissionKeys('waiter');
-    expect(waiter).toContain(BILL_PAYMENT_PERMISSIONS.register);
+    expect(waiter).not.toContain(BILL_PAYMENT_PERMISSIONS.register);
+    expect(waiter).toContain('bill.request_payment');
     expect(waiter).not.toContain(BILL_PAYMENT_PERMISSIONS.courtesy);
   });
 
@@ -208,7 +209,7 @@ describe('BillsController — a fiacao real da autoridade', () => {
   });
 
   it('a base da rota continua sendo a chave de RECEBER', () => {
-    // Trocar por `bill.courtesy.apply` tiraria do garcom o recebimento normal;
+    // Trocar por `bill.courtesy.apply` tiraria do caixa o recebimento normal;
     // exigir as duas juntas pediria a chave de perdao para receber dinheiro.
     // A decisao por metodo e o guard acima.
     expect(handlerPermissions('registerPayment')).toEqual([
@@ -253,11 +254,11 @@ function contextWith(
     id: 'user-1',
     tenantId: 'tenant-1',
     branchId: 'branch-1',
-    email: 'garcom@mawall.invalid',
-    name: 'Garcom',
+    email: 'caixa@mawall.invalid',
+    name: 'Caixa',
     authVersion: 1,
     operationalView: 'FULL',
-    roles: ['waiter'],
+    roles: ['cashier'],
     permissions: [...permissions],
   };
   const user: JwtPayload = {

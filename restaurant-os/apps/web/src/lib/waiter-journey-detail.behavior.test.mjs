@@ -343,7 +343,7 @@ test("entrega em que nada saiu e falha de verdade", async () => {
 function paidSession() {
   const bill = {
     id: "bill-1",
-    status: "PAID",
+    status: "CLOSED",
     totalCents: 2000,
     paidCents: 2000,
     subtotalCents: 2000,
@@ -381,7 +381,7 @@ test("finalizar com a sessao ja fechada no servidor termina em sucesso, sem repe
     tables: [occupiedTable(session)],
     session,
     bill,
-    permissions: ["table.session.close", "bill.close"],
+    permissions: ["table.session.close"],
   });
   try {
     await waitFor(() => view.element.querySelector(".wt-now-action button"));
@@ -405,7 +405,7 @@ test("finalizar le a conta do servidor: saldo que o cache nao viu recusa antes d
     tables: [occupiedTable(session)],
     session,
     bill,
-    permissions: ["table.session.close", "bill.close"],
+    permissions: ["table.session.close"],
   });
   try {
     await waitFor(() => view.element.querySelector(".wt-now-action button"));
@@ -644,7 +644,7 @@ test("finalizar entrega o status final ao servidor: fecha a sessao e nao forca D
     tables: [occupiedTable(session)],
     session,
     bill,
-    permissions: ["table.session.close", "bill.close"],
+    permissions: ["table.session.close"],
   });
   try {
     await waitFor(() =>
@@ -663,6 +663,7 @@ test("finalizar entrega o status final ao servidor: fecha a sessao e nao forca D
 test("conta zerada com rascunho aberto nao oferece finalizar; sem rascunho, oferece", async () => {
   const zeroBill = {
     id: "bill-0",
+    items: [],
     status: "OPEN",
     totalCents: 0,
     paidCents: 0,
@@ -696,7 +697,7 @@ test("conta zerada com rascunho aberto nao oferece finalizar; sem rascunho, ofer
     tables: [occupiedTable(draft)],
     session: draft,
     bill: zeroBill,
-    permissions: ["table.session.close", "bill.close"],
+    permissions: ["table.session.close"],
   });
   try {
     await waitFor(() =>
@@ -714,7 +715,7 @@ test("conta zerada com rascunho aberto nao oferece finalizar; sem rascunho, ofer
     tables: [occupiedTable(clean)],
     session: clean,
     bill: zeroBill,
-    permissions: ["table.session.close", "bill.close"],
+    permissions: ["table.session.close"],
   });
   try {
     await waitFor(() =>
@@ -726,5 +727,120 @@ test("conta zerada com rascunho aberto nao oferece finalizar; sem rascunho, ofer
     );
   } finally {
     await withoutDraft.cleanup();
+  }
+});
+
+test("conta PAID permite acompanhar o caixa, sem fechar conta nem sessão pelo modo garçom", async () => {
+  const { bill, session } = paidSession();
+  bill.status = "PAID";
+  session.bill = bill;
+  const view = await detail({
+    tables: [occupiedTable(session)],
+    session,
+    bill,
+    permissions: ["table.session.close", "bill.close", "bill.payment.register"],
+  });
+  try {
+    await waitFor(() =>
+      view.element.querySelector(".wt-now-action .wt-primary-cta"),
+    );
+    const primary = view.element.querySelector(
+      ".wt-now-action .wt-primary-cta",
+    );
+    assert.equal(
+      primary.textContent.trim(),
+      "waiter.checkout.handoff.viewBill",
+    );
+    await click(primary);
+    assert.deepEqual(view.navigations, ["/tables/table-1/checkout"]);
+    assert.equal(
+      view.names().some((name) => /close|register.*Payment/.test(name)),
+      false,
+    );
+  } finally {
+    await view.cleanup();
+  }
+});
+
+for (const projection of ["bill", "order"]) {
+  test(`consumo gratuito projetado em ${projection} exige conferência do caixa antes de liberar mesa`, async () => {
+    const { bill, session } = paidSession();
+    Object.assign(bill, {
+      status: "OPEN",
+      totalCents: 0,
+      paidCents: 0,
+      items: projection === "bill" ? [{ id: "free", totalCents: 0 }] : [],
+    });
+    session.orders =
+      projection === "order"
+        ? [
+            {
+              id: "free-order",
+              status: "DELIVERED",
+              items: [
+                {
+                  id: "free",
+                  status: "DELIVERED",
+                  quantity: 1,
+                  nameSnapshot: "Cortesia",
+                },
+              ],
+            },
+          ]
+        : [];
+    session.bill = bill;
+    const view = await detail({
+      tables: [occupiedTable(session)],
+      session,
+      bill,
+      permissions: ["table.session.close", "bill.request_payment"],
+    });
+    try {
+      await waitFor(() =>
+        view.element.querySelector("details.wt-secondary-actions"),
+      );
+      assert.equal(view.button("waiter.detail.finishTable"), null);
+      assert.equal(view.button("waiter.detail.cancelService"), null);
+      const review = view.button("waiter.checkout.handoff.reviewBill");
+      assert.ok(review);
+      await click(review);
+      assert.deepEqual(view.navigations, ["/tables/table-1/checkout"]);
+      assert.equal(
+        view.names().some((name) => /close|register.*Payment/.test(name)),
+        false,
+      );
+    } finally {
+      await view.cleanup();
+    }
+  });
+}
+
+test("liberação de mesa vazia relê o consumo gratuito recém-adicionado e preserva a sessão", async () => {
+  const { bill, session } = paidSession();
+  Object.assign(bill, {
+    status: "OPEN",
+    totalCents: 0,
+    paidCents: 0,
+    items: [],
+  });
+  session.orders = [];
+  session.bill = bill;
+  const view = await detail({
+    tables: [occupiedTable(session)],
+    session,
+    bill,
+    permissions: ["table.session.close"],
+  });
+  try {
+    await waitFor(() => view.button("waiter.detail.finishTable"));
+    view.server.bill.items = [{ id: "free", totalCents: 0 }];
+    await click(view.button("waiter.detail.finishTable"));
+    await waitFor(() => view.toast());
+    assert.match(view.toast(), /waiter.checkout.handoff.cashierCompletion/);
+    assert.equal(view.names().includes("closeTableSession"), false);
+    assert.equal(view.names().includes("closeBill"), false);
+    assert.deepEqual(view.navigations, []);
+  } finally {
+    await view.cleanup();
   }
 });

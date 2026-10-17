@@ -92,6 +92,7 @@ function instalarSerial(autorizadas, escolha) {
 test("cada documento declara seu papel a partir do proprio caminho", () => {
   assert.equal(printerRoleForDocument("kitchen-ticket/abc"), "kitchen");
   assert.equal(printerRoleForDocument("bar-ticket/abc"), "bar");
+  assert.equal(printerRoleForDocument("order-receipt/abc"), "cashier");
   assert.equal(printerRoleForDocument("bills/abc/pre-bill"), "cashier");
   assert.equal(printerRoleForDocument("bills/abc/final-bill"), "cashier");
   assert.equal(printerRoleForDocument("payments/abc/receipt"), "cashier");

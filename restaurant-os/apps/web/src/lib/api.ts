@@ -3780,7 +3780,13 @@ export type RestaurantTable = {
     openedAt: string;
     status: TableSessionStatus;
     customer?: { id: string; name: string } | null;
-    bill?: Pick<Bill, "id" | "status" | "totalCents" | "paidCents"> | null;
+    bill?:
+      | (Pick<Bill, "id" | "status" | "totalCents" | "paidCents"> & {
+          receiptDeclarations?: Array<
+            Pick<BillReceiptDeclaration, "id" | "version" | "status" | "amountCents">
+          >;
+        })
+      | null;
     orders?: Array<{
       id: string;
       status: OrderStatus;
@@ -4110,6 +4116,13 @@ export type AutoPrintCandidate = {
   ticketId: string;
   candidateAt: string;
   order: AutoPrintCandidateOrder;
+};
+
+export type ProductionReceiptCandidate = {
+  orderId: string;
+  candidateAt: string;
+  documentType: "ORDER_RECEIPT";
+  order: Pick<Order, "id" | "origin" | "status" | "sentAt">;
 };
 
 /**
@@ -4967,6 +4980,28 @@ export type BillSplit = {
   }>;
 };
 
+export type BillReceiptMethod = "CASH" | "PIX_EXTERNAL" | "DEBIT_MACHINE" | "CREDIT_MACHINE" | "VOUCHER";
+
+export type BillReceiptDeclaration = {
+  id: string;
+  version: number;
+  intentId: string;
+  billSplitId: string | null;
+  method: BillReceiptMethod;
+  amountCents: number;
+  status: "PENDING_REVIEW" | "CONFIRMED" | "REJECTED";
+  note: string | null;
+  proofReference: string | null;
+  declaredBy: string;
+  declaredByName: string;
+  declaredAt: string;
+  reviewedBy: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  paymentId: string | null;
+};
+
 export type Bill = {
   id: string;
   tenantId: string;
@@ -4986,6 +5021,8 @@ export type Bill = {
   updatedAt: string;
   items?: BillItem[];
   payments?: ExternalPaymentRecord[];
+  /** Declarations awaiting review do not change paidCents or settle the bill. */
+  receiptDeclarations?: BillReceiptDeclaration[];
   /**
    * As cobrancas integradas desta conta: Pix do QR, cartao do link publico e
    * maquininha da casa.
@@ -7947,6 +7984,7 @@ export type RealtimeEventPayload<T = unknown> = {
 export type DocumentType =
   | "KITCHEN_TICKET"
   | "BAR_TICKET"
+  | "ORDER_RECEIPT"
   | "CUSTOMER_PRE_BILL"
   | "CUSTOMER_FINAL_BILL"
   | "PAYMENT_RECEIPT"
@@ -8439,12 +8477,49 @@ export type TicketDocumentData = {
   table: string;
   orderCode: string;
   attendant: string | null;
+  origin?: OrderOrigin;
+  channelType?: OrderChannel;
+  billCode?: string | null;
+  customerName?: string | null;
+  orderNotes?: string | null;
   sentAt: string;
   itemCount: number;
   items: TicketDocumentItem[];
   /** Presente SO em pedido de canal (iFood). */
   channel?: TicketChannelInfo;
 };
+
+export type ProductionPrintDispatch = {
+  id: string;
+  state: "RESERVED" | "SUBMITTED" | "FAILED" | "UNCERTAIN" | "CONFIRMED";
+  documentType: string;
+  ticketId: string | null;
+  orderId: string;
+  referenceCode: string;
+  printerName: string;
+  deviceId: string;
+  attempt: number;
+  claimedAt: string;
+  updatedAt: string;
+  failureCode?: string | null;
+};
+
+export type OrderReceiptDocumentData = Omit<TicketDocumentData, "ticketCode" | "station" | "table" | "attendant"> & {
+  orderId: string;
+  receiptCode: string;
+  billId: string | null;
+  table: string | null;
+  registeredBy: string | null;
+};
+
+export type ProductionPrintClaim = {
+  claimed: boolean;
+  dispatch: ProductionPrintDispatch;
+  claimToken?: string;
+  payload?: { encoding: "escpos"; base64: string; byteLength: number; sha256: string; version: 1 };
+};
+
+export type ProductionPrintDocument = "kitchen-ticket" | "bar-ticket" | "order-receipt";
 
 export type BillDocumentItem = {
   quantity: number;
@@ -9745,12 +9820,16 @@ export const api = {
 
   orderAutoPrintCandidates(
     token: string,
-    query: { since: string; limit?: number; cursor?: string },
+    query: { since: string; limit?: number; cursor?: string; scope?: "central" },
   ) {
     return apiFetch<CursorPage<AutoPrintCandidate>>(
       "/orders/auto-print-candidates",
       { token, query },
     );
+  },
+
+  orderAutoPrintReceipts(token: string, query: { since: string; limit?: number; cursor?: string; scope: "central" }) {
+    return apiFetch<CursorPage<ProductionReceiptCandidate>>("/orders/auto-print-receipts", { token, query });
   },
 
   /**
@@ -13461,6 +13540,27 @@ export const api = {
   },
 
   documents: {
+    activateProductionPrint(token: string) {
+      return apiFetch<{ watchingSince: string }>("/documents/production-print/activate", { token, method: "POST", body: {} });
+    },
+    orderReceipt(token: string, orderId: string) {
+      return apiFetch<DocumentEnvelope<OrderReceiptDocumentData>>(`/documents/order-receipt/${encodeURIComponent(orderId)}`, { token });
+    },
+    productionPrintDispatches(token: string, state?: "SUBMITTED") {
+      return apiFetch<{ items: ProductionPrintDispatch[] }>("/documents/production-print/dispatches", { token, query: state ? { state } : undefined });
+    },
+    claimProductionPrint(token: string, kind: ProductionPrintDocument, ticketId: string, body: { deviceId: string; printerName: string }) {
+      return apiFetch<ProductionPrintClaim>(`/documents/${kind}/${encodeURIComponent(ticketId)}/dispatch/claim`, { token, method: "POST", body });
+    },
+    productionPrintResult(token: string, kind: ProductionPrintDocument, ticketId: string, body: { deviceId: string; claimToken: string; outcome: "SUBMITTED" | "FAILED" | "UNCERTAIN"; failureCode?: string }) {
+      return apiFetch<ProductionPrintDispatch>(`/documents/${kind}/${encodeURIComponent(ticketId)}/dispatch/result`, { token, method: "POST", body });
+    },
+    reprintProductionPrint(token: string, kind: ProductionPrintDocument, ticketId: string, body: { deviceId: string; printerName: string; acknowledgeDuplicateRisk: true; reason: string; requestId: string; expectedAttempt: number }) {
+      return apiFetch<ProductionPrintClaim>(`/documents/${kind}/${encodeURIComponent(ticketId)}/dispatch/reprint`, { token, method: "POST", body });
+    },
+    confirmProductionPrint(token: string, kind: ProductionPrintDocument, ticketId: string, expectedAttempt: number) {
+      return apiFetch<ProductionPrintDispatch>(`/documents/${kind}/${encodeURIComponent(ticketId)}/dispatch/confirm`, { token, method: "POST", body: { paperConfirmed: true, expectedAttempt } });
+    },
     kitchenTicket(token: string, ticketId: string) {
       return apiFetch<DocumentEnvelope<TicketDocumentData>>(
         `/documents/kitchen-ticket/${ticketId}`,

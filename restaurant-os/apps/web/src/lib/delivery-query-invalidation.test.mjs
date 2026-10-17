@@ -5,8 +5,10 @@ import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
 import { QueryClient } from "@tanstack/react-query";
+import { loadCjs } from "./testing/load-cjs.mjs";
 
 const require = createRequire(import.meta.url);
+const operationalRefresh = loadCjs("realtime/operational-query-refresh.ts");
 function load(path, bindings = {}) {
   const source = readFileSync(new URL(path, import.meta.url), "utf8");
   const output = ts.transpileModule(source, {
@@ -19,9 +21,11 @@ function load(path, bindings = {}) {
   vm.runInNewContext(output, {
     module,
     exports: module.exports,
-    require,
     setTimeout,
     ...bindings,
+    require: (name) => name === "./operational-query-refresh"
+      ? operationalRefresh
+      : (bindings.require ?? require)(name),
   });
   return module.exports;
 }
@@ -87,6 +91,7 @@ test("delivery event batching uses precise invalidation; settings and reconnecti
   });
   const calls = [];
   const client = {
+    getQueryCache: () => ({ findAll: () => [] }),
     invalidateQueries: (filters) => {
       calls.push(Array.from(filters.queryKey));
       return Promise.resolve();
@@ -160,6 +165,7 @@ test("courier.position refaz so mapa e entregadores; um lote com entrega refaz o
   });
   const calls = [];
   const client = {
+    getQueryCache: () => ({ findAll: () => [] }),
     invalidateQueries: (filters) => {
       calls.push(Array.from(filters.queryKey));
       return Promise.resolve();

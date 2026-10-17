@@ -19,10 +19,16 @@ import {
   TableStatus,
 } from '@prisma/client';
 import { formatMoney } from '@restaurant-os/money-core';
+import {
+  receiptDeclarationSelect,
+  receiptConflict,
+  validateReceiptConfirmationWithin,
+} from './receipt-declaration-state';
 import { receivedCents, withReceivedSplitState } from './received-payment';
 import {
   assertPaymentReservationCapacity,
   LIVE_PAYMENT_CHARGE_STATUSES,
+  pendingReceiptCentsWithin,
   reservedPaymentCentsWithin,
 } from '../payments/payment-target-reservations';
 import type { JwtPayload } from '../auth/auth.types';
@@ -1581,6 +1587,7 @@ export class BillsService {
     }
 
     if (
+      !dto.receiptDeclarationId &&
       bill.status !== BillStatus.PAYMENT_REQUESTED &&
       bill.status !== BillStatus.PARTIALLY_PAID
     ) {
@@ -1635,6 +1642,16 @@ export class BillsService {
         user.tenantId,
         branchId,
       );
+      const receiptDeclaration = await validateReceiptConfirmationWithin(
+        tx,
+        {
+          tenantId: user.tenantId,
+          branchId,
+          billId: bill.id,
+        },
+        dto,
+      );
+
       if (
         recalculatedBefore.status === BillStatus.CANCELLED ||
         recalculatedBefore.status === BillStatus.CLOSED ||
@@ -1914,6 +1931,12 @@ export class BillsService {
         );
       }
 
+      if (receiptDeclaration && dto.amountCents > targetRemainingCents) {
+        receiptConflict(
+          'RECEIPT_DECLARATION_STALE',
+          'O recebimento declarado não cabe mais no saldo desta parte. Rejeite e refaça a declaração após conferir os valores.',
+        );
+      }
       const creditedCents = Math.min(dto.amountCents, targetRemainingCents);
       const changeCents = Math.max(0, dto.amountCents - creditedCents);
 
@@ -1922,6 +1945,7 @@ export class BillsService {
           tenantId: user.tenantId,
           branchId,
           billId: bill.id,
+          excludeDeclarationId: receiptDeclaration?.id,
           excludeChargeId: requestIdempotencyKey.startsWith('payment-charge:')
             ? requestIdempotencyKey.slice('payment-charge:'.length)
             : undefined,
@@ -1929,6 +1953,22 @@ export class BillsService {
         assertPaymentReservationCapacity({
           remainingCents,
           reservedCents,
+          receivingCents: creditedCents,
+        });
+      }
+
+      // A pending declaration reserves its original target as well as the bill.
+      // Exclude only the declaration being confirmed, never every same-target receipt.
+      if (isReceipt) {
+        assertPaymentReservationCapacity({
+          remainingCents: targetRemainingCents,
+          reservedCents: await pendingReceiptCentsWithin(tx, {
+            tenantId: user.tenantId,
+            branchId,
+            billId: bill.id,
+            billSplitId: dto.billSplitId ?? null,
+            excludeDeclarationId: receiptDeclaration?.id,
+          }),
           receivingCents: creditedCents,
         });
       }
@@ -1950,6 +1990,48 @@ export class BillsService {
         },
         select: { id: true },
       });
+
+      if (receiptDeclaration) {
+        const reviewer = await tx.user.findFirstOrThrow({
+          where: { id: user.sub, tenantId: user.tenantId },
+          select: { name: true },
+        });
+        await tx.billReceiptDeclaration.update({
+          where: {
+            id: receiptDeclaration.id,
+            tenantId: user.tenantId,
+            branchId,
+            billId: bill.id,
+            status: 'PENDING_REVIEW',
+            version: dto.expectedDeclarationVersion,
+          },
+          data: {
+            status: 'CONFIRMED',
+            version: { increment: 1 },
+            reviewedBy: user.sub,
+            reviewedByName: reviewer.name,
+            reviewedAt: new Date(),
+            paymentId: paymentRecord.id,
+          },
+        });
+        await this.auditLogService.createWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          userId: effectiveActorId(user),
+          action: 'bill.receipt_confirmed',
+          entity: 'BillReceiptDeclaration',
+          entityId: receiptDeclaration.id,
+          metadata: this.toJson(
+            withAuditSubject(user, {
+              billId: bill.id,
+              paymentId: paymentRecord.id,
+              amountCents: creditedCents,
+              method: dto.method,
+              declaredBy: receiptDeclaration.declaredBy,
+            }),
+          ),
+        });
+      }
 
       // Dinheiro e destino nascem na MESMA transação. Criar a entrada da
       // carteira depois deixaria uma janela em que o pagamento existe sem lugar
@@ -2836,6 +2918,22 @@ export class BillsService {
     },
   ) {
     const branchId = this.getBranchId(user);
+    if (
+      await tx.billReceiptDeclaration.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          billId: input.billId,
+          status: 'PENDING_REVIEW',
+        },
+      })
+    ) {
+      throw new ConflictException({
+        code: 'RECEIPT_DECLARATION_PENDING',
+        message:
+          'Confira ou rejeite todos os recebimentos declarados antes de concluir a conta.',
+      });
+    }
     const closedAt = input.closedAt ?? new Date();
 
     const updatedBill = await tx.bill.update({
@@ -2933,6 +3031,20 @@ export class BillsService {
     return bill;
   }
 
+  /** Shared canonical balance calculation; acquires the bill lock in this transaction. */
+  async recalculateForReceiptWithin(
+    tx: Prisma.TransactionClient,
+    user: JwtPayload,
+    billId: string,
+  ) {
+    return this.recalculateBill(
+      tx,
+      billId,
+      user.tenantId,
+      this.getBranchId(user),
+    );
+  }
+
   private async recalculateBill(
     tx: Prisma.TransactionClient,
     billId: string,
@@ -2998,13 +3110,15 @@ export class BillsService {
       assertBillTotalCoversPaid({ totalCents, paidCents });
     }
 
+    // Conta solicitada sem saldo continua PAID ao recalcular, inclusive com
+    // produto gratuito/desconto integral. Rebaixá-la porque paidCents é zero
+    // impediria o caixa de concluir uma conta que não tem valor a receber.
     const status =
       bill.status === BillStatus.CLOSED || bill.status === BillStatus.CANCELLED
         ? bill.status
         : bill.status === BillStatus.OPEN
           ? BillStatus.OPEN
-          : bill.status === BillStatus.PAYMENT_REQUESTED &&
-              totalCents <= paidCents
+          : totalCents <= paidCents
             ? BillStatus.PAID
             : paidCents <= 0
               ? BillStatus.PAYMENT_REQUESTED
@@ -3287,6 +3401,10 @@ export class BillsService {
 
   private billInclude() {
     return {
+      receiptDeclarations: {
+        orderBy: { declaredAt: 'asc' },
+        select: receiptDeclarationSelect,
+      },
       order: {
         include: {
           delivery: true,

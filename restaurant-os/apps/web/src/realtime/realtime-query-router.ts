@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { invalidateOperationalQuery } from "./operational-query-refresh";
 import {
   invalidateCourierPositionQueries,
   invalidateDeliveryQueries,
@@ -8,7 +9,6 @@ const tableKeys = [
   "tables",
   "table-sessions",
   "table-session-detail",
-  "floor-map",
 ];
 
 const orderKeys = ["orders", "kitchen", "bar", "bills"];
@@ -92,6 +92,7 @@ const operationalResyncKeys = Array.from(
     ...billKeys,
     ...inventoryKeys,
     ...menuKeys,
+    "floor-map",
     "reservations",
     "waitlist",
     "operational-alerts",
@@ -117,14 +118,12 @@ const operationalResyncKeys = Array.from(
  * quando voltarem a ser observadas.
  */
 export function resyncOperationalQueries(queryClient: QueryClient): void {
-  void queryClient.invalidateQueries({
+  void invalidateOperationalQuery(queryClient, {
     queryKey: ["feature-flags", "effective"],
-    refetchType: "active",
   });
   for (const key of operationalResyncKeys) {
-    void queryClient.invalidateQueries({
+    void invalidateOperationalQuery(queryClient, {
       queryKey: [key],
-      refetchType: "active",
     });
   }
 }
@@ -225,6 +224,10 @@ export function invalidateOperationalQueries(
       addAiKeys(liveAiKeys);
     }
 
+    // Operational table state is read from the tables queries above. Cooking
+    // and payments do not move furniture or change the saved floor layout.
+    if (tableEvent) keys.add("floor-map");
+
     if (orderEvent || productionEvent) {
       orderKeys.forEach((key) => keys.add(key));
       // Fila de aceite dos canais externos. Sem esta chave a chamada do iFood
@@ -282,14 +285,9 @@ export function invalidateOperationalQueries(
     }
 
     if (channelDisputeEvent) {
-      // ["channel-orders"] cobre logistica/fila por prefixo; a chave composta
-      // ["channel-orders", "disputes"] e invalidada explicitamente porque e a
-      // lista com prazo — o contrato pede as duas, e a dupla invalidacao e
-      // idempotente no react-query.
+      // Prefix matching already includes ["channel-orders", "disputes"].
+      // Invalidating both starts the same request twice.
       keys.add("channel-orders");
-      void queryClient.invalidateQueries({
-        queryKey: ["channel-orders", "disputes"],
-      });
     }
 
     if (channelReviewEvent) {
@@ -343,14 +341,14 @@ export function invalidateOperationalQueries(
     void invalidateCourierPositionQueries(queryClient);
   }
   if (capabilitiesChanged) {
-    void queryClient.invalidateQueries({
+    void invalidateOperationalQuery(queryClient, {
       queryKey: ["feature-flags", "effective"],
     });
   }
   for (const queryKey of aiKeys.values()) {
-    void queryClient.invalidateQueries({ queryKey });
+    void invalidateOperationalQuery(queryClient, { queryKey });
   }
   for (const key of keys) {
-    void queryClient.invalidateQueries({ queryKey: [key] });
+    void invalidateOperationalQuery(queryClient, { queryKey: [key] });
   }
 }

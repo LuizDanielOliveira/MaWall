@@ -134,6 +134,10 @@ function buildService(overrides: {
   type ChargeWhere = { where?: { tenantId_branchId_id?: { id?: string } } };
   type ChargeWrite = ChargeWhere & { data: Record<string, unknown> };
   const prisma = {
+    // This Pix fixture has no waiter receipt reserving the outstanding balance.
+    billReceiptDeclaration: {
+      aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }),
+    },
     /*
      * A GUARDA DAS DUAS FASES, do lado do falso.
      *

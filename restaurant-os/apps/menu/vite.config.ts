@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 // @ts-expect-error -- modulo .mjs sem tipos: as regras do <head> vivem fora
 // do config para poderem ser testadas (ver head-hints.test.mjs).
-import { injectHeadHints } from './html-head-hints.mjs';
+import { COURIER_FONT_FAMILIES, injectHeadHints } from './html-head-hints.mjs';
 import react from '@vitejs/plugin-react';
 import {
   MENU_PUBLIC_CONFIG_KEYS,
@@ -241,7 +241,7 @@ function buildIdentityStamp(configFingerprint: string): {
  * `apply: 'build'` como os irmaos: no dev o Vite serve fonte da mesma origem e
  * o `<head>` nao passa por aqui.
  */
-function headHintsPlugin(apiUrl: string): Plugin {
+function headHintsPlugin(apiUrl: string, document: MenuDocument): Plugin {
   return {
     name: 'menu-head-hints',
     apply: 'build',
@@ -249,6 +249,8 @@ function headHintsPlugin(apiUrl: string): Plugin {
       return injectHeadHints(html, {
         bundleFileNames: Object.keys(ctx.bundle ?? {}),
         apiUrl,
+        // O portal (Portal v2) tem uma familia so: a Figtree.
+        families: document === 'courier' ? COURIER_FONT_FAMILIES : undefined,
       });
     },
   };
@@ -721,7 +723,7 @@ export function menuViteConfig(document: MenuDocument) {
       buildIdentityPlugin('restaurant-os-menu', stamp, {
         emitManifest: document === 'store',
       }),
-      headHintsPlugin(env.VITE_API_URL ?? ''),
+      headHintsPlugin(env.VITE_API_URL ?? '', document),
       publicScriptsPlugin(),
       dictionaryKeysPlugin(),
       reactDirectCallsPlugin(),

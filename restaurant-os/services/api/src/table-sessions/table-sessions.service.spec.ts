@@ -432,6 +432,7 @@ describe('TableSessionsService concurrency guards', () => {
       branchId: user.branchId,
       tableId: 'table-comp',
       status: TableSessionStatus.OPEN,
+      orders: [],
       bill: {
         id: 'bill-comp',
         totalCents: 0,
@@ -451,6 +452,9 @@ describe('TableSessionsService concurrency guards', () => {
         update: jest.fn().mockResolvedValue({ id: closeSession.id }),
       },
       order: { findFirst: jest.fn().mockResolvedValue(null) },
+      billItem: { findFirst: jest.fn().mockResolvedValue(null) },
+      billReceiptDeclaration: { count: jest.fn().mockResolvedValue(0) },
+      orderItem: { findFirst: jest.fn().mockResolvedValue(null) },
       kitchenTicket: { findFirst: jest.fn().mockResolvedValue(null) },
       bill: { update: jest.fn().mockResolvedValue({ id: 'bill-comp' }) },
       restaurantTable: { update: jest.fn().mockResolvedValue({}) },
@@ -487,7 +491,7 @@ describe('TableSessionsService concurrency guards', () => {
     return { bills, closeSession, prisma, service, tx };
   }
 
-  it('fecha a conta zerada pelo fechamento canônico, nunca por update cru', async () => {
+  it('fecha a conta realmente vazia pelo fechamento canônico, nunca por update cru', async () => {
     const { bills, closeSession, service, tx } = createZeroBillCloseService();
 
     await service.close(user as never, closeSession.id, {});
@@ -506,6 +510,22 @@ describe('TableSessionsService concurrency guards', () => {
     });
   });
 
+  it.each(['billItem', 'orderItem'] as const)(
+    'recusa conta zerada com consumo em %s, mesmo com force',
+    async (source) => {
+      const { bills, closeSession, service, tx } = createZeroBillCloseService();
+      tx[source].findFirst.mockResolvedValue({ id: 'consumed-item' });
+      await expect(
+        service.close(user as never, closeSession.id, { force: true }),
+      ).rejects.toMatchObject({
+        response: { code: 'SESSION_BILL_REQUIRES_CASHIER' },
+      });
+      expect(tx.tableSession.update).not.toHaveBeenCalled();
+      expect(tx.restaurantTable.update).not.toHaveBeenCalled();
+      expect(bills.closeBillWithin).not.toHaveBeenCalled();
+    },
+  );
+
   it('não refecha a conta zerada que já estava fechada', async () => {
     const { bills, closeSession, service, tx } = createZeroBillCloseService();
     tx.tableSession.findFirst.mockResolvedValue({
@@ -520,6 +540,43 @@ describe('TableSessionsService concurrency guards', () => {
     expect(bills.closeBillWithin).not.toHaveBeenCalled();
     expect(tx.bill.update).not.toHaveBeenCalled();
   });
+
+  it.each(['close', 'cancel'] as const)(
+    'não permite %s com recebimento pendente mesmo após zerar e cancelar a conta',
+    async (action) => {
+      const { bills, closeSession, service, tx } = createZeroBillCloseService();
+      tx.tableSession.findFirst.mockResolvedValue({
+        ...closeSession,
+        bill: { ...closeSession.bill, status: BillStatus.CANCELLED },
+      });
+      tx.billReceiptDeclaration.count.mockResolvedValue(1);
+
+      await expect(
+        action === 'close'
+          ? service.close(user as never, closeSession.id, { force: true })
+          : service.cancel(user as never, closeSession.id, {}),
+      ).rejects.toMatchObject({
+        response: { code: 'RECEIPT_DECLARATION_PENDING' },
+      });
+
+      expect(tx.billReceiptDeclaration.count).toHaveBeenCalledWith({
+        where: {
+          tenantId: user.tenantId,
+          branchId: user.branchId,
+          billId: closeSession.bill.id,
+          status: 'PENDING_REVIEW',
+        },
+      });
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(tx.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(
+        tx.billReceiptDeclaration.count.mock.invocationCallOrder[0],
+      );
+      expect(tx.tableSession.update).not.toHaveBeenCalled();
+      expect(tx.restaurantTable.update).not.toHaveBeenCalled();
+      expect(tx.bill.update).not.toHaveBeenCalled();
+      expect(bills.closeBillWithin).not.toHaveBeenCalled();
+    },
+  );
 
   it('locks bill before table and rejects cancel when send won the race', async () => {
     const cancelSession = {
@@ -634,6 +691,7 @@ describe('TableSessionsService merge', () => {
         payments: [],
         splits: [],
         paymentCharges: [],
+        receiptDeclarations: [],
       },
       ...overrides,
     };
@@ -737,7 +795,9 @@ describe('TableSessionsService merge', () => {
     );
     expect(fixture.tx.bill.update).toHaveBeenCalledWith({
       where: { id: fixture.source.bill.id, tenantId: user.tenantId },
-      data: expect.objectContaining({ status: BillStatus.CANCELLED }),
+      data: expect.objectContaining({
+        status: BillStatus.CANCELLED,
+      }) as Prisma.BillUpdateInput,
     });
     expect(fixture.tx.restaurantTable.update).toHaveBeenCalledWith({
       where: { id: fixture.source.tableId, tenantId: user.tenantId },
@@ -799,6 +859,10 @@ describe('TableSessionsService merge', () => {
     ['uma divisao', { splits: [{ id: 'split-1' }] }],
     ['uma cobranca externa', { paymentCharges: [{ id: 'charge-1' }] }],
     ['um pagamento sem valor somado', { payments: [{ id: 'payment-1' }] }],
+    [
+      'um recebimento declarado',
+      { receiptDeclarations: [{ id: 'receipt-1' }] },
+    ],
   ])('refuses to merge a bill with only %s', async (_label, monetized) => {
     const fixture = createMergeService({
       bill: { ...session('x', 'x', 'x', 'bill-source').bill, ...monetized },
@@ -827,6 +891,31 @@ describe('TableSessionsService merge', () => {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       }),
     );
+  });
+
+  it('refuses a receipt declared after merge preflight without moving consumption', async () => {
+    const fixture = createMergeService();
+    fixture.tx.tableSession.findMany.mockResolvedValue([
+      {
+        ...fixture.source,
+        bill: {
+          ...fixture.source.bill,
+          receiptDeclarations: [{ id: 'receipt-during-merge' }],
+        },
+      },
+      fixture.target,
+    ]);
+
+    await expect(
+      fixture.service.merge(user as never, fixture.source.id, {
+        targetSessionId: fixture.target.id,
+      }),
+    ).rejects.toThrow(
+      'Nao e possivel juntar mesas depois de dividir, cobrar ou receber a conta.',
+    );
+    expect(fixture.tx.order.updateMany).not.toHaveBeenCalled();
+    expect(fixture.tx.bill.update).not.toHaveBeenCalled();
+    expect(fixture.events.appendWithin).not.toHaveBeenCalled();
   });
 
   it.each([

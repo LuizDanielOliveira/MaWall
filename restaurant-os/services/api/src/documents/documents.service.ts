@@ -8,8 +8,12 @@ import {
   CashMovementType,
   IntegrationEntityType,
   IntegrationRecordOperation,
+  KitchenTicketStatus,
+  OrderItemStatus,
   OrderOrigin,
+  OrderStatus,
   PaymentMethod,
+  Prisma,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
@@ -29,6 +33,7 @@ import { ReportsService } from '../reports/reports.service';
 import { ReportQueryDto } from '../reports/dto/report-query.dto';
 import { readChannelFulfillmentNote } from './channel-fulfillment-note-reader';
 import { PrintLogDto } from './dto/print-log.dto';
+import { buildOrderReceipt } from './order-receipt';
 import type {
   DocumentBranchInfo,
   DocumentEnvelope,
@@ -79,10 +84,10 @@ export class DocumentsService {
     return `${prefix}-${id.slice(0, 6).toUpperCase()}`;
   }
 
-  private async userName(id?: string | null) {
+  private async userName(scope: JwtPayload, id?: string | null) {
     if (!id) return null;
     const user = await this.prisma.user.findUnique({
-      where: { id },
+      where: { id, tenantId: scope.tenantId },
       select: { name: true },
     });
     return user?.name ?? null;
@@ -107,17 +112,33 @@ export class DocumentsService {
     };
   }
 
+  orderReceipt(
+    user: JwtPayload,
+    orderId: string,
+    reader: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    return buildOrderReceipt(reader, user, orderId);
+  }
+
   // ---- Comanda cozinha / bar --------------------------------------------
 
-  async ticket(user: JwtPayload, ticketId: string, expect: 'KITCHEN' | 'BAR') {
+  async ticket(
+    user: JwtPayload,
+    ticketId: string,
+    expect: 'KITCHEN' | 'BAR',
+    reader: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
     const branchId = this.getBranchId(user);
-    const ticket = await this.prisma.kitchenTicket.findFirst({
+    const ticket = await reader.kitchenTicket.findFirst({
       where: { id: ticketId, tenantId: user.tenantId, branchId },
       include: {
         kitchenStation: true,
         order: {
           include: {
-            session: { include: { table: true } },
+            session: {
+              include: { table: true, bill: { select: { id: true } } },
+            },
+            bill: { select: { id: true } },
             // Vinculo de canal: e dele que saem localizador, codigo de
             // coleta, pagamento congelado e agendamento do bloco ENTREGA.
             channelLink: true,
@@ -135,8 +156,17 @@ export class DocumentsService {
       throw new NotFoundException('Comanda não encontrada');
     }
 
-    if (ticket.cancelledAt) {
+    if (ticket.cancelledAt || ticket.status === KitchenTicketStatus.CANCELLED) {
       throw new BadRequestException('Esta comanda foi cancelada');
+    }
+    if (
+      ticket.order.cancelledAt ||
+      ticket.order.status === OrderStatus.CANCELLED
+    ) {
+      throw new BadRequestException('Este pedido foi cancelado');
+    }
+    if (ticket.order.status === OrderStatus.DRAFT) {
+      throw new BadRequestException('Este pedido ainda não foi enviado');
     }
 
     const isBar = ticket.kitchenStation.type === 'BAR';
@@ -149,7 +179,11 @@ export class DocumentsService {
     }
 
     const items = ticket.items
-      .filter((entry) => !entry.orderItem.cancelledAt)
+      .filter(
+        (entry) =>
+          !entry.orderItem.cancelledAt &&
+          entry.orderItem.status !== OrderItemStatus.CANCELLED,
+      )
       .map((entry) => {
         const orderItem = entry.orderItem;
         return {
@@ -158,11 +192,18 @@ export class DocumentsService {
           notes: orderItem.notes ?? null,
           modifiers: orderItem.modifiers.map((modifier) => ({
             group: modifier.groupNameSnapshot,
-            name: modifier.nameSnapshot,
+            name:
+              modifier.quantity > 1
+                ? `${modifier.quantity}x ${modifier.nameSnapshot}`
+                : modifier.nameSnapshot,
           })),
         };
       });
 
+    if (items.length === 0) {
+      throw new BadRequestException('Esta comanda não possui itens ativos');
+    }
+    const billId = ticket.order.session?.bill?.id ?? ticket.order.bill?.id;
     const data: TicketDocumentData = {
       ticketCode: this.code(isBar ? 'B' : 'K', ticket.id),
       station: ticket.kitchenStation.name,
@@ -170,15 +211,24 @@ export class DocumentsService {
         ticket.order.session?.table.code ??
         ticket.order.code ??
         'Pedido avulso',
-      orderCode: `#${ticket.order.id.slice(0, 6).toUpperCase()}`,
-      attendant: await this.userName(ticket.order.createdBy),
+      orderCode:
+        ticket.order.code ?? `#${ticket.order.id.slice(0, 6).toUpperCase()}`,
+      attendant: await this.userName(user, ticket.order.createdBy),
+      origin: ticket.order.origin,
+      channelType: ticket.order.channel,
+      billCode: billId ? this.code('B', billId) : null,
+      customerName: textOrNull(ticket.order.customerName),
+      orderNotes:
+        ticket.order.origin === OrderOrigin.IFOOD
+          ? null
+          : textOrNull(ticket.order.fulfillmentNote),
       sentAt: (ticket.order.sentAt ?? ticket.createdAt).toISOString(),
       itemCount: items.reduce((total, item) => total + item.quantity, 0),
       items,
     };
 
     // Bloco ENTREGA so para pedido de canal: a comanda da casa nao ganha a
-    // chave (nem `channel: undefined`), para continuar identica ao snapshot.
+    // chave (nem `channel: undefined`); sua origem vem dos campos operacionais.
     if (ticket.order.origin === OrderOrigin.IFOOD) {
       data.channel = await this.ticketChannelInfo(user, ticket.order);
     }
@@ -466,7 +516,7 @@ export class DocumentsService {
       tenderedCents: record.tenderedCents ?? record.amountCents,
       changeCents: record.changeCents,
       createdAt: record.createdAt.toISOString(),
-      registeredBy: await this.userName(record.createdBy),
+      registeredBy: await this.userName(user, record.createdBy),
       note: record.note ?? null,
       cashRegister: record.cashRegister?.name ?? null,
     };
@@ -588,8 +638,8 @@ export class DocumentsService {
       registerCode: this.code('C', register.id),
       name: register.name,
       partial,
-      openedBy: await this.userName(register.openedBy),
-      closedBy: await this.userName(register.closedBy),
+      openedBy: await this.userName(user, register.openedBy),
+      closedBy: await this.userName(user, register.closedBy),
       openedAt: register.openedAt?.toISOString() ?? null,
       closedAt: register.closedAt?.toISOString() ?? null,
       drawer: {

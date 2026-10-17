@@ -46,11 +46,32 @@ const ROLE_LABEL_KEY: Record<PrinterRole, string> = {
  * de exibir um vinculo que a proxima impressao nao consegue cumprir.
  */
 export function PrinterRoutesPanel() {
+  const { t } = useTranslation();
   const desktop = getDesktopBridge();
-  return desktop ? (
-    <NativePrinterRoutesPanel bridge={desktop} />
-  ) : (
-    <BrowserPrinterRoutesPanel />
+  return (
+    <>
+      <section
+        className="printer-routes"
+        aria-label={t("settings.printers.connectivityTitle")}
+      >
+        <strong>{t("settings.printers.connectivityTitle")}</strong>
+        <p>{t("settings.printers.connectivityDescription")}</p>
+        <p className="printer-routes-note">
+          {t("settings.printers.connectivityNetwork")}
+        </p>
+        <p className="printer-routes-note">
+          {t("settings.printers.connectivityBluetooth")}
+        </p>
+        <p className="printer-routes-note">
+          {t("settings.printers.connectivityBrowser")}
+        </p>
+      </section>
+      {desktop ? (
+        <NativePrinterRoutesPanel bridge={desktop} />
+      ) : (
+        <BrowserPrinterRoutesPanel />
+      )}
+    </>
   );
 }
 

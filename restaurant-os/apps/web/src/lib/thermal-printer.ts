@@ -146,6 +146,7 @@ export type PrinterRouteNotice = {
 const ROLE_BY_PREFIX: ReadonlyArray<readonly [string, PrinterRole]> = [
   ["kitchen-ticket/", "kitchen"],
   ["bar-ticket/", "bar"],
+  ["order-receipt/", "cashier"],
 ];
 
 /**

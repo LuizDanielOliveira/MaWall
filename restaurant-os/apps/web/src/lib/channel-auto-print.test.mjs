@@ -115,10 +115,23 @@ test("sem comanda ainda: nao imprime E nao carimba (ela nasce no instante seguin
   assert.equal(channelPrintMoment(order({ kitchenTickets: [] })), null);
 });
 
-test("DRAFT, cancelado e pedido interno ficam de fora", () => {
+test("DRAFT e cancelado ficam de fora; pedidos internos entram na central", () => {
   assert.equal(channelPrintMoment(order({ status: "DRAFT" })), null);
   assert.equal(channelPrintMoment(order({ status: "CANCELLED" })), null);
-  assert.equal(channelPrintMoment(order({ origin: "INTERNAL" })), null);
+  assert.notEqual(channelPrintMoment(order({ origin: "INTERNAL" })), null);
+  for (const origin of ["INTERNAL", "PUBLIC_LINK", "IFOOD"]) {
+    assert.deepEqual(plan([order({ origin })]), [
+      { orderId: "order-1", ticketId: "ticket-1", isBar: false },
+    ]);
+  }
+});
+
+test("a cancelada nao impede a comanda ativa do mesmo pedido de chegar a sua estacao", () => {
+  const current = order({ origin: "INTERNAL", kitchenTickets: [
+    { id: "cancelled", status: "CANCELLED", createdAt: new Date(NOW - minutes(1)).toISOString(), kitchenStation: { type: "KITCHEN" } },
+    { id: "active-bar", status: "QUEUED", createdAt: new Date(NOW - minutes(1)).toISOString(), kitchenStation: { type: "BAR" } },
+  ] });
+  assert.deepEqual(plan([current]), [{ orderId: "order-1", ticketId: "active-bar", isBar: true }]);
 });
 
 test("uma entrada por COMANDA, so das estacoes que o operador pode imprimir", () => {

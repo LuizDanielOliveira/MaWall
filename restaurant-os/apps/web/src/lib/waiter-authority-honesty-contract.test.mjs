@@ -217,7 +217,7 @@ test("os DOIS consumidores leem a lista canonica, sem copia local", () => {
   }
 });
 
-test('"Fechar conta" respeita a flag da filial, e nao bloqueia sozinho', () => {
+test('"Enviar ao caixa" respeita a flag da filial, e nao bloqueia sozinho', () => {
   // Desabilitar incondicionalmente roubaria uma acao legitima de quem DESLIGOU
   // a regra em Configuracoes; nao consultar a flag oferece um botao que o
   // servidor recusa. As duas metades sao necessarias.
@@ -226,7 +226,7 @@ test('"Fechar conta" respeita a flag da filial, e nao bloqueia sozinho', () => {
     detail,
     /closeBillBlocked =\s*\n?\s*blockBillRequestWithPendingProduction && pendingProduction/,
   );
-  assert.match(detail, /disabled=\{\s*\n?\s*requestBill\.isPending \|\| demoMode \|\| closeBillBlocked/);
+  assert.match(detail, /disabled=\{\s*\n?\s*demoMode \|\| closeBillBlocked/);
   assert.match(
     detail,
     /hint=\{\s*\n?\s*closeBillBlocked/,

@@ -1,21 +1,26 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Mesh, type Group } from 'three';
+import { memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { Group } from 'three';
 import { batchSeatingGeometry, disposeSeatingBatch } from './studio-seating-batch';
 
-export function StudioSeatingBatch({ children, cacheKey }: { children: ReactNode; cacheKey: string }) {
+// Fiber still owns, updates and disposes this subtree; attaching it manually
+// prevents Object3D.add from putting its authoring meshes into the live scene.
+const attachSource = () => () => {};
+
+export const StudioSeatingBatch = memo(function StudioSeatingBatch({ children, cacheKey }: { children: ReactNode; cacheKey: string }) {
+  // Authoring meshes belong to React, but never to the rendered scene. An
+  // invisible group still updates every descendant's world matrix each frame
+  // and Three's raycaster visits it on every pointer event. A detached source
+  // keeps both traversals limited to the small, visible geometry batches.
   const source = useRef<Group>(null);
   const [batch, setBatch] = useState<Group | null>(null);
   useLayoutEffect(() => {
     if (!source.current) return;
-    // Three's raycaster also traverses invisible subtrees. Only the visible
-    // merged meshes should participate in editor picking, once per surface.
-    source.current.traverse(object => { if (object instanceof Mesh) object.raycast = () => {}; });
     const next = batchSeatingGeometry(source.current);
     setBatch(next);
     return () => disposeSeatingBatch(next);
-  }, [cacheKey]);
+  }, [source, cacheKey]);
   return <group>
-    <group ref={source} visible={false}>{children}</group>
+    <group ref={source} attach={attachSource}>{children}</group>
     {batch && <primitive object={batch} dispose={null} />}
   </group>;
-}
+}, (previous, next) => previous.cacheKey === next.cacheKey);

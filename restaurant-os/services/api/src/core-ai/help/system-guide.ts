@@ -101,8 +101,10 @@ export const SYSTEM_SCREENS: Readonly<
   },
   'waiter.order': { menu: 'Comanda', paraQueServe: 'App do garçom no celular' },
   'waiter.checkout': {
-    menu: 'Fechamento',
-    paraQueServe: 'App do garçom no celular',
+    menu: 'Conta para o caixa',
+    paraQueServe: 'Conferir a conta e acompanhar o atendimento do caixa',
+    detalhe:
+      'O garçom consulta itens, saldo e pagamentos já registrados. Quem tem permissão para pedir a conta pode encerrar o consumo, enviá-la ao caixa e informar o valor recebido do cliente, com forma de pagamento, observação e referência. Informar recebimento cria uma declaração pendente de conferência, sem registrar pagamento definitivo, quitar a conta ou liberar a mesa; o saldo oficial só muda após a confirmação do caixa. Na tela Conta (/app/billing), o caixa confere o dinheiro ou comprovante, confirma e registra o pagamento vinculado à declaração ou rejeita com motivo. Depois da conclusão pelo caixa, o garçom pode voltar à mesa e encerrar o atendimento.',
   },
   'waiter.priorities': {
     menu: 'Prioridades',

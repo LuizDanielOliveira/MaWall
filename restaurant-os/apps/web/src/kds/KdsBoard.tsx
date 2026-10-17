@@ -1,5 +1,5 @@
 import { DialogPresence, DialogSurface } from "../ui/dialog-presence";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell,
   BellOff,
@@ -32,7 +32,7 @@ import { useBranchSettingsContext } from "../app/use-branch-settings-context";
 import { useAuth } from "../auth/use-auth";
 import { getProductionErrorMessage } from "../components/production/production.utils";
 import { api, type KitchenTicket } from "../lib/api";
-import { useRealtime } from "../realtime/use-realtime";
+import { useRealtimeConnection } from "../realtime/use-realtime";
 import { formatTime } from "../ui/formatters";
 import { ExitPresence } from "../ui/exit-presence";
 import { kdsExitPresenceEntities, KDS_PRESENCE_ATTRIBUTES } from "./kds-exit-presence";
@@ -59,6 +59,7 @@ import {
   kdsOfflineScopeFor,
   registerKdsFlushToken,
   useKdsOfflineQueue,
+  type KdsOfflineResult,
 } from "./offline-queue";
 import { useKdsWallClock } from "./kds-clock";
 import { useCoarseNow } from "./use-coarse-now";
@@ -125,6 +126,7 @@ import {
   type KdsPendingCommand,
 } from "./kds-pending";
 import { passReleaseConcludes, ticketPassRelease } from "./kds-pass-release";
+import { applyKdsTicketReceipt } from "./kds-ticket-cache";
 import { KdsViewTabs } from "./KdsViewTabs";
 import { KdsPopover } from "./KdsPopover";
 import { KdsStationSelect } from "./KdsStationSelect";
@@ -216,8 +218,9 @@ export function KdsBoard({
   kioskAside,
 }: KdsBoardProps) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const panelId = useId();
-  const realtime = useRealtime();
+  const realtime = useRealtimeConnection();
   const { settings, regionalization } = useBranchSettingsContext();
   // Sessao sem filial ativa (branchId null: super-admin de plataforma, troca de
   // filial) nao tem regionalizacao. Ler getActiveFormatting() aqui LANCAVA
@@ -287,25 +290,18 @@ export function KdsBoard({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
-
-  /*
-   * TRAVA DE TEMPO DO PASSE. `commitAction` limpa `busyTicketId` no `finally`,
-   * o que cobre sucesso e erro — mas nao cobre uma promessa que NUNCA volta.
-   * `fetch` nao tem prazo proprio: um tablet que perde a rede no meio do envio
-   * deixa a chamada pendurada, e com ela o botao do ticket, para sempre. Numa
-   * cozinha isso e um pedido que nao anda mais e ninguem sabe por que.
-   *
-   * Aqui o botao volta a aceitar toque depois de 20s. Nao e um cancelamento: o
-   * comando pode ter chegado ao servidor, e a fila do servidor continua sendo
-   * a verdade — a proxima leitura mostra o estado real. O que a trava garante
-   * e que a tela nunca fique presa num estado que so um F5 desfaz.
-   */
-  useEffect(() => {
-    if (!busyTicketId) return;
-    const timer = window.setTimeout(() => setBusyTicketId(null), 20_000);
-    return () => window.clearTimeout(timer);
-  }, [busyTicketId]);
+  const inFlightTicketIds = useRef(new Set<string>());
+  const [busyTicketIds, setBusyTicketIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const busyTicketId = busyTicketIds.values().next().value ?? null;
+  // The HTTP transport has its own timeout. Releasing only the button after
+  // 20s used to allow a second command while the first one was still running.
+  const markTicketBusy = useCallback((id: string, busy: boolean) => {
+    if (busy) inFlightTicketIds.current.add(id);
+    else inFlightTicketIds.current.delete(id);
+    setBusyTicketIds(new Set(inFlightTicketIds.current));
+  }, []);
   // readyToPickup ja disparado nesta sessao: avisar duas vezes chama o cliente
   // duas vezes, e o 202 nao volta como estado no ticket.
   const [signalledOrderIds, setSignalledOrderIds] = useState<Set<string>>(
@@ -663,15 +659,12 @@ export function KdsBoard({
       action: KdsPassAction,
       ticketId: string,
       orderItemId?: string,
-    ): Promise<{ queued: boolean }> => {
+    ): Promise<KdsOfflineResult<KitchenTicket>> => {
       if (!offlineScope) {
-        if (action === "start") await queue.start(autorizacao, ticketId);
-        if (action === "ready") await queue.ready(autorizacao, ticketId);
-        if (action === "deliver") await queue.deliver(autorizacao, ticketId);
-        if (action === "itemReady") {
-          await queue.itemReady(autorizacao, ticketId, orderItemId as string);
-        }
-        return { queued: false };
+        const value = action === "itemReady"
+          ? await queue.itemReady(autorizacao, ticketId, orderItemId as string)
+          : await queue[action](autorizacao, ticketId);
+        return { queued: false, value };
       }
       const { labelKey, spec } = kdsPassMutation(
         kind,
@@ -685,19 +678,30 @@ export function KdsBoard({
         labelKey,
         spec,
       );
-      return { queued: resultado.queued };
+      return resultado;
     },
     [offlineScope, queue, kind],
   );
 
+  const acceptReceipt = useCallback(async (ticket: KitchenTicket) => {
+    await applyKdsTicketReceipt(queryClient, kind, ticket);
+    // The confirmed status is already visible. Related reads happen in the
+    // background; a slow GET must not keep the production button locked.
+    void Promise.resolve().then(onRefresh).catch(() => undefined);
+  }, [queryClient, kind, onRefresh]);
+
   const commitAction = useCallback(
-    async (vm: KdsTicketVM, action: "start" | "ready" | "deliver") => {
-      if (demo) return;
+    async (vm: KdsTicketVM, action: "start" | "ready" | "deliver", accepted = false) => {
+      if (demo || inFlightTicketIds.current.has(vm.id)) return;
       if (!token) {
         setMessage(t("kds.board.sessionExpired"));
         return;
       }
-      if (!ticketCommandsAllowed) {
+      const allowed = action === "start" ? canStart : action === "ready" ? canReady : canDeliver;
+      // A command accepted before its undo window must still be sent if a
+      // background read becomes stale in those five seconds. The server
+      // validates the transition; revoked permissions/auth still block it.
+      if (!canView || !allowed || (!ticketCommandsAllowed && !(accepted && remoteState === "stale-refetch"))) {
         setMessage(t("kds.board.authorityQueue"));
         return;
       }
@@ -711,22 +715,22 @@ export function KdsBoard({
         setMessage(t("kds.errors.channelOrder"));
         return;
       }
-      setBusyTicketId(vm.id);
+      markTicketBusy(vm.id, true);
       try {
-        const { queued } = await enviarPasse(token, action, vm.id);
-        if (queued) {
+        const result = await enviarPasse(token, action, vm.id);
+        if (result.queued) {
           setMessage(t("kds.offline.held"));
           return;
         }
-        await onRefresh();
+        await acceptReceipt(result.value);
       } catch (error) {
         setMessage(getProductionErrorMessage(t, error));
         playKdsCue("error");
       } finally {
-        setBusyTicketId(null);
+        markTicketBusy(vm.id, false);
       }
     },
-    [demo, token, ticketCommandsAllowed, enviarPasse, onRefresh, t],
+    [demo, token, ticketCommandsAllowed, remoteState, canView, canStart, canReady, canDeliver, enviarPasse, acceptReceipt, markTicketBusy, t],
   );
 
   // Espelho das ações pendentes: se o board desmontar no meio da janela de
@@ -756,13 +760,16 @@ export function KdsBoard({
       const timer = window.setTimeout(
         () => {
           pendingTimers.current.delete(vm.id);
-          pendingCommits.current.delete(vm.id);
-          setPending((current) => {
-            const next = new Map(current);
-            next.delete(vm.id);
-            return next;
+          // Keep the persisted intent until the server or offline queue has
+          // accepted it. A refresh during the request used to lose this work.
+          void commitRef.current(vm, action, true).finally(() => {
+            pendingCommits.current.delete(vm.id);
+            setPending((current) => {
+              const next = new Map(current);
+              next.delete(vm.id);
+              return next;
+            });
           });
-          void commitRef.current(vm, action);
         },
         Math.max(0, commitAt - Date.now()),
       );
@@ -773,7 +780,7 @@ export function KdsBoard({
 
   const runAction = useCallback(
     (vm: KdsTicketVM, action: "start" | "ready" | "deliver") => {
-      if (demo) return;
+      if (demo || inFlightTicketIds.current.has(vm.id) || pendingTimers.current.has(vm.id)) return;
       if (!ticketCommandsAllowed) {
         setMessage(t("kds.board.authorityQueue"));
         return;
@@ -818,7 +825,7 @@ export function KdsBoard({
     }
     for (const entry of plan.commitNow) {
       const vm = byId.get(entry.ticketId);
-      if (vm) void commitRef.current(vm, entry.action);
+      if (vm) schedulePending(vm, entry.action, entry.commitAt);
     }
     if (plan.expired.length > 0) {
       setMessage(t("kds.board.pendingExpired", { count: plan.expired.length }));
@@ -827,7 +834,7 @@ export function KdsBoard({
         t("kds.board.pendingRestored", { count: plan.commitNow.length }),
       );
     }
-    if (plan.rearm.length === 0) {
+    if (plan.rearm.length === 0 && plan.commitNow.length === 0) {
       savePendingActions(kind, pendingScopeId, new Map());
     }
   }, [
@@ -848,6 +855,7 @@ export function KdsBoard({
   }, [pending, kind, demo, pendingScopeId]);
 
   const undoAction = useCallback((vm: KdsTicketVM) => {
+    if (inFlightTicketIds.current.has(vm.id)) return;
     const timer = pendingTimers.current.get(vm.id);
     if (timer) window.clearTimeout(timer);
     pendingTimers.current.delete(vm.id);
@@ -910,31 +918,31 @@ export function KdsBoard({
 
   const runItemReady = useCallback(
     async (vm: KdsTicketVM, orderItemId: string) => {
-      if (demo || !token) return;
-      if (!ticketCommandsAllowed) {
+      if (demo || !token || inFlightTicketIds.current.has(vm.id) || pendingTimers.current.has(vm.id)) return;
+      if (!canView || !canReady || !ticketCommandsAllowed) {
         setMessage(t("kds.board.authorityQueue"));
         return;
       }
-      setBusyTicketId(vm.id);
+      markTicketBusy(vm.id, true);
       try {
-        const { queued } = await enviarPasse(
+        const result = await enviarPasse(
           token,
           "itemReady",
           vm.id,
           orderItemId,
         );
-        if (queued) {
+        if (result.queued) {
           setMessage(t("kds.offline.held"));
           return;
         }
-        await onRefresh();
+        await acceptReceipt(result.value);
       } catch (error) {
         setMessage(getProductionErrorMessage(t, error));
       } finally {
-        setBusyTicketId(null);
+        markTicketBusy(vm.id, false);
       }
     },
-    [demo, token, ticketCommandsAllowed, enviarPasse, onRefresh, t],
+    [demo, token, canView, canReady, ticketCommandsAllowed, enviarPasse, acceptReceipt, markTicketBusy, t],
   );
 
   const handleItemReady = useCallback(
@@ -945,8 +953,8 @@ export function KdsBoard({
   );
 
   useEffect(() => {
-    onPendingCountChange?.(pending.size);
-  }, [pending, onPendingCountChange]);
+    onPendingCountChange?.(new Set([...pending.keys(), ...busyTicketIds]).size);
+  }, [pending, busyTicketIds, onPendingCountChange]);
 
   useEffect(() => {
     const timers = pendingTimers.current;
@@ -957,7 +965,7 @@ export function KdsBoard({
       // Flush: ações confirmadas na tela são enviadas ao servidor mesmo que o
       // board desmonte antes do fim da janela de desfazer.
       commits.forEach(({ vm, action }) => {
-        void commitRef.current(vm, action);
+        void commitRef.current(vm, action, true);
       });
       commits.clear();
       if (recentTimer.current) window.clearTimeout(recentTimer.current);
@@ -1066,7 +1074,7 @@ export function KdsBoard({
           const vm = filtered.find((entry) => entry.id === selectedTicketId);
           if (!vm) return;
           event.preventDefault();
-          if (busyTicketId === vm.id) return;
+          if (inFlightTicketIds.current.has(vm.id)) return;
           // Nem sobre o que nao esta inteiro na tela: primeiro ele vem para a
           // vista (as vistas que rolam), e o proximo Espaco age.
           const board = boardRef.current;
@@ -1690,6 +1698,7 @@ export function KdsBoard({
                 mode={mode}
                 demo={demo}
                 busyTicketId={busyTicketId}
+                busyTicketIds={busyTicketIds}
                 recentIds={recentIds}
                 selectedTicketId={selectedTicketId}
                 pending={pending}
@@ -1716,6 +1725,7 @@ export function KdsBoard({
                 filtered={filtered}
                 coarseNow={coarseNow}
                 busyTicketId={busyTicketId}
+                busyTicketIds={busyTicketIds}
                 recentIds={recentIds}
                 selectedTicketId={selectedTicketId}
                 demo={demo}
@@ -1744,6 +1754,7 @@ export function KdsBoard({
                 onUndo={undoAction}
                 onFocusTicket={openDetails}
                 busyTicketId={busyTicketId}
+                busyTicketIds={busyTicketIds}
                 layoutKey={viewLayoutKey}
               />
             ) : (
@@ -1754,6 +1765,7 @@ export function KdsBoard({
                 filtered={filtered}
                 coarseNow={coarseNow}
                 busyTicketId={busyTicketId}
+                busyTicketIds={busyTicketIds}
                 recentIds={recentIds}
                 selectedTicketId={selectedTicketId}
                 demo={demo}
@@ -1773,7 +1785,7 @@ export function KdsBoard({
             <KdsTicketDetails
               vm={detailTicket}
               mode={mode}
-              busy={busyTicketId === detailTicket.id}
+              busy={busyTicketIds.has(detailTicket.id)}
               canReady={commandPermissions.canReady}
               demo={demo}
               onClose={closeDetails}

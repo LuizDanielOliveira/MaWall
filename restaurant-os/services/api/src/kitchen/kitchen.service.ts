@@ -262,7 +262,10 @@ export class KitchenService {
       throw new NotFoundException('Ticket não encontrado');
     }
 
-    return ticket;
+    // Mutation responses are also used to update the KDS cache immediately.
+    // Keep the same waiter enrichment as the queue snapshot.
+    const [enriched] = await this.attachWaiterNames(user.tenantId, [ticket]);
+    return enriched;
   }
 
   async startTicket(
@@ -330,12 +333,10 @@ export class KitchenService {
         },
       });
 
-      await tx.order.update({
-        where: { id: ticket.orderId },
-        data: {
-          status: OrderStatus.IN_PREPARATION,
-        },
-      });
+      // Another station may already have ready/delivered items. Derive the
+      // aggregate under the order lock so starting this ticket cannot regress
+      // PARTIALLY_READY and the order projection receives the same transition.
+      await this.recalculateOrderStatus(tx, ticket.orderId);
 
       await this.createTimelineEvent(tx, {
         tenantId: user.tenantId,
@@ -624,6 +625,13 @@ export class KitchenService {
         statusDoItem === OrderItemStatus.DELIVERED ||
         statusDoItem === OrderItemStatus.CANCELLED;
 
+      // A settled ticket needs no recount or timestamp rewrite on replay.
+      // Keep recounting incomplete tickets to repair the historical stuck
+      // IN_PREPARATION case, even when this particular item is already ready.
+      if (jaPronto && ticket.status === KitchenTicketStatus.READY) {
+        return { jaCumprido: true as const };
+      }
+
       const now = new Date();
 
       if (!jaPronto) {
@@ -780,7 +788,7 @@ export class KitchenService {
             ? { tableSessionId: expectedTableSessionId }
             : undefined,
         },
-        include: this.ticketInclude(),
+        include: this.ticketActionInclude(),
       });
       if (!ticket) {
         throw new ConflictException(
@@ -1115,7 +1123,7 @@ export class KitchenService {
         branchId,
         kitchenStation: this.getStationWhere(scope),
       },
-      include: this.ticketInclude(),
+      include: this.ticketActionInclude(),
     });
 
     if (!ticket) {
@@ -1263,7 +1271,7 @@ export class KitchenService {
         branchId: params.branchId,
         kitchenStation: this.getStationWhere(params.scope),
       },
-      include: this.ticketInclude(),
+      include: this.ticketActionInclude(),
     });
   }
 
@@ -1302,8 +1310,13 @@ export class KitchenService {
   ) {
     const order = await tx.order.findUnique({
       where: { id: orderId },
-      include: {
-        items: true,
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        tableSessionId: true,
+        status: true,
+        items: { select: { status: true } },
       },
     });
 
@@ -1395,17 +1408,26 @@ export class KitchenService {
       return null;
     }
 
+    const productionStatuses = [
+      OrderItemStatus.QUEUED,
+      OrderItemStatus.SENT,
+      OrderItemStatus.IN_PREPARATION,
+      OrderItemStatus.READY,
+    ];
     const session = await tx.tableSession.findUnique({
       where: {
         id: input.tableSessionId,
       },
-      include: {
-        table: true,
-        bill: true,
+      select: {
+        table: { select: { id: true, status: true, currentSessionId: true } },
+        bill: { select: { status: true } },
         orders: {
-          include: {
-            items: true,
+          where: {
+            status: { not: OrderStatus.CANCELLED },
+            items: { some: { status: { in: productionStatuses } } },
           },
+          select: { id: true },
+          take: 1,
         },
       },
     });
@@ -1414,23 +1436,9 @@ export class KitchenService {
       return null;
     }
 
-    const activeOrders = session.orders.filter(
-      (order) => order.status !== OrderStatus.CANCELLED,
-    );
-
-    const activeItems = activeOrders.flatMap((order) =>
-      order.items.filter((item) => item.status !== OrderItemStatus.CANCELLED),
-    );
-
-    const isProductionItemStatus = (status: OrderItemStatus) =>
-      status === OrderItemStatus.QUEUED ||
-      status === OrderItemStatus.SENT ||
-      status === OrderItemStatus.IN_PREPARATION ||
-      status === OrderItemStatus.READY;
-
-    const hasProductionItems = activeItems.some((item) =>
-      isProductionItemStatus(item.status),
-    );
+    // Only existence matters. Do not hydrate every historical item from a
+    // long table session on each delivery.
+    const hasProductionItems = session.orders.length > 0;
 
     const hasPaymentFlow =
       session.table.status === TableStatus.WAITING_PAYMENT ||
@@ -1546,6 +1554,29 @@ export class KitchenService {
     this.realtimeService.emitToBranch(user.tenantId, branchId, event, {
       ticket,
     });
+  }
+
+  private ticketActionInclude() {
+    // Mutations reload the public ticket for their response. State checks and
+    // effects only need the fields below; do not also hydrate product details,
+    // modifiers and table geometry during this locked read.
+    return {
+      kitchenStation: { select: { name: true } },
+      order: {
+        select: {
+          tableSessionId: true,
+          origin: true,
+          channel: true,
+          delivery: { select: { status: true } },
+        },
+      },
+      items: {
+        select: {
+          orderItemId: true,
+          orderItem: { select: { status: true } },
+        },
+      },
+    } satisfies Prisma.KitchenTicketInclude;
   }
 
   private ticketInclude() {

@@ -52,6 +52,7 @@ test('camera labels and adaptive resolution do not rerender furniture; actual ta
     return React.createElement(labels.StudioLabelContext.Provider, { value: state }, children);
   }
   const modules = {};
+  let compactObjects = 0, detailedObjects = 0;
   for (const [module, names] of Object.entries({
     StudioDecor: ['StudioModel'], StudioContactShadow: ['StudioContactShadow'], StudioArchitecture: ['StudioArchitecture'],
     SalonStudioFloor: ['StudioFloorSurface'], StudioMaterialLighting: ['StudioMaterialLighting', 'StudioSceneLighting'],
@@ -60,6 +61,8 @@ test('camera labels and adaptive resolution do not rerender furniture; actual ta
     StudioStationEffects: ['StudioStationEffects'], StudioOccupancyGlow: ['StudioOccupancyGlow'],
     'salon-staff-model': ['studioStaffRole', 'studioStaffSettings'], 'salon-arcade-model': ['arcadeGuestIndex'],
   })) modules[`./${module}`] = Object.fromEntries(names.map(name => [name, noop]));
+  modules['./StudioCompactTable'] = { StudioCompactTable: () => { compactObjects++; return null; } };
+  modules['./StudioDecor'] = { StudioModel: () => { detailedObjects++; return null; } };
   const theme = { name: 'light', occupancyGlow: 0, glowColor: '#ff6b4a' };
   const source = (await readFile(sourceUrl, 'utf8')).replace('const group = useRef<Group>(null);',
     'globalThis.__salonObjectRenders++; const group = useRef<Group>(null);');
@@ -122,4 +125,15 @@ test('camera labels and adaptive resolution do not rerender furniture; actual ta
   await render();
   assert.equal(globalThis.__salonObjectRenders, 4, 'a changed table still renders immediately; unrelated furniture stays stable');
   assert.equal(dom.window.document.querySelector('[data-table]').textContent, 'R$ 42,00 · 12 min');
+
+  const manyTables = Array.from({ length: 65 }, (_, index) => object(`large-${index}`, 'table', `table-${index}`));
+  props = { ...props, document: { ...props.document, objects: manyTables }, tables: [], operational: undefined, labels: false };
+  compactObjects = 0; detailedObjects = 0;
+  await render();
+  assert.equal(compactObjects, 65, 'large rooms automatically mount the bounded compact table geometry');
+  assert.equal(detailedObjects, 0);
+  props = { ...props, selectedId: 'large-4' };
+  await render();
+  assert.equal(detailedObjects, 1, 'selecting a table restores its authored full-detail model');
+  assert.equal(compactObjects, 65, 'selection leaves all other table models untouched');
 });

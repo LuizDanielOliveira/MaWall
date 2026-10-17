@@ -189,3 +189,86 @@
     transition: none;
   }
 }
+
+/* Bill handoff and external receipts remain separate from cashier confirmation. */
+.wt-cashier-handoff .wt-payment-balance {
+  gap: 0.2rem;
+  margin-block: 1rem;
+}
+.wt-cashier-handoff .wt-payment-balance > strong {
+  font-size: clamp(1.8rem, 6vw, 2.4rem);
+  font-variant-numeric: tabular-nums;
+}
+.wt-cashier-handoff-items {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.wt-cashier-handoff-items li,
+.wt-cashier-handoff-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.45rem;
+}
+.wt-cashier-handoff-items span {
+  overflow-wrap: anywhere;
+}
+.wt-cashier-handoff-items strong,
+.wt-cashier-handoff-totals dd {
+  flex-shrink: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.wt-receipt-declaration-form,
+.wt-receipt-declaration-form fieldset {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.wt-receipt-declaration-form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.wt-receipt-declaration-form .wt-field {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.wt-receipt-declaration-form input,
+.wt-receipt-declaration-form select {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0.65rem;
+  border: 1px solid var(--wt-border);
+  border-radius: var(--wt-radius);
+  background: var(--wt-surface);
+  color: var(--wt-text);
+  font-size: 1rem;
+}
+.wt-receipt-history {
+  display: grid;
+  gap: 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.wt-receipt-history li {
+  display: grid;
+  gap: 0.3rem;
+  overflow-wrap: anywhere;
+}
+.wt-receipt-history p {
+  margin: 0;
+}
+.wt-receipt-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.wt-receipt-row > strong:last-child {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}

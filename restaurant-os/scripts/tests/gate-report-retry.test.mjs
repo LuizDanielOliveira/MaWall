@@ -8,7 +8,16 @@ import { replaceGateReportSync } from "../lib/gate-local-report.mjs";
 for (const code of ["EPERM", "EACCES", "EBUSY"]) {
   test("atomic report replacement retries transient Windows " + code, (t) => {
     const directory = mkdtempSync(join(tmpdir(), "mawall-report-retry-"));
-    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    // O antivirus do Windows segura a pasta por alguns ms (ENOTEMPTY): a
+    // limpeza tenta de novo, e o que o teste confere nao muda.
+    t.after(() =>
+      rmSync(directory, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      }),
+    );
     const destination = join(directory, "report.json");
     const temporary = join(directory, "report.json.tmp");
     writeFileSync(destination, '{"result":"previous"}');
@@ -35,7 +44,14 @@ for (const code of ["EPERM", "EACCES", "EBUSY"]) {
 
 test("persistent lock has a finite budget and preserves the last complete report", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "mawall-report-retry-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  t.after(() =>
+    rmSync(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    }),
+  );
   const destination = join(directory, "report.json");
   const temporary = join(directory, "report.json.tmp");
   writeFileSync(destination, '{"result":"previous"}');

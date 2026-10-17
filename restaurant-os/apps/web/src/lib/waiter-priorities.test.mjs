@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import * as readyToServe from "./ready-to-serve.js";
+import { waiterReceiptBalance } from "./test-support/waiter-data-helpers.mjs";
 
 // Execute the complete production module. Only rendering/transport/translation
 // dependencies are substituted; no decision or comparator is copied here. The
@@ -50,6 +51,7 @@ function load(options = {}) {
     "./waiter-demo-data": {
       useWaiterDemo: () => ({ demoMode: Boolean(options.demo), tables: [] }),
     },
+    "./waiter-receipts": { waiterReceiptBalance },
   };
   const source = readFileSync(
     new URL("../waiter/waiter-data.ts", import.meta.url),
@@ -91,6 +93,34 @@ const ALL = [
   "bill.payment.register",
 ];
 const data = load();
+test("free consumption still needs cashier review, while drafts and cancelled items do not count as sent consumption", () => {
+  assert.equal(data.hasWaiterConsumption({ items: [{ totalCents: 0 }] }), true);
+  assert.equal(
+    data.hasWaiterConsumption({ items: [] }, [
+      { status: "DELIVERED", items: [{ status: "DELIVERED" }] },
+    ]),
+    true,
+  );
+  assert.equal(
+    data.hasWaiterConsumption({ items: [] }, [
+      { status: "DRAFT", items: [{ status: "DRAFT" }] },
+    ]),
+    false,
+  );
+  assert.equal(
+    data.hasWaiterConsumption({ items: [] }, [
+      { status: "CANCELLED", items: [{ status: "DELIVERED" }] },
+    ]),
+    false,
+  );
+  assert.equal(
+    data.hasWaiterConsumption({ items: [] }, [
+      { status: "SENT", items: [{ status: "CANCELLED" }] },
+    ]),
+    false,
+  );
+  assert.equal(data.hasWaiterConsumption({ items: [] }, []), false);
+});
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const order = (id, status, age = 30, overrides = {}) => ({
   id,
@@ -140,7 +170,12 @@ function table(id = "t1", overrides = {}, session = {}) {
 }
 const queue = (tables, permissions = ALL, now = NOW) =>
   data.prioritiesFromTables(tables, "w1", false, permissions, now);
-const paid = { id: "bill", status: "PAID", totalCents: 4000, paidCents: 4000 };
+const paid = {
+  id: "bill",
+  status: "CLOSED",
+  totalCents: 4000,
+  paidCents: 4000,
+};
 const requested = { ...paid, status: "PAYMENT_REQUESTED", paidCents: 0 };
 const detailOf = (subject, changes = {}) => ({
   ...subject.sessions[0],
@@ -417,7 +452,7 @@ test("only persisted PAID/CLOSED state represents settlement, including zero-val
   assert.ok(queue([cancelled]).every((row) => row.state !== "paid"));
 });
 
-test("ready without delivery permission remains an observation; a permitted payment becomes primary", () => {
+test("ready and cashier payment remain observations when the waiter cannot deliver", () => {
   const permissions = ALL.filter((p) => p !== "table.manage");
   const subject = table("t", {}, { bill: requested, orders: [ready()] });
   const observation = queue([subject], permissions).find(
@@ -430,7 +465,12 @@ test("ready without delivery permission remains an observation; a permitted paym
   );
   assert.equal(
     data.resolveWaiterTable(subject, permissions, NOW).primaryAction.kind,
-    "receive",
+    "follow",
+  );
+  assert.equal(
+    queue([subject], permissions).find((row) => row.state === "payment")
+      .actionable,
+    false,
   );
 });
 
@@ -777,4 +817,61 @@ test("missed realtime has a visible-only table refresh fallback, while demo stay
   const demo = load({ demo: true }).useWaiterTables();
   assert.equal(demo.refetchInterval, false);
   assert.equal(demo.queryKey[0], "waiter-demo");
+});
+
+test("a PAID bill still belongs to cashier completion; waiter only follows its status", () => {
+  const subject = table(
+    "paid-awaiting-cashier",
+    {},
+    { bill: { ...paid, status: "PAID" }, orders: [] },
+  );
+  const action = data.resolveWaiterTable(subject, ALL, NOW).primaryAction;
+  assert.equal(action.kind, "bill-summary");
+  assert.equal(action.href, "/tables/paid-awaiting-cashier/checkout");
+  assert.equal(action.allowed, true);
+  assert.equal(action.requiredPermission, "bill.view");
+  assert.equal(data.resolveWaiterTable(subject, ALL, NOW).actionable, false);
+  assert.match(queue([subject])[0].evidence.join(" "), /handoff.paidBody/);
+});
+
+test("fully declared balance is awaiting cashier review, never a fresh collection instruction", () => {
+  const subject = table(
+    "review",
+    { status: "WAITING_PAYMENT" },
+    {
+      bill: {
+        ...requested,
+        receiptDeclarations: [
+          {
+            id: "receipt",
+            version: 1,
+            status: "PENDING_REVIEW",
+            amountCents: 4000,
+          },
+        ],
+      },
+    },
+  );
+  const pending = queue([subject]).find((row) => row.state === "payment");
+  assert.match(pending.detail, /receipt\.pendingDetail/);
+  assert.match(pending.detail, /money:4000/);
+  assert.doesNotMatch(
+    pending.detail,
+    /priorities\.paymentDetail|heroRemaining/,
+  );
+  assert.equal(pending.action.kind, "bill-summary");
+  assert.equal(pending.actionable, false);
+  assert.equal(pending.action.href, "/tables/review/checkout");
+});
+
+test("missing declaration projection directs checking the bill without assuming money remains to collect", () => {
+  const subject = table(
+    "unknown",
+    { status: "WAITING_PAYMENT" },
+    { bill: requested },
+  );
+  const pending = queue([subject]).find((row) => row.state === "payment");
+  assert.match(pending.detail, /receipt\.unknown/);
+  assert.doesNotMatch(pending.detail, /money:4000|paymentDetail/);
+  assert.equal(pending.action.href, "/tables/unknown/checkout");
 });

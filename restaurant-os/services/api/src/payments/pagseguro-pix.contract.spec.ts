@@ -657,6 +657,10 @@ function buildServiceHarness(options: {
   let row = options.charge;
   let createdCount = 0;
   const prisma = {
+    // These provider-delivery scenarios have no pending waiter receipts.
+    billReceiptDeclaration: {
+      aggregate: jest.fn().mockResolvedValue({ _sum: { amountCents: null } }),
+    },
     /*
      * A GUARDA DAS DUAS FASES, do lado do falso.
      *

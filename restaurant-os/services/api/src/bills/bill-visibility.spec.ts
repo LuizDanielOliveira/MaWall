@@ -76,13 +76,17 @@ describe('GET /tables nao entrega dinheiro sem bill.view', () => {
     const allowed = findMany.mock.calls[1][0] as {
       select: { sessions: { select: { bill: { select: unknown } } } };
     };
-    // Com a chave, nada muda em relacao ao comportamento historico.
+    // A lista leva somente o saldo pendente, sem expor notas/comprovantes.
     expect(allowed.select.sessions.select.bill).toEqual({
       select: {
         id: true,
         status: true,
         totalCents: true,
         paidCents: true,
+        receiptDeclarations: {
+          where: { status: 'PENDING_REVIEW' },
+          select: { id: true, status: true, amountCents: true, version: true },
+        },
       },
     });
   });
@@ -100,7 +104,14 @@ describe('GET /tables nao entrega dinheiro sem bill.view', () => {
     const allowed = findFirst.mock.calls[1][0] as {
       include: { sessions: { include: { bill: unknown } } };
     };
-    expect(allowed.include.sessions.include.bill).toBe(true);
+    expect(allowed.include.sessions.include.bill).toEqual({
+      include: {
+        receiptDeclarations: {
+          where: { status: 'PENDING_REVIEW' },
+          select: { id: true, status: true, amountCents: true, version: true },
+        },
+      },
+    });
   });
 });
 
@@ -134,7 +145,14 @@ describe('GET /table-sessions nao entrega dinheiro sem bill.view', () => {
     const allowed = findMany.mock.calls[1][0] as {
       include: { bill: unknown };
     };
-    expect(allowed.include.bill).toBe(true);
+    expect(allowed.include.bill).toEqual({
+      include: {
+        receiptDeclarations: {
+          where: { status: 'PENDING_REVIEW' },
+          select: { id: true, status: true, amountCents: true, version: true },
+        },
+      },
+    });
   });
 
   it('findOne omite bill, pagamentos e rateios — a janela mais larga', async () => {
@@ -160,7 +178,19 @@ describe('GET /table-sessions nao entrega dinheiro sem bill.view', () => {
       include: {
         items: true,
         payments: true,
+        receiptDeclarations: { orderBy: { declaredAt: 'asc' } },
       },
     });
+    const declarations = allowed.include.bill.include.receiptDeclarations as {
+      select: Record<string, unknown>;
+    };
+    expect(declarations.select).toMatchObject({
+      id: true,
+      version: true,
+      amountCents: true,
+      declaredByName: true,
+      proofReference: true,
+    });
+    expect(declarations.select).not.toHaveProperty('basisFingerprint');
   });
 });

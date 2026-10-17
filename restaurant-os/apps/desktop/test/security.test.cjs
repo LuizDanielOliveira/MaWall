@@ -79,6 +79,22 @@ test('IPC routes validate arity, origin and local-only operations before touchin
   assert.equal(tests, 0);
 });
 
+test('bound central-print IPC accepts only three arguments from the official application top frame', async () => {
+  const handlers = new Map();
+  const app = windowAt(APP_URL); const settings = windowAt(SETTINGS_URL);
+  const calls = [];
+  registerIpc({ ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+    windows: { app: () => app, settings: () => settings },
+    printing: { printEscPosTo: (...args) => calls.push(args) } });
+  const send = handlers.get('mawall:print:escpos-to');
+  await assert.rejects(send(eventFor(settings), 'QQ==', 'kitchen', 'WiFi kitchen'));
+  await assert.rejects(send(eventFor(app), 'QQ==', 'kitchen'));
+  await assert.rejects(send(eventFor(app), 'QQ==', 'kitchen', 'WiFi kitchen', 'extra'));
+  assert.deepEqual(calls, []);
+  await send(eventFor(app), 'QQ==', 'kitchen', 'WiFi kitchen');
+  assert.deepEqual(calls, [['QQ==', 'kitchen', 'WiFi kitchen']]);
+});
+
 test('the auto-print report is one boolean from the official panel top frame, and touches nothing else', async () => {
   const handlers = new Map();
   const app = windowAt(APP_URL); const settings = windowAt(SETTINGS_URL);

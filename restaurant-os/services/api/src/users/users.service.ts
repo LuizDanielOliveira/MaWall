@@ -7,6 +7,11 @@ import {
 import { Prisma, UserStatus } from '@prisma/client';
 import * as argon2 from 'argon2';
 import type { JwtPayload } from '../auth/auth.types';
+import {
+  applyWaiterFinancialBoundary,
+  FINANCIAL_ROLE_KEYS,
+  WAITER_FINANCIAL_PERMISSIONS,
+} from '../auth/waiter-financial-boundary';
 import { AuditLogService } from '../audit/audit.service';
 import { ResourceCapacityService } from '../commercial/resource-capacity.service';
 import { PrismaService } from '../database/prisma.service';
@@ -30,6 +35,7 @@ type AuthUserRow = {
   operationalView: string;
   roles: string[] | null;
   permissions: string[] | null;
+  financialRolePermissions: string[] | null;
 };
 import { RealtimeService } from '../realtime/realtime.service';
 import type {
@@ -190,12 +196,30 @@ export class UsersService {
           ARRAY(
             SELECT DISTINCT p."key"
             FROM "UserRole" ur
+            JOIN "Role" r ON r."id" = ur."roleId"
             JOIN "RolePermission" rp ON rp."roleId" = ur."roleId"
             JOIN "Permission" p ON p."id" = rp."permissionId"
             WHERE ur."userId" = u."id"
+              AND (
+                r."key" <> 'waiter'
+                OR p."key" NOT IN (${Prisma.join(WAITER_FINANCIAL_PERMISSIONS)})
+              )
           ),
           ARRAY[]::text[]
-        ) AS "permissions"
+        ) AS "permissions",
+        COALESCE(
+          ARRAY(
+            SELECT DISTINCT p."key"
+            FROM "UserRole" ur
+            JOIN "Role" r ON r."id" = ur."roleId"
+            JOIN "RolePermission" rp ON rp."roleId" = ur."roleId"
+            JOIN "Permission" p ON p."id" = rp."permissionId"
+            WHERE ur."userId" = u."id"
+              AND r."key" IN (${Prisma.join(FINANCIAL_ROLE_KEYS)})
+              AND p."key" IN (${Prisma.join(WAITER_FINANCIAL_PERMISSIONS)})
+          ),
+          ARRAY[]::text[]
+        ) AS "financialRolePermissions"
       FROM "User" u
       WHERE u."id" = ${userId}
       LIMIT 1
@@ -225,7 +249,11 @@ export class UsersService {
       // segundo eixo de permissao por engano.
       operationalView: user.operationalView,
       roles: user.roles ?? [],
-      permissions: user.permissions ?? [],
+      permissions: applyWaiterFinancialBoundary(
+        user.roles ?? [],
+        user.permissions ?? [],
+        user.financialRolePermissions ?? [],
+      ),
     };
   }
 

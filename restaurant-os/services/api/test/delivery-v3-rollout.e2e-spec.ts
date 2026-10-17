@@ -308,6 +308,14 @@ describe('Rollout, convivencia de versoes e o Recolher (e2e, Entregas V3 inc. 9)
         ],
       },
     });
+    // A SAIDA (Portal v2): a corrida nova abre pela conferencia das sacolas,
+    // e o "Cheguei" so nasce depois do "Conferi tudo, vou sair". O codigo da
+    // porta mora na porta, que abre depois da chegada.
+    await sair(portal, [x.deliveryId]);
+    await portal.click(`button[data-action="arrive"]${xSelector}`);
+    expect((await stopRow(x.deliveryId)).arrivedAt).not.toBeNull();
+    await portal.click(`button[data-action="door"]${xSelector}`);
+    await portal.requests();
     // Ele comeca a digitar o codigo da porta: o rascunho e da corrida 1.
     const digitando = await portal.input(
       `input[data-action="code"]${xSelector}`,
@@ -315,23 +323,23 @@ describe('Rollout, convivencia de versoes e o Recolher (e2e, Entregas V3 inc. 9)
     );
     expect(digitando.codeDraft).toEqual({ stopId: x.deliveryId, value: '48' });
 
-    // "Cheguei" em X, e a resposta se perde no caminho: o servidor gravou,
-    // o aparelho ficou sem desfecho.
-    await portal.drop('/arrived');
+    // Ele termina e confere, e a resposta se perde no caminho: o servidor
+    // conferiu, o aparelho ficou sem desfecho.
+    await portal.input(`input[data-action="code"]${xSelector}`, DOOR_CODE);
+    await portal.drop('/code');
     const incerto = await portal.click(
-      `button[data-action="arrive"]${xSelector}`,
+      `button[data-action="code-go"]${xSelector}`,
     );
-    const comandoVelho = incerto.commands.find((c) => c.kind === 'arrive');
+    const comandoVelho = incerto.commands.find((c) => c.kind === 'code');
     expect(comandoVelho).toMatchObject({
       phase: 'uncertain',
       target: { deliveryId: x.deliveryId, runId: r1, attempt: 1 },
     });
     expect(comandoVelho?.key).toMatch(
-      new RegExp(`^courier\\.v2\\.arrive\\.${r1}\\.${x.deliveryId}\\.1\\.`),
+      new RegExp(`^courier\\.v2\\.code\\.${r1}\\.${x.deliveryId}\\.1\\.`),
     );
     const enviado = (await portal.requests()).find((r) => r.method === 'POST');
     expect(enviado).toMatchObject({ status: 200, dropped: true });
-    expect((await stopRow(x.deliveryId)).arrivedAt).not.toBeNull();
 
     // A LOJA traz X de volta e o despacha de novo, para a MESMA pessoa: R2,
     // tentativa 2. O link (o token) e o mesmo.
@@ -365,11 +373,17 @@ describe('Rollout, convivencia de versoes e o Recolher (e2e, Entregas V3 inc. 9)
       },
       codeDraft: null,
     });
-    expect(nova.codeFields).toEqual([{ deliveryId: x.deliveryId, value: '' }]);
+    // A porta da corrida 1 fechou: a corrida nova abre pela saida, sem campo.
+    expect(nova.codeFields).toEqual([]);
     expect(nova.commands).toEqual([]);
-    expect(
-      (await portal.requests()).map((r) => [r.method, r.path.split('/').pop()]),
-    ).toEqual([['GET', '<token>']]);
+    // So leituras: a da corrida e, na saida nova, o recibo da anterior
+    // (Portal v2). Nenhuma escrita.
+    const lidas = (await portal.requests()).map((r) => [
+      r.method,
+      r.path.split('/').pop(),
+    ]);
+    expect(lidas[0]).toEqual(['GET', '<token>']);
+    expect(lidas.filter(([method]) => method !== 'GET')).toEqual([]);
     // E a conferencia do foco (a volta do aparelho a pagina) tambem nao manda.
     const conferido = await portal.focus();
     expect(conferido.commands).toEqual([]);
@@ -381,10 +395,10 @@ describe('Rollout, convivencia de versoes e o Recolher (e2e, Entregas V3 inc. 9)
     // A MESMA intencao reenviada a mao (mesma chave, mesmo corpo): o recibo
     // do envio original, SEM tocar a tentativa 2.
     const reenvio = await request(app.getHttpServer())
-      .post(`/api/public/v1/run/${runToken}/stops/${x.deliveryId}/arrived`)
+      .post(`/api/public/v1/run/${runToken}/stops/${x.deliveryId}/code`)
       .set('Origin', PORTAL_ORIGIN)
       .set('Idempotency-Key', comandoVelho!.key)
-      .send({ runId: r1, attempt: 1 });
+      .send(enviado!.body as object);
     expect(outcome(reenvio)).toMatchObject({
       status: 200,
       body: {
@@ -412,13 +426,9 @@ describe('Rollout, convivencia de versoes e o Recolher (e2e, Entregas V3 inc. 9)
     });
     expect((await stopRow(x.deliveryId)).arrivedAt).toBeNull();
 
-    // O LINK CONTINUA VALENDO para a pessoa: o rascunho novo e da tentativa
-    // 2, e o "Cheguei" novo grava nela.
-    const deNovo = await portal.input(
-      `input[data-action="code"]${xSelector}`,
-      '4829',
-    );
-    expect(deNovo.codeDraft).toEqual({ stopId: x.deliveryId, value: '4829' });
+    // O LINK CONTINUA VALENDO para a pessoa: a saida nova, o "Cheguei" novo
+    // grava na tentativa 2, e o rascunho novo e dela.
+    await sair(portal, [x.deliveryId]);
     const chegou = await portal.click(
       `button[data-action="arrive"]${xSelector}`,
     );
@@ -432,6 +442,12 @@ describe('Rollout, convivencia de versoes e o Recolher (e2e, Entregas V3 inc. 9)
       new RegExp(`^courier\\.v2\\.arrive\\.${r2}\\.${x.deliveryId}\\.2\\.`),
     );
     expect((await stopRow(x.deliveryId)).arrivedAt).not.toBeNull();
+    await portal.click(`button[data-action="door"]${xSelector}`);
+    const deNovo = await portal.input(
+      `input[data-action="code"]${xSelector}`,
+      '4829',
+    );
+    expect(deNovo.codeDraft).toEqual({ stopId: x.deliveryId, value: '4829' });
   });
 
   // =========================================================================
@@ -528,6 +544,7 @@ describe('Rollout, convivencia de versoes e o Recolher (e2e, Entregas V3 inc. 9)
         stops: [{ deliveryId: x.deliveryId, attempt: { runId: r2, no: 2 } }],
       },
     });
+    await sair(portal, [x.deliveryId]);
     const novo = await portal.click(
       `button[data-action="arrive"][data-id="${x.deliveryId}"]`,
     );
@@ -644,6 +661,20 @@ describe('Rollout, convivencia de versoes e o Recolher (e2e, Entregas V3 inc. 9)
   // -------------------------------------------------------------------------
   // Apoio
   // -------------------------------------------------------------------------
+
+  /**
+   * A SAIDA NO PORTAL v2: a corrida nova abre pela conferencia das sacolas
+   * (uma por pedido) e pelo "Conferi tudo, vou sair" — so entao o botao preso
+   * embaixo vira "Cheguei". E local: nada sai do aparelho.
+   */
+  async function sair(
+    portal: CourierPortalDriver,
+    deliveryIds: readonly string[],
+  ) {
+    for (const id of deliveryIds)
+      await portal.click(`button[data-action="bag"][data-id="${id}"]`);
+    await portal.click('button[data-action="depart"]');
+  }
 
   async function openPortal(runToken: string) {
     const opened = await CourierPortalDriver.open({

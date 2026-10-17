@@ -3,9 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import {
   IntegrationAuthorityMode,
   KitchenTicketStatus,
+  OrderItemStatus,
   OrderOrigin,
   OrderStatus,
   StationType,
+  TableStatus,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
@@ -365,6 +367,142 @@ describe('ALI production dashboard reads on PostgreSQL', () => {
           orderId: base.orderId,
         }),
       ).toEqual([]);
+    },
+  );
+
+  ti(
+    'persists cross-station completion and idempotent delivery through the optimized reads',
+    async () => {
+      const mutationService = new KitchenService(
+        prisma,
+        { create: jest.fn() } as never,
+        { emitToBranch: jest.fn() } as never,
+        {
+          consumeOrderItemsAtTiming: jest.fn().mockResolvedValue([]),
+          auditConsumption: jest.fn(),
+        } as never,
+      );
+      // Use a separate table session so pending work in the dashboard fixtures
+      // cannot keep this table occupied in production after the last delivery.
+      const table = await prisma.restaurantTable.create({
+        data: { tenantId, branchId, code: 'Completion', capacity: 2 },
+      });
+      const session = await prisma.tableSession.create({
+        data: { tenantId, branchId, tableId: table.id, openedBy: actor().sub },
+      });
+      await prisma.restaurantTable.update({
+        where: { id: table.id },
+        data: {
+          currentSessionId: session.id,
+          status: TableStatus.ORDER_IN_PROGRESS,
+        },
+      });
+      const order = await prisma.order.create({
+        data: {
+          tenantId,
+          branchId,
+          tableSessionId: session.id,
+          createdBy: actor().sub,
+          status: OrderStatus.SENT,
+        },
+      });
+      const product = await prisma.product.create({
+        data: {
+          tenantId,
+          branchId,
+          name: 'Completion fixture',
+          priceCents: 100,
+        },
+      });
+      const createdTickets = [];
+      for (const stationId of [kitchenId, barId]) {
+        const item = await prisma.orderItem.create({
+          data: {
+            tenantId,
+            branchId,
+            orderId: order.id,
+            productId: product.id,
+            kitchenStationId: stationId,
+            quantity: 1,
+            unitPriceCents: 100,
+            status: OrderItemStatus.SENT,
+          },
+        });
+        const kitchenTicket = await prisma.kitchenTicket.create({
+          data: {
+            tenantId,
+            branchId,
+            orderId: order.id,
+            kitchenStationId: stationId,
+            items: { create: { orderItemId: item.id } },
+          },
+        });
+        createdTickets.push({ ticketId: kitchenTicket.id, itemId: item.id });
+      }
+      const [kitchenTicket, barTicket] = createdTickets;
+      await mutationService.startTicket(
+        actor(),
+        'kitchen',
+        kitchenTicket.ticketId,
+        {},
+      );
+      await mutationService.readyItem(
+        actor(),
+        'kitchen',
+        kitchenTicket.ticketId,
+        kitchenTicket.itemId,
+      );
+      await mutationService.startTicket(actor(), 'bar', barTicket.ticketId, {});
+      expect(
+        (await prisma.order.findUniqueOrThrow({ where: { id: order.id } }))
+          .status,
+      ).toBe(OrderStatus.PARTIALLY_READY);
+      await mutationService.readyTicket(actor(), 'bar', barTicket.ticketId, {});
+
+      await Promise.all([
+        mutationService.deliverTicket(
+          actor(),
+          'kitchen',
+          kitchenTicket.ticketId,
+          {},
+        ),
+        mutationService.deliverTicket(actor(), 'bar', barTicket.ticketId, {}),
+      ]);
+      // A response lost in transit may replay the same commands after commit.
+      await mutationService.readyItem(
+        actor(),
+        'bar',
+        barTicket.ticketId,
+        barTicket.itemId,
+      );
+      await mutationService.deliverTicket(
+        actor(),
+        'bar',
+        barTicket.ticketId,
+        {},
+      );
+      const persisted = await prisma.order.findUniqueOrThrow({
+        where: { id: order.id },
+        include: { items: true, kitchenTickets: true },
+      });
+      expect(persisted.status).toBe(OrderStatus.DELIVERED);
+      expect(
+        persisted.items.every(
+          (item) => item.status === OrderItemStatus.DELIVERED,
+        ),
+      ).toBe(true);
+      expect(
+        persisted.kitchenTickets.every(
+          (row) => row.status === KitchenTicketStatus.DELIVERED,
+        ),
+      ).toBe(true);
+      expect(
+        (
+          await prisma.restaurantTable.findUniqueOrThrow({
+            where: { id: table.id },
+          })
+        ).status,
+      ).toBe(TableStatus.OCCUPIED);
     },
   );
 });
