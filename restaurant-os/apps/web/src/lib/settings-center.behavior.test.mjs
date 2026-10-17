@@ -1,578 +1,323 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import test from "node:test";
+import { createRequire } from "node:module";
+import { loadCjs } from "./testing/load-cjs.mjs";
+const { QueryClient } = createRequire(import.meta.url)("@tanstack/react-query");
 import {
   React,
   act,
   click,
-  flush,
-  input,
-  loadComponent,
   mount,
+  loadComponent,
   waitFor,
 } from "./test-support/component-harness.mjs";
-import { createVirtualTimers, loadCjs } from "./testing/load-cjs.mjs";
-import { catalogValue, loadCatalogWithParts } from "./locale-catalog.mjs";
 import {
-  dashboardSectionPath,
   dashboardSettingsPath,
+  dashboardSectionPath,
 } from "./dashboard-route.js";
-import { SETTINGS_CROSS_RULES } from "./settings-cross-rules.js";
 
-/*
- * A CASCA DE CONFIGURACOES NAO PERDE TRABALHO E DIZ O QUE VAI ACONTECER —
- * montada (auditoria de testes, item 12, fase 2, continuacao).
- *
- * `settings-center-contract.test.mjs` procurava no texto do `SettingsCenter`
- * o `changedSettingKeys(session.draft, session.baseline)`, o
- * `invalidateQueries(["branch-regionalization"])`, o `setConfirming("currency")`
- * dentro de `requestSave`, o `disabled={savePending || ... || blocked}`, o
- * `raw === "" ? null : Number(raw)`, o `aria-describedby={describedBy}` em cada
- * controle, a troca de URL por aba e o `<PrinterRoutesPanel />` fora da
- * consulta. Aqui o `SettingsCenter` real roda com react-query real e as regras
- * reais (`settings-cross-rules`, `settings-draft-session`, `dashboard-route`);
- * so os paineis vizinhos (administracao, recebimento, impressoras...) sao
- * marcadores. A fiacao do `OperationalDashboard` (rascunho por escopo,
- * `beforeunload`) e a folha de estilo continuam no contrato reduzido.
- */
-const require = createRequire(import.meta.url);
-const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
+// A casca decide rotas, permissoes e identidade. Gravacao, conflitos,
+// numeros vazios, regras cruzadas e descarte sao exercitados nos editores
+// reais em settings-branches.behavior e settings-general.behavior; nao sao
+// substituidos por testes de texto da antiga lista de campos.
 const h = React.createElement;
-const translate = (key, values) =>
-  values && typeof values === "object" && Object.keys(values).length > 0
-    ? `${key}${JSON.stringify(values)}`
-    : key;
-
-const { settingGroups } = loadComponent(
-  "components/settings/settings.config.ts",
-);
-function baseSettings() {
-  const settings = {};
-  for (const group of settingGroups) {
-    for (const field of group.rows) {
-      settings[field.key] =
-        field.type === "toggle"
-          ? false
-          : field.type === "number"
-            ? Math.max(field.min ?? 0, 10)
-            : field.type === "select"
-              ? field.options[0].value
-              : "";
-    }
-  }
-  return {
-    ...settings,
-    currency: "BRL",
-    lateOrderThresholdMinutes: 15,
-    criticalOrderThresholdMinutes: 30,
+const delivered = new Map();
+function lazyMarker(loader) {
+  const name = /require\(["'][^"']*?([A-Za-z]+)["']\)/.exec(
+    String(loader),
+  )?.[1];
+  assert.ok(name, "o carregador deve apontar para um componente conhecido");
+  return function Loaded(props) {
+    delivered.set(name, props);
+    return h(
+      "div",
+      { "data-lazy": name },
+      props.settingsNav,
+      props.printerRoutes,
+    );
   };
 }
-
-let server;
-const marker = (name) => (props) =>
-  h("div", { "data-panel": name }, props.settingsNav ?? null);
 const { SettingsCenter } = loadComponent(
   "components/settings/SettingsCenter.tsx",
   {
-    "react-i18next": { useTranslation: () => ({ t: translate }) },
-    "../../lib/api": {
-      api: {
-        branchSettings: async () => {
-          server.reads += 1;
-          if (server.readError) throw server.readError;
-          return structuredClone(server.settings);
-        },
-        updateBranchSettings: async (_token, payload) => {
-          server.patches.push(structuredClone(payload));
-          server.settings = { ...server.settings, ...payload };
-          return structuredClone(server.settings);
-        },
-      },
-    },
-    "../../lib/operator-error": {
-      operatorErrorMessage: (error, _t, fallback) => error?.message ?? fallback,
-    },
-    "../admin/AdminCenter": { AdminCenter: marker("admin") },
-    "../remote-data/RemoteDataBoundary": {
-      RemoteDataBoundary: ({ children }) => children,
-    },
-    "../remote-data/use-online-status": { useOnlineStatus: () => true },
+    "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
+    "../../i18n": { withLocalePart: (_part, loader) => loader },
+    "../../lib/retryable-lazy": { retryableLazyComponent: lazyMarker },
     "../../ui/components/ConfirmDialog": {
-      ConfirmDialog: ({
-        title,
-        consequences = [],
-        confirmLabel,
-        onConfirm,
-        onClose,
-      }) =>
+      ConfirmDialog: (props) =>
         h(
           "div",
-          { role: "alertdialog", "data-confirm": title },
-          h(
-            "ul",
-            null,
-            consequences.map((line) => h("li", { key: line }, line)),
-          ),
-          h(
-            "button",
-            { type: "button", "data-confirm-yes": true, onClick: onConfirm },
-            confirmLabel,
-          ),
-          h(
-            "button",
-            { type: "button", "data-confirm-no": true, onClick: onClose },
-            "cancel",
-          ),
+          { role: "alertdialog" },
+          h("p", null, props.description),
+          h("button", { onClick: props.onClose }, props.cancelLabel),
+          h("button", { onClick: props.onConfirm }, props.confirmLabel),
         ),
     },
-    "./AlertDeliveryPanel": { AlertDeliveryPanel: marker("alert-delivery") },
-    "../commercial/SubscriptionPanel": {
-      SubscriptionPanel: marker("subscription"),
-    },
-    "../delivery/DeliveryLocationCard": {
-      DeliveryLocationCard: marker("delivery-location"),
-    },
-    "./MfaSecurityPanel": { MfaSecurityPanel: marker("mfa") },
-    "./PaymentAccountPanel": { PaymentAccountPanel: marker("payment-account") },
-    "./PointTerminalPanel": { PointTerminalPanel: marker("point-terminal") },
-    "./PrinterRoutesPanel": { PrinterRoutesPanel: marker("printer-routes") },
-    "./SettingsSectionNavigation": {
-      SettingsSectionNavigation: ({ children }) =>
-        h("nav", { "data-section-nav": true }, children),
-    },
-    "./PersonalizationPanel": {
-      PersonalizationPanel: marker("personalization"),
-    },
-    "./PowerModePanel": { PowerModePanel: marker("power-mode") },
-    "../../i18n": { withLocalePart: (_part, loader) => loader },
-    "../../lib/retryable-lazy": {
-      retryableLazyComponent: () => marker("lazy"),
+    "./PrinterRoutesPanel": {
+      PrinterRoutesPanel: () => h("div", { "data-printers": true }),
     },
   },
 );
-
-const ALL = {
+const fullPermissions = {
+  token: "test-session",
   canView: true,
   canManage: true,
-  canManageStorefront: false,
-  canViewUsers: false,
-  canManageUsers: false,
-  canViewRoles: false,
-  canManageRoles: false,
-  canViewDelivery: false,
-  canManageDelivery: false,
-  canViewAlerts: false,
-  canManageTenant: false,
+  canManageStorefront: true,
+  canViewUsers: true,
+  canManageUsers: true,
+  canViewRoles: true,
+  canManageRoles: true,
+  canViewDelivery: true,
+  canManageDelivery: true,
+  canViewAlerts: true,
+  canManageTenant: true,
 };
-
+const destinations = [
+  ["personal-security", "settings.personalSecurityTab"],
+  ...[
+    "general",
+    "financial",
+    "cash",
+    "stock",
+    "orders",
+    "production",
+    "reservations",
+    "tables",
+    "map",
+    "print",
+    "security",
+  ].map((id) => [id, `settings.tabs.${id}`]),
+  ["personalization", "settings.tabs.personalization"],
+  ["alert-delivery", "settings.tabs.alertDelivery"],
+  ["storefront", "settings.tabs.storefront"],
+  ["payment-account", "settings.tabs.paymentAccount"],
+  ["fiscal", "settings.tabs.fiscal"],
+  ["sinapse-arrival", "settings.tabs.sinapseArrival"],
+  ["users", "settings.usersTab"],
+  ["subscription", "settings.subscriptionTab"],
+];
 async function open(
-  permissions = {},
-  { path = dashboardSectionPath("settings"), readError = null } = {},
+  overrides = {},
+  path = dashboardSectionPath("settings"),
+  initialSession = null,
 ) {
   window.history.replaceState({}, "", path);
-  server = { settings: baseSettings(), patches: [], reads: 0, readError };
-  const client = new QueryClient({
-    defaultOptions: {
-      queries: { retry: false, gcTime: Infinity },
-      mutations: { retry: false, gcTime: Infinity },
-    },
-  });
-  const state = { session: null };
-  function Host() {
-    const [session, setSession] = React.useState(null);
-    state.session = session;
+  delivered.clear();
+  let session = initialSession;
+  let props = {
+    ...fullPermissions,
+    ...overrides,
+    sessionScope: "tenant:branch:user:epoch",
+  };
+  function Harness() {
+    const [draft, setDraft] = React.useState(initialSession);
+    session = draft;
     return h(SettingsCenter, {
-      token: "t",
-      editSession: session,
-      onEditSessionChange: setSession,
-      ...ALL,
-      ...permissions,
+      ...props,
+      editSession: draft,
+      onEditSessionChange: setDraft,
     });
   }
-  const view = await mount(Host, {}, (child) =>
-    h(QueryClientProvider, { client }, child),
-  );
-  const q = (selector) => view.element.querySelector(selector);
+  const view = await mount(Harness);
   return {
-    view,
-    client,
-    state,
-    q,
-    row: (key) => q(`[data-setting-key="${key}"]`),
-    control: (key) =>
-      q(
-        `[data-setting-key="${key}"] select, [data-setting-key="${key}"] input, [data-setting-key="${key}"] button`,
+    ...view,
+    q: (selector) => view.element.querySelector(selector),
+    props: (name) => delivered.get(name),
+    session: () => session,
+    nav: (label) =>
+      [...view.element.querySelectorAll("button")].find((button) =>
+        button.textContent.includes(label),
       ),
-    navButton: (label) =>
-      [
-        ...view.element.querySelectorAll(
-          "[data-section-nav] button, [data-panel] button",
-        ),
-      ].find((node) => node.textContent.startsWith(label)) ?? null,
-    button: (text) =>
-      [...view.element.querySelectorAll("button")].find(
-        (node) => node.textContent === text,
-      ) ?? null,
-    async close() {
-      await view.unmount();
-      client.clear();
-      window.history.replaceState({}, "", "/");
+    update: async (next) => {
+      props = { ...props, ...next };
+      await view.render({});
     },
   };
 }
 
-test("o rascunho sobrevive a troca de aba; a aba com rascunho e marcada e o cabecalho avisa", async () => {
+test("os vinte destinos autorizados usam a mesma navegacao e URL sem perder o caminho canonico de Geral", async () => {
   const env = await open();
   try {
-    await waitFor(() => env.control("timezone"));
-    await input(env.control("timezone"), "America/Manaus");
-    assert.equal(
-      env.q(".set-head [role=status]")?.textContent,
-      "settings.draftRetention",
-    );
-    await click(env.navButton("settings.tabs.financial"));
-    await waitFor(() => env.control("serviceFeePercent"));
-    assert.ok(
-      env.navButton("settings.tabs.general").querySelector(".set-nav-dot"),
-      "a aba com rascunho tem o ponto",
-    );
-    assert.ok(
-      env.navButton("settings.tabs.financial").querySelector(".set-nav-dot") ==
-        null,
-    );
-    await click(env.navButton("settings.tabs.general"));
-    await waitFor(() => env.control("timezone"));
-    assert.equal(
-      env.control("timezone").value,
-      "America/Manaus",
-      "voltar a aba devolve o que foi mudado",
-    );
-  } finally {
-    await env.close();
-  }
-});
-
-test("outro gerente grava o mesmo valor: a barra continua (compara contra o baseline) e o conflito e dito", async () => {
-  const env = await open({}, { path: dashboardSettingsPath("financial") });
-  try {
-    await waitFor(() => env.control("serviceFeePercent"));
-    await input(env.control("serviceFeePercent"), "12");
-    assert.ok(env.q(".set-savebar"));
-    server.settings = { ...server.settings, serviceFeePercent: 12 };
-    await act(async () => {
-      await env.client.refetchQueries({ queryKey: ["branch-settings"] });
-    });
-    await flush();
-    assert.ok(
-      env.q(".set-savebar"),
-      "a alteracao continua na tela, com o Salvar",
-    );
-    assert.equal(
-      env.q(".set-conflict")?.textContent,
-      'settings.conflict{"count":1}',
-    );
-  } finally {
-    await env.close();
-  }
-});
-
-test("salvar manda so o que mudou, invalida a regionalizacao e o 'aplicado' some sozinho", async () => {
-  const clock = createVirtualTimers();
-  const env = await open({}, { path: dashboardSettingsPath("financial") });
-  const realSetTimeout = window.setTimeout;
-  const realClearTimeout = window.clearTimeout;
-  try {
-    env.client.setQueryData(["branch-regionalization"], { currency: "BRL" });
-    await waitFor(() => env.control("serviceFeePercent"));
-    await input(env.control("serviceFeePercent"), "12");
-    window.setTimeout = clock.setTimeout;
-    window.clearTimeout = clock.clearTimeout;
-    await click(env.button("common.save"));
-    await waitFor(() => env.q(".set-applied"), "o aviso de aplicado");
-    assert.deepEqual(server.patches, [{ serviceFeePercent: 12 }]);
-    assert.equal(
-      env.client.getQueryState(["branch-regionalization"]).isInvalidated,
-      true,
-      "dinheiro e idioma de todas as telas releem a filial",
-    );
-    assert.ok(env.q(".set-savebar") == null);
-    await act(async () => clock.advance(5_999));
-    assert.ok(env.q(".set-applied"));
-    await act(async () => clock.advance(1));
-    assert.ok(env.q(".set-applied") == null, "o aviso some em 6 s");
-  } finally {
-    window.setTimeout = realSetTimeout;
-    window.clearTimeout = realClearTimeout;
-    await env.close();
-  }
-});
-
-test("trocar a moeda pede confirmacao dizendo que nada e convertido; so o sim grava", async () => {
-  const env = await open();
-  try {
-    await waitFor(() => env.control("currency"));
-    await input(env.control("currency"), "USD");
-    await click(env.button("common.save"));
-    const dialog = () =>
-      env.q('[data-confirm="settings.currencyConfirm.title"]');
-    assert.ok(dialog(), "a confirmacao aparece antes do PATCH");
-    assert.ok(
-      [...dialog().querySelectorAll("li")].some(
-        (line) => line.textContent === "settings.currencyConfirm.noConversion",
-      ),
-    );
-    assert.deepEqual(server.patches, []);
-    await click(dialog().querySelector("[data-confirm-no]"));
-    assert.deepEqual(server.patches, [], "cancelar nao grava");
-    await click(env.button("common.save"));
-    await click(dialog().querySelector("[data-confirm-yes]"));
-    await waitFor(() => server.patches.length === 1);
-    assert.deepEqual(server.patches, [{ currency: "USD" }]);
-  } finally {
-    await env.close();
-  }
-});
-
-test("regra cruzada e campo numerico vazio travam o Salvar antes do PATCH; vazio e null, nunca 0", async () => {
-  const env = await open({}, { path: dashboardSettingsPath("production") });
-  try {
-    await waitFor(() => env.control("criticalOrderThresholdMinutes"));
-    await input(env.control("criticalOrderThresholdMinutes"), "5");
-    const rules = env.q(".set-rules[role=alert]");
-    assert.ok(rules, "a regra cruzada e dita");
-    assert.match(rules.textContent, /settings\.rules\.criticalBelowLate/);
-    assert.equal(
-      env.control("criticalOrderThresholdMinutes").getAttribute("aria-invalid"),
-      "true",
-    );
-    assert.match(env.q(".set-savebar").textContent, /settings\.saveBlocked/);
-    assert.equal(env.button("common.save").disabled, true);
-
-    await input(env.control("criticalOrderThresholdMinutes"), "40");
-    assert.ok(env.q(".set-rules") == null);
-    await input(env.control("lateOrderThresholdMinutes"), "");
-    assert.equal(
-      env.control("lateOrderThresholdMinutes").value,
-      "",
-      "apagado e vazio, nao 0",
-    );
-    assert.equal(env.state.session.draft.lateOrderThresholdMinutes, null);
-    assert.equal(
-      env
-        .row("lateOrderThresholdMinutes")
-        .querySelector(".set-field-error[role=alert]")?.textContent,
-      "settings.fieldErrors.empty",
-    );
-    assert.equal(env.button("common.save").disabled, true);
-    await input(env.control("lateOrderThresholdMinutes"), "0");
-    assert.match(
-      env.row("lateOrderThresholdMinutes").querySelector(".set-field-error")
-        .textContent,
-      /settings\.fieldErrors\.belowMin\{"min":1\}/,
-    );
-    assert.deepEqual(server.patches, []);
-  } finally {
-    await env.close();
-  }
-});
-
-test("descartar pergunta antes e devolve o retrato do servidor", async () => {
-  const env = await open();
-  try {
-    await waitFor(() => env.control("timezone"));
-    await input(env.control("timezone"), "America/Manaus");
-    await click(env.button("common.discard"));
-    const dialog = env.q('[data-confirm="settings.discard.title"]');
-    assert.ok(dialog, "descartar e um clique com pergunta, nao um clique so");
-    assert.match(
-      dialog.textContent,
-      /settings\.discard\.consequence\{"count":1\}/,
-    );
-    assert.equal(env.control("timezone").value, "America/Manaus");
-    await click(dialog.querySelector("[data-confirm-yes]"));
-    assert.equal(env.control("timezone").value, "America/Sao_Paulo");
-    assert.equal(env.state.session, null);
-    assert.ok(env.q(".set-savebar") == null);
-  } finally {
-    await env.close();
-  }
-});
-
-test("quem so ve configuracoes le o motivo, e nao consegue editar", async () => {
-  const env = await open({ canManage: false });
-  try {
-    await waitFor(() => env.control("timezone"));
-    assert.equal(env.q(".set-readonly")?.getAttribute("role"), "note");
-    assert.equal(env.control("timezone").disabled, true);
-  } finally {
-    await env.close();
-  }
-});
-
-test("descricao, aviso Sensivel e erro sao lidos junto com o controle", async () => {
-  const env = await open({}, { path: dashboardSettingsPath("production") });
-  try {
-    await waitFor(() => env.control("lateOrderThresholdMinutes"));
-    await input(env.control("lateOrderThresholdMinutes"), "");
-    const row = env.row("lateOrderThresholdMinutes");
-    const ids = env
-      .control("lateOrderThresholdMinutes")
-      .getAttribute("aria-describedby")
-      .split(" ");
-    assert.equal(ids.length, 2);
-    assert.equal(
-      row.querySelector(`[id="${ids[0]}"]`)?.tagName,
-      "SPAN",
-      "a descricao",
-    );
-    assert.equal(
-      row.querySelector(`[id="${ids[1]}"]`)?.className,
-      "set-field-error",
-      "o erro",
-    );
-  } finally {
-    await env.close();
-  }
-  const general = await open();
-  try {
-    await waitFor(() => general.control("currency"));
-    const row = general.row("currency");
-    const ids = general
-      .control("currency")
-      .getAttribute("aria-describedby")
-      .split(" ");
-    assert.equal(
-      row.querySelector(`[id="${ids[1]}"]`)?.className,
-      "set-warn",
-      "o aviso Sensivel",
-    );
-    for (const key of ["timezone", "locale"]) {
-      assert.ok(general.control(key).getAttribute("aria-describedby"), key);
+    assert.equal(env.q("[data-lazy]").dataset.lazy, "GeneralSettingsTab");
+    for (const [id, label] of destinations) {
+      const button = env.nav(label);
+      assert.ok(button, `destino ${id} presente`);
+      await click(button);
+      assert.equal(env.q("[data-settings-active]").dataset.settingsActive, id);
+      assert.equal(
+        window.location.pathname,
+        id === "general"
+          ? dashboardSectionPath("settings")
+          : dashboardSettingsPath(id),
+      );
+      assert.equal(env.nav(label).getAttribute("aria-current"), "page");
+      if (id !== "storefront")
+        assert.equal(env.q("[data-settings-kit]").dataset.settingsKit, id);
     }
   } finally {
-    await general.close();
-  }
-  const financial = await open(
-    {},
-    { path: dashboardSettingsPath("financial") },
-  );
-  try {
-    await waitFor(() => financial.control("allowDiscounts"));
-    assert.ok(
-      financial.control("allowDiscounts").getAttribute("aria-describedby"),
-      "o interruptor tambem",
-    );
-  } finally {
-    await financial.close();
+    await env.unmount();
   }
 });
 
-test("toda aba vai para a URL e volta dela; 'Geral' fica no caminho da secao", async () => {
+test("Geral recebe os campos originais, permissao de entregas e a identidade da sessao", async () => {
   const env = await open();
   try {
-    await waitFor(() => env.navButton("settings.tabs.financial"));
-    await click(env.navButton("settings.tabs.financial"));
-    assert.equal(window.location.pathname, dashboardSettingsPath("financial"));
-    await click(env.navButton("settings.tabs.general"));
-    assert.equal(window.location.pathname, dashboardSectionPath("settings"));
+    const props = env.props("GeneralSettingsTab");
+    assert.deepEqual(Object.keys(props.fields), [
+      "timezone",
+      "currency",
+      "locale",
+    ]);
+    assert.equal(props.fields.currency.confirm, "currency");
+    assert.ok(props.fields.currency.warningKey);
+    assert.equal(props.canReachDelivery, true);
+    assert.equal(props.sessionScope, "tenant:branch:user:epoch");
   } finally {
-    await env.close();
-  }
-  const reopened = await open({}, { path: dashboardSettingsPath("cash") });
-  try {
-    await waitFor(() => reopened.q("[data-settings-active]"));
-    assert.equal(
-      reopened.q("[data-settings-active]").getAttribute("data-settings-active"),
-      "cash",
-    );
-  } finally {
-    await reopened.close();
+    await env.unmount();
   }
 });
 
-test("o cargo so de entregas encontra a aba Geral e o cartao de entregas", async () => {
+test("rascunho e indicador acompanham a troca de aba e chegam ao editor correto", async () => {
+  const env = await open({}, dashboardSettingsPath("financial"));
+  try {
+    const draft = {
+      baseline: { serviceFeePercent: 10 },
+      draft: { serviceFeePercent: 12 },
+    };
+    await act(async () =>
+      env.props("BranchSettingsTab").onSessionChange(draft),
+    );
+    await click(env.nav("settings.tabs.cash"));
+    assert.equal(env.props("BranchSettingsTab").group.id, "cash");
+    assert.deepEqual(env.props("BranchSettingsTab").session, draft);
+    assert.equal(env.props("BranchSettingsTab").draftElsewhere, true);
+    assert.ok(env.nav("settings.tabs.financial").querySelector(".set-nav-dot"));
+    await click(env.nav("settings.tabs.general"));
+    assert.equal(env.props("GeneralSettingsTab").draftElsewhere, true);
+    await click(env.nav("settings.tabs.fiscal"));
+    assert.equal(env.props("SpecialSettingsTab").draftElsewhere, true);
+    await click(env.nav("settings.tabs.financial"));
+    assert.deepEqual(env.session(), draft);
+    assert.equal(env.props("BranchSettingsTab").draftElsewhere, false);
+  } finally {
+    await env.unmount();
+  }
+});
+
+test("leitura de configuracoes nao concede gravacao, usuarios nem contrato comercial", async () => {
+  const env = await open(
+    {
+      canManage: false,
+      canManageTenant: false,
+      canViewUsers: false,
+      canManageUsers: false,
+      canViewRoles: false,
+      canManageRoles: false,
+    },
+    dashboardSettingsPath("orders"),
+  );
+  try {
+    assert.equal(env.props("BranchSettingsTab").canManage, false);
+    assert.equal(env.nav("settings.usersTab"), undefined);
+    assert.equal(env.nav("settings.subscriptionTab"), undefined);
+    await click(env.nav("settings.tabs.fiscal"));
+    assert.equal(env.props("SpecialSettingsTab").canManage, false);
+    assert.equal(env.props("SpecialSettingsTab").canManageTenant, false);
+  } finally {
+    await env.unmount();
+  }
+});
+
+test("cargo somente de entregas ve Geral sem campos da filial nem abas protegidas", async () => {
   const env = await open({
     canView: false,
     canManage: false,
-    canManageDelivery: true,
+    canManageStorefront: false,
+    canViewUsers: false,
+    canManageUsers: false,
+    canViewRoles: false,
+    canManageRoles: false,
+    canViewAlerts: false,
+    canManageTenant: false,
+    canManageDelivery: false,
+    canViewDelivery: true,
   });
   try {
-    assert.ok(
-      env.navButton("settings.tabs.general"),
-      "a aba Geral existe para ele",
-    );
-    assert.ok(env.q('[data-panel="delivery-location"]'));
-    await click(env.navButton("settings.personalSecurityTab"));
-    await click(env.navButton("settings.tabs.general"));
-    assert.ok(
-      env.q('[data-panel="delivery-location"]'),
-      "e da para voltar a ela",
-    );
+    assert.equal(env.props("GeneralSettingsTab").canView, false);
+    assert.equal(env.props("GeneralSettingsTab").canReachDelivery, true);
+    assert.equal(env.props("GeneralSettingsTab").canManageDelivery, false);
+    assert.equal(env.nav("settings.tabs.fiscal"), undefined);
+    assert.equal(env.nav("settings.tabs.financial"), undefined);
+    await click(env.nav("settings.personalSecurityTab"));
     assert.equal(
-      server.reads,
-      0,
-      "sem settings.view a consulta das configuracoes nem sai",
+      env.props("SpecialSettingsTab").sectionId,
+      "personal-security",
     );
+    await click(env.nav("settings.tabs.general"));
+    assert.ok(env.q('[data-lazy="GeneralSettingsTab"]'));
   } finally {
-    await env.close();
+    await env.unmount();
   }
 });
 
-test("as impressoras deste aparelho abrem mesmo com a leitura das configuracoes falhando", async () => {
+test("revogacao de permissao desmonta o destino protegido e troca para um permitido", async () => {
+  const env = await open({}, dashboardSettingsPath("users"));
+  try {
+    assert.equal(env.props("SpecialSettingsTab").sectionId, "users");
+    await env.update({
+      canViewUsers: false,
+      canViewRoles: false,
+      canManageUsers: false,
+      canManageRoles: false,
+    });
+    await waitFor(() => env.q('[data-lazy="GeneralSettingsTab"]'));
+    assert.equal(env.nav("settings.usersTab"), undefined);
+  } finally {
+    await env.unmount();
+  }
+});
+
+test("callback de recebimento chega ao painel certo com autoridades separadas", async () => {
   const env = await open(
-    {},
-    {
-      path: dashboardSettingsPath("print"),
-      readError: new Error("fora do ar"),
-    },
+    { canManageTenant: false },
+    `${dashboardSectionPath("settings")}?mercadopago=connected`,
   );
   try {
-    await waitFor(() => server.reads > 0);
-    await flush();
-    assert.ok(env.q('[data-panel="printer-routes"]'));
-    assert.ok(
-      env.q(".set-panel") == null,
-      "as chaves da filial nao estao na tela",
+    assert.equal(env.props("SpecialSettingsTab").sectionId, "payment-account");
+    assert.equal(env.props("SpecialSettingsTab").canManage, true);
+    assert.equal(env.props("SpecialSettingsTab").canManageTenant, false);
+    assert.equal(
+      new URLSearchParams(window.location.search).get("mercadopago"),
+      "connected",
     );
   } finally {
-    await env.close();
+    await env.unmount();
   }
 });
 
-test("na aba Loja publica a navegacao vira a migalha da aba, com os MESMOS botoes", async () => {
-  const env = await open(
-    { canManageStorefront: true },
-    { path: dashboardSettingsPath("storefront") },
-  );
+test("impressoras sao entregues em slot independente da leitura das regras", async () => {
+  const env = await open({}, dashboardSettingsPath("print"));
   try {
-    await waitFor(() => env.q('[data-panel="lazy"]'));
-    assert.ok(env.q("[data-section-nav]") == null, "a coluna de secoes sai");
-    const crumbs = [
-      ...env.q('[data-panel="lazy"]').querySelectorAll("button"),
-    ].map((node) => node.textContent);
-    assert.ok(crumbs.includes("settings.tabs.general"));
-    assert.ok(crumbs.includes("settings.tabs.storefront"));
-    await click(env.navButton("settings.tabs.financial"));
-    assert.equal(window.location.pathname, dashboardSettingsPath("financial"));
-    assert.ok(env.q("[data-section-nav]"), "fora da loja a coluna volta");
+    assert.ok(env.props("BranchSettingsTab").printerRoutes);
+    assert.ok(env.q("[data-printers]"));
+    await click(env.nav("settings.tabs.stock"));
+    assert.equal(env.props("BranchSettingsTab").printerRoutes, undefined);
   } finally {
-    await env.close();
+    await env.unmount();
   }
 });
 
-test("toda regra cruzada tem frase nos dois idiomas", async () => {
-  const parts = ["settings"];
-  for (const locale of ["pt-BR", "en-US"]) {
-    const catalog = await loadCatalogWithParts(locale, parts);
-    for (const rule of SETTINGS_CROSS_RULES) {
-      const value = catalogValue(catalog, `settings.rules.${rule.id}`);
-      assert.equal(
-        typeof value,
-        "string",
-        `${locale} sem settings.rules.${rule.id}`,
-      );
-      assert.ok(value.trim().length > 0);
-    }
+test("voltar pela URL restaura o destino permitido sem gravacao implicita", async () => {
+  const env = await open({}, dashboardSettingsPath("production"));
+  try {
+    await act(async () => {
+      window.history.replaceState({}, "", dashboardSettingsPath("security"));
+      window.dispatchEvent(new window.PopStateEvent("popstate"));
+    });
+    assert.equal(env.props("BranchSettingsTab").group.id, "security");
+    assert.equal(env.session(), null);
+  } finally {
+    await env.unmount();
   }
 });
 
@@ -597,5 +342,115 @@ test("configuracao salva em OUTRO aparelho tambem rele a regionalizacao desta te
     }
   } finally {
     client.clear();
+  }
+});
+
+test("only a local delivery draft asks before leaving: Keep retains it and Discard changes the section", async () => {
+  const env = await open();
+  try {
+    await act(async () =>
+      env.props("GeneralSettingsTab").onLocalDraftChange(true),
+    );
+    await click(env.nav("settings.tabs.cash"));
+    assert.ok(env.q('[data-lazy="GeneralSettingsTab"]'));
+    assert.equal(window.location.pathname, dashboardSectionPath("settings"));
+    assert.ok(env.q('[role="alertdialog"]'));
+    await click(env.nav("settings.general.leave.keep"));
+    assert.equal(env.q('[role="alertdialog"]'), null);
+    assert.ok(env.q('[data-lazy="GeneralSettingsTab"]'));
+    await click(env.nav("settings.tabs.cash"));
+    await click(env.nav("settings.general.leave.discard"));
+    assert.equal(env.props("BranchSettingsTab").group.id, "cash");
+    assert.equal(window.location.pathname, dashboardSettingsPath("cash"));
+    assert.equal(env.session(), null);
+  } finally {
+    await env.unmount();
+  }
+});
+
+test("history navigation waits for the local draft decision before notifying the outer router", async () => {
+  const env = await open();
+  let router = 0;
+  const observe = () => router++;
+  window.addEventListener("popstate", observe);
+  try {
+    await act(async () =>
+      env.props("GeneralSettingsTab").onLocalDraftChange(true),
+    );
+    const pop = async (target) =>
+      act(async () => {
+        window.history.replaceState(
+          { target },
+          "",
+          dashboardSettingsPath(target),
+        );
+        window.dispatchEvent(new window.PopStateEvent("popstate"));
+      });
+    await pop("financial");
+    assert.equal(router, 0);
+    assert.ok(env.q('[data-lazy="GeneralSettingsTab"]'));
+    await click(env.nav("settings.general.leave.keep"));
+    assert.equal(window.location.pathname, dashboardSectionPath("settings"));
+    await pop("financial");
+    assert.equal(router, 0);
+    await click(env.nav("settings.general.leave.discard"));
+    assert.equal(router, 1);
+    assert.equal(env.props("BranchSettingsTab").group.id, "financial");
+    assert.equal(window.location.pathname, dashboardSettingsPath("financial"));
+    assert.equal(env.session(), null);
+  } finally {
+    window.removeEventListener("popstate", observe);
+    await env.unmount();
+  }
+});
+
+test("permission revocation dismisses the local draft question and unmounts the protected editor", async () => {
+  const env = await open();
+  try {
+    await act(async () =>
+      env.props("GeneralSettingsTab").onLocalDraftChange(true),
+    );
+    await click(env.nav("settings.tabs.cash"));
+    assert.ok(env.q('[role="alertdialog"]'));
+    await env.update({
+      canView: false,
+      canManage: false,
+      canManageDelivery: false,
+      canViewDelivery: false,
+    });
+    await waitFor(() => !env.q('[data-lazy="GeneralSettingsTab"]'));
+    assert.equal(env.q('[role="alertdialog"]'), null);
+    assert.equal(env.props("SpecialSettingsTab").sectionId, "alert-delivery");
+  } finally {
+    await env.unmount();
+  }
+});
+
+test("fiscal local drafts use their own exit warning and cannot block permission revocation", async () => {
+  const env = await open({}, dashboardSettingsPath("fiscal"));
+  try {
+    await act(async () =>
+      env.props("SpecialSettingsTab").onLocalDraftChange(true),
+    );
+    await click(env.nav("settings.tabs.cash"));
+    assert.equal(env.props("SpecialSettingsTab").sectionId, "fiscal");
+    assert.ok(env.q('[role="alertdialog"]'));
+    await click(env.nav("settings.fiscalLeave.keep"));
+    assert.equal(env.q('[role="alertdialog"]'), null);
+    await click(env.nav("settings.tabs.cash"));
+    await click(env.nav("settings.fiscalLeave.discard"));
+    assert.equal(env.props("BranchSettingsTab").group.id, "cash");
+    await click(env.nav("settings.tabs.fiscal"));
+    await act(async () =>
+      env.props("SpecialSettingsTab").onLocalDraftChange(true),
+    );
+    await click(env.nav("settings.tabs.cash"));
+    assert.ok(env.q('[role="alertdialog"]'));
+    await env.update({ canManage: false });
+    assert.equal(env.q('[role="alertdialog"]'), null);
+    await click(env.nav("settings.tabs.cash"));
+    assert.equal(env.props("BranchSettingsTab").group.id, "cash");
+  } finally {
+    await env.unmount();
   }
 });

@@ -135,7 +135,23 @@ test("SettingsCenter renders the tab label through t() for every group", () => {
   );
   const uses = [...source.matchAll(/t\(`settings\.tabs\.\$\{group\.id\}`\)/g)];
   assert.ok(
-    uses.length >= 2,
-    "SettingsCenter deve traduzir o rotulo na aba E no titulo do painel",
+    uses.length >= 1,
+    "SettingsCenter deve traduzir o rotulo da navegacao",
   );
+  const crumb = readFileSync(
+    new URL("../components/settings/kit/KitNav.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    crumb,
+    /t\(shell\.def\.titleKey \?\? `settings\.tabs\.\$\{shell\.def\.id\}`\)/,
+  );
+  const branch = readFileSync(
+    new URL(
+      "../components/settings/branch-tabs/BranchSettingsTab.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(branch, /id: group\.id/);
 });

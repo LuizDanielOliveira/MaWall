@@ -115,6 +115,11 @@ const SECTION_LOCALE_PART = Object.freeze({
 const OPTIONAL_DASHBOARD_MODULES = Object.freeze({
   CentralPrintStation: "centralPrint",
 });
+// Settings opens General immediately. Its dynamic import is automatic, not a
+// user-requested editor, so its entire static closure belongs to route startup.
+const AUTOMATIC_SECTION_MODULES = Object.freeze({
+  settings: ["GeneralSettingsTab-"],
+});
 /**
  * O QUE SO EXISTE SOB DEMANDA NUNCA ENTRA NO FECHO DA SECAO (28/09/2026).
  *
@@ -379,6 +384,8 @@ async function routeScriptTransfers() {
     assertPresent(moduleMatch, `loader import() da secao ${id}`);
     const chunk = graph.byPrefix(`${basename(moduleMatch[1])}-`);
     const roots = [...alwaysLoaded, chunk];
+    for (const prefix of AUTOMATIC_SECTION_MODULES[id] ?? [])
+      roots.push(graph.byPrefix(prefix));
     for (const part of partsOf(id))
       roots.push(graph.byPrefix(`pt-BR.${part}-`));
     // Delivery mounts ONE map engine through import(), without a click:

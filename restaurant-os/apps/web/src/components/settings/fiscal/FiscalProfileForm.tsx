@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Building2, MapPin } from "lucide-react";
+import { TopicHelp } from "../sections/TopicHelp";
 import {
   useEffect,
   useId,
@@ -23,6 +24,7 @@ import {
 import { rosMotion } from "../../../ui/use-surface-presence";
 import { Button, type ButtonActionState } from "../../../ui/components/Button";
 import { FiscalCodeFields } from "./FiscalCodeFields";
+import { useFiscalLocalDraft } from "./fiscal-local-draft";
 import {
   applyPostalAddress,
   cascadeIndex,
@@ -101,6 +103,10 @@ export function FiscalProfileForm({
   const queryClient = useQueryClient();
   const baseId = useId();
   const [draft, setDraft] = useState<ProfileDraft>(() => profileDraft(profile));
+  useFiscalLocalDraft(
+    "profile",
+    canManage && profilePatch(profile, draft).changed.length > 0,
+  );
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const [errors, setErrors] = useState<Map<string, FieldIssue>>(new Map());
@@ -219,16 +225,31 @@ export function FiscalProfileForm({
         patch,
         gestureKeyFor(gesture, "profile", patch, fiscalGestureKey),
       ),
-    onMutate: () => setSaveState("loading"),
-    onSuccess: (result) => {
+    onMutate: () => {
+      setSaveState("loading");
+      return { submitted: draftRef.current };
+    },
+    onSuccess: (result, _patch, context) => {
       settleGesture(gesture, null);
       seen.current = result.updatedAt ?? "none";
       queryClient.setQueryData(FISCAL_QUERY_KEYS.profile, result);
       base.current = profileDraft(result);
-      setDraft(base.current);
+      const rebased = rebaseProfileDraft(
+        context?.submitted ?? draftRef.current,
+        base.current,
+        draftRef.current,
+      );
+      setDraft(rebased.draft);
       setErrors(new Map());
-      setNotice({ tone: "ok", text: t("fiscal.profile.saved") });
-      setSaveState("success");
+      setNotice({
+        tone: rebased.kept ? "info" : "ok",
+        text: t(
+          rebased.kept
+            ? "fiscal.profile.savedWithDraft"
+            : "fiscal.profile.saved",
+        ),
+      });
+      setSaveState(rebased.kept ? "idle" : "success");
       // O regime decide quais codigos cada produto precisa, e o emitente
       // completo muda o que falta: a prontidao e a tabela releem.
       void queryClient.invalidateQueries({
@@ -379,9 +400,14 @@ export function FiscalProfileForm({
           .join(" ")}
         style={{ "--fsc-i": cascadeIndex(order) } as CSSProperties}
       >
-        <label className="fsc-field__label" htmlFor={id}>
-          {t(`fiscal.profile.labels.${field}`)}
-        </label>
+        <div className="ssec-field-heading">
+          <label className="fsc-field__label" htmlFor={id}>
+            {t(`fiscal.profile.labels.${field}`)}
+          </label>
+          {field === "cnpj" || field === "stateRegistration" ? (
+            <TopicHelp topic="fiscal-company" />
+          ) : null}
+        </div>
         <input
           id={id}
           type="text"
@@ -479,12 +505,15 @@ export function FiscalProfileForm({
             <div
               className={`fsc-field is-wide ${regimeIssue ? "is-invalid" : ""}`}
             >
-              <label
-                className="fsc-field__label"
-                htmlFor={`${baseId}-taxRegime`}
-              >
-                {t("fiscal.profile.labels.taxRegime")}
-              </label>
+              <div className="ssec-field-heading">
+                <label
+                  className="fsc-field__label"
+                  htmlFor={`${baseId}-taxRegime`}
+                >
+                  {t("fiscal.profile.labels.taxRegime")}
+                </label>
+                <TopicHelp topic="fiscal-regime" />
+              </div>
               <select
                 id={`${baseId}-taxRegime`}
                 value={draft.taxRegime}
@@ -602,9 +631,12 @@ export function FiscalProfileForm({
                 role="radiogroup"
                 aria-labelledby={`${baseId}-env`}
               >
-                <span id={`${baseId}-env`} className="fsc-field__label">
-                  {t("fiscal.profile.labels.sefazEnvironment")}
-                </span>
+                <div className="ssec-field-heading">
+                  <span id={`${baseId}-env`} className="fsc-field__label">
+                    {t("fiscal.profile.labels.sefazEnvironment")}
+                  </span>
+                  <TopicHelp topic="fiscal-environment" />
+                </div>
                 <div className="fsc-segment">
                   {(["HOMOLOGACAO", "PRODUCAO"] as const).map((environment) => {
                     const blocked =

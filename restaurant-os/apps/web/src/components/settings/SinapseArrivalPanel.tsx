@@ -6,12 +6,9 @@ import { withLocalePart } from "../../i18n";
 import { apiFetch } from "../../lib/api";
 import { serverErrorCode } from "../../lib/operator-error";
 import { SinapseQualitySection } from "./SinapseQualitySection";
+import { ArrivalHelp, SinapseArrivalForm } from "./SinapseArrivalForm";
+import "./sinapse-arrival.css";
 import {
-  SINAPSE_LOAD_POLICIES,
-  SINAPSE_MATRIX_PROVIDERS,
-  SINAPSE_MODES,
-  SINAPSE_NUMBER_RULES,
-  SINAPSE_QUALITY_POLICIES,
   arrivalIfMatch,
   buildArrivalBody,
   buildCourierCapacityBody,
@@ -19,9 +16,6 @@ import {
   type CourierCapacityDraft,
   type CourierCapacityRow,
   draftFromConfig,
-  effectiveModeKey,
-  matrixStatusKey,
-  modeSelectable,
   type SinapseArrivalBody,
   type SinapseArrivalConfigDto,
   type SinapseArrivalDraft,
@@ -56,7 +50,7 @@ import {
 
 const QUERY_KEY = ["settings", "sinapse-arrival"] as const;
 
-type Props = { token: string };
+type Props = { token: string; onLocalDraftChange?: (dirty: boolean) => void };
 
 function randomKey(): string {
   return `sinapse.config.${
@@ -65,10 +59,14 @@ function randomKey(): string {
   }`;
 }
 
-export function SinapseArrivalPanel({ token }: Props) {
+export function SinapseArrivalPanel({ token, onLocalDraftChange }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const reasonId = useId();
+  const { user } = useAuth();
+  const canManage = Boolean(
+    user?.permissions?.includes("delivery.config.manage"),
+  );
   const query = useQuery({
     queryKey: QUERY_KEY,
     queryFn: ({ signal }) =>
@@ -80,6 +78,8 @@ export function SinapseArrivalPanel({ token }: Props) {
   const dto = query.data ?? null;
   const [draft, setDraft] = useState<SinapseArrivalDraft | null>(null);
   const [problems, setProblems] = useState<SinapseDraftProblem[]>([]);
+  const [qualityDirty, setQualityDirty] = useState(false);
+  const [capacityDirty, setCapacityDirty] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   // Uma chave por gesto: nasce na primeira tentativa de salvar e morre no sucesso.
   const gestureKey = useRef<string | null>(null);
@@ -92,6 +92,19 @@ export function SinapseArrivalPanel({ token }: Props) {
     seenRevision.current = dto.revision;
     setDraft(draftFromConfig(dto));
   }, [dto]);
+
+  const dirty =
+    qualityDirty ||
+    capacityDirty ||
+    Boolean(
+      dto &&
+      draft &&
+      JSON.stringify(draft) !== JSON.stringify(draftFromConfig(dto)),
+    );
+  useEffect(() => {
+    onLocalDraftChange?.(dirty);
+  }, [dirty, onLocalDraftChange]);
+  useEffect(() => () => onLocalDraftChange?.(false), [onLocalDraftChange]);
 
   const save = useMutation({
     mutationFn: (value: { body: SinapseArrivalBody; ifMatch: string }) =>
@@ -132,7 +145,7 @@ export function SinapseArrivalPanel({ token }: Props) {
 
   if (query.isError && !dto) {
     return (
-      <section className="set-panel" role="status">
+      <section className="sar" role="status">
         <p>{t("settings.sinapseArrival.loadFailed")}</p>
         <button type="button" onClick={() => void query.refetch()}>
           {t("settings.sinapseArrival.retry")}
@@ -142,18 +155,14 @@ export function SinapseArrivalPanel({ token }: Props) {
   }
   if (!dto || !draft) {
     return (
-      <section className="set-panel" aria-busy="true">
+      <section className="sar" aria-busy="true">
         <p>{t("settings.sinapseArrival.loading")}</p>
       </section>
     );
   }
 
-  const problemFor = (field: string) =>
-    problems.find((problem) => problem.field === field) ?? null;
-  const layer = (mode: string) => t(`settings.sinapseArrival.modes.${mode}`);
-
   function submit() {
-    if (!dto || !draft) return;
+    if (!dto || !draft || !canManage || save.isPending) return;
     const built = buildArrivalBody(dto, draft);
     setProblems(built.problems);
     setNotice(null);
@@ -166,238 +175,62 @@ export function SinapseArrivalPanel({ token }: Props) {
   }
 
   return (
-    <section className="set-panel" aria-labelledby={`${reasonId}-title`}>
-      <h2 id={`${reasonId}-title`}>{t("settings.sinapseArrival.title")}</h2>
-      <p>{t("settings.sinapseArrival.intro")}</p>
-
-      <h3>{t("settings.sinapseArrival.modeTitle")}</h3>
-      <p role="status">{t(effectiveModeKey(dto))}</p>
-      <ul>
-        <li>
-          {t("settings.sinapseArrival.layers.env", {
-            mode: layer(dto.mode.env),
-          })}
-        </li>
-        <li>
-          {t(
-            dto.mode.tenantAssist
-              ? "settings.sinapseArrival.layers.tenantOn"
-              : "settings.sinapseArrival.layers.tenantOff",
-          )}
-        </li>
-        <li>
-          {t("settings.sinapseArrival.layers.branch", {
-            mode: layer(dto.mode.branch),
-          })}
-        </li>
-      </ul>
-      <fieldset>
-        <legend>{t("settings.sinapseArrival.branchMode")}</legend>
-        {SINAPSE_MODES.map((mode) => (
-          <label key={mode}>
-            <input
-              type="radio"
-              name={`${reasonId}-mode`}
-              value={mode}
-              checked={draft.mode === mode}
-              disabled={!modeSelectable(dto, mode) || save.isPending}
-              onChange={() => setDraft({ ...draft, mode })}
-            />
-            {layer(mode)} — {t(`settings.sinapseArrival.modeHelp.${mode}`)}
-          </label>
-        ))}
-        {!modeSelectable(dto, "ASSIST") && (
-          <p>
-            {t(
-              dto.mode.ceilingLimitedBy === "TENANT"
-                ? "settings.sinapseArrival.ceiling.tenant"
-                : "settings.sinapseArrival.ceiling.env",
-            )}
-          </p>
-        )}
-      </fieldset>
-      {draft.mode !== dto.mode.branch && (
-        <label htmlFor={`${reasonId}-reason`}>
-          {t("settings.sinapseArrival.reason")}
-          <textarea
-            id={`${reasonId}-reason`}
-            value={draft.reason}
-            maxLength={500}
-            aria-invalid={problemFor("reason") ? true : undefined}
-            onChange={(event) =>
-              setDraft({ ...draft, reason: event.target.value })
-            }
+    <section className="sar" aria-labelledby={reasonId + "-title"}>
+      <header className="sar-intro">
+        <span className="sar-eyebrow">
+          {t("settings.sinapseArrival.ui.eyebrow")}
+        </span>
+        <h2 id={reasonId + "-title"}>{t("settings.sinapseArrival.title")}</h2>
+        <p>{t("settings.sinapseArrival.intro")}</p>
+      </header>
+      <SinapseArrivalForm
+        dto={dto}
+        draft={draft}
+        problems={problems}
+        canManage={canManage}
+        saving={save.isPending}
+        notice={notice}
+        onChange={(next) => {
+          if (save.isPending || !canManage) return;
+          setDraft(next);
+          setNotice(null);
+          setProblems([]);
+        }}
+        onSave={submit}
+      />
+      <div className="sar-independent">
+        <h3>{t("settings.sinapseArrival.ui.independentTitle")}</h3>
+        <p>{t("settings.sinapseArrival.ui.independentHint")}</p>
+        <details className="sar-details sar-section">
+          <summary>{t("settings.sinapseArrival.quality.title")}</summary>
+          <ArrivalHelp
+            topic="quality"
+            title={t("settings.sinapseArrival.quality.title")}
           />
-          {problemFor("reason") && (
-            <span role="alert">
-              {t("settings.sinapseArrival.reasonRequired")}
-            </span>
-          )}
-        </label>
-      )}
-
-      <h3>{t("settings.sinapseArrival.rulesTitle")}</h3>
-      <p>{t("settings.sinapseArrival.rulesIntro")}</p>
-      {SINAPSE_NUMBER_RULES.map((rule) => {
-        const problem = problemFor(rule.key);
-        const fieldId = `${reasonId}-${rule.key}`;
-        return (
-          <label key={rule.key} htmlFor={fieldId}>
-            {t(`settings.sinapseArrival.rules.${rule.key}`)}
-            <input
-              id={fieldId}
-              inputMode="decimal"
-              value={draft.numbers[rule.key]}
-              aria-invalid={problem ? true : undefined}
-              onChange={(event) =>
-                setDraft({
-                  ...draft,
-                  numbers: { ...draft.numbers, [rule.key]: event.target.value },
-                })
-              }
+          <fieldset className="sar-editable" disabled={!canManage}>
+            <legend className="sr-only">
+              {t("settings.sinapseArrival.quality.title")}
+            </legend>
+            <SinapseQualitySection
+              token={token}
+              onLocalDraftChange={setQualityDirty}
             />
-            <small>
-              {t(`settings.sinapseArrival.units.${rule.unit}`)} ·{" "}
-              {t("settings.sinapseArrival.default", {
-                value: dto.defaults[rule.key] / rule.scale,
-              })}
-            </small>
-            {problem && "min" in problem && (
-              <span role="alert">
-                {t("settings.sinapseArrival.range", {
-                  min: problem.min / rule.scale,
-                  max: problem.max / rule.scale,
-                })}
-              </span>
-            )}
-          </label>
-        );
-      })}
-      <label>
-        <input
-          type="checkbox"
-          checked={draft.returnToStore}
-          onChange={(event) =>
-            setDraft({ ...draft, returnToStore: event.target.checked })
-          }
-        />
-        {t("settings.sinapseArrival.rules.returnToStore")}
-      </label>
-
-      <h3>{t("settings.sinapseArrival.policies.title")}</h3>
-      <p>{t("settings.sinapseArrival.policies.intro")}</p>
-      <fieldset>
-        <legend>
-          {t("settings.sinapseArrival.policies.qualityLimitPolicy")}
-        </legend>
-        {SINAPSE_QUALITY_POLICIES.map((policy) => (
-          <label key={policy}>
-            <input
-              type="radio"
-              name={`${reasonId}-quality-policy`}
-              value={policy}
-              checked={draft.qualityLimitPolicy === policy}
-              disabled={save.isPending}
-              onChange={() => setDraft({ ...draft, qualityLimitPolicy: policy })}
-            />
-            {t(`settings.sinapseArrival.policies.${policy}`)}
-          </label>
-        ))}
-      </fieldset>
-      <fieldset>
-        <legend>
-          {t("settings.sinapseArrival.policies.loadCompatibilityPolicy")}
-        </legend>
-        {SINAPSE_LOAD_POLICIES.map((policy) => (
-          <label key={policy}>
-            <input
-              type="radio"
-              name={`${reasonId}-load-policy`}
-              value={policy}
-              checked={draft.loadCompatibilityPolicy === policy}
-              disabled={save.isPending}
-              onChange={() =>
-                setDraft({ ...draft, loadCompatibilityPolicy: policy })
-              }
-            />
-            {t(`settings.sinapseArrival.policies.${policy}`)}
-          </label>
-        ))}
-      </fieldset>
-
-      <h3>{t("settings.sinapseArrival.router.title")}</h3>
-      <p>{t("settings.sinapseArrival.router.intro")}</p>
-      <fieldset>
-        <legend>{t("settings.sinapseArrival.router.provider")}</legend>
-        {SINAPSE_MATRIX_PROVIDERS.map((provider) => (
-          <label key={provider}>
-            <input
-              type="radio"
-              name={`${reasonId}-matrix-provider`}
-              value={provider}
-              checked={draft.matrixProvider === provider}
-              disabled={save.isPending}
-              onChange={() => setDraft({ ...draft, matrixProvider: provider })}
-            />
-            {t(`settings.sinapseArrival.router.providers.${provider}`)}
-          </label>
-        ))}
-      </fieldset>
-      <label htmlFor={`${reasonId}-matrix-budget`}>
-        {t("settings.sinapseArrival.router.budget")}
-        <input
-          id={`${reasonId}-matrix-budget`}
-          inputMode="numeric"
-          value={draft.matrixBudget}
-          aria-invalid={problemFor("matrixBudget") ? true : undefined}
-          onChange={(event) =>
-            setDraft({ ...draft, matrixBudget: event.target.value })
-          }
-        />
-        {problemFor("matrixBudget") && (
-          <span role="alert">
-            {t(
-              problemFor("matrixBudget")?.kind === "requiredForProvider"
-                ? "settings.sinapseArrival.router.budgetRequired"
-                : "settings.sinapseArrival.router.budgetRange",
-            )}
-          </span>
-        )}
-      </label>
-      <p role="status">{t(matrixStatusKey(dto.matrix))}</p>
-      {dto.matrix && (
-        <p>
-          {t("settings.sinapseArrival.router.usage", {
-            used: dto.matrix.usedToday,
-            budget: dto.rules.matrixDailyElementBudget ?? 0,
-          })}
-        </p>
-      )}
-
-      <button
-        type="button"
-        className="set-save"
-        disabled={save.isPending}
-        onClick={submit}
-      >
-        {save.isPending
-          ? t("settings.sinapseArrival.saving")
-          : t("settings.sinapseArrival.save")}
-      </button>
-      {notice && <p role="status">{notice}</p>}
-      <p>
-        {dto.source === "DEFAULT"
-          ? t("settings.sinapseArrival.sourceDefault")
-          : t("settings.sinapseArrival.sourceBranch", {
-              revision: dto.revision,
-            })}
-      </p>
-
-      <SinapseQualitySection token={token} />
-
-      <CourierCapacitySection token={token} defaults={dto.rules} />
-
-      <OutcomeResults token={token} />
+          </fieldset>
+        </details>
+        <details className="sar-details sar-section">
+          <summary>{t("settings.sinapseArrival.capacity.title")}</summary>
+          <ArrivalHelp
+            topic="capacity"
+            title={t("settings.sinapseArrival.capacity.title")}
+          />
+          <CourierCapacitySection
+            token={token}
+            defaults={dto.rules}
+            onLocalDraftChange={setCapacityDirty}
+          />
+        </details>
+        <OutcomeResults token={token} />
+      </div>
     </section>
   );
 }
@@ -430,11 +263,18 @@ function OutcomeResults({ token }: { token: string }) {
     );
   };
   return (
-    <section aria-labelledby="sinapse-outcomes-title">
+    <section
+      className="sar-section sar-outcomes"
+      aria-labelledby="sinapse-outcomes-title"
+    >
       <h3 id="sinapse-outcomes-title">
         {t("settings.sinapseArrival.outcomes.title")}
       </h3>
       <p>{t("settings.sinapseArrival.outcomes.intro")}</p>
+      <ArrivalHelp
+        topic="outcomes"
+        title={t("settings.sinapseArrival.outcomes.title")}
+      />
       {View ? (
         <View token={token} />
       ) : (
@@ -464,9 +304,11 @@ function OutcomeResults({ token }: { token: string }) {
 function CourierCapacitySection({
   token,
   defaults,
+  onLocalDraftChange,
 }: {
   token: string;
   defaults: { defaultCapacityUnits: number; defaultMaxStops: number };
+  onLocalDraftChange: (dirty: boolean) => void;
 }) {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -511,8 +353,18 @@ function CourierCapacitySection({
   });
 
   const rows = (couriers.data ?? []).filter((row) => row.isActive);
+  const dirty = rows.some(
+    (row) =>
+      drafts[row.id] &&
+      JSON.stringify(drafts[row.id]) !==
+        JSON.stringify(courierCapacityDraft(row)),
+  );
+  useEffect(() => {
+    onLocalDraftChange(dirty);
+  }, [dirty, onLocalDraftChange]);
+  useEffect(() => () => onLocalDraftChange(false), [onLocalDraftChange]);
   return (
-    <section aria-labelledby="sinapse-capacity-title">
+    <section className="sar-capacity" aria-labelledby="sinapse-capacity-title">
       <h3 id="sinapse-capacity-title">
         {t("settings.sinapseArrival.capacity.title")}
       </h3>
@@ -553,11 +405,14 @@ function CourierCapacitySection({
             {rows.map((row) => {
               const draft = drafts[row.id] ?? courierCapacityDraft(row);
               const built = buildCourierCapacityBody(row, draft);
-              const edit = (key: keyof CourierCapacityDraft, value: string) =>
+              const edit = (key: keyof CourierCapacityDraft, value: string) => {
+                if (!canEdit || save.isPending) return;
+                setRowNotice((all) => ({ ...all, [row.id]: "" }));
                 setDrafts((all) => ({
                   ...all,
                   [row.id]: { ...draft, [key]: value },
                 }));
+              };
               return (
                 <tr key={row.id}>
                   <th scope="row">{row.name}</th>
@@ -582,7 +437,7 @@ function CourierCapacitySection({
                           },
                         )}
                         value={draft[key]}
-                        disabled={!canEdit}
+                        disabled={!canEdit || save.isPending}
                         aria-invalid={
                           built.problems.includes(key) ? true : undefined
                         }

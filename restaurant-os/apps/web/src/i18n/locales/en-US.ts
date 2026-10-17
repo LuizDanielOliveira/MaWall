@@ -145,6 +145,7 @@ const enUS: TranslationResource = {
     discard: "Discard",
     unsavedChanges: "Unsaved changes",
     loading: "Loading…",
+    loadFailed: "Could not load the details.",
     accessRestricted: "Access restricted",
     section: "Area",
     retry: "Try again",

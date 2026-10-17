@@ -102,7 +102,11 @@ async function painel({ charges, canReverse = true, refundCharge } = {}) {
               return refundCharge
                 ? refundCharge(...args)
                 : {
-                    refundIntent: { id: "ri-1", status: "PENDING", outcome: null },
+                    refundIntent: {
+                      id: "ri-1",
+                      status: "PENDING",
+                      outcome: null,
+                    },
                     replayed: false,
                   };
             },
@@ -119,6 +123,10 @@ async function painel({ charges, canReverse = true, refundCharge } = {}) {
         StatusBadge: () => null,
       },
       "../documents/PrintButton": { PrintButton: () => null },
+      // Fiscal reads have their own suite; keep this harness on the real refund flow.
+      "../settings/fiscal/fiscal-bill-entry": {
+        loadFiscalBillStrip: async () => ({ default: () => null }),
+      },
       "./PixChargeButton": { PixChargeButton: () => null },
     },
   );
@@ -147,10 +155,14 @@ async function painel({ charges, canReverse = true, refundCharge } = {}) {
     invalidated,
     toasts,
     offer: () =>
-      buttons().find((b) => b.textContent.includes("billing.providerRefund.action")),
+      buttons().find((b) =>
+        b.textContent.includes("billing.providerRefund.action"),
+      ),
     confirm: () =>
       buttons().find(
-        (b) => b.classList.contains("is-danger") && b.closest(".billing-confirmation"),
+        (b) =>
+          b.classList.contains("is-danger") &&
+          b.closest(".billing-confirmation"),
       ),
     reason: () => ui.element.querySelector(".billing-confirmation input"),
     section: () => ui.element.querySelector(".bil-pay-list [data-method]"),
@@ -160,7 +172,11 @@ async function painel({ charges, canReverse = true, refundCharge } = {}) {
 test("o botao so aparece para provedor que estorna e cobranca que tem o que devolver", async (t) => {
   for (const [label, charges, offered] of [
     ["mercadopago pago", [charge()], true],
-    ["pagseguro liquidado", [charge({ provider: "pagseguro", status: "SETTLED" })], true],
+    [
+      "pagseguro liquidado",
+      [charge({ provider: "pagseguro", status: "SETTLED" })],
+      true,
+    ],
     ["provedor sem estorno integrado", [charge({ provider: "stone" })], false],
     ...["PENDING", "EXPIRED", "CANCELLED", "FAILED"].map((status) => [
       `cobranca ${status}`,
@@ -183,7 +199,10 @@ test("o botao so aparece para provedor que estorna e cobranca que tem o que devo
 });
 
 test("estorno em andamento nao vira botao de pedir outro", async (t) => {
-  for (const settleError of ["REFUND_ATTEMPT: 1", "REFUND_UNSETTLED: aguardando"]) {
+  for (const settleError of [
+    "REFUND_ATTEMPT: 1",
+    "REFUND_UNSETTLED: aguardando",
+  ]) {
     const p = await painel({ charges: [charge({ settleError })] });
     t.after(() => p.ui.unmount());
     assert.equal(Boolean(p.offer()), false, settleError);
@@ -198,14 +217,22 @@ test("sem a permissao de estorno o botao existe mas nao dispara", async (t) => {
 });
 
 test("ninguem dispara sem confirmar; a confirmacao diz quanto, por onde e por qual provedor, e exige motivo", async (t) => {
-  const p = await painel({ charges: [charge({ rail: "CARD", provider: "pagseguro" })] });
+  const p = await painel({
+    charges: [charge({ rail: "CARD", provider: "pagseguro" })],
+  });
   t.after(() => p.ui.unmount());
   await click(p.offer());
   assert.equal(p.calls.length, 0, "abrir a confirmacao nao estorna");
   const box = p.ui.element.querySelector(".billing-confirmation");
   assert.ok(box);
-  assert.match(box.textContent, /billing\.providerRefund\.confirmTitle \$42\.00/);
-  assert.match(box.textContent, /billing\.providerRefund\.confirmBody billing\.providerRefund\.railCard PagSeguro/);
+  assert.match(
+    box.textContent,
+    /billing\.providerRefund\.confirmTitle \$42\.00/,
+  );
+  assert.match(
+    box.textContent,
+    /billing\.providerRefund\.confirmBody billing\.providerRefund\.railCard PagSeguro/,
+  );
   assert.match(box.textContent, /billing\.providerRefund\.confirmWarning/);
   await input(p.reason(), "ab");
   assert.equal(p.confirm().disabled, true, "motivo com menos de 3 letras");
@@ -214,7 +241,9 @@ test("ninguem dispara sem confirmar; a confirmacao diz quanto, por onde e por qu
   await input(p.reason(), "  Cliente desistiu  ");
   await click(p.confirm());
   await waitFor(() => p.calls.length === 1);
-  assert.deepEqual(p.calls, [["fixture", "charge-1", { reason: "Cliente desistiu" }]]);
+  assert.deepEqual(p.calls, [
+    ["fixture", "charge-1", { reason: "Cliente desistiu" }],
+  ]);
   await waitFor(() => p.invalidated.length > 0);
   assert.deepEqual(p.invalidated, [["bills"], ["billing"]]);
   assert.match(p.section().textContent, /billing\.providerRefund\.registered/);
@@ -223,7 +252,10 @@ test("ninguem dispara sem confirmar; a confirmacao diz quanto, por onde e por qu
 
 test("dois cliques no mesmo quadro nao viram dois estornos", async (t) => {
   const pending = deferred();
-  const p = await painel({ charges: [charge()], refundCharge: () => pending.promise });
+  const p = await painel({
+    charges: [charge()],
+    refundCharge: () => pending.promise,
+  });
   t.after(() => p.ui.unmount());
   await click(p.offer());
   await input(p.reason(), "Duplicado");
@@ -234,7 +266,10 @@ test("dois cliques no mesmo quadro nao viram dois estornos", async (t) => {
   });
   assert.equal(p.calls.length, 1);
   await act(async () =>
-    pending.resolve({ refundIntent: { id: "ri", status: "PENDING", outcome: null }, replayed: false }),
+    pending.resolve({
+      refundIntent: { id: "ri", status: "PENDING", outcome: null },
+      replayed: false,
+    }),
   );
 });
 
@@ -249,9 +284,12 @@ test("o erro que aparece e a causa que a API deu, e nada e invalidado", async (t
   await click(p.offer());
   await input(p.reason(), "Cliente desistiu");
   await click(p.confirm());
-  await waitFor(() => p.ui.element.querySelector('.billing-confirmation [role="alert"]'));
+  await waitFor(() =>
+    p.ui.element.querySelector('.billing-confirmation [role="alert"]'),
+  );
   assert.equal(
-    p.ui.element.querySelector('.billing-confirmation [role="alert"]').textContent,
+    p.ui.element.querySelector('.billing-confirmation [role="alert"]')
+      .textContent,
     "Caixa fechado: abra o caixa para estornar.",
   );
   assert.deepEqual(p.invalidated, []);
@@ -266,7 +304,9 @@ test("o erro que aparece e a causa que a API deu, e nada e invalidado", async (t
  */
 function client() {
   const http = loadComponent("lib/http-contract.ts");
-  const errors = loadComponent("lib/api-error.ts", { "./http-contract.ts": http });
+  const errors = loadComponent("lib/api-error.ts", {
+    "./http-contract.ts": http,
+  });
   return loadComponent("lib/api.ts", {
     "./config": { config: { apiUrl: "http://fixture.invalid" } },
     "../i18n": { __esModule: true, default: { t: (key) => key } },
@@ -286,13 +326,26 @@ test("o cliente manda so o motivo, na rota de estorno da cobranca; GET nao decla
   });
   const sent = [];
   globalThis.fetch = async (url, init) => {
-    sent.push({ url: String(url), method: init.method ?? "GET", headers: { ...init.headers }, body: init.body });
-    return new Response(JSON.stringify({ refundIntent: { id: "ri", status: "PENDING", outcome: null }, replayed: false }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
+    sent.push({
+      url: String(url),
+      method: init.method ?? "GET",
+      headers: { ...init.headers },
+      body: init.body,
     });
+    return new Response(
+      JSON.stringify({
+        refundIntent: { id: "ri", status: "PENDING", outcome: null },
+        replayed: false,
+      }),
+      {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      },
+    );
   };
-  await api.payments.refundCharge("token", "charge-9", { reason: "Cliente desistiu" });
+  await api.payments.refundCharge("token", "charge-9", {
+    reason: "Cliente desistiu",
+  });
   await api.paymentAccount.mercadoPagoStatus("token");
   const [post, get] = sent;
   assert.equal(post.method, "POST");
@@ -325,7 +378,12 @@ test("estorno manual de maquininha pede o NSU antes de enviar; dinheiro nao pede
       ...bill([]),
       status: "PAID",
       payments: [
-        { id: "pay-terminal", method: "CARD_TERMINAL_CREDIT", amountCents: 3000, reversals: [] },
+        {
+          id: "pay-terminal",
+          method: "CARD_TERMINAL_CREDIT",
+          amountCents: 3000,
+          reversals: [],
+        },
         { id: "pay-cash", method: "CASH", amountCents: 1200, reversals: [] },
       ],
     },
@@ -339,8 +397,10 @@ test("estorno manual de maquininha pede o NSU antes de enviar; dinheiro nao pede
     },
   });
   t.after(() => ui.unmount());
-  const form = () => ui.element.querySelector(".bill-adjustment-form.is-reversal");
-  const field = (aria) => form().querySelector(`[aria-label="billing.adjustments.${aria}"]`);
+  const form = () =>
+    ui.element.querySelector(".bill-adjustment-form.is-reversal");
+  const field = (aria) =>
+    form().querySelector(`[aria-label="billing.adjustments.${aria}"]`);
   const confirm = () =>
     [...form().querySelectorAll("button")].find((b) =>
       b.textContent.includes("billing.adjustments.confirm"),
@@ -354,12 +414,27 @@ test("estorno manual de maquininha pede o NSU antes de enviar; dinheiro nao pede
   await input(field("providerReferenceAria"), " NSU-778 ");
   await click(confirm());
   assert.deepEqual(reversals, [
-    ["pay-terminal", { kind: "VOID", amountCents: 3000, reason: "Cobrado em dobro", providerReference: "NSU-778" }],
+    [
+      "pay-terminal",
+      {
+        kind: "VOID",
+        amountCents: 3000,
+        reason: "Cobrado em dobro",
+        providerReference: "NSU-778",
+      },
+    ],
   ]);
 
   await input(form().querySelector("select"), "pay-cash");
-  assert.equal(Boolean(field("providerReferenceAria")), false, "dinheiro nao tem provedor");
+  assert.equal(
+    Boolean(field("providerReferenceAria")),
+    false,
+    "dinheiro nao tem provedor",
+  );
   await input(field("reversalReasonAria"), "Troco errado");
   await click(confirm());
-  assert.deepEqual(reversals[1], ["pay-cash", { kind: "VOID", amountCents: 1200, reason: "Troco errado" }]);
+  assert.deepEqual(reversals[1], [
+    "pay-cash",
+    { kind: "VOID", amountCents: 1200, reason: "Troco errado" },
+  ]);
 });

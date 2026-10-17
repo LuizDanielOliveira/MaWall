@@ -408,27 +408,27 @@ test("papel customizado separa Personalizacao de Aviso de alerta em menu, render
     settings,
     /\{canViewAlerts &&\s*navButton\(\s*"alert-delivery",/,
   );
+  assert.match(settings, /if \(panel === "personalization"\) return canView;/);
   assert.match(
     settings,
-    /active === "personalization" && canView \? \([\s\S]*<PersonalizationPanel/,
+    /if \(panel === "alert-delivery"\) return canViewAlerts;/,
   );
-  assert.match(
-    settings,
-    /active === "alert-delivery" && canViewAlerts \? \([\s\S]*<AlertDeliveryPanel/,
-  );
+  assert.match(settings, /panelAllowed\(active\) \? \(\s*<SpecialSettingsTab/);
+  const panels = await source("components/settings/sections/SpecialPanels.tsx");
+  assert.match(panels, /import\("\.\.\/PersonalizationPanel"\)/);
+  assert.match(panels, /import\("\.\.\/AlertDeliveryPanel"\)/);
   assert.match(
     settings,
     /if \(!panelAllowed\(active\)\)[\s\S]*setActive\(defaultPanel\)/,
   );
   assert.match(settings, /if \(!panelAllowed\(panel\)\) return;/);
+  assert.match(settings, /if \(panel === "subscription"\) return canManage;/);
+  assert.match(panels, /import\("\.\.\/\.\.\/commercial\/SubscriptionPanel"\)/);
   assert.match(
     settings,
-    /active === "subscription" && canManage \? \([\s\S]*<SubscriptionPanel/,
+    /const storefrontOpen = active === "storefront" && canManageStorefront;/,
   );
-  assert.match(
-    settings,
-    /active === "storefront" && canManageStorefront \? \([\s\S]*<StorefrontPanel/,
-  );
+  assert.match(settings, /storefrontOpen \? \(\s*<StorefrontPanel/);
 });
 
 test("revogar order.item.cancel fecha formularios, mascara motivos e bloqueia closures antigos", async () => {

@@ -41,7 +41,17 @@ const customers = read("../components/customers/CustomersCenter.tsx");
 const reservations = read("../components/reservations/ReservationsCenter.tsx");
 const reports = read("../components/reports/ReportsCenter.tsx");
 const onboarding = read("../components/onboarding/OnboardingChecklist.tsx");
-const settings = read("../components/settings/SettingsCenter.tsx");
+const settingsCenter = read("../components/settings/SettingsCenter.tsx");
+const settingsEngine = read(
+  "../components/settings/kit/branch-settings-engine.ts",
+);
+const settingsShell = read("../components/settings/kit/KitShell.tsx");
+const settingsTask = read(
+  "../components/settings/branch-tabs/BranchTaskPanel.tsx",
+);
+// A casca delega leitura e escrita ao motor compartilhado; a fronteira remota
+// acompanha esse mesmo estado no KitShell, sem mover autoridade para a UI.
+const settings = [settingsCenter, settingsEngine, settingsShell].join("\n");
 const help = read("../components/help/HelpCenter.tsx");
 
 const surfaces = [
@@ -235,67 +245,101 @@ test("batch B mutations and financial output fail closed outside known authority
     /disabled=\{complete\.isPending \|\| !onboardingAuthorityKnown\}/,
   );
 
-  assert.match(settings, /if \(!settingsAuthorityKnown\)/);
   assert.match(
-    settings,
-    /disabled=\{!canManage \|\| !settingsAuthorityKnown\}/,
+    settingsEngine,
+    /const authorityKnown = data !== undefined && isRemoteAuthorityKnown\(state\)/,
   );
-  // `blocked` (regras cruzadas e numero fora do limite, 03/09/2026) so
-  // aperta o botao: a autoridade do servidor continua obrigatoria.
-  // Quebras do formatador nao mudam os tres bloqueios obrigatorios.
+  assert.match(settingsEngine, /const editable = canManage && authorityKnown/);
   assert.match(
-    settings,
-    /disabled=\{\s*savePending\s*\|\|\s*!settingsAuthorityKnown\s*\|\|\s*blocked\s*\}/,
+    settingsEngine,
+    /const writable = editable && !saving && pendingSaves === 0/,
   );
   assert.match(
-    settings,
-    /const savePending = save\.isPending \|\| pendingSaves > 0;/,
+    settingsEngine,
+    /if \(\s*!writable \|\|\s*!data \|\|\s*queryClient\.isMutating\(\{ mutationKey: \["branch-settings-save"\] \}\) > 0\s*\)\s*return false/,
   );
+  assert.match(settingsTask, /disabled=\{!engine\.editable\}/);
+  assert.match(settingsTask, /canSave: engine\.writable && !blocked/);
   assert.match(
-    settings,
-    /useIsMutating\(\{ mutationKey: \["branch-settings-save"\] \}\)/,
+    settingsTask,
+    /if \(!task \|\| !dirty \|\| blocked \|\| !engine\.writable\) return/,
+  );
+  assert.match(settingsEngine, /const pendingSaves = useSyncExternalStore\(/);
+  assert.match(
+    settingsEngine,
+    /queryClient\.getMutationCache\(\)\.subscribe\(listener\)/,
   );
 });
 
 test("reports: CSV and both print paths require a valid period and current server authority", async (t) => {
-  const { mountReportsCenter, deferred, overview, React } = await import("./testing/reports-center-harness.mjs");
+  const { mountReportsCenter, deferred, overview, React } =
+    await import("./testing/reports-center-harness.mjs");
   const pending = deferred();
-  const app = await mountReportsCenter(t, { methods: { reportOverview: () => pending.promise } });
+  const app = await mountReportsCenter(t, {
+    methods: { reportOverview: () => pending.promise },
+  });
   const assertOutputBlocked = () => {
     assert.equal(app.button("reports.explorer.exportView").disabled, true);
     assert.equal(app.button("reports.printFull").disabled, true);
-    assert.equal(app.container.querySelector('[data-testid="daily-report-print"]').disabled, true);
+    assert.equal(
+      app.container.querySelector('[data-testid="daily-report-print"]')
+        .disabled,
+      true,
+    );
   };
   assertOutputBlocked();
-  const range = app.calls.find((call) => call.method === "reportOverview").args[1];
-  app.api.reportOverview = async (_token, selectedRange) => overview(selectedRange);
+  const range = app.calls.find((call) => call.method === "reportOverview")
+    .args[1];
+  app.api.reportOverview = async (_token, selectedRange) =>
+    overview(selectedRange);
   await React.act(async () => pending.resolve(overview(range)));
-  await app.settle(() => app.button("reports.explorer.exportView").disabled === false);
+  await app.settle(
+    () => app.button("reports.explorer.exportView").disabled === false,
+  );
   assert.equal(app.button("reports.printFull").disabled, false);
-  assert.equal(app.container.querySelector('[data-testid="daily-report-print"]').disabled, false);
+  assert.equal(
+    app.container.querySelector('[data-testid="daily-report-print"]').disabled,
+    false,
+  );
 
   // Invalid dates cannot make a financial export even with a previously loaded report.
   await app.input('input[aria-label="reports.range.toAria"]', "2000-01-01");
   assertOutputBlocked();
   await app.click(app.button("reports.presets.today"));
-  await app.settle(() => app.button("reports.explorer.exportView").disabled === false);
+  await app.settle(
+    () => app.button("reports.explorer.exportView").disabled === false,
+  );
 
   // Cached data without current server authority must not enable financial output.
   const key = ["report", "ask", range.from, range.to];
-  await React.act(async () => app.client.setQueryData(key, overview(range), { updatedAt: Date.now() - 360_000 }));
-  await app.settle(() => app.button("reports.explorer.exportView").disabled === true);
+  await React.act(async () =>
+    app.client.setQueryData(key, overview(range), {
+      updatedAt: Date.now() - 360_000,
+    }),
+  );
+  await app.settle(
+    () => app.button("reports.explorer.exportView").disabled === true,
+  );
   assertOutputBlocked();
   await app.click(app.container.querySelector(".rep-refresh"));
-  await app.settle(() => app.button("reports.explorer.exportView").disabled === false);
+  await app.settle(
+    () => app.button("reports.explorer.exportView").disabled === false,
+  );
 
   await app.setOnline(false);
   assertOutputBlocked();
   await app.setOnline(true);
-  await app.settle(() => app.button("reports.explorer.exportView").disabled === false);
-  app.api.reportOverview = async () => { throw new Error("server unavailable"); };
+  await app.settle(
+    () => app.button("reports.explorer.exportView").disabled === false,
+  );
+  app.api.reportOverview = async () => {
+    throw new Error("server unavailable");
+  };
   await app.click(app.container.querySelector(".rep-refresh"));
   await app.settle(() => app.client.getQueryState(key)?.status === "error");
-  await app.settle(() => app.button("reports.explorer.exportView").disabled === true);
+  await app.settle(
+    () => app.button("reports.explorer.exportView").disabled === true,
+  );
   assertOutputBlocked();
   await app.click(app.button("reports.explorer.exportView"));
   await app.click(app.button("reports.printFull"));

@@ -1,3 +1,5 @@
+import branches from "./en-US.settings-branches.ts";
+import sections from "./en-US.settings-sections.ts";
 /**
  * "settings" part of the en-US catalog. It lives outside the core because it
  * only shows up behind one lazy boundary — the Settings route — and whoever
@@ -14,6 +16,282 @@
  */
 const enUSSettings = {
   settings: {
+    branches,
+    sections,
+    kit: {
+      help: {
+        open: "Help about",
+        what: "What it does",
+        where: "Where it appears",
+        how: "How to use",
+        impact: "Effect of this change",
+      },
+      crumb: {
+        root: "Settings",
+        open: "Switch Settings section",
+        sections: "Settings sections",
+        draftElsewhere: "there are unsaved changes in another section",
+        draftNote:
+          "Unsaved changes in another section: save or discard them there.",
+      },
+      // Read only in two lines at 360 px (the long `settings.readOnly`
+      // sentence took three).
+      readOnly: "Read only: you lack the permission to change settings.",
+      nav: {
+        label: "Destinations in this section",
+        group: "Settings",
+        ok: "All good",
+        issues_one: "{{count}} item needs attention",
+        issues_other: "{{count}} items need attention",
+        index: "All settings",
+      },
+      save: {
+        saved: "All saved",
+        savedAt: "All saved · {{time}}",
+        saving: "Saving…",
+        error: "Not saved · check",
+        draft: "Unsaved change",
+        session: "Updating your access…",
+        readonly: "Read only",
+        idle: "Nothing changed",
+        loading: "Loading…",
+        unread: "Not confirmed",
+      },
+      board: { edit: "Edit" },
+      drawer: {
+        close: "Close",
+        where: "Applies to: {{where}}",
+        tabs: "Parts of {{title}}",
+      },
+      footer: {
+        simple: "Each choice saves on its own, right away.",
+        readOnly: "Read only: nothing here saves.",
+        blocked: "Nothing saves until the data is read again.",
+        listHint: "Each item has its own save button.",
+        done: "Done",
+        draftIdle: "Nothing changed yet",
+        dirty: "Not saved",
+        dirtyHint: "Save or discard before leaving.",
+        saving: "Saving…",
+        savedAt: "Saved at {{time}}",
+        retry: "Try again",
+        discard: "Discard",
+        discardAsk: "Discard the changes that were not saved?",
+        keepEditing: "Keep editing",
+        discardConfirm: "Discard",
+      },
+      field: {
+        saving: "Saving…",
+        saved: "Saved",
+        savedTime: "at {{time}}",
+        notSaved: "Not saved",
+        retry: "Try again",
+      },
+      preview: {
+        title: "Preview",
+        current: "At the branch",
+        show: "See how it looks",
+        close: "Close the preview",
+        example: "Example",
+        draft: "Preview · not saved yet",
+      },
+      mobile: {
+        back: "Back to home",
+        areaOk: "Up to date",
+        areaIssues_one: "{{count}} pending item",
+        areaIssues_other: "{{count}} pending items",
+      },
+      index: {
+        title: "All settings",
+        search: "Search a setting",
+        close: "Close the index",
+        result_one: "{{count}} setting",
+        result_other: "{{count}} settings",
+      },
+    },
+    arrivalLeave: {
+      title: "Leave without saving ALI settings?",
+      description: "Unsaved changes on this screen will be discarded.",
+      discard: "Discard and leave",
+      keep: "Keep editing",
+    },
+    fiscalLeave: {
+      title: "Leave without saving invoice changes?",
+      description:
+        "Unsaved details, an unapplied spreadsheet and the certificate, password or CSC entered on this screen will be discarded.",
+      discard: "Discard and leave",
+      keep: "Keep editing",
+    },
+    general: {
+      leave: {
+        title: "Discard delivery changes?",
+        description:
+          "The address, map point or delivery ranges you edited have not been saved. Leaving this section loses those changes.",
+        discard: "Discard and leave",
+        keep: "Keep editing",
+      },
+      help: {
+        fuso: {
+          what: "Sets the official clock for this branch.",
+          how: "Select the city time zone, check the preview and confirm the change.",
+          impact:
+            "Changes store hours and report, reservation and cash day boundaries. Devices update their region.",
+        },
+        moeda: {
+          what: "Sets the currency used to display and charge branch amounts.",
+          how: "Check prices and agreements before selecting and confirming the currency.",
+          impact:
+            "Amounts are not converted. An item priced at 10 keeps the number 10 in the new currency.",
+        },
+        idioma: {
+          what: "Selects the language and number/date formats in the dashboard.",
+          how: "Select the option, review the preview and confirm.",
+          impact:
+            "The whole branch team receives this change. Monetary amounts stay the same.",
+        },
+        saida: {
+          what: "Marks the address and entrance used to depart and return from deliveries.",
+          how: "Enter the address, locate it on the map, adjust the pin at the entrance and save the confirmed point.",
+          impact:
+            "Distances, routes and fees use this point after saving. Locating alone does not save it.",
+        },
+        faixas: {
+          what: "Defines the delivery area and fee by distance.",
+          how: "Review the radius and each distance/fee range, then choose Save zones.",
+          impact:
+            "New delivery rules take effect after saving; orders use the server-confirmed quote.",
+        },
+      },
+      areas: {
+        inicio: {
+          label: "Home",
+          question: "Does the branch keep the right time, money and language?",
+        },
+        entregas: {
+          label: "Deliveries",
+          question:
+            "Where do deliveries leave from and what does each distance cost?",
+        },
+      },
+      panels: {
+        fuso: {
+          title: "Time zone",
+          question: "What time is it at your branch?",
+          where: "reservations, cash, shifts and reports",
+        },
+        moeda: {
+          title: "Currency",
+          question: "Which currency does the branch charge in?",
+          where: "menu, online store, bills and reports",
+        },
+        idioma: {
+          title: "Language",
+          question: "Which language and format does the team read?",
+          where: "the whole panel of this branch, dates and numbers",
+        },
+        saida: {
+          title: "Departure point",
+          question: "Where do deliveries leave from?",
+          where: "routes, distance and fee of each delivery",
+          tabs: { endereco: "Address", mapa: "Point on the map" },
+          tabsShort: { endereco: "Address", mapa: "Map" },
+        },
+        faixas: {
+          title: "Bands and fees",
+          question: "How much does each delivery distance cost?",
+          where: "the order delivery fee and the served radius",
+        },
+      },
+      home: {
+        now: "Now at the branch",
+        checks: "Is everything right?",
+        hourOk: "Branch time: {{zone}} · {{offset}}",
+        hourDevice:
+          "This device shows {{time}} ({{zone}}): the panel follows the branch.",
+        currencyOk: "Prices in {{currency}}",
+        localeOk: "Panel in {{locale}}",
+        deliveryOk: "Deliveries leave from {{address}}",
+        delivery_missing: "Deliveries have no departure point",
+        delivery_unknown: "Could not check deliveries",
+        delivery_loading: "Checking deliveries…",
+      },
+      summary: { now: "Now at the branch" },
+      cards: {
+        saidaPoint: "point marked on the map",
+        saidaOk: "Confirmed on the map",
+        saidaPin: "Departure and return",
+        saidaMissing: "Not set yet",
+        saida_missing: "No departure point",
+        saida_unknown: "Could not read it",
+        saida_loading: "Checking…",
+        faixasUnread: "Bands not read yet",
+        faixasValue_one: "{{count}} band · {{km}} km radius",
+        faixasValue_other: "{{count}} bands · {{km}} km radius",
+      },
+      fuso: {
+        deviceSame:
+          "This device ({{zone}}) shows the same time as the branch: {{time}}.",
+        deviceDiffers:
+          "This device is in {{zone}} and shows {{time}}. The panel always shows the branch time.",
+        deviceUnknown:
+          "The panel always shows the branch time, whatever time zone this device uses.",
+        // The in-card question (decision of 2026-10-11): the time zone moves
+        // the online store hours and the day cut-off of reports, cash and
+        // reservations, and reloads every device of the branch. Each sentence
+        // fits two lines at 360 px.
+        confirm: {
+          question: "Change the branch time zone?",
+          store:
+            "Online store, reports, cash and reservations will follow {{zone}} time.",
+          devices: "Every device in this branch reloads now.",
+          back: "To go back, change the time zone here again.",
+          keep: "Keep {{from}}",
+          confirm: "Change time zone",
+        },
+      },
+      moeda: {
+        keep: "Keep {{from}}",
+        // The old dialog sentence, in two lines at 360 px.
+        noConversion:
+          "No price is converted: each product keeps its number, in the new currency.",
+      },
+      idioma: {
+        effect: "Changes the panel language for the whole team of this branch.",
+        confirm: {
+          question: "Change the panel language for this branch?",
+          team: "The whole team of this branch will see the panel in {{to}}.",
+          format: "Dates, numbers and money switch to the {{to}} format.",
+          back: "To go back, change the language here again.",
+          keep: "Keep {{from}}",
+          confirm: "Change the language",
+        },
+      },
+      entregas: {
+        readOnly:
+          "You can see it but not change it: you lack the permission to configure deliveries.",
+        saidaHint: "The point only applies after “Save confirmed point”.",
+        faixasHint: "The bands only apply after “Save zones”.",
+        // With a pending edit in a delivery panel (2 lines at 360 px).
+        dirtyHint: "Not saved: save above or discard.",
+      },
+      preview: {
+        title: "How it looks",
+        order: "Order 0128 · Table 4",
+        item1: "Lunch special",
+        item2: "Orange juice",
+        total: "Total",
+        reservation: "Reservation · {{date}} · {{time}}",
+        cash: "Cash closing · {{date}}",
+        hint: "Example numbers, in the branch time zone, currency and language.",
+        deliveryTitle: "Fee by distance",
+        upTo: "up to {{km}} km",
+        beyond: "beyond {{km}} km",
+        outOfRange: "out of range",
+        lastZone: "Between {{from}} and {{to}} km the last band's fee applies.",
+        deliveryLine: "Delivery at {{km}} km · fee {{fee}}",
+        noZones: "Delivery bands have not been read yet.",
+      },
+    },
     kicker: "Branch settings",
     title: "Settings",
     changeSection: "Change section",
@@ -72,10 +350,14 @@ const enUSSettings = {
           "Submission confirms acceptance by the Windows queue. Check the paper output.",
       },
       connectivityTitle: "Orders from every device",
-      connectivityDescription: "Phones, tablets and computers send orders to the branch. Configure printers on the central computer; waiters' devices do not need to pair with them. Keep MaWall for Windows open with a user authorized to view orders and documents and print at each configured destination.",
-      connectivityNetwork: "Network or Wi-Fi: install the thermal printer on the central computer using its IP address or manufacturer's driver. Select the kitchen, bar or register queue below.",
-      connectivityBluetooth: "Bluetooth or USB: pair and install the printer in the central computer's operating system. It must appear as an installed printer and accept ESC/POS. Bluetooth models requiring a proprietary app are not automatically compatible.",
-      connectivityBrowser: "Direct browser connections depend on the device and model. iPhone and iPad can send orders normally while the central computer handles printing.",
+      connectivityDescription:
+        "Phones, tablets and computers send orders to the branch. Configure printers on the central computer; waiters' devices do not need to pair with them. Keep MaWall for Windows open with a user authorized to view orders and documents and print at each configured destination.",
+      connectivityNetwork:
+        "Network or Wi-Fi: install the thermal printer on the central computer using its IP address or manufacturer's driver. Select the kitchen, bar or register queue below.",
+      connectivityBluetooth:
+        "Bluetooth or USB: pair and install the printer in the central computer's operating system. It must appear as an installed printer and accept ESC/POS. Bluetooth models requiring a proprietary app are not automatically compatible.",
+      connectivityBrowser:
+        "Direct browser connections depend on the device and model. iPhone and iPad can send orders normally while the central computer handles printing.",
       title: "Printers on this terminal",
       description:
         "Each kind of document prints on the printer you picked here, on this device. The pairing belongs to this terminal's browser: it does not apply to the branch's other terminals and is never sent to the server.",
@@ -115,8 +397,10 @@ const enUSSettings = {
         production: "Production — real sales",
         sandbox: "Test — no real money",
         help: "The choice takes effect after authorization is completed. It applies to Pix, cards and Point for this branch.",
-        testNotice: "Use test accounts and test cards. Simulated payments do not represent money received; switch to production before selling.",
-        sessionHint: "Mercado Pago uses the account signed in to this browser. Sign in to the intended seller account before continuing.",
+        testNotice:
+          "Use test accounts and test cards. Simulated payments do not represent money received; switch to production before selling.",
+        sessionHint:
+          "Mercado Pago uses the account signed in to this browser. Sign in to the intended seller account before continuing.",
         confirm: "This authorization will use: {{environment}}.",
       },
       branchHint:
@@ -169,9 +453,12 @@ const enUSSettings = {
           "This account's authorization expired. Online Pix for this branch will not charge until the link is redone.",
       },
       callback: {
-        linkedSandbox: "Test account linked. Payments for this branch will be simulated.",
-        environment_mismatch: "Mercado Pago returned credentials for a different environment. The previous link was preserved; check the account and authorize again.",
-        state_stale: "The account link changed while authorization was open. The current account was preserved. Reload the panel and start again.",
+        linkedSandbox:
+          "Test account linked. Payments for this branch will be simulated.",
+        environment_mismatch:
+          "Mercado Pago returned credentials for a different environment. The previous link was preserved; check the account and authorize again.",
+        state_stale:
+          "The account link changed while authorization was open. The current account was preserved. Reload the panel and start again.",
         linked:
           "Account linked. The next online sales from this branch land in it.",
         linkedUnverified:
@@ -954,7 +1241,8 @@ const enUSSettings = {
     powerMode: {
       kicker: "This device",
       title: "Lite mode",
-      subtitle: "Fewer effects, smoother panel. On automatic, it turns on by itself on a Mac.",
+      subtitle:
+        "Fewer effects, smoother panel. On automatic, it turns on by itself on a Mac.",
       auto: "Automatic",
       on: "On",
       off: "Off",
@@ -1468,7 +1756,8 @@ const enUSSettings = {
           "This same file is being imported right now by another upload. Wait a few seconds and reload the reconciliation.",
         headerUnknown:
           "The header does not have the released-money report columns (DATE, SOURCE_ID, DESCRIPTION, GROSS_AMOUNT…). Export the right report.",
-        tooLarge: "The file exceeds 5 MB or 50,000 lines. Export a shorter period.",
+        tooLarge:
+          "The file exceeds 5 MB or 50,000 lines. Export a shorter period.",
         hashMismatch:
           "The file the server received is not what the browser read. Choose the file again and resend.",
         branchRequired:

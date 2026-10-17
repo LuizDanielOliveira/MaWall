@@ -165,6 +165,12 @@ export function FiscalStatusCard({
         </div>
       </div>
 
+      {readiness.profile.sefazEnvironment === "HOMOLOGACAO" ? (
+        <p className="fsc-notice is-info">
+          {t("fiscal.state.homologationWarning")}
+        </p>
+      ) : null}
+
       <ol className="fsc-track" aria-label={t("fiscal.state.steps.label")}>
         {steps.map((step, index) => (
           <li

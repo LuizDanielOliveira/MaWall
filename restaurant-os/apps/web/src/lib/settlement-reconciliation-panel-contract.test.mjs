@@ -22,6 +22,8 @@ const read = (rel) =>
   readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const css = read("../components/settings/settlement-reconciliation-panel.css");
 const center = read("../components/settings/SettingsCenter.tsx");
+const panels = read("../components/settings/sections/SpecialPanels.tsx");
+const registry = read("../components/settings/sections/section-model.ts");
 const designContract = read(
   "../../../../scripts/check-web-design-contract.mjs",
 );
@@ -37,21 +39,20 @@ test("a folha usa so tokens: sem hex literal e sem gradiente; e esta na lista fi
   );
 });
 
-test("SettingsCenter monta o painel dentro de .set-money-panels por import() proprio (orcamento da rota)", () => {
+test("Recebimento monta conciliacao na sua tarefa por import() proprio e preserva autorizacao e fallback", () => {
   assert.match(
-    center,
-    /const SettlementReconciliationPanel = retryableLazyComponent\(\(\) =>\s*import\("\.\/SettlementReconciliationPanel"\)/,
+    panels,
+    /const Reconciliation = retryableLazyComponent\(\(\) =>\s*import\("\.\.\/SettlementReconciliationPanel"\)/,
   );
   assert.doesNotMatch(center, /^import .*SettlementReconciliationPanel/m);
-  const panels = center.indexOf('<div className="set-money-panels">');
-  const mount = center.indexOf("<SettlementReconciliationPanel", panels);
-  const close = center.indexOf("</div>", panels);
-  assert.ok(
-    panels !== -1 && mount !== -1 && mount < close,
-    "painel fora de .set-money-panels",
+  assert.doesNotMatch(panels, /^import .*SettlementReconciliationPanel/m);
+  assert.match(
+    panels,
+    /<SpecialPanelFrame task="reconciliation">\s*<Reconciliation token=\{token\} canManage=\{canManage\}/,
   );
   assert.match(
-    center,
-    /<Suspense\s+fallback=\{\s*<p className="pac__loading">\s*\{t\("settings\.settlement\.loading"\)\}/,
+    panels,
+    /<Suspense\s+fallback=\{\s*<p className="ssec-loading" role="status">/,
   );
+  assert.match(registry, /"payment-account": \[[\s\S]*?id: "reconciliation"/);
 });

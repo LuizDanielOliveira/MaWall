@@ -30,15 +30,11 @@ import {
   useRef,
   useState,
   type ComponentProps,
-  type SetStateAction,
   type TransitionStartFunction,
 } from "react";
 import {
   settingsDraftScope,
-  readScopedSettingsDraft,
-  updateScopedSettingsDraft,
-  type SettingsEditSession,
-  type ScopedSettingsDraft,
+  useSettingsDraftSession,
 } from "../lib/settings-draft-session";
 import { changedSettingKeys } from "../lib/settings-cross-rules";
 import { retryableLazyComponent } from "../lib/retryable-lazy";
@@ -362,38 +358,10 @@ function RealtimeAppShell(props: ComponentProps<typeof AppShell>) {
 export function OperationalDashboard() {
   const { t } = useTranslation();
   const { token, user, logout, sessionVersion, authorizationIdentity } = useAuth();
-  // Only the generic BranchSettings editor participates in this draft. Keeping
-  // it above key={activeSection} preserves sidebar/back navigation without
-  // rewriting browser history, auto-saving, or persisting sensitive settings.
-  const draftScope = settingsDraftScope(user);
-  const activeDraftScope = useRef(draftScope);
-  activeDraftScope.current = draftScope;
-  const [settingsDraft, setSettingsDraft] = useState<ScopedSettingsDraft>(
-    () => ({
-      scope: draftScope,
-      session: null,
-    }),
-  );
-  const settingsEditSession = readScopedSettingsDraft(
-    settingsDraft,
-    draftScope,
-  );
-  const updateSettingsEditSession = useCallback(
-    (update: SetStateAction<SettingsEditSession | null>) => {
-      if (activeDraftScope.current !== draftScope) return;
-      setSettingsDraft((current) =>
-        updateScopedSettingsDraft(current, draftScope, update),
-      );
-    },
-    [draftScope],
-  );
-  useEffect(() => {
-    setSettingsDraft((current) =>
-      current.scope === draftScope
-        ? current
-        : { scope: draftScope, session: null },
-    );
-  }, [draftScope]);
+  // A troca de fuso, moeda ou idioma remonta a arvore regional. O rascunho
+  // fica apenas em memoria, vinculado a conta/filial e epoca desta sessao.
+  const draftScope = settingsDraftScope(user, sessionVersion);
+  const [settingsEditSession, updateSettingsEditSession] = useSettingsDraftSession(draftScope);
   const hasSettingsDraft = Boolean(
     settingsEditSession &&
     changedSettingKeys(settingsEditSession.draft, settingsEditSession.baseline)
@@ -562,7 +530,10 @@ export function OperationalDashboard() {
   const activeOnboardingReturn = onboardingReturn?.scope === keepAliveIdentity ? onboardingReturn : null;
   // Um token por visita: consultas de janelas relativas renovam ao voltar,
   // antes do render da tela, sem renovar a cada tick ou resposta do servidor.
-  const activeSectionVisit = useMemo(() => ({}), [activeSection, keepAliveIdentity]);
+  const activeSectionVisit = useMemo(
+    () => ({ section: activeSection, scope: keepAliveIdentity }),
+    [activeSection, keepAliveIdentity],
+  );
   const [keptSections, setKeptSections] = useState<{
     identity: string;
     sections: KeptSections;
@@ -2346,6 +2317,7 @@ export function OperationalDashboard() {
             token={token}
             editSession={settingsEditSession}
             onEditSessionChange={updateSettingsEditSession}
+            sessionScope={draftScope}
             canView={sectionAllowsQuery(
               "settings",
               "branch-settings",

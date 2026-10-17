@@ -13,7 +13,7 @@ const ptBRFiscal = {
   fiscal: {
     panel: {
       kicker: "Nota fiscal (NFC-e)",
-      optional: "Opcional",
+      optional: "Configuração pendente",
       loading: "Lendo o cadastro fiscal…",
       loadFailed: "Não foi possível ler o cadastro fiscal.",
       retry: "Tentar de novo",
@@ -22,7 +22,7 @@ const ptBRFiscal = {
     state: {
       NOT_ENABLED: {
         title: "Nota não ligada",
-        body: "A filial vende normalmente sem nota. Para ligar, resolva o que falta abaixo.",
+        body: "A emissão automática está desligada nesta filial. Resolva as pendências abaixo antes de ligar.",
       },
       READY_TO_ENABLE: {
         title: "Pronta para ligar",
@@ -30,8 +30,10 @@ const ptBRFiscal = {
       },
       ENABLED: {
         title: "Nota ligada",
-        body: "Toda venda desta filial sai com nota fiscal.",
+        body: "A emissão automática está ligada neste ambiente. Acompanhe a autorização de cada nota e a guarda do XML em Notas do dia.",
       },
+      homologationWarning:
+        "Homologação: as notas são apenas testes, sem valor fiscal. Ligar este ambiente não ativa notas oficiais de produção.",
       steps: {
         label: "Etapas da nota fiscal",
         cadastro: "Cadastro",
@@ -55,7 +57,8 @@ const ptBRFiscal = {
     blockers: {
       branchTitle: "O que falta",
       mawallTitle: "Com a equipe do MaWall",
-      mawallHint: "Estas pendências precisam da equipe MaWall. Procure o suporte se continuarem aqui.",
+      mawallHint:
+        "Estas pendências precisam da equipe MaWall. Procure o suporte se continuarem aqui.",
       none: "Nada falta no cadastro.",
       go: "Resolver",
       more_one: "{{names}} e mais {{count}}",
@@ -88,7 +91,7 @@ const ptBRFiscal = {
       },
       CERTIFICATE_MISSING: {
         title: "Enviar o certificado digital A1",
-        detail: 'Vá para a etapa 2, Certificado e CSC, e envie o A1 da filial.',
+        detail: "Vá para a etapa 2, Certificado e CSC, e envie o A1 da filial.",
       },
       CERTIFICATE_EXPIRED: {
         title: "Renovar o certificado digital A1",
@@ -98,11 +101,12 @@ const ptBRFiscal = {
       PROVIDER_COMPANY_MISSING: {
         title: "Cadastrar a filial na Focus",
         detail:
-          'Vá para a etapa 2, Certificado e CSC, confira os dados e cadastre a filial no emissor.',
+          "Vá para a etapa 2, Certificado e CSC, confira os dados e cadastre a filial no emissor.",
       },
       PROVIDER_TOKEN_MISSING: {
         title: "Concluir a conexão com o emissor",
-        detail: "A conexão da filial não ficou pronta. Tente atualizar o cadastro ou procure o suporte MaWall.",
+        detail:
+          "A conexão da filial não ficou pronta. Tente atualizar o cadastro ou procure o suporte MaWall.",
       },
       GLOBAL_CEILING_CLOSED: {
         title: "Liberar a emissão",
@@ -110,11 +114,13 @@ const ptBRFiscal = {
       },
       XML_STORAGE_UNAVAILABLE: {
         title: "Falta o arquivo seguro dos XML",
-        detail: "A equipe MaWall precisa configurar a guarda dos XML antes de ligar a emissão.",
+        detail:
+          "A equipe MaWall precisa configurar a guarda dos XML antes de ligar a emissão.",
       },
       HOMOLOGATION_REQUIRED: {
         title: "Falta a nota de teste",
-        detail: "Use o ambiente de homologação e autorize uma nota com XML guardado para este CNPJ antes de ligar a produção.",
+        detail:
+          "Use o ambiente de homologação e autorize uma nota com XML guardado para este CNPJ antes de ligar a produção.",
       },
       PRODUCTION_NOT_RELEASED: {
         title: "Liberar a produção",
@@ -257,6 +263,8 @@ const ptBRFiscal = {
       locked: "Com a nota ligada, isto muda pelo assistente.",
       save: "Salvar os dados",
       saved: "Dados salvos.",
+      savedWithDraft:
+        "Dados enviados salvos. As alterações feitas durante o envio continuam aqui para salvar.",
       nothing: "Nada mudou para salvar.",
       changedElsewhere:
         "Os dados mudaram em outro lugar. O que você digitou continua aqui.",
@@ -421,27 +429,77 @@ const ptBRFiscal = {
     },
     setup: {
       title: "Nota fiscal em três etapas",
-      intro: "Comece pelo CNPJ. Os dados já conhecidos são preenchidos para você conferir. A loja continua funcionando durante o cadastro.",
+      intro:
+        "Separe os dados com o contador, confira o cadastro e faça o ensaio em homologação antes de ativar a produção.",
+      beforeStart: {
+        title: "Antes de começar",
+        intro:
+          "Mesmo para testar, use o CNPJ real e um certificado A1 válido do estabelecimento. Separe os dados abaixo antes de configurar.",
+        open: "O que preparar e como conferir antes de vender",
+        company: {
+          title: "Empresa e credenciamento · contador",
+          body: "Confirme CNPJ, inscrição estadual e credenciamento para NFC-e na SEFAZ do estado. O contador verifica a situação e orienta a regularização que faltar. Preencha os dados na etapa 1, Empresa; Buscar dados do CNPJ ajuda a começar, e você confere antes de salvar.",
+        },
+        certificate: {
+          title: "Certificado A1 e senha · certificadora",
+          body: "Obtenha o arquivo A1 (.pfx) válido para o CNPJ do estabelecimento e sua senha com a certificadora. O A1 da empresa de software não substitui o do restaurante. Selecione o arquivo e informe a senha na etapa 2, Certificado e CSC.",
+        },
+        csc: {
+          title: "CSC e ID de cada ambiente · SEFAZ",
+          body: "Peça ao contador o CSC e seu ID para homologação e, separadamente, para produção. Em São Paulo, após o credenciamento, o portal NFC-e oferece o menu Gerenciar Cód Segurança. Informe cada par nos campos do respectivo ambiente na etapa 2, Certificado e CSC.",
+        },
+        rules: {
+          title: "Regras e numeração · contador",
+          body: "Confirme regime tributário, códigos fiscais dos produtos, série e próximo número antes de emitir. Na etapa 1, informe o regime, abra Ajustes fiscais avançados para a numeração e Códigos do contador para preencher ou importar os códigos. Se já usa outro emissor, peça ao contador para conferir a continuidade da numeração; não reinicie por conta própria.",
+        },
+        rehearsalTitle: "Antes da primeira venda em produção",
+        rehearsal:
+          "Ainda em homologação, ensaie a impressão do DANFE, a leitura do QR Code, o cancelamento de uma nota de teste e a consulta de uma emissão pendente após recuperar a conexão, sem emitir em duplicidade. Só passe para produção após essas conferências e as liberações necessárias.",
+        responsibilities:
+          "O contador confere os dados fiscais; a MaWall resolve pendências de conexão e guarda dos XML; o operador faz o ensaio no fluxo de atendimento. Cadastrar ou validar os dados, sozinho, não comprova uma autorização da SEFAZ.",
+        copy: "Copiar pedido ao contador",
+        copyHint:
+          "Copia apenas este roteiro, sem dados preenchidos, senhas ou códigos. Nada é enviado.",
+        copied:
+          "Pedido copiado. Você escolhe como compartilhar com o contador.",
+        manualHint:
+          "O navegador não permitiu a cópia automática. O texto está selecionado abaixo: use o comando Copiar do seu aparelho.",
+        manualLabel: "Pedido ao contador para copiar manualmente",
+        request:
+          "Olá! Vou configurar a NFC-e do estabelecimento no MaWall. Preciso da sua orientação para:\n1. Confirmar CNPJ, inscrição estadual e credenciamento NFC-e na SEFAZ.\n2. Obter um certificado A1 válido do estabelecimento e saber como inserir sua senha com segurança.\n3. Obter CSC e ID específicos para homologação e para produção. Em SP: portal NFC-e, menu Gerenciar Cód Segurança.\n4. Confirmar regime tributário, códigos fiscais dos produtos, série e próximo número, considerando o emissor anterior.\n5. Conferir as condições para passar de testes sem valor fiscal à produção, após autorização da SEFAZ e XML guardado para o mesmo CNPJ.\nEste roteiro não contém credenciais. Oriente o uso de um canal seguro para certificados, senhas e CSC.",
+      },
       stepsLabel: "Etapas do cadastro fiscal",
-      steps: { company: "Empresa", credentials: "Certificado e CSC", activate: "Testar e ligar" },
+      steps: {
+        company: "Empresa",
+        credentials: "Certificado e CSC",
+        activate: "Testar e ligar",
+      },
       back: "Voltar",
       next: "Continuar",
       saveReminder: "Salve as alterações de cada etapa antes de continuar.",
       accountantTitle: "Códigos do contador",
       advancedTitle: "Ajustes fiscais avançados",
       advancedSummary: "Série {{series}} · {{environment}}",
-      accountantHint: "Seu contador pode enviar uma planilha para importar de uma vez. Também é possível confirmar os códigos por categoria; os produtos herdam esses códigos.",
+      accountantHint:
+        "Seu contador pode enviar uma planilha para importar de uma vez. Também é possível confirmar os códigos por categoria; os produtos herdam esses códigos.",
       credentialsTitle: "Certificado e código de segurança",
-      testHint: "No ambiente de homologação, ligue a emissão e faça uma venda de teste pelo fluxo normal. Confira a nota autorizada e o XML. A produção só fica disponível depois dessa prova e da liberação da filial.",
+      testHint:
+        "Após ligar a emissão em homologação, conclua uma conta de teste no fluxo normal de mesa, balcão ou delivery. Em Notas do dia, confira o status Autorizada pela SEFAZ e baixe o XML do mesmo CNPJ. Testes não têm valor fiscal. Essa prova e a liberação da filial são necessárias para ativar a produção.",
       noCsc: "Não tenho o CSC. Como conseguir?",
-      cscHelp: "Em São Paulo, abra o portal NFC-e da SEFAZ e procure Gerenciar Cód Segurança. O acesso depende do credenciamento da empresa. Peça ajuda ao contador para obter os códigos de homologação e produção.",
+      cscHelp:
+        "Em São Paulo, abra o portal NFC-e da SEFAZ e procure Gerenciar Cód Segurança. O acesso depende do credenciamento da empresa. Peça ajuda ao contador para obter os códigos de homologação e produção.",
       cscLink: "Abrir o portal oficial da SEFAZ-SP",
-      ownCertificate: "O A1 e o CSC devem pertencer ao CNPJ desta filial. O certificado da empresa de software não substitui o certificado de cada restaurante.",
-      providerPending: "A conexão do emissor ainda está sendo preparada pela equipe MaWall. Você não precisa configurar tokens.",
+      ownCertificate:
+        "O A1 e o CSC devem pertencer ao CNPJ desta filial. O certificado da empresa de software não substitui o certificado de cada restaurante.",
+      providerPending:
+        "A conexão do emissor ainda está sendo preparada pela equipe MaWall. Você não precisa configurar tokens.",
       companyLookup: "Buscar dados do CNPJ",
-      companyLookupHint: "Preenche os campos vazios. Você confere antes de salvar.",
-      companyFound: "Dados encontrados. Confira endereço, inscrição estadual e regime tributário com o contador e salve.",
-      companyFailed: "Não foi possível buscar o CNPJ. Você pode preencher os dados manualmente.",
+      companyLookupHint:
+        "Preenche os campos vazios. Você confere antes de salvar.",
+      companyFound:
+        "Dados encontrados. Confira endereço, inscrição estadual e regime tributário com o contador e salve.",
+      companyFailed:
+        "Não foi possível buscar o CNPJ. Você pode preencher os dados manualmente.",
     },
     activation: {
       title: "Ligar a nota fiscal",
@@ -467,12 +525,17 @@ const ptBRFiscal = {
         "Atenção: o certificado é de outro CNPJ. A SEFAZ vai recusar as notas.",
       tokenTitle: "Token da empresa no servidor",
       tokenReady: "{{environment}}: pronto",
-      tokenMissing: "{{environment}}: falta configurar {{name}} (equipe MaWall)",
+      tokenMissing:
+        "{{environment}}: falta configurar {{name}} (equipe MaWall)",
       companyRef: "Empresa na Focus: {{ref}}",
-      enable: "Ligar nota fiscal",
+      enable: "Ligar emissão · {{environment}}",
       disable: "Desligar nota fiscal",
-      enabled: "Nota ligada. As próximas vendas saem com nota.",
-      disabled: "Nota desligada. As vendas seguem sem nota.",
+      enabled:
+        "Emissão em produção ligada. Acompanhe as autorizações e os XML em Notas do dia.",
+      enabledTest:
+        "Emissão de teste ligada. As notas de homologação não têm valor fiscal; a produção continua separada.",
+      disabled:
+        "Emissão automática desligada. Novas notas não serão emitidas automaticamente.",
       enabledSince: "Ligada desde {{date}}.",
       disableHint: "A nota que já está a caminho termina normalmente.",
       notReady: "Resolva o que falta acima para ligar.",
@@ -481,7 +544,8 @@ const ptBRFiscal = {
     },
     voids: {
       title: "Avançado: inutilizar números não utilizados",
-      intro: "Use somente para uma lacuna de numeração confirmada com o contador. Não cancela notas já emitidas. O ano é o ano corrente da filial, definido pelo servidor.",
+      intro:
+        "Use somente para uma lacuna de numeração confirmada com o contador. Não cancela notas já emitidas. O ano é o ano corrente da filial, definido pelo servidor.",
       range: "Faixa de numeração",
       series: "Série",
       first: "Primeiro número",
@@ -489,30 +553,43 @@ const ptBRFiscal = {
       reason: "Justificativa para a SEFAZ",
       hint: "De 15 a 255 caracteres. Confira série e faixa com o contador.",
       review: "Revisar inutilização",
-      confirmRange: "Inutilizar números {{firstNumber}} a {{lastNumber}} da série {{series}}?",
-      irreversible: "Se a SEFAZ autorizar, esses números não poderão ser utilizados. Esta operação não pode ser desfeita.",
+      confirmRange:
+        "Inutilizar números {{firstNumber}} a {{lastNumber}} da série {{series}}?",
+      irreversible:
+        "Se a SEFAZ autorizar, esses números não poderão ser utilizados. Esta operação não pode ser desfeita.",
       confirm: "Confirmar inutilização",
       back: "Voltar e conferir",
-      readOnly: "Somente quem gerencia as configurações pode solicitar inutilizações.",
+      readOnly:
+        "Somente quem gerencia as configurações pode solicitar inutilizações.",
       loading: "Lendo inutilizações…",
       refresh: "Atualizar histórico",
       empty: "Nenhuma inutilização solicitada nesta filial.",
-      failed: "Não foi possível concluir. Consulte o histórico antes de tentar novamente.",
+      failed:
+        "Não foi possível concluir. Consulte o histórico antes de tentar novamente.",
       record: "{{year}} · Série {{series}} · {{firstNumber}} a {{lastNumber}}",
       protocol: "Protocolo: {{protocol}}",
       reconcile: "Consultar resultado na SEFAZ",
       retry: "Tentar novamente",
       retryTitle: "Conferir novo envio da faixa recusada",
-      retryHint: "Confirme que a causa da recusa foi corrigida. Serão enviados os mesmos números, ano e justificativa desta solicitação.",
+      retryHint:
+        "Confirme que a causa da recusa foi corrigida. Serão enviados os mesmos números, ano e justificativa desta solicitação.",
       retryConfirm: "Confirmar novo envio",
       xml: "Baixar XML da inutilização",
       truncated: "Mostrando as últimas 100 solicitações.",
-      status: { PROCESSING: "Processando", UNKNOWN: "Resultado incerto", AUTHORIZED: "Faixa inutilizada", REJECTED: "Recusada" },
+      status: {
+        PROCESSING: "Processando",
+        UNKNOWN: "Resultado incerto",
+        AUTHORIZED: "Faixa inutilizada",
+        REJECTED: "Recusada",
+      },
       result: {
-        PROCESSING: "Solicitação em processamento. Consulte o resultado no histórico.",
-        UNKNOWN: "A resposta ainda é incerta. Consulte o resultado no histórico; não altere a faixa para forçar outro envio.",
+        PROCESSING:
+          "Solicitação em processamento. Consulte o resultado no histórico.",
+        UNKNOWN:
+          "A resposta ainda é incerta. Consulte o resultado no histórico; não altere a faixa para forçar outro envio.",
         AUTHORIZED: "A SEFAZ autorizou a inutilização desta faixa.",
-        REJECTED: "A SEFAZ recusou a inutilização. Confira o motivo no histórico com o contador.",
+        REJECTED:
+          "A SEFAZ recusou a inutilização. Confira o motivo no histórico com o contador.",
       },
     },
     alerts: {
@@ -531,17 +608,27 @@ const ptBRFiscal = {
         DOCUMENTS_REJECTED: "Notas recusadas: {{count}}",
         DOCUMENTS_REPEATEDLY_REJECTED: "Notas com recusas repetidas: {{count}}",
         DOCUMENTS_PENDING: "Notas pendentes: {{count}}",
+        DELIVERY_AWAITS_RECIPIENT: "Entregas aguardando CPF/CNPJ: {{count}}",
         XML_MISSING: "Notas sem XML arquivado: {{count}}",
         XML_STORAGE_UNAVAILABLE: "Arquivo de XML indisponível",
       },
       hints: {
-        CERTIFICATE_EXPIRED: "Envie o A1 renovado no assistente antes de emitir novas notas.",
-        CERTIFICATE_EXPIRING: "Providencie a renovação e atualize o A1 no assistente.",
-        DOCUMENTS_REJECTED: "Confira o motivo em Notas do dia e corrija os dados antes de emitir de novo.",
-        DOCUMENTS_REPEATEDLY_REJECTED: "Peça ao contador para conferir os códigos; repetir sem corrigir pode gerar outra recusa.",
-        DOCUMENTS_PENDING: "Acompanhe as notas na lista. Se continuarem pendentes, procure o suporte.",
-        XML_MISSING: "O pacote do contador só fica completo depois que os XML forem arquivados. Procure o suporte.",
-        XML_STORAGE_UNAVAILABLE: "A equipe MaWall precisa restabelecer a guarda segura dos XML.",
+        CERTIFICATE_EXPIRED:
+          "Envie o A1 renovado no assistente antes de emitir novas notas.",
+        CERTIFICATE_EXPIRING:
+          "Providencie a renovação e atualize o A1 no assistente.",
+        DOCUMENTS_REJECTED:
+          "Confira o motivo em Notas do dia e corrija os dados antes de emitir de novo.",
+        DOCUMENTS_REPEATEDLY_REJECTED:
+          "Peça ao contador para conferir os códigos; repetir sem corrigir pode gerar outra recusa.",
+        DOCUMENTS_PENDING:
+          "Acompanhe as notas na lista. Se continuarem pendentes, procure o suporte.",
+        DELIVERY_AWAITS_RECIPIENT:
+          "Abra a conta em Contas ou pela entrega e informe o CPF/CNPJ do destinatário no quadro Nota fiscal para permitir a emissão. Se não tiver acesso, peça a quem gerencia as contas.",
+        XML_MISSING:
+          "O pacote do contador só fica completo depois que os XML forem arquivados. Procure o suporte.",
+        XML_STORAGE_UNAVAILABLE:
+          "A equipe MaWall precisa restabelecer a guarda segura dos XML.",
       },
     },
     email: {
@@ -549,18 +636,21 @@ const ptBRFiscal = {
       recipient: "E-mail do cliente",
       send: "Enviar nota",
       sending: "Enviando…",
-      queued: "Envio solicitado ao emissor. A entrega depende do serviço de e-mail.",
+      queued:
+        "Envio solicitado ao emissor. A entrega depende do serviço de e-mail.",
       failed: "Não foi possível solicitar o envio. Tente novamente.",
     },
     documents: {
       monthlyTitle: "Arquivo mensal do contador",
-      monthlyHint: "Todas as notas do mês da filial. O ZIP inclui os XML, o CSV e a relação dos arquivos; se faltar um XML obrigatório, o pacote não é baixado.",
+      monthlyHint:
+        "Todas as notas do mês da filial. O ZIP inclui os XML, o CSV e a relação dos arquivos; se faltar um XML obrigatório, o pacote não é baixado.",
       month: "Mês de referência",
       monthlyCsv: "Baixar CSV do mês",
       monthlyZip: "Baixar XML e CSV (ZIP)",
       exported: "Arquivo preparado. Confira o download no navegador.",
       title: "Notas do dia",
-      intro: "Toda nota da filial no dia escolhido, com o link da nota para o cliente.",
+      intro:
+        "Toda nota da filial no dia escolhido, com o link da nota para o cliente.",
       day: "Dia",
       empty: "Nenhuma nota neste dia.",
       loading: "Lendo as notas…",
@@ -604,7 +694,8 @@ const ptBRFiscal = {
       title: "Nota fiscal",
       test: "teste",
       recipientLabel: "CPF ou CNPJ na nota (opcional)",
-      recipientHint: "Na entrega é obrigatório. Depois que a nota sai, não muda.",
+      recipientHint:
+        "Na entrega é obrigatório. Depois que a nota sai, não muda.",
       recipientInvalid: "CPF ou CNPJ inválido. Confira os números.",
       recipientSave: "Colocar na nota",
       recipientSaved: "CPF guardado para a nota desta conta.",
@@ -619,7 +710,8 @@ const ptBRFiscal = {
         CANCELLED: "Nota cancelada",
         DISCARDED: "Esta conta não gerou nota",
       },
-      contingencyHint: "A SEFAZ estava fora do ar. Imprima e entregue: a confirmação chega sozinha.",
+      contingencyHint:
+        "A SEFAZ estava fora do ar. Imprima e entregue: a confirmação chega sozinha.",
       print: "Imprimir nota",
       whatsapp: "Enviar por WhatsApp",
       whatsappText: "Sua nota fiscal: {{link}}",
@@ -627,11 +719,12 @@ const ptBRFiscal = {
       reissue: "Emitir de novo",
       reissued: "Nota enviada de novo.",
       dismiss: "Agora não",
-      autoPrint: "Imprimir a nota automaticamente neste caixa",
+      autoPrint: "Abrir a impressão da nota automaticamente neste caixa",
       failed: "Não deu para concluir. Tente de novo.",
     },
     danfe: {
-      title: "DANFE NFC-e - Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica",
+      title:
+        "DANFE NFC-e - Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica",
       cnpj: "CNPJ {{cnpj}}",
       ie: "IE {{ie}}",
       homologation: "EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO - SEM VALOR FISCAL",
@@ -652,48 +745,76 @@ const ptBRFiscal = {
       qrAlt: "QR Code da nota fiscal",
     },
     errors: {
-      FISCAL_NUMBER_VOID_INVALID: "Confira a série, os números e a justificativa de 15 a 255 caracteres.",
-      FISCAL_NUMBER_VOID_RETRY_NOT_ALLOWED: "Só uma solicitação recusada pode ser enviada novamente. Consulte o resultado atual.",
-      FISCAL_NUMBER_VOID_YEAR_CLOSED: "O ano desta solicitação já terminou. Peça orientação ao contador.",
-      FISCAL_NUMBER_VOID_ATTEMPTS_EXHAUSTED: "O limite de tentativas foi atingido. Procure o suporte.",
-      FISCAL_NUMBER_VOID_PROFILE_CHANGED: "O cadastro da filial mudou. Confira a solicitação com o suporte antes de continuar.",
-      FISCAL_NUMBER_VOID_OVERLAP: "Esta faixa se sobrepõe a uma solicitação existente. Consulte o histórico.",
-      FISCAL_NUMBER_VOID_NUMBER_USED: "A faixa contém um número já utilizado. Confira a numeração com o contador.",
-      FISCAL_NUMBER_VOID_UNAVAILABLE: "O serviço está indisponível. Consulte o histórico antes de tentar novamente.",
+      FISCAL_NUMBER_VOID_INVALID:
+        "Confira a série, os números e a justificativa de 15 a 255 caracteres.",
+      FISCAL_NUMBER_VOID_RETRY_NOT_ALLOWED:
+        "Só uma solicitação recusada pode ser enviada novamente. Consulte o resultado atual.",
+      FISCAL_NUMBER_VOID_YEAR_CLOSED:
+        "O ano desta solicitação já terminou. Peça orientação ao contador.",
+      FISCAL_NUMBER_VOID_ATTEMPTS_EXHAUSTED:
+        "O limite de tentativas foi atingido. Procure o suporte.",
+      FISCAL_NUMBER_VOID_PROFILE_CHANGED:
+        "O cadastro da filial mudou. Confira a solicitação com o suporte antes de continuar.",
+      FISCAL_NUMBER_VOID_OVERLAP:
+        "Esta faixa se sobrepõe a uma solicitação existente. Consulte o histórico.",
+      FISCAL_NUMBER_VOID_NUMBER_USED:
+        "A faixa contém um número já utilizado. Confira a numeração com o contador.",
+      FISCAL_NUMBER_VOID_UNAVAILABLE:
+        "O serviço está indisponível. Consulte o histórico antes de tentar novamente.",
       FISCAL_NUMBER_VOID_NOT_FOUND: "Inutilização não encontrada nesta filial.",
-      FISCAL_NUMBER_VOID_XML_PENDING: "O XML da inutilização ainda não está disponível. Consulte o resultado novamente.",
-      FISCAL_NUMBER_VOID_XML_UNAVAILABLE: "Não foi possível recuperar o XML da inutilização. Procure o suporte.",
-      FISCAL_NUMBER_VOID_DISABLED: "A inutilização não está liberada para esta filial. Confira o cadastro e procure o suporte.",
-      FISCAL_COMPANY_LOOKUP_INVALID: "A consulta aceita CNPJ com 14 números. Se o CNPJ tiver letras, preencha os dados manualmente.",
-      FISCAL_COMPANY_LOOKUP_NOT_FOUND: "CNPJ não encontrado. Confira os números ou preencha os dados manualmente.",
-      FISCAL_COMPANY_LOOKUP_UNAVAILABLE: "A consulta de CNPJ está indisponível. Tente novamente ou preencha os dados manualmente.",
-      FISCAL_EXPORT_XML_PENDING: "Há notas com XML ainda não arquivado. Aguarde a recuperação dos arquivos antes de baixar o ZIP.",
-      FISCAL_EXPORT_XML_UNAVAILABLE: "Não foi possível ler os XML arquivados. Tente novamente ou procure o suporte.",
-      FISCAL_EXPORT_INVALID_DOCUMENT: "Uma nota tem dados inconsistentes para exportação. Procure o suporte.",
-      FISCAL_EXPORT_TOO_LARGE: "O volume deste mês ultrapassa o limite de exportação. Solicite o arquivo completo ao suporte.",
+      FISCAL_NUMBER_VOID_XML_PENDING:
+        "O XML da inutilização ainda não está disponível. Consulte o resultado novamente.",
+      FISCAL_NUMBER_VOID_XML_UNAVAILABLE:
+        "Não foi possível recuperar o XML da inutilização. Procure o suporte.",
+      FISCAL_NUMBER_VOID_DISABLED:
+        "A inutilização não está liberada para esta filial. Confira o cadastro e procure o suporte.",
+      FISCAL_COMPANY_LOOKUP_INVALID:
+        "A consulta aceita CNPJ com 14 números. Se o CNPJ tiver letras, preencha os dados manualmente.",
+      FISCAL_COMPANY_LOOKUP_NOT_FOUND:
+        "CNPJ não encontrado. Confira os números ou preencha os dados manualmente.",
+      FISCAL_COMPANY_LOOKUP_UNAVAILABLE:
+        "A consulta de CNPJ está indisponível. Tente novamente ou preencha os dados manualmente.",
+      FISCAL_EXPORT_XML_PENDING:
+        "Há notas com XML ainda não arquivado. Aguarde a recuperação dos arquivos antes de baixar o ZIP.",
+      FISCAL_EXPORT_XML_UNAVAILABLE:
+        "Não foi possível ler os XML arquivados. Tente novamente ou procure o suporte.",
+      FISCAL_EXPORT_INVALID_DOCUMENT:
+        "Uma nota tem dados inconsistentes para exportação. Procure o suporte.",
+      FISCAL_EXPORT_TOO_LARGE:
+        "O volume deste mês ultrapassa o limite de exportação. Solicite o arquivo completo ao suporte.",
       FISCAL_MONTH_INVALID: "Escolha um mês válido.",
-      FISCAL_DANFE_NOT_PRINTABLE: "Só a nota autorizada tem DANFE para imprimir.",
-      FISCAL_DANFE_UNAVAILABLE: "Não deu para montar o DANFE. Abra a nota pela página da Focus.",
+      FISCAL_DANFE_NOT_PRINTABLE:
+        "Só a nota autorizada tem DANFE para imprimir.",
+      FISCAL_DANFE_UNAVAILABLE:
+        "Não deu para montar o DANFE. Abra a nota pela página da Focus.",
       FISCAL_RECIPIENT_INVALID: "CPF ou CNPJ inválido. Confira os números.",
-      FISCAL_RECIPIENT_LOCKED: "A nota desta conta já saiu; o CPF não muda mais.",
+      FISCAL_RECIPIENT_LOCKED:
+        "A nota desta conta já saiu; o CPF não muda mais.",
       FISCAL_RECIPIENT_NOT_APPLICABLE: "Esta conta não vai gerar nota fiscal.",
-      FISCAL_COMPANY_INVALID: "A Focus recusou o cadastro. Confira os campos marcados.",
+      FISCAL_COMPANY_INVALID:
+        "A Focus recusou o cadastro. Confira os campos marcados.",
       FISCAL_CERTIFICATE_REJECTED:
         "A Focus recusou o certificado. Confira o arquivo, a senha e a validade.",
       FISCAL_PROVIDER_ACCOUNT_MISSING:
         "A conta do MaWall na Focus ainda não está configurada. Fale com o suporte.",
       FISCAL_PROVIDER_ACCOUNT_REJECTED:
         "A Focus recusou a conta do MaWall. Fale com o suporte.",
-      FISCAL_PROVIDER_UNAVAILABLE: "Não deu para falar com a Focus agora. Tente de novo.",
-      FISCAL_COMPANY_CHANGED: "O cadastro na Focus mudou agora. Recarregue e confira.",
+      FISCAL_PROVIDER_UNAVAILABLE:
+        "Não deu para falar com a Focus agora. Tente de novo.",
+      FISCAL_COMPANY_CHANGED:
+        "O cadastro na Focus mudou agora. Recarregue e confira.",
       FISCAL_NOT_READY: "Resolva o que falta antes de ligar a nota.",
-      FISCAL_CANCEL_REASON_INVALID: "Escreva o motivo do cancelamento (15 a 255 letras).",
+      FISCAL_CANCEL_REASON_INVALID:
+        "Escreva o motivo do cancelamento (15 a 255 letras).",
       FISCAL_NOT_CANCELLABLE: "Só a nota autorizada pode ser cancelada.",
-      FISCAL_CANCEL_WINDOW_CLOSED: "Passou o prazo de 30 minutos. Fale com o contador.",
+      FISCAL_CANCEL_WINDOW_CLOSED:
+        "Passou o prazo de 30 minutos. Fale com o contador.",
       FISCAL_CANCEL_REFUSED: "A SEFAZ recusou o cancelamento.",
       FISCAL_CANCEL_PENDING: "A SEFAZ não respondeu. Tente cancelar de novo.",
-      FISCAL_DOCUMENT_BUSY: "A nota está sendo enviada agora. Tente em instantes.",
-      FISCAL_ATTEMPTS_EXHAUSTED: "Esta conta já tentou a nota muitas vezes. Fale com o suporte.",
+      FISCAL_DOCUMENT_BUSY:
+        "A nota está sendo enviada agora. Tente em instantes.",
+      FISCAL_ATTEMPTS_EXHAUSTED:
+        "Esta conta já tentou a nota muitas vezes. Fale com o suporte.",
       FISCAL_DOCUMENT_NOT_FOUND: "Nota não encontrada nesta filial.",
       ACTIVE_BRANCH_REQUIRED: "Escolha uma filial para cuidar da nota fiscal.",
       FISCAL_PROFILE_INVALID: "Confira os campos marcados.",

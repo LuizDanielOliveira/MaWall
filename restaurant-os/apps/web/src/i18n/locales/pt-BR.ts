@@ -146,6 +146,7 @@ const ptBR = {
     discard: "Descartar",
     unsavedChanges: "Alterações não salvas",
     loading: "Carregando…",
+    loadFailed: "Não foi possível carregar os detalhes.",
     accessRestricted: "Acesso restrito",
     section: "Área",
     retry: "Tentar novamente",

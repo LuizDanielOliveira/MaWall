@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   listFiscalCodes,
@@ -15,6 +15,8 @@ import { FiscalDocumentsDay } from "./FiscalDocumentsDay";
 import { FiscalProfileForm } from "./FiscalProfileForm";
 import { FiscalNumberVoids } from "./FiscalNumberVoids";
 import { FiscalStatusCard } from "./FiscalStatusCard";
+import { FiscalBeforeStart } from "./FiscalBeforeStart";
+import { FiscalLocalDraftContext } from "./fiscal-local-draft";
 import {
   FISCAL_QUERY_KEYS,
   fiscalErrorMessage,
@@ -26,6 +28,7 @@ type Props = {
   token: string;
   /** `settings.manage`: grava o emitente, os codigos e o CSV. */
   canManage: boolean;
+  onLocalDraftChange?: (dirty: boolean) => void;
 };
 
 const HOLD_MS = rosMotion.duration.hold * 1000;
@@ -33,7 +36,7 @@ const HOLD_MS = rosMotion.duration.hold * 1000;
 /**
  * A ABA "NOTA FISCAL" DE CONFIGURACOES (nota fiscal, passo F1).
  *
- * A nota e OPCIONAL: a filial vende sem ela e liga quando quiser, pelo
+ * A emissao e ativada apos cadastro e testes, pelo
  * assistente do passo F6, dentro do teto global (D9). Esta aba e o cadastro
  * que vem antes, em quatro blocos que chegam em fila:
  *
@@ -50,8 +53,19 @@ const HOLD_MS = rosMotion.duration.hold * 1000;
  * Buscada por `import()` so quando a aba abre, com o texto fiscal junto
  * (`fiscal-locale.ts`): a rota de Configuracoes so paga pelo botao da aba.
  */
-export function FiscalPanel({ token, canManage }: Props) {
+export function FiscalPanel({ token, canManage, onLocalDraftChange }: Props) {
   const { t } = useTranslation();
+  const [drafts, setDrafts] = useState<Record<string, boolean>>({});
+  const reportDraft = useCallback((part: string, dirty: boolean) => {
+    setDrafts((current) =>
+      current[part] === dirty ? current : { ...current, [part]: dirty },
+    );
+  }, []);
+  const dirty = canManage && Object.values(drafts).some(Boolean);
+  useEffect(() => {
+    onLocalDraftChange?.(dirty);
+  }, [dirty, onLocalDraftChange]);
+  useEffect(() => () => onLocalDraftChange?.(false), [onLocalDraftChange]);
   const readiness = useQuery({
     queryKey: FISCAL_QUERY_KEYS.readiness,
     queryFn: ({ signal }) => readFiscalReadiness(token, signal),
@@ -134,177 +148,193 @@ export function FiscalPanel({ token, canManage }: Props) {
   );
   if (failed) {
     return (
-      <section className="fsc-card fsc-state" role="status">
-        {/* A recusa nomeada diz o que fazer (sem filial ativa, tentar de
+      <div className="fsc">
+        <FiscalBeforeStart />
+        <section className="fsc-card fsc-state" role="status">
+          {/* A recusa nomeada diz o que fazer (sem filial ativa, tentar de
             novo nao resolve); o resto cai no "nao foi possivel ler". */}
-        <p>
-          {fiscalErrorMessage(failed.error, t, t("fiscal.panel.loadFailed"))}
-        </p>
-        <button
-          type="button"
-          className="fsc-btn"
-          onClick={() => {
-            void readiness.refetch();
-            void profile.refetch();
-            void codes.refetch();
-          }}
-        >
-          {t("fiscal.panel.retry")}
-        </button>
-      </section>
+          <p>
+            {fiscalErrorMessage(failed.error, t, t("fiscal.panel.loadFailed"))}
+          </p>
+          <button
+            type="button"
+            className="fsc-btn"
+            onClick={() => {
+              void readiness.refetch();
+              void profile.refetch();
+              void codes.refetch();
+            }}
+          >
+            {t("fiscal.panel.retry")}
+          </button>
+        </section>
+      </div>
     );
   }
   if (!readiness.data || !profile.data) {
     return (
-      <section className="fsc-card fsc-state is-loading" aria-busy="true">
-        <span className="fsc-skeleton" aria-hidden="true" />
-        <p>{t("fiscal.panel.loading")}</p>
-      </section>
+      <div className="fsc">
+        <FiscalBeforeStart />
+        <section className="fsc-card fsc-state is-loading" aria-busy="true">
+          <span className="fsc-skeleton" aria-hidden="true" />
+          <p>{t("fiscal.panel.loading")}</p>
+        </section>
+      </div>
     );
   }
 
   return (
-    <div className="fsc ros-cascade" data-fiscal-called={called ?? undefined}>
-      <header className="fsc-setup-intro">
-        <h2>{t("fiscal.setup.title")}</h2>
-        <p>{t("fiscal.setup.intro")}</p>
-      </header>
-      <nav className="fsc-setup-nav" aria-label={t("fiscal.setup.stepsLabel")}>
-        {["company", "credentials", "activate"].map((name, index) => (
-          <button
-            key={name}
-            type="button"
-            aria-current={selectedStage === index ? "step" : undefined}
-            onClick={() => setStage(index)}
-          >
-            <span aria-hidden="true">{index + 1}</span>
-            {t(`fiscal.setup.steps.${name}`)}
-          </button>
-        ))}
-      </nav>
-      <div
-        hidden={selectedStage !== 0}
-        data-fiscal-step="company"
-        className="fsc-setup-step"
-      >
-        <div className={`fsc-slot ${called === "profile" ? "is-called" : ""}`}>
-          <FiscalProfileForm
-            token={token}
-            profile={profile.data}
-            canManage={canManage}
-            headingRef={profileHeading}
-            linesRef={linesGroup}
-          />
-        </div>
-        <details
-          className="fsc-accountant"
-          open={codesExpanded}
-          onToggle={(event) => setCodesExpanded(event.currentTarget.open)}
+    <FiscalLocalDraftContext.Provider value={reportDraft}>
+      <div className="fsc ros-cascade" data-fiscal-called={called ?? undefined}>
+        <header className="fsc-setup-intro">
+          <h2>{t("fiscal.setup.title")}</h2>
+          <p>{t("fiscal.setup.intro")}</p>
+        </header>
+        <FiscalBeforeStart />
+        <nav
+          className="fsc-setup-nav"
+          aria-label={t("fiscal.setup.stepsLabel")}
         >
-          <summary>{t("fiscal.setup.accountantTitle")}</summary>
-          <p className="fsc-muted">{t("fiscal.setup.accountantHint")}</p>
-          <div className={`fsc-slot ${called === "codes" ? "is-called" : ""}`}>
-            {codes.data ? (
-              <FiscalCodesTable
-                token={token}
-                list={codes.data}
-                canManage={canManage}
-                openRequest={openCategory}
-                headingRef={codesHeading}
-              />
-            ) : (
-              <section
-                className="fsc-card fsc-state is-loading"
-                aria-busy="true"
-              >
-                <span className="fsc-skeleton" aria-hidden="true" />
-                <p>{t("fiscal.panel.loading")}</p>
-              </section>
-            )}
-          </div>
-          <FiscalCsvImport
-            token={token}
-            list={codes.data ?? null}
-            canManage={canManage}
-          />
-        </details>
-      </div>
-      <div
-        hidden={selectedStage !== 1}
-        data-fiscal-step="credentials"
-        className="fsc-setup-step"
-      >
+          {["company", "credentials", "activate"].map((name, index) => (
+            <button
+              key={name}
+              type="button"
+              aria-current={selectedStage === index ? "step" : undefined}
+              onClick={() => setStage(index)}
+            >
+              <span aria-hidden="true">{index + 1}</span>
+              {t(`fiscal.setup.steps.${name}`)}
+            </button>
+          ))}
+        </nav>
         <div
-          className={`fsc-slot ${called === "activation" ? "is-called" : ""}`}
+          hidden={selectedStage !== 0}
+          data-fiscal-step="company"
+          className="fsc-setup-step"
         >
+          <div
+            className={`fsc-slot ${called === "profile" ? "is-called" : ""}`}
+          >
+            <FiscalProfileForm
+              token={token}
+              profile={profile.data}
+              canManage={canManage}
+              headingRef={profileHeading}
+              linesRef={linesGroup}
+            />
+          </div>
+          <details
+            className="fsc-accountant"
+            open={codesExpanded}
+            onToggle={(event) => setCodesExpanded(event.currentTarget.open)}
+          >
+            <summary>{t("fiscal.setup.accountantTitle")}</summary>
+            <p className="fsc-muted">{t("fiscal.setup.accountantHint")}</p>
+            <div
+              className={`fsc-slot ${called === "codes" ? "is-called" : ""}`}
+            >
+              {codes.data ? (
+                <FiscalCodesTable
+                  token={token}
+                  list={codes.data}
+                  canManage={canManage}
+                  openRequest={openCategory}
+                  headingRef={codesHeading}
+                />
+              ) : (
+                <section
+                  className="fsc-card fsc-state is-loading"
+                  aria-busy="true"
+                >
+                  <span className="fsc-skeleton" aria-hidden="true" />
+                  <p>{t("fiscal.panel.loading")}</p>
+                </section>
+              )}
+            </div>
+            <FiscalCsvImport
+              token={token}
+              list={codes.data ?? null}
+              canManage={canManage}
+            />
+          </details>
+        </div>
+        <div
+          hidden={selectedStage !== 1}
+          data-fiscal-step="credentials"
+          className="fsc-setup-step"
+        >
+          <div
+            className={`fsc-slot ${called === "activation" ? "is-called" : ""}`}
+          >
+            <FiscalActivationCard
+              token={token}
+              readiness={readiness.data}
+              canManage={canManage}
+              headingRef={activationHeading}
+              mode="credentials"
+            />
+          </div>
+        </div>
+        <div
+          hidden={selectedStage !== 2}
+          data-fiscal-step="activate"
+          className="fsc-setup-step"
+        >
+          <FiscalStatusCard
+            readiness={readiness.data}
+            onResolve={resolve}
+            onOpenCategory={(categoryId) => {
+              setStage(0);
+              setCodesExpanded(true);
+              setOpenCategory((current) => ({
+                categoryId,
+                nonce: (current?.nonce ?? 0) + 1,
+              }));
+              setCalled("codes");
+            }}
+          />
           <FiscalActivationCard
             token={token}
             readiness={readiness.data}
             canManage={canManage}
-            headingRef={activationHeading}
-            mode="credentials"
+            mode="activate"
           />
         </div>
-      </div>
-      <div
-        hidden={selectedStage !== 2}
-        data-fiscal-step="activate"
-        className="fsc-setup-step"
-      >
-        <FiscalStatusCard
-          readiness={readiness.data}
-          onResolve={resolve}
-          onOpenCategory={(categoryId) => {
-            setStage(0);
-            setCodesExpanded(true);
-            setOpenCategory((current) => ({
-              categoryId,
-              nonce: (current?.nonce ?? 0) + 1,
-            }));
-            setCalled("codes");
-          }}
-        />
-        <FiscalActivationCard
+        <div className="fsc-setup-controls">
+          {selectedStage > 0 ? (
+            <button
+              type="button"
+              className="fsc-btn is-quiet"
+              onClick={() => setStage(selectedStage - 1)}
+            >
+              {t("fiscal.setup.back")}
+            </button>
+          ) : null}
+          {selectedStage < 2 ? (
+            <button
+              type="button"
+              className="fsc-btn"
+              onClick={() => setStage(selectedStage + 1)}
+            >
+              {t("fiscal.setup.next")}
+            </button>
+          ) : null}
+          <small className="fsc-muted">{t("fiscal.setup.saveReminder")}</small>
+        </div>
+        <FiscalAlertsCard
           token={token}
-          readiness={readiness.data}
-          canManage={canManage}
-          mode="activate"
+          onRenewCertificate={() => resolve("activation")}
         />
-      </div>
-      <div className="fsc-setup-controls">
-        {selectedStage > 0 ? (
-          <button
-            type="button"
-            className="fsc-btn is-quiet"
-            onClick={() => setStage(selectedStage - 1)}
-          >
-            {t("fiscal.setup.back")}
-          </button>
+        <FiscalNumberVoids
+          token={token}
+          canManage={canManage}
+          initialSeries={profile.data.nfceSeries ?? 1}
+        />
+        {readiness.data.state === "ENABLED" ||
+        readiness.data.profile.issuanceEnabledAt ? (
+          <FiscalDocumentsDay token={token} />
         ) : null}
-        {selectedStage < 2 ? (
-          <button
-            type="button"
-            className="fsc-btn"
-            onClick={() => setStage(selectedStage + 1)}
-          >
-            {t("fiscal.setup.next")}
-          </button>
-        ) : null}
-        <small className="fsc-muted">{t("fiscal.setup.saveReminder")}</small>
       </div>
-      <FiscalAlertsCard
-        token={token}
-        onRenewCertificate={() => resolve("activation")}
-      />
-      <FiscalNumberVoids
-        token={token}
-        canManage={canManage}
-        initialSeries={profile.data.nfceSeries ?? 1}
-      />
-      {readiness.data.state === "ENABLED" ||
-      readiness.data.profile.issuanceEnabledAt ? (
-        <FiscalDocumentsDay token={token} />
-      ) : null}
-    </div>
+    </FiscalLocalDraftContext.Provider>
   );
 }

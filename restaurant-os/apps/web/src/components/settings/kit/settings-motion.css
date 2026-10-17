@@ -1,0 +1,224 @@
+/* House motion: entry has space to settle; exit releases interaction at once. */
+.skit-shell .skit-drawer[data-motion-state="open"] {
+  animation: skit-panel-enter var(--ros-duration-drawer) var(--ros-ease-drawer)
+    both;
+  transform-origin: right center;
+}
+.skit-shell .skit-drawer[data-motion-state="closing"] {
+  animation: skit-panel-exit var(--ros-duration-fast) var(--ros-ease-exit) both;
+  pointer-events: none;
+}
+.skit-shell .skit-scrim[data-motion-state="closing"] {
+  animation: skit-veil-exit var(--ros-duration-fast) var(--ros-ease-exit) both;
+  pointer-events: none;
+}
+.skit-shell .skit-help__body[data-motion-state="open"] {
+  animation: skit-help-enter var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+.skit-shell .skit-help__body[data-motion-state="closing"] {
+  animation: skit-help-exit var(--ros-duration-fast) var(--ros-ease-exit) both;
+  pointer-events: none;
+}
+.skit-shell .skit-card,
+.skit-shell .fsc-setup-step {
+  animation: skit-content-enter var(--ros-duration-context)
+    var(--ros-ease-enter) both;
+}
+.skit-shell .skit-card:nth-child(2) {
+  animation-delay: var(--ros-stagger);
+}
+.skit-shell .skit-card:nth-child(3) {
+  animation-delay: calc(var(--ros-stagger) * 2);
+}
+.skit-shell .skit-card:nth-child(4) {
+  animation-delay: calc(var(--ros-stagger) * 3);
+}
+.skit-shell .skit-card__ic svg,
+.skit-shell .skit-card__go svg,
+.skit-shell .skit-nav svg,
+.skit-shell .skit-help__toggle > span:first-child,
+.skit-shell .skit-btn--icon svg {
+  transition:
+    transform var(--ros-duration-base) var(--ros-ease-spring),
+    color var(--ros-duration-fast) var(--ros-ease-standard);
+  transform-origin: center;
+}
+.skit-shell .skit-card:is(:hover, :focus-within) .skit-card__ic svg {
+  transform: rotate(-6deg) scale(1.08);
+}
+.skit-shell .skit-card:is(:hover, :focus-within) .skit-card__go svg {
+  transform: translateX(0.1875rem);
+}
+.skit-shell .skit-btn--icon:hover svg {
+  transform: rotate(8deg);
+}
+.skit-shell .skit-help__toggle[aria-expanded="true"] > span:first-child {
+  transform: rotate(-8deg) scale(1.12);
+}
+.skit-shell .skit-st--saved svg {
+  animation: skit-check-enter var(--ros-duration-spring) var(--ros-ease-spring)
+    both;
+}
+.skit-shell .skit-foot--discard {
+  animation: skit-content-enter var(--ros-duration-base) var(--ros-ease-enter)
+    both;
+}
+.skit-shell summary {
+  transition: color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+/* Native disclosures retain their keyboard semantics. Older browsers simply
+   open them immediately; supported browsers animate both opening and closing. */
+@supports (interpolate-size: allow-keywords) {
+  .skit-shell details {
+    interpolate-size: allow-keywords;
+  }
+  .skit-shell details::details-content {
+    block-size: 0;
+    opacity: 0;
+    overflow: clip;
+    transition:
+      block-size var(--ros-duration-base) var(--ros-ease-standard),
+      opacity var(--ros-duration-fast),
+      content-visibility var(--ros-duration-base) allow-discrete;
+  }
+  .skit-shell details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+
+@keyframes skit-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateX(1.5rem) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes skit-panel-exit {
+  to {
+    opacity: 0;
+    transform: translateX(0.75rem) scale(0.995);
+  }
+}
+@keyframes skit-veil-exit {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes skit-help-enter {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+@keyframes skit-help-exit {
+  from {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+@keyframes skit-content-enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.375rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes skit-check-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.65) rotate(-16deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.skit-shell :is(.skit-crumb__menu, .skit-index)[data-motion-state="open"] {
+  animation: skit-content-enter var(--ros-duration-context)
+    var(--ros-ease-enter) both;
+}
+.skit-shell :is(.skit-crumb__menu, .skit-index)[data-motion-state="closing"] {
+  animation: skit-veil-exit var(--ros-duration-fast) var(--ros-ease-exit) both;
+  pointer-events: none;
+}
+.skit-shell .skit-crumb__button > svg:last-child {
+  transition: transform var(--ros-duration-base) var(--ros-ease-standard);
+}
+.skit-shell .skit-crumb__button[aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
+.skit-shell .skit-preview[hidden] {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .skit-shell .skit-preview[data-motion-state="open"] {
+    animation: skit-panel-enter var(--ros-duration-drawer)
+      var(--ros-ease-drawer) both;
+  }
+  .skit-shell .skit-preview[data-motion-state="closing"] {
+    display: grid;
+    position: fixed;
+    z-index: var(--ros-z-modal);
+    inset: 0;
+    border-radius: 0;
+    background: var(--ros-surface);
+    animation: skit-panel-exit var(--ros-duration-fast) var(--ros-ease-exit)
+      both;
+    pointer-events: none;
+  }
+  .skit-shell .skit-drawer {
+    transform-origin: center bottom;
+  }
+  @keyframes skit-panel-enter {
+    from {
+      opacity: 0;
+      transform: translateY(1rem);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes skit-panel-exit {
+    to {
+      opacity: 0;
+      transform: translateY(0.75rem);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skit-shell *,
+  .skit-shell *::before,
+  .skit-shell *::after,
+  .skit-shell details::details-content {
+    animation: none !important;
+    transition: none !important;
+  }
+  .skit-shell
+    :is(
+      .skit-card__ic svg,
+      .skit-card__go svg,
+      .skit-help__toggle > span:first-child,
+      .skit-btn--icon svg
+    ) {
+    transform: none !important;
+  }
+}

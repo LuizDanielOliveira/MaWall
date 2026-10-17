@@ -6,7 +6,7 @@ const enUSFiscal = {
   fiscal: {
     panel: {
       kicker: "Tax receipt (NFC-e)",
-      optional: "Optional",
+      optional: "Setup pending",
       loading: "Reading the tax setup…",
       loadFailed: "Could not read the tax setup.",
       retry: "Try again",
@@ -16,7 +16,7 @@ const enUSFiscal = {
     state: {
       NOT_ENABLED: {
         title: "Tax receipt off",
-        body: "This branch sells normally without receipts. To turn them on, solve what is missing below.",
+        body: "Automatic issuance is off for this branch. Resolve the pending items below before enabling it.",
       },
       READY_TO_ENABLE: {
         title: "Ready to turn on",
@@ -24,8 +24,10 @@ const enUSFiscal = {
       },
       ENABLED: {
         title: "Tax receipt on",
-        body: "Every sale at this branch comes with a tax receipt.",
+        body: "Automatic issuance is on in this environment. Follow each receipt's authorization and XML storage in Daily receipts.",
       },
+      homologationWarning:
+        "Test environment: receipts are for testing only and have no fiscal validity. Enabling this environment does not activate official production receipts.",
       steps: {
         label: "Tax receipt stages",
         cadastro: "Setup",
@@ -49,7 +51,8 @@ const enUSFiscal = {
     blockers: {
       branchTitle: "What is missing",
       mawallTitle: "With the MaWall team",
-      mawallHint: "These items need the MaWall team. Contact support if they remain here.",
+      mawallHint:
+        "These items need the MaWall team. Contact support if they remain here.",
       none: "Nothing is missing in the setup.",
       go: "Solve",
       more_one: "{{names}} and {{count}} more",
@@ -82,7 +85,8 @@ const enUSFiscal = {
       },
       CERTIFICATE_MISSING: {
         title: "Upload the A1 digital certificate",
-        detail: 'Go to step 2, Certificate and CSC, and upload the branch A1 certificate.',
+        detail:
+          "Go to step 2, Certificate and CSC, and upload the branch A1 certificate.",
       },
       CERTIFICATE_EXPIRED: {
         title: "Renew the A1 digital certificate",
@@ -92,11 +96,12 @@ const enUSFiscal = {
       PROVIDER_COMPANY_MISSING: {
         title: "Register the branch at Focus",
         detail:
-          'Go to step 2, Certificate and CSC, review the details and register the branch with the issuer.',
+          "Go to step 2, Certificate and CSC, review the details and register the branch with the issuer.",
       },
       PROVIDER_TOKEN_MISSING: {
         title: "Complete the issuer connection",
-        detail: "The branch connection is not ready. Try updating the registration or contact MaWall support.",
+        detail:
+          "The branch connection is not ready. Try updating the registration or contact MaWall support.",
       },
       GLOBAL_CEILING_CLOSED: {
         title: "Open issuing",
@@ -104,11 +109,13 @@ const enUSFiscal = {
       },
       XML_STORAGE_UNAVAILABLE: {
         title: "Secure XML storage is not ready",
-        detail: "The MaWall team needs to configure XML archiving before issuance can be enabled.",
+        detail:
+          "The MaWall team needs to configure XML archiving before issuance can be enabled.",
       },
       HOMOLOGATION_REQUIRED: {
         title: "A test receipt is required",
-        detail: "Use the test environment and authorize a receipt with archived XML for this CNPJ before enabling production.",
+        detail:
+          "Use the test environment and authorize a receipt with archived XML for this CNPJ before enabling production.",
       },
       PRODUCTION_NOT_RELEASED: {
         title: "Release production",
@@ -252,8 +259,11 @@ const enUSFiscal = {
       locked: "With the receipt on, this changes through the assistant.",
       save: "Save the details",
       saved: "Details saved.",
+      savedWithDraft:
+        "Submitted details saved. Changes made while saving remain here to save next.",
       nothing: "Nothing changed to save.",
-      changedElsewhere: "The details changed elsewhere. What you typed stays here.",
+      changedElsewhere:
+        "The details changed elsewhere. What you typed stays here.",
       invalid: "Check the marked fields.",
       failed: "Could not save right now.",
       reasons: {
@@ -415,27 +425,76 @@ const enUSFiscal = {
     },
     setup: {
       title: "Fiscal receipts in three steps",
-      intro: "Start with the CNPJ. Available details are filled in for you to review. The store can keep operating during setup.",
+      intro:
+        "Prepare the details with your accountant, review the setup and rehearse in the test environment before enabling production.",
+      beforeStart: {
+        title: "Before you start",
+        intro:
+          "Tests also require the establishment's real CNPJ and a valid A1 certificate. Prepare the following before setup.",
+        open: "What to prepare and check before selling",
+        company: {
+          title: "Company and accreditation · accountant",
+          body: "Confirm the CNPJ, state registration and NFC-e accreditation with your state's SEFAZ. Your accountant checks the status and explains any missing registration steps. Enter the details in step 1, Company; Look up CNPJ helps you start, and you review before saving.",
+        },
+        certificate: {
+          title: "A1 certificate and password · certificate authority",
+          body: "Obtain a valid A1 file (.pfx) for the establishment's CNPJ and its password from the certificate authority. The software company's A1 cannot replace the restaurant's certificate. Select the file and enter the password in step 2, Certificate and CSC.",
+        },
+        csc: {
+          title: "CSC and ID for each environment · SEFAZ",
+          body: "Ask your accountant for the CSC and its ID for testing and, separately, for production. In São Paulo, after accreditation, the NFC-e portal offers the Gerenciar Cód Segurança menu. Enter each pair in the fields for its environment in step 2, Certificate and CSC.",
+        },
+        rules: {
+          title: "Tax rules and numbering · accountant",
+          body: "Confirm the tax regime, product tax codes, series and next receipt number before issuing. In step 1, enter the regime, open Advanced fiscal settings for numbering and Accountant's fiscal codes to enter or import codes. If you already use another issuer, ask your accountant to check numbering continuity; do not restart it yourself.",
+        },
+        rehearsalTitle: "Before the first production sale",
+        rehearsal:
+          "While still in the test environment, rehearse DANFE printing, QR Code reading, cancellation of a test receipt, and checking a pending issuance after connectivity recovers without issuing a duplicate. Switch to production only after these checks and the required approvals.",
+        responsibilities:
+          "The accountant checks tax details; MaWall handles connection and XML storage issues; the operator rehearses the service flow. Registering or validating details alone does not prove SEFAZ authorization.",
+        copy: "Copy request for accountant",
+        copyHint:
+          "Copies only this checklist, without entered details, passwords or codes. Nothing is sent.",
+        copied:
+          "Request copied. You choose how to share it with your accountant.",
+        manualHint:
+          "The browser did not allow automatic copying. The text below is selected: use your device's Copy command.",
+        manualLabel: "Accountant request for manual copying",
+        request:
+          "Hello! I am setting up the establishment's NFC-e in MaWall. Please help me:\n1. Confirm CNPJ, state registration and SEFAZ NFC-e accreditation.\n2. Obtain a valid A1 certificate for the establishment and learn how to enter its password securely.\n3. Obtain separate CSC and ID values for testing and production. In SP: NFC-e portal, Gerenciar Cód Segurança menu.\n4. Confirm the tax regime, product tax codes, series and next receipt number, considering the previous issuer.\n5. Confirm the conditions for switching from tests with no fiscal validity to production after SEFAZ authorization and stored XML for the same CNPJ.\nThis checklist contains no credentials. Please advise on a secure channel for certificates, passwords and CSC.",
+      },
       stepsLabel: "Fiscal setup steps",
-      steps: { company: "Company", credentials: "Certificate and CSC", activate: "Test and enable" },
+      steps: {
+        company: "Company",
+        credentials: "Certificate and CSC",
+        activate: "Test and enable",
+      },
       back: "Back",
       next: "Continue",
       saveReminder: "Save each step's changes before continuing.",
       accountantTitle: "Accountant's fiscal codes",
       advancedTitle: "Advanced fiscal settings",
       advancedSummary: "Series {{series}} · {{environment}}",
-      accountantHint: "Your accountant can provide a spreadsheet to import all codes at once. You can also confirm codes by category; products inherit them.",
+      accountantHint:
+        "Your accountant can provide a spreadsheet to import all codes at once. You can also confirm codes by category; products inherit them.",
       credentialsTitle: "Certificate and security code",
-      testHint: "In the test environment, enable issuance and complete a test sale through the normal flow. Check the authorized receipt and XML. Production is available only after this proof and branch approval.",
+      testHint:
+        "After enabling issuance in the test environment, complete a test bill through the normal table, counter or delivery flow. In Daily receipts, confirm the SEFAZ-authorized status and download the XML for the same CNPJ. Tests have no fiscal validity. This proof and branch approval are required before enabling production.",
       noCsc: "I don't have a CSC. How do I get one?",
-      cscHelp: "In Sao Paulo, open the SEFAZ NFC-e portal and find Gerenciar Cód Segurança. Access depends on company accreditation. Ask your accountant to obtain test and production codes.",
+      cscHelp:
+        "In Sao Paulo, open the SEFAZ NFC-e portal and find Gerenciar Cód Segurança. Access depends on company accreditation. Ask your accountant to obtain test and production codes.",
       cscLink: "Open the official SEFAZ-SP portal",
-      ownCertificate: "The A1 and CSC must belong to this branch's CNPJ. A software company's certificate cannot replace each restaurant's own certificate.",
-      providerPending: "The MaWall team is still preparing the issuer connection. You do not need to configure tokens.",
+      ownCertificate:
+        "The A1 and CSC must belong to this branch's CNPJ. A software company's certificate cannot replace each restaurant's own certificate.",
+      providerPending:
+        "The MaWall team is still preparing the issuer connection. You do not need to configure tokens.",
       companyLookup: "Look up CNPJ details",
       companyLookupHint: "Fills empty fields. Review before saving.",
-      companyFound: "Details found. Review the address, state registration and tax regime with your accountant, then save.",
-      companyFailed: "Could not look up this CNPJ. You can enter the details manually.",
+      companyFound:
+        "Details found. Review the address, state registration and tax regime with your accountant, then save.",
+      companyFailed:
+        "Could not look up this CNPJ. You can enter the details manually.",
     },
     activation: {
       title: "Turn on the tax receipt",
@@ -463,10 +522,14 @@ const enUSFiscal = {
       tokenReady: "{{environment}}: ready",
       tokenMissing: "{{environment}}: {{name}} still missing (MaWall team)",
       companyRef: "Company at Focus: {{ref}}",
-      enable: "Turn on tax receipt",
+      enable: "Enable issuance · {{environment}}",
       disable: "Turn off tax receipt",
-      enabled: "Tax receipt on. The next sales come with a receipt.",
-      disabled: "Tax receipt off. Sales go on without a receipt.",
+      enabled:
+        "Production issuance enabled. Follow authorizations and XML files in Daily receipts.",
+      enabledTest:
+        "Test issuance enabled. Test receipts have no fiscal validity; production remains separate.",
+      disabled:
+        "Automatic issuance disabled. New receipts will not be issued automatically.",
       enabledSince: "On since {{date}}.",
       disableHint: "A receipt already on its way finishes normally.",
       notReady: "Solve what is missing above to turn it on.",
@@ -475,7 +538,8 @@ const enUSFiscal = {
     },
     voids: {
       title: "Advanced: void unused numbers",
-      intro: "Use only for a numbering gap confirmed with your accountant. This does not cancel issued receipts. The server determines the current year for this branch.",
+      intro:
+        "Use only for a numbering gap confirmed with your accountant. This does not cancel issued receipts. The server determines the current year for this branch.",
       range: "Number range",
       series: "Series",
       first: "First number",
@@ -483,30 +547,42 @@ const enUSFiscal = {
       reason: "Reason for SEFAZ",
       hint: "15 to 255 characters. Confirm the series and range with your accountant.",
       review: "Review number void",
-      confirmRange: "Void numbers {{firstNumber}} to {{lastNumber}} in series {{series}}?",
-      irreversible: "If SEFAZ authorizes this request, these numbers cannot be used. This operation cannot be undone.",
+      confirmRange:
+        "Void numbers {{firstNumber}} to {{lastNumber}} in series {{series}}?",
+      irreversible:
+        "If SEFAZ authorizes this request, these numbers cannot be used. This operation cannot be undone.",
       confirm: "Confirm number void",
       back: "Go back and review",
       readOnly: "Only users who manage settings can request number voids.",
       loading: "Loading number voids…",
       refresh: "Refresh history",
       empty: "No number voids requested for this branch.",
-      failed: "Could not complete the operation. Check the history before trying again.",
-      record: "{{year}} · Series {{series}} · {{firstNumber}} to {{lastNumber}}",
+      failed:
+        "Could not complete the operation. Check the history before trying again.",
+      record:
+        "{{year}} · Series {{series}} · {{firstNumber}} to {{lastNumber}}",
       protocol: "Protocol: {{protocol}}",
       reconcile: "Check result with SEFAZ",
       retry: "Try again",
       retryTitle: "Review resending the rejected range",
-      retryHint: "Confirm that the rejection cause was corrected. The same numbers, year and reason from this request will be sent.",
+      retryHint:
+        "Confirm that the rejection cause was corrected. The same numbers, year and reason from this request will be sent.",
       retryConfirm: "Confirm resubmission",
       xml: "Download number void XML",
       truncated: "Showing the latest 100 requests.",
-      status: { PROCESSING: "Processing", UNKNOWN: "Uncertain result", AUTHORIZED: "Numbers voided", REJECTED: "Rejected" },
+      status: {
+        PROCESSING: "Processing",
+        UNKNOWN: "Uncertain result",
+        AUTHORIZED: "Numbers voided",
+        REJECTED: "Rejected",
+      },
       result: {
         PROCESSING: "Request processing. Check its result in the history.",
-        UNKNOWN: "The response is still uncertain. Check the history; do not change the range to force another submission.",
+        UNKNOWN:
+          "The response is still uncertain. Check the history; do not change the range to force another submission.",
         AUTHORIZED: "SEFAZ authorized this number range void.",
-        REJECTED: "SEFAZ rejected the number void. Review the reason in the history with your accountant.",
+        REJECTED:
+          "SEFAZ rejected the number void. Review the reason in the history with your accountant.",
       },
     },
     alerts: {
@@ -523,19 +599,30 @@ const enUSFiscal = {
         CERTIFICATE_EXPIRED: "Certificate expired",
         CERTIFICATE_EXPIRING: "Certificate expires in {{days}} days",
         DOCUMENTS_REJECTED: "Rejected receipts: {{count}}",
-        DOCUMENTS_REPEATEDLY_REJECTED: "Repeatedly rejected receipts: {{count}}",
+        DOCUMENTS_REPEATEDLY_REJECTED:
+          "Repeatedly rejected receipts: {{count}}",
         DOCUMENTS_PENDING: "Pending receipts: {{count}}",
+        DELIVERY_AWAITS_RECIPIENT: "Deliveries awaiting CPF/CNPJ: {{count}}",
         XML_MISSING: "Receipts without archived XML: {{count}}",
         XML_STORAGE_UNAVAILABLE: "XML archive unavailable",
       },
       hints: {
-        CERTIFICATE_EXPIRED: "Upload the renewed A1 certificate in the setup assistant before issuing more receipts.",
-        CERTIFICATE_EXPIRING: "Arrange renewal and update the A1 certificate in the setup assistant.",
-        DOCUMENTS_REJECTED: "Check the reason in Daily receipts and correct the details before reissuing.",
-        DOCUMENTS_REPEATEDLY_REJECTED: "Ask your accountant to check the fiscal codes; retrying without corrections may lead to another rejection.",
-        DOCUMENTS_PENDING: "Track the receipts in the list. Contact support if they remain pending.",
-        XML_MISSING: "The accountant package requires all XML files to be archived. Contact support.",
-        XML_STORAGE_UNAVAILABLE: "The MaWall team needs to restore secure XML archiving.",
+        CERTIFICATE_EXPIRED:
+          "Upload the renewed A1 certificate in the setup assistant before issuing more receipts.",
+        CERTIFICATE_EXPIRING:
+          "Arrange renewal and update the A1 certificate in the setup assistant.",
+        DOCUMENTS_REJECTED:
+          "Check the reason in Daily receipts and correct the details before reissuing.",
+        DOCUMENTS_REPEATEDLY_REJECTED:
+          "Ask your accountant to check the fiscal codes; retrying without corrections may lead to another rejection.",
+        DOCUMENTS_PENDING:
+          "Track the receipts in the list. Contact support if they remain pending.",
+        DELIVERY_AWAITS_RECIPIENT:
+          "Open the bill in Bills or from its delivery and enter the recipient's CPF/CNPJ in the Tax receipt section to allow issuance. If you do not have access, ask a bill manager.",
+        XML_MISSING:
+          "The accountant package requires all XML files to be archived. Contact support.",
+        XML_STORAGE_UNAVAILABLE:
+          "The MaWall team needs to restore secure XML archiving.",
       },
     },
     email: {
@@ -543,18 +630,21 @@ const enUSFiscal = {
       recipient: "Customer email",
       send: "Send receipt",
       sending: "Sending…",
-      queued: "Delivery requested from the issuer. Delivery depends on the email service.",
+      queued:
+        "Delivery requested from the issuer. Delivery depends on the email service.",
       failed: "Could not request delivery. Try again.",
     },
     documents: {
       monthlyTitle: "Accountant monthly archive",
-      monthlyHint: "All receipts for the branch month. The ZIP includes XML files, CSV and a file manifest; the package is withheld if a required XML file is missing.",
+      monthlyHint:
+        "All receipts for the branch month. The ZIP includes XML files, CSV and a file manifest; the package is withheld if a required XML file is missing.",
       month: "Reference month",
       monthlyCsv: "Download monthly CSV",
       monthlyZip: "Download XML and CSV (ZIP)",
       exported: "File prepared. Check your browser downloads.",
       title: "Receipts of the day",
-      intro: "Every receipt of the branch on the chosen day, with the receipt link for the customer.",
+      intro:
+        "Every receipt of the branch on the chosen day, with the receipt link for the customer.",
       day: "Day",
       empty: "No receipts on this day.",
       loading: "Reading receipts…",
@@ -598,7 +688,8 @@ const enUSFiscal = {
       title: "Tax receipt",
       test: "test",
       recipientLabel: "CPF or CNPJ on the receipt (optional)",
-      recipientHint: "Required for delivery. Once the receipt is issued, it no longer changes.",
+      recipientHint:
+        "Required for delivery. Once the receipt is issued, it no longer changes.",
       recipientInvalid: "Invalid CPF or CNPJ. Check the numbers.",
       recipientSave: "Add to receipt",
       recipientSaved: "CPF saved for this bill's receipt.",
@@ -613,7 +704,8 @@ const enUSFiscal = {
         CANCELLED: "Receipt cancelled",
         DISCARDED: "This bill did not generate a receipt",
       },
-      contingencyHint: "SEFAZ was offline. Print and hand it over: the confirmation arrives on its own.",
+      contingencyHint:
+        "SEFAZ was offline. Print and hand it over: the confirmation arrives on its own.",
       print: "Print receipt",
       whatsapp: "Send via WhatsApp",
       whatsappText: "Your tax receipt: {{link}}",
@@ -621,11 +713,12 @@ const enUSFiscal = {
       reissue: "Send again",
       reissued: "Receipt sent again.",
       dismiss: "Not now",
-      autoPrint: "Print the receipt automatically on this register",
+      autoPrint: "Open the receipt print preview automatically on this register",
       failed: "Could not finish. Try again.",
     },
     danfe: {
-      title: "DANFE NFC-e - Auxiliary Document of the Electronic Consumer Invoice",
+      title:
+        "DANFE NFC-e - Auxiliary Document of the Electronic Consumer Invoice",
       cnpj: "CNPJ {{cnpj}}",
       ie: "IE {{ie}}",
       homologation: "ISSUED IN TEST ENVIRONMENT - NO TAX VALUE",
@@ -646,47 +739,75 @@ const enUSFiscal = {
       qrAlt: "Tax receipt QR Code",
     },
     errors: {
-      FISCAL_NUMBER_VOID_INVALID: "Check the series, numbers and 15 to 255 character reason.",
-      FISCAL_NUMBER_VOID_RETRY_NOT_ALLOWED: "Only a rejected request can be resubmitted. Check its current result.",
-      FISCAL_NUMBER_VOID_YEAR_CLOSED: "The request year has ended. Ask your accountant for guidance.",
-      FISCAL_NUMBER_VOID_ATTEMPTS_EXHAUSTED: "The attempt limit was reached. Contact support.",
-      FISCAL_NUMBER_VOID_PROFILE_CHANGED: "The branch setup changed. Review the request with support before continuing.",
-      FISCAL_NUMBER_VOID_OVERLAP: "This range overlaps an existing request. Check the history.",
-      FISCAL_NUMBER_VOID_NUMBER_USED: "This range contains a number already in use. Review the numbering with your accountant.",
-      FISCAL_NUMBER_VOID_UNAVAILABLE: "The service is unavailable. Check the history before trying again.",
+      FISCAL_NUMBER_VOID_INVALID:
+        "Check the series, numbers and 15 to 255 character reason.",
+      FISCAL_NUMBER_VOID_RETRY_NOT_ALLOWED:
+        "Only a rejected request can be resubmitted. Check its current result.",
+      FISCAL_NUMBER_VOID_YEAR_CLOSED:
+        "The request year has ended. Ask your accountant for guidance.",
+      FISCAL_NUMBER_VOID_ATTEMPTS_EXHAUSTED:
+        "The attempt limit was reached. Contact support.",
+      FISCAL_NUMBER_VOID_PROFILE_CHANGED:
+        "The branch setup changed. Review the request with support before continuing.",
+      FISCAL_NUMBER_VOID_OVERLAP:
+        "This range overlaps an existing request. Check the history.",
+      FISCAL_NUMBER_VOID_NUMBER_USED:
+        "This range contains a number already in use. Review the numbering with your accountant.",
+      FISCAL_NUMBER_VOID_UNAVAILABLE:
+        "The service is unavailable. Check the history before trying again.",
       FISCAL_NUMBER_VOID_NOT_FOUND: "Number void not found in this branch.",
-      FISCAL_NUMBER_VOID_XML_PENDING: "The number void XML is not available yet. Check the result again.",
-      FISCAL_NUMBER_VOID_XML_UNAVAILABLE: "Could not retrieve the number void XML. Contact support.",
-      FISCAL_NUMBER_VOID_DISABLED: "Number voids are not enabled for this branch. Check setup and contact support.",
-      FISCAL_COMPANY_LOOKUP_INVALID: "Lookup accepts a 14-digit CNPJ. If your CNPJ contains letters, enter the details manually.",
-      FISCAL_COMPANY_LOOKUP_NOT_FOUND: "CNPJ not found. Check the number or enter the details manually.",
-      FISCAL_COMPANY_LOOKUP_UNAVAILABLE: "CNPJ lookup is unavailable. Try again or enter the details manually.",
-      FISCAL_EXPORT_XML_PENDING: "Some receipts do not have archived XML yet. Wait for file recovery before downloading the ZIP.",
-      FISCAL_EXPORT_XML_UNAVAILABLE: "Could not read archived XML files. Try again or contact support.",
-      FISCAL_EXPORT_INVALID_DOCUMENT: "A receipt has inconsistent export data. Contact support.",
-      FISCAL_EXPORT_TOO_LARGE: "This month's volume exceeds the export limit. Request the complete archive from support.",
+      FISCAL_NUMBER_VOID_XML_PENDING:
+        "The number void XML is not available yet. Check the result again.",
+      FISCAL_NUMBER_VOID_XML_UNAVAILABLE:
+        "Could not retrieve the number void XML. Contact support.",
+      FISCAL_NUMBER_VOID_DISABLED:
+        "Number voids are not enabled for this branch. Check setup and contact support.",
+      FISCAL_COMPANY_LOOKUP_INVALID:
+        "Lookup accepts a 14-digit CNPJ. If your CNPJ contains letters, enter the details manually.",
+      FISCAL_COMPANY_LOOKUP_NOT_FOUND:
+        "CNPJ not found. Check the number or enter the details manually.",
+      FISCAL_COMPANY_LOOKUP_UNAVAILABLE:
+        "CNPJ lookup is unavailable. Try again or enter the details manually.",
+      FISCAL_EXPORT_XML_PENDING:
+        "Some receipts do not have archived XML yet. Wait for file recovery before downloading the ZIP.",
+      FISCAL_EXPORT_XML_UNAVAILABLE:
+        "Could not read archived XML files. Try again or contact support.",
+      FISCAL_EXPORT_INVALID_DOCUMENT:
+        "A receipt has inconsistent export data. Contact support.",
+      FISCAL_EXPORT_TOO_LARGE:
+        "This month's volume exceeds the export limit. Request the complete archive from support.",
       FISCAL_MONTH_INVALID: "Choose a valid month.",
-      FISCAL_DANFE_NOT_PRINTABLE: "Only an authorized receipt has a DANFE to print.",
-      FISCAL_DANFE_UNAVAILABLE: "Could not build the DANFE. Open the receipt on the Focus page.",
+      FISCAL_DANFE_NOT_PRINTABLE:
+        "Only an authorized receipt has a DANFE to print.",
+      FISCAL_DANFE_UNAVAILABLE:
+        "Could not build the DANFE. Open the receipt on the Focus page.",
       FISCAL_RECIPIENT_INVALID: "Invalid CPF or CNPJ. Check the numbers.",
-      FISCAL_RECIPIENT_LOCKED: "This bill's receipt was already issued; the CPF no longer changes.",
-      FISCAL_RECIPIENT_NOT_APPLICABLE: "This bill will not generate a tax receipt.",
-      FISCAL_COMPANY_INVALID: "Focus refused the registration. Check the marked fields.",
+      FISCAL_RECIPIENT_LOCKED:
+        "This bill's receipt was already issued; the CPF no longer changes.",
+      FISCAL_RECIPIENT_NOT_APPLICABLE:
+        "This bill will not generate a tax receipt.",
+      FISCAL_COMPANY_INVALID:
+        "Focus refused the registration. Check the marked fields.",
       FISCAL_CERTIFICATE_REJECTED:
         "Focus refused the certificate. Check the file, the password and the validity.",
       FISCAL_PROVIDER_ACCOUNT_MISSING:
         "MaWall's Focus account is not configured yet. Contact support.",
-      FISCAL_PROVIDER_ACCOUNT_REJECTED: "Focus refused MaWall's account. Contact support.",
+      FISCAL_PROVIDER_ACCOUNT_REJECTED:
+        "Focus refused MaWall's account. Contact support.",
       FISCAL_PROVIDER_UNAVAILABLE: "Could not reach Focus now. Try again.",
-      FISCAL_COMPANY_CHANGED: "The Focus registration just changed. Reload and check.",
+      FISCAL_COMPANY_CHANGED:
+        "The Focus registration just changed. Reload and check.",
       FISCAL_NOT_READY: "Solve what is missing before turning the receipt on.",
-      FISCAL_CANCEL_REASON_INVALID: "Write the cancellation reason (15 to 255 characters).",
+      FISCAL_CANCEL_REASON_INVALID:
+        "Write the cancellation reason (15 to 255 characters).",
       FISCAL_NOT_CANCELLABLE: "Only an authorized receipt can be cancelled.",
-      FISCAL_CANCEL_WINDOW_CLOSED: "The 30-minute window has passed. Talk to your accountant.",
+      FISCAL_CANCEL_WINDOW_CLOSED:
+        "The 30-minute window has passed. Talk to your accountant.",
       FISCAL_CANCEL_REFUSED: "SEFAZ refused the cancellation.",
       FISCAL_CANCEL_PENDING: "SEFAZ did not answer. Try cancelling again.",
       FISCAL_DOCUMENT_BUSY: "The receipt is being sent now. Try again shortly.",
-      FISCAL_ATTEMPTS_EXHAUSTED: "This bill has tried the receipt too many times. Contact support.",
+      FISCAL_ATTEMPTS_EXHAUSTED:
+        "This bill has tried the receipt too many times. Contact support.",
       FISCAL_DOCUMENT_NOT_FOUND: "Receipt not found in this branch.",
       ACTIVE_BRANCH_REQUIRED: "Choose a branch to manage the tax receipt.",
       FISCAL_PROFILE_INVALID: "Check the marked fields.",

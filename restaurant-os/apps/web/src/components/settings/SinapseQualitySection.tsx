@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiFetch } from "../../lib/api";
 import { serverErrorCode } from "../../lib/operator-error";
@@ -45,7 +45,13 @@ function gestureKey(): string {
   }`;
 }
 
-export function SinapseQualitySection({ token }: { token: string }) {
+export function SinapseQualitySection({
+  token,
+  onLocalDraftChange,
+}: {
+  token: string;
+  onLocalDraftChange?: (dirty: boolean) => void;
+}) {
   const { t } = useTranslation();
   const baseId = useId();
   const queryClient = useQueryClient();
@@ -108,6 +114,24 @@ export function SinapseQualitySection({ token }: { token: string }) {
   });
 
   const dto = query.data ?? null;
+  const dirty =
+    editing?.kind === "packaging"
+      ? JSON.stringify(packDraft) !==
+        JSON.stringify(
+          packagingDraft(
+            dto?.packaging.find((row) => row.id === editing.id) ?? null,
+          ),
+        )
+      : editing?.kind === "rule"
+        ? JSON.stringify(rDraft) !==
+          JSON.stringify(
+            ruleDraft(dto?.rules.find((row) => row.id === editing.id) ?? null),
+          )
+        : false;
+  useEffect(() => {
+    onLocalDraftChange?.(dirty);
+  }, [dirty, onLocalDraftChange]);
+  useEffect(() => () => onLocalDraftChange?.(false), [onLocalDraftChange]);
   if (query.isError && !dto) {
     return (
       <p role="status">{t("settings.sinapseArrival.quality.loadFailed")}</p>
@@ -193,7 +217,7 @@ export function SinapseQualitySection({ token }: { token: string }) {
   );
 
   const packagingForm = (row: SinapsePackagingRow | null) => (
-    <fieldset>
+    <fieldset disabled={save.isPending}>
       <legend>
         {row ? row.name : t("settings.sinapseArrival.quality.newPackaging")}
       </legend>
@@ -277,7 +301,7 @@ export function SinapseQualitySection({ token }: { token: string }) {
       ? dto.targets.products
       : dto.targets.categories;
   const ruleForm = (row: SinapseQualityRuleRow | null) => (
-    <fieldset>
+    <fieldset disabled={save.isPending}>
       <legend>
         {row
           ? (row.targetName ??

@@ -1,7 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Power } from "lucide-react";
-import { useId, useState, type FormEvent, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type Ref,
+} from "react";
 import { useTranslation } from "react-i18next";
+import { TopicHelp } from "../sections/TopicHelp";
 import {
   fiscalGestureKey,
   registerFiscalCompany,
@@ -11,8 +20,10 @@ import {
   type RegisterFiscalCompanyResult,
 } from "../../../lib/fiscal-api";
 import { formatDateTime } from "../../../ui/formatters";
+import { rosMotion } from "../../../ui/use-surface-presence";
 import { Button, type ButtonActionState } from "../../../ui/components/Button";
 import { FISCAL_QUERY_KEYS, fiscalErrorMessage } from "./fiscal-view";
+import { useFiscalLocalDraft } from "./fiscal-local-draft";
 
 type Props = {
   token: string;
@@ -45,8 +56,8 @@ function readAsBase64(file: File): Promise<string> {
  *     "Validar" pergunta a Focus sem cadastrar (dryRun); "Cadastrar" cria a
  *     empresa (ou atualiza a mesma, quando ja existe). O MaWall guarda so o
  *     id da empresa e a validade do certificado;
- *  2. com a prontidao sem pendencia, "Ligar nota fiscal": a venda a partir de
- *     agora sai com nota. "Desligar" para as proximas; a que ja saiu termina.
+ *  2. com a prontidao sem pendencia, ligar a emissao no ambiente escolhido.
+ *     Autorizacao e XML sao acompanhados nas notas; homologacao e so teste.
  *
  * O servidor resolve a conexao do emissor. A tela nao pede tokens nem
  * nomes de variaveis. Senha e certificado ficam so na memoria deste
@@ -71,12 +82,39 @@ export function FiscalActivationCard({
   const [withProduction, setWithProduction] = useState(false);
   const [cscProdId, setCscProdId] = useState("");
   const [cscProdCode, setCscProdCode] = useState("");
+  const fileInput = useRef<HTMLInputElement | null>(null);
+  useFiscalLocalDraft(
+    `credentials-${mode}`,
+    canManage &&
+      Boolean(file || password || cscId || cscCode || cscProdId || cscProdCode),
+  );
   const [result, setResult] = useState<RegisterFiscalCompanyResult | null>(
     null,
   );
   const [notice, setNotice] = useState<Notice>(null);
   const [registerState, setRegisterState] = useState<ButtonActionState>("idle");
   const [toggleState, setToggleState] = useState<ButtonActionState>("idle");
+  const clearCredentials = useCallback(() => {
+    setFile(null);
+    if (fileInput.current) fileInput.current.value = "";
+    setPassword("");
+    setCscId("");
+    setCscCode("");
+    setWithProduction(false);
+    setCscProdId("");
+    setCscProdCode("");
+  }, []);
+  useEffect(() => {
+    if (!canManage) clearCredentials();
+  }, [canManage, clearCredentials]);
+  useEffect(() => {
+    if (registerState !== "success" && toggleState !== "success") return;
+    const timer = window.setTimeout(() => {
+      setRegisterState((value) => (value === "success" ? "idle" : value));
+      setToggleState((value) => (value === "success" ? "idle" : value));
+    }, rosMotion.duration.hold * 1000);
+    return () => window.clearTimeout(timer);
+  }, [registerState, toggleState]);
 
   const { state, profile } = readiness;
   const hasCompany = !readiness.blockers.some(
@@ -104,7 +142,9 @@ export function FiscalActivationCard({
     },
     onSuccess: (data) => {
       setResult(data);
-      setRegisterState("success");
+      setRegisterState(
+        data.dryRun || data.certificateCnpjMismatch ? "idle" : "success",
+      );
       setNotice({
         tone: data.certificateCnpjMismatch ? "error" : "ok",
         text: data.certificateCnpjMismatch
@@ -113,9 +153,9 @@ export function FiscalActivationCard({
             ? t("fiscal.activation.validated")
             : t("fiscal.activation.registered", { ref: data.companyRef }),
       });
-      if (!data.dryRun) {
-        // A senha nao fica na tela depois que a Focus aceitou.
-        setPassword("");
+      if (!data.dryRun && !data.certificateCnpjMismatch) {
+        // Todos os segredos saem da memoria da tela depois do cadastro aceito.
+        clearCredentials();
         void queryClient.invalidateQueries({
           queryKey: FISCAL_QUERY_KEYS.root,
         });
@@ -147,7 +187,11 @@ export function FiscalActivationCard({
         tone: "ok",
         text:
           data.state === "ENABLED"
-            ? t("fiscal.activation.enabled")
+            ? t(
+                data.profile.sefazEnvironment === "HOMOLOGACAO"
+                  ? "fiscal.activation.enabledTest"
+                  : "fiscal.activation.enabled",
+              )
             : t("fiscal.activation.disabled"),
       });
     },
@@ -202,18 +246,22 @@ export function FiscalActivationCard({
           noValidate
           onSubmit={(event) => submit(event, false)}
         >
-          <fieldset className="fsc-group">
+          <fieldset className="fsc-group" disabled={register.isPending}>
             <div className="fsc-grid">
               <div className="fsc-field is-wide">
-                <label
-                  className="fsc-field__label"
-                  htmlFor={`${baseId}-certificate`}
-                >
-                  {t("fiscal.activation.certificate")}
-                </label>
+                <div className="ssec-field-heading">
+                  <label
+                    className="fsc-field__label"
+                    htmlFor={`${baseId}-certificate`}
+                  >
+                    {t("fiscal.activation.certificate")}
+                  </label>
+                  <TopicHelp topic="fiscal-certificate" />
+                </div>
                 <input
                   id={`${baseId}-certificate`}
                   type="file"
+                  ref={fileInput}
                   accept=".pfx,.p12,application/x-pkcs12"
                   aria-describedby={`${baseId}-certificate-hint`}
                   onChange={(event) => setFile(event.target.files?.[0] ?? null)}
@@ -230,12 +278,15 @@ export function FiscalActivationCard({
                 </small>
               </div>
               <div className="fsc-field">
-                <label
-                  className="fsc-field__label"
-                  htmlFor={`${baseId}-password`}
-                >
-                  {t("fiscal.activation.password")}
-                </label>
+                <div className="ssec-field-heading">
+                  <label
+                    className="fsc-field__label"
+                    htmlFor={`${baseId}-password`}
+                  >
+                    {t("fiscal.activation.password")}
+                  </label>
+                  <TopicHelp topic="fiscal-certificate" />
+                </div>
                 <input
                   id={`${baseId}-password`}
                   type="password"
@@ -246,9 +297,15 @@ export function FiscalActivationCard({
                 />
               </div>
               <div className="fsc-field">
-                <label className="fsc-field__label" htmlFor={`${baseId}-cscid`}>
-                  {t("fiscal.activation.cscId")}
-                </label>
+                <div className="ssec-field-heading">
+                  <label
+                    className="fsc-field__label"
+                    htmlFor={`${baseId}-cscid`}
+                  >
+                    {t("fiscal.activation.cscId")}
+                  </label>
+                  <TopicHelp topic="fiscal-csc" />
+                </div>
                 <input
                   id={`${baseId}-cscid`}
                   inputMode="numeric"
@@ -261,12 +318,15 @@ export function FiscalActivationCard({
                 />
               </div>
               <div className="fsc-field is-wide">
-                <label
-                  className="fsc-field__label"
-                  htmlFor={`${baseId}-csccode`}
-                >
-                  {t("fiscal.activation.cscCode")}
-                </label>
+                <div className="ssec-field-heading">
+                  <label
+                    className="fsc-field__label"
+                    htmlFor={`${baseId}-csccode`}
+                  >
+                    {t("fiscal.activation.cscCode")}
+                  </label>
+                  <TopicHelp topic="fiscal-csc" />
+                </div>
                 <input
                   id={`${baseId}-csccode`}
                   autoComplete="off"
@@ -421,7 +481,11 @@ export function FiscalActivationCard({
                 onClick={() => toggle.mutate(true)}
               >
                 <Power size={16} aria-hidden="true" />
-                {t("fiscal.activation.enable")}
+                {t("fiscal.activation.enable", {
+                  environment: t(
+                    `fiscal.state.environment.${profile.sefazEnvironment}`,
+                  ),
+                })}
               </Button>
               {state !== "READY_TO_ENABLE" ? (
                 <small className="fsc-field__hint">

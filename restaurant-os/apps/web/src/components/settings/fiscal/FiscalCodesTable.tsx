@@ -23,6 +23,7 @@ import { serverErrorCode } from "../../../lib/operator-error";
 import { rosMotion } from "../../../ui/use-surface-presence";
 import { Button, type ButtonActionState } from "../../../ui/components/Button";
 import { FiscalCodeFields } from "./FiscalCodeFields";
+import { useFiscalLocalDraft } from "./fiscal-local-draft";
 import {
   cascadeIndex,
   categoryStatus,
@@ -136,6 +137,7 @@ export function FiscalCodesTable({
   const dirty = editingRow
     ? changedCodeFields(editingRow.codes, draft, FISCAL_CODE_FIELDS).length > 0
     : false;
+  useFiscalLocalDraft("categories", canManage && dirty);
 
   function startEdit(row: FiscalCategoryRow) {
     setEditing(row.categoryId);
@@ -292,10 +294,7 @@ export function FiscalCodesTable({
       const open = editingRef.current;
       if (open === variables.categoryId) {
         setErrors(issues);
-      } else if (
-        issues.size > 0 &&
-        (open === null || !latest.current.dirty)
-      ) {
+      } else if (issues.size > 0 && (open === null || !latest.current.dirty)) {
         // A confirmacao de uma linha fechada que o servidor recusou: abre a
         // linha para mostrar o campo (so por cima de um rascunho intocado).
         const row = list.categories.find(

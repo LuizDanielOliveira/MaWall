@@ -21,6 +21,7 @@ import { serverErrorCode } from "../../../lib/operator-error";
 import { rosMotion } from "../../../ui/use-surface-presence";
 import { Button, type ButtonActionState } from "../../../ui/components/Button";
 import { RollingNumber } from "../../../ui/components/RollingNumber";
+import { useFiscalLocalDraft } from "./fiscal-local-draft";
 import {
   buildFiscalCsvTemplate,
   cascadeIndex,
@@ -97,6 +98,11 @@ export function FiscalCsvImport({ token, list, canManage }: Props) {
   // chega de um arquivo anterior nao pinta a tela do atual: o "Gravado" de A
   // nunca aparece ao lado do nome de B, e a previa de B nunca some por isso.
   const turn = useRef(0);
+  const [appliedTurn, setAppliedTurn] = useState<number | null>(null);
+  useFiscalLocalDraft(
+    "csv",
+    canManage && (reading || (file !== null && appliedTurn !== turn.current)),
+  );
 
   useEffect(() => {
     if (applyState !== "success") return;
@@ -151,6 +157,7 @@ export function FiscalCsvImport({ token, list, canManage }: Props) {
       if (variables.turn !== turn.current) return;
       setReport(result);
       setApplyState("success");
+      setAppliedTurn(variables.turn);
       setNotice({ tone: "ok", text: t("fiscal.import.applied") });
     },
     onError: (error, variables) => {

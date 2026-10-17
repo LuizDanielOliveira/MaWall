@@ -45,7 +45,12 @@ test("o painel so resolve com o texto fiscal nos dois idiomas, aplicado como o r
   })();
   assert.equal(loaded, panel);
   assert.deepEqual(
-    i18n.added.map(({ locale, namespace, deep, overwrite }) => [locale, namespace, deep, overwrite]),
+    i18n.added.map(({ locale, namespace, deep, overwrite }) => [
+      locale,
+      namespace,
+      deep,
+      overwrite,
+    ]),
     [
       ["pt-BR", "translation", true, true],
       ["en-US", "translation", true, true],
@@ -90,10 +95,21 @@ test("a falha nao fica memorizada: a retentativa do lazy pede de novo", async ()
 test("a entrada do painel nao carrega o texto fiscal; os dois chunks o pedem", () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
   const index = read("../i18n/index.ts");
-  assert.equal(/^\s*"fiscal",$/m.test(index), false, "fiscal fora de LOCALE_PARTS");
+  assert.equal(
+    /^\s*"fiscal",$/m.test(index),
+    false,
+    "fiscal fora de LOCALE_PARTS",
+  );
   assert.equal(index.includes("parts/pt-BR.fiscal"), false);
   assert.equal(index.includes("parts/en-US.fiscal"), false);
-  assert.match(read("../components/settings/SettingsCenter.tsx"), /withFiscalLocale\(\(\) =>\s*import\("\.\/fiscal\/FiscalPanel"\)/);
+  assert.match(
+    read("../components/settings/SettingsCenter.tsx"),
+    /import\("\.\/sections\/SpecialSettingsTab"\)/,
+  );
+  assert.match(
+    read("../components/settings/sections/SpecialPanels.tsx"),
+    /withFiscalLocale\(\(\) =>\s*import\("\.\.\/fiscal\/FiscalPanel"\)/,
+  );
   assert.match(
     read("../components/settings/fiscal/product-fiscal-entry.ts"),
     /loadProductFiscalPanel = withFiscalLocale\(/,

@@ -552,6 +552,7 @@ export type FiscalAlertCode =
   | "DOCUMENTS_REJECTED"
   | "DOCUMENTS_REPEATEDLY_REJECTED"
   | "DOCUMENTS_PENDING"
+  | "DELIVERY_AWAITS_RECIPIENT"
   | "XML_MISSING"
   | "XML_STORAGE_UNAVAILABLE";
 
@@ -563,6 +564,7 @@ export type FiscalAlerts = {
     severity: "warning" | "error";
     count: number;
     documentIds: string[];
+    billIds?: string[];
   }>;
   truncated: boolean;
 };
