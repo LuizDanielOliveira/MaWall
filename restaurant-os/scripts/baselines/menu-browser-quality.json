@@ -89,6 +89,17 @@
       "delta": 1,
       "interaction": "tap: Conferi a rua e o numero (posicao aproximada)",
       "rationale": "Desde ff60d025 (22/09/2026, na main) a loja exige que o cliente confirme rua e numero quando o mapa so achou uma posicao aproximada; sem o aceite, 'Usar este endereco' apenas rola ate a caixa. O percurso do vale (condicional, --include-conditional-public-link) nao era re-medido desde entao e parava no endereco. Re-medido em 24/09/2026 com o toque contado como passo; quoteCalls caiu de 3 para 2 na mesma medicao. delivery-simple e delivery-pin-adjust passam pelo mesmo caminho, mas exigem artefato com VITE_MAPBOX_PUBLIC_TOKEN e nao foram re-medidos: continuam congelados sem o toque. pub03Performance nao foi alterado. Re-medidas em 03/10/2026 (onda R5) com o token: delivery-pin-adjust tambem paga o toque, e o passo do aceite de privacidade que saiu compensa (passos iguais, 13 e 14)."
+    },
+    {
+      "id": "courier-portal-v2-2026-10-16",
+      "entries": [
+        "mobile:courier-portal",
+        "mobile:courier-portal-dark"
+      ],
+      "metric": "steps",
+      "delta": 6,
+      "interaction": "tap: Abrir a porta (x2) + tap: Recebi e dei o troco + tap: Pagamento aprovado + tap: Cheguei (parada com codigo) + tap: Entreguei (o codigo deixou de concluir sozinho)",
+      "rationale": "Portal do Entregador v2 (desenho do dono no Claude Design, 30/09/2026, \"siga perfeitamente\"). A porta virou uma tarefa em passos com o botao preso embaixo: abrir a porta, conferir o codigo quando ha, confirmar o pagamento quando ha, e so entao \"Entreguei\". O passo do pagamento e uma confirmacao explicita e LOCAL (nada sai do aparelho) do que o entregador recebeu antes de declarar — o mesmo motivo de explicit-cash-change-2026-08-13: o dinheiro na porta nao pode ser declarado sem que ele o confira. O codigo deixou de concluir a entrega sozinho (V4 fazia codigo + entrega no mesmo toque): no v2 o acerto leva ao pagamento, e a entrega e o gesto do ultimo passo, o que separa um 400 do codigo de um relato de entrega. O \"Cheguei\" da parada do codigo e o mesmo ato separado da primeira parada: no desenho o botao preso pede a chegada antes de abrir a porta, e o percurso V4 concluia essa parada sem ela. MEDIDO em 16/10/2026 com o navegador de verdade: steps 10 -> 16 nas duas entradas e NENHUM outro contador mudou (zero controle morto, zero coberto, zero alvo destrutivo abaixo de 44x44, zero CTA abaixo da dobra, zero contraste reprovado, zero erro de runtime, typedFields 2 como antes). A primeira rodada reprovou por 9 textos abaixo de 4,5:1 (o cinza mais escuro do desenho no rotulo dos passos, na dica do codigo, no botao apagado, na seta \"›\" e no simbolo do aviso); consertados na tela, nao no baseline."
     }
   ],
   "entries": {
@@ -608,7 +619,7 @@
     },
     "mobile:courier-portal": {
       "numbers": {
-        "steps": 10,
+        "steps": 16,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 0,
@@ -629,12 +640,18 @@
         "runtimeErrors": [],
         "interactions": [
           "tap: Cheguei (parada ativa)",
-          "tap: Concluir entrega (parada ativa)",
+          "tap: Abrir a porta (parada ativa)",
+          "tap: Recebi e dei o troco",
+          "tap: Entreguei (parada ativa)",
+          "tap: Cheguei (parada com codigo)",
+          "tap: Abrir a porta (parada com codigo)",
           "type: Codigo errado",
-          "tap: Concluir entrega (codigo errado)",
+          "tap: Conferir codigo (errado)",
           "type: Codigo certo",
-          "tap: Concluir entrega (codigo certo, um envio humano)",
-          "tap: Cheguei à loja",
+          "tap: Conferir codigo (certo, um envio humano)",
+          "tap: Pagamento aprovado",
+          "tap: Entreguei (ultima parada)",
+          "tap: Voltei para a loja",
           "tap: Aba Corridas",
           "tap: Periodo: 7 dias",
           "tap: Aba Ajustes"
@@ -643,7 +660,7 @@
     },
     "mobile:courier-portal-dark": {
       "numbers": {
-        "steps": 10,
+        "steps": 16,
         "typedFields": 2,
         "quoteCalls": 0,
         "deadControls": 0,
@@ -664,12 +681,18 @@
         "runtimeErrors": [],
         "interactions": [
           "tap: Cheguei (parada ativa)",
-          "tap: Concluir entrega (parada ativa)",
+          "tap: Abrir a porta (parada ativa)",
+          "tap: Recebi e dei o troco",
+          "tap: Entreguei (parada ativa)",
+          "tap: Cheguei (parada com codigo)",
+          "tap: Abrir a porta (parada com codigo)",
           "type: Codigo errado",
-          "tap: Concluir entrega (codigo errado)",
+          "tap: Conferir codigo (errado)",
           "type: Codigo certo",
-          "tap: Concluir entrega (codigo certo, um envio humano)",
-          "tap: Cheguei à loja",
+          "tap: Conferir codigo (certo, um envio humano)",
+          "tap: Pagamento aprovado",
+          "tap: Entreguei (ultima parada)",
+          "tap: Voltei para a loja",
           "tap: Aba Corridas",
           "tap: Periodo: 7 dias",
           "tap: Aba Ajustes"

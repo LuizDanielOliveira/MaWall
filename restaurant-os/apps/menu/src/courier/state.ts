@@ -325,7 +325,48 @@ export type AppState = Readonly<{
     open?: string | null;
     detail?: CourierReceipt | null;
   }> | null;
+  /*
+   * ── PORTAL v2 (Claude Design, 30/09/2026) ───────────────────────────────
+   * Estado SO DE TELA: nada daqui vai para o servidor nem decide entrega.
+   */
+  /** A tela empurrada por cima das abas: o detalhe da parada ou a porta. */
+  screen: Readonly<{ type: "stop" | "door"; id: string }> | null;
+  /** A folha de baixo: escolher o app de rota, ou "Tive um problema". */
+  sheet: Readonly<{ type: "nav" | "incident"; id: string }> | null;
+  /** "Lembrar minha escolha" da folha de rota. */
+  navRemember: boolean;
+  /** As sacolas marcadas na saida nova (ids de entrega). */
+  bags: readonly string[];
+  /** As saidas que ele ja conferiu neste aparelho (`departureKey`). */
+  departed: readonly string[];
+  /** O pagamento confirmado no passo 2 da porta, preso a parada. */
+  /**
+   * O passo do pagamento confirmado (Portal v2) — e o VALOR que ele
+   * confirmou: se a loja muda a conta depois, a confirmacao nao vale mais.
+   */
+  doorPaid: Readonly<{ stopId: string; due: number | null }> | null;
+  /** Conta as recusas do codigo: alterna a animacao do campo. */
+  shake: number;
+  /** O aviso que desce do topo e some sozinho. */
+  toast: Toast | null;
+  /** A tela verde do "Entreguei" aceito. */
+  celebrate: Readonly<{ title: string; sub: string }> | null;
 }>;
+
+export type Toast = Readonly<{
+  id: number;
+  title: string;
+  sub: string | null;
+  kind: "ok" | "err" | "warn" | "info";
+  /**
+   * Fala ao leitor de tela? O desfecho de um comando ja e dito pelo
+   * anunciador (`announce`); so o aviso que nao tem outro lugar fala aqui.
+   */
+  speak: boolean;
+}>;
+
+/** Quantas saidas conferidas o aparelho lembra. */
+export const DEPARTED_LIMIT = 20;
 
 export type Action =
   | Readonly<{ type: "journey-open"; id: string }>
@@ -407,7 +448,17 @@ export type Action =
     }>
   | Readonly<{ type: "notice"; notice: Notice }>
   | Readonly<{ type: "position-consent"; consent: boolean }>
-  | Readonly<{ type: "position-status"; status: PositionStatus; at?: number }>;
+  | Readonly<{ type: "position-status"; status: PositionStatus; at?: number }>
+  /* ── PORTAL v2: estado de tela ── */
+  | Readonly<{ type: "screen"; screen: AppState["screen"] }>
+  | Readonly<{ type: "sheet"; sheet: AppState["sheet"] }>
+  | Readonly<{ type: "nav-remember"; on: boolean }>
+  | Readonly<{ type: "bag"; id: string }>
+  | Readonly<{ type: "depart"; key: string }>
+  | Readonly<{ type: "door-paid"; stopId: string | null }>
+  | Readonly<{ type: "shake" }>
+  | Readonly<{ type: "toast"; toast: Toast | null }>
+  | Readonly<{ type: "celebrate"; celebrate: AppState["celebrate"] }>;
 
 export function initialState(
   input: Readonly<{
@@ -415,9 +466,19 @@ export function initialState(
     navigationApp?: "google" | "waze" | null;
     consent?: boolean;
     goneBranch?: BranchCache | null;
+    departed?: readonly string[];
   }> = {},
 ): AppState {
   return {
+    screen: null,
+    sheet: null,
+    navRemember: true,
+    bags: [],
+    departed: (input.departed ?? []).slice(-DEPARTED_LIMIT),
+    doorPaid: null,
+    shake: 0,
+    toast: null,
+    celebrate: null,
     journey: null,
     trackingBusy: false,
     phase: "loading",
@@ -585,6 +646,7 @@ export function reduce(state: AppState, action: Action): AppState {
       return {
         ...state,
         completion: null,
+        sheet: null,
         journey: {
           id: action.id,
           data: null,
@@ -696,6 +758,12 @@ export function reduce(state: AppState, action: Action): AppState {
         receipt: null,
         runs: null,
         position: { ...state.position, status: "off" },
+        screen: null,
+        sheet: null,
+        bags: [],
+        doorPaid: null,
+        toast: null,
+        celebrate: null,
       };
     case "connection":
       // "Conectado" so depois de uma revisao observada: o canal de pe sem
@@ -740,7 +808,13 @@ export function reduce(state: AppState, action: Action): AppState {
     case "tab":
       return state.tab === action.tab
         ? state
-        : { ...state, tab: action.tab, completion: null };
+        : {
+            ...state,
+            tab: action.tab,
+            completion: null,
+            screen: null,
+            sheet: null,
+          };
     case "navigation-app":
       return state.navigationApp === action.app
         ? state
@@ -944,9 +1018,16 @@ export function reduce(state: AppState, action: Action): AppState {
         };
       }
       const text = failureMessage(action.kind, { code: action.code ?? null });
+      // A base mudou no servidor (409): como a recusa local do PAY10, a porta
+      // volta ao pagamento para ele conferir o valor novo.
+      const rebased =
+        cmd.envelope.kind === "deliver" &&
+        action.code === "COURIER_PAYMENT_BASIS_CHANGED" &&
+        state.doorPaid?.stopId === stopId;
       return {
         ...state,
         commands: rest,
+        doorPaid: rebased ? null : state.doorPaid,
         notice: { tone: "error", text },
         // O mesmo erro, no cartao do alvo e no anunciador: a faixa do topo
         // pode estar fora da tela, e a proxima leitura a apaga.
@@ -1047,6 +1128,9 @@ export function reduce(state: AppState, action: Action): AppState {
       return {
         ...state,
         declarationError: { stopId: action.stopId, text: action.text },
+        // A porta v2: o pagamento que nao fecha volta ao passo do pagamento.
+        doorPaid:
+          state.doorPaid?.stopId === action.stopId ? null : state.doorPaid,
       };
     case "pay": {
       /*
@@ -1134,6 +1218,70 @@ export function reduce(state: AppState, action: Action): AppState {
                 : state.position.lastSentAt,
         },
       };
+    /* ── PORTAL v2: so tela; nenhuma destas toca comando ou view ── */
+    case "screen":
+      return (action.screen !== null && state.phase !== "ready") ||
+        (state.screen?.type === action.screen?.type &&
+          state.screen?.id === action.screen?.id)
+        ? state
+        : {
+            ...state,
+            screen: action.screen,
+            sheet: null,
+            // Sair da porta desarma o que ela montou so para ela.
+            completion: action.screen ? state.completion : null,
+          };
+    case "sheet":
+      return state.sheet?.type === action.sheet?.type &&
+        state.sheet?.id === action.sheet?.id
+        ? state
+        : { ...state, sheet: action.sheet };
+    case "nav-remember":
+      return state.navRemember === action.on
+        ? state
+        : { ...state, navRemember: action.on };
+    case "bag":
+      return {
+        ...state,
+        bags: state.bags.includes(action.id)
+          ? state.bags.filter((id) => id !== action.id)
+          : [...state.bags, action.id],
+      };
+    case "depart":
+      return state.departed.includes(action.key)
+        ? state
+        : {
+            ...state,
+            bags: [],
+            departed: [...state.departed, action.key].slice(-DEPARTED_LIMIT),
+          };
+    case "door-paid": {
+      if ((state.doorPaid?.stopId ?? null) === action.stopId) return state;
+      const paid = action.stopId
+        ? state.view?.run.stops.find(
+            (stop) => stop.deliveryId === action.stopId,
+          )
+        : null;
+      return {
+        ...state,
+        doorPaid: paid ? { stopId: paid.deliveryId, due: doorDue(paid) } : null,
+        // A recusa do passo que ele acabou de fechar nao e mais verdade.
+        declarationError:
+          paid && state.declarationError?.stopId === paid.deliveryId
+            ? null
+            : state.declarationError,
+      };
+    }
+    case "shake":
+      return { ...state, shake: state.shake + 1 };
+    case "toast":
+      return state.toast === action.toast
+        ? state
+        : { ...state, toast: action.toast };
+    case "celebrate":
+      return state.celebrate === action.celebrate
+        ? state
+        : { ...state, celebrate: action.celebrate };
     default:
       return state;
   }
@@ -1199,6 +1347,20 @@ function applyView(
     stillAsks: (stop: CourierStop) => boolean,
   ): T =>
     otherRun ? (null as T) : keepForStop(held, state.view, view, stillAsks);
+  /*
+   * A CONTA MUDOU DEPOIS DO "RECEBI" (PAY10, Portal v2): a confirmacao era de
+   * outro valor. Ela cai, a porta volta ao pagamento, e a frase diz por que —
+   * o "Entreguei" nunca declara um valor que ele nao conferiu.
+   */
+  const paidBefore = !otherRun && state.doorPaid ? state.doorPaid : null;
+  const repriced = paidBefore
+    ? view.run.stops.find(
+        (stop) =>
+          stop.deliveryId === paidBefore.stopId &&
+          stop.canDeliver &&
+          doorDue(stop) !== paidBefore.due,
+      )
+    : undefined;
   return {
     ...state,
     phase: "ready",
@@ -1248,9 +1410,25 @@ function applyView(
      * a retentativa a leva de novo.
      */
     declarationDraft: keep(state.declarationDraft, needsDeclaration),
-    declarationError: keep(state.declarationError, needsDeclaration),
+    declarationError: repriced
+      ? { stopId: repriced.deliveryId, text: ct.pay.changed }
+      : keep(state.declarationError, needsDeclaration),
     codeOk: keep(state.codeOk, (stop) => stop.canDeliver && !stop.requiresCode),
     incident: otherRun ? null : state.incident,
+    /*
+     * A SAIDA NOVA COMECA PELA SAIDA (Portal v2, V3-RUN02): a porta, o detalhe
+     * ou a folha abertos eram da corrida anterior — a tela volta para "Agora",
+     * onde a corrida nova se apresenta.
+     */
+    screen: otherRun ? null : state.screen,
+    sheet: otherRun ? null : state.sheet,
+    /*
+     * A PORTA v2: o pagamento confirmado no passo 2 vale so enquanto a mesma
+     * parada, na mesma tentativa, ainda pode ser concluida. As sacolas
+     * marcadas sao da saida que estava na tela.
+     */
+    doorPaid: repriced ? null : keep(state.doorPaid, (stop) => stop.canDeliver),
+    bags: otherRun ? [] : state.bags,
     /*
      * O ERRO DO TOQUE NAO E APAGADO POR UMA LEITURA (15.1): fica enquanto o
      * alvo ainda pede aquele toque — a parada que ainda chega/entrega (ou

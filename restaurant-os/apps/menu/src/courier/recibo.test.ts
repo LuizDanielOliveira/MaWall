@@ -216,9 +216,20 @@ async function mount(
 const custody = (root: HTMLElement) =>
   root.querySelector('[data-section="custody"]');
 
-test("V3-FIN06: na volta, o cartao mostra a custodia do SERVIDOR — esperado, vendas, fundo e os eletronicos por parada", async () => {
+/*
+ * O PORTAL v2 (30/09/2026) mostra o dinheiro da loja DEPOIS do "Voltei", na
+ * espera pela loja: a linha "Dinheiro para acertar" (o esperado do recibo) e
+ * a custodia inteira recolhida em "Ver o recibo do dinheiro". Na volta, antes
+ * do toque, o desenho e so o caminho ate a loja — o recibo ja e lido ali.
+ */
+const esperando = (raw: Raw) => {
+  raw.run.canReturn = false;
+  raw.run.courierReportedReturnAt = "2026-09-18T23:10:00.000Z";
+};
+
+test("V3-FIN06: na espera da loja, a custodia do SERVIDOR — esperado, vendas, fundo e os eletronicos por parada", async () => {
   const asked: string[] = [];
-  const h = await mount(voltando(), {
+  const h = await mount(voltando(esperando), {
     fetchReceipt: async (_token: string, runId: string) => {
       asked.push(runId);
       return receipt();
@@ -228,7 +239,15 @@ test("V3-FIN06: na volta, o cartao mostra a custodia do SERVIDOR — esperado, v
     assert.deepEqual(asked, [RUN], "o recibo DESTA corrida, uma vez");
     const block = custody(h.root);
     assert.ok(block, "o bloco da custodia existe");
-    assert.ok(block.closest(".crun-ret"), "dentro do cartao da volta");
+    assert.ok(
+      block.closest('details[data-detail="custody"]'),
+      "recolhida em Ver o recibo do dinheiro",
+    );
+    // A linha do desenho le o MESMO esperado do servidor.
+    assert.match(
+      text(h.root.querySelector(".crun-ledger")),
+      /Dinheiro para acertar\s*R\$ 114,90/,
+    );
     const said = text(block);
     assert.match(said, /Esperado pela loja\s*R\$ 114,90/);
     assert.match(said, /Vendas em dinheiro\s*R\$ 84,90/);
@@ -243,7 +262,7 @@ test("V3-FIN06: na volta, o cartao mostra a custodia do SERVIDOR — esperado, v
 });
 
 test("V3-FIN06: esperado nulo (parada sem forma) vira frase, nunca numero", async () => {
-  const h = await mount(voltando(), {
+  const h = await mount(voltando(esperando), {
     fetchReceipt: async () =>
       receipt({
         custody: { expectedCashCents: null },
@@ -254,6 +273,11 @@ test("V3-FIN06: esperado nulo (parada sem forma) vira frase, nunca numero", asyn
     const said = text(custody(h.root));
     assert.match(said, /A loja confere 1 parada na volta/);
     assert.doesNotMatch(said, /Esperado pela loja/);
+    // E a linha do desenho tambem nao inventa numero.
+    assert.match(
+      text(h.root.querySelector(".crun-ledger")),
+      /Dinheiro para acertar\s*a loja confere/,
+    );
   } finally {
     h.close();
   }
@@ -312,14 +336,19 @@ test("V3-FIN05 / FIN06: recolhida com acerto pendente — o contado e a diferenc
 });
 
 test("o recibo que nao vem (404, rede) diz que o resumo esta indisponivel — e o portal NAO vira 'link vencido'", async () => {
-  const h = await mount(voltando(), {
+  const h = await mount(voltando(esperando), {
     fetchReceipt: async () => {
       throw new CourierRunError("gone", 404);
     },
   });
   try {
     assert.equal(h.app.state().phase, "ready");
-    assert.match(text(h.root.querySelector(".crun-ret")), /Resumo do dinheiro indisponível agora/);
+    assert.match(text(h.root.querySelector("main")), /Resumo do dinheiro indisponível agora/);
+    // Sem recibo, nenhum numero na linha do dinheiro.
+    assert.match(
+      text(h.root.querySelector(".crun-ledger")),
+      /Dinheiro para acertar\s*—/,
+    );
   } finally {
     h.close();
   }
@@ -573,26 +602,20 @@ test("V3-FIN07: o ganho do Hoje segue a entrega — a linha estimada diz 'estima
     / /g,
     " ",
   );
-  // A linha ainda sem a volta: valor ESTIMADO, dito na propria linha.
-  assert.ok(html.includes('<li data-pay="estimated">'));
-  // Em linha propria: ao lado do km ela espremia o bairro (captura 4.7).
-  assert.ok(
-    html.includes("<b>R$ 7,00</b><span>2,1 km</span><span>estimado</span>"),
-  );
+  // A linha ainda sem a volta: valor ESTIMADO, dito na propria linha (abaixo
+  // do valor, em linha propria — ao lado do km ela espremia o bairro, 4.7).
+  assert.equal(count(html, 'data-pay="estimated"'), 1);
+  assert.ok(html.includes("R$ 7,00<small>estimado</small>"));
+  assert.ok(html.includes("#D-2001 · 19:31 → 19:52 · 2,1 km"));
   // A que voltou: o valor, sem palavra nenhuma a mais — nunca "pago".
-  assert.equal(count(html, "<b>R$ 7,00</b><span>4,2 km</span>"), 2);
+  assert.equal(count(html, '<span class="crun-hist__pay">R$ 7,00</span>'), 2);
   // O total e da mesma coorte da Central, e a legenda conta a estimada.
   assert.ok(html.includes("R$ 21,00"));
   assert.ok(html.includes("3 entregas com valor · 1 estimada até a volta"));
   // V3-UX08: entregas FEITAS; a relatada sem acerto e dinheiro da loja.
-  assert.ok(
-    html.includes(
-      '<span class="crun-big">3</span><span class="crun-lbl">entregas feitas</span>',
-    ),
-  );
-  assert.ok(html.includes("1 ainda sem acerto com a loja"));
+  assert.ok(html.includes("<p><b>3</b><span>entregas</span><small>1 ainda sem acerto com a loja</small></p>"));
   assert.doesNotMatch(html, /restaurante confirmar|entregas confirmadas/);
-  const pay = html.slice(html.indexOf('class="crun-card crun-stats"'));
+  const pay = html.slice(html.indexOf('class="crun-earncard"'));
   assert.doesNotMatch(pay, /\b[Pp]ago\b|[Tt]ransferid/);
 });
 

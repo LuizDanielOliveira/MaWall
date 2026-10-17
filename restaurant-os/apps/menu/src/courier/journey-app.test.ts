@@ -44,8 +44,8 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function makeView(): CourierRunView {
-  const original = parseRunView(fixture);
+function makeView(raw: unknown = fixture): CourierRunView {
+  const original = parseRunView(raw);
   return {
     ...original,
     tracking: TRACKING_OFF,
@@ -59,6 +59,26 @@ function makeView(): CourierRunView {
       ...entry,
       deliveryId: `history-${index}`,
     })),
+  };
+}
+
+/*
+ * O PORTAL v2 (Claude Design, 30/09/2026): o botao preso da parada da vez so
+ * vira "Concluir entrega" depois do "Cheguei" aceito, e e ele que abre a
+ * PORTA — codigo, pagamento e entrega, um passo por vez. `noLocal` e a parada
+ * com a chegada ja registrada pelo servidor.
+ */
+function noLocal(view: CourierRunView, id = "del-1042"): CourierRunView {
+  return {
+    ...view,
+    run: {
+      ...view.run,
+      stops: view.run.stops.map((stop) =>
+        stop.deliveryId === id
+          ? { ...stop, arrivedAt: view.serverNow, canArrive: false }
+          : stop,
+      ),
+    },
   };
 }
 
@@ -216,6 +236,32 @@ async function mount(options: HarnessOptions = {}) {
     mapToken: "pk.test-public-mapbox-token",
   });
   await tick();
+  const click = (selector: string) => {
+    const target = root.querySelector(selector) as HTMLElement | null;
+    assert.ok(target, `missing control: ${selector}`);
+    target.click();
+  };
+  /** Abre a porta da parada pelo botao preso "Concluir entrega". */
+  const door = (id = "del-1042") =>
+    click(`[data-action="door"][data-id="${id}"]`);
+  /**
+   * A porta ate o "Entreguei": abre e, quando ha o que receber, confirma o
+   * passo do pagamento (local — nada sai do aparelho nesse toque).
+   */
+  const toDeliver = (id = "del-1042") => {
+    door(id);
+    if (root.querySelector(`[data-action="pay-ok"][data-id="${id}"]`))
+      click(`[data-action="pay-ok"][data-id="${id}"]`);
+    assert.ok(
+      root.querySelector(`[data-action="deliver"][data-id="${id}"]`),
+      "a porta chegou ao passo da entrega",
+    );
+  };
+  /** A viagem de uma entrega: o detalhe dela (tela empurrada) e, dele, o trajeto. */
+  const trip = (id = "del-1042") => {
+    click(`[data-action="open-stop"][data-id="${id}"]`);
+    click(`[data-action="journey"][data-id="${id}"]`);
+  };
   return {
     root,
     window,
@@ -223,11 +269,10 @@ async function mount(options: HarnessOptions = {}) {
     app,
     stored,
     scrolls,
-    click(selector: string) {
-      const target = root.querySelector(selector) as HTMLElement | null;
-      assert.ok(target, `missing control: ${selector}`);
-      target.click();
-    },
+    click,
+    door,
+    toDeliver,
+    trip,
     tab(name: string) {
       window.location.hash = name;
       window.dispatchEvent(new window.HashChangeEvent("hashchange"));
@@ -248,7 +293,7 @@ async function mount(options: HarnessOptions = {}) {
 }
 
 test("accepted delivery advances focus to the next stop and then to the return card", async () => {
-  let view = makeView();
+  let view = noLocal(makeView());
   const pending = deferred<CourierRunView>();
   const h = await mount({
     view,
@@ -256,15 +301,15 @@ test("accepted delivery advances focus to the next stop and then to the return c
   });
   try {
     const action = '[data-action="deliver"][data-id="del-1042"]';
+    h.toDeliver();
     const button = h.root.querySelector(action) as HTMLElement;
     button.focus();
     h.click(action);
     await tick();
     assert.ok(h.root.querySelector(`${action}[aria-busy="true"]`));
+    // Sem resposta, nada adianta: a porta continua a da 1042.
     assert.equal(
-      h.root
-        .querySelector('.crun-stop[data-state="active"]')
-        ?.getAttribute("data-stop"),
+      h.root.querySelector(".crun-door")?.getAttribute("data-stop"),
       "del-1042",
     );
     view = {
@@ -286,6 +331,10 @@ test("accepted delivery advances focus to the next stop and then to the return c
     };
     pending.resolve(view);
     await tick();
+    // Aceita: a porta fecha de volta para a rota, a festa sobe e o foco vai
+    // para o proximo destino.
+    assert.equal(h.app.state().screen, null);
+    assert.equal(h.app.state().celebrate?.title, "Entrega concluída");
     assert.equal(
       h.window.document.activeElement?.getAttribute("data-stop"),
       "del-1045",
@@ -294,13 +343,16 @@ test("accepted delivery advances focus to the next stop and then to the return c
     h.close();
   }
 
-  const finalView = {
-    ...view,
-    run: {
-      ...view.run,
-      stops: view.run.stops.map((stop) => ({ ...stop, requiresCode: false })),
+  const finalView = noLocal(
+    {
+      ...view,
+      run: {
+        ...view.run,
+        stops: view.run.stops.map((stop) => ({ ...stop, requiresCode: false })),
+      },
     },
-  };
+    "del-1045",
+  );
   const last = await mount({
     view: finalView,
     api: {
@@ -319,12 +371,15 @@ test("accepted delivery advances focus to the next stop and then to the return c
     },
   });
   try {
+    last.toDeliver("del-1045");
     last.click('[data-action="deliver"][data-id="del-1045"]');
     await tick();
     assert.equal(last.window.document.activeElement?.className, "crun-ret");
-    assert.ok(last.root.querySelector('main .crun-ret [data-action="return"]'));
+    // O "Voltei para a loja" e o botao preso; o cartao da volta leva o
+    // caminho ate a loja uma vez so.
+    assert.ok(last.root.querySelector('.crun-dock [data-action="return"]'));
     assert.equal(
-      last.root.querySelectorAll(".crun-return-directions").length,
+      last.root.querySelectorAll('.crun-ret [data-id="branch"]').length,
       1,
     );
   } finally {
@@ -335,7 +390,9 @@ test("accepted delivery advances focus to the next stop and then to the return c
 /*
  * O SELETOR "COMO O CLIENTE PAGOU" (26/09/2026), costurado: o toque escolhe, o
  * "Entreguei" leva o corpo, a falha preserva a escolha para a retentativa, e a
- * resposta aponta a proxima parada sem voltar ao topo.
+ * resposta aponta a proxima parada. No portal v2 o seletor mora no passo do
+ * pagamento da porta, e o "Entreguei" e o passo seguinte: o corpo que sai e o
+ * da escolha feita no passo anterior.
  */
 function withPayment(
   view: CourierRunView,
@@ -369,7 +426,9 @@ function withPayment(
 }
 
 test("a payment choice rides on Entreguei, survives a failed tap and is re-sent unchanged on retry", async () => {
-  const view = withPayment(makeView(), "del-1042", { method: "UNKNOWN" });
+  const view = withPayment(noLocal(makeView()), "del-1042", {
+    method: "UNKNOWN",
+  });
   const sent: unknown[] = [];
   const keys: unknown[] = [];
   let offline = true;
@@ -386,6 +445,7 @@ test("a payment choice rides on Entreguei, survives a failed tap and is re-sent 
   });
   try {
     const debit = '[data-action="declare"][data-method="DEBIT_MACHINE"]';
+    h.door();
     (h.root.querySelector(debit) as HTMLElement).focus();
     h.click(debit);
     assert.equal(
@@ -397,26 +457,29 @@ test("a payment choice rides on Entreguei, survives a failed tap and is re-sent 
       "DEBIT_MACHINE",
       "the tapped choice keeps focus through the rerender",
     );
+    h.click('[data-action="pay-ok"][data-id="del-1042"]');
+    assert.deepEqual(sent, [], "confirming the payment step sends nothing");
     h.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
     assert.deepEqual(sent, [{ paymentMethod: "DEBIT_MACHINE" }]);
-    // Offline: the choice stays on screen, the stop stays active, and the
-    // retry sends the SAME declaration (same key inside api.ts).
-    assert.ok(h.root.querySelector('[role="alert"]'));
-    // Entregas V3 3.3: the drop is UNCERTAIN, not "not registered" — the card
-    // says so and offers "Conferir envio", which is now the retry gesture.
+    // Offline: the choice stays in the draft, the door stays on this stop,
+    // and the retry sends the SAME declaration (same key inside api.ts).
+    // Entregas V3 3.3: the drop is UNCERTAIN, not "not registered" — the door
+    // says so and offers "Conferir envio", which is now the retry gesture;
+    // the warning toast drops from the top.
     assert.equal(
-      h.root.querySelector(".crun-unsettled span")?.textContent,
+      h.root.querySelector(".crun-door .crun-unsettled span")?.textContent,
       "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.",
     );
+    assert.equal(h.app.state().toast?.kind, "warn");
+    assert.equal(h.app.state().toast?.title, "Sem confirmação do envio");
+    assert.deepEqual(h.app.state().declarationDraft, {
+      stopId: "del-1042",
+      method: "DEBIT_MACHINE",
+      tendered: null,
+    });
     assert.equal(
-      h.root.querySelector(debit)?.getAttribute("aria-pressed"),
-      "true",
-    );
-    assert.equal(
-      h.root
-        .querySelector('.crun-stop[data-state="active"]')
-        ?.getAttribute("data-stop"),
+      h.root.querySelector(".crun-door")?.getAttribute("data-stop"),
       "del-1042",
     );
     offline = false;
@@ -444,7 +507,9 @@ test("a payment choice rides on Entreguei, survives a failed tap and is re-sent 
  * depois no mesmo aparelho, que comeca do servidor, sem nada da pagina velha.
  */
 test("D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link foi revogado recebe 404 — o rascunho e descartado com mensagem clara e nada e reenviado ao link novo", async () => {
-  const view = withPayment(makeView(), "del-1042", { method: "UNKNOWN" });
+  const view = withPayment(noLocal(makeView()), "del-1042", {
+    method: "UNKNOWN",
+  });
   const NEW_TOKEN = "private-portal-credential-20260927-reissued";
   const deliveredCalls: Array<{
     token: string;
@@ -475,15 +540,21 @@ test("D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link f
   const deliver = '[data-action="deliver"][data-id="del-1042"]';
   const debit = '[data-action="declare"][data-method="DEBIT_MACHINE"]';
   try {
+    // A porta: a forma no passo do pagamento, depois o "Entreguei".
+    h.door();
     h.click(debit);
+    assert.equal(
+      h.root.querySelector(debit)?.getAttribute("aria-pressed"),
+      "true",
+    );
+    h.click('[data-action="pay-ok"][data-id="del-1042"]');
     h.click(deliver);
     await tick();
     // Offline: o comando ficou pendente na tela, com a escolha guardada.
     assert.equal(deliveredCalls.length, 1);
-    assert.ok(h.root.querySelector('[role="alert"]'));
     assert.equal(
-      h.root.querySelector(debit)?.getAttribute("aria-pressed"),
-      "true",
+      h.root.querySelector(".crun-door .crun-unsettled span")?.textContent,
+      "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.",
     );
     assert.deepEqual(h.app.state().declarationDraft, {
       stopId: "del-1042",
@@ -550,24 +621,27 @@ test("D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link f
     );
     assert.equal(fresh.app.state().declarationDraft, null);
     assert.equal(
-      fresh.root.querySelector(debit)?.getAttribute("aria-pressed"),
-      "false",
-      "a escolha da pagina velha nao reaparece pre-marcada",
-    );
-    assert.equal(
       fresh.root
-        .querySelector('.crun-stop[data-state="active"]')
+        .querySelector('.crun-stop[data-state="arrived"]')
         ?.getAttribute("data-stop"),
       "del-1042",
       "a parada continua a da vez: so um toque novo, no link novo, a entrega",
     );
+    // A porta do link novo comeca do passo do pagamento, sem nada marcado.
+    fresh.door();
+    assert.equal(
+      fresh.root.querySelector(debit)?.getAttribute("aria-pressed"),
+      "false",
+      "a escolha da pagina velha nao reaparece pre-marcada",
+    );
+    assert.equal(fresh.root.querySelector(deliver), null);
   } finally {
     fresh.close();
   }
 });
 
-test("Entreguei without a choice still goes out with no body, names the next stop and moves focus without scrolling to the top", async () => {
-  const view = withPayment(makeView(), "del-1042", {
+test("Entreguei without a choice still goes out with no body, names the next stop and lands on it at the top of the route", async () => {
+  const view = withPayment(noLocal(makeView()), "del-1042", {
     method: "CARD_ON_DELIVERY",
   });
   const sent: unknown[] = [];
@@ -598,11 +672,14 @@ test("Entreguei without a choice still goes out with no body, names the next sto
     },
   });
   try {
+    h.door();
     assert.ok(
       h.root.querySelector(
         '[data-action="declare"][data-method="CREDIT_MACHINE"]',
       ),
     );
+    // The payment step does not demand a choice from the old API either.
+    h.click('[data-action="pay-ok"][data-id="del-1042"]');
     h.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
     assert.deepEqual(
@@ -612,26 +689,26 @@ test("Entreguei without a choice still goes out with no body, names the next sto
     );
     // V3-CMD07: a frase nomeia a entrega TOCADA (#D-1042) e aponta a próxima.
     assert.equal(
-      h.root.querySelector('[role="status"]')?.textContent,
+      h.root.querySelector('[role="status"][data-key="announce"]')?.textContent,
       "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros",
     );
     assert.equal(
       h.window.document.activeElement?.getAttribute("data-stop"),
       "del-1045",
     );
-    assert.deepEqual(
-      h.scrolls,
-      [],
-      "no scrollTo(top): the list updates in place",
-    );
+    // Portal v2: the door closes back to the route, which starts at the top —
+    // the next destination is the first thing under the header. The route's
+    // old offset (325) is NOT restored: it would hide the next stop.
+    assert.equal(h.scrolls.at(-1), 0);
+    assert.ok(!h.scrolls.includes(325), "the old list offset is not restored");
     assert.equal(h.app.state().declarationDraft, null);
   } finally {
     h.close();
   }
 });
 
-test("cash without a combined note: Entreguei sends CASH with the prefilled total; a garbled note is refused inside the card without a POST", async () => {
-  const view = withPayment(makeView(), "del-1042", {
+test("cash without a combined note: Entreguei sends CASH with the prefilled total; a garbled note is refused inside the door without a POST", async () => {
+  const view = withPayment(noLocal(makeView()), "del-1042", {
     method: "CASH_ON_DELIVERY",
     changeForCents: null,
   });
@@ -646,25 +723,35 @@ test("cash without a combined note: Entreguei sends CASH with the prefilled tota
     },
   });
   try {
+    h.door();
     const field = h.root.querySelector(
       '[data-action="declare-tendered"][data-id="del-1042"]',
     ) as HTMLInputElement;
     assert.equal(field.value, "84,90");
     field.value = "abc";
     field.dispatchEvent(new h.window.Event("input", { bubbles: true }));
-    h.click('[data-action="deliver"][data-id="del-1042"]');
+    // The payment step validates with the SAME rule the delivery body uses:
+    // a garbled note never advances to "Entreguei".
+    h.click('[data-action="pay-ok"][data-id="del-1042"]');
     await tick();
     assert.deepEqual(sent, [], "a note the page cannot read is never sent");
     assert.equal(
-      h.root.querySelector(".crun-declare [role='alert']")?.textContent,
+      h.root.querySelector(".crun-door .crun-declare__err[role='alert']")
+        ?.textContent,
       "Confira a nota recebida: só números, em reais.",
     );
-    // He fixes the note: the same field, the same tap.
+    assert.equal(
+      h.root.querySelector('[data-action="deliver"][data-id="del-1042"]'),
+      null,
+    );
+    assert.equal(h.app.state().toast?.title, "Falta um passo");
+    // He fixes the note: the same field, the same steps.
     const again = h.root.querySelector(
       '[data-action="declare-tendered"][data-id="del-1042"]',
     ) as HTMLInputElement;
     again.value = "100";
     again.dispatchEvent(new h.window.Event("input", { bubbles: true }));
+    h.click('[data-action="pay-ok"][data-id="del-1042"]');
     h.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
     assert.deepEqual(sent, [{ paymentMethod: "CASH", tenderedCents: 10000 }]);
@@ -682,6 +769,7 @@ test("cash without a combined note: Entreguei sends CASH with the prefilled tota
     },
   });
   try {
+    plain.toDeliver();
     plain.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
     assert.deepEqual(sent.at(-1), {
@@ -711,28 +799,31 @@ test("after the last stop the success line points to the return and the return c
     },
   };
   const h = await mount({
-    view: {
+    view: noLocal({
       ...view,
       run: {
         ...view.run,
         stops: view.run.stops.map((stop) => ({ ...stop, requiresCode: false })),
       },
-    },
+    }),
     api: { reportDelivered: async () => structuredClone(finalView) },
   });
   try {
+    h.toDeliver();
     h.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
     assert.equal(
-      h.root.querySelector('[role="status"]')?.textContent,
-      "Entrega #D-1042 registrada. Foi a última parada — use Cheguei à loja ao chegar.",
+      h.root.querySelector('[role="status"][data-key="announce"]')?.textContent,
+      "Entrega #D-1042 registrada. Foi a última parada — use Voltei para a loja ao chegar.",
     );
     assert.equal(h.window.document.activeElement?.className, "crun-ret");
-    assert.equal(
-      h.root.querySelector(".crun-ret__summary")?.textContent,
-      "3 entregas relatadas nesta rota",
-    );
-    assert.ok(h.root.querySelector('.crun-ret [data-action="return"]'));
+    // O resumo da saida (desenho v2): uma linha por parada, as tres entregues.
+    const rows = [
+      ...h.root.querySelectorAll(".crun-sum .crun-sum__row"),
+    ] as HTMLElement[];
+    assert.equal(rows.length, 3);
+    assert.ok(rows.every((row) => row.dataset.tone === "done"));
+    assert.ok(h.root.querySelector('.crun-dock [data-action="return"]'));
   } finally {
     h.close();
   }
@@ -740,6 +831,7 @@ test("after the last stop the success line points to the return and the return c
 
 test("a failed delivery keeps its controls and does not advance to a new destination", async () => {
   const h = await mount({
+    view: noLocal(makeView()),
     api: {
       reportDelivered: async () => {
         throw new Error("offline");
@@ -748,77 +840,131 @@ test("a failed delivery keeps its controls and does not advance to a new destina
   });
   try {
     const action = '[data-action="deliver"][data-id="del-1042"]';
+    h.toDeliver();
     (h.root.querySelector(action) as HTMLElement).focus();
     h.click(action);
     await tick();
     /*
-     * Entregas V3 3.3: a failure without an answer is UNCERTAIN. The card
+     * Entregas V3 3.3: a failure without an answer is UNCERTAIN. The door
      * keeps its "Entreguei" (locked until the outcome is known, so no second
      * intention goes out on top of it) and the control that acts now is
-     * "Conferir envio", enabled, in the same card. The page says it does not
+     * "Conferir envio", enabled, in the same door. The page says it does not
      * know — never "not registered".
      */
     assert.ok(h.root.querySelector(`${action}[disabled]`));
-    const card = h.root.querySelector('.crun-stop[data-stop="del-1042"]');
-    assert.ok(card?.querySelector('[data-action="reconcile"]:not([disabled])'));
-    assert.equal(
-      h.root
-        .querySelector('.crun-stop[data-state="active"]')
-        ?.getAttribute("data-stop"),
-      "del-1042",
-    );
+    const door = h.root.querySelector('.crun-door[data-stop="del-1042"]');
+    assert.ok(door?.querySelector('[data-action="reconcile"]:not([disabled])'));
     assert.equal(h.root.querySelector(".crun-ret"), null);
     assert.equal(
       h.root.querySelector('[role="status"][data-key="announce"]')?.textContent,
       "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.",
     );
     assert.doesNotMatch(h.root.textContent ?? "", /Não foi registrado/);
+    // Back on the route the same stop is still the one of the turn, and its
+    // card carries the same "Conferir envio".
+    h.click('[data-action="back"]');
+    const card = h.root.querySelector('.crun-stop[data-stop="del-1042"]');
+    assert.equal(card?.getAttribute("data-state"), "arrived");
+    assert.ok(card?.querySelector('[data-action="reconcile"]:not([disabled])'));
+    assert.equal(h.root.querySelector(".crun-ret"), null);
   } finally {
     h.close();
   }
 });
 
-test("opening a trip and going back preserves active tab, arrival guide and original focus", async () => {
-  const h = await mount();
+/*
+ * A parada relatada `del-1041` com o pagamento ja informado e ainda
+ * corrigivel (porta v2): o detail dela tem a dobra "Corrigir pagamento" — uma
+ * `<details>` do motoboy na mesma tela do "Ver trajeto desta entrega".
+ */
+function withCorrectableDeclaration(): CourierRunView {
+  const raw = structuredClone(fixture) as {
+    capabilities?: unknown;
+    run: { stops: Array<Record<string, unknown>> };
+  };
+  raw.capabilities = { doorPaymentV2: true };
+  for (const stop of raw.run.stops)
+    if (stop.deliveryId === "del-1041")
+      stop.payment = {
+        method: "CASH_ON_DELIVERY",
+        changeForCents: null,
+        totalCents: 7000,
+        declared: null,
+        needsDeclaration: false,
+        state: "DUE",
+        dueCents: 7000,
+        expected: "CASH_ON_DELIVERY",
+        allowedMethods: ["CASH", "CREDIT_MACHINE", "DEBIT_MACHINE"],
+        basis: { dueCents: 7000, state: "DUE", declarationRevision: 2 },
+        declaration: {
+          id: "decl-1",
+          revision: 2,
+          outcome: "RECEIVED",
+          reasonCode: null,
+          parts: [{ method: "CASH", amountCents: 7000, tenderedCents: 10000 }],
+          receivedCents: 7000,
+          changeCents: 3000,
+          at: "2026-09-18T22:51:00.000Z",
+          correctable: true,
+        },
+        proven: { paidCents: 0, online: "NONE" },
+      };
+  return makeView(raw);
+}
+
+test("opening a trip and going back preserves the active tab, the stop screen it came from, an open disclosure and the original focus", async () => {
+  const h = await mount({ view: withCorrectableDeclaration() });
   try {
-    const guide = h.root.querySelector(
-      'details[data-detail="arrival:del-1042"]',
+    // Portal v2: o trajeto mora no detalhe da entrega (tela empurrada).
+    h.click('[data-action="open-stop"][data-id="del-1041"]');
+    assert.deepEqual(h.app.state().screen, { type: "stop", id: "del-1041" });
+    const fold = h.root.querySelector(
+      'details[data-detail="fix:del-1041"]',
     ) as HTMLDetailsElement;
-    assert.ok(guide);
-    guide.open = true;
-    const trigger = '[data-action="journey"][data-id="del-1042"]';
+    assert.ok(fold);
+    fold.open = true;
+    const trigger = '[data-action="journey"][data-id="del-1041"]';
     (h.root.querySelector(trigger) as HTMLElement).focus();
     h.click(trigger);
     await tick();
-    assert.equal(h.app.state().journey?.id, "del-1042");
+    assert.equal(h.app.state().journey?.id, "del-1041");
     assert.equal(
       h.window.document.activeElement?.getAttribute("data-action"),
       "journey-close",
     );
+    // O "voltar" da viagem fica no cabecalho empurrado.
+    assert.ok(
+      h.root.querySelector('header .crun-back[data-action="journey-close"]'),
+    );
     h.click('[data-action="journey-close"]');
     assert.equal(h.app.state().tab, "agora");
     assert.equal(h.app.state().journey, null);
+    assert.deepEqual(h.app.state().screen, { type: "stop", id: "del-1041" });
+    assert.ok(h.root.querySelector('.crun-detail[data-stop="del-1041"]'));
     assert.equal(
       (
         h.root.querySelector(
-          'details[data-detail="arrival:del-1042"]',
+          'details[data-detail="fix:del-1041"]',
         ) as HTMLDetailsElement
       ).open,
       true,
     );
     assert.equal(
+      h.window.document.activeElement?.getAttribute("data-action"),
+      "journey",
+    );
+    assert.equal(
       h.window.document.activeElement?.getAttribute("data-id"),
-      "del-1042",
+      "del-1041",
     );
     assert.equal(h.scrolls.at(-1), 325);
-    assert.ok(h.root.querySelector('a[href^="https://www.google.com/maps/"]'));
   } finally {
     h.close();
   }
 });
 
 test("trip close reveals its trigger after an in-flight delivery becomes reported", async () => {
-  let view = makeView();
+  let view = noLocal(makeView());
   const pending = deferred<CourierRunView>();
   const h = await mount({
     view,
@@ -828,7 +974,12 @@ test("trip close reveals its trigger after an in-flight delivery becomes reporte
     },
   });
   try {
+    // O "Entreguei" sai e fica em voo; ele volta da porta, abre o detalhe da
+    // mesma entrega e, dele, a viagem.
+    h.toDeliver();
     h.click('[data-action="deliver"][data-id="del-1042"]');
+    h.click('[data-action="back"]');
+    h.click('[data-action="open-stop"][data-id="del-1042"]');
     h.click('[data-action="journey"][data-id="del-1042"]');
     await tick();
     view = {
@@ -850,22 +1001,23 @@ test("trip close reveals its trigger after an in-flight delivery becomes reporte
     await tick();
     assert.equal(h.app.state().journey?.id, "del-1042");
     h.click('[data-action="journey-close"]');
-    const disclosure = () =>
-      h.root.querySelector(
-        'details[data-detail="reported:del-1042"]',
-      ) as HTMLDetailsElement;
-    assert.equal(disclosure().open, true);
-    assert.equal(
-      h.window.document.activeElement?.getAttribute("data-action"),
-      "journey",
-    );
-    assert.equal(
-      h.window.document.activeElement?.getAttribute("data-id"),
-      "del-1042",
+    /*
+     * A entrega virou relatada com a viagem aberta. Fechar a viagem devolve
+     * o foco ao gatilho dela (o "Ver trajeto desta entrega") ou, se a tela
+     * dele saiu, a propria parada — nunca ao `body`.
+     */
+    const focused = () => h.window.document.activeElement as HTMLElement | null;
+    const ownedBy1042 = () =>
+      focused()?.getAttribute("data-id") === "del-1042" ||
+      focused()?.closest("[data-stop]")?.getAttribute("data-stop") ===
+        "del-1042";
+    assert.ok(
+      ownedBy1042(),
+      `foco perdido ao fechar a viagem: <${focused()?.tagName}>`,
     );
     view = { ...view, serverNow: "2026-09-22T20:00:00.000Z" };
     await h.app.refresh();
-    assert.equal(disclosure().open, true);
+    assert.ok(ownedBy1042(), "a leitura seguinte nao tira o foco dali");
   } finally {
     h.close();
   }
@@ -895,7 +1047,7 @@ test("a late trip response cannot reopen a closed view", async () => {
   const response = deferred<CourierJourney>();
   const h = await mount({ api: { fetchJourney: () => response.promise } });
   try {
-    h.click('[data-action="journey"][data-id="del-1042"]');
+    h.trip();
     h.click('[data-action="journey-close"]');
     response.resolve(journey());
     await tick();
@@ -1119,7 +1271,7 @@ test("selected route source and return leg survive polling and fresh journey dat
     },
   });
   try {
-    h.click('[data-action="journey"][data-id="del-1042"]');
+    h.trip();
     await tick();
     h.click('[data-action="journey-source"][data-id="planned"]');
     const returnControl = '[data-action="journey-leg"][data-id="returning"]';
@@ -1161,19 +1313,26 @@ test("selected route source and return leg survive polling and fresh journey dat
   }
 });
 
+/*
+ * Os numeros da viagem (desenho v2): valor, distancia e duracao, nessa ordem.
+ * A distancia e o SEGUNDO bloco.
+ */
+const tripDistance = (root: HTMLElement) =>
+  root.querySelector(".crun-trip-metrics > div:nth-child(2) b")?.textContent;
+
 test("a missing planned leg cannot appear as a complete round-trip distance", async () => {
   for (const missing of ["outboundMeters", "returnMeters"] as const) {
     const data = journey();
     data.planned[missing] = null;
     const h = await mount({ api: { fetchJourney: async () => data } });
     try {
-      h.click('[data-action="journey"][data-id="del-1042"]');
+      h.trip();
       await tick();
       h.click('[data-action="journey-source"][data-id="planned"]');
       assert.equal(
-        h.root.querySelector(".crun-trip-metrics b")?.textContent,
+        tripDistance(h.root),
         "—",
-        "Tudo must not sum an unknown distance as zero",
+        "ida e volta must not sum an unknown distance as zero",
       );
       assert.match(
         h.root.textContent ?? "",
@@ -1184,7 +1343,7 @@ test("a missing planned leg cannot appear as a complete round-trip distance", as
       const available = missing === "returnMeters" ? "outbound" : "returning";
       h.click(`[data-action="journey-leg"][data-id="${available}"]`);
       assert.equal(
-        h.root.querySelector(".crun-trip-metrics b")?.textContent,
+        tripDistance(h.root),
         missing === "returnMeters" ? "1,8 km" : "2,1 km",
         "the known leg remains available independently",
       );
@@ -1204,11 +1363,11 @@ test("complete planned legs add up and a zero-distance leg remains known", async
     data.planned.returnMeters = returnMeters;
     const h = await mount({ api: { fetchJourney: async () => data } });
     try {
-      h.click('[data-action="journey"][data-id="del-1042"]');
+      h.trip();
       await tick();
       h.click('[data-action="journey-source"][data-id="planned"]');
       assert.equal(
-        h.root.querySelector(".crun-trip-metrics b")?.textContent,
+        tripDistance(h.root),
         returnMeters === 0 ? "1,8 km" : "3,9 km",
       );
       assert.doesNotMatch(
@@ -1228,7 +1387,7 @@ test("GPS sample and interruption counts use singular and plural correctly", asy
     data.observed.outbound.gaps = count;
     const h = await mount({ api: { fetchJourney: async () => data } });
     try {
-      h.click('[data-action="journey"][data-id="del-1042"]');
+      h.trip();
       await tick();
       h.click('[data-action="journey-source"][data-id="observed"]');
       assert.match(
@@ -1255,7 +1414,7 @@ test("journey fetch failure keeps the route available and supports retry", async
     },
   });
   try {
-    h.click('[data-action="journey"][data-id="del-1042"]');
+    h.trip();
     await tick();
     assert.equal(h.app.state().phase, "ready");
     assert.ok(h.app.state().view?.run.stops.length);
@@ -1273,7 +1432,7 @@ test("journey fetch failure keeps the route available and supports retry", async
 test("image loading failure leaves trip details usable and hides the broken image", async () => {
   const h = await mount();
   try {
-    h.click('[data-action="journey"][data-id="del-1042"]');
+    h.trip();
     await tick();
     const image = h.root.querySelector("img[data-journey-map]");
     assert.ok(image);
@@ -1283,7 +1442,12 @@ test("image loading failure leaves trip details usable and hides the broken imag
     assert.equal(h.app.state().journey?.mapFailed, true);
     assert.equal(h.root.querySelector("img[data-journey-map]"), null);
     assert.match(h.root.textContent ?? "", /A imagem do mapa não carregou/);
-    assert.match(h.root.textContent ?? "", /Cada etapa da entrega/);
+    // O resto da viagem continua de pe: os numeros e a linha do tempo.
+    assert.ok(h.root.querySelector(".crun-trip-metrics"));
+    assert.match(
+      h.root.querySelector(".crun-trip-timeline")?.textContent ?? "",
+      /Linha do tempo.*Saiu da loja/,
+    );
     h.click('[data-action="journey-close"]');
     assert.equal(h.app.state().journey, null);
   } finally {
@@ -1293,13 +1457,7 @@ test("image loading failure leaves trip details usable and hides the broken imag
 
 test("external navigation is allowlisted and does not expose the private portal referrer", async () => {
   const h = await mount();
-  try {
-    const links = [
-      ...h.root.querySelectorAll<HTMLAnchorElement>(
-        '.crun-navigate a[href^="https:"]',
-      ),
-    ];
-    assert.ok(links.length >= 2);
+  const check = (links: HTMLAnchorElement[]) => {
     for (const link of links) {
       const url = new URL(link.href);
       assert.ok(
@@ -1311,6 +1469,31 @@ test("external navigation is allowlisted and does not expose the private portal 
       assert.equal(link.getAttribute("referrerpolicy"), "no-referrer");
       assert.ok(!link.href.includes(TOKEN));
     }
+  };
+  try {
+    // Portal v2: sem app escolhido, "Navegar" abre a folha com as opcoes.
+    h.click('[data-action="nav-sheet"][data-id="del-1042"]');
+    const options = [
+      ...h.root.querySelectorAll<HTMLAnchorElement>(
+        '.crun-sheet a[data-action="navigate"][href^="https:"]',
+      ),
+    ];
+    assert.equal(options.length, 2);
+    check(options);
+    // Com o app lembrado, o "Navegar" do cartao vira o link direto — com as
+    // mesmas regras.
+    h.click('.crun-sheet a[data-action="navigate"][data-provider="waze"]');
+    await tick();
+    assert.equal(h.app.state().sheet, null);
+    assert.equal(h.stored.get("courier:navigation:v1"), "waze");
+    const direct = [
+      ...h.root.querySelectorAll<HTMLAnchorElement>(
+        'a[data-action="navigate"][href^="https:"]',
+      ),
+    ];
+    assert.ok(direct.length >= 1);
+    assert.ok(direct.every((link) => link.dataset.provider === "waze"));
+    check(direct);
   } finally {
     h.close();
   }
@@ -1328,9 +1511,15 @@ test("hostile journey names render as text, with no extra elements or event hand
     },
   });
   try {
-    h.click('[data-action="journey"][data-id="del-1042"]');
+    h.trip();
     await tick();
-    assert.equal(h.root.querySelector("h1")?.textContent, hostile);
+    // Desenho v2: o codigo abre a linha de cima da viagem ("<codigo> · dia")
+    // e o bairro e o titulo dela.
+    assert.ok(
+      h.root
+        .querySelector(".crun-trip-route__head p")
+        ?.textContent?.startsWith(`${hostile} · `),
+    );
     assert.equal(
       h.root.querySelector(".crun-trip-route__head h2")?.textContent,
       hostile,
@@ -1389,7 +1578,7 @@ function deliveredFirstStop(view: CourierRunView): CourierRunView {
 }
 
 test("V3-SYN01: GET antigo que termina depois do POST de conclusao nao regride a parada", async () => {
-  const before = makeView();
+  const before = noLocal(makeView());
   const after = deliveredFirstStop(before);
   const staleRead = deferred<CourierRunView>();
   const command = deferred<CourierRunView>();
@@ -1409,6 +1598,7 @@ test("V3-SYN01: GET antigo que termina depois do POST de conclusao nao regride a
   try {
     h.interval(REFRESH_INTERVAL_MS); // GET A comeca
     await tick();
+    h.toDeliver();
     h.click('[data-action="deliver"][data-id="del-1042"]'); // POST comeca
     await tick();
     command.resolve(structuredClone(after)); // POST responde: parada 2 ativa
@@ -1429,9 +1619,14 @@ test("V3-SYN01: GET antigo que termina depois do POST de conclusao nao regride a
       "a leitura antiga nao pode devolver a parada entregue como ativa",
     );
     assert.equal(
+      h.root.querySelector('[data-action="door"][data-id="del-1042"]'),
+      null,
+      "a parada entregue nao pode voltar a oferecer Concluir entrega",
+    );
+    assert.equal(
       h.root.querySelector('[data-action="deliver"][data-id="del-1042"]'),
       null,
-      "a parada entregue nao pode voltar a oferecer Entreguei",
+      "nem o Entreguei",
     );
   } finally {
     h.close();
@@ -1439,7 +1634,7 @@ test("V3-SYN01: GET antigo que termina depois do POST de conclusao nao regride a
 });
 
 test("V3-SYN02: GET que responde com o POST em voo nao libera o comando nem um segundo envio", async () => {
-  const before = makeView();
+  const before = noLocal(makeView());
   const command = deferred<CourierRunView>();
   let delivers = 0;
   const h = await mount({
@@ -1453,6 +1648,7 @@ test("V3-SYN02: GET que responde com o POST em voo nao libera o comando nem um s
   });
   try {
     const action = '[data-action="deliver"][data-id="del-1042"]';
+    h.toDeliver();
     h.click(action); // POST em voo
     await tick();
     assert.ok(h.root.querySelector(`${action}[aria-busy="true"]`));
@@ -1536,7 +1732,7 @@ test("V3-SYN04: pedidos de leitura com outra em voo viram exatamente UMA releitu
  * nao vira segundo comando, porque quem decide e `canStart`.
  */
 test("V3-CMD02: toque duplo no Entreguei e Enter repetido no codigo fazem UMA chamada cada", async () => {
-  const view = makeView();
+  const view = noLocal(makeView());
   const command = deferred<CourierRunView>();
   let delivers = 0;
   const h = await mount({
@@ -1550,6 +1746,7 @@ test("V3-CMD02: toque duplo no Entreguei e Enter repetido no codigo fazem UMA ch
   });
   try {
     const action = '[data-action="deliver"][data-id="del-1042"]';
+    h.toDeliver();
     h.click(action);
     h.click(action);
     // Um clique que escapa do `disabled` (DOM atrasado) chega ao manipulador:
@@ -1560,7 +1757,10 @@ test("V3-CMD02: toque duplo no Entreguei e Enter repetido no codigo fazem UMA ch
     assert.equal(delivers, 1, "um gesto, um envio");
     command.resolve(structuredClone(view));
     await tick();
-    // Com o desfecho, um gesto NOVO sai normalmente: a trava nao prende.
+    // Com o desfecho, um gesto NOVO sai normalmente: a trava nao prende. A
+    // porta fechou com o aceite; ele a abre de novo.
+    assert.equal(h.app.state().screen, null);
+    h.toDeliver();
     h.click(action);
     await tick();
     assert.equal(delivers, 2);
@@ -1589,6 +1789,7 @@ test("V3-CMD02: toque duplo no Entreguei e Enter repetido no codigo fazem UMA ch
     },
   });
   try {
+    c.door(); // a porta abre no passo do codigo
     const field = c.root.querySelector(
       'input[data-action="code"][data-id="del-1042"]',
     ) as HTMLInputElement;
@@ -1726,15 +1927,24 @@ function pedindoCodigo(view: CourierRunView): CourierRunView {
 }
 
 test("V3-UX03 / V3-SYN06: a view nova com o campo do codigo focado mantem o no, os digitos e o cursor — e a mudanca aparece", async () => {
-  const pede = pedindoCodigo(makeView());
-  // O pagamento da parada muda na loja enquanto ele digita o codigo.
+  const pede = pedindoCodigo(noLocal(makeView()));
+  // O pagamento da parada muda na loja enquanto ele digita o codigo: o
+  // cliente pagou online, e a porta perde o passo do pagamento.
   const mudou: CourierRunView = {
     ...pede,
     run: {
       ...pede.run,
       stops: pede.run.stops.map((stop) =>
         stop.deliveryId === "del-1042"
-          ? { ...stop, payment: { ...stop.payment!, totalCents: 9990 } }
+          ? {
+              ...stop,
+              payment: {
+                ...stop.payment!,
+                method: "PAID_ONLINE",
+                changeForCents: null,
+                totalCents: null,
+              },
+            }
           : stop,
       ),
     },
@@ -1746,7 +1956,13 @@ test("V3-UX03 / V3-SYN06: a view nova com o campo do codigo focado mantem o no, 
       fetchRun: async () => structuredClone(++reads === 1 ? pede : mudou),
     },
   });
+  const steps = () =>
+    [...h.root.querySelectorAll(".crun-door__steps > span")].map((step) =>
+      step.textContent?.trim(),
+    );
   try {
+    h.door();
+    assert.deepEqual(steps(), ["Código", "Pagamento", "Entrega"]);
     const selector = 'input[data-action="code"][data-id="del-1042"]';
     const field = h.root.querySelector(selector) as HTMLInputElement;
     field.focus();
@@ -1764,13 +1980,12 @@ test("V3-UX03 / V3-SYN06: a view nova com o campo do codigo focado mantem o no, 
     assert.equal(field.value, "4829", "os digitos ficam");
     assert.equal(field.selectionStart, 2, "o cursor fica onde estava");
     assert.equal(field.selectionEnd, 2);
-    // E a mudanca critica aparece no cartao, sem esperar ele terminar.
+    // E a mudanca critica aparece na porta, sem esperar ele terminar: nada
+    // mais a receber, o passo do pagamento sai.
+    assert.deepEqual(steps(), ["Código", "Entrega"]);
     assert.match(
-      nbspFree(
-        h.root.querySelector('[data-stop="del-1042"] .crun-stop__pay')
-          ?.textContent,
-      ),
-      /R\$ 99,90/,
+      nbspFree(h.root.querySelector(".crun-door")?.textContent),
+      /Passo 1 de 2/,
     );
   } finally {
     h.close();
@@ -1880,8 +2095,9 @@ test("V3-UX06: uma mudanca de fundo na fila nao rouba foco nem scroll, nem poe o
     assert.equal(focusCalls, 0, "nenhum focus() numa mudanca de fundo");
     assert.equal(scrolled, 0);
     assert.deepEqual(h.scrolls, [], "nenhum scrollTo");
-    // 2) O foco no "Cheguei" da 1042, e a fila muda por baixo: o botao some
-    // da 1042 e nasce na 1045. O foco NAO pode cair no "Cheguei" da 1045.
+    // 2) O foco no "Cheguei no local" da 1042 (o botao preso embaixo, no
+    // desenho v2), e a fila muda por baixo: o botao da 1042 some e nasce o da
+    // 1045 no mesmo lugar. O foco NAO pode cair no "Cheguei" da 1045.
     (
       h.root.querySelector(
         '[data-action="arrive"][data-id="del-1042"]',
@@ -1889,7 +2105,11 @@ test("V3-UX06: uma mudanca de fundo na fila nao rouba foco nem scroll, nem poe o
     ).focus();
     await h.app.refresh();
     const active = h.window.document.activeElement as HTMLElement | null;
-    assert.notEqual(active?.getAttribute("data-id"), "del-1045");
+    assert.notEqual(
+      active?.getAttribute("data-id"),
+      "del-1045",
+      `o foco caiu no controle de outra parada: ${active?.outerHTML.slice(0, 120)}`,
+    );
     assert.equal(
       active?.closest("[data-stop]")?.getAttribute("data-stop"),
       "del-1042",
@@ -1909,12 +2129,12 @@ test("V3-UX06: uma mudanca de fundo na fila nao rouba foco nem scroll, nem poe o
  * Com a raiz inteira sendo trocada, a pagina SUSPENDIA a leitura de 60 s
  * enquanto o dedo estava no campo — e a liberacao da loja so aparecia quando
  * ele saisse dele. Com o redesenho localizado a suspensao sai: a leitura de
- * rotina passa, o campo continua o mesmo enquanto a parada pedir codigo, e o
- * "Entreguei" aparece assim que a loja libera.
+ * rotina passa, o campo continua o mesmo enquanto a parada pedir codigo, e a
+ * porta avanca para o passo seguinte assim que a loja libera.
  */
 test("V3-SYN05: a leitura de 60 s passa com o dedo no campo do codigo, sem perder o campo, e a liberacao da loja aparece", async () => {
-  const pede = pedindoCodigo(makeView());
-  const liberada = makeView();
+  const pede = pedindoCodigo(noLocal(makeView()));
+  const liberada = noLocal(makeView());
   let reads = 0;
   const h = await mount({
     view: pede,
@@ -1923,6 +2143,7 @@ test("V3-SYN05: a leitura de 60 s passa com o dedo no campo do codigo, sem perde
     },
   });
   try {
+    h.door();
     const selector = 'input[data-action="code"][data-id="del-1042"]';
     const field = h.root.querySelector(selector) as HTMLInputElement;
     field.focus();
@@ -1937,21 +2158,23 @@ test("V3-SYN05: a leitura de 60 s passa com o dedo no campo do codigo, sem perde
     assert.equal(h.window.document.activeElement, field);
     assert.equal(field.value, "48");
     assert.equal(field.selectionStart, 2);
-    // A loja liberou: a proxima leitura troca o campo pelo "Entreguei".
+    // A loja liberou: a proxima leitura troca o campo pelo passo seguinte
+    // da porta (o pagamento desta parada).
     h.interval(REFRESH_INTERVAL_MS);
     await tick();
     assert.equal(reads, 3);
     assert.equal(h.root.querySelector(selector), null);
     assert.ok(
-      h.root.querySelector('[data-action="deliver"][data-id="del-1042"]'),
+      h.root.querySelector('[data-action="pay-ok"][data-id="del-1042"]'),
     );
     assert.equal(h.app.state().codeDraft, null, "o rascunho sai com o campo");
-    // O foco fica no cartao da parada em que ele estava — nunca num botao.
+    // O foco fica na porta da parada em que ele estava — nunca num botao, e
+    // nunca no `body`.
+    const focused = h.window.document.activeElement as HTMLElement | null;
     assert.equal(
-      (h.window.document.activeElement as HTMLElement | null)?.getAttribute(
-        "data-stop",
-      ),
+      focused?.getAttribute("data-stop"),
       "del-1042",
+      `foco fora da porta: ${focused?.outerHTML.slice(0, 80)}`,
     );
   } finally {
     h.close();
@@ -2008,9 +2231,12 @@ const activeStop = (root: HTMLElement) =>
   root
     .querySelector('.crun-stop[data-state="active"]')
     ?.getAttribute("data-stop");
+/** A porta aberta (Portal v2): de qual parada ela e — nada adianta sem desfecho. */
+const doorOf = (root: HTMLElement) =>
+  root.querySelector(".crun-door")?.getAttribute("data-stop");
 
 test("V3-CMD01: o Entreguei commitou e a resposta se perdeu — 'Sem confirmacao', e o Conferir envio leva a MESMA chave e o MESMO corpo e confirma", async () => {
-  const before = v3(makeView());
+  const before = v3(noLocal(makeView()));
   const after = v3(deliveredFirstStop(makeView()), 11);
   // O servidor: a primeira chamada GRAVA e a resposta se perde no caminho (o
   // celular estoura a espera); a mesma chave depois devolve o recibo.
@@ -2044,15 +2270,17 @@ test("V3-CMD01: o Entreguei commitou e a resposta se perdeu — 'Sem confirmacao
   });
   try {
     const deliver = '[data-action="deliver"][data-id="del-1042"]';
+    h.toDeliver();
     h.click(deliver);
     await tick();
     assert.equal(server.facts, 1, "o servidor gravou");
-    // A tela NAO sabe — e diz isso, no cartao, sem mentir para nenhum lado.
+    // A tela NAO sabe — e diz isso, na porta, sem mentir para nenhum lado.
     assert.equal(unsettledText(h.root), UNCERTAIN);
     assert.equal(announced(h.root), UNCERTAIN);
     assert.doesNotMatch(h.root.textContent ?? "", /Não foi registrado/);
     assert.ok(h.root.querySelector(`${deliver}[disabled]`), "Entreguei trava");
-    assert.equal(activeStop(h.root), "del-1042", "nada adiantado");
+    assert.equal(doorOf(h.root), "del-1042", "nada adiantado");
+    assert.equal(h.app.state().celebrate, null, "nenhuma festa sem desfecho");
     // O envelope v2: chave da intencao, corpo com a tentativa.
     assert.match(
       sent[0]!.key,
@@ -2070,10 +2298,12 @@ test("V3-CMD01: o Entreguei commitou e a resposta se perdeu — 'Sem confirmacao
     assert.equal(sent[1]!.key, sent[0]!.key, "a mesma chave");
     assert.equal(sent[1]!.body, sent[0]!.body, "os mesmos bytes");
     assert.equal(server.facts, 1, "efeito unico");
-    // Confirmado pelo recibo: a parada seguinte e a da vez.
+    // Confirmado pelo recibo: a porta fecha e a parada seguinte e a da vez.
     assert.equal(h.root.querySelector(".crun-unsettled"), null);
+    assert.equal(doorOf(h.root), undefined);
     assert.equal(activeStop(h.root), "del-1045");
     assert.equal(announced(h.root), DELIVERED_NEXT);
+    assert.equal(h.app.state().celebrate?.title, "Entrega concluída");
     assert.deepEqual(h.app.state().commands, []);
     assert.equal(reads, 1, "o recibo resolveu, sem leitura a mais");
     // O envelope nunca foi para o aparelho: so a filial fica guardada.
@@ -2084,7 +2314,9 @@ test("V3-CMD01: o Entreguei commitou e a resposta se perdeu — 'Sem confirmacao
 });
 
 test("V3-CMD02 (reenvio): a MESMA intencao, reenviada ate dar certo, e sempre a mesma chave e o mesmo corpo — e nenhum toque cria outra por cima", async () => {
-  const before = withPayment(v3(makeView()), "del-1042", { method: "UNKNOWN" });
+  const before = withPayment(v3(noLocal(makeView())), "del-1042", {
+    method: "UNKNOWN",
+  });
   const after = v3(deliveredFirstStop(makeView()), 11);
   const sent: Sent[] = [];
   let failures = 3;
@@ -2104,7 +2336,9 @@ test("V3-CMD02 (reenvio): a MESMA intencao, reenviada ate dar certo, e sempre a 
   });
   try {
     const deliver = '[data-action="deliver"][data-id="del-1042"]';
+    h.door();
     h.click('[data-action="declare"][data-method="PIX_EXTERNAL"]');
+    h.click('[data-action="pay-ok"][data-id="del-1042"]');
     h.click(deliver);
     await tick();
     assert.equal(
@@ -2112,9 +2346,11 @@ test("V3-CMD02 (reenvio): a MESMA intencao, reenviada ate dar certo, e sempre a 
       UNCERTAIN,
       "503 nao prova que nao gravou",
     );
-    // Mudar de ideia depois do toque nao muda o que esta em voo, e um toque
-    // que escape do `disabled` nao vira outra intencao.
-    h.click('[data-action="declare"][data-method="CASH"]');
+    // Mudar de ideia depois do toque nao muda o que esta em voo: o seletor
+    // ficou no passo anterior, e a porta segue no "Entreguei" travado. E um
+    // toque que escape do `disabled` nao vira outra intencao.
+    assert.equal(h.root.querySelector('[data-action="declare"]'), null);
+    assert.equal(h.root.querySelector('[data-action="pay-ok"]'), null);
     const stale = h.root.querySelector(deliver) as HTMLElement;
     stale.removeAttribute("disabled");
     stale.dispatchEvent(new h.window.MouseEvent("click", { bubbles: true }));
@@ -2139,7 +2375,7 @@ test("V3-CMD02 (reenvio): a MESMA intencao, reenviada ate dar certo, e sempre a 
 });
 
 test("V3-CMD05: o codigo errado reenviado (mesma intencao) recebe a MESMA recusa sem gastar tentativa; um gesto novo e outra chave", async () => {
-  const view = v3(pedindoCodigo(makeView()));
+  const view = v3(pedindoCodigo(noLocal(makeView())));
   // O servidor: conta a tentativa na primeira vez que ve a chave e guarda a
   // recusa no recibo; a primeira resposta se perde na rede.
   const server = {
@@ -2189,6 +2425,7 @@ test("V3-CMD05: o codigo errado reenviado (mesma intencao) recebe a MESMA recusa
       );
   const refusal = () => h.root.querySelector(".crun-code__err")?.textContent;
   try {
+    h.door(); // a porta abre no passo do codigo
     type("111111");
     submit();
     await tick();
@@ -2239,15 +2476,17 @@ test("V3-CMD05: o codigo errado reenviado (mesma intencao) recebe a MESMA recusa
 });
 
 test("V3-CMD06: digitar (ou colar) os seis digitos nao confere nem entrega nada — so o gesto explicito", async () => {
-  const view = v3(pedindoCodigo(makeView()));
-  let codes = 0;
+  const view = v3(pedindoCodigo(noLocal(makeView())));
+  // O codigo aceito: o servidor tira o pedido de codigo daquela parada.
+  const accepted = v3(noLocal(makeView()));
+  const codes: string[] = [];
   let delivers = 0;
   const h = await mount({
     view,
     api: {
-      verifyDeliveryCode: async () => {
-        codes += 1;
-        return structuredClone(view);
+      verifyDeliveryCode: async (_token, _id, code) => {
+        codes.push(code);
+        return structuredClone(accepted);
       },
       reportDelivered: async () => {
         delivers += 1;
@@ -2256,18 +2495,26 @@ test("V3-CMD06: digitar (ou colar) os seis digitos nao confere nem entrega nada 
     },
   });
   try {
+    h.door();
     const field = h.root.querySelector(
       'input[data-action="code"][data-id="del-1042"]',
     ) as HTMLInputElement;
-    for (const typed of [
-      "4",
-      "48",
-      "482",
-      "4829",
-      "48291",
-      "482915",
-      "482 915",
-    ]) {
+    const go = '[data-action="code-go"][data-id="del-1042"]';
+    for (const typed of ["4", "48", "482", "4829", "48291"]) {
+      field.value = typed;
+      field.dispatchEvent(new h.window.Event("input", { bubbles: true }));
+    }
+    // Menos de seis digitos: o "Conferir codigo" fica cinza e o toque nele
+    // diz o que falta — e nada sai.
+    assert.equal(
+      h.root.querySelector(go)?.getAttribute("aria-disabled"),
+      "true",
+    );
+    h.click(go);
+    await tick();
+    assert.deepEqual(codes, [], "cinco digitos nunca saem");
+    assert.equal(h.app.state().toast?.title, "Falta um passo");
+    for (const typed of ["482915", "482 915"]) {
       field.value = typed;
       field.dispatchEvent(new h.window.Event("input", { bubbles: true }));
     }
@@ -2278,17 +2525,25 @@ test("V3-CMD06: digitar (ou colar) os seis digitos nao confere nem entrega nada 
     await tick();
     await tick();
     assert.equal(field.value, "482915");
-    assert.equal(codes, 0, "o sexto digito nao confere sozinho");
+    assert.deepEqual(codes, [], "o sexto digito nao confere sozinho");
     assert.equal(delivers, 0, "e muito menos entrega");
     assert.deepEqual(h.app.state().commands, []);
-    // So o gesto explicito ("Conferir"/Enter) manda — e conferir nao entrega.
-    h.root
-      .querySelector("form[data-code]")!
-      .dispatchEvent(
-        new h.window.Event("submit", { bubbles: true, cancelable: true }),
-      );
+    assert.equal(
+      h.root.querySelector(go)?.hasAttribute("aria-disabled"),
+      false,
+    );
+    // So o gesto explicito ("Conferir codigo"/Enter) manda — o codigo
+    // SOZINHO; conferir nao entrega.
+    h.click(go);
     await tick();
-    assert.equal(codes, 1);
+    assert.deepEqual(codes, ["482915"]);
+    assert.equal(delivers, 0);
+    // Aceito, a porta passa ao pagamento: a entrega e um gesto adiante.
+    assert.equal(h.root.querySelector('input[data-action="code"]'), null);
+    assert.ok(
+      h.root.querySelector('[data-action="pay-ok"][data-id="del-1042"]'),
+    );
+    assert.equal(h.app.state().toast?.title, "Código correto");
     assert.equal(delivers, 0);
   } finally {
     h.close();
@@ -2296,7 +2551,7 @@ test("V3-CMD06: digitar (ou colar) os seis digitos nao confere nem entrega nada 
 });
 
 test("conferencia por observacao: a leitura da volta ao foco ja mostra o Entreguei na mesma tentativa — confirmado sem reenviar, anunciado uma vez", async () => {
-  const before = v3(makeView());
+  const before = v3(noLocal(makeView()));
   const after = v3(deliveredFirstStop(makeView()), 11);
   let delivers = 0;
   let committed = false;
@@ -2312,6 +2567,7 @@ test("conferencia por observacao: a leitura da volta ao foco ja mostra o Entregu
     },
   });
   try {
+    h.toDeliver();
     h.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
     assert.equal(unsettledText(h.root), UNCERTAIN);
@@ -2346,8 +2602,8 @@ test("conferencia por observacao: a leitura da volta ao foco ja mostra o Entregu
 });
 
 test("conferencia com a entrega ja em OUTRA tentativa: recusado sem reenviar, a tela diz por que, e o toque novo e da tentativa nova", async () => {
-  const before = v3(makeView());
-  const again = v3(makeView(), 11, RUN_B, 2);
+  const before = v3(noLocal(makeView()));
+  const again = v3(noLocal(makeView()), 11, RUN_B, 2);
   let moved = false;
   const sent: Sent[] = [];
   const h = await mount({
@@ -2366,6 +2622,7 @@ test("conferencia com a entrega ja em OUTRA tentativa: recusado sem reenviar, a 
   });
   try {
     const deliver = '[data-action="deliver"][data-id="del-1042"]';
+    h.toDeliver();
     h.click(deliver);
     await tick();
     assert.equal(unsettledText(h.root), UNCERTAIN);
@@ -2376,13 +2633,19 @@ test("conferencia com a entrega ja em OUTRA tentativa: recusado sem reenviar, a 
     await tick();
     assert.equal(sent.length, 1, "a intencao velha nao sai de novo");
     assert.deepEqual(h.app.state().commands, []);
+    // A porta era da corrida anterior: fecha, e a tela diz por que.
+    assert.equal(h.app.state().screen, null);
+    assert.equal(h.root.querySelector(".crun-door"), null);
     assert.equal(
-      h.root.querySelector('.crun-stop[data-stop="del-1042"] .crun-stop__err')
-        ?.textContent,
-      STALE,
+      h.root.querySelector(".crun-banner")?.textContent?.includes(STALE),
+      true,
     );
     assert.equal(announced(h.root), STALE);
-    // O gesto novo e da tentativa NOVA.
+    // O gesto novo e da tentativa NOVA: o pagamento confirmado era da
+    // tentativa velha, e a porta reabre no passo dele.
+    assert.equal(h.app.state().doorPaid, null);
+    h.click('.crun-dock [data-action="door"][data-id="del-1042"]');
+    h.click('[data-action="pay-ok"][data-id="del-1042"]');
     assert.ok(h.root.querySelector(`${deliver}:not([disabled])`));
     h.click(deliver);
     await tick();
@@ -2419,6 +2682,7 @@ test("conferencia com a entrega ja em OUTRA tentativa: recusado sem reenviar, a 
     },
   });
   try {
+    g.toDeliver();
     g.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
     g.click('[data-action="reconcile"]');
@@ -2434,7 +2698,7 @@ test("conferencia com a entrega ja em OUTRA tentativa: recusado sem reenviar, a 
 });
 
 test("conferencia com o kernel ainda segurando o envio: 1, 2, 4 e 8 s entre cinco envios, 'Conferindo…' no meio, e volta a incerto", async () => {
-  const before = v3(makeView());
+  const before = v3(noLocal(makeView()));
   const waits: number[] = [];
   const gates: Array<{ resolve: (value: void) => void }> = [];
   let calls = 0;
@@ -2461,6 +2725,7 @@ test("conferencia com o kernel ainda segurando o envio: 1, 2, 4 e 8 s entre cinc
     },
   });
   try {
+    h.toDeliver();
     h.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
     // PENDING no primeiro envio: incerto, nunca recusa.
@@ -2590,8 +2855,13 @@ function pageshow(window: Window, persisted: boolean): Event {
   return event;
 }
 
+/*
+ * A conexao colada no nome (desenho v2): " · ao vivo", " · reconectando…",
+ * " · atualizado há N min". O separador e da composicao, nao do estado.
+ */
 const conn = (root: HTMLElement) =>
-  root.querySelector('[data-key="conn"]')?.textContent ?? null;
+  root.querySelector('[data-key="conn"]')?.textContent?.replace(/^ · /, "") ??
+  null;
 
 test("V3-SYN04: a mudanca entre a leitura e a escuta volta pelo cursor — o canal pergunta com a revisao da tela e a tela le a nova", async () => {
   const clock = syncClock();
@@ -2643,7 +2913,7 @@ test("V3-SYN04: a mudanca entre a leitura e a escuta volta pelo cursor — o can
       server.calls.map((call) => call.after),
       [10, 11],
     );
-    assert.equal(conn(h.root), "Conectado");
+    assert.equal(conn(h.root), "ao vivo");
     // Com o canal de pe, a recarga de 60 s nao le por conta propria.
     h.interval(REFRESH_INTERVAL_MS);
     await tick();
@@ -2790,7 +3060,7 @@ test("V3-SYN12: volta do Maps/Waze e bfcache repetidos — exatamente UM long-po
   }
 });
 
-test("canal caido: 'Reconectando…' no recuo, depois leitura periodica com 'Atualizado há N min', e de volta 'Conectado'", async () => {
+test("canal caido: 'reconectando…' no recuo, depois leitura periodica com 'atualizado há N min', e de volta 'ao vivo'", async () => {
   const clock = syncClock();
   const server = changesServer();
   let perf = 1000;
@@ -2810,10 +3080,10 @@ test("canal caido: 'Reconectando…' no recuo, depois leitura periodica com 'Atu
   const network = () => new CourierRunError("network", 0);
   try {
     // A vista acabou de chegar; o canal ainda nao respondeu.
-    assert.equal(conn(h.root), "Atualizado agora");
+    assert.equal(conn(h.root), "atualizado agora");
     server.calls[0]!.reject(network());
     await tick();
-    assert.equal(conn(h.root), "Reconectando…");
+    assert.equal(conn(h.root), "reconectando…");
     assert.deepEqual(clock.pending(), [1_000]);
     await clock.advance(1_000);
     server.calls[1]!.reject(network());
@@ -2825,11 +3095,11 @@ test("canal caido: 'Reconectando…' no recuo, depois leitura periodica com 'Atu
     server.calls[2]!.reject(network());
     await tick();
     assert.equal(h.app.state().sync.connection, "polling");
-    assert.equal(conn(h.root), "Atualizado há 3 min");
+    assert.equal(conn(h.root), "atualizado há 3 min");
     const before = reads;
     await clock.advance(15_000);
     assert.equal(reads, before + 1);
-    assert.equal(conn(h.root), "Atualizado agora");
+    assert.equal(conn(h.root), "atualizado agora");
     await clock.advance(22_500);
     assert.equal(reads, before + 2);
     assert.equal(server.calls.length, 3, "o canal espera o minuto");
@@ -2839,7 +3109,7 @@ test("canal caido: 'Reconectando…' no recuo, depois leitura periodica com 'Atu
     assert.equal(server.calls.length, 4);
     server.calls[3]!.resolve(10);
     await tick();
-    assert.equal(conn(h.root), "Conectado");
+    assert.equal(conn(h.root), "ao vivo");
     assert.equal(server.open().length, 1);
   } finally {
     h.close();
@@ -2922,7 +3192,7 @@ test("API sem canal (sem sync.channel): o canal nunca liga, e a recarga de 60 s 
       h.interval(REFRESH_INTERVAL_MS);
       await tick();
       assert.equal(reads, before + 1);
-      assert.equal(conn(h.root), "Atualizado agora");
+      assert.equal(conn(h.root), "atualizado agora");
     } finally {
       h.close();
     }
@@ -2934,9 +3204,9 @@ test("um aviso do canal rele a vista E confere o comando incerto — com a mesma
   const server = changesServer();
   const keys: Array<string | undefined> = [];
   const h = await mount({
-    view: channelView(10),
+    view: channelView(10, noLocal),
     api: {
-      fetchRun: async () => structuredClone(channelView(10)),
+      fetchRun: async () => structuredClone(channelView(10, noLocal)),
       fetchChanges: server.fetchChanges,
       reportDelivered: async (_token, _id, _declaration, deps) => {
         keys.push(deps?.idempotencyKey);
@@ -2965,6 +3235,7 @@ test("um aviso do canal rele a vista E confere o comando incerto — com a mesma
     syncTimers: clock,
   });
   try {
+    h.toDeliver();
     h.click('[data-action="deliver"][data-id="del-1042"]');
     await tick();
     assert.equal(h.app.state().commands[0]?.phase, "uncertain");

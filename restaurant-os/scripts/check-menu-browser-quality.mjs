@@ -297,11 +297,12 @@ const SLUG = "quality-storefront";
  * Outro documento no mesmo artefato (`courier.html`, construido por
  * `apps/menu/vite.courier.config.ts` e servido pelo MESMO `serve.mjs`). O
  * percurso `courier-portal` mede a pagina que o entregador abre na rua: as
- * tres abas, o toque em "Cheguei" e "Entreguei" na parada ativa, o CODIGO DA
- * PORTA da parada que o exige (errado e depois certo) e a lista de pagamento
- * de "Hoje". Roda so no celular (o portal e mobile-first e nao tem
- * layout de mesa) e nos DOIS temas — o portal segue o aparelho
- * (`data-theme="auto"`), e o entregador trabalha de noite.
+ * tres abas, "Cheguei", a porta em passos e "Entreguei" na parada ativa, o
+ * CODIGO DA PORTA da parada que o exige (errado e depois certo), a volta e o
+ * ganho de "Corridas". Roda so no celular (o portal e mobile-first e nao tem
+ * layout de mesa) e com o aparelho nos DOIS temas — o Portal v2 (30/09/2026)
+ * e escuro por desenho, e os dois percursos provam que o tema do aparelho nao
+ * o desmonta.
  *
  * O GET e dublado com a fixture do desenho (`apps/menu/src/courier/fixtures/
  * run.json`, a mesma dos testes de contrato); as POSTs mudam a copia em
@@ -328,29 +329,33 @@ const COURIER_RUN_FIXTURE = JSON.parse(
 );
 
 /**
- * O percurso do portal: relatar chegada e concluir a parada ativa, concluir
- * a ultima com codigo (errado e depois certo, um submit por tentativa), ver
- * Corridas em 7 dias e abrir Ajustes. O interruptor de posicao NAO e tocado:
- * ligado, ele pede geolocalizacao ao navegador, e o headless sem permissao
- * responderia "negado" — a sonda mede o interruptor como controle de qualquer
- * jeito, e o envio a cada 30 s e provado em `position.test.ts`.
+ * O percurso do portal (Portal v2, desenho de 30/09/2026): o botao preso
+ * embaixo leva cada parada pela mesma sequencia — "Cheguei", a porta em passos
+ * (codigo quando ha, pagamento quando ha, "Entreguei") e, no fim da rota,
+ * "Voltei para a loja". Depois Corridas em 7 dias e Ajustes. O interruptor de
+ * posicao NAO e tocado: ligado, ele pede geolocalizacao ao navegador, e o
+ * headless sem permissao responderia "negado" — a sonda mede o interruptor
+ * como controle de qualquer jeito, e o envio a cada 30 s e provado em
+ * `position.test.ts`.
  */
 async function driveCourierPortal(session) {
+  const cta = (action) => `.crun-dock .crun-cta[data-action="${action}"]`;
   await session.waitFor('.crun[data-phase="ready"]');
   await session.probe("portal: agora");
-  await session.tap('.crun-stop[data-state="active"] [data-action="arrive"]', {
-    label: "Cheguei (parada ativa)",
-  });
-  await session.waitFor('.crun-stop[data-state="arrived"]');
-  await session.tap(
-    '.crun-stop[data-state="arrived"] [data-action="deliver"]',
-    {
-      label: "Concluir entrega (parada ativa)",
-    },
+  await session.tap(cta("arrive"), { label: "Cheguei (parada ativa)" });
+  await session.waitFor(
+    '.crun-stop[data-stop="del-1042"][data-state="arrived"]',
   );
-  // A parada seguinte vira a ativa quando a view devolvida chega.
-  // Completed stops move below the active destination; route identity is
-  // stable while visual position intentionally changes after delivery.
+  await session.tap(cta("door"), { label: "Abrir a porta (parada ativa)" });
+  // Dinheiro com troco: o passo do pagamento e local (nada sai do aparelho);
+  // so o "Entreguei" do ultimo passo envia.
+  await session.waitFor('.crun-door[data-stop="del-1042"]');
+  await session.probe("portal: porta (pagamento)");
+  await session.tap(cta("pay-ok"), { label: "Recebi e dei o troco" });
+  await session.waitFor(cta("deliver"));
+  await session.tap(cta("deliver"), { label: "Entreguei (parada ativa)" });
+  // A parada seguinte vira a ativa quando a view devolvida chega, e a porta
+  // fecha de volta para a rota.
   await session.waitFor(
     '.crun-stop[data-stop="del-1045"][data-state="active"]',
   );
@@ -369,31 +374,33 @@ async function driveCourierPortal(session) {
    * O CODIGO DA PORTA — os DOIS caminhos, e nesta ordem.
    *
    * A terceira parada da fixture desce com `requiresCode` (o que o cliente
-   * paga na porta passa de R$ 100,00), e por isso o cartao dela nao desenha
-   * "Entreguei": desenha o campo. O percurso prova o caminho INFELIZ primeiro
-   * — seis digitos errados, o 400 do servidor e a frase com o que sobrou —
-   * porque e nele que a tela travava: ate 19/09/2026 o botao estava la, o
-   * toque voltava `DELIVERY_CODE_REQUIRED` e nao havia onde digitar.
+   * paga na porta passa de R$ 100,00), e por isso a porta dela comeca pelo
+   * passo do codigo, sem "Entreguei" nenhum. O percurso prova o caminho
+   * INFELIZ primeiro — seis digitos errados, o 400 do servidor e a frase com
+   * o que sobrou — porque e nele que a tela travava: ate 19/09/2026 o botao
+   * estava la, o toque voltava `DELIVERY_CODE_REQUIRED` e nao havia onde
+   * digitar.
    *
-   * O dublê so derruba `requiresCode` com o codigo CERTO. O mesmo submit
-   * continua para a entrega; esperar a parada relatada sem outro clique
-   * prova a coordenacao V4, preservando a recusa e a contagem anteriores.
+   * O dublê so derruba `requiresCode` com o codigo CERTO. No Portal v2 o
+   * codigo e um passo proprio: o acerto leva ao pagamento, e a entrega e o
+   * gesto do ultimo passo — nunca um efeito colateral do codigo.
    */
-  await session.waitFor('.crun-stop[data-state="active"] .crun-code__field');
-  await session.probe("portal: codigo da porta");
-  await session.fill(
-    '.crun-stop[data-state="active"] .crun-code__field',
-    "111111",
-    { label: "Codigo errado" },
+  await session.tap(cta("arrive"), { label: "Cheguei (parada com codigo)" });
+  await session.waitFor(
+    '.crun-stop[data-stop="del-1045"][data-state="arrived"]',
   );
-  await session.tap('.crun-stop[data-state="active"] [data-action="code-go"]', {
-    label: "Concluir entrega (codigo errado)",
+  await session.tap(cta("door"), {
+    label: "Abrir a porta (parada com codigo)",
   });
+  await session.waitFor('.crun-door[data-stop="del-1045"] .crun-code__field');
+  await session.probe("portal: codigo da porta");
+  await session.fill(".crun-door .crun-code__field", "111111", {
+    label: "Codigo errado",
+  });
+  await session.tap(cta("code-go"), { label: "Conferir codigo (errado)" });
   // A faixa de recusa so ocupa espaco quando tem texto (`:empty` a esconde):
   // achar ela visivel e a prova de que o 400 chegou e virou frase.
-  await session.waitFor(
-    '.crun-stop[data-state="active"] .crun-code__err:not(:empty)',
-  );
+  await session.waitFor(".crun-door .crun-code__err:not(:empty)");
   /*
    * A FRASE TEM DE SER A DO SERVIDOR, e nao "uma frase qualquer".
    *
@@ -409,48 +416,52 @@ async function driveCourierPortal(session) {
    * dublê com `DELIVERY_CODE_WRONG` e o `restantes` que ele cobrou. Uma queda
    * de rede nao sabe quantas tentativas sobraram.
    */
-  const recusaDoCodigo = await session.textOf(
-    '.crun-stop[data-state="active"] .crun-code__err',
-  );
+  const recusaDoCodigo = await session.textOf(".crun-door .crun-code__err");
   assert(
     recusaDoCodigo ===
       `Código errado. Restam ${COURIER_DOOR_MAX_TRIES - 1} tentativas.`,
     `MENU_COURIER_CODE_REFUSAL_UNEXPECTED: a faixa do codigo nao trouxe a recusa do servidor (${JSON.stringify(recusaDoCodigo)})`,
   );
   await session.probe("portal: codigo errado");
-  await session.fill(
-    '.crun-stop[data-state="active"] .crun-code__field',
-    COURIER_DOOR_CODE,
-    { label: "Codigo certo" },
-  );
-  assert(
-    await session.visible('.crun-stop[data-state="active"] .crun-code__field'),
-    "MENU_COURIER_CODE_AUTO_SUBMIT: preencher os seis digitos concluiu sem gesto",
-  );
-  await session.tap('.crun-stop[data-state="active"] [data-action="code-go"]', {
-    label: "Concluir entrega (codigo certo, um envio humano)",
+  await session.fill(".crun-door .crun-code__field", COURIER_DOOR_CODE, {
+    label: "Codigo certo",
   });
-  await session.waitFor(
-    '.crun-stop[data-stop="del-1045"][data-state="reported"]',
+  assert(
+    await session.visible(".crun-door .crun-code__field"),
+    "MENU_COURIER_CODE_AUTO_SUBMIT: preencher os seis digitos conferiu sem gesto",
+  );
+  await session.tap(cta("code-go"), {
+    label: "Conferir codigo (certo, um envio humano)",
+  });
+  // O acerto leva ao pagamento — e a parada continua ATIVA: o codigo nao
+  // entrega nada sozinho.
+  await session.waitFor(cta("pay-ok"));
+  assert(
+    !(await session.visible(".crun-door .crun-code__field")),
+    "MENU_COURIER_CODE_STEP_STUCK: o codigo aceito nao saiu da porta",
   );
   session.attest(
     "codeCompletion",
-    "Uma tentativa errada; a correta verifica e conclui sem segundo clique.",
+    "Uma tentativa errada; a correta verifica e leva ao pagamento — a entrega e o gesto do ultimo passo.",
   );
+  await session.probe("portal: porta (cartao)");
+  await session.tap(cta("pay-ok"), { label: "Pagamento aprovado" });
+  await session.waitFor(cta("deliver"));
+  await session.tap(cta("deliver"), { label: "Entreguei (ultima parada)" });
   await session.waitFor(".crun-ret");
   await session.probe("portal: rota fechada (volta prevista)");
-  await session.tap('[data-action="return"]', { label: "Cheguei à loja" });
+  await session.tap(cta("return"), { label: "Voltei para a loja" });
   // `data-state="reported"` so aparece com `courierReportedReturnAt` na view
   // devolvida: e a prova de que o POST do retorno foi aceito.
   await session.waitFor('.crun-ret[data-state="reported"]');
   await session.probe("portal: retorno relatado");
-  await session.tap('.crun-nav [data-tab="hoje"]', { label: "Aba Corridas" });
-  await session.waitFor(".crun-stats");
+  await session.tap('.crun-tabs [data-tab="hoje"]', { label: "Aba Corridas" });
+  await session.waitFor(".crun-earncard");
   await session.tap('[data-period="days7"]', { label: "Periodo: 7 dias" });
   await session.waitFor('[data-period="days7"][aria-pressed="true"]');
   await session.probe("portal: corridas (7 dias)");
-  await session.tap('.crun-nav [data-tab="posicao"]', { label: "Aba Ajustes" });
-  await session.waitFor(".crun-pos");
+  await session.tap('.crun-tabs [data-tab="posicao"]', { label: "Aba Ajustes" });
+  await session.waitFor('.crun-switch[data-action="toggle-position"]');
   await session.probe("portal: ajustes");
 }
 
@@ -4895,9 +4906,9 @@ const JOURNEYS = [
   {
     id: "courier-portal",
     title:
-      "Portal do motoboy: chegada, conclusão única, Corridas e Ajustes (claro)",
+      "Portal do motoboy v2: chegada, porta em passos, volta, Corridas e Ajustes (aparelho claro)",
     notes:
-      "A pagina `/pedir/e/<token>` que o entregador abre pelo WhatsApp (outro documento do mesmo artefato, `courier.html`). GET dublado com a fixture do desenho; as POSTs devolvem a view mudada, e a tela so muda quando ela chega. A ultima parada exige o codigo da porta, e o percurso digita o errado antes do certo. So celular; o mesmo percurso roda no tema escuro em `courier-portal-dark`.",
+      "A pagina `/pedir/e/<token>` que o entregador abre pelo WhatsApp (outro documento do mesmo artefato, `courier.html`). GET dublado com a fixture do desenho; as POSTs devolvem a view mudada, e a tela so muda quando ela chega. A ultima parada exige o codigo da porta, e o percurso digita o errado antes do certo. So celular. O Portal v2 e escuro por desenho, em qualquer aparelho; o mesmo percurso roda com o aparelho no escuro em `courier-portal-dark`.",
     path: `/pedir/e/${COURIER_TOKEN}`,
     courierRun: true,
     viewports: ["mobile"],
@@ -4909,9 +4920,9 @@ const JOURNEYS = [
   {
     id: "courier-portal-dark",
     title:
-      "Portal do motoboy: chegada, conclusão única, Corridas e Ajustes (escuro)",
+      "Portal do motoboy v2: chegada, porta em passos, volta, Corridas e Ajustes (aparelho escuro)",
     notes:
-      'O mesmo percurso de `courier-portal` com `prefers-color-scheme: dark`: o portal segue o aparelho (`data-theme="auto"`), e os tons suaves de estado (ambar na porta, perigo no atraso) tem par proprio no escuro. O contraste e medido aqui, e nao estimado.',
+      'O mesmo percurso de `courier-portal` com `prefers-color-scheme: dark`: o Portal v2 e escuro por desenho e nao muda com o aparelho; este percurso prova que a preferencia do aparelho nao desmonta nada. O contraste e medido aqui, e nao estimado.',
     path: `/pedir/e/${COURIER_TOKEN}`,
     courierRun: true,
     viewports: ["mobile"],

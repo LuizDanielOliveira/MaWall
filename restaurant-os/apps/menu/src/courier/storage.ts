@@ -46,6 +46,43 @@ export function writeNavigationApp(
   }
 }
 
+/**
+ * AS SAIDAS JA CONFERIDAS NESTE APARELHO (Portal v2): a chave de cada saida
+ * em que ele tocou "Conferi tudo, vou sair" — identificadores de corrida ou
+ * de entrega, nunca cliente, endereco ou token. Sem armazenamento, a
+ * conferencia volta a aparecer numa saida sem nenhum toque, e e so isso.
+ */
+export const DEPARTED_KEY = "courier:departed:v1";
+
+export function readDeparted(store: MemoryStore | null): string[] {
+  try {
+    const raw = store?.getItem(DEPARTED_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed
+          .filter(
+            (key): key is string =>
+              typeof key === "string" && /^[A-Za-z0-9_:.|-]{1,400}$/.test(key),
+          )
+          .slice(-20)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeDeparted(
+  store: MemoryStore | null,
+  keys: readonly string[],
+): void {
+  try {
+    store?.setItem(DEPARTED_KEY, JSON.stringify(keys.slice(-20)));
+  } catch {
+    /* sem armazenamento: a conferencia vale so enquanto a pagina estiver aberta */
+  }
+}
+
 /** O cache da filial vence junto com o link (30 dias). */
 export const BRANCH_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 

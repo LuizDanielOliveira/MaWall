@@ -42,6 +42,15 @@ const FONT_FAMILIES = Object.freeze([
 ]);
 
 /**
+ * A FAMILIA DO PORTAL DO ENTREGADOR (Portal v2, Claude Design 30/09/2026):
+ * uma so, a Figtree, subset `latin`. O portal e outro documento
+ * (`courier.html`) e outro build; a loja continua com as duas dela.
+ */
+export const COURIER_FONT_FAMILIES = Object.freeze([
+  /^assets\/figtree-latin-wght-normal-[^/]+\.woff2$/,
+]);
+
+/**
  * As tags de preload das fontes do caminho critico.
  *
  * Falha ALTO quando um dos padroes nao casa EXATAMENTE uma vez: renomear o
@@ -54,9 +63,9 @@ const FONT_FAMILIES = Object.freeze([
  * sao sempre buscadas em modo CORS anonimo, e sem o atributo o preload nao casa
  * com a busca real — o navegador ignora o preload e baixa o arquivo DUAS vezes.
  */
-export function fontPreloadTags(bundleFileNames) {
+export function fontPreloadTags(bundleFileNames, families = FONT_FAMILIES) {
   const names = [...(bundleFileNames ?? [])];
-  return FONT_FAMILIES.map((pattern) => {
+  return families.map((pattern) => {
     const matches = names.filter((fileName) => pattern.test(fileName)).sort();
     if (matches.length !== 1) {
       throw new Error(
@@ -102,8 +111,8 @@ export function preconnectTag(apiUrl) {
  * latencia e menor custo de banda; as fontes competem por banda com o bundle e
  * podem comecar um passo depois sem prejuizo.
  */
-export function injectHeadHints(html, { bundleFileNames, apiUrl } = {}) {
-  const tags = [preconnectTag(apiUrl), ...fontPreloadTags(bundleFileNames)]
+export function injectHeadHints(html, { bundleFileNames, apiUrl, families } = {}) {
+  const tags = [preconnectTag(apiUrl), ...fontPreloadTags(bundleFileNames, families)]
     .filter((tag) => tag !== '')
     .map((tag) => `\n    ${tag}`)
     .join('');
