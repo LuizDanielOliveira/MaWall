@@ -79,13 +79,13 @@ test("waiter routes fire haptics at key operational moments", () => {
   );
   assert.match(
     checkout,
-    /onSuccess:[\s\S]{0,80}haptic\("success"\)/,
-    "registering a payment must fire a success haptic",
+    /onSuccess:[\s\S]*?haptic\("success"\)/,
+    "confirmed cashier handoff must fire a success haptic",
   );
   assert.match(
     checkout,
-    /onError:[\s\S]{0,80}haptic\("error"\)/,
-    "payment errors must fire an error haptic",
+    /onError:[\s\S]*?haptic\("error"\)/,
+    "handoff errors must fire an error haptic",
   );
   assert.match(
     detail,

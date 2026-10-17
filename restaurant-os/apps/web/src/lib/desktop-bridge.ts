@@ -30,6 +30,12 @@ export type DesktopBridge = {
       base64: string,
       role: DesktopPrinterRole,
     ): Promise<DesktopPrintResult>;
+    /** Central printing binds a server reservation to one exact installed queue. */
+    printEscPosTo?(
+      base64: string,
+      role: DesktopPrinterRole,
+      expectedPrinterName: string,
+    ): Promise<DesktopPrintResult>;
     openSettings(): Promise<void>;
   };
 };
@@ -60,6 +66,10 @@ export function getDesktopBridge(): DesktopBridge | null {
     if (typeof bridge.printing[method] !== "function") return null;
   }
   return bridge as DesktopBridge;
+}
+
+export function centralPrintingSupported(bridge = getDesktopBridge()): boolean {
+  return typeof bridge?.printing.printEscPosTo === "function";
 }
 
 /** A failed acknowledgement may follow a real submission: never retry it. */

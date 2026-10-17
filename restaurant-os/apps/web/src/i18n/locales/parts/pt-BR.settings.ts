@@ -77,6 +77,11 @@ const ptBRSettings = {
         submittedHint:
           "O envio confirma a entrada na fila do Windows. Confira a saída do papel.",
       },
+      connectivityTitle: "Pedidos de todos os aparelhos",
+      connectivityDescription: "Celulares, tablets e computadores enviam os pedidos para a filial. Configure as impressoras no computador central; os aparelhos dos garçons não precisam parear com elas. Mantenha o MaWall para Windows aberto com um usuário autorizado a consultar pedidos e documentos e a imprimir em cada destino configurado.",
+      connectivityNetwork: "Rede ou Wi-Fi: instale a impressora térmica no computador central pelo endereço IP ou pelo driver do fabricante. Escolha a fila de cozinha, bar ou caixa abaixo.",
+      connectivityBluetooth: "Bluetooth ou USB: pareie e instale a impressora no sistema do computador central. Ela precisa aparecer como impressora instalada e aceitar ESC/POS. Modelos Bluetooth que exigem um aplicativo próprio não são compatíveis automaticamente.",
+      connectivityBrowser: "A conexão direta pelo navegador depende do aparelho e do modelo. iPhone e iPad podem enviar pedidos normalmente usando o computador central para imprimir.",
       title: "Impressoras deste terminal",
       description:
         "Cada tipo de documento sai na impressora que você escolheu aqui neste aparelho. O vínculo é do navegador deste terminal: não vale para os outros terminais da filial e não é enviado ao servidor.",
@@ -88,7 +93,7 @@ const ptBRSettings = {
       ambiguous_other:
         "{{count}} impressoras do mesmo modelo estão autorizadas aqui, e o navegador não sabe diferenciá-las: a escolha será pedida a cada vez que o terminal for recarregado.",
       unsupported:
-        "Este navegador não fala com impressoras térmicas por USB. Use o Chrome ou o Edge no terminal para parear as impressoras.",
+        "A impressão térmica direta não está disponível neste navegador. Os pedidos continuam chegando ao computador central; para configurar uma conexão serial local, use Chrome ou Edge compatível.",
       roleKitchen: "Cozinha (comandas de preparo)",
       roleBar: "Bar (comandas de bebida)",
       roleCashier: "Caixa (pré-conta, conta, recibo e resumo)",

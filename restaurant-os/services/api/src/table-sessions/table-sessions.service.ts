@@ -7,6 +7,7 @@ import {
 import {
   BillStatus,
   KitchenTicketStatus,
+  OrderItemStatus,
   OrderStatus,
   Prisma,
   StationType,
@@ -41,13 +42,7 @@ export class TableSessionsService {
     private readonly auditLogService: AuditLogService,
     private readonly realtimeService: RealtimeService,
     private readonly domainEventsService: DomainEventsService = NOOP_DOMAIN_EVENTS,
-    /**
-     * O salão também fecha conta: a conta zerada (cortesia, comp, desconto de
-     * 100%) morre junto com a sessão. Fechar é mais do que escrever o status —
-     * é o gatilho de estoque e o evento de domínio — e esse "mais" mora no
-     * primitivo de `BillsService`. Sem esta dependência, o salão teria de
-     * repetir o primitivo, que é exatamente como o buraco nasceu na entrega.
-     */
+    /** Sessão sem consumo encerra sua conta vazia pelo mesmo writer canônico. */
     private readonly billsService: BillsService,
   ) {}
 
@@ -591,6 +586,59 @@ export class TableSessionsService {
     return fullSession;
   }
 
+  private async hasActiveConsumption(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    tableSessionId: string,
+    billId?: string,
+  ): Promise<boolean> {
+    // Total zero pode ser cortesia, desconto integral ou produto grátis.
+    // As leituras ocorrem sob as mesmas travas de conta/mesa usadas pelo
+    // envio e cancelamento de pedidos, antes de qualquer alteração na sessão.
+    if (
+      billId &&
+      (await tx.billItem.findFirst({
+        where: {
+          tenantId,
+          branchId,
+          billId,
+          OR: [
+            { orderItemId: null },
+            {
+              orderItem: {
+                status: {
+                  notIn: [OrderItemStatus.DRAFT, OrderItemStatus.CANCELLED],
+                },
+                order: { status: { not: OrderStatus.CANCELLED } },
+              },
+            },
+          ],
+        },
+        select: { id: true },
+      }))
+    ) {
+      return true;
+    }
+    // Também cobre pedidos enviados cuja projeção da conta ainda não existe.
+    return Boolean(
+      await tx.orderItem.findFirst({
+        where: {
+          tenantId,
+          branchId,
+          status: {
+            notIn: [OrderItemStatus.DRAFT, OrderItemStatus.CANCELLED],
+          },
+          order: {
+            tableSessionId,
+            status: { not: OrderStatus.CANCELLED },
+          },
+        },
+        select: { id: true },
+      }),
+    );
+  }
+
   async close(user: JwtPayload, id: string, dto: CloseTableSessionDto) {
     const branchId = this.getBranchId(user);
 
@@ -735,6 +783,23 @@ export class TableSessionsService {
         );
       }
 
+      if (
+        currentSession.bill?.status !== BillStatus.CLOSED &&
+        (await this.hasActiveConsumption(
+          tx,
+          user.tenantId,
+          branchId,
+          id,
+          currentSession.bill?.id,
+        ))
+      ) {
+        throw new ConflictException({
+          code: 'SESSION_BILL_REQUIRES_CASHIER',
+          message:
+            'Há consumo nesta conta, mesmo com total zero. O caixa precisa concluir a conta antes de liberar a mesa.',
+        });
+      }
+
       const updatedSession = await tx.tableSession.update({
         where: { id },
         data: {
@@ -764,14 +829,8 @@ export class TableSessionsService {
         },
       });
 
-      // CONTA ZERADA NÃO É CONTA VAZIA: `totalCents` é
-      // `max(subtotal + taxa - desconto, 0)`, e o desconto é do operador. Uma
-      // cortesia de 100% chega aqui com itens reais. Um `tx.bill.update` cru
-      // fecharia o status e pularia o gatilho `ON_BILL_CLOSED` e o evento
-      // `bill.closed` — o insumo da mesa cortesia ficaria no sistema até o
-      // inventário do fim do mês e a projeção da conta nunca a veria fechada.
-      // Por isso o mesmo primitivo da porta do cliente, e na MESMA transação:
-      // se a baixa de estoque recusar, a sessão não fecha.
+      // Somente a conta realmente vazia pode ser concluída junto da sessão.
+      // O writer canônico mantém o evento e a projeção de fechamento.
       if (
         currentSession.bill &&
         currentSession.bill.totalCents === 0 &&
@@ -968,6 +1027,25 @@ export class TableSessionsService {
         throw new ConflictException(
           'A sessao recebeu pedidos enquanto era cancelada. Atualize o atendimento.',
         );
+      }
+
+      // Cancelar uma sessão não pode apagar consumo manual da conta nem
+      // contornar o fechamento pelo caixa. Rascunhos e itens cancelados
+      // continuam descartáveis, pois não constituem consumo ativo.
+      if (
+        await this.hasActiveConsumption(
+          tx,
+          user.tenantId,
+          branchId,
+          id,
+          currentSession.bill?.id,
+        )
+      ) {
+        throw new ConflictException({
+          code: 'SESSION_BILL_REQUIRES_CASHIER',
+          message:
+            'Há consumo nesta conta. O caixa precisa concluir a conta antes de liberar a mesa.',
+        });
       }
 
       const updatedSession = await tx.tableSession.update({

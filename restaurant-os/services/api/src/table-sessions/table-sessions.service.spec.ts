@@ -451,6 +451,8 @@ describe('TableSessionsService concurrency guards', () => {
         update: jest.fn().mockResolvedValue({ id: closeSession.id }),
       },
       order: { findFirst: jest.fn().mockResolvedValue(null) },
+      billItem: { findFirst: jest.fn().mockResolvedValue(null) },
+      orderItem: { findFirst: jest.fn().mockResolvedValue(null) },
       kitchenTicket: { findFirst: jest.fn().mockResolvedValue(null) },
       bill: { update: jest.fn().mockResolvedValue({ id: 'bill-comp' }) },
       restaurantTable: { update: jest.fn().mockResolvedValue({}) },
@@ -487,7 +489,7 @@ describe('TableSessionsService concurrency guards', () => {
     return { bills, closeSession, prisma, service, tx };
   }
 
-  it('fecha a conta zerada pelo fechamento canônico, nunca por update cru', async () => {
+  it('fecha a conta realmente vazia pelo fechamento canônico, nunca por update cru', async () => {
     const { bills, closeSession, service, tx } = createZeroBillCloseService();
 
     await service.close(user as never, closeSession.id, {});
@@ -505,6 +507,22 @@ describe('TableSessionsService concurrency guards', () => {
       source: 'TableSessionsService.close',
     });
   });
+
+  it.each(['billItem', 'orderItem'] as const)(
+    'recusa conta zerada com consumo em %s, mesmo com force',
+    async (source) => {
+      const { bills, closeSession, service, tx } = createZeroBillCloseService();
+      tx[source].findFirst.mockResolvedValue({ id: 'consumed-item' });
+      await expect(
+        service.close(user as never, closeSession.id, { force: true }),
+      ).rejects.toMatchObject({
+        response: { code: 'SESSION_BILL_REQUIRES_CASHIER' },
+      });
+      expect(tx.tableSession.update).not.toHaveBeenCalled();
+      expect(tx.restaurantTable.update).not.toHaveBeenCalled();
+      expect(bills.closeBillWithin).not.toHaveBeenCalled();
+    },
+  );
 
   it('não refecha a conta zerada que já estava fechada', async () => {
     const { bills, closeSession, service, tx } = createZeroBillCloseService();
@@ -737,7 +755,9 @@ describe('TableSessionsService merge', () => {
     );
     expect(fixture.tx.bill.update).toHaveBeenCalledWith({
       where: { id: fixture.source.bill.id, tenantId: user.tenantId },
-      data: expect.objectContaining({ status: BillStatus.CANCELLED }),
+      data: expect.objectContaining({
+        status: BillStatus.CANCELLED,
+      }) as Prisma.BillUpdateInput,
     });
     expect(fixture.tx.restaurantTable.update).toHaveBeenCalledWith({
       where: { id: fixture.source.tableId, tenantId: user.tenantId },

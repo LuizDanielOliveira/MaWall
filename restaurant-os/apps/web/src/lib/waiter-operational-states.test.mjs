@@ -62,7 +62,7 @@ function derived() {
     for (const item of order.items ?? []) item.status = "DELIVERED";
   }
   const paid = byCode("06");
-  paid.sessions[0].bill.status = "PAID";
+  paid.sessions[0].bill.status = "CLOSED";
   paid.sessions[0].bill.paidCents = paid.sessions[0].bill.totalCents;
   const draft = byCode("03");
   draft.sessions[0].orders = [
@@ -105,8 +105,8 @@ test("o demo tem oito mesas, 01 a 08, uma para cada situacao critica do salao", 
       "new-order",
       "follow",
       "deliver",
-      "receive",
-      "receive",
+      "bill-summary",
+      "bill-summary",
       "resolve",
     ],
   );

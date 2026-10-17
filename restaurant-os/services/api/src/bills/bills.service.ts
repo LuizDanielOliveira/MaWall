@@ -2998,13 +2998,15 @@ export class BillsService {
       assertBillTotalCoversPaid({ totalCents, paidCents });
     }
 
+    // Conta solicitada sem saldo continua PAID ao recalcular, inclusive com
+    // produto gratuito/desconto integral. Rebaixá-la porque paidCents é zero
+    // impediria o caixa de concluir uma conta que não tem valor a receber.
     const status =
       bill.status === BillStatus.CLOSED || bill.status === BillStatus.CANCELLED
         ? bill.status
         : bill.status === BillStatus.OPEN
           ? BillStatus.OPEN
-          : bill.status === BillStatus.PAYMENT_REQUESTED &&
-              totalCents <= paidCents
+          : totalCents <= paidCents
             ? BillStatus.PAID
             : paidCents <= 0
               ? BillStatus.PAYMENT_REQUESTED

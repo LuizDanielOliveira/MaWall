@@ -105,6 +105,44 @@ describe('RolesService — piso de administracao ativa', () => {
     jest.clearAllMocks();
   });
 
+  it('recusa devolver recebimento ao cargo Garçom antes de alterar permissões', async () => {
+    const { service, prisma, tx } = setup([1, 1, 1, 1]);
+    prisma.role.findFirst.mockResolvedValue({
+      id: 'role-waiter',
+      tenantId: 'tenant-a',
+      key: 'waiter',
+      name: 'Garçom',
+      description: null,
+      isSystem: true,
+    });
+    // Primeiro count valida os IDs; o segundo detecta o grant financeiro.
+    prisma.permission.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+    await expect(
+      service.setPermissions(actor, 'role-waiter', {
+        permissionIds: ['payment-register-id'],
+      }),
+    ).rejects.toThrow('O cargo Garçom solicita a conta.');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.rolePermission.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('permite editar permissões operacionais do Garçom', async () => {
+    const { service, prisma, tx } = setup([1, 1, 1, 1]);
+    prisma.role.findFirst.mockResolvedValue({
+      id: 'role-waiter',
+      tenantId: 'tenant-a',
+      key: 'waiter',
+      name: 'Garçom',
+      description: null,
+      isSystem: true,
+    });
+    prisma.permission.count.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+    await service.setPermissions(actor, 'role-waiter', {
+      permissionIds: ['p1'],
+    });
+    expect(tx.rolePermission.createMany).toHaveBeenCalled();
+  });
+
   it('recusa a gravacao que zera os portadores de role.manage', async () => {
     const { service, tx, audit, realtime } = setup([1, 2, 0, 2]);
 

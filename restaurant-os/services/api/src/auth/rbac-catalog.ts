@@ -14,6 +14,8 @@
  * em cada cargo de fábrica e (3) migração de dados para os tenants que já
  * existem — o catálogo descreve tenants NOVOS; os antigos só mudam por SQL.
  */
+import { WAITER_FINANCIAL_PERMISSIONS } from './waiter-financial-boundary';
+
 export type PermissionDefinition = {
   key: string;
   name: string;
@@ -202,7 +204,7 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
    *
    * Cortesia liquida a conta sem que nada entre no caixa: é desconto de até
    * 100%, com outro nome. Ela vivia sob `bill.payment.register`, a chave que o
-   * garçom PRECISA ter para receber cartão — então um cargo que não podia dar
+   * caixa usa para receber cartão — então um cargo que não podia dar
    * R$ 1,00 de desconto podia zerar uma conta de R$ 500,00, sem step-up e sem
    * segunda aprovação. Bastava a filial ligar `allowCourtesy`, o que qualquer
    * restaurante faz para tratar reclamação de mesa.
@@ -424,8 +426,6 @@ export const SEED_ROLES: readonly SeedRoleDefinition[] = [
       'product.view',
       'bill.view',
       'bill.request_payment',
-      'bill.close',
-      'bill.payment.register',
       'customer.view',
       'document.view',
       'document.print',
@@ -576,11 +576,10 @@ export function seedRolePermissionKeys(roleKey: string): readonly string[] {
  * não mudaria nada onde importa: a conta criada amanhã continuaria nascendo
  * com o defeito, herdado do molde.
  *
- * O que entra aqui: chave de AUTORIDADE cuja postura de fábrica é "não", e que
- * o dono concede depois, deliberadamente, na tela de Cargos. Não é lugar de
- * preferência de produto — é o inverso exato de uma linha ausente em
- * `SEED_ROLES`, e `rbac-catalog.spec.ts` confere as duas metades uma contra a
- * outra nos dois sentidos.
+ * Chaves de autoridade cuja postura de fábrica é "não". O ajuste do Caixa
+ * pode ser concedido depois; a separação financeira do Garçom também tem um
+ * teto em runtime e exige um cargo financeiro separado. `rbac-catalog.spec.ts`
+ * confere esta retenção contra `SEED_ROLES` nos dois sentidos.
  *
  * Retenção só se aplica a cargo de SISTEMA reconhecido pela chave. Cargo que o
  * dono criou (chave própria) clona integralmente: o que ele montou é decisão
@@ -590,16 +589,8 @@ export const FACTORY_WITHHELD_PERMISSIONS: Readonly<
   Record<string, readonly string[]>
 > = {
   cashier: ['cash_register.adjust'],
-  /**
-   * O Garçom de conta nova não herda a cortesia da conta-modelo.
-   *
-   * Numa instalação viva a conta-modelo é uma conta REAL, alcançada pela
-   * migração de compatibilidade — e um clone traria de volta, para toda conta
-   * criada amanhã, exatamente o perdão de 100% que esta mudança tirou do
-   * garçom. Sem esta linha, a retirada seria decorativa a partir do segundo
-   * tenant.
-   */
-  waiter: ['bill.courtesy.apply'],
+  // Conta-modelo antiga também não pode devolver recebimento ao garçom.
+  waiter: WAITER_FINANCIAL_PERMISSIONS,
 };
 
 /** Chaves retidas para um cargo — vazio para quem não tem retenção declarada. */

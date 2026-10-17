@@ -8,6 +8,10 @@ import { ConfigService } from '@nestjs/config';
 import { UserStatus } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { isSuperAdminEmail } from '../auth/super-admin';
+import {
+  applyWaiterFinancialBoundary,
+  FINANCIAL_ROLE_KEYS,
+} from '../auth/waiter-financial-boundary';
 import { PrismaService } from '../database/prisma.service';
 
 type AuthorizationContext = {
@@ -204,6 +208,7 @@ export class UserAuthorizationService {
           select: {
             role: {
               select: {
+                key: true,
                 permissions: {
                   select: { permission: { select: { key: true } } },
                 },
@@ -227,8 +232,19 @@ export class UserAuthorizationService {
       tenantId: user.tenantId,
       email: user.email,
       permissions: new Set(
-        user.roles.flatMap(({ role }) =>
-          role.permissions.map(({ permission }) => permission.key),
+        applyWaiterFinancialBoundary(
+          user.roles.map(({ role }) => role.key),
+          user.roles.flatMap(({ role }) =>
+            applyWaiterFinancialBoundary(
+              [role.key],
+              role.permissions.map(({ permission }) => permission.key),
+            ),
+          ),
+          user.roles
+            .filter(({ role }) => FINANCIAL_ROLE_KEYS.includes(role.key))
+            .flatMap(({ role }) =>
+              role.permissions.map(({ permission }) => permission.key),
+            ),
         ),
       ),
     };

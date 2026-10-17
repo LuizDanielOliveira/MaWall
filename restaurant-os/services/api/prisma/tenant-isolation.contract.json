@@ -1,5 +1,5 @@
 {
-  "version": 17,
+  "version": 18,
   "scopeClasses": {
     "global": [
       "PlatformRetentionRun",
@@ -116,6 +116,7 @@
       "IntegrationWebhookReceipt",
       "KitchenStation",
       "KitchenTicket",
+      "ProductionPrintDispatch",
       "MediaAsset",
       "MediaUploadIntent",
       "MenuVersion",
@@ -1838,6 +1839,52 @@
         "id"
       ],
       "constraint": "AiRestaurantMemory_created_by_scope_fkey"
+    },
+    {
+      "model": "ProductionPrintDispatch",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "ProductionPrintDispatch_tenantId_branchId_fkey"
+    },
+    {
+      "model": "ProductionPrintDispatch",
+      "field": "ticket",
+      "target": "KitchenTicket",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "ticketId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "ProductionPrintDispatch_tenantId_branchId_ticketId_fkey"
+    },
+    {
+      "model": "ProductionPrintDispatch",
+      "field": "order",
+      "target": "Order",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "orderId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "ProductionPrintDispatch_tenantId_branchId_orderId_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -2041,7 +2088,10 @@
     "ShiftHandoff_branch_scope_fkey",
     "ShiftHandoff_created_by_scope_fkey",
     "ShiftHandoff_received_by_scope_fkey",
-    "ShiftHandoff_shape_check"
+    "ShiftHandoff_shape_check",
+    "ProductionPrintDispatch_tenantId_branchId_fkey",
+    "ProductionPrintDispatch_tenantId_branchId_ticketId_fkey",
+    "ProductionPrintDispatch_tenantId_branchId_orderId_fkey"
   ],
   "acceptedDebt": [
     {

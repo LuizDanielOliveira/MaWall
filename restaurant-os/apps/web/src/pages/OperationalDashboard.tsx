@@ -1,4 +1,5 @@
 import { DialogPresence } from "../ui/dialog-presence";
+import { getDesktopBridge } from "../lib/desktop-bridge";
 import type * as OverviewSectionModule from "../features/overview/OverviewSection";
 import type * as SellCenterModule from "../components/sell/SellCenter";
 import type * as FloorSectionModule from "../features/floor/FloorSection";
@@ -265,6 +266,7 @@ const OrdersCenter = retryableLazyComponent(() =>
     ({ OrdersCenter }) => ({ default: OrdersCenter }),
   ),
 );
+const CentralPrintStation = retryableLazyComponent(withLocalePart("centralPrint", () => import("../components/documents/CentralPrintStation")));
 const BrainCenter = retryableLazyComponent(
   withLocalePart("brain", () =>
     loadSectionModule<typeof BrainCenterModule>("ai").then(
@@ -2468,6 +2470,19 @@ export function OperationalDashboard() {
         helpOpen={helpDrawerOpen}
         onOpenHelp={canUseHelp ? () => setHelpDrawerOpen(true) : undefined}
       >
+        {token && user?.branchId && getDesktopBridge() && sectionAllowsQuery("orders", "production-print", sectionAccessContext) && (
+          <Suspense fallback={null}>
+            <CentralPrintStation
+              key={keepAliveIdentity}
+              token={token}
+              scope={`${user.tenantId}:${user.branchId}`}
+              canKitchen={sectionAllowsAction("orders", "print-kitchen", sectionAccessContext)}
+              canBar={sectionAllowsAction("orders", "print-bar", sectionAccessContext)}
+              canCashier={sectionAllowsAction("orders", "print-cashier", sectionAccessContext)}
+              canReprint={sectionAllowsAction("orders", "print-repeat", sectionAccessContext)}
+            />
+          </Suspense>
+        )}
         <SectionResourceOwner
           key={keepAliveIdentity}
           sections={renderedSections}

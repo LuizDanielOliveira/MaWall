@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, UserStatus } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
+import { WAITER_FINANCIAL_PERMISSIONS } from '../auth/waiter-financial-boundary';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { lockTenantAuthorityWithin } from '../database/tenant-authority-lock';
@@ -151,6 +152,19 @@ export class RolesService {
       );
     }
     await this.assertPermissions(dto.permissionIds);
+    if (role.key === 'waiter') {
+      const financialGrants = await this.prisma.permission.count({
+        where: {
+          id: { in: dto.permissionIds },
+          key: { in: [...WAITER_FINANCIAL_PERMISSIONS] },
+        },
+      });
+      if (financialGrants > 0) {
+        throw new BadRequestException(
+          'O cargo Garçom solicita a conta. Para receber e concluir pagamentos, atribua um cargo de Caixa ou supervisão.',
+        );
+      }
+    }
     await this.authorization.assertCanGrantPermissions(
       actor,
       dto.permissionIds,

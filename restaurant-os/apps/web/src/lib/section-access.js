@@ -56,9 +56,10 @@ const section = ({
     mobile,
     // Route dependency/preload tables are needed only after access is granted.
     // Keep this public loader lazy; loadSectionModule checks authority first.
-    loader: () => import("./section-loaders.js").then(
-      ({ SECTION_LOADERS }) => SECTION_LOADERS[id](),
-    ),
+    loader: () =>
+      import("./section-loaders.js").then(({ SECTION_LOADERS }) =>
+        SECTION_LOADERS[id](),
+      ),
     queries: Object.freeze([...queries]),
     actions: Object.freeze([...actions]),
     telemetry: `dashboard.section.${id}`,
@@ -187,6 +188,14 @@ export const SECTION_ACCESS = Object.freeze({
     allOf: ["order.view"],
     queries: [
       query("orders", { allOf: ["order.view"] }),
+      query("production-print", {
+        allOf: ["document.view"],
+        anyOf: [
+          "document.print_kitchen",
+          "document.print_bar",
+          "document.print_bill",
+        ],
+      }),
       query("storefront-inbox", {
         allOf: ["order.view", "order.create"],
       }),
@@ -200,6 +209,14 @@ export const SECTION_ACCESS = Object.freeze({
       }),
       action("order-cancel", { allOf: ["order.item.cancel"] }),
       action("order-send", { allOf: ["order.send_to_kitchen"] }),
+      action("print-kitchen", {
+        allOf: ["document.view", "document.print_kitchen"],
+      }),
+      action("print-bar", { allOf: ["document.view", "document.print_bar"] }),
+      action("print-cashier", {
+        allOf: ["document.view", "document.print_bill"],
+      }),
+      action("print-repeat", { allOf: ["document.view", "document.reprint"] }),
       action("order-notify", { allOf: ["order.notify_ready"] }),
       /*
        * PAUSA DE EMERGENCIA DA LOJA, NA TELA EM QUE O TURNO ACONTECE.

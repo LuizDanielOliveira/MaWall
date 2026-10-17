@@ -71,33 +71,8 @@ test("os dois catalogos traduzem TODO codigo classificado", () => {
   }
 });
 
-test("a tela do garcom traduz o codigo em vez de mostrar o erro cru", () => {
-  const fonte = readFileSync(
-    new URL("../waiter/routes/WaiterCheckout.tsx", import.meta.url),
-    "utf8",
-  );
-  assert.match(fonte, /paymentErrorMessageName/);
-  // O `onError` do pagamento nao pode voltar a exibir `err.message` direto.
-  const registro = fonte.match(/const pay = useMutation\(\{[\s\S]*?\n {2}\}\);/)?.[0] ?? "";
-  assert.notEqual(registro, "", "bloco do pagamento nao encontrado");
-  assert.match(registro, /onError:[\s\S]*?paymentErrorText\(err, t\)/);
-  assert.doesNotMatch(registro, /onError:[\s\S]*?err\.message/);
-});
-
-test("nao oferece troco que a filial vai recusar", () => {
-  const fonte = readFileSync(
-    new URL("../waiter/routes/WaiterCheckout.tsx", import.meta.url),
-    "utf8",
-  );
-  // O calculo do troco e os atalhos de arredondamento dependem da regra da
-  // filial; sem isto a tela prometia troco e o servidor recusava o pagamento.
-  assert.match(
-    fonte,
-    /const changeCents =[\s\S]{0,120}allowOverpayment/,
-  );
-  assert.match(
-    fonte,
-    /const quickAmounts = useMemo\([\s\S]*?allowOverpayment\s*\?[\s\S]*?quickNext10/,
-  );
-  assert.match(fonte, /registeredAmountCents > remaining && !allowOverpayment/);
+test("modo garcom encaminha erros da conta sem oferecer recebimento nem troco", () => {
+  const fonte = readFileSync(new URL("../waiter/routes/WaiterCheckout.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(fonte, /registerBillPayment|confirmBillPaymentIntent|allowOverpayment|changeCents|createPixCharge|createTerminalCharge/);
+  assert.match(fonte, /api\.requestBill/);
 });

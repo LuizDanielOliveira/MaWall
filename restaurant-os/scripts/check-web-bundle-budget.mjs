@@ -109,6 +109,12 @@ const SECTION_LOCALE_PART = Object.freeze({
   floor: "tableOperation",
   tables: "tableOperation",
 });
+// The desktop central remains mounted across route changes. Charge its code
+// and catalog conservatively on every route, just like opt-in RUM below;
+// ordinary browsers without the native capability download less.
+const OPTIONAL_DASHBOARD_MODULES = Object.freeze({
+  CentralPrintStation: "centralPrint",
+});
 /**
  * O QUE SO EXISTE SOB DEMANDA NUNCA ENTRA NO FECHO DA SECAO (28/09/2026).
  *
@@ -323,6 +329,11 @@ async function routeScriptTransfers() {
   assertPresent(documentScripts.length >= 3, "index.html scripts");
 
   const graph = buildChunkGraph();
+  const manualPrintReview = graph.byPrefix("CentralPrintReview-");
+  const centralClosure = graph.staticClosure([graph.byPrefix("CentralPrintStation-")]);
+  if (centralClosure.has(manualPrintReview)) {
+    throw new Error("Manual print review leaked into the automatic central chunk");
+  }
   const rumRuntime = js.find(({ name }) => RUM_RUNTIME_CHUNK.test(name))?.name;
   assertPresent(rumRuntime, "optional RUM runtime chunk");
   const alwaysLoaded = [
@@ -334,6 +345,10 @@ async function routeScriptTransfers() {
     // Conservatively include opt-in telemetry, previously part of static entry.
     // Disabled profiles fetch less, but enabling RUM must still fit this limit.
     rumRuntime,
+    ...Object.entries(OPTIONAL_DASHBOARD_MODULES).flatMap(([module, part]) => [
+      graph.byPrefix(`${module}-`),
+      graph.byPrefix(`pt-BR.${part}-`),
+    ]),
   ];
 
   const { SECTION_ACCESS } = await import(
@@ -441,7 +456,10 @@ function assertLocalePartMapIsCurrent() {
         : [...match[2].matchAll(/["']([^"']+)["']/g)].map((inner) => inner[1]),
     ),
   );
-  const mapped = new Set(Object.values(SECTION_LOCALE_PART).flat());
+  const mapped = new Set([
+    ...Object.values(SECTION_LOCALE_PART).flat(),
+    ...Object.values(OPTIONAL_DASHBOARD_MODULES),
+  ]);
   const missing = [...declared].filter((part) => !mapped.has(part));
   const stale = [...mapped].filter((part) => !declared.has(part));
   if (missing.length > 0 || stale.length > 0) {

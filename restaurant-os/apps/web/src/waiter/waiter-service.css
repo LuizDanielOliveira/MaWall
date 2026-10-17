@@ -189,3 +189,34 @@
     transition: none;
   }
 }
+
+/* Read-only bill handoff: amounts remain visible without payment controls. */
+.wt-cashier-handoff .wt-payment-balance {
+  gap: 0.2rem;
+  margin-block: 1rem;
+}
+.wt-cashier-handoff .wt-payment-balance > strong {
+  font-size: clamp(1.8rem, 6vw, 2.4rem);
+  font-variant-numeric: tabular-nums;
+}
+.wt-cashier-handoff-items {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.wt-cashier-handoff-items li,
+.wt-cashier-handoff-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.45rem;
+}
+.wt-cashier-handoff-items span {
+  overflow-wrap: anywhere;
+}
+.wt-cashier-handoff-items strong,
+.wt-cashier-handoff-totals dd {
+  flex-shrink: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

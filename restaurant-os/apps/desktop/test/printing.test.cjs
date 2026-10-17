@@ -70,6 +70,22 @@ test('explicit installed printer routes persist without choosing the default', a
   assert.deepEqual(f.service.getRoutes(), {});
 });
 
+test('central submission binds the reserved queue atomically and rejects a changed route before any bytes', async (t) => {
+  const f = fixture(t);
+  await f.service.setRoute('kitchen', 'Kitchen A');
+  // A renderer can hold an old getRoutes snapshot while another window saves.
+  const snapshot = f.service.getRoutes().kitchen;
+  await f.service.setRoute('kitchen', 'Cashier B');
+  assert.throws(() => f.service.printEscPosTo(slip, 'kitchen', snapshot), /destino.*mudou/);
+  assert.equal(f.submissions(), 0);
+  assert.deepEqual(f.service.getJournal(), []);
+  const send = f.service.printEscPosTo(slip, 'kitchen', 'Cashier B');
+  await assert.rejects(f.service.setRoute('kitchen', 'Kitchen A'), /Aguarde/);
+  assert.equal((await send).status, 'submitted');
+  assert.equal(f.service.getJournal()[0].printerName, 'Cashier B');
+  assert.equal(f.submissions(), 1);
+});
+
 test('inflight and recent identical submissions reach the spooler only once; later reprint allowed', async (t) => {
   let release; let calls = 0;
   const f = fixture(t, { submitRaw: () => { calls++; return new Promise((resolve) => { release = resolve; }); } });

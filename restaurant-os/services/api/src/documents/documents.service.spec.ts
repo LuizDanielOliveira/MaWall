@@ -1,4 +1,4 @@
-import { OrderOrigin } from '@prisma/client';
+import { OrderOrigin, OrderChannel } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import type { AuditLogService } from '../audit/audit.service';
 import type { PrismaService } from '../database/prisma.service';
@@ -8,7 +8,7 @@ import { DocumentsService } from './documents.service';
 /**
  * A comanda e o documento que o analista da homologacao confere IMPRESSO:
  * pedido de canal precisa do bloco ENTREGA inteiro, e pedido da casa precisa
- * continuar exatamente como era (sem nem a chave `channel`).
+ * preservar itens e modificadores sem inventar um canal externo.
  */
 
 const USER = {
@@ -60,6 +60,7 @@ function baseTicket(order: Record<string, unknown>) {
       id: 'order-1234567',
       code: null,
       origin: OrderOrigin.INTERNAL,
+      channel: OrderChannel.DINE_IN,
       originRef: null,
       customerName: null,
       customerPhone: null,
@@ -124,7 +125,7 @@ const MIRROR_PAYLOAD = {
 };
 
 describe('DocumentsService.ticket — comanda da casa', () => {
-  it('continua identica: sem a chave `channel` e com MESA no rotulo', async () => {
+  it('inclui origem e atendimento sem inventar canal externo', async () => {
     const h = harness();
     h.prisma.kitchenTicket.findFirst.mockResolvedValue(baseTicket({}));
 
@@ -138,6 +139,11 @@ describe('DocumentsService.ticket — comanda da casa', () => {
       table: '12',
       orderCode: '#ORDER-',
       attendant: null,
+      origin: OrderOrigin.INTERNAL,
+      channelType: OrderChannel.DINE_IN,
+      billCode: null,
+      customerName: null,
+      orderNotes: null,
       sentAt: '2026-08-21T14:58:00.000Z',
       itemCount: 2,
       items: [
@@ -152,6 +158,64 @@ describe('DocumentsService.ticket — comanda da casa', () => {
     expect('channel' in data).toBe(false);
     // Pedido da casa nao le espelho de canal.
     expect(h.prisma.integrationExternalRecord.findFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe('DocumentsService.ticket — contexto de produção', () => {
+  it('identifica autor do pedido, comanda, origem, pedido e observações sem vazar outro tenant', async () => {
+    const h = harness();
+    h.prisma.kitchenTicket.findFirst.mockResolvedValue(
+      baseTicket({
+        code: '#M-ABC123',
+        createdBy: 'waiter-original',
+        customerName: 'Cliente A',
+        fulfillmentNote: 'Entrada primeiro\nSem talheres',
+        session: { table: { code: '12' }, bill: { id: 'bill-123456' } },
+      }),
+    );
+    h.prisma.user.findUnique.mockResolvedValue({
+      name: 'Garçom que registrou',
+    });
+    const result = await h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN');
+    expect(result.data).toMatchObject({
+      orderCode: '#M-ABC123',
+      attendant: 'Garçom que registrou',
+      billCode: 'B-BILL-1',
+      customerName: 'Cliente A',
+      orderNotes: 'Entrada primeiro\nSem talheres',
+      origin: 'INTERNAL',
+      channelType: 'DINE_IN',
+    });
+    expect(h.prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { id: 'waiter-original', tenantId: USER.tenantId },
+      select: { name: true },
+    });
+    expect(h.prisma.kitchenTicket.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: 'ticket-abcdef-1',
+          tenantId: USER.tenantId,
+          branchId: USER.branchId,
+        },
+      }),
+    );
+  });
+
+  it('recusa ticket cancelado e não imprime uma comanda com todos os itens cancelados', async () => {
+    const h = harness();
+    h.prisma.kitchenTicket.findFirst.mockResolvedValue({
+      ...baseTicket({}),
+      status: 'CANCELLED',
+    });
+    await expect(
+      h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN'),
+    ).rejects.toThrow('cancelada');
+    const ticket = baseTicket({});
+    ticket.items[0].orderItem.cancelledAt = new Date() as never;
+    h.prisma.kitchenTicket.findFirst.mockResolvedValue(ticket);
+    await expect(
+      h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN'),
+    ).rejects.toThrow('itens ativos');
   });
 });
 

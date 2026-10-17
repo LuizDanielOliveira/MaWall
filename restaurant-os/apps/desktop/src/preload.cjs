@@ -8,6 +8,7 @@ if (process.isMainFrame) {
     getRoutes: () => ipcRenderer.invoke('mawall:routes:get'),
     setRoute: (role, printerName) => ipcRenderer.invoke('mawall:routes:set', role, printerName),
     printEscPos: (base64, role) => ipcRenderer.invoke('mawall:print:escpos', base64, role),
+    printEscPosTo: (base64, role, printerName) => ipcRenderer.invoke('mawall:print:escpos-to', base64, role, printerName),
     openSettings: () => ipcRenderer.invoke('mawall:settings:open'),
   });
   if (window.location.origin === 'https://restaurant-os.up.railway.app') {
