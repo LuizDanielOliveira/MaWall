@@ -267,6 +267,13 @@ const OrdersCenter = retryableLazyComponent(() =>
   ),
 );
 const CentralPrintStation = retryableLazyComponent(withLocalePart("centralPrint", () => import("../components/documents/CentralPrintStation")));
+// O vigia da nota fiscal: imprime o DANFE da conta fechada neste aparelho
+// quando a SEFAZ autoriza, mesmo depois de a tela da mesa fechar (F5).
+const FiscalReceiptWatcher = retryableLazyComponent(() =>
+  import("../components/settings/fiscal/fiscal-receipt-watch-entry").then(
+    (module) => module.loadFiscalReceiptWatcher(),
+  ),
+);
 const BrainCenter = retryableLazyComponent(
   withLocalePart("brain", () =>
     loadSectionModule<typeof BrainCenterModule>("ai").then(
@@ -512,6 +519,35 @@ export function OperationalDashboard() {
    * Um estado local ou resposta pendente da anterior nao acompanha a troca.
    */
   const keepAliveIdentity = `${user?.tenantId ?? ""}:${user?.branchId ?? ""}:${sessionVersion}:${authorizationIdentity}`;
+  // O vigia da nota so carrega depois do primeiro fechamento de conta neste
+  // aparelho (ou com uma conta ainda esperando de antes de recarregar).
+  const [fiscalWatch, setFiscalWatch] = useState(() => {
+    try {
+      return (localStorage.getItem("mawall.nfce.watchedBills") ?? "[]") !== "[]";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    if (fiscalWatch) return;
+    const start = (event: Event) => {
+      // A primeira conta entra na lista aqui: o vigia ainda nao ouvia.
+      const billId = (event as CustomEvent<{ billId?: unknown }>).detail?.billId;
+      if (typeof billId === "string") {
+        try {
+          localStorage.setItem(
+            "mawall.nfce.watchedBills",
+            JSON.stringify([{ billId, at: Date.now() }]),
+          );
+        } catch {
+          /* sem storage, o quadro da conta ainda imprime */
+        }
+      }
+      setFiscalWatch(true);
+    };
+    window.addEventListener("mawall:bill-closed", start);
+    return () => window.removeEventListener("mawall:bill-closed", start);
+  }, [fiscalWatch]);
   const [onboardingReturn, setOnboardingReturn] = useState<OnboardingReturnContext | null>(() => {
     try { return readOnboardingReturn(sessionStorage.getItem(ONBOARDING_RETURN_KEY), keepAliveIdentity); } catch { return null; }
   });
@@ -2470,6 +2506,11 @@ export function OperationalDashboard() {
         helpOpen={helpDrawerOpen}
         onOpenHelp={canUseHelp ? () => setHelpDrawerOpen(true) : undefined}
       >
+        {token && user?.branchId && fiscalWatch && (
+          <Suspense fallback={null}>
+            <FiscalReceiptWatcher key={keepAliveIdentity} token={token} />
+          </Suspense>
+        )}
         {token && user?.branchId && getDesktopBridge() && sectionAllowsQuery("orders", "production-print", sectionAccessContext) && (
           <Suspense fallback={null}>
             <CentralPrintStation

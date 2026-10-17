@@ -1,0 +1,184 @@
+/* O quadro da nota dentro da conta (nota fiscal F5). Tokens do design
+   system; nada de cor solta nem px em fonte. */
+
+.fbs {
+  display: grid;
+  gap: var(--ros-space-2);
+  margin-block: var(--ros-space-3);
+  padding: var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+}
+
+.fbs__head {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  color: var(--ros-text-muted);
+}
+
+.fbs__head h4 {
+  margin: 0;
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+}
+
+.fbs__chip {
+  padding: 0 var(--ros-space-2);
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-warning-strong);
+  background: var(--ros-warning-soft);
+  font-size: var(--ros-text-xs);
+}
+
+.fbs__line {
+  margin: 0;
+  font-size: var(--ros-text-sm);
+}
+
+.fbs__line.is-waiting {
+  color: var(--ros-text-muted);
+}
+
+.fbs__cpf {
+  display: grid;
+  gap: var(--ros-space-1);
+}
+
+.fbs__label {
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+
+.fbs__row {
+  display: flex;
+  gap: var(--ros-space-2);
+}
+
+.fbs__row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 var(--ros-space-3);
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-xs);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: var(--ros-text-md);
+}
+
+.fbs__row input[aria-invalid="true"] {
+  border-color: var(--ros-danger-strong);
+}
+
+.fbs__hint {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+.fbs__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ros-space-1);
+  min-height: 2.75rem;
+  padding: 0 var(--ros-space-3);
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-xs);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.fbs__btn.is-primary {
+  border-color: transparent;
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+}
+
+.fbs__btn.is-quiet {
+  border-color: transparent;
+  color: var(--ros-brand-strong);
+}
+
+.fbs__btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.fbs__btn:focus-visible,
+.fbs__row input:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.fbs__outcome {
+  display: grid;
+  gap: var(--ros-space-2);
+}
+
+.fbs__outcome.is-error .fbs__line {
+  color: var(--ros-danger-strong);
+}
+
+.fbs__ok {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-3);
+}
+
+.fbs__qr {
+  flex: 0 0 auto;
+  border-radius: var(--ros-radius-xs);
+  background: var(--ros-surface);
+  image-rendering: pixelated;
+}
+
+.fbs__ok-copy {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: var(--ros-space-2);
+}
+
+.fbs__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2);
+}
+
+.fbs__auto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ros-space-2);
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+.fbs__notice {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+/* O aviso do vigia: canto de baixo, por cima do painel, ate imprimir. */
+.fbs-watch {
+  position: fixed;
+  inset-block-end: var(--ros-space-4);
+  inset-inline-end: var(--ros-space-4);
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ros-space-2);
+  max-inline-size: min(28rem, calc(100vw - 2 * var(--ros-space-4)));
+  padding: var(--ros-space-3);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-lg);
+  font-size: var(--ros-text-sm);
+}

@@ -90,6 +90,7 @@ const documentTypeKey: Record<DocumentType, string> = {
   CASH_REGISTER_SUMMARY: "documents.type.cashSummary",
   DAILY_REPORT: "documents.type.dailyReport",
   PURCHASE_ORDER: "documents.type.purchaseOrder",
+  NFCE_DANFE: "documents.type.nfceDanfe",
 };
 
 export function documentTypeLabel(t: Translator, type: DocumentType): string {

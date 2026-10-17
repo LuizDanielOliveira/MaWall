@@ -21,7 +21,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -52,7 +52,19 @@ import {
 } from "../billing/card-machine-labels";
 import { splitRemainingCents } from "../billing/payment-balances";
 import { PrintButton } from "../documents/PrintButton";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import "./payment-panel.css";
+
+/*
+ * A nota fiscal da conta da mesa (F5): o CPF antes de finalizar e a nota com
+ * o QR e a impressao depois. Chega por `import()` com o texto fiscal; com a
+ * nota desligada na filial, nao desenha nada.
+ */
+const FiscalBillStrip = retryableLazyComponent(() =>
+  import("../settings/fiscal/fiscal-bill-entry").then((module) =>
+    module.loadFiscalBillStrip(),
+  ),
+);
 
 /*
  * Painel de pagamentos do workspace de mesa.
@@ -1048,6 +1060,9 @@ export function PaymentPanel({
             className="paypanel-print paypanel-print-block"
           />
         </div>
+        <Suspense fallback={null}>
+          <FiscalBillStrip billId={bill.id} billStatus={bill.status} />
+        </Suspense>
         {historyList}
       </div>
     );
@@ -1101,6 +1116,9 @@ export function PaymentPanel({
           )}
         </div>
       </header>
+      <Suspense fallback={null}>
+        <FiscalBillStrip billId={bill.id} billStatus={bill.status} />
+      </Suspense>
 
       {/* Registro de pagamento: metodo -> confirmar. */}
       {canRegister ? (

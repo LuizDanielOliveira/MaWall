@@ -70,6 +70,17 @@ const BillReceiptReview = retryableLazyComponent(
   () => import("./BillReceiptReview"),
 );
 
+/*
+ * A NOTA FISCAL DA CONTA (nota fiscal F5): CPF antes de fechar, e depois a
+ * nota com o QR e a impressao. Chega por `import()` com o texto fiscal junto;
+ * com a nota desligada na filial o quadro nao desenha nada.
+ */
+const FiscalBillStrip = retryableLazyComponent(() =>
+  import("../settings/fiscal/fiscal-bill-entry").then((module) =>
+    module.loadFiscalBillStrip(),
+  ),
+);
+
 type Confirmation = "close-bill" | "close-session" | "cancel-order" | null;
 
 /*
@@ -1126,6 +1137,9 @@ function BillDetailContent({
         </section>
 
         <section className="bil-rc-side">
+          <Suspense fallback={null}>
+            <FiscalBillStrip billId={bill.id} billStatus={bill.status} />
+          </Suspense>
           {onRefreshReceipts && (bill.receiptDeclarations?.length ?? 0) > 0 && (
             <Suspense
               fallback={<p role="status">{t("billing.receiptReview.load")}</p>}

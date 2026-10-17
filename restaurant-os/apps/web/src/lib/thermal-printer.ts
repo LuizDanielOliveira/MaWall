@@ -147,6 +147,8 @@ const ROLE_BY_PREFIX: ReadonlyArray<readonly [string, PrinterRole]> = [
   ["kitchen-ticket/", "kitchen"],
   ["bar-ticket/", "bar"],
   ["order-receipt/", "cashier"],
+  // O DANFE NFC-e sai na termica do caixa, onde a venda fecha.
+  ["nfce/", "cashier"],
 ];
 
 /**

@@ -44,6 +44,10 @@ const stubs = {
     StatusBadge: () => null,
   },
   "../documents/PrintButton": { PrintButton: () => null },
+  // O quadro da nota fiscal chega por import(); aqui fica de fora.
+  "../settings/fiscal/fiscal-bill-entry": {
+    loadFiscalBillStrip: async () => ({ default: () => null }),
+  },
   "./PixChargeButton": { PixChargeButton: () => null },
   "./BillReceiptReview": { __esModule: true, default: () => null },
   // A faixa da maquininha tem prova propria (card-machine-link-picker.behavior).

@@ -67,7 +67,18 @@ export class FiscalDocumentsService {
       take: 20,
     });
     const documents = rows.map((row) => toFiscalDocumentView(row, now));
-    return { billId, current: documents[0] ?? null, history: documents };
+    // A tela da conta so oferece o CPF na nota (e espera a nota) com a nota
+    // ligada na filial; desligada, o quadro nem aparece.
+    const profile = await this.prisma.branchFiscalProfile.findUnique({
+      where: { tenantId_branchId: scope },
+      select: { issuanceEnabledAt: true },
+    });
+    return {
+      billId,
+      enabled: Boolean(profile?.issuanceEnabledAt),
+      current: documents[0] ?? null,
+      history: documents,
+    };
   }
 
   async listDay(

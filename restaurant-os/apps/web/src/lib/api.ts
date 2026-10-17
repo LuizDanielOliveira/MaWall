@@ -8163,7 +8163,8 @@ export type DocumentType =
   | "PAYMENT_RECEIPT"
   | "CASH_REGISTER_SUMMARY"
   | "DAILY_REPORT"
-  | "PURCHASE_ORDER";
+  | "PURCHASE_ORDER"
+  | "NFCE_DANFE";
 
 export type DocumentLayout = "thermal-80mm" | "a4";
 
@@ -8816,6 +8817,19 @@ async function confirmCookieSession(response: LoginSuccessResponse) {
  * CSV de exportacao: texto, nao JSON. Mesmos cookies de sessao e a mesma
  * renovacao unica de token; erro HTTP vira ApiError com o texto do servidor.
  */
+/**
+ * A conta fechou neste aparelho: o vigia da nota fiscal (que abre a impressao
+ * do DANFE quando a SEFAZ autoriza) passa a acompanhar esta conta, mesmo que a
+ * tela que fechou ja tenha saido (o modal da mesa fecha junto).
+ */
+function announceBillClosed(billId: string | null | undefined) {
+  if (billId && typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("mawall:bill-closed", { detail: { billId } }),
+    );
+  }
+}
+
 /** O CSV autenticado (sessao, renovacao do token); reaproveitado por `fiscal-api.ts`. */
 export async function fetchCsv(
   path: string,
@@ -9933,6 +9947,9 @@ export const api = {
       method: "PATCH",
       token,
       body: body ?? {},
+    }).then((session) => {
+      announceBillClosed(session.bill?.id);
+      return session;
     });
   },
 
@@ -11511,6 +11528,8 @@ export const api = {
         body,
         idempotencyKey,
       });
+      // O balcao: o pagamento que quita fecha a conta no servidor.
+      if (bill.status === "CLOSED") announceBillClosed(bill.id);
       return { bill, idempotencyKey };
     } catch (error) {
       const apiError = error instanceof ApiError ? error : null;
@@ -11599,6 +11618,9 @@ export const api = {
       method: "PATCH",
       token,
       body: body ?? {},
+    }).then((bill) => {
+      announceBillClosed(bill.id);
+      return bill;
     });
   },
 

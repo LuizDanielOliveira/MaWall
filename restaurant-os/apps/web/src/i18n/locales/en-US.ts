@@ -3840,6 +3840,7 @@ const enUS: TranslationResource = {
       cashSummary: "Cash register summary",
       dailyReport: "Daily report",
       purchaseOrder: "Purchase order",
+      nfceDanfe: "Tax receipt (DANFE NFC-e)",
     },
     printable: {
       reprint: "REPRINT",

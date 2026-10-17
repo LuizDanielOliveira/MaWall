@@ -4019,6 +4019,7 @@ const ptBR = {
       cashSummary: "Resumo de caixa",
       dailyReport: "Relatório diário",
       purchaseOrder: "Pedido de compra",
+      nfceDanfe: "Nota fiscal (DANFE NFC-e)",
     },
     printable: {
       reprint: "REIMPRESSÃO",

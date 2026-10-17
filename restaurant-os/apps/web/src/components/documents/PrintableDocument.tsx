@@ -18,6 +18,8 @@ import { PreBillDocument } from "./PreBillDocument";
 import { PurchaseOrderDocument } from "./PurchaseOrderDocument";
 import { TicketDocument } from "./TicketDocument";
 import { OrderReceiptDocument } from "./OrderReceiptDocument";
+import { NfceDanfeDocument } from "../settings/fiscal/NfceDanfeDocument";
+import type { NfceDanfeData } from "../../lib/fiscal-api";
 import { formatDateTime } from "./documents.utils";
 
 function DocumentBody({ envelope }: { envelope: DocumentEnvelope }) {
@@ -69,6 +71,12 @@ function DocumentBody({ envelope }: { envelope: DocumentEnvelope }) {
       return (
         <PurchaseOrderDocument
           envelope={envelope as DocumentEnvelope<PurchaseOrderDocumentData>}
+        />
+      );
+    case "NFCE_DANFE":
+      return (
+        <NfceDanfeDocument
+          envelope={envelope as DocumentEnvelope<NfceDanfeData>}
         />
       );
     default:

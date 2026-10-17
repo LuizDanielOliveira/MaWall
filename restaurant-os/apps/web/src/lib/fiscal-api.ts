@@ -1,4 +1,4 @@
-import { apiFetch, fetchCsv } from "./api";
+import { apiFetch, fetchCsv, type DocumentEnvelope } from "./api";
 
 /**
  * O CADASTRO FISCAL DA FILIAL NO PAINEL (nota fiscal, passo F1): o emitente,
@@ -551,6 +551,86 @@ export function reissueFiscalDocument(token: string, billId: string) {
   return apiFetch<{ outcome: string }>(
     `/fiscal/bills/${encodeURIComponent(billId)}/reissue`,
     { token, method: "POST", timeoutMs: 45_000 },
+  );
+}
+
+/** `GET /fiscal/bills/:billId/document`: a nota da conta e o historico. */
+export type BillFiscalDocument = {
+  billId: string;
+  /** A filial esta com a nota ligada (sem isto o quadro nem aparece). */
+  enabled: boolean;
+  current: FiscalDocumentView | null;
+  history: FiscalDocumentView[];
+};
+
+export function readBillFiscalDocument(
+  token: string,
+  billId: string,
+  signal?: AbortSignal,
+) {
+  return apiFetch<BillFiscalDocument>(
+    `/fiscal/bills/${encodeURIComponent(billId)}/document`,
+    { token, signal },
+  );
+}
+
+/** O "CPF na nota" antes de ela sair. */
+export function recordFiscalRecipient(
+  token: string,
+  billId: string,
+  taxId: string,
+  idempotencyKey: string,
+) {
+  return apiFetch<BillFiscalDocument>(
+    `/fiscal/bills/${encodeURIComponent(billId)}/recipient`,
+    { token, method: "PUT", body: { taxId }, idempotencyKey },
+  );
+}
+
+/** Espelho de `fiscal-danfe.service.ts`: o DANFE NFC-e como foi para a SEFAZ. */
+export type NfceDanfeData = {
+  emitter: {
+    legalName: string;
+    tradeName: string | null;
+    cnpj: string;
+    stateRegistration: string | null;
+    address: string;
+    city: string;
+  };
+  items: Array<{
+    code: string;
+    description: string;
+    quantity: string;
+    unit: string;
+    unitPriceCents: number;
+    totalCents: number;
+  }>;
+  itemCount: number;
+  grossCents: number;
+  discountCents: number;
+  otherCents: number;
+  totalCents: number;
+  payments: Array<{ code: string; label: string; amountCents: number }>;
+  changeCents: number;
+  consumer: { kind: "CPF" | "CNPJ"; value: string } | null;
+  number: number | null;
+  series: number | null;
+  issuedAt: string;
+  accessKey: string | null;
+  accessKeyGroups: string;
+  protocol: string | null;
+  authorizedAt: string | null;
+  consultUrl: string | null;
+  qrCodeUrl: string | null;
+  environment: SefazEnvironment;
+  contingency: boolean;
+  approximateTaxesCents: number | null;
+};
+
+export function readNfceDanfe(token: string, documentId: string) {
+  return apiFetch<DocumentEnvelope<NfceDanfeData>>(
+    `/documents/nfce/${encodeURIComponent(documentId)}`,
+    { token },
   );
 }
 
