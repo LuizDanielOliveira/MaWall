@@ -46,10 +46,10 @@ import { FiscalReadinessService } from './fiscal-readiness.service';
  *      vira nota (venda anterior nunca vira, `soldBeforeEnabled`);
  *   3. DESLIGAR: a venda nova para de virar nota; a nota no meio termina.
  *
- * O TOKEN DE EMISSAO DA EMPRESA continua so em variavel de ambiente (regra T2
- * de `fiscal-issuer-credentials.ts`): a resposta da Focus traz os tokens, e
- * eles nao saem desta funcao. A resposta diz o NOME da variavel que a equipe
- * do MaWall precisa preencher, e a prontidao acusa enquanto ela faltar.
+ * O TOKEN DE EMISSAO DA EMPRESA e resolvido pela conta principal em memoria
+ * privada (`fiscal-issuer-credentials.ts`), sem cadastro manual por filial.
+ * Variavel explicita continua compativel. A resposta leva somente o estado
+ * da conexao e o nome legado da variavel, nunca os valores dos segredos.
  *
  * Cadastrar fala com a Focus (ate 30 s), entao nao roda dentro de transacao:
  * o id e gravado depois, por CAS sobre o id anterior. Repetir o cadastro de
@@ -76,7 +76,7 @@ export type RegisterFiscalCompanyResult = {
   dryRun: boolean;
   companyRef: string | null;
   certificateValidUntil: string | null;
-  /** O certificado e de outro CNPJ que o do emitente: a nota seria recusada. */
+  /** O certificado e de outra raiz de CNPJ: matriz e filiais compartilham A1. */
   certificateCnpjMismatch: boolean;
   /** As variaveis que a equipe do MaWall preenche, e se ja estao la. */
   tokenVariables: Array<{
@@ -179,7 +179,7 @@ export class FiscalActivationService {
     const certificateCnpjMismatch = Boolean(
       snapshot.certificateCnpj &&
       profile.cnpj &&
-      snapshot.certificateCnpj !== profile.cnpj,
+      snapshot.certificateCnpj.slice(0, 8) !== profile.cnpj.slice(0, 8),
     );
     const companyRef = snapshot.id ?? profile.issuerCompanyRef ?? null;
     const validUntil = snapshot.certificateValidUntil
@@ -189,7 +189,7 @@ export class FiscalActivationService {
     if (!dryRun && companyRef) {
       await this.saveCompany(user, profile, {
         companyRef,
-        validUntil,
+        validUntil: certificateCnpjMismatch ? null : validUntil,
         fingerprint: createHash('sha256').update(certificate).digest('hex'),
       });
     }
@@ -199,16 +199,23 @@ export class FiscalActivationService {
       companyRef,
       certificateValidUntil: validUntil?.toISOString() ?? null,
       certificateCnpjMismatch,
-      tokenVariables: companyRef ? this.tokenVariables(companyRef) : [],
+      tokenVariables: companyRef
+        ? await this.tokenVariables(companyRef, profile.cnpj)
+        : [],
     };
   }
 
   /** Liga a nota da filial, so com a prontidao sem pendencia. */
   async enable(user: JwtPayload, now: Date = new Date()) {
     const scope = scopeOf(user);
+    // Capture before readiness: a concurrent edit must never enable a profile
+    // whose environment, issuer or certificate was not checked by this request.
+    const checked = await this.prisma.branchFiscalProfile.findUnique({
+      where: { tenantId_branchId: scope },
+    });
     const state = await this.readiness.readiness(user, now);
     if (state.state === 'ENABLED') return state;
-    if (state.state !== 'READY_TO_ENABLE') {
+    if (state.state !== 'READY_TO_ENABLE' || !checked) {
       throw new ConflictException({
         code: 'FISCAL_NOT_READY',
         message: 'Resolva as pendencias antes de ligar a nota fiscal.',
@@ -221,9 +228,24 @@ export class FiscalActivationService {
           tenantId: scope.tenantId,
           branchId: scope.branchId,
           issuanceEnabledAt: null,
+          updatedAt: checked.updatedAt,
+          cnpj: checked.cnpj,
+          sefazEnvironment: checked.sefazEnvironment,
+          taxRegime: checked.taxRegime,
+          issuerCompanyRef: checked.issuerCompanyRef,
+          certificateFingerprint: checked.certificateFingerprint,
+          certificateValidUntil: checked.certificateValidUntil,
         },
         data: { issuanceEnabledAt: now },
       });
+      if (moved.count !== 1) {
+        throw new ConflictException({
+          code: 'FISCAL_NOT_READY',
+          message:
+            'O cadastro fiscal mudou. Confira as pendencias antes de ligar a nota.',
+          blockers: [],
+        });
+      }
       if (moved.count === 1) {
         await this.auditLogService.createWithin(tx, {
           tenantId: scope.tenantId,
@@ -286,14 +308,23 @@ export class FiscalActivationService {
     return { token };
   }
 
-  private tokenVariables(companyRef: string) {
-    return (['HOMOLOGACAO', 'PRODUCAO'] as const).map((environment) => ({
-      environment,
-      name: focusTokenVariable(companyRef, environment),
-      configured: Boolean(
-        this.credentials.tokenFor({ companyRef, environment }),
-      ),
-    }));
+  private async tokenVariables(
+    companyRef: string,
+    expectedCnpj: string | null,
+  ) {
+    return Promise.all(
+      (['HOMOLOGACAO', 'PRODUCAO'] as const).map(async (environment) => ({
+        environment,
+        name: focusTokenVariable(companyRef, environment),
+        configured: Boolean(
+          await this.credentials.tokenFor({
+            companyRef,
+            environment,
+            expectedCnpj,
+          }),
+        ),
+      })),
+    );
   }
 
   private async saveCompany(
@@ -312,8 +343,11 @@ export class FiscalActivationService {
         data: {
           issuerCompanyRef: input.companyRef,
           certificateFingerprint: input.fingerprint,
-          ...(input.validUntil
-            ? { certificateValidUntil: input.validUntil }
+          // Nunca manter a validade do certificado antigo quando o novo
+          // nao pode assinar por esta empresa (ou nao informa validade).
+          certificateValidUntil: input.validUntil,
+          ...(!input.validUntil || input.validUntil.getTime() <= Date.now()
+            ? { issuanceEnabledAt: null }
             : {}),
         },
       });

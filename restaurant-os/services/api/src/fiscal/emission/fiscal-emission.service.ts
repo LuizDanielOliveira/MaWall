@@ -25,6 +25,7 @@ import {
   type FiscalXmlStore,
 } from '../documents/fiscal-xml-storage';
 import { readFiscalIssuanceCeiling } from '../fiscal-issuance-ceiling';
+import { fiscalDeliveryDueStates } from './fiscal-delivery-queries';
 import type { FiscalProfileFields } from '../fiscal-profile-rules';
 import {
   authorizationTimeFromXml,
@@ -299,7 +300,9 @@ const XML_AUTHORIZATION_CLOCK_SKEW_MS = 5 * 60_000;
 
 /** `ref` de forma valida so para a montagem de prova (antes da nota existir). */
 const PROBE_REF = `mw${'0'.repeat(32)}`;
-const PROTOCOL = /^[0-9]{15}$/u;
+// NT 2025.002: SP usa 17 posicoes em producao desde 05/10/2026.
+// As autorizacoes legadas de 15 posicoes continuam validas.
+const PROTOCOL = /^(?:[0-9]{15}|[0-9]{17})$/u;
 const ACCESS_KEY = /^[0-9]{6}[0-9A-Z]{12}[0-9]{2}65[0-9]{22}$/u;
 const DECLARED_TRIGGERS: ReadonlySet<string> = new Set([
   'BILL_CLOSED',
@@ -635,8 +638,9 @@ export class FiscalEmissionService {
     let context: SnapshotContext | null = null;
     if (open?.status === 'PROCESSING') {
       const environment = open.sefazEnvironment as FiscalSefazEnvironment;
-      const credential = this.credentials.tokenFor({
+      const credential = await this.credentials.tokenFor({
         companyRef: profile.issuerCompanyRef,
+        expectedCnpj: profile.cnpj,
         environment,
       });
       if (!credential) {
@@ -657,7 +661,7 @@ export class FiscalEmissionService {
     const decision = decideFiscalSale(
       facts,
       emitterOf(profile),
-      open?.recipientTaxId ?? null,
+      open?.recipientTaxId ?? facts.ticket?.fiscalRecipientTaxId ?? null,
     );
     if (decision.kind !== 'DUE') {
       return this.settleUndue(scope, open, undueOf(decision), actorId, clock());
@@ -703,8 +707,9 @@ export class FiscalEmissionService {
     if (!context) {
       const environment = (open?.sefazEnvironment ??
         profile.sefazEnvironment) as FiscalSefazEnvironment;
-      const credential = this.credentials.tokenFor({
+      const credential = await this.credentials.tokenFor({
         companyRef: profile.issuerCompanyRef,
+        expectedCnpj: profile.cnpj,
         environment,
       });
       if (!credential) {
@@ -1854,7 +1859,7 @@ export class FiscalEmissionService {
    */
   private async storeMissingXml(
     scope: FiscalScope,
-    profile: Pick<BranchFiscalProfile, 'issuerCompanyRef'>,
+    profile: Pick<BranchFiscalProfile, 'issuerCompanyRef' | 'cnpj'>,
     limit: number,
     now: Date,
     outOfTime: () => boolean,
@@ -1898,8 +1903,9 @@ export class FiscalEmissionService {
       // orcamento da passada e o sinal da lease valem aqui tambem.
       if (outOfTime()) break;
       const environment = row.sefazEnvironment as FiscalSefazEnvironment;
-      const credential = this.credentials.tokenFor({
+      const credential = await this.credentials.tokenFor({
         companyRef: profile.issuerCompanyRef,
+        expectedCnpj: profile.cnpj,
         environment,
       });
       if (!credential || !row.accessKey) continue;
@@ -1953,7 +1959,7 @@ export class FiscalEmissionService {
    */
   private async confirmContingencies(
     scope: FiscalScope,
-    profile: Pick<BranchFiscalProfile, 'issuerCompanyRef'>,
+    profile: Pick<BranchFiscalProfile, 'issuerCompanyRef' | 'cnpj'>,
     productionAllowed: boolean,
     limit: number,
     now: Date,
@@ -1992,8 +1998,9 @@ export class FiscalEmissionService {
       if (outOfTime()) break;
       const environment = row.sefazEnvironment as FiscalSefazEnvironment;
       if (environment === 'PRODUCAO' && !productionAllowed) continue;
-      const credential = this.credentials.tokenFor({
+      const credential = await this.credentials.tokenFor({
         companyRef: profile.issuerCompanyRef,
+        expectedCnpj: profile.cnpj,
         environment,
       });
       if (!credential) continue;
@@ -2192,11 +2199,12 @@ export class FiscalEmissionService {
           // envio, nem XML): a filial nao gasta a vez lendo conta por conta.
           // As contas fechadas ficam para quando a variavel chegar.
           if (
-            !this.credentials.tokenFor({
+            !(await this.credentials.tokenFor({
               companyRef: gate.profile.issuerCompanyRef,
+              expectedCnpj: gate.profile.cnpj,
               environment: gate.profile
                 .sefazEnvironment as FiscalSefazEnvironment,
-            })
+            }))
           ) {
             result.credentialMissing += 1;
             return;
@@ -2285,9 +2293,8 @@ export class FiscalEmissionService {
    *    velha nao sai sozinha (a nota levaria a data de hoje para uma venda
    *    antiga): `countOutsideLookback` a conta para o F5 avisar.
    *
-   * A entrega sem nota fica fora: sem o CPF a NFC-e de entrega nao sai (E3,
-   * E15), e o pedido do link proprio ainda nao traz o CPF ate a conta. Quando
-   * trouxer, a entrega despachada sem nota volta para esta lista.
+   * A entrega do link com CPF salvo no checkout entra apos o despacho (ou
+   * fechamento), na mesma janela. Sem CPF continua esperando o atendente.
    */
   private async dueBills(
     scope: FiscalScope,
@@ -2298,7 +2305,7 @@ export class FiscalEmissionService {
     const since = new Date(
       Math.max(enabledAt.getTime(), now.getTime() - FISCAL_SWEEP_LOOKBACK_MS),
     );
-    const [stuck, created, closed] = await Promise.all([
+    const [stuck, created, closed, deliveries] = await Promise.all([
       this.prisma.fiscalDocument.findMany({
         where: {
           tenantId: scope.tenantId,
@@ -2376,6 +2383,7 @@ export class FiscalEmissionService {
         orderBy: [{ closedAt: 'asc' }, { id: 'asc' }],
         take: limit,
       }),
+      this.dueDeliveryBills(scope, since, now, limit),
     ]);
     const episodes = new Map<string, Date>();
     if (stuck.length > 0) {
@@ -2407,8 +2415,75 @@ export class FiscalEmissionService {
       ...resuming.map((row) => row.billId),
       ...created.map((row) => row.billId),
       ...closed.map((row) => row.id),
+      ...deliveries.map((row) => row.id),
     ];
     return [...new Set(ids)].slice(0, limit);
+  }
+
+  /** Three bounded, disjoint queues: closed, paid, or payment declared at door. */
+  private async dueDeliveryBills(
+    scope: FiscalScope,
+    since: Date,
+    now: Date,
+    limit: number,
+  ): Promise<Array<{ id: string }>> {
+    const queues = await Promise.all(
+      this.deliveryBillQueries(scope, since, now, limit).map((query) =>
+        this.prisma.$queryRaw<Array<{ id: string; saleAt: Date }>>(query),
+      ),
+    );
+    return queues
+      .flat()
+      .sort(
+        (a, b) =>
+          a.saleAt.getTime() - b.saleAt.getTime() || a.id.localeCompare(b.id),
+      )
+      .slice(0, limit);
+  }
+
+  /** Mesma elegibilidade na fila e no alerta; null conta a janela anterior. */
+  private deliveryBillQueries(
+    scope: FiscalScope,
+    since: Date,
+    until: Date,
+    limit: number | null,
+  ): Prisma.Sql[] {
+    // PublicOrderTicket.orderId has no Prisma relation. Each statement proves
+    // its own tenant predicate; no broad system scope or raw-guard exception.
+    const readiness = fiscalDeliveryDueStates();
+    const projection =
+      limit === null
+        ? Prisma.sql`COUNT(*)::int AS "count"`
+        : Prisma.sql`b."id", COALESCE(d."dispatchedAt", b."closedAt") AS "saleAt"`;
+    const end =
+      limit === null ? Prisma.sql`< ${until}` : Prisma.sql`<= ${until}`;
+    const ordering =
+      limit === null
+        ? Prisma.empty
+        : Prisma.sql`ORDER BY COALESCE(d."dispatchedAt", b."closedAt"), b."id" LIMIT ${limit}`;
+    return readiness.map(
+      (predicate) => Prisma.sql`
+      SELECT ${projection} FROM "Bill" b
+      JOIN "Order" o ON o."id" = b."orderId"
+        AND o."tenantId" = b."tenantId" AND o."branchId" = b."branchId"
+      LEFT JOIN "DeliveryOrder" d ON d."orderId" = o."id"
+        AND d."tenantId" = b."tenantId" AND d."branchId" = b."branchId"
+      WHERE b."tenantId" = ${scope.tenantId} AND b."branchId" = ${scope.branchId}
+        AND b."channel" = 'DELIVERY' AND o."origin" = 'PUBLIC_LINK' AND b."totalCents" > 0
+        AND ${predicate}
+        AND COALESCE(d."dispatchedAt", b."closedAt") >= ${since}
+        AND COALESCE(d."dispatchedAt", b."closedAt") ${end}
+        AND EXISTS (SELECT 1 FROM "PublicOrderTicket" t
+          WHERE t."orderId" = o."id" AND t."tenantId" = b."tenantId"
+            AND t."branchId" = b."branchId" AND t."fiscalRecipientTaxId" IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM "FiscalDocument" f
+          WHERE f."billId" = b."id" AND f."tenantId" = b."tenantId" AND f."branchId" = b."branchId")
+        AND NOT EXISTS (SELECT 1 FROM "ExternalPaymentRecord" p
+          WHERE p."billId" = b."id" AND p."tenantId" = b."tenantId"
+            AND p."branchId" = b."branchId" AND p."method" = 'CHANNEL_PREPAID')
+      ${ordering}
+    `,
+    );
   }
 
   /**
@@ -2417,7 +2492,8 @@ export class FiscalEmissionService {
    * a nota, mas antes das ultimas 24 h (o teto fechado, o token que faltou,
    * a passada parada). A passada nao as emite mais sozinha: elas sao
    * CONTADAS no resultado, para o F5 avisar e alguem decidir ("Emitir de
-   * novo"). Uma contagem por filial, so as chaves do indice.
+   * novo"). A entrega do link com CPF segue a mesma elegibilidade e janela,
+   * contada sem carregar as contas em memoria nem enviar nada ao provedor.
    */
   private async countOutsideLookback(
     scope: FiscalScope,
@@ -2426,19 +2502,30 @@ export class FiscalEmissionService {
   ): Promise<number> {
     const since = new Date(now.getTime() - FISCAL_SWEEP_LOOKBACK_MS);
     if (enabledAt.getTime() >= since.getTime()) return 0;
-    return this.prisma.bill.count({
-      where: {
-        tenantId: scope.tenantId,
-        branchId: scope.branchId,
-        status: 'CLOSED',
-        channel: { not: 'DELIVERY' },
-        closedAt: { gte: enabledAt, lt: since },
-        fiscalDocuments: { none: {} },
-        OR: [{ orderId: null }, { order: { origin: { not: 'IFOOD' } } }],
-        payments: { none: { method: 'CHANNEL_PREPAID' } },
-        totalCents: { gt: 0 },
-      },
-    });
+    const [closed, deliveries] = await Promise.all([
+      this.prisma.bill.count({
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          status: 'CLOSED',
+          channel: { not: 'DELIVERY' },
+          closedAt: { gte: enabledAt, lt: since },
+          fiscalDocuments: { none: {} },
+          OR: [{ orderId: null }, { order: { origin: { not: 'IFOOD' } } }],
+          payments: { none: { method: 'CHANNEL_PREPAID' } },
+          totalCents: { gt: 0 },
+        },
+      }),
+      Promise.all(
+        this.deliveryBillQueries(scope, enabledAt, since, null).map((query) =>
+          this.prisma.$queryRaw<Array<{ count: number }>>(query),
+        ),
+      ),
+    ]);
+    return (
+      closed +
+      deliveries.reduce((total, rows) => total + (rows[0]?.count ?? 0), 0)
+    );
   }
 
   private logFailure(where: string, error: unknown) {

@@ -18,6 +18,7 @@ import {
   FocusNfeError,
   type FiscalIssuerPort,
   type FocusCompanyBody,
+  type FocusCompanyLookup,
   type FocusCompanySnapshot,
   type FocusNfceCancelSnapshot,
   type FocusNfceSnapshot,
@@ -25,6 +26,8 @@ import {
   type FocusNfeCredential,
   type FocusNfeEnvironment,
   type FocusNfeErrorKind,
+  type FocusNumberVoidRequest,
+  type FocusNumberVoidSnapshot,
 } from './focus-nfe.port';
 
 /**
@@ -121,6 +124,9 @@ function integer(value: unknown): number | null {
 }
 
 function digits(value: unknown, max: number): string | null {
+  // Identificadores longos precisam vir como texto: Number ja pode ter
+  // arredondado um protocolo de 17 posicoes antes de chegar ao parser.
+  if (typeof value === 'number' && !Number.isSafeInteger(value)) return null;
   const raw = text(value, max + 1);
   return raw !== null && new RegExp(`^[0-9]{1,${max}}$`, 'u').test(raw)
     ? raw
@@ -345,8 +351,115 @@ function readCompanySnapshot(
   };
 }
 
+function assertNumberVoidRequest(input: FocusNumberVoidRequest) {
+  if (
+    !/^[0-9A-Z]{12}[0-9]{2}$/.test(input.cnpj) ||
+    !Number.isInteger(input.series) ||
+    input.series < 1 ||
+    input.series > 999 ||
+    !Number.isInteger(input.firstNumber) ||
+    !Number.isInteger(input.lastNumber) ||
+    input.firstNumber < 1 ||
+    input.lastNumber < input.firstNumber ||
+    input.lastNumber > 999999999 ||
+    input.reason.trim().length < 15 ||
+    input.reason.length > 255
+  )
+    throw preflight('INVALID_REQUEST', ['inutilizacao']);
+}
+
+function readNumberVoid(value: unknown, host: string): FocusNumberVoidSnapshot {
+  const row = object(value);
+  const cnpj = text(row?.cnpj, 14);
+  const model = integer(row?.modelo);
+  const series = integer(row?.serie);
+  const firstNumber = integer(row?.numero_inicial);
+  const lastNumber = integer(row?.numero_final);
+  const status =
+    row?.status === 'autorizado'
+      ? 'AUTHORIZED'
+      : row?.status === 'erro_autorizacao'
+        ? 'REJECTED'
+        : null;
+  if (
+    !cnpj ||
+    !/^[0-9A-Z]{12}[0-9]{2}$/.test(cnpj) ||
+    model !== 65 ||
+    series === null ||
+    firstNumber === null ||
+    lastNumber === null ||
+    status === null
+  )
+    throw new FocusNfeError('UNKNOWN_OUTCOME', { origin: 'MALFORMED' });
+  return {
+    cnpj,
+    model,
+    series,
+    firstNumber,
+    lastNumber,
+    status,
+    sefazStatus: digits(row?.status_sefaz, 4),
+    protocol: digits(row?.protocolo_sefaz, 20),
+    xmlUrl: focusUrl(row?.caminho_xml, host),
+  };
+}
+
 export class FocusNfeClient implements FiscalIssuerPort {
   constructor(private readonly http: IntegrationHttpTransport) {}
+
+  async voidNfceNumbers(
+    credential: FocusNfeCredential,
+    environment: FocusNfeEnvironment,
+    input: FocusNumberVoidRequest,
+  ): Promise<FocusNumberVoidSnapshot> {
+    assertNumberVoidRequest(input);
+    const response = await this.send({
+      method: 'POST',
+      url: `${hostFor(environment)}/v2/nfce/inutilizacao`,
+      headers: this.headers(credential, true),
+      timeoutMs: ISSUE_TIMEOUT_MS,
+      body: JSON.stringify({
+        cnpj: input.cnpj,
+        serie: String(input.series),
+        numero_inicial: String(input.firstNumber),
+        numero_final: String(input.lastNumber),
+        justificativa: input.reason,
+      }),
+    });
+    if (response.status < 200 || response.status > 202)
+      throw classifyFocusRefusal(response);
+    return readNumberVoid(response.body, hostFor(environment));
+  }
+
+  async listNfceNumberVoids(
+    credential: FocusNfeCredential,
+    environment: FocusNfeEnvironment,
+    input: Omit<FocusNumberVoidRequest, 'reason'> & { year: number },
+  ): Promise<FocusNumberVoidSnapshot[]> {
+    assertNumberVoidRequest({ ...input, reason: 'Consulta da inutilizacao' });
+    if (!Number.isInteger(input.year) || input.year < 2000 || input.year > 2099)
+      throw preflight('INVALID_REQUEST', ['ano']);
+    const query = new URLSearchParams({
+      cnpj: input.cnpj,
+      data_recebimento_inicial: `${input.year}-01-01`,
+      data_recebimento_final: `${input.year}-12-31`,
+      numero_inicial: String(input.firstNumber),
+      numero_final: String(input.lastNumber),
+    });
+    const response = await this.send({
+      method: 'GET',
+      url: `${hostFor(environment)}/v2/nfce/inutilizacoes?${query.toString()}`,
+      headers: this.headers(credential, false),
+      timeoutMs: READ_TIMEOUT_MS,
+      maxResponseBytes: 1024 * 1024,
+    });
+    if (response.status !== 200) throw classifyFocusRefusal(response);
+    if (!Array.isArray(response.body) || response.body.length > 1000)
+      throw new FocusNfeError('UNKNOWN_OUTCOME', { origin: 'MALFORMED' });
+    return response.body.map((row: unknown) =>
+      readNumberVoid(row, hostFor(environment)),
+    );
+  }
 
   /**
    * O transporte com a falha de rede ja traduzida: o que comprovadamente nao
@@ -450,6 +563,36 @@ export class FocusNfeClient implements FiscalIssuerPort {
       hostFor(environment),
       response.status,
     );
+  }
+
+  async emailNfce(
+    credential: FocusNfeCredential,
+    environment: FocusNfeEnvironment,
+    ref: string,
+    emails: string[],
+  ): Promise<void> {
+    const base = this.nfcePath(environment, ref);
+    if (
+      !Array.isArray(emails) ||
+      emails.length < 1 ||
+      emails.length > 10 ||
+      emails.some(
+        (email) =>
+          typeof email !== 'string' ||
+          email.length > 254 ||
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email),
+      )
+    ) {
+      throw preflight('INVALID_REQUEST', ['emails']);
+    }
+    const response = await this.send({
+      method: 'POST',
+      url: `${base}/${encodeURIComponent(ref)}/email`,
+      headers: this.headers(credential, true),
+      body: JSON.stringify({ emails: [...new Set(emails)] }),
+      timeoutMs: READ_TIMEOUT_MS,
+    });
+    if (response.status !== 200) throw classifyFocusRefusal(response);
   }
 
   async cancelNfce(
@@ -570,6 +713,52 @@ export class FocusNfeClient implements FiscalIssuerPort {
       ? `/v2/empresas/${encodeURIComponent(companyId)}`
       : '/v2/empresas';
     return `${FOCUS_NFE_PRODUCTION_HOST}${path}${dryRun ? '?dry_run=1' : ''}`;
+  }
+
+  /** Consulta cadastral publica: devolve apenas os campos do formulario. */
+  async lookupCnpj(
+    master: FocusNfeCredential,
+    cnpj: string,
+  ): Promise<FocusCompanyLookup> {
+    if (!/^[0-9]{14}$/u.test(cnpj) || !isValidCnpj(cnpj)) {
+      throw preflight('INVALID_REQUEST', ['cnpj']);
+    }
+    const response = await this.send({
+      method: 'GET',
+      url: `${FOCUS_NFE_PRODUCTION_HOST}/v2/cnpjs/${cnpj}`,
+      headers: this.headers(master, false),
+      timeoutMs: READ_TIMEOUT_MS,
+    });
+    if (response.status !== 200) throw classifyFocusRefusal(response);
+    const body = object(response.body);
+    if (!body || normalizeCnpj(text(body.cnpj, 20) ?? '') !== cnpj) {
+      throw new FocusNfeError('UNKNOWN_OUTCOME', { origin: 'MALFORMED' });
+    }
+    const address = object(body.endereco);
+    const ibge = text(address?.codigo_ibge ?? address?.codigo_municipio, 10);
+    const postalCode = text(address?.cep, 12)?.replace(/[^0-9]/gu, '') ?? '';
+    const state =
+      typeof address?.uf === 'string' ? address.uf.trim().toUpperCase() : '';
+    return {
+      cnpj,
+      legalName: text(body.razao_social, 150),
+      tradeName: text(body.nome_fantasia, 150),
+      addressPostalCode: /^[0-9]{8}$/u.test(postalCode) ? postalCode : null,
+      addressStreet: text(address?.logradouro, 120),
+      addressNumber: text(address?.numero, 60),
+      addressComplement: text(address?.complemento, 120),
+      addressDistrict: text(address?.bairro, 60),
+      cityName: text(address?.nome_municipio, 120),
+      cityIbgeCode: ibge && /^[0-9]{7}$/u.test(ibge) ? ibge : null,
+      state:
+        /^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/u.test(
+          state,
+        )
+          ? state
+          : null,
+      // O endpoint de cadastro nao prova IE nem regime tributario.
+      stateRegistration: null,
+    };
   }
 
   async createCompany(

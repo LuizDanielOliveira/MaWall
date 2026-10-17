@@ -384,6 +384,7 @@ const REDACT_PUBLIC_ORDER_TICKET = {
   customerName: M,
   customerPhone: M,
   customerNote: null,
+  fiscalRecipientTaxId: null,
   addressLabel: null,
   addressStreet: null,
   addressNumber: null,

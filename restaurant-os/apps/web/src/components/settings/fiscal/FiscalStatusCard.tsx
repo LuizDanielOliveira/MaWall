@@ -27,7 +27,7 @@ type Props = {
  * O ESTADO DA NOTA DA FILIAL, em linguagem simples: nao ligada, pronta para
  * ligar ou ligada, e o que falta como LISTA ACIONAVEL — cada item que se
  * resolve nesta tela leva ao lugar onde se resolve. O que e da equipe do
- * MaWall (empresa na Focus, teto global D9) fica separado e nunca aparece
+ * MaWall (conexao do emissor, teto global D9) fica separado e nunca aparece
  * como tarefa do restaurante.
  *
  * Movimento: a lampada acende quando a filial fica pronta para ligar (uma

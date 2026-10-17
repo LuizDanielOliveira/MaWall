@@ -123,6 +123,7 @@ const EXPECTED_PUBLIC_ROUTES = [
   'GET /public/v1/s/:storeSlug/session',
   'GET /public/v1/s/:storeSlug/status',
   'GET /public/v1/s/:storeSlug/t/:trackingToken',
+  'GET /public/v1/s/:storeSlug/t/:trackingToken/fiscal',
   // Scoped read of the same opaque order: own rating and eligibility only.
   'GET /public/v1/s/:storeSlug/t/:trackingToken/review',
   // Loja App v5 (onda 1b/B1, `public-catalog.controller.ts`) — tres LEITURAS

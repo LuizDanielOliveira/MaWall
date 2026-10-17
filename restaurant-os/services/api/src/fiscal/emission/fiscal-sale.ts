@@ -35,9 +35,10 @@ import type { NfceCardEvidence, NfcePixEvidence } from './nfce-payment-group';
  *    o troco combinado no pedido (`cashChangeCents` do link proprio);
  *  - a entrega so sai COM o CPF (ou CNPJ) do cliente: a NFC-e de entrega pede
  *    destinatario e endereco em toda UF desde 03/08/2026 (E3, E15; rejeicoes
- *    787 e 788). O pedido do link proprio ainda nao traz o CPF ate a conta;
- *    ate trazer, o CPF vem do "CPF na nota" (a nota aberta guarda), e a
- *    entrega sem ele ESPERA (`AWAITS_RECIPIENT`), sem nota rejeitada;
+ *    787 e 788). O CPF do checkout do link proprio fica no ticket e e relido
+ *    na emissao. O "CPF na nota" dado pelo atendente tem precedencia (a nota
+ *    aberta guarda); a entrega sem ele ESPERA (`AWAITS_RECIPIENT`), sem nota
+ *    rejeitada;
  *  - pedido do iFood (e qualquer conta com repasse do marketplace) fica FORA
  *    deste plano (decisao do dono, secao 7): nunca vira nota por aqui.
  *
@@ -127,6 +128,7 @@ export type FiscalBillFacts = {
     customerName: string;
     address: NfceAddress;
     cashChangeCents?: number | null;
+    fiscalRecipientTaxId?: string | null;
   } | null;
   items: FiscalBillItemFact[];
   payments: FiscalPaymentFact[];
@@ -471,6 +473,7 @@ export async function loadFiscalBillFacts(
               addressState: true,
               addressPostalCode: true,
               cashChangeCents: true,
+              fiscalRecipientTaxId: true,
             },
           })
         : null,
@@ -573,6 +576,7 @@ export async function loadFiscalBillFacts(
             postalCode: ticket.addressPostalCode,
           },
           cashChangeCents: ticket.cashChangeCents,
+          fiscalRecipientTaxId: ticket.fiscalRecipientTaxId,
         }
       : null,
     items: items.map((item) => ({

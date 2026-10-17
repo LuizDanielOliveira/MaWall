@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-10-17.v22';
+export const RETENTION_POLICY_VERSION = '2026-10-17.v23';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -1550,6 +1550,19 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
       'Nota fiscal de consumidor (NFC-e) da conta: chave, protocolo, serie, numero, total e o CPF/CNPJ do destinatario quando pedido. Obrigacao fiscal de 5 anos do restaurante; arquivo como o razao comercial, nunca DELETE por relogio. O XML original fica no armazenamento privado, citado pela chave do objeto e pelo SHA-256.',
   },
   {
+    key: 'fiscal-number-void',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'FiscalNumberVoid',
+    table: 'FiscalNumberVoid',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Pedido e resultado de inutilizacao de numeracao NFC-e, com motivo e autoria. Preserva a prova fiscal e o hash do XML privado no mesmo horizonte do documento fiscal; sem exclusao automatica.',
+  },
+  {
     key: 'fiscal-document-attempt',
     dataClass: 'COMMERCIAL_LEDGER',
     model: 'FiscalDocumentAttempt',
@@ -1782,6 +1795,7 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
       'customerName',
       'customerPhone',
       'customerNote',
+      'fiscalRecipientTaxId',
       'addressLabel',
       'addressStreet',
       'addressNumber',
@@ -2062,6 +2076,13 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
     fields: ['displayName'],
     retentionKey: null,
     note: 'SEM PRAZO POR RELOGIO, DECIDIDO EM 30/08/2026. displayName e bandeira e quatro ultimos digitos do cartao do LOJISTA — a contraparte do contrato entre a plataforma e o restaurante, e nao dado de cliente final. Ela pertence ao ledger comercial e some quando a fatura puder sumir, nao antes (tenant-offboarding-plan.ts, PRESERVE). Declara-la como recurso ARCHIVE_ONLY so para ganhar visibilidade no dryRun teria o mesmo custo medido do User: archiveResource usa row_to_json(t), e credentialRef — o ciphertext do cartao em arquivo, selado com AAD de tenant — entraria no arquivo. Uma referencia de credencial nao vira arquivo em troca de uma contagem de linhas.',
+  },
+  {
+    model: 'FiscalNumberVoid',
+    subject: 'EMPLOYEE',
+    fields: ['cnpj', 'reason', 'requestedBy', 'statusMessage'],
+    retentionKey: 'fiscal-number-void',
+    note: 'Autoria, justificativa livre e mensagem do desfecho podem identificar pessoas. A inutilizacao e prova fiscal; preservar no encerramento acompanha a politica existente do documento fiscal, sem copiar credenciais ou certificado.',
   },
   {
     model: 'FiscalDocument',

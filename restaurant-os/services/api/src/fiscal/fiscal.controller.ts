@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
   Get,
   Header,
+  Headers,
   Param,
   ParseUUIDPipe,
   Post,
@@ -20,6 +22,7 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import {
   FiscalCategoryCodesDto,
@@ -27,6 +30,7 @@ import {
 } from './dto/fiscal-codes.dto';
 import {
   CancelFiscalDocumentDto,
+  EmailFiscalDocumentDto,
   FiscalRecipientDto,
   RegisterFiscalCompanyDto,
 } from './dto/fiscal-activation.dto';
@@ -37,6 +41,9 @@ import { UpdateFiscalProfileDto } from './dto/fiscal-profile.dto';
 import { FiscalCodesService } from './fiscal-codes.service';
 import { FiscalProfileService } from './fiscal-profile.service';
 import { FiscalReadinessService } from './fiscal-readiness.service';
+import { FiscalReportsService } from './fiscal-reports.service';
+import { FiscalEmailService } from './fiscal-email.service';
+import { FiscalCompanyLookupService } from './fiscal-company-lookup.service';
 
 /**
  * O CADASTRO FISCAL DA FILIAL (nota fiscal, passo F1): emitente, codigos por
@@ -65,6 +72,9 @@ export class FiscalController {
     private readonly readinessService: FiscalReadinessService,
     private readonly activation: FiscalActivationService,
     private readonly documents: FiscalDocumentsService,
+    private readonly reports: FiscalReportsService,
+    private readonly email: FiscalEmailService,
+    private readonly companyLookup: FiscalCompanyLookupService,
   ) {}
 
   @RequirePermissions('settings.view')
@@ -98,6 +108,14 @@ export class FiscalController {
   @Get('readiness')
   readiness(@CurrentUser() user: JwtPayload) {
     return this.readinessService.readiness(user);
+  }
+
+  @RequirePermissions('settings.manage')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @Get('company-lookup/:cnpj')
+  lookupCompany(@Param('cnpj') cnpj: string) {
+    return this.companyLookup.lookup(cnpj);
   }
 
   @RequirePermissions('settings.view')
@@ -238,8 +256,18 @@ export class FiscalController {
     @CurrentUser() user: JwtPayload,
     @Res() response: Response,
     @Query('day') day?: string,
+    @Query('month') month?: string,
   ) {
-    const csv = await this.documents.dayCsv(user, day);
+    if (day !== undefined && month !== undefined) {
+      throw new BadRequestException({
+        code: 'FISCAL_EXPORT_PERIOD_INVALID',
+        message: 'Escolha um dia ou um mes.',
+      });
+    }
+    const csv =
+      month !== undefined
+        ? await this.reports.monthlyCsv(user, month)
+        : await this.documents.dayCsv(user, day);
     response
       .status(200)
       .setHeader('Content-Type', 'text/csv; charset=utf-8')
@@ -248,6 +276,46 @@ export class FiscalController {
         `attachment; filename="${csv.filename}"`,
       )
       .send(csv.content);
+  }
+
+  @RequirePermissions('settings.view')
+  @Header('Cache-Control', 'no-store')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @Get('documents.zip')
+  async exportXmls(
+    @CurrentUser() user: JwtPayload,
+    @Res() response: Response,
+    @Query('month') month?: string,
+  ) {
+    const archive = await this.reports.monthlyZip(user, month);
+    response
+      .status(200)
+      .setHeader('Content-Type', 'application/zip')
+      .setHeader(
+        'Content-Disposition',
+        `attachment; filename="${archive.filename}"`,
+      )
+      .send(archive.content);
+  }
+
+  @RequirePermissions('settings.view')
+  @Header('Cache-Control', 'no-store')
+  @Get('alerts')
+  alerts(@CurrentUser() user: JwtPayload) {
+    return this.reports.alerts(user);
+  }
+
+  @RequirePermissions('bill.view')
+  @RequireIdempotency({ scope: 'fiscal.email', execution: 'domain' })
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('documents/:documentId/email')
+  sendEmail(
+    @CurrentUser() user: JwtPayload,
+    @Param('documentId', ParseUUIDPipe) documentId: string,
+    @Body() dto: EmailFiscalDocumentDto,
+    @Headers('idempotency-key') idempotencyKey: string,
+  ) {
+    return this.email.send(user, documentId, dto.emails, idempotencyKey);
   }
 
   /*
@@ -273,7 +341,7 @@ export class FiscalController {
    * O recibo HTTP prenderia a primeira resposta ("a SEFAZ nao respondeu") e a
    * devolveria no clique seguinte, em vez de perguntar de novo.
    */
-  @RequirePermissions('bill.payment.register')
+  @RequirePermissions('bill.payment.reverse')
   @SkipHttpIdempotency({
     reason: 'PROVIDER_CONVERGENCE',
     justification:

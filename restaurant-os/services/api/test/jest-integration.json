@@ -101,6 +101,8 @@
     "<rootDir>/fiscal/fiscal-codes.integration.spec.ts",
     "<rootDir>/fiscal/fiscal-document.integration.spec.ts",
     "<rootDir>/fiscal/fiscal-issue.integration.spec.ts",
+    "<rootDir>/fiscal/fiscal-number-voids.integration.spec.ts",
+    "<rootDir>/fiscal/fiscal-email.integration.spec.ts",
     "<rootDir>/forensics/forensics.service.spec.ts",
     "<rootDir>/integrations/channel-finance-ledger.integration.spec.ts",
     "<rootDir>/integrations/channel-shipping-request-race.integration.spec.ts",

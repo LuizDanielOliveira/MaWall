@@ -172,6 +172,16 @@ import test from "node:test";
  *
  * Irmao do lado do servidor: `services/api/src/public-store/
  * payment-rail-freeze.spec.ts`.
+ *
+ * CPF/CNPJ NA NOTA, 17/10/2026 — continuidade fiscal solicitada pelo dono,
+ * sob o esclarecimento de 30/09 acima. Revisao independente do coordenador:
+ * so App.submit recebe o campo auxiliar opcional e barra a perda da capacidade
+ * fiscal ANTES do journal; envio, valores, PSP, cifra e recuperacao intactos.
+ * Ausente, o campo some do JSON canonico: mesmos bytes de antes. Presente,
+ * integra o comando congelado e seu fingerprint, inclusive depois de F5.
+ * Pino submit: 3690c76e90d66ca987a8ee8d40713cf5dc739574c01768378310548106fd0091
+ * -> 301c1091e02f874717c3b3214cf7d8a87d2ff3c71e15f5fe036eb2d9e615dd3d.
+ * Provas e limites: docs/releases/fiscal-checkout-continuity-2026-10-17.md.
  */
 
 const HERE = fileURLToPath(new URL("./", import.meta.url));
@@ -259,7 +269,7 @@ const FROZEN_BLOCKS = {
     // gravado/cobrado) e `confirmedCouponCode` opcional no corpo, so com
     // `capabilities.couponConfirmation` e cupom aplicado; sem eles os bytes do
     // corpo sao os de antes. Motivo e limites no cabecalho deste arquivo.
-    submit: "3690c76e90d66ca987a8ee8d40713cf5dc739574c01768378310548106fd0091",
+    submit: "301c1091e02f874717c3b3214cf7d8a87d2ff3c71e15f5fe036eb2d9e615dd3d",
   },
   "src/api.ts": {
     // 227 linhas — PaymentIntent, OnlinePayment, OnlineCardPayment, SealedCard,

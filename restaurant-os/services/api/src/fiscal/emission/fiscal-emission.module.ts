@@ -13,10 +13,11 @@ import {
   FiscalEmissionService,
 } from './fiscal-emission.service';
 import {
-  EnvFiscalIssuerCredentials,
+  FocusFiscalIssuerCredentials,
   FISCAL_ISSUER_CREDENTIALS,
 } from './fiscal-issuer-credentials';
 import { FocusNfeClient } from './focus-nfe.client';
+import type { FiscalIssuerPort } from './focus-nfe.port';
 
 /**
  * A EMISSAO DA NOTA (nota fiscal, passo F3), num modulo proprio: o job
@@ -24,7 +25,8 @@ import { FocusNfeClient } from './focus-nfe.client';
  * `bill.closed` (no relay do outbox) leem o mesmo servico.
  *
  * O emissor e a Focus NFe sobre o transporte da casa (disjuntor + fetch, sem
- * redirecionamento); o token da empresa vem da variavel de ambiente; o XML vai
+ * redirecionamento); o token da empresa vem da conta principal em memoria
+ * privada, com variavel explicita como opcao compativel; o XML vai
  * para o bucket privado (`FISCAL_XML_STORAGE_DRIVER=r2`) ou fica desligado,
  * com codigo, sem nunca cair no bucket publico de midia.
  */
@@ -46,9 +48,12 @@ import { FocusNfeClient } from './focus-nfe.client';
     },
     {
       provide: FISCAL_ISSUER_CREDENTIALS,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) =>
-        new EnvFiscalIssuerCredentials((key) => config.get<unknown>(key)),
+      inject: [ConfigService, FISCAL_ISSUER],
+      useFactory: (config: ConfigService, issuer: FiscalIssuerPort) =>
+        new FocusFiscalIssuerCredentials(
+          (key) => config.get<unknown>(key),
+          issuer,
+        ),
     },
     FiscalEmissionService,
     FiscalCancellationService,

@@ -1,3 +1,4 @@
+import { fiscalFormUpdated } from './strings-fiscal';
 import { ShopShellProvider, type ShopShell, type ShopNotification } from "./state/shop-shell";
 import { useCustomerSession } from './state/customer-session';
 import { readCustomerAction, captureCustomerAction } from './state/customer-action';
@@ -1874,6 +1875,7 @@ export function App() {
   // [freeze:submit:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs
   const submit = useCallback(
     async (form: {
+      fiscalRecipientTaxId?: string;
       name: string;
       phone: string;
       note: string;
@@ -1970,6 +1972,9 @@ export function App() {
           throw new ShopError(409, t.errors.fulfillmentUnavailable);
         }
 
+        if (!wantsTable && form.fiscalRecipientTaxId && !freshStore.capabilities.fiscalReceipt) {
+          throw new ShopError(409, fiscalFormUpdated);
+        }
         const available = new Map(
           freshMenu.categories
             .flatMap((category) => category.items)
@@ -2106,6 +2111,8 @@ export function App() {
               ...(submittingAccount ? { orderProtocol: 'v5' as const, customerContextRef: submittingAccount.customerContextRef } : {}),
               customerName: form.name,
               customerPhone: form.phone,
+              fiscalRecipientTaxId: freshStore.capabilities.fiscalReceipt
+                ? form.fiscalRecipientTaxId : undefined,
               note: form.note || undefined,
               fulfillment,
               quoteToken: quote?.quoteToken ?? undefined,

@@ -1,5 +1,9 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsEmail,
   IsBoolean,
   IsInt,
   IsOptional,
@@ -79,4 +83,13 @@ export class FiscalRecipientDto {
   @IsString()
   @MaxLength(32)
   taxId!: string;
+}
+
+export class EmailFiscalDocumentDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(10)
+  @IsEmail({}, { each: true })
+  @MaxLength(254, { each: true })
+  emails!: string[];
 }

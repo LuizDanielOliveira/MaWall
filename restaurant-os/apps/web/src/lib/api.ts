@@ -8835,22 +8835,38 @@ export async function fetchCsv(
   path: string,
   retried = false,
 ): Promise<string> {
+  return (await fetchExportResponse(path, "text/csv", retried)).text();
+}
+
+/** Arquivo autenticado; conserva cookies, renovacao unica e erros estruturados. */
+export async function fetchBlob(path: string, accept = "application/zip"): Promise<Blob> {
+  return (await fetchExportResponse(path, accept)).blob();
+}
+
+async function fetchExportResponse(
+  path: string,
+  accept: string,
+  retried = false,
+): Promise<Response> {
   const response = await fetch(buildUrl(path), {
     credentials: "include",
-    headers: { Accept: "text/csv, application/json" },
+    cache: "no-store",
+    headers: { Accept: `${accept}, application/json` },
   });
   if (response.status === 401 && !retried && (await tryRefresh())) {
-    return fetchCsv(path, true);
+    return fetchExportResponse(path, accept, true);
   }
-  const text = await response.text();
   if (!response.ok) {
+    const text = await response.text();
+    let payload: unknown = null;
+    try { payload = JSON.parse(text); } catch { /* Erro sem JSON. */ }
     throw new ApiError(
       text.slice(0, 300) || response.statusText,
       response.status,
-      null,
+      payload,
     );
   }
-  return text;
+  return response;
 }
 
 function channelFinancePath(

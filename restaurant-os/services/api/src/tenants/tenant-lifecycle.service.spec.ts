@@ -1065,6 +1065,7 @@ describe('escada de encerramento — degrau 3: anonimizar', () => {
       'BillReceiptDeclaration',
       'EmailSuppression',
       'FiscalDocument',
+      'FiscalNumberVoid',
       'SaasBillingCustomer',
       'SignupAttempt',
       'StoreCustomerPaymentProfile',

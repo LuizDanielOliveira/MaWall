@@ -231,7 +231,8 @@ test("o que falta e separado por dono e cada falta da filial aponta onde se reso
     { code: "PRODUCTS_WITHOUT_CODES", owner: "BRANCH", count: 4 },
     { code: "NON_PRODUCT_LINE_CODES_MISSING", owner: "BRANCH", lines: [{ line: "SERVICE_FEE", missingFields: ["cfop"] }] },
     { code: "CERTIFICATE_MISSING", owner: "BRANCH" },
-    { code: "PROVIDER_COMPANY_MISSING", owner: "MAWALL" },
+    { code: "PROVIDER_COMPANY_MISSING", owner: "BRANCH" },
+    { code: "PROVIDER_TOKEN_MISSING", owner: "MAWALL" },
   ];
   const groups = view.blockerGroups(blockers);
   assert.deepEqual(groups.branch.map((b) => b.code), [
@@ -239,10 +240,11 @@ test("o que falta e separado por dono e cada falta da filial aponta onde se reso
     "PRODUCTS_WITHOUT_CODES",
     "NON_PRODUCT_LINE_CODES_MISSING",
     "CERTIFICATE_MISSING",
+    "PROVIDER_COMPANY_MISSING",
   ]);
-  assert.deepEqual(groups.mawall.map((b) => b.code), ["PROVIDER_COMPANY_MISSING"]);
-  assert.deepEqual(groups.branch.map(view.blockerTarget), ["profile", "codes", "lines", "activation"]);
-  assert.deepEqual(groups.branch.map(view.blockerCount), [2, 4, 1, 1]);
+  assert.deepEqual(groups.mawall.map((b) => b.code), ["PROVIDER_TOKEN_MISSING"]);
+  assert.deepEqual(groups.branch.map(view.blockerTarget), ["profile", "codes", "lines", "activation", "activation"]);
+  assert.deepEqual(groups.branch.map(view.blockerCount), [2, 4, 1, 1, 1]);
   assert.equal(view.coverageRatio(0, 0), 0);
   assert.equal(view.coverageRatio(8, 6), 0.75);
 });

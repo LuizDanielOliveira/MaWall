@@ -147,7 +147,7 @@ async function openProduct({
     },
   );
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
+    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: Infinity } },
   });
   const view = await mount(ProductFiscalPanel, { token: "fixture", productId: "p1", canManage }, (child) =>
     h(QueryClientProvider, { client }, child),

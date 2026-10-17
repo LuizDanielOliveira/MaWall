@@ -906,6 +906,7 @@ model Branch {
   fiscalProfile     BranchFiscalProfile?
   /// As notas emitidas pela filial (F2). RESTRICT: 5 anos de guarda.
   fiscalDocuments   FiscalDocument[]
+  fiscalNumberVoids FiscalNumberVoid[]
   openingHours      BranchOpeningHours[]
   openingExceptions BranchOpeningException[]
   coupons           Coupon[]
@@ -1222,6 +1223,8 @@ model PublicOrderTicket {
   customerName       String
   customerPhone      String
   customerNote       String?
+  /// CPF/CNPJ opcional para a nota, separado do documento do pagador no PSP.
+  fiscalRecipientTaxId String? @db.VarChar(14)
 
   /// Sem default de proposito: default silencioso e como o restaurante descobre
   /// na porta que ninguem sabe como o cliente vai pagar.
@@ -4281,6 +4284,36 @@ model ProductFiscalCode {
 /// O XML mora no armazenamento PRIVADO (`fiscal-xml/...`, nunca o bucket
 /// publico de midia); aqui ficam a chave do objeto e o SHA-256. Guarda de 5
 /// anos, so arquivo: toda FK e RESTRICT.
+model FiscalNumberVoid {
+  id String @id @default(uuid())
+  tenantId String
+  branchId String
+  issuerCompanyRef String @db.VarChar(18)
+  cnpj String @db.VarChar(14)
+  sefazEnvironment String
+  year Int
+  series Int
+  firstNumber Int
+  lastNumber Int
+  reason String @db.VarChar(255)
+  status String @default("PROCESSING")
+  statusCode String? @db.VarChar(64)
+  statusMessage String? @db.VarChar(500)
+  protocol String? @db.VarChar(20)
+  xmlStorageKey String? @db.VarChar(255)
+  xmlSha256 String? @db.Char(64)
+  requestedBy String @db.VarChar(64)
+  attempts Int @default(1)
+  leaseToken String? @db.VarChar(36)
+  leaseExpiresAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "FiscalNumberVoid_branch_scope_fkey")
+  @@unique([tenantId, branchId, id])
+  @@unique([tenantId, branchId, cnpj, sefazEnvironment, year, series, firstNumber, lastNumber], map: "FiscalNumberVoid_range_key")
+  @@index([tenantId, branchId, createdAt])
+}
+
 model FiscalDocument {
   id                        String    @id @default(uuid())
   tenantId                  String
@@ -4297,7 +4330,7 @@ model FiscalDocument {
   number                    Int?
   /// 44 posicoes; o CNPJ do emitente dentro dela pode ter letras.
   accessKey                 String?   @unique @db.Char(44)
-  /// nProt, 15 digitos.
+  /// nProt, 15 digitos legados ou 17 digitos (NT 2025.002).
   authorizationProtocol     String?   @db.VarChar(20)
   totalCents                Int
   /// CPF (11 digitos) ou CNPJ (alfanumerico) do consumidor, sem mascara. Dado

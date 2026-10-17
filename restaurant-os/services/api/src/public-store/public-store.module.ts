@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { PublicOrderFiscalController } from './public-order-fiscal.controller';
+import { PublicOrderFiscalService } from './public-order-fiscal.service';
 import { MailModule } from '../mail/mail.module';
 import { PublicCustomerPasswordController } from './customer/public-customer-password.controller';
 import { StoreCustomerPasswordService } from './customer/store-customer-password.service';
@@ -133,6 +135,7 @@ import { CouponRefusalsController } from './coupon-refusals.controller';
     CustomersModule,
   ],
   controllers: [
+    PublicOrderFiscalController,
     PublicCustomerPasswordController,
     PublicCustomerWalletController,
     PublicStoreController,
@@ -162,6 +165,7 @@ import { CouponRefusalsController } from './coupon-refusals.controller';
     CouponRefusalsController,
   ],
   providers: [
+    PublicOrderFiscalService,
     StoreCustomerDeviceSessionService,
     StoreCustomerPasswordService,
     // O teto de cadastro por filial (M1): o cadastro, o envio do pedido e o

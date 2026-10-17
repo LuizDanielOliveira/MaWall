@@ -3,11 +3,12 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { readCatalogSource } from "./locale-catalog.mjs";
 
-const [chipSource, stylesSource, ptBrSource, enUsSource] = await Promise.all([
+const [chipSource, detailsSource, stylesSource, ptBrSource, enUsSource] = await Promise.all([
   readFile(
     new URL("../components/layout/LiveShiftChip.tsx", import.meta.url),
     "utf8",
   ),
+  readFile(new URL("../components/layout/LiveShiftDetails.tsx", import.meta.url), "utf8"),
   readFile(
     new URL("../components/layout/live-shift-chip.css", import.meta.url),
     "utf8",
@@ -29,10 +30,10 @@ test("live chip keeps sync and shift as independent states", () => {
 });
 
 test("known closed shift exposes the existing cash flow as an open action", () => {
-  assert.match(chipSource, /\{canCloseShift && shiftKnown && \(/);
-  assert.match(chipSource, /data-variant=\{hasOpenShift \? "close" : "open"\}/);
-  assert.match(chipSource, /shell\.live\.openShift/);
-  assert.match(chipSource, /onGoToCash\(\)/);
+  assert.match(detailsSource, /\{canCloseShift && shiftKnown && \(/);
+  assert.match(detailsSource, /data-variant=\{hasOpenShift \? "close" : "open"\}/);
+  assert.match(detailsSource, /shell\.live\.openShift/);
+  assert.match(detailsSource, /onGoToCash\(\)/);
   assert.match(stylesSource, /\.lsc-shift-action\[data-variant="open"\]/);
   assert.match(stylesSource, /\.lsc-shift-action\[data-variant="close"\]/);
 });

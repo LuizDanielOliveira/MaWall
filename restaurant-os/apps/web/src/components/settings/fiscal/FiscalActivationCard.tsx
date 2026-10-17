@@ -20,6 +20,7 @@ type Props = {
   /** `settings.manage`: cadastra na Focus e liga/desliga. */
   canManage: boolean;
   headingRef?: Ref<HTMLHeadingElement>;
+  mode?: "credentials" | "activate" | "all";
 };
 
 type Notice = { tone: "ok" | "error" | "info"; text: string } | null;
@@ -47,9 +48,9 @@ function readAsBase64(file: File): Promise<string> {
  *  2. com a prontidao sem pendencia, "Ligar nota fiscal": a venda a partir de
  *     agora sai com nota. "Desligar" para as proximas; a que ja saiu termina.
  *
- * O token de emissao da empresa e do servidor (equipe do MaWall): a tela so
- * mostra se a variavel ja esta la, pelo nome. Senha e certificado ficam so
- * na memoria deste componente e somem ao sair da aba.
+ * O servidor resolve a conexao do emissor. A tela nao pede tokens nem
+ * nomes de variaveis. Senha e certificado ficam so na memoria deste
+ * componente e somem ao sair da aba.
  *
  * Comentario sem acento de proposito (catraca de i18n).
  */
@@ -58,6 +59,7 @@ export function FiscalActivationCard({
   readiness,
   canManage,
   headingRef,
+  mode = "all",
 }: Props) {
   const { t } = useTranslation();
   const baseId = useId();
@@ -73,8 +75,7 @@ export function FiscalActivationCard({
     null,
   );
   const [notice, setNotice] = useState<Notice>(null);
-  const [registerState, setRegisterState] =
-    useState<ButtonActionState>("idle");
+  const [registerState, setRegisterState] = useState<ButtonActionState>("idle");
   const [toggleState, setToggleState] = useState<ButtonActionState>("idle");
 
   const { state, profile } = readiness;
@@ -115,7 +116,9 @@ export function FiscalActivationCard({
       if (!data.dryRun) {
         // A senha nao fica na tela depois que a Focus aceitou.
         setPassword("");
-        void queryClient.invalidateQueries({ queryKey: FISCAL_QUERY_KEYS.root });
+        void queryClient.invalidateQueries({
+          queryKey: FISCAL_QUERY_KEYS.root,
+        });
       }
     },
     onError: (error) => {
@@ -164,7 +167,6 @@ export function FiscalActivationCard({
   }
 
   const ready = Boolean(file) && password.length > 0;
-  const tokenVariables = result?.tokenVariables ?? [];
 
   return (
     <section
@@ -178,13 +180,23 @@ export function FiscalActivationCard({
         </span>
         <div>
           <h3 id={`${baseId}-title`} ref={headingRef} tabIndex={-1}>
-            {t("fiscal.activation.title")}
+            {t(
+              mode === "credentials"
+                ? "fiscal.setup.credentialsTitle"
+                : "fiscal.activation.title",
+            )}
           </h3>
-          <p>{t("fiscal.activation.intro")}</p>
+          <p>
+            {t(
+              mode === "activate"
+                ? "fiscal.setup.testHint"
+                : "fiscal.activation.intro",
+            )}
+          </p>
         </div>
       </header>
 
-      {canManage ? (
+      {canManage && mode !== "activate" ? (
         <form
           className="fsc-form"
           noValidate
@@ -204,9 +216,7 @@ export function FiscalActivationCard({
                   type="file"
                   accept=".pfx,.p12,application/x-pkcs12"
                   aria-describedby={`${baseId}-certificate-hint`}
-                  onChange={(event) =>
-                    setFile(event.target.files?.[0] ?? null)
-                  }
+                  onChange={(event) => setFile(event.target.files?.[0] ?? null)}
                 />
                 <small
                   id={`${baseId}-certificate-hint`}
@@ -268,6 +278,18 @@ export function FiscalActivationCard({
                 <small id={`${baseId}-csc-hint`} className="fsc-field__hint">
                   {t("fiscal.activation.cscHint")}
                 </small>
+                <details className="fsc-csc-help">
+                  <summary>{t("fiscal.setup.noCsc")}</summary>
+                  <p>{t("fiscal.setup.cscHelp")}</p>
+                  <a
+                    href="https://portal.fazenda.sp.gov.br/servicos/nfce/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t("fiscal.setup.cscLink")}
+                  </a>
+                  <p>{t("fiscal.setup.ownCertificate")}</p>
+                </details>
               </div>
               <label className="fsc-field is-wide fsc-check">
                 <input
@@ -341,15 +363,12 @@ export function FiscalActivationCard({
             </Button>
           </footer>
         </form>
-      ) : (
+      ) : !canManage ? (
         <p className="fsc-muted">{t("fiscal.activation.readOnly")}</p>
-      )}
+      ) : null}
 
       {result ? (
         <div className="fsc-activation__result" role="status">
-          {result.companyRef ? (
-            <p>{t("fiscal.activation.companyRef", { ref: result.companyRef })}</p>
-          ) : null}
           {result.certificateValidUntil ? (
             <p>
               {t("fiscal.activation.validUntil", {
@@ -357,82 +376,62 @@ export function FiscalActivationCard({
               })}
             </p>
           ) : null}
-          {tokenVariables.length > 0 ? (
-            <>
-              <h4>{t("fiscal.activation.tokenTitle")}</h4>
-              <ul className="fsc-activation__tokens">
-                {tokenVariables.map((variable) => {
-                  const environment = t(
-                    `fiscal.state.environment.${variable.environment}`,
-                  );
-                  return (
-                    <li
-                      key={variable.name}
-                      className={variable.configured ? "is-ok" : "is-warn"}
-                    >
-                      {variable.configured
-                        ? t("fiscal.activation.tokenReady", { environment })
-                        : t("fiscal.activation.tokenMissing", {
-                            environment,
-                            name: variable.name,
-                          })}
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
+          {result.tokenVariables?.some((variable) => !variable.configured) ? (
+            <p>{t("fiscal.setup.providerPending")}</p>
           ) : null}
         </div>
       ) : null}
 
-      <div className="fsc-activation__switch">
-        {state === "ENABLED" ? (
-          <>
-            {profile.issuanceEnabledAt ? (
-              <p className="fsc-muted">
-                {t("fiscal.activation.enabledSince", {
-                  date: formatDateTime(profile.issuanceEnabledAt),
-                })}
-              </p>
-            ) : null}
-            {canManage ? (
-              <>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  state={toggleState}
-                  onClick={() => toggle.mutate(false)}
-                >
-                  <Power size={16} aria-hidden="true" />
-                  {t("fiscal.activation.disable")}
-                </Button>
+      {mode !== "credentials" ? (
+        <div className="fsc-activation__switch">
+          {state === "ENABLED" ? (
+            <>
+              {profile.issuanceEnabledAt ? (
+                <p className="fsc-muted">
+                  {t("fiscal.activation.enabledSince", {
+                    date: formatDateTime(profile.issuanceEnabledAt),
+                  })}
+                </p>
+              ) : null}
+              {canManage ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    state={toggleState}
+                    onClick={() => toggle.mutate(false)}
+                  >
+                    <Power size={16} aria-hidden="true" />
+                    {t("fiscal.activation.disable")}
+                  </Button>
+                  <small className="fsc-field__hint">
+                    {t("fiscal.activation.disableHint")}
+                  </small>
+                </>
+              ) : null}
+            </>
+          ) : canManage ? (
+            <>
+              <Button
+                type="button"
+                variant="primary"
+                className="fsc-cta"
+                disabled={state !== "READY_TO_ENABLE"}
+                state={toggleState}
+                onClick={() => toggle.mutate(true)}
+              >
+                <Power size={16} aria-hidden="true" />
+                {t("fiscal.activation.enable")}
+              </Button>
+              {state !== "READY_TO_ENABLE" ? (
                 <small className="fsc-field__hint">
-                  {t("fiscal.activation.disableHint")}
+                  {t("fiscal.activation.notReady")}
                 </small>
-              </>
-            ) : null}
-          </>
-        ) : canManage ? (
-          <>
-            <Button
-              type="button"
-              variant="primary"
-              className="fsc-cta"
-              disabled={state !== "READY_TO_ENABLE"}
-              state={toggleState}
-              onClick={() => toggle.mutate(true)}
-            >
-              <Power size={16} aria-hidden="true" />
-              {t("fiscal.activation.enable")}
-            </Button>
-            {state !== "READY_TO_ENABLE" ? (
-              <small className="fsc-field__hint">
-                {t("fiscal.activation.notReady")}
-              </small>
-            ) : null}
-          </>
-        ) : null}
-      </div>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      ) : null}
 
       {notice ? (
         <p

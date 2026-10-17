@@ -155,6 +155,14 @@ ou a ficha sem a nota.
 
 ### `PublicOrderTicket` — o pedido do link público
 
+Desde 17/10/2026, `fiscalRecipientTaxId` guarda o CPF/CNPJ opcional solicitado
+para a NFC-e. Ele acompanha o ticket no prazo operacional e e removido no
+encerramento da conta, como seus demais dados pessoais. A copia no documento
+fiscal autorizado segue a politica propria de `FiscalDocument`; eliminar o
+pedido nao altera o XML fiscal. A leitura publica da nota exige o link secreto
+do proprio pedido e apresenta o documento mascarado; pedidos de mesa
+compartilhada nao usam esse acesso.
+
 | Campo | Base legal | Prazo | Quem acessa |
 | --- | --- | --- | --- |
 | `customerName`, `customerPhone`, `customerNote` | Art. 7, V | **180 dias** (DELETE automático) | escrita anônima pelo link; leitura sob `order.create` |
@@ -231,6 +239,18 @@ NULL** e a chave estrangeira para `PublicOrderTicket` é `Cascade`, então todo
 resgate morre com o ticket. Um prazo próprio mais curto seria um defeito — o
 telefone existe para impor o teto por pessoa do cupom, e apagá-lo antes
 devolveria a mesma pessoa ao limite zerado.
+
+### `FiscalNumberVoid` — inutilizacao de numeracao NFC-e (17/10/2026)
+
+O CNPJ do emitente, a autoria (`requestedBy`), o motivo (`reason`) e a mensagem
+do desfecho (`statusMessage`) acompanham a prova da inutilizacao. Texto livre
+pode identificar pessoas. A politica tecnica e `COMMERCIAL_LEDGER`, 1.825 dias,
+`ARCHIVE_ONLY`, com preservacao explicita no encerramento da conta, seguindo a
+politica fiscal existente; o prazo continua sujeito a validacao juridica. A
+consulta exige `settings.view`; solicitar e reconciliar exigem
+`settings.manage`, no mesmo tenant e filial. O XML e privado, com integridade
+conferida por SHA-256. O ZIP mensal inclui as faixas e XMLs, sem copiar motivo
+nem autoria para o CSV. Nenhum token, senha ou certificado entra na tabela.
 
 ### `FiscalDocument` — a nota fiscal de consumidor (NFC-e, passo F2, 16/10/2026)
 

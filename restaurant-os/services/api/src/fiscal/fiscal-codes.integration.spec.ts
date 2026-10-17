@@ -22,6 +22,8 @@ import { FiscalCodesService } from './fiscal-codes.service';
 import { FiscalController } from './fiscal.controller';
 import { FiscalProfileService } from './fiscal-profile.service';
 import { FiscalReadinessService } from './fiscal-readiness.service';
+import { FiscalActivationService } from './fiscal-activation.service';
+import { InMemoryFiscalXmlStore } from './documents/fiscal-xml-storage';
 
 jest.setTimeout(120_000);
 
@@ -108,7 +110,12 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
     return {
       profiles: new FiscalProfileService(prisma, audit, realtime, config),
       codes: new FiscalCodesService(prisma, audit, realtime),
-      readiness: new FiscalReadinessService(prisma, config),
+      readiness: new FiscalReadinessService(
+        prisma,
+        config,
+        undefined,
+        new InMemoryFiscalXmlStore(),
+      ),
     };
   }
 
@@ -614,7 +621,7 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
       expect(cadastro.cadastroComplete).toBe(true);
       expect(cadastro.blockers).toEqual([
         { code: 'CERTIFICATE_MISSING', owner: 'BRANCH' },
-        { code: 'PROVIDER_COMPANY_MISSING', owner: 'MAWALL' },
+        { code: 'PROVIDER_COMPANY_MISSING', owner: 'BRANCH' },
         { code: 'GLOBAL_CEILING_CLOSED', owner: 'MAWALL' },
       ]);
 
@@ -764,6 +771,78 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
       ).resolves.toMatchObject({
         state: 'NOT_ENABLED',
         blockers: [{ code: 'CERTIFICATE_EXPIRED', owner: 'BRANCH' }],
+      });
+    },
+  );
+
+  ti(
+    '[F6-CAS] mudar para producao durante a prontidao nao pula a prova de homologacao',
+    async () => {
+      const env = {
+        NFCE_ISSUANCE_ENABLED: 'true',
+        NFCE_ISSUANCE_ENV: 'production',
+        NFCE_CERTIFICATION_STATE: 'PRODUCTION_CERTIFIED',
+        FOCUS_NFE_TOKEN_HOMOLOGACAO_424242: 'tokendeteste0000emissao',
+        FOCUS_NFE_TOKEN_PRODUCAO_424242: 'tokendeteste0000producao',
+      };
+      const { profiles, codes, readiness } = services(env);
+      const owner = actor(tenantId, f.branchId);
+      await profiles.updateProfile(owner, EMITENTE_PUT);
+      await codes.putCategoryCodes(owner, f.bebidasId, BEBIDAS);
+      await codes.putCategoryCodes(owner, f.pratosId, PRATOS);
+      await codes.putProductCodes(owner, f.semCategoriaId, PRATOS);
+      await prisma.branchFiscalProfile.update({
+        where: { tenantId_branchId: { tenantId, branchId: f.branchId } },
+        data: {
+          issuerCompanyRef: '424242',
+          certificateValidUntil: new Date(Date.now() + 86_400_000),
+          certificateFingerprint: 'a'.repeat(64),
+        },
+      });
+      const read = readiness.readiness.bind(readiness);
+      expect(await read(owner)).toMatchObject({ state: 'READY_TO_ENABLE' });
+      const activation = new FiscalActivationService(
+        prisma,
+        new AuditLogService(prisma),
+        readiness,
+        {} as never,
+        {} as never,
+        configService(env),
+      );
+      const spy = jest
+        .spyOn(readiness, 'readiness')
+        .mockImplementationOnce(async (user, now) => {
+          const evaluated = await read(user, now);
+          await profiles.updateProfile(owner, { sefazEnvironment: 'PRODUCAO' });
+          return evaluated;
+        });
+      try {
+        await expect(activation.enable(owner)).rejects.toMatchObject({
+          response: { code: 'FISCAL_NOT_READY' },
+        });
+      } finally {
+        spy.mockRestore();
+      }
+      const stored = await prisma.branchFiscalProfile.findUniqueOrThrow({
+        where: { tenantId_branchId: { tenantId, branchId: f.branchId } },
+      });
+      expect(stored).toMatchObject({
+        sefazEnvironment: 'PRODUCAO',
+        issuanceEnabledAt: null,
+      });
+      expect(await auditActions()).not.toContain(
+        'settings.fiscal.issuance.enabled',
+      );
+      expect((await read(owner)).blockers).toContainEqual({
+        code: 'HOMOLOGATION_REQUIRED',
+        owner: 'BRANCH',
+      });
+      await expect(activation.enable(owner)).rejects.toMatchObject({
+        response: { code: 'FISCAL_NOT_READY' },
+      });
+      await profiles.updateProfile(owner, { sefazEnvironment: 'HOMOLOGACAO' });
+      await expect(activation.enable(owner)).resolves.toMatchObject({
+        state: 'ENABLED',
       });
     },
   );

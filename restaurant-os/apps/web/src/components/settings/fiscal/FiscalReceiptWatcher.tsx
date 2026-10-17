@@ -19,9 +19,9 @@ import "./fiscal-bill-strip.css";
 
 type Props = { token: string };
 
-/** Quantas contas o vigia pergunta por vez, e a cada quanto tempo. */
+/** Quantas contas o vigia pergunta por rodada, e a cada quanto tempo. */
 const POLL_MS = 3_000;
-const PARALLEL = 4;
+const BATCH_SIZE = 4;
 const PRINTABLE = new Set(["AUTHORIZED", "CONTINGENCY"]);
 const FINAL_WITHOUT_PAPER = new Set([
   "REJECTED",
@@ -52,8 +52,20 @@ export function FiscalReceiptWatcher({ token }: Props) {
   const [watched, setWatched] = useState(readWatchedBills);
   const [ready, setReady] = useState<Ready | null>(null);
   const busy = useRef(false);
+  const cursor = useRef(0);
 
-  const refresh = useCallback(() => setWatched(readWatchedBills()), []);
+  const refresh = useCallback(() => {
+    const next = readWatchedBills();
+    setWatched((previous) =>
+      previous.length === next.length &&
+      previous.every(
+        (entry, index) =>
+          entry.billId === next[index].billId && entry.at === next[index].at,
+      )
+        ? previous
+        : next,
+    );
+  }, []);
 
   useEffect(() => {
     const onClosed = (event: Event) => {
@@ -71,27 +83,48 @@ export function FiscalReceiptWatcher({ token }: Props) {
   useEffect(() => {
     if (watched.length === 0 || ready) return;
     let stopped = false;
+    const controller = new AbortController();
     const tick = async () => {
       if (busy.current || stopped) return;
       busy.current = true;
       try {
-        for (const entry of watched.slice(0, PARALLEL)) {
+        const entries = readWatchedBills();
+        const start = cursor.current % (entries.length || 1);
+        const batch = [
+          ...entries.slice(start),
+          ...entries.slice(0, start),
+        ].slice(0, BATCH_SIZE);
+        cursor.current = start + batch.length;
+        for (const entry of batch) {
           if (stopped) return;
           let data;
           try {
-            data = await readBillFiscalDocument(token, entry.billId);
+            data = await readBillFiscalDocument(
+              token,
+              entry.billId,
+              controller.signal,
+            );
           } catch {
             continue;
           }
+          // Uma troca de sessao ou uma conta nova cancela esta rodada. A
+          // resposta antiga nao pode consumir a fila nem marcar impressao.
+          if (stopped) return;
           const current = data.current;
-          if (!data.enabled || (current && FINAL_WITHOUT_PAPER.has(current.status))) {
+          if (
+            !data.enabled ||
+            (current && FINAL_WITHOUT_PAPER.has(current.status))
+          ) {
             forgetWatchedBill(entry.billId);
             continue;
           }
           if (!current || !PRINTABLE.has(current.status)) continue;
           forgetWatchedBill(entry.billId);
           const forced = current.status === "CONTINGENCY";
-          if ((autoPrintEnabled() || forced) && !alreadyPrintedHere(current.id)) {
+          if (
+            (autoPrintEnabled() || forced) &&
+            !alreadyPrintedHere(current.id)
+          ) {
             rememberPrinted(current.id);
             if (!stopped) setReady({ billId: entry.billId, document: current });
             return;
@@ -106,6 +139,7 @@ export function FiscalReceiptWatcher({ token }: Props) {
     const timer = window.setInterval(() => void tick(), POLL_MS);
     return () => {
       stopped = true;
+      controller.abort();
       window.clearInterval(timer);
     };
   }, [watched, ready, token, refresh]);

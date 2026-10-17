@@ -22,6 +22,9 @@ import {
 import { FiscalBillClosedEffect } from './emission/fiscal-bill-closed.effect';
 import { FiscalCancellationService } from './emission/fiscal-cancellation.service';
 import { FiscalDanfeService } from './documents/fiscal-danfe.service';
+import { toFiscalDocumentView } from './documents/fiscal-document.view';
+import { fiscalDocumentsCsv } from './fiscal-documents.service';
+import { FiscalReportsService } from './fiscal-reports.service';
 import { renderEnvelopeToEscPos } from '../printing/escpos-documents';
 import {
   FiscalEmissionService,
@@ -109,6 +112,7 @@ function autorizada(
   numero = nextNumber++,
   status = 201,
   delayMs?: number,
+  protocol = '135260000000001',
 ): FocusScriptEntry {
   const key = chave(numero);
   return {
@@ -122,7 +126,7 @@ function autorizada(
       chave_nfe: `NFe${key}`,
       numero: String(numero),
       serie: '1',
-      numero_protocolo: '135260000000001',
+      numero_protocolo: protocol,
       caminho_xml_nota_fiscal: `/arquivos_development/${CNPJ}/202610/XMLs/${key}-nfe.xml`,
       caminho_danfe: `/notas_fiscais_consumidor/NFe${key}.html`,
       qrcode_url: `https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p=${key}|2|2|1|ABC`,
@@ -189,7 +193,11 @@ const naoEncontrada: FocusScriptEntry = {
 const xmlOk: FocusScriptEntry = { status: 200, body: XML };
 
 /** O XML autorizado com o protocolo da SEFAZ (`dhRecbto` em -03:00). */
-function xmlComProtocolo(recebidoEm: Date): FocusScriptEntry {
+function xmlComProtocolo(
+  recebidoEm: Date,
+  protocol = '135260000000001',
+  environment: 'HOMOLOGACAO' | 'PRODUCAO' = 'HOMOLOGACAO',
+): FocusScriptEntry {
   const local = new Date(recebidoEm.getTime() - 3 * 60 * 60_000)
     .toISOString()
     .slice(0, 19);
@@ -197,9 +205,9 @@ function xmlComProtocolo(recebidoEm: Date): FocusScriptEntry {
     status: 200,
     body:
       '<?xml version="1.0" encoding="UTF-8"?><nfeProc versao="4.00">' +
-      '<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb>' +
+      `<protNFe versao="4.00"><infProt><tpAmb>${environment === 'PRODUCAO' ? 1 : 2}</tpAmb>` +
       `<dhRecbto>${local}-03:00</dhRecbto>` +
-      '<nProt>135260000000001</nProt><cStat>100</cStat></infProt></protNFe>' +
+      `<nProt>${protocol}</nProt><cStat>100</cStat></infProt></protNFe>` +
       '</nfeProc>',
   };
 }
@@ -544,8 +552,8 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
   /** Pedido de entrega do link proprio, pago por Pix online, ainda na loja. */
   async function deliveryBill(
     branch: Branch,
-    options: { address?: boolean } = {},
-  ): Promise<{ billId: string; deliveryId: string }> {
+    options: { address?: boolean; fiscalRecipientTaxId?: string } = {},
+  ): Promise<{ billId: string; deliveryId: string; orderId: string }> {
     const scope = { tenantId: branch.tenantId, branchId: branch.branchId };
     return harness.runInTenant(branch.tenantId, async () => {
       const order = await prisma.order.create({
@@ -616,6 +624,7 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
           channel: 'DELIVERY',
           customerName: 'Maria Cliente',
           customerPhone: '+5511999990000',
+          fiscalRecipientTaxId: options.fiscalRecipientTaxId ?? null,
           paymentIntent: 'PIX_ONLINE',
           itemsSnapshot: [],
           subtotalCents: 2_500,
@@ -650,7 +659,7 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
           status: 'ASSIGNED',
         },
       });
-      return { billId: bill.id, deliveryId: delivery.id };
+      return { billId: bill.id, deliveryId: delivery.id, orderId: order.id };
     });
   }
 
@@ -1309,6 +1318,43 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
   );
 
   ti(
+    'CPF salvo no checkout e relido do ticket no despacho sem alterar o Pix',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const { billId, deliveryId } = await deliveryBill(branch, {
+        fiscalRecipientTaxId: CPF,
+      });
+      const k = kit();
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'SKIPPED',
+        reason: 'NOT_DUE',
+      });
+      expect(k.transport.calls).toHaveLength(0);
+      await dispatch(branch, deliveryId);
+      k.transport.push('issueNfce', autorizada());
+      k.transport.push('downloadXml', xmlOk);
+      expect((await sweep(k.service)).outcomes).toEqual({ AUTHORIZED: 1 });
+      expect(sentBody(k)).toMatchObject({
+        cpf_destinatario: CPF,
+        presenca_comprador: '4',
+        formas_pagamento: [
+          expect.objectContaining({
+            forma_pagamento: '17',
+            valor_pagamento: '30.00',
+          }),
+        ],
+      });
+      expect(await documentsOf(branch, billId)).toEqual([
+        expect.objectContaining({
+          recipientTaxId: CPF,
+          totalCents: 3_000,
+          status: 'AUTHORIZED',
+        }),
+      ]);
+    },
+  );
+
+  ti(
     'delivery despachado sem CPF ESPERA: nenhuma nota rejeitada, nada na Focus, e a passada nao gasta vez com ele',
     async () => {
       const branch = await seedBranch(tenantId);
@@ -1795,7 +1841,8 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
       const [antes] = await documentsOf(branch, billId);
       await lookedAgo(antes.id, 2 * 60 * 60_000);
 
-      const efetivada = autorizada(numero, 200);
+      const protocol = '13526000000000001';
+      const efetivada = autorizada(numero, 200, undefined, protocol);
       k.transport.push('getNfce', efetivada);
       k.transport.push('downloadXml', xmlOk);
       expect(await sweep(k.service)).toMatchObject({
@@ -1806,7 +1853,7 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
       expect(depois).toMatchObject({
         status: 'AUTHORIZED',
         accessKey: chave(numero),
-        authorizationProtocol: '135260000000001',
+        authorizationProtocol: protocol,
         statusCode: 'SEFAZ_100',
       });
       expect(depois.xmlStorageKey).not.toBeNull();
@@ -2483,6 +2530,208 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
   );
 
   ti(
+    'delivery com CPF fora de 24 h aparece no alerta sem emitir; sem CPF, cancelado e anterior a ativacao ficam fora',
+    async () => {
+      const hour = 60 * 60_000;
+      const branch = await seedBranch(tenantId, {
+        enabledAt: new Date(Date.now() - 72 * hour),
+      });
+      const cases = [
+        { cpf: CPF, age: 30, cancelled: false, closed: false },
+        { cpf: CPF, age: 30, cancelled: false, closed: true },
+        { cpf: undefined, age: 30, cancelled: false, closed: false },
+        { cpf: CPF, age: 30, cancelled: true, closed: false },
+        { cpf: CPF, age: 80, cancelled: false, closed: false },
+      ];
+      const bills: string[] = [];
+      for (const candidate of cases) {
+        const { billId, deliveryId } = await deliveryBill(branch, {
+          fiscalRecipientTaxId: candidate.cpf,
+        });
+        bills.push(billId);
+        await harness.runInTenant(tenantId, async () => {
+          await prisma.deliveryOrder.updateMany({
+            where: { id: deliveryId, tenantId, branchId: branch.branchId },
+            data: {
+              status: candidate.cancelled ? 'CANCELLED' : 'DISPATCHED',
+              dispatchedAt: new Date(Date.now() - candidate.age * hour),
+            },
+          });
+          if (candidate.closed)
+            await prisma.bill.updateMany({
+              where: { id: billId, tenantId, branchId: branch.branchId },
+              data: {
+                status: 'CLOSED',
+                closedAt: new Date(Date.now() - candidate.age * hour),
+              },
+            });
+        });
+      }
+      const k = kit();
+      expect(await sweep(k.service)).toMatchObject({
+        bills: 0,
+        outsideLookback: 2,
+        outcomes: {},
+      });
+      expect(k.transport.calls).toHaveLength(0);
+      for (const billId of bills)
+        expect(await documentsOf(branch, billId)).toHaveLength(0);
+    },
+  );
+
+  ti(
+    'alerta entregas devidas sem CPF por filial e desaparece ao informar destinatario',
+    async () => {
+      const hour = 60 * 60_000;
+      const now = new Date();
+      const branch = await seedBranch(tenantId, {
+        enabledAt: new Date(now.getTime() - 72 * hour),
+      });
+      const otherBranch = await seedBranch(tenantId);
+      const otherTenantBranch = await seedBranch(otherTenantId);
+      const k = kit();
+      const expected: string[] = [];
+      const hidden: string[] = [];
+      const cases: Array<{
+        scope?: Branch;
+        status?: 'OPEN' | 'PAID' | 'CLOSED' | 'CANCELLED';
+        door?: PaymentMethod;
+        age?: number;
+        notDispatched?: boolean;
+        cancelled?: boolean;
+        marketplace?: boolean;
+        prepaid?: boolean;
+        cpf?: 'ticket' | 'document' | 'issued';
+        expected?: boolean;
+      }> = [
+        { expected: true },
+        { status: 'OPEN', door: 'CASH', expected: true },
+        { status: 'OPEN', door: 'PIX_EXTERNAL', expected: true },
+        { status: 'OPEN', door: 'VOUCHER', expected: true },
+        { status: 'CLOSED', notDispatched: true, expected: true },
+        { age: 30, expected: true },
+        { status: 'OPEN', door: 'CARD_TERMINAL_CREDIT' },
+        { notDispatched: true },
+        { cancelled: true },
+        { status: 'CLOSED', cancelled: true },
+        { status: 'CANCELLED' },
+        { marketplace: true },
+        { prepaid: true },
+        { age: 80 },
+        { cpf: 'ticket' },
+        { cpf: 'document' },
+        { cpf: 'issued' },
+        { scope: otherBranch },
+        { scope: otherTenantBranch },
+      ];
+      for (const candidate of cases) {
+        const scope = candidate.scope ?? branch;
+        const { billId, deliveryId, orderId } = await deliveryBill(scope, {
+          fiscalRecipientTaxId: candidate.cpf === 'ticket' ? CPF : undefined,
+        });
+        const saleAt = new Date(now.getTime() - (candidate.age ?? 0.01) * hour);
+        await harness.runInTenant(scope.tenantId, async () => {
+          await prisma.deliveryOrder.updateMany({
+            where: {
+              id: deliveryId,
+              tenantId: scope.tenantId,
+              branchId: scope.branchId,
+            },
+            data: {
+              status: candidate.cancelled
+                ? 'CANCELLED'
+                : candidate.notDispatched
+                  ? 'ASSIGNED'
+                  : 'DISPATCHED',
+              dispatchedAt: candidate.notDispatched ? null : saleAt,
+              paymentMethod: candidate.door ?? null,
+            },
+          });
+          if (candidate.status)
+            await prisma.bill.updateMany({
+              where: {
+                id: billId,
+                tenantId: scope.tenantId,
+                branchId: scope.branchId,
+              },
+              data: {
+                status: candidate.status,
+                closedAt: candidate.status === 'CLOSED' ? saleAt : null,
+                paidCents: candidate.status === 'OPEN' ? 0 : 3000,
+              },
+            });
+          if (candidate.marketplace)
+            await prisma.order.updateMany({
+              where: {
+                id: orderId,
+                tenantId: scope.tenantId,
+                branchId: scope.branchId,
+              },
+              data: { origin: 'IFOOD' },
+            });
+          if (candidate.status === 'OPEN')
+            await prisma.externalPaymentRecord.deleteMany({
+              where: {
+                billId,
+                tenantId: scope.tenantId,
+                branchId: scope.branchId,
+              },
+            });
+          if (candidate.prepaid)
+            await prisma.externalPaymentRecord.updateMany({
+              where: {
+                billId,
+                tenantId: scope.tenantId,
+                branchId: scope.branchId,
+              },
+              data: { method: 'CHANNEL_PREPAID' },
+            });
+        });
+        if (candidate.cpf === 'document' || candidate.cpf === 'issued')
+          await recordCpf(k, scope, billId);
+        if (candidate.cpf === 'issued') {
+          k.transport.push('issueNfce', autorizada());
+          k.transport.push('downloadXml', xmlOk);
+          expect(await issue(k, scope, billId)).toMatchObject({
+            outcome: 'AUTHORIZED',
+          });
+        }
+        (candidate.expected ? expected : hidden).push(billId);
+      }
+      const reports = new FiscalReportsService(prisma, k.store);
+      const read = () =>
+        harness.runInTenant(tenantId, () =>
+          reports.alerts({ sub: 'owner', ...branch } as never, now),
+        );
+      const alert = (await read()).alerts.find(
+        (row) => row.code === 'DELIVERY_AWAITS_RECIPIENT',
+      );
+      expect(alert).toMatchObject({
+        code: 'DELIVERY_AWAITS_RECIPIENT',
+        severity: 'warning',
+        count: expected.length,
+        documentIds: [],
+      });
+      expect(alert?.billIds).toEqual(expect.arrayContaining(expected));
+      expect(alert?.billIds).toHaveLength(expected.length);
+      expect(alert?.billIds?.some((id) => hidden.includes(id))).toBe(false);
+      expect(JSON.stringify(alert)).not.toMatch(
+        /Maria|Flores|12345678909|11222333000181/,
+      );
+      const callsBefore = k.transport.calls.length;
+      for (const billId of expected)
+        expect((await recordCpf(k, branch, billId)).outcome).toBe('RECORDED');
+      expect(
+        (await read()).alerts.some(
+          (row) => row.code === 'DELIVERY_AWAITS_RECIPIENT',
+        ),
+      ).toBe(false);
+      expect(k.transport.calls).toHaveLength(callsBefore);
+      k.transport.assertEveryCallScripted();
+    },
+  );
+
+  ti(
     'isolamento: a conta de outro tenant nao existe para esta filial',
     async () => {
       const branch = await seedBranch(tenantId);
@@ -2882,6 +3131,61 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
       ).toBe(true);
     },
   );
+
+  for (const environment of ['HOMOLOGACAO', 'PRODUCAO'] as const) {
+    ti(
+      `protocolo17 em ${environment} permanece exato na nota, XML, CSV e impressao`,
+      async () => {
+        const protocol = '13526000000000001';
+        const branch = await seedBranch(tenantId, { environment });
+        const billId = await counterBill(branch, { payments: dinheiro });
+        const k = kit({
+          ...OPEN_CEILING,
+          NFCE_ISSUANCE_ENV: 'production',
+          NFCE_CERTIFICATION_STATE: 'PRODUCTION_CERTIFIED',
+          [`FOCUS_NFE_TOKEN_PRODUCAO_${COMPANY}`]: TOKEN,
+        });
+        const numero = nextNumber++;
+        const receivedAt = new Date();
+        const xml = xmlComProtocolo(receivedAt, protocol, environment);
+        k.transport.push(
+          'issueNfce',
+          autorizada(numero, 201, undefined, protocol),
+        );
+        k.transport.push('downloadXml', xml);
+        expect(await issue(k, branch, billId)).toMatchObject({
+          outcome: 'AUTHORIZED',
+          xml: 'STORED',
+        });
+        const [document] = await documentsOf(branch, billId);
+        expect(document).toMatchObject({
+          authorizationProtocol: protocol,
+          sefazEnvironment: environment,
+        });
+        expect(
+          (
+            await k.store.get(
+              branch,
+              document.xmlStorageKey as string,
+              document.xmlSha256 as string,
+            )
+          ).toString('utf8'),
+        ).toContain(`<nProt>${protocol}</nProt>`);
+        const view = toFiscalDocumentView(document, new Date());
+        expect(view.authorizationProtocol).toBe(protocol);
+        expect(fiscalDocumentsCsv([view])).toContain(`;${protocol};`);
+        const danfe = new FiscalDanfeService(prisma, k.store);
+        const envelope = await harness.runInTenant(branch.tenantId, () =>
+          danfe.danfe({ sub: 'caixa-1', ...branch } as never, document.id),
+        );
+        expect(envelope.data.protocol).toBe(protocol);
+        expect(
+          Buffer.from(renderEnvelopeToEscPos(envelope)).toString('latin1'),
+        ).toContain(protocol);
+        k.transport.assertEveryCallScripted();
+      },
+    );
+  }
 
   ti(
     'nota que nao saiu nao tem DANFE: a recusada responde com o codigo, sem documento',

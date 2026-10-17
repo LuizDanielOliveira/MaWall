@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import {
   fiscalGestureKey,
   lookupFiscalPostalCode,
+  lookupFiscalCompany,
   updateFiscalProfile,
   type FiscalPostalCodeAddress,
   type FiscalProfile,
@@ -111,6 +112,7 @@ export function FiscalProfileForm({
     profile.addressPostalCode ? onlyDigits(profile.addressPostalCode) : null,
   );
   const gesture = useRef<FiscalGesture | null>(null);
+  const advanced = useRef<HTMLDetailsElement>(null);
 
   // Uma gravacao NOVA no servidor (de outra aba ou de outra pessoa) entra no
   // rascunho campo a campo: o que a pessoa mudou aqui fica, o resto vem do
@@ -168,6 +170,48 @@ export function FiscalProfileForm({
     },
   });
 
+  const companyLookup = useMutation({
+    mutationFn: (cnpj: string) => lookupFiscalCompany(token, cnpj),
+    onMutate: () => setNotice(null),
+    onSuccess: (company, cnpj) => {
+      if (onlyDigits(draftRef.current.cnpj) !== cnpj || company.cnpj !== cnpj)
+        return;
+      const next = { ...draftRef.current };
+      const changed: ProfileTextField[] = [];
+      const fields = [
+        "legalName",
+        "tradeName",
+        "stateRegistration",
+        "addressPostalCode",
+        "addressStreet",
+        "addressNumber",
+        "addressComplement",
+        "addressDistrict",
+        "cityName",
+        "cityIbgeCode",
+        "state",
+      ] as const;
+      for (const field of fields) {
+        const value = company[field];
+        if (!next[field].trim() && value && !locked(field)) {
+          next[field] =
+            field === "addressPostalCode" ? formatPostalCode(value) : value;
+          changed.push(field);
+        }
+      }
+      setDraft(next);
+      setFilled(changed);
+      setNotice({ tone: "info", text: t("fiscal.setup.companyFound") });
+    },
+    onError: (error, cnpj) => {
+      if (onlyDigits(draftRef.current.cnpj) !== cnpj) return;
+      setNotice({
+        tone: "error",
+        text: fiscalErrorMessage(error, t, t("fiscal.setup.companyFailed")),
+      });
+    },
+  });
+
   const save = useMutation({
     mutationFn: (patch: FiscalProfilePatch) =>
       updateFiscalProfile(
@@ -196,6 +240,16 @@ export function FiscalProfileForm({
       // Recusa nomeada fecha o gesto; timeout e "ainda gravando" mantem a chave.
       settleGesture(gesture, error);
       const issues = serverFieldErrors(error);
+      if (
+        [...issues.keys()].some((field) =>
+          /^(nfceSeries|sefazEnvironment|serviceFeeMode|deliveryFeeMode|residualLineMode|nonProductLineCodes)/.test(
+            field,
+          ),
+        ) &&
+        advanced.current
+      ) {
+        advanced.current.open = true;
+      }
       setErrors(issues);
       setSaveState("idle");
       setNotice({
@@ -399,6 +453,25 @@ export function FiscalProfileForm({
               maxLength: 18,
               autoComplete: "off",
             })}
+            {canManage ? (
+              <div className="fsc-field fsc-company-lookup">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  state={companyLookup.isPending ? "loading" : "idle"}
+                  disabled={
+                    onlyDigits(draft.cnpj).length !== 14 ||
+                    companyLookup.isPending
+                  }
+                  onClick={() => companyLookup.mutate(onlyDigits(draft.cnpj))}
+                >
+                  {t("fiscal.setup.companyLookup")}
+                </Button>
+                <small className="fsc-field__hint">
+                  {t("fiscal.setup.companyLookupHint")}
+                </small>
+              </div>
+            ) : null}
             {textField("stateRegistration", {
               inputMode: "numeric",
               maxLength: 20,
@@ -477,163 +550,186 @@ export function FiscalProfileForm({
           </div>
         </fieldset>
 
-        <fieldset className="fsc-group">
-          <legend>{t("fiscal.profile.groups.nfce")}</legend>
-          <div className="fsc-grid">
-            <div className={`fsc-field ${seriesIssue ? "is-invalid" : ""}`}>
-              <label className="fsc-field__label" htmlFor={`${baseId}-series`}>
-                {t("fiscal.profile.labels.nfceSeries")}
-              </label>
-              <input
-                id={`${baseId}-series`}
-                type="text"
-                inputMode="numeric"
-                maxLength={3}
-                value={draft.nfceSeries}
-                readOnly={locked("nfceSeries")}
-                aria-invalid={seriesIssue ? true : undefined}
-                aria-describedby={`${baseId}-series-hint`}
-                onChange={(event) =>
-                  update("nfceSeries", onlyDigits(event.target.value))
-                }
-              />
-              <small id={`${baseId}-series-hint`} className="fsc-field__hint">
-                {seriesIssue
-                  ? issueText(seriesIssue)
-                  : t("fiscal.profile.hints.nfceSeries")}
-              </small>
-            </div>
-            <div
-              className="fsc-field is-wide"
-              role="radiogroup"
-              aria-labelledby={`${baseId}-env`}
-            >
-              <span id={`${baseId}-env`} className="fsc-field__label">
-                {t("fiscal.profile.labels.sefazEnvironment")}
-              </span>
-              <div className="fsc-segment">
-                {(["HOMOLOGACAO", "PRODUCAO"] as const).map((environment) => {
-                  const blocked =
-                    locked("sefazEnvironment") ||
-                    (environment === "PRODUCAO" && !productionOpen);
-                  return (
-                    <label
-                      key={environment}
-                      className={[
-                        "fsc-segment__option",
-                        draft.sefazEnvironment === environment ? "is-on" : "",
-                        blocked ? "is-blocked" : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                    >
-                      <input
-                        type="radio"
-                        name={`${baseId}-environment`}
-                        value={environment}
-                        checked={draft.sefazEnvironment === environment}
-                        disabled={blocked}
-                        onChange={() => update("sefazEnvironment", environment)}
-                      />
-                      <span>
-                        {t(`fiscal.profile.environments.${environment}`)}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-              {!productionOpen ? (
-                <small className="fsc-field__hint">
-                  {t("fiscal.profile.productionClosed")}
+        <details className="fsc-profile-advanced" ref={advanced}>
+          <summary>
+            <strong>{t("fiscal.setup.advancedTitle")}</strong>
+            <span>
+              {t("fiscal.setup.advancedSummary", {
+                series: draft.nfceSeries,
+                environment: t(
+                  `fiscal.profile.environments.${draft.sefazEnvironment}`,
+                ),
+              })}
+            </span>
+            <small>
+              {NON_PRODUCT_LINES.map(
+                ({ mode, line }) =>
+                  `${t(`fiscal.profile.lines.${line}`)}: ${t(`fiscal.profile.modes.${draft[mode]}`)}`,
+              ).join(" · ")}
+            </small>
+          </summary>
+          <fieldset className="fsc-group">
+            <legend>{t("fiscal.profile.groups.nfce")}</legend>
+            <div className="fsc-grid">
+              <div className={`fsc-field ${seriesIssue ? "is-invalid" : ""}`}>
+                <label
+                  className="fsc-field__label"
+                  htmlFor={`${baseId}-series`}
+                >
+                  {t("fiscal.profile.labels.nfceSeries")}
+                </label>
+                <input
+                  id={`${baseId}-series`}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={3}
+                  value={draft.nfceSeries}
+                  readOnly={locked("nfceSeries")}
+                  aria-invalid={seriesIssue ? true : undefined}
+                  aria-describedby={`${baseId}-series-hint`}
+                  onChange={(event) =>
+                    update("nfceSeries", onlyDigits(event.target.value))
+                  }
+                />
+                <small id={`${baseId}-series-hint`} className="fsc-field__hint">
+                  {seriesIssue
+                    ? issueText(seriesIssue)
+                    : t("fiscal.profile.hints.nfceSeries")}
                 </small>
-              ) : null}
-            </div>
-          </div>
-        </fieldset>
-
-        <fieldset className="fsc-group" ref={linesRef} tabIndex={-1}>
-          <legend>{t("fiscal.profile.groups.lines")}</legend>
-          <p className="fsc-muted">{t("fiscal.profile.linesIntro")}</p>
-          <div className="fsc-lines-modes">
-            {NON_PRODUCT_LINES.map(({ mode, line }) => {
-              // A recusa da taxa inteira (sem campo) fica no seletor dela;
-              // a de cada codigo, no campo do codigo.
-              const issue =
-                fieldIssue(mode) ?? fieldIssue(`nonProductLineCodes.${line}`);
-              const lineIssues = new Map<string, FieldIssue>();
-              const prefix = `nonProductLineCodes.${line}.`;
-              for (const [key, value] of errors) {
-                if (key.startsWith(prefix)) {
-                  lineIssues.set(key.slice(prefix.length), {
-                    reason: value.codeReason ?? value.reason,
-                  });
-                }
-              }
-              return (
-                <div key={line} className="fsc-line-mode">
-                  <div className={`fsc-field ${issue ? "is-invalid" : ""}`}>
-                    <label
-                      className="fsc-field__label"
-                      htmlFor={`${baseId}-${mode}`}
-                    >
-                      {t(`fiscal.profile.lines.${line}`)}
-                    </label>
-                    <select
-                      id={`${baseId}-${mode}`}
-                      value={draft[mode]}
-                      disabled={!canManage}
-                      aria-invalid={issue ? true : undefined}
-                      aria-describedby={
-                        issue ? `${baseId}-${mode}-hint` : undefined
-                      }
-                      onChange={(event) =>
-                        update(
-                          mode,
-                          event.target.value as ProfileDraft[typeof mode],
-                        )
-                      }
-                    >
-                      {NON_PRODUCT_LINE_MODES.map((option) => (
-                        <option key={option} value={option}>
-                          {t(`fiscal.profile.modes.${option}`)}
-                        </option>
-                      ))}
-                    </select>
-                    {issue ? (
-                      <small
-                        id={`${baseId}-${mode}-hint`}
-                        className="fsc-field__hint"
+              </div>
+              <div
+                className="fsc-field is-wide"
+                role="radiogroup"
+                aria-labelledby={`${baseId}-env`}
+              >
+                <span id={`${baseId}-env`} className="fsc-field__label">
+                  {t("fiscal.profile.labels.sefazEnvironment")}
+                </span>
+                <div className="fsc-segment">
+                  {(["HOMOLOGACAO", "PRODUCAO"] as const).map((environment) => {
+                    const blocked =
+                      locked("sefazEnvironment") ||
+                      (environment === "PRODUCAO" && !productionOpen);
+                    return (
+                      <label
+                        key={environment}
+                        className={[
+                          "fsc-segment__option",
+                          draft.sefazEnvironment === environment ? "is-on" : "",
+                          blocked ? "is-blocked" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
                       >
-                        {issueText(issue)}
-                      </small>
+                        <input
+                          type="radio"
+                          name={`${baseId}-environment`}
+                          value={environment}
+                          checked={draft.sefazEnvironment === environment}
+                          disabled={blocked}
+                          onChange={() =>
+                            update("sefazEnvironment", environment)
+                          }
+                        />
+                        <span>
+                          {t(`fiscal.profile.environments.${environment}`)}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                {!productionOpen ? (
+                  <small className="fsc-field__hint">
+                    {t("fiscal.profile.productionClosed")}
+                  </small>
+                ) : null}
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset className="fsc-group" ref={linesRef} tabIndex={-1}>
+            <legend>{t("fiscal.profile.groups.lines")}</legend>
+            <p className="fsc-muted">{t("fiscal.profile.linesIntro")}</p>
+            <div className="fsc-lines-modes">
+              {NON_PRODUCT_LINES.map(({ mode, line }) => {
+                // A recusa da taxa inteira (sem campo) fica no seletor dela;
+                // a de cada codigo, no campo do codigo.
+                const issue =
+                  fieldIssue(mode) ?? fieldIssue(`nonProductLineCodes.${line}`);
+                const lineIssues = new Map<string, FieldIssue>();
+                const prefix = `nonProductLineCodes.${line}.`;
+                for (const [key, value] of errors) {
+                  if (key.startsWith(prefix)) {
+                    lineIssues.set(key.slice(prefix.length), {
+                      reason: value.codeReason ?? value.reason,
+                    });
+                  }
+                }
+                return (
+                  <div key={line} className="fsc-line-mode">
+                    <div className={`fsc-field ${issue ? "is-invalid" : ""}`}>
+                      <label
+                        className="fsc-field__label"
+                        htmlFor={`${baseId}-${mode}`}
+                      >
+                        {t(`fiscal.profile.lines.${line}`)}
+                      </label>
+                      <select
+                        id={`${baseId}-${mode}`}
+                        value={draft[mode]}
+                        disabled={!canManage}
+                        aria-invalid={issue ? true : undefined}
+                        aria-describedby={
+                          issue ? `${baseId}-${mode}-hint` : undefined
+                        }
+                        onChange={(event) =>
+                          update(
+                            mode,
+                            event.target.value as ProfileDraft[typeof mode],
+                          )
+                        }
+                      >
+                        {NON_PRODUCT_LINE_MODES.map((option) => (
+                          <option key={option} value={option}>
+                            {t(`fiscal.profile.modes.${option}`)}
+                          </option>
+                        ))}
+                      </select>
+                      {issue ? (
+                        <small
+                          id={`${baseId}-${mode}-hint`}
+                          className="fsc-field__hint"
+                        >
+                          {issueText(issue)}
+                        </small>
+                      ) : null}
+                    </div>
+                    {draft[mode] === "ITEM" ? (
+                      <div
+                        className="fsc-line-codes"
+                        role="group"
+                        aria-label={t("fiscal.profile.lineCodes", {
+                          line: t(`fiscal.profile.lines.${line}`),
+                        })}
+                      >
+                        <FiscalCodeFields
+                          idPrefix={`${baseId}-${line}`}
+                          fields={lineFields}
+                          draft={draft.lineCodes[line]}
+                          errors={lineIssues}
+                          disabled={!canManage}
+                          onChange={(field, value) =>
+                            changeLineCode(line, field, value)
+                          }
+                        />
+                      </div>
                     ) : null}
                   </div>
-                  {draft[mode] === "ITEM" ? (
-                    <div
-                      className="fsc-line-codes"
-                      role="group"
-                      aria-label={t("fiscal.profile.lineCodes", {
-                        line: t(`fiscal.profile.lines.${line}`),
-                      })}
-                    >
-                      <FiscalCodeFields
-                        idPrefix={`${baseId}-${line}`}
-                        fields={lineFields}
-                        draft={draft.lineCodes[line]}
-                        errors={lineIssues}
-                        disabled={!canManage}
-                        onChange={(field, value) =>
-                          changeLineCode(line, field, value)
-                        }
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        </fieldset>
-
+                );
+              })}
+            </div>
+          </fieldset>
+        </details>
         {canManage ? (
           <footer className="fsc-form__foot">
             <Button

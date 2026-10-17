@@ -2,9 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, ExternalLink, FileText } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { usePermissions } from "../../../auth/permissions";
 import {
   cancelFiscalDocument,
   fiscalDocumentsCsv,
+  fiscalDocumentsMonthCsv,
+  fiscalDocumentsZip,
   listFiscalDocuments,
   reissueFiscalDocument,
   type FiscalDocumentView,
@@ -12,6 +15,7 @@ import {
 import { formatCurrency, formatTime } from "../../../ui/formatters";
 import { Button } from "../../../ui/components/Button";
 import { fiscalErrorMessage } from "./fiscal-view";
+import { FiscalDocumentEmail } from "./FiscalDocumentEmail";
 
 type Props = { token: string };
 
@@ -34,9 +38,11 @@ const REASON_MAX = 255;
  */
 export function FiscalDocumentsDay({ token }: Props) {
   const { t } = useTranslation();
+  const { can } = usePermissions();
   const baseId = useId();
   const queryClient = useQueryClient();
   const [day, setDay] = useState<string | null>(null);
+  const [month, setMonth] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [notice, setNotice] = useState<Notice>(null);
@@ -44,11 +50,18 @@ export function FiscalDocumentsDay({ token }: Props) {
   const list = useQuery({
     queryKey: DAY_KEY(day),
     queryFn: ({ signal }) => listFiscalDocuments(token, day, signal),
+    refetchInterval: (query) =>
+      query.state.data?.documents.some(
+        (document) =>
+          document.status === "PENDING" || document.status === "PROCESSING",
+      )
+        ? 5_000
+        : 30_000,
   });
   const shownDay = day ?? list.data?.day ?? "";
+  const shownMonth = month ?? shownDay.slice(0, 7);
 
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: ["fiscal", "documents"] });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["fiscal"] });
 
   const cancel = useMutation({
     mutationFn: (document: FiscalDocumentView) =>
@@ -96,6 +109,32 @@ export function FiscalDocumentsDay({ token }: Props) {
         tone: "error",
         text: fiscalErrorMessage(error, t, t("fiscal.documents.failed")),
       }),
+  });
+
+  const monthly = useMutation({
+    mutationFn: async (format: "csv" | "zip") => {
+      const selectedMonth = shownMonth;
+      const blob =
+        format === "zip"
+          ? await fiscalDocumentsZip(selectedMonth)
+          : new Blob([await fiscalDocumentsMonthCsv(selectedMonth)], {
+              type: "text/csv;charset=utf-8",
+            });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `notas-fiscais-${selectedMonth}.${format}`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      return format;
+    },
+    onError: (error) =>
+      setNotice({
+        tone: "error",
+        text: fiscalErrorMessage(error, t, t("fiscal.documents.failed")),
+      }),
+    onSuccess: () =>
+      setNotice({ tone: "ok", text: t("fiscal.documents.exported") }),
   });
 
   const documents = list.data?.documents ?? [];
@@ -150,6 +189,47 @@ export function FiscalDocumentsDay({ token }: Props) {
         </Button>
       </div>
 
+      <fieldset className="fsc-documents__export">
+        <legend>{t("fiscal.documents.monthlyTitle")}</legend>
+        <p className="fsc-muted">{t("fiscal.documents.monthlyHint")}</p>
+        <div className="fsc-documents__bar">
+          <div className="fsc-field">
+            <label className="fsc-field__label" htmlFor={`${baseId}-month`}>
+              {t("fiscal.documents.month")}
+            </label>
+            <input
+              id={`${baseId}-month`}
+              type="month"
+              value={shownMonth}
+              disabled={monthly.isPending}
+              onChange={(event) => setMonth(event.target.value)}
+            />
+          </div>
+          {(["csv", "zip"] as const).map((format) => (
+            <Button
+              key={format}
+              type="button"
+              variant="secondary"
+              disabled={
+                !/^\d{4}-(0[1-9]|1[0-2])$/.test(shownMonth) || monthly.isPending
+              }
+              state={
+                monthly.isPending && monthly.variables === format
+                  ? "loading"
+                  : "idle"
+              }
+              onClick={() => {
+                setNotice(null);
+                monthly.mutate(format);
+              }}
+            >
+              <Download size={16} aria-hidden="true" />
+              {t(`fiscal.documents.monthly${format === "zip" ? "Zip" : "Csv"}`)}
+            </Button>
+          ))}
+        </div>
+      </fieldset>
+
       {list.isError && !list.data ? (
         <p className="fsc-notice is-error" role="alert">
           {fiscalErrorMessage(list.error, t, t("fiscal.documents.loadFailed"))}
@@ -176,6 +256,7 @@ export function FiscalDocumentsDay({ token }: Props) {
               {documents.map((document) => {
                 const minutes = Math.ceil(document.cancelSecondsLeft / 60);
                 const canCancel =
+                  can("bill.payment.reverse") &&
                   document.status === "AUTHORIZED" &&
                   document.cancelSecondsLeft > 0;
                 const open = cancelling === document.id;
@@ -229,7 +310,14 @@ export function FiscalDocumentsDay({ token }: Props) {
                           {t("fiscal.documents.cancelLeft", { minutes })}
                         </button>
                       ) : null}
-                      {document.status === "REJECTED" ? (
+                      {document.status === "AUTHORIZED" && can("bill.view") ? (
+                        <FiscalDocumentEmail
+                          token={token}
+                          documentId={document.id}
+                        />
+                      ) : null}
+                      {document.status === "REJECTED" &&
+                      can("bill.payment.reverse") ? (
                         <button
                           type="button"
                           className="fsc-btn is-quiet"

@@ -408,10 +408,15 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // impressao parar para quem imprime hoje.
   'GET /edge-print/watch/status | order.view',
   'GET /feature-flags/effective | AUTHENTICATED',
+  'GET /fiscal/alerts | settings.view',
   'GET /fiscal/bills/:billId/document | bill.view',
   'GET /fiscal/codes | settings.view',
+  'GET /fiscal/company-lookup/:cnpj | settings.manage',
   'GET /fiscal/documents | settings.view',
   'GET /fiscal/documents.csv | settings.view',
+  'GET /fiscal/documents.zip | settings.view',
+  'GET /fiscal/number-voids | settings.view',
+  'GET /fiscal/number-voids/:id/xml | settings.view',
   'GET /fiscal/postal-codes/:postalCode | settings.manage',
   'GET /fiscal/products/:productId/codes | settings.view',
   'GET /fiscal/profile | settings.view',
@@ -563,6 +568,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /public/v1/s/:storeSlug/session | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/status | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/t/:trackingToken | PUBLIC | PublicStoreGuard',
+  'GET /public/v1/s/:storeSlug/t/:trackingToken/fiscal | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/t/:trackingToken/review | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/table/:tableToken | PUBLIC | PublicStoreGuard',
   'GET /purchase-orders | inventory.view',
@@ -906,7 +912,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /documents/production-print/activate | document.view',
   // 29/08/2026 — o batimento do vigia, mesma permissao da leitura ao lado.
   'POST /edge-print/watch/heartbeat | order.view',
-  'POST /fiscal/bills/:billId/reissue | bill.payment.register',
+  'POST /fiscal/bills/:billId/reissue | bill.payment.reverse',
   'POST /fiscal/codes/import | settings.manage',
   'POST /fiscal/codes/import/preview | settings.manage',
   // 17/10/2026, nota fiscal F4/F5/F6: cancelar e estorno fiscal
@@ -914,9 +920,13 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // (`bill.payment.register`); cadastrar na Focus e ligar/desligar sao da
   // configuracao (`settings.manage`).
   'POST /fiscal/documents/:documentId/cancel | bill.payment.reverse',
+  'POST /fiscal/documents/:documentId/email | bill.view',
   'POST /fiscal/issuance/disable | settings.manage',
   'POST /fiscal/issuance/enable | settings.manage',
   'POST /fiscal/issuer/company | settings.manage',
+  'POST /fiscal/number-voids | settings.manage',
+  'POST /fiscal/number-voids/:id/reconcile | settings.manage',
+  'POST /fiscal/number-voids/:id/retry | settings.manage',
   'POST /floor-maps | floor_map.edit',
   'POST /floor-maps/seed-default | floor_map.edit',
   'POST /idempotency/commands/:id/reconcile | settings.manage | StepUpGuard',

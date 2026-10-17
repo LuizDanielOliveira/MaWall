@@ -4,6 +4,11 @@ import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import type { FiscalSefazEnvironment } from './documents/fiscal-document.vocabulary';
 import {
+  resolveFiscalXmlStorage,
+  type FiscalXmlStore,
+} from './documents/fiscal-xml-storage';
+import { FISCAL_XML_STORE } from './emission/fiscal-emission.service';
+import {
   EnvFiscalIssuerCredentials,
   FISCAL_ISSUER_CREDENTIALS,
   focusTokenVariable,
@@ -58,13 +63,15 @@ export type FiscalBlocker =
     }
   | { code: 'CERTIFICATE_MISSING'; owner: 'BRANCH' }
   | { code: 'CERTIFICATE_EXPIRED'; owner: 'BRANCH' }
-  | { code: 'PROVIDER_COMPANY_MISSING'; owner: 'MAWALL' }
+  | { code: 'PROVIDER_COMPANY_MISSING'; owner: 'BRANCH' }
   /**
    * A empresa existe na Focus, mas o token de emissao dela no ambiente da
    * filial nao esta nas variaveis (`FOCUS_NFE_TOKEN_<AMBIENTE>_<id>`): nada
    * sairia. A equipe do MaWall preenche; `variable` e so o nome.
    */
   | { code: 'PROVIDER_TOKEN_MISSING'; owner: 'MAWALL'; variable: string }
+  | { code: 'XML_STORAGE_UNAVAILABLE'; owner: 'MAWALL' }
+  | { code: 'HOMOLOGATION_REQUIRED'; owner: 'BRANCH' }
   | { code: 'GLOBAL_CEILING_CLOSED'; owner: 'MAWALL' }
   | { code: 'PRODUCTION_NOT_RELEASED'; owner: 'MAWALL' };
 
@@ -110,6 +117,9 @@ export class FiscalReadinessService {
     @Optional()
     @Inject(FISCAL_ISSUER_CREDENTIALS)
     private readonly credentials?: FiscalIssuerCredentials,
+    @Optional()
+    @Inject(FISCAL_XML_STORE)
+    private readonly xmlStore?: FiscalXmlStore,
   ) {}
 
   async readiness(user: JwtPayload, now: Date = new Date()) {
@@ -201,7 +211,7 @@ export class FiscalReadinessService {
       blockers.push({ code: 'CERTIFICATE_EXPIRED', owner: 'BRANCH' });
     }
     if (!profile?.issuerCompanyRef) {
-      blockers.push({ code: 'PROVIDER_COMPANY_MISSING', owner: 'MAWALL' });
+      blockers.push({ code: 'PROVIDER_COMPANY_MISSING', owner: 'BRANCH' });
     } else {
       const environment = (profile.sefazEnvironment ??
         'HOMOLOGACAO') as FiscalSefazEnvironment;
@@ -209,10 +219,11 @@ export class FiscalReadinessService {
         this.credentials ??
         new EnvFiscalIssuerCredentials((key) => this.configService?.get(key));
       if (
-        !credentials.tokenFor({
+        !(await credentials.tokenFor({
           companyRef: profile.issuerCompanyRef,
           environment,
-        })
+          expectedCnpj: profile.cnpj,
+        }))
       ) {
         blockers.push({
           code: 'PROVIDER_TOKEN_MISSING',
@@ -222,6 +233,36 @@ export class FiscalReadinessService {
       }
     }
     blockers.push(...ceilingBlockers(ceiling, profile?.sefazEnvironment));
+    const storageDriver =
+      this.xmlStore?.driver ??
+      resolveFiscalXmlStorage((key) => this.configService?.get(key)).driver;
+    if (storageDriver === 'disabled') {
+      blockers.push({ code: 'XML_STORAGE_UNAVAILABLE', owner: 'MAWALL' });
+    }
+    // Homologacao precisa poder ligar para produzir a prova. Producao so
+    // liga depois de uma nota autorizada e guardada, da mesma filial/CNPJ.
+    if (profile?.sefazEnvironment === 'PRODUCAO') {
+      const proofs = profile.cnpj
+        ? await this.prisma.fiscalDocument.findMany({
+            where: {
+              tenantId: scope.tenantId,
+              branchId: scope.branchId,
+              sefazEnvironment: 'HOMOLOGACAO',
+              status: { in: ['AUTHORIZED', 'CANCELLED'] },
+              accessKey: { contains: profile.cnpj },
+              authorizationProtocol: { not: null },
+              xmlStorageKey: { not: null },
+              xmlSha256: { not: null },
+            },
+            select: { accessKey: true },
+          })
+        : [];
+      const hasProof = proofs.some(
+        (proof) => proof.accessKey?.slice(6, 20) === profile.cnpj,
+      );
+      if (!hasProof)
+        blockers.push({ code: 'HOMOLOGATION_REQUIRED', owner: 'BRANCH' });
+    }
 
     const state: FiscalReadinessState = profile?.issuanceEnabledAt
       ? 'ENABLED'

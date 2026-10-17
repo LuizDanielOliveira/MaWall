@@ -244,8 +244,56 @@ export type FocusCompanyBody = Record<string, string | number | boolean>;
 
 export type FocusNfeEnvironment = FiscalSefazEnvironment;
 
+export type FocusNumberVoidRequest = {
+  cnpj: string;
+  series: number;
+  firstNumber: number;
+  lastNumber: number;
+  reason: string;
+};
+export type FocusNumberVoidSnapshot = {
+  cnpj: string;
+  model: number;
+  series: number;
+  firstNumber: number;
+  lastNumber: number;
+  status: 'AUTHORIZED' | 'REJECTED';
+  sefazStatus: string | null;
+  protocol: string | null;
+  xmlUrl: string | null;
+};
+
+export type FocusCompanyLookup = {
+  cnpj: string;
+  legalName: string | null;
+  tradeName: string | null;
+  addressPostalCode: string | null;
+  addressStreet: string | null;
+  addressNumber: string | null;
+  addressComplement: string | null;
+  addressDistrict: string | null;
+  cityName: string | null;
+  cityIbgeCode: string | null;
+  state: string | null;
+  stateRegistration: string | null;
+};
+
 /** O que o resto do MaWall pede ao emissor. */
 export interface FiscalIssuerPort {
+  voidNfceNumbers(
+    credential: FocusNfeCredential,
+    environment: FocusNfeEnvironment,
+    input: FocusNumberVoidRequest,
+  ): Promise<FocusNumberVoidSnapshot>;
+  listNfceNumberVoids(
+    credential: FocusNfeCredential,
+    environment: FocusNfeEnvironment,
+    input: Omit<FocusNumberVoidRequest, 'reason'> & { year: number },
+  ): Promise<FocusNumberVoidSnapshot[]>;
+  lookupCnpj(
+    master: FocusNfeCredential,
+    cnpj: string,
+  ): Promise<FocusCompanyLookup>;
   createCompany(
     master: FocusNfeCredential,
     body: FocusCompanyBody,
@@ -278,6 +326,13 @@ export interface FiscalIssuerPort {
     ref: string,
     justification: string,
   ): Promise<FocusNfceCancelSnapshot>;
+  /** Solicita o envio pelo provedor; a entrega de email e assincrona. */
+  emailNfce(
+    credential: FocusNfeCredential,
+    environment: FocusNfeEnvironment,
+    ref: string,
+    emails: string[],
+  ): Promise<void>;
   /**
    * O XML autorizado (ou o do cancelamento), pelo endereco que o retrato da
    * nota trouxe (`xmlUrl`). So no host da Focus do ambiente: o token nunca

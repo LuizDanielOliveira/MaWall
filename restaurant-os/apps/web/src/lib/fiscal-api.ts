@@ -1,4 +1,4 @@
-import { apiFetch, fetchCsv, type DocumentEnvelope } from "./api";
+import { apiFetch, fetchBlob, fetchCsv, type DocumentEnvelope } from "./api";
 
 /**
  * O CADASTRO FISCAL DA FILIAL NO PAINEL (nota fiscal, passo F1): o emitente,
@@ -143,6 +143,8 @@ export type FiscalBlocker =
     }
   | { code: "CERTIFICATE_MISSING"; owner: "BRANCH" }
   | { code: "CERTIFICATE_EXPIRED"; owner: "BRANCH" }
+  | { code: "HOMOLOGATION_REQUIRED"; owner: "BRANCH" }
+  | { code: "XML_STORAGE_UNAVAILABLE"; owner: "MAWALL" }
   | { code: "PROVIDER_COMPANY_MISSING"; owner: "MAWALL" }
   /** A empresa existe na Focus, mas o token dela ainda nao esta no servidor. */
   | { code: "PROVIDER_TOKEN_MISSING"; owner: "MAWALL"; variable: string }
@@ -534,6 +536,105 @@ export function listFiscalDocuments(
 /** O CSV do contador do dia, como o servidor monta (`;` e BOM para o Excel). */
 export function fiscalDocumentsCsv(day: string) {
   return fetchCsv(`/fiscal/documents.csv?day=${encodeURIComponent(day)}`);
+}
+
+export function fiscalDocumentsMonthCsv(month: string) {
+  return fetchCsv(`/fiscal/documents.csv?month=${encodeURIComponent(month)}`);
+}
+
+export function fiscalDocumentsZip(month: string) {
+  return fetchBlob(`/fiscal/documents.zip?month=${encodeURIComponent(month)}`);
+}
+
+export type FiscalAlertCode =
+  | "CERTIFICATE_EXPIRED"
+  | "CERTIFICATE_EXPIRING"
+  | "DOCUMENTS_REJECTED"
+  | "DOCUMENTS_REPEATEDLY_REJECTED"
+  | "DOCUMENTS_PENDING"
+  | "XML_MISSING"
+  | "XML_STORAGE_UNAVAILABLE";
+
+export type FiscalAlerts = {
+  checkedAt: string;
+  certificate: { validUntil: string; daysRemaining: number } | null;
+  alerts: Array<{
+    code: FiscalAlertCode;
+    severity: "warning" | "error";
+    count: number;
+    documentIds: string[];
+  }>;
+  truncated: boolean;
+};
+
+export function readFiscalAlerts(token: string, signal?: AbortSignal) {
+  return apiFetch<FiscalAlerts>("/fiscal/alerts", { token, signal });
+}
+
+export function emailFiscalDocument(token: string, documentId: string, emails: string[]) {
+  return apiFetch<{ queued: true }>(
+    `/fiscal/documents/${encodeURIComponent(documentId)}/email`,
+    { token, method: "POST", body: { emails }, timeoutMs: 45_000 },
+  );
+}
+
+export type FiscalCompanyLookup = {
+  cnpj: string;
+  legalName: string | null;
+  tradeName: string | null;
+  addressPostalCode: string | null;
+  addressStreet: string | null;
+  addressNumber: string | null;
+  addressComplement: string | null;
+  addressDistrict: string | null;
+  cityName: string | null;
+  cityIbgeCode: string | null;
+  state: string | null;
+  stateRegistration?: string | null;
+};
+
+export function lookupFiscalCompany(token: string, cnpj: string) {
+  return apiFetch<FiscalCompanyLookup>(`/fiscal/company-lookup/${encodeURIComponent(cnpj)}`, { token });
+}
+
+export type FiscalNumberVoidInput = {
+  series: number;
+  firstNumber: number;
+  lastNumber: number;
+  reason: string;
+};
+
+export type FiscalNumberVoidView = Omit<FiscalNumberVoidInput, "reason"> & {
+  id: string;
+  year: number;
+  environment: SefazEnvironment;
+  status: "PROCESSING" | "UNKNOWN" | "AUTHORIZED" | "REJECTED";
+  statusCode: string | null;
+  statusMessage: string | null;
+  protocol: string | null;
+  xmlStored: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export function listFiscalNumberVoids(token: string, signal?: AbortSignal) {
+  return apiFetch<{ items: FiscalNumberVoidView[]; truncated: boolean }>("/fiscal/number-voids", { token, signal });
+}
+
+export function createFiscalNumberVoid(token: string, input: FiscalNumberVoidInput, idempotencyKey: string) {
+  return apiFetch<FiscalNumberVoidView>("/fiscal/number-voids", { token, method: "POST", body: input, idempotencyKey, timeoutMs: 45_000 });
+}
+
+export function reconcileFiscalNumberVoid(token: string, id: string) {
+  return apiFetch<FiscalNumberVoidView>(`/fiscal/number-voids/${encodeURIComponent(id)}/reconcile`, { token, method: "POST", timeoutMs: 45_000 });
+}
+
+export function fiscalNumberVoidXml(id: string) {
+  return fetchBlob(`/fiscal/number-voids/${encodeURIComponent(id)}/xml`, "application/xml");
+}
+
+export function retryFiscalNumberVoid(token: string, id: string) {
+  return apiFetch<FiscalNumberVoidView>(`/fiscal/number-voids/${encodeURIComponent(id)}/retry`, { token, method: "POST", timeoutMs: 45_000 });
 }
 
 export function cancelFiscalDocument(

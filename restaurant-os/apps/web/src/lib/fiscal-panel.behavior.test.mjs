@@ -122,7 +122,7 @@ function baseReadiness(overrides = {}) {
       { code: "PROFILE_INCOMPLETE", owner: "BRANCH", fields: ["addressStreet", "cityName"] },
       { code: "CODES_TO_CONFIRM", owner: "BRANCH", count: 1, categories: 1, products: 0, affectedProducts: 3 },
       { code: "CERTIFICATE_MISSING", owner: "BRANCH" },
-      { code: "PROVIDER_COMPANY_MISSING", owner: "MAWALL" },
+      { code: "PROVIDER_COMPANY_MISSING", owner: "BRANCH" },
       { code: "GLOBAL_CEILING_CLOSED", owner: "MAWALL" },
     ],
     profile: {
@@ -201,6 +201,7 @@ function fakeServer(options = {}) {
     codes: options.codes ?? baseCodes(),
   };
   const api = {
+    readFiscalAlerts: async () => ({ checkedAt: "2026-10-17T12:00:00Z", certificate: null, alerts: [], truncated: false }),
     FISCAL_CODE_FIELDS,
     fiscalGestureKey: (command) => `fiscal.${command}.gesture-${(keys += 1)}`,
     listFiscalDocuments: async (_token, day) => ({
@@ -216,6 +217,10 @@ function fakeServer(options = {}) {
     },
     readFiscalProfile: async () => clone(state.profile),
     listFiscalCodes: async () => clone(state.codes),
+    lookupFiscalCompany: async (_token, cnpj) => {
+      calls.push(["company", cnpj]);
+      return options.companyLookup(cnpj);
+    },
     lookupFiscalPostalCode: async (_token, postalCode) => {
       calls.push(["lookup", postalCode]);
       return (
@@ -274,6 +279,7 @@ async function openPanel({ canManage = true, t = keyT, loads = true, ...options 
   const server = fakeServer(options);
   const { FiscalPanel } = loadComponent("components/settings/fiscal/FiscalPanel.tsx", {
     "react-i18next": { useTranslation: () => ({ t }) },
+    "../../../auth/permissions": { usePermissions: () => ({ can: () => canManage }) },
     "../../../lib/fiscal-api": server.api,
     "../../../lib/api-error": apiError,
     // Ligar a nota e as notas do dia formatam data e dinheiro; aqui sem i18n.
@@ -327,16 +333,16 @@ test("nao ligada: frase simples, o que falta leva ao lugar, o do MaWall fica sem
 
   const [branch, mawall] = panel.all(".fsc-todo");
   const branchItems = [...branch.querySelectorAll(".fsc-todo__list > li")];
-  assert.equal(branchItems.length, 3);
+  assert.equal(branchItems.length, 4);
   // Emitente e codigos levam ao bloco; o certificado leva ao "Ligar a nota".
   assert.deepEqual(
     branchItems.map((item) => item.firstElementChild.tagName),
-    ["BUTTON", "BUTTON", "BUTTON"],
+    ["BUTTON", "BUTTON", "BUTTON", "BUTTON"],
   );
   assert.match(branchItems[0].textContent, /PROFILE_INCOMPLETE\.detail count=2 fields=fiscal\.profile\.labels\.addressStreet, fiscal\.profile\.labels\.cityName/);
   assert.ok(mawall.classList.contains("is-mawall"));
   assert.equal(mawall.querySelectorAll("button").length, 0, "o restaurante nao ganha tarefa do MaWall");
-  assert.equal(mawall.querySelectorAll("li").length, 2);
+  assert.equal(mawall.querySelectorAll("li").length, 1);
 
   // O trilho: nada concluido, a etapa atual e o cadastro.
   const steps = panel.all(".fsc-track__step");
@@ -1442,17 +1448,78 @@ test("o certificado que falta leva ao quadro Ligar a nota fiscal, e o ligar so a
   assert.ok(activation, "o quadro de ligar a nota existe");
   assert.equal(
     document.activeElement,
-    activation.querySelector("h3"),
-    "o foco vai para o titulo do quadro",
+    activation.querySelector('input[type="file"]'),
+    "o foco vai para o campo de certificado na etapa 2",
   );
   // Sem certificado e senha nada sai para a Focus; nao pronta, o ligar apaga.
   const submit = activation.querySelector('button[type="submit"]');
   assert.equal(submit.disabled, true);
-  const enable = [...activation.querySelectorAll("button")].find((button) =>
+  await click(panel.all(".fsc-setup-nav button")[2]);
+  assert.equal(panel.q('[data-fiscal-step="activate"]').hidden, false);
+  const enable = panel.all(".fsc-activation__switch button").find((button) =>
     button.textContent.includes("fiscal.activation.enable"),
   );
   assert.equal(enable.disabled, true);
-  assert.ok(activation.textContent.includes("fiscal.activation.notReady"));
+  assert.ok(panel.q('[data-fiscal-step="activate"]').textContent.includes("fiscal.activation.notReady"));
   await panel.cleanup();
+});
+
+test("cadastro em tres etapas preserva o rascunho e leva ao portal oficial do CSC", async (context) => {
+  const panel = await openPanel();
+  context.after(() => panel.cleanup());
+  assert.equal(panel.q('[data-fiscal-step="company"]').hidden, false);
+  assert.equal(panel.q('[data-fiscal-step="credentials"]').hidden, true);
+  assert.equal(panel.q(".fsc-accountant").open, false);
+  assert.equal(panel.q(".fsc-profile-advanced").open, false);
+  assert.ok(panel.q(".fsc-profile-advanced summary").textContent.includes("series=1"));
+  await input(panel.field("fiscal.profile.labels.legalName"), "Nome revisado");
+  await click(panel.all(".fsc-setup-nav button")[1]);
+  assert.equal(panel.q('[data-fiscal-step="company"]').hidden, true);
+  assert.equal(panel.q('[data-fiscal-step="credentials"]').hidden, false);
+  assert.equal(panel.q(".fsc-csc-help a").href, "https://portal.fazenda.sp.gov.br/servicos/nfce/");
+  assert.equal(panel.element.textContent.includes("FOCUS_NFE_TOKEN"), false);
+  await click(panel.all(".fsc-setup-nav button")[0]);
+  assert.equal(panel.field("fiscal.profile.labels.legalName").value, "Nome revisado");
+  assert.equal(panel.of("profile").length, 0);
+});
+
+test("filial ainda nao cadastrada leva da pendencia ao certificado na etapa 2", async (context) => {
+  const panel = await openPanel();
+  context.after(() => panel.cleanup());
+  await click(panel.all(".fsc-setup-nav button")[2]);
+  const registration = panel.all("button.fsc-todo__item").find((node) => node.textContent.includes("PROVIDER_COMPANY_MISSING"));
+  assert.ok(registration);
+  await click(registration);
+  assert.equal(panel.q('[data-fiscal-step="credentials"]').hidden, false);
+  assert.equal(panel.q('[data-fiscal-step="activate"]').hidden, true);
+  assert.equal(document.activeElement, panel.q('.fsc-activation input[type="file"]'));
+});
+
+test("buscar CNPJ preenche campos vazios sem apagar edicao e sem gravar automaticamente", async (context) => {
+  const panel = await openPanel({ companyLookup: async (cnpj) => ({
+    cnpj, legalName: "Nome da Receita", tradeName: "Cantina", addressPostalCode: "01001000", addressStreet: "Praca da Se", addressNumber: "99", addressDistrict: "Se", cityName: "Sao Paulo", cityIbgeCode: "3550308", state: "SP", stateRegistration: null,
+  }) });
+  context.after(() => panel.cleanup());
+  await input(panel.field("fiscal.profile.labels.legalName"), "Nome que editei");
+  const search = panel.all(".fsc-company-lookup button")[0];
+  await click(search);
+  await waitFor(() => panel.field("fiscal.profile.labels.addressStreet").value === "Praca da Se");
+  assert.deepEqual(panel.of("company"), [["company", "11222333000181"]]);
+  assert.equal(panel.field("fiscal.profile.labels.legalName").value, "Nome que editei");
+  assert.equal(panel.field("fiscal.profile.labels.addressNumber").value, "10");
+  assert.equal(panel.field("fiscal.profile.labels.addressPostalCode").value, "01001-000");
+  assert.equal(panel.of("profile").length, 0);
+});
+
+test("resposta de CNPJ antigo nao preenche a empresa nova", async (context) => {
+  let resolveLookup;
+  const pending = new Promise((resolve) => { resolveLookup = resolve; });
+  const panel = await openPanel({ companyLookup: () => pending });
+  context.after(() => panel.cleanup());
+  await click(panel.q(".fsc-company-lookup button"));
+  await input(panel.field("fiscal.profile.labels.cnpj"), "04252011000110");
+  await act(async () => resolveLookup({ cnpj: "11222333000181", addressStreet: "Endereco antigo" }));
+  await flush();
+  assert.equal(panel.field("fiscal.profile.labels.addressStreet").value, "");
 });
 

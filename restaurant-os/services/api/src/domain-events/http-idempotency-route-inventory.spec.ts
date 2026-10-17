@@ -513,7 +513,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // com o recibo da classe (`execution: 'http'`, so o nosso banco); cadastrar
   // na Focus, emitir de novo e cancelar como PROVIDER_CONVERGENCE.
   // 391 + 6 = 397; 311 + 3 = 314; 80 + 3 = 83.
-  total: 397,
+  // +1 envio explicito de DANFE por email: claim de dominio evita repetir a acao
+  // concluida apos um duplo clique; falha de rede continua resultado incerto.
+  // +3 inutilizacao: faixa duravel, reconsulta sem reenvio e nova tentativa
+  // explicita somente depois de rejeicao definitiva, com claim atomico.
+  total: 401,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -571,10 +575,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // 376 em `total`, 305 + 4 = 309 em `required`; sha repinado.
   // Juncao de 17/10/2026: 299 + 2 + 10 = 311 em `required`, 66 + 13 + 1 = 80
   // em `explicitSkip`; sha repinado na juncao.
-  required: 314,
-  explicitSkip: 83,
+  required: 315,
+  explicitSkip: 86,
   legacy: 0,
-  sha256: 'df985a75bbe04fd9f12d17c5007d3a1ecd90eb2d17cc480252289ffbca1b56d2',
+  // Email fiscal passou de http para domain: claim confirma antes da Focus.
+  sha256: '6c144691d2a4b95c1642c82c828c029f038c540b242caf127b6e83826bc3de26',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -632,6 +637,9 @@ const APPROVED_EXPLICIT_SKIPS = {
   // transacao; a convergencia vem da chave derivada da conta (tentativa
   // `nfce-issue:`/`nfce-cancel:<conta>:<n>`) e do CNPJ unico no provedor.
   'POST /fiscal/issuer/company': 'PROVIDER_CONVERGENCE',
+  'POST /fiscal/number-voids': 'PROVIDER_CONVERGENCE',
+  'POST /fiscal/number-voids/:id/reconcile': 'PROVIDER_CONVERGENCE',
+  'POST /fiscal/number-voids/:id/retry': 'PROVIDER_CONVERGENCE',
   'POST /fiscal/bills/:billId/reissue': 'PROVIDER_CONVERGENCE',
   'POST /fiscal/documents/:documentId/cancel': 'PROVIDER_CONVERGENCE',
   'POST /idempotency/commands/:id/reconcile': 'IDEMPOTENCY_PROTOCOL',
@@ -764,6 +772,9 @@ const APPROVED_DEFAULT_OFF_CAPABILITIES = {
 } as const;
 
 const CRITICAL_COMMAND_ROUTES = {
+  // Claim duravel antes da Focus; falha apos envio nunca pode fazer rollback
+  // do claim e liberar reenvio do email pela mesma chave.
+  'POST /fiscal/documents/:documentId/email': 'fiscal.email',
   'POST /assistant/chat': 'assistant.ask-chat',
   'POST /assistant/chat/stream': 'assistant.ask-chat',
   'POST /assistant/memory': 'assistant.memory.create',

@@ -164,7 +164,10 @@ export function blockerTarget(blocker: FiscalBlocker): FiscalTarget | null {
       return "codes";
     case "CERTIFICATE_MISSING":
     case "CERTIFICATE_EXPIRED":
+    case "PROVIDER_COMPANY_MISSING":
       return "activation";
+    case "HOMOLOGATION_REQUIRED":
+      return "profile";
     default:
       return null;
   }

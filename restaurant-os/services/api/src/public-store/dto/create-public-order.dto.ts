@@ -254,6 +254,12 @@ export class CreatePublicOrderDto {
   @MaxLength(24)
   customerPhone!: string;
 
+  /** Documento do destinatario da nota; nunca substitui o CPF do pagador. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(18)
+  fiscalRecipientTaxId?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(400)

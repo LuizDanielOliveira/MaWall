@@ -26,7 +26,11 @@ function storage(): Storage | null {
 }
 
 export function autoPrintEnabled(): boolean {
-  return storage()?.getItem(AUTO_PRINT_KEY) !== "off";
+  try {
+    return storage()?.getItem(AUTO_PRINT_KEY) !== "off";
+  } catch {
+    return true;
+  }
 }
 
 export function setAutoPrintEnabled(enabled: boolean) {
@@ -38,7 +42,11 @@ export function setAutoPrintEnabled(enabled: boolean) {
 }
 
 export function alreadyPrintedHere(documentId: string): boolean {
-  return storage()?.getItem(`${PRINTED_PREFIX}${documentId}`) === "1";
+  try {
+    return storage()?.getItem(`${PRINTED_PREFIX}${documentId}`) === "1";
+  } catch {
+    return false;
+  }
 }
 
 /** Marca a nota como ja aberta para impressao neste aparelho (uma vez so). */

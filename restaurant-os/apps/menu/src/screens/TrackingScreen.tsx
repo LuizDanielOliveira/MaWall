@@ -1,4 +1,5 @@
 import { PaymentApproved } from '../components/PaymentApproved';
+import { lazy, Suspense } from 'react';
 import { Icon } from '../components/Icon';
 import { StoreContact, hasPublishedPhone } from '../components/StoreContact';
 import { OrderDeliveryMap } from '../components/OrderDeliveryMap';
@@ -16,6 +17,8 @@ import { advanceJourney } from '../state/journey';
 import { useCatalogFooter } from '../state/catalog-footer';
 import type { CSSProperties } from 'react';
 import '../shop-order.css';
+
+const OrderFiscalReceipt = lazy(() => import('../components/OrderFiscalReceipt').then(module => ({ default: module.OrderFiscalReceipt })));
 
 export function TrackingScreen({ view, celebratePayment = false }: OrderScreenProps & { celebratePayment?: boolean }) {
   return <ScopedTrackingScreen key={`${view.slug}\u0000${view.token}`} view={view} celebratePayment={celebratePayment} />;
@@ -128,6 +131,7 @@ function ScopedTrackingScreen({ view, celebratePayment = false }: OrderScreenPro
     {!items?.length && view.totalCents !== null ? <section className="shop-order__card shop-order__items shop-order__total"><h2>{to.common.total}<span>{money(view.totalCents, store)}</span></h2></section> : null}
     {view.paymentLabel ? <dl className="shop-order__card shop-order__payment"><dt>{t.track.factPayment}</dt><dd>{view.paymentLabel}</dd></dl> : null}
     {view.shareActions}
+    {store.capabilities.fiscalReceipt && !table ? <Suspense fallback={null}><OrderFiscalReceipt key={`${view.slug}:${view.token}`} slug={view.slug} token={view.token} online={view.online} /></Suspense> : null}
     </div>
     <footer ref={footerRef} className="shop-order__footer" inert={showingApproval} aria-hidden={showingApproval || undefined}>
       {/* O CARTAO RECUSADO tem UMA saida grande (revisao de UX da R4, M2): o

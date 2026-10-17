@@ -1,13 +1,6 @@
 import { DialogPresence, DialogSurface } from "../../ui/dialog-presence";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Activity,
-  DoorClosed,
-  DoorOpen,
-  RefreshCw,
-  RotateCcw,
-  X,
-} from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
@@ -15,13 +8,11 @@ import { trapTabKey } from "../../lib/focus-trap";
 import {
   branchDateKey,
   currentBranchDateKey,
-  formatElapsed,
   formatMonthDay,
   formatTime,
-  formatTimeWithSeconds,
-  minutesSince,
 } from "../../ui/formatters";
 import "./live-shift-chip.css";
+
 
 export type LiveConnectionState =
   "connected" | "syncing" | "degraded" | "offline" | "error";
@@ -61,6 +52,18 @@ export function LiveShiftChip(props: {
   const { t } = useTranslation();
 
   const [open, setOpen] = useState(false);
+  const [LiveShiftDetails, setDetails] = useState<typeof import("./LiveShiftDetails")["default"] | null>(null);
+  const [detailsFailed, setDetailsFailed] = useState(false);
+  const [detailsAttempt, setDetailsAttempt] = useState(0);
+  useEffect(() => {
+    if (!open || LiveShiftDetails) return;
+    let active = true;
+    setDetailsFailed(false);
+    void import("./LiveShiftDetails").then(module => {
+      if (active) setDetails(() => module.default);
+    }).catch(() => { if (active) setDetailsFailed(true); });
+    return () => { active = false; };
+  }, [open, LiveShiftDetails, detailsAttempt]);
   const [syncBusy, setSyncBusy] = useState(false);
   // tick reinicia a animação quando eventos chegam em sequência; active
   // é removido no onAnimationEnd — nunca vira loop.
@@ -270,199 +273,9 @@ export function LiveShiftChip(props: {
             </button>
           </header>
 
-          <section
-            className="lsc-section"
-            aria-label={t("shell.live.sectionShift", { defaultValue: "Turno" })}
-          >
-            <h3 className="lsc-kicker">
-              {t("shell.live.sectionShift", { defaultValue: "Turno" })}
-            </h3>
-            {hasOpenShift && shift ? (
-              <div className="lsc-rows">
-                <div className="lsc-row">
-                  <span>
-                    {t("shell.live.openedAt", { defaultValue: "Aberto às" })}
-                  </span>
-                  <strong>{formatTime(shift.openedAt)}</strong>
-                </div>
-                {openedByName && (
-                  <div className="lsc-row">
-                    <span>
-                      {t("shell.live.openedBy", { defaultValue: "Aberto por" })}
-                    </span>
-                    <strong>{openedByName}</strong>
-                  </div>
-                )}
-                <div className="lsc-row">
-                  <span>
-                    {t("shell.live.duration", { defaultValue: "Duração" })}
-                  </span>
-                  <strong>{formatElapsed(minutesSince(shift.openedAt))}</strong>
-                </div>
-                <div className="lsc-row">
-                  <span>
-                    {t("shell.live.openRegisters", {
-                      defaultValue: "Caixas abertas",
-                    })}
-                  </span>
-                  <strong>{openRegistersCount}</strong>
-                </div>
-                {cashStatusLabel && (
-                  <div className="lsc-row">
-                    <span>
-                      {t("shell.live.cashRegister", { defaultValue: "Caixa" })}
-                    </span>
-                    <strong>{cashStatusLabel}</strong>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="lsc-empty">
-                <strong>
-                  {t("shell.live.emptyShift", {
-                    defaultValue: "Nenhum turno aberto",
-                  })}
-                </strong>
-                <small>
-                  {t("shell.live.emptyShiftHint", {
-                    defaultValue:
-                      "Abra o turno na seção Caixa para acompanhar a operação em tempo real.",
-                  })}
-                </small>
-              </div>
-            )}
-          </section>
-
-          <section
-            className="lsc-section"
-            aria-label={t("shell.live.sectionConnection", {
-              defaultValue: "Sincronização",
-            })}
-          >
-            <h3 className="lsc-kicker">
-              {t("shell.live.sectionConnection", {
-                defaultValue: "Sincronização",
-              })}
-            </h3>
-            <div className="lsc-rows">
-              <div className="lsc-row">
-                <span>
-                  {t("shell.live.connectionState", { defaultValue: "Estado" })}
-                </span>
-                <strong className="lsc-conn-state" data-state={connection}>
-                  {stateLabel}
-                </strong>
-              </div>
-              <div className="lsc-row">
-                <span>
-                  {t("shell.live.lastUpdate", {
-                    defaultValue: "Última atualização",
-                  })}
-                </span>
-                <strong>
-                  {lastEventAt
-                    ? formatTimeWithSeconds(lastEventAt)
-                    : t("shell.live.noEvents", {
-                        defaultValue: "Nenhum evento recebido",
-                      })}
-                </strong>
-              </div>
-              {transport && (
-                <div className="lsc-row">
-                  <span>
-                    {t("shell.live.transport", { defaultValue: "Transporte" })}
-                  </span>
-                  <strong>{transport}</strong>
-                </div>
-              )}
-              {isDown && disconnectReason && (
-                <p className="lsc-reason">
-                  {t("shell.live.reason", { defaultValue: "Motivo" })}:{" "}
-                  {disconnectReason}
-                </p>
-              )}
-            </div>
-          </section>
-
-          <section
-            className="lsc-section"
-            aria-label={t("shell.live.sectionActions", {
-              defaultValue: "Ações",
-            })}
-          >
-            <h3 className="lsc-kicker">
-              {t("shell.live.sectionActions", { defaultValue: "Ações" })}
-            </h3>
-            <div className="lsc-actions">
-              <button
-                type="button"
-                className="lsc-action"
-                onClick={() => void handleSyncNow()}
-                disabled={syncBusy}
-              >
-                <RefreshCw
-                  size={16}
-                  className={syncBusy ? "is-spinning" : undefined}
-                  aria-hidden="true"
-                />
-                {syncBusy
-                  ? t("shell.live.syncBusy", { defaultValue: "Sincronizando…" })
-                  : t("shell.live.syncNow", {
-                      defaultValue: "Sincronizar agora",
-                    })}
-              </button>
-              <button
-                type="button"
-                className="lsc-action"
-                onClick={() => {
-                  closePopover(false);
-                  onViewActivity();
-                }}
-              >
-                <Activity size={16} aria-hidden="true" />
-                {t("shell.live.viewActivity", {
-                  defaultValue: "Ver atividade",
-                })}
-              </button>
-              {isDown && (
-                <button
-                  type="button"
-                  className="lsc-action"
-                  onClick={onReconnect}
-                >
-                  <RotateCcw size={16} aria-hidden="true" />
-                  {t("shell.live.retry", { defaultValue: "Tentar novamente" })}
-                </button>
-              )}
-            </div>
-          </section>
-
-          {canCloseShift && shiftKnown && (
-            <footer className="lsc-foot">
-              <button
-                type="button"
-                className="lsc-shift-action"
-                data-variant={hasOpenShift ? "close" : "open"}
-                onClick={() => {
-                  closePopover(false);
-                  onGoToCash();
-                }}
-              >
-                {hasOpenShift ? (
-                  <DoorClosed size={16} aria-hidden="true" />
-                ) : (
-                  <DoorOpen size={16} aria-hidden="true" />
-                )}
-                {hasOpenShift
-                  ? t("shell.live.closeShift", {
-                      defaultValue: "Encerrar turno",
-                    })
-                  : t("shell.live.openShift", {
-                      defaultValue: "Abrir turno",
-                    })}
-              </button>
-            </footer>
-          )}
+          {LiveShiftDetails ? (
+            <LiveShiftDetails {...{ hasOpenShift, openedByName, openRegistersCount, cashStatusLabel, connection, stateLabel, lastEventAt, transport, isDown, disconnectReason, syncBusy, handleSyncNow, closePopover, onViewActivity, onReconnect, canCloseShift, shiftKnown, onGoToCash }} shiftOpenedAt={shift?.openedAt ?? null} />
+          ) : detailsFailed ? <div role="alert"><p>{t("common.loadFailed", { defaultValue: "Não foi possível carregar os detalhes." })}</p><button type="button" onClick={() => setDetailsAttempt(value => value + 1)}>{t("common.retry", { defaultValue: "Tentar novamente" })}</button></div> : <p role="status">{t("common.loading")}</p>}
         </DialogSurface>
       )}</DialogPresence>
     </div>

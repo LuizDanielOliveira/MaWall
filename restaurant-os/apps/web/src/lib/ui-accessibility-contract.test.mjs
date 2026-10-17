@@ -43,6 +43,7 @@ const liveShiftChipSource = readFileSync(
   new URL("../components/layout/LiveShiftChip.tsx", import.meta.url),
   "utf8",
 );
+const liveShiftDetailsSource = readFileSync(new URL("../components/layout/LiveShiftDetails.tsx", import.meta.url), "utf8");
 
 // Parse opening tags so callbacks and template expressions cannot make a
 // selector's assertion accidentally inspect a neighbouring JSX element.
@@ -250,7 +251,7 @@ test("manual sync lives inside the live chip; the permanent refresh button is go
   assert.match(liveShiftChipSource, /onSyncNow: \(\) => Promise<void> \| void/);
   assert.match(liveShiftChipSource, /if \(syncBusy\) return;/);
   assert.match(
-    liveShiftChipSource,
+    liveShiftDetailsSource,
     /className=\{syncBusy \? "is-spinning" : undefined\}/,
   );
   // O ponto de conexão nunca pulsa em loop no estado conectado: a onda de

@@ -7,6 +7,11 @@ import { FiscalCodesService } from './fiscal-codes.service';
 import { FiscalController } from './fiscal.controller';
 import { FiscalProfileService } from './fiscal-profile.service';
 import { FiscalReadinessService } from './fiscal-readiness.service';
+import { FiscalReportsService } from './fiscal-reports.service';
+import { FiscalEmailService } from './fiscal-email.service';
+import { FiscalCompanyLookupService } from './fiscal-company-lookup.service';
+import { FiscalNumberVoidsController } from './fiscal-number-voids.controller';
+import { FiscalNumberVoidsService } from './fiscal-number-voids.service';
 
 /**
  * O cadastro fiscal (passo F1), o assistente de ligar (F6), o cancelamento
@@ -15,13 +20,17 @@ import { FiscalReadinessService } from './fiscal-readiness.service';
  */
 @Module({
   imports: [AuthModule, FiscalEmissionModule],
-  controllers: [FiscalController],
+  controllers: [FiscalController, FiscalNumberVoidsController],
   providers: [
     FiscalProfileService,
     FiscalCodesService,
     FiscalReadinessService,
     FiscalActivationService,
     FiscalDocumentsService,
+    FiscalReportsService,
+    FiscalEmailService,
+    FiscalCompanyLookupService,
+    FiscalNumberVoidsService,
   ],
   exports: [FiscalProfileService, FiscalCodesService, FiscalReadinessService],
 })

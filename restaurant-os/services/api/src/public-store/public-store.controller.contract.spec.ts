@@ -1034,6 +1034,8 @@ describe('PublicStoreController PUB-01 contracts', () => {
       branches: false,
       couponsList: false,
       table: false,
+      // Capacidade do protocolo; nao afirma que a emissao esta ativada.
+      fiscalReceipt: true,
     });
     expect(payload.onlinePayment).toEqual({
       prepaymentRequired: true,

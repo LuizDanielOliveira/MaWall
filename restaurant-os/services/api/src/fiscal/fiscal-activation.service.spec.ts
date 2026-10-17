@@ -40,6 +40,7 @@ const PERFIL = {
   certificateValidUntil: null as Date | null,
   certificateFingerprint: null as string | null,
   issuanceEnabledAt: null as Date | null,
+  updatedAt: new Date('2026-10-17T10:00:00Z'),
 };
 
 function empresa(
@@ -213,8 +214,8 @@ describe('ligar a nota fiscal (F6)', () => {
     expect(cas.where.issuerCompanyRef).toBe('424242');
   });
 
-  it('acusa o certificado de outro CNPJ', async () => {
-    const { service } = montar({
+  it('acusa certificado de outra raiz CNPJ e revoga validade/liberacao anterior', async () => {
+    const { service, updateMany } = montar({
       issuer: {
         createCompany: jest
           .fn()
@@ -223,6 +224,36 @@ describe('ligar a nota fiscal (F6)', () => {
     });
     await expect(service.registerCompany(USER, entrada)).resolves.toMatchObject(
       { certificateCnpjMismatch: true },
+    );
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          certificateValidUntil: null,
+          issuanceEnabledAt: null,
+        }) as unknown,
+      }),
+    );
+  });
+
+  it('aceita certificado da matriz para filial da mesma raiz CNPJ', async () => {
+    const { service, updateMany } = montar({
+      issuer: {
+        createCompany: jest
+          .fn()
+          .mockResolvedValue(empresa({ certificateCnpj: '11222333000262' })),
+      },
+    });
+    await expect(service.registerCompany(USER, entrada)).resolves.toMatchObject(
+      {
+        certificateCnpjMismatch: false,
+      },
+    );
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          certificateValidUntil: new Date('2027-01-01T00:00:00.000Z'),
+        }) as unknown,
+      }),
     );
   });
 
@@ -328,6 +359,13 @@ describe('ligar a nota fiscal (F6)', () => {
         tenantId: 'tenant-1',
         branchId: 'branch-1',
         issuanceEnabledAt: null,
+        updatedAt: PERFIL.updatedAt,
+        cnpj: PERFIL.cnpj,
+        sefazEnvironment: PERFIL.sefazEnvironment,
+        taxRegime: PERFIL.taxRegime,
+        issuerCompanyRef: PERFIL.issuerCompanyRef,
+        certificateFingerprint: PERFIL.certificateFingerprint,
+        certificateValidUntil: PERFIL.certificateValidUntil,
       },
       data: { issuanceEnabledAt: now },
     });
@@ -342,5 +380,33 @@ describe('ligar a nota fiscal (F6)', () => {
       response: { code: 'FISCAL_NOT_READY', blockers },
     });
     expect(pendente.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('recusa ativacao quando o perfil muda durante a prontidao, sem auditar sucesso', async () => {
+    const current = { ...PERFIL };
+    const subject = montar({ perfil: current });
+    subject.readiness.readiness.mockImplementation(() => {
+      // Another request switches to production while readiness is in flight.
+      subject.updateMany.mockImplementation(
+        ({ where }: { where: Record<string, unknown> }) =>
+          Promise.resolve({
+            count: where.sefazEnvironment === 'PRODUCAO' ? 1 : 0,
+          }),
+      );
+      return Promise.resolve({ state: 'READY_TO_ENABLE', blockers: [] });
+    });
+    await expect(subject.service.enable(USER)).rejects.toMatchObject({
+      response: { code: 'FISCAL_NOT_READY' },
+    });
+    expect(subject.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          updatedAt: PERFIL.updatedAt,
+          sefazEnvironment: 'HOMOLOGACAO',
+          cnpj: PERFIL.cnpj,
+        }) as unknown,
+      }),
+    );
+    expect(subject.audit.createWithin).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 {
-  "version": 19,
+  "version": 20,
   "scopeClasses": {
     "global": [
       "PlatformRetentionRun",
@@ -176,6 +176,7 @@
       "FiscalDocument",
       "FiscalDocumentAttempt",
       "FiscalDocumentEvent",
+      "FiscalNumberVoid",
       "ProductFiscalCode",
       "TerminalOrdersGrant"
     ],
@@ -2094,6 +2095,20 @@
       "constraint": "CardMachineInboxCursor_branch_scope_fkey"
     },
     {
+      "model": "FiscalNumberVoid",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "FiscalNumberVoid_branch_scope_fkey"
+    },
+    {
       "model": "FiscalDocument",
       "field": "branch",
       "target": "Branch",
@@ -2425,7 +2440,9 @@
     "FiscalDocumentAttempt_shape_check",
     "FiscalDocumentEvent_document_scope_fkey",
     "FiscalDocumentEvent_attempt_scope_fkey",
-    "FiscalDocumentEvent_shape_check"
+    "FiscalDocumentEvent_shape_check",
+    "FiscalNumberVoid_branch_scope_fkey",
+    "FiscalNumberVoid_shape_check"
   ],
   "acceptedDebt": [
     {

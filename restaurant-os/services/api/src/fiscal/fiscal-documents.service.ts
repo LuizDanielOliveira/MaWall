@@ -34,6 +34,8 @@ import { activeBranchRequired } from './fiscal-errors';
 
 /** Notas por dia que a lista devolve; o resto e "refine" (ninguem le 2.000). */
 export const FISCAL_DAY_LIST_MAX = 2000;
+/** Exportacao nunca corta linhas silenciosamente; acima disto falha. */
+export const FISCAL_EXPORT_MAX_DOCUMENTS = 50_000;
 const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u;
 /** O BOM do UTF-8: o Excel em portugues abre o CSV com acento certo. */
 const BOM = String.fromCharCode(0xfeff);
@@ -85,6 +87,7 @@ export class FiscalDocumentsService {
     user: JwtPayload,
     rawDay: string | undefined,
     now: Date = new Date(),
+    limit: number = FISCAL_DAY_LIST_MAX,
   ): Promise<FiscalDayList> {
     const scope = scopeOf(user);
     const branch = await this.prisma.branch.findFirst({
@@ -93,12 +96,7 @@ export class FiscalDocumentsService {
     });
     const timezone = branch?.timezone || 'America/Sao_Paulo';
     const day = rawDay ?? localDay(now, timezone);
-    if (!DAY.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) {
-      throw new BadRequestException({
-        code: 'FISCAL_DAY_INVALID',
-        message: 'Escolha um dia no formato AAAA-MM-DD.',
-      });
-    }
+    assertFiscalDay(day);
     const { start, end } = zonedDayRange(day, timezone);
     const rows = await this.prisma.fiscalDocument.findMany({
       where: {
@@ -107,11 +105,11 @@ export class FiscalDocumentsService {
         createdAt: { gte: start, lt: end },
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      take: FISCAL_DAY_LIST_MAX + 1,
+      take: limit + 1,
     });
-    const truncated = rows.length > FISCAL_DAY_LIST_MAX;
+    const truncated = rows.length > limit;
     const documents = rows
-      .slice(0, FISCAL_DAY_LIST_MAX)
+      .slice(0, limit)
       .map((row) => toFiscalDocumentView(row, now));
     const totals: FiscalDayList['totals'] = {};
     for (const document of documents) {
@@ -124,36 +122,16 @@ export class FiscalDocumentsService {
 
   /** O CSV do contador: uma linha por nota do dia, separador `;` (Excel BR). */
   async dayCsv(user: JwtPayload, rawDay: string | undefined) {
-    const list = await this.listDay(user, rawDay);
-    const header = [
-      'data_hora',
-      'situacao',
-      'ambiente',
-      'serie',
-      'numero',
-      'chave_acesso',
-      'protocolo',
-      'valor',
-      'codigo',
-    ];
-    const lines = list.documents.map((document) =>
-      [
-        document.authorizedAt ?? document.createdAt,
-        document.status,
-        document.environment,
-        document.series ?? '',
-        document.number ?? '',
-        document.accessKey ?? '',
-        document.authorizationProtocol ?? '',
-        (document.totalCents / 100).toFixed(2).replace('.', ','),
-        document.statusCode ?? '',
-      ]
-        .map(csvCell)
-        .join(';'),
+    const list = await this.listDay(
+      user,
+      rawDay,
+      new Date(),
+      FISCAL_EXPORT_MAX_DOCUMENTS,
     );
+    if (list.truncated) throw fiscalExportTooLarge();
     return {
       filename: `notas-fiscais-${list.day}.csv`,
-      content: `${BOM}${[header.join(';'), ...lines].join('\r\n')}\r\n`,
+      content: fiscalDocumentsCsv(list.documents),
     };
   }
 
@@ -311,6 +289,60 @@ export function csvCell(value: string | number): string {
   let text = String(value);
   if (/^[=+\-@\t\r]/u.test(text)) text = `'${text}`;
   return /[;"\r\n]/u.test(text) ? `"${text.replace(/"/gu, '""')}"` : text;
+}
+
+export function fiscalDocumentsCsv(documents: FiscalDocumentView[]): string {
+  const header = [
+    'data_hora',
+    'situacao',
+    'ambiente',
+    'serie',
+    'numero',
+    'chave_acesso',
+    'protocolo',
+    'valor',
+    'codigo',
+    'cancelada_em',
+  ];
+  const lines = documents.map((document) =>
+    [
+      document.authorizedAt ?? document.createdAt,
+      document.status,
+      document.environment,
+      document.series ?? '',
+      document.number ?? '',
+      document.accessKey ?? '',
+      document.authorizationProtocol ?? '',
+      (document.totalCents / 100).toFixed(2).replace('.', ','),
+      document.statusCode ?? '',
+      document.cancelledAt ?? '',
+    ]
+      .map(csvCell)
+      .join(';'),
+  );
+  return `${BOM}${[header.join(';'), ...lines].join('\r\n')}\r\n`;
+}
+
+export function fiscalExportTooLarge() {
+  return new BadRequestException({
+    code: 'FISCAL_EXPORT_TOO_LARGE',
+    message: 'O periodo ultrapassa o limite de exportacao. Exporte por dia.',
+  });
+}
+
+/** Date.parse normaliza 31/02: confira a volta para nao exportar outro dia. */
+export function assertFiscalDay(day: string): void {
+  const parsed = Date.parse(`${day}T00:00:00Z`);
+  if (
+    !DAY.test(day) ||
+    !Number.isFinite(parsed) ||
+    new Date(parsed).toISOString().slice(0, 10) !== day
+  ) {
+    throw new BadRequestException({
+      code: 'FISCAL_DAY_INVALID',
+      message: 'Escolha um dia valido no formato AAAA-MM-DD.',
+    });
+  }
 }
 
 /** O deslocamento do fuso (ms) no instante dado: hora local menos UTC. */

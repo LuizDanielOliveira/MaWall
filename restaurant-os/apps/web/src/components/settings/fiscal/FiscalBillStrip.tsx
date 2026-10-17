@@ -1,8 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, MessageCircle, Printer, ReceiptText } from "lucide-react";
+import {
+  ExternalLink,
+  MessageCircle,
+  Printer,
+  ReceiptText,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../../auth/use-auth";
+import { usePermissions } from "../../../auth/permissions";
 import {
   fiscalGestureKey,
   readBillFiscalDocument,
@@ -14,6 +20,7 @@ import {
 import { PrintButton } from "../../documents/PrintButton";
 import { useStoreQr } from "../storefront/store-qr";
 import { fiscalErrorMessage } from "./fiscal-view";
+import { FiscalDocumentEmail } from "./FiscalDocumentEmail";
 import {
   alreadyPrintedHere,
   autoPrintEnabled,
@@ -57,10 +64,19 @@ const CLOSED = new Set(["PAID", "CLOSED"]);
 export function FiscalBillStrip({ billId, billStatus }: Props) {
   const { t } = useTranslation();
   const { token } = useAuth();
+  const { can } = usePermissions();
   const baseId = useId();
   const queryClient = useQueryClient();
   const closed = CLOSED.has(billStatus);
-  const [closedAt] = useState(() => Date.now());
+  const [pollWindow, setPollWindow] = useState(() => ({
+    billId,
+    closed,
+    at: Date.now(),
+  }));
+  if (pollWindow.billId !== billId || pollWindow.closed !== closed) {
+    setPollWindow({ billId, closed, at: Date.now() });
+  }
+  const closedAt = pollWindow.at;
   const [taxId, setTaxId] = useState("");
   const [taxIdTouched, setTaxIdTouched] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -125,6 +141,23 @@ export function FiscalBillStrip({ billId, billStatus }: Props) {
       setNotice(fiscalErrorMessage(error, t, t("fiscal.bill.failed"))),
   });
 
+  if (query.isError && !query.data && billStatus !== "CANCELLED") {
+    return (
+      <section className="fbs" aria-label={t("fiscal.bill.title")}>
+        <p role="alert">
+          {fiscalErrorMessage(query.error, t, t("fiscal.bill.loadFailed"))}
+        </p>
+        <button
+          type="button"
+          className="fbs__btn"
+          disabled={query.isFetching}
+          onClick={() => void query.refetch()}
+        >
+          {t("fiscal.bill.retry")}
+        </button>
+      </section>
+    );
+  }
   if (!query.data?.enabled || billStatus === "CANCELLED") return null;
 
   // Antes de fechar sempre; depois, so enquanto a nota espera o CPF (a
@@ -133,9 +166,7 @@ export function FiscalBillStrip({ billId, billStatus }: Props) {
   const showRecipient = closed
     ? current !== null &&
       (current.status === "PENDING" || current.status === "REJECTED")
-    : !current ||
-      current.status === "PENDING" ||
-      current.status === "REJECTED";
+    : !current || current.status === "PENDING" || current.status === "REJECTED";
   const taxIdValid = isValidTaxId(taxId);
 
   function submitRecipient(event: FormEvent<HTMLFormElement>) {
@@ -168,7 +199,7 @@ export function FiscalBillStrip({ billId, billStatus }: Props) {
         </p>
       ) : null}
 
-      {showRecipient ? (
+      {showRecipient && can("bill.payment.register") ? (
         <form className="fbs__cpf" noValidate onSubmit={submitRecipient}>
           <label className="fbs__label" htmlFor={`${baseId}-cpf`}>
             {t("fiscal.bill.recipientLabel")}
@@ -201,13 +232,17 @@ export function FiscalBillStrip({ billId, billStatus }: Props) {
         </form>
       ) : null}
 
-      {closed ? <FiscalBillOutcome
-        document={current}
-        timedOut={!current && Date.now() - closedAt > POLL_WINDOW_MS}
-        autoOpenId={autoOpenId}
-        onReissue={() => reissue.mutate()}
-        reissuing={reissue.isPending}
-      /> : null}
+      {closed ? (
+        <FiscalBillOutcome
+          document={current}
+          timedOut={!current && Date.now() - closedAt > POLL_WINDOW_MS}
+          autoOpenId={autoOpenId}
+          onReissue={() => reissue.mutate()}
+          reissuing={reissue.isPending}
+          canReissue={can("bill.payment.reverse")}
+          emailToken={token && can("bill.view") ? token : null}
+        />
+      ) : null}
 
       {closed ? (
         <label className="fbs__auto">
@@ -238,12 +273,16 @@ function FiscalBillOutcome({
   autoOpenId,
   onReissue,
   reissuing,
+  canReissue,
+  emailToken,
 }: {
   document: FiscalDocumentView | null;
   timedOut: boolean;
   autoOpenId: string | null;
   onReissue: () => void;
   reissuing: boolean;
+  canReissue: boolean;
+  emailToken: string | null;
 }) {
   const { t } = useTranslation();
   const qr = useStoreQr(
@@ -265,7 +304,7 @@ function FiscalBillOutcome({
           {t(`fiscal.bill.status.${document.status}`)}
           {document.statusMessage ? `: ${document.statusMessage}` : ""}
         </p>
-        {document.status === "REJECTED" ? (
+        {document.status === "REJECTED" && canReissue ? (
           <button
             type="button"
             className="fbs__btn"
@@ -330,6 +369,12 @@ function FiscalBillOutcome({
                 <MessageCircle size={16} aria-hidden="true" />
                 {t("fiscal.bill.whatsapp")}
               </a>
+            ) : null}
+            {emailToken && document.status === "AUTHORIZED" ? (
+              <FiscalDocumentEmail
+                token={emailToken}
+                documentId={document.id}
+              />
             ) : null}
             {link ? (
               <a

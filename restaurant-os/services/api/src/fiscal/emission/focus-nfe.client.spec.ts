@@ -162,6 +162,35 @@ describe('adaptador da Focus NFe (transporte falso)', () => {
       });
     });
 
+    it.each([
+      ['13526000000000001', '13526000000000001'],
+      [135260000000001, '135260000000001'],
+      [Number('13526000000000001'), null],
+    ])(
+      'preserva protocolo textual e recusa Number sem precisao (%s)',
+      async (protocol, expected) => {
+        const golden = response('nfce-emitir-201-autorizado.json');
+        const { focus } = client({
+          issueNfce: [
+            {
+              ...golden,
+              body: {
+                ...(golden.body as Record<string, unknown>),
+                numero_protocolo: protocol,
+              },
+            },
+          ],
+        });
+        const snapshot = await focus.issueNfce(
+          { token: TOKEN },
+          'HOMOLOGACAO',
+          REF,
+          BODY,
+        );
+        expect(snapshot.protocol).toBe(expected);
+      },
+    );
+
     it('producao vai para o host de producao', async () => {
       const { transport, focus } = client({
         issueNfce: [response('nfce-emitir-201-autorizado.json')],

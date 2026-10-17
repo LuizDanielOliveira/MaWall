@@ -158,10 +158,11 @@ export class FiscalCancellationService {
           branchId: scope.branchId,
         },
       },
-      select: { issuerCompanyRef: true },
+      select: { issuerCompanyRef: true, cnpj: true },
     });
-    const credential = this.credentials.tokenFor({
+    const credential = await this.credentials.tokenFor({
       companyRef: profile?.issuerCompanyRef ?? null,
+      expectedCnpj: profile?.cnpj,
       environment,
     });
     if (!credential) {

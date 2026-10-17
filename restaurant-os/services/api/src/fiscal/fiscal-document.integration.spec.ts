@@ -638,6 +638,13 @@ describe('o documento fiscal no banco (integracao, nota fiscal F2)', () => {
       const aceitas: Array<[string, Record<string, unknown>]> = [
         ['autorizada', autorizada(autorizadaEm, prazo, 123)],
         [
+          'autorizada com protocolo17',
+          {
+            ...autorizada(autorizadaEm, prazo, 129),
+            authorizationProtocol: '13526000000000001',
+          },
+        ],
+        [
           'autorizada com XML privado, DANFE e CNPJ alfanumerico',
           {
             ...autorizada(autorizadaEm, prazo, 124),
@@ -733,6 +740,13 @@ describe('o documento fiscal no banco (integracao, nota fiscal F2)', () => {
         { ...ok, authorizationProtocol: null },
         'FiscalDocument_status_check',
       ],
+      ...[14, 16, 18].map(
+        (length): [string, Record<string, unknown>, string] => [
+          `protocolo com ${length} digitos`,
+          { ...ok, authorizationProtocol: '1'.repeat(length) },
+          'FiscalDocument_shape_check',
+        ],
+      ),
       [
         'autorizada sem prazo de cancelamento',
         { ...ok, cancellableUntil: null },

@@ -78,6 +78,8 @@ const SAFE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const ACCESS_KEY = /^[0-9]{6}[0-9A-Z]{12}[0-9]{2}65[0-9]{22}$/;
 const KEY_SHAPE =
   /^fiscal-xml\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/(20[0-9]{2})\/(0[1-9]|1[0-2])\/([0-9A-Z]{44})-(nfce|cancelamento)\.xml$/;
+const VOID_KEY_SHAPE =
+  /^fiscal-xml\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/(20[0-9]{2})\/inutilizacoes\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\.xml$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 
 function assertScope(scope: FiscalXmlScope): FiscalXmlScope {
@@ -131,7 +133,7 @@ export function assertFiscalXmlKeyBelongsTo(
   scope: FiscalXmlScope,
 ): string {
   const { tenantId, branchId } = assertScope(scope);
-  const match = KEY_SHAPE.exec(key);
+  const match = KEY_SHAPE.exec(key) ?? VOID_KEY_SHAPE.exec(key);
   if (!match || match[1] !== tenantId || match[2] !== branchId) {
     throw new FiscalXmlStorageError(
       FISCAL_XML_ERROR.KEY_INVALID,
@@ -139,6 +141,25 @@ export function assertFiscalXmlKeyBelongsTo(
     );
   }
   return key;
+}
+
+export function buildFiscalVoidXmlKey(
+  scope: FiscalXmlScope,
+  year: number,
+  id: string,
+): string {
+  assertScope(scope);
+  if (
+    !Number.isInteger(year) ||
+    year < 2000 ||
+    year > 2099 ||
+    !SAFE_SEGMENT.test(id)
+  )
+    throw new FiscalXmlStorageError(
+      FISCAL_XML_ERROR.KEY_INVALID,
+      'Chave da inutilizacao invalida.',
+    );
+  return `${FISCAL_XML_ROOT}/${scope.tenantId}/${scope.branchId}/${year}/inutilizacoes/${id}.xml`;
 }
 
 export function fiscalXmlSha256(bytes: Uint8Array): string {

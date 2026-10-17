@@ -45,7 +45,8 @@ describe('plano de encerramento de conta', () => {
     // destinatario da NFC-e (PRESERVE). 17/10/2026: declaracao de recebimento e
     // conferencia do caixa, preservada como evidencia financeira e explicitada
     // no relatorio de encerramento.
-    expect(decided).toHaveLength(37);
+    // +1 inutilizacao: emitente, autoria e motivo preservados como prova fiscal.
+    expect(decided).toHaveLength(38);
   });
 
   it('decide sobre TODA coluna pessoal declarada — tratada ou preservada, nunca esquecida', () => {
@@ -161,6 +162,7 @@ describe('plano de encerramento de conta', () => {
       'BillReceiptDeclaration',
       'EmailSuppression',
       'FiscalDocument',
+      'FiscalNumberVoid',
       'SaasBillingCustomer',
       'SignupAttempt',
       'StoreCustomerPaymentProfile',
