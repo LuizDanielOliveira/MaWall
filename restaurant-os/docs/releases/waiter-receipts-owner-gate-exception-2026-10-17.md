@@ -27,6 +27,12 @@ Validações concluídas antes da exceção:
   aprovado no intervalo da alteração.
 
 O gate formal foi iniciado com a árvore limpa, mas interrompido por essa ordem.
+Na interrupção, 28 etapas estavam aprovadas, duas haviam falhado pela mesma
+ausência de `BillReceiptDeclaration.amountCents` no catálogo de recuperação,
+o build da API foi interrompido e 22 etapas ficaram pendentes. Esse achado foi
+corrigido no catálogo: os dois testes de equivalência passaram e a cobertura
+de recuperação confirmou 51 tabelas e 132 colunas, sem lacuna no schema. O
+restante do gate não foi retomado.
 Não há atestação PASS das 53 etapas para esta entrega; as etapas não concluídas
 continuam sem validação formal. A auditoria da `main` poderá apontar este merge
 como `SEM_ATESTACAO`, e este registro não pretende substituir uma atestação.
