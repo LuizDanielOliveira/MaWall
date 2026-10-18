@@ -252,6 +252,7 @@
 .pws-receiving > dl,
 .pws-receiving > section,
 .pws-receiving > p,
+.pws-receiving > div,
 .pws-receiving .srp__field {
   min-width: 0;
 }
