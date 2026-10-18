@@ -43,7 +43,7 @@ export const branchExampleLabels = {
     overOff: "This rule blocks payment above the balance.",
     exact: "The example amount matches the bill’s balance.",
   },
-  cash: {
+  register: {
     pending: "Example with a pending bill",
     difference: "Example with a closing difference",
     pendingBlocks: "This rule blocks closing while the bill is pending.",
@@ -113,7 +113,7 @@ export const branchExampleLabels = {
     deliveredOn: "Delivered tickets remain visible in the KDS.",
     deliveredOff: "Delivered tickets leave the KDS.",
   },
-  reservations: {
+  bookings: {
     example: "Example reservation",
     customerOptional: "A customer record is not required by this rule.",
     customerRequired: "The reservation needs an associated customer.",

@@ -250,16 +250,16 @@ test("fechamento de exemplo muda condicoes locais sem editar as regras do caixa"
   );
   try {
     assert.ok(
-      view.element.textContent.includes(view.catalog.cash.pendingBlocks),
+      view.element.textContent.includes(view.catalog.register.pendingBlocks),
     );
     assert.ok(
-      view.element.textContent.includes(view.catalog.cash.noteRequired),
+      view.element.textContent.includes(view.catalog.register.noteRequired),
     );
     await click(view.element.querySelectorAll('input[type="checkbox"]')[0]);
-    assert.ok(view.element.textContent.includes(view.catalog.cash.noPending));
+    assert.ok(view.element.textContent.includes(view.catalog.register.noPending));
     await click(view.element.querySelectorAll('input[type="checkbox"]')[1]);
     assert.ok(
-      view.element.textContent.includes(view.catalog.cash.noDifference),
+      view.element.textContent.includes(view.catalog.register.noDifference),
     );
     assert.equal(view.context.engine.data.blockCashCloseWithPendingBills, true);
     assert.deepEqual(view.calls, []);

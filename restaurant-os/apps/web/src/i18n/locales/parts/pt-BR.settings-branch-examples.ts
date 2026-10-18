@@ -42,7 +42,7 @@ export const branchExampleLabels = {
     overOff: "Esta regra impede pagamento acima do saldo.",
     exact: "O valor de exemplo corresponde ao saldo da conta.",
   },
-  cash: {
+  register: {
     pending: "Exemplo com conta ainda pendente",
     difference: "Exemplo com diferença no fechamento",
     pendingBlocks: "A conta pendente impede o fechamento por esta regra.",
@@ -114,7 +114,7 @@ export const branchExampleLabels = {
     deliveredOn: "Após a entrega, o ticket continua visível no KDS.",
     deliveredOff: "Tickets entregues deixam de aparecer no KDS.",
   },
-  reservations: {
+  bookings: {
     example: "Reserva de exemplo",
     customerOptional: "O cadastro do cliente não é obrigatório por esta regra.",
     customerRequired: "A reserva precisa estar associada a um cliente.",

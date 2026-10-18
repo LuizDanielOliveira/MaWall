@@ -319,7 +319,7 @@ function CashScene({ values, task, t }: SceneProps) {
               checked={pending}
               onChange={(event) => setPending(event.target.checked)}
             />
-            {t(key("cash.pending"))}
+            {t(key("register.pending"))}
           </label>
           <label htmlFor={`${id}-difference`}>
             <input
@@ -328,27 +328,27 @@ function CashScene({ values, task, t }: SceneProps) {
               checked={difference}
               onChange={(event) => setDifference(event.target.checked)}
             />
-            {t(key("cash.difference"))}
+            {t(key("register.difference"))}
           </label>
         </div>
         <ul className="bex-rules">
           {pending ? (
             rule(
               "blockCashCloseWithPendingBills",
-              "cash.pendingBlocks",
-              "cash.pendingDoesNotBlock",
+              "register.pendingBlocks",
+              "register.pendingDoesNotBlock",
             )
           ) : (
-            <li className="bex-rule">{t(key("cash.noPending"))}</li>
+            <li className="bex-rule">{t(key("register.noPending"))}</li>
           )}
           {difference ? (
             rule(
               "requireCloseNoteOnCashDifference",
-              "cash.noteRequired",
-              "cash.noteOptional",
+              "register.noteRequired",
+              "register.noteOptional",
             )
           ) : (
-            <li className="bex-rule">{t(key("cash.noDifference"))}</li>
+            <li className="bex-rule">{t(key("register.noDifference"))}</li>
           )}
         </ul>
       </>
@@ -359,7 +359,7 @@ function CashScene({ values, task, t }: SceneProps) {
         <span>
           {t(
             key(
-              task === "reopening" ? "cash.closedShift" : "cash.closedRegister",
+              task === "reopening" ? "register.closedShift" : "register.closedRegister",
             ),
           )}
         </span>
@@ -367,19 +367,19 @@ function CashScene({ values, task, t }: SceneProps) {
           {t(
             key(
               task === "reopening"
-                ? "cash.reopenAttempt"
-                : "cash.paymentAttempt",
+                ? "register.reopenAttempt"
+                : "register.paymentAttempt",
             ),
           )}
         </strong>
       </div>
       <ul className="bex-rules">
         {task === "reopening"
-          ? rule("allowCashRegisterReopen", "cash.reopenOn", "cash.reopenOff")
+          ? rule("allowCashRegisterReopen", "register.reopenOn", "register.reopenOff")
           : rule(
               "requireOpenCashRegisterForPayments",
-              "cash.openRequired",
-              "cash.openOptional",
+              "register.openRequired",
+              "register.openOptional",
             )}
       </ul>
     </>
@@ -610,7 +610,7 @@ function ProductionScene({ values, task, t, fields }: SceneProps) {
 
 function exampleClock(minutes: number, t: TFunction) {
   const total = 18 * 60 + minutes;
-  return `${String(Math.floor(total / 60) % 24).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}${total >= 1440 ? ` ${t(key("reservations.nextDay"))}` : ""}`;
+  return `${String(Math.floor(total / 60) % 24).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}${total >= 1440 ? ` ${t(key("bookings.nextDay"))}` : ""}`;
 }
 
 function ReservationScene({ values, task, t, fields }: SceneProps) {
@@ -618,22 +618,22 @@ function ReservationScene({ values, task, t, fields }: SceneProps) {
     return (
       <>
         <div className="bex-state-object">
-          <span>{t(key("reservations.example"))}</span>
+          <span>{t(key("bookings.example"))}</span>
           <strong>18:00</strong>
         </div>
         <ul className="bex-rules">
           <EffectRule
             values={values}
             name="allowReservationWithoutCustomer"
-            on="reservations.customerOptional"
-            off="reservations.customerRequired"
+            on="bookings.customerOptional"
+            off="bookings.customerRequired"
             t={t}
           />
           <EffectRule
             values={values}
             name="allowReservationWithoutTable"
-            on="reservations.tableOptional"
-            off="reservations.tableRequired"
+            on="bookings.tableOptional"
+            off="bookings.tableRequired"
             t={t}
           />
         </ul>
@@ -645,14 +645,14 @@ function ReservationScene({ values, task, t, fields }: SceneProps) {
         <div className="bex-overlap">
           <span>18:00 — 19:00</span>
           <span>18:30 — 19:30</span>
-          <small>{t(key("reservations.sameTable"))}</small>
+          <small>{t(key("bookings.sameTable"))}</small>
         </div>
         <ul className="bex-rules">
           <EffectRule
             values={values}
             name="blockReservationConflict"
-            on="reservations.conflictOn"
-            off="reservations.conflictOff"
+            on="bookings.conflictOn"
+            off="bookings.conflictOff"
             t={t}
           />
         </ul>
@@ -677,7 +677,7 @@ function ReservationScene({ values, task, t, fields }: SceneProps) {
     <ol className="bex-stages bex-stages--clock">
       <li>
         <strong>18:00</strong>
-        <span>{t(key("reservations.start"))}</span>
+        <span>{t(key("bookings.start"))}</span>
       </li>
       {[
         { at: tolerance, label: "late" },
@@ -688,7 +688,7 @@ function ReservationScene({ values, task, t, fields }: SceneProps) {
         .map((event) => (
           <li key={event.label}>
             <strong>{exampleClock(event.at, t)}</strong>
-            <span>{t(key(`reservations.${event.label}`))}</span>
+            <span>{t(key(`bookings.${event.label}`))}</span>
           </li>
         ))}
     </ol>
