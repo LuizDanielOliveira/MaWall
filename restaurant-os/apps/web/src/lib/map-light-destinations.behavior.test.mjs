@@ -5,8 +5,10 @@ import { registerTsxHooks } from "./testing/mount-tsx.mjs";
 
 registerTsxHooks();
 const React = await import("react");
-const { MapLightDestinations } =
+const { MapLightDestinations, MapLightDestinationsSlot } =
   await import("../components/delivery/MapLightDestinations.tsx");
+const { createLightPinsStore } =
+  await import("../components/delivery/light-pins-store.ts");
 
 test("map destinations mount only on native disclosure, preserve every ID and use the current selection owner", async (t) => {
   const dom = new JSDOM('<main id="root"></main>', {
@@ -104,4 +106,76 @@ test("map destinations mount only on native disclosure, preserve every ID and us
   await toggle();
   assert.equal(document.querySelector("details").open, false);
   assert.equal(document.querySelectorAll("li, button").length, 0);
+});
+
+test("18/10/2026: a lista leve assina o armazem; o motor nao precisa re-renderizar por ela", async (t) => {
+  const store = createLightPinsStore();
+  let notified = 0;
+  const unsubscribe = store.subscribe(() => notified++);
+  const empty = store.get();
+  store.update((current) => current);
+  assert.equal(notified, 0, "a mesma referencia nao avisa ninguem");
+  const two = [
+    { id: "a", label: "Destino A" },
+    { id: "b", label: "Destino B" },
+  ];
+  store.update(() => two);
+  assert.equal(notified, 1);
+  assert.equal(store.get(), two);
+  unsubscribe();
+  store.update(() => empty);
+  assert.equal(notified, 1, "quem saiu nao e mais avisado");
+
+  const dom = new JSDOM('<main id="root"></main>', {
+    url: "https://mawall.test/app/delivery",
+    pretendToBeVisual: true,
+  });
+  const globals = {
+    window: dom.window,
+    document: dom.window.document,
+    navigator: dom.window.navigator,
+    HTMLElement: dom.window.HTMLElement,
+    Element: dom.window.Element,
+    Node: dom.window.Node,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  const prior = new Map(
+    Object.keys(globals).map((key) => [
+      key,
+      Object.getOwnPropertyDescriptor(globalThis, key),
+    ]),
+  );
+  for (const [key, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+  }
+  const { createRoot } = await import("react-dom/client");
+  const root = createRoot(document.getElementById("root"));
+  t.after(async () => {
+    await React.act(async () => root.unmount());
+    dom.window.close();
+    for (const [key, descriptor] of prior) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  // O "motor": renderiza o slot uma vez e conta os proprios renders.
+  let engineRenders = 0;
+  const onSelect = { current: () => {} };
+  function Engine() {
+    engineRenders++;
+    return React.createElement(MapLightDestinationsSlot, {
+      store,
+      label: "Paradas fora do foco do mapa",
+      onSelect,
+    });
+  }
+  await React.act(async () => root.render(React.createElement(Engine)));
+  assert.equal(document.querySelectorAll("details").length, 0, "sem pino leve, sem lista");
+  await React.act(async () => store.update(() => two));
+  assert.match(document.querySelector("summary").textContent, /\(2\)/);
+  await React.act(async () => store.update(() => two.slice(0, 1)));
+  assert.match(document.querySelector("summary").textContent, /\(1\)/);
+  await React.act(async () => store.update(() => empty));
+  assert.equal(document.querySelectorAll("details").length, 0);
+  assert.equal(engineRenders, 1, "a lista mudou tres vezes e o motor renderizou so na montagem");
 });

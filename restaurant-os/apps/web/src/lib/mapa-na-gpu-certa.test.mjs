@@ -20,7 +20,7 @@ import ts from "typescript";
  *    rodada3/C.md). Isto prova o pedido; a GPU real exige medicao no Mac;
  *  - o teto de resolucao do canvas do mapa no modo leve (o GL JS 3.9 nao tem
  *    opcao `pixelRatio`: o canvas segue `window.devicePixelRatio`);
- *  - MSAA so onde compensa, globo so fora do modo leve;
+ *  - MSAA so onde compensa, projecao sempre mercator;
  *  - os sinais "ao vivo" da casca e do Inicio sem animacao infinita.
  */
 
@@ -239,7 +239,7 @@ test("full para lite para full restaura o acessor nativo antes do refit, inclusi
   assert.equal(win.devicePixelRatio, 3);
 });
 
-test("o mapa de Entregas: MSAA so em tela 1x fora do modo leve, globo so fora do modo leve, teto de resolucao so no leve", async () => {
+test("o mapa de Entregas: MSAA so em tela 1x fora do modo leve, projecao sempre mercator, teto de resolucao so no leve", async () => {
   const map = await read("../components/delivery/MapboxDeliveryMap.tsx");
   // MSAA decidido no nascimento (o contexto nao troca depois).
   assert.match(
@@ -249,12 +249,15 @@ test("o mapa de Entregas: MSAA so em tela 1x fora do modo leve, globo so fora do
   assert.match(map, /antialias: msaa,/);
   assert.doesNotMatch(map, /antialias: true/);
   assert.match(map, /repaint: false,/);
-  // Projecao: nasce pelo modo e o acompanha sem recriar o Map.
-  assert.match(map, /projection: liteAtBirth \? "mercator" : "globe",/);
+  // Projecao: sempre mercator (18/10/2026), no nascimento e depois de um
+  // estilo novo; o globo nao volta por modo nenhum.
+  assert.match(map, /const MAP_PROJECTION = "mercator";/);
+  assert.match(map, /projection: MAP_PROJECTION,/);
   assert.match(
     map,
-    /const wanted = lite \? "mercator" : "globe";\s*try \{\s*if \(map\.getProjection\?\.\(\)\?\.name !== wanted\) map\.setProjection\?\.\(wanted\);/,
+    /if \(map\.getProjection\?\.\(\)\?\.name !== MAP_PROJECTION\)\s*map\.setProjection\?\.\(MAP_PROJECTION\);/,
   );
+  assert.doesNotMatch(map, /"globe"/);
   // Inclinacao: plana por padrao; 48 graus so por escolha do operador.
   assert.match(
     map,
@@ -270,11 +273,14 @@ test("o mapa de Entregas: MSAA so em tela 1x fora do modo leve, globo so fora do
   assert.match(map, /document\.removeEventListener\("visibilitychange", syncVisibility\);\s*ratio\.dispose\(\);/);
   assert.match(map, /\}, \[map, lite, surfaceVisible\]\);/);
   // O aparelho que se declarou fraco nasce leve (o contexto WebGL e decidido
-  // no nascimento).
+  // no nascimento); o que se anuncia modesto tambem, pelo mesmo piso.
   assert.match(
     map,
-    /qualityMode === "lite" \|\| \(qualityMode === "auto" && isLowPowerMode\(\)\)/,
+    /qualityMode === "lite" \|\|\s*\(qualityMode === "auto" && \(isLowPowerMode\(\) \|\| modestAtMount\)\)/,
   );
+  assert.match(map, /const \[modestAtMount\] = useState\(looksLikeModestHardware\);/);
+  assert.match(map, /deviceLite: isLowPowerMode\(\) \|\| modestAtMount,/);
+  assert.match(map, /meter\.setDeviceLite\(isLowPowerMode\(\) \|\| modestAtMount\)/);
 });
 
 test("os sinais ao vivo da casca e do Inicio nao animam para sempre", async () => {
