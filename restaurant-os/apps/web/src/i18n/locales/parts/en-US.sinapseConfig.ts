@@ -75,7 +75,7 @@ const enUSSinapseConfig = {
           where: "In trip suggestions, using the packaging and rules below.",
           how: "Warn only keeps the plan. Remove stop excludes it; separate loads uses different trips.",
           impact:
-            "These rules can reduce grouping. They do not measure temperature or certify food safety; the team must still check conditions.",
+            "These rules can reduce grouping. The alert uses time and store rules; the team must check the food's condition.",
         },
         router: {
           what: "Replaces estimated distance with Mapbox road travel times.",

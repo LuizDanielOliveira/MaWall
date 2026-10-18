@@ -84,7 +84,7 @@ const ptBRSinapseConfig = {
             "Nas sugestões de corrida, usando as embalagens e regras cadastradas abaixo.",
           how: "Só avisar mantém o plano. Tirar a parada impede sua inclusão; separar cargas usa corridas diferentes.",
           impact:
-            "Essas regras podem reduzir agrupamentos. Não medem temperatura nem certificam segurança dos alimentos; a equipe continua responsável pela conferência.",
+            "Essas regras podem reduzir agrupamentos. O alerta usa tempo e regras da loja; a equipe deve conferir as condições do alimento.",
         },
         router: {
           what: "Troca a distância estimada por tempos de vias do Mapbox.",
