@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { Save, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";

@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { useSectionPortalTarget } from "../../lib/section-portals";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";

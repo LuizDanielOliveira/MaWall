@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { DialogPresence } from "../../ui/dialog-presence";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {

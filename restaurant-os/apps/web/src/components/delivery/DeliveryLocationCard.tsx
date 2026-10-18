@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

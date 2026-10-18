@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { Crown, HelpCircle, Tractor, TrendingDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { MenuClass, MenuItemScore, MenuMatrix } from "../../lib/api";

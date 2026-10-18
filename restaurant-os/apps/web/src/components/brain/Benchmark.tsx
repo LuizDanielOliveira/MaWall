@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { Trophy } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Benchmark as BenchmarkData, BenchmarkRow } from "../../lib/api";

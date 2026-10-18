@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { Minus, PackagePlus, Save, Scale, Trash2, X } from "lucide-react";
 import { formatCurrency } from "../../ui/formatters";
 import {

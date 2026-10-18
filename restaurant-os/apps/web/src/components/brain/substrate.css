@@ -1,0 +1,94 @@
+/*
+ * Substrato legado de brain, extraido de src/styles.css.
+ *
+ * Estas regras so casam com classes que existem apenas nos componentes deste
+ * dominio, todos fora do grafo estatico do main.tsx. Na folha global elas
+ * desciam em TODA rota antes da primeira pintura; aqui viajam no chunk de quem
+ * as usa (cada componente que cita uma destas classes importa esta folha).
+ * Ordem interna preservada, e o import vem PRIMEIRO no componente para a folha
+ * continuar antes das folhas proprias da tela, como era na global. Regras que
+ * empatam em especificidade com uma regra que vinha depois delas (as peles, o
+ * resto do styles.css e as folhas das telas) ficaram la: mudar de folha
+ * inverteria quem vence.
+ * Ver lib/panel-entry-css-contract.test.mjs.
+ */
+/* SINAPSE em modo local (sem ANTHROPIC_API_KEY) — o porquê de "a IA não
+   estar boa no deploy", dito na cara e com o caminho da correção. */
+
+/* SINAPSE: o Conselho — compacto por padrão (a tela IA não vira um rolo).
+   Cabeçalho + trilha horizontal dos agentes + conclusão. O raciocínio
+   completo (bolhas) abre sob demanda no "Ver raciocínio". */
+
+/* Conteúdo do Conselho dentro do modal (conclusão + raciocínio completo) */
+
+/* Degrau 4: engenharia de cardápio (matriz Kasavana-Smith) */
+.menu-eng { display: flex; flex-direction: column; gap: 14px; }
+.me-summary { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.me-summary-stat { display: flex; flex-direction: column; justify-content: center; padding: 8px 14px; border-radius: 12px; background: var(--surface-muted); border: 1px solid var(--border); }
+.me-summary-warn { flex: 1; min-width: 220px; display: flex; align-items: center; font-size: 0.75rem; line-height: 1.4; color: var(--warning); padding: 8px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--warning) 35%, var(--border)); background: var(--warning-soft, color-mix(in srgb, var(--warning) 12%, var(--surface))); }
+.me-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 640px) { .me-grid { grid-template-columns: 1fr; } }
+.me-quadrant { border: 1px solid var(--border); border-top: 3px solid var(--q, var(--accent)); border-radius: 12px; background: var(--surface); padding: 12px 14px; }
+.me-quadrant-head { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
+.me-quadrant-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: color-mix(in srgb, var(--q, var(--accent)) 15%, var(--surface)); color: var(--q, var(--accent-strong)); flex: 0 0 auto; }
+.me-quadrant-count { font-size: 1.125rem; font-weight: 800; color: var(--q, var(--accent-strong)); font-variant-numeric: tabular-nums; }
+.me-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.me-item { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 5px 9px; border-radius: 8px; background: var(--surface-2); }
+.me-item-name { font-size: 0.78125rem; font-weight: 650; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.me-item-stats { flex: 0 0 auto; font-size: 0.6875rem; color: var(--muted); white-space: nowrap; }
+.me-item-nocost { color: var(--muted-2); font-style: italic; }
+.me-more { font-size: 0.6875rem; color: var(--muted); padding: 2px 9px; }
+.me-empty { margin: 0; font-size: 0.75rem; color: var(--muted); padding: 4px 9px; }
+.me-foot { margin: 0; font-size: 0.71875rem; line-height: 1.5; color: var(--muted); }
+
+/* Degrau 4: demanda + estoque (risco de ruptura) */
+.stock-risk { display: flex; flex-direction: column; gap: 14px; }
+.sr-summary { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.sr-summary-note { flex: 1; min-width: 220px; display: flex; align-items: center; font-size: 0.6875rem; line-height: 1.4; color: var(--muted); }
+.sr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sr-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; border-radius: 11px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--border-strong); }
+.sr-item-main { min-width: 0; line-height: 1.3; }
+.sr-item-name { display: block; font-size: 0.8125rem; font-weight: 750; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr-item-cover { font-size: 0.71875rem; color: var(--muted); }
+.sr-item-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: 0 0 auto; }
+.sr-badge { font-size: 0.5625rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; }
+.sr-buy { display: inline-flex; align-items: center; gap: 4px; font-size: 0.6875rem; font-weight: 700; color: var(--accent-strong); white-space: nowrap; }
+.sr-ok { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 12px; background: var(--surface-muted); border: 1px solid var(--border); color: var(--muted); }
+
+/* Degrau 5: resumo do dia */
+.daily-sum { display: flex; flex-direction: column; gap: 14px; }
+.ds-narrative { padding: 14px 16px; border-radius: 13px; background: var(--surface-muted); border: 1px solid var(--border); border-left: 3px solid var(--border-strong); }
+.ds-narrative-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 0.59375rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-strong); margin-bottom: 6px; }
+.ds-highlights { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ds-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 640px) { .ds-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.bm-empty { margin: 0; font-size: 0.8125rem; line-height: 1.55; color: var(--muted); padding: 14px 16px; border-radius: 12px; background: var(--surface-muted); border: 1px solid var(--border); }
+.bm-highlights { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.bm-network { display: flex; flex-direction: column; gap: 5px; padding: 10px 14px; border-radius: 12px; background: var(--surface-muted); border: 1px solid var(--border); }
+.bm-table { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.bm-row { display: grid; grid-template-columns: 1.4fr 0.5fr 1.2fr 1.2fr 0.9fr 0.8fr; gap: 8px; align-items: center; padding: 9px 12px; font-size: 0.75rem; border-top: 1px solid var(--border); color: var(--text-soft); }
+.bm-head { background: var(--surface-muted); font-size: 0.5625rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.bm-name { display: inline-flex; align-items: center; gap: 5px; font-weight: 750; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bm-crown { color: var(--warning); flex: 0 0 auto; }
+.bm-delta { font-weight: 750; font-size: 0.6875rem; }
+.bm-delta.is-none { color: var(--muted-2); }
+@media (max-width: 720px) {
+  .bm-row { grid-template-columns: 1.4fr 0.6fr 1.2fr 1.2fr; }
+}
+.init-head { display: flex; align-items: center; gap: 13px; padding: 13px 15px; border-radius: 13px; background: var(--surface-muted); border: 1px solid var(--border); }
+.init-head-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 auto; border-radius: 10px; }
+.init-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.init-nudge { padding: 11px 13px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--border-strong); }
+.init-nudge-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.init-cat { font-size: 0.5625rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.init-empty { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px dashed var(--border); font-size: 0.78125rem; color: var(--muted); }
+.init-gov { display: flex; flex-direction: column; gap: 10px; padding: 13px 15px; border-radius: 13px; background: var(--surface-muted); border: 1px solid var(--border); }
+.init-gov-title { font-size: 0.625rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.init-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.init-row-label { display: inline-flex; align-items: center; gap: 7px; font-size: 0.78125rem; font-weight: 600; color: var(--text); }
+.init-select { padding: 5px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 0.75rem; font-weight: 600; }
+.init-cats { display: flex; flex-direction: column; gap: 6px; }
+.init-cats-label { font-size: 0.71875rem; font-weight: 600; color: var(--text-soft); }
+.init-cats-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.init-chip:disabled { opacity: 0.6; cursor: default; }
+.init-foot { display: flex; align-items: center; gap: 6px; margin: 0; padding-top: 2px; font-size: 0.6875rem; line-height: 1.5; color: var(--muted); }

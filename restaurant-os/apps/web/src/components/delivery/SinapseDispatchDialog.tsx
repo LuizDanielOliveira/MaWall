@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Bike } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";

@@ -84,9 +84,14 @@ export const FOLHAS_DO_ENTRY = Object.freeze({
  * (`scripts/check-web-bundle-budget.mjs`) tem o seu proprio teto, mais frouxo,
  * para o mesmo arquivo — este aqui e a catraca fina.
  *
+ * Apertado de novo de 68 para 59 KiB em 18/10/2026: o substrato de seis telas
+ * (estoque, caixa, cardapio, adicionais, Sinapse e entregas) saiu do styles.css
+ * para `components/<tela>/substrate.css`, e o medido caiu de 66.032 para
+ * 59.299 bytes.
+ *
  * A META do plano e 40 KiB. Este teto impede a volta, nao e a meta. So desce.
  */
-const TETO_ENTRY_CSS_GZIP = 68 * 1024;
+const TETO_ENTRY_CSS_GZIP = 59 * 1024;
 
 /**
  * O caminhador aceita entrada e raiz por parametro para que o teste de fixture

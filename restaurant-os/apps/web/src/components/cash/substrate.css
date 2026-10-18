@@ -1,0 +1,615 @@
+/*
+ * Substrato legado de cash, extraido de src/styles.css.
+ *
+ * Estas regras so casam com classes que existem apenas nos componentes deste
+ * dominio, todos fora do grafo estatico do main.tsx. Na folha global elas
+ * desciam em TODA rota antes da primeira pintura; aqui viajam no chunk de quem
+ * as usa (cada componente que cita uma destas classes importa esta folha).
+ * Ordem interna preservada, e o import vem PRIMEIRO no componente para a folha
+ * continuar antes das folhas proprias da tela, como era na global. Regras que
+ * empatam em especificidade com uma regra que vinha depois delas (as peles, o
+ * resto do styles.css e as folhas das telas) ficaram la: mudar de folha
+ * inverteria quem vence.
+ * Ver lib/panel-entry-css-contract.test.mjs.
+ */
+.cash-tabs {
+  width: fit-content;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.cash-open-dot {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border: 3px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  border-radius: 50%;
+  background: var(--accent);
+  box-sizing: content-box;
+}
+
+.cash-primary-metrics,
+.cash-report-metrics,
+.shift-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+/* Modal de revisão de pagamentos sem caixa */
+.cash-unlinked-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 44vh;
+  overflow: auto;
+  margin: 4px 0 14px;
+  padding-right: 4px;
+}
+
+.cash-unlinked-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 11px;
+  border-radius: var(--radius-md, 13px);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.cash-unlinked-allrow {
+  border-style: dashed;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  color: var(--text-soft);
+}
+
+.cash-unlinked-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.cash-unlinked-value {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.cash-unlinked-foot {
+  position: sticky;
+  z-index: 3;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.cash-unlinked-target {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-soft);
+}
+
+.cash-unlinked-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.cash-unlinked-selected {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.cash-unlinked-outside:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.cash-unlinked-outside:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cash-unlinked-ignore {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.cash-unlinked-ignore-btn:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.cash-unlinked-ignore-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Guardar na carteira: mesma forma do "ignorar", tom de destino e nao de descarte. */
+.cash-unlinked-wallet-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border-radius: var(--radius-control, 11px);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 0.78125rem;
+  cursor: pointer;
+}
+
+.cash-unlinked-wallet-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.cash-unlinked-wallet-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ===== Contas que travam o fechamento ===== */
+.cash-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 15px 17px;
+  border-radius: var(--radius-panel, 18px);
+  border: 1px solid color-mix(in srgb, var(--warning, #f59e0b) 32%, var(--border));
+  background: color-mix(in srgb, var(--warning, #f59e0b) 7%, var(--surface));
+}
+
+.cash-pending-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cash-pending-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cash-pending-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: var(--radius-control, 11px);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.cash-pending-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cash-pending-remaining {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.cash-pending-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cash-pending-settle {
+  border-color: var(--accent) !important;
+  color: var(--accent) !important;
+}
+
+.cash-pending-methods {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+@media (max-width: 720px) {
+  .cash-pending-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .cash-pending-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ===== Carteira da filial ===== */
+.cash-wallet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 15px 17px;
+  border-radius: var(--radius-panel, 18px);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+}
+
+.cash-wallet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.cash-wallet-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cash-wallet-balance {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.cash-wallet-methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cash-wallet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cash-wallet-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 12px;
+  border-radius: var(--radius-control, 11px);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.cash-wallet-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cash-wallet-value {
+  flex: 0 0 auto;
+  font-size: 0.84375rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.cash-wallet-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cash-wallet-note {
+  font-size: 0.6875rem;
+  color: var(--muted);
+}
+
+.cash-wallet-withdraw {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.cash-workspace {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  gap: 12px;
+  align-items: start;
+}
+
+.cash-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.cash-equation {
+  margin: 0;
+  padding: 10px 14px;
+}
+
+.cash-movements-panel {
+  position: sticky;
+  top: 12px;
+}
+
+.cash-movements-list {
+  max-height: 500px;
+  overflow-y: auto;
+}
+
+.cash-movement-icon {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text-soft);
+}
+
+.cash-movements-list article > div strong,
+.cash-movements-list article > div span,
+.cash-movements-list article > div small {
+  display: block;
+}
+
+.cash-movements-list article > div span,
+.cash-movements-list article > div small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.5625rem;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cash-close-button {
+  width: 100%;
+  border-color: var(--accent) !important;
+  background: var(--accent) !important;
+  color: var(--ros-on-brand, #fff);
+}
+
+.cash-history-workspace {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.cash-report-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cash-report-block {
+  border-top: 1px solid var(--border);
+}
+
+.cash-reconciliation-table {
+  display: grid;
+}
+
+.cash-report-status {
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.5625rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.cash-report-difference {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 14px;
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.shift-view {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.shift-cash-warning {
+  margin: 0 18px 16px;
+}
+
+.shift-history article > span strong,
+.shift-history article > span small {
+  display: block;
+}
+
+.shift-history article > span strong {
+  overflow: hidden;
+  font-size: 0.6875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shift-history article > span small {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 0.5625rem;
+}
+
+.cash-form {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.cash-close-methods-head,
+.cash-close-method-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.1fr) repeat(3, minmax(95px, 0.7fr));
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border-top: 1px solid var(--border);
+}
+
+.cash-difference-preview.is-blind button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cash-close-locked {
+  color: var(--muted);
+  font-size: 0.625rem;
+}
+
+@media (max-width: 1120px) {
+  .cash-workspace {
+    grid-template-columns: minmax(0, 1fr) 310px;
+  }
+
+  .cash-primary-metrics,
+  .cash-report-metrics,
+  .shift-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .shift-open-panel {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 880px) {
+  .cash-workspace,
+  .cash-history-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .cash-movements-panel {
+    position: static;
+  }
+
+  .cash-movements-list {
+    max-height: none;
+  }
+
+  .cash-no-open {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+
+  .cash-live {
+    display: none;
+  }
+
+  .cash-tabs {
+    width: 100%;
+  }
+
+  .cash-status-bar {
+    align-items: flex-start;
+  }
+
+  .cash-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cash-actions button {
+    width: 100%;
+  }
+
+  .cash-report-metrics .cash-metric {
+    min-height: 66px;
+  }
+
+  .shift-open-panel {
+    grid-template-columns: 44px minmax(0, 1fr);
+    padding: 18px;
+  }
+
+  .shift-history > div > article {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cash-close-methods-head {
+    display: none;
+  }
+
+  .cash-close-method-row {
+    grid-template-columns: minmax(0, 1fr) minmax(110px, 0.8fr);
+    gap: 5px 8px;
+    padding-block: 10px;
+  }
+
+  .cash-reconciliation-head {
+    display: none !important;
+  }
+
+  .cash-reconciliation-table > div > strong {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 440px) {
+  .cash-primary-metrics,
+  .cash-report-metrics,
+  .shift-metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  body.printing-cash-report * {
+    visibility: hidden !important;
+  }
+
+  body.printing-cash-report .cash-report,
+  body.printing-cash-report .cash-report * {
+    visibility: visible !important;
+  }
+}

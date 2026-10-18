@@ -1,3 +1,4 @@
+import "./substrate.css";
 import type { OrderItem } from "../../lib/api";
 import { formatMenuMoney } from "../menu/menu.utils";
 import { groupModifierSnapshots } from "./modifiers.utils";

@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { Check, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { DailySummary as DailySummaryData } from "../../lib/api";
