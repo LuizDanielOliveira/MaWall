@@ -1481,8 +1481,9 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
  * docs/releases/escopo-go-w1-decisao-do-dono-2026-10-11.md). Em 15/10/2026 a
  * Smart pela API de Orders (`TERMINAL_ORDERS`) fez a decima primeira, pela
  * decisao do dono daquele dia e pelo desenho aprovado (especificacao da
- * maquininha §6.13). O legado (`TERMINAL_PAYMENTS`) continua de fora — o caso
- * seguinte prende isso.
+ * maquininha §6.13). Em 17/10/2026 ela saiu: o dono adiou a liberacao e a
+ * parede de catalogo voltou. O legado (`TERMINAL_PAYMENTS`) continua de fora
+ * — o caso seguinte prende os dois bloqueios.
  */
 test("mapa reversivel so aceita o desligado, e so para o que o perfil declara ligado", () => {
   assert.deepEqual(Object.keys(BETA_PROFILE_CANARY_REVERSIBLE).sort(), [
@@ -1496,7 +1497,6 @@ test("mapa reversivel so aceita o desligado, e so para o que o perfil declara li
     "PUBLIC_PIX_ONLINE",
     "PUBLIC_TABLE",
     "PUBLIC_VOUCHER_ON_DELIVERY",
-    "TERMINAL_ORDERS",
   ]);
   for (const [key, reversal] of Object.entries(
     BETA_PROFILE_CANARY_REVERSIBLE,
@@ -1507,18 +1507,15 @@ test("mapa reversivel so aceita o desligado, e so para o que o perfil declara li
 });
 
 /*
- * A SMART GANHOU FREIO BARATO; O LEGADO CONTINUA SEM FOLGA (15/10/2026).
+ * A SMART FOI ADIADA; SMART E LEGADO FICAM SEM FOLGA (17/10/2026).
  *
- * `TERMINAL_ORDERS` nasce declarada `"true"` no perfil e no manifesto, e o
- * ambiente vai ficar `"false"` desde a criacao da variavel ate a primeira Smart
- * liberada: o ensaio tem de aceitar os dois. `TERMINAL_PAYMENTS` (o legado,
- * BLK-TEF-001) nao andou junto: o perfil continua `"false"` e um ambiente que
- * o ligue continua reprovando — a folga de uma maquininha nao pode virar porta
- * para a outra.
+ * O catalogo bloqueia producao enquanto faltam grant por filial e prova
+ * fisica. Perfil e manifesto exigem `"false"`, sem valor alternativo aceito
+ * no ambiente. O sandbox continua `"true"` para development/test explicitos.
  */
-test("a Smart pela API de Orders tem freio barato e o legado continua sem folga", () => {
-  assert.equal(BETA_PROFILE.TERMINAL_ORDERS, "true");
-  assert.equal(VERSIONED_MANIFEST.betaProfile.TERMINAL_ORDERS, "true");
+test("a Smart pela API de Orders adiada e o legado exigem false; sandbox preserva true", () => {
+  assert.equal(BETA_PROFILE.TERMINAL_ORDERS, "false");
+  assert.equal(VERSIONED_MANIFEST.betaProfile.TERMINAL_ORDERS, "false");
   assert.equal(FULL_CAPABILITY_SANDBOX_CAPABILITIES.TERMINAL_ORDERS, "true");
   assert.equal(BETA_PROFILE.TERMINAL_PAYMENTS, "false");
   assert.equal(VERSIONED_MANIFEST.betaProfile.TERMINAL_PAYMENTS, "false");
@@ -1526,10 +1523,13 @@ test("a Smart pela API de Orders tem freio barato e o legado continua sem folga"
     Object.hasOwn(BETA_PROFILE_CANARY_REVERSIBLE, "TERMINAL_PAYMENTS"),
     false,
   );
+  assert.equal(
+    Object.hasOwn(BETA_PROFILE_CANARY_REVERSIBLE, "TERMINAL_ORDERS"),
+    false,
+  );
 
-  // O manifesto declara a intencao e e exato: o freio vale para o ambiente,
-  // nunca para o manifesto.
-  for (const declarado of ["false", "TRUE", "on"]) {
+  // A ativacao da Smart nao pode passar como alternativa de canario.
+  for (const declarado of ["true", "TRUE", "on"]) {
     const manifest = structuredClone(VERSIONED_MANIFEST);
     manifest.betaProfile.TERMINAL_ORDERS = declarado;
     assert.match(

@@ -150,17 +150,13 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
  * freio `"false"` fica aqui. A conta por CODIGO (`PUBLIC_CUSTOMER_LOGIN`)
  * continua `"false"` e fora daqui.
  *
- * A MAQUININHA PELA API DE ORDERS (`TERMINAL_ORDERS`) ENTROU EM 15/10/2026,
- * pela decisao do dono daquele dia ("envio para a Smart agora";
- * `docs/releases/nota-fiscal-e-maquininha-decisao-do-dono-2026-10-15.md`) e
- * pelo desenho aprovado (D-1, especificacao da maquininha §6.13). Ela nasce
- * aqui, e nao depois: a chave e nova, sem parede de catalogo (a liberacao e
- * por filial, `TerminalOrdersGrant`), e o ambiente vai ficar `"false"` desde a
- * criacao da variavel ate a primeira Smart pareada. O perfil declara `"true"`
- * (a intencao) e o freio `"false"` fica aqui, entao nem criar a variavel
- * desligada nem desliga-la depois custa evidencia. O LEGADO
- * (`TERMINAL_PAYMENTS`) NAO entrou: continua `"false"` no perfil, fora deste
- * mapa e alvo do caso negativo de `release-rehearsal.test.mjs`.
+ * A MAQUININHA PELA API DE ORDERS (`TERMINAL_ORDERS`) SAIU EM 17/10/2026:
+ * o dono adiou a liberacao, e o catalogo voltou a bloquear producao enquanto
+ * faltam o grant por filial e a prova fisica. O perfil exige `"false"` e a
+ * chave sai deste mapa: `"true"` agora e contradicao, nao estado de canario.
+ * Development/test explicitos preservam os testes do trilho; cobrancas ja
+ * existentes continuam consultaveis, cancelaveis e liquidaveis. O LEGADO
+ * (`TERMINAL_PAYMENTS`) tambem continua `"false"` e fora deste mapa.
  *
  * A SINAPSE COM ACOES CONFIRMADAS (`AI_MODE=confirm`, decisao do dono de
  * 12/10/2026) NAO ENTROU AQUI. `AI_MODE` nao e booleana, e esta lista so
@@ -201,7 +197,6 @@ export const BETA_PROFILE_CANARY_REVERSIBLE = Object.freeze({
   COURIER_LINK: "false",
   PUBLIC_CUSTOMER_PASSWORD_LOGIN: "false",
   PUBLIC_TABLE: "false",
-  TERMINAL_ORDERS: "false",
 });
 
 /**
@@ -276,18 +271,12 @@ export const BETA_PROFILE = Object.freeze({
   // settlement em aparelho real — e a queda no meio de uma cobranca, com o
   // cliente segurando o cartao, e justamente o caso que so o hardware conta.
   TERMINAL_PAYMENTS: "false",
-  // A SMART PELA API DE ORDERS (15/10/2026). Chave propria, fora de
-  // BETA_BLOCKED_CONDITIONAL_CAPABILITIES: a parede dela e o grant POR FILIAL
-  // (TerminalOrdersGrant, SuperAdmin + StepUp), nao o catalogo. "true" e a
-  // intencao do dono ("envio para a Smart agora"), nao certificado: nenhuma
-  // Smart foi pareada nem cobrou em producao. O freio "false" esta em
-  // BETA_PROFILE_CANARY_REVERSIBLE, e a linha de cima nao andou junto.
-  // VERMELHO CONHECIDO (registrado em 15/10/2026): a entrada desta chave no
-  // escopo (docs/releases/release-scope-w1.json, OUT com
-  // PRODUCTION_GRANT:TerminalOrdersGrant) e do PK-20, porque o modelo do grant
-  // so nasce la. Do PK-05 ao PK-20, release-scope.test.mjs e release:verify
-  // reprovam por "escopo capabilities deve ter exatamente as chaves".
-  TERMINAL_ORDERS: "true",
+  // SMART PELA API DE ORDERS ADIADA EM 17/10/2026. O catalogo bloqueia novas
+  // cobrancas em producao mesmo com env=true, enquanto faltam grant por filial
+  // e prova fisica. Nao e canario reversivel: perfil e manifesto exigem false.
+  // FULL_CAPABILITY_SANDBOX_CAPABILITIES preserva true para development/test
+  // explicitos, sem abrir producao nem impedir convergencia de cobranca existente.
+  TERMINAL_ORDERS: "false",
   // CUPOM E VALE NA ENTREGA (24/09/2026, tarefa 22). Ate esta data a linha
   // dizia "false" com o motivo "o link publico ainda nao foi revalidado no
   // mesmo SHA" — e o valor era CONSEQUENCIA da trava de codigo
@@ -664,23 +653,14 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "Instalacao BEFORE INSERT preserva comandos existentes e escritores sem revisao; testes no SQL integral impedem escopo alheio e revisao vencida; grants falhos revertem junto com journal",
   },
-  // A RAZAO DAS TRES FOI REESCRITA EM 15/10/2026 (especificacao da maquininha
-  // §6.13), sem tocar caminho, regra nem SHA. Ate esta data ela dizia "sem
-  // linha produtiva" e "hard-off desde a introducao". Com a Smart pela API de
-  // Orders (TERMINAL_ORDERS) isso deixa de ser verdade para sempre: TERMINAL e
-  // CARD_TERMINAL_* passam a ter linha produtiva quando uma filial for
-  // liberada. O que sustenta a expansao nunca foi o zero em si, e sim o que a
-  // prova PG de 23/09 mediu: o leitor com enum antigo REJEITA o valor novo,
-  // entao a compatibilidade depende de nao emitir o valor na convivencia com
-  // N-1. Isso continua de pe por outro caminho, e o TEMPO importa: HOJE
-  // nenhuma rota emite o valor (a cobranca Orders ainda nao existe e o legado
-  // TERMINAL_PAYMENTS segue hard-off em producao mesmo com env=true). A Smart
-  // nasce com TERMINAL_ORDERS=false (safeDefault); a precondicao que le essa
-  // chave e o PK-07 e o grant vivo da filial (SuperAdmin + StepUp, emitido
-  // depois do deploy) e o PK-20 — ate la, a frase "exige grant" nas razoes
-  // abaixo descreve a trava que VAI existir, nao uma que ja exista. Se o PK-20
-  // mudar de forma, estas razoes mudam junto. Estas continuam sendo excecoes
-  // de schema, nao licenca para escrever terminal.
+  // Razoes atualizadas no adiamento de 17/10/2026, sem tocar caminho, regra
+  // ou SHA das excecoes. A prova PG de 23/09 mediu que o leitor com enum
+  // antigo REJEITA o valor novo. Novas cobrancas Orders e legado permanecem
+  // bloqueadas em producao mesmo com env=true; o perfil beta exige false.
+  // Consulta/cancelamento/liquidacao existentes sao preservados. Grants e
+  // hardware ainda nao liberam novas operacoes nesta entrega. Uma futura
+  // liberacao precisa rever convivencia N-1 e estas justificativas antes de
+  // habilitar escritores. Excecoes de schema nao autorizam operacao terminal.
   // Evidencia: docs/releases/evidence/migration-terminal-enum-review-2026-09-23.md.
   {
     path: "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
@@ -690,7 +670,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     migrationSha256:
       "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
     rationale:
-      "TERMINAL aditivo sem default/backfill; PG prova old-reader/writer e que o leitor antigo rejeita o valor, entao ele so nasce depois do deploy: hoje nenhuma rota o emite (legado TERMINAL_PAYMENTS hard-off antes do journal, rota Orders inexistente); a Smart vai exigir TERMINAL_ORDERS (safeDefault false) mais grant vivo da filial (PK-07/PK-20)",
+      "TERMINAL aditivo sem default/backfill; PG prova old-reader/writer e rejeicao pelo leitor antigo. Novas cobrancas Orders e legado bloqueadas em producao inclusive env=true; beta false. Grants/hardware e convivencia N-1 devem ser revistos antes de liberar novos escritores; convergencia de cobranca existente preservada.",
   },
   {
     path: "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
@@ -700,7 +680,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     migrationSha256:
       "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
     rationale:
-      "CARD_TERMINAL_CREDIT sem default/backfill; hoje sem emissor; a linha produtiva vira so por cobranca Orders da Smart com TERMINAL_ORDERS ligada e grant da filial (PK-07/PK-20), nunca na convivencia N-1; legado e recebimento humano seguem bloqueados inclusive env=true; ledger so converge cobranca terminal preexistente",
+      "CARD_TERMINAL_CREDIT sem default/backfill; novas cobrancas Orders e legado bloqueadas em producao inclusive env=true. Ledger so converge cobranca terminal preexistente; registro manual externo preserva seu metodo. Grants/hardware e convivencia N-1 pendentes para liberar novos escritores.",
   },
   {
     path: "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
@@ -710,7 +690,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     migrationSha256:
       "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
     rationale:
-      "CARD_TERMINAL_DEBIT sem default/backfill; hoje sem emissor; a linha produtiva vira so pela Smart (TERMINAL_ORDERS safeDefault false mais grant por filial, PK-07/PK-20) depois do deploy; legado comprovado fechado por controller/kernel PG com zero cobranca/ledger/rede; hardware do legado continua fora do escopo",
+      "CARD_TERMINAL_DEBIT sem default/backfill; novas cobrancas Orders e legado bloqueadas em producao inclusive env=true, com negativos de controller/kernel PG sem nova cobranca/ledger/rede. Liquidacao existente preservada. Grants/hardware e convivencia N-1 pendentes para liberar novos escritores.",
   },
   // PG18 pre-migration fixtures and historical readers: see
   // docs/releases/evidence/migration-review-local-2026-09-23.md.

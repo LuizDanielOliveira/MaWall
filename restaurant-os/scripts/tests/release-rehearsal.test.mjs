@@ -14,7 +14,13 @@ import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import test from "node:test";
 
-import { BETA_PROFILE, RELEASE_SERVICES } from "../lib/release-candidate.mjs";
+import {
+  BETA_PROFILE,
+  BETA_PROFILE_CANARY_REVERSIBLE,
+  FULL_CAPABILITY_SANDBOX_CAPABILITIES,
+  RELEASE_SERVICES,
+  candidateManifestProblems,
+} from "../lib/release-candidate.mjs";
 import {
   FIELD_FLOWS,
   REL00_REQUIRED_PHASES,
@@ -215,26 +221,28 @@ test("pedidos do iFood com terceiro valor, ou a parede INT-01 ligada, continuam 
 });
 
 /*
- * A SMART PELA API DE ORDERS ENTROU EM 15/10/2026 (especificacao da maquininha
- * §6.13), com a forma dos pedidos do iFood: o ambiente REAL nasce "false"
- * (variavel criada desligada nos cinco servicos) e so vira "true" quando a
- * primeira filial for liberada, podendo voltar pelo freio. O legado
- * (`TERMINAL_PAYMENTS`) continua sendo o alvo do caso negativo logo abaixo,
- * e este caso prova que ligar a Smart no ambiente nao o arrasta.
+ * A SMART PELA API DE ORDERS FOI ADIADA EM 17/10/2026. Producao e manifesto
+ * exigem "false": a parede do catalogo nao aceita canario enquanto faltam
+ * grant por filial e prova fisica. O sandbox de testes preserva "true".
  */
-test("Smart pela API de Orders ligada ou desligada no ambiente não custa evidência; o legado continua reprovando", () => {
-  assert.equal(BETA_PROFILE.TERMINAL_ORDERS, "true");
-  for (const value of ["false", "true"]) {
-    const report = releaseReport();
-    report.featureFlags = { ...BETA_PROFILE, TERMINAL_ORDERS: value };
-    assert.deepEqual(releaseProblems(report), [], `TERMINAL_ORDERS=${value}`);
-  }
-  for (const value of ["on", "TRUE", ""]) {
+test("Smart pela API de Orders adiada exige false no ambiente de release; o legado continua reprovando", () => {
+  assert.equal(BETA_PROFILE.TERMINAL_ORDERS, "false");
+  assert.equal(
+    Object.hasOwn(BETA_PROFILE_CANARY_REVERSIBLE, "TERMINAL_ORDERS"),
+    false,
+  );
+  assert.equal(FULL_CAPABILITY_SANDBOX_CAPABILITIES.TERMINAL_ORDERS, "true");
+  assert.deepEqual(releaseProblems(releaseReport()), []);
+  for (const value of ["true", "on", "TRUE", ""]) {
     const report = releaseReport();
     report.featureFlags = { ...BETA_PROFILE, TERMINAL_ORDERS: value };
     const problems = releaseProblems(report);
     assert.ok(
       problems.includes("RELEASE_FEATURE_FLAG_MISMATCH:TERMINAL_ORDERS"),
+      `TERMINAL_ORDERS=${JSON.stringify(value)}: ${problems.join(", ")}`,
+    );
+    assert.ok(
+      problems.includes("RELEASE_CANDIDATE_MANIFEST_FLAGS_MISMATCH"),
       `TERMINAL_ORDERS=${JSON.stringify(value)}: ${problems.join(", ")}`,
     );
   }
@@ -249,6 +257,18 @@ test("Smart pela API de Orders ligada ou desligada no ambiente não custa evidê
       problem.startsWith("RELEASE_FEATURE_FLAG_MISMATCH:"),
     ),
     ["RELEASE_FEATURE_FLAG_MISMATCH:TERMINAL_PAYMENTS"],
+  );
+});
+
+test("manifesto beta recusa TERMINAL_ORDERS=true enquanto Orders estiver adiada", () => {
+  const report = releaseReport();
+  const { candidateManifest } = releaseBindings(report);
+  assert.deepEqual(candidateManifestProblems(candidateManifest), []);
+  candidateManifest.betaProfile.TERMINAL_ORDERS = "true";
+  assert.ok(
+    candidateManifestProblems(candidateManifest).includes(
+      'betaProfile.TERMINAL_ORDERS deve ser "false"; recebido "true"',
+    ),
   );
 });
 

@@ -1063,25 +1063,23 @@ test("terminal enum exceptions require a production hard-off even when configure
       }).TERMINAL_PAYMENTS,
       false,
     );
-  // A RAZAO REESCRITA EM 15/10/2026: TERMINAL e CARD_TERMINAL_* passam a ter
-  // linha produtiva pela Smart (API de Orders), e a expansao continua segura
-  // porque o valor nao nasce na convivencia com N-1. Isso so e verdade se a
-  // chave nova nascer desligada em producao (ausente ou qualquer coisa que nao
-  // seja "true" literal) e se liga-la nao destrancar o legado.
-  for (const flag of [undefined, "false", "TRUE", "1"])
-    assert.equal(
-      exports.resolveReleaseCapabilities({
-        NODE_ENV: "production",
-        TERMINAL_ORDERS: flag,
-      }).TERMINAL_ORDERS,
-      false,
-    );
+  // Adiamento de 17/10/2026: nenhum opt-in pode emitir os novos enums na
+  // producao ou em ambiente ausente. Provas locais continuam explicitas.
+  for (const NODE_ENV of ["production", undefined, "", "staging"])
+    for (const flag of [undefined, "false", "TRUE", "1", "true"])
+      assert.equal(
+        exports.resolveReleaseCapabilities({
+          NODE_ENV,
+          TERMINAL_ORDERS: flag,
+        }).TERMINAL_ORDERS,
+        false,
+      );
   const smartLigada = exports.resolveReleaseCapabilities({
     NODE_ENV: "production",
     TERMINAL_ORDERS: "true",
     TERMINAL_PAYMENTS: "true",
   });
-  assert.equal(smartLigada.TERMINAL_ORDERS, true);
+  assert.equal(smartLigada.TERMINAL_ORDERS, false);
   assert.equal(smartLigada.TERMINAL_PAYMENTS, false);
   assert.equal(
     Object.hasOwn(
@@ -1090,6 +1088,19 @@ test("terminal enum exceptions require a production hard-off even when configure
     ),
     true,
   );
+  assert.equal(
+    Object.hasOwn(
+      exports.BETA_BLOCKED_CONDITIONAL_CAPABILITIES,
+      "TERMINAL_ORDERS",
+    ),
+    true,
+  );
+  for (const NODE_ENV of ["test", "development"])
+    assert.equal(
+      exports.resolveReleaseCapabilities({ NODE_ENV, TERMINAL_ORDERS: "true" })
+        .TERMINAL_ORDERS,
+      true,
+    );
 });
 
 test("backfills with remaining preference, authority or replay concerns stay blocked", async () => {
