@@ -1,5 +1,5 @@
 {
-  "version": 18,
+  "version": 20,
   "scopeClasses": {
     "global": [
       "PlatformRetentionRun",
@@ -167,7 +167,18 @@
       "TableSessionEvent",
       "TableStatusHistory",
       "WaitlistEntry",
-      "WasteRecord"
+      "WasteRecord",
+      "BranchFiscalProfile",
+      "CardMachineInboxCursor",
+      "CardMachineInboxItem",
+      "CardMachineReceipt",
+      "CategoryFiscalCode",
+      "FiscalDocument",
+      "FiscalDocumentAttempt",
+      "FiscalDocumentEvent",
+      "FiscalNumberVoid",
+      "ProductFiscalCode",
+      "TerminalOrdersGrant"
     ],
     "branchOptional": [
       "AiRestaurantMemory",
@@ -1918,6 +1929,266 @@
         "id"
       ],
       "constraint": "BillReceiptDeclaration_payment_scope_fkey"
+    },
+    {
+      "model": "CardMachineReceipt",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "CardMachineReceipt_branch_scope_fkey"
+    },
+    {
+      "model": "CardMachineReceipt",
+      "field": "payment",
+      "target": "ExternalPaymentRecord",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "paymentId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "CardMachineReceipt_payment_scope_fkey"
+    },
+    {
+      "model": "PaymentTerminal",
+      "field": "holder",
+      "target": "User",
+      "fields": [
+        "tenantId",
+        "holderUserId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "PaymentTerminal_tenantId_holderUserId_fkey"
+    },
+    {
+      "model": "TerminalOrdersGrant",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "TerminalOrdersGrant_tenantId_branchId_fkey"
+    },
+    {
+      "model": "BranchFiscalProfile",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "BranchFiscalProfile_branch_scope_fkey"
+    },
+    {
+      "model": "CategoryFiscalCode",
+      "field": "category",
+      "target": "Category",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "categoryId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "CategoryFiscalCode_category_scope_fkey"
+    },
+    {
+      "model": "ProductFiscalCode",
+      "field": "product",
+      "target": "Product",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "productId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "ProductFiscalCode_product_scope_fkey"
+    },
+    {
+      "model": "CardMachineInboxItem",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "CardMachineInboxItem_branch_scope_fkey"
+    },
+    {
+      "model": "CardMachineInboxItem",
+      "field": "receipt",
+      "target": "CardMachineReceipt",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "linkedReceiptId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "CardMachineInboxItem_receipt_scope_fkey"
+    },
+    {
+      "model": "CardMachineInboxItem",
+      "field": "terminalSuspectCharge",
+      "target": "PaymentCharge",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "terminalSuspectChargeId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "CardMachineInboxItem_terminal_charge_scope_fkey"
+    },
+    {
+      "model": "CardMachineInboxCursor",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "CardMachineInboxCursor_branch_scope_fkey"
+    },
+    {
+      "model": "FiscalNumberVoid",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "FiscalNumberVoid_branch_scope_fkey"
+    },
+    {
+      "model": "FiscalDocument",
+      "field": "branch",
+      "target": "Branch",
+      "fields": [
+        "tenantId",
+        "branchId"
+      ],
+      "references": [
+        "tenantId",
+        "id"
+      ],
+      "constraint": "FiscalDocument_branch_scope_fkey"
+    },
+    {
+      "model": "FiscalDocument",
+      "field": "bill",
+      "target": "Bill",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "billId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "FiscalDocument_bill_scope_fkey"
+    },
+    {
+      "model": "FiscalDocumentAttempt",
+      "field": "document",
+      "target": "FiscalDocument",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "documentId",
+        "billId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id",
+        "billId"
+      ],
+      "constraint": "FiscalDocumentAttempt_document_scope_fkey"
+    },
+    {
+      "model": "FiscalDocumentEvent",
+      "field": "document",
+      "target": "FiscalDocument",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "documentId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id"
+      ],
+      "constraint": "FiscalDocumentEvent_document_scope_fkey"
+    },
+    {
+      "model": "FiscalDocumentEvent",
+      "field": "attempt",
+      "target": "FiscalDocumentAttempt",
+      "fields": [
+        "tenantId",
+        "branchId",
+        "attemptId",
+        "documentId"
+      ],
+      "references": [
+        "tenantId",
+        "branchId",
+        "id",
+        "documentId"
+      ],
+      "constraint": "FiscalDocumentEvent_attempt_scope_fkey"
     }
   ],
   "requiredValidatedConstraints": [
@@ -2129,7 +2400,49 @@
     "BillReceiptDeclaration_payment_scope_fkey",
     "BillReceiptDeclaration_amount_check",
     "BillReceiptDeclaration_method_check",
-    "BillReceiptDeclaration_review_check"
+    "BillReceiptDeclaration_review_check",
+    "CardMachineReceipt_branch_scope_fkey",
+    "CardMachineReceipt_payment_scope_fkey",
+    "CardMachineReceipt_shape_check",
+    "PaymentCharge_terminal_order_shape_check",
+    "PaymentTerminal_orders_shape_check",
+    "PaymentTerminal_tenantId_holderUserId_fkey",
+    "CardMachineReceipt_acquirerReference_check",
+    "TerminalOrdersGrant_tenantId_branchId_fkey",
+    "TerminalOrdersGrant_shape_check",
+    "BranchFiscalProfile_branch_scope_fkey",
+    "BranchFiscalProfile_cnpj_check",
+    "BranchFiscalProfile_identity_check",
+    "BranchFiscalProfile_address_check",
+    "BranchFiscalProfile_city_state_check",
+    "BranchFiscalProfile_nfce_check",
+    "BranchFiscalProfile_certificate_check",
+    "BranchFiscalProfile_line_mode_check",
+    "BranchFiscalProfile_enabled_check",
+    "CategoryFiscalCode_category_scope_fkey",
+    "CategoryFiscalCode_codes_check",
+    "CategoryFiscalCode_source_check",
+    "ProductFiscalCode_product_scope_fkey",
+    "ProductFiscalCode_codes_check",
+    "ProductFiscalCode_source_check",
+    "CardMachineInboxItem_branch_scope_fkey",
+    "CardMachineInboxItem_receipt_scope_fkey",
+    "CardMachineInboxItem_terminal_charge_scope_fkey",
+    "CardMachineInboxItem_shape_check",
+    "CardMachineInboxItem_state_check",
+    "CardMachineInboxCursor_branch_scope_fkey",
+    "CardMachineInboxCursor_shape_check",
+    "FiscalDocument_branch_scope_fkey",
+    "FiscalDocument_bill_scope_fkey",
+    "FiscalDocument_shape_check",
+    "FiscalDocument_status_check",
+    "FiscalDocumentAttempt_document_scope_fkey",
+    "FiscalDocumentAttempt_shape_check",
+    "FiscalDocumentEvent_document_scope_fkey",
+    "FiscalDocumentEvent_attempt_scope_fkey",
+    "FiscalDocumentEvent_shape_check",
+    "FiscalNumberVoid_branch_scope_fkey",
+    "FiscalNumberVoid_shape_check"
   ],
   "acceptedDebt": [
     {

@@ -4941,6 +4941,179 @@ export type ExternalPaymentRecord = {
   createdBy: string;
   createdAt: string;
   reversals?: PaymentReversal[];
+  /**
+   * O comprovante lido do Mercado Pago quando o cartao passou na Point Mini
+   * NFC 2 e o caixa vinculou o pagamento (15/10/2026). Ausente em todo outro
+   * metodo e em API anterior.
+   */
+  cardMachineReceipt?: CardMachineReceiptView | null;
+};
+
+/** Credito, debito ou pre-pago, como o Mercado Pago diz em `payment_type_id`. */
+export type CardMachineCardType = "credit" | "debit" | "prepaid";
+
+/** Um pagamento da conta do Mercado Pago que pode ser o cartao desta conta. */
+export type CardMachineCandidate = {
+  providerPaymentId: string;
+  approvedAt: string;
+  cardType: CardMachineCardType;
+  cardBrand: string | null;
+  cardLast4: string | null;
+  installments: number | null;
+};
+
+export type CardMachineReceiptView = {
+  providerPaymentId: string;
+  cardType: CardMachineCardType;
+  cardBrand: string | null;
+  cardLast4: string | null;
+  installments: number | null;
+  authorizationCode: string | null;
+};
+
+/*
+ * A CAIXA DE ENTRADA DA POINT MINI (PK-30, especificacao-v2 secao 4). Espelho
+ * de `services/api/src/payments/card-machine-inbox.service.ts` e de
+ * `card-machine-inbox-match.ts`: a sugestao de conta e calculada pelo
+ * servidor a cada leitura; a tela so desenha a fase de cada linha.
+ */
+export type CardMachineInboxMatchKind =
+  | "TERMINAL_SUSPECT"
+  | "EXACT_REQUESTED"
+  | "AMBIGUOUS"
+  | "EXACT_OPEN"
+  | "EXACT_PART"
+  | "DUPLICATE_SUSPECT"
+  | "MANUAL_TWIN"
+  | "SUM_GROUP"
+  | "FITS"
+  | "OVER"
+  | "NONE";
+
+export type CardMachineInboxTarget = {
+  billId: string;
+  billSplitId: string | null;
+  kind: "BILL" | "SPLIT" | "UNALLOCATED";
+  splitIndex: number | null;
+  splitCount: number | null;
+  /** Nulo na conta sem mesa (balcao, entrega): ela nunca e "pedida". */
+  tableNumber: string | null;
+  /** O canal da conta (`OrderChannel`) e o codigo do pedido, se sem mesa. */
+  channel: string | null;
+  orderCode: string | null;
+  requestedAt: string | null;
+  remainingCents: number;
+  freeCents: number;
+};
+
+/** O 409 ALREADY_LINKED (S194): quem vinculou e a que conta, se houver. */
+export type CardMachineAlreadyLinked = {
+  code: "CARD_MACHINE_PAYMENT_ALREADY_LINKED";
+  message: string;
+  linkedBy: { userId: string; name: string | null } | null;
+  linkedTo: { billId: string; tableNumber: string | null } | null;
+};
+
+export type CardMachineInboxMatch = {
+  itemId: string;
+  matchKind: CardMachineInboxMatchKind;
+  targets: CardMachineInboxTarget[];
+  hint: boolean;
+  missingCents: number | null;
+  overCents: number | null;
+  duplicateOf: string | null;
+  sumGroup: {
+    leaderItemId: string;
+    itemIds: string[];
+    totalCents: number;
+    role: "leader" | "member";
+  } | null;
+  twin: {
+    paymentId: string;
+    billId: string;
+    billSplitId: string | null;
+    tableNumber: string | null;
+    amountCents: number;
+  } | null;
+  suspect: { chargeId: string; terminalName: string | null } | null;
+  autoCandidate: boolean;
+};
+
+export type CardMachineInboxItem = {
+  itemId: string;
+  providerPaymentId: string;
+  amountCents: number;
+  approvedAt: string;
+  cardType: CardMachineCardType;
+  cardBrand: string | null;
+  cardLast4: string | null;
+  installments: number | null;
+  tableHint: string | null;
+  firstSeenAt: string;
+  autoLinkEligibleAt: string | null;
+  autoLinkHeld: boolean;
+  match: CardMachineInboxMatch;
+};
+
+export type CardMachineInboxDismissReason =
+  | "NOT_A_BILL"
+  | "TIP"
+  | "OTHER_BRANCH"
+  | "TEST"
+  | "OVER_BILL"
+  | "OTHER";
+
+export type CardMachineInbox = {
+  serverNow: string;
+  /** Token de igualdade: so se compara com `===`. */
+  revision: string;
+  count: number;
+  connection: {
+    state: "fresh" | "stale" | "revoked" | "off";
+    syncedAt: string | null;
+    lastSuccessAt: string | null;
+    errorCode: string | null;
+  };
+  items: CardMachineInboxItem[];
+  recent: Array<{
+    itemId: string;
+    providerPaymentId: string;
+    amountCents: number;
+    status: "LINKED" | "DISMISSED" | "GONE" | "EXPIRED";
+    goneReason: "NOT_APPROVED" | "NOT_FOUND" | "OTHER_BRANCH" | "TERMINAL_CHARGE" | null;
+    linkMode: "TAP" | "AUTO" | "ATTACH" | null;
+    linkedTo: { billId: string; tableNumber: string | null } | null;
+    /** Quem vinculou (S194); `name` nulo para ator de sistema. */
+    linkedBy: { userId: string; name: string | null } | null;
+    changedAt: string;
+  }>;
+  foot: {
+    dismissed: {
+      count: number;
+      amountCents: number;
+      items: Array<{
+        itemId: string;
+        amountCents: number;
+        approvedAt: string;
+        cardType: CardMachineCardType;
+        cardLast4: string | null;
+        reason: CardMachineInboxDismissReason;
+        note: string | null;
+        dismissedBy: string | null;
+        dismissedAt: string;
+        canRestore: boolean;
+      }>;
+    };
+    expired: { count: number; amountCents: number };
+  };
+};
+
+export type CardMachineInboxItemOutcome = {
+  itemId: string;
+  status: string;
+  dismissReason: CardMachineInboxDismissReason | null;
+  dismissedAt: string | null;
+  autoLinkHeld: boolean;
 };
 
 export type PaymentReversal = {
@@ -7990,7 +8163,8 @@ export type DocumentType =
   | "PAYMENT_RECEIPT"
   | "CASH_REGISTER_SUMMARY"
   | "DAILY_REPORT"
-  | "PURCHASE_ORDER";
+  | "PURCHASE_ORDER"
+  | "NFCE_DANFE";
 
 export type DocumentLayout = "thermal-80mm" | "a4";
 
@@ -8643,23 +8817,56 @@ async function confirmCookieSession(response: LoginSuccessResponse) {
  * CSV de exportacao: texto, nao JSON. Mesmos cookies de sessao e a mesma
  * renovacao unica de token; erro HTTP vira ApiError com o texto do servidor.
  */
-async function fetchCsv(path: string, retried = false): Promise<string> {
+/**
+ * A conta fechou neste aparelho: o vigia da nota fiscal (que abre a impressao
+ * do DANFE quando a SEFAZ autoriza) passa a acompanhar esta conta, mesmo que a
+ * tela que fechou ja tenha saido (o modal da mesa fecha junto).
+ */
+function announceBillClosed(billId: string | null | undefined) {
+  if (billId && typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("mawall:bill-closed", { detail: { billId } }),
+    );
+  }
+}
+
+/** O CSV autenticado (sessao, renovacao do token); reaproveitado por `fiscal-api.ts`. */
+export async function fetchCsv(
+  path: string,
+  retried = false,
+): Promise<string> {
+  return (await fetchExportResponse(path, "text/csv", retried)).text();
+}
+
+/** Arquivo autenticado; conserva cookies, renovacao unica e erros estruturados. */
+export async function fetchBlob(path: string, accept = "application/zip"): Promise<Blob> {
+  return (await fetchExportResponse(path, accept)).blob();
+}
+
+async function fetchExportResponse(
+  path: string,
+  accept: string,
+  retried = false,
+): Promise<Response> {
   const response = await fetch(buildUrl(path), {
     credentials: "include",
-    headers: { Accept: "text/csv, application/json" },
+    cache: "no-store",
+    headers: { Accept: `${accept}, application/json` },
   });
   if (response.status === 401 && !retried && (await tryRefresh())) {
-    return fetchCsv(path, true);
+    return fetchExportResponse(path, accept, true);
   }
-  const text = await response.text();
   if (!response.ok) {
+    const text = await response.text();
+    let payload: unknown = null;
+    try { payload = JSON.parse(text); } catch { /* Erro sem JSON. */ }
     throw new ApiError(
       text.slice(0, 300) || response.statusText,
       response.status,
-      null,
+      payload,
     );
   }
-  return text;
+  return response;
 }
 
 function channelFinancePath(
@@ -9756,6 +9963,9 @@ export const api = {
       method: "PATCH",
       token,
       body: body ?? {},
+    }).then((session) => {
+      announceBillClosed(session.bill?.id);
+      return session;
     });
   },
 
@@ -11334,6 +11544,8 @@ export const api = {
         body,
         idempotencyKey,
       });
+      // Registrar pagamento pode deixar a conta PAID. So CLOSED anuncia o fechamento fiscal.
+      if (bill.status === "CLOSED") announceBillClosed(bill.id);
       return { bill, idempotencyKey };
     } catch (error) {
       const apiError = error instanceof ApiError ? error : null;
@@ -11422,6 +11634,9 @@ export const api = {
       method: "PATCH",
       token,
       body: body ?? {},
+    }).then((bill) => {
+      announceBillClosed(bill.id);
+      return bill;
     });
   },
 

@@ -3,6 +3,7 @@ import type { Fulfillment, PaymentIntent } from "../api";
 /** One purchase, in memory only. Never put card fields, tokens or consent here. */
 export type CheckoutDraft = {
   note: string;
+  fiscalRecipientTaxId: string;
   intent: PaymentIntent | null;
   /** Choice for the physical terminal; no online card data. */
   terminalCardKind: "CREDIT" | "DEBIT";
@@ -21,6 +22,7 @@ export type CheckoutDraft = {
 export function createCheckoutDraft(): CheckoutDraft {
   return {
     note: "",
+    fiscalRecipientTaxId: "",
     intent: "CASH_ON_DELIVERY",
     terminalCardKind: "CREDIT",
     needsChange: null,

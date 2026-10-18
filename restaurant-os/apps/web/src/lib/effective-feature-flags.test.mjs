@@ -84,6 +84,28 @@ test("password customer accounts survive normalization independently from SMS an
   }
 });
 
+test("the Smart Orders capability opens only on literal true and never drags the legacy terminal along", () => {
+  const key = "TERMINAL_ORDERS";
+  assert.equal(CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE.releaseCapabilities[key], false);
+  assert.equal(CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE.releaseCapabilities.TERMINAL_PAYMENTS, false);
+  for (const value of [undefined, null, false, "true", 1, true]) {
+    const releaseCapabilities = value === undefined ? {} : { [key]: value };
+    const normalized = normalizeEffectiveFeatureFlagsResponse({ releaseCapabilities });
+    assert.equal(Object.hasOwn(normalized.releaseCapabilities, key), true);
+    assert.equal(normalized.releaseCapabilities[key], value === true);
+    assert.equal(normalized.releaseCapabilities.TERMINAL_PAYMENTS, false);
+  }
+  // O caminho inverso: o legado ligado nao abre a Smart nova.
+  const legacyOnly = normalizeEffectiveFeatureFlagsResponse({
+    releaseCapabilities: { TERMINAL_PAYMENTS: true },
+  });
+  assert.equal(legacyOnly.releaseCapabilities.TERMINAL_PAYMENTS, true);
+  assert.equal(legacyOnly.releaseCapabilities[key], false);
+  for (const value of [undefined, null, true, [], {}, { releaseCapabilities: null }]) {
+    assert.equal(normalizeEffectiveFeatureFlagsResponse(value).releaseCapabilities[key], false);
+  }
+});
+
 test("distinguishes a server-sent capability map from the closed safety default", () => {
   // API nova: o mapa veio — mesmo todo off, ele e autoridade conhecida.
   assert.equal(

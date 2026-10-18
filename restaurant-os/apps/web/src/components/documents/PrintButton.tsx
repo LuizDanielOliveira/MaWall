@@ -2,7 +2,14 @@ import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { Printer } from "lucide-react";
 import "../../documents.print.css";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { enqueueDocumentPreview } from "../../lib/document-preview-queue";
 import { useTranslation } from "react-i18next";
 import { api, type DocumentEnvelope } from "../../lib/api";
 import { useAuth } from "../../auth/use-auth";
@@ -63,6 +70,39 @@ type PrintButtonProps = {
   escposPath?: string;
 };
 
+/** Release only when the retained exit DOM has actually left the document. */
+function PreviewLifetime({
+  children,
+  release,
+  request,
+}: {
+  children: ReactNode;
+  release: (request?: PreviewRequest) => void;
+  request: PreviewRequest;
+}) {
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      queueMicrotask(() => {
+        if (!mounted.current) release(request);
+      });
+    };
+  }, [release, request]);
+  return children;
+}
+
+type PreviewRequest = {
+  token: string;
+  scope: string;
+  cancelled: boolean;
+  closing: boolean;
+  transporting: boolean;
+  release: () => void;
+  clearPrint?: () => void;
+};
+
 /**
  * Botao reutilizavel: carrega um documento, abre a pre-visualizacao e
  * dispara a impressao pelo navegador, registrando auditoria.
@@ -82,7 +122,7 @@ export function PrintButton({
   escposPath,
 }: PrintButtonProps) {
   const { t } = useTranslation();
-  const { token } = useAuth();
+  const { token, user, sessionVersion, authorizationIdentity } = useAuth();
   const { can } = usePermissions();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -105,11 +145,62 @@ export function PrintButton({
    */
   const [printerAmbiguity, setPrinterAmbiguity] = useState(0);
   const autoOpenedRef = useRef(false);
+  const mounted = useRef(false);
+  const scope = JSON.stringify([
+    token,
+    sessionVersion,
+    authorizationIdentity,
+    user?.id,
+    user?.tenantId,
+    user?.branchId,
+    user?.supportSession?.id,
+    reference.type,
+    reference.id,
+    escposPath,
+  ]);
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const requestRef = useRef<PreviewRequest | null>(null);
+  const releasePreview = useCallback((expected?: PreviewRequest) => {
+    const request = requestRef.current;
+    if (expected && request !== expected) return;
+    requestRef.current = null;
+    if (request) {
+      request.cancelled = true;
+      request.clearPrint?.();
+      // An already submitted physical write cannot be recalled. Keep later
+      // jobs waiting until that transport settles, without claiming paper.
+      if (!request.transporting) request.release();
+    }
+  }, []);
   /** Papel (cozinha, bar, caixa) derivado do proprio caminho do documento. */
   const printerRole = printerRoleForDocument(escposPath);
   const nativePrinting = Boolean(getDesktopBridge());
 
   const allowed = enabled && (!permission || can(permission));
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      // StrictMode immediately mounts again; a real departure cancels the queue.
+      queueMicrotask(() => {
+        if (!mounted.current) releasePreview();
+      });
+    };
+  }, [releasePreview]);
+
+  useEffect(() => {
+    if (
+      requestRef.current &&
+      (!allowed || requestRef.current.scope !== scope)
+    ) {
+      releasePreview();
+      setOpen(false);
+      setLoading(false);
+      setEnvelope(null);
+    }
+  }, [allowed, scope, releasePreview]);
 
   // Abre automaticamente uma unica vez quando solicitado (auto-print do KDS).
   useEffect(() => {
@@ -144,9 +235,35 @@ export function PrintButton({
       });
   }
 
-  async function handleOpen() {
-    if (!token || loading) return;
+  function handleOpen() {
+    if (!token || requestRef.current) return;
     setLoading(true);
+    const request: PreviewRequest = {
+      token,
+      scope,
+      cancelled: false,
+      closing: false,
+      transporting: false,
+      release: () => {},
+    };
+    requestRef.current = request;
+    request.release = enqueueDocumentPreview(() => {
+      void loadPreview(request);
+    });
+  }
+
+  function isCurrent(request: PreviewRequest) {
+    return (
+      mounted.current &&
+      !request.cancelled &&
+      !request.closing &&
+      requestRef.current === request &&
+      scopeRef.current === request.scope
+    );
+  }
+
+  async function loadPreview(request: PreviewRequest) {
+    if (!isCurrent(request)) return;
     setError(null);
     setPrintedOnce(false);
     setPrintStage("idle");
@@ -155,16 +272,18 @@ export function PrintButton({
     setPrinterAmbiguity(0);
     setThermalError(null);
     try {
-      const env = await load(token);
+      const env = await load(request.token);
+      if (!isCurrent(request)) return;
       setEnvelope(env);
       setOpen(true);
       logPrint("document.previewed", env);
     } catch (err) {
+      if (!isCurrent(request)) return;
       setEnvelope(null);
       setError(operatorErrorMessage(err, t, t("documents.print.openError")));
       setOpen(true);
     } finally {
-      setLoading(false);
+      if (isCurrent(request)) setLoading(false);
     }
   }
 
@@ -178,7 +297,10 @@ export function PrintButton({
    * `window.print()`, que nao devolve nada.
    */
   async function handlePrintThermal() {
+    const request = requestRef.current;
     if (
+      !request ||
+      !isCurrent(request) ||
       !token ||
       !escposPath ||
       !envelope ||
@@ -191,14 +313,19 @@ export function PrintButton({
     setThermalError(null);
     try {
       const payload = await api.documents.escpos(token, escposPath);
+      if (!isCurrent(request)) return;
       // Cada documento vai para a impressora do SEU papel (cozinha, bar,
       // caixa) — nunca mais para "a primeira porta autorizada".
+      request.transporting = true;
       await printEscPosBase64(payload.base64, printerRole, {
         // Duas termicas do mesmo modelo: o transporte NAO chuta qual e a do
         // papel. Ele avisa, e a previa explica ao operador em vez de abrir um
         // seletor sem motivo aparente.
-        onRouteNotice: (notice) => setPrinterAmbiguity(notice.matches),
+        onRouteNotice: (notice) => {
+          if (isCurrent(request)) setPrinterAmbiguity(notice.matches);
+        },
       });
+      if (!isCurrent(request)) return;
       if (nativePrinting) {
         // Windows accepting a job is not evidence that paper left the printer.
         setPrintStage(
@@ -217,6 +344,7 @@ export function PrintButton({
       setPrintedOnce(true);
       setThermalState("done");
     } catch (err) {
+      if (!isCurrent(request)) return;
       setThermalState("error");
       if (nativePrinting) {
         const uncertain =
@@ -245,6 +373,9 @@ export function PrintButton({
           );
         }
       }
+    } finally {
+      request.transporting = false;
+      if (request.cancelled) request.release();
     }
   }
 
@@ -260,7 +391,11 @@ export function PrintButton({
    * depois do `afterprint` (ver `print-paper-confirmation.ts`).
    */
   function handlePrint() {
+    const request = requestRef.current;
     if (
+      !request ||
+      !isCurrent(request) ||
+      request.clearPrint ||
       !envelope ||
       thermalState === "printing" ||
       shouldAskForPaper(printStage)
@@ -269,6 +404,8 @@ export function PrintButton({
     setPrintStage((stage) => nextPrintStage(stage, "print-requested"));
     // Marca o body para isolar o documento na impressao (ver documents.print.css).
     const cleanup = () => {
+      request.clearPrint?.();
+      if (!isCurrent(request)) return;
       document.body.classList.remove("printing-document");
       // `afterprint` dispara TAMBEM no cancelamento: ele abre a pergunta, e
       // nunca responde por ela.
@@ -276,10 +413,17 @@ export function PrintButton({
     };
     window.addEventListener("afterprint", cleanup, { once: true });
     // deixa o React aplicar o banner de reimpressao antes do dialogo do SO
-    window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
+      if (!isCurrent(request)) return;
       document.body.classList.add("printing-document");
       window.print();
     }, 60);
+    request.clearPrint = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("afterprint", cleanup);
+      document.body.classList.remove("printing-document");
+      request.clearPrint = undefined;
+    };
   }
 
   /** O operador viu o papel. E o unico caminho que grava carimbo permanente. */
@@ -335,6 +479,7 @@ export function PrintButton({
   ]
     .filter(Boolean)
     .join(" ");
+  const previewRequest = requestRef.current;
 
   return (
     <>
@@ -350,46 +495,54 @@ export function PrintButton({
         <span>{loading ? t("documents.print.opening") : resolvedLabel}</span>
       </button>
 
-      <DialogPresence>{open && (
-        <DocumentPreviewModal
-          envelope={envelope}
-          error={error}
-          reprint={printedOnce}
-          onPrint={handlePrint}
-          onPrintThermal={
-            escposPath && thermalPrintingSupported()
-              ? handlePrintThermal
-              : undefined
-          }
-          thermalState={thermalState}
-          thermalError={thermalError}
-          askingForPaper={shouldAskForPaper(printStage)}
-          onConfirmPaper={handleConfirmPaper}
-          onDenyPaper={handleDenyPaper}
-          onForgetPrinter={
-            printerRole && thermalPrintingSupported()
-              ? handleForgetPrinter
-              : undefined
-          }
-          printerForgotten={printerForgotten}
-          printerAmbiguity={printerAmbiguity}
-          onClose={() => {
-            if (thermalState === "printing") return;
-            const proximo = nextPrintStage(printStage, "preview-closed");
-            setPrintStage(proximo);
-            // A pergunta SEGURA a previa: fechar sem responder apagava a
-            // pergunta e o claim reoferecia a mesma comanda depois.
-            if (shouldAskForPaper(proximo)) return;
-            document.body.classList.remove("printing-document");
-            setThermalState("idle");
-            setOpen(false);
-            // `printedOnce` so vira true depois de um desfecho REAL: no caminho
-            // termico, o `write` na porta resolvido; no do navegador, o "sim"
-            // do operador. Fechar sem responder deixa o pedido na fila.
-            onClosed?.({ impresso: printedOnce });
-          }}
-        />
-      )}</DialogPresence>
+      <DialogPresence key={scope}>
+        {open && previewRequest?.scope === scope && (
+          <PreviewLifetime release={releasePreview} request={previewRequest}>
+            <DocumentPreviewModal
+              envelope={envelope}
+              error={error}
+              reprint={printedOnce}
+              onPrint={handlePrint}
+              onPrintThermal={
+                escposPath && thermalPrintingSupported()
+                  ? handlePrintThermal
+                  : undefined
+              }
+              thermalState={thermalState}
+              thermalError={thermalError}
+              askingForPaper={shouldAskForPaper(printStage)}
+              onConfirmPaper={handleConfirmPaper}
+              onDenyPaper={handleDenyPaper}
+              onForgetPrinter={
+                printerRole && thermalPrintingSupported()
+                  ? handleForgetPrinter
+                  : undefined
+              }
+              printerForgotten={printerForgotten}
+              printerAmbiguity={printerAmbiguity}
+              onClose={() => {
+                if (thermalState === "printing") return;
+                const proximo = nextPrintStage(printStage, "preview-closed");
+                setPrintStage(proximo);
+                // A pergunta SEGURA a previa: fechar sem responder apagava a
+                // pergunta e o claim reoferecia a mesma comanda depois.
+                if (shouldAskForPaper(proximo)) return;
+                if (requestRef.current) {
+                  requestRef.current.closing = true;
+                  requestRef.current.clearPrint?.();
+                }
+                document.body.classList.remove("printing-document");
+                setThermalState("idle");
+                setOpen(false);
+                // `printedOnce` so vira true depois de um desfecho REAL: no caminho
+                // termico, o `write` na porta resolvido; no do navegador, o "sim"
+                // do operador. Fechar sem responder deixa o pedido na fila.
+                onClosed?.({ impresso: printedOnce });
+              }}
+            />
+          </PreviewLifetime>
+        )}
+      </DialogPresence>
     </>
   );
 }

@@ -1,3 +1,5 @@
+import branches from "./pt-BR.settings-branches.ts";
+import sections from "./pt-BR.settings-sections.ts";
 /**
  * Parte "settings" do catalogo pt-BR. Vive fora do nucleo porque so aparece
  * atras de uma unica fronteira lazy — a rota de Configuracoes — e quem nunca
@@ -16,6 +18,281 @@
  */
 const ptBRSettings = {
   settings: {
+    branches,
+    sections,
+    kit: {
+      help: {
+        open: "Ajuda sobre",
+        what: "O que faz",
+        where: "Onde aparece",
+        how: "Como usar",
+        impact: "Impacto da alteração",
+      },
+      crumb: {
+        root: "Configurações",
+        open: "Trocar de seção de Configurações",
+        sections: "Seções de Configurações",
+        draftElsewhere: "há alterações não salvas em outra seção",
+        draftNote:
+          "Há alterações não salvas em outra seção: salve ou descarte lá.",
+      },
+      // Só leitura, em duas linhas a 360 px (a frase longa de
+      // `settings.readOnly` dava três).
+      readOnly: "Só leitura: falta a permissão de alterar configurações.",
+      nav: {
+        label: "Destinos desta seção",
+        group: "Ajustes",
+        ok: "Tudo certo",
+        issues_one: "{{count}} ponto pede atenção",
+        issues_other: "{{count}} pontos pedem atenção",
+        index: "Todas as configurações",
+      },
+      save: {
+        saved: "Tudo salvo",
+        savedAt: "Tudo salvo · {{time}}",
+        saving: "Salvando…",
+        error: "Não foi salvo · confira",
+        draft: "Alteração não salva",
+        session: "Atualizando seu acesso…",
+        readonly: "Só leitura",
+        idle: "Nada alterado",
+        loading: "Carregando…",
+        unread: "Leitura não confirmada",
+      },
+      board: { edit: "Editar" },
+      drawer: {
+        close: "Fechar",
+        where: "Vale em: {{where}}",
+        tabs: "Partes de {{title}}",
+      },
+      footer: {
+        simple: "Cada escolha salva sozinha, na hora.",
+        readOnly: "Só leitura: nada aqui grava.",
+        blocked: "Nada grava até a leitura voltar.",
+        listHint: "Cada item tem o próprio botão de salvar.",
+        done: "Concluir",
+        draftIdle: "Nada mudou ainda",
+        dirty: "Não salvo",
+        dirtyHint: "Salve ou descarte antes de sair.",
+        saving: "Salvando…",
+        savedAt: "Salvo às {{time}}",
+        retry: "Tentar de novo",
+        discard: "Descartar",
+        discardAsk: "Descartar as alterações que não foram salvas?",
+        keepEditing: "Continuar editando",
+        discardConfirm: "Descartar",
+      },
+      field: {
+        saving: "Salvando…",
+        saved: "Salvo",
+        savedTime: "às {{time}}",
+        notSaved: "Não foi salvo",
+        retry: "Tentar de novo",
+      },
+      preview: {
+        title: "Prévia",
+        current: "Na filial",
+        show: "Ver como aparece",
+        close: "Fechar a prévia",
+        example: "Exemplo",
+        draft: "Prévia · ainda não salvo",
+      },
+      mobile: {
+        back: "Voltar ao início",
+        areaOk: "Em dia",
+        areaIssues_one: "{{count}} pendência",
+        areaIssues_other: "{{count}} pendências",
+      },
+      index: {
+        title: "Todas as configurações",
+        search: "Buscar um ajuste",
+        close: "Fechar o índice",
+        result_one: "{{count}} ajuste",
+        result_other: "{{count}} ajustes",
+      },
+    },
+    arrivalLeave: {
+      title: "Sair sem salvar os ajustes da ALI?",
+      description: "Os ajustes ainda não salvos nesta tela serão descartados.",
+      discard: "Descartar e sair",
+      keep: "Continuar editando",
+    },
+    fiscalLeave: {
+      title: "Sair sem guardar as alterações da nota fiscal?",
+      description:
+        "Os dados ainda não salvos, a planilha não aplicada e o certificado, senha ou CSC digitados serão descartados desta tela.",
+      discard: "Descartar e sair",
+      keep: "Continuar editando",
+    },
+    general: {
+      leave: {
+        title: "Descartar alterações de entrega?",
+        description:
+          "O endereço, o ponto no mapa ou as faixas que você editou ainda não foram salvos. Sair desta seção perde essas alterações.",
+        discard: "Descartar e sair",
+        keep: "Continuar editando",
+      },
+      help: {
+        fuso: {
+          what: "Define o relógio oficial desta filial.",
+          how: "Escolha o fuso da cidade e confirme a troca após conferir a prévia.",
+          impact:
+            "Muda horários da loja e cortes de relatórios, reservas e caixa. Os aparelhos atualizam a região.",
+        },
+        moeda: {
+          what: "Define a moeda usada para mostrar e cobrar os valores da filial.",
+          how: "Confira preços e contratos antes de escolher e confirmar a moeda.",
+          impact:
+            "Nenhum valor é convertido. Um produto de 10 continua com o número 10 na nova moeda.",
+        },
+        idioma: {
+          what: "Escolhe o idioma e o formato de números e datas no painel.",
+          how: "Escolha a opção, confira a prévia e confirme a troca.",
+          impact:
+            "Toda a equipe desta filial recebe a alteração. Valores monetários continuam os mesmos.",
+        },
+        saida: {
+          what: "Marca o endereço e a entrada usados para saída e retorno das entregas.",
+          how: "Informe o endereço, localize no mapa, ajuste o pino na entrada e salve o ponto confirmado.",
+          impact:
+            "Distâncias, rotas e taxas usam este ponto após salvar. Localizar sozinho não salva a alteração.",
+        },
+        faixas: {
+          what: "Define a região atendida e a taxa por distância.",
+          how: "Revise o raio e cada faixa de distância e valor, depois use Salvar zonas.",
+          impact:
+            "As novas regras de entrega entram em vigor após salvar; os pedidos usam a cotação confirmada pelo servidor.",
+        },
+      },
+      areas: {
+        inicio: {
+          label: "Início",
+          question: "A filial marca a hora, o dinheiro e o idioma certos?",
+        },
+        entregas: {
+          label: "Entregas",
+          question: "De onde saem as entregas e quanto custa cada distância?",
+        },
+      },
+      panels: {
+        fuso: {
+          title: "Fuso horário",
+          question: "Que horas são na sua filial?",
+          where: "reservas, caixa, turnos e relatórios",
+        },
+        moeda: {
+          title: "Moeda",
+          question: "Em que moeda a filial cobra?",
+          where: "cardápio, loja online, contas e relatórios",
+        },
+        idioma: {
+          title: "Idioma",
+          question: "Em que idioma e formato a equipe lê?",
+          where: "todo o painel desta filial, datas e números",
+        },
+        saida: {
+          title: "Ponto de saída",
+          question: "De onde saem as entregas?",
+          where: "rotas, distância e taxa de cada entrega",
+          tabs: { endereco: "Endereço", mapa: "Ponto no mapa" },
+          tabsShort: { endereco: "Endereço", mapa: "Mapa" },
+        },
+        faixas: {
+          title: "Faixas e taxas",
+          question: "Quanto custa entregar em cada distância?",
+          where: "taxa de entrega do pedido e raio atendido",
+        },
+      },
+      home: {
+        now: "Agora na filial",
+        checks: "Está tudo certo?",
+        hourOk: "Hora da filial: {{zone}} · {{offset}}",
+        hourDevice:
+          "Este aparelho marca {{time}} ({{zone}}): o painel segue a filial.",
+        currencyOk: "Preços em {{currency}}",
+        localeOk: "Painel em {{locale}}",
+        deliveryOk: "Entregas saem de {{address}}",
+        delivery_missing: "Entregas sem ponto de saída",
+        delivery_unknown: "Não foi possível conferir as entregas",
+        delivery_loading: "Conferindo as entregas…",
+      },
+      summary: { now: "Agora na filial" },
+      cards: {
+        saidaPoint: "ponto marcado no mapa",
+        saidaOk: "Confirmado no mapa",
+        saidaPin: "Saída e volta",
+        saidaMissing: "Falta definir",
+        saida_missing: "Sem ponto de saída",
+        saida_unknown: "Não foi possível ler",
+        saida_loading: "Conferindo…",
+        faixasUnread: "Faixas ainda não lidas",
+        faixasValue_one: "{{count}} faixa · raio de {{km}} km",
+        faixasValue_other: "{{count}} faixas · raio de {{km}} km",
+      },
+      fuso: {
+        deviceSame:
+          "Este aparelho ({{zone}}) marca a mesma hora da filial: {{time}}.",
+        deviceDiffers:
+          "Este aparelho está em {{zone}} e marca {{time}}. O painel sempre mostra a hora da filial.",
+        deviceUnknown:
+          "O painel sempre mostra a hora da filial, qualquer que seja o fuso deste aparelho.",
+        // A pergunta no cartão (decisão de 11/10/2026): o fuso move o horário
+        // da loja online e o dia de corte de relatórios, caixa e reservas, e
+        // recarrega todos os aparelhos da filial. Cada frase em até 2 linhas
+        // a 360 px.
+        confirm: {
+          question: "Trocar o fuso da filial?",
+          store:
+            "Loja online, relatórios, caixa e reservas passam a seguir a hora de {{zone}}.",
+          devices: "Todos os aparelhos da filial recarregam agora.",
+          back: "Para voltar, troque o fuso de novo aqui.",
+          keep: "Manter {{from}}",
+          confirm: "Trocar o fuso",
+        },
+      },
+      moeda: {
+        keep: "Manter {{from}}",
+        // A frase do diálogo antigo, em duas linhas a 360 px.
+        noConversion:
+          "Nenhum preço é convertido: cada produto mantém o número, na moeda nova.",
+      },
+      idioma: {
+        effect: "Muda o idioma do painel de toda a equipe desta filial.",
+        confirm: {
+          question: "Trocar o idioma do painel desta filial?",
+          team: "Toda a equipe desta filial passa a ver o painel em {{to}}.",
+          format: "Datas, números e dinheiro passam ao formato {{to}}.",
+          back: "Para voltar, troque o idioma de novo aqui.",
+          keep: "Manter {{from}}",
+          confirm: "Trocar o idioma",
+        },
+      },
+      entregas: {
+        readOnly:
+          "Você vê, mas não altera: falta a permissão de configurar entregas.",
+        saidaHint: "O ponto só vale depois de “Salvar ponto confirmado”.",
+        faixasHint: "As faixas só valem depois de “Salvar zonas”.",
+        // Com edição pendente no painel de entregas (2 linhas a 360 px).
+        dirtyHint: "Não salvo: salve acima ou descarte.",
+      },
+      preview: {
+        title: "Como aparece",
+        order: "Pedido 0128 · Mesa 4",
+        item1: "Prato executivo",
+        item2: "Suco de laranja",
+        total: "Total",
+        reservation: "Reserva · {{date}} · {{time}}",
+        cash: "Fechamento de caixa · {{date}}",
+        hint: "Números de exemplo, no fuso, na moeda e no idioma da filial.",
+        deliveryTitle: "Taxa por distância",
+        upTo: "até {{km}} km",
+        beyond: "além de {{km}} km",
+        outOfRange: "fora do raio",
+        lastZone: "Entre {{from}} e {{to}} km vale a taxa da última faixa.",
+        deliveryLine: "Entrega a {{km}} km · taxa {{fee}}",
+        noZones: "As faixas de entrega ainda não foram lidas.",
+      },
+    },
     kicker: "Configurações da filial",
     title: "Configurações",
     changeSection: "Trocar seção",
@@ -46,6 +323,9 @@ const ptBRSettings = {
       storefront: "Loja pública",
       paymentAccount: "Recebimento",
       sinapseArrival: "ALI Chegada",
+      // Nota fiscal (passo F1): o texto chega com o painel, por import(), em
+      // fiscal-locale.ts (fora de LOCALE_PARTS); aqui so o nome da aba.
+      fiscal: "Nota fiscal",
     },
 
     /*
@@ -78,10 +358,14 @@ const ptBRSettings = {
           "O envio confirma a entrada na fila do Windows. Confira a saída do papel.",
       },
       connectivityTitle: "Pedidos de todos os aparelhos",
-      connectivityDescription: "Celulares, tablets e computadores enviam os pedidos para a filial. Configure as impressoras no computador central; os aparelhos dos garçons não precisam parear com elas. Mantenha o MaWall para Windows aberto com um usuário autorizado a consultar pedidos e documentos e a imprimir em cada destino configurado.",
-      connectivityNetwork: "Rede ou Wi-Fi: instale a impressora térmica no computador central pelo endereço IP ou pelo driver do fabricante. Escolha a fila de cozinha, bar ou caixa abaixo.",
-      connectivityBluetooth: "Bluetooth ou USB: pareie e instale a impressora no sistema do computador central. Ela precisa aparecer como impressora instalada e aceitar ESC/POS. Modelos Bluetooth que exigem um aplicativo próprio não são compatíveis automaticamente.",
-      connectivityBrowser: "A conexão direta pelo navegador depende do aparelho e do modelo. iPhone e iPad podem enviar pedidos normalmente usando o computador central para imprimir.",
+      connectivityDescription:
+        "Celulares, tablets e computadores enviam os pedidos para a filial. Configure as impressoras no computador central; os aparelhos dos garçons não precisam parear com elas. Mantenha o MaWall para Windows aberto com um usuário autorizado a consultar pedidos e documentos e a imprimir em cada destino configurado.",
+      connectivityNetwork:
+        "Rede ou Wi-Fi: instale a impressora térmica no computador central pelo endereço IP ou pelo driver do fabricante. Escolha a fila de cozinha, bar ou caixa abaixo.",
+      connectivityBluetooth:
+        "Bluetooth ou USB: pareie e instale a impressora no sistema do computador central. Ela precisa aparecer como impressora instalada e aceitar ESC/POS. Modelos Bluetooth que exigem um aplicativo próprio não são compatíveis automaticamente.",
+      connectivityBrowser:
+        "A conexão direta pelo navegador depende do aparelho e do modelo. iPhone e iPad podem enviar pedidos normalmente usando o computador central para imprimir.",
       title: "Impressoras deste terminal",
       description:
         "Cada tipo de documento sai na impressora que você escolheu aqui neste aparelho. O vínculo é do navegador deste terminal: não vale para os outros terminais da filial e não é enviado ao servidor.",
@@ -121,8 +405,10 @@ const ptBRSettings = {
         production: "Produção — vendas reais",
         sandbox: "Teste — sem dinheiro real",
         help: "A escolha só entra em vigor depois de concluir a autorização. Vale para Pix, cartão e Point desta filial.",
-        testNotice: "Use contas e cartões de teste. Pagamentos simulados não representam dinheiro recebido; volte para produção antes de vender.",
-        sessionHint: "O Mercado Pago usa a conta que estiver aberta no navegador. Entre na conta vendedora desejada antes de continuar.",
+        testNotice:
+          "Use contas e cartões de teste. Pagamentos simulados não representam dinheiro recebido; volte para produção antes de vender.",
+        sessionHint:
+          "O Mercado Pago usa a conta que estiver aberta no navegador. Entre na conta vendedora desejada antes de continuar.",
         confirm: "Esta autorização será para: {{environment}}.",
       },
       branchHint:
@@ -183,9 +469,12 @@ const ptBRSettings = {
           "A autorização desta conta venceu. O Pix online desta filial não cobra até o vínculo ser refeito.",
       },
       callback: {
-        linkedSandbox: "Vínculo de teste concluído. Os pagamentos desta filial serão simulados.",
-        environment_mismatch: "O Mercado Pago devolveu credenciais de um ambiente diferente do solicitado. O vínculo anterior foi preservado; confira a conta e refaça a autorização.",
-        state_stale: "O vínculo mudou enquanto a autorização estava aberta. A conta atual foi preservada. Recarregue o painel e comece novamente.",
+        linkedSandbox:
+          "Vínculo de teste concluído. Os pagamentos desta filial serão simulados.",
+        environment_mismatch:
+          "O Mercado Pago devolveu credenciais de um ambiente diferente do solicitado. O vínculo anterior foi preservado; confira a conta e refaça a autorização.",
+        state_stale:
+          "O vínculo mudou enquanto a autorização estava aberta. A conta atual foi preservada. Recarregue o painel e comece novamente.",
         linked:
           "Conta vinculada. As próximas vendas online desta filial caem nela.",
         linkedUnverified:
@@ -1545,7 +1834,8 @@ const ptBRSettings = {
           "Este mesmo arquivo está sendo importado agora por outro envio. Aguarde alguns segundos e recarregue a conciliação.",
         headerUnknown:
           "O cabeçalho não tem as colunas do relatório de liberações (DATE, SOURCE_ID, DESCRIPTION, GROSS_AMOUNT…). Exporte o relatório certo.",
-        tooLarge: "O arquivo passa de 5 MB ou de 50 mil linhas. Exporte um período menor.",
+        tooLarge:
+          "O arquivo passa de 5 MB ou de 50 mil linhas. Exporte um período menor.",
         hashMismatch:
           "O arquivo recebido pelo servidor não é o que o navegador leu. Escolha o arquivo de novo e reenvie.",
         branchRequired:

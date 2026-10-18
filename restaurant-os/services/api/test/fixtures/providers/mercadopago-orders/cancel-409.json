@@ -1,0 +1,15 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "R3 https://www.mercadopago.com.br/developers/pt/reference/in-person-payments/point/orders/cancel-order/post",
+  "aviso": "Corpo montado sobre o exemplo da DOCUMENTACAO do Mercado Pago (lida em 15/10/2026), com os campos listados em \"adaptacao\" trocados para o estado deste arquivo; NAO veio do simulador nem de aparelho. O PK-01/PK-21 regrava com a resposta real.",
+  "adaptacao": "status 409 e codigo cannot_cancel_order vem da tabela de erros de R3; o FORMATO do corpo de erro NAO e documentado e foi montado como errors[].code/message",
+  "status": 409,
+  "body": {
+    "errors": [
+      {
+        "code": "cannot_cancel_order",
+        "message": "The order status does not allow cancellation."
+      }
+    ]
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "origem": "montado-pelo-mawall",
+  "fonte": "https://doc.focusnfe.com.br/reference/emitir_nfce.md e https://campos.focusnfe.com.br/nfe/NotaFiscalXML.html (nomes dos campos, lidos em 16/10/2026)",
+  "aviso": "O CORPO QUE O MAWALL MANDA, calculado a mao a partir do cenario (o montador tem de chegar byte a byte a ele). Nomes fora da pagina da NFC-e (valor_outras_despesas, codigo_barras_*) ficam A CONFIRMAR na prova do fim (T1-T4).",
+  "cenario": "Balcao, homologacao, Simples com excesso de sublimite (CRT 2, CST 41), SP. Prato do dia 3 por 100,00 (unitario 33.3333333333). Linha residual do canal 1,50 em outras despesas. Servico 10,00 FORA da nota (sai do vale, o pagamento sem grupo de cartao). Cortesia 5,00 vira desconto; o registro pendente de 2,00 nao e pagamento. Vale-refeicao 30,00 vira 20,00 com o tPag 11 (nunca 05) e credito 76,50 na Point Smart pela API de Orders (tipo_integracao 1, Mastercard). Primeiro item com o texto da homologacao.",
+  "corpo": {
+    "cnpj_emitente": "11222333000181",
+    "data_emissao": "2026-10-16T12:00:00-03:00",
+    "natureza_operacao": "VENDA AO CONSUMIDOR",
+    "presenca_comprador": "1",
+    "modalidade_frete": "9",
+    "local_destino": "1",
+    "items": [
+      {
+        "numero_item": "1",
+        "codigo_produto": "PF-DIA",
+        "descricao": "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL",
+        "codigo_ncm": "21069090",
+        "cfop": "5102",
+        "unidade_comercial": "UN",
+        "quantidade_comercial": "3.0000",
+        "valor_unitario_comercial": "33.3333333333",
+        "valor_bruto": "100.00",
+        "unidade_tributavel": "UN",
+        "quantidade_tributavel": "3.0000",
+        "valor_unitario_tributavel": "33.3333333333",
+        "codigo_barras_comercial": "SEM GTIN",
+        "codigo_barras_tributavel": "SEM GTIN",
+        "valor_desconto": "5.00",
+        "valor_outras_despesas": "1.50",
+        "icms_origem": "0",
+        "icms_situacao_tributaria": "41"
+      }
+    ],
+    "formas_pagamento": [
+      {
+        "forma_pagamento": "11",
+        "valor_pagamento": "20.00"
+      },
+      {
+        "forma_pagamento": "03",
+        "valor_pagamento": "76.50",
+        "tipo_integracao": "1",
+        "cnpj_credenciadora": "10573521000191",
+        "bandeira_operadora": "02",
+        "numero_autorizacao": "987654"
+      }
+    ]
+  }
+}

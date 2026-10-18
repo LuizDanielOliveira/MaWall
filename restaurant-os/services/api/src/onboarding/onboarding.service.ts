@@ -17,7 +17,10 @@ import { EntitlementsService } from '../commercial/entitlements.service';
 import { ensureBranchSettingsWithin } from '../settings/ensure-branch-settings';
 import { saleAvailabilityWhere } from '../products/sale-availability';
 
-import { STANDARD_ONBOARDING_STEPS } from './onboarding-steps';
+import {
+  canonicalStepRequired,
+  STANDARD_ONBOARDING_STEPS,
+} from './onboarding-steps';
 
 export { STANDARD_ONBOARDING_STEPS };
 
@@ -155,25 +158,27 @@ export class OnboardingService {
           })),
         }),
       });
-      return started;
+      return withCanonicalSteps(started);
     });
   }
 
-  current(tenantId: string, branchId?: string | null) {
-    return this.prisma.onboardingRun.findFirst({
+  async current(tenantId: string, branchId?: string | null) {
+    const run = await this.prisma.onboardingRun.findFirst({
       where: { tenantId, branchId: branchId ?? null },
       include: { steps: { orderBy: { sortOrder: 'asc' } } },
       orderBy: { createdAt: 'desc' },
     });
+    return run && withCanonicalSteps(run);
   }
 
-  platformSummary(tenantId: string) {
-    return this.prisma.onboardingRun.findMany({
+  async platformSummary(tenantId: string) {
+    const runs = await this.prisma.onboardingRun.findMany({
       where: { tenantId },
       include: { steps: { orderBy: { sortOrder: 'asc' } } },
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
+    return runs.map(withCanonicalSteps);
   }
 
   async setStep(input: {
@@ -276,7 +281,7 @@ export class OnboardingService {
         after: auditJson(updatedStep),
         metadata: { runId: run.id, runStatus: status },
       });
-      return { ...updated, steps };
+      return withCanonicalSteps({ ...updated, steps });
     });
   }
 
@@ -298,25 +303,21 @@ export class OnboardingService {
         include: { steps: true },
       });
       if (!run) throw new BadRequestException('Onboarding nao encontrado.');
-      if (run.status === OnboardingRunStatus.COMPLETED) return run;
+      if (run.status === OnboardingRunStatus.COMPLETED) {
+        return withCanonicalSteps(run);
+      }
       if (run.status === OnboardingRunStatus.CANCELLED) {
         throw new ConflictException('O onboarding foi cancelado.');
       }
+      // `deriveRunStatus` le a lista canonica, nao o `required` gravado: uma
+      // execucao READY de binario antigo so conclui se as etapas obrigatorias
+      // de HOJE estiverem completas. A nota fiscal nao esta entre elas desde
+      // 15/10/2026 (onboarding-steps.ts), entao a conclusao nao a reavalia mais.
       if (deriveRunStatus(run.steps) !== OnboardingRunStatus.READY) {
         throw new ConflictException(
           'Ainda existem etapas obrigatorias pendentes.',
         );
       }
-      // Nao confie em required/status persistidos por binarios antigos. A
-      // prontidao fiscal e reavaliada no instante da conclusao, fail-closed.
-      const fiscal = await this.systemVerification(tx, {
-        tenantId: input.tenantId,
-        branchId: input.branchId ?? null,
-        key: 'fiscal_setup',
-        steps: run.steps,
-        baselineStartedAt: run.startedAt ?? run.createdAt,
-      });
-      if (!fiscal.passed) throw new ConflictException(fiscal.summary);
       const completed = await tx.onboardingRun.update({
         where: {
           tenantId_id: { tenantId: input.tenantId, id: run.id },
@@ -337,7 +338,7 @@ export class OnboardingService {
         before: auditJson(run),
         after: auditJson(completed),
       });
-      return completed;
+      return withCanonicalSteps(completed);
     });
   }
 
@@ -429,7 +430,7 @@ export class OnboardingService {
           verifier: verification.verifier,
         },
       });
-      return { ...updated, steps };
+      return withCanonicalSteps({ ...updated, steps });
     });
   }
 
@@ -693,12 +694,13 @@ export class OnboardingService {
             step.status !== OnboardingStepStatus.COMPLETED,
         )
         .forEach((step) => incomplete.add(step.key));
+      // A nota fiscal entra so como fato da revisao, nunca como pendencia:
+      // desde 15/10/2026 a filial vai ao ar sem ela e a liga quando quiser.
       const fiscal = await this.fiscalVerification(
         tx,
         input.tenantId,
         branchId ?? null,
       );
-      if (!fiscal.passed) incomplete.add('fiscal_setup');
       const incompleteKeys = [...incomplete];
       const passed = incompleteKeys.length === 0;
       return verification(
@@ -749,7 +751,7 @@ export class OnboardingService {
       'fiscal.issuance-readiness.v2',
       passed
         ? 'Emissao e cancelamento NFC-e homologados para a filial.'
-        : 'Go-live bloqueado: falta emissor NFC-e homologado ligado ao fechamento e cancelamento.',
+        : 'Nota fiscal opcional, ainda nao ligada: a filial ja opera sem ela.',
       {
         branchId,
         activeFiscalMirrorConnections: mirrorConnections,
@@ -821,7 +823,23 @@ export function normalizeOnboardingEvidence(
 }
 
 function isRequiredStep(step: { key: string; required: boolean }) {
-  return step.required || REQUIRED_ONBOARDING_STEP_KEYS.has(step.key);
+  return canonicalStepRequired(step.key, step.required);
+}
+
+/**
+ * O que sai pela API diz o `required` canonico, para a tela mostrar
+ * "Opcional" na nota fiscal de uma execucao gravada antes de 15/10/2026.
+ */
+function withCanonicalSteps<
+  T extends { steps: Array<{ key: string; required: boolean }> },
+>(run: T): T {
+  return {
+    ...run,
+    steps: run.steps.map((step) => ({
+      ...step,
+      required: canonicalStepRequired(step.key, step.required),
+    })),
+  };
 }
 
 function verification(

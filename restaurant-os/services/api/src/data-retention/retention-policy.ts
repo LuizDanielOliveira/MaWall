@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-10-17.v21';
+export const RETENTION_POLICY_VERSION = '2026-10-17.v23';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -1451,6 +1451,50 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
       'Referencia PSP e consentimento, sem PAN/CVV. A anonimizacao da conta impede uso; o monitor diario elimina o customer no PSP antes da referencia local. Falha/revogacao do merchant conserva a referencia para retentativa, nunca declara purga externa concluida.',
   },
   {
+    // PK-30 (16/10/2026), a caixa de entrada da Point Mini: um item por
+    // pagamento aprovado de cartao lido da conta do Mercado Pago da filial. O
+    // item VINCULADO segue o comprovante (`CardMachineReceipt`, que prova
+    // dinheiro que entrou); o DISPENSADO ("Nao e de conta") e o VENCIDO sao o
+    // rastro do fechamento do caixa ("Mini sem conta"). Nenhum dado do
+    // pagador: quatro ultimos digitos, bandeira, valor e a dica de mesa (so
+    // digitos; a descricao crua nunca e gravada). A nota da dispensa e do
+    // operador, ate 200. Arquivo como o razao comercial, nunca DELETE.
+    // DECISAO sobre a secao 4.10 ("dispensados ficam ate o fechamento do
+    // mes"): lida como piso de visibilidade, nao como prazo de purga. O
+    // dispensado tem de existir pelo menos ate o fechamento do mes (e la que
+    // "Mini sem conta" e conferido); purga-lo depois pediria um executor de
+    // DELETE novo para uma linha sem dado pessoal, e o vinculado na mesma
+    // tabela segue o comprovante (5 anos). Fica tudo no prazo do comprovante.
+    key: 'card-machine-inbox-item',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'CardMachineInboxItem',
+    table: 'CardMachineInboxItem',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: false,
+    rationale:
+      'Rastro de pagamento aprovado na Point Mini: vinculado segue o comprovante, dispensado e vencido aparecem no fechamento do caixa; arquivo de 5 anos como o razao comercial, sem dado do pagador (so os quatro ultimos digitos).',
+  },
+  {
+    // O cursor da sincronizacao, uma linha por filial: hora da ultima leitura,
+    // fim da janela e o codigo da ultima falha. Reconstruivel (sem ele, a
+    // passada seguinte le as 12 h de novo), mas fica com a caixa de entrada
+    // pela mesma politica de arquivo: e a prova de quando a filial leu a conta.
+    key: 'card-machine-inbox-cursor',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'CardMachineInboxCursor',
+    table: 'CardMachineInboxCursor',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: false,
+    rationale:
+      'Cursor tecnico da leitura da conta do Mercado Pago por filial, sem dado pessoal; acompanha a politica da caixa de entrada.',
+  },
+  {
     key: 'loyalty-ledger-entry',
     dataClass: 'COMMERCIAL_LEDGER',
     model: 'LoyaltyLedgerEntry',
@@ -1462,6 +1506,87 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     containsPotentialPersonalData: false,
     rationale:
       'O razao dos pontos do clube: cada credito, resgate, expiracao e estorno, com o id da conta como unico vinculo pessoal — e esse id sobrevive a anonimizacao como lapide. Ponto e EQUIVALENTE A DINHEIRO (o resgate vira cupom com valor), entao a linha e guardada como o razao comercial: 5 anos, arquivo, nunca DELETE por relogio.',
+  },
+  /*
+   * A NOTA FISCAL (NFC-e), passo F2 — 16/10/2026.
+   *
+   * A nota, as idas ao provedor e o diario dela. A guarda e a do razao
+   * comercial, no MESMO molde: 1.825 dias, so arquivo, nunca DELETE por
+   * relogio. O documento fiscal se guarda pelo prazo decadencial do tributo
+   * (cinco anos, CTN art. 173), e e o restaurante quem responde por ele; o
+   * XML original mora no armazenamento privado e segue a mesma regra. Como
+   * em todo prazo fiscal deste repositorio, os cinco anos sao hipotese ate a
+   * validacao juridica (docs/lgpd-inventario-dados-pessoais.md).
+   *
+   * POR QUE ESTA CLASSE, e nao uma classe nova: `COMMERCIAL_LEDGER` ja e
+   * "cinco anos, ARCHIVE_ONLY" e ja guarda o rastro de dinheiro do
+   * restaurante (caixa de entrada da Mini, razao do clube). Uma classe nova
+   * pediria recompor as CHECKs de `DataRetentionRun` e `DataRetentionHold`
+   * (DROP CONSTRAINT, achado bloqueante da revisao de migracao) para
+   * descrever a MESMA disposicao. E como a classe nunca purga
+   * (`classesPurgaveis` exige recursos todos DELETE), nada aqui sai por
+   * relogio.
+   *
+   * O dado pessoal e um so: o CPF/CNPJ do consumidor que pediu a nota
+   * (`recipientTaxId`), guardado por obrigacao legal (LGPD art. 7, II e art.
+   * 16, I). Ele esta declarado em `PERSONAL_DATA_MODELS`, com a decisao
+   * PRESERVE do encerramento de conta (`tenant-offboarding-plan.ts`, que
+   * valida o par no carregamento) e a linha do inventario
+   * (docs/lgpd-inventario-dados-pessoais.md). As tentativas e o diario
+   * nao copiam o CPF: o diario guarda codigos e valores, e a CHECK limita o
+   * tamanho do `detail`.
+   */
+  {
+    key: 'fiscal-document',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'FiscalDocument',
+    table: 'FiscalDocument',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Nota fiscal de consumidor (NFC-e) da conta: chave, protocolo, serie, numero, total e o CPF/CNPJ do destinatario quando pedido. Obrigacao fiscal de 5 anos do restaurante; arquivo como o razao comercial, nunca DELETE por relogio. O XML original fica no armazenamento privado, citado pela chave do objeto e pelo SHA-256.',
+  },
+  {
+    key: 'fiscal-number-void',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'FiscalNumberVoid',
+    table: 'FiscalNumberVoid',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Pedido e resultado de inutilizacao de numeracao NFC-e, com motivo e autoria. Preserva a prova fiscal e o hash do XML privado no mesmo horizonte do documento fiscal; sem exclusao automatica.',
+  },
+  {
+    key: 'fiscal-document-attempt',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'FiscalDocumentAttempt',
+    table: 'FiscalDocumentAttempt',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: false,
+    rationale:
+      'Cada ida ao provedor fiscal (emitir ou cancelar), com a chave idempotente por conta, o codigo HTTP e o codigo do desfecho. E a prova de efeito desconhecido numa emissao e acompanha a nota pelo mesmo prazo; sem dado pessoal.',
+  },
+  {
+    key: 'fiscal-document-event',
+    dataClass: 'COMMERCIAL_LEDGER',
+    model: 'FiscalDocumentEvent',
+    table: 'FiscalDocumentEvent',
+    timestampColumn: 'occurredAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'MONTHLY_CANDIDATE',
+    containsPotentialPersonalData: false,
+    rationale:
+      'Diario da nota fiscal, so de acrescimo: criada, enviada, autorizada, recusada, cancelada, XML guardado. Explica a nota diante do contador e da SEFAZ e acompanha o documento pelo mesmo prazo; codigos e valores, sem o XML nem o CPF.',
   },
   {
     key: 'customer-note',
@@ -1670,6 +1795,7 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
       'customerName',
       'customerPhone',
       'customerNote',
+      'fiscalRecipientTaxId',
       'addressLabel',
       'addressStreet',
       'addressNumber',
@@ -1950,6 +2076,20 @@ export const PERSONAL_DATA_MODELS: readonly PersonalDataModelDeclaration[] = [
     fields: ['displayName'],
     retentionKey: null,
     note: 'SEM PRAZO POR RELOGIO, DECIDIDO EM 30/08/2026. displayName e bandeira e quatro ultimos digitos do cartao do LOJISTA — a contraparte do contrato entre a plataforma e o restaurante, e nao dado de cliente final. Ela pertence ao ledger comercial e some quando a fatura puder sumir, nao antes (tenant-offboarding-plan.ts, PRESERVE). Declara-la como recurso ARCHIVE_ONLY so para ganhar visibilidade no dryRun teria o mesmo custo medido do User: archiveResource usa row_to_json(t), e credentialRef — o ciphertext do cartao em arquivo, selado com AAD de tenant — entraria no arquivo. Uma referencia de credencial nao vira arquivo em troca de uma contagem de linhas.',
+  },
+  {
+    model: 'FiscalNumberVoid',
+    subject: 'EMPLOYEE',
+    fields: ['cnpj', 'reason', 'requestedBy', 'statusMessage'],
+    retentionKey: 'fiscal-number-void',
+    note: 'Autoria, justificativa livre e mensagem do desfecho podem identificar pessoas. A inutilizacao e prova fiscal; preservar no encerramento acompanha a politica existente do documento fiscal, sem copiar credenciais ou certificado.',
+  },
+  {
+    model: 'FiscalDocument',
+    subject: 'CUSTOMER',
+    fields: ['recipientTaxId'],
+    retentionKey: 'fiscal-document',
+    note: 'Art. 7 II e art. 16 I (obrigacao legal) — nota fiscal, passo F2, 16/10/2026. O CPF/CNPJ que o consumidor pediu na NFC-e e parte do documento fiscal autorizado pela SEFAZ e do XML guardado no armazenamento privado: 1.825 dias, ARCHIVE_ONLY, como o razao comercial (CTN art. 173; prazo ainda hipotese ate a validacao juridica). Nao e redigido no encerramento da conta nem por pedido do titular: alterar a nota danificaria prova fiscal (tenant-offboarding-plan.ts, PRESERVE). A tela mostra o numero mascarado (fiscal-document.view.ts); a tentativa e o diario nao copiam o CPF.',
   },
 ] as const;
 

@@ -21,7 +21,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -45,9 +45,26 @@ import {
   parseMoneyInput,
 } from "../../ui/formatters";
 import { paymentMethodLabel } from "../billing/billing.utils";
+import { CardMachineLinkPicker } from "../billing/CardMachineLinkPicker";
+import {
+  cardMachineReceiptLabel,
+  useCardMachineAvailability,
+} from "../billing/card-machine-labels";
 import { splitRemainingCents } from "../billing/payment-balances";
 import { PrintButton } from "../documents/PrintButton";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import "./payment-panel.css";
+
+/*
+ * A nota fiscal da conta da mesa (F5): o CPF antes de finalizar e a nota com
+ * o QR e a impressao depois. Chega por `import()` com o texto fiscal; com a
+ * nota desligada na filial, nao desenha nada.
+ */
+const FiscalBillStrip = retryableLazyComponent(() =>
+  import("../settings/fiscal/fiscal-bill-entry").then((module) =>
+    module.loadFiscalBillStrip(),
+  ),
+);
 
 /*
  * Painel de pagamentos do workspace de mesa.
@@ -186,6 +203,9 @@ export function PaymentPanel({
   const flags = useOperationalFlags(token);
   const effectiveFeatureFlags = useEffectiveFeatureFlags();
   const pixOnlineEnabled = canOfferPixOnline(effectiveFeatureFlags);
+  // Point Mini NFC 2 (15/10/2026): com conta do Mercado Pago ativa, o cartao
+  // passado na maquininha pode ser achado na conta e registrado com comprovante.
+  const cardMachineAvailable = useCardMachineAvailability(token);
   const { user } = useAuth();
   const requireCourtesyReason = flags.requireCourtesyReason;
   // Duas condicoes independentes: a filial precisa PERMITIR a cortesia e o
@@ -241,9 +261,7 @@ export function PaymentPanel({
   // Alvo do registro: com divisao criada o backend EXIGE billSplitId, entao o
   // alvo e sempre um quinhao em aberto (derivado — quitou por outra via, o
   // alvo avanca sozinho para o proximo quinhao aberto).
-  const openSplits = splits.filter(
-    (split) => splitRemainingCents(split) > 0,
-  );
+  const openSplits = splits.filter((split) => splitRemainingCents(split) > 0);
   const selectedSplit =
     openSplits.find((split) => split.id === targetSplitId) ??
     (splits.length > 0 ? (openSplits[0] ?? null) : null);
@@ -599,6 +617,22 @@ export function PaymentPanel({
     }
   }
 
+  async function cardMachineLinked(next: Bill) {
+    // Mesmo desfecho do registro de sempre: a conta reflete, a frase diz quanto
+    // falta, e o proximo pagamento volta a cobrar o restante.
+    await Promise.resolve(onBillChange(next));
+    const nextRemaining = Math.max(0, next.totalCents - next.paidCents);
+    onNotify(
+      nextRemaining <= 0
+        ? t("tableOps.paypanel.notifySettled")
+        : t("tableOps.paypanel.notifyRegistered", {
+            amount: formatCurrency(amountCents ?? 0),
+            remaining: formatCurrency(nextRemaining),
+          }),
+    );
+    chargeWholeRemaining();
+  }
+
   async function createPixCharge() {
     if (!pixOnlineEnabled) {
       onNotify(t("billing.pix.disabled"), "danger");
@@ -828,6 +862,12 @@ export function PaymentPanel({
                 </span>
                 <span className="paypanel-history-main">
                   <strong>{meta.label}</strong>
+                  {payment.cardMachineReceipt &&
+                    cardMachineReceiptLabel(payment.cardMachineReceipt, t) && (
+                      <small>
+                        {cardMachineReceiptLabel(payment.cardMachineReceipt, t)}
+                      </small>
+                    )}
                   {payment.note && <small>{payment.note}</small>}
                   {reversedCents > 0 && (
                     <small className="is-reversed">
@@ -881,7 +921,23 @@ export function PaymentPanel({
    * empurrar ninguem, e a maquininha pode ocupar a mesma area sem inventar um
    * segundo lugar para a mesma ideia.
    */
-  const temPagamentoEmCurso = Boolean(pixCharge) || (terminalMethod && busy);
+  /*
+   * A Point Mini NFC 2 nao e comandada por sistema nenhum: com Debito ou
+   * Credito escolhido e conta do Mercado Pago ativa, a faixa mostra os
+   * pagamentos da conta com o mesmo valor. O botao de registrar de sempre
+   * continua valendo para quem nao achar o pagamento na lista.
+   */
+  const showCardMachine =
+    cardMachineAvailable &&
+    terminalMethod &&
+    !busy &&
+    !pixPending &&
+    !wholeBillLocked &&
+    amountCents !== null &&
+    amountCents > 0 &&
+    amountCents <= targetRemaining;
+  const temPagamentoEmCurso =
+    Boolean(pixCharge) || (terminalMethod && busy) || showCardMachine;
   const pagamentoEmCurso = temPagamentoEmCurso ? (
     <section
       className="paypanel-card paypanel-live"
@@ -955,6 +1011,17 @@ export function PaymentPanel({
           {t("tableOps.paypanel.terminalWaiting")}
         </p>
       )}
+
+      {showCardMachine && (
+        <CardMachineLinkPicker
+          token={token}
+          billId={bill.id}
+          amountCents={amountCents}
+          billSplitId={selectedSplit?.id}
+          disabled={locked}
+          onLinked={cardMachineLinked}
+        />
+      )}
     </section>
   ) : null;
 
@@ -993,6 +1060,9 @@ export function PaymentPanel({
             className="paypanel-print paypanel-print-block"
           />
         </div>
+        <Suspense fallback={null}>
+          <FiscalBillStrip billId={bill.id} billStatus={bill.status} />
+        </Suspense>
         {historyList}
       </div>
     );
@@ -1046,6 +1116,9 @@ export function PaymentPanel({
           )}
         </div>
       </header>
+      <Suspense fallback={null}>
+        <FiscalBillStrip billId={bill.id} billStatus={bill.status} />
+      </Suspense>
 
       {/* Registro de pagamento: metodo -> confirmar. */}
       {canRegister ? (

@@ -44,8 +44,10 @@ function cssBlock(selector) {
 test("o rascunho mora no painel por escopo e recarregar pede confirmacao", () => {
   assert.match(
     dashboard,
-    /readScopedSettingsDraft\(\s*settingsDraft,\s*draftScope,?\s*\)/,
+    /useSettingsDraftSession\(\s*draftScope\s*\)/,
   );
+  assert.match(dashboard, /settingsDraftScope\(user, sessionVersion\)/);
+  assert.match(dashboard, /sessionScope=\{draftScope\}/);
   assert.match(dashboard, /editSession=\{settingsEditSession\}/);
   assert.match(dashboard, /onEditSessionChange=\{updateSettingsEditSession\}/);
   // Recarregar com rascunho pergunta antes de perder.

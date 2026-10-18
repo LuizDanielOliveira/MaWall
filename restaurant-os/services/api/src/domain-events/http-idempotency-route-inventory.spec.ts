@@ -503,7 +503,21 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // usam recibos do dominio que guardam apenas { id } e releem a vista.
   // Nenhuma nova excecao ou rota sem politica: 66 explicitSkip, zero legacy.
   // +13 durable, one-shot print claim/result/review routes; replay must not regrant printer bytes.
-  total: 380,
+  // +1 REQUIRED (15/10/2026), o cartao da Point Mini NFC 2:
+  // `POST /payments/bills/:billId/card-machine-payments`, `execution: 'domain'`
+  // aberto no controller (releitura no Mercado Pago antes do kernel; registro e
+  // comprovante dentro). As duas leituras da busca sao GET. 366 / 300 / 66.
+  // Juncao de 17/10/2026 da main (+15: impressao e recebimento) com a nota
+  // fiscal e a maquininha (+11): 365 + 15 + 11 = 391.
+  // +6 (17/10/2026, nota fiscal F4/F5/F6): ligar, desligar e o CPF na nota
+  // com o recibo da classe (`execution: 'http'`, so o nosso banco); cadastrar
+  // na Focus, emitir de novo e cancelar como PROVIDER_CONVERGENCE.
+  // 391 + 6 = 397; 311 + 3 = 314; 80 + 3 = 83.
+  // +1 envio explicito de DANFE por email: claim de dominio evita repetir a acao
+  // concluida apos um duplo clique; falha de rede continua resultado incerto.
+  // +3 inutilizacao: faixa duravel, reconsulta sem reenvio e nova tentativa
+  // explicita somente depois de rejeicao definitiva, com claim atomico.
+  total: 401,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -545,10 +559,27 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // Password auth uses six purpose-bound/CAS AUTH_PROTOCOL routes. Address editing
   // retains the existing account-bound domain transaction and command receipt.
   // Garçom declara e caixa rejeita: ambos usam o kernel obrigatório (17/10/2026).
-  required: 301,
-  explicitSkip: 79,
+  // +6 em `total` (16/10/2026, nota fiscal F1, cadastro fiscal): cinco
+  // REQUIRED `execution: 'http'` atras de `@RequireTransactionalMutations('fiscal')`
+  // (`PUT /fiscal/profile`, `PUT /fiscal/categories/:categoryId/codes`,
+  // `PUT`/`DELETE /fiscal/products/:productId/codes` e
+  // `POST /fiscal/codes/import`) e um `READ_ONLY_POST`, a previa do CSV do
+  // contador, que nao grava nada. Medido: 366 + 6 = 372 em `total`,
+  // 300 + 5 = 305 em `required`, 66 + 1 = 67 em `explicitSkip`; sha repinado.
+  // +4 em `total` e `required` (16/10/2026, PK-30, caixa de entrada da Point
+  // Mini): `POST /payments/card-machine/inbox/:itemId/attach` com
+  // `execution: 'domain'` aberto no controller (releitura no Mercado Pago
+  // antes do kernel, comprovante e baixa do item dentro), e `dismiss`,
+  // `restore` e `stop-auto` com `execution: 'http'` (so o nosso banco, CAS
+  // sobre o status do item). O GET da caixa nao e inseguro. Medido: 372 + 4 =
+  // 376 em `total`, 305 + 4 = 309 em `required`; sha repinado.
+  // Juncao de 17/10/2026: 299 + 2 + 10 = 311 em `required`, 66 + 13 + 1 = 80
+  // em `explicitSkip`; sha repinado na juncao.
+  required: 315,
+  explicitSkip: 86,
   legacy: 0,
-  sha256: '4363a9eb4da67b5cd7cc54f6d9b22a6822f31223cc5152ade313797d2c4c7ac5',
+  // Email fiscal passou de http para domain: claim confirma antes da Focus.
+  sha256: '6c144691d2a4b95c1642c82c828c029f038c540b242caf127b6e83826bc3de26',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -598,6 +629,19 @@ const APPROVED_EXPLICIT_SKIPS = {
   // devolve o retrato. Repetir e o proposito da rota, e um recibo devolveria o
   // retrato da PRIMEIRA batida em todas as seguintes.
   'POST /edge-print/watch/heartbeat': 'READ_ONLY_POST',
+  // A previa do CSV do contador (nota fiscal F1): le o cardapio e devolve o
+  // plano, sem gravar linha nenhuma. POST so porque o arquivo viaja no corpo;
+  // a importacao de verdade, ao lado, leva o recibo.
+  'POST /fiscal/codes/import/preview': 'READ_ONLY_POST',
+  // Nota fiscal F4/F5/F6 (17/10/2026): falam com a Focus por ate 30 s, fora de
+  // transacao; a convergencia vem da chave derivada da conta (tentativa
+  // `nfce-issue:`/`nfce-cancel:<conta>:<n>`) e do CNPJ unico no provedor.
+  'POST /fiscal/issuer/company': 'PROVIDER_CONVERGENCE',
+  'POST /fiscal/number-voids': 'PROVIDER_CONVERGENCE',
+  'POST /fiscal/number-voids/:id/reconcile': 'PROVIDER_CONVERGENCE',
+  'POST /fiscal/number-voids/:id/retry': 'PROVIDER_CONVERGENCE',
+  'POST /fiscal/bills/:billId/reissue': 'PROVIDER_CONVERGENCE',
+  'POST /fiscal/documents/:documentId/cancel': 'PROVIDER_CONVERGENCE',
   'POST /idempotency/commands/:id/reconcile': 'IDEMPOTENCY_PROTOCOL',
   'POST /integrations/connections/:publicId/webhook-secret/rotate':
     'ONE_TIME_SECRET',
@@ -728,6 +772,9 @@ const APPROVED_DEFAULT_OFF_CAPABILITIES = {
 } as const;
 
 const CRITICAL_COMMAND_ROUTES = {
+  // Claim duravel antes da Focus; falha apos envio nunca pode fazer rollback
+  // do claim e liberar reenvio do email pela mesma chave.
+  'POST /fiscal/documents/:documentId/email': 'fiscal.email',
   'POST /assistant/chat': 'assistant.ask-chat',
   'POST /assistant/chat/stream': 'assistant.ask-chat',
   'POST /assistant/memory': 'assistant.memory.create',
@@ -787,6 +834,16 @@ const CRITICAL_COMMAND_ROUTES = {
   // e a trava da comanda por esse tempo — em toda cobranca, na hora do rush.
   'POST /payments/bills/:billId/terminal-charges':
     'payment.terminal-charge.create',
+  // O cartao da Point Mini NFC 2 (15/10/2026): a releitura no Mercado Pago fica
+  // FORA da transacao (antes do kernel) e o registro com o comprovante fica
+  // dentro. Embrulhar o handler no interceptor seguraria a conexao esperando
+  // a rede do provedor.
+  'POST /payments/bills/:billId/card-machine-payments':
+    'payment.card-machine.register',
+  // O anexo do comprovante da Mini a um registro manual (PK-30), pela mesma
+  // divisao do vinculo acima: a releitura no provedor fica fora da transacao.
+  'POST /payments/card-machine/inbox/:itemId/attach':
+    'payment.card-machine.attach',
   // Os relatos do portal do entregador (18/09/2026): sem `user`, o controller
   // abre o kernel com o tenant da corrida, como o cancelamento pelo cliente.
   // O recibo guarda `{ ok: true }` e o replay rele a vista — ver a nota em

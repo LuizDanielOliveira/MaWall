@@ -204,6 +204,49 @@ function servico(opcoes: Opcoes = {}) {
 }
 
 describe('AF2 — a admissao vira atomica', () => {
+  it('CPF fiscal valido e persistido sem alterar o pagamento ou total', async () => {
+    const withCpf = servico();
+    const withoutCpf = servico();
+    const request = pedido({ fiscalRecipientTaxId: '123.456.789-09' });
+    await withCpf.service.create(STORE, request, '203.0.113.7');
+    await withoutCpf.service.create(
+      STORE,
+      { ...request, fiscalRecipientTaxId: undefined },
+      '203.0.113.7',
+    );
+    expect(withCpf.criados[0].fiscalRecipientTaxId).toBe('12345678909');
+    expect(withoutCpf.criados[0].fiscalRecipientTaxId).toBeNull();
+    for (const key of [
+      'subtotalCents',
+      'discountCents',
+      'totalCents',
+      'paymentIntent',
+      'cashTenderedCents',
+      'cashChangeCents',
+      'paymentIntentNote',
+    ]) {
+      expect(withCpf.criados[0][key]).toEqual(withoutCpf.criados[0][key]);
+    }
+  });
+
+  it('CPF fiscal invalido recusa antes da transacao, reserva ou aceite', async () => {
+    const { service, prisma, criados } = servico({
+      pixMode: PublicOrderOnlinePixMode.OFFERED,
+    });
+    await expect(
+      service.create(
+        STORE,
+        pedido({
+          fiscalRecipientTaxId: '12345678900',
+          paymentIntent: PublicOrderPaymentIntent.PIX_ONLINE,
+        }),
+        '203.0.113.7',
+      ),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(criados).toHaveLength(0);
+  });
+
   it('a trava vem ANTES de qualquer leitura de teto, e o create fica na mesma transacao', async () => {
     const { service, ordem, prisma } = servico({ hourlyCap: 120 });
 

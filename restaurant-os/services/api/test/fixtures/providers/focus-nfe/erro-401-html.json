@@ -1,0 +1,8 @@
+{
+  "origem": "documentacao",
+  "fonte": "https://doc.focusnfe.com.br/reference/emitir_nfce.md (tabela de erros, 401)",
+  "aviso": "A documentacao diz que o 401 vem em text/html, sem codigo. O transporte entrega texto cru quando o content-type nao e JSON. NAO veio da Focus.",
+  "adaptacao": "nenhuma",
+  "status": 401,
+  "body": "HTTP Basic: Access denied.\n"
+}

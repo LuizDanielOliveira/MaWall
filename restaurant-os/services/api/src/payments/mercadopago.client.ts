@@ -195,6 +195,34 @@ export function texto(valor: unknown): string | null {
   return typeof valor === 'string' && valor.trim() ? valor : null;
 }
 
+/**
+ * O `id` LEGIVEL de um corpo do provedor: texto nao vazio ou numero inteiro
+ * seguro. Qualquer outra forma (objeto, lista, booleano) NAO e um id:
+ * `String({})` daria "[object Object]", que passaria como id lido. Quem LE o
+ * id (a consulta, a busca por referencia) exige esta forma.
+ */
+export function idLegivel(valor: unknown): string | null {
+  if (typeof valor === 'string') return texto(valor);
+  return typeof valor === 'number' && Number.isSafeInteger(valor)
+    ? String(valor)
+    : null;
+}
+
+/**
+ * HA UM `id` no corpo? Ausente, nulo, texto em branco e qualquer lista nao
+ * sao id: uma lista convertida em texto poderia virar um id vazio ou outro
+ * valor sem identidade. Para os demais valores, quem confere o
+ * id depois (a identidade do estorno, `idLegivel` na consulta) decide se ele
+ * se le. Assim o recibo de estorno com id objeto continua reprovado pela
+ * conferencia dele (`MERCADOPAGO_REFUND_MISMATCH`), como o contrato prova.
+ */
+function temId(valor: unknown): boolean {
+  if (valor === undefined || valor === null) return false;
+  if (typeof valor === 'string') return valor.trim() !== '';
+  if (Array.isArray(valor)) return false;
+  return true;
+}
+
 function paymentIdentifier(value: unknown): string | null {
   if (typeof value === 'string' && /^[1-9]\d*$/.test(value)) return value;
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
@@ -225,7 +253,7 @@ export function exigeCorpo(
   code: string,
 ): Record<string, unknown> {
   const corpo = objeto(response.body);
-  if (!corpo || !texto(String(corpo.id ?? ''))) {
+  if (!corpo || !temId(corpo.id)) {
     throw new IntegrationAdapterError(
       code,
       'Resposta do provedor fora do contrato.',
@@ -234,6 +262,115 @@ export function exigeCorpo(
   }
   return corpo;
 }
+
+/**
+ * A IDENTIDADE DO PAGAMENTO DE UMA ORDER (maquininha com tela, API de Orders).
+ *
+ * O Pix e o cartao online gravam o NOSSO id em `external_reference` do proprio
+ * pagamento, e a consulta confere a igualdade. O pagamento que nasce de uma
+ * order pode NAO herdar a referencia (NAO MEDIDO; caso no PK-01): ela mora na
+ * order, nao no `/v1/payments`. Por isso este modo, com `referenceId: null`,
+ * SO serve ao trilho de Orders, e SO depois de o `GET /v1/orders/{id}` ter
+ * provado que o `reference_id` da order desta linha e este pagamento:
+ *  - `external_reference` vazio passa (a ligacao ja foi provada pela order);
+ *  - `external_reference` presente e diferente do `chargeId` REPROVA;
+ *  - conta (`collector_id`), `live_mode`, moeda, captura e valor exato
+ *    continuam conferidos, como no modo de sempre.
+ *
+ * Se o PK-01 medir que o pagamento herda a referencia, o trilho passa a mandar
+ * `referenceId: chargeId` e este modo fica sem chamador (apagar no mesmo PR).
+ */
+export interface OrdersPaymentIdentity {
+  referenceId: null;
+  /** O id da `PaymentCharge`: o que a referencia, se vier, tem de ser. */
+  chargeId: string;
+  amountCents: number;
+}
+
+export type MercadoPagoPaymentIdentity =
+  PixOnlineChargeIdentity | OrdersPaymentIdentity;
+
+/**
+ * O retrato do cartao relido na liquidacao da order: o tipo REAL do pagamento
+ * (decide o lancamento, S60), a autorizacao e a referencia da credenciadora
+ * (dados da nota). So vem no modo Orders; o Pix nunca o recebe.
+ */
+export type MercadoPagoTerminalCard = {
+  paymentTypeId: string | null;
+  paymentMethodId: string | null;
+  authorizationCode: string | null;
+  acquirerReference: string | null;
+  last4: string | null;
+  installments: number | null;
+};
+
+export type MercadoPagoPaymentStatus = PixOnlineChargeStatus & {
+  terminalCard?: MercadoPagoTerminalCard;
+};
+
+/** Vocabulario curto do provedor (`debit_card`, `debvisa`). */
+function vocabulo(valor: unknown): string | null {
+  const bruto = texto(valor);
+  return bruto && /^[a-z0-9_]{1,32}$/.test(bruto) ? bruto : null;
+}
+
+/** Codigo curto e imprimivel (autorizacao, referencia da credenciadora). */
+function codigoCurto(valor: unknown): string | null {
+  const bruto =
+    typeof valor === 'number' && Number.isSafeInteger(valor)
+      ? String(valor)
+      : texto(valor);
+  return bruto && /^[A-Za-z0-9_-]{1,64}$/.test(bruto) ? bruto : null;
+}
+
+function cartaoDoPagamento(
+  corpo: Record<string, unknown>,
+): MercadoPagoTerminalCard {
+  const cartao = objeto(corpo.card);
+  const ultimos = texto(cartao?.last_four_digits);
+  const parcelas = corpo.installments;
+  return {
+    paymentTypeId: vocabulo(corpo.payment_type_id),
+    paymentMethodId: vocabulo(corpo.payment_method_id),
+    authorizationCode: codigoCurto(corpo.authorization_code),
+    acquirerReference: codigoCurto(
+      objeto(corpo.transaction_details)?.acquirer_reference,
+    ),
+    last4: ultimos && /^[0-9]{4}$/.test(ultimos) ? ultimos : null,
+    installments:
+      typeof parcelas === 'number' &&
+      Number.isInteger(parcelas) &&
+      parcelas >= 1 &&
+      parcelas <= 48
+        ? parcelas
+        : null,
+  };
+}
+
+/** A referencia do pagamento confere com a identidade pedida? */
+function referenciaConfere(
+  corpo: Record<string, unknown>,
+  expected: MercadoPagoPaymentIdentity,
+): boolean {
+  if (expected.referenceId !== null) {
+    return corpo.external_reference === expected.referenceId;
+  }
+  const referencia = corpo.external_reference;
+  if (referencia === undefined || referencia === null || referencia === '') {
+    return true;
+  }
+  return referencia === expected.chargeId;
+}
+
+/**
+ * O codigo da recusa de identidade da consulta (`consultCharge` com
+ * `expected`): conta, ambiente, moeda, referencia, captura ou valor nao
+ * conferem. Exportado porque a liquidacao da maquininha com tela o separa de
+ * "provedor fora" (POST_BLOCKED `TERMINAL_PAYMENT_UNVERIFIED`); o nome ficou
+ * do estorno, o primeiro a usar a conferencia.
+ */
+export const MERCADOPAGO_PAYMENT_UNVERIFIED =
+  'MERCADOPAGO_REFUND_PAYMENT_UNVERIFIED';
 
 export class MercadoPagoPixClient implements PixOnlineProvider {
   readonly provider = 'mercadopago';
@@ -330,8 +467,8 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
 
   async consultCharge(
     providerChargeId: string,
-    expected?: PixOnlineChargeIdentity,
-  ): Promise<PixOnlineChargeStatus> {
+    expected?: MercadoPagoPaymentIdentity,
+  ): Promise<MercadoPagoPaymentStatus> {
     const response = await this.http.request({
       method: 'GET',
       url: `${BASE_URL}/v1/payments/${encodeURIComponent(providerChargeId)}`,
@@ -349,6 +486,15 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
       throw this.recusa('MERCADOPAGO_CONSULT_FAILED', response);
     }
     const corpo = exigeCorpo(response, 'MERCADOPAGO_CONSULT_MALFORMED');
+    // A consulta LE o id: objeto, lista ou booleano no lugar dele e corpo fora
+    // do contrato (retentavel), e nunca um pagamento lido.
+    if (!idLegivel(corpo.id)) {
+      throw new IntegrationAdapterError(
+        'MERCADOPAGO_CONSULT_MALFORMED',
+        'Resposta do provedor fora do contrato.',
+        true,
+      );
+    }
 
     // O worker de estorno tambem consulta cartoes por este adapter. Uma
     // resposta de outra conta/ambiente/reserva jamais autoriza devolver ou
@@ -359,7 +505,7 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
         paymentIdentifier(corpo.collector_id) !== this.credential.accountRef ||
         corpo.live_mode !== (this.environment === 'production') ||
         corpo.currency_id !== 'BRL' ||
-        corpo.external_reference !== expected.referenceId ||
+        !referenciaConfere(corpo, expected) ||
         (corpo.status === STATUS_PAGO &&
           corpo.status_detail === DETALHE_CREDITADO &&
           corpo.captured !== undefined &&
@@ -372,7 +518,7 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
           )))
     ) {
       throw new IntegrationAdapterError(
-        'MERCADOPAGO_REFUND_PAYMENT_UNVERIFIED',
+        MERCADOPAGO_PAYMENT_UNVERIFIED,
         'Nao foi possivel confirmar o pagamento a estornar.',
         true,
       );
@@ -404,6 +550,10 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
       feeCents: pago ? somaDasTaxas(corpo) : null,
       settlementDateIso: pago ? texto(corpo.money_release_date) : null,
       dispute: disputaDoStatus(status),
+      // So o modo Orders rele o cartao: o Pix continua com o retrato de sempre.
+      ...(expected && expected.referenceId === null
+        ? { terminalCard: cartaoDoPagamento(corpo) }
+        : {}),
     };
   }
 
@@ -531,9 +681,18 @@ export class MercadoPagoPixClient implements PixOnlineProvider {
         texto(item.status_detail) === DETALHE_CREDITADO,
     );
     const escolhido = aprovado ?? objetos[0];
-    if (!escolhido) return null;
-    const id = texto(escolhido.id) ?? String(escolhido.id ?? '');
-    if (!id) return null;
+    const id = escolhido ? idLegivel(escolhido.id) : null;
+    if (!id) {
+      // Ha resultado e nenhum id se le (item que nao e objeto, como `[null]`,
+      // ou id ilegivel): nunca "nao achou" (que deixa a linha expirar
+      // localmente com o dinheiro do lado de la). Corpo fora do contrato,
+      // retentavel, como a lista ausente acima.
+      throw new IntegrationAdapterError(
+        'MERCADOPAGO_SEARCH_MALFORMED',
+        'Resposta do provedor fora do contrato.',
+        true,
+      );
+    }
     return { providerChargeId: id };
   }
 

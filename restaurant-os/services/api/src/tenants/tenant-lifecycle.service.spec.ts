@@ -1064,6 +1064,8 @@ describe('escada de encerramento — degrau 3: anonimizar', () => {
     expect(relatorio.remainders.map((r) => r.model).sort()).toEqual([
       'BillReceiptDeclaration',
       'EmailSuppression',
+      'FiscalDocument',
+      'FiscalNumberVoid',
       'SaasBillingCustomer',
       'SignupAttempt',
       'StoreCustomerPaymentProfile',

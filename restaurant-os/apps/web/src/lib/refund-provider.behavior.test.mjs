@@ -67,6 +67,10 @@ const { BillDetailPanel } = loadComponent(
       StatusBadge: () => null,
     },
     "../documents/PrintButton": { PrintButton: () => null },
+    // Fiscal reads have their own suite; keep this harness on the real refund flow.
+    "../settings/fiscal/fiscal-bill-entry": {
+      loadFiscalBillStrip: async () => ({ default: () => null }),
+    },
     "./PixChargeButton": { PixChargeButton: () => null },
   },
 );

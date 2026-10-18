@@ -691,6 +691,8 @@ export class PublicStoreController {
          * pedido com cupom. Sem cupom ligado, nada a confirmar.
          */
         couponConfirmation: release.PUBLIC_COUPON,
+        // Protocol support only; each branch still controls whether it emits.
+        fiscalReceipt: true,
         addressMap: release.PUBLIC_ADDRESS_MAP,
         // As seis da Loja App v5 (D29): release × settings, resolvidas no
         // servico da vitrine. `false` e "esta API nao tem", e a tela some

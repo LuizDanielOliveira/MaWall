@@ -1063,6 +1063,44 @@ test("terminal enum exceptions require a production hard-off even when configure
       }).TERMINAL_PAYMENTS,
       false,
     );
+  // Adiamento de 17/10/2026: nenhum opt-in pode emitir os novos enums na
+  // producao ou em ambiente ausente. Provas locais continuam explicitas.
+  for (const NODE_ENV of ["production", undefined, "", "staging"])
+    for (const flag of [undefined, "false", "TRUE", "1", "true"])
+      assert.equal(
+        exports.resolveReleaseCapabilities({
+          NODE_ENV,
+          TERMINAL_ORDERS: flag,
+        }).TERMINAL_ORDERS,
+        false,
+      );
+  const smartLigada = exports.resolveReleaseCapabilities({
+    NODE_ENV: "production",
+    TERMINAL_ORDERS: "true",
+    TERMINAL_PAYMENTS: "true",
+  });
+  assert.equal(smartLigada.TERMINAL_ORDERS, false);
+  assert.equal(smartLigada.TERMINAL_PAYMENTS, false);
+  assert.equal(
+    Object.hasOwn(
+      exports.BETA_BLOCKED_CONDITIONAL_CAPABILITIES,
+      "TERMINAL_PAYMENTS",
+    ),
+    true,
+  );
+  assert.equal(
+    Object.hasOwn(
+      exports.BETA_BLOCKED_CONDITIONAL_CAPABILITIES,
+      "TERMINAL_ORDERS",
+    ),
+    true,
+  );
+  for (const NODE_ENV of ["test", "development"])
+    assert.equal(
+      exports.resolveReleaseCapabilities({ NODE_ENV, TERMINAL_ORDERS: "true" })
+        .TERMINAL_ORDERS,
+      true,
+    );
 });
 
 test("backfills with remaining preference, authority or replay concerns stay blocked", async () => {

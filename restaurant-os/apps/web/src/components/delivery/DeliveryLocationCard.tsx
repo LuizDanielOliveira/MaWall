@@ -1,5 +1,5 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -44,14 +44,55 @@ function hasNoOriginNumber(address: string): boolean {
   return /\bs\s*\/\s*n\b|\bsem\s+n[\u00fau]mero\b/i.test(address);
 }
 
+/**
+ * Uma etapa do ponto de saida (Configuracoes > Geral, aba "Ponto de saida"):
+ * "Endereco" e "Ponto no mapa" sao as duas abas do painel, sobre a MESMA
+ * instancia do componente — o endereco digitado e o pino conferido nao se
+ * perdem ao trocar de aba. Sem `originStep`, nada muda: os filhos saem como
+ * antes, sem involucro.
+ */
+function OriginStep({
+  split,
+  active,
+  children,
+}: {
+  split: boolean;
+  active: boolean;
+  children: ReactNode;
+}) {
+  if (!split) return <>{children}</>;
+  return (
+    <div className="dloc-step" hidden={!active}>
+      {children}
+    </div>
+  );
+}
+
 /** The geocoder only previews a point. A map gesture confirms the entrance
- * used for both departure and return; it never asserts rooftop/GPS accuracy. */
+ * used for both departure and return; it never asserts rooftop/GPS accuracy.
+ *
+ * `part` (Configuracoes > Geral, campanha config-abas de 06/10/2026): a aba
+ * nova mostra o ponto de saida e as faixas em dois paineis de UMA tarefa
+ * cada. O componente e o mesmo, com as mesmas regras e as mesmas gravacoes;
+ * `part` so escolhe qual metade aparece (sem ele, as duas, como antes).
+ * `onDirtyChange` conta a quem hospeda que ha edicao ainda nao salva: o
+ * resumo de gravacao da aba nao pode dizer "Tudo salvo" por cima dela. */
 export function DeliveryLocationCard({
   token,
   canManage,
+  part,
+  onDirtyChange,
+  originStep,
+  onLocated,
 }: {
   token: string;
   canManage: boolean;
+  part?: "origin" | "zones";
+  onDirtyChange?: (dirty: boolean) => void;
+  /** Qual etapa do ponto de saida aparece (sem ela, as duas juntas). */
+  originStep?: "address" | "map";
+  /** O endereco virou um ponto no mapa: quem hospeda mostra o mapa. */
+  onLocated?: () => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -66,6 +107,12 @@ export function DeliveryLocationCard({
   const edited = useRef(false);
   const numberHintId = useId();
   const [ok, setOk] = useState(false);
+  // O ponto gravado nesta visita: depois do "Salvo!" o formulario continua
+  // com o endereco digitado (o rotulo do servidor pode vir normalizado), e
+  // isso nao e edicao pendente.
+  const [originSaved, setOriginSaved] = useState(false);
+  const showOrigin = part !== "zones";
+  const showZones = part !== "origin";
 
   const locationQuery = useQuery({
     queryKey: ["delivery", "location"],
@@ -103,6 +150,7 @@ export function DeliveryLocationCard({
       api.deliverySetLocation(token, input.address, input.point),
     onSuccess: () => {
       setOk(true);
+      setOriginSaved(true);
       void queryClient.invalidateQueries({ queryKey: ["delivery"] });
       void queryClient.invalidateQueries({ queryKey: ["delivery-location"] });
     },
@@ -132,6 +180,7 @@ export function DeliveryLocationCard({
     setLocating(false);
     setLocateError(null);
     setOk(false);
+    setOriginSaved(false);
     save.reset();
   }
 
@@ -149,6 +198,7 @@ export function DeliveryLocationCard({
       if (!validOriginPoint(found))
         throw new Error(t("delivery.location.notFound"));
       setPoint({ lat: found.lat, lng: found.lng });
+      onLocated?.();
     } catch (error) {
       if (mine === attempt.current) setLocateError(error);
     } finally {
@@ -173,6 +223,7 @@ export function DeliveryLocationCard({
     setPoint(next);
     setPointConfirmed(true);
     setOk(false);
+    setOriginSaved(false);
   }
 
   function saveOrigin() {
@@ -188,10 +239,20 @@ export function DeliveryLocationCard({
   });
   const [zones, setZones] = useState<DeliveryZone[] | null>(null);
   const [maxKm, setMaxKm] = useState<number>(10);
+  // A tabela que vale no servidor (lida ou acabada de gravar): o que difere
+  // dela e edicao pendente.
+  const [zonesBase, setZonesBase] = useState<{
+    maxKm: number;
+    zones: DeliveryZone[];
+  } | null>(null);
   useEffect(() => {
     if (configQuery.data && zones === null) {
       setZones(configQuery.data.zones);
       setMaxKm(configQuery.data.maxKm);
+      setZonesBase({
+        maxKm: configQuery.data.maxKm,
+        zones: configQuery.data.zones,
+      });
     }
   }, [configQuery.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -213,6 +274,7 @@ export function DeliveryLocationCard({
     onSuccess: (cfg) => {
       setZones(cfg.zones);
       setMaxKm(cfg.maxKm);
+      setZonesBase({ maxKm: cfg.maxKm, zones: cfg.zones });
       setZoneOk(true);
       setTimeout(() => setZoneOk(false), 2500);
       queryClient.invalidateQueries({ queryKey: ["delivery"] });
@@ -239,234 +301,330 @@ export function DeliveryLocationCard({
       return next;
     });
 
-  return (
-    <section className="dloc-card">
-      <div className="dloc-head">
-        <span className="dloc-icon">
-          <MapPin size={16} />
-        </span>
-        <div>
-          <h3>{t("delivery.location.title")}</h3>
-          <p>{t("delivery.location.subtitle")}</p>
-        </div>
-      </div>
+  const originDirty =
+    canManage &&
+    !originSaved &&
+    (address.trim() !== (loc?.addressLabel ?? "").trim() ||
+      withoutNumber ||
+      pointConfirmed);
+  const zonesDirty =
+    canManage &&
+    zonesBase !== null &&
+    (maxKm !== zonesBase.maxKm ||
+      invalidFeeIndexes.size > 0 ||
+      JSON.stringify(zones) !== JSON.stringify(zonesBase.zones));
+  const dirty = (showOrigin && originDirty) || (showZones && zonesDirty);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
-      {loc?.lat != null && loc?.lng != null ? (
-        <div className="dloc-current">
-          <Check size={14} />
-          <span>
-            {loc.addressLabel ?? `${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`}
+  return (
+    <section className={part ? "dloc-card dloc-card--part" : "dloc-card"}>
+      {part ? null : (
+        <div className="dloc-head">
+          <span className="dloc-icon">
+            <MapPin size={16} />
           </span>
-        </div>
-      ) : (
-        <div className="dloc-current is-empty">
-          {t("delivery.location.noOrigin")}
+          <div>
+            <h3>{t("delivery.location.title")}</h3>
+            <p>{t("delivery.location.subtitle")}</p>
+          </div>
         </div>
       )}
 
-      {canManage && (
+      {showOrigin ? (
         <>
-          <div className="dloc-form" style={{ flexWrap: "wrap" }}>
-            <input
-              value={address}
-              disabled={save.isPending}
-              style={{ minWidth: 0, minHeight: 44, flexBasis: "240px" }}
-              maxLength={500}
-              onChange={(e) => {
-                invalidatePoint();
-                setAddress(e.target.value);
-              }}
-              placeholder={t("delivery.location.addressPlaceholder")}
-              aria-label={t("delivery.location.addressAria")}
-              aria-describedby={numberHintId}
-              aria-invalid={address.trim().length >= 4 && !numberComplete}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void previewOrigin();
-                }
-              }}
-            />
-            <button
-              type="button"
-              className="dloc-save"
-              style={{ minHeight: 44 }}
-              disabled={save.isPending || locating || address.trim().length < 4}
-              onClick={() => void previewOrigin()}
-            >
-              {locating ? (
-                <Loader2 size={14} className="dloc-spin" />
-              ) : (
-                <MapPin size={14} />
-              )}
-              {locating
-                ? t("delivery.location.locating")
-                : t("delivery.location.preview")}
-            </button>
-          </div>
-          <label className="dloc-without-number">
-            <input
-              type="checkbox"
-              checked={withoutNumber}
-              disabled={save.isPending}
-              onChange={(event) => {
-                invalidatePoint();
-                setWithoutNumber(event.target.checked);
-              }}
-            />
-            {t("delivery.address.withoutNumber")}
-          </label>
-          <small id={numberHintId}>
-            {t("delivery.location.numberRequired")}
-          </small>
-          {locateError != null && (
+          {loc?.lat != null && loc?.lng != null ? (
+            <div className="dloc-current">
+              <Check size={14} />
+              <span>
+                {loc.addressLabel ??
+                  `${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`}
+              </span>
+            </div>
+          ) : (
+            <div className="dloc-current is-empty">
+              {t("delivery.location.noOrigin")}
+            </div>
+          )}
+
+          {canManage && (
+            <>
+              <OriginStep
+                split={Boolean(originStep)}
+                active={originStep === "address"}
+              >
+                <div className="dloc-form" style={{ flexWrap: "wrap" }}>
+                  <input
+                    value={address}
+                    disabled={save.isPending}
+                    style={{ minWidth: 0, minHeight: 44, flexBasis: "240px" }}
+                    maxLength={500}
+                    onChange={(e) => {
+                      invalidatePoint();
+                      setAddress(e.target.value);
+                    }}
+                    placeholder={t("delivery.location.addressPlaceholder")}
+                    aria-label={t("delivery.location.addressAria")}
+                    aria-describedby={numberHintId}
+                    aria-invalid={address.trim().length >= 4 && !numberComplete}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void previewOrigin();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="dloc-save"
+                    style={{ minHeight: 44 }}
+                    disabled={
+                      save.isPending || locating || address.trim().length < 4
+                    }
+                    onClick={() => void previewOrigin()}
+                  >
+                    {locating ? (
+                      <Loader2 size={14} className="dloc-spin" />
+                    ) : (
+                      <MapPin size={14} />
+                    )}
+                    {locating
+                      ? t("delivery.location.locating")
+                      : t("delivery.location.preview")}
+                  </button>
+                </div>
+                <label className="dloc-without-number">
+                  <input
+                    type="checkbox"
+                    checked={withoutNumber}
+                    disabled={save.isPending}
+                    onChange={(event) => {
+                      invalidatePoint();
+                      setWithoutNumber(event.target.checked);
+                    }}
+                  />
+                  {t("delivery.address.withoutNumber")}
+                </label>
+                <small id={numberHintId}>
+                  {t("delivery.location.numberRequired")}
+                </small>
+                {locateError != null && (
+                  <p className="dloc-err" role="alert">
+                    {operatorErrorMessage(
+                      locateError,
+                      t,
+                      t("delivery.location.notFound"),
+                    )}
+                  </p>
+                )}
+              </OriginStep>
+              <OriginStep
+                split={Boolean(originStep)}
+                active={originStep === "map"}
+              >
+                <div inert={save.isPending} aria-busy={save.isPending}>
+                  <AddressMiniMap
+                    token={loc?.mapboxToken ?? null}
+                    origin={null}
+                    point={point}
+                    zones={[]}
+                    maxKm={10}
+                    outOfRange={false}
+                    onPinMove={confirmPoint}
+                    onReadyChange={setMapReady}
+                  />
+                </div>
+                <p role="status" className="dloc-note">
+                  {t(
+                    pointConfirmed
+                      ? "delivery.location.pointConfirmed"
+                      : "delivery.location.pointHint",
+                  )}
+                </p>
+                {!mapReady && (
+                  <small>{t("delivery.location.mapRequired")}</small>
+                )}
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  <button
+                    type="button"
+                    className="dloc-zone-add"
+                    style={{ minHeight: 44 }}
+                    disabled={
+                      !mapReady ||
+                      !point ||
+                      !numberComplete ||
+                      pointConfirmed ||
+                      locating ||
+                      save.isPending
+                    }
+                    onClick={() => {
+                      if (mapReady && point) confirmPoint(point);
+                    }}
+                  >
+                    {t("delivery.location.confirmPoint")}
+                  </button>
+                  <button
+                    type="button"
+                    className="dloc-save"
+                    style={{ minHeight: 44 }}
+                    disabled={!canSave}
+                    onClick={saveOrigin}
+                  >
+                    {save.isPending ? (
+                      <Loader2 size={14} className="dloc-spin" />
+                    ) : (
+                      <Check size={14} />
+                    )}
+                    {t(
+                      save.isPending
+                        ? "delivery.location.savingZones"
+                        : ok
+                          ? "delivery.location.saved"
+                          : "delivery.location.confirmAndSave",
+                    )}
+                  </button>
+                </div>
+              </OriginStep>
+            </>
+          )}
+          {/* O motivo REAL do servidor: "Endereco nao encontrado" so vale quando foi
+          isso mesmo. Um 403 de permissao ou um 500 tambem caiam aqui e a tela
+          mandava o operador reescrever um endereco que estava certo. */}
+          {save.isError && (
             <p className="dloc-err" role="alert">
               {operatorErrorMessage(
-                locateError,
+                save.error,
                 t,
                 t("delivery.location.notFound"),
               )}
             </p>
           )}
-          <div inert={save.isPending} aria-busy={save.isPending}>
-            <AddressMiniMap
-              token={loc?.mapboxToken ?? null}
-              origin={null}
-              point={point}
-              zones={[]}
-              maxKm={10}
-              outOfRange={false}
-              onPinMove={confirmPoint}
-              onReadyChange={setMapReady}
-            />
-          </div>
-          <p role="status" className="dloc-note">
-            {t(
-              pointConfirmed
-                ? "delivery.location.pointConfirmed"
-                : "delivery.location.pointHint",
-            )}
-          </p>
-          {!mapReady && (
-            <small>{t("delivery.location.mapRequired")}</small>
-          )}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <button type="button" className="dloc-zone-add" style={{ minHeight: 44 }}
-              disabled={!mapReady || !point || !numberComplete || pointConfirmed || locating || save.isPending}
-              onClick={() => { if (mapReady && point) confirmPoint(point); }}>
-              {t("delivery.location.confirmPoint")}
-            </button>
-            <button
-              type="button"
-              className="dloc-save"
-              style={{ minHeight: 44 }}
-              disabled={!canSave}
-              onClick={saveOrigin}
-            >
-              {save.isPending ? (
-                <Loader2 size={14} className="dloc-spin" />
-              ) : (
-                <Check size={14} />
-              )}
-              {t(
-                save.isPending
-                  ? "delivery.location.savingZones"
-                  : ok
-                    ? "delivery.location.saved"
-                    : "delivery.location.confirmAndSave",
-              )}
-            </button>
-          </div>
         </>
-      )}
-      {/* O motivo REAL do servidor: "Endereco nao encontrado" so vale quando foi
-          isso mesmo. Um 403 de permissao ou um 500 tambem caiam aqui e a tela
-          mandava o operador reescrever um endereco que estava certo. */}
-      {save.isError && (
-        <p className="dloc-err" role="alert">
-          {operatorErrorMessage(save.error, t, t("delivery.location.notFound"))}
-        </p>
-      )}
+      ) : null}
 
       {/* Zonas de entrega: raio + taxa por distancia */}
-      <div className="dloc-zones">
-        <div className="dloc-zones-head">
-          <span className="dloc-zones-title"><CircleDollarSign size={14} /> {t("delivery.location.zonesTitle")}</span>
-          <label className="dloc-maxkm">
-            {t("delivery.location.maxRadius")}
-            <input type="number" min={1} step={0.5} value={maxKm} disabled={!canManage} onChange={(e) => setMaxKm(Number(e.target.value))} /> km
-          </label>
-        </div>
-        <div className="dloc-zone-list">
-          {(zones ?? []).map((z, i) => (
-            <div key={i} className="dloc-zone">
-              <span>{t("delivery.location.zoneUpTo")}</span>
+      {showZones ? (
+        <div className="dloc-zones">
+          <div className="dloc-zones-head">
+            <span className="dloc-zones-title">
+              <CircleDollarSign size={14} /> {t("delivery.location.zonesTitle")}
+            </span>
+            <label className="dloc-maxkm">
+              {t("delivery.location.maxRadius")}
               <input
                 type="number"
-                min={0.5}
+                min={1}
                 step={0.5}
-                value={z.maxKm}
+                value={maxKm}
                 disabled={!canManage}
-                aria-label={t("delivery.location.zoneMaxAria", { index: i + 1 })}
-                onChange={(e) => updateZone(i, { maxKm: Number(e.target.value) })}
-              />
-              <span>km</span>
-              <span className="dloc-zone-arrow">→</span>
-              <ZoneFeeInput
-                index={i}
-                feeCents={z.feeCents}
-                disabled={!canManage}
-                onChange={(feeCents) => updateZone(i, { feeCents })}
-                onValidityChange={setFeeValidity}
-              />
-              {canManage && (
-                <button
-                  type="button"
-                  className="dloc-zone-x"
-                  aria-label={t("delivery.location.zoneRemoveAria", { index: i + 1 })}
-                  onClick={() => removeZone(i)}
-                >
-                  <Trash2 size={13} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-        {configQuery.isError && (
-          <p className="dloc-err" role="alert">
-            {t("delivery.location.zonesLoadError")}{" "}
-            <button
-              type="button"
-              className="dloc-zone-add"
-              onClick={() => void configQuery.refetch()}
-            >
-              {t("common.retry")}
-            </button>
-          </p>
-        )}
-        {canManage && (
-          <div className="dloc-zone-actions">
-            <button className="dloc-zone-add" onClick={addZone} disabled={!zonesLoaded}><Plus size={13} /> {t("delivery.location.addZone")}</button>
-            <button className="dloc-save" disabled={saveZones.isPending || !zonesLoaded || invalidFeeIndexes.size > 0} onClick={() => saveZones.mutate()}>
-              {saveZones.isPending ? <Loader2 size={13} className="dloc-spin" /> : zoneOk ? <Check size={13} /> : <CircleDollarSign size={13} />}
-              {saveZones.isPending ? t("delivery.location.savingZones") : zoneOk ? t("delivery.location.saved") : t("delivery.location.saveZones")}
-            </button>
+                onChange={(e) => setMaxKm(Number(e.target.value))}
+              />{" "}
+              km
+            </label>
           </div>
-        )}
-        {/* Configuracao de dinheiro que falha em silencio faz a filial cobrar as
+          <div className="dloc-zone-list">
+            {(zones ?? []).map((z, i) => (
+              <div key={i} className="dloc-zone">
+                <span>{t("delivery.location.zoneUpTo")}</span>
+                <input
+                  type="number"
+                  min={0.5}
+                  step={0.5}
+                  value={z.maxKm}
+                  disabled={!canManage}
+                  aria-label={t("delivery.location.zoneMaxAria", {
+                    index: i + 1,
+                  })}
+                  onChange={(e) =>
+                    updateZone(i, { maxKm: Number(e.target.value) })
+                  }
+                />
+                <span>km</span>
+                <span className="dloc-zone-arrow">→</span>
+                <ZoneFeeInput
+                  index={i}
+                  feeCents={z.feeCents}
+                  disabled={!canManage}
+                  onChange={(feeCents) => updateZone(i, { feeCents })}
+                  onValidityChange={setFeeValidity}
+                />
+                {canManage && (
+                  <button
+                    type="button"
+                    className="dloc-zone-x"
+                    aria-label={t("delivery.location.zoneRemoveAria", {
+                      index: i + 1,
+                    })}
+                    onClick={() => removeZone(i)}
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          {configQuery.isError && (
+            <p className="dloc-err" role="alert">
+              {t("delivery.location.zonesLoadError")}{" "}
+              <button
+                type="button"
+                className="dloc-zone-add"
+                onClick={() => void configQuery.refetch()}
+              >
+                {t("common.retry")}
+              </button>
+            </p>
+          )}
+          {canManage && (
+            <div className="dloc-zone-actions">
+              <button
+                className="dloc-zone-add"
+                onClick={addZone}
+                disabled={!zonesLoaded}
+              >
+                <Plus size={13} /> {t("delivery.location.addZone")}
+              </button>
+              <button
+                className="dloc-save"
+                disabled={
+                  saveZones.isPending ||
+                  !zonesLoaded ||
+                  invalidFeeIndexes.size > 0
+                }
+                onClick={() => saveZones.mutate()}
+              >
+                {saveZones.isPending ? (
+                  <Loader2 size={13} className="dloc-spin" />
+                ) : zoneOk ? (
+                  <Check size={13} />
+                ) : (
+                  <CircleDollarSign size={13} />
+                )}
+                {saveZones.isPending
+                  ? t("delivery.location.savingZones")
+                  : zoneOk
+                    ? t("delivery.location.saved")
+                    : t("delivery.location.saveZones")}
+              </button>
+            </div>
+          )}
+          {/* Configuracao de dinheiro que falha em silencio faz a filial cobrar as
             faixas antigas enquanto a tela mostra as editadas. O motivo real do
             servidor entra aqui; o botao volta a "Salvar zonas", nunca a
             "Salvo!". */}
-        {saveZones.isError && (
-          <p className="dloc-err" role="alert">
-            {operatorErrorMessage(
-              saveZones.error,
-              t,
-              t("delivery.location.zonesSaveError"),
-            )}
-          </p>
-        )}
-      </div>
+          {saveZones.isError && (
+            <p className="dloc-err" role="alert">
+              {operatorErrorMessage(
+                saveZones.error,
+                t,
+                t("delivery.location.zonesSaveError"),
+              )}
+            </p>
+          )}
+        </div>
+      ) : null}
     </section>
   );
 }

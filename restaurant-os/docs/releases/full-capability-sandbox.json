@@ -12,6 +12,7 @@
     "PUBLIC_PIX_ONLINE": "true",
     "PUBLIC_CARD_ONLINE": "true",
     "TERMINAL_PAYMENTS": "true",
+    "TERMINAL_ORDERS": "true",
     "PUBLIC_VOUCHER_ON_DELIVERY": "true",
     "AI_MODE": "autonomous",
     "IFOOD_ENABLED": "true",

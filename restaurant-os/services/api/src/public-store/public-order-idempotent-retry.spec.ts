@@ -277,6 +277,22 @@ describe('PublicOrderService: retry de idempotencia', () => {
     expect(accepted.totalCents).toBe(3_000);
   });
 
+  it('CPF fiscal faz parte do comando: replay identico funciona, documento diferente nao substitui o original', async () => {
+    const request = dto(REQUEST_ID, { fiscalRecipientTaxId: '12345678909' });
+    const { service, updateCalls } = buildService(exactExisting(request));
+    await expect(
+      service.create(STORE, request, '203.0.113.7'),
+    ).resolves.toMatchObject({ totalCents: 3_000 });
+    await expect(
+      service.create(
+        STORE,
+        { ...request, fiscalRecipientTaxId: '11222333000181' },
+        '203.0.113.7',
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(updateCalls).toHaveLength(0);
+  });
+
   it('dois retries concorrentes recebem exatamente o mesmo bearer', async () => {
     const request = dto(REQUEST_ID);
     const { service, storedHash, updateCalls } = buildService(

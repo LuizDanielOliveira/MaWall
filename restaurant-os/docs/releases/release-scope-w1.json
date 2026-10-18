@@ -54,6 +54,13 @@
       "walls": ["BLK-TEF-001"],
       "reason": "Maquininha/TEF sem homologação em aparelho real; a produção resolve false por parede."
     },
+    "TERMINAL_ORDERS": {
+      "scope": "OUT",
+      "resolved": [false],
+      "enforcement": ["ENV:TERMINAL_ORDERS", "WALL_CODE:TERMINAL_ORDERS_DEFERRED"],
+      "walls": ["BLK-TEF-001"],
+      "reason": "Adiada pelo dono em 17/10/2026. Código bloqueia novas cobranças em produção e ambiente ausente mesmo com opt-in; env false confirmada nos cinco serviços. Consulta, cancelamento e liquidação de cobranças existentes preservados. Grant por filial, SmartApp e prova em aparelho real pendentes para liberação futura."
+    },
     "PUBLIC_VOUCHER_ON_DELIVERY": {
       "scope": "IN",
       "resolved": [true],

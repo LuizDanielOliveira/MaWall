@@ -137,6 +137,44 @@ export class EscPosBuilder {
     return this;
   }
 
+  /**
+   * QR Code nativo da termica (GS ( k, modelo 2, correcao M), centralizado.
+   * O conteudo vai em bytes ASCII crus, sem CP860: e uma URL (o QR da NFC-e)
+   * e um acento convertido mudaria o endereco. Caractere fora do ASCII
+   * imprimivel e recusado em vez de virar outro endereco.
+   */
+  qr(data: string, moduleSize = 5): this {
+    if (!/^[\x20-\x7e]+$/u.test(data)) {
+      throw new Error('QR so com ASCII imprimivel');
+    }
+    const payload = [...data].map((char) => char.charCodeAt(0));
+    const length = payload.length + 3;
+    if (length > 7092) throw new Error('QR acima do limite do modelo 2');
+    const size = Math.max(1, Math.min(16, Math.round(moduleSize)));
+    this.align('center');
+    // Modelo 2.
+    this.push(GS, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00);
+    // Tamanho do modulo.
+    this.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, size);
+    // Correcao de erro M.
+    this.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31);
+    // Guarda os dados e imprime.
+    this.push(
+      GS,
+      0x28,
+      0x6b,
+      length & 0xff,
+      (length >> 8) & 0xff,
+      0x31,
+      0x50,
+      0x30,
+      ...payload,
+    );
+    this.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30);
+    this.push(0x0a);
+    return this;
+  }
+
   build(): Uint8Array {
     return Uint8Array.from(this.bytes);
   }

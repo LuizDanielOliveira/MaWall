@@ -822,7 +822,13 @@ export function menuViteConfig(document: MenuDocument) {
         // `public-capabilities`). O que so a mesa usa depois do boot
         // (`table-lifecycle`) virou `import()` de verdade no App.
         ...(document === 'store' ? { output: { minify: true, codeSplitting: { groups: [
-          { name: 'store-secondary-text', test: /[\\/]src[\\/]strings-(?:order|account)\.ts$/ },
+          // 17/10/2026: textos e ajudantes puros das mesmas familias lazy
+          // compartilham o historico Brotli e os imports. Nenhuma chamada de
+          // API e disparada no import. As telas e o formulario de cartao
+          // continuam separados; Home importa somente core/runtime.
+          // Medida normalizada: loja 212.009 -> 209.568 B, entrada
+          // 92.213 -> 91.689 B. Os limites versionados permanecem iguais.
+          { name: 'store-secondary-text', includeDependenciesRecursively: false, test: /[\\/]src[\\/]strings-(?:order|account|checkout|coupons|orders|table|fiscal)\.ts$/ },
           { name: 'store-core', test: /[\\/]src[\\/](?:api(?:-customer)?|strings(?:-app)?|format|public-response-schemas)\.ts$|[\\/]state[\\/](?:customer-context|table-order|table-tab-proof|table-context|table-navigation|public-order-transaction|checkout-rules|checkout-failure|quote-session|coupon|coupon-reason|public-capabilities|turnstile|online-payment)\.ts$|[\\/]node_modules[\\/]react[\\/]|[\\/]menu[\\/]react-(?:jsx-runtime-)?direct\.mjs$/ },
           /*
            * PEDACOS-AJUDANTE JUNTOS (onda R4, 03/10/2026). O Rolldown extrai
@@ -845,9 +851,9 @@ export function menuViteConfig(document: MenuDocument) {
            * `performance-budget.test.mjs` continua exigindo cada TELA no seu
            * pedaco proprio, e a entrada so importa `store-core` e o runtime.
            */
-          { name: 'OrderHeader', includeDependenciesRecursively: false, test: /[\\/]src[\\/](?:components[\\/](?:OrderHeader|OrderFreshness)\.tsx|state[\\/]order-presentation\.ts)$/ },
-          { name: 'catalog-shared', includeDependenciesRecursively: false, test: /[\\/]src[\\/](?:strings-catalog|state[\\/]catalog-draft)\.ts$/ },
-          { name: 'device-shared', includeDependenciesRecursively: false, test: /[\\/]src[\\/]state[\\/](?:device-profile|device-session|copy-text)\.ts$/ },
+          { name: 'OrderHeader', includeDependenciesRecursively: false, test: /[\\/]src[\\/](?:components[\\/](?:OrderHeader|OrderFreshness|OrderFiscalReceipt)\.tsx|state[\\/](?:order-presentation|review-draft)\.ts|api-(?:review|fiscal)\.ts)$/ },
+          { name: 'catalog-shared', includeDependenciesRecursively: false, test: /[\\/]src[\\/](?:strings-catalog|state[\\/]catalog-draft)\.ts$|[\\/]src[\\/]components[\\/](?:OrderPanel|CouponRefusalNotice)\.tsx$|[\\/]src[\\/]api-catalog\.ts$|[\\/]src[\\/]state[\\/](?:catalog-footer|public-coupons)\.ts$/ },
+          { name: 'device-shared', includeDependenciesRecursively: false, test: /[\\/]src[\\/](?:state[\\/](?:device-profile|device-session|copy-text)|api-wallet)\.ts$/ },
           /*
            * A MESA DEPOIS DO BOOT, num pedaco so (correcoes da R4, 03/10/2026):
            * `api-order-context` (resolver a mesa, cotar e enviar o pedido dela)

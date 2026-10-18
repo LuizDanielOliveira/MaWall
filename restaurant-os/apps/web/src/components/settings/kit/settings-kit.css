@@ -1,0 +1,1864 @@
+/*
+ * KIT DAS ABAS DE CONFIGURAÇÕES (campanha config-abas, 06/10/2026).
+ *
+ * A pele da aba Loja pública (`storefront/storefront-shell.css` e a base de
+ * `storefront/storefront-panels.css`) com prefixo próprio `skit-`, para as
+ * outras abas usarem o MESMO desenho sem tocar na cascata da Loja pública
+ * (a folha dela tem 7 mil linhas e uma ordem de cascata que não pode mudar).
+ * Mesmas medidas, mesmos tokens, mesmas regras (contrato
+ * `settings-kit.behavior.test.mjs`):
+ *  - só tokens `--ros-*` e variáveis locais `--skit-*`; nenhum gradiente;
+ *  - tipografia em rem; alvos de 44 px; campos de 16 px;
+ *  - sem rolagem de página pelo desenho: o quadro DIVIDE a altura que existe
+ *    (`minmax(0, 1fr)`) e só o corpo da gaveta rola quando precisa.
+ *
+ * Larguras medidas pela ÁREA de Configurações (container `skit`), não pela
+ * janela: ≥ 1240 trilho 236 · palco · prévia 372; 1120–1239 trilho 212 ·
+ * prévia 340; < 1120 trilho de ícones e prévia em folha; janela < 768 três
+ * camadas.
+ */
+
+/* A página cede a altura para a aba: as regras de `.set-page[data-settings-kit]`
+   moram em `settings.css`, que chega com a rota (sem salto de layout). */
+
+/* ── Tons das áreas ── */
+.skit-tone--brand {
+  --skit-c: var(--ros-brand-action);
+}
+.skit-tone--cat1 {
+  --skit-c: var(--ros-cat-1);
+}
+.skit-tone--cat2 {
+  --skit-c: var(--ros-cat-2);
+}
+.skit-tone--cat3 {
+  --skit-c: var(--ros-cat-3);
+}
+.skit-tone--cat4 {
+  --skit-c: var(--ros-cat-4);
+}
+.skit-tone--cat5 {
+  --skit-c: var(--ros-cat-5);
+}
+.skit-tone--cat6 {
+  --skit-c: var(--ros-cat-6);
+}
+.skit-tone--muted {
+  --skit-c: var(--ros-text-soft);
+}
+
+/* ── A grade da aba ── */
+.skit-shell {
+  --skit-nav-w: 14.75rem;
+  --skit-pv-w: 23.25rem;
+  --skit-gap: 1rem;
+  display: grid;
+  grid-template-columns: var(--skit-nav-w) minmax(0, 1fr);
+  gap: var(--skit-gap);
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+}
+.skit-shell[data-preview="true"] {
+  grid-template-columns: var(--skit-nav-w) minmax(0, 1fr) var(--skit-pv-w);
+}
+
+/* Botões da casca: cada classe declara o próprio corpo. */
+.skit-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1rem;
+  border-radius: 0.8125rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 0.90625rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-instant) var(--ros-ease-standard);
+}
+.skit-btn:hover {
+  background: var(--ros-canvas-soft);
+}
+.skit-btn:active {
+  transform: scale(0.98);
+}
+.skit-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.skit-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.skit-btn--primary {
+  background: var(--ros-brand-action);
+  border-color: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+.skit-btn--primary:hover {
+  background: var(--ros-brand-strong);
+  border-color: var(--ros-brand-strong);
+}
+.skit-btn--danger {
+  background: var(--ros-danger-strong);
+  border-color: var(--ros-danger-strong);
+  color: var(--ros-on-brand);
+}
+.skit-btn--danger:hover {
+  background: var(--ros-danger);
+}
+.skit-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+}
+.skit-btn--icon {
+  width: 44px;
+  padding: 0;
+  flex: none;
+}
+.skit-spin {
+  flex: none;
+}
+
+/* Voltar: o chevron de baixo girado (um ícone a menos na rota). */
+.skit-ic-back {
+  transform: rotate(90deg);
+}
+
+/* ── Selos, pontos, contadores ── */
+.skit-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  background: var(--ros-text-disabled);
+}
+.skit-dot--ok {
+  background: var(--ros-success);
+}
+.skit-dot--warn {
+  background: var(--ros-warning);
+}
+.skit-dot--bad {
+  background: var(--ros-danger);
+}
+.skit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 26px;
+  padding: 0 0.625rem;
+  border-radius: 999px;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--ros-color-ivory-200);
+  color: var(--ros-text-soft);
+  flex: none;
+}
+.skit-pill--ok {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+.skit-pill--warn {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+.skit-pill--bad {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+.skit-pill--info {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+.skit-pill--lg {
+  min-height: 32px;
+  padding: 0 0.8125rem;
+  font-size: 0.84375rem;
+}
+.skit-count {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 0.4375rem;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.skit-count--warn {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+.skit-count--bad {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+.skit-okmark {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+  flex: none;
+}
+.skit-kbd {
+  font-family: var(--ros-font-mono);
+  font-size: 0.75rem;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 0.375rem;
+  border-radius: 7px;
+  display: inline-grid;
+  place-items: center;
+  background: var(--ros-canvas-soft);
+  border: 1px solid var(--ros-border-strong);
+  color: var(--ros-text-soft);
+}
+
+/* ── Trilho da aba ── */
+.skit-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  min-width: 0;
+}
+.skit-crumb {
+  position: relative;
+}
+.skit-crumb__button {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.625rem;
+  margin: 0 0 0.25rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.skit-crumb__button:hover {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+.skit-crumb__button:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.skit-crumb__button > svg:last-child {
+  margin-left: auto;
+}
+.skit-crumb__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  min-width: 0;
+}
+.skit-crumb__text small {
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--ros-text-muted);
+}
+.skit-crumb__text strong {
+  font-family: var(--ros-font-display);
+  font-size: 0.96875rem;
+  font-weight: 600;
+  color: var(--ros-text);
+}
+.skit-crumb__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--ros-warning);
+}
+.skit-crumb__menu {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 4px);
+  left: 0;
+  width: max(100%, 17.5rem);
+  max-height: min(70vh, 36rem);
+  overflow: auto;
+  display: grid;
+  gap: 2px;
+  padding: 0.5rem;
+  border-radius: 1rem;
+  background: var(--ros-surface-raised);
+  border: 1px solid var(--ros-border-strong);
+  box-shadow: var(--ros-shadow-lg);
+}
+.skit-crumb__note {
+  margin: 0 0 0.25rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.75rem;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.skit-crumb__menu button {
+  appearance: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+.skit-crumb__menu button:hover,
+.skit-crumb__menu button[aria-current="page"] {
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text);
+}
+.skit-crumb__menu button:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+/* O ponto de rascunho de cada seção fica NA LINHA da seção (era absoluto
+   contra o menu inteiro e aparecia no canto dele). */
+.skit-crumb__menu .set-nav-dot {
+  position: static;
+  flex: none;
+  margin-left: auto;
+}
+/* No computador as seções cabem TODAS, sem rolagem por dentro: duas colunas,
+   lidas de cima para baixo (a ordem do Tab é a do DOM). */
+@media (min-width: 768px) {
+  .skit-crumb__menu {
+    display: block;
+    columns: 2;
+    column-gap: 0.25rem;
+    width: max(100%, 34rem);
+    max-height: calc(100dvh - 10rem);
+  }
+  .skit-crumb__menu button {
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 2px;
+    break-inside: avoid;
+  }
+  .skit-crumb__note {
+    column-span: all;
+  }
+}
+/* "Tentar novamente" da fronteira de leitura tem 38 px na folha dela (peca
+   compartilhada com outras telas). Dentro da casca do kit ela aparece no
+   celular — Inicio e topo da folha — e o alvo de toque e de 44 px. */
+.skit-shell .remote-data-state button {
+  min-height: 44px;
+}
+/* A leitura fora do ar, dita no topo da gaveta. */
+.skit-drawer__remote {
+  flex: none;
+  min-width: 0;
+  padding: 0.875rem 1.125rem 0;
+}
+/* No celular a fronteira de leitura embrulha o heroi e as linhas: os dois
+   niveis dela seguem a coluna da tela. */
+.skit-mhome > .remote-data-boundary,
+.skit-marea > .remote-data-boundary,
+.skit-mhome > .remote-data-boundary > .remote-data-content,
+.skit-marea > .remote-data-boundary > .remote-data-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.skit-drawer__remote .remote-data-content {
+  display: none;
+}
+
+.skit-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.625rem;
+  margin-bottom: 0.375rem;
+  border-radius: 1.125rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  box-shadow: var(--ros-shadow-xs);
+  min-width: 0;
+}
+.skit-savesum {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  min-height: 26px;
+  margin: 0;
+  padding: 0 0.5625rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--ros-surface);
+  box-shadow: inset 0 0 0 1px var(--ros-border);
+  color: var(--ros-text-soft);
+}
+.skit-savesum--ok svg {
+  color: var(--ros-success);
+}
+.skit-savesum--warn {
+  color: var(--ros-warning-strong);
+  background: var(--ros-warning-soft);
+  box-shadow: none;
+}
+.skit-savesum--bad {
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  box-shadow: none;
+}
+.skit-savesum--busy {
+  color: var(--ros-info-strong);
+  background: var(--ros-info-soft);
+  box-shadow: none;
+}
+.skit-savesum--muted {
+  color: var(--ros-text-soft);
+}
+.skit-nav__label {
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.1875rem;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+.skit-navi {
+  appearance: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6875rem;
+  width: 100%;
+  min-height: 46px;
+  padding: 0.3125rem 0.625rem 0.3125rem 0.5rem;
+  border: 0;
+  border-radius: 0.875rem;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: 0.90625rem;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.skit-navi:hover {
+  background: color-mix(in srgb, var(--ros-surface) 70%, transparent);
+  color: var(--ros-text);
+}
+.skit-navi:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.skit-navi.is-on {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow:
+    var(--ros-shadow-xs),
+    inset 0 0 0 1px var(--ros-border);
+}
+.skit-navi.is-on::before {
+  content: "";
+  position: absolute;
+  left: -0.75rem;
+  top: 0.75rem;
+  bottom: 0.75rem;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--ros-brand-action);
+}
+.skit-navi__ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--skit-c, var(--ros-text-soft));
+  background: color-mix(
+    in srgb,
+    var(--skit-c, var(--ros-text)) 13%,
+    transparent
+  );
+}
+.skit-navi__t {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.2;
+}
+.skit-navi__state {
+  flex: none;
+}
+.skit-navi--index {
+  margin-top: auto;
+  border: 1px dashed var(--ros-border-strong);
+  font-size: 0.84375rem;
+  gap: 0.5rem;
+}
+
+/* ── Palco ── */
+.skit-stage {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.skit-ahead {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  padding: 0.125rem 0.25rem 0.75rem;
+  min-width: 0;
+}
+.skit-ahead__text {
+  flex: 1;
+  min-width: 0;
+}
+.skit-ahead h2 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.6875rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.skit-ahead p {
+  margin: 0.1875rem 0 0;
+  font-size: 0.90625rem;
+  color: var(--ros-text-muted);
+}
+.skit-ahead__right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+}
+.skit-ahead__preview {
+  display: none;
+}
+.skit-stage__body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+.skit-stage__notes {
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  min-width: 0;
+}
+.skit-boardwrap {
+  grid-row: 2;
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+}
+/* O quadro pode morar dentro da moldura de leitura remota (carregando,
+   velha, falhou): a moldura vira a mesma coluna que divide a altura. */
+.skit-boardwrap > .remote-data-boundary,
+.skit-boardwrap > .remote-data-boundary > .remote-data-content {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+.skit-boardwrap > .remote-data-boundary > .remote-data-content {
+  grid-row: 2;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* ── Quadro e cartões ── */
+.skit-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 0.875rem;
+  min-height: 0;
+  min-width: 0;
+}
+.skit-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 1rem 1rem 0.75rem;
+  border-radius: 1.25rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  box-shadow: var(--ros-shadow-xs);
+  overflow: hidden;
+  container-type: size;
+  transition:
+    transform var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast);
+}
+.skit-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--ros-shadow-sm);
+  border-color: var(--ros-border-strong);
+}
+.skit-card.is-open {
+  border-color: color-mix(in srgb, var(--ros-brand-action) 60%, transparent);
+  box-shadow:
+    0 0 0 3px var(--ros-highlight),
+    var(--ros-shadow-sm);
+}
+.skit-card--span2 {
+  grid-column: span 2;
+}
+.skit-card--span3 {
+  grid-column: span 3;
+}
+.skit-card__head {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+.skit-card__ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--skit-c);
+  background: color-mix(in srgb, var(--skit-c) 13%, transparent);
+}
+.skit-card__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.skit-card__open {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  cursor: pointer;
+}
+.skit-card__open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 1.25rem;
+}
+/* O "press" global de `styles.css` (translateY no :active, especificidade
+   0,5,1) faria o botão virar o bloco de contenção do próprio ::after no
+   mousedown e o clique no meio do cartão cairia no <article> — a correção B1
+   da Loja pública, aqui com a mesma especificidade. */
+button.skit-card__open.skit-card__open.skit-card__open.skit-card__open:active:not(
+    :disabled
+  ) {
+  transform: none;
+}
+.skit-card__open:focus-visible::after {
+  box-shadow: var(--ros-focus-ring);
+}
+.skit-card__hstatus {
+  flex: none;
+}
+.skit-card__vis {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0.75rem 0 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.skit-card__val {
+  margin: 0.5rem 0 0;
+  font-size: 0.90625rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.skit-card__sub {
+  margin: 0.125rem 0 0;
+  font-size: 0.84375rem;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+.skit-card__foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+  min-width: 0;
+}
+.skit-card__note {
+  font-size: 0.78125rem;
+  color: var(--ros-text-muted);
+}
+.skit-card__go {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 750;
+  color: var(--ros-brand-strong);
+  white-space: nowrap;
+}
+.skit-card__go svg {
+  transition: transform var(--ros-duration-fast);
+}
+.skit-card:hover .skit-card__go svg {
+  transform: translateX(3px);
+}
+/* Cartão baixo: some só o texto SECUNDÁRIO, nunca valor ou estado. */
+@container (max-height: 13rem) {
+  .skit-card__sub {
+    display: none;
+  }
+}
+
+/* ── Índice "Todas as configurações" ── */
+.skit-index {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  border-radius: 1.5rem;
+  background: var(--ros-surface-raised);
+  border: 1px solid var(--ros-border-strong);
+  box-shadow: var(--ros-shadow-lg);
+  overflow: hidden;
+}
+.skit-index__head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 0.875rem 0.875rem 1.25rem;
+  border-bottom: 1px solid var(--ros-border);
+  min-width: 0;
+}
+.skit-index__head h2 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.3125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.skit-index__search {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 48px;
+  padding: 0 0.875rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+}
+.skit-index__search:focus-within {
+  border-color: var(--ros-brand-action);
+  box-shadow: inset 0 0 0 1px var(--ros-brand-action);
+}
+.skit-index__search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.skit-index__search input:focus,
+.skit-index__search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.skit-index__search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 1rem;
+  outline: none;
+}
+.skit-index__main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.75rem 1rem;
+  overflow: auto;
+}
+.skit-index__result {
+  margin: 0;
+  font-size: 0.84375rem;
+  font-weight: 650;
+  color: var(--ros-text-muted);
+}
+.skit-index__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem;
+  align-content: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.skit-index__item {
+  appearance: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 0.25rem 1.875rem 0.25rem 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.skit-index__item:hover {
+  border-color: var(--ros-brand-action);
+}
+.skit-index__item:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.skit-index__item strong {
+  font-size: 0.875rem;
+  line-height: 1.25;
+}
+.skit-index__item small {
+  font-size: 0.78125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ros-text-muted);
+}
+.skit-index__item > svg {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  margin-top: -8px;
+  color: var(--ros-text-muted);
+}
+
+/* ── Coluna da prévia ── */
+.skit-preview {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.625rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.875rem;
+  border-radius: 1.5rem;
+  background: var(--ros-surface-soft);
+  border: 1px solid var(--ros-border);
+}
+.skit-preview__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.skit-preview__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.skit-preview__close {
+  display: none;
+}
+.skit-preview__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+/* ── Véu e gaveta ── */
+.skit-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: 1.25rem;
+  background: color-mix(in srgb, var(--ros-canvas) 55%, transparent);
+  animation: skit-fade var(--ros-duration-base) var(--ros-ease-standard);
+}
+.skit-drawer {
+  position: absolute;
+  z-index: 6;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: min(37.5rem, 100%);
+  display: flex;
+  flex-direction: column;
+  border-radius: 1.5rem;
+  background: var(--ros-surface-raised);
+  border: 1px solid var(--ros-border-strong);
+  box-shadow: var(--ros-shadow-lg);
+  overflow: hidden;
+  animation: skit-slidein var(--ros-duration-drawer) var(--ros-ease-drawer);
+}
+.skit-drawer[hidden] {
+  display: none;
+}
+@keyframes skit-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes skit-slidein {
+  from {
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+}
+.skit-drawer__head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.875rem 0.875rem 0.625rem 1.125rem;
+  min-width: 0;
+}
+.skit-drawer__ic {
+  width: 40px;
+  height: 40px;
+  margin-top: 0.25rem;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--skit-c);
+  background: color-mix(in srgb, var(--skit-c) 13%, transparent);
+}
+.skit-drawer__ttl {
+  flex: 1;
+  min-width: 0;
+}
+.skit-drawer__kicker {
+  display: block;
+  font-size: 0.71875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+.skit-drawer__back {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  margin: -0.5rem 0 -0.375rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ros-brand-strong);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.skit-drawer__ttl h3 {
+  margin: 0.125rem 0 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+.skit-drawer__ttl h3:focus {
+  outline: none;
+}
+.skit-drawer__ttl h3:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+  border-radius: 0.375rem;
+}
+.skit-drawer__where {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.1875rem 0 0;
+  font-size: 0.84375rem;
+  color: var(--ros-text-muted);
+}
+.skit-drawer__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.skit-host {
+  min-height: 100%;
+}
+.skit-host[hidden],
+.skit-tabpanel[hidden] {
+  display: none;
+}
+
+/* ── Abas do painel (sublinhado) ── */
+.skit-tabs.ds-tabs {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 0 0.875rem;
+  border-radius: 0;
+  background: transparent;
+  border-bottom: 1px solid var(--ros-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.skit-tabs .ds-tab {
+  position: relative;
+  flex: none;
+  min-height: 44px;
+  padding: 0 0.6875rem;
+  border: 0;
+  border-radius: 0.625rem 0.625rem 0 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.skit-tabs .ds-tab:hover {
+  color: var(--ros-text);
+  background: var(--ros-canvas-soft);
+}
+.skit-tabs .ds-tab.is-active {
+  color: var(--ros-text);
+  background: transparent;
+  box-shadow: none;
+}
+.skit-tabs .ds-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 0.625rem;
+  right: 0.625rem;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--ros-brand-action);
+}
+.skit-tabs .ds-tab:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.skit-tabs__short {
+  display: none;
+}
+
+/* ── Corpo do painel ── */
+.skit-pbody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 0.875rem 1.125rem 0.75rem;
+  min-width: 0;
+}
+.skit-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.skit-psec {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+}
+.skit-psec__title {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+.skit-psec__hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+}
+
+/* ── Rodapé: o modelo de gravação dito em voz alta ── */
+.skit-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 66px;
+  padding: 0.625rem 0.875rem 0.625rem 1.125rem;
+  border-top: 1px solid var(--ros-border);
+  background: var(--ros-surface-raised);
+  min-width: 0;
+}
+.skit-foot__hint {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+.skit-foot__hint--warn {
+  color: var(--ros-warning-strong);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.skit-foot__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
+}
+.skit-foot__error {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--ros-danger-strong);
+  font-weight: 700;
+}
+.skit-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--ros-text-muted);
+}
+.skit-st--dirty {
+  color: var(--ros-warning-strong);
+}
+.skit-st--dirty::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ros-warning);
+}
+.skit-st--saved {
+  color: var(--ros-success-strong);
+}
+
+/* ── Campo: rótulo, selo de gravação, ajuda, erro no lugar ── */
+.skit-field__top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.5rem;
+  min-width: 0;
+}
+.skit-field__label {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ros-text);
+}
+.skit-field__hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-muted);
+}
+.skit-field__error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.5rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: var(--ros-danger-strong);
+}
+/* O motivo divide a linha com o icone e quebra por dentro. No celular o
+   icone sai (ficava sozinho numa linha, acima do texto; ao lado dele o texto
+   perdia largura e a frase de 503 do app passava de 2 linhas a 390 px): o
+   selo "Nao foi salvo" do rotulo ja traz o icone, e o texto ganha a linha
+   inteira. */
+.skit-field__error > span {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+@media (max-width: 767px) {
+  .skit-field__error > svg {
+    display: none;
+  }
+  .skit-field__error > span {
+    flex-basis: 100%;
+  }
+}
+.skit-field__retry {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  padding: 0 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--ros-brand-strong);
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+.skit-field__retry:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+  border-radius: 0.5rem;
+}
+.skit-fst {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--ros-text-muted);
+}
+.skit-fst--saving {
+  color: var(--ros-info-strong);
+}
+.skit-fst--saved {
+  color: var(--ros-success-strong);
+}
+.skit-fst__time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.skit-fst--error {
+  color: var(--ros-danger-strong);
+}
+
+/* ── Cartões de escolha (radio) com a miniatura do efeito ── */
+.skit-choicef {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.skit-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.skit-choice {
+  appearance: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.625rem 0.625rem 0.75rem;
+  border-radius: 1.125rem;
+  border: 1.5px solid var(--ros-border-strong);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.skit-choice:hover {
+  border-color: color-mix(in srgb, var(--ros-brand-action) 50%, transparent);
+}
+.skit-choice[aria-checked="true"] {
+  border-color: var(--ros-brand-action);
+  box-shadow: 0 0 0 3px var(--ros-highlight);
+}
+.skit-choice[data-pending="true"] {
+  border-style: dashed;
+  border-color: var(--ros-danger);
+}
+.skit-choice:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.skit-choice:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.skit-choice__mark {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 1;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+.skit-choice[aria-checked="true"] .skit-choice__mark {
+  display: grid;
+}
+.skit-choice b {
+  padding: 0 0.25rem;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.skit-choice small {
+  margin-top: -0.25rem;
+  padding: 0 0.25rem;
+  font-size: 0.78125rem;
+  line-height: 1.35;
+  color: var(--ros-text-muted);
+}
+.skit-choice__pic {
+  display: grid;
+  place-items: center;
+  padding: 0.375rem 0;
+}
+
+/* ── Confirmação no lugar (nunca modal) ── */
+.skit-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 1rem;
+  background: var(--ros-danger-soft);
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 35%, transparent);
+  animation: skit-fade var(--ros-duration-base) var(--ros-ease-standard);
+}
+.skit-confirm__question {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 750;
+  line-height: 1.35;
+  color: var(--ros-danger-strong);
+}
+.skit-confirm__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0 0 0 1.125rem;
+  font-size: 0.84375rem;
+  line-height: 1.4;
+  color: var(--ros-text);
+}
+.skit-confirm__foot {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ros-text-soft);
+}
+.skit-confirm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* ── Notas ── */
+.skit-note {
+  display: flex;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--ros-canvas-soft);
+  border: 1px solid var(--ros-border);
+  color: var(--ros-text-soft);
+  font-size: 0.84375rem;
+  line-height: 1.4;
+}
+.skit-note__icon {
+  display: inline-flex;
+  flex: none;
+  margin-top: 1px;
+}
+.skit-note__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.skit-note__text p {
+  margin: 0;
+}
+.skit-note--ok {
+  background: var(--ros-success-soft);
+  border-color: transparent;
+  color: var(--ros-success-strong);
+}
+.skit-note--warn {
+  background: var(--ros-warning-soft);
+  border-color: transparent;
+  color: var(--ros-warning-strong);
+}
+.skit-note--bad {
+  background: var(--ros-danger-soft);
+  border-color: transparent;
+  color: var(--ros-danger-strong);
+}
+
+/* ── Larguras: 1280 (trilho e prévia mais estreitos) ── */
+@container skit (max-width: 1239px) {
+  .skit-shell {
+    --skit-nav-w: 13.25rem;
+    --skit-pv-w: 21.25rem;
+    --skit-gap: 0.875rem;
+  }
+  .skit-ahead h2 {
+    font-size: 1.5rem;
+  }
+  .skit-navi {
+    font-size: 0.875rem;
+  }
+  .skit-navi--index .skit-kbd {
+    display: none;
+  }
+  .skit-board {
+    gap: 0.75rem;
+  }
+  .skit-card {
+    padding: 0.875rem 0.875rem 0.625rem;
+  }
+}
+
+/* ── Tablet: trilho de ícones; a prévia vira folha por um botão ── */
+@media (min-width: 768px) {
+  @container skit (max-width: 1119px) {
+    .skit-shell,
+    .skit-shell[data-preview="true"] {
+      --skit-nav-w: 4.75rem;
+      grid-template-columns: var(--skit-nav-w) minmax(0, 1fr);
+    }
+    .skit-navi__t,
+    .skit-navi__state,
+    .skit-nav__label,
+    .skit-crumb__text,
+    .skit-crumb__button > svg:last-child,
+    .skit-summary,
+    .skit-kbd {
+      display: none;
+    }
+    .skit-navi {
+      justify-content: center;
+      padding: 0.3125rem;
+    }
+    .skit-crumb__button {
+      justify-content: center;
+    }
+    .skit-ahead__preview {
+      display: inline-flex;
+    }
+    .skit-preview {
+      display: none;
+    }
+    .skit-shell[data-preview-open="true"] .skit-preview {
+      display: grid;
+      position: fixed;
+      z-index: var(--ros-z-modal, 1000);
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(26rem, 100%);
+      border-radius: 0;
+      box-shadow: var(--ros-shadow-lg);
+      background: var(--ros-surface);
+    }
+    .skit-shell[data-preview-open="true"] .skit-preview__close {
+      display: inline-flex;
+    }
+  }
+}
+
+/* ── Altura curta: menos respiro, nada some que seja valor ── */
+@media (max-height: 860px) and (min-width: 768px) {
+  .skit-ahead {
+    padding-bottom: 0.5rem;
+  }
+  .skit-navi {
+    min-height: 44px;
+  }
+}
+@media (max-height: 799px) and (min-width: 768px) {
+  .skit-ahead p,
+  .skit-drawer__where {
+    display: none;
+  }
+}
+
+/* ── Celular: três camadas ── */
+@media (max-width: 767px) {
+  .app-section-swap:has(.skit-drawer:not([hidden]), .skit-index) {
+    z-index: 70;
+  }
+}
+.app-section-swap:has(.skit-shell[data-preview-open="true"]) {
+  z-index: 70;
+}
+
+.skit-mhome,
+.skit-marea {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.skit-mtop {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.skit-mtop .skit-crumb {
+  flex: 1;
+  min-width: 0;
+}
+.skit-mtop .skit-crumb__button {
+  margin: 0;
+  padding: 0 0.25rem;
+}
+.skit-mtop .skit-crumb__text {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
+.skit-mtop .skit-savesum {
+  flex: none;
+  align-self: center;
+}
+/* "Tudo salvo" vira só o visto; o texto continua para o leitor de tela. */
+.skit-mtop .skit-savesum--ok > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skit-mgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.skit-mtile {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 4rem;
+  padding: 0.5rem 0.75rem 0.5rem 0.625rem;
+  border-radius: 1.125rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.skit-mtile > svg {
+  margin-left: auto;
+  flex: none;
+  color: var(--ros-text-muted);
+}
+.skit-mtile:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.skit-mtile__t {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.skit-mtile__t b {
+  font-size: 0.9375rem;
+  line-height: 1.15;
+}
+.skit-mtile__t small {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.78125rem;
+  font-weight: 650;
+  color: var(--ros-text-muted);
+}
+.skit-mfoot {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.125rem;
+}
+.skit-mfoot .skit-btn--primary {
+  flex: 1;
+  min-width: 0;
+}
+.skit-mahead {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+.skit-mahead__t {
+  flex: 1;
+  min-width: 0;
+}
+.skit-mahead h2 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.3125rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.skit-mahead p {
+  margin: 0.125rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+}
+.skit-mlist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.skit-mcard {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 4.25rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 1.125rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.skit-mcard:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+.skit-mcard > svg {
+  flex: none;
+  color: var(--ros-text-muted);
+}
+.skit-mcard__ic {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--skit-c, var(--ros-brand-action));
+  background: color-mix(
+    in srgb,
+    var(--skit-c, var(--ros-brand-action)) 13%,
+    transparent
+  );
+}
+.skit-mcard__t {
+  flex: 1;
+  min-width: 0;
+}
+.skit-mcard__t b {
+  display: block;
+  font-family: var(--ros-font-display);
+  font-size: 0.96875rem;
+  font-weight: 600;
+}
+.skit-mcard__t small {
+  display: block;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  color: var(--ros-text-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .skit-shell,
+  .skit-shell[data-preview="true"] {
+    display: block;
+    height: auto;
+  }
+  .skit-stage--sheets {
+    display: contents;
+  }
+  .skit-preview {
+    display: none;
+  }
+  .skit-shell[data-preview-open="true"] .skit-preview {
+    display: grid;
+    position: fixed;
+    z-index: var(--ros-z-modal, 1000);
+    inset: 0;
+    border-radius: 0;
+    background: var(--ros-surface);
+  }
+  .skit-shell[data-preview-open="true"] .skit-preview__close {
+    display: inline-flex;
+  }
+  .skit-scrim {
+    display: none;
+  }
+  .skit-drawer {
+    position: fixed;
+    z-index: var(--ros-z-modal, 1000);
+    inset: 0;
+    width: 100%;
+    border-radius: 0;
+    border: 0;
+  }
+  .skit-drawer__ic,
+  .skit-drawer__where {
+    display: none;
+  }
+  .skit-tabs__long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .skit-tabs__short {
+    display: inline;
+  }
+  .skit-tabs .ds-tab {
+    flex: 1 0 auto;
+  }
+  .skit-foot {
+    flex-wrap: wrap;
+  }
+  .skit-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .skit-index {
+    position: fixed;
+    z-index: var(--ros-z-modal, 1000);
+    inset: 0;
+    border-radius: 0;
+    border: 0;
+  }
+  .skit-index__head {
+    flex-wrap: wrap;
+  }
+  .skit-index__search {
+    order: 3;
+    flex: 1 1 100%;
+  }
+  .skit-index__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skit-spin,
+  .skit-scrim,
+  .skit-drawer,
+  .skit-confirm {
+    animation: none;
+  }
+  .skit-card,
+  .skit-card__go svg,
+  .skit-btn,
+  .skit-navi,
+  .skit-choice {
+    transition: none;
+  }
+  .skit-card:hover {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .skit-card,
+  .skit-summary,
+  .skit-index,
+  .skit-preview,
+  .skit-navi.is-on,
+  .skit-pill,
+  .skit-savesum,
+  .skit-drawer,
+  .skit-note,
+  .skit-confirm,
+  .skit-choice,
+  .skit-mtile,
+  .skit-mcard {
+    border: 1px solid CanvasText;
+  }
+  .skit-tabs .ds-tab.is-active::after {
+    background: CanvasText;
+  }
+}

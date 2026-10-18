@@ -1,0 +1,338 @@
+.sar {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+  color: var(--ros-text);
+}
+.sar h2,
+.sar h3,
+.sar h4,
+.sar p {
+  margin: 0;
+}
+.sar-intro {
+  display: grid;
+  gap: 0.5rem;
+}
+.sar-intro h2 {
+  font-size: 1.375rem;
+  letter-spacing: -0.025em;
+}
+.sar-intro p,
+.sar-muted,
+.sar-independent > p {
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.sar-eyebrow {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+.sar-form,
+.sar-editable,
+.sar-independent {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+.sar .sar-editable {
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.sar-current {
+  display: grid;
+  gap: 0.625rem;
+  padding: 1rem 1.125rem;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  border-radius: 0.875rem;
+}
+.sar-current strong {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.sar-section {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+  padding: 1.125rem;
+  min-width: 0;
+}
+.sar-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.sar-heading h3 {
+  font-size: 1rem;
+  line-height: 1.4;
+}
+.sar-heading > .skit-help {
+  display: contents;
+}
+.sar-heading .skit-help__toggle {
+  grid-column: 2;
+  grid-row: 1;
+}
+.sar-heading .skit-help__body {
+  grid-column: 1 / -1;
+}
+.sar-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+.sar-field {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.sar .sar-field > label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.sar small {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+  line-height: 1.5;
+}
+.sar-field small {
+  display: grid;
+  gap: 0.375rem;
+}
+.sar input:not([type="radio"]):not([type="checkbox"]),
+.sar.sar.sar textarea,
+.sar.sar.sar select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+.sar textarea {
+  min-height: 5rem;
+  resize: vertical;
+}
+.sar input[aria-invalid="true"] {
+  border-color: var(--ros-danger);
+}
+.sar input[type="radio"],
+.sar input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 1.125rem;
+  height: 1.125rem;
+  min-height: 0;
+  margin: 0.125rem 0 0;
+  accent-color: var(--ros-brand-action);
+}
+.sar .sar-options {
+  display: grid;
+  gap: 0.5rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.sar-options legend {
+  padding: 0;
+  margin-bottom: 0.625rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.sar .sar-option {
+  display: flex;
+  align-items: start;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.625rem;
+  cursor: pointer;
+  line-height: 1.5;
+  font-size: 0.875rem;
+}
+.sar-option strong {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.875rem;
+}
+.sar-option[data-selected="true"] {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-surface-raised, var(--ros-surface));
+}
+.sar-option:has(input:disabled) {
+  opacity: 0.65;
+  cursor: default;
+}
+.sar .sar-check {
+  display: flex;
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.sar-notice {
+  border-left: 3px solid var(--ros-border);
+  padding: 0.75rem 1rem;
+  background: var(--ros-surface-raised, var(--ros-surface));
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+.sar-error {
+  color: var(--ros-danger);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.sar-budget {
+  max-width: 26rem;
+}
+.sar-details summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.sar-details[open] > ul {
+  margin-top: 1rem;
+}
+.sar-details ul {
+  padding-left: 1.25rem;
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+  line-height: 1.8;
+}
+.sar .sar-save {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--ros-border);
+}
+.sar-save strong {
+  display: block;
+  font-size: 0.875rem;
+  margin-bottom: 0.25rem;
+}
+.sar-save > p {
+  grid-column: 1 / -1;
+  font-size: 0.875rem;
+}
+.sar button:not(.skit-help__toggle) {
+  min-height: 44px;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.625rem;
+  color: var(--ros-text);
+  background: var(--ros-surface);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.sar button.set-save {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  font-weight: 600;
+}
+.sar button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.sar :is(button, input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 3px;
+}
+.sar-independent {
+  border-top: 1px solid var(--ros-border);
+  padding-top: 1.5rem;
+}
+.sar-independent > h3 {
+  font-size: 1rem;
+}
+.sar-independent > .sar-section {
+  display: block;
+}
+.sar-independent table,
+.sar-independent fieldset,
+.sar-independent ul {
+  margin-block: 1rem;
+}
+.sar-independent h3,
+.sar-independent h4 {
+  margin-bottom: 0.75rem;
+}
+.sar-independent table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+.sar-independent th,
+.sar-independent td {
+  padding: 0.625rem;
+  vertical-align: top;
+  border-bottom: 1px solid var(--ros-border);
+  text-align: left;
+}
+.sar-independent td input {
+  min-width: 5rem;
+}
+.sar-independent section > label {
+  display: grid;
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+  font-size: 0.875rem;
+}
+.sar-independent fieldset:not(.sar-editable) {
+  border: 1px solid var(--ros-border);
+  border-radius: 0.625rem;
+  padding: 0.875rem;
+}
+.sar-independent fieldset > label {
+  display: inline-flex;
+  align-items: start;
+  gap: 0.5rem;
+  margin: 0.5rem 1rem 0.5rem 0;
+  font-size: 0.875rem;
+}
+.sar-outcomes > button {
+  margin-top: 1rem;
+}
+@media (max-width: 600px) {
+  .sar-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sar-section {
+    padding: 0.875rem;
+  }
+  .sar-save {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sar-save > button {
+    width: 100%;
+  }
+}

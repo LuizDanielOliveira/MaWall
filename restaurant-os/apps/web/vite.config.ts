@@ -347,6 +347,17 @@ const REALTIME_TRANSPORT_CHUNK = {
   priority: 10,
 };
 
+// These helpers are already in the entry's static closure. Keep their shared
+// code together when settings introduces additional lazy consumers: splitting
+// tiny entry modules adds response headers to every route and loses compression.
+// Dependencies remain separate; this group never captures an optional editor.
+const ENTRY_UI_CHUNK = {
+  name: 'entry-ui',
+  test: /[\\/]src[\\/](?:ui[\\/](?:components[\\/](?:Button|Modal)|dialog-lifecycle|dialog-presence-context|press-origin|press-ember|use-surface-presence)|lib[\\/](?:retryable-lazy|client-error-telemetry)|components[\\/]errors[\\/]SafeErrorBoundary)\.tsx?$|[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:(?:createLucideIcon|Icon)|icons[\\/](?:check|x|loader-circle))\.m?js$/,
+  priority: 30,
+  includeDependenciesRecursively: false,
+};
+
 /** The optional salon has stable runtime, scene and artwork domains. Use Three's
  * published source entry instead of its two prebundled monoliths, so those
  * domains can be cached independently without changing renderer or geometry.
@@ -518,7 +529,7 @@ export default defineConfig(({ mode }) => {
           assetFileNames: asset => asset.names.includes('web.css')
             ? 'assets/index-[hash][extname]'
             : 'assets/[name]-[hash][extname]',
-          codeSplitting: { groups: [REALTIME_TRANSPORT_CHUNK, ...STUDIO_RUNTIME_CHUNKS] },
+          codeSplitting: { groups: [ENTRY_UI_CHUNK, REALTIME_TRANSPORT_CHUNK, ...STUDIO_RUNTIME_CHUNKS] },
         },
       },
     },

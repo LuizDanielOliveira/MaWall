@@ -19,7 +19,17 @@ import enUSTableOperation from "../i18n/locales/parts/en-US.tableOperation.ts";
  */
 const SRC = fileURLToPath(new URL("../", import.meta.url));
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-const MOVED = ["tableOp", "pad"];
+const MOVED = ["cardMachine", "tableOp", "pad"];
+/*
+ * `cardMachine` (17/10/2026): a faixa da Point Mini NFC 2 mora em
+ * `components/billing/`, mas so e montada pelo painel de pagamento do modal da
+ * mesa. Os dois arquivos que leem o ramo so podem ser importados de
+ * `components/table-action/` — senao uma tela fora do modal pintaria chave crua.
+ */
+const CARD_MACHINE_READERS = [
+  "components/billing/CardMachineLinkPicker.tsx",
+  "components/billing/card-machine-labels.ts",
+];
 
 function keyPaths(node, prefix = "") {
   if (typeof node !== "object" || node === null) return [prefix];
@@ -33,7 +43,7 @@ test("tableOperation: a parte existe nos dois idiomas, com as mesmas chaves, e s
     ["pt-BR", ptBRTableOperation],
     ["en-US", enUSTableOperation],
   ]) {
-    assert.deepEqual(Object.keys(part), MOVED, `${name}: so tableOp e pad`);
+    assert.deepEqual(Object.keys(part), MOVED, `${name}: so cardMachine, tableOp e pad`);
   }
   const ptKeys = keyPaths(ptBRTableOperation).sort();
   assert.ok(ptKeys.length > 100, `parte tableOperation com ${ptKeys.length} chaves`);
@@ -90,5 +100,26 @@ test("tableOperation: so components/table-action le tableOp e pad", () => {
     readers.filter((file) => !file.startsWith("components/table-action/")),
     [],
     "ramo da parte tableOperation lido fora do modal da mesa",
+  );
+});
+
+test("tableOperation: cardMachine so e lido pela faixa da maquininha, montada so no modal da mesa", () => {
+  const key = /["'`]cardMachine\.[A-Za-z_$]/;
+  const files = readdirSync(SRC, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.(tsx?|jsx?)$/.test(entry.name))
+    .map((entry) => join(entry.parentPath ?? entry.path, entry.name))
+    .map((file) => relative(SRC, file).split(sep).join("/"))
+    .filter((file) => !file.startsWith("i18n/") && !file.endsWith(".test.mjs"));
+  const readers = files.filter((file) => key.test(readFileSync(join(SRC, file), "utf8")));
+  assert.deepEqual(readers.sort(), [...CARD_MACHINE_READERS].sort());
+  const importer = /from ["'][^"']*(?:CardMachineLinkPicker|card-machine-labels)["']/;
+  const importers = files
+    .filter((file) => !CARD_MACHINE_READERS.includes(file))
+    .filter((file) => importer.test(readFileSync(join(SRC, file), "utf8")));
+  assert.ok(importers.length > 0, "a varredura nao achou quem monta a faixa");
+  assert.deepEqual(
+    importers.filter((file) => !file.startsWith("components/table-action/")),
+    [],
+    "a faixa da maquininha foi montada fora do modal da mesa",
   );
 });

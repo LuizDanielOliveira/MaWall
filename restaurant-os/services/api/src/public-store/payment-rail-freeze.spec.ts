@@ -59,6 +59,16 @@ import { join, relative } from 'node:path';
  * citando a aprovacao (data e frase) neste cabecalho. Uma PR que regrava um
  * hash sem essa citacao e recusada em revisao.
  *
+ * APROVACAO ESPECIFICA DE 17/10/2026 — fiscal/Configuracoes/balcao.
+ * Apos receber a revisao dos 64 arquivos e do SHA-256
+ * 14cc490cc3bdce139983c2134ce81437cebe2a15ebf6f8c97e6befc60701d1a8,
+ * o dono respondeu nesta conversa: "EU APROVO". A pergunta especificava o
+ * codigo herdado Mini/Orders, o bloqueio em producao, a reserva
+ * PENDING_REVIEW ja presente na main e a correcao de ID invalido Pix.
+ * O manifesto continua integral, sem exclusoes novas; nenhum outro pino muda.
+ * Revisao e provas em docs/releases/payment-machine-deferral-owner-approval-2026-10-17.md.
+ * Isto nao libera maquininha, nao certifica PSP/hardware e nao dispensa o gate.
+ *
  * EXCECAO REVISADA EM 30/09/2026. O dono esclareceu nesta conversa:
  * "quando eu disse pagamento congelado, nao mexer eu quis dizer para nao
  * mexer na função do pagamento para ele nao parar de funcionar! ele precisa
@@ -554,8 +564,8 @@ const PAYMENTS_DIR = join(__dirname, '..', 'payments');
  * Este repino NAO dispensa a revisao de pagamento antes do merge.
  */
 const PAYMENTS_MANIFEST = {
-  files: 50,
-  sha256: '41888b42db058d4a23400fe6deb34e9ec270b12b19f5c02fe9d5eaaecb0b3f8b',
+  files: 64,
+  sha256: '14cc490cc3bdce139983c2134ce81437cebe2a15ebf6f8c97e6befc60701d1a8',
 };
 
 function paymentsManifest(): { rows: string[]; text: string } {

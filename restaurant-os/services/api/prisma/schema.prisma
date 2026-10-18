@@ -855,10 +855,13 @@ model Branch {
   stockMovements StockMovement[]
   wasteRecords   WasteRecord[]
 
-  cashRegisters     CashRegister[]
-  cashWalletEntries CashWalletEntry[]
-  shifts            Shift[]
-  shiftHandoffs     ShiftHandoff[]
+  cashRegisters       CashRegister[]
+  cashWalletEntries   CashWalletEntry[]
+  cardMachineReceipts CardMachineReceipt[]
+  cardMachineInboxItems   CardMachineInboxItem[]
+  cardMachineInboxCursors CardMachineInboxCursor[]
+  shifts              Shift[]
+  shiftHandoffs       ShiftHandoff[]
 
   kitchenTickets KitchenTicket[]
   productionPrintDispatches ProductionPrintDispatch[]
@@ -869,6 +872,7 @@ model Branch {
 
   paymentProviderAccounts  PaymentProviderAccount[]
   paymentTerminals         PaymentTerminal[]
+  terminalOrdersGrants     TerminalOrdersGrant[]
   paymentSettlementImports PaymentSettlementImport[]
 
   aiInsights               AiInsight[]
@@ -898,6 +902,11 @@ model Branch {
   idempotencyKeys    IdempotencyKey[]
 
   settings          BranchSettings?
+  /// O emitente da nota fiscal (NFC-e). Nulo = a filial opera sem nota.
+  fiscalProfile     BranchFiscalProfile?
+  /// As notas emitidas pela filial (F2). RESTRICT: 5 anos de guarda.
+  fiscalDocuments   FiscalDocument[]
+  fiscalNumberVoids FiscalNumberVoid[]
   openingHours      BranchOpeningHours[]
   openingExceptions BranchOpeningException[]
   coupons           Coupon[]
@@ -1214,6 +1223,8 @@ model PublicOrderTicket {
   customerName       String
   customerPhone      String
   customerNote       String?
+  /// CPF/CNPJ opcional para a nota, separado do documento do pagador no PSP.
+  fiscalRecipientTaxId String? @db.VarChar(14)
 
   /// Sem default de proposito: default silencioso e como o restaurante descobre
   /// na porta que ninguem sabe como o cliente vai pagar.
@@ -1994,6 +2005,10 @@ model BranchSettings {
   /// vendendo; nascer desligado tiraria a maquininha de debito de toda loja
   /// no deploy. A tela esconde e o servidor RECUSA a forma desligada.
   publicOrderAcceptsDebitOnDelivery Boolean @default(true)
+  /// VINCULO AUTOMATICO DA POINT MINI (D-2f, especificacao-v2 secao 4.3).
+  /// Desligado: so o dono liga, em Configuracoes > Recebimento. Quem executa
+  /// e o job da caixa de entrada (PK-31); a coluna nasce com a caixa.
+  miniAutoLink Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2222,6 +2237,7 @@ model User {
   aiChatSharesReceived AiChatConversationShare[] @relation("AiChatShareRecipient")
   aiChatUserRateLimit  AiChatUserRateLimit?      @relation("AiChatRateUser")
   aiRestaurantMemories AiRestaurantMemory[]    @relation("AiRestaurantMemoryCreator")
+  heldPaymentTerminals PaymentTerminal[]       @relation("PaymentTerminalHolder")
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -3994,7 +4010,14 @@ model Category {
 
   branch   Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
   products Product[]
+  /// Os codigos fiscais que o contador confirma uma vez por categoria (D7).
+  fiscalCode CategoryFiscalCode?
 
+  /// Alvo da FK composta de `CategoryFiscalCode` (cadastro fiscal, 16/10/2026):
+  /// sem esta unicidade o codigo de uma filial poderia apontar para a categoria
+  /// de outra filial ou de outro tenant. Criado CONCURRENTLY em migracao
+  /// propria (20261016140000), como o de ModifierGroup.
+  @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
   @@index([isActive])
   /// Database-generated Portuguese search fields; never supplied by clients.
@@ -4085,6 +4108,8 @@ model Product {
   channelPrices  ProductChannelPrice[]
   /// Recompensas do clube que entregam ESTE produto (Loja App v5).
   loyaltyRewards LoyaltyReward[]
+  /// A excecao fiscal do produto; sem ela, o produto herda da categoria.
+  fiscalCode     ProductFiscalCode?
 
   components       ProductComponent[] @relation("ProductComponentsParent")
   usedInComponents ProductComponent[] @relation("ProductComponentsChild")
@@ -4101,6 +4126,311 @@ model Product {
   /// Database-generated Portuguese search fields; never supplied by clients.
   searchFolded String @default(dbgenerated())
 
+}
+
+/// O EMITENTE DA NOTA FISCAL (NFC-e) da filial — cadastro fiscal, passo F1
+/// (16/10/2026). Uma linha por filial, e nenhuma linha e o normal: a nota e
+/// opcional e a filial opera sem ela.
+///
+/// Tabela propria, e nao colunas em `Branch`: coluna nova num modelo lido em
+/// todo lugar pede barreira no preflight do schema e a API anterior recusa
+/// campo desconhecido. As colunas do emitente nascem nulas para o cadastro ser
+/// salvo aos poucos; o banco so exige o emitente completo quando a nota LIGA
+/// (`issuanceEnabledAt`, gravado so pelo assistente do F6, dentro do teto
+/// global `NFCE_ISSUANCE_*`). Os formatos (CNPJ alfanumerico com digito
+/// conferido, CEP, IBGE coerente com a UF, serie) sao CHECKs da migracao
+/// 20261016140100.
+///
+/// Do certificado A1 so ficam a validade e o SHA-256: o arquivo e a senha vao
+/// direto para a Focus NFe pela API de empresas e nunca sao gravados.
+model BranchFiscalProfile {
+  id                     String    @id @default(uuid())
+  tenantId               String
+  branchId               String
+  /// 12 posicoes [0-9A-Z] + 2 digitos verificadores (CNPJ alfanumerico).
+  cnpj                   String?   @db.Char(14)
+  /// Inscricao estadual, so digitos.
+  stateRegistration      String?   @db.VarChar(14)
+  /// CRT: 1 Simples, 2 Simples com excesso, 3 regime normal, 4 MEI.
+  taxRegime              Int?
+  legalName              String?   @db.VarChar(60)
+  tradeName              String?   @db.VarChar(60)
+  addressStreet          String?   @db.VarChar(60)
+  addressNumber          String?   @db.VarChar(60)
+  addressComplement      String?   @db.VarChar(60)
+  addressDistrict        String?   @db.VarChar(60)
+  addressPostalCode      String?   @db.Char(8)
+  /// Codigo IBGE do municipio; os dois primeiros digitos sao os da UF.
+  cityIbgeCode           String?   @db.Char(7)
+  cityName               String?   @db.VarChar(60)
+  state                  String?   @db.Char(2)
+  nfceSeries             Int       @default(1)
+  /// `HOMOLOGACAO` | `PRODUCAO`.
+  sefazEnvironment       String    @default("HOMOLOGACAO")
+  /// So `FOCUS_NFE` (D2): uma conta do MaWall para todos os restaurantes.
+  issuerProvider         String    @default("FOCUS_NFE")
+  /// Id da empresa que a API de empresas da Focus devolveu.
+  issuerCompanyRef       String?   @db.VarChar(64)
+  certificateValidUntil  DateTime?
+  /// SHA-256 do certificado A1, hex minusculo.
+  certificateFingerprint String?   @db.Char(64)
+  /// Nulo = nota desligada. So o assistente do F6 grava.
+  issuanceEnabledAt      DateTime?
+  /// Linhas da conta que nao sao produto: `OMIT` | `OTHER_EXPENSES` | `ITEM`.
+  /// Taxa de servico (`Bill.serviceFeeCents`), taxa de entrega (BillItem sem
+  /// pedido) e a linha residual do canal ("Outros valores do canal").
+  serviceFeeMode         String    @default("OMIT")
+  deliveryFeeMode        String    @default("OTHER_EXPENSES")
+  residualLineMode       String    @default("OTHER_EXPENSES")
+  /// Codigos de cada linha em `ITEM`, sob `SERVICE_FEE`, `DELIVERY_FEE` e
+  /// `RESIDUAL`. O banco recusa `ITEM` sem a chave daquela linha.
+  nonProductLineCodes    Json?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "BranchFiscalProfile_branch_scope_fkey")
+
+  @@unique([tenantId, branchId])
+}
+
+/// OS CODIGOS FISCAIS DA CATEGORIA (D7): o contador confirma uma vez por
+/// categoria e cada produto herda. O MaWall nao calcula imposto, e a Focus
+/// tambem nao: aqui ficam os codigos que o contador manda. O banco confere o
+/// formato (NCM de 8, CFOP de saida interna 5xxx, CSOSN/CST do leiaute...),
+/// nunca a escolha tributaria. Coluna nula = ainda nao informado.
+///
+/// `source`: `MANUAL` | `SUGGESTED` (tabela de sugestoes do MaWall, "a
+/// confirmar pelo contador") | `CSV_IMPORT`. `confirmedAt` e `confirmedBy`
+/// andam juntos.
+model CategoryFiscalCode {
+  id          String    @id @default(uuid())
+  tenantId    String
+  branchId    String
+  categoryId  String
+  ncm         String?   @db.Char(8)
+  cfop        String?   @db.Char(4)
+  csosn       String?   @db.Char(3)
+  cstIcms     String?   @db.Char(2)
+  cest        String?   @db.Char(7)
+  /// Origem da mercadoria, 0 a 8.
+  origin      Int?
+  unit        String?   @db.VarChar(6)
+  /// Reforma tributaria: obrigatorios no regime normal desde 03/08/2026 e no
+  /// Simples a partir de 2027.
+  cClassTrib  String?   @db.Char(6)
+  cstIbsCbs   String?   @db.Char(3)
+  source      String    @default("MANUAL")
+  confirmedAt DateTime?
+  confirmedBy String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  category Category @relation(fields: [tenantId, branchId, categoryId], references: [tenantId, branchId, id], onDelete: Cascade, map: "CategoryFiscalCode_category_scope_fkey")
+
+  @@unique([tenantId, branchId, categoryId])
+}
+
+/// A EXCECAO FISCAL DO PRODUTO. Mesmas colunas da categoria, mais o GTIN;
+/// coluna nula herda da categoria, campo a campo. Produto sem linha aqui herda
+/// tudo.
+model ProductFiscalCode {
+  id          String    @id @default(uuid())
+  tenantId    String
+  branchId    String
+  productId   String
+  ncm         String?   @db.Char(8)
+  cfop        String?   @db.Char(4)
+  csosn       String?   @db.Char(3)
+  cstIcms     String?   @db.Char(2)
+  cest        String?   @db.Char(7)
+  origin      Int?
+  unit        String?   @db.VarChar(6)
+  cClassTrib  String?   @db.Char(6)
+  cstIbsCbs   String?   @db.Char(3)
+  /// 8, 12, 13 ou 14 digitos. Nulo = a nota leva "SEM GTIN".
+  gtin        String?   @db.VarChar(14)
+  source      String    @default("MANUAL")
+  confirmedAt DateTime?
+  confirmedBy String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  product Product @relation(fields: [tenantId, branchId, productId], references: [tenantId, branchId, id], onDelete: Cascade, map: "ProductFiscalCode_product_scope_fkey")
+
+  @@unique([tenantId, branchId, productId])
+}
+
+/// A NOTA FISCAL (NFC-e) DE UMA CONTA — documento fiscal, passo F2
+/// (16/10/2026). Nenhuma linha e o normal: a nota e opcional, e so o passo F3
+/// escreve aqui, dentro do teto global `NFCE_ISSUANCE_*` e da liberacao por
+/// filial (D9).
+///
+/// Presa a CONTA, e nao a um pedido solto: toda venda tem conta (mesa,
+/// balcao, link, delivery e canal), e o pedido do delivery e alcancado por
+/// `Bill.orderId` (unico). Uma nota ABERTA por conta (D6, indice parcial
+/// `FiscalDocument_one_open_per_bill` da migracao 20261016170000): aberta e a
+/// viva (PENDING, PROCESSING, AUTHORIZED, CONTINGENCY) e a REJEITADA. A
+/// rejeitada segura a conta e e reenviada com o MESMO `ref` (REJECTED ->
+/// PROCESSING), sem nota nova. So a denegada, a cancelada e a descartada (a
+/// rejeitada abandonada, REJECTED -> DISCARDED) liberam a conta para uma nota
+/// nova, com `ref` novo; elas ficam no historico.
+///
+/// `status` (TEXT com CHECK): `PENDING` | `PROCESSING` | `AUTHORIZED` |
+/// `CONTINGENCY` | `REJECTED` | `DENIED` | `CANCELLED` | `DISCARDED`
+/// (maquina de estados em `fiscal-document.vocabulary.ts`). O banco exige o que
+/// cada situacao pede (chave, protocolo, serie, numero, prazo de
+/// cancelamento...) e confere a serie e o numero contra a chave.
+///
+/// O XML mora no armazenamento PRIVADO (`fiscal-xml/...`, nunca o bucket
+/// publico de midia); aqui ficam a chave do objeto e o SHA-256. Guarda de 5
+/// anos, so arquivo: toda FK e RESTRICT.
+model FiscalNumberVoid {
+  id String @id @default(uuid())
+  tenantId String
+  branchId String
+  issuerCompanyRef String @db.VarChar(18)
+  cnpj String @db.VarChar(14)
+  sefazEnvironment String
+  year Int
+  series Int
+  firstNumber Int
+  lastNumber Int
+  reason String @db.VarChar(255)
+  status String @default("PROCESSING")
+  statusCode String? @db.VarChar(64)
+  statusMessage String? @db.VarChar(500)
+  protocol String? @db.VarChar(20)
+  xmlStorageKey String? @db.VarChar(255)
+  xmlSha256 String? @db.Char(64)
+  requestedBy String @db.VarChar(64)
+  attempts Int @default(1)
+  leaseToken String? @db.VarChar(36)
+  leaseExpiresAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "FiscalNumberVoid_branch_scope_fkey")
+  @@unique([tenantId, branchId, id])
+  @@unique([tenantId, branchId, cnpj, sefazEnvironment, year, series, firstNumber, lastNumber], map: "FiscalNumberVoid_range_key")
+  @@index([tenantId, branchId, createdAt])
+}
+
+model FiscalDocument {
+  id                        String    @id @default(uuid())
+  tenantId                  String
+  branchId                  String
+  billId                    String
+  /// So `FOCUS_NFE` (D2).
+  issuerProvider            String    @default("FOCUS_NFE")
+  /// O `ref` da nota na Focus NFe, unico na conta do MaWall inteira.
+  providerRef               String    @db.VarChar(64)
+  status                    String    @default("PENDING")
+  /// `HOMOLOGACAO` | `PRODUCAO`, copiado do emitente na hora da emissao.
+  sefazEnvironment          String
+  series                    Int?
+  number                    Int?
+  /// 44 posicoes; o CNPJ do emitente dentro dela pode ter letras.
+  accessKey                 String?   @unique @db.Char(44)
+  /// nProt, 15 digitos legados ou 17 digitos (NT 2025.002).
+  authorizationProtocol     String?   @db.VarChar(20)
+  totalCents                Int
+  /// CPF (11 digitos) ou CNPJ (alfanumerico) do consumidor, sem mascara. Dado
+  /// pessoal guardado por obrigacao legal (LGPD art. 7, II); a tela mostra o
+  /// CPF mascarado (`fiscal-document.view.ts`).
+  recipientTaxId            String?   @db.VarChar(14)
+  /// indPres: 1 presencial, 4 entrega em domicilio, 5 fora do estabelecimento.
+  presenceIndicator         Int
+  /// Codigo e mensagem da ultima resposta (status_sefaz ou erro do provedor).
+  statusCode                String?   @db.VarChar(64)
+  statusMessage             String?   @db.VarChar(500)
+  authorizedAt              DateTime?
+  /// Ate quando a SEFAZ aceita o cancelamento (30 min na regra geral).
+  cancellableUntil          DateTime?
+  cancelledAt               DateTime?
+  /// Justificativa do cancelamento, 15 a 255 caracteres.
+  cancelReason              String?   @db.VarChar(255)
+  xmlStorageKey             String?   @db.VarChar(255)
+  xmlSha256                 String?   @db.Char(64)
+  cancellationXmlStorageKey String?   @db.VarChar(255)
+  cancellationXmlSha256     String?   @db.Char(64)
+  danfeUrl                  String?   @db.VarChar(1024)
+  qrCodeUrl                 String?   @db.VarChar(1024)
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "FiscalDocument_branch_scope_fkey")
+  bill   Bill   @relation(fields: [tenantId, branchId, billId], references: [tenantId, branchId, id], onDelete: Restrict, map: "FiscalDocument_bill_scope_fkey")
+
+  attempts FiscalDocumentAttempt[]
+  events   FiscalDocumentEvent[]
+
+  @@unique([tenantId, branchId, id])
+  // Alvo da FK da tentativa: prende a tentativa a conta da propria nota.
+  @@unique([tenantId, branchId, id, billId])
+  @@unique([issuerProvider, providerRef])
+  @@index([tenantId, branchId, createdAt])
+  @@index([tenantId, branchId, billId])
+}
+
+/// CADA IDA AO PROVEDOR (emitir ou cancelar) de uma nota. A chave idempotente
+/// e POR CONTA e derivada das colunas (`nfce-issue:<conta>:<n>`, CHECK da
+/// migracao): o fechamento da conta e o despacho do delivery que disparam
+/// juntos caem na mesma chave. No maximo UMA tentativa viva (`PENDING` ou
+/// `SENDING`) por conta (indice parcial `FiscalDocumentAttempt_one_live_per_bill`).
+///
+/// `kind`: `ISSUE` | `CANCEL`. `status`: `PENDING` | `SENDING` | `SUCCEEDED` |
+/// `FAILED`; terminada tem `finishedAt`, viva nao tem.
+model FiscalDocumentAttempt {
+  id             String    @id @default(uuid())
+  tenantId       String
+  branchId       String
+  billId         String
+  documentId     String
+  kind           String
+  /// 1 a 100, por conta e por tipo.
+  sequence       Int
+  idempotencyKey String    @db.VarChar(128)
+  status         String    @default("PENDING")
+  /// Quem pediu (id do usuario); nulo = o sistema (fechamento, despacho).
+  requestedBy    String?   @db.VarChar(64)
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  httpStatus     Int?
+  outcomeCode    String?   @db.VarChar(64)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  document FiscalDocument @relation(fields: [tenantId, branchId, documentId, billId], references: [tenantId, branchId, id, billId], onDelete: Restrict, map: "FiscalDocumentAttempt_document_scope_fkey")
+
+  events FiscalDocumentEvent[]
+
+  @@unique([tenantId, branchId, id])
+  // Alvo da FK do evento: o evento cita tentativa da mesma nota.
+  @@unique([tenantId, branchId, id, documentId])
+  @@unique([tenantId, branchId, idempotencyKey])
+  @@index([tenantId, branchId, documentId, createdAt])
+}
+
+/// O DIARIO DA NOTA, so de acrescimo: criada, enviada, autorizada, recusada,
+/// cancelada, XML guardado, DANFE enviado... `detail` e um objeto pequeno de
+/// codigos e valores, nunca o XML nem o CPF.
+model FiscalDocumentEvent {
+  id         String   @id @default(uuid())
+  tenantId   String
+  branchId   String
+  documentId String
+  attemptId  String?
+  type       String
+  fromStatus String?
+  toStatus   String?
+  /// Id do usuario; nulo = o sistema.
+  actorId    String?  @db.VarChar(64)
+  detail     Json?
+  occurredAt DateTime @default(now())
+
+  document FiscalDocument         @relation(fields: [tenantId, branchId, documentId], references: [tenantId, branchId, id], onDelete: Restrict, map: "FiscalDocumentEvent_document_scope_fkey")
+  attempt  FiscalDocumentAttempt? @relation(fields: [tenantId, branchId, attemptId, documentId], references: [tenantId, branchId, id, documentId], onDelete: Restrict, map: "FiscalDocumentEvent_attempt_scope_fkey")
+
+  @@index([tenantId, branchId, documentId, occurredAt])
 }
 
 model ProductComponent {
@@ -4531,6 +4861,11 @@ model Bill {
   paymentCharges PaymentCharge[]
   refundIntents  RefundIntent[]
   receiptDeclarations BillReceiptDeclaration[]
+  /// A nota fiscal da conta (F2): no maximo uma aberta (D6), a viva ou a
+  /// rejeitada, que e reenviada com o mesmo `ref`. A denegada, a cancelada e a
+  /// descartada liberam a conta e ficam no historico. RESTRICT: a conta com
+  /// nota nao some.
+  fiscalDocuments FiscalDocument[]
 
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, tableSessionId])
@@ -4835,6 +5170,12 @@ model PaymentCharge {
   /// pede quando o dono liga para contestar ou rastrear uma cobranca; sem ele a
   /// conversa comeca sem prova.
   authorizationCode String?
+  /// O endToEndId do Pix (E + ISPB + data e hora + 11 alfanumericos), so na
+  /// cobranca de Pix. A NFC-e do Pix dinamico leva ele como autorizacao do
+  /// grupo de cartao (`tipo_integracao` 1, NT 2023.004); sem ele a nota sai
+  /// como nao integrada (2), certa do mesmo jeito. Migracao
+  /// `20261016190000_pix_end_to_end_na_cobranca` (nota fiscal F3).
+  pixEndToEndId     String?           @db.VarChar(32)
 
   /// A INTENCAO VIVA NA MAQUININHA — e por que ela nao cabe em `providerChargeId`.
   ///
@@ -4873,6 +5214,72 @@ model PaymentCharge {
   /// contrato que ninguem assinou.
   terminalKind      String?
 
+  // ── MAQUININHA PELA API DE ORDERS (Point Smart/Pro, 16/10/2026) ──────────
+  //
+  // A FASE da cobranca (RESERVED, DISPATCHING, QUEUED, ON_DEVICE, REVIEW...)
+  // nao e gravada: e derivada destas colunas por `terminalPhaseOf`, funcao
+  // pura. Gravar a fase ao lado do `status` abriria a porta para as duas
+  // discordarem. O vocabulario e TEXT com CHECK no banco, e nao enum: valor de
+  // enum novo e irreversivel e bloqueia a revisao de migracao do beta.
+  //
+  // Tres indices parciais que o Prisma nao sabe declarar vivem so na migracao
+  // `20261016120000_maquininha_orders_retomada`, todos restritos a
+  // `terminalProtocol IN ('orders','sdk')` (o legado nao entra em nenhum):
+  //   - `PaymentCharge_provider_terminalIntentId_key`: uma order nunca vira
+  //     duas cobrancas;
+  //   - `PaymentCharge_one_live_order_per_device`: uma order viva por aparelho
+  //     (PENDING com `terminalOrderStatus` nulo, `created` ou `at_terminal`);
+  //   - `PaymentCharge_terminal_orders_sweep_idx`: a varredura de
+  //     `payment.reconcile` acha as cobrancas Orders sem consulta recente.
+
+  /// `orders` na linha do trilho novo; `sdk` na cobranca que o SmartApp cria
+  /// na propria Smart (fase 2, so reservado); nulo no legado (payment-intents).
+  terminalProtocol          String?
+  /// O estado da order como o provedor o devolve, em minusculas (`created`,
+  /// `at_terminal`, `processed`, `failed`, `canceled`, `expired`,
+  /// `action_required`, `refunded`). Nulo antes da primeira resposta.
+  terminalOrderStatus       String?
+  /// `status_detail` do provedor (motivo da recusa, quem cancelou). Ate 64.
+  terminalOrderDetail       String?
+  /// `data.version` da order: nunca diminui; aviso com versao menor e velho.
+  terminalOrderVersion      Int?
+  /// Gravado e COMMITADO antes do POST: e o que separa "nunca saiu daqui" de
+  /// "saiu e a resposta se perdeu". A repeticao do POST identico so vale ate
+  /// 90 s depois deste carimbo.
+  terminalDispatchedAt      DateTime?
+  /// Tentativas do POST identico, incrementadas por CAS (uma replica por vez).
+  terminalDispatchAttempts  Int       @default(0)
+  /// Gravado antes do pedido de cancelamento: depois dele, nenhum POST de
+  /// criacao se repete.
+  terminalCancelRequestedAt DateTime?
+  /// Numero da tentativa na chave `mw-cancel-<chargeId>-<n>`.
+  terminalCancelAttempts    Int       @default(0)
+  /// CAS de consulta: no maximo uma leitura no provedor a cada 3 s por
+  /// cobranca, com qualquer numero de telas e de replicas.
+  terminalSyncedAt          DateTime?
+  /// O prazo que o PROVEDOR deu a order. So o provedor vence uma linha com
+  /// order; o MaWall nunca vence localmente.
+  terminalProviderExpiresAt DateTime?
+  /// `approved_on_device` | `not_approved_on_device`: a resposta humana na
+  /// conferencia (`action_required`). Nunca declara pago sem busca.
+  terminalReviewVerdict     String?
+  /// Quem respondeu a conferencia, e quando. Autoria e auditoria.
+  terminalReviewedBy        String?
+  terminalReviewedAt        DateTime?
+  /// A vigia de pagamento orfao (envio nao confirmado, cancelado no meio,
+  /// "nao aprovou"): ate aqui a varredura procura o dinheiro.
+  terminalWatchUntil        DateTime?
+  /// De qual tela saiu a cobranca (`WAITER`, `TABLE`, `SELL`, `BILLING`,
+  /// `CASH`), ou `QUEUE` (despachada pela fila da Smart) e `TERMINAL_APP`
+  /// (criada pelo SmartApp, fase 2).
+  terminalSurface           String?
+  /// `payment_type_id` REAL do pagamento (`debit_card`, `credit_card`...). E
+  /// ele, e nao o tipo pedido, que decide o lancamento no trilho Orders.
+  cardPaymentType           String?
+  /// `acquirer_reference` do pagamento, relido na liquidacao. Candidato a NSU
+  /// da nota. Ate 64.
+  cardAcquirerReference     String?
+
   status      PaymentChargeStatus @default(PENDING)
   settleError String?
   createdBy   String
@@ -4910,6 +5317,9 @@ model PaymentCharge {
   publicOrderTicket PublicOrderTicket? @relation(fields: [tenantId, branchId, publicOrderTicketId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PaymentCharge_publicTicket_scope_fkey")
   refundIntent      RefundIntent?
   settlementEntries PaymentSettlementEntry[]
+  /// Itens da caixa de entrada da Point Mini em espera por esta cobranca
+  /// Orders de mesmo valor (especificacao-v2 secao 4.2, passo 0).
+  cardMachineInboxSuspects CardMachineInboxItem[]
 
   @@unique([tenantId, branchId, id])
   @@unique([provider, providerChargeId])
@@ -5127,6 +5537,9 @@ model ExternalPaymentRecord {
   reversals      PaymentReversal[]
   walletEntry    CashWalletEntry?
   receiptDeclaration BillReceiptDeclaration?
+  // O comprovante lido do Mercado Pago, quando o caixa vinculou o pagamento
+  // feito na maquininha nao integrada (Point Mini NFC 2). Ver o modelo.
+  cardMachineReceipt CardMachineReceipt?
 
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, idempotencyKeyId], map: "ExternalPaymentRecord_tenant_branch_idempotency_key")
@@ -5137,6 +5550,153 @@ model ExternalPaymentRecord {
   @@index([billSplitId])
   @@index([cashRegisterId])
   @@index([method])
+}
+
+/// O COMPROVANTE DO CARTAO PASSADO NA MAQUININHA NAO INTEGRADA.
+///
+/// A Point Mini NFC 2 (decisao do dono de 15/10/2026: "eu so tenho a POINT
+/// MINI NFC 2") e um leitor Bluetooth ligado ao celular: nenhum sistema manda
+/// o valor para ela. O caixa cobra na Mini pelo app do Mercado Pago e registra
+/// "cartao na maquininha" no MaWall. Esta linha e o que o MaWall LEU da conta
+/// do Mercado Pago da filial para provar aquele registro: o pagamento aprovado,
+/// de mesmo valor, que o caixa escolheu.
+///
+/// Uma linha por pagamento (`paymentId` unico) e um pagamento do provedor por
+/// linha (`provider` + `providerPaymentId` unicos): o mesmo cartao nunca prova
+/// duas contas. O pagamento continua `DEBIT_MACHINE`/`CREDIT_MACHINE` e
+/// imutavel; o comprovante so o descreve. Sem numero do cartao nem validade
+/// (PCI): bandeira, os quatro ultimos digitos e o codigo de autorizacao sao o
+/// que a nota fiscal (`tpIntegra = 2`) e a conciliacao precisam.
+model CardMachineReceipt {
+  id                String    @id @default(uuid())
+  tenantId          String
+  branchId          String
+  paymentId         String
+  provider          String
+  providerPaymentId String
+  /// `collector_id` da conta que recebeu. Nao e segredo.
+  accountRef        String
+  liveMode          Boolean
+  /// `credit` | `debit` | `prepaid`, como o provedor diz em `payment_type_id`.
+  /// Texto e nao enum: valor novo de enum e irreversivel na revisao de
+  /// migracao, e o vocabulario e do provedor, nao nosso.
+  cardType          String
+  cardBrand         String?
+  cardLast4         String?
+  installments      Int?
+  authorizationCode String?
+  /// `acquirer_reference` do pagamento, para a nota (NSU, se a UF pedir).
+  /// Ate 64. Nulo quando o provedor nao informou.
+  acquirerReference String?
+  amountCents       Int
+  /// Taxa, liquido e liberacao como o provedor informou NA HORA do vinculo.
+  /// Nulos honestos quando ele nao informou (ver `PaymentCharge.feeCents`).
+  feeCents          Int?
+  netCents          Int?
+  settlementDate    DateTime?
+  approvedAt        DateTime
+  linkedBy          String
+  createdAt         DateTime  @default(now())
+
+  branch  Branch                @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "CardMachineReceipt_branch_scope_fkey")
+  // RESTRICT, como o pagamento: o comprovante prova dinheiro que entrou.
+  payment ExternalPaymentRecord @relation(fields: [tenantId, branchId, paymentId], references: [tenantId, branchId, id], onDelete: Restrict, map: "CardMachineReceipt_payment_scope_fkey")
+
+  /// O item da caixa de entrada que este comprovante baixou (toque, automatico
+  /// ou anexo). Vazio quando o vinculo veio da busca e o item nunca existiu.
+  inboxItems CardMachineInboxItem[]
+
+  @@unique([tenantId, branchId, id])
+  @@unique([tenantId, branchId, paymentId], map: "CardMachineReceipt_tenant_branch_payment_key")
+  @@unique([provider, providerPaymentId], map: "CardMachineReceipt_provider_payment_key")
+  @@index([tenantId, branchId, createdAt])
+}
+
+/// A CAIXA DE ENTRADA DA POINT MINI (PK-30, especificacao-v2 secao 4.4).
+///
+/// Um pagamento aprovado de cartao na conta do Mercado Pago da filial que nao
+/// e cobranca integrada: o garcom cobrou na Mini pelo app do provedor, e o
+/// Caixa vincula com um toque. A SUGESTAO de conta nao mora aqui: e
+/// recalculada a cada leitura (`matchCardMachineInbox`, funcao pura).
+///
+/// Estados (texto com CHECK): OPEN (para vincular), LINKED (com comprovante,
+/// nao sai), DISMISSED ("Nao e de conta", volta no mesmo dia), GONE (a
+/// releitura diz que nao esta aprovado, outra filial vinculou ou era da Smart)
+/// e EXPIRED (passou de 12 h). Toda transicao e por CAS sobre o status lido.
+model CardMachineInboxItem {
+  id                String    @id @default(uuid())
+  tenantId          String
+  branchId          String
+  provider          String
+  providerPaymentId String
+  amountCents       Int
+  approvedAt        DateTime
+  /// `credit` | `debit` | `prepaid`, como `CardMachineReceipt.cardType`.
+  cardType          String
+  cardBrand         String?
+  cardLast4         String?
+  installments      Int?
+  /// 1 a 3 digitos tirados da descricao do pagamento. A descricao crua NUNCA e
+  /// guardada: e texto livre de quem cobrou.
+  tableHint         String?
+  status            String    @default("OPEN")
+  /// `TAP` | `AUTO` | `ATTACH`: o toque, o automatico (PK-31) ou o anexo
+  /// a um registro manual que ja existia.
+  linkMode          String?
+  linkedReceiptId   String?
+  linkedBy          String?
+  linkedAt          DateTime?
+  dismissReason     String?
+  /// Ate 200. Nota do operador sobre o motivo, nunca dado do cliente.
+  dismissNote       String?
+  dismissedBy       String?
+  dismissedAt       DateTime?
+  /// `NOT_APPROVED` | `NOT_FOUND` | `OTHER_BRANCH` | `TERMINAL_CHARGE`.
+  goneReason        String?
+  goneAt            DateTime?
+  /// Estornado no app do provedor depois do vinculo (S200, PK-31).
+  refundedAfterLinkAt DateTime?
+  /// A cobranca Orders viva de mesmo valor que deixa o item em espera (passo 0).
+  terminalSuspectChargeId String?
+  autoLinkEligibleAt DateTime?
+  autoLinkHeldBy     String?
+  autoLinkHeldAt     DateTime?
+  autoLinkStartedAt  DateTime?
+  autoLinkFailedCode String?
+  firstSeenAt       DateTime  @default(now())
+  lastSeenAt        DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  branch  Branch              @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "CardMachineInboxItem_branch_scope_fkey")
+  receipt CardMachineReceipt? @relation(fields: [tenantId, branchId, linkedReceiptId], references: [tenantId, branchId, id], onDelete: Restrict, map: "CardMachineInboxItem_receipt_scope_fkey")
+  terminalSuspectCharge PaymentCharge? @relation(fields: [tenantId, branchId, terminalSuspectChargeId], references: [tenantId, branchId, id], onDelete: Restrict, map: "CardMachineInboxItem_terminal_charge_scope_fkey")
+
+  @@unique([tenantId, branchId, provider, providerPaymentId], map: "CardMachineInboxItem_tenant_branch_provider_payment_key")
+  @@unique([tenantId, branchId, id])
+  @@index([tenantId, branchId, status, approvedAt])
+  @@index([tenantId, provider, providerPaymentId])
+}
+
+/// O CURSOR DA SINCRONIZACAO DA CAIXA DE ENTRADA, um por filial (secao 4.5).
+/// `syncedAt` e o CAS de 8 s que segura o teto de buscas no provedor;
+/// `windowEnd` e onde a proxima janela comeca (menos 5 min de folga);
+/// `lastErrorCode` e a banda da tela (`ACCOUNT_REVOKED` = revogada).
+model CardMachineInboxCursor {
+  id                  String    @id @default(uuid())
+  tenantId            String
+  branchId            String
+  syncedAt            DateTime?
+  windowEnd           DateTime?
+  lastSuccessAt       DateTime?
+  lastErrorCode       String?
+  consecutiveFailures Int       @default(0)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "CardMachineInboxCursor_branch_scope_fkey")
+
+  @@unique([tenantId, branchId])
 }
 
 // Estorno/void e sempre um lancamento compensatorio. O pagamento original
@@ -8735,16 +9295,51 @@ model PaymentTerminal {
   /// cobranca real trata a recusa que vier do provedor.
   acceptsRemoteOrders Boolean @default(false)
 
-  /// A maquininha que a filial usa AGORA.
+  /// O APARELHO PADRAO da filial.
   ///
-  /// Uma casa pode ter varias pareadas e so uma ativa por vez — trocar de
-  /// aparelho no meio do turno e comum (bateria, sinal). Quem garante a resposta
-  /// unica para "para qual aparelho mando esta cobranca?" e o indice unico
-  /// parcial criado na migration, que o Prisma nao sabe declarar.
+  /// Uma casa pode ter varias pareadas e so uma padrao por vez. No legado e o
+  /// aparelho para onde toda cobranca vai; no trilho Orders varias ficam em
+  /// servico ao mesmo tempo (`inService`) e esta e so a preferida quando
+  /// nenhuma outra regra escolhe. Quem garante a resposta unica e o indice
+  /// unico parcial criado na migration, que o Prisma nao sabe declarar.
   active Boolean @default(false)
 
   /// Ultima vez que o provedor confirmou a existencia deste aparelho.
   lastSeenAt DateTime?
+
+  // ── TRILHO ORDERS (Point Smart/Pro, 16/10/2026) ──────────────────────────
+
+  /// Pronta para receber cobranca pelo trilho Orders. So a verificacao com o
+  /// aparelho em modo PDV liga; nasce false em toda linha.
+  inService             Boolean   @default(false)
+  /// `LEGACY` (payment-intents) | `ORDERS` | `SMARTAPP` (o app do MaWall na
+  /// propria Smart, fase 2: a fila nunca faz POST de order para ele). Texto
+  /// com CHECK, nao enum. Toda linha pareada antes desta coluna existir
+  /// continua `LEGACY`.
+  apiVersion            String    @default("LEGACY")
+  /// `SMART` | `PRO`: decide cancelar pela tela (Smart) e pre-escolher
+  /// parcelas (Pro). Nulo enquanto ninguem informou.
+  family                String?
+  /// Posto do aparelho: `FLOOR` | `COUNTER` | `CASH`. Uma das regras de
+  /// escolha do aparelho por tela.
+  homeSurface           String?
+  /// `PDV` | `STANDALONE` | `UNDEFINED`, como o provedor respondeu na ultima
+  /// leitura. Retrato, nao autoridade.
+  operatingMode         String?
+  /// Quando pedimos a troca de modo, e quando a conferimos depois.
+  modeRequestedAt       DateTime?
+  modeCheckedAt         DateTime?
+  /// Loja e caixa do Mercado Pago a que o aparelho esta vinculado.
+  providerStoreId       String?
+  providerPosId         String?
+  /// `external_id` do caixa que o MaWall criou (alfanumerico, ate 40).
+  providerPosExternalId String?
+  /// Imprimir a via do vendedor na maquininha (`print_on_terminal`).
+  printOnTerminal       Boolean   @default(false)
+  /// POSSE: quem esta com o aparelho neste turno, e desde quando. Preferencia,
+  /// nao trava. Os dois andam juntos (CHECK no banco); a posse vale 12 h.
+  holderUserId          String?
+  heldAt                DateTime?
 
   createdBy String?
   createdAt DateTime @default(now())
@@ -8752,6 +9347,9 @@ model PaymentTerminal {
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  // FK composta: o dono da posse e sempre um usuario do MESMO tenant.
+  // RESTRICT: usuario e desativado, nao apagado.
+  holder User?  @relation("PaymentTerminalHolder", fields: [tenantId, holderUserId], references: [tenantId, id], onDelete: Restrict, map: "PaymentTerminal_tenantId_holderUserId_fkey")
 
   @@unique([tenantId, id])
   /// O MESMO APARELHO NAO PODE ESTAR EM DUAS FILIAIS.
@@ -8762,6 +9360,31 @@ model PaymentTerminal {
   /// numa conta que nao e a da mesa dele.
   @@unique([provider, deviceId])
   @@index([tenantId, branchId, active])
+  @@index([tenantId, branchId, inService])
+}
+
+/// LIBERACAO DO TRILHO ORDERS POR FILIAL, em producao.
+///
+/// A capacidade `TERMINAL_ORDERS` diz que o trilho existe; esta linha diz que
+/// ESTA filial pode cobrar por ele, com motivo, evidencia, autor e prazo
+/// (molde `IntegrationProductionGrant` do iFood). Revogar grava `revokedAt`:
+/// a linha fica como prova de quem liberou e de quem tirou.
+model TerminalOrdersGrant {
+  id          String    @id @default(uuid())
+  tenantId    String
+  branchId    String
+  reason      String
+  evidenceRef String
+  grantedBy   String
+  grantedAt   DateTime  @default(now())
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  revokedBy   String?
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, map: "TerminalOrdersGrant_tenantId_branchId_fkey")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, revokedAt])
 }
 
 enum PaymentProviderAccountStatus {

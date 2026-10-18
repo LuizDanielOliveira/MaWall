@@ -354,6 +354,9 @@ importers:
       dotenv:
         specifier: ^17.4.2
         version: 17.4.2
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       helmet:
         specifier: 8.3.0
         version: 8.3.0
@@ -390,6 +393,9 @@ importers:
       rxjs:
         specifier: ^7.8.1
         version: 7.8.2
+      saxes:
+        specifier: 6.0.0
+        version: 6.0.0
       socket.io:
         specifier: ^4.8.3
         version: 4.8.3(supports-color@10.2.2)

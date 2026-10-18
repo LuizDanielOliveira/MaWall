@@ -1,0 +1,32 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "R6 https://www.mercadopago.com.br/developers/pt/reference/in-person-payments/point/terminals/get-terminals/get",
+  "aviso": "Corpo montado sobre o exemplo da DOCUMENTACAO do Mercado Pago (lida em 15/10/2026), com os campos listados em \"adaptacao\" trocados para o estado deste arquivo; NAO veio do simulador nem de aparelho. O PK-01/PK-21 regrava com a resposta real.",
+  "adaptacao": "o exemplo traz operating_mode = \"PDV | STANDALONE | UNDEFINED\" (os valores possiveis); aqui o primeiro aparelho e PDV e um segundo, STANDALONE, foi acrescentado com outro serial, pos_id e external_pos_id; paging.total = 2",
+  "status": 200,
+  "body": {
+    "data": {
+      "terminals": [
+        {
+          "id": "NEWLAND_N950__SBX0000001",
+          "pos_id": 47792476,
+          "store_id": "47792478",
+          "external_pos_id": "SUC0101POS",
+          "operating_mode": "PDV"
+        },
+        {
+          "id": "PAX_A910__SBX0000002",
+          "pos_id": 47792477,
+          "store_id": "47792478",
+          "external_pos_id": "SUC0102POS",
+          "operating_mode": "STANDALONE"
+        }
+      ]
+    },
+    "paging": {
+      "total": 2,
+      "offset": 0,
+      "limit": 50
+    }
+  }
+}

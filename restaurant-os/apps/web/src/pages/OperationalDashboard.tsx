@@ -30,15 +30,11 @@ import {
   useRef,
   useState,
   type ComponentProps,
-  type SetStateAction,
   type TransitionStartFunction,
 } from "react";
 import {
   settingsDraftScope,
-  readScopedSettingsDraft,
-  updateScopedSettingsDraft,
-  type SettingsEditSession,
-  type ScopedSettingsDraft,
+  useSettingsDraftSession,
 } from "../lib/settings-draft-session";
 import { changedSettingKeys } from "../lib/settings-cross-rules";
 import { retryableLazyComponent } from "../lib/retryable-lazy";
@@ -267,6 +263,13 @@ const OrdersCenter = retryableLazyComponent(() =>
   ),
 );
 const CentralPrintStation = retryableLazyComponent(withLocalePart("centralPrint", () => import("../components/documents/CentralPrintStation")));
+// O vigia da nota fiscal: imprime o DANFE da conta fechada neste aparelho
+// quando a SEFAZ autoriza, mesmo depois de a tela da mesa fechar (F5).
+const FiscalReceiptWatcher = retryableLazyComponent(() =>
+  import("../components/settings/fiscal/fiscal-receipt-watch-entry").then(
+    (module) => module.loadFiscalReceiptWatcher(),
+  ),
+);
 const BrainCenter = retryableLazyComponent(
   withLocalePart("brain", () =>
     loadSectionModule<typeof BrainCenterModule>("ai").then(
@@ -355,38 +358,10 @@ function RealtimeAppShell(props: ComponentProps<typeof AppShell>) {
 export function OperationalDashboard() {
   const { t } = useTranslation();
   const { token, user, logout, sessionVersion, authorizationIdentity } = useAuth();
-  // Only the generic BranchSettings editor participates in this draft. Keeping
-  // it above key={activeSection} preserves sidebar/back navigation without
-  // rewriting browser history, auto-saving, or persisting sensitive settings.
-  const draftScope = settingsDraftScope(user);
-  const activeDraftScope = useRef(draftScope);
-  activeDraftScope.current = draftScope;
-  const [settingsDraft, setSettingsDraft] = useState<ScopedSettingsDraft>(
-    () => ({
-      scope: draftScope,
-      session: null,
-    }),
-  );
-  const settingsEditSession = readScopedSettingsDraft(
-    settingsDraft,
-    draftScope,
-  );
-  const updateSettingsEditSession = useCallback(
-    (update: SetStateAction<SettingsEditSession | null>) => {
-      if (activeDraftScope.current !== draftScope) return;
-      setSettingsDraft((current) =>
-        updateScopedSettingsDraft(current, draftScope, update),
-      );
-    },
-    [draftScope],
-  );
-  useEffect(() => {
-    setSettingsDraft((current) =>
-      current.scope === draftScope
-        ? current
-        : { scope: draftScope, session: null },
-    );
-  }, [draftScope]);
+  // A troca de fuso, moeda ou idioma remonta a arvore regional. O rascunho
+  // fica apenas em memoria, vinculado a conta/filial e epoca desta sessao.
+  const draftScope = settingsDraftScope(user, sessionVersion);
+  const [settingsEditSession, updateSettingsEditSession] = useSettingsDraftSession(draftScope);
   const hasSettingsDraft = Boolean(
     settingsEditSession &&
     changedSettingKeys(settingsEditSession.draft, settingsEditSession.baseline)
@@ -512,6 +487,35 @@ export function OperationalDashboard() {
    * Um estado local ou resposta pendente da anterior nao acompanha a troca.
    */
   const keepAliveIdentity = `${user?.tenantId ?? ""}:${user?.branchId ?? ""}:${sessionVersion}:${authorizationIdentity}`;
+  // O vigia da nota so carrega depois do primeiro fechamento de conta neste
+  // aparelho (ou com uma conta ainda esperando de antes de recarregar).
+  const [fiscalWatch, setFiscalWatch] = useState(() => {
+    try {
+      return (localStorage.getItem("mawall.nfce.watchedBills") ?? "[]") !== "[]";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    if (fiscalWatch) return;
+    const start = (event: Event) => {
+      // A primeira conta entra na lista aqui: o vigia ainda nao ouvia.
+      const billId = (event as CustomEvent<{ billId?: unknown }>).detail?.billId;
+      if (typeof billId === "string") {
+        try {
+          localStorage.setItem(
+            "mawall.nfce.watchedBills",
+            JSON.stringify([{ billId, at: Date.now() }]),
+          );
+        } catch {
+          /* sem storage, o quadro da conta ainda imprime */
+        }
+      }
+      setFiscalWatch(true);
+    };
+    window.addEventListener("mawall:bill-closed", start);
+    return () => window.removeEventListener("mawall:bill-closed", start);
+  }, [fiscalWatch]);
   const [onboardingReturn, setOnboardingReturn] = useState<OnboardingReturnContext | null>(() => {
     try { return readOnboardingReturn(sessionStorage.getItem(ONBOARDING_RETURN_KEY), keepAliveIdentity); } catch { return null; }
   });
@@ -526,7 +530,10 @@ export function OperationalDashboard() {
   const activeOnboardingReturn = onboardingReturn?.scope === keepAliveIdentity ? onboardingReturn : null;
   // Um token por visita: consultas de janelas relativas renovam ao voltar,
   // antes do render da tela, sem renovar a cada tick ou resposta do servidor.
-  const activeSectionVisit = useMemo(() => ({}), [activeSection, keepAliveIdentity]);
+  const activeSectionVisit = useMemo(
+    () => ({ section: activeSection, scope: keepAliveIdentity }),
+    [activeSection, keepAliveIdentity],
+  );
   const [keptSections, setKeptSections] = useState<{
     identity: string;
     sections: KeptSections;
@@ -2310,6 +2317,7 @@ export function OperationalDashboard() {
             token={token}
             editSession={settingsEditSession}
             onEditSessionChange={updateSettingsEditSession}
+            sessionScope={draftScope}
             canView={sectionAllowsQuery(
               "settings",
               "branch-settings",
@@ -2470,6 +2478,11 @@ export function OperationalDashboard() {
         helpOpen={helpDrawerOpen}
         onOpenHelp={canUseHelp ? () => setHelpDrawerOpen(true) : undefined}
       >
+        {token && user?.branchId && fiscalWatch && (
+          <Suspense fallback={null}>
+            <FiscalReceiptWatcher key={keepAliveIdentity} token={token} />
+          </Suspense>
+        )}
         {token && user?.branchId && getDesktopBridge() && sectionAllowsQuery("orders", "production-print", sectionAccessContext) && (
           <Suspense fallback={null}>
             <CentralPrintStation

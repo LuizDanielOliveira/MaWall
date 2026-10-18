@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   UseGuards,
@@ -15,6 +16,7 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { ReportQueryDto } from '../reports/dto/report-query.dto';
 import { renderEnvelopeToEscPos } from '../printing/escpos-documents';
+import { FiscalDanfeService } from '../fiscal/documents/fiscal-danfe.service';
 import { DocumentsService } from './documents.service';
 import type { DocumentEnvelope } from './documents.types';
 import { PrintLogDto } from './dto/print-log.dto';
@@ -23,7 +25,33 @@ import { PrintLogDto } from './dto/print-log.dto';
 @RequireTransactionalMutations('document')
 @Controller('documents')
 export class DocumentsController {
-  constructor(private readonly documentsService: DocumentsService) {}
+  constructor(
+    private readonly documentsService: DocumentsService,
+    private readonly danfe: FiscalDanfeService,
+  ) {}
+
+  /*
+   * O DANFE NFC-e (nota fiscal F5): a mesma permissao da conta final, porque
+   * e quem fecha a conta que entrega a nota ao cliente. `nfce/` no caminho e
+   * o que leva o ESC/POS para a termica do CAIXA (`printerRoleForDocument`).
+   */
+  @RequirePermissions('document.print_bill')
+  @Get('nfce/:documentId')
+  nfceDanfe(
+    @CurrentUser() user: JwtPayload,
+    @Param('documentId', ParseUUIDPipe) documentId: string,
+  ) {
+    return this.danfe.danfe(user, documentId);
+  }
+
+  @RequirePermissions('document.print_bill')
+  @Get('nfce/:documentId/escpos')
+  async nfceDanfeEscPos(
+    @CurrentUser() user: JwtPayload,
+    @Param('documentId', ParseUUIDPipe) documentId: string,
+  ) {
+    return escposPayload(await this.danfe.danfe(user, documentId));
+  }
 
   @RequirePermissions('document.print_kitchen')
   @Get('kitchen-ticket/:ticketId')

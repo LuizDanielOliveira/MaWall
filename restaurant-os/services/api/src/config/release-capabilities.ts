@@ -22,6 +22,24 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
    * a vitrine — exatamente o acoplamento que acabou de sair daqui.
    */
   TERMINAL_PAYMENTS: { kind: 'boolean', scope: 'global', safeDefault: false },
+  /*
+   * A MAQUININHA PELA API DE ORDERS (15/10/2026, especificacao da maquininha
+   * §6.13, saida B). Chave PROPRIA, e nao uma segunda leitura de
+   * `TERMINAL_PAYMENTS`, de proposito.
+   *
+   * `TERMINAL_PAYMENTS` e o trilho LEGADO (Point Integration API, aparelho com
+   * `apiVersion = 'LEGACY'`) e continua trancado em producao sob BLK-TEF-001.
+   * Esta e a Point Smart pela API de Orders do Mercado Pago, o trilho que o
+   * dono escolheu ("envio para a Smart agora") e o mesmo que o SmartApp vai
+   * usar. Se as duas morassem numa chave so, liberar a Smart destrancaria o
+   * legado junto — ou o legado trancado seguraria a Smart para sempre.
+   *
+   * Adiada pelo dono em 17/10/2026: a liberacao por filial e a prova fisica
+   * ainda nao foram entregues. O catalogo bloqueia producao mesmo com a env
+   * ligada; apenas development/test explicitos preservam as provas locais.
+   * Consulta, cancelamento e liquidacao de cobrancas existentes continuam.
+   */
+  TERMINAL_ORDERS: { kind: 'boolean', scope: 'global', safeDefault: false },
   PUBLIC_VOUCHER_ON_DELIVERY: {
     kind: 'boolean',
     scope: 'global',
@@ -125,6 +143,7 @@ export type ReleaseCapabilities = {
   PUBLIC_PIX_ONLINE: boolean;
   PUBLIC_CARD_ONLINE: boolean;
   TERMINAL_PAYMENTS: boolean;
+  TERMINAL_ORDERS: boolean;
   PUBLIC_VOUCHER_ON_DELIVERY: boolean;
   AI_MODE: AiMode;
   IFOOD_ENABLED: boolean;
@@ -311,8 +330,12 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
    *
    * O que o proprio registro do bloqueio autoriza — "protocolo tipado e
    * terminal fake" — cabe inteiro atras desta parede, e e o que existe hoje.
+   *
+   * Orders tambem fica bloqueada: o adiamento de 17/10/2026 nao e uma
+   * liberacao da maquininha nem uma implementacao do grant por filial.
    */
   TERMINAL_PAYMENTS: 'BLK_TEF_001_NOT_CERTIFIED',
+  TERMINAL_ORDERS: 'TERMINAL_ORDERS_DEFERRED',
   /*
    * O QUE EXISTIA AQUI, E POR QUE SAIU EM 14/09/2026.
    *
@@ -593,6 +616,13 @@ export function servesAnonymousRoutes(
   );
 }
 
+/** Integracao de maquininha adiada: nenhum opt-in libera producao ou ambiente ausente. */
+export function allowsDeferredCardMachineIntegration(
+  nodeEnv: unknown,
+): boolean {
+  return nodeEnv === 'development' || nodeEnv === 'test';
+}
+
 /**
  * Resolve a configuracao efetiva sem nunca habilitar uma capacidade arriscada
  * por ausencia ou valor desconhecido.
@@ -680,6 +710,12 @@ export function resolveReleaseCapabilities(
     // Sem acoplamento com a vitrine, pela mesma razao dos trilhos acima: a
     // maquininha cobra a mesa, e a mesa nao depende de haver link publico.
     TERMINAL_PAYMENTS: configuredBoolean(values.TERMINAL_PAYMENTS, false),
+    // A Smart pela API de Orders: sem cascata nenhuma. Nao depende da vitrine
+    // (mesmo motivo de cima) nem de `TERMINAL_PAYMENTS` (o legado trancado nao
+    // segura a Smart, e a Smart liberada nao destranca o legado).
+    TERMINAL_ORDERS:
+      allowsDeferredCardMachineIntegration(values.NODE_ENV) &&
+      configuredBoolean(values.TERMINAL_ORDERS, false),
     PUBLIC_VOUCHER_ON_DELIVERY:
       configuredBoolean(values.PUBLIC_VOUCHER_ON_DELIVERY, false) && storefront,
     AI_MODE: effectiveAiMode,
@@ -982,6 +1018,7 @@ function requestedReleaseCapabilities(
     PUBLIC_PIX_ONLINE: configuredBoolean(values.PUBLIC_PIX_ONLINE, false),
     PUBLIC_CARD_ONLINE: configuredBoolean(values.PUBLIC_CARD_ONLINE, false),
     TERMINAL_PAYMENTS: configuredBoolean(values.TERMINAL_PAYMENTS, false),
+    TERMINAL_ORDERS: configuredBoolean(values.TERMINAL_ORDERS, false),
     PUBLIC_VOUCHER_ON_DELIVERY: configuredBoolean(
       values.PUBLIC_VOUCHER_ON_DELIVERY,
       false,

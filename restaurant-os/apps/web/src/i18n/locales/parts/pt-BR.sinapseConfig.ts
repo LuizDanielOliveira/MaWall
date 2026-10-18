@@ -11,6 +11,110 @@
 const ptBRSinapseConfig = {
   settings: {
     sinapseArrival: {
+      ui: {
+        eyebrow: "Planejamento das entregas",
+        current: "Funcionando agora",
+        availability: "Por que este modo está disponível?",
+        configuration: "Modo e regras desta filial",
+        readOnly:
+          "Você pode consultar estes ajustes. Para salvar, é preciso gerenciar as configurações de entrega.",
+        modeIntro:
+          "Escolha se a ALI deve ficar desligada, aprender em silêncio ou mostrar sugestões. O despacho continua com a equipe.",
+        reasonHint:
+          "Registre o motivo para quem consultar a mudança depois. Pelo menos 3 caracteres.",
+        timingTitle: "Cozinha e espera pela coleta",
+        timingIntro:
+          "Use tempos que representem a rotina da loja. Eles ajudam a estimar quando um pedido pode sair.",
+        limitsTitle: "Tempo e capacidade da corrida",
+        limitsIntro:
+          "Defina o atendimento em cada parada e os limites padrão. Cada entregador pode ter capacidade própria no cadastro abaixo.",
+        returnHint:
+          "Inclui o trajeto de retorno no cálculo de disponibilidade para uma próxima corrida.",
+        budgetHint:
+          "Elementos são pares de origem e destino consultados, não reais nem quantidade de entregas. Mapbox exige teto maior que zero e pode gerar cobrança do provedor.",
+        saveScope: "Salvar modo, tempos, limites e roteirização",
+        independentTitle: "Cadastros e acompanhamento",
+        independentHint:
+          "Embalagens e capacidades são salvas nos seus próprios formulários. Os resultados são somente consulta.",
+      },
+      fieldHints: {
+        waitAtStoreForReadyMaxSec:
+          "Quanto o entregador pode aguardar na loja por um pedido que ainda ficará pronto.",
+        pickupSlackSec:
+          "Margem entre a previsão de preparo e a coleta planejada.",
+        stationParallelism:
+          "Quantidade de comandas que a estação consegue preparar ao mesmo tempo.",
+        prepFallbackMinutes:
+          "Tempo usado por item quando não há regra de preparo nem histórico disponível.",
+        serviceSec:
+          "Tempo de atendimento ao chegar: estacionar, entregar e concluir a parada.",
+        estimateSpeedKmh:
+          "Base da estimativa sem roteirizador; o cálculo ainda ajusta a sinuosidade do trajeto.",
+        defaultCapacityUnits:
+          "Soma aproximada das quantidades dos itens. Não mede peso ou volume da bolsa.",
+        defaultMaxStops:
+          "Quantidade máxima de destinos agrupados na corrida padrão.",
+      },
+      help: {
+        mode: {
+          what: "Define quanto a ALI participa do planejamento.",
+          where: "Nesta filial, na Central de Rotas e nas dicas da cozinha.",
+          how: "Observar calcula sem mostrar sugestões. Assistir apresenta sugestões quando empresa e servidor permitem. Desligada interrompe o cálculo.",
+          impact:
+            "A ALI nunca despacha sozinha. Mudar o modo exige um motivo; limites do servidor continuam valendo.",
+        },
+        timing: {
+          what: "Ajusta a previsão de prontidão e a espera antes de coletar.",
+          where: "No plano de saída dos pedidos desta filial.",
+          how: "Informe espera máxima, margem de coleta, comandas em paralelo e preparo de reserva conforme a operação real.",
+          impact:
+            "Números altos podem adiar saídas; números baixos podem sugerir coleta antes do preparo. São parâmetros de previsão, não uma promessa de horário.",
+        },
+        limits: {
+          what: "Define o atendimento e o tamanho padrão de uma corrida.",
+          where:
+            "Nas sugestões de agrupamento e disponibilidade de entregadores.",
+          how: "Carga conta itens, paradas conta destinos. A velocidade serve à estimativa. Marque o retorno se a disponibilidade deve incluir a volta à loja.",
+          impact:
+            "Capacidade específica do entregador prevalece sobre o padrão. Ajustes mudam os próximos planos; não despacham ou alteram remuneração.",
+        },
+        policies: {
+          what: "Escolhe como tratar uma parada fora do limite da loja ou cargas que não combinam.",
+          where:
+            "Nas sugestões de corrida, usando as embalagens e regras cadastradas abaixo.",
+          how: "Só avisar mantém o plano. Tirar a parada impede sua inclusão; separar cargas usa corridas diferentes.",
+          impact:
+            "Essas regras podem reduzir agrupamentos. O alerta usa tempo e regras da loja; a equipe deve conferir as condições do alimento.",
+        },
+        router: {
+          what: "Troca a distância estimada por tempos de vias do Mapbox.",
+          where: "Nos trechos de ida e volta das sugestões desta filial.",
+          how: "Para ligar, escolha Mapbox e informe um teto diário de elementos. O servidor também precisa liberar o serviço.",
+          impact:
+            "A consulta pode ser paga e usa perfil de carro; para moto ainda é estimativa. Sem cota ou durante falhas, a ALI volta à estimativa.",
+        },
+        quality: {
+          what: "Cadastra limites de tempo depois de pronto e compatibilidade entre cargas.",
+          where: "Na avaliação das paradas de uma corrida.",
+          how: "Cadastre a embalagem e vincule uma regra à categoria ou ao produto. A regra do produto prevalece; o menor limite entre regra e embalagem é aplicado.",
+          impact:
+            "Cada cadastro tem seu próprio Salvar. As políticas acima decidem se a ALI só avisa, retira uma parada ou separa cargas; não há garantia sanitária.",
+        },
+        capacity: {
+          what: "Ajusta a capacidade de uma pessoa quando ela difere do padrão da filial.",
+          where: "Nas corridas sugeridas para esse entregador.",
+          how: "Informe itens aproximados e paradas. Deixe vazio para herdar o padrão; salve a linha. O veículo é apenas uma informação.",
+          impact:
+            "Exige gerenciar entregadores. Não altera veículo nem pagamento; limites menores podem reduzir o agrupamento.",
+        },
+        outcomes: {
+          what: "Compara os horários previstos com o que foi registrado na operação.",
+          where: "Na análise agregada das entregas desta filial.",
+          how: "Abra os resultados e escolha o período disponível. Confira volume de dados, prontidão, saída e chegada antes de ajustar os tempos.",
+          impact:
+            "A consulta não altera regras e não prova economia ou causa. Poucos dados ou registros incompletos limitam a comparação.",
+        },
+      },
       title: "ALI Chegada",
       intro:
         "A ALI calcula quando cada corrida deve sair e com quem. Ela nunca despacha sozinha: no modo assistido, sugere na Central de Rotas e o operador decide.",

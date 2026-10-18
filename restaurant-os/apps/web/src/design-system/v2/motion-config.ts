@@ -8,7 +8,19 @@ export const rosMotion = {
     spring: 0.48,
     drawer: 0.52,
     story: 0.72,
+    /* Brasa v2 (docs/movimento-brasa.md): espelho de --ros-duration-hold,
+       -breath, -fly e -arm em tokens.css. */
+    /** Tempo de leitura de um veredito antes de a tela seguir. */
+    hold: 1.4,
+    /** Uma respiracao da espera humana (Folego). */
+    breath: 2.4,
+    /** O voo do Transito (ui/fly-to.ts). */
+    fly: 0.52,
+    /** Guarda do polegar: o botao recem trocado so aceita toque depois disto. */
+    arm: 0.3,
   },
+  /** Folego: a espera respira estas vezes e para acesa (--ros-breath-count). */
+  breathCount: 3,
   /** Passo entre vizinhos na chegada em fila (ros-cascade), em segundos. */
   stagger: 0.036,
   ease: {

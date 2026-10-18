@@ -237,6 +237,7 @@ test("os clientes sob demanda da Central tambem so chamam rotas que o servidor d
   );
   const clientes = [
     "./bill-receipt-api.ts",
+    "./card-machine-api.ts",
     "../components/delivery/incident-api.ts",
     "../components/delivery/run-replan-api.ts",
     "../components/delivery/run-receipt/run-receipt-api.ts",
@@ -276,6 +277,77 @@ test("os clientes sob demanda da Central tambem so chamam rotas que o servidor d
   // resolucao) e a correcao do destino (4.6) estao entre elas.
   assert.ok(total >= 6, `so ${total} chamadas nos clientes sob demanda`);
   assert.deepEqual([...orfas].sort(), []);
+});
+
+/*
+ * A CAIXA DE ENTRADA DA POINT MINI (PK-30): as cinco rotas que a tela chama
+ * existem no servidor com o verbo certo. O cruzamento geral acima ja pegaria
+ * uma rota morta; este caso nomeia as cinco para que sumir uma do cliente
+ * (e nao so do servidor) tambem reprove.
+ */
+test("a caixa de entrada da Point Mini chama rotas que o servidor declara", async () => {
+  const rotas = new Set(
+    (await rotasDoServidor(raizServidor)).map(
+      (rota) => `${rota.verbo} ${esqueleto(rota.caminho)}`,
+    ),
+  );
+  // As chamadas da Mini moram em `card-machine-api.ts` (chunk da tela de
+  // pagamento, fora do fecho estatico do painel).
+  const chamadas = new Set(
+    chamadasDoCliente(
+      await readFile(new URL("./card-machine-api.ts", import.meta.url), "utf8"),
+    ).map(
+      (chamada) =>
+        `${chamada.verbo} ${esqueleto(chamada.caminho.split("?")[0])}`,
+    ),
+  );
+  for (const rota of [
+    "GET payments/card-machine/inbox",
+    "POST payments/card-machine/inbox/*/attach",
+    "POST payments/card-machine/inbox/*/dismiss",
+    "POST payments/card-machine/inbox/*/restore",
+    "POST payments/card-machine/inbox/*/stop-auto",
+  ]) {
+    assert.ok(rotas.has(rota), `o servidor nao declara ${rota}`);
+    assert.ok(chamadas.has(rota), `o cliente nao chama ${rota}`);
+  }
+});
+
+/*
+ * O CADASTRO FISCAL (nota fiscal, passo F1): o cliente sob demanda da aba
+ * "Nota fiscal" e do painel fiscal do produto mora fora de `api.ts`
+ * (`fiscal-api.ts`, chunk lazy), e portanto fora da varredura geral. Cada
+ * chamada dele cruza com o decorator do servidor, e as onze rotas sao
+ * nomeadas: sumir uma do cliente (e nao so do servidor) tambem reprova.
+ */
+test("o cadastro fiscal so chama rotas que o servidor declara", async () => {
+  const rotas = new Set(
+    (await rotasDoServidor(raizServidor)).map(
+      (rota) => `${rota.verbo} ${esqueleto(rota.caminho)}`,
+    ),
+  );
+  const fonte = await readFile(new URL("./fiscal-api.ts", import.meta.url), "utf8");
+  const chamadas = chamadasDoCliente(fonte).map(
+    (chamada) => `${chamada.verbo} ${esqueleto(chamada.caminho.split("?")[0])}`,
+  );
+  const orfas = chamadas.filter((chave) => !rotas.has(chave));
+  assert.deepEqual(orfas, [], `rotas fiscais que o servidor nao declara: ${orfas.join(", ")}`);
+  for (const rota of [
+    "GET fiscal/profile",
+    "PUT fiscal/profile",
+    "GET fiscal/postal-codes/*",
+    "GET fiscal/readiness",
+    "GET fiscal/codes",
+    "GET fiscal/products/*/codes",
+    "PUT fiscal/categories/*/codes",
+    "PUT fiscal/products/*/codes",
+    "DELETE fiscal/products/*/codes",
+    "POST fiscal/codes/import/preview",
+    "POST fiscal/codes/import",
+  ]) {
+    assert.ok(rotas.has(rota), `o servidor nao declara ${rota}`);
+    assert.ok(chamadas.includes(rota), `o cliente fiscal nao chama ${rota}`);
+  }
 });
 
 test("Sinapse streaming, memory and document readers target declared routes", async () => {

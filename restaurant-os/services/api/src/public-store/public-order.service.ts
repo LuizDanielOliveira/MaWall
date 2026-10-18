@@ -9,6 +9,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { publicOrderFiscalRecipient } from './public-order-fiscal-recipient';
 import { StoreCustomerWalletService } from './customer/store-customer-wallet.service';
 import { invalidSavedCard } from '../payments/mercadopago-wallet.client';
 import {
@@ -840,6 +841,16 @@ export class PublicOrderService {
 
     const customerName = sanitizeName(dto.customerName);
     const customerPhone = sanitizePhone(dto.customerPhone);
+    const fiscalRecipientTaxId = publicOrderFiscalRecipient(
+      dto.fiscalRecipientTaxId,
+    );
+    if (wantsTable && fiscalRecipientTaxId) {
+      throw new UnprocessableEntityException({
+        code: 'FISCAL_RECIPIENT_TABLE',
+        message:
+          'Na mesa, informe o CPF ou CNPJ ao fechar a conta com o atendente.',
+      });
+    }
     if (!customerName || !customerPhone) {
       throw new BadRequestException('Confira o nome e o telefone');
     }
@@ -1522,6 +1533,7 @@ export class PublicOrderService {
         customerName,
         customerPhone,
         customerNote: sanitizeText(dto.note, ORDER_NOTE_MAX) || null,
+        fiscalRecipientTaxId,
         // [freeze:create:payment-columns:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.spec.ts — as colunas de pagamento do ticket
         paymentIntent: payment.paymentIntent,
         cashTenderedCents: payment.cashTenderedCents,

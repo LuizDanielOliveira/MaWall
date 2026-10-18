@@ -86,12 +86,17 @@ test("neither catalog carries a settings.tabs label for a group that no longer e
   // Sinapse Chegada moram em `SinapseArrivalBranchConfig`, com `If-Match` e
   // rota propria (`PUT /delivery/sinapse/config`) — nao sao campos de
   // `BranchSettings`. O painel e buscado por `import()` quando a aba abre.
+  //
+  // `fiscal` (nota fiscal, passo F1): o emitente, os codigos por categoria e
+  // o CSV do contador moram em tabelas proprias com rotas proprias
+  // (`/fiscal/*`), nao em `BranchSettings`; o painel chega por `import()`.
   const asideGroups = new Set([
     "storefront",
     "personalization",
     "alertDelivery",
     "paymentAccount",
     "sinapseArrival",
+    "fiscal",
   ]);
 
   for (const [name, catalog] of catalogs) {
@@ -130,7 +135,23 @@ test("SettingsCenter renders the tab label through t() for every group", () => {
   );
   const uses = [...source.matchAll(/t\(`settings\.tabs\.\$\{group\.id\}`\)/g)];
   assert.ok(
-    uses.length >= 2,
-    "SettingsCenter deve traduzir o rotulo na aba E no titulo do painel",
+    uses.length >= 1,
+    "SettingsCenter deve traduzir o rotulo da navegacao",
   );
+  const crumb = readFileSync(
+    new URL("../components/settings/kit/KitNav.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    crumb,
+    /t\(shell\.def\.titleKey \?\? `settings\.tabs\.\$\{shell\.def\.id\}`\)/,
+  );
+  const branch = readFileSync(
+    new URL(
+      "../components/settings/branch-tabs/BranchSettingsTab.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(branch, /id: group\.id/);
 });

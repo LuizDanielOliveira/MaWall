@@ -172,10 +172,11 @@ test("as rotas que leem as partes as carregam junto com o chunk", () => {
   // AdminCenter continua atras da fronteira de Configuracoes, que ja carrega
   // a parte `settings` - onde `admin` mora agora.
   const settingsCenter = read("../components/settings/SettingsCenter.tsx");
-  assert.match(
-    settingsCenter,
-    /import \{ AdminCenter \} from "\.\.\/admin\/AdminCenter";/,
+  const settingsPanels = read(
+    "../components/settings/sections/SpecialPanels.tsx",
   );
+  assert.match(settingsCenter, /import\("\.\/sections\/SpecialSettingsTab"\)/);
+  assert.match(settingsPanels, /import\("\.\.\/\.\.\/admin\/AdminCenter"\)/);
   assert.match(
     dashboard,
     /withLocalePart\("settings",\s*\(\) =>\s*loadSectionModule<typeof SettingsCenterModule>\(\s*"settings"\s*,?\s*\)/,
@@ -742,9 +743,10 @@ test("sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e
   const index = read("../i18n/index.ts");
   assert.match(index, /^  "sinapseConfig",$/m);
   const center = read("../components/settings/SettingsCenter.tsx");
+  const panels = read("../components/settings/sections/SpecialPanels.tsx");
   assert.match(
-    center,
-    /const SinapseArrivalPanel = retryableLazyComponent\(\s*withLocalePart\("sinapseConfig", \(\) =>\s*import\("\.\/SinapseArrivalPanel"\)/,
+    panels,
+    /const Arrival = retryableLazyComponent\(\s*withLocalePart\("sinapseConfig", \(\) =>\s*import\("\.\.\/SinapseArrivalPanel"\)/,
   );
   // A aba e o painel pedem a MESMA permissao da rota PUT.
   assert.match(
@@ -769,17 +771,20 @@ test("sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e
       .map(relSrc),
     [],
   );
-  // A secao Qualidade (8.5) so entra pelo painel: ninguem mais a importa.
-  assert.deepEqual(
-    files
-      .filter((file) =>
-        /^import\s+(?!type\b)[^;]*?from\s+["'][^"']*SinapseQualitySection["'];/m.test(
-          readFileSync(file, "utf8"),
-        ),
-      )
-      .map(relSrc),
-    ["src/components/settings/SinapseArrivalPanel.tsx"],
-  );
+  // The form and quality section remain inside the panel's lazy boundary.
+  for (const child of ["SinapseArrivalForm", "SinapseQualitySection"]) {
+    const directImport = new RegExp(
+      `^import\\s+(?!type\\b)[^;]*?from\\s+["'][^"']*${child}["'];`,
+      "m",
+    );
+    assert.deepEqual(
+      files
+        .filter((file) => directImport.test(readFileSync(file, "utf8")))
+        .map(relSrc),
+      ["src/components/settings/SinapseArrivalPanel.tsx"],
+      `${child} stays behind the settings panel`,
+    );
+  }
   assert.deepEqual(
     files
       .filter((file) =>
@@ -788,6 +793,8 @@ test("sinapseConfig: a parte existe nos dois idiomas, chega com o painel lazy, e
       .map(relSrc)
       .sort(),
     [
+      // The form is owned and imported only by the same lazy settings panel.
+      "src/components/settings/SinapseArrivalForm.tsx",
       "src/components/settings/SinapseArrivalPanel.tsx",
       // 8.5: a secao Qualidade, importada so pelo painel (mesmo chunk lazy).
       "src/components/settings/SinapseQualitySection.tsx",

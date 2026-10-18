@@ -1,0 +1,20 @@
+{
+  "origem": "documentacao",
+  "fonte": "D2 https://www.mercadopago.com.br/developers/pt/docs/mp-point/payment-processing",
+  "aviso": "Corpo copiado da DOCUMENTACAO do Mercado Pago (lida em 15/10/2026), NAO do simulador nem de aparelho. O PK-01/PK-21 regrava com a resposta real.",
+  "status": 202,
+  "body": {
+    "id": "ORD00009999222233334444555566",
+    "status": "at_terminal",
+    "status_detail": "at_terminal",
+    "transactions": {
+      "payments": [
+        {
+          "id": "PAY01J67CQQH5904WDBVZEM4JMEP4",
+          "status": "at_terminal",
+          "status_detail": "cancellation_requested"
+        }
+      ]
+    }
+  }
+}

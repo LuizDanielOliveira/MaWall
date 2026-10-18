@@ -82,8 +82,119 @@ const browserQuality = read("scripts/check-web-browser-quality.mjs");
 const bundleBudget = read("scripts/check-web-bundle-budget.mjs");
 const sharedTabs = read("apps/web/src/ui/components/Tabs.tsx");
 const sharedTabNavigation = read("apps/web/src/ui/use-tab-list.ts");
+const settingsDrawer = read(
+  "apps/web/src/components/settings/kit/KitDrawer.tsx",
+);
+const settingsShell = read("apps/web/src/components/settings/kit/KitShell.tsx");
+const settingsHelp = read("apps/web/src/components/settings/kit/KitHelp.tsx");
+const settingsHelpCss = read(
+  "apps/web/src/components/settings/kit/kit-help.css",
+);
+const settingsNav = read("apps/web/src/components/settings/kit/KitNav.tsx");
+const settingsMotion = read(
+  "apps/web/src/components/settings/kit/settings-motion.css",
+);
+const surfacePresence = read("apps/web/src/ui/use-surface-presence.ts");
+const settingsBranchFields = read(
+  "apps/web/src/components/settings/branch-tabs/BranchTaskPanel.tsx",
+);
+const settingsBranchCss = read(
+  "apps/web/src/components/settings/branch-tabs/branch-tabs.css",
+);
+const settingsSpecialHelp = read(
+  "apps/web/src/components/settings/sections/SpecialHelp.tsx",
+);
 
 const contracts = [
+  [
+    /<section\b[^>]*role="dialog"[^>]*aria-modal=\{routePanel \? true : undefined\}[^>]*aria-labelledby=\{titleId\}/.test(
+      settingsDrawer,
+    ) && settingsDrawer.includes("{...presence.props}"),
+    "settings task drawer has a named modal dialog only while logically open and retains inert exit",
+  ],
+  [
+    settingsMotion.includes("prefers-reduced-motion: reduce") &&
+      /animation:\s*none !important/.test(settingsMotion) &&
+      /transition:\s*none !important/.test(settingsMotion),
+    "settings motion respects reduced-motion preferences",
+  ],
+  [
+    settingsShell.includes('role={shell.mobile ? "dialog" : undefined}') &&
+      settingsShell.includes(
+        "aria-modal={shell.mobile && open ? true : undefined}",
+      ) &&
+      settingsShell.includes(
+        "closeButton.current?.focus({ preventScroll: true })",
+      ) &&
+      settingsShell.includes("trapTab(event, preview.current)"),
+    "settings mobile preview is a named dialog with initial focus and a keyboard loop",
+  ],
+  [
+    settingsDrawer.includes("trapTab(event, dialog.current)") &&
+      settingsDrawer.includes(
+        "title.current?.focus({ preventScroll: true })",
+      ) &&
+      settingsDrawer.includes('event.key === "Escape"') &&
+      settingsShell.includes("target.focus({ preventScroll: true })"),
+    "settings task drawer traps keyboard focus and restores it on exit",
+  ],
+  [
+    /<button\b[^>]*className="skit-help__toggle"[^>]*aria-expanded=\{open\}[^>]*aria-controls=\{`\$\{id\}-body`\}[^>]*aria-labelledby=\{`\$\{id\}-label \$\{id\}-title`\}/.test(
+      settingsHelp,
+    ) &&
+      /className="skit-help__body"\s+hidden=\{!presence\.present\}/.test(
+        settingsHelp,
+      ) &&
+      settingsHelp.includes("{...presence.props}") &&
+      surfacePresence.includes('"aria-hidden": !open || undefined') &&
+      surfacePresence.includes("inert: !open || undefined"),
+    "settings contextual help is a named disclosure with a controlled body",
+  ],
+  [
+    settingsHelp.includes('event.key !== "Escape"') &&
+      settingsHelp.includes("event.stopPropagation()") &&
+      settingsHelp.includes("trigger.current?.focus()"),
+    "settings help Escape closes only help and returns focus to its trigger",
+  ],
+  [
+    /\.skit-help__toggle\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/.test(
+      settingsHelpCss,
+    ) && settingsHelpCss.includes(".skit-help__toggle:focus-visible"),
+    "settings help keeps a visible keyboard focus and 44px touch target",
+  ],
+  [
+    settingsNav.includes('aria-label={t("settings.kit.nav.label")}') &&
+      settingsNav.includes('aria-current={current ? "page" : undefined}') &&
+      ["ArrowDown", "ArrowUp", "Home", "End", "Escape"].every((key) =>
+        settingsNav.includes(`"${key}"`),
+      ),
+    "settings task navigation announces its current destination and supports keyboard access",
+  ],
+  [
+    settingsBranchFields.includes('"aria-labelledby": `${id}-label`') &&
+      settingsBranchFields.includes('"aria-describedby": describedBy') &&
+      settingsBranchFields.includes(
+        '"aria-invalid": Boolean(error || rulesId)',
+      ) &&
+      settingsBranchFields.includes('role="alert" id={`${id}-error`}'),
+    "branch settings fields expose names, descriptions and invalid-state errors",
+  ],
+  [
+    /<button\b[^>]*role="switch"[^>]*aria-checked=\{value === true\}/.test(
+      settingsBranchFields,
+    ) && settingsBranchCss.includes(".gbr-switch:focus-visible"),
+    "branch settings toggles expose their state and visible keyboard focus",
+  ],
+  [
+    settingsSpecialHelp.includes("<KitHelp") &&
+      proximos(
+        settingsSpecialHelp,
+        'role="group"',
+        'aria-label={t("settings.sections.common.topics")}',
+        160,
+      ),
+    "special settings tasks use shared accessible help and named topic groups",
+  ],
   [html.includes('<html lang="pt-BR">'), "document language"],
   [reportNavigation.length > 0, "named report route navigation"],
   [
@@ -400,7 +511,9 @@ const contracts = [
       sharedTabNavigation.includes("onKeyDown(event, value)") &&
       sharedTabNavigation.includes("event.preventDefault()") &&
       sharedTabNavigation.includes("onChange(items[target])") &&
-      sharedTabNavigation.includes("buttons.current.get(items[target])?.focus()"),
+      sharedTabNavigation.includes(
+        "buttons.current.get(items[target])?.focus()",
+      ),
     "shared tabs support arrow and boundary keys",
   ],
   [
@@ -412,7 +525,9 @@ const contracts = [
   ],
   [
     sharedTabNavigation.includes('direction === "horizontal"') &&
-      sharedTabNavigation.includes('getComputedStyle(event.currentTarget).direction === "rtl"') &&
+      sharedTabNavigation.includes(
+        'getComputedStyle(event.currentTarget).direction === "rtl"',
+      ) &&
       sharedTabNavigation.includes("event.key === next ? !rtl : rtl"),
     "shared tabs reverse horizontal keys in RTL",
   ],

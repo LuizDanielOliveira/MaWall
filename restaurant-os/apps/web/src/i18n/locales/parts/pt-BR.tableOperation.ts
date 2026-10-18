@@ -17,8 +17,29 @@
  *
  * `tableOps` (o painel de pagamento da mesa) FICA no nucleo: o contrato da
  * cortesia (`waiter-authority-honesty-contract`) prende as frases dele la.
+*
+ * `cardMachine` (17/10/2026): a faixa da Point Mini so existe dentro do painel
+ * de pagamento do modal da mesa (`components/billing/CardMachineLinkPicker`,
+ * montado so por `table-action/PaymentPanel`), atras da mesma fronteira lazy.
  */
 const ptBRTableOperation = {
+  /* O cartao da Point Mini NFC 2 (15/10/2026): a maquininha nao integrada. */
+  cardMachine: {
+    title: "Pagamento na maquininha",
+    hint: "Cobrou na Point? Toque no pagamento para registrar com bandeira e autorização.",
+    searching: "Procurando na conta do Mercado Pago…",
+    none: "Nenhum cartão de {{amount}} nos últimos 30 min.",
+    retry: "Procurar de novo",
+    use: "Usar este",
+    linking: "Registrando…",
+    candidate: "{{brand}} {{type}} •••• {{last4}}",
+    candidateNoLast4: "{{brand}} {{type}}",
+    installments: "{{count}}x",
+    type: { credit: "crédito", debit: "débito", prepaid: "pré-pago" },
+    receipt: "{{brand}} •••• {{last4}} · aut. {{auth}}",
+    receiptNoAuth: "{{brand}} •••• {{last4}}",
+    failed: "Não deu para registrar. Tente de novo ou registre sem vínculo.",
+  },
   tableOp: {
     leaveWithDraft_one:
       "Você tem {{count}} item que ainda não foi enviado para a produção. Ele fica guardado nesta mesa, mas a cozinha ainda não o recebeu. Sair mesmo assim?",

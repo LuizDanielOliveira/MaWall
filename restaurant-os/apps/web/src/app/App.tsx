@@ -1,8 +1,6 @@
 import {
   Suspense,
-  useCallback,
   useEffect,
-  useState,
   type ComponentType,
   type ReactNode,
 } from "react";
@@ -25,8 +23,7 @@ import { SectionAccessDenied } from "../components/errors/SectionAccessDenied";
 import { shouldWarmModules } from "../lib/should-warm-modules";
 import { warmOnFirstGesture } from "../lib/first-gesture-warm";
 import {
-  createRetryableLazyState,
-  retryLazyState,
+  useSettledLazyScreen,
   type LazyLoader,
 } from "../lib/retryable-lazy";
 
@@ -140,11 +137,7 @@ function LazyScreen<Props extends object>({
   render: (Component: ComponentType<Props>) => ReactNode;
   routePath: string;
 }) {
-  const [screen, setScreen] = useState(() => createRetryableLazyState(loader));
-  const retry = useCallback(
-    () => setScreen((current) => retryLazyState(current, loader)),
-    [loader],
-  );
+  const { screen, retry } = useSettledLazyScreen(loader);
   const Component = screen.Component;
 
   return (

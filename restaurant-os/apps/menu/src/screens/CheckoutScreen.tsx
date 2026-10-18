@@ -1,3 +1,5 @@
+import { normalizeFiscalRecipient, validFiscalRecipient } from "../state/fiscal-recipient";
+import { tf } from "../strings-fiscal";
 import {
   Suspense,
   lazy,
@@ -251,6 +253,7 @@ export function CheckoutScreen({
    */
   hasActiveOrder?: boolean;
   onSubmit: (form: {
+    fiscalRecipientTaxId?: string;
     name: string;
     phone: string;
     note: string;
@@ -355,6 +358,7 @@ export function CheckoutScreen({
   const updateDraft = onDraftChange ?? setLocalDraft;
   const {
     note,
+    fiscalRecipientTaxId = "",
     intent,
     terminalCardKind,
     needsChange,
@@ -372,6 +376,7 @@ export function CheckoutScreen({
   const setCouponDraft = (couponDraft: string) => patchDraft({ couponDraft });
   const [noteOpen, setNoteOpen] = useState(() => Boolean(currentDraft.note));
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
+  const fiscalRecipientRef = useRef<HTMLInputElement | null>(null);
   const [trap, setTrap] = useState("");
   /*
    * RECOLHIDO por padrao — divergencia MEDIDA da Tela 02 (28/08). O mockup
@@ -925,6 +930,12 @@ export function CheckoutScreen({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (sending || locked) return;
+    if (store?.capabilities.fiscalReceipt && fiscalRecipientTaxId.trim() && !validFiscalRecipient(fiscalRecipientTaxId)) {
+      onCardPageChange?.(false);
+      if (steps) changeStep(2);
+      requestAnimationFrame(() => fiscalRecipientRef.current?.focus());
+      return setError({ title: tf.invalid });
+    }
     setCouponReview(false);
     setCouponStale(false);
     setCouponRechecked(false);
@@ -1027,6 +1038,8 @@ export function CheckoutScreen({
       }
 
       await onSubmit({
+        fiscalRecipientTaxId: store.capabilities.fiscalReceipt && fiscalRecipientTaxId.trim()
+          ? normalizeFiscalRecipient(fiscalRecipientTaxId) : undefined,
         name: name.trim() || (customerAccount ? "Cliente da loja" : ""),
         phone: digits,
         note: note.trim(),
@@ -2106,6 +2119,16 @@ export function CheckoutScreen({
           </section>
 
 
+          {store.capabilities.fiscalReceipt ? <section className="shop-co__block" hidden={cardPage || (steps && currentStep !== 2)}>
+            <label className="shop-field">
+              <span className="shop-field__label">{tf.optional}</span>
+              <input ref={fiscalRecipientRef} type="text" autoComplete="off" maxLength={18}
+                value={fiscalRecipientTaxId} disabled={locked}
+                aria-describedby="checkout-fiscal-hint"
+                onChange={(event) => patchDraft({ fiscalRecipientTaxId: event.target.value })} />
+              <span id="checkout-fiscal-hint" className="shop-field__hint">{fulfillment === "DELIVERY" ? tf.deliveryHint : tf.hint}</span>
+            </label>
+          </section> : null}
           <details
             className="shop-co__block shop-co__optional"
             open={noteOpen}

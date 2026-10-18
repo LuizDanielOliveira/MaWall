@@ -19,6 +19,17 @@ const visualCssFiles = [
   // O Inicio, a jornada da primeira vez e as camadas do celular (Agente A,
   // Onda 1): heroi, cartoes do dia, anel, faixa do aviso. Sem gradiente.
   "apps/web/src/components/settings/storefront/storefront-home.css",
+  // All Settings tabs use this shared shell and task sheets. New surfaces
+  // enter the same flat-design guard, without exceptions or higher limits.
+  "apps/web/src/components/settings/kit/settings-kit.css",
+  "apps/web/src/components/settings/kit/settings-motion.css",
+  "apps/web/src/components/settings/kit/kit-inputs.css",
+  "apps/web/src/components/settings/kit/kit-help.css",
+  "apps/web/src/components/settings/general/general.css",
+  "apps/web/src/components/settings/branch-tabs/branch-tabs.css",
+  "apps/web/src/components/settings/sections/settings-sections.css",
+  "apps/web/src/components/settings/fiscal/fiscal-onboarding.css",
+  "apps/web/src/components/settings/sinapse-arrival.css",
   "apps/web/src/design-system/v2/tokens.css",
   "apps/web/src/design-system/v2/foundations.css",
   "apps/web/src/design-system/v2/design-100.css",

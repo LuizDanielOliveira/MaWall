@@ -238,6 +238,7 @@ export type Store = {
      * API anterior, que recusaria o campo novo: a loja nao o manda.
      */
     couponConfirmation?: boolean;
+    fiscalReceipt?: boolean;
   };
   /**
    * A loja aceita pagamento DENTRO do site? Opcional pelo mesmo motivo dos
@@ -971,6 +972,7 @@ export type Quote = {
 };
 
 export type PlaceOrderPayload = {
+  fiscalRecipientTaxId?: string;
   orderProtocol?: 'v5';
   customerContextRef?: string;
   clientRequestId: string;

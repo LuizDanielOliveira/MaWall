@@ -145,6 +145,7 @@ const enUS: TranslationResource = {
     discard: "Discard",
     unsavedChanges: "Unsaved changes",
     loading: "Loading…",
+    loadFailed: "Could not load the details.",
     accessRestricted: "Access restricted",
     section: "Area",
     retry: "Try again",
@@ -295,12 +296,19 @@ const enUS: TranslationResource = {
     noProductsInCategory: "No product in this category.",
     total: "Total",
     each: "{{price}} each",
+    finish: {
+      loadingFiscal: "Preparing sale documents…",
+      closedHint:
+        "Bill closed. Give the customer their receipts before the next sale.",
+      beforeNextSale:
+        "Finish the previous sale above before registering this new cart.",
+    },
     receive: {
       aria: "Take payment for this sale",
       title: "Sale {{code}}",
       remaining: "{{amount}} still owed",
       settled: "Paid",
-      doneHint: "Bill closed. Tap a product to start the next sale.",
+      doneHint: "Payment recorded. Check the invoice tax ID and finish the sale below.",
       noPermission:
         "The sale is registered and the bill is open. Taking payment needs the register-payment permission — the money can be taken in Bills or in Cash.",
       owedChip: "Sale {{code}} · {{amount}} owed",
@@ -3219,6 +3227,24 @@ const enUS: TranslationResource = {
     codes: {
       // Session transport, not authority: see the pt-BR note for the 19/09/2026
       // kitchen outage these five exist to stop repeating.
+      /* The Point Mini NFC 2 card (15/10/2026). */
+      CARD_MACHINE_NO_ACCOUNT:
+        "Link the branch Mercado Pago account to find the payment.",
+      CARD_MACHINE_PAYMENT_ALREADY_LINKED:
+        "This payment was already used on another bill.",
+      CARD_MACHINE_PAYMENT_NOT_FOUND:
+        "Payment not found in the Mercado Pago account.",
+      CARD_MACHINE_PAYMENT_NOT_APPROVED:
+        "This payment is not approved in Mercado Pago.",
+      CARD_MACHINE_PAYMENT_AMOUNT_MISMATCH:
+        "This payment amount differs from the amount to record.",
+      CARD_MACHINE_PAYMENT_OTHER_ACCOUNT:
+        "This payment belongs to another Mercado Pago account.",
+      CARD_MACHINE_PAYMENT_NOT_CARD: "This payment is not a card payment.",
+      CARD_MACHINE_PAYMENT_TOO_OLD:
+        "Payment outside the window: record the card without linking.",
+      CARD_MACHINE_PROVIDER_UNAVAILABLE:
+        "Mercado Pago did not answer. Try again or record without linking.",
       CSRF_TOKEN_INVALID:
         "This device's session went stale. Sign out and sign in again to continue.",
       ORIGIN_REQUIRED_COOKIE_SESSION:
@@ -3822,6 +3848,7 @@ const enUS: TranslationResource = {
       cashSummary: "Cash register summary",
       dailyReport: "Daily report",
       purchaseOrder: "Purchase order",
+      nfceDanfe: "Tax receipt (DANFE NFC-e)",
     },
     printable: {
       reprint: "REPRINT",

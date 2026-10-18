@@ -1,0 +1,21 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "https://doc.focusnfe.com.br/reference/consultar_nfce.md (schema CanceladaResponse)",
+  "aviso": "A pagina nao traz exemplo de valores da cancelada: os valores vem do exemplo autorizado da emissao. NAO veio da Focus. A prova do fim (T1-T4) regrava com a resposta real.",
+  "adaptacao": "valores do exemplo autorizado; caminho_xml_cancelamento e numero_protocolo montados no formato dos outros caminhos",
+  "status": 200,
+  "body": {
+    "cnpj_emitente": "12345678000123",
+    "ref": "mw0f1e2d3c4b5a49788796a5b4c3d2e1f0",
+    "status": "cancelado",
+    "status_sefaz": "135",
+    "mensagem_sefaz": "Evento registrado e vinculado a NF-e",
+    "chave_nfe": "NFe41190612345678000123650010000000121743484310",
+    "numero": "12",
+    "serie": "1",
+    "caminho_xml_nota_fiscal": "/arquivos_development/12345678000123/201906/XMLs/41190612345678000123650010000000121743484310-nfe.xml",
+    "caminho_xml_cancelamento": "/arquivos_development/12345678000123/201906/XMLs/41190612345678000123650010000000121743484310-can.xml",
+    "caminho_danfe": "/notas_fiscais_consumidor/NFe41190612345678000123650010000000121743484310.html",
+    "numero_protocolo": "141190000000002"
+  }
+}

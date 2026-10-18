@@ -69,7 +69,7 @@ const onboarding = {
       teamAccess: "Equipe cadastrada com menor privilégio necessário.",
       paymentsSetup:
         "Políticas de pagamento revisadas e persistidas para a filial.",
-      fiscalSetup: "Conexão fiscal configurada e saudável quando aplicável.",
+      fiscalSetup: "Nota fiscal no MaWall. Opcional: a filial opera sem ela e liga depois.",
       posIntegration:
         "PDV em leitura sombra, sem substituir o sistema fiscal atual.",
       impactBaseline:

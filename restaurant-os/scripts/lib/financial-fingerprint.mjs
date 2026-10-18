@@ -391,6 +391,29 @@ export const FINANCIAL_TABLES = Object.freeze(
       group: "status",
     },
     {
+      table: "FiscalDocument",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: ["totalCents"],
+      group: "status",
+    },
+    // Maquininha nao integrada (Point Mini, 15-16/10/2026): o comprovante lido
+    // do Mercado Pago e a caixa de entrada que casa o pagamento com a conta.
+    {
+      table: "CardMachineReceipt",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: ["amountCents", "feeCents", "netCents"],
+      group: "cardType",
+    },
+    {
+      table: "CardMachineInboxItem",
+      scope: ["tenantId", "branchId"],
+      identity: ["id"],
+      money: ["amountCents"],
+      group: "status",
+    },
+    {
       table: "Product",
       scope: ["tenantId", "branchId"],
       identity: ["id"],

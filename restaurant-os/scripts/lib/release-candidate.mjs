@@ -150,6 +150,14 @@ export const LOCAL_WORKTREE_ALLOWLIST = Object.freeze([
  * freio `"false"` fica aqui. A conta por CODIGO (`PUBLIC_CUSTOMER_LOGIN`)
  * continua `"false"` e fora daqui.
  *
+ * A MAQUININHA PELA API DE ORDERS (`TERMINAL_ORDERS`) SAIU EM 17/10/2026:
+ * o dono adiou a liberacao, e o catalogo voltou a bloquear producao enquanto
+ * faltam o grant por filial e a prova fisica. O perfil exige `"false"` e a
+ * chave sai deste mapa: `"true"` agora e contradicao, nao estado de canario.
+ * Development/test explicitos preservam os testes do trilho; cobrancas ja
+ * existentes continuam consultaveis, cancelaveis e liquidaveis. O LEGADO
+ * (`TERMINAL_PAYMENTS`) tambem continua `"false"` e fora deste mapa.
+ *
  * A SINAPSE COM ACOES CONFIRMADAS (`AI_MODE=confirm`, decisao do dono de
  * 12/10/2026) NAO ENTROU AQUI. `AI_MODE` nao e booleana, e esta lista so
  * conhece o freio `"false"` de uma chave que o perfil declara `"true"`; o
@@ -263,6 +271,12 @@ export const BETA_PROFILE = Object.freeze({
   // settlement em aparelho real — e a queda no meio de uma cobranca, com o
   // cliente segurando o cartao, e justamente o caso que so o hardware conta.
   TERMINAL_PAYMENTS: "false",
+  // SMART PELA API DE ORDERS ADIADA EM 17/10/2026. O catalogo bloqueia novas
+  // cobrancas em producao mesmo com env=true, enquanto faltam grant por filial
+  // e prova fisica. Nao e canario reversivel: perfil e manifesto exigem false.
+  // FULL_CAPABILITY_SANDBOX_CAPABILITIES preserva true para development/test
+  // explicitos, sem abrir producao nem impedir convergencia de cobranca existente.
+  TERMINAL_ORDERS: "false",
   // CUPOM E VALE NA ENTREGA (24/09/2026, tarefa 22). Ate esta data a linha
   // dizia "false" com o motivo "o link publico ainda nao foi revalidado no
   // mesmo SHA" — e o valor era CONSEQUENCIA da trava de codigo
@@ -364,6 +378,7 @@ export const FULL_CAPABILITY_SANDBOX_CAPABILITIES = Object.freeze({
   PUBLIC_PIX_ONLINE: "true",
   PUBLIC_CARD_ONLINE: "true",
   TERMINAL_PAYMENTS: "true",
+  TERMINAL_ORDERS: "true",
   PUBLIC_VOUCHER_ON_DELIVERY: "true",
   AI_MODE: "autonomous",
   IFOOD_ENABLED: "true",
@@ -638,9 +653,15 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "Instalacao BEFORE INSERT preserva comandos existentes e escritores sem revisao; testes no SQL integral impedem escopo alheio e revisao vencida; grants falhos revertem junto com journal",
   },
-  // The production census is zero and TERMINAL_PAYMENTS remains a hard-off.
-  // Historical Prisma rejects the new value when forcibly persisted: these
-  // are expand-only schema exceptions, not permission to start terminal writes.
+  // Razoes atualizadas no adiamento de 17/10/2026, sem tocar caminho, regra
+  // ou SHA das excecoes. A prova PG de 23/09 mediu que o leitor com enum
+  // antigo REJEITA o valor novo. Novas cobrancas Orders e legado permanecem
+  // bloqueadas em producao mesmo com env=true; o perfil beta exige false.
+  // Consulta/cancelamento/liquidacao existentes sao preservados. Grants e
+  // hardware ainda nao liberam novas operacoes nesta entrega. Uma futura
+  // liberacao precisa rever convivencia N-1 e estas justificativas antes de
+  // habilitar escritores. Excecoes de schema nao autorizam operacao terminal.
+  // Evidencia: docs/releases/evidence/migration-terminal-enum-review-2026-09-23.md.
   {
     path: "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
     rule: "alter-type-add-value",
@@ -649,7 +670,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     migrationSha256:
       "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
     rationale:
-      "TERMINAL aditivo sem default/backfill; censo produtivo zero e hard-off desde introducao; PG prova old-reader/writer e controller/kernel bloqueado antes do journal",
+      "TERMINAL aditivo sem default/backfill; PG prova old-reader/writer e rejeicao pelo leitor antigo. Novas cobrancas Orders e legado bloqueadas em producao inclusive env=true; beta false. Grants/hardware e convivencia N-1 devem ser revistos antes de liberar novos escritores; convergencia de cobranca existente preservada.",
   },
   {
     path: "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
@@ -659,7 +680,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     migrationSha256:
       "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
     rationale:
-      "CARD_TERMINAL_CREDIT sem linha produtiva; emissao e recebimento humano bloqueados inclusive env=true em producao; ledger so converge cobranca terminal preexistente",
+      "CARD_TERMINAL_CREDIT sem default/backfill; novas cobrancas Orders e legado bloqueadas em producao inclusive env=true. Ledger so converge cobranca terminal preexistente; registro manual externo preserva seu metodo. Grants/hardware e convivencia N-1 pendentes para liberar novos escritores.",
   },
   {
     path: "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
@@ -669,7 +690,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     migrationSha256:
       "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
     rationale:
-      "CARD_TERMINAL_DEBIT sem linha produtiva; gate fechado comprovado por controller/kernel PG com zero cobranca/ledger/rede; ativacao de hardware continua fora do escopo",
+      "CARD_TERMINAL_DEBIT sem default/backfill; novas cobrancas Orders e legado bloqueadas em producao inclusive env=true, com negativos de controller/kernel PG sem nova cobranca/ledger/rede. Liquidacao existente preservada. Grants/hardware e convivencia N-1 pendentes para liberar novos escritores.",
   },
   // PG18 pre-migration fixtures and historical readers: see
   // docs/releases/evidence/migration-review-local-2026-09-23.md.

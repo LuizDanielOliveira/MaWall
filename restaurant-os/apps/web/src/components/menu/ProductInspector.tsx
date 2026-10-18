@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -17,6 +17,49 @@ import { formatCurrency, formatDateTime } from "../../ui/formatters";
 import { ProductRecipePanel } from "./ProductRecipePanel";
 import { ProductModifierGroupsPanel } from "../modifiers/ProductModifierGroupsPanel";
 import { useMenuPanelDialog } from "./use-menu-panel-dialog";
+import { useAuth } from "../../auth/use-auth";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
+
+/*
+ * O PAINEL FISCAL DO PRODUTO (nota fiscal, passo F1): os codigos que a nota
+ * leva e de onde cada um vem (proprio ou herdado da categoria). Chega por
+ * import() — a entrada pede o texto fiscal junto (`fiscal-locale.ts`) — e
+ * so para quem pode ver configuracoes (`settings.view`, a mesma permissao da
+ * rota do servidor): o cardapio nao paga por ele na abertura.
+ */
+const ProductFiscalPanel = retryableLazyComponent(() =>
+  import("../settings/fiscal/product-fiscal-entry").then((module) =>
+    module.loadProductFiscalPanel(),
+  ),
+);
+
+function ProductFiscalSlot({
+  token,
+  product,
+}: {
+  token: string;
+  product: Product;
+}) {
+  const { user } = useAuth();
+  if (
+    !user ||
+    product.tenantId !== user.tenantId ||
+    product.branchId !== user.branchId ||
+    !user.permissions.includes("settings.view")
+  ) {
+    return null;
+  }
+  return (
+    <Suspense fallback={null}>
+      <ProductFiscalPanel
+        key={product.id}
+        token={token}
+        productId={product.id}
+        canManage={user.permissions.includes("settings.manage")}
+      />
+    </Suspense>
+  );
+}
 
 /** Quantas pendências cabem antes de a lista virar um relatório. */
 const MAX_ISSUES = 3;
@@ -260,6 +303,8 @@ export function ProductInspector({
           canManage={canManageInventory}
         />
       )}
+
+      {token ? <ProductFiscalSlot token={token} product={product} /> : null}
 
       {canManage && (
         <footer className="mw-inspector__actions">

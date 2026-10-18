@@ -58,7 +58,11 @@ test("shared source keeps ONE lazy identity across mounts while the loader succe
 
   const first = source.acquire();
   source.retry();
-  assert.equal(source.acquire(), first, "retry nao invalida um payload ainda nao rejeitado");
+  assert.equal(
+    source.acquire(),
+    first,
+    "retry nao invalida um payload ainda nao rejeitado",
+  );
   assert.equal(await initializeLazy(first), Screen);
   source.retry();
   assert.equal(
@@ -80,7 +84,11 @@ test("shared source retains a rejection until explicit retry", async () => {
 
   const first = source.acquire();
   await assert.rejects(initializeLazy(first), /chunk_unavailable/);
-  assert.equal(source.acquire(), first, "rejeicao permanece para o boundary captura-la");
+  assert.equal(
+    source.acquire(),
+    first,
+    "rejeicao permanece para o boundary captura-la",
+  );
   source.retry();
   const retried = source.acquire();
   assert.notEqual(retried, first, "tentativa explicita descarta a rejeicao");
@@ -90,8 +98,9 @@ test("shared source retains a rejection until explicit retry", async () => {
 });
 
 test("route retry recreates the lazy payload without reload or draft-preservation lies", async () => {
-  const [app, boundary, ptBr, enUs] = await Promise.all([
+  const [app, lazyScreen, boundary, ptBr, enUs] = await Promise.all([
     readFile(new URL("../app/App.tsx", import.meta.url), "utf8"),
+    readFile(new URL("./retryable-lazy.ts", import.meta.url), "utf8"),
     readFile(
       new URL("../components/errors/SafeErrorBoundary.tsx", import.meta.url),
       "utf8",
@@ -100,7 +109,15 @@ test("route retry recreates the lazy payload without reload or draft-preservatio
     readFile(new URL("../i18n/locales/en-US.ts", import.meta.url), "utf8"),
   ]);
 
-  assert.match(app, /retryLazyState\(current, loader\)/);
+  assert.match(
+    app,
+    /const \{ screen, retry \} = useSettledLazyScreen\(loader\)/,
+  );
+  assert.match(app, /onRetry=\{retry\}/);
+  assert.match(
+    lazyScreen,
+    /settledLazyStates\.delete\(loader\);\s*return retryLazyState\(current, loader\)/,
+  );
   assert.match(app, /resetKey=\{`\$\{routePath\}:\$\{screen\.generation\}`\}/);
   assert.doesNotMatch(app, /window\.location\.reload|location\.reload/);
   assert.match(boundary, /t\("safeError\.body"/);

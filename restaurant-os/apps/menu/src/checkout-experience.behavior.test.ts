@@ -48,6 +48,23 @@ const account = { token: "checkout-session-fixture-proof", customerContextRef: "
   name: null, phone: "5511987654321", phoneMasked: "***4321", since: "2026-09-30T12:00:00Z",
   preferredBranchSlug: null, loyalty: null, addresses: [] };
 
+test('CPF fiscal opcional viaja normalizado; invalido impede o envio', async () => {
+  for (const [value, expected] of [['123.456.789-09', '12345678909'], ['', undefined], ['12345678900', null]]) {
+    const sent: Array<{ fiscalRecipientTaxId?: string }> = [];
+    const screen = await mount(CheckoutScreen, { ...base,
+      store: { ...base.store, capabilities: { ...base.store.capabilities, fiscalReceipt: true } },
+      checkoutStep: 2, draft: { ...createCheckoutDraft(), intent: 'PIX_ONLINE', fiscalRecipientTaxId: value }, onDraftChange: noop,
+      onSubmit: async (form: { fiscalRecipientTaxId?: string }) => { sent.push(form); },
+    });
+    try {
+      assert.ok(screen.element.querySelector('[aria-describedby="checkout-fiscal-hint"]'));
+      await click(screen.element.querySelector('button[type="submit"]'));
+      if (expected === null) { assert.equal(sent.length, 0); assert.match(screen.element.textContent ?? '', /Confira o CPF ou CNPJ/); }
+      else { assert.equal(sent.length, 1); assert.equal(sent[0].fiscalRecipientTaxId, expected); }
+    } finally { await screen.unmount(); }
+  }
+});
+
 let gatedPreparations = 0;
 function GatedCardForm({ ref }: { ref: unknown }) {
   React.useImperativeHandle(ref, () => ({ validateHolder: () => true, reopen: () => {}, seal: async () => {

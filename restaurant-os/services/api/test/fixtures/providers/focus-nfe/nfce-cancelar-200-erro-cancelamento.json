@@ -1,0 +1,12 @@
+{
+  "origem": "documentacao-adaptada",
+  "fonte": "https://doc.focusnfe.com.br/reference/cancelar_nfce.md (status erro_cancelamento)",
+  "aviso": "A pagina lista os campos sem valores de exemplo: os valores sao ilustrativos. NAO veio da Focus. A prova do fim (T1-T4) regrava com a resposta real.",
+  "adaptacao": "status_sefaz 501 (prazo de cancelamento superado) escolhido para o caso de fora do prazo",
+  "status": 200,
+  "body": {
+    "status": "erro_cancelamento",
+    "status_sefaz": "501",
+    "mensagem_sefaz": "Rejeicao: Prazo de cancelamento superior ao previsto na Legislacao"
+  }
+}

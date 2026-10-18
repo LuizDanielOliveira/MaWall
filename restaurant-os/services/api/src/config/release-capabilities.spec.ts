@@ -3,6 +3,7 @@ import {
   PUBLIC_CUSTOMER_LOGIN_PREREQUISITES_CODE,
   RELEASE_CAPABILITY_KEYS,
   captchaActiveFor,
+  allowsDeferredCardMachineIntegration,
   customerLoginPrerequisitesMet,
   releaseCapabilityIssues,
   resolveReleaseCapabilities,
@@ -82,6 +83,7 @@ describe('release capabilities', () => {
       PUBLIC_PIX_ONLINE: false,
       PUBLIC_CARD_ONLINE: false,
       TERMINAL_PAYMENTS: false,
+      TERMINAL_ORDERS: false,
       PUBLIC_VOUCHER_ON_DELIVERY: false,
       AI_MODE: 'off',
       IFOOD_ENABLED: false,
@@ -867,6 +869,149 @@ describe('release capabilities', () => {
         });
       },
     );
+  });
+
+  /*
+   * A SMART PELA API DE ORDERS GANHOU CHAVE PROPRIA (15/10/2026, especificacao
+   * da maquininha §6.13, saida B).
+   *
+   * Adiada em 17/10/2026. Nem opt-in global libera producao; development/test
+   * explicitos preservam as provas locais sem destrancar outros trilhos.
+   */
+  describe('TERMINAL_ORDERS: a Smart pela API de Orders, separada do legado', () => {
+    it('nasce desligada por ausencia ou valor invalido, dentro e fora de producao', () => {
+      for (const NODE_ENV of ['test', 'production']) {
+        for (const value of [undefined, 'false', 'TRUE', '1', 'yes', '']) {
+          expect(
+            resolveReleaseCapabilities({
+              ...explicitOff,
+              NODE_ENV,
+              TERMINAL_ORDERS: value,
+            }).TERMINAL_ORDERS,
+          ).toBe(false);
+        }
+      }
+    });
+
+    it('recusa opt-in de Orders em producao e mantem o legado bloqueado', () => {
+      const values = {
+        ...explicitOff,
+        NODE_ENV: 'production',
+        TERMINAL_PAYMENTS: 'true',
+        TERMINAL_ORDERS: 'true',
+      };
+
+      expect(resolveReleaseCapabilities(values)).toMatchObject({
+        TERMINAL_ORDERS: false,
+        TERMINAL_PAYMENTS: false,
+      });
+      const issues = releaseCapabilityIssues(values);
+      expect(issues).toEqual([
+        { code: 'BLK_TEF_001_NOT_CERTIFIED', name: 'TERMINAL_PAYMENTS' },
+        { code: 'TERMINAL_ORDERS_DEFERRED', name: 'TERMINAL_ORDERS' },
+      ]);
+    });
+
+    it('Orders e legado continuam independentes nos testes locais', () => {
+      const soASmart = resolveReleaseCapabilities({
+        ...explicitOff,
+        NODE_ENV: 'test',
+        TERMINAL_ORDERS: 'true',
+      });
+      expect(soASmart).toMatchObject({
+        TERMINAL_ORDERS: true,
+        TERMINAL_PAYMENTS: false,
+      });
+
+      const soOLegadoForaDeProducao = resolveReleaseCapabilities({
+        ...explicitOff,
+        NODE_ENV: 'test',
+        TERMINAL_PAYMENTS: 'true',
+      });
+      expect(soOLegadoForaDeProducao).toMatchObject({
+        TERMINAL_PAYMENTS: true,
+        TERMINAL_ORDERS: false,
+      });
+    });
+
+    it('nao paga pedagio de vitrine: liga com a loja publica fechada e sem recusa', () => {
+      const values = {
+        ...explicitOff,
+        NODE_ENV: 'test',
+        PUBLIC_STOREFRONT: 'false',
+        PUBLIC_STORE_ENABLED: 'false',
+        TERMINAL_ORDERS: 'true',
+      };
+
+      expect(resolveReleaseCapabilities(values)).toMatchObject({
+        TERMINAL_ORDERS: true,
+        PUBLIC_STOREFRONT: false,
+      });
+      expect(releaseCapabilityIssues(values)).toEqual([]);
+    });
+
+    it('o preflight exige a chave declarada e recusa valor fora de true/false', () => {
+      const semAChave = Object.fromEntries(
+        Object.entries(explicitOff).filter(
+          ([key]) => key !== 'TERMINAL_ORDERS',
+        ),
+      );
+      expect(releaseCapabilityIssues(semAChave)).toContainEqual({
+        code: 'RELEASE_CAPABILITY_REQUIRED',
+        name: 'TERMINAL_ORDERS',
+      });
+      for (const invalido of ['TRUE', '1', 'on']) {
+        expect(
+          releaseCapabilityIssues({
+            ...explicitOff,
+            TERMINAL_ORDERS: invalido,
+          }),
+        ).toContainEqual({
+          code: 'RELEASE_CAPABILITY_INVALID',
+          name: 'TERMINAL_ORDERS',
+        });
+      }
+    });
+
+    it('chega aos consumidores Nest pelo adaptador do ConfigService', () => {
+      const env: Record<string, string> = {
+        ...explicitOff,
+        NODE_ENV: 'test',
+        TERMINAL_ORDERS: 'true',
+      };
+      expect(
+        resolveReleaseCapabilitiesFrom((key) => env[key]).TERMINAL_ORDERS,
+      ).toBe(true);
+      expect(
+        resolveReleaseCapabilitiesFrom((key) =>
+          key === 'TERMINAL_ORDERS' ? undefined : env[key],
+        ).TERMINAL_ORDERS,
+      ).toBe(false);
+    });
+
+    it.each([undefined, '', 'production', 'staging', 'TEST'])(
+      'ambiente %s nao permite Mini nem Orders, mesmo com opt-in',
+      (NODE_ENV) => {
+        expect(allowsDeferredCardMachineIntegration(NODE_ENV)).toBe(false);
+        expect(
+          resolveReleaseCapabilities({
+            ...explicitOff,
+            NODE_ENV,
+            TERMINAL_ORDERS: 'true',
+            PUBLIC_PIX_ONLINE: 'true',
+            PUBLIC_CARD_ONLINE: 'true',
+          }),
+        ).toMatchObject({
+          TERMINAL_ORDERS: false,
+          PUBLIC_PIX_ONLINE: true,
+          PUBLIC_CARD_ONLINE: true,
+        });
+      },
+    );
+
+    it.each(['test', 'development'])('mantem provas locais em %s', (env) => {
+      expect(allowsDeferredCardMachineIntegration(env)).toBe(true);
+    });
   });
 
   it('producao aceita entregas admin e IA read-only sobre o adapter deterministico', () => {

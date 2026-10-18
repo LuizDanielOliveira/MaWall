@@ -1,0 +1,71 @@
+{
+  "origem": "documentacao",
+  "fonte": "R2 https://www.mercadopago.com.br/developers/pt/reference/in-person-payments/point/orders/get-order/get",
+  "aviso": "Corpo copiado da DOCUMENTACAO do Mercado Pago (lida em 15/10/2026), NAO do simulador nem de aparelho. O PK-01/PK-21 regrava com a resposta real.",
+  "status": 200,
+  "body": {
+    "id": "ORD00001111222233334444555566",
+    "user_id": "5238400195",
+    "type": "point",
+    "external_reference": "ext_ref_1234",
+    "expiration_time": "PT16M",
+    "processing_mode": "automatic",
+    "description": "Smartphone",
+    "country_code": "BR",
+    "integration_data": {
+      "application_id": "1234567890",
+      "platform_id": "dev_1234567890",
+      "integrator_id": "dev_123456",
+      "sponsor": {
+        "id": "446566691"
+      }
+    },
+    "status": "refunded",
+    "status_detail": "refunded",
+    "created_date": "2024-09-10T14:26:42.109320977Z",
+    "last_updated_date": "2024-09-10T14:26:42.109320977Z",
+    "config": {
+      "point": {
+        "terminal_id": "NEWLAND_N950__SBX0000001",
+        "print_on_terminal": "no_ticket"
+      },
+      "payment_method": {
+        "default_type": "credit_card",
+        "default_installments": 6,
+        "installments_cost": "seller"
+      }
+    },
+    "transactions": {
+      "payments": [
+        {
+          "id": "PAY01J67CQQH5904WDBVZEM4JMEP3",
+          "amount": "24.50",
+          "refunded_amount": "38",
+          "paid_amount": "50.00",
+          "status": "created",
+          "status_detail": "created",
+          "reference_id": "12345678",
+          "payment_method": {
+            "type": null,
+            "installments": null,
+            "id": null
+          },
+          "card": {
+            "first_digits": null,
+            "last_digits": null
+          },
+          "provider": "mercadopago"
+        }
+      ],
+      "refunds": [
+        {
+          "id": "REF01J67CQQH5904WDBVZEM1234D",
+          "transaction_id": "PAY01J67CQQH5904WDBVZEM4JMEP3",
+          "reference_id": "12345678",
+          "amount": "24.50",
+          "status": "processed"
+        }
+      ]
+    }
+  }
+}

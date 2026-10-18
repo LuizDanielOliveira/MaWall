@@ -160,7 +160,7 @@ test("salvar zonas de entrega falha em voz alta e nunca sobre um estado nao lido
   assert.match(location, /const zonesLoaded = zones !== null;/);
   assert.match(
     location,
-    /disabled=\{saveZones\.isPending \|\| !zonesLoaded \|\| invalidFeeIndexes\.size > 0\}/,
+    /disabled=\{\s*saveZones\.isPending\s*\|\|\s*!zonesLoaded\s*\|\|\s*invalidFeeIndexes\.size > 0\s*\}/,
   );
   assert.match(
     location,
@@ -171,7 +171,7 @@ test("salvar zonas de entrega falha em voz alta e nunca sobre um estado nao lido
   // mandavam reescrever um endereco que estava certo).
   assert.match(
     location,
-    /\{save\.isError && \(\s*<p className="dloc-err" role="alert">\s*\{operatorErrorMessage\(save\.error, t, t\("delivery\.location\.notFound"\)\)\}/,
+    /\{save\.isError && \(\s*<p className="dloc-err" role="alert">\s*\{operatorErrorMessage\(\s*save\.error,\s*t,\s*t\("delivery\.location\.notFound"\),?\s*\)\}/,
   );
 });
 

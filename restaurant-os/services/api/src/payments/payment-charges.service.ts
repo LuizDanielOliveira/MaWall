@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Inject,
   Injectable,
   Logger,
@@ -18,6 +19,7 @@ import {
   PublicOrderTicketStatus,
 } from '@prisma/client';
 import type { PaymentCharge } from '@prisma/client';
+import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { BillsService } from '../bills/bills.service';
 import { receivedCents } from '../bills/received-payment';
@@ -79,6 +81,40 @@ import {
 
 import { PublicOrderReleaseHub } from './public-order-release.port';
 import { RefundIntentService } from './refund-intent.service';
+import {
+  MERCADOPAGO_PAYMENT_UNVERIFIED,
+  MercadoPagoPixClient,
+  type MercadoPagoTerminalCard,
+} from './mercadopago.client';
+import {
+  POINT_ORDERS_REGISTRY,
+  type PointOrdersRegistry,
+} from './point-orders.port';
+import {
+  CardTerminalOrdersService,
+  ehCobrancaOrders,
+  type ReserveTerminalOrderInput,
+  type TerminalOrderCancelVerdict,
+  type TerminalOrderChargeView,
+} from './card-terminal-orders.service';
+import {
+  isLatePaymentMarker,
+  isTerminalPostBlockedMark,
+  lancamentoDaOrder,
+  orderViuDinheiro,
+  TERMINAL_ACCOUNT_CHANGED,
+  TERMINAL_LATE_PAYMENT,
+  TERMINAL_METHOD_UNMAPPED_PREFIX,
+  TERMINAL_PAYMENT_UNVERIFIED,
+  TERMINAL_STALE_SYNC_MS,
+  TERMINAL_TARGET_ALREADY_PAID,
+  terminalMarkMayReplace,
+} from './terminal-charge-machine';
+import {
+  lerProtocoloDoAlvo,
+  type TerminalProtocolTarget,
+} from './terminal-protocol-reader';
+import type { TerminalSurface } from './terminal-device-resolution';
 
 /**
  * O MINIMO que este servico precisa de um provedor para decidir dinheiro:
@@ -164,6 +200,45 @@ function lancamentoDoTrilho(
   return { method: PaymentMethod.PIX_ONLINE, rotulo: 'Pix integrado' };
 }
 
+/**
+ * A ESCRITA MUDA ALGUMA COISA NA LINHA? `undefined` e "nao toca", e data se
+ * compara pelo instante. Um `update` de mesmo valor ainda move o
+ * `@updatedAt`, e e isso que quem pergunta quer evitar.
+ */
+function escritaMudaALinha(
+  linha: PaymentCharge,
+  dados: Record<string, unknown>,
+): boolean {
+  const atual = linha as unknown as Record<string, unknown>;
+  return Object.entries(dados).some(([campo, valor]) => {
+    if (valor === undefined) return false;
+    const gravado = atual[campo];
+    if (valor instanceof Date) {
+      return (
+        !(gravado instanceof Date) || gravado.getTime() !== valor.getTime()
+      );
+    }
+    return gravado !== valor;
+  });
+}
+
+/**
+ * O `code` de uma recusa do dominio (`ConflictException({ code })`) ou de um
+ * erro que ja carrega `code`. Nulo quando nao ha codigo legivel.
+ */
+function codigoDoErro(error: unknown): string | null {
+  if (error instanceof HttpException) {
+    const resposta = error.getResponse();
+    const code =
+      resposta && typeof resposta === 'object'
+        ? (resposta as { code?: unknown }).code
+        : undefined;
+    return typeof code === 'string' ? code : null;
+  }
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : null;
+}
+
 function nomeDoProvedor(provider: string): string {
   if (provider === 'pagseguro') return 'PagSeguro';
   if (provider === MERCADOPAGO_PROVIDER) return 'Mercado Pago';
@@ -189,7 +264,16 @@ interface AuthoritativeChargeProvider {
    * settle pergunta "voce tem o que dizer?", e quem responde e quem sabe.
    */
   reportsDisputes: boolean;
+  /**
+   * A conta da filial NAO e a que recebeu esta cobranca da maquininha com tela
+   * (o vinculo foi refeito depois do envio, S62). Nao ha consulta honesta
+   * possivel: a liquidacao para em POST_BLOCKED `TERMINAL_ACCOUNT_CHANGED` e o
+   * gerente confere antes de lancar.
+   */
+  contaTrocada?: true;
   consultCharge(providerChargeId: string): Promise<{
+    /** So o trilho Orders rele o cartao na liquidacao (tipo real, autorizacao). */
+    terminalCard?: MercadoPagoTerminalCard;
     paid: boolean;
     paidCents: number | null;
     feeCents: number | null;
@@ -775,6 +859,24 @@ const MENSAGEM_DE_PRESO: Record<ClasseDePreso, string> = {
 };
 
 /**
+ * OS DOIS CASOS DA MAQUININHA COM TELA que a classe `SETTLE_BLOCKED` nao
+ * descreve com verdade ("o provedor confirmou o pagamento" nao e o que se
+ * sabe). A classe fica (e ela que liga o alerta a linha da fila de atencao);
+ * so o texto e proprio. Sem acento, pela mesma razao dos titulos acima.
+ */
+const TEXTO_DA_CONTA_TROCADA_SEM_DINHEIRO = {
+  title: 'Cobranca na maquininha presa na conta antiga',
+  message:
+    'O vinculo do Mercado Pago mudou com a cobranca acesa na maquininha, e o MaWall nao enxerga mais essa order. A mesa e a maquininha ficam presas ate o vinculo voltar: confira na conta antiga se o cliente pagou.',
+} as const;
+
+const TEXTO_DO_PAGAMENTO_NAO_CONFERIDO = {
+  title: 'Pagamento da maquininha que nao confere',
+  message:
+    'A maquininha aprovou, mas o pagamento no Mercado Pago nao confere com esta cobranca (referencia, conta, valor ou credito). Nada foi lancado e a mesa fica presa: confira o extrato do Mercado Pago.',
+} as const;
+
+/**
  * O ESTORNO FORCADO QUE O RAZAO RECUSOU — o marcador, e o que ele carrega.
  *
  * Formato: `CHARGEBACK_UNSETTLED:<centavos>:<CHARGEBACK|REFUNDED>:<erro>`.
@@ -853,6 +955,16 @@ class EstornoForcadoSemPagamentoNoRazaoError extends Error {
     super(code);
   }
 }
+
+/**
+ * O que o journal do lancamento (`payment-charge:{id}`) responde a uma nova
+ * tentativa depois de uma recusa: a chave ficou sem resposta concluida, e ele
+ * nao reexecuta. Nao e uma falha nova, e o eco da anterior.
+ */
+const ECOS_DO_JOURNAL_DE_LANCAMENTO: ReadonlySet<string> = new Set([
+  'IDEMPOTENCY_COMMAND_PENDING',
+  'IDEMPOTENCY_OUTCOME_UNKNOWN',
+]);
 
 const ERROS_PERMANENTES_DO_ESTORNO_FORCADO: ReadonlySet<string> = new Set([
   'CHARGEBACK_JOURNAL_MISSING',
@@ -1022,6 +1134,14 @@ export interface StuckChargeReconciliationSummary {
    */
   prepaidAwaitingReview: number;
   failed: number;
+  /**
+   * A maquininha com tela (Orders) na varredura (secao 6.7): quantas linhas
+   * passaram pela convergencia unica, e quantas fecharam como envio nao
+   * confirmado (a vigia de 30 min procura o dinheiro delas). Opcionais para
+   * nenhum consumidor do resumo precisar mudar.
+   */
+  terminalConverged?: number;
+  terminalUnconfirmed?: number;
 }
 
 /**
@@ -1066,6 +1186,28 @@ type CobrancaResolvida = Omit<PaymentCharge, 'status'> & { status: string };
 
 type PaymentChargeLocator = Pick<PaymentCharge, 'id' | 'tenantId' | 'branchId'>;
 
+/**
+ * Onde a varredura parou entre as paradas com marca, e em que ciclo da cota
+ * ela esta (ver `reconcileStuckCharges`). `depois` e a ultima consultada, na
+ * ordem da passada (`updatedAt`, `id`).
+ */
+type RodizioDasParadas = {
+  ciclo: number;
+  depois?: { updatedAt: Date; id: string };
+};
+
+/**
+ * A COTA DAS PARADAS COM MARCA: um quinto das vagas, distribuido pelos ciclos.
+ * Com 25 vagas sao 5 por rodada; com 1 vaga, uma rodada em cada cinco. A
+ * soma de cinco ciclos seguidos e exatamente `limit`, entao a cota nunca
+ * passa de um quinto e nunca fica em zero para sempre.
+ */
+function cotaDasParadas(limit: number, ciclo: number): number {
+  return (
+    Math.floor(((ciclo + 1) * limit) / 5) - Math.floor((ciclo * limit) / 5)
+  );
+}
+
 /** Ator-sistema do settle: quem "clica" é a confirmação do provedor. */
 function settlementActor(tenantId: string, branchId: string): JwtPayload {
   return {
@@ -1091,6 +1233,14 @@ function settlementActor(tenantId: string, branchId: string): JwtPayload {
 @Injectable()
 export class PaymentChargesService {
   private readonly logger = new Logger(PaymentChargesService.name);
+  /**
+   * O RODIZIO DAS PARADAS COM MARCA da varredura, por escopo e so em memoria
+   * (`reconcileStuckCharges`): o ciclo decide a cota reservada a elas, e o
+   * cursor diz de onde a proxima rodada continua. Nada disto vai para a linha,
+   * de proposito: o `updatedAt` dela e o "Parada desde" da fila de dinheiro
+   * preso. Uma replica nova recomeca do inicio, o que so muda a ordem.
+   */
+  private readonly rodizioDasParadas = new Map<string, RodizioDasParadas>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -1173,7 +1323,77 @@ export class PaymentChargesService {
      */
     @Optional()
     private readonly alerts?: OperationalAlertsService,
+    /*
+     * A MAQUININHA COM TELA pela API de Orders (Point Smart/Pro, PK-07). Ultimo
+     * e opcional pela mesma regra de todos acima: specs montam este servico
+     * por POSICAO. Ausente, o trilho Orders nao existe (a reserva recusa com
+     * 503 antes de gravar qualquer linha) e o legado continua como esta.
+     */
+    @Optional()
+    @Inject(POINT_ORDERS_REGISTRY)
+    private readonly pointOrders?: PointOrdersRegistry,
+    /*
+     * A TRILHA DE AUDITORIA do despacho e do cancelamento da maquininha com
+     * tela (`payment.terminal_charge.dispatched`/`.cancel_requested`, PK-07).
+     * Ultimo e opcional pela mesma regra de todos acima; o modulo de auditoria
+     * e global, entao o Nest sempre injeta. Ausente (spec montado a mao), o
+     * CAS grava sozinho.
+     */
+    @Optional()
+    private readonly audit?: AuditLogService,
   ) {}
+
+  /**
+   * O NUCLEO ORDERS mora em `card-terminal-orders.service.ts`; aqui ficam os
+   * ganchos. Ele recebe as duas operacoes que so este servico sabe fazer (a
+   * trava com o saldo devido e a liquidacao), e nao o servico inteiro: assim
+   * nao ha ciclo de modulo nem dependencia no grafo do Nest.
+   */
+  private ordersCore?: CardTerminalOrdersService;
+
+  private orders(): CardTerminalOrdersService {
+    if (!this.ordersCore) {
+      this.ordersCore = new CardTerminalOrdersService({
+        prisma: this.prisma,
+        registry: this.pointOrders,
+        logger: this.logger,
+        settle: (locator) => this.settleIfPaid(locator),
+        apurarSaldo: (tx, escopo) => this.travarContaEApurarSaldo(tx, escopo),
+        bloquearPorContaTrocada: (charge) =>
+          this.bloquearOrderPorContaTrocada(charge),
+        avisarContaTrocadaSemDinheiro: (charge) =>
+          this.avisarDinheiroPreso(
+            charge,
+            TERMINAL_ACCOUNT_CHANGED,
+            TEXTO_DA_CONTA_TROCADA_SEM_DINHEIRO,
+          ),
+        resolverAvisoDeContaTrocada: (charge) =>
+          this.resolverAvisoDeDinheiroPreso(charge),
+        auditar: this.audit
+          ? (tx, input) =>
+              (this.audit as AuditLogService).createWithin(tx, input)
+          : undefined,
+      });
+    }
+    return this.ordersCore;
+  }
+
+  /**
+   * QUAL PORTA A COBRANCA NOVA USA (legado ou Orders), lida no banco e sem
+   * rede. A rota chama na precondicao, antes do journal: cada protocolo tem a
+   * sua parede (secao 6.13).
+   */
+  protocoloDaNovaCobranca(
+    user: JwtPayload,
+    escolha: { terminalPublicId?: string },
+  ): Promise<TerminalProtocolTarget> {
+    const branchId = this.requireBranch(user);
+    return lerProtocoloDoAlvo(
+      this.prisma,
+      { tenantId: user.tenantId, branchId },
+      escolha,
+    );
+  }
 
   /**
    * QUEM RESPONDE PELA COBRANCA — decidido pela COLUNA `provider` da linha, e
@@ -1203,7 +1423,62 @@ export class PaymentChargesService {
     provider: string;
     /** O TRILHO decide quem sabe responder. Ver o comentario abaixo. */
     rail?: PaymentChargeRail;
+    terminalProtocol?: string | null;
   }): Promise<AuthoritativeChargeProvider | null> {
+    /*
+     * A MAQUININHA COM TELA (Orders): o pagamento e um `/v1/payments` da conta
+     * da filial, consultado com a identidade do modo Orders (secao 6.5). A
+     * ligacao pagamento <-> cobranca ja foi provada pelo `GET /v1/orders/{id}`
+     * (o `reference_id` da order desta linha); aqui continuam conferidos
+     * conta, ambiente, moeda, captura e valor exato.
+     *
+     * Conta diferente da que recebeu NAO e "sem caminho" (que deixaria a linha
+     * PENDING para sempre): e o desfecho POST_BLOCKED `TERMINAL_ACCOUNT_CHANGED`
+     * (S62), com o gerente conferindo antes de lancar.
+     */
+    if (
+      charge.provider === MERCADOPAGO_PROVIDER &&
+      charge.rail === PaymentChargeRail.TERMINAL &&
+      charge.terminalProtocol === 'orders'
+    ) {
+      if (!this.pixProviders) return null;
+      let conta: PixOnlineProvider;
+      try {
+        conta = await this.pixProviders.for({
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+        });
+      } catch {
+        return null;
+      }
+      // O modo de identidade Orders so existe no cliente do Mercado Pago.
+      if (!(conta instanceof MercadoPagoPixClient)) return null;
+      if (!charge.accountRef || charge.accountRef !== conta.accountRef) {
+        return {
+          environment: () => conta.environment,
+          contaTrocada: true,
+          reportsDisputes: false,
+          consultCharge: () =>
+            Promise.reject(
+              new IntegrationAdapterError(
+                TERMINAL_ACCOUNT_CHANGED,
+                'A conta de recebimento mudou depois do envio.',
+                false,
+              ),
+            ),
+        };
+      }
+      return {
+        environment: () => conta.environment,
+        consultCharge: (id) =>
+          conta.consultCharge(id, {
+            referenceId: null,
+            chargeId: charge.id,
+            amountCents: charge.amountCents,
+          }),
+        reportsDisputes: true,
+      };
+    }
     if (charge.provider === 'pagseguro') {
       if (!this.pagseguro.enabled()) return null;
       return {
@@ -2103,9 +2378,45 @@ export class PaymentChargesService {
       kind: PointPaymentKind;
       installments?: number;
       billSplitId?: string;
+      terminalPublicId?: string;
+      surface?: TerminalSurface;
     },
+    /**
+     * A parede de release do protocolo, de novo DENTRO da transacao. A rota
+     * sempre passa (a precondicao le fora da transacao, e o aparelho pode
+     * mudar entre as duas leituras); so o spec do legado chama sem ela.
+     */
+    paredeDoProtocolo?: (alvo: TerminalProtocolTarget) => void,
   ): Promise<{ chargeId: string }> {
     const branchId = this.requireBranch(user);
+    /*
+     * A PORTA POR PROTOCOLO, lida dentro da mesma transacao. Aparelho Orders
+     * (Smart/Pro) vai para o nucleo novo; o legado segue exatamente o caminho
+     * de sempre, linha por linha, ate o PK-11 reparear cada aparelho.
+     */
+    const protocolo = await lerProtocoloDoAlvo(
+      tx,
+      { tenantId: user.tenantId, branchId },
+      { terminalPublicId: input.terminalPublicId },
+    );
+    paredeDoProtocolo?.(protocolo);
+    if (protocolo.apiVersion === 'ORDERS') {
+      const pedido: ReserveTerminalOrderInput = {
+        amountCents: input.amountCents,
+        kind: input.kind,
+        installments: input.installments,
+        billSplitId: input.billSplitId,
+        terminalPublicId: input.terminalPublicId,
+        surface: input.surface,
+      };
+      return this.orders().reserveWithin(tx, user, billId, pedido);
+    }
+    if (protocolo.apiVersion === 'SMARTAPP') {
+      throw new ConflictException({
+        code: 'TERMINAL_APP_ONLY',
+        message: 'Esta maquininha cobra pelo app do MaWall nela.',
+      });
+    }
     const maquininha = await this.maquininhaAtiva({
       tenantId: user.tenantId,
       branchId,
@@ -2256,7 +2567,7 @@ export class PaymentChargesService {
   async sendTerminalIntent(
     user: JwtPayload,
     chargeId: string,
-  ): Promise<TerminalChargeView> {
+  ): Promise<TerminalChargeView | TerminalOrderChargeView> {
     /*
      * A mesma assercao das outras fases 2: falar com a rede de dentro de uma
      * transacao aberta segura a conexao do Postgres pelo tempo do timeout do
@@ -2271,6 +2582,16 @@ export class PaymentChargesService {
     const charge = await this.getCharge(user, chargeId);
     if (charge.rail !== PaymentChargeRail.TERMINAL) {
       throw new BadRequestException('Esta cobranca nao e de maquininha.');
+    }
+    if (ehCobrancaOrders(charge)) {
+      return this.orders().dispatch(
+        {
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+          chargeId: charge.id,
+        },
+        user.sub,
+      );
     }
     if (charge.status !== 'PENDING') {
       // Ja tem desfecho: nao volta ao provedor. O retrato derivado conta o que
@@ -2332,10 +2653,21 @@ export class PaymentChargesService {
   async refreshTerminalCharge(
     user: JwtPayload,
     chargeId: string,
-  ): Promise<TerminalChargeView> {
+  ): Promise<TerminalChargeView | TerminalOrderChargeView> {
     const charge = await this.getCharge(user, chargeId);
     if (charge.rail !== PaymentChargeRail.TERMINAL) {
       throw new BadRequestException('Esta cobranca nao e de maquininha.');
+    }
+    if (ehCobrancaOrders(charge)) {
+      // A porta da tela da convergencia unica (secao 6.2).
+      return this.orders().converge(
+        {
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+          chargeId: charge.id,
+        },
+        { force: false, source: 'screen', userId: user.sub },
+      );
     }
     if (!charge.terminalIntentId || charge.status !== 'PENDING') {
       return this.retratoDaMaquininha(charge);
@@ -2414,10 +2746,23 @@ export class PaymentChargesService {
   async cancelTerminalCharge(
     user: JwtPayload,
     chargeId: string,
-  ): Promise<TerminalChargeView & { verdict: PointCancelVerdict }> {
+  ): Promise<
+    | (TerminalChargeView & { verdict: PointCancelVerdict })
+    | (TerminalOrderChargeView & { verdict: TerminalOrderCancelVerdict })
+  > {
     const charge = await this.getCharge(user, chargeId);
     if (charge.rail !== PaymentChargeRail.TERMINAL) {
       throw new BadRequestException('Esta cobranca nao e de maquininha.');
+    }
+    if (ehCobrancaOrders(charge)) {
+      return this.orders().cancel(
+        {
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+          chargeId: charge.id,
+        },
+        user.sub,
+      );
     }
     /*
      * "NADA EM VOO" TEM DOIS DESFECHOS, E CHAMA-LOS PELO MESMO NOME ERA O ERRO.
@@ -4375,6 +4720,18 @@ export class PaymentChargesService {
     return expirada.count === 1 ? { ...charge, status: 'EXPIRED' } : charge;
   }
 
+  /**
+   * O DESFECHO COM DINHEIRO DA MAQUININHA COM TELA AVISA A FILA (v2 secao
+   * 2.10, ponto de chamada `onChargeFinal`, sem efeito ate o PK-22).
+   *
+   * Aqui, e nao no nucleo, porque a liquidacao e o caminho de TODO desfecho com
+   * dinheiro: o que o nucleo pede (`settle`), o da varredura que liquida uma
+   * linha com o id do pagamento ja gravado sem passar pelo nucleo, e as duas
+   * paradas sem lancamento (`bloquearOrderSemLancamento`,
+   * `bloquearOrderPorContaTrocada`). Um aviso por mudanca de status: a
+   * releitura que nao mudou nada nao avisa, e quando quem decidiu foi a
+   * convergencia do nucleo (ramo Orders sem id), o aviso e dela.
+   */
   private async settleIfPaidWithinTenant(
     locator: PaymentChargeLocator,
     opcoes: {
@@ -4382,6 +4739,33 @@ export class PaymentChargesService {
       recoverPublicCard?: boolean;
       recoverDispute?: boolean;
     } = {},
+  ) {
+    const observado: { statusAntes?: string; viaNucleo?: boolean } = {};
+    const outcome = await this.liquidarDentroDoTenant(
+      locator,
+      opcoes,
+      observado,
+    );
+    if (
+      ehCobrancaOrders(outcome) &&
+      !observado.viaNucleo &&
+      observado.statusAntes !== undefined &&
+      observado.statusAntes !== outcome.status &&
+      (outcome.status === 'PAID' || outcome.status === 'SETTLED')
+    ) {
+      await this.orders().avisarDesfechoDe(outcome);
+    }
+    return outcome;
+  }
+
+  private async liquidarDentroDoTenant(
+    locator: PaymentChargeLocator,
+    opcoes: {
+      viaWebhook?: boolean;
+      recoverPublicCard?: boolean;
+      recoverDispute?: boolean;
+    },
+    observado: { statusAntes?: string; viaNucleo?: boolean },
   ) {
     const charge = await this.prisma.paymentCharge.findUnique({
       where: {
@@ -4393,6 +4777,7 @@ export class PaymentChargesService {
       },
     });
     if (!charge) throw new NotFoundException('Cobranca nao encontrada.');
+    observado.statusAntes = charge.status;
 
     if (
       opcoes.recoverPublicCard &&
@@ -4514,6 +4899,60 @@ export class PaymentChargesService {
      * conta do lojista, e a comanda fecha como expirada — dinheiro sem cobranca
      * correspondente, que ninguem procura porque nao esta registrado.
      */
+    /*
+     * A MAQUININHA COM TELA (Orders) TEM A SUA PROPRIA CONVERGENCIA, e o desvio
+     * do legado (`convergirIntencaoAbandonada`) nao serve a ela: aquele vence a
+     * linha localmente depois do prazo, e no trilho Orders so o PROVEDOR vence
+     * uma linha com order (secao 6.5). Sem o id do pagamento, quem decide e a
+     * convergencia unica; com ele (`processed` gravado), o caminho normal de
+     * liquidacao logo abaixo confere e lanca. A convergencia so volta aqui
+     * DEPOIS de gravar o id, entao nao ha recursao.
+     */
+    if (
+      ehCobrancaOrders(charge) &&
+      charge.status === 'PENDING' &&
+      !charge.providerChargeId
+    ) {
+      observado.viaNucleo = true;
+      await this.orders().converge(
+        {
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+          chargeId: charge.id,
+        },
+        { force: true, source: 'sweep' },
+      );
+      return this.relerCobranca(charge);
+    }
+    /*
+     * GUARDA DE STATUS TARDIO (S63). Uma linha Orders fechada (recusada,
+     * cancelada, vencida) com o id de um pagamento so chega aqui pelo aviso
+     * tardio: o dinheiro entrou DEPOIS de a conta ter sido liberada. Ela NUNCA
+     * lanca sozinha (corrige o "EXPIRED vira PAID", risco 12 do legado): fica
+     * marcada como pagamento tardio, e quem decide e gente (adotar ou estornar,
+     * PK-10).
+     */
+    if (
+      ehCobrancaOrders(charge) &&
+      (charge.status === 'CANCELLED' ||
+        charge.status === 'EXPIRED' ||
+        charge.status === 'FAILED')
+    ) {
+      if (charge.providerChargeId && !isLatePaymentMarker(charge.settleError)) {
+        await this.prisma.paymentCharge.updateMany({
+          where: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            id: charge.id,
+            status: charge.status,
+          },
+          data: { settleError: TERMINAL_LATE_PAYMENT },
+        });
+        return this.relerCobranca(charge);
+      }
+      return charge;
+    }
+
     if (
       charge.status === 'PENDING' &&
       charge.rail === PaymentChargeRail.TERMINAL &&
@@ -4661,6 +5100,9 @@ export class PaymentChargesService {
      * verdade.
      */
     const provider = await this.resolveAuthoritativeProvider(charge);
+    if (provider?.contaTrocada) {
+      return this.bloquearOrderPorContaTrocada(charge);
+    }
     if (!provider) {
       /*
        * SEM CAMINHO AUTORITATIVO A COBRANCA FICA COMO ESTA.
@@ -4704,7 +5146,29 @@ export class PaymentChargesService {
      */
     if (dinheiroJaReconhecido && !provider.reportsDisputes) return charge;
 
-    const consulted = await provider.consultCharge(charge.providerChargeId);
+    let consulted: Awaited<ReturnType<typeof provider.consultCharge>>;
+    try {
+      consulted = await provider.consultCharge(charge.providerChargeId);
+    } catch (error) {
+      /*
+       * A MAQUININHA COM TELA: o `/v1/payments` RESPONDEU e recusou a
+       * identidade do pagamento que a order apontou (referencia de outra
+       * cobranca, conta, ambiente, captura ou valor). Repetir nao muda a
+       * resposta, e deixar a linha PENDING com o id gravado era o estado mudo
+       * de fase PAID: mesa e Smart presas, nada lancado, nenhuma campainha.
+       * Para em POST_BLOCKED `TERMINAL_PAYMENT_UNVERIFIED` com o aviso, e o
+       * gerente confere. "Provedor fora" (qualquer outro erro) continua
+       * subindo, e a proxima passagem tenta de novo.
+       */
+      if (
+        ehCobrancaOrders(charge) &&
+        error instanceof IntegrationAdapterError &&
+        error.code === MERCADOPAGO_PAYMENT_UNVERIFIED
+      ) {
+        return this.bloquearOrderPagamentoNaoConferido(charge);
+      }
+      throw error;
+    }
 
     /*
      * A DISPUTA DECIDE ANTES DE "PAGO OU NAO" (02/09/2026).
@@ -4742,7 +5206,13 @@ export class PaymentChargesService {
       (charge.status === 'PENDING' &&
         isAmountUnverifiedMarker(charge.settleError));
     if (disputa && comDinheiro) {
-      return this.convergirDisputa(charge, consulted, disputa);
+      const convergida = await this.convergirDisputa(
+        charge,
+        consulted,
+        disputa,
+      );
+      await this.resolverAvisoSeAMarcaSaiu(charge, convergida);
+      return convergida;
     }
     if (charge.status === 'DISPUTED') {
       // Sem disputa no provedor e com o dinheiro la de novo: a casa ganhou.
@@ -4767,6 +5237,35 @@ export class PaymentChargesService {
 
     if (!consulted.paid) {
       /*
+       * A MAQUININHA COM TELA JA VIU O DINHEIRO: a order disse `processed`
+       * (o aparelho aprovou) ou `refunded` (aprovou e devolveu na propria
+       * Smart, e o `processed` se perdeu), e a linha mostra fase PAID. A
+       * regra e a mesma da maquina e da conta trocada (`orderViuDinheiro`):
+       * guardar so `processed` deixava a order `refunded` exatamente no
+       * estado que este ramo existe para matar.
+       *
+       * Um `/v1/payments` legivel, com a identidade certa e SEM credito
+       * (`approved` sem `accredited`, como `partially_refunded` por um
+       * estorno no painel antes da liquidacao, ou `refunded` sobre a linha
+       * PENDING, que `comDinheiro` acima nao leva a disputa) nao e "ainda
+       * nao pagou": e pagamento que nao confere. A expiracao local exclui a
+       * linha Orders de proposito, entao voltar a linha como esta era o PAID
+       * mudo (mesa e Smart presas, nada lancado, nenhuma campainha). Para em
+       * POST_BLOCKED `TERMINAL_PAYMENT_UNVERIFIED` com o aviso, uma vez por
+       * marca, e a varredura reconsulta: a conferencia que passar lanca.
+       *
+       * O `refunded` NAO PARA AQUI. Na varredura seguinte a linha ja e PAID,
+       * entao `comDinheiro` a leva a `convergirDisputa`: dinheiro que saiu
+       * por fora, CHARGED_BACK (fase CHARGED_BACK, a mesa e a Smart soltas)
+       * com o estorno forcado marcado `CHARGEBACK_JOURNAL_MISSING` (nada foi
+       * lancado, entao nada ha a reverter), o aviso da disputa, e o aviso
+       * desta marca resolvido (`resolverAvisoSeAMarcaSaiu`). E o mesmo
+       * desfecho de toda PAID sem lancamento devolvida no provedor.
+       */
+      if (ehCobrancaOrders(charge) && orderViuDinheiro(charge)) {
+        return this.bloquearOrderPagamentoNaoConferido(charge);
+      }
+      /*
        * O MARCADOR DE VALOR SEGURA A EXPIRACAO (02/09/2026).
        *
        * `PENDING + PAGSEGURO_AMOUNT_*` significa "o provedor capturou e nos
@@ -4781,7 +5280,9 @@ export class PaymentChargesService {
         charge.expiresAt &&
         charge.expiresAt.getTime() < Date.now() &&
         charge.status === 'PENDING' &&
-        !isAmountUnverifiedMarker(charge.settleError)
+        !isAmountUnverifiedMarker(charge.settleError) &&
+        // Linha Orders com order: so o provedor vence (secao 6.5).
+        !ehCobrancaOrders(charge)
       ) {
         return this.prisma.paymentCharge.update({
           where: {
@@ -4861,64 +5362,98 @@ export class PaymentChargesService {
       return recusada;
     }
 
-    const paid = await this.prisma.paymentCharge.update({
-      where: {
-        tenantId_branchId_id: {
-          tenantId: charge.tenantId,
-          branchId: charge.branchId,
-          id: charge.id,
-        },
-      },
-      data: {
-        status: 'PAID',
-        paidAt: charge.paidAt ?? new Date(),
-        /*
-         * O VALOR CONFERIU: O MARCADOR DE VALOR SAI JUNTO.
-         *
-         * A linha pode estar chegando aqui depois de uma recusa de valor
-         * (divergente/ilegivel) que a reconsulta resolveu — o caso "ilegivel
-         * ate o provedor voltar a informar". Ate 02/09/2026 o `update` para
-         * PAID nao tocava em `settleError`, e a linha ficava PAID com
-         * `PAGSEGURO_AMOUNT_*`: o reconciliador conta `PAID && settleError`
-         * como `requiresManual` para sempre, e `attentionOf` a lista como
-         * AMOUNT_UNVERIFIED — dinheiro que ja conferiu, alarmado como preso.
-         * Cobranca de ticket para em PAID por construcao (ver abaixo), entao
-         * nela o marcador nunca seria limpo pelo SETTLED.
-         *
-         * SO o marcador de valor, e so ele: qualquer outro `settleError` que
-         * esteja na linha nao foi resolvido por esta conferencia.
-         */
-        settleError: isAmountUnverifiedMarker(charge.settleError)
+    /*
+     * A MAQUININHA COM TELA LANCA PELO TIPO REAL DO PAGAMENTO (S60), relido
+     * agora junto com a autorizacao e a referencia da credenciadora (dados da
+     * nota). Tipo sem lancamento (vale, Pix, saldo sem a D-20): a linha fica
+     * PAID com `TERMINAL_METHOD_UNMAPPED:<tipo>` e o gerente lanca e confere;
+     * nunca vira credito calado.
+     */
+    const ordens = ehCobrancaOrders(charge)
+      ? this.retratoDaOrderNaLiquidacao(charge, consulted.terminalCard)
+      : null;
+    if (ordens && ordens.lancamento.kind === 'unmapped') {
+      return this.bloquearOrderSemLancamento(
+        charge,
+        ordens.cartao,
+        ordens.lancamento.tipo,
+      );
+    }
+
+    const dadosDoPago = {
+      status: 'PAID' as const,
+      paidAt: charge.paidAt ?? new Date(),
+      /*
+       * O VALOR CONFERIU: O MARCADOR DE VALOR SAI JUNTO.
+       *
+       * A linha pode estar chegando aqui depois de uma recusa de valor
+       * (divergente/ilegivel) que a reconsulta resolveu — o caso "ilegivel
+       * ate o provedor voltar a informar". Ate 02/09/2026 o `update` para
+       * PAID nao tocava em `settleError`, e a linha ficava PAID com
+       * `PAGSEGURO_AMOUNT_*`: o reconciliador conta `PAID && settleError`
+       * como `requiresManual` para sempre, e `attentionOf` a lista como
+       * AMOUNT_UNVERIFIED — dinheiro que ja conferiu, alarmado como preso.
+       * Cobranca de ticket para em PAID por construcao (ver abaixo), entao
+       * nela o marcador nunca seria limpo pelo SETTLED.
+       *
+       * SO o marcador de valor, e so ele: qualquer outro `settleError` que
+       * esteja na linha nao foi resolvido por esta conferencia.
+       */
+      settleError:
+        isAmountUnverifiedMarker(charge.settleError) ||
+        charge.settleError === TERMINAL_PAYMENT_UNVERIFIED
           ? null
           : undefined,
-        /*
-         * O QUE O PROVEDOR AFIRMOU — e so isso.
-         *
-         * `netCents` sai de `amountCents - feeCents` unicamente quando a taxa
-         * VEIO na resposta. Sem ela o liquido tambem fica nulo: derivar do
-         * bruto gravaria "nada foi retido", que e o que `PIX_EXTERNAL`
-         * significa e o que esta cobranca justamente nao e — e o numero so
-         * seria contestado no extrato, um mes depois.
-         *
-         * Os `?? undefined` preservam o que ja estava gravado: uma reconsulta
-         * cujo corpo veio sem a taxa nao pode APAGAR a taxa que uma resposta
-         * anterior trouxe.
-         */
-        feeCents: consulted.feeCents ?? undefined,
-        // `== null` cobre nulo E ausente. Com `=== null`, uma resposta sem a
-        // chave (`undefined`) escapava para a subtracao e gravava `NaN`, que o
-        // Prisma recusa numa coluna `Int` — a liquidacao inteira morreria por
-        // causa de um campo opcional. O tipo diz `number | null`, mas quem
-        // constroi o objeto nem sempre e o client tipado.
-        netCents:
-          consulted.feeCents == null
-            ? undefined
-            : charge.amountCents - consulted.feeCents,
-        settlementDate: consulted.settlementDateIso
-          ? new Date(consulted.settlementDateIso)
-          : undefined,
-      },
-    });
+      /*
+       * O QUE O PROVEDOR AFIRMOU — e so isso.
+       *
+       * `netCents` sai de `amountCents - feeCents` unicamente quando a taxa
+       * VEIO na resposta. Sem ela o liquido tambem fica nulo: derivar do
+       * bruto gravaria "nada foi retido", que e o que `PIX_EXTERNAL`
+       * significa e o que esta cobranca justamente nao e — e o numero so
+       * seria contestado no extrato, um mes depois.
+       *
+       * Os `?? undefined` preservam o que ja estava gravado: uma reconsulta
+       * cujo corpo veio sem a taxa nao pode APAGAR a taxa que uma resposta
+       * anterior trouxe.
+       */
+      feeCents: consulted.feeCents ?? undefined,
+      // `== null` cobre nulo E ausente. Com `=== null`, uma resposta sem a
+      // chave (`undefined`) escapava para a subtracao e gravava `NaN`, que o
+      // Prisma recusa numa coluna `Int` — a liquidacao inteira morreria por
+      // causa de um campo opcional. O tipo diz `number | null`, mas quem
+      // constroi o objeto nem sempre e o client tipado.
+      netCents:
+        consulted.feeCents == null
+          ? undefined
+          : charge.amountCents - consulted.feeCents,
+      settlementDate: consulted.settlementDateIso
+        ? new Date(consulted.settlementDateIso)
+        : undefined,
+      ...(ordens ? ordens.cartao : {}),
+    };
+    /*
+     * A LINHA ORDERS JA PARADA COM A MESMA MARCA NAO SE REGRAVA (S58, falha
+     * de lancamento). A varredura a repassa a cada ciclo na passada das
+     * paradas, e um `update` de mesmo valor move o `@updatedAt`, que e o
+     * "Parada desde" da fila de dinheiro preso. So escreve o que muda
+     * (a marca de conferencia que sai, um dado do cartao novo).
+     */
+    const paid =
+      ordens &&
+      charge.status === 'PAID' &&
+      !escritaMudaALinha(charge, dadosDoPago)
+        ? charge
+        : await this.prisma.paymentCharge.update({
+            where: {
+              tenantId_branchId_id: {
+                tenantId: charge.tenantId,
+                branchId: charge.branchId,
+                id: charge.id,
+              },
+            },
+            data: dadosDoPago,
+          });
 
     /*
      * COBRANCA DE TICKET PARA NA LIQUIDACAO PROVISORIA, e isso e proposital.
@@ -4956,7 +5491,10 @@ export class PaymentChargesService {
     // Lido da LINHA e nao do formato da resposta: uma cobranca de cartao cujo
     // retrato nao veio (provedor omisso, resposta parcial) continua sendo de
     // cartao, e e exatamente nela que a adivinhacao erraria.
-    const lancamento = lancamentoDoTrilho(paid.rail, paid.terminalKind);
+    const lancamento =
+      ordens && ordens.lancamento.kind === 'post'
+        ? ordens.lancamento
+        : lancamentoDoTrilho(paid.rail, paid.terminalKind);
 
     try {
       await this.bills.registerPayment(
@@ -5039,7 +5577,7 @@ export class PaymentChargesService {
         },
         `payment-charge:${charge.id}`,
       );
-      return await this.prisma.paymentCharge.update({
+      const liquidada = await this.prisma.paymentCharge.update({
         where: {
           tenantId_branchId_id: {
             tenantId: charge.tenantId,
@@ -5049,6 +5587,8 @@ export class PaymentChargesService {
         },
         data: { status: 'SETTLED', settledAt: new Date(), settleError: null },
       });
+      await this.resolverAvisoSeAMarcaSaiu(charge, liquidada);
+      return liquidada;
     } catch (error) {
       const descriptor = safeErrorDescriptor(error);
       this.logger.warn(
@@ -5058,8 +5598,224 @@ export class PaymentChargesService {
           ...descriptor,
         }),
       );
-      return await this.markSettleFailure(paid, descriptor.errorType);
+      /*
+       * Na maquininha com tela, a conta ja paga por outro meio tem nome
+       * proprio (S58): a tela oferece "Estornar R$ X", e nao "Tentar lancar".
+       */
+      const motivo =
+        ordens &&
+        codigoDoErro(error) === 'PAYMENT_TARGET_RECONCILIATION_REQUIRED'
+          ? TERMINAL_TARGET_ALREADY_PAID
+          : descriptor.errorType;
+      /*
+       * A MESMA FALHA SOBRE A MESMA MARCA NAO E NOVIDADE, na linha Orders: nao
+       * regrava o carimbo (o "Parada desde") e nao toca a campainha de novo,
+       * senao o CRITICAL que o gerente resolveu ou dispensou renasceria a cada
+       * varredura. A regra "um aviso por marca" das tres marcas da maquininha
+       * (`marcarOrderSemLancamento`). O legado segue regravando: e o que o
+       * leva para o fim da fila principal da varredura.
+       *
+       * O ECO DO JOURNAL TAMBEM NAO E NOVIDADE. A recusa da primeira tentativa
+       * deixa a chave `payment-charge:{id}` sem resposta concluida, e toda
+       * tentativa seguinte ouve `IDEMPOTENCY_COMMAND_PENDING` (depois
+       * `IDEMPOTENCY_OUTCOME_UNKNOWN`), e nao a recusa de novo. Sobre a linha
+       * cuja marca esta passagem nao limpou, isso e a mesma falha ecoando:
+       * gravar "ConflictException" por cima apagaria a S58, e a tela trocaria
+       * "Estornar R$ X" por "Tentar lancar", que nunca vai lancar.
+       */
+      const ecoDoJournal =
+        charge.settleError !== null &&
+        paid.settleError === charge.settleError &&
+        ECOS_DO_JOURNAL_DE_LANCAMENTO.has(codigoDoErro(error) ?? '');
+      if (
+        ordens &&
+        charge.status === 'PAID' &&
+        (charge.settleError === motivo.slice(0, 500) || ecoDoJournal)
+      ) {
+        return paid;
+      }
+      return await this.markSettleFailure(paid, motivo);
     }
+  }
+
+  /**
+   * O que a liquidacao da order grava e como lanca: o cartao relido no
+   * `/v1/payments` vence o retrato da order (o pagamento e a autoridade), e o
+   * tipo REAL decide o metodo do razao.
+   */
+  private retratoDaOrderNaLiquidacao(
+    charge: PaymentCharge,
+    cartao: MercadoPagoTerminalCard | undefined,
+  ): {
+    cartao: {
+      cardPaymentType?: string;
+      cardBrand?: string;
+      cardLast4?: string;
+      installments?: number;
+      authorizationCode?: string;
+      cardAcquirerReference?: string;
+    };
+    lancamento: ReturnType<typeof lancamentoDaOrder>;
+  } {
+    const tipo = cartao?.paymentTypeId ?? charge.cardPaymentType;
+    return {
+      cartao: {
+        ...(tipo ? { cardPaymentType: tipo } : {}),
+        ...(cartao?.paymentMethodId
+          ? { cardBrand: cartao.paymentMethodId }
+          : {}),
+        ...(cartao?.last4 ? { cardLast4: cartao.last4 } : {}),
+        ...(cartao?.installments ? { installments: cartao.installments } : {}),
+        ...(cartao?.authorizationCode
+          ? { authorizationCode: cartao.authorizationCode }
+          : {}),
+        ...(cartao?.acquirerReference
+          ? { cardAcquirerReference: cartao.acquirerReference }
+          : {}),
+      },
+      lancamento: lancamentoDaOrder({
+        cardPaymentType: tipo,
+        terminalSurface: charge.terminalSurface,
+      }),
+    };
+  }
+
+  /** PAID sem lancamento: o meio pago na maquininha nao tem trilho no razao (S60). */
+  private async bloquearOrderSemLancamento(
+    charge: PaymentCharge,
+    cartao: ReturnType<
+      PaymentChargesService['retratoDaOrderNaLiquidacao']
+    >['cartao'],
+    tipo: string,
+  ): Promise<PaymentCharge> {
+    const marcador = `${TERMINAL_METHOD_UNMAPPED_PREFIX}${tipo}`.slice(0, 64);
+    // So chega aqui quem passou por `recusaDeValor`: o valor acabou de
+    // conferir, e um marcador de valor velho pode sair.
+    const { bloqueada, marcou } = await this.marcarOrderSemLancamento(
+      charge,
+      marcador,
+      cartao,
+      true,
+    );
+    if (marcou) await this.avisarDinheiroPreso(bloqueada, marcador);
+    return bloqueada;
+  }
+
+  /**
+   * PAID sem lancamento porque o `/v1/payments` nao confere o pagamento que a
+   * order apontou (`TERMINAL_PAYMENT_UNVERIFIED`): recusou a identidade
+   * (referencia de outra cobranca, conta, ambiente, captura ou valor) ou a
+   * leu sem credito. A order disse `processed`: o aparelho aprovou. O MaWall
+   * nao confere, entao nao lanca; a linha segura a mesa e o gerente decide.
+   * A varredura reconsulta (POST_BLOCKED retenta, S57) e, se a conferencia
+   * passar, a marca sai e o lancamento entra.
+   */
+  private async bloquearOrderPagamentoNaoConferido(
+    charge: PaymentCharge,
+  ): Promise<PaymentCharge> {
+    const { bloqueada, marcou } = await this.marcarOrderSemLancamento(
+      charge,
+      TERMINAL_PAYMENT_UNVERIFIED,
+    );
+    if (marcou) {
+      this.logger.error(
+        JSON.stringify({
+          event: 'terminal_order_payment_unverified',
+          chargeRef: opaqueOperationalRef(charge.id),
+        }),
+      );
+      await this.avisarDinheiroPreso(
+        bloqueada,
+        TERMINAL_PAYMENT_UNVERIFIED,
+        TEXTO_DO_PAGAMENTO_NAO_CONFERIDO,
+      );
+    }
+    return bloqueada;
+  }
+
+  /**
+   * PAID sem lancamento porque a conta que recebeu nao e mais a da filial
+   * (S62). A order disse `processed` (e por isso a linha tem o id do
+   * pagamento); consultar o pagamento com a credencial nova seria perguntar a
+   * conta errada. O gerente confere antes de lancar.
+   */
+  private async bloquearOrderPorContaTrocada(
+    charge: PaymentCharge,
+  ): Promise<PaymentCharge> {
+    const { bloqueada, marcou } = await this.marcarOrderSemLancamento(
+      charge,
+      TERMINAL_ACCOUNT_CHANGED,
+    );
+    if (marcou) {
+      await this.avisarDinheiroPreso(bloqueada, TERMINAL_ACCOUNT_CHANGED);
+    }
+    return bloqueada;
+  }
+
+  /**
+   * A ESCRITA DOS TRES POST_BLOCKED DA MAQUININHA, e a regra "um aviso por
+   * marca" que vale para os tres.
+   *
+   * A varredura reconsulta toda linha PAID com o id do pagamento a cada ciclo
+   * (POST_BLOCKED retenta). Marca igual a lida e nada novo: nao regrava o
+   * estado e nao toca a campainha, senao o gerente que resolve ou dispensa o
+   * alerta ganharia outro, CRITICAL, na proxima passagem, para sempre. Nem o
+   * `updatedAt` se move: ele e o "Parada desde" da fila de dinheiro preso. A
+   * linha parada nao toma a vaga de ninguem porque a varredura a lista numa
+   * passada propria, depois das vivas e com cota e rodizio proprios
+   * (`reconcileStuckCharges`). Marca nova
+   * escreve por CAS sobre o estado LIDO (`status`, `settleError`,
+   * `providerChargeId`): a tela e a varredura correndo juntas
+   * leem a mesma linha e so uma ganha (e so ela avisa), e uma consulta velha
+   * que recusou nao regrava a marca sobre a conferencia concorrente que
+   * passou (ela ja mudou o status ou limpou a marca, e o CAS nao casa).
+   *
+   * A MARCA NAO APAGA O QUE A LINHA JA DIZ (`terminalMarkMayReplace`). Ela
+   * escreve sobre nada ou sobre outra das tres marcas; sobre o marcador de
+   * valor so quando a mesma passagem conferiu o valor (`valorConferido`).
+   * Qualquer outro (`TARGET_ALREADY_PAID` da S58, uma falha de lancamento,
+   * o marcador de valor de uma linha AMOUNT_HELD que a conta trocada
+   * alcancou) fica: ja acendeu o proprio aviso, e e ele que diz ao gerente o
+   * que fazer. A linha AMOUNT_HELD continua PENDING, e nao vira PAID por uma
+   * consulta que nao conferiu nada.
+   */
+  private async marcarOrderSemLancamento(
+    charge: PaymentCharge,
+    marcador: string,
+    cartao: ReturnType<
+      PaymentChargesService['retratoDaOrderNaLiquidacao']
+    >['cartao'] = {},
+    valorConferido = false,
+  ): Promise<{ bloqueada: PaymentCharge; marcou: boolean }> {
+    if (charge.status !== 'PENDING' && charge.status !== 'PAID') {
+      return { bloqueada: charge, marcou: false };
+    }
+    if (
+      charge.settleError === marcador ||
+      !terminalMarkMayReplace(charge.settleError, valorConferido)
+    ) {
+      return { bloqueada: charge, marcou: false };
+    }
+    const marcada = await this.prisma.paymentCharge.updateMany({
+      where: {
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+        id: charge.id,
+        status: charge.status,
+        settleError: charge.settleError,
+        providerChargeId: charge.providerChargeId,
+      },
+      data: {
+        status: 'PAID',
+        paidAt: charge.paidAt ?? new Date(),
+        settleError: marcador,
+        ...cartao,
+      },
+    });
+    return {
+      bloqueada: await this.relerCobranca(charge),
+      marcou: marcada.count === 1,
+    };
   }
 
   /**
@@ -5162,6 +5918,11 @@ export class PaymentChargesService {
   private async avisarDinheiroPreso(
     charge: PaymentCharge,
     failureType: string,
+    /**
+     * O texto proprio de um caso que a classe nao descreve com verdade (a
+     * classe continua a mesma, e e ela que liga o alerta a fila de atencao).
+     */
+    texto?: { title: string; message: string },
   ): Promise<void> {
     if (!this.alerts) return;
     try {
@@ -5171,8 +5932,8 @@ export class PaymentChargesService {
         branchId: charge.branchId,
         type: PAYMENT_CHARGE_STUCK,
         severity: AlertSeverity.CRITICAL,
-        title: TITULO_DE_PRESO[classe],
-        message: MENSAGEM_DE_PRESO[classe],
+        title: texto?.title ?? TITULO_DE_PRESO[classe],
+        message: texto?.message ?? MENSAGEM_DE_PRESO[classe],
         entity: 'PaymentCharge',
         entityId: charge.id,
         /*
@@ -5201,6 +5962,63 @@ export class PaymentChargesService {
       this.logger.error(
         JSON.stringify({
           event: 'payment_charge_stuck_alert_failed',
+          chargeRef: opaqueOperationalRef(charge.id),
+          ...safeErrorDescriptor(error),
+        }),
+      );
+    }
+  }
+
+  /**
+   * A LINHA PAID COM UMA DAS TRES MARCAS DA MAQUININHA saiu de PAID por esta
+   * liquidacao: SETTLED (a conferencia passou e lancou) ou CHARGED_BACK (o
+   * dinheiro saiu no provedor; o aviso da disputa conta o resto). O texto do
+   * aviso dessas marcas diz "nada foi lancado e a mesa fica presa", falso nos
+   * dois casos, e um `approved` sem `accredited` que se resolve sozinho
+   * virava um CRITICAL falso para sempre. DISPUTED nao resolve: a linha
+   * continua segurando a mesa. `antes` e a linha LIDA por quem liquidou; a
+   * marca que chegou depois e de outra passagem, com o proprio aviso.
+   */
+  private async resolverAvisoSeAMarcaSaiu(
+    antes: PaymentCharge,
+    depois: PaymentCharge,
+  ): Promise<void> {
+    if (
+      !ehCobrancaOrders(antes) ||
+      antes.status !== 'PAID' ||
+      !isTerminalPostBlockedMark(antes.settleError) ||
+      (depois.status !== 'SETTLED' && depois.status !== 'CHARGED_BACK')
+    ) {
+      return;
+    }
+    await this.resolverAvisoDeDinheiroPreso(antes);
+  }
+
+  /**
+   * O AVISO DE DINHEIRO PRESO SE RESOLVE QUANDO A CONDICAO SAI: a marca da
+   * conta trocada sem dinheiro (o nucleo Orders chama quando o retrato
+   * aplicado a tira) e as tres marcas POST_BLOCKED da maquininha quando a
+   * liquidacao tira a linha de PAID (`resolverAvisoSeAMarcaSaiu`). Sem isto
+   * o cartao CRITICAL "a mesa e a maquininha ficam presas" continuava aberto
+   * depois de o vinculo voltar e a cobranca liquidar. Mesma regra do aviso:
+   * nunca derruba quem chamou.
+   */
+  private async resolverAvisoDeDinheiroPreso(
+    charge: PaymentChargeLocator,
+  ): Promise<void> {
+    if (!this.alerts) return;
+    try {
+      await this.alerts.resolveByReference(
+        charge.tenantId,
+        charge.branchId,
+        [PAYMENT_CHARGE_STUCK],
+        'PaymentCharge',
+        charge.id,
+      );
+    } catch (error) {
+      this.logger.error(
+        JSON.stringify({
+          event: 'payment_charge_stuck_alert_resolve_failed',
           chargeRef: opaqueOperationalRef(charge.id),
           ...safeErrorDescriptor(error),
         }),
@@ -5567,15 +6385,25 @@ export class PaymentChargesService {
           ...descriptor,
         }),
       );
+      const erro = descriptor.errorCode ?? descriptor.errorType;
+      const marcador = marcadorDeEstornoForcado(amountCents, disputa, erro);
+      /*
+       * O MARCADOR SEM SAIDA QUE JA ESTAVA LA NAO SE REGRAVA. Um `update` de
+       * mesmo valor move o `updatedAt` (o "Parada desde" da linha DISPUTE na
+       * fila de atencao) a cada varredura, sem nada ter mudado. So o sem
+       * saida: o recusado pelo caixa fechado continua na fila principal da
+       * varredura, que roda pelo `updatedAt`, e e a regravacao que o leva
+       * para o fim dela.
+       */
+      if (
+        charge.settleError === marcador &&
+        ERROS_PERMANENTES_DO_ESTORNO_FORCADO.has(erro)
+      ) {
+        return charge;
+      }
       return await this.prisma.paymentCharge.update({
         where: { tenantId_branchId_id: identity },
-        data: {
-          settleError: marcadorDeEstornoForcado(
-            amountCents,
-            disputa,
-            descriptor.errorCode ?? descriptor.errorType,
-          ),
-        },
+        data: { settleError: marcador },
       });
     }
   }
@@ -5585,10 +6413,23 @@ export class PaymentChargesService {
    * a varredura. Le valor e forma do marcador para lancar o MESMO comando;
    * sem marcador nao ha nada a fazer.
    *
-   * O ALERTA SAI SEMPRE, e nao so no sucesso: se o processo caiu entre o CAS
-   * e o `avisarDisputa` de `convergirDisputa`, este e o unico lugar onde a
+   * O ALERTA SAI, e nao so no sucesso: se o processo caiu entre o CAS e o
+   * `avisarDisputa` de `convergirDisputa`, este e o unico lugar onde a
    * campainha ainda pode tocar. `createOrUpdate` reconhece o alerta aberto
    * pela cobranca, entao repetir e barato e nunca abre dois cartoes.
+   *
+   * MENOS quando nada mudou (o marcador lido e o relido sao o mesmo) e o
+   * aviso desta cobranca JA EXISTE, em qualquer status. A varredura repassa
+   * a linha a cada ciclo, e `createOrUpdate` so reconhece alerta ACTIVE: o
+   * cartao CRITICAL que o gerente resolveu ou dispensou renasceria OPEN na
+   * rodada seguinte, para sempre (toda Smart devolvida antes da liquidacao
+   * chega aqui com o marcador sem saida). A mesma regra "um aviso por marca"
+   * das tres marcas da maquininha (`marcarOrderSemLancamento`).
+   *
+   * "Ja avisou" e o alerta gravado, e nao a igualdade do marcador: o processo
+   * que caiu entre gravar o marcador sem saida e o primeiro aviso deixa a
+   * linha com o marcador igual e sem cartao nenhum, e e esta passagem que
+   * ainda o acende.
    */
   private async completarEstornoForcado(
     charge: PaymentCharge,
@@ -5600,12 +6441,47 @@ export class PaymentChargesService {
       pendente.amountCents,
       pendente.disputa,
     );
+    if (
+      estornoForcadoPendente(charge) &&
+      atual.status === charge.status &&
+      atual.settleError === charge.settleError &&
+      (await this.disputaJaAvisada(charge))
+    ) {
+      return atual;
+    }
     await this.avisarDisputa(
       atual,
       pendente.disputa,
       desfechoDoEstornoForcado(atual),
     );
     return atual;
+  }
+
+  /**
+   * O AVISO DA DISPUTA DESTA COBRANCA JA FOI DADO? Qualquer status conta:
+   * resolvido ou dispensado pelo gerente e aviso dado. A leitura vai direto a
+   * tabela porque `createOrUpdate` so enxerga alerta ACTIVE.
+   *
+   * Leitura que falha cai na regra antiga, pelo marcador: o sem saida conta
+   * como avisado (nao renasce) e o recusado avisa de novo. Avisar nunca pode
+   * ser motivo de o dinheiro nao ser processado.
+   */
+  private async disputaJaAvisada(charge: PaymentCharge): Promise<boolean> {
+    try {
+      const aviso = await this.prisma.operationalAlert.findFirst({
+        where: {
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+          type: PAYMENT_CHARGE_DISPUTED,
+          entity: 'PaymentCharge',
+          entityId: charge.id,
+        },
+        select: { id: true },
+      });
+      return Boolean(aviso);
+    } catch {
+      return !reentregaAjudaOEstornoForcado(charge);
+    }
   }
 
   /**
@@ -5814,6 +6690,8 @@ export class PaymentChargesService {
       requiresManual: 0,
       prepaidAwaitingReview: 0,
       failed: 0,
+      terminalConverged: 0,
+      terminalUnconfirmed: 0,
     };
     /*
      * DEFAULT-OFF POR PROVEDOR, e nao pelo PagBank sozinho.
@@ -5831,7 +6709,12 @@ export class PaymentChargesService {
      */
     const trilhosVivos: string[] = [];
     if (this.pagseguro.enabled()) trilhosVivos.push('pagseguro');
-    if (this.pixProviders || this.cardProviders || this.pointTerminals) {
+    if (
+      this.pixProviders ||
+      this.cardProviders ||
+      this.pointTerminals ||
+      this.pointOrders
+    ) {
       // Os tres trilhos gravam o mesmo provider. Uma instalacao com apenas
       // cartao tambem precisa recuperar as cobrancas que perderam a resposta.
       trilhosVivos.push(MERCADOPAGO_PROVIDER);
@@ -5841,8 +6724,51 @@ export class PaymentChargesService {
     const now = options.now ?? new Date();
     const graceMs = options.graceMs ?? 60_000;
     const limit = Math.min(Math.max(options.limit ?? 25, 1), 100);
+    /*
+     * AS PARADAS COM MARCA: linhas que a varredura repassa sem que nada mude,
+     * e cujo `updatedAt` e o "Parada desde" da fila de dinheiro preso, entao
+     * fica congelado. Sao duas:
+     *
+     * - a linha ORDERS PAID sem lancamento, com qualquer marcador (as tres
+     *   marcas POST_BLOCKED da maquininha e o que `terminalMarkMayReplace`
+     *   preserva: TARGET_ALREADY_PAID da S58, falha de lancamento). A
+     *   varredura a reconsulta (a conferencia que passar lanca); a passagem
+     *   que le a mesma marca nao regrava a linha nem toca a campainha
+     *   (`marcarOrderSemLancamento`, e o ramo Orders da liquidacao);
+     * - a CHARGED_BACK com o estorno forcado sem saida
+     *   (`CHARGEBACK_JOURNAL_MISSING`/`CHARGEBACK_PAYMENT_MISSING`): nenhuma
+     *   retentativa lanca, e a passagem so recupera o aviso que um processo
+     *   caido nao deu (`completarEstornoForcado`). Toda Smart devolvida antes
+     *   da liquidacao vira uma dessas, e elas se acumulam.
+     *
+     * Na fila principal (`updatedAt asc`, `take limit`) cada uma seria a mais
+     * velha em todo ciclo, e bastariam `limit` delas para tomar a vaga do Pix
+     * com o webhook perdido e da maquininha com a tela fechada (S31). Por
+     * isso saem da fila principal e entram numa passada propria (abaixo).
+     *
+     * `terminalProtocol: null` escrito a parte: o legado nao tem protocolo, e
+     * `NOT` sobre coluna nula no Postgres e nulo, o que tiraria da varredura
+     * toda linha legada PAID com marcador. No ramo CHARGED_BACK o `NOT` e
+     * seguro: `status` nunca e nulo, e a CHARGED_BACK sem marcador ja esta
+     * fora da varredura.
+     */
+    const orderParadaComMarca = {
+      terminalProtocol: 'orders',
+      status: 'PAID' as const,
+      settleError: { not: null },
+    } satisfies Prisma.PaymentChargeWhereInput;
+    const estornoForcadoSemSaida = {
+      status: 'CHARGED_BACK' as const,
+      OR: [...ERROS_PERMANENTES_DO_ESTORNO_FORCADO].map((erro) => ({
+        settleError: { endsWith: `:${erro}` },
+      })),
+    } satisfies Prisma.PaymentChargeWhereInput;
     const query = {
       where: {
+        AND: [
+          { OR: [{ terminalProtocol: null }, { NOT: orderParadaComMarca }] },
+          { NOT: estornoForcadoSemSaida },
+        ],
         // Um `IN` dos trilhos com caminho autoritativo, e nao a constante
         // 'pagseguro' cravada. Cobranca de trilho desligado fica de fora da
         // varredura em vez de gerar consulta que ninguem consegue responder.
@@ -5871,6 +6797,26 @@ export class PaymentChargesService {
             providerChargeId: null,
             status: 'PENDING' as const,
             expiresAt: { lt: now },
+          },
+          /*
+           * A MAQUININHA COM TELA SEM CONSULTA RECENTE (secao 6.7, ramo 1).
+           * O aviso `order` pode nunca chegar, e a tela pode ter sido fechada
+           * (S31): toda cobranca Orders viva que ninguem consultou ha 60 s
+           * passa pela convergencia unica (DISPATCHING repete ou fecha,
+           * QUEUED/ON_DEVICE/CANCEL_REQUESTED consultam, RESERVED parada
+           * cancela local). A vigia e o pagamento tardio sao do PK-09.
+           */
+          {
+            terminalProtocol: 'orders',
+            status: 'PENDING' as const,
+            OR: [
+              { terminalSyncedAt: null },
+              {
+                terminalSyncedAt: {
+                  lt: new Date(now.getTime() - TERMINAL_STALE_SYNC_MS),
+                },
+              },
+            ],
           },
           // Estorno interrompido no meio (intencao com desfecho desconhecido
           // ou cancel confirmado sem compensacao local): a charge e SETTLED,
@@ -5912,13 +6858,120 @@ export class PaymentChargesService {
       take: limit,
       select: { id: true, tenantId: true, branchId: true },
     } satisfies Prisma.PaymentChargeFindManyArgs;
-    const stuck =
+    /*
+     * MAQUININHA COM TELA PRIMEIRO: a conferencia (`action_required`, a mesa
+     * esperando alguem) e o envio em voo (DISPATCHING, a janela de 90 s) vem
+     * antes do resto da fila por `updatedAt` (secao 6.7). O limite por rodada
+     * continua o mesmo: a prioridade so muda a ordem de quem entra.
+     */
+    const prioritarias = {
+      ...query,
+      where: {
+        ...query.where,
+        OR: [
+          {
+            terminalProtocol: 'orders',
+            status: 'PENDING' as const,
+            terminalOrderStatus: 'action_required',
+          },
+          {
+            terminalProtocol: 'orders',
+            status: 'PENDING' as const,
+            terminalIntentId: null,
+            terminalDispatchedAt: { not: null },
+          },
+        ],
+      },
+    } satisfies Prisma.PaymentChargeFindManyArgs;
+    const listar = (args: Prisma.PaymentChargeFindManyArgs) =>
       options.scope === 'SYSTEM_SWEEP'
-        ? await this.listSystemSweepCharges(query)
-        : await this.tenantContext.runWithTenantScope(
+        ? this.listSystemSweepCharges(args)
+        : this.tenantContext.runWithTenantScope(
             { ...options.scope, source: 'internal' },
-            () => this.prisma.paymentCharge.findMany(query),
+            () =>
+              this.prisma.paymentCharge.findMany(args) as Promise<
+                PaymentChargeLocator[]
+              >,
           );
+    const primeiro = this.pointOrders ? await listar(prioritarias) : [];
+    const vistos = new Set(primeiro.map((locator) => locator.id));
+    const vivas = [
+      ...primeiro,
+      ...(await listar(query)).filter((locator) => !vistos.has(locator.id)),
+    ].slice(0, limit);
+    /*
+     * AS PARADAS COM MARCA POR ULTIMO, com as vagas que sobraram E com uma
+     * cota propria. So as sobras nao bastam: a fila principal tem linhas que
+     * voltam a cada ciclo por desenho (a disputa aberta, que move o
+     * `updatedAt` de proposito; o legado PAID com falha de lancamento, que
+     * regrava o carimbo; o estorno forcado recusado pelo caixa fechado), e
+     * com `limit` delas a sobra seria zero para sempre: o TERMINAL_PAYMENT_
+     * UNVERIFIED, o METHOD_UNMAPPED, a S58 e o `refunded` posterior nunca
+     * mais seriam reconsultados sozinhos. A cota (`cotaDasParadas`, um
+     * quinto) sai do FIM das vivas; as prioritarias ficam intocadas.
+     *
+     * Entre as paradas a ordem e a idade (o `updatedAt` congelado), mas por
+     * rodizio: o cursor em memoria continua de onde a rodada anterior parou e
+     * volta ao inicio quando acaba, senao as mais velhas tomariam a cota em
+     * todo ciclo e as outras nunca teriam vez. As duas listas nao se cruzam.
+     */
+    const chaveDoRodizio =
+      options.scope === 'SYSTEM_SWEEP'
+        ? 'SYSTEM_SWEEP'
+        : `${options.scope.tenantId}:${options.scope.branchId}`;
+    const rodizio = this.rodizioDasParadas.get(chaveDoRodizio) ?? { ciclo: 0 };
+    const cota = cotaDasParadas(limit, rodizio.ciclo);
+    rodizio.ciclo = (rodizio.ciclo + 1) % 5;
+    const vagas = Math.max(limit - vivas.length, cota);
+    let paradas: (PaymentChargeLocator & { updatedAt?: Date })[] = [];
+    if (vagas > 0) {
+      const passada = {
+        where: {
+          ...query.where,
+          AND: [{ OR: [orderParadaComMarca, estornoForcadoSemSaida] }],
+        },
+        orderBy: [{ updatedAt: 'asc' as const }, { id: 'asc' as const }],
+        take: vagas,
+        select: { id: true, tenantId: true, branchId: true, updatedAt: true },
+      } satisfies Prisma.PaymentChargeFindManyArgs;
+      const depois = rodizio.depois;
+      const seguintes = depois
+        ? await listar({
+            ...passada,
+            where: {
+              ...passada.where,
+              AND: [
+                ...passada.where.AND,
+                {
+                  OR: [
+                    { updatedAt: { gt: depois.updatedAt } },
+                    { updatedAt: depois.updatedAt, id: { gt: depois.id } },
+                  ],
+                },
+              ],
+            },
+          })
+        : [];
+      const doInicio = seguintes.length < vagas ? await listar(passada) : [];
+      const jaNaRodada = new Set(vivas.map((locator) => locator.id));
+      for (const locator of [...seguintes, ...doInicio]) {
+        if (jaNaRodada.has(locator.id) || paradas.length >= vagas) continue;
+        jaNaRodada.add(locator.id);
+        paradas.push(locator);
+      }
+    }
+    const vivasNaRodada = vivas.slice(
+      0,
+      Math.max(primeiro.length, limit - paradas.length),
+    );
+    paradas = paradas.slice(0, limit - vivasNaRodada.length);
+    const ultima = paradas.at(-1);
+    if (ultima?.updatedAt instanceof Date) {
+      rodizio.depois = { updatedAt: ultima.updatedAt, id: ultima.id };
+    }
+    if (this.rodizioDasParadas.size >= 1_000) this.rodizioDasParadas.clear();
+    this.rodizioDasParadas.set(chaveDoRodizio, rodizio);
+    const stuck: PaymentChargeLocator[] = [...vivasNaRodada, ...paradas];
     summary.scanned = stuck.length;
 
     for (const locator of stuck) {
@@ -5946,6 +6999,16 @@ export class PaymentChargesService {
               return { outcome, awaitingReview };
             },
           );
+        if (ehCobrancaOrders(outcome)) {
+          summary.terminalConverged = (summary.terminalConverged ?? 0) + 1;
+          if (
+            outcome.status === 'EXPIRED' &&
+            outcome.settleError === 'TERMINAL_EXPIRED:UNCONFIRMED'
+          ) {
+            summary.terminalUnconfirmed =
+              (summary.terminalUnconfirmed ?? 0) + 1;
+          }
+        }
         if (outcome.status === 'SETTLED') {
           // SETTLED com marcador de estorno = fila de conciliacao (a
           // retentativa do estorno e quem converge; a varredura so reporta).

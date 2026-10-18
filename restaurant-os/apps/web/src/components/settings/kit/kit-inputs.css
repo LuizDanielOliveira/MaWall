@@ -1,0 +1,97 @@
+/*
+ * O INTERRUPTOR E O NUMERO DO KIT (kit-inputs.tsx). Folha propria: chega so
+ * com a aba que usa um dos dois. So tokens, sem gradiente, tipografia em rem,
+ * campo de 16 px (o iOS nao da zoom) e alvo de 44 px.
+ */
+.skit-togglef,
+.skit-numf {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.skit-togglef {
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.875rem;
+  background: var(--ros-surface);
+}
+.skit-togglef.is-error,
+.skit-numf.is-error .skit-inp input {
+  border-color: var(--ros-danger);
+}
+.skit-togglef__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+.skit-togglef__row > .ds-toggle {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+}
+.skit-togglef__meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  min-height: 1.5rem;
+}
+.skit-inp {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 14rem;
+}
+.skit-inp input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 0 0.875rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 0.8125rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: 1rem;
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.skit-inp input:focus {
+  outline: none;
+  border-color: var(--ros-brand-action);
+  box-shadow: inset 0 0 0 1px var(--ros-brand-action);
+}
+.skit-inp input:disabled {
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+  cursor: not-allowed;
+}
+.skit-inp--suf input {
+  padding-right: 4rem;
+}
+.skit-inp__suf {
+  position: absolute;
+  right: 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+  pointer-events: none;
+}
+@media (max-width: 767px) {
+  .skit-togglef__row {
+    flex-direction: column;
+  }
+  .skit-togglef__meta {
+    justify-content: flex-start;
+  }
+  .skit-inp {
+    max-width: none;
+  }
+}

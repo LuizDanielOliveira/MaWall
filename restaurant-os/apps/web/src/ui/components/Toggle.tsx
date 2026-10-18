@@ -7,6 +7,8 @@ export function Toggle({
   label,
   description,
   ariaLabel,
+  ariaDescribedBy,
+  ariaInvalid,
   disabled,
 }: {
   checked: boolean;
@@ -14,11 +16,16 @@ export function Toggle({
   label?: ReactNode;
   description?: ReactNode;
   ariaLabel?: string;
+  ariaDescribedBy?: string;
+  ariaInvalid?: boolean;
   disabled?: boolean;
 }) {
   const id = useId();
   return (
-    <label className={`ds-toggle ${disabled ? "is-disabled" : ""}`} htmlFor={id}>
+    <label
+      className={`ds-toggle ${disabled ? "is-disabled" : ""}`}
+      htmlFor={id}
+    >
       <input
         id={id}
         type="checkbox"
@@ -26,6 +33,8 @@ export function Toggle({
         checked={checked}
         disabled={disabled}
         aria-label={ariaLabel}
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={ariaInvalid || undefined}
         onChange={(event) => onChange(event.target.checked)}
       />
       <span className="ds-toggle-track">

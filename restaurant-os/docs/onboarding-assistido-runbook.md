@@ -86,9 +86,13 @@ Se o tenant já sumiu por outro caminho, o rollback fecha o registro com
 O titular ativa a conta pelo convite e o onboarding guiado (9 etapas com
 verificadores de sistema, permissão `settings.manage`) segue em
 `/onboarding` (resumo por tenant em `GET /platform/tenants/:id` +
-`onboarding-platform`). Atenção: a etapa `fiscal_setup` é **deliberadamente
-fail-closed** — sem emissor NFC-e homologado o run para em `go_live_review`; esse
-é o estado esperado hoje, não um defeito.
+`onboarding-platform`). A etapa `fiscal_setup` é **opcional** desde 15/10/2026
+(decisão do dono: o restaurante começa a usar o MaWall em horas, e a nota fiscal
+liga depois). O verificador fiscal continua honesto: sem emissor NFC-e ele não
+passa, mas isso não trava `go_live_review` nem a conclusão; o titular pode
+ignorar a etapa. A lista canônica (`onboarding-steps.ts`) manda no que é
+obrigatório, inclusive nas execuções gravadas antes dessa data. Plano:
+[`nota-fiscal-e-maquininha-decisao-do-dono-2026-10-15.md`](releases/nota-fiscal-e-maquininha-decisao-do-dono-2026-10-15.md).
 
 ## 6. Prova local
 

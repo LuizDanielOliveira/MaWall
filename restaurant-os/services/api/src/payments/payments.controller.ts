@@ -4,6 +4,8 @@ import {
   Controller,
   Get,
   Headers,
+  HttpException,
+  Logger,
   Optional,
   Param,
   Post,
@@ -13,10 +15,13 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
+import { Transform } from 'class-transformer';
 import {
   IsIn,
   IsInt,
   IsOptional,
+  Matches,
   Max,
   IsString,
   IsUUID,
@@ -45,6 +50,17 @@ import {
 } from './dto/refund-dead-letter.dto';
 import { listChargesNeedingAttention } from './payment-attention.query';
 import { RefundIntentService } from './refund-intent.service';
+import {
+  CARD_MACHINE_DISMISS_REASONS,
+  CardMachinePaymentsService,
+  type CardMachineDismissReason,
+} from './card-machine-payments.service';
+import {
+  erroDaMaquininhaParaTela,
+  TERMINAL_CHARGE_SURFACES,
+} from './card-terminal-orders.service';
+import type { TerminalSurface } from './terminal-device-resolution';
+import { exigirTrilhoDoProtocolo } from './terminal-protocol-reader';
 
 export class CreatePixChargeDto {
   @IsInt()
@@ -83,6 +99,88 @@ export class CreateTerminalChargeDto {
   @IsOptional()
   @IsUUID()
   billSplitId?: string;
+
+  /**
+   * A maquininha escolhida na tela (o chip, ou o posto desta tela). Ausente, a
+   * regra de escolha decide no servidor (`resolveTerminalForCharge`). E o
+   * `publicId`: o id interno do aparelho nunca sai da API.
+   */
+  @IsOptional()
+  @IsUUID()
+  terminalPublicId?: string;
+
+  /**
+   * De qual tela saiu a cobranca. Entra na regra de escolha (posto da
+   * superficie) e fica gravada na linha (`terminalSurface`). `QUEUE` e
+   * `TERMINAL_APP` nao entram por aqui: quem os grava e a fila e o SmartApp.
+   */
+  @IsOptional()
+  @IsIn(TERMINAL_CHARGE_SURFACES)
+  surface?: TerminalSurface;
+}
+
+/**
+ * O valor para procurar o cartao passado na maquininha nao integrada (Point
+ * Mini NFC 2). `Transform` porque query string chega como texto.
+ */
+export class CardMachineCandidatesQueryDto {
+  @Transform(({ value }) => Number(value))
+  @IsInt()
+  @Min(1)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  amountCents!: number;
+}
+
+/**
+ * Registrar o cartao da Point Mini JA vinculado ao pagamento que o caixa
+ * escolheu na lista. O metodo (debito ou credito) nao vem do corpo: vem do
+ * proprio pagamento no Mercado Pago, para o registro nunca contradizer o
+ * comprovante.
+ */
+export class RegisterCardMachinePaymentDto {
+  @IsString()
+  @Matches(/^[1-9]\d{0,30}$/)
+  providerPaymentId!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(MAX_MONEY_INPUT_CENTS)
+  amountCents!: number;
+
+  @IsOptional()
+  @IsUUID()
+  billSplitId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  walletReason?: string;
+}
+
+/**
+ * ANEXAR o comprovante da Point Mini a um "Debito/Credito na maquininha" que o
+ * caixa ja anotou a mao (S184). O valor e o tipo nao vem do corpo: vem do
+ * pagamento relido no Mercado Pago e do registro no banco, e os dois tem de
+ * bater.
+ */
+export class AttachCardMachineReceiptDto {
+  @IsUUID()
+  billId!: string;
+
+  @IsUUID()
+  paymentId!: string;
+}
+
+/** "Nao e de conta" (D-30): motivo da lista e nota curta opcional. */
+export class DismissCardMachineInboxItemDto {
+  @IsIn(CARD_MACHINE_DISMISS_REASONS)
+  reason!: CardMachineDismissReason;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  note?: string;
 }
 
 export class RefundPixChargeDto {
@@ -123,6 +221,17 @@ const PIX_CHARGE_IDEMPOTENCY = {
    */
   terminal: { scope: MONEY_COMMAND_SCOPES.createTerminalCharge },
   /**
+   * O cartao da Point Mini com comprovante. Kernel aberto a mao, como os dois
+   * acima, mas com as metades na ordem inversa: a releitura no Mercado Pago
+   * vem ANTES (fora de transacao) e o registro com o comprovante vem dentro.
+   */
+  cardMachine: { scope: MONEY_COMMAND_SCOPES.registerCardMachinePayment },
+  /**
+   * O anexo do comprovante a um registro manual (PK-30): a mesma ordem do
+   * vinculo acima (releitura no provedor antes, comprovante dentro do kernel).
+   */
+  cardMachineAttach: { scope: MONEY_COMMAND_SCOPES.attachCardMachineReceipt },
+  /**
    * Aqui o interceptor pode ser o dono (`execution: 'http'`): o request de
    * estorno nao toca em rede nenhuma. Ele grava RefundIntent + outbox e
    * devolve; quem fala com o PSP e o worker do PX-02, depois do commit.
@@ -155,6 +264,105 @@ const REFUND_DEAD_LETTER_IDEMPOTENCY = {
   },
 } as const;
 
+/**
+ * As tres decisoes sobre um item da caixa de entrada da Point Mini (PK-30).
+ * `execution: 'http'`: nenhuma toca rede, so o nosso banco, entao o
+ * interceptor pode ser o dono da transacao. Escopo proprio por rota (o
+ * inventario exige), e os tres em `MONEY_COMMAND_SCOPES` (guarda de retencao).
+ */
+const CARD_MACHINE_INBOX_IDEMPOTENCY = {
+  dismiss: {
+    scope: MONEY_COMMAND_SCOPES.dismissCardMachineInboxItem,
+    execution: 'http' as const,
+  },
+  restore: {
+    scope: MONEY_COMMAND_SCOPES.restoreCardMachineInboxItem,
+    execution: 'http' as const,
+  },
+  stopAuto: {
+    scope: MONEY_COMMAND_SCOPES.stopCardMachineAutoLink,
+    execution: 'http' as const,
+  },
+} as const;
+
+/**
+ * A caixa de entrada nunca devolve 500 (secao 4.9): o que nao e recusa com
+ * nome (409, 404, 503 do proprio servico) vai para o log e vira 503 com
+ * codigo estavel. O erro original nao vai para a resposta.
+ */
+const LOG_DA_CAIXA_DA_MINI = new Logger('PaymentsCardMachineInbox');
+
+async function caixaSemQuinhentos<T>(executar: () => Promise<T>): Promise<T> {
+  try {
+    return await executar();
+  } catch (error) {
+    if (error instanceof HttpException) throw error;
+    LOG_DA_CAIXA_DA_MINI.error(
+      JSON.stringify({
+        event: 'card_machine_inbox_unexpected_error',
+        errorType: error instanceof Error ? error.name : typeof error,
+      }),
+    );
+    throw new ServiceUnavailableException({
+      code: 'CARD_MACHINE_INBOX_UNAVAILABLE',
+      message:
+        'A caixa de entrada da Mini nao respondeu agora. Tente de novo em instantes.',
+    });
+  }
+}
+
+/**
+ * O toque que perdeu a corrida (S194) cai na unicidade do comprovante dentro
+ * da transacao, que o banco desfaz inteira; ali nao da para ler quem ganhou.
+ * Depois do rollback, o 409 ALREADY_LINKED sem autor ganha o nome de quem
+ * vinculou e a conta ("Ana ja vinculou a Mesa 7").
+ */
+async function comQuemVinculou<T>(
+  service: CardMachinePaymentsService,
+  tenantId: string,
+  providerPaymentId: string,
+  executar: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await executar();
+  } catch (error) {
+    if (!(error instanceof ConflictException)) throw error;
+    const resposta = error.getResponse() as {
+      code?: unknown;
+      linkedBy?: unknown;
+    };
+    if (
+      resposta?.code !== 'CARD_MACHINE_PAYMENT_ALREADY_LINKED' ||
+      resposta.linkedBy
+    ) {
+      throw error;
+    }
+    throw await service.alreadyLinkedConflict(tenantId, providerPaymentId);
+  }
+}
+
+/**
+ * NUNCA 500 PARA A TELA DA MAQUININHA (secao 6.12).
+ *
+ * Quem esta em pe ao lado da mesa le uma frase que diz o que fazer, e nunca
+ * "Internal server error". A traducao e a MESMA do nucleo
+ * (`erroDaMaquininhaParaTela`, uma copia so das frases): erro HTTP passa como
+ * esta, a recusa do legado (`PointTerminalUnavailableError`) mantem a propria
+ * mensagem, e o resto vira `{ status, code, reason }` pelos dez `kind`. O erro
+ * original nao vai para a resposta. O que nao e do provedor (defeito, banco
+ * fora) vai para ESTE log antes de virar resposta: sem ele sumiria do
+ * monitoramento.
+ */
+const LOG_DA_MAQUININHA = new Logger('PaymentsTerminalRoutes');
+
+async function nuncaQuinhentos<T>(executar: () => Promise<T>): Promise<T> {
+  try {
+    return await executar();
+  } catch (error) {
+    throw erroDaMaquininhaParaTela(error, LOG_DA_MAQUININHA);
+  }
+}
+
 /** M3 — cobranças Pix integradas (PagSeguro), sob as permissões de conta. */
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('payments')
@@ -181,7 +389,222 @@ export class PaymentsController {
      * 503 com nome, e nao um `undefined` estourando dentro de uma transacao.
      */
     @Optional() private readonly refunds?: RefundIntentService,
+    /**
+     * O cartao da maquininha nao integrada (Point Mini NFC 2). Por ultimo e
+     * `@Optional()`, pela mesma regra dos irmaos acima.
+     */
+    @Optional() private readonly cardMachine?: CardMachinePaymentsService,
   ) {}
+
+  /**
+   * A TELA MOSTRA A BUSCA DA POINT MINI? So com conta do Mercado Pago ativa na
+   * filial. Responde sem abrir credencial.
+   */
+  @RequirePermissions('bill.payment.register')
+  @Get('card-machine/availability')
+  cardMachineAvailability(@CurrentUser() user: JwtPayload) {
+    return this.requireCardMachine().availability(user);
+  }
+
+  /**
+   * OS CANDIDATOS: pagamentos de cartao aprovados, do mesmo valor, na conta do
+   * Mercado Pago da filial, nos ultimos minutos. So leitura; o limite por
+   * minuto protege a conta do lojista de uma tela que pergunte sem parar.
+   */
+  @RequirePermissions('bill.payment.register')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get('bills/:billId/card-machine-candidates')
+  cardMachineCandidates(
+    @CurrentUser() user: JwtPayload,
+    @Param('billId') billId: string,
+    @Query() query: CardMachineCandidatesQueryDto,
+  ) {
+    return this.requireCardMachine().listCandidates(user, billId, query);
+  }
+
+  /**
+   * REGISTRAR O CARTAO DA POINT MINI COM O COMPROVANTE.
+   *
+   * `bill.payment.register`, a mesma chave de quem anota "debito na
+   * maquininha" a mao: vincular o comprovante nao da poder nenhum a mais, so
+   * prova o que ja se podia anotar.
+   */
+  @RequirePermissions('bill.payment.register')
+  @RequireIdempotency(PIX_CHARGE_IDEMPOTENCY.cardMachine)
+  @Post('bills/:billId/card-machine-payments')
+  async registerCardMachinePayment(
+    @CurrentUser() user: JwtPayload,
+    @Param('billId') billId: string,
+    @Body() dto: RegisterCardMachinePaymentDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    const service = this.requireCardMachine();
+    // FASE 0 — a releitura no Mercado Pago, fora de qualquer transacao. O erro
+    // nao sobe aqui: ele so e lancado na precondicao do kernel, que um replay
+    // ja concluido pula. O recibo de um vinculo feito nao depende de o
+    // provedor continuar no ar.
+    const prepared = await service.prepareLink(user, dto);
+    const vinculo = () =>
+      runCriticalBranchCommand(this.idempotency, user, {
+        ...PIX_CHARGE_IDEMPOTENCY.cardMachine,
+        key: idempotencyKey,
+        request: { billId, ...dto },
+        resourceType: 'Bill',
+        resourceId: billId,
+        executePrecondition: () => {
+          if (!prepared.ok) throw prepared.error;
+        },
+        // FASE 1 — o registro de sempre e o comprovante, na mesma transacao
+        // (e a baixa do item da caixa de entrada, se houver).
+        handler: (command) => {
+          if (!prepared.ok) throw prepared.error;
+          return service.registerLinkedWithin(
+            command,
+            user,
+            billId,
+            dto,
+            prepared.snapshot,
+            idempotencyKey,
+          );
+        },
+      }).then(async (bill) => {
+        // Depois do commit: as caixas de entrada que tinham este pagamento
+        // releem (esta filial e, se a conta do Mercado Pago serve outra, a dela).
+        if (prepared.ok) {
+          await service.announceInboxLink(user, dto.providerPaymentId);
+        }
+        return bill;
+      });
+    return comQuemVinculou(
+      service,
+      user.tenantId,
+      dto.providerPaymentId,
+      vinculo,
+    );
+  }
+
+  /**
+   * A CAIXA DE ENTRADA DA POINT MINI (PK-30, especificacao-v2 secao 4.9).
+   *
+   * SO LE O BANCO: os itens abertos com a sugestao de conta recalculada agora,
+   * o rodape ("fora de conta hoje", vencidos), a banda da conexao e a hora do
+   * servidor. A passada no Mercado Pago vai para a fila do job
+   * `card-machine-inbox.sync` sem esperar; quem grava e o job, e a tela rele
+   * pelo evento `payment.card_machine.inbox_updated`. Nunca 500.
+   *
+   * `bill.payment.register`: a mesma chave de quem vincula. A especificacao
+   * admite tambem `cash_register.view` (OU); o guard de permissao desta API
+   * so conhece E, e a forma "uma ou outra" fica registrada como pendencia.
+   */
+  @RequirePermissions('bill.payment.register')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get('card-machine/inbox')
+  cardMachineInbox(@CurrentUser() user: JwtPayload) {
+    return caixaSemQuinhentos(() => this.requireCardMachine().listInbox(user));
+  }
+
+  /**
+   * ANEXAR O COMPROVANTE a um registro manual que ja existe (S184). Kernel
+   * aberto a mao, com as metades do vinculo: a releitura no Mercado Pago
+   * antes (fora de transacao), o comprovante e a baixa do item dentro.
+   */
+  @RequirePermissions('bill.payment.register')
+  @RequireIdempotency(PIX_CHARGE_IDEMPOTENCY.cardMachineAttach)
+  @Post('card-machine/inbox/:itemId/attach')
+  async attachCardMachineReceipt(
+    @CurrentUser() user: JwtPayload,
+    @Param('itemId') itemId: string,
+    @Body() dto: AttachCardMachineReceiptDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    const service = this.requireCardMachine();
+    const prepared = await service.prepareAttach(user, itemId);
+    const anexo = () =>
+      runCriticalBranchCommand(this.idempotency, user, {
+        ...PIX_CHARGE_IDEMPOTENCY.cardMachineAttach,
+        key: idempotencyKey,
+        request: { itemId, ...dto },
+        resourceType: 'CardMachineInboxItem',
+        resourceId: itemId,
+        executePrecondition: () => {
+          if (!prepared.ok) throw prepared.error;
+        },
+        handler: (command) => {
+          if (!prepared.ok) throw prepared.error;
+          return service.attachReceiptWithin(
+            command,
+            user,
+            itemId,
+            dto,
+            prepared.snapshot,
+          );
+        },
+      });
+    const result = prepared.ok
+      ? await comQuemVinculou(
+          service,
+          user.tenantId,
+          prepared.snapshot.providerPaymentId,
+          anexo,
+        )
+      : await anexo();
+    if (prepared.ok) {
+      await service.announceInboxLink(
+        user,
+        prepared.snapshot.providerPaymentId,
+      );
+    }
+    return result;
+  }
+
+  /** "NAO E DE CONTA" (D-30): so quem confere o caixa. */
+  @RequirePermissions('cash_register.manage')
+  @RequireIdempotency(CARD_MACHINE_INBOX_IDEMPOTENCY.dismiss)
+  @Post('card-machine/inbox/:itemId/dismiss')
+  dismissCardMachineInboxItem(
+    @CurrentUser() user: JwtPayload,
+    @Param('itemId') itemId: string,
+    @Body() dto: DismissCardMachineInboxItemDto,
+  ) {
+    return caixaSemQuinhentos(() =>
+      this.requireCardMachine().dismissInboxItem(user, itemId, dto),
+    );
+  }
+
+  /** "DESFAZER" a dispensa, no mesmo dia (S193). */
+  @RequirePermissions('cash_register.manage')
+  @RequireIdempotency(CARD_MACHINE_INBOX_IDEMPOTENCY.restore)
+  @Post('card-machine/inbox/:itemId/restore')
+  restoreCardMachineInboxItem(
+    @CurrentUser() user: JwtPayload,
+    @Param('itemId') itemId: string,
+  ) {
+    return caixaSemQuinhentos(() =>
+      this.requireCardMachine().restoreInboxItem(user, itemId),
+    );
+  }
+
+  /** "NAO VINCULAR": segura o automatico deste item (secao 4.3). */
+  @RequirePermissions('bill.payment.register')
+  @RequireIdempotency(CARD_MACHINE_INBOX_IDEMPOTENCY.stopAuto)
+  @Post('card-machine/inbox/:itemId/stop-auto')
+  stopCardMachineAutoLink(
+    @CurrentUser() user: JwtPayload,
+    @Param('itemId') itemId: string,
+  ) {
+    return caixaSemQuinhentos(() =>
+      this.requireCardMachine().stopInboxAutoLink(user, itemId),
+    );
+  }
+
+  private requireCardMachine(): CardMachinePaymentsService {
+    if (!this.cardMachine) {
+      throw new ServiceUnavailableException(
+        'Busca do cartao da maquininha indisponivel neste momento.',
+      );
+    }
+    return this.cardMachine;
+  }
 
   @RequirePermissions('bill.payment.register')
   @RequireIdempotency(PIX_CHARGE_IDEMPOTENCY.create)
@@ -269,16 +692,37 @@ export class PaymentsController {
          * deixaria cobrancas ja criadas sem como convergir, com o cliente
          * segurando o cartao numa maquininha que ninguem mais consegue
          * consultar.
+         *
+         * A PAREDE E POR PROTOCOLO (secao 6.13): o aparelho alvo e lido no
+         * banco, sem rede. `LEGACY` exige `TERMINAL_PAYMENTS` (trancada, com a
+         * mesma mensagem de sempre); `ORDERS` exige `TERMINAL_ORDERS`. Uma
+         * parede so para os dois faria a chave nova destrancar o legado, ou a
+         * velha barrar toda Smart.
          */
-        executePrecondition: () => {
-          if (!release.TERMINAL_PAYMENTS) {
-            throw new ConflictException(
-              'Cartao na maquininha indisponivel neste momento',
-            );
-          }
+        executePrecondition: async () => {
+          exigirTrilhoDoProtocolo(
+            release,
+            await this.charges.protocoloDaNovaCobranca(user, {
+              terminalPublicId: dto.terminalPublicId,
+            }),
+          );
         },
+        /*
+         * A MESMA PAREDE DENTRO DA TRANSACAO. A precondicao le o protocolo
+         * fora dela; entre as duas leituras a ultima Smart da filial pode ser
+         * despareada (sair de servico NAO muda o protocolo: quem recusa a
+         * Smart fora de servico e a regra de escolha, com 503) e a reserva
+         * cair no legado. Sem esta segunda checagem o legado rodaria com
+         * TERMINAL_PAYMENTS desligada.
+         */
         handler: ({ tx }) =>
-          this.charges.reserveTerminalChargeWithin(tx, user, billId, dto),
+          this.charges.reserveTerminalChargeWithin(
+            tx,
+            user,
+            billId,
+            dto,
+            (alvo) => exigirTrilhoDoProtocolo(release, alvo),
+          ),
       },
     );
 
@@ -291,7 +735,9 @@ export class PaymentsController {
      * vezes para a mesma conta — que e o defeito que o cliente descobre
      * encostando o cartao duas vezes.
      */
-    return this.charges.sendTerminalIntent(user, chargeId);
+    return nuncaQuinhentos(() =>
+      this.charges.sendTerminalIntent(user, chargeId),
+    );
   }
 
   /**
@@ -308,9 +754,26 @@ export class PaymentsController {
     justification:
       'Reconsulta a intencao na maquininha; o unico efeito de dinheiro entra pela chave derivada payment-charge:{id}, e um recibo devolveria o estado velho no lugar do atual.',
   })
+  /*
+   * 40 por minuto (o numero da secao 6.4) POR IP, e nao por tela: nesta casa
+   * o rastreador do throttler e o balde de IP (`ipBucketOf`,
+   * `rate-limit/redis-throttler.storage.ts`) e a chave e controller + handler
+   * + IP. Toda tela do restaurante atras do mesmo NAT, em todas as cobrancas,
+   * divide os mesmos 40. O CAS de consulta no banco segura o PROVEDOR (uma
+   * leitura a cada 3 s por cobranca, com qualquer numero de telas), mas nao
+   * segura este teto: com a consulta de 3 s da secao 2.2 (20 por minuto por
+   * tela viva), duas telas consultando ao mesmo tempo ja o esgotam e a
+   * terceira leva 429.
+   *
+   * RISCO REGISTRADO, sem mudar o numero aqui: o PK-12 trata o 429 como
+   * "conexao lenta" (recua a cadencia, nunca vira erro de cobranca) e o PK-21
+   * mede a carga real do caixa no pico antes de ligar a filial; se a medida
+   * pedir, o teto muda com a chave (por usuario) ou o numero, nos dois lugares.
+   */
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
   @Post('charges/:id/terminal/refresh')
   refreshTerminal(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    return this.charges.refreshTerminalCharge(user, id);
+    return nuncaQuinhentos(() => this.charges.refreshTerminalCharge(user, id));
   }
 
   /**
@@ -333,7 +796,7 @@ export class PaymentsController {
   })
   @Post('charges/:id/terminal/cancel')
   cancelTerminal(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    return this.charges.cancelTerminalCharge(user, id);
+    return nuncaQuinhentos(() => this.charges.cancelTerminalCharge(user, id));
   }
 
   /**

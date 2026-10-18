@@ -14,6 +14,7 @@ import { ProjectionsModule } from '../projections/projections.module';
 import { PublicStoreModule } from '../public-store/public-store.module';
 import { WebhooksModule } from '../webhooks/webhooks.module';
 import { IntegrationsModule } from '../integrations/integrations.module';
+import { FiscalEmissionModule } from '../fiscal/emission/fiscal-emission.module';
 import { BackgroundJobLeaseService } from './background-job-lease.service';
 import { BackgroundJobProcessor } from './background-job.processor';
 import { BackgroundJobWatermarkService } from './background-job-watermark.service';
@@ -42,6 +43,9 @@ import { DeadLetterSweepScheduler } from './dead-letter-sweep.scheduler';
     // RefundIntentService — o consumidor de producao das duas tarefas que o
     // monitor inline (dev-only) nunca executou em producao.
     PaymentsModule,
+    // `fiscal.issue` (nota fiscal F3): o processor injeta a emissao, e o
+    // ouvinte do `bill.closed` se registra no relay do outbox.
+    FiscalEmissionModule,
   ],
   controllers: [
     BackgroundJobsController,

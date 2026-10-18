@@ -39,6 +39,35 @@ function fixture(body: unknown, status = 200) {
   return { client: new MercadoPagoPixClient(credential, http), calls, http };
 }
 
+describe('Mercado Pago Pix creation receipt contract (no network)', () => {
+  it.each([{ id: [null] }, { id: [''] }, { id: ['   '] }, { id: ['123'] }])(
+    'rejects array identifiers before returning a Pix QR: %j',
+    async ({ id }) => {
+      const { client, calls } = fixture({
+        ...payment,
+        id,
+        point_of_interaction: {
+          transaction_data: { qr_code: 'fixture-pix-qr' },
+        },
+      });
+      await expect(
+        client.createPixCharge({
+          ...expected,
+          expiresAtIso: '2026-10-18T01:00:00Z',
+          idempotencyKey: expected.referenceId,
+        }),
+      ).rejects.toMatchObject({
+        code: 'MERCADOPAGO_CHARGE_MALFORMED',
+        retryable: true,
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0].headers?.['X-Idempotency-Key']).toBe(
+        expected.referenceId,
+      );
+    },
+  );
+});
+
 describe('Mercado Pago refund receipt contract (no network)', () => {
   it('accepts approved receipt for the exact payment/amount with a stable key', async () => {
     const { client, calls } = fixture(refund, 201);

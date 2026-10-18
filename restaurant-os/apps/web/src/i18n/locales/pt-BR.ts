@@ -146,6 +146,7 @@ const ptBR = {
     discard: "Descartar",
     unsavedChanges: "Alterações não salvas",
     loading: "Carregando…",
+    loadFailed: "Não foi possível carregar os detalhes.",
     accessRestricted: "Acesso restrito",
     section: "Área",
     retry: "Tentar novamente",
@@ -308,12 +309,19 @@ const ptBR = {
     noProductsInCategory: "Nenhum produto nesta categoria.",
     total: "Total",
     each: "{{price}} cada",
+    finish: {
+      loadingFiscal: "Preparando os documentos da venda…",
+      closedHint:
+        "Conta fechada. Entregue os comprovantes ao cliente antes da próxima venda.",
+      beforeNextSale:
+        "Finalize a venda anterior acima para registrar esta nova sacola.",
+    },
     receive: {
       aria: "Receber a venda",
       title: "Venda {{code}}",
       remaining: "Falta receber {{amount}}",
       settled: "Recebida",
-      doneHint: "Conta fechada. Toque num produto para começar a próxima.",
+      doneHint: "Pagamento registrado. Confira o CPF na nota e finalize a venda abaixo.",
       noPermission:
         "A venda foi registrada e a conta está aberta. Receber exige a permissão de registrar pagamento — o dinheiro pode ser recebido na Conta ou no Caixa.",
       owedChip: "Venda {{code}} · falta {{amount}}",
@@ -3358,6 +3366,24 @@ const ptBR = {
        *
        * Por isso estas cinco dizem O QUE FAZER, nao o que faltou.
        */
+      /* O cartao da Point Mini NFC 2 (15/10/2026). */
+      CARD_MACHINE_NO_ACCOUNT:
+        "Vincule a conta do Mercado Pago da filial para achar o pagamento.",
+      CARD_MACHINE_PAYMENT_ALREADY_LINKED:
+        "Este pagamento já foi usado em outra conta.",
+      CARD_MACHINE_PAYMENT_NOT_FOUND:
+        "Pagamento não encontrado na conta do Mercado Pago.",
+      CARD_MACHINE_PAYMENT_NOT_APPROVED:
+        "Este pagamento não está aprovado no Mercado Pago.",
+      CARD_MACHINE_PAYMENT_AMOUNT_MISMATCH:
+        "O valor deste pagamento é diferente do valor a registrar.",
+      CARD_MACHINE_PAYMENT_OTHER_ACCOUNT:
+        "Este pagamento é de outra conta do Mercado Pago.",
+      CARD_MACHINE_PAYMENT_NOT_CARD: "Este pagamento não é de cartão.",
+      CARD_MACHINE_PAYMENT_TOO_OLD:
+        "Pagamento fora da janela: registre o cartão sem vínculo.",
+      CARD_MACHINE_PROVIDER_UNAVAILABLE:
+        "O Mercado Pago não respondeu. Tente de novo ou registre sem vínculo.",
       CSRF_TOKEN_INVALID:
         "Sua sessão ficou velha neste aparelho. Saia e entre novamente para continuar.",
       ORIGIN_REQUIRED_COOKIE_SESSION:
@@ -4001,6 +4027,7 @@ const ptBR = {
       cashSummary: "Resumo de caixa",
       dailyReport: "Relatório diário",
       purchaseOrder: "Pedido de compra",
+      nfceDanfe: "Nota fiscal (DANFE NFC-e)",
     },
     printable: {
       reprint: "REIMPRESSÃO",
