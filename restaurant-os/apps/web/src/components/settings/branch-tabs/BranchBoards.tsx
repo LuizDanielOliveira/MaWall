@@ -8,8 +8,9 @@ import { taskDraft, taskFields, type BranchTask } from "./branch-model";
 import { BranchScenario } from "./BranchScenario";
 import { BRANCH_ICONS, branchTaskIcon } from "./branch-icons";
 import type { BranchGroupId } from "./branch-model";
+import type { BranchSettings } from "../../../lib/api";
 
-const primaryFields: Record<BranchGroupId, keyof import("../../../lib/api").BranchSettings> = {
+const primaryFields: Record<BranchGroupId, keyof BranchSettings> = {
   financial: "serviceFeePercent", cash: "requireOpenCashRegisterForPayments",
   stock: "blockSaleWithoutStock", orders: "blockBillRequestWithPendingProduction",
   production: "lateOrderThresholdMinutes", reservations: "defaultReservationDurationMinutes",
