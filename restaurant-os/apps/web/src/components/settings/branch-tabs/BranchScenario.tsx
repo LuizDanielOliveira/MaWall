@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { BranchSettings } from "../../../lib/api";
+import type { SettingsDraft } from "../../../lib/settings-draft-session";
 import { useBranchTab } from "./branch-context";
 import { taskFields } from "./branch-model";
 import { formatCurrency } from "../../../ui/formatters";
@@ -35,14 +36,18 @@ const highlights: Record<string, readonly (keyof BranchSettings)[]> = {
 
 /** Illustrations only: values are read from the branch; no operational outcome
  * or transaction is inferred from a preference. Drafts remain explicitly named. */
-export function BranchScenario({ compact = false }: { compact?: boolean }) {
+export function BranchScenario({
+  compact = false,
+  draft = {},
+}: {
+  compact?: boolean;
+  draft?: SettingsDraft;
+}) {
   const { t, i18n } = useTranslation();
   const { props, engine, tasks } = useBranchTab();
   if (!engine.data) return null;
-  const values = compact
-    ? { ...engine.data, ...props.session?.draft }
-    : engine.data;
-  const dirty = compact && Object.keys(props.session?.draft ?? {}).length > 0;
+  const values = compact ? { ...engine.data, ...draft } : engine.data;
+  const dirty = compact && Object.keys(draft).length > 0;
   const fields = tasks.flatMap((task) => taskFields(props.group, task));
   const group = props.group.id;
   const visible = (highlights[group] ?? []).flatMap((key) => {

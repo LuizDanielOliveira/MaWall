@@ -201,7 +201,9 @@ export function BranchPreview() {
         )}
       </p>
       <h3>{t(`${prefix}.panels.${task.id}.title`)}</h3>
-      {shell.route.panel && <BranchScenario compact />}
+      {shell.route.panel && (
+        <BranchScenario compact draft={taskDraft(props.session, task)} />
+      )}
       <TaskValues task={task} preview />
       <p>{t(`${prefix}.panels.${task.id}.impact`)}</p>
       <p className="gbr-muted">{t(`${prefix}.panels.${task.id}.where`)}</p>

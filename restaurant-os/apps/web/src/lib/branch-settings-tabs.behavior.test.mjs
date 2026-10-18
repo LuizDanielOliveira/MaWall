@@ -281,6 +281,49 @@ test("saving a task sends only its changed keys and retains drafts from other ta
   }
 });
 
+test("the illustration previews only the open task and never labels another section's draft as its own", async () => {
+  const env = await open("financial", {
+    session: {
+      baseline: baseSettings(),
+      draft: { lateOrderThresholdMinutes: 20, serviceFeePercent: 12 },
+    },
+  });
+  try {
+    await waitFor(() => env.q(".gbr-overview .gbr-scenario"));
+    assert.match(
+      env.q(".gbr-overview .gbr-scenario__metrics dd").textContent,
+      /10/,
+    );
+    await env.panel("discounts");
+    const preview = () => env.q(".gbr-preview .gbr-scenario");
+    assert.ok(preview());
+    assert.equal(preview().querySelector(".skit-pill--warn"), null);
+    assert.match(
+      preview().querySelector(".gbr-scenario__metrics dd").textContent,
+      /10/,
+    );
+    await env.panel("service");
+    assert.match(
+      preview().querySelector(".gbr-scenario__metrics dd").textContent,
+      /12/,
+    );
+    assert.match(
+      preview().querySelector(".skit-pill--warn").textContent,
+      /previewDraft/,
+    );
+    await input(env.control("serviceFeePercent"), "10");
+    assert.equal(
+      preview().querySelector(".skit-pill--warn"),
+      null,
+      "returning to the baseline removes the draft state",
+    );
+    assert.deepEqual(server.patches, []);
+    assert.equal(env.state.session.draft.lateOrderThresholdMinutes, 20);
+  } finally {
+    await env.close();
+  }
+});
+
 test("a remote change keeps the baseline draft and shows its conflict until explicit save", async () => {
   const env = await open();
   try {
