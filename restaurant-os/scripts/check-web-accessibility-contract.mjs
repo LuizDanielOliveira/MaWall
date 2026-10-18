@@ -70,6 +70,9 @@ const commercial = read(
   "apps/web/src/components/commercial/SubscriptionPanel.tsx",
 );
 const commercialCss = read("apps/web/src/components/commercial/commercial.css");
+const commercialStatusCss =
+  commercialCss.match(/^\.commerce-plan-status\s*\{[^}]*\}/m)?.[0] ?? "";
+const designTokens = read("apps/web/src/design-system/v2/tokens.css");
 const settings = read("apps/web/src/components/settings/SettingsCenter.tsx");
 const settingsCss = read("apps/web/src/settings.css");
 const loginCss = read("apps/web/src/login.css");
@@ -107,10 +110,15 @@ const settingsSpecialHelp = read(
 
 const contracts = [
   [
-    /<section\b[^>]*role="dialog"[^>]*aria-modal=\{routePanel \? true : undefined\}[^>]*aria-labelledby=\{titleId\}/.test(
+    /<section\b[^>]*role=\{inline \? "region" : "dialog"\}[^>]*aria-modal=\{!inline && routePanel \? true : undefined\}[^>]*aria-labelledby=\{titleId\}/.test(
       settingsDrawer,
     ) && settingsDrawer.includes("{...presence.props}"),
-    "settings task drawer has a named modal dialog only while logically open and retains inert exit",
+    "settings editors are named regions; focused drawers are modal only while logically open and retain inert exit",
+  ],
+  [
+    settingsDrawer.includes("if (inline) return;") &&
+      settingsDrawer.includes("!inline && presence.present"),
+    "settings page editors do not trap keyboard focus or add a drawer scrim",
   ],
   [
     settingsMotion.includes("prefers-reduced-motion: reduce") &&
@@ -119,14 +127,16 @@ const contracts = [
     "settings motion respects reduced-motion preferences",
   ],
   [
-    settingsShell.includes('role={shell.mobile ? "dialog" : undefined}') &&
+    settingsShell.includes('role={dialog ? "dialog" : undefined}') &&
       settingsShell.includes(
-        "aria-modal={shell.mobile && open ? true : undefined}",
+        "aria-modal={dialog && open ? true : undefined}",
       ) &&
       settingsShell.includes(
         "closeButton.current?.focus({ preventScroll: true })",
       ) &&
-      settingsShell.includes("trapTab(event, preview.current)"),
+      settingsShell.includes("trapTab(event, preview.current)") &&
+      settingsShell.includes("useDialogLifecycle(preview, onClose, Boolean(modal && open))") &&
+      settingsShell.includes('className="skit-preview-backdrop"'),
     "settings mobile preview is a named dialog with initial focus and a keyboard loop",
   ],
   [
@@ -311,7 +321,10 @@ const contracts = [
     "integration h2 preserves page-title styling",
   ],
   [
-    commercialCss.includes("color: var(--ros-color-success-700, #1f6246)"),
+    commercialStatusCss.includes("color: var(--ros-success-strong)") &&
+      commercialStatusCss.includes("background: var(--ros-success-soft)") &&
+      designTokens.includes("--ros-success-strong: var(--ros-color-success-700)") &&
+      designTokens.includes("--ros-success-strong: #7ce0b1"),
     "commercial success badge AA foreground",
   ],
   [

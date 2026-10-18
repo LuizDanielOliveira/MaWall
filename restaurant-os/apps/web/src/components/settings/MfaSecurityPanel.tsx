@@ -18,6 +18,7 @@ import { serverErrorCode } from "../../lib/operator-error";
 // `.mfa-settings-*` saiu do entry em 03/09/2026 e agora viaja com o chunk do
 // centro de ajustes, que e a unica tela que monta este painel.
 import "../../mfa.css";
+import "./personal-workspaces.css";
 import { Button, ConfirmDialog, Input } from "../../ui/components";
 import { formatDateTime } from "../../ui/formatters";
 
@@ -256,7 +257,9 @@ export function MfaSecurityPanel({ token }: { token: string }) {
         requireReauthentication(t("settings.mfa.reauthMessage"));
       }
     } catch (disableError) {
-      setError(translateAuthError(disableError, t("settings.mfa.disableError")));
+      setError(
+        translateAuthError(disableError, t("settings.mfa.disableError")),
+      );
       setShowDisable(false);
     } finally {
       setBusy(null);
@@ -265,7 +268,10 @@ export function MfaSecurityPanel({ token }: { token: string }) {
 
   if (supportSession) {
     return (
-      <section className="set-panel mfa-settings-card" aria-labelledby="mfa-title">
+      <section
+        className="set-panel mfa-settings-card"
+        aria-labelledby="mfa-title"
+      >
         <div className="mfa-settings-head">
           <div>
             <span className="mfa-settings-icon" aria-hidden="true">
@@ -425,7 +431,7 @@ export function MfaSecurityPanel({ token }: { token: string }) {
 
   return (
     <section
-      className="set-panel mfa-settings-card"
+      className="set-panel mfa-settings-card pws-mfa"
       aria-labelledby="mfa-title"
     >
       <div className="mfa-settings-head">
@@ -449,6 +455,20 @@ export function MfaSecurityPanel({ token }: { token: string }) {
         </span>
       </div>
 
+      <div
+        className="pws-next"
+        data-mfa-next={status.enabled ? "recovery" : "enrollment"}
+      >
+        <span className="pws-eyebrow">
+          {t("settings.personalWorkspace.mfa.next")}
+        </span>
+        <p>
+          {t(
+            `settings.personalWorkspace.mfa.${status.enabled ? (status.recoveryCodesRemaining <= 2 ? "replace" : "recover") : enrollment || resumable ? "confirm" : "enable"}`,
+          )}
+        </p>
+      </div>
+
       {status.enabled ? (
         <div className="mfa-enabled-body">
           <div className="mfa-security-stats">
@@ -461,6 +481,21 @@ export function MfaSecurityPanel({ token }: { token: string }) {
               <strong>{status.recoveryCodesRemaining}</strong>
             </div>
           </div>
+
+          <aside
+            className="pws-context"
+            aria-label={t("settings.personalWorkspace.mfa.access")}
+          >
+            <strong>{t("settings.personalWorkspace.mfa.access")}</strong>
+            <ol className="pws-access">
+              <li>{t("settings.personalWorkspace.mfa.password")}</li>
+              <li>{t("settings.personalWorkspace.mfa.authenticator")}</li>
+            </ol>
+            <p>{t("settings.personalWorkspace.mfa.recovery")}</p>
+            <p className="pws-eyebrow">
+              {t("settings.personalWorkspace.mfa.private")}
+            </p>
+          </aside>
 
           {status.recoveryCodesRemaining === 0 ? (
             <div className="mfa-settings-warning is-danger" role="alert">
@@ -607,44 +642,48 @@ export function MfaSecurityPanel({ token }: { token: string }) {
         </div>
       )}
 
-      <DialogPresence>{showRegenerate && (
-        <ConfirmDialog
-          title={t("settings.mfa.regenerateConfirmTitle")}
-          description={t("settings.mfa.regenerateConfirmDescription")}
-          consequences={[
-            t("settings.mfa.regenerateConsequenceOld", {
-              count: status.recoveryCodesRemaining,
-            }),
-            t("settings.mfa.regenerateConsequenceNew"),
-          ]}
-          footnote={t("settings.mfa.regenerateFootnote")}
-          icon={<RefreshCw size={20} />}
-          confirmLabel={t("settings.mfa.regenerateConfirm")}
-          busy={busy === "regenerate"}
-          onClose={() => setShowRegenerate(false)}
-          onConfirm={() => void regenerateRecoveryCodes()}
-        />
-      )}</DialogPresence>
+      <DialogPresence>
+        {showRegenerate && (
+          <ConfirmDialog
+            title={t("settings.mfa.regenerateConfirmTitle")}
+            description={t("settings.mfa.regenerateConfirmDescription")}
+            consequences={[
+              t("settings.mfa.regenerateConsequenceOld", {
+                count: status.recoveryCodesRemaining,
+              }),
+              t("settings.mfa.regenerateConsequenceNew"),
+            ]}
+            footnote={t("settings.mfa.regenerateFootnote")}
+            icon={<RefreshCw size={20} />}
+            confirmLabel={t("settings.mfa.regenerateConfirm")}
+            busy={busy === "regenerate"}
+            onClose={() => setShowRegenerate(false)}
+            onConfirm={() => void regenerateRecoveryCodes()}
+          />
+        )}
+      </DialogPresence>
 
-      <DialogPresence>{showDisable && (
-        <ConfirmDialog
-          title={t("settings.mfa.disableConfirmTitle")}
-          description={t("settings.mfa.disableConfirmDescription")}
-          consequences={[
-            t("settings.mfa.disableConsequenceProtection"),
-            t("settings.mfa.disableConsequenceCodes"),
-            t("settings.mfa.disableConsequenceDevices"),
-            t("settings.mfa.disableConsequenceReauth"),
-          ]}
-          footnote={t("settings.mfa.disableFootnote")}
-          icon={<ShieldOff size={20} />}
-          confirmLabel={t("settings.mfa.disable")}
-          tone="danger"
-          busy={busy === "disable"}
-          onClose={() => setShowDisable(false)}
-          onConfirm={() => void disableMfa()}
-        />
-      )}</DialogPresence>
+      <DialogPresence>
+        {showDisable && (
+          <ConfirmDialog
+            title={t("settings.mfa.disableConfirmTitle")}
+            description={t("settings.mfa.disableConfirmDescription")}
+            consequences={[
+              t("settings.mfa.disableConsequenceProtection"),
+              t("settings.mfa.disableConsequenceCodes"),
+              t("settings.mfa.disableConsequenceDevices"),
+              t("settings.mfa.disableConsequenceReauth"),
+            ]}
+            footnote={t("settings.mfa.disableFootnote")}
+            icon={<ShieldOff size={20} />}
+            confirmLabel={t("settings.mfa.disable")}
+            tone="danger"
+            busy={busy === "disable"}
+            onClose={() => setShowDisable(false)}
+            onConfirm={() => void disableMfa()}
+          />
+        )}
+      </DialogPresence>
     </section>
   );
 }

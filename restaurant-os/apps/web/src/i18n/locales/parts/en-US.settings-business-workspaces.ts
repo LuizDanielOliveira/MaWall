@@ -1,0 +1,38 @@
+const businessWorkspace = {
+  team: {
+    search: "Search by name, email or role",
+    filter: "Show people",
+    all: "All statuses",
+    active: "Active",
+    inactive: "Inactive",
+    blocked: "Blocked",
+    people: "Registered people",
+    activeCount: "With active access",
+    otherCount: "Inactive or blocked",
+    directory: "Find a person and review their access",
+    directoryHint: "Select someone to check roles and permissions. Individual actions are available in their profile.",
+    noResults: "No people match your search.",
+    clear: "Clear filters",
+    actions: "Actions for this person's account",
+    actionHint: "Password, sessions, system access and personal data. Each action affects only the selected person.",
+    permissionsHint: "Effective permissions inherited from roles, grouped by area. Full keys are shown for verification.",
+    permissionCount: "{{count}} permissions",
+  },
+  plan: {
+    usageTitle: "What your account can use",
+    usageHint: "Usage and reservations for the period. A reservation uses capacity while active; unlimited resources do not have a usage percentage.",
+    operation: "Team and operations",
+    intelligence: "ALI and intelligence",
+    connections: "Integrations and connections",
+    other: "Other resources",
+    included: "Included in your plan",
+    unavailable: "Not included",
+    used: "{{value}} in use",
+    cents: "{{value}} cents",
+    reserved: "{{value}} reserved",
+    limit: "Limit: {{value}}",
+    accountScope: "Applies to the entire account, across all branches.",
+  },
+};
+export { businessWorkspace };
+export default { settings: { businessWorkspace } };

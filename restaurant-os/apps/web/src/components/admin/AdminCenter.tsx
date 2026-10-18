@@ -15,6 +15,7 @@ import {
   UserPlus,
   Users,
   ShoppingBag,
+  Search,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,6 +31,7 @@ import {
 } from "../../lib/api";
 import {
   groupPermissionsByModule,
+  moduleLabel,
   sensitivePermissions,
 } from "./admin.utils";
 import { FeatureFlagsPanel } from "./FeatureFlagsPanel";
@@ -247,6 +249,8 @@ function UsersPanel({
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   const usersQuery = useQuery({
     queryKey: ["admin-users"],
@@ -267,6 +271,13 @@ function UsersPanel({
   const rolesUnavailable = !canViewRoles || rolesQuery.isError;
 
   const users = usersQuery.data ?? [];
+  const needle = search.trim().toLocaleLowerCase();
+  const visibleUsers = users.filter((person) =>
+    (statusFilter === "all" || person.status === statusFilter) &&
+    (!needle || [person.name, person.email, ...person.roles.map((role) => role.name)]
+      .some((value) => value.toLocaleLowerCase().includes(needle))),
+  );
+  const activeUsers = users.filter((person) => person.status === "ACTIVE").length;
   useEffect(() => {
     if (users.length && (!selectedId || !users.some((u) => u.id === selectedId)))
       setSelectedId(users[0].id);
@@ -293,6 +304,20 @@ function UsersPanel({
     : t("admin.users.createNeedsRoleView");
 
   return (
+    <div className="adm-workspace">
+      {usersQuery.isSuccess && users.length > 0 && (
+        <section className="adm-directory-overview" aria-label={t("settings.businessWorkspace.team.directory")}>
+          <div className="adm-directory-intro">
+            <Users size={24} aria-hidden="true" />
+            <div><h3>{t("settings.businessWorkspace.team.directory")}</h3><p>{t("settings.businessWorkspace.team.directoryHint")}</p></div>
+          </div>
+          <dl className="adm-directory-metrics">
+            <div><dt>{t("settings.businessWorkspace.team.people")}</dt><dd>{users.length}</dd></div>
+            <div><dt>{t("settings.businessWorkspace.team.activeCount")}</dt><dd>{activeUsers}</dd></div>
+            <div><dt>{t("settings.businessWorkspace.team.otherCount")}</dt><dd>{users.length - activeUsers}</dd></div>
+          </dl>
+        </section>
+      )}
     <div className="adm-body">
       <section className="adm-list-panel">
         <div className="adm-list-head">
@@ -312,6 +337,15 @@ function UsersPanel({
               {t("admin.common.new")}
             </button>
           )}
+        </div>
+        <div className="adm-directory-filters">
+          <label className="adm-directory-search"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label={t("settings.businessWorkspace.team.search")} placeholder={t("settings.businessWorkspace.team.search")} /></label>
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label={t("settings.businessWorkspace.team.filter")}>
+            <option value="all">{t("settings.businessWorkspace.team.all")}</option>
+            <option value="ACTIVE">{t("settings.businessWorkspace.team.active")}</option>
+            <option value="INACTIVE">{t("settings.businessWorkspace.team.inactive")}</option>
+            <option value="BLOCKED">{t("settings.businessWorkspace.team.blocked")}</option>
+          </select>
         </div>
         {canManage && rolesUnavailable && (
           <p className="adm-state" role="status">
@@ -339,7 +373,7 @@ function UsersPanel({
               retrying={usersQuery.isFetching}
             />
           ) : (
-            users.map((user) => (
+            visibleUsers.length === 0 ? <div className="adm-state" role="status"><span>{t("settings.businessWorkspace.team.noResults")}</span><button type="button" className="cust-ghost adm-sm" onClick={() => {setSearch(""); setStatusFilter("all");}}>{t("settings.businessWorkspace.team.clear")}</button></div> : visibleUsers.map((user) => (
               <UserRow
                 key={user.id}
                 user={user}
@@ -401,6 +435,7 @@ function UsersPanel({
         />
       )}</DialogPresence>
     </div>
+    </div>
   );
 }
 
@@ -414,7 +449,7 @@ function UserRow({
   onClick: () => void;
 }) {
   return (
-    <button className={active ? "cust-row is-active" : "cust-row"} onClick={onClick}>
+    <button type="button" aria-pressed={active} className={active ? "cust-row is-active" : "cust-row"} onClick={onClick}>
       <span className="cust-avatar">{user.name.slice(0, 1).toUpperCase()}</span>
       <span className="cust-row-main">
         <strong>{user.name}</strong>
@@ -521,6 +556,9 @@ function UserDetail({
           </div>
         </div>
         {canManage && (
+          <details className="adm-person-actions">
+            <summary>{t("settings.businessWorkspace.team.actions")}</summary>
+            <p>{t("settings.businessWorkspace.team.actionHint")}</p>
           <div className="adm-detail-actions">
             <button className="cust-ghost" onClick={() => setPwOpen((v) => !v)}>
               <KeyRound size={14} /> {t("admin.users.password")}
@@ -616,6 +654,7 @@ function UserDetail({
               onAnonymized={onChanged}
             />
           </div>
+          </details>
         )}
       </div>
 
@@ -766,10 +805,13 @@ function UserDetail({
 
       <div className="cust-section">
         <span className="cc-kicker">{t("admin.users.effectivePermissions", { count: user.permissions.length })}</span>
-        <div className="adm-perm-chips">
-          {user.permissions.map((p) => (
-            <code key={p}>{p}</code>
-          ))}
+        <p className="adm-effective-hint">{t("settings.businessWorkspace.team.permissionsHint")}</p>
+        <div className="adm-effective-groups">
+          {Object.entries(user.permissions.reduce<Record<string, string[]>>((groups, permission) => {
+            const area = permission.split(".")[0];
+            (groups[area] ??= []).push(permission);
+            return groups;
+          }, {})).map(([area, permissions]) => <details key={area} className="adm-effective-group"><summary><span>{moduleLabel(t, area)}</span><small>{t("settings.businessWorkspace.team.permissionCount", {count: permissions.length})}</small></summary><div className="adm-perm-chips">{permissions.map((permission) => <code key={permission}>{permission}</code>)}</div></details>)}
         </div>
       </div>
     </>

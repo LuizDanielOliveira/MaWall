@@ -34,6 +34,8 @@ import {
   formatDateTime,
 } from "../../ui/formatters";
 import "./settlement-reconciliation-panel.css";
+import "./personal-workspaces.css";
+import { ReceivingPath } from "./ReceivingPath";
 
 type Props = {
   token: string | null;
@@ -244,7 +246,7 @@ export function SettlementReconciliationPanel({ token, canManage }: Props) {
   const semImport = dias.data ? dias.data.imports === 0 : false;
 
   return (
-    <div className="srp">
+    <div className="srp pws-receiving">
       <header className="srp__head">
         <span className="cc-kicker">
           <Scale size={13} aria-hidden="true" />
@@ -253,6 +255,26 @@ export function SettlementReconciliationPanel({ token, canManage }: Props) {
         <h3>{t("settings.settlement.title")}</h3>
         <p>{t("settings.settlement.subtitle")}</p>
       </header>
+      <ReceivingPath current="reconciliation" />
+      {dias.data && !dias.isError && !dias.isFetching ? (
+        <dl
+          className="pws-facts"
+          aria-label={t("settings.personalWorkspace.receiving.period")}
+        >
+          <div>
+            <dt>{t("settings.personalWorkspace.receiving.imports")}</dt>
+            <dd>{dias.data.imports}</dd>
+          </div>
+          <div>
+            <dt>{t("settings.personalWorkspace.receiving.days")}</dt>
+            <dd>{linhas.length}</dd>
+          </div>
+          <div>
+            <dt>{t("settings.personalWorkspace.receiving.review")}</dt>
+            <dd>{linhas.filter((day) => toneDe(day) === "danger").length}</dd>
+          </div>
+        </dl>
+      ) : null}
 
       {canManage ? (
         <section className="srp__card srp__upload">

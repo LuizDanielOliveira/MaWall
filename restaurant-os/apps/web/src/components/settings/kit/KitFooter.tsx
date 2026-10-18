@@ -17,6 +17,7 @@ import { kitSaveModel } from "./kit-types";
  *    "Continuar editando" (com o foco) e "Descartar". Nunca um modal.
  */
 export function KitFooter({
+  inline = false,
   panel,
   tab,
   chrome,
@@ -25,6 +26,7 @@ export function KitFooter({
   onConfirmDiscard,
   readChrome,
 }: {
+  inline?: boolean;
   panel: string;
   tab: string | null;
   chrome: KitChrome | undefined;
@@ -122,7 +124,11 @@ export function KitFooter({
     const failed = Boolean(footer.error);
     const message = saving ? (
       <>
-        <LoaderCircle className="skit-spin ds-btn-spinner" size={16} aria-hidden="true" />
+        <LoaderCircle
+          className="skit-spin ds-btn-spinner"
+          size={16}
+          aria-hidden="true"
+        />
         {t("settings.kit.footer.saving")}
       </>
     ) : failed ? (
@@ -187,6 +193,8 @@ export function KitFooter({
     );
   }
 
+  if (inline && !extraButton) return null;
+
   return (
     <footer className="skit-foot">
       <p className="skit-foot__hint">
@@ -203,13 +211,15 @@ export function KitFooter({
       </p>
       <div className="skit-foot__actions">
         {extraButton}
-        <button
-          type="button"
-          className="skit-btn"
-          onClick={() => shell.closePanel()}
-        >
-          {t("settings.kit.footer.done")}
-        </button>
+        {!inline && (
+          <button
+            type="button"
+            className="skit-btn"
+            onClick={() => shell.closePanel()}
+          >
+            {t("settings.kit.footer.done")}
+          </button>
+        )}
       </div>
     </footer>
   );

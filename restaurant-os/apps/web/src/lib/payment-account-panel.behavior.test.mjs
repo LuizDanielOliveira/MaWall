@@ -248,6 +248,38 @@ test("conta vinculada em producao e valida: o cracha e o de recebendo", async ()
 
 /* ------------------------- o que a loja oferece de fato ------------------------- */
 
+test("resumo distingue a conta vinculada dos canais efetivamente oferecidos", async () => {
+  for (const [storefront, expected] of [
+    [undefined, ["unread", "unread"]],
+    [{ pixMode: "disabled", cardOffered: false }, ["no", "no"]],
+    [{ pixMode: "required", cardOffered: true }, ["yes", "yes"]],
+  ]) {
+    const view = await panel({ status: { ...ACTIVE, storefront } });
+    try {
+      await view.ready();
+      const values = [...view.element.querySelectorAll(".pws-facts dd")].map(
+        (node) => node.textContent,
+      );
+      assert.deepEqual(
+        values.slice(1),
+        expected.map(
+          (value) => `settings.personalWorkspace.receiving.${value}`,
+        ),
+      );
+      assert.equal(
+        view.element.querySelector('[aria-current="step"]').textContent,
+        "1settings.personalWorkspace.receiving.account",
+      );
+      assert.equal(
+        view.calls.some((call) => Array.isArray(call) && call[0] === "link"),
+        false,
+      );
+    } finally {
+      await view.cleanup();
+    }
+  }
+});
+
 test("vinculada nao afirma Pix nem cartao que a loja nao oferece", async () => {
   const warnings = async (storefront, cardReady = true) => {
     const view = await panel({ status: { ...ACTIVE, cardReady, storefront } });

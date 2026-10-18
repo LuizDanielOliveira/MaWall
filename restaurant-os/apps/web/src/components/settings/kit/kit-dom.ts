@@ -29,6 +29,33 @@ export function useMediaQuery(query: string): boolean {
   return matches;
 }
 
+/** Preview placement follows the actual settings canvas, including a resized
+ * sidebar or embedded browser; a desktop viewport alone does not guarantee room. */
+export function usePreviewDock(
+  host: RefObject<HTMLElement | null>,
+  enabled: boolean,
+): boolean {
+  const [docked, setDocked] = useState(true);
+  useLayoutEffect(() => {
+    if (!enabled || !host.current) return;
+    const node = host.current.closest<HTMLElement>(".set-body") ?? host.current;
+    const measure = () => {
+      const width = node.getBoundingClientRect().width || window.innerWidth;
+      const rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
+      setDocked(width > 87 * rem);
+    };
+    measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(node);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [enabled, host]);
+  return docked;
+}
+
 /**
  * A ALTURA QUE A ABA TEM — e so ela (sem rolagem pelo desenho).
  *
