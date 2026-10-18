@@ -387,7 +387,7 @@ export class R2PrivateFiscalXmlStore implements FiscalXmlStore {
       );
       return { key, sha256, byteSize: bytes.byteLength, created: true };
     } catch (error) {
-      if (httpStatus(error) !== 412) throw unavailable(error);
+      if (!isExistingFiscalXml(error)) throw unavailable(error);
     }
     // Ja existe: o mesmo XML e repeticao idempotente; outro e conflito.
     const current = await this.read(key);
@@ -464,6 +464,19 @@ function httpStatus(error: unknown): number | null {
   return typeof metadata?.httpStatusCode === 'number'
     ? metadata.httpStatusCode
     : null;
+}
+
+function isExistingFiscalXml(error: unknown): boolean {
+  if (httpStatus(error) === 412) return true;
+  // R2 bucket retention can reject an existing object before evaluating
+  // If-None-Match. Reconcile only this named lock refusal; the GET and hash
+  // comparison below still decide whether the stored XML is identical.
+  return (
+    httpStatus(error) === 409 &&
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { name?: unknown }).name === 'ObjectLockedByBucketPolicy'
+  );
 }
 
 function isNotFound(error: unknown): boolean {
