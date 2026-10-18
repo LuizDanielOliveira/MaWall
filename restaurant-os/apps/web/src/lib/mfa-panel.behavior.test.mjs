@@ -105,7 +105,9 @@ async function panel({
     "react-i18next": i18nStub,
     "./Button": { Button },
     "../dialog-presence-context": dialogContext,
-    "../../lib/section-portals": { useSectionPortalTarget: () => document.body },
+    "../../lib/section-portals": {
+      useSectionPortalTarget: () => document.body,
+    },
   });
   const { MfaSecurityPanel } = loadComponent(
     "components/settings/MfaSecurityPanel.tsx",
@@ -171,6 +173,35 @@ const ENABLED = (codes) => ({
   enabledAt: "2026-09-01T10:00:00Z",
   enrollmentExpiresAt: null,
   recoveryCodesRemaining: codes,
+});
+
+test("resumo de MFA usa os codigos restantes para orientar sem expor segredo ou gerar codigos", async () => {
+  for (const [codes, next] of [
+    [0, "replace"],
+    [2, "replace"],
+    [7, "recover"],
+  ]) {
+    const view = await panel({ status: ENABLED(codes) });
+    try {
+      await waitFor(() => view.element.querySelector(".pws-next"));
+      assert.ok(
+        view.element
+          .querySelector(".pws-next")
+          .textContent.includes(`settings.personalWorkspace.mfa.${next}`),
+      );
+      assert.equal(view.element.querySelectorAll(".pws-access li").length, 2);
+      assert.equal(
+        view.element
+          .querySelector(".pws-context")
+          .textContent.includes("otpauth"),
+        false,
+      );
+      assert.deepEqual(view.calls, ["status"]);
+      assert.deepEqual(view.presented, []);
+    } finally {
+      await view.cleanup();
+    }
+  }
 });
 
 /** Erro de campo mora no campo: aria-invalid e a frase ligada por id. */
@@ -264,15 +295,26 @@ test("trocar a confirmacao nao deixa a acao antiga executar durante a saida", as
     await click(view.button("settings.mfa.disable"));
     const disable = view.dialog();
     assert.notEqual(disable, regenerate);
-    assert.equal(disable.querySelectorAll(".ds-confirm-consequences li").length, 4);
+    assert.equal(
+      disable.querySelectorAll(".ds-confirm-consequences li").length,
+      4,
+    );
     await click(staleConfirm);
-    assert.deepEqual(view.calls, ["status"], "closing confirmation cannot mutate MFA");
+    assert.deepEqual(
+      view.calls,
+      ["status"],
+      "closing confirmation cannot mutate MFA",
+    );
     assert.equal(view.dialog(), disable);
     await click(disable.querySelectorAll("footer button")[1]);
     await waitFor(() => view.reauth.length === 1);
     assert.equal(view.calls.filter((call) => call === "disable").length, 1);
     assert.equal(view.calls.includes("regenerate"), false);
-    assert.deepEqual(view.presented, [], "old recovery codes are never presented");
+    assert.deepEqual(
+      view.presented,
+      [],
+      "old recovery codes are never presented",
+    );
   } finally {
     await view.cleanup();
   }

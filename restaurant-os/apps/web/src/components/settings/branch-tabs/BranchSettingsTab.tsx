@@ -6,19 +6,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Banknote,
-  ChefHat,
-  Clock3,
-  Landmark,
-  LayoutGrid,
-  Map,
-  Package,
-  Printer,
-  ReceiptText,
-  Shield,
-  Table2,
-} from "lucide-react";
+import { LayoutGrid, Printer } from "lucide-react";
 import type { BranchSettings } from "../../../lib/api";
 import type { RemoteDataState } from "../../../lib/remote-data-state";
 import type { SettingsEditSession } from "../../../lib/settings-draft-session";
@@ -35,6 +23,7 @@ import {
 } from "./BranchBoards";
 import { BranchDevicesPanel, BranchTaskPanel } from "./BranchTaskPanel";
 import { tasksFor, taskDraft, type BranchGroupId } from "./branch-model";
+import { branchTaskIcon } from "./branch-icons";
 import "./branch-tabs.css";
 
 export type BranchSettingsTabProps = {
@@ -51,19 +40,6 @@ export type BranchSettingsTabProps = {
   /** Permissao e pareamento locais continuam no componente original. */
   printerRoutes?: ReactNode;
 };
-
-const ICONS = {
-  financial: Banknote,
-  cash: Landmark,
-  stock: Package,
-  orders: ReceiptText,
-  production: ChefHat,
-  reservations: Clock3,
-  tables: Table2,
-  map: Map,
-  print: Printer,
-  security: Shield,
-} as const;
 
 export default function BranchSettingsTab(props: BranchSettingsTabProps) {
   const { t } = useTranslation();
@@ -87,7 +63,6 @@ export default function BranchSettingsTab(props: BranchSettingsTabProps) {
     surface: `settings-${group.id}`,
   });
   const hasDevices = group.id === "print" && Boolean(props.printerRoutes);
-  const Icon = ICONS[group.id as BranchGroupId] ?? LayoutGrid;
   const def: KitTabDef = useMemo(
     () => ({
       id: group.id,
@@ -104,7 +79,7 @@ export default function BranchSettingsTab(props: BranchSettingsTabProps) {
               {
                 id: task.id,
                 area: "inicio",
-                icon: Icon,
+                icon: branchTaskIcon(group.id as BranchGroupId, task.id),
                 tabs: [],
                 save: "draft",
               },
@@ -134,7 +109,7 @@ export default function BranchSettingsTab(props: BranchSettingsTabProps) {
         ...(hasDevices ? [["devices", BranchDevicesPanel] as const] : []),
       ]),
     }),
-    [group.id, prefix, tasks, Icon, hasDevices],
+    [group, prefix, tasks, hasDevices],
   );
   const dirty = tasks.some(
     (task) => Object.keys(taskDraft(props.session, task)).length > 0,
@@ -181,7 +156,10 @@ export default function BranchSettingsTab(props: BranchSettingsTabProps) {
         failure={engine.failure}
         preview={<BranchPreview />}
         previewKind="current"
-        previewDraft={dirty}
+        previewDraftForPanel={(panel) => {
+          const task = tasks.find((item) => item.id === panel);
+          return task ? Object.keys(taskDraft(props.session, task)).length > 0 : false;
+        }}
         panelValue={(panel) =>
           panel === "devices"
             ? t("settings.branches.common.deviceValue")

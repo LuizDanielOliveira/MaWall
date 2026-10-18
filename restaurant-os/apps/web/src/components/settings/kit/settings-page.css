@@ -1,5 +1,9 @@
 /* Full modules share the General/Storefront rail, tokens and save contract.
    Their editors use the available page width instead of a summary-sized drawer. */
+.set-page[data-settings-kit]:has(.skit-shell[data-layout="page"]) {
+  height: var(--skit-height, calc(100dvh - 7.5rem));
+  min-height: 0;
+}
 .skit-shell[data-layout="page"] {
   grid-template-columns: minmax(11rem, 14.75rem) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -12,12 +16,13 @@
     );
 }
 .skit-page {
+  position: relative;
   min-width: 0;
   min-height: 0;
   overflow: auto;
   scrollbar-gutter: stable;
   padding: 0.125rem 0.375rem 1rem 0.125rem;
-  scroll-padding-block: 1rem;
+  scroll-padding-block: 1rem 7rem;
 }
 .skit-page-nav {
   display: grid;
@@ -88,7 +93,7 @@
 }
 .skit-editor .skit-foot {
   position: sticky;
-  bottom: -1rem;
+  bottom: 0;
   z-index: 3;
   border: 1px solid var(--ros-border);
   border-radius: 1rem;
@@ -145,6 +150,9 @@
 .skit-editor .ssec-panel {
   padding: 0;
 }
+.skit-editor .ssec-panel .ds-btn {
+  min-height: 44px;
+}
 .skit-editor .ssec-panel__guide {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -153,12 +161,38 @@
   padding: 0 0 1rem;
   margin: 0 0 1rem;
 }
-.skit-editor .ssec-panel__guide > p {
+.skit-editor .ssec-panel__guide > span {
   margin: 0;
   max-width: 80ch;
   font-size: 0.9375rem;
   line-height: 1.6;
   color: var(--ros-text-soft);
+}
+.skit-shell[data-preview-placement="sheet"] {
+  grid-template-columns: minmax(11rem, 14.75rem) minmax(0, 1fr);
+}
+.skit-shell[data-preview-placement="sheet"] > .skit-preview {
+  display: none;
+}
+.skit-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--ros-z-modal, 1000) - 1);
+  background: color-mix(in srgb, var(--ros-canvas) 72%, transparent);
+}
+.skit-shell[data-preview-placement="sheet"][data-preview-open="true"] > .skit-preview {
+  display: grid;
+  position: fixed;
+  z-index: var(--ros-z-modal, 1000);
+  inset: 1rem;
+  width: min(calc(100% - 2rem), 44rem);
+  height: fit-content;
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  background: var(--ros-surface);
+}
+.skit-shell[data-preview-placement="sheet"] .skit-preview__close {
+  display: inline-flex;
 }
 .skit-editor .ssec-panel__guide > .ssec-help,
 .skit-editor .ssec-panel__guide > .ssec-help > .skit-help {
@@ -226,13 +260,58 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 767px) {
+@media (min-width: 768px) and (max-width: 1099px) {
   .skit-shell[data-layout="page"],
   .skit-shell[data-layout="page"][data-preview="true"] {
     display: flex;
     flex-direction: column;
-    height: 100%;
-    overflow: hidden;
+    gap: 0.75rem;
+  }
+  .skit-shell[data-layout="page"] > .skit-nav {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0;
+    overflow: visible;
+  }
+  .skit-shell[data-layout="page"] .skit-summary {
+    display: none;
+  }
+  .skit-shell[data-layout="page"] .skit-crumb {
+    align-self: start;
+    min-width: 15rem;
+  }
+  .skit-page-nav {
+    display: flex;
+    overflow-x: auto;
+    gap: 0.5rem;
+    padding: 0.125rem;
+  }
+  .skit-page-nav .skit-navi {
+    flex: none;
+    width: auto;
+  }
+  .skit-page {
+    flex: 1;
+    min-height: 0;
+  }
+}
+@media (max-width: 1099px) {
+  .skit-shell[data-layout="page"] .skit-page-nav:has(> .skit-navi:only-child) {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .set-page[data-settings-kit]:has(.skit-shell[data-layout="page"]) {
+    height: auto;
+  }
+  .skit-shell[data-layout="page"],
+  .skit-shell[data-layout="page"][data-preview="true"] {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    overflow: visible;
     gap: 0.75rem;
   }
   .skit-shell[data-layout="page"] > .skit-nav {
@@ -257,13 +336,23 @@
   }
   .skit-page-nav .skit-navi {
     flex: 0 0 auto;
+    width: auto;
     max-width: 16rem;
     padding-inline: 0.75rem;
   }
   .skit-page {
-    flex: 1;
+    flex: none;
+    overflow: visible;
     padding-right: 0;
     scrollbar-gutter: auto;
+  }
+  .skit-shell[data-preview-placement="sheet"][data-preview-open="true"] > .skit-preview {
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
   }
   .skit-editor .gbr-task {
     grid-template-columns: minmax(0, 1fr);

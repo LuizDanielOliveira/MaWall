@@ -12,6 +12,8 @@ const inicio = (question: string) => ({
 
 export default {
   common: {
+    atBranch: "Na filial agora",
+    reviewTitle: "Escolha o que ajustar",
     fieldCount_one: "{{count}} ajuste",
     fieldCount_other: "{{count}} ajustes",
     on: "Ligado",

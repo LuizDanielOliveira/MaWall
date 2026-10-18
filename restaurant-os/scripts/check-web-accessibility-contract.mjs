@@ -124,14 +124,16 @@ const contracts = [
     "settings motion respects reduced-motion preferences",
   ],
   [
-    settingsShell.includes('role={shell.mobile ? "dialog" : undefined}') &&
+    settingsShell.includes('role={dialog ? "dialog" : undefined}') &&
       settingsShell.includes(
-        "aria-modal={shell.mobile && open ? true : undefined}",
+        "aria-modal={dialog && open ? true : undefined}",
       ) &&
       settingsShell.includes(
         "closeButton.current?.focus({ preventScroll: true })",
       ) &&
-      settingsShell.includes("trapTab(event, preview.current)"),
+      settingsShell.includes("trapTab(event, preview.current)") &&
+      settingsShell.includes("useDialogLifecycle(preview, onClose, Boolean(modal && open))") &&
+      settingsShell.includes('className="skit-preview-backdrop"'),
     "settings mobile preview is a named dialog with initial focus and a keyboard loop",
   ],
   [

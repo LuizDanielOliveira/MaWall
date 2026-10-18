@@ -230,7 +230,11 @@ export function KitDrawer({
         data-tab={tab ?? undefined}
         onKeyDown={onKeyDown}
       >
-        {panel && open && Icon ? (
+        {panel && open && inline && def.moduleHeading ? (
+          <h2 className="sr-only" id={titleId} ref={title} tabIndex={-1}>
+            {heading?.title ?? t(`${def.i18n}.panels.${open}.title`)}
+          </h2>
+        ) : panel && open && Icon ? (
           <header className="skit-drawer__head">
             <span className="skit-drawer__ic" aria-hidden="true">
               <Icon size={20} />
@@ -276,11 +280,12 @@ export function KitDrawer({
             {inline && onShowPreview && (
               <button
                 type="button"
-                className="skit-btn skit-btn--icon"
+                className="skit-btn skit-page-preview-button"
                 aria-label={t("settings.kit.preview.show")}
                 onClick={onShowPreview}
               >
                 <Eye size={18} aria-hidden="true" />
+                <span>{t("settings.kit.preview.show")}</span>
               </button>
             )}
             {!inline && (

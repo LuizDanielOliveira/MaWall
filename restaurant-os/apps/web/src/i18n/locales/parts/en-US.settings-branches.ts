@@ -10,6 +10,8 @@ const inicio = (question: string) => ({ inicio: { label: "Home", question } });
 
 export default {
   common: {
+    atBranch: "At the branch now",
+    reviewTitle: "Choose what to adjust",
     fieldCount_one: "{{count}} setting",
     fieldCount_other: "{{count}} settings",
     on: "On",

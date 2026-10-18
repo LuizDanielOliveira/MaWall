@@ -290,28 +290,38 @@ test("the illustration previews only the open task and never labels another sect
   });
   try {
     await waitFor(() => env.q(".gbr-overview .gbr-scenario"));
-    assert.match(
-      env.q(".gbr-overview .gbr-scenario__metrics dd").textContent,
-      /10/,
-    );
+    const overview = env.q(".gbr-overview .gbr-scenario");
+    assert.equal(overview.querySelector(".bex-money--total strong").textContent, formatting.formatCurrency(11000));
+    assert.match(overview.textContent, /financial\.service\|\{"percent":10\}/);
+    assert.equal(overview.querySelector(".skit-pill--warn"), null);
     await env.panel("discounts");
     const preview = () => env.q(".gbr-preview .gbr-scenario");
+    const revealPreview = async () => {
+      if (!preview()) {
+        await click(env.button("settings.kit.preview.show"));
+        await waitFor(preview);
+      }
+    };
+    await revealPreview();
     assert.ok(preview());
     assert.equal(preview().querySelector(".skit-pill--warn"), null);
-    assert.match(
-      preview().querySelector(".gbr-scenario__metrics dd").textContent,
-      /10/,
-    );
+    assert.equal(preview().getAttribute("data-example-task"), "discounts");
+    assert.equal(preview().textContent.includes("financial.service"), false, "discount example does not inherit another task's service draft");
+    assert.equal(preview().textContent.includes("production"), false, "financial example does not inherit another section's production draft");
+    assert.equal(preview().querySelectorAll(".bex-money strong")[1].textContent, "10%");
+    const closePreview = env.q('[aria-label="settings.kit.preview.close"]');
+    if (closePreview) await click(closePreview);
     await env.panel("service");
-    assert.match(
-      preview().querySelector(".gbr-scenario__metrics dd").textContent,
-      /12/,
-    );
+    await revealPreview();
+    assert.equal(preview().getAttribute("data-example-task"), "service");
+    assert.equal(preview().querySelector(".bex-money--total strong").textContent, formatting.formatCurrency(11200));
+    assert.match(preview().textContent, /financial\.service\|\{"percent":12\}/);
     assert.match(
       preview().querySelector(".skit-pill--warn").textContent,
       /previewDraft/,
     );
     await input(env.control("serviceFeePercent"), "10");
+    assert.equal(preview().querySelector(".bex-money--total strong").textContent, formatting.formatCurrency(11000));
     assert.equal(
       preview().querySelector(".skit-pill--warn"),
       null,

@@ -10,6 +10,8 @@ import {
   derivePreview,
 } from "../../design-system/v2/accent-runtime";
 import { useToast } from "../../ui/components";
+import { Button } from "../../ui/components/Button";
+import "./personal-workspaces.css";
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -88,8 +90,30 @@ export function PersonalizationPanel({
 
   const customValid = normalizeHex(customText) !== null;
 
+  if (settingsQuery.isLoading) {
+    return (
+      <p className="pws-context" role="status">
+        {t("settings.personalWorkspace.loading")}
+      </p>
+    );
+  }
+  if (!settingsQuery.data || settingsQuery.isError) {
+    return (
+      <div className="pws-context" role="alert">
+        <p>{t("settings.personalWorkspace.unavailable")}</p>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => void settingsQuery.refetch()}
+        >
+          {t("common.retry")}
+        </Button>
+      </div>
+    );
+  }
+
   return (
-    <div className="set-panel personalization-panel">
+    <div className="set-panel personalization-panel pws-color">
       <div className="set-panel-head">
         <span className="cc-kicker">
           <Palette size={13} />
@@ -114,7 +138,16 @@ export function PersonalizationPanel({
 
       {/* Prévia da cor derivada, clara e escura. */}
       {preview && (
-        <div className="pz-preview" aria-hidden="true">
+        <section
+          className="pz-preview"
+          aria-label={t("settings.personalWorkspace.color.preview")}
+        >
+          <div className="pws-preview-caption">
+            <strong>{t("settings.personalWorkspace.color.preview")}</strong>
+            <span>
+              {t(`settings.personalWorkspace.${dirty ? "draft" : "saved"}`)}
+            </span>
+          </div>
           <div
             className="pz-preview-card is-light"
             style={
@@ -132,10 +165,19 @@ export function PersonalizationPanel({
             <span className="pz-preview-label">
               {t("settings.personalization.previewLight", "Claro")}
             </span>
-            <button type="button" className="pz-preview-btn" tabIndex={-1}>
-              {t("settings.personalization.previewAction", "Ação")}
-            </button>
-            <span className="pz-preview-chip">{t("common.save", "Salvar")}</span>
+            <div className="pws-sample-order">
+              <div className="pws-sample-head">
+                <span>{t("settings.personalWorkspace.example")}</span>
+                <span>01</span>
+              </div>
+              <strong>{t("settings.personalWorkspace.color.order")}</strong>
+              <span className="pz-preview-chip">
+                {t("settings.personalWorkspace.color.preparing")}
+              </span>
+              <span className="pz-preview-btn">
+                {t("settings.personalWorkspace.color.ready")}
+              </span>
+            </div>
           </div>
           <div
             className="pz-preview-card is-dark"
@@ -154,12 +196,20 @@ export function PersonalizationPanel({
             <span className="pz-preview-label">
               {t("settings.personalization.previewDark", "Escuro")}
             </span>
-            <button type="button" className="pz-preview-btn" tabIndex={-1}>
-              {t("settings.personalization.previewAction", "Ação")}
-            </button>
-            <span className="pz-preview-chip">{t("common.save", "Salvar")}</span>
+            <div className="pws-sample-order">
+              <div className="pws-sample-head">
+                <span>{t("settings.personalWorkspace.example")}</span>
+              </div>
+              <strong>{t("settings.personalWorkspace.color.store")}</strong>
+              <span className="pz-preview-btn">
+                {t("settings.personalWorkspace.color.menu")}
+              </span>
+            </div>
           </div>
-        </div>
+          <p className="pws-eyebrow">
+            {t("settings.personalWorkspace.color.impact")}
+          </p>
+        </section>
       )}
 
       {/* Presets */}
@@ -239,20 +289,21 @@ export function PersonalizationPanel({
 
       {/* Ações */}
       <div className="pz-actions">
-        <button
+        <Button
           type="button"
-          className="ds-btn ds-btn-primary"
+          variant="primary"
+          iconLeft={<Check size={16} aria-hidden="true" />}
           disabled={!canManage || !dirty || save.isPending}
           onClick={() => save.mutate()}
         >
-          <Check size={16} />
           {save.isPending
             ? t("common.saving", "Salvando…")
             : t("settings.personalization.apply", "Aplicar cor")}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="ds-btn ds-btn-secondary"
+          variant="secondary"
+          iconLeft={<RotateCcw size={15} aria-hidden="true" />}
           disabled={!canManage || (draft === null && !dirty)}
           onClick={() => {
             setDraft(null);
@@ -263,9 +314,8 @@ export function PersonalizationPanel({
             "Voltar ao coral padrão",
           )}
         >
-          <RotateCcw size={15} />
           {t("settings.personalization.reset", "Restaurar padrão")}
-        </button>
+        </Button>
       </div>
 
       {!canManage && (

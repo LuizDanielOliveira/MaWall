@@ -22,6 +22,45 @@ ficar disponível.
 - A ajuda expandida participa do fluxo da página. Os botões de usuários
   podem quebrar linha e não competem com o nome ou o e-mail.
 
+## Revisão do acabamento e dos fluxos
+
+A revisão do proprietário rejeitou a primeira composição das demais abas.
+O conteúdo agora começa pelo objeto e pela decisão de cada área:
+
+- As 26 tarefas das regras têm exemplos próprios: conta com serviço,
+  desconto e recebimento; abertura e fechamento de caixa; estoque zerado e
+  consumo; etapas do pedido; atraso e urgência; janela da reserva; limpeza
+  e permanência; grade e marcações do salão; destinos de impressão; sessão
+  e canais de aviso. Controles ilustrativos não enviam gravações.
+- ALI Chegada separa modo efetivo, limite do servidor, liberação da empresa
+  e escolha salva da filial. Modo, tempos, roteirizador, qualidade,
+  entregadores e resultados têm navegação própria. O exemplo de tempos
+  acompanha o rascunho sem se apresentar como previsão real de entrega.
+- Equipe oferece busca e filtro, ações individuais agrupadas e permissões
+  por área. Plano agrupa recursos e diferencia consumo, reserva e inclusão
+  sem inventar percentual para recursos ilimitados.
+- Fiscal distingue pendências do restaurante e do servidor e dá acesso às
+  etapas, documentos e numeração. Inputs de credenciais só montam na
+  primeira visita à etapa; permanecem montados depois para preservar a
+  edição. Isso evita preenchimento automático involuntário de senha numa
+  etapa ainda oculta. A senha do certificado tem finalidade própria de
+  autocomplete, diferente da senha de acesso.
+- Cor tem prévia no painel e na loja; desempenho distingue preferência e
+  efeito neste aparelho. MFA indica o próximo passo real. Recebimento
+  explica a sequência conta, terminal e conciliação sem declarar uma
+  integração concluída ou liberar hardware bloqueado.
+
+A página estabelece seu próprio bloco de posicionamento para que textos
+de acessibilidade não escapem da área rolável. Em desktop, uma tela longa
+não aumenta o documento por fora da aplicação. Em celular, o conteúdo
+segue o fluxo natural e os últimos controles continuam alcançáveis.
+
+A prévia considera a largura real disponível, não só a janela. Quando não
+cabe como coluna, possui abertura explícita, backdrop real, bloqueio da
+rolagem externa e o ciclo compartilhado de foco dos diálogos. Fechar
+preserva o rascunho e retorna ao gatilho. O indicador de rascunho pertence
+somente à tarefa aberta.
+
 ## Autoridade e persistência
 
 O novo modo `page` é opcional no kit. Geral e os editores pontuais existentes

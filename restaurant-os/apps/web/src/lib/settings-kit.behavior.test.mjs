@@ -607,6 +607,7 @@ test("page modules expose real editors immediately on desktop and mobile, withou
           null,
           "the module is available without an intermediary open card",
         );
+        assert.equal(q(".skit-foot"), null, "a page does not pin an instruction-only footer over its module");
         assert.equal(
           q('.skit-nav [data-panel-link="simples"]').getAttribute(
             "aria-current",
@@ -676,10 +677,19 @@ test("branch workspaces keep a useful overview and navigate to a page editor rat
   }
 });
 
-test("mobile page preview opens explicitly, returns focus and preserves the editor draft", async () => {
+for (const [width, canvas] of [[375, 375], [1024, 960], [1366, 1280], [1920, 1100]]) {
+test(`page preview at viewport ${width} / canvas ${canvas} opens explicitly, returns focus and preserves the editor draft`, async () => {
   const media = window.matchMedia;
+  const initialWidth = window.innerWidth;
+  const rect = window.HTMLElement.prototype.getBoundingClientRect;
+  window.innerWidth = width;
+  window.HTMLElement.prototype.getBoundingClientRect = function () {
+    return this.matches(".skit-shell")
+      ? { x: 0, y: 0, left: 0, top: 0, right: canvas, bottom: 884, width: canvas, height: 884 }
+      : rect.call(this);
+  };
   window.matchMedia = (query) => ({
-    matches: true,
+    matches: width < 768,
     media: query,
     addEventListener() {},
     removeEventListener() {},
@@ -692,6 +702,7 @@ test("mobile page preview opens explicitly, returns focus and preserves the edit
       preview: React.createElement("p", null, "previa da filial"),
     });
     try {
+      assert.equal(screen.element.querySelector(".skit-shell").dataset.previewPlacement, "sheet");
       await click(screen.element.querySelector('[data-panel-link="rascunho"]'));
       await waitFor(() =>
         screen.element.querySelector(".skit-host:not([hidden]) input"),
@@ -708,6 +719,10 @@ test("mobile page preview opens explicitly, returns focus and preserves the edit
       const preview = screen.element.querySelector(".skit-preview");
       assert.equal(preview.getAttribute("aria-modal"), "true");
       assert.match(preview.textContent, /previa da filial/);
+      assert.equal(document.body.style.overflow, "hidden");
+      await waitFor(() => preview.contains(document.activeElement));
+      await act(async () => opener.focus());
+      assert.ok(preview.contains(document.activeElement), "background focus returns to the modal");
       await click(preview.querySelector(".skit-preview__close"));
       await waitFor(() => document.activeElement === opener);
       assert.equal(
@@ -719,13 +734,23 @@ test("mobile page preview opens explicitly, returns focus and preserves the edit
         screen.element.querySelector(".skit-shell").dataset.previewOpen,
         "false",
       );
+      await click(opener);
+      const backdrop = screen.element.querySelector(".skit-preview-backdrop");
+      assert.ok(backdrop, "a real pointer barrier covers the background");
+      await act(async () => backdrop.dispatchEvent(new window.Event("pointerdown", { bubbles: true })));
+      await waitFor(() => document.activeElement === opener);
+      assert.equal(screen.element.querySelector(".skit-host:not([hidden]) input").value, "15");
+      assert.equal(document.body.style.overflow, "");
     } finally {
       await screen.unmount();
     }
   }).finally(() => {
     window.matchMedia = media;
+    window.innerWidth = initialWidth;
+    window.HTMLElement.prototype.getBoundingClientRect = rect;
   });
 });
+}
 
 test("the shell opens one-task panels as modal dialogs, moves the focus in and back, traps Tab both ways and asks before discarding a draft", async () => {
   const { KitShell, def, discarded } = shellHarness();

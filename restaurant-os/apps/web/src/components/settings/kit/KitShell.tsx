@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Eye, X } from "lucide-react";
 import { useSurfacePresence } from "../../../ui/use-surface-presence";
+import { useDialogLifecycle } from "../../../ui/dialog-lifecycle";
 import { isRemoteAuthorityKnown } from "../../../lib/remote-data-state";
 import { RemoteDataBoundary } from "../../remote-data/RemoteDataBoundary";
 import "./settings-kit.css";
@@ -29,6 +30,7 @@ import {
   isEditable,
   trapTab,
   useMediaQuery,
+  usePreviewDock,
   useShellHeight,
 } from "./kit-dom";
 import { KitDrawer } from "./KitDrawer";
@@ -114,6 +116,7 @@ export type KitShellProps = {
   /** Coluna "Como aparece" (folha no tablet e no celular). */
   preview?: ReactNode;
   previewDraft?: boolean;
+  previewDraftForPanel?: (panel: string | null) => boolean;
   previewKind?: "example" | "current";
   /** O heroi do Inicio no celular. */
   mobileHero?: ReactNode;
@@ -141,6 +144,14 @@ export function KitShell(props: KitShellProps) {
   const host = useRef<HTMLDivElement>(null);
   useShellHeight(host, "--skit-height");
   const mobile = useMediaQuery(KIT_MOBILE_QUERY);
+  // Selecting a late item in the mobile section menu can scroll the document.
+  // A newly opened page starts at its own beginning, rather than inheriting it.
+  useLayoutEffect(() => {
+    if (page && mobile && window.scrollY > 0)
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [def.id, mobile, page]);
+  const previewDocked = usePreviewDock(host, page && Boolean(props.preview));
+  const previewSheet = page && (!previewDocked || mobile);
   const startArea = def.areas[0]?.id ?? "";
   const memory = useMemo(
     () => kitTabMemory(props.sessionScope, def.id),
@@ -181,6 +192,9 @@ export function KitShell(props: KitShellProps) {
     }
     return { ...before, index: false };
   });
+  const previewDraft = props.previewDraftForPanel
+    ? props.previewDraftForPanel(route.panel)
+    : Boolean(props.previewDraft);
   // Paineis ja abertos ficam montados (escondidos): fechar a gaveta nunca
   // apaga o que um editor guarda em memoria.
   const [mounted, setMounted] = useState<string[]>(() => {
@@ -593,6 +607,7 @@ export function KitShell(props: KitShellProps) {
         data-mobile={mobile ? "true" : "false"}
         data-preview={props.preview ? "true" : "false"}
         data-preview-open={previewOpen ? "true" : "false"}
+        data-preview-placement={page && props.preview ? (previewSheet ? "sheet" : "docked") : undefined}
       >
         {mobile && !page ? (
           <KitMobile
@@ -635,14 +650,14 @@ export function KitShell(props: KitShellProps) {
             setPending(null);
             action?.run();
           }}
-          onShowPreview={showPreview}
+          onShowPreview={page && !previewSheet ? undefined : showPreview}
           notes={props.notes}
           headPill={props.headPill}
           index={props.index}
           remote={remote}
           holdTitleFocus={holdTitleFocus}
         />
-        {props.preview && page && !mobile ? (
+        {props.preview && page && !previewSheet ? (
           <aside
             className="skit-page-preview"
             aria-label={t("settings.kit.preview.title")}
@@ -650,15 +665,16 @@ export function KitShell(props: KitShellProps) {
             <h2>{t("settings.kit.preview.title")}</h2>
             <span className="skit-pill">
               {t(
-                `settings.kit.preview.${props.previewDraft ? "draft" : (props.previewKind ?? "current")}`,
+                `settings.kit.preview.${previewDraft ? "draft" : (props.previewKind ?? "current")}`,
               )}
             </span>
             {props.preview}
           </aside>
         ) : props.preview ? (
           <KitPreview
+            modal={page ? previewSheet : undefined}
             open={previewOpen}
-            draft={Boolean(props.previewDraft)}
+            draft={previewDraft}
             kind={props.previewKind ?? "example"}
             onClose={closePreview}
           >
@@ -671,12 +687,14 @@ export function KitShell(props: KitShellProps) {
 }
 
 function KitPreview({
+  modal,
   open,
   draft,
   kind,
   onClose,
   children,
 }: {
+  modal?: boolean;
   open: boolean;
   draft: boolean;
   kind: "example" | "current";
@@ -685,27 +703,33 @@ function KitPreview({
 }) {
   const { t } = useTranslation();
   const shell = useKitShell();
-  const presence = useSurfacePresence(!shell.mobile || open);
+  const dialog = modal ?? shell.mobile;
+  const presence = useSurfacePresence(!dialog || open);
   const preview = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  useDialogLifecycle(preview, onClose, Boolean(modal && open));
   useEffect(() => {
-    if (!shell.mobile || !open) return;
+    if (!dialog || !open) return;
     const frame = window.requestAnimationFrame(() =>
       closeButton.current?.focus({ preventScroll: true }),
     );
     return () => window.cancelAnimationFrame(frame);
-  }, [shell.mobile, open]);
+  }, [dialog, open]);
   const titleId = `skit-${shell.def.id}-preview-title`;
   return (
+    <>
+    {modal && open ? (
+      <div className="skit-preview-backdrop" aria-hidden="true" onPointerDown={onClose} />
+    ) : null}
     <aside
       ref={preview}
       className="skit-preview"
-      role={shell.mobile ? "dialog" : undefined}
-      aria-modal={shell.mobile && open ? true : undefined}
+      role={dialog ? "dialog" : undefined}
+      aria-modal={dialog && open ? true : undefined}
       aria-labelledby={titleId}
       hidden={!presence.present}
       onKeyDown={(event) => {
-        if (!shell.mobile || !open) return;
+        if (!dialog || !open || modal) return;
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
@@ -739,6 +763,7 @@ function KitPreview({
       </div>
       <div className="skit-preview__body">{children}</div>
     </aside>
+    </>
   );
 }
 
@@ -794,7 +819,7 @@ function KitStage({
       onConfirmDiscard={onConfirmDiscard}
       remote={remote}
       holdTitleFocus={holdTitleFocus}
-      onShowPreview={page && shell.mobile ? onShowPreview : undefined}
+      onShowPreview={page ? onShowPreview : undefined}
     />
   );
   const indexView =
@@ -817,7 +842,7 @@ function KitStage({
               <h2>{t(`${def.i18n}.areas.${area?.id}.label`)}</h2>
               <p>{t(`${def.i18n}.areas.${area?.id}.question`)}</p>
             </div>
-            {shell.mobile && onShowPreview && (
+            {onShowPreview && (
               <button
                 type="button"
                 className="skit-btn"

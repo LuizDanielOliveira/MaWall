@@ -193,6 +193,8 @@ export function KitFooter({
     );
   }
 
+  if (inline && !extraButton) return null;
+
   return (
     <footer className="skit-foot">
       <p className="skit-foot__hint">

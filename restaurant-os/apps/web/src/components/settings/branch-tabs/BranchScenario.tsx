@@ -1,234 +1,1066 @@
-import {
-  ArrowRight,
-  Check,
-  Clock3,
-  Package,
-  Printer,
-  ReceiptText,
-  ShieldCheck,
-  Table2,
-} from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { BranchSettings } from "../../../lib/api";
+import type { TFunction } from "i18next";
 import type { SettingsDraft } from "../../../lib/settings-draft-session";
+import type { SettingField } from "../settings.config";
 import { useBranchTab } from "./branch-context";
-import { taskFields } from "./branch-model";
 import { formatCurrency } from "../../../ui/formatters";
+import "./branch-scenarios.css";
 
-const highlights: Record<string, readonly (keyof BranchSettings)[]> = {
-  financial: ["serviceFeePercent", "defaultDiscountLimitPercent"],
-  cash: [
-    "requireOpenCashRegisterForPayments",
-    "blockCashCloseWithPendingBills",
-  ],
-  stock: ["blockSaleWithoutStock", "lowStockAlertEnabled"],
-  orders: ["blockBillRequestWithPendingProduction", "requireCancelReason"],
-  production: ["lateOrderThresholdMinutes", "criticalOrderThresholdMinutes"],
-  reservations: [
+type Values = Readonly<Record<string, unknown>>;
+type SceneProps = {
+  values: Values;
+  task: string;
+  t: TFunction;
+  fields: SettingField[];
+};
+const key = (name: string) => `settings.branchExamples.${name}`;
+
+/** A blank, missing or invalid draft never quietly becomes a zero amount. */
+function readNumber(
+  values: Values,
+  fields: SettingField[],
+  name: string,
+): number | null {
+  const raw = values[name];
+  if (
+    (typeof raw !== "string" && typeof raw !== "number") ||
+    String(raw).trim() === ""
+  )
+    return null;
+  const number = Number(raw);
+  const field = fields.find((item) => item.key === name);
+  const fractionAllowed = name === "serviceFeePercent" || name === "defaultDiscountLimitPercent";
+  if (
+    !Number.isFinite(number) ||
+    (!fractionAllowed && !Number.isInteger(number)) ||
+    (field?.min !== undefined && number < field.min) ||
+    (field?.max !== undefined && number > field.max)
+  )
+    return null;
+  return number;
+}
+
+function Invalid({
+  names,
+  fields,
+  t,
+}: {
+  names: string[];
+  fields: SettingField[];
+  t: TFunction;
+}) {
+  return (
+    <p className="bex-invalid" role="status">
+      {t(key("check"))}{" "}
+      {names
+        .map((name) =>
+          t(fields.find((field) => field.key === name)?.labelKey ?? name),
+        )
+        .join(" · ")}
+    </p>
+  );
+}
+
+function EffectRule({
+  values,
+  name,
+  on,
+  off,
+  t,
+}: {
+  values: Values;
+  name: string;
+  on: string;
+  off: string;
+  t: TFunction;
+}) {
+  const value = values[name];
+  return (
+    <li
+      className="bex-rule"
+      data-enabled={typeof value === "boolean" ? String(value) : "unknown"}
+    >
+      <span className="bex-rule__mark" aria-hidden="true" />
+      <span>
+        {typeof value === "boolean"
+          ? t(key(value ? on : off))
+          : t(key("check"))}
+      </span>
+    </li>
+  );
+}
+
+function AmountLine({
+  label,
+  children,
+  total = false,
+}: {
+  label: string;
+  children: ReactNode;
+  total?: boolean;
+}) {
+  return (
+    <div className={total ? "bex-money bex-money--total" : "bex-money"}>
+      <span>{label}</span>
+      <strong>{children}</strong>
+    </div>
+  );
+}
+
+function ExampleRange({
+  label,
+  value,
+  max,
+  min = 0,
+  unit,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  min?: number;
+  unit: string;
+  onChange: (value: number) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="bex-control">
+      <label htmlFor={id}>
+        <span>{label}</span>
+        <output htmlFor={id}>
+          {value} {unit}
+        </output>
+      </label>
+      <input
+        id={id}
+        type="range"
+        min={min}
+        max={max}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+    </div>
+  );
+}
+
+function FinancialScene({ values, fields, task, t }: SceneProps) {
+  const [requested, setRequested] = useState(15);
+  const [paid, setPaid] = useState(60);
+  const rule = (name: string, on: string, off: string) => (
+    <EffectRule
+      key={name}
+      values={values}
+      name={name}
+      on={on}
+      off={off}
+      t={t}
+    />
+  );
+  const base = 10000;
+  if (task === "discounts") {
+    const limit = readNumber(values, fields, "defaultDiscountLimitPercent");
+    if (limit === null)
+      return (
+        <Invalid
+          names={["defaultDiscountLimitPercent"]}
+          fields={fields}
+          t={t}
+        />
+      );
+    const applies = values.allowDiscounts === true && requested <= limit;
+    return (
+      <>
+        <ExampleRange
+          label={t(key("financial.discountExample"))}
+          value={requested}
+          max={100}
+          unit="%"
+          onChange={setRequested}
+        />
+        <div className="bex-ticket">
+          <AmountLine label={t(key("financial.items"))}>
+            {formatCurrency(base)}
+          </AmountLine>
+          <AmountLine label={t(key("financial.limit"))}>{limit}%</AmountLine>
+          <AmountLine label={t(key("financial.total"))} total>
+            {applies
+              ? formatCurrency(base - Math.round((base * requested) / 100))
+              : "—"}
+          </AmountLine>
+        </div>
+        <ul className="bex-rules">
+          {rule(
+            "allowDiscounts",
+            "financial.discountOn",
+            "financial.discountOff",
+          )}
+          {values.allowDiscounts === true && requested > limit ? (
+            <li className="bex-warning">{t(key("financial.aboveLimit"))}</li>
+          ) : null}
+          {rule(
+            "requireDiscountReason",
+            "financial.reasonRequired",
+            "financial.reasonOptional",
+          )}
+        </ul>
+      </>
+    );
+  }
+  if (task === "courtesy")
+    return (
+      <>
+        <div className="bex-ticket">
+          <AmountLine label={t(key("financial.items"))}>
+            {formatCurrency(base)}
+          </AmountLine>
+          <AmountLine label={t(key("financial.courtesyItem"))}>
+            {formatCurrency(2000)}
+          </AmountLine>
+          <AmountLine label={t(key("financial.total"))} total>
+            {typeof values.allowCourtesy === "boolean"
+              ? formatCurrency(values.allowCourtesy ? 8000 : base)
+              : "—"}
+          </AmountLine>
+        </div>
+        <ul className="bex-rules">
+          {rule(
+            "allowCourtesy",
+            "financial.courtesyOn",
+            "financial.courtesyOff",
+          )}
+          {rule(
+            "requireCourtesyReason",
+            "financial.reasonRequired",
+            "financial.reasonOptional",
+          )}
+        </ul>
+      </>
+    );
+  if (task === "payments")
+    return (
+      <>
+        <ExampleRange
+          label={t(key("financial.cashExample"))}
+          value={paid}
+          max={140}
+          unit={t(key("financial.currencyUnits"))}
+          onChange={setPaid}
+        />
+        <div className="bex-ticket">
+          <AmountLine label={t(key("financial.due"))}>
+            {formatCurrency(base)}
+          </AmountLine>
+          <AmountLine
+            label={t(
+              key(paid > 100 ? "financial.change" : "financial.remaining"),
+            )}
+            total
+          >
+            {formatCurrency(Math.abs(base - paid * 100))}
+          </AmountLine>
+        </div>
+        <ul className="bex-rules">
+          {paid < 100 ? (
+            rule(
+              "allowPartialPayments",
+              "financial.partialOn",
+              "financial.partialOff",
+            )
+          ) : paid > 100 ? (
+            rule("allowOverpayment", "financial.overOn", "financial.overOff")
+          ) : (
+            <li className="bex-rule">{t(key("financial.exact"))}</li>
+          )}
+        </ul>
+      </>
+    );
+  const percent = readNumber(values, fields, "serviceFeePercent");
+  if (percent === null)
+    return <Invalid names={["serviceFeePercent"]} fields={fields} t={t} />;
+  return (
+    <div className="bex-ticket">
+      <strong className="bex-ticket__title">{t(key("financial.bill"))}</strong>
+      <AmountLine label={t(key("financial.items"))}>
+        {formatCurrency(base)}
+      </AmountLine>
+      <AmountLine label={t(key("financial.service"), { percent })}>
+        {formatCurrency(Math.round((base * percent) / 100))}
+      </AmountLine>
+      <AmountLine label={t(key("financial.total"))} total>
+        {formatCurrency(base + Math.round((base * percent) / 100))}
+      </AmountLine>
+    </div>
+  );
+}
+
+function CashScene({ values, task, t }: SceneProps) {
+  const [pending, setPending] = useState(true);
+  const [difference, setDifference] = useState(true);
+  const id = useId();
+  const rule = (name: string, on: string, off: string) => (
+    <EffectRule
+      key={name}
+      values={values}
+      name={name}
+      on={on}
+      off={off}
+      t={t}
+    />
+  );
+  if (task === "closing")
+    return (
+      <>
+        <div className="bex-example-choices">
+          <label htmlFor={`${id}-pending`}>
+            <input
+              id={`${id}-pending`}
+              type="checkbox"
+              checked={pending}
+              onChange={(event) => setPending(event.target.checked)}
+            />
+            {t(key("cash.pending"))}
+          </label>
+          <label htmlFor={`${id}-difference`}>
+            <input
+              id={`${id}-difference`}
+              type="checkbox"
+              checked={difference}
+              onChange={(event) => setDifference(event.target.checked)}
+            />
+            {t(key("cash.difference"))}
+          </label>
+        </div>
+        <ul className="bex-rules">
+          {pending ? (
+            rule(
+              "blockCashCloseWithPendingBills",
+              "cash.pendingBlocks",
+              "cash.pendingDoesNotBlock",
+            )
+          ) : (
+            <li className="bex-rule">{t(key("cash.noPending"))}</li>
+          )}
+          {difference ? (
+            rule(
+              "requireCloseNoteOnCashDifference",
+              "cash.noteRequired",
+              "cash.noteOptional",
+            )
+          ) : (
+            <li className="bex-rule">{t(key("cash.noDifference"))}</li>
+          )}
+        </ul>
+      </>
+    );
+  return (
+    <>
+      <div className="bex-state-object">
+        <span>
+          {t(
+            key(
+              task === "reopening" ? "cash.closedShift" : "cash.closedRegister",
+            ),
+          )}
+        </span>
+        <strong>
+          {t(
+            key(
+              task === "reopening"
+                ? "cash.reopenAttempt"
+                : "cash.paymentAttempt",
+            ),
+          )}
+        </strong>
+      </div>
+      <ul className="bex-rules">
+        {task === "reopening"
+          ? rule("allowCashRegisterReopen", "cash.reopenOn", "cash.reopenOff")
+          : rule(
+              "requireOpenCashRegisterForPayments",
+              "cash.openRequired",
+              "cash.openOptional",
+            )}
+      </ul>
+    </>
+  );
+}
+
+function StockScene({ values, task, t, fields }: SceneProps) {
+  const stages = [
+    "ON_ORDER_SENT",
+    "ON_ITEM_READY",
+    "ON_ITEM_DELIVERED",
+    "ON_BILL_CLOSED",
+  ];
+  if (task === "consumption") {
+    if (!stages.includes(String(values.stockConsumptionTiming)))
+      return (
+        <Invalid names={["stockConsumptionTiming"]} fields={fields} t={t} />
+      );
+    return (
+      <ol className="bex-stages">
+        {stages.map((stage) => (
+          <li
+            key={stage}
+            data-current={values.stockConsumptionTiming === stage}
+          >
+            <span>{t(key(`stock.stages.${stage}`))}</span>
+            {values.stockConsumptionTiming === stage ? (
+              <strong>{t(key("stock.consumesHere"))}</strong>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    );
+  }
+  return (
+    <>
+      <div className="bex-state-object">
+        <span>{t(key("stock.product"))}</span>
+        <strong>
+          0 <small>{t(key("stock.units"))}</small>
+        </strong>
+      </div>
+      <ul className="bex-rules">
+        {task === "alerts" ? (
+          <EffectRule
+            values={values}
+            name="lowStockAlertEnabled"
+            on="stock.alertOn"
+            off="stock.alertOff"
+            t={t}
+          />
+        ) : (
+          <>
+            <EffectRule
+              values={values}
+              name="allowNegativeStock"
+              on="stock.negativeOn"
+              off="stock.negativeOff"
+              t={t}
+            />
+            <EffectRule
+              values={values}
+              name="blockSaleWithoutStock"
+              on="stock.saleBlocked"
+              off="stock.saleNotBlocked"
+              t={t}
+            />
+            <EffectRule
+              values={values}
+              name="autoMarkProductUnavailableWithoutStock"
+              on="stock.unavailableOn"
+              off="stock.unavailableOff"
+              t={t}
+            />
+            {values.allowNegativeStock === true &&
+            values.blockSaleWithoutStock === true ? (
+              <li className="bex-warning">{t(key("stock.conflict"))}</li>
+            ) : null}
+          </>
+        )}
+      </ul>
+    </>
+  );
+}
+
+function OrderScene({ values, task, t }: SceneProps) {
+  return (
+    <>
+      <div className="bex-state-object">
+        <span>{t(key("orders.order"))}</span>
+        <strong>
+          {t(key(task === "cancellation" ? "orders.sent" : "orders.pending"))}
+        </strong>
+      </div>
+      <ul className="bex-rules">
+        {task === "cancellation" ? (
+          <>
+            <EffectRule
+              values={values}
+              name="allowCancelSentOrderBeforePreparation"
+              on="orders.cancelOn"
+              off="orders.cancelOff"
+              t={t}
+            />
+            <EffectRule
+              values={values}
+              name="requireCancelReason"
+              on="orders.reasonOn"
+              off="orders.reasonOff"
+              t={t}
+            />
+          </>
+        ) : (
+          <>
+            <EffectRule
+              values={values}
+              name="blockBillRequestWithPendingProduction"
+              on="orders.billBlocked"
+              off="orders.billNotBlocked"
+              t={t}
+            />
+            <EffectRule
+              values={values}
+              name="allowNewOrdersAfterBillRequested"
+              on="orders.newOn"
+              off="orders.newOff"
+              t={t}
+            />
+          </>
+        )}
+      </ul>
+    </>
+  );
+}
+
+function ProductionScene({ values, task, t, fields }: SceneProps) {
+  const [age, setAge] = useState(20);
+  if (
+    task === "flow" &&
+    ["allowDirectReadyFromOpen", "showDeliveredTicketsInKds"].some(
+      (name) => typeof values[name] !== "boolean",
+    )
+  ) {
+    return (
+      <Invalid
+        names={["allowDirectReadyFromOpen", "showDeliveredTicketsInKds"]}
+        fields={fields}
+        t={t}
+      />
+    );
+  }
+  if (task === "flow")
+    return (
+      <>
+        <ol className="bex-stages">
+          <li data-current="true">{t(key("production.open"))}</li>
+          {values.allowDirectReadyFromOpen !== true ? (
+            <li>{t(key("production.preparing"))}</li>
+          ) : null}
+          <li>{t(key("production.ready"))}</li>
+        </ol>
+        <ul className="bex-rules">
+          <EffectRule
+            values={values}
+            name="allowDirectReadyFromOpen"
+            on="production.directOn"
+            off="production.directOff"
+            t={t}
+          />
+          <EffectRule
+            values={values}
+            name="showDeliveredTicketsInKds"
+            on="production.deliveredOn"
+            off="production.deliveredOff"
+            t={t}
+          />
+        </ul>
+      </>
+    );
+  const late = readNumber(values, fields, "lateOrderThresholdMinutes");
+  const critical = readNumber(values, fields, "criticalOrderThresholdMinutes");
+  if (late === null || critical === null || critical < late)
+    return (
+      <Invalid
+        names={["lateOrderThresholdMinutes", "criticalOrderThresholdMinutes"]}
+        fields={fields}
+        t={t}
+      />
+    );
+  const max = Math.max(critical + 15, 30);
+  const shown = Math.min(age, max);
+  const state =
+    shown >= critical ? "critical" : shown >= late ? "late" : "normal";
+  return (
+    <>
+      <ExampleRange
+        label={t(key("production.age"))}
+        value={shown}
+        max={max}
+        unit="min"
+        onChange={setAge}
+      />
+      <div
+        className="bex-thresholds"
+        aria-label={t(key("production.thresholds"))}
+      >
+        <span style={{ width: `${(late / max) * 100}%` }} />
+        <span style={{ width: `${((critical - late) / max) * 100}%` }} />
+        <span style={{ width: `${((max - critical) / max) * 100}%` }} />
+        <i style={{ left: `${(shown / max) * 100}%` }} />
+      </div>
+      <div className="bex-scale-labels">
+        <span>
+          {t(key("production.late"))}
+          <b>{late} min</b>
+        </span>
+        <span>
+          {t(key("production.critical"))}
+          <b>{critical} min</b>
+        </span>
+      </div>
+      <p className="bex-result" data-tone={state}>
+        {t(key(`production.${state}`))}
+      </p>
+    </>
+  );
+}
+
+function exampleClock(minutes: number, t: TFunction) {
+  const total = 18 * 60 + minutes;
+  return `${String(Math.floor(total / 60) % 24).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}${total >= 1440 ? ` ${t(key("reservations.nextDay"))}` : ""}`;
+}
+
+function ReservationScene({ values, task, t, fields }: SceneProps) {
+  if (task === "identification")
+    return (
+      <>
+        <div className="bex-state-object">
+          <span>{t(key("reservations.example"))}</span>
+          <strong>18:00</strong>
+        </div>
+        <ul className="bex-rules">
+          <EffectRule
+            values={values}
+            name="allowReservationWithoutCustomer"
+            on="reservations.customerOptional"
+            off="reservations.customerRequired"
+            t={t}
+          />
+          <EffectRule
+            values={values}
+            name="allowReservationWithoutTable"
+            on="reservations.tableOptional"
+            off="reservations.tableRequired"
+            t={t}
+          />
+        </ul>
+      </>
+    );
+  if (task === "conflicts")
+    return (
+      <>
+        <div className="bex-overlap">
+          <span>18:00 — 19:00</span>
+          <span>18:30 — 19:30</span>
+          <small>{t(key("reservations.sameTable"))}</small>
+        </div>
+        <ul className="bex-rules">
+          <EffectRule
+            values={values}
+            name="blockReservationConflict"
+            on="reservations.conflictOn"
+            off="reservations.conflictOff"
+            t={t}
+          />
+        </ul>
+      </>
+    );
+  const names = [
     "defaultReservationDurationMinutes",
     "reservationArrivalToleranceMinutes",
-  ],
-  tables: ["occupiedTableAlertMinutes", "dirtyTableAlertMinutes"],
-  map: ["showTableTimers", "floorMapGridSize"],
-  print: ["printKitchenTickets", "printCustomerBill"],
-  security: ["enableOperationalAlerts", "sessionTimeoutMinutes"],
-};
-
-/** Illustrations only: values are read from the branch; no operational outcome
- * or transaction is inferred from a preference. Drafts remain explicitly named. */
-export function BranchScenario({
-  compact = false,
-  draft = {},
-}: {
-  compact?: boolean;
-  draft?: SettingsDraft;
-}) {
-  const { t, i18n } = useTranslation();
-  const { props, engine, tasks } = useBranchTab();
-  if (!engine.data) return null;
-  const values = compact ? { ...engine.data, ...draft } : engine.data;
-  const dirty = compact && Object.keys(draft).length > 0;
-  const fields = tasks.flatMap((task) => taskFields(props.group, task));
-  const group = props.group.id;
-  const visible = (highlights[group] ?? []).flatMap((key) => {
-    const field = fields.find((item) => item.key === key);
-    if (!field) return [];
-    const value = values[key];
-    const option = field.options?.find((item) => item.value === value);
-    const label =
-      field.type === "toggle"
-        ? t(`settings.branches.common.${value === true ? "on" : "off"}`)
-        : option
-          ? t(option.labelKey)
-          : `${typeof value === "number" ? value.toLocaleString(i18n.language) : (value ?? t("settings.branches.common.empty"))}${field.unit ? ` ${field.unit}` : ""}`;
-    return [{ key, label, title: t(field.labelKey), on: value === true }];
-  });
-  const map = group === "map" || group === "tables";
-  const ticket = group === "financial" || group === "print";
+    "reservationNoShowAfterMinutes",
+  ];
+  const [duration, tolerance, noShow] = names.map((name) =>
+    readNumber(values, fields, name),
+  );
+  if (
+    duration === null ||
+    tolerance === null ||
+    noShow === null ||
+    noShow < tolerance
+  )
+    return <Invalid names={names} fields={fields} t={t} />;
   return (
-    <div
-      className={`gbr-scenario gbr-scenario--${group}${compact ? " gbr-scenario--compact" : ""}`}
-    >
-      <div className="gbr-scenario__caption">
-        {ticket ? (
-          <ReceiptText size={16} aria-hidden="true" />
-        ) : map ? (
-          <Table2 size={16} aria-hidden="true" />
-        ) : group === "security" ? (
-          <ShieldCheck size={16} aria-hidden="true" />
-        ) : (
-          <Clock3 size={16} aria-hidden="true" />
-        )}
-        <span>{t(`settings.branches.common.scenario.${group}`)}</span>
-      </div>
-      {dirty && (
-        <p className="skit-pill skit-pill--warn">
-          {t("settings.branches.common.previewDraft")}
-        </p>
-      )}
-      {group === "financial" ? (
-        <div className="gbr-receipt">
-          <header>
-            <ReceiptText size={18} />
-            <strong>
-              {t("settings.branches.common.scenario.exampleBill")}
-            </strong>
-            <span>01</span>
-          </header>
-          <div>
-            <span>{t("settings.branches.common.scenario.items")}</span>
-            <b>{formatCurrency(10000)}</b>
-          </div>
-          <div>
-            <span>
-              {t("settings.branches.common.scenario.service", {
-                percent: values.serviceFeePercent,
-              })}
-            </span>
-            <b>
-              {formatCurrency(
-                Math.round(Number(values.serviceFeePercent ?? 0) * 100),
-              )}
-            </b>
-          </div>
-          <footer>
-            <strong>{t("settings.branches.common.scenario.total")}</strong>
-            <strong>
-              {formatCurrency(
-                10000 + Math.round(Number(values.serviceFeePercent ?? 0) * 100),
-              )}
-            </strong>
-          </footer>
-        </div>
-      ) : group === "production" || group === "reservations" ? (
-        <div className="gbr-time-window">
-          <div className="gbr-time-window__clock">
-            <Clock3 size={28} />
-            <strong>
-              {group === "production"
-                ? values.lateOrderThresholdMinutes
-                : values.defaultReservationDurationMinutes}
-              <small> min</small>
-            </strong>
-          </div>
-          <div className="gbr-time-window__track">
-            <span />
-            <span />
-            <span />
-          </div>
-          <div className="gbr-time-window__labels">
-            <span>
-              {t(`settings.branches.common.scenario.steps.${group}.0`)}
-            </span>
-            <span>
-              {t(`settings.branches.common.scenario.steps.${group}.1`)}
-            </span>
-            <span>
-              {t(`settings.branches.common.scenario.steps.${group}.2`)}
-            </span>
-          </div>
-        </div>
-      ) : group === "stock" ? (
-        <div className="gbr-stock-shelf" aria-hidden="true">
-          {[3, 2, 1].map((count) => (
-            <div key={count}>
-              {Array.from({ length: count }, (_, index) => (
-                <Package key={index} size={30} />
-              ))}
-              <span />
-            </div>
-          ))}
-        </div>
-      ) : group === "security" ? (
-        <div className="gbr-shield">
-          <ShieldCheck size={52} />
-          <div>
-            <strong>
-              {t("settings.branches.common.scenario.steps.security.1")}
-            </strong>
-            <span>{t("settings.branches.security.summary")}</span>
-          </div>
-        </div>
-      ) : group === "print" ? (
-        <div className="gbr-print-sample" aria-hidden="true">
-          <Printer size={40} />
-          <div>
-            <span />
-            <span />
-            <span />
-            <span />
-          </div>
-          <Printer size={28} />
-        </div>
-      ) : map ? (
-        <div className="gbr-scenario__floor" aria-hidden="true">
-          {[1, 2, 3, 4, 5, 6].map((number) => (
-            <span
-              key={number}
-              className={
-                number === 2
-                  ? "is-occupied"
-                  : number === 5
-                    ? "is-attention"
-                    : ""
-              }
-            >
-              <Table2 size={24} />
-              <small>{number.toString().padStart(2, "0")}</small>
-              {values.showTableTimers && <small>12 min</small>}
-            </span>
-          ))}
-        </div>
-      ) : (
-        <div
-          className={`gbr-scenario__flow${ticket ? " gbr-scenario__flow--ticket" : ""}`}
-          aria-hidden="true"
-        >
-          {[0, 1, 2].map((index) => (
-            <div key={index}>
-              <span className="gbr-scenario__step">{index + 1}</span>
-              <span>
-                {t(`settings.branches.common.scenario.steps.${group}.${index}`)}
-              </span>
-              {index < 2 && <ArrowRight size={14} />}
-            </div>
-          ))}
-        </div>
-      )}
-      <dl className="gbr-scenario__metrics">
-        {visible.map((item) => (
-          <div key={item.key}>
-            <dt>{item.title}</dt>
+    <ol className="bex-stages bex-stages--clock">
+      <li>
+        <strong>18:00</strong>
+        <span>{t(key("reservations.start"))}</span>
+      </li>
+      {[
+        { at: tolerance, label: "late" },
+        { at: noShow, label: "noShow" },
+        { at: duration, label: "ends" },
+      ]
+        .sort((a, b) => a.at - b.at)
+        .map((event) => (
+          <li key={event.label}>
+            <strong>{exampleClock(event.at, t)}</strong>
+            <span>{t(key(`reservations.${event.label}`))}</span>
+          </li>
+        ))}
+    </ol>
+  );
+}
+
+function TableScene({ values, task, t, fields }: SceneProps) {
+  const [age, setAge] = useState(20);
+  if (
+    task === "turnover" &&
+    ["requireCleanBeforeNewSession", "autoSetTableDirtyAfterSessionClose"].some(
+      (name) => typeof values[name] !== "boolean",
+    )
+  ) {
+    return (
+      <Invalid
+        names={[
+          "requireCleanBeforeNewSession",
+          "autoSetTableDirtyAfterSessionClose",
+        ]}
+        fields={fields}
+        t={t}
+      />
+    );
+  }
+  if (task === "turnover")
+    return (
+      <>
+        <ol className="bex-stages">
+          <li>{t(key("tables.closed"))}</li>
+          <li data-current={values.autoSetTableDirtyAfterSessionClose === true}>
+            {t(
+              key(
+                values.autoSetTableDirtyAfterSessionClose === true
+                  ? "tables.dirty"
+                  : "tables.noAutoDirty",
+              ),
+            )}
+          </li>
+          <li>{t(key("tables.nextSession"))}</li>
+        </ol>
+        <ul className="bex-rules">
+          <EffectRule
+            values={values}
+            name="requireCleanBeforeNewSession"
+            on="tables.cleanRequired"
+            off="tables.cleanOptional"
+            t={t}
+          />
+        </ul>
+      </>
+    );
+  const names = [
+    "occupiedTableAlertMinutes",
+    "waitingPaymentAlertMinutes",
+    "dirtyTableAlertMinutes",
+  ];
+  const limits = names.map((name) => readNumber(values, fields, name));
+  if (limits.some((limit) => limit === null))
+    return <Invalid names={names} fields={fields} t={t} />;
+  return (
+    <>
+      <ExampleRange
+        label={t(key("tables.age"))}
+        value={age}
+        max={Math.max(180, ...limits.map((limit) => limit! + 30))}
+        unit="min"
+        onChange={setAge}
+      />
+      <dl className="bex-table-states">
+        {names.map((name, index) => (
+          <div
+            key={name}
+            data-alert={limits[index]! > 0 && age >= limits[index]!}
+          >
+            <dt>{t(key(`tables.states.${index}`))}</dt>
             <dd>
-              {item.on && <Check size={15} aria-hidden="true" />}
-              {item.label}
+              {limits[index] === 0
+                ? t(key("tables.disabled"))
+                : t(
+                    key(
+                      age >= limits[index]! ? "tables.reached" : "tables.below",
+                    ),
+                    { limit: limits[index] },
+                  )}
             </dd>
           </div>
         ))}
       </dl>
-      <p className="gbr-scenario__disclaimer">
-        {t("settings.branches.common.scenario.disclaimer")}
-      </p>
-    </div>
+    </>
+  );
+}
+
+function MapScene({ values, task, t, fields }: SceneProps) {
+  const [age, setAge] = useState(20);
+  const [position, setPosition] = useState(53);
+  const gridId = useId();
+  const grid = readNumber(values, fields, "floorMapGridSize");
+  if (task === "grid") {
+    if (grid === null || typeof values.floorMapSnapToGrid !== "boolean")
+      return (
+        <Invalid
+          names={["floorMapGridSize", "floorMapSnapToGrid"]}
+          fields={fields}
+          t={t}
+        />
+      );
+    const snapped = values.floorMapSnapToGrid;
+    const x = snapped ? Math.round(position / grid) * grid : position;
+    return (
+      <>
+        <ExampleRange
+          label={t(key("map.position"))}
+          value={position}
+          min={0}
+          max={100}
+          unit="px"
+          onChange={setPosition}
+        />
+        <div className="bex-floor bex-floor--position">
+          <svg className="bex-floor-grid" aria-hidden="true">
+            <defs>
+              <pattern
+                id={gridId}
+                width={grid}
+                height={grid}
+                patternUnits="userSpaceOnUse"
+              >
+                <path
+                  d={`M ${grid} 0 L 0 0 0 ${grid}`}
+                  fill="none"
+                  stroke="currentColor"
+                />
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill={`url(#${gridId})`} />
+          </svg>
+          <div
+            className="bex-table bex-table--placed"
+            style={{ left: `${x}px` }}
+          >
+            <strong>01</strong>
+            <small>{x} px</small>
+          </div>
+        </div>
+        <p className="bex-result">
+          {t(key(snapped ? "map.snapped" : "map.free"), { size: grid })}
+        </p>
+      </>
+    );
+  }
+  const flags = [
+    "showTableTimers",
+    "showReservationBadgesOnMap",
+    "showCustomerNameOnOccupiedTable",
+  ];
+  if (flags.some((flag) => typeof values[flag] !== "boolean"))
+    return <Invalid names={flags} fields={fields} t={t} />;
+  return (
+    <>
+      <div className="bex-floor">
+        <div className="bex-table" data-state="occupied">
+          <strong>01</strong>
+          {values.showCustomerNameOnOccupiedTable === true ? (
+            <span>{t(key("map.sampleName"))}</span>
+          ) : null}
+          {values.showTableTimers === true ? <small>{age} min</small> : null}
+        </div>
+        <div className="bex-table">
+          <strong>02</strong>
+          {values.showReservationBadgesOnMap === true ? (
+            <span className="bex-reservation">18:00</span>
+          ) : null}
+        </div>
+      </div>
+      {values.showTableTimers === true ? (
+        <ExampleRange
+          label={t(key("map.elapsed"))}
+          value={age}
+          max={90}
+          unit="min"
+          onChange={setAge}
+        />
+      ) : (
+        <p className="bex-result">{t(key("map.noTimers"))}</p>
+      )}
+    </>
+  );
+}
+
+function PrintScene({ values, task, t }: SceneProps) {
+  const destination =
+    task === "bar" ? "bar" : task === "bill" ? "bill" : "kitchen";
+  const enabledKey =
+    destination === "bar"
+      ? "printBarTickets"
+      : destination === "bill"
+        ? "printCustomerBill"
+        : "printKitchenTickets";
+  const automaticKey =
+    destination === "bar"
+      ? "autoPrintBarOnOrderSent"
+      : "autoPrintKitchenOnOrderSent";
+  return (
+    <>
+      <div className="bex-ticket" data-muted={values[enabledKey] !== true}>
+        <strong className="bex-ticket__title">
+          {t(key(`print.${destination}`))}
+        </strong>
+        <span className="bex-ticket__mono">01 · {t(key("print.table"))}</span>
+        <AmountLine
+          label={t(key(destination === "bar" ? "print.drink" : "print.item"))}
+        >
+          1×
+        </AmountLine>
+        <span className="bex-ticket__tear" />
+      </div>
+      <ul className="bex-rules">
+        <EffectRule
+          values={values}
+          name={enabledKey}
+          on="print.enabled"
+          off="print.disabled"
+          t={t}
+        />
+        {destination !== "bill" && values[enabledKey] === true ? (
+          <EffectRule
+            values={values}
+            name={automaticKey}
+            on="print.automatic"
+            off="print.manual"
+            t={t}
+          />
+        ) : null}
+      </ul>
+      <p className="bex-note">{t(key("print.noDeviceClaim"))}</p>
+    </>
+  );
+}
+
+function SecurityScene({ values, task, t, fields }: SceneProps) {
+  const [idle, setIdle] = useState(10);
+  if (task === "access") {
+    const timeout = readNumber(values, fields, "sessionTimeoutMinutes");
+    if (timeout === null)
+      return (
+        <Invalid names={["sessionTimeoutMinutes"]} fields={fields} t={t} />
+      );
+    const max = Math.max(60, timeout + 5);
+    const shown = Math.min(idle, max);
+    return (
+      <>
+        <ExampleRange
+          label={t(key("security.idle"))}
+          value={shown}
+          max={max}
+          unit="min"
+          onChange={setIdle}
+        />
+        <div className="bex-state-object">
+          <span>{t(key("security.session"))}</span>
+          <strong>
+            {timeout === 0
+              ? t(key("security.noTimeout"))
+              : shown >= timeout
+                ? t(key("security.expired"))
+                : t(key("security.remaining"), { minutes: timeout - shown })}
+          </strong>
+        </div>
+        <ul className="bex-rules">
+          <EffectRule
+            values={values}
+            name="requireStrongPassword"
+            on="security.strongOn"
+            off="security.strongOff"
+            t={t}
+          />
+        </ul>
+      </>
+    );
+  }
+  return (
+    <>
+      <div
+        className="bex-notification"
+        data-muted={values.enableOperationalAlerts !== true}
+      >
+        <span>{t(key("security.central"))}</span>
+        <strong>{t(key("security.sampleAlert"))}</strong>
+      </div>
+      <ul className="bex-rules">
+        <EffectRule
+          values={values}
+          name="enableOperationalAlerts"
+          on="security.alertsOn"
+          off="security.alertsOff"
+          t={t}
+        />
+        <EffectRule
+          values={values}
+          name="enableSoundAlerts"
+          on="security.soundOn"
+          off="security.soundOff"
+          t={t}
+        />
+        <EffectRule
+          values={values}
+          name="enableBrowserNotifications"
+          on="security.browserOn"
+          off="security.browserOff"
+          t={t}
+        />
+      </ul>
+      <p className="bex-note">{t(key("security.permission"))}</p>
+    </>
+  );
+}
+
+const scenes: Record<string, (props: SceneProps) => ReactNode> = {
+  financial: FinancialScene,
+  cash: CashScene,
+  stock: StockScene,
+  orders: OrderScene,
+  production: ProductionScene,
+  reservations: ReservationScene,
+  tables: TableScene,
+  map: MapScene,
+  print: PrintScene,
+  security: SecurityScene,
+};
+
+/** Local examples only: no session patches, API calls or operational actions. */
+export function BranchScenario({
+  compact = false,
+  draft = {},
+  task,
+}: {
+  compact?: boolean;
+  draft?: SettingsDraft;
+  task?: string;
+}) {
+  const { t } = useTranslation();
+  const { props, engine, tasks } = useBranchTab();
+  if (!engine.data) return null;
+  const values: Values = compact
+    ? { ...engine.data, ...draft }
+    : { ...engine.data };
+  const selectedTask = task ?? tasks[0]?.id ?? "";
+  const Scene = scenes[props.group.id];
+  if (!Scene) return null;
+  return (
+    <section
+      className={`gbr-scenario gbr-scenario--${props.group.id} bex-scene${compact ? " gbr-scenario--compact bex-scene--compact" : ""}`}
+      data-example-task={selectedTask}
+    >
+      <header className="bex-heading">
+        <strong>{t(key(`titles.${props.group.id}`))}</strong>
+        <span className="bex-badge">{t(key("example"))}</span>
+      </header>
+      {compact && Object.keys(draft).length > 0 ? (
+        <p className="skit-pill skit-pill--warn">
+          {t("settings.branches.common.previewDraft")}
+        </p>
+      ) : null}
+      <Scene
+        key={`${props.group.id}:${selectedTask}`}
+        values={values}
+        task={selectedTask}
+        fields={props.group.rows}
+        t={t}
+      />
+      <p className="bex-disclaimer">{t(key("disclaimer"))}</p>
+    </section>
   );
 }

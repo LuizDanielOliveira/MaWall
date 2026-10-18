@@ -11,6 +11,71 @@
 const ptBRSinapseConfig = {
   settings: {
     sinapseArrival: {
+      workspace: {
+        navigation: "O que você quer ajustar na ALI?",
+        effective: "em vigor agora",
+        humanDecision: "A equipe decide e despacha cada corrida",
+        layersTitle: "O que define o modo em vigor",
+        environment: "Servidor",
+        account: "Empresa",
+        branch: "Filial salva",
+        assistAllowed: "Sugestões liberadas",
+        observeOnly: "Sugestões não liberadas",
+        limiting: "Limita agora",
+        requested: "Escolha da filial:",
+        draft: "Rascunho",
+        unsaved: "Há ajustes gerais ainda não salvos",
+        savedState: "Sem alterações nos ajustes gerais",
+        discard: "Descartar ajustes gerais",
+        inheritedValue: "Padrão da filial: {{value}} · vazio para herdar",
+        vehicles: {
+          BIKE: "Bicicleta",
+          BICYCLE: "Bicicleta",
+          MOTORCYCLE: "Moto",
+          MOTO: "Moto",
+          CAR: "Carro",
+          WALK: "A pé",
+          OTHER: "Outro",
+        },
+        example: "Exemplo",
+        draftExample: "Exemplo · rascunho",
+        journeyTitle: "Como os parâmetros entram na corrida",
+        preparation: "1. Preparo",
+        pickup: "2. Coleta",
+        stop: "3. Parada",
+        return: "4. Retorno",
+        fallback: "por item, sem histórico",
+        pickupMargin: "margem após o preparo",
+        eachStop: "atendimento por destino",
+        included: "Incluído",
+        excluded: "Fora do cálculo",
+        availability: "para a próxima corrida",
+        exampleHint:
+          "Sequência ilustrativa com os parâmetros abaixo. Não representa uma entrega nem uma previsão de chegada; preparo, espera e trajeto dependem da operação.",
+        qualitySave:
+          "As políticas são salvas no botão acima. Embalagens e regras abaixo têm seus próprios botões de salvar.",
+        tasks: {
+          mode: "Modo da ALI",
+          timing: "Tempos e capacidade",
+          router: "Roteirizador",
+          quality: "Qualidade",
+          couriers: "Entregadores",
+          outcomes: "Resultados",
+        },
+        taskHints: {
+          mode: "Defina a participação da ALI. A escolha só passa a valer depois de salvar, respeitando os limites do servidor e da empresa.",
+          timing:
+            "Ajuste a rotina da cozinha e os limites de uma corrida. O exemplo acompanha suas alterações antes de salvar.",
+          router:
+            "Escolha como estimar os trajetos e confira a disponibilidade real do serviço. O limite diário controla consultas ao provedor.",
+          quality:
+            "Escolha como reagir aos limites de qualidade; depois associe embalagens e regras ao cardápio.",
+          couriers:
+            "Personalize apenas quem precisa de limites diferentes. Campos vazios herdam os valores salvos da filial; cada linha é salva separadamente.",
+          outcomes:
+            "Compare o que foi previsto com os registros das entregas. Abra os resultados quando quiser consultar; esta área não altera configurações.",
+        },
+      },
       ui: {
         eyebrow: "Planejamento das entregas",
         current: "Funcionando agora",
