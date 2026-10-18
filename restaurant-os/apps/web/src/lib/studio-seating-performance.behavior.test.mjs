@@ -178,3 +178,33 @@ test('compact geometry preserves rectangular versus round footprints and never i
     } finally { empty.dispose(); seated.dispose(); excessive.dispose(); }
   } finally { material.dispose(); }
 });
+
+test('batches share one material per finish across tables and bake roughness/metalness per vertex', async t => {
+  const h = await fixture(t, function TwoTables({ secondWidth = 1.2, ...p }) {
+    return React.createElement(React.Fragment, null,
+      React.createElement(StudioSeating, p),
+      React.createElement('group', { position: [4, 0, 0] }, React.createElement(StudioSeating, { ...p, width: secondWidth, appearance: { ...p.appearance, color: '#224466' } })));
+  });
+  const scene = await h.render(props);
+  const [first, second] = batches(scene);
+  assert.ok(first && second, 'both tables baked');
+  const materials = batch => batch.children.map(mesh => mesh.material);
+  assert.deepEqual(new Set(materials(second)), new Set(materials(first)), 'a recoloured table borrows the same finishes');
+  for (const mesh of meshes(first)) {
+    const surface = mesh.geometry.getAttribute('studioSurface');
+    assert.ok(surface && surface.count === mesh.geometry.getAttribute('position').count, 'every vertex carries roughness and metalness');
+    assert.equal(mesh.material.customProgramCacheKey(), 'mawall-vertex-surface-v1');
+  }
+  const values = new Set(meshes(first).flatMap(mesh => Array.from(mesh.geometry.getAttribute('studioSurface').array)));
+  assert.ok(values.size > 2, 'pieces with different roughness/metalness share a draw without losing their values');
+  const keys = new Set(materials(first).map(material => material.userData.studioBatchKey));
+  assert.equal(keys.size, first.children.length, 'one draw per remaining shader finish');
+  let disposed = 0;
+  materials(first).forEach(material => material.addEventListener('dispose', () => { disposed++; }));
+  const rebaked = await h.render({ ...props, secondWidth: 1.8 });
+  assert.equal(batches(rebaked)[0], first, 'the untouched table keeps its batch');
+  assert.notEqual(batches(rebaked)[1], second, 'the edited table rebakes');
+  assert.equal(disposed, 0, 'rebaking one table keeps the finishes the other still uses');
+  await h.close();
+  assert.equal(disposed, first.children.length, 'the last batch released disposes each shared finish once');
+});
