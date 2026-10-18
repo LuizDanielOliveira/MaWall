@@ -69,6 +69,7 @@ test("all settings sheets keep the design guard, tokens, flat surfaces and acces
   const sheets = [
     join(kitDir, "settings-kit.css"),
     join(kitDir, "settings-motion.css"),
+    join(kitDir, "settings-page.css"),
     join(kitDir, "kit-inputs.css"),
     join(kitDir, "kit-help.css"),
     join(generalDir, "general.css"),
@@ -579,6 +580,152 @@ function withLayout(run) {
     window.HTMLElement.prototype.getClientRects = original;
   });
 }
+
+test("page modules expose real editors immediately on desktop and mobile, without a modal, and still guard draft navigation", async () => {
+  const media = window.matchMedia;
+  try {
+    for (const mobile of [false, true]) {
+      window.matchMedia = (query) => ({
+        matches: mobile,
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      });
+      const { KitShell, def, discarded } = shellHarness();
+      const screen = await mount(KitShell, { def, layout: "page" });
+      const q = (selector) => screen.element.querySelector(selector);
+      try {
+        await waitFor(() =>
+          q('.skit-editor [data-panel-host="simples"]:not([hidden])'),
+        );
+        assert.equal(
+          q('[role="dialog"], [aria-modal="true"], .skit-scrim'),
+          null,
+        );
+        assert.equal(
+          q(".skit-card"),
+          null,
+          "the module is available without an intermediary open card",
+        );
+        assert.equal(
+          q('.skit-nav [data-panel-link="simples"]').getAttribute(
+            "aria-current",
+          ),
+          "page",
+        );
+        await click(q('[data-panel-link="rascunho"]'));
+        await waitFor(() =>
+          q('.skit-host:not([hidden]) input[aria-label="minutos"]'),
+        );
+        await input(q(".skit-host:not([hidden]) input"), "15");
+        await click(q('[data-panel-link="simples"]'));
+        assert.ok(
+          q(".skit-foot--discard"),
+          "leaving a dirty page asks before losing the draft",
+        );
+        assert.equal(q(".skit-host:not([hidden]) input").value, "15");
+        const keep = [...screen.element.querySelectorAll("button")].find(
+          (node) => node.textContent === "settings.kit.footer.keepEditing",
+        );
+        await click(keep);
+        assert.equal(q(".skit-host:not([hidden]) input").value, "15");
+        await click(q('[data-panel-link="simples"]'));
+        const discard = [...screen.element.querySelectorAll("button")].find(
+          (node) => node.textContent === "settings.kit.footer.discardConfirm",
+        );
+        await click(discard);
+        await waitFor(() =>
+          q('.skit-host[data-panel-host="simples"]:not([hidden])'),
+        );
+        assert.deepEqual(discarded, ["15"]);
+        assert.equal(q('[role="dialog"]'), null);
+      } finally {
+        await screen.unmount();
+      }
+    }
+  } finally {
+    window.matchMedia = media;
+  }
+});
+
+test("branch workspaces keep a useful overview and navigate to a page editor rather than a drawer", async () => {
+  const { KitShell, def } = shellHarness();
+  const screen = await mount(KitShell, {
+    def,
+    layout: "page",
+    pageOverview: true,
+  });
+  try {
+    const card = screen.element.querySelector('[data-card="simples"] button');
+    assert.ok(card);
+    assert.equal(card.hasAttribute("aria-haspopup"), false);
+    await click(card);
+    await waitFor(() => screen.element.querySelector(".skit-editor"));
+    assert.equal(
+      screen.element.querySelector('.skit-scrim, [role="dialog"]'),
+      null,
+    );
+    const home = [
+      ...screen.element.querySelectorAll(".skit-page-nav button"),
+    ].find((node) => node.textContent === "settings.teste.areas.inicio.label");
+    await click(home);
+    assert.ok(screen.element.querySelector('[data-card="simples"]'));
+    assert.equal(screen.element.querySelector(".skit-editor"), null);
+  } finally {
+    await screen.unmount();
+  }
+});
+
+test("mobile page preview opens explicitly, returns focus and preserves the editor draft", async () => {
+  const media = window.matchMedia;
+  window.matchMedia = (query) => ({
+    matches: true,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  const { KitShell, def } = shellHarness();
+  await withLayout(async () => {
+    const screen = await mount(KitShell, {
+      def,
+      layout: "page",
+      preview: React.createElement("p", null, "previa da filial"),
+    });
+    try {
+      await click(screen.element.querySelector('[data-panel-link="rascunho"]'));
+      await waitFor(() =>
+        screen.element.querySelector(".skit-host:not([hidden]) input"),
+      );
+      await input(
+        screen.element.querySelector(".skit-host:not([hidden]) input"),
+        "15",
+      );
+      const opener = screen.element.querySelector(
+        '.skit-editor button[aria-label="settings.kit.preview.show"]',
+      );
+      opener.focus();
+      await click(opener);
+      const preview = screen.element.querySelector(".skit-preview");
+      assert.equal(preview.getAttribute("aria-modal"), "true");
+      assert.match(preview.textContent, /previa da filial/);
+      await click(preview.querySelector(".skit-preview__close"));
+      await waitFor(() => document.activeElement === opener);
+      assert.equal(
+        screen.element.querySelector(".skit-host:not([hidden]) input").value,
+        "15",
+      );
+      assert.equal(screen.element.querySelector(".skit-foot--discard"), null);
+      assert.equal(
+        screen.element.querySelector(".skit-shell").dataset.previewOpen,
+        "false",
+      );
+    } finally {
+      await screen.unmount();
+    }
+  }).finally(() => {
+    window.matchMedia = media;
+  });
+});
 
 test("the shell opens one-task panels as modal dialogs, moves the focus in and back, traps Tab both ways and asks before discarding a draft", async () => {
   const { KitShell, def, discarded } = shellHarness();

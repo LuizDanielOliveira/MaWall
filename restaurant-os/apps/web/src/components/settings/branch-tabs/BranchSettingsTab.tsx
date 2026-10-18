@@ -165,6 +165,8 @@ export default function BranchSettingsTab(props: BranchSettingsTabProps) {
   return (
     <BranchContext.Provider value={context}>
       <KitShell
+        layout="page"
+        pageOverview
         def={def}
         sessionScope={props.sessionScope}
         settingsNav={props.settingsNav}

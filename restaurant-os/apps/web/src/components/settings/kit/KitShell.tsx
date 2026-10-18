@@ -17,6 +17,7 @@ import { isRemoteAuthorityKnown } from "../../../lib/remote-data-state";
 import { RemoteDataBoundary } from "../../remote-data/RemoteDataBoundary";
 import "./settings-kit.css";
 import "./settings-motion.css";
+import "./settings-page.css";
 import {
   KitShellContext,
   useKitShell,
@@ -88,6 +89,10 @@ const KitIndex = lazy(() =>
  */
 export type KitShellProps = {
   def: KitTabDef;
+  /** Full settings modules are pages; focused General editors keep the board. */
+  layout?: "board" | "page";
+  /** A useful overview remains the starting point for branch rule groups. */
+  pageOverview?: boolean;
   /**
    * A identidade da sessao (a mesma do rascunho de Configuracoes): com ela a
    * casca retoma o lugar depois de uma remontagem. Sem ela (teste), cada
@@ -130,7 +135,9 @@ export type KitShellProps = {
 };
 
 export function KitShell(props: KitShellProps) {
+  const { t } = useTranslation();
   const { def } = props;
+  const page = props.layout === "page";
   const host = useRef<HTMLDivElement>(null);
   useShellHeight(host, "--skit-height");
   const mobile = useMediaQuery(KIT_MOBILE_QUERY);
@@ -143,7 +150,17 @@ export function KitShell(props: KitShellProps) {
   // ou a pessoa esta chegando agora?
   const [resume] = useState(() => kitShouldResume(memory, Date.now()));
   const [route, setRoute] = useState<KitRoute>(() => {
-    const start = { area: startArea, panel: null, tab: null, index: false };
+    const panel =
+      page && !props.pageOverview
+        ? (Object.values(def.panels).find((item) => item.area === startArea)
+            ?.id ?? null)
+        : null;
+    const start = {
+      area: startArea,
+      panel,
+      tab: panel ? kitResolveTab(def, panel, null) : null,
+      index: false,
+    };
     const before = resume ? memory.route : null;
     // O registro pode ter mudado no meio (uma permissao): so volta ao que
     // ainda existe.
@@ -151,14 +168,24 @@ export function KitShell(props: KitShellProps) {
       return start;
     if (before.panel && !def.panels[before.panel])
       return { ...start, area: before.area };
+    if (page && !props.pageOverview && !before.panel) {
+      const panel =
+        Object.values(def.panels).find((item) => item.area === before.area)
+          ?.id ?? start.panel;
+      return {
+        ...before,
+        panel,
+        tab: panel ? kitResolveTab(def, panel, null) : null,
+        index: false,
+      };
+    }
     return { ...before, index: false };
   });
   // Paineis ja abertos ficam montados (escondidos): fechar a gaveta nunca
   // apaga o que um editor guarda em memoria.
   const [mounted, setMounted] = useState<string[]>(() => {
-    if (!resume) return [];
-    const before = memory.mounted.filter((id) => def.panels[id]);
-    const open = memory.route?.panel;
+    const before = resume ? memory.mounted.filter((id) => def.panels[id]) : [];
+    const open = route.panel;
     return open && def.panels[open] && !before.includes(open)
       ? [...before, open]
       : before;
@@ -245,9 +272,24 @@ export function KitShell(props: KitShellProps) {
     def.areas.some((area) => area.id === route.area) &&
     (!route.panel || Boolean(def.panels[route.panel]));
   useEffect(() => {
-    if (!known)
-      setRoute({ area: startArea, panel: null, tab: null, index: false });
-  }, [known, startArea]);
+    if (!known) {
+      const panel =
+        page && !props.pageOverview
+          ? (Object.values(def.panels).find((item) => item.area === startArea)
+              ?.id ?? null)
+          : null;
+      if (panel)
+        setMounted((current) =>
+          current.includes(panel) ? current : [...current, panel],
+        );
+      setRoute({
+        area: startArea,
+        panel,
+        tab: panel ? kitResolveTab(def, panel, null) : null,
+        index: false,
+      });
+    }
+  }, [known, startArea, page, def, props.pageOverview]);
 
   const prewarm = props.prewarm;
   useEffect(() => {
@@ -328,13 +370,29 @@ export function KitShell(props: KitShellProps) {
     (area: string) =>
       guarded(() => {
         const closing = route.panel;
+        const panel =
+          page && !props.pageOverview
+            ? (Object.values(def.panels).find((item) => item.area === area)
+                ?.id ?? null)
+            : null;
         startTransition(() => {
           setPending(null);
-          setRoute({ area, panel: null, tab: null, index: false });
+          if (panel)
+            setMounted((current) =>
+              current.includes(panel) ? current : [...current, panel],
+            );
+          setRoute({
+            area,
+            panel,
+            tab: panel
+              ? kitResolveTab(def, panel, lastTabs.current[panel])
+              : null,
+            index: false,
+          });
         });
         if (closing) opener.current = null;
       }),
-    [guarded, route.panel],
+    [guarded, route.panel, page, def, props.pageOverview],
   );
 
   const openPanel = useCallback(
@@ -373,6 +431,7 @@ export function KitShell(props: KitShellProps) {
   );
 
   const closePanel = useCallback(() => {
+    if (page && !props.pageOverview) return;
     const closing = route.panel;
     if (!closing) return;
     guarded(() => {
@@ -380,7 +439,7 @@ export function KitShell(props: KitShellProps) {
       setRoute((current) => ({ ...current, panel: null, tab: null }));
       restoreFocus(closing);
     });
-  }, [guarded, restoreFocus, route.panel]);
+  }, [guarded, restoreFocus, route.panel, page, props.pageOverview]);
 
   const setTab = useCallback(
     (tab: string) => {
@@ -463,6 +522,7 @@ export function KitShell(props: KitShellProps) {
       closeIndex,
       mobile,
       compositeDraft,
+      inlinePanels: page,
     }),
     [
       def,
@@ -475,6 +535,7 @@ export function KitShell(props: KitShellProps) {
       closeIndex,
       mobile,
       compositeDraft,
+      page,
     ],
   );
 
@@ -525,6 +586,7 @@ export function KitShell(props: KitShellProps) {
         ref={host}
         className="skit-shell"
         data-kit-tab={def.id}
+        data-layout={page ? "page" : "board"}
         data-area={route.area}
         data-panel-open={route.panel ? "true" : "false"}
         data-index-open={route.index ? "true" : "false"}
@@ -532,7 +594,7 @@ export function KitShell(props: KitShellProps) {
         data-preview={props.preview ? "true" : "false"}
         data-preview-open={previewOpen ? "true" : "false"}
       >
-        {mobile ? (
+        {mobile && !page ? (
           <KitMobile
             settingsNav={props.settingsNav}
             crumbNote={props.crumbNote}
@@ -547,6 +609,8 @@ export function KitShell(props: KitShellProps) {
           />
         ) : (
           <KitNav
+            directPanels={page}
+            overview={props.pageOverview}
             settingsNav={props.settingsNav}
             crumbNote={props.crumbNote}
             summary={props.summary}
@@ -556,6 +620,7 @@ export function KitShell(props: KitShellProps) {
           />
         )}
         <KitStage
+          page={page}
           mounted={mounted}
           chromes={chromes}
           publish={publish}
@@ -577,7 +642,20 @@ export function KitShell(props: KitShellProps) {
           remote={remote}
           holdTitleFocus={holdTitleFocus}
         />
-        {props.preview ? (
+        {props.preview && page && !mobile ? (
+          <aside
+            className="skit-page-preview"
+            aria-label={t("settings.kit.preview.title")}
+          >
+            <h2>{t("settings.kit.preview.title")}</h2>
+            <span className="skit-pill">
+              {t(
+                `settings.kit.preview.${props.previewDraft ? "draft" : (props.previewKind ?? "current")}`,
+              )}
+            </span>
+            {props.preview}
+          </aside>
+        ) : props.preview ? (
           <KitPreview
             open={previewOpen}
             draft={Boolean(props.previewDraft)}
@@ -665,6 +743,7 @@ function KitPreview({
 }
 
 function KitStage({
+  page,
   mounted,
   chromes,
   publish,
@@ -678,6 +757,7 @@ function KitStage({
   remote,
   holdTitleFocus,
 }: {
+  page?: boolean;
   mounted: string[];
   chromes: Partial<Record<string, KitChromeEntry>>;
   publish: (panel: string, entry: KitChromeEntry | null) => void;
@@ -705,6 +785,7 @@ function KitStage({
   const board = useMemo(() => (Board ? <Board /> : null), [Board]);
   const drawer = (
     <KitDrawer
+      inline={page}
       mounted={mounted}
       chromes={chromes}
       publish={publish}
@@ -713,6 +794,7 @@ function KitStage({
       onConfirmDiscard={onConfirmDiscard}
       remote={remote}
       holdTitleFocus={holdTitleFocus}
+      onShowPreview={page && shell.mobile ? onShowPreview : undefined}
     />
   );
   const indexView =
@@ -726,6 +808,49 @@ function KitStage({
         />
       </Suspense>
     ) : null;
+  if (page) {
+    if (!route.panel) {
+      return (
+        <section className="skit-page skit-page--overview">
+          <header className="skit-ahead">
+            <div className="skit-ahead__text">
+              <h2>{t(`${def.i18n}.areas.${area?.id}.label`)}</h2>
+              <p>{t(`${def.i18n}.areas.${area?.id}.question`)}</p>
+            </div>
+            {shell.mobile && onShowPreview && (
+              <button
+                type="button"
+                className="skit-btn"
+                onClick={onShowPreview}
+              >
+                <Eye size={16} aria-hidden="true" />
+                {t("settings.kit.preview.show")}
+              </button>
+            )}
+          </header>
+          {remote && kitRemoteCovers(remote, { area: area?.id }) ? (
+            <RemoteDataBoundary
+              state={remote.state}
+              updatedAt={remote.updatedAt}
+              surface={remote.surface}
+              onRetry={remote.onRetry}
+              blockInteractionWhenStale
+            >
+              {board}
+            </RemoteDataBoundary>
+          ) : (
+            board
+          )}
+        </section>
+      );
+    }
+    return (
+      <section className="skit-page">
+        {notes ? <div className="skit-stage__notes">{notes}</div> : null}
+        {drawer}
+      </section>
+    );
+  }
   // Celular: o Inicio e a area moram em `KitMobile`; o palco so hospeda o que
   // vira folha cheia por cima deles — o indice e a gaveta.
   if (shell.mobile)

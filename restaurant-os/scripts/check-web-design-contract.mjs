@@ -23,6 +23,7 @@ const visualCssFiles = [
   // enter the same flat-design guard, without exceptions or higher limits.
   "apps/web/src/components/settings/kit/settings-kit.css",
   "apps/web/src/components/settings/kit/settings-motion.css",
+  "apps/web/src/components/settings/kit/settings-page.css",
   "apps/web/src/components/settings/kit/kit-inputs.css",
   "apps/web/src/components/settings/kit/kit-help.css",
   "apps/web/src/components/settings/general/general.css",

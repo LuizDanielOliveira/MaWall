@@ -65,7 +65,7 @@ export function KitCard({
           <button
             type="button"
             className="skit-card__open"
-            aria-haspopup="dialog"
+            aria-haspopup={shell.inlinePanels ? undefined : "dialog"}
             onClick={() => shell.openPanel(panel, tab ?? null)}
           >
             {t(`${shell.def.i18n}.panels.${panel}.title`)}

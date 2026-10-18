@@ -52,6 +52,7 @@ export default function SpecialSettingsTab(props: SpecialSettingsTabProps) {
     <SpecialSettingsContext.Provider value={props}>
       <div className="ssec-tab" data-special-settings={sectionId}>
         <KitShell
+          layout="page"
           key={`${sectionId}:${props.sessionScope ?? ""}`}
           def={def}
           sessionScope={props.sessionScope}

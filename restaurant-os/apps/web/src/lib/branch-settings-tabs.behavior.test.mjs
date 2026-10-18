@@ -13,7 +13,7 @@ import {
 } from "./test-support/component-harness.mjs";
 import { SETTINGS_CROSS_RULES } from "./settings-cross-rules.js";
 
-// The new task drawers retain the legacy SettingsCenter behavior. Only the
+// The page editors retain the legacy SettingsCenter behavior. Only the
 // network and browser connectivity are replaced; the engine, shell, drawer,
 // draft acknowledgement, cross-rules, help and inputs all run as shipped.
 const require = createRequire(import.meta.url);
@@ -27,6 +27,11 @@ const model = loadComponent("components/settings/branch-tabs/branch-model.ts");
 let server;
 let online = true;
 const formatting = {
+  formatCurrency: (cents) =>
+    (cents / 100).toLocaleString("pt-BR", {
+      style: "currency",
+      currency: "BRL",
+    }),
   formatTime: () => "12:00",
   formatDateTime: () => "12:00",
   formatRelativeTime: () => "now",
@@ -146,8 +151,8 @@ async function open(group = "financial", options = {}) {
     button,
     control,
     async panel(id) {
-      await waitFor(() => q(`[data-card="${id}"] .skit-card__open`));
-      await click(q(`[data-card="${id}"] .skit-card__open`));
+      await waitFor(() => q(`[data-panel-link="${id}"]`));
+      await click(q(`[data-panel-link="${id}"]`));
       await waitFor(() => q(`[data-panel-host="${id}"]`));
     },
     async group(id) {
@@ -621,7 +626,7 @@ test("printer devices remain reachable when branch settings cannot be read", asy
     const nav = () =>
       [...env.view.element.querySelectorAll("button")].find((node) =>
         node.textContent.includes(
-          "settings.branches.print.areas.devices.label",
+          "settings.branches.print.panels.devices.title",
         ),
       );
     await waitFor(nav);

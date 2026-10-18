@@ -5,6 +5,7 @@ import { KitBoard, KitCard } from "../kit/KitCard";
 import { useKitShell } from "../kit/kit-context";
 import { useBranchTab } from "./branch-context";
 import { taskDraft, taskFields, type BranchTask } from "./branch-model";
+import { BranchScenario } from "./BranchScenario";
 
 function useValueLabel() {
   const { t, i18n } = useTranslation();
@@ -51,7 +52,19 @@ function TaskValues({
           <dt>
             <FieldName field={field} />
           </dt>
-          <dd data-kind={field.type}>{valueLabel(field, values[field.key])}</dd>
+          <dd
+            data-kind={field.type}
+            data-enabled={
+              field.type === "toggle"
+                ? String(values[field.key] === true)
+                : undefined
+            }
+          >
+            {field.type === "toggle" && values[field.key] === true && (
+              <Check size={13} aria-hidden="true" />
+            )}
+            {valueLabel(field, values[field.key])}
+          </dd>
         </div>
       ))}
     </dl>
@@ -94,11 +107,14 @@ export function BranchBoard() {
   return (
     <KitBoard area="inicio" className={`gbr-board gbr-board--${tasks.length}`}>
       <section className="gbr-overview skit-card--span3">
-        <Settings2 size={24} aria-hidden="true" />
-        <div>
+        <div className="gbr-overview__copy">
+          <span className="gbr-overview__mark">
+            <Settings2 size={24} aria-hidden="true" />
+          </span>
           <h2>{t(`${prefix}.home.title`)}</h2>
           <p>{t(`${prefix}.home.description`)}</p>
         </div>
+        <BranchScenario />
       </section>
       {tasks.map((task) => (
         <KitCard
@@ -185,6 +201,7 @@ export function BranchPreview() {
         )}
       </p>
       <h3>{t(`${prefix}.panels.${task.id}.title`)}</h3>
+      {shell.route.panel && <BranchScenario compact />}
       <TaskValues task={task} preview />
       <p>{t(`${prefix}.panels.${task.id}.impact`)}</p>
       <p className="gbr-muted">{t(`${prefix}.panels.${task.id}.where`)}</p>

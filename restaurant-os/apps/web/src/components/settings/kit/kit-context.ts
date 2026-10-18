@@ -30,6 +30,8 @@ export type KitShellApi = {
   mobile: boolean;
   /** Ha rascunho composto nao salvo em algum painel. */
   compositeDraft: boolean;
+  /** Full modules open in the page rather than an overlay. */
+  inlinePanels?: boolean;
 };
 
 export const KitShellContext = createContext<KitShellApi | null>(null);
