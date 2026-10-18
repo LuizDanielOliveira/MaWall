@@ -46,3 +46,9 @@ A conferência visual usa o painel local autenticado, em desktop e celular.
 Isso não substitui homologação fiscal, equipamento físico ou deploy em
 produção. A integração na main exige a atestação completa da árvore final
 segundo CONTRIBUTING.md.
+
+Os rótulos do consumo da assinatura chegam nas partes de idioma existentes
+de Configurações e Plataforma, com um catálogo compartilhado. As duas rotas
+registram o mesmo texto antes de montar o medidor; a troca de idioma segue
+o registro de partes. O núcleo não carrega esse texto nas demais rotas. Essa
+fronteira mantém os orçamentos de bundle existentes, sem aumentar seus tetos.
