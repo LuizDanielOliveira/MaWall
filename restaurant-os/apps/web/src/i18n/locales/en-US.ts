@@ -3660,7 +3660,7 @@ const enUS: TranslationResource = {
       retry: "Try again",
       kicker: "Commercial",
       title: "Plan and usage",
-      subtitle: "Effective tenant limits, including still-active reservations.",
+      subtitle: "Account usage and limits, including amounts still reserved.",
       refreshing: "Refreshing",
       refresh: "Refresh",
       currentPlan: "Current plan",

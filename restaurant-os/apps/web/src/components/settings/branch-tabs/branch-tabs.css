@@ -675,3 +675,41 @@
     max-width: none;
   }
 }
+/* Keep the actual adjustments within reach when the contextual rail is hidden. */
+@container skit (max-width: 75rem) {
+  .gbr-overview {
+    padding: 1.25rem;
+    gap: 1rem;
+  }
+  .gbr-overview__mark {
+    display: none;
+  }
+  .gbr-overview h2 {
+    margin-top: 0;
+    font-size: 1.375rem;
+  }
+  .gbr-overview .gbr-scenario__caption,
+  .gbr-overview .gbr-receipt,
+  .gbr-overview .gbr-time-window,
+  .gbr-overview .gbr-stock-shelf,
+  .gbr-overview .gbr-shield,
+  .gbr-overview .gbr-print-sample,
+  .gbr-overview .gbr-scenario__floor,
+  .gbr-overview .gbr-scenario__flow {
+    display: none;
+  }
+  .gbr-overview .gbr-scenario__metrics dt {
+    min-height: 0;
+  }
+  .gbr-overview .gbr-scenario__metrics dd {
+    font-size: 1.125rem;
+  }
+  .gbr-overview .gbr-scenario__disclaimer {
+    margin-top: 0.5rem;
+  }
+}
+@container skit (min-width: 75.001rem) {
+  .gbr-overview .gbr-scenario--financial .gbr-scenario__metrics {
+    display: none;
+  }
+}

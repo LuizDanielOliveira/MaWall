@@ -261,9 +261,11 @@ export function KitDrawer({
               </Heading>
               <p className="skit-drawer__where">
                 <Eye size={14} aria-hidden="true" />
-                {t("settings.kit.drawer.where", {
-                  where: t(`${def.i18n}.panels.${open}.where`),
-                })}
+                {inline
+                  ? t(`${def.i18n}.panels.${open}.where`)
+                  : t("settings.kit.drawer.where", {
+                      where: t(`${def.i18n}.panels.${open}.where`),
+                    })}
               </p>
             </div>
             {inline && onShowPreview && (

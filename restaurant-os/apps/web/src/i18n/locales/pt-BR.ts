@@ -3829,7 +3829,7 @@ const ptBR = {
       retry: "Tentar novamente",
       kicker: "Comercial",
       title: "Plano e uso",
-      subtitle: "Limites efetivos do tenant, incluindo reservas ainda ativas.",
+      subtitle: "Uso e limites da conta, incluindo o que ainda está reservado.",
       refreshing: "Atualizando",
       refresh: "Atualizar",
       currentPlan: "Plano atual",
