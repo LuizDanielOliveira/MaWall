@@ -247,7 +247,11 @@
   max-width: 64rem;
   grid-template-columns: minmax(0, 1fr);
 }
-.pws-receiving > *,
+.pws-receiving > header,
+.pws-receiving > ol,
+.pws-receiving > dl,
+.pws-receiving > section,
+.pws-receiving > p,
 .pws-receiving .srp__field {
   min-width: 0;
 }
