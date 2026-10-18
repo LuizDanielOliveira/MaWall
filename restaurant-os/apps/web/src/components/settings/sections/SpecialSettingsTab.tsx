@@ -29,6 +29,7 @@ export default function SpecialSettingsTab(props: SpecialSettingsTabProps) {
       id: sectionId,
       i18n: `settings.sections.${sectionId}`,
       titleKey: SPECIAL_SECTION_TITLE_KEYS[sectionId],
+      moduleHeading: true,
       areas: [{ id: "inicio", icon: LayoutGrid, tone: "brand" }],
       panels: Object.fromEntries(
         tasks.map((task) => [
@@ -52,6 +53,7 @@ export default function SpecialSettingsTab(props: SpecialSettingsTabProps) {
     <SpecialSettingsContext.Provider value={props}>
       <div className="ssec-tab" data-special-settings={sectionId}>
         <KitShell
+          layout="page"
           key={`${sectionId}:${props.sessionScope ?? ""}`}
           def={def}
           sessionScope={props.sessionScope}

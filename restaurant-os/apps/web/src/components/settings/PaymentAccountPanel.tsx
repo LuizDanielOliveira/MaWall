@@ -1,6 +1,8 @@
 import { DialogPresence, DialogSurface } from "../../ui/dialog-presence";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ReceivingPath } from "./ReceivingPath";
+import "./personal-workspaces.css";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
@@ -362,10 +364,41 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
   }
 
   return (
-    <div className="pac" data-pac-state={situacao}>
+    <div className="pac pws-receiving" data-pac-state={situacao}>
       <Cabecalho />
+      <ReceivingPath current="account" />
 
       {avisos}
+
+      <dl
+        className="pws-facts"
+        aria-label={t("settings.personalWorkspace.receiving.online")}
+      >
+        <div>
+          <dt>{t("settings.personalWorkspace.receiving.account")}</dt>
+          <dd>
+            {status.displayName ??
+              status.accountRef ??
+              t(`settings.paymentAccount.state.${cracha.chave}`)}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("settings.personalWorkspace.receiving.pix")}</dt>
+          <dd>
+            {t(
+              `settings.personalWorkspace.receiving.${!storefront ? "unread" : storefront.pixMode === "disabled" ? "no" : "yes"}`,
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("settings.personalWorkspace.receiving.card")}</dt>
+          <dd>
+            {t(
+              `settings.personalWorkspace.receiving.${!storefront ? "unread" : storefront.cardOffered ? "yes" : "no"}`,
+            )}
+          </dd>
+        </div>
+      </dl>
 
       <section className="pac__card">
         <div className="pac__status">
@@ -590,49 +623,52 @@ export function PaymentAccountPanel({ token, canManage }: Props) {
           </p>
         ) : null}
 
-        <DialogPresence>{confirmandoTroca && situacao === "VINCULADA" ? (
-          <DialogSurface as="div"
-            className="pac__confirm"
-            id="pac-relink-confirm"
-            ref={trocaRef}
-            role="alertdialog"
-            aria-labelledby="pac-relink-confirm-text"
-            tabIndex={-1}
-          >
-            <p className="pac__hint" id="pac-relink-confirm-text">
-              {t("settings.paymentAccount.relink.body", {
-                account: status.accountRef ?? "—",
-              })}
-            </p>
-            <p className="pac__hint">
-              {t("settings.paymentAccount.environment.confirm", {
-                environment: t(
-                  `settings.paymentAccount.environment.${ambienteDoVinculo}`,
-                ),
-              })}
-            </p>
-            <div className="pac__actions">
-              <button
-                type="button"
-                className="pac__btn pac__btn--primary"
-                disabled={emTrabalho}
-                onClick={() => vincular.mutate()}
-              >
-                {vincular.isPending
-                  ? t("settings.paymentAccount.actions.opening")
-                  : t("settings.paymentAccount.relink.confirm")}
-              </button>
-              <button
-                type="button"
-                className="pac__btn"
-                disabled={emTrabalho}
-                onClick={() => setConfirmandoTroca(false)}
-              >
-                {t("settings.paymentAccount.relink.cancel")}
-              </button>
-            </div>
-          </DialogSurface>
-        ) : null}</DialogPresence>
+        <DialogPresence>
+          {confirmandoTroca && situacao === "VINCULADA" ? (
+            <DialogSurface
+              as="div"
+              className="pac__confirm"
+              id="pac-relink-confirm"
+              ref={trocaRef}
+              role="alertdialog"
+              aria-labelledby="pac-relink-confirm-text"
+              tabIndex={-1}
+            >
+              <p className="pac__hint" id="pac-relink-confirm-text">
+                {t("settings.paymentAccount.relink.body", {
+                  account: status.accountRef ?? "—",
+                })}
+              </p>
+              <p className="pac__hint">
+                {t("settings.paymentAccount.environment.confirm", {
+                  environment: t(
+                    `settings.paymentAccount.environment.${ambienteDoVinculo}`,
+                  ),
+                })}
+              </p>
+              <div className="pac__actions">
+                <button
+                  type="button"
+                  className="pac__btn pac__btn--primary"
+                  disabled={emTrabalho}
+                  onClick={() => vincular.mutate()}
+                >
+                  {vincular.isPending
+                    ? t("settings.paymentAccount.actions.opening")
+                    : t("settings.paymentAccount.relink.confirm")}
+                </button>
+                <button
+                  type="button"
+                  className="pac__btn"
+                  disabled={emTrabalho}
+                  onClick={() => setConfirmandoTroca(false)}
+                >
+                  {t("settings.paymentAccount.relink.cancel")}
+                </button>
+              </div>
+            </DialogSurface>
+          ) : null}
+        </DialogPresence>
 
         {confirmandoDesvinculo ? (
           /*

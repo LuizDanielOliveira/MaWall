@@ -201,6 +201,39 @@ async function translator(locale) {
 const CSV =
   "DATE;SOURCE_ID;DESCRIPTION\r\n2026-10-09T10:00:00.000-03:00;123;payment\r\n";
 
+test("resumo da conciliacao conta dias divergentes sem confundir dias com quantidade de erros", async () => {
+  const view = await panel({
+    days: {
+      imports: 2,
+      days: [
+        DAY,
+        {
+          ...DAY,
+          day: "2026-10-10",
+          unmatchedNoCharge: 0,
+          refundMismatch: 0,
+          refundWithoutIntent: 0,
+        },
+      ],
+    },
+  });
+  try {
+    await waitFor(() => view.element.querySelector(".pws-facts"));
+    assert.deepEqual(
+      [...view.element.querySelectorAll(".pws-facts dd")].map(
+        (node) => node.textContent,
+      ),
+      ["2", "2", "1"],
+    );
+    assert.equal(
+      view.element.querySelector('[aria-current="step"]').textContent,
+      "3settings.personalWorkspace.receiving.reconciliation",
+    );
+  } finally {
+    await view.cleanup();
+  }
+});
+
 /* ------------------------------- as quatro rotas ------------------------------- */
 
 test("o api.ts real fala as quatro rotas que o inventario do servidor fixa", async (t) => {
@@ -470,11 +503,9 @@ test("a tabela por dia: dez colunas, dinheiro e data pelo formatador da filial, 
       "days",
       { from: "2026-09-12", to: "2026-10-11" },
     ]);
-    const query = view.client
-      .getQueryCache()
-      .find({
-        queryKey: ["payment-settlements", "days", "2026-09-12", "2026-10-11"],
-      });
+    const query = view.client.getQueryCache().find({
+      queryKey: ["payment-settlements", "days", "2026-09-12", "2026-10-11"],
+    });
     assert.ok(query, "a chave da consulta carrega a janela");
     assert.equal(query.options.refetchInterval, 150_000);
   } finally {

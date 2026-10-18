@@ -1,0 +1,38 @@
+const businessWorkspace = {
+  team: {
+    search: "Buscar por nome, e-mail ou cargo",
+    filter: "Mostrar pessoas",
+    all: "Todos os estados",
+    active: "Ativos",
+    inactive: "Inativos",
+    blocked: "Bloqueados",
+    people: "Pessoas cadastradas",
+    activeCount: "Com acesso ativo",
+    otherCount: "Inativos ou bloqueados",
+    directory: "Encontre a pessoa e revise o acesso",
+    directoryHint: "Selecione alguém para conferir cargos e permissões. As ações individuais ficam no perfil.",
+    noResults: "Nenhuma pessoa corresponde à busca.",
+    clear: "Limpar filtros",
+    actions: "Ações da conta desta pessoa",
+    actionHint: "Senha, sessões, acesso ao sistema e dados pessoais. Cada ação afeta somente a pessoa selecionada.",
+    permissionsHint: "Permissões efetivas recebidas dos cargos, organizadas por área. As chaves completas aparecem para conferência.",
+    permissionCount: "{{count}} permissões",
+  },
+  plan: {
+    usageTitle: "O que sua conta pode usar",
+    usageHint: "Consumo e reservas do período. Uma reserva ocupa limite enquanto está ativa; recursos sem limite não têm percentual de uso.",
+    operation: "Equipe e operação",
+    intelligence: "ALI e inteligência",
+    connections: "Integrações e conexões",
+    other: "Outros recursos",
+    included: "Incluído no plano",
+    unavailable: "Fora do plano",
+    used: "{{value}} em uso",
+    cents: "{{value}} centavos",
+    reserved: "{{value}} reservado",
+    limit: "Limite: {{value}}",
+    accountScope: "Vale para a conta inteira, incluindo todas as filiais.",
+  },
+};
+export { businessWorkspace };
+export default { settings: { businessWorkspace } };

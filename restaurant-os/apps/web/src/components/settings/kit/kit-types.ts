@@ -46,6 +46,8 @@ export type KitTabDef = {
   i18n: string;
   /** Canonical navigation label when the route id differs from the catalog. */
   titleKey?: string;
+  /** A full module supplies its own visible page heading. */
+  moduleHeading?: boolean;
   /** Destinos do trilho, na ordem; o primeiro e onde a aba abre. */
   areas: readonly KitAreaDef[];
   panels: Readonly<Record<string, KitPanelDef>>;

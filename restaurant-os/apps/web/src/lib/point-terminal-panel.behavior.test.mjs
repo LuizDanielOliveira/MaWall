@@ -64,6 +64,39 @@ const READY = {
   releaseCapabilities: { TERMINAL_PAYMENTS: true },
 };
 
+test("indicadores separam aparelhos registrados de disponibilidade e nao comprovam conexao", async () => {
+  const view = await panel({
+    terminals: [terminal("term-a", { active: true })],
+    flags: { ...READY, releaseCapabilities: { TERMINAL_PAYMENTS: false } },
+  });
+  try {
+    await waitFor(() => view.element.querySelector(".pws-facts"));
+    const values = [...view.element.querySelectorAll(".pws-facts dd")].map(
+      (node) => node.textContent,
+    );
+    assert.deepEqual(values, [
+      "1",
+      "Salao",
+      "settings.personalWorkspace.receiving.blocked",
+    ]);
+    assert.equal(
+      view.element.querySelector('[aria-current="step"]').textContent,
+      "2settings.personalWorkspace.receiving.terminal",
+    );
+    assert.deepEqual(
+      view.calls.map((call) => call[0]),
+      ["list"],
+    );
+    assert.ok(
+      view.element.textContent.includes(
+        "settings.personalWorkspace.receiving.deviceHint",
+      ),
+    );
+  } finally {
+    await view.cleanup();
+  }
+});
+
 async function panel({
   terminals = [],
   flags = READY,

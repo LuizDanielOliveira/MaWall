@@ -72,6 +72,7 @@ const HostView = memo(
 );
 
 export function KitDrawer({
+  inline = false,
   mounted,
   chromes,
   publish,
@@ -80,7 +81,9 @@ export function KitDrawer({
   onConfirmDiscard,
   remote,
   holdTitleFocus,
+  onShowPreview,
 }: {
+  inline?: boolean;
   mounted: string[];
   chromes: Partial<Record<string, KitChromeEntry>>;
   publish: (panel: string, entry: KitChromeEntry | null) => void;
@@ -95,8 +98,10 @@ export function KitDrawer({
    * leva o foco para o titulo.
    */
   holdTitleFocus?: boolean;
+  onShowPreview?: () => void;
 }) {
   const { t } = useTranslation();
+  const Heading = inline ? "h2" : "h3";
   const shell = useKitShell();
   const { def } = shell;
   const routePanel = shell.route.panel;
@@ -146,6 +151,7 @@ export function KitDrawer({
   }, [routePanel]);
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (inline) return;
     if (!routePanel) return;
     // Eventos de um modal portaled pertencem a ele, mesmo que o React os
     // propague pela arvore desta gaveta. Nao roubar Esc nem o ciclo de Tab.
@@ -203,7 +209,7 @@ export function KitDrawer({
   const titleId = `skit-${def.id}-panel-title`;
   return (
     <>
-      {presence.present ? (
+      {!inline && presence.present ? (
         <div
           className="skit-scrim"
           aria-hidden="true"
@@ -214,9 +220,9 @@ export function KitDrawer({
       ) : null}
       <section
         ref={dialog}
-        className={`skit-drawer${area ? ` skit-tone--${area.tone ?? "brand"}` : ""}`}
-        role="dialog"
-        aria-modal={routePanel ? true : undefined}
+        className={`${inline ? "skit-editor" : "skit-drawer"}${area ? ` skit-tone--${area.tone ?? "brand"}` : ""}`}
+        role={inline ? "region" : "dialog"}
+        aria-modal={!inline && routePanel ? true : undefined}
         aria-labelledby={titleId}
         hidden={!presence.present}
         {...presence.props}
@@ -224,7 +230,11 @@ export function KitDrawer({
         data-tab={tab ?? undefined}
         onKeyDown={onKeyDown}
       >
-        {panel && open && Icon ? (
+        {panel && open && inline && def.moduleHeading ? (
+          <h2 className="sr-only" id={titleId} ref={title} tabIndex={-1}>
+            {heading?.title ?? t(`${def.i18n}.panels.${open}.title`)}
+          </h2>
+        ) : panel && open && Icon ? (
           <header className="skit-drawer__head">
             <span className="skit-drawer__ic" aria-hidden="true">
               <Icon size={20} />
@@ -250,24 +260,44 @@ export function KitDrawer({
                   {t(`${def.i18n}.panels.${open}.title`)}
                 </span>
               )}
-              <h3 id={titleId} ref={title} tabIndex={-1}>
+              <Heading
+                className="skit-drawer__title"
+                id={titleId}
+                ref={title}
+                tabIndex={-1}
+              >
                 {heading?.title ?? t(`${def.i18n}.panels.${open}.question`)}
-              </h3>
+              </Heading>
               <p className="skit-drawer__where">
                 <Eye size={14} aria-hidden="true" />
-                {t("settings.kit.drawer.where", {
-                  where: t(`${def.i18n}.panels.${open}.where`),
-                })}
+                {inline
+                  ? t(`${def.i18n}.panels.${open}.where`)
+                  : t("settings.kit.drawer.where", {
+                      where: t(`${def.i18n}.panels.${open}.where`),
+                    })}
               </p>
             </div>
-            <button
-              type="button"
-              className="skit-btn skit-btn--icon skit-btn--ghost"
-              aria-label={t("settings.kit.drawer.close")}
-              onClick={() => shell.closePanel()}
-            >
-              <X size={20} aria-hidden="true" />
-            </button>
+            {inline && onShowPreview && (
+              <button
+                type="button"
+                className="skit-btn skit-page-preview-button"
+                aria-label={t("settings.kit.preview.show")}
+                onClick={onShowPreview}
+              >
+                <Eye size={18} aria-hidden="true" />
+                <span>{t("settings.kit.preview.show")}</span>
+              </button>
+            )}
+            {!inline && (
+              <button
+                type="button"
+                className="skit-btn skit-btn--icon skit-btn--ghost"
+                aria-label={t("settings.kit.drawer.close")}
+                onClick={() => shell.closePanel()}
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            )}
           </header>
         ) : null}
         {panel && open && tabs.length > 1 && tab ? (
@@ -332,6 +362,7 @@ export function KitDrawer({
         </div>
         {panel && open ? (
           <KitFooter
+            inline={inline}
             panel={open}
             tab={tab}
             chrome={chrome}

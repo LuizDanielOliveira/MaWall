@@ -4,6 +4,21 @@
  */
 const enUSFiscal = {
   fiscal: {
+    workspace: {
+      next: "Next step",
+      resolve: "Resolve this requirement",
+      review: "Review requirements",
+      waitingServer: "Server preparation still needs to be completed",
+      reviewActivation: "Review the conditions before enabling issuance",
+      followDocuments: "Track receipts issued by this branch",
+      seeDocuments: "Receipts and accountant files",
+      numbering: "Numbering and voids",
+      navigation: "Tax receipt areas",
+      branchPending: "Branch requirements",
+      serverPending: "MaWall requirements",
+      serverHint: "The MaWall team needs to resolve:",
+      documentsPending: "Receipts and accountant files will appear here after issuance is enabled. First complete the company details, credentials and assistant checks.",
+    },
     panel: {
       kicker: "Tax receipt (NFC-e)",
       optional: "Setup pending",

@@ -1,5 +1,9 @@
 import branches from "./en-US.settings-branches.ts";
 import sections from "./en-US.settings-sections.ts";
+import commercialSubscription from "./en-US.commercial-subscription.ts";
+import { personalWorkspaceLabels } from "./en-US.settings-personal-workspaces.ts";
+import { businessWorkspace } from "./en-US.settings-business-workspaces.ts";
+import { branchExampleLabels } from "./en-US.settings-branch-examples.ts";
 /**
  * "settings" part of the en-US catalog. It lives outside the core because it
  * only shows up behind one lazy boundary — the Settings route — and whoever
@@ -15,7 +19,11 @@ import sections from "./en-US.settings-sections.ts";
  * `settings.manage`, which are PERMISSION names and not translation keys.
  */
 const enUSSettings = {
+  ...commercialSubscription,
   settings: {
+    personalWorkspace: personalWorkspaceLabels,
+    businessWorkspace,
+    branchExamples: branchExampleLabels,
     branches,
     sections,
     kit: {

@@ -34,6 +34,28 @@
 .commerce-state.is-error { color: var(--ros-danger); }
 .commerce-state strong { color: var(--ros-text); }
 
+.commerce-account-scope { display: block; margin-top: var(--ros-space-2); color: var(--ros-text-muted); font-size: var(--ros-text-xs); }
+.commerce-contract-workspace { padding: var(--ros-space-4); border: 1px solid var(--ros-border); border-radius: var(--ros-radius-lg); background: var(--ros-surface); }
+.commerce-contract-workspace .commerce-plan { background: var(--ros-brand-soft); box-shadow: none; padding: var(--ros-space-5); }
+.commerce-contract-workspace .commerce-plan.is-gate-closed { background: var(--ros-danger-soft); }
+.commerce-contract-workspace .commerce-self-service { border: 0; padding-inline: var(--ros-space-2); padding-bottom: var(--ros-space-2); background: transparent; }
+.commerce-usage-workspace { margin-top: var(--ros-space-6); display: grid; gap: var(--ros-space-5); }
+.commerce-usage-workspace > header h3 { margin: 0 0 var(--ros-space-2); font-size: var(--ros-text-lg); }
+.commerce-usage-workspace > header p { margin: 0; max-width: 75ch; font-size: var(--ros-text-sm); color: var(--ros-text-muted); line-height: 1.6; }
+.commerce-usage-group h4 { display: flex; align-items: center; gap: var(--ros-space-2); margin: 0; font-size: var(--ros-text-sm); color: var(--ros-text-muted); }
+.commerce-usage-group h4::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--ros-brand-action); }
+.commerce-usage-group .usage-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--ros-space-3); }
+.commerce-usage-group .usage-meter { display: grid; align-content: start; gap: var(--ros-space-3); padding: var(--ros-space-4); border-radius: var(--ros-radius-md); }
+.commerce-usage-group .usage-meter > strong { margin: 0; font-size: var(--ros-text-lg); }
+.commerce-usage-group .usage-meter footer { flex-wrap: wrap; justify-content: flex-start; }
+.commerce-usage-group .usage-meter.is-feature { background: var(--ros-surface-soft); }
+@media (max-width: 48rem) {
+  .commerce-contract-workspace { padding: var(--ros-space-3); }
+  .commerce-contract-workspace .commerce-plan { grid-template-columns: minmax(0, 1fr); gap: var(--ros-space-3); padding: var(--ros-space-4); }
+  .commerce-contract-workspace .commerce-plan-status { justify-self: start; }
+  .commerce-panel .commerce-head { flex-wrap: wrap; }
+}
+
 .commerce-head,
 .integration-head,
 .onboarding-head {
@@ -73,7 +95,7 @@
 .commerce-plan > div:first-child { display: grid; gap: 2px; }
 .commerce-plan > div:first-child span { color: var(--ros-text-muted); font-size: var(--ros-text-xs); font-weight: 700; }
 .commerce-plan > div:first-child strong { font-size: 1.5rem; letter-spacing: -.03em; }
-.commerce-plan-status { padding: 5px 9px; border-radius: 999px; background: var(--ros-success-soft); color: var(--ros-color-success-700, #1f6246); font-size: 0.6875rem; font-weight: 800; }
+.commerce-plan-status { padding: 5px 9px; border-radius: 999px; background: var(--ros-success-soft); color: var(--ros-success-strong); font-size: 0.6875rem; font-weight: 800; }
 .commerce-plan.is-past_due .commerce-plan-status,
 /* D+15: atraso com consequencia. Amarelo, porque a loja ainda vende. */
 .commerce-plan.is-limited .commerce-plan-status { background: var(--ros-warning-soft); color: var(--ros-warning); }
