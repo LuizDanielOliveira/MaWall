@@ -288,36 +288,80 @@ describe('XML fiscal em armazenamento privado (F2)', () => {
       });
     });
 
-    it('objeto ja existente: o mesmo XML e repeticao; outro XML e conflito, sem sobrescrever', async () => {
-      const igual = jest
-        .fn()
-        .mockRejectedValueOnce(falhaHttp(412, 'PreconditionFailed'))
-        .mockResolvedValueOnce(corpo(XML));
-      const repetida = await new R2PrivateFiscalXmlStore(config, {
-        send: igual,
-      }).put(escopo, chave, XML);
-      expect(repetida.created).toBe(false);
-      expect((igual.mock.calls as unknown[][])[1][0]).toBeInstanceOf(
-        GetObjectCommand,
-      );
+    it.each([
+      [412, 'PreconditionFailed'],
+      [409, 'ObjectLockedByBucketPolicy'],
+    ])(
+      'objeto ja existente (%i %s): o mesmo XML e repeticao; outro XML e conflito, sem sobrescrever',
+      async (status, name) => {
+        const igual = jest
+          .fn()
+          .mockRejectedValueOnce(falhaHttp(status, name))
+          .mockResolvedValueOnce(corpo(XML));
+        const repetida = await new R2PrivateFiscalXmlStore(config, {
+          send: igual,
+        }).put(escopo, chave, XML);
+        expect(repetida.created).toBe(false);
+        expect((igual.mock.calls as unknown[][])[1][0]).toBeInstanceOf(
+          GetObjectCommand,
+        );
 
-      const diferente = jest
+        const diferente = jest
+          .fn()
+          .mockRejectedValueOnce(falhaHttp(status, name))
+          .mockResolvedValueOnce(corpo(Buffer.from('<outro/>')));
+        expect(
+          await codigoDoErro(
+            new R2PrivateFiscalXmlStore(config, { send: diferente }).put(
+              escopo,
+              chave,
+              XML,
+            ),
+          ),
+        ).toBe(FISCAL_XML_ERROR.CONFLICT);
+        // Nenhum segundo PUT: nada foi sobrescrito.
+        expect(
+          diferente.mock.calls.filter(
+            ([cmd]) => cmd instanceof PutObjectCommand,
+          ),
+        ).toHaveLength(1);
+      },
+    );
+
+    it.each([
+      [409, 'OperationAborted'],
+      [409, 'Conflict'],
+      [403, 'ObjectLockedByBucketPolicy'],
+    ])(
+      'nao reconcilia outra recusa (%i %s) como repeticao de XML',
+      async (status, name) => {
+        const send = jest.fn().mockRejectedValue(falhaHttp(status, name));
+        expect(
+          await codigoDoErro(
+            new R2PrivateFiscalXmlStore(config, { send }).put(
+              escopo,
+              chave,
+              XML,
+            ),
+          ),
+        ).toBe(FISCAL_XML_ERROR.UNAVAILABLE);
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(send.mock.calls[0][0]).toBeInstanceOf(PutObjectCommand);
+      },
+    );
+
+    it('nao confirma repeticao de objeto retido sem conseguir ler e conferir o XML', async () => {
+      const send = jest
         .fn()
-        .mockRejectedValueOnce(falhaHttp(412, 'PreconditionFailed'))
-        .mockResolvedValueOnce(corpo(Buffer.from('<outro/>')));
+        .mockRejectedValueOnce(falhaHttp(409, 'ObjectLockedByBucketPolicy'))
+        .mockRejectedValueOnce(falhaHttp(503, 'ServiceUnavailable'));
       expect(
         await codigoDoErro(
-          new R2PrivateFiscalXmlStore(config, { send: diferente }).put(
-            escopo,
-            chave,
-            XML,
-          ),
+          new R2PrivateFiscalXmlStore(config, { send }).put(escopo, chave, XML),
         ),
-      ).toBe(FISCAL_XML_ERROR.CONFLICT);
-      // Nenhum segundo PUT: nada foi sobrescrito.
-      expect(
-        diferente.mock.calls.filter(([cmd]) => cmd instanceof PutObjectCommand),
-      ).toHaveLength(1);
+      ).toBe(FISCAL_XML_ERROR.UNAVAILABLE);
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send.mock.calls[1][0]).toBeInstanceOf(GetObjectCommand);
     });
 
     it('falha do armazenamento (rede, 403, 5xx) sai com codigo nomeado, sem a mensagem do SDK', async () => {
