@@ -1643,6 +1643,10 @@
             "title": "Rail e kit físico de TEF",
             "bullets": [
               [
+                "Adiamento em 17/10/2026",
+                "Mini e Smart/Orders adiadas pelo dono: TERMINAL_ORDERS_DEFERRED bloqueia novas cobrancas fora de development/test, inclusive opt-in em producao; Mini bloqueia busca, sync, vinculo e anexo. Historico, expiracao e tratamento de cobrancas existentes preservados. Grants por filial, SmartApp e prova fisica pendentes; decisao em docs/releases/payment-machine-deferral-owner-approval-2026-10-17.md."
+              ],
+              [
                 "Estado/dono",
                 "`BLOCKED_HARDWARE` · Owner/Payments/Hardware Partner"
               ],
