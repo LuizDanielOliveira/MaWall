@@ -107,10 +107,15 @@ const settingsSpecialHelp = read(
 
 const contracts = [
   [
-    /<section\b[^>]*role="dialog"[^>]*aria-modal=\{routePanel \? true : undefined\}[^>]*aria-labelledby=\{titleId\}/.test(
+    /<section\b[^>]*role=\{inline \? "region" : "dialog"\}[^>]*aria-modal=\{!inline && routePanel \? true : undefined\}[^>]*aria-labelledby=\{titleId\}/.test(
       settingsDrawer,
     ) && settingsDrawer.includes("{...presence.props}"),
-    "settings task drawer has a named modal dialog only while logically open and retains inert exit",
+    "settings editors are named regions; focused drawers are modal only while logically open and retain inert exit",
+  ],
+  [
+    settingsDrawer.includes("if (inline) return;") &&
+      settingsDrawer.includes("!inline && presence.present"),
+    "settings page editors do not trap keyboard focus or add a drawer scrim",
   ],
   [
     settingsMotion.includes("prefers-reduced-motion: reduce") &&

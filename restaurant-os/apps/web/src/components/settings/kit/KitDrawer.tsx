@@ -256,7 +256,12 @@ export function KitDrawer({
                   {t(`${def.i18n}.panels.${open}.title`)}
                 </span>
               )}
-              <Heading id={titleId} ref={title} tabIndex={-1}>
+              <Heading
+                className="skit-drawer__title"
+                id={titleId}
+                ref={title}
+                tabIndex={-1}
+              >
                 {heading?.title ?? t(`${def.i18n}.panels.${open}.question`)}
               </Heading>
               <p className="skit-drawer__where">
