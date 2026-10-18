@@ -70,6 +70,9 @@ const commercial = read(
   "apps/web/src/components/commercial/SubscriptionPanel.tsx",
 );
 const commercialCss = read("apps/web/src/components/commercial/commercial.css");
+const commercialStatusCss =
+  commercialCss.match(/^\.commerce-plan-status\s*\{[^}]*\}/m)?.[0] ?? "";
+const designTokens = read("apps/web/src/design-system/v2/tokens.css");
 const settings = read("apps/web/src/components/settings/SettingsCenter.tsx");
 const settingsCss = read("apps/web/src/settings.css");
 const loginCss = read("apps/web/src/login.css");
@@ -318,7 +321,10 @@ const contracts = [
     "integration h2 preserves page-title styling",
   ],
   [
-    commercialCss.includes("color: var(--ros-color-success-700, #1f6246)"),
+    commercialStatusCss.includes("color: var(--ros-success-strong)") &&
+      commercialStatusCss.includes("background: var(--ros-success-soft)") &&
+      designTokens.includes("--ros-success-strong: var(--ros-color-success-700)") &&
+      designTokens.includes("--ros-success-strong: #7ce0b1"),
     "commercial success badge AA foreground",
   ],
   [
