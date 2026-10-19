@@ -38,6 +38,8 @@ import { billRealtimeRef, orderRealtimeRef } from '../realtime/realtime-refs';
 import {
   KITCHEN_STATION_OMIT,
   ORDER_ITEM_OMIT,
+  ORDER_LIST_PRODUCT_OMIT,
+  ORDER_LIST_TABLE_OMIT,
   ORDER_PRODUCT_OMIT,
 } from './order-read-omit';
 import { SettingsService } from '../settings/settings.service';
@@ -3564,14 +3566,14 @@ export class OrdersService {
       channelLink: { select: CHANNEL_LINK_SELECT },
       session: {
         include: {
-          table: true,
+          table: { omit: ORDER_LIST_TABLE_OMIT },
           bill: true,
         },
       },
       items: {
         omit: ORDER_ITEM_OMIT,
         include: {
-          product: { omit: ORDER_PRODUCT_OMIT },
+          product: { omit: ORDER_LIST_PRODUCT_OMIT },
           modifiers: true,
         },
       },

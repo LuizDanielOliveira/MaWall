@@ -26,3 +26,35 @@ export const ORDER_ITEM_OMIT = {
 } as const;
 
 export const KITCHEN_STATION_OMIT = { searchFolded: true } as const;
+
+/*
+ * SO NA LISTA DE PEDIDOS, alem do que esta acima: a lista repete o produto em
+ * cada item e a mesa em cada pedido, e as linhas da lista so pintam nome,
+ * tempo de preparo, praca, preco e foto. Chaves de escopo, ordenacao do
+ * cardapio e carimbos de data do produto e da mesa nao aparecem em nenhuma
+ * linha nem na pintura inicial do detalhe (que e semeada pela lista e logo
+ * relida pelo `findOne`, que continua com o produto completo).
+ */
+export const ORDER_LIST_PRODUCT_OMIT = {
+  ...ORDER_PRODUCT_OMIT,
+  tenantId: true,
+  branchId: true,
+  categoryId: true,
+  sku: true,
+  sortOrder: true,
+  tags: true,
+  builderKind: true,
+  isActive: true,
+  isAvailable: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+export const ORDER_LIST_TABLE_OMIT = {
+  tenantId: true,
+  branchId: true,
+  floorAreaId: true,
+  sortOrder: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
