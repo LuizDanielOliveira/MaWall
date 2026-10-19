@@ -75,3 +75,43 @@ Nenhuma função, animação, camada ou controle saiu.
   o preload do SDK para o chunk da tela (sem esperar o chunk do carregador)
   economizaria 180-280 ms no celular, mas custava 0,73 KiB e estourava o teto;
   ficou de fora.
+
+## Rodada 2: cor uma vez por passada e uma leitura de layout a menos
+
+Perfil de CPU da rodada 1 (celular simulado, com sourcemap) apontou dois
+custos nossos que sobraram:
+
+1. **`deliveryPalette()` a cada parada.** O reconcile dos marcadores, os pinos
+   ricos e a coleção de pinos leves pediam a cor de cada entrega por
+   `STATUS_META[status].color`, um getter que chama `deliveryPalette()`. Cada
+   chamada monta a revisão do cache (atributos, classes, folhas de estilo) antes
+   de achar a paleta: com 60 paradas, centenas de chamadas por passada. Agora
+   cada passada lê a paleta uma vez. A invalidação continua síncrona (tema,
+   modo leve e alto contraste trocam a cor na passada seguinte, como antes).
+2. **Leitura de `clientWidth` na montagem.** O efeito de visibilidade lia o
+   tamanho do host logo ao montar, e o `IntersectionObserver` entregava a mesma
+   resposta na primeira observação: 159 ms de CPU no celular simulado com o
+   layout forçado. Com observer, a primeira leitura agora é a dele; sem
+   observer (navegador antigo), a leitura síncrona continua.
+
+Mediana de 5 pares intercalados, rodada 1 contra rodada 2
+(`bench-rodada2.json`):
+
+| Medida | Celular r1 | Celular r2 | Desktop r1 | Desktop r2 |
+|---|---:|---:|---:|---:|
+| Script nas 5 seleções, 1ª visita (ms) | 1.217 | **1.058** (−13%) | 226 | 230 |
+| Script nas 5 seleções, revisita (ms) | 1.071 | **1.010** (−6%) | 176 | 171 |
+| Ocupado nas 5 seleções, revisita (ms) | 2.893 | **2.589** (−11%) | 414 | 374 |
+| Primeiro pino, 1ª visita (ms) | 8.396 | 8.230 | 3.462 | 3.086 |
+| Primeiro pino, revisita (ms) | 6.994 | 6.820 | 3.214 | 3.203 |
+| Tarefas longas até o 1º pino, 1ª visita (ms) | 4.086 | 3.996 | 1.734 | 1.424 |
+
+O ganho firme é de novo o toque no celular; o carregamento melhorou nas oito
+colunas, mas por menos que o ruído do contêiner. Os números absolutos desta
+tabela são de outro momento do contêiner que os das tabelas acima (mais
+rápido) e não se comparam com eles; dentro da tabela, sim. Orçamento de
+`/app/delivery`: 399,57 KiB.
+
+O que sobrou no toque é do SDK (desenho, `coveringTiles`, `_updateDOM` dos
+marcadores) e das traduções da linha da doca; no carregamento, o `new Map` do
+SDK. Nenhum dos dois cai com código nosso sem trocar função ou animação.
