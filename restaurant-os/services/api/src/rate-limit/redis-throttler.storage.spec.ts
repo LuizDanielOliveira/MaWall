@@ -1,6 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { Throttle } from '@nestjs/throttler';
 import { PublicRoute } from '../auth/decorators/public-route.decorator';
 import { JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from '../auth/jwt.constants';
 import { MetricsService } from '../observability/metrics.service';
@@ -340,6 +341,10 @@ describe('RedisThrottlerOptionsFactory tracker autenticado', () => {
   class MesasController {
     listar() {}
   }
+  class SenhaController {
+    @Throttle({ default: { limit: 5, ttl: 60_000 } })
+    trocar() {}
+  }
   class LoginController {
     @PublicRoute('Porta de entrada da sessao, protegida por teto proprio.')
     entrar() {}
@@ -386,8 +391,40 @@ describe('RedisThrottlerOptionsFactory tracker autenticado', () => {
       },
       mesas,
     );
-    expect(garcom).toBe('user:garcom|187.180.162.21');
-    expect(caixa).toBe('user:caixa|187.180.162.21');
+    expect(garcom).toMatch(/^user:garcom:[0-9a-f]{16}\|187\.180\.162\.21$/);
+    expect(caixa).toMatch(/^user:caixa:[0-9a-f]{16}\|187\.180\.162\.21$/);
+    await factory.onModuleDestroy();
+  });
+
+  it('dois quiosques com a MESMA conta contam em baldes separados', async () => {
+    const { factory, getTracker } = trackerOf();
+    const mesas = contextOf(MesasController, 'listar');
+    const kdsA = await getTracker(
+      { ip: '187.180.162.21', cookies: { access_token: tokenOf('cozinha') } },
+      mesas,
+    );
+    const tokenB = jwt.sign(
+      { sub: 'cozinha', tenantId: 't', branchId: 'b', nonce: 'kds-b' },
+      { secret: SECRET },
+    );
+    const kdsB = await getTracker(
+      { ip: '187.180.162.21', cookies: { access_token: tokenB } },
+      mesas,
+    );
+    expect(kdsA).toMatch(/^user:cozinha:/);
+    expect(kdsB).toMatch(/^user:cozinha:/);
+    expect(kdsB).not.toBe(kdsA);
+    await factory.onModuleDestroy();
+  });
+
+  it('rota com @Throttle proprio segue no balde do IP mesmo logada', async () => {
+    const { factory, getTracker } = trackerOf();
+    await expect(
+      getTracker(
+        { ip: '187.180.162.21', cookies: { access_token: tokenOf('garcom') } },
+        contextOf(SenhaController, 'trocar'),
+      ),
+    ).resolves.toBe('187.180.162.21');
     await factory.onModuleDestroy();
   });
 

@@ -243,6 +243,12 @@ return { hits, expiresIn, 0, 0 }
   }
 }
 
+/**
+ * Metadado que `@Throttle({ default: ... })` grava (`THROTTLER_LIMIT + name`
+ * em `@nestjs/throttler`, que nao exporta a constante pelo indice do pacote).
+ */
+const ROUTE_THROTTLE_LIMIT_KEY = 'THROTTLER:LIMITdefault';
+
 type ThrottledRequest = {
   headers?: Record<string, string | string[] | undefined>;
   cookies?: Record<string, unknown>;
@@ -299,12 +305,26 @@ export class RedisThrottlerOptionsFactory
    * refresh, loja, webhooks) segue contando so por IP, como antes. O IP fica
    * na chave, entao cada balde novo e um SUBCONJUNTO do balde antigo daquele
    * IP: nenhuma requisicao passa a ser barrada onde antes passava.
+   *
+   * A SESSAO TAMBEM ENTRA NA CHAVE (sha256 do token, 16 hex). Quiosques do
+   * KDS costumam logar com a MESMA conta "cozinha": medido no thread de caca
+   * a bugs, 6 telas lendo `GET /kitchen/tickets` a cada 3 s (fallback sem
+   * tempo real) deram 30 de 130 com 429 so com `sub`; com a sessao, 0 de 129.
+   * Cada aparelho logado tem o proprio token; o refresh so troca de balde.
+   *
+   * Rota com `@Throttle` proprio (MFA, troca de senha, login de suporte...)
+   * continua por IP: esses tetos sao apertados de proposito.
    */
   private async authenticatedSubject(
     req: ThrottledRequest,
     context: ExecutionContext,
   ): Promise<string | null> {
-    if (!this.jwtService || this.isPublicRoute(context)) return null;
+    if (
+      !this.jwtService ||
+      this.isPublicRoute(context) ||
+      this.hasRouteThrottle(context)
+    )
+      return null;
     const token = accessTokenOf(req);
     if (!token) return null;
     try {
@@ -312,12 +332,26 @@ export class RedisThrottlerOptionsFactory
         token,
         { secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET') },
       );
-      return typeof payload.sub === 'string' && payload.sub.length > 0
-        ? payload.sub
-        : null;
+      if (typeof payload.sub !== 'string' || payload.sub.length === 0)
+        return null;
+      const session = createHash('sha256')
+        .update(token)
+        .digest('hex')
+        .slice(0, 16);
+      return `${payload.sub}:${session}`;
     } catch {
       return null;
     }
+  }
+
+  /** `@Throttle({ default })` grava `THROTTLER:LIMITdefault` na rota. */
+  private hasRouteThrottle(context: ExecutionContext) {
+    return (
+      this.reflector.getAllAndOverride<unknown>(ROUTE_THROTTLE_LIMIT_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]) !== undefined
+    );
   }
 
   private isPublicRoute(context: ExecutionContext | undefined) {
