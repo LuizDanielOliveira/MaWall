@@ -45,9 +45,18 @@ import { floorStudioScope, readFloorSpatialRenderer, writeFloorSpatialRenderer, 
 // continua lazy: ele e pesado e so entra quando alguem edita o mapa.
 import { SalonView } from "../../components/floor-map/SalonView";
 import { floorMapWithStudioLayout } from "../../components/floor-map/salon-spatial-plan";
-const FloorStudioBridge = retryableLazyComponent(withLocalePart("salonStudio", () =>
+const loadFloorStudioBridge = withLocalePart("salonStudio", () =>
   import("./FloorStudioBridge").then((module) => ({ default: module.FloorStudioBridge })),
-));
+);
+const FloorStudioBridge = retryableLazyComponent(loadFloorStudioBridge);
+// O 3D sao ~40 arquivos (three, fiber, cena e arte, ~395 KiB gzip). Baixar so
+// no clique deixava o operador olhando o carregamento; passar o ponteiro ou o
+// foco no "Salao 3D" ja comeca o download. O import() fica no cache do modulo,
+// entao o lazy acima reaproveita a mesma promessa. Falha aqui nao importa: o
+// clique tenta de novo pelo caminho normal, com a tela de erro de sempre.
+const preloadSpatialRenderer = (renderer: FloorSpatialRenderer) => {
+  if (renderer === "studio") void loadFloorStudioBridge().catch(() => undefined);
+};
 
 const loadFloorMapCanvas = () =>
   import("../../components/floor-map/FloorMapCanvas");
@@ -338,6 +347,7 @@ export function FloorSection({
         canEdit={canEditMap}
         spatialRenderer={spatialRenderer}
         onSpatialRendererChange={changeRenderer}
+        onSpatialRendererIntent={preloadSpatialRenderer}
         onCustomizeStudio={canEditMap ? customizeStudio : undefined}
         externalSelectedTableId={selectedTableId}
         onSelectedTableChange={onSelectTable}

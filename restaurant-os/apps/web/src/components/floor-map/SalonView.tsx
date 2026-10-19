@@ -213,6 +213,8 @@ type SalonViewProps = {
   onRemoteSourcesChange?: (sources: RemoteDataSourceState[]) => void;
   spatialRenderer?: SalonSpatialRenderer;
   onSpatialRendererChange?: (renderer: SalonSpatialRenderer) => void;
+  /** O ponteiro ou o foco chegou numa visao ainda nao aberta: pre-carregar. */
+  onSpatialRendererIntent?: (renderer: SalonSpatialRenderer) => void;
   onCustomizeStudio?: () => void;
   renderStudioScene?: (context: SalonStudioSceneContext) => ReactNode;
   externalSelectedTableId?: string | null;
@@ -234,6 +236,7 @@ export function SalonView({
   onRemoteSourcesChange,
   spatialRenderer = "classic",
   onSpatialRendererChange,
+  onSpatialRendererIntent,
   onCustomizeStudio,
   renderStudioScene,
   externalSelectedTableId,
@@ -1922,6 +1925,7 @@ export function SalonView({
           <div className="salon-controlbar-actions">
             {onSpatialRendererChange && <SalonRendererSwitch
               value={spatialRenderer}
+              onIntent={onSpatialRendererIntent}
               onChange={(renderer) => {
                 setSurfaceMode("spatial");
                 onSpatialRendererChange(renderer);

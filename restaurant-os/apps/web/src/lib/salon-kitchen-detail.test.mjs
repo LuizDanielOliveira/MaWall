@@ -14,9 +14,12 @@ function compile(source, imports = {}) {
     `from ${JSON.stringify(imports[specifier] ?? pathToFileURL(require.resolve(specifier).replace('/build/three.cjs', '/build/three.module.js')).href)}`)).toString('base64');
 }
 const subdivision = compile(await readFile(new URL('./subdivide-furniture-faces.ts', sourceUrl), 'utf8'));
+// The geometry bakes roughness/metalness per vertex with the surface defaults.
+const surfaceModules = Object.fromEntries(await Promise.all(['./studio-surface-finishes', './studio-vertex-surface'].map(async name =>
+  [name, compile(await readFile(new URL(`${name}.ts`, sourceUrl), 'utf8'))])));
 const source = (await readFile(sourceUrl, 'utf8')).split('export const StudioEquipment =')[0]
   .replace('return { parts, size: dimensions.toArray() as Vec3 };', 'return { parts, size: dimensions.toArray() as Vec3, origin: [center.x, bounds.min.y, center.z] };');
-const { buildStudioEquipmentGeometry, STUDIO_EQUIPMENT_VARIANTS } = await import(compile(source, { './subdivide-furniture-faces': subdivision }));
+const { buildStudioEquipmentGeometry, STUDIO_EQUIPMENT_VARIANTS } = await import(compile(source, { './subdivide-furniture-faces': subdivision, ...surfaceModules }));
 const make = variant => buildStudioEquipmentGeometry(variant, '#324037', '#d2c39e');
 const dispose = model => model.parts.forEach(part => part.geometry.dispose());
 function ray(model, rawX, rawY, side, opaqueOnly = true) {

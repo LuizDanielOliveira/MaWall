@@ -8,6 +8,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { StudioAppearance } from './salon-studio-model';
 import { furnitureBoxSegments, subdivideFurnitureFaces } from './subdivide-furniture-faces';
+import { STUDIO_SURFACE_FINISHES } from './studio-surface-finishes';
+import { STUDIO_SURFACE_ATTRIBUTE } from './studio-vertex-surface';
 
 type Vec3 = [number, number, number];
 type Finish = {
@@ -72,11 +74,13 @@ class Assembly {
     geometry.translate(...at);
     // Keep the authored transparent batches intact: their colour and bounds
     // determine their appearance and sorting. Opaque pieces can share a draw
-    // when every shader input except colour matches.
-    const bakedFinish = finish.transparent ? finish : { ...finish, color: studioBatchMaterialTokens.vertexColorBase };
+    // when every shader input except colour, roughness and metalness matches;
+    // those three are baked per vertex (`studio-vertex-surface.ts`).
+    const bakedFinish: Finish = { ...finish, color: studioBatchMaterialTokens.vertexColorBase };
+    delete bakedFinish.roughness; delete bakedFinish.metalness;
     const key = finish.transparent ? JSON.stringify(finish)
       : JSON.stringify(Object.entries(bakedFinish).sort(([a], [b]) => a.localeCompare(b)));
-    const group = this.pieces.get(key) ?? { finish: bakedFinish, geometries: [] };
+    const group = this.pieces.get(key) ?? { finish: finish.transparent ? finish : bakedFinish, geometries: [] };
     // Primitives and custom extrusions share only these attributes.
     for (const attribute of Object.keys(geometry.attributes)) if (!['position', 'normal', 'uv'].includes(attribute)) geometry.deleteAttribute(attribute);
     if (!finish.transparent) {
@@ -85,6 +89,13 @@ class Assembly {
       const colors = new Float32Array(count * 3);
       for (let i = 0; i < count; i++) { colors[i * 3] = tint.r; colors[i * 3 + 1] = tint.g; colors[i * 3 + 2] = tint.b; }
       geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+      // The values the material would have used: the piece's own, else its
+      // surface family's (StudioEquipment renders `surface ?? 'paint'`), else Three's.
+      const defaults = STUDIO_SURFACE_FINISHES[finish.surface ?? 'paint'];
+      const roughness = finish.roughness ?? defaults.roughness ?? 1, metalness = finish.metalness ?? defaults.metalness ?? 0;
+      const surface = new Float32Array(count * 2);
+      for (let i = 0; i < count; i++) { surface[i * 2] = roughness; surface[i * 2 + 1] = metalness; }
+      geometry.setAttribute(STUDIO_SURFACE_ATTRIBUTE, new Float32BufferAttribute(surface, 2));
     }
     group.geometries.push(geometry.index ? geometry.toNonIndexed() : geometry);
     if (geometry.index) geometry.dispose();
