@@ -294,7 +294,7 @@ export class TableSessionsService {
     }
 
     if (table.currentSessionId) {
-      throw new BadRequestException('Mesa já possui sessão aberta');
+      throw new ConflictException('Mesa já possui sessão aberta');
     }
 
     if (table.status === TableStatus.BLOCKED) {

@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import {
   BillStatus,
   KitchenTicketStatus,
@@ -109,11 +110,28 @@ describe('TableSessionsService concurrency guards', () => {
       currentSessionId: 'session-winner',
     });
 
+    // 409 nos dois caminhos (pre-checagem e recheck sob lock): o mesmo fato
+    // respondia 400 ou 409 conforme a corrida, e o cliente nao podia confiar
+    // no codigo para distinguir "mesa ja aberta" de validacao.
     await expect(
       service.open(user as never, { tableId: table.id }),
-    ).rejects.toThrow('Mesa já possui sessão aberta');
+    ).rejects.toBeInstanceOf(ConflictException);
 
     expect(tx.$queryRaw).toHaveBeenCalled();
+    expect(tx.tableSession.create).not.toHaveBeenCalled();
+  });
+
+  it('mesa ja aberta antes do lock tambem responde 409', async () => {
+    const { service, prisma, tx } = createService();
+    prisma.restaurantTable.findFirst.mockResolvedValue({
+      ...table,
+      status: TableStatus.OCCUPIED,
+      currentSessionId: 'session-open',
+    });
+
+    await expect(
+      service.open(user as never, { tableId: table.id }),
+    ).rejects.toBeInstanceOf(ConflictException);
     expect(tx.tableSession.create).not.toHaveBeenCalled();
   });
 
