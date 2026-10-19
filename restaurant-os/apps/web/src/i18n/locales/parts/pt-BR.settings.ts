@@ -1,5 +1,9 @@
 import branches from "./pt-BR.settings-branches.ts";
 import sections from "./pt-BR.settings-sections.ts";
+import commercialSubscription from "./pt-BR.commercial-subscription.ts";
+import { personalWorkspaceLabels } from "./pt-BR.settings-personal-workspaces.ts";
+import { businessWorkspace } from "./pt-BR.settings-business-workspaces.ts";
+import { branchExampleLabels } from "./pt-BR.settings-branch-examples.ts";
 /**
  * Parte "settings" do catalogo pt-BR. Vive fora do nucleo porque so aparece
  * atras de uma unica fronteira lazy — a rota de Configuracoes — e quem nunca
@@ -17,7 +21,11 @@ import sections from "./pt-BR.settings-sections.ts";
  * de traducao.
  */
 const ptBRSettings = {
+  ...commercialSubscription,
   settings: {
+    personalWorkspace: personalWorkspaceLabels,
+    businessWorkspace,
+    branchExamples: branchExampleLabels,
     branches,
     sections,
     kit: {

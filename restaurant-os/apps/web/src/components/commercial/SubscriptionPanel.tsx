@@ -41,6 +41,20 @@ type Props = {
 type Translator = (key: string, options?: Record<string, unknown>) => string;
 
 const capabilityLabelKeys: Record<string, string> = {
+  "ai.requests.month": "commercial.subscription.capabilities.aiRequests",
+  "branches.max": "commercial.subscription.capabilities.branches",
+  "users.max": "commercial.subscription.capabilities.users",
+  "feature.advanced_reports": "commercial.subscription.capabilities.advancedReports",
+  "feature.autopilot": "commercial.subscription.capabilities.autopilot",
+  "feature.delivery": "nav.delivery.label",
+  "feature.public_api": "commercial.subscription.capabilities.publicApi",
+  "feature.sinapse": "commercial.subscription.capabilities.sinapse",
+  "partner_api.applications.max": "commercial.subscription.capabilities.partnerApps",
+  "partner_api.credentials.max": "commercial.subscription.capabilities.partnerCredentials",
+  "pos.core": "nav.cash.label",
+  "webhooks.endpoints.max": "commercial.subscription.capabilities.webhookEndpoints",
+  "ai.cost.daily.cents": "commercial.subscription.capabilities.aiDailyBudget",
+  "ai.requests.monthly": "commercial.subscription.capabilities.aiRequests",
   "ai.recommendations.monthly": "commercial.subscription.capabilities.aiRecommendations",
   "ai.executions.monthly": "commercial.subscription.capabilities.aiExecutions",
   "integrations.connections.max": "commercial.subscription.capabilities.integrationConnections",
@@ -92,6 +106,10 @@ export function SubscriptionPanel({ token, canManageTenant = false }: Props) {
   const gate = readSubscriptionGate(subscription.data);
   const current = gate.line;
   const updatedAt = Math.min(subscription.dataUpdatedAt, usage.dataUpdatedAt);
+  const usageGroups = ["operation", "intelligence", "connections", "other"] as const;
+  const groupFor = (capability: string) => capability.startsWith("ai.") || capability === "feature.sinapse" || capability === "feature.autopilot"
+    ? "intelligence" : /^(integrations\.|partner_api\.|webhooks\.)/.test(capability) || capability === "feature.public_api"
+      ? "connections" : /^(branches\.|users\.|pos\.)/.test(capability) || ["feature.delivery", "fiscal.mirror", "onboarding.guided"].includes(capability) ? "operation" : "other";
 
   return (
     <section className="commerce-panel" aria-labelledby="subscription-title">
@@ -100,6 +118,7 @@ export function SubscriptionPanel({ token, canManageTenant = false }: Props) {
           <span className="cc-kicker"><CreditCard size={13} /> {t("commercial.subscription.kicker")}</span>
           <h2 id="subscription-title">{t("commercial.subscription.title")}</h2>
           <p>{t("commercial.subscription.subtitle")}</p>
+          <small className="commerce-account-scope">{t("settings.businessWorkspace.plan.accountScope")}</small>
         </div>
         <button className="cust-ghost" onClick={refresh} disabled={refreshing}>
           <RefreshCcw size={14} className={refreshing ? "is-spinning" : ""} />
@@ -109,6 +128,7 @@ export function SubscriptionPanel({ token, canManageTenant = false }: Props) {
         </button>
       </header>
 
+      <div className="commerce-contract-workspace">
       {current ? (
         <div
           className={`commerce-plan is-${current.status.toLowerCase()}${gate.open ? "" : " is-gate-closed"}`}
@@ -158,21 +178,26 @@ export function SubscriptionPanel({ token, canManageTenant = false }: Props) {
         canManageTenant={canManageTenant}
         onChanged={refresh}
       />
+      </div>
 
-      <div className="usage-grid">
+      <section className="commerce-usage-workspace" aria-labelledby="subscription-usage-title">
+        <header><h3 id="subscription-usage-title">{t("settings.businessWorkspace.plan.usageTitle")}</h3><p>{t("settings.businessWorkspace.plan.usageHint")}</p></header>
         {subscription.data.entitlements.length === 0 ? (
           <div className="commerce-empty"><span>{t("commercial.subscription.noCapabilities")}</span></div>
         ) : (
-          subscription.data.entitlements.map((entitlement) => (
+          usageGroups.map((group) => {
+            const entitlements = subscription.data.entitlements.filter((entitlement) => groupFor(entitlement.capability) === group);
+            return entitlements.length > 0 ? <section key={group} className="commerce-usage-group" aria-labelledby={`subscription-usage-${group}`}><h4 id={`subscription-usage-${group}`}>{t(`settings.businessWorkspace.plan.${group}`)}</h4><div className="usage-grid">{entitlements.map((entitlement) => (
             <UsageMeter
               key={entitlement.capability}
               entitlement={entitlement}
               consumed={usageFor(entitlement.capability, usage.data.metrics, "consumed")}
               reserved={usageFor(entitlement.capability, usage.data.metrics, "activeReserved")}
             />
-          ))
+          ))}</div></section> : null;
+          })
         )}
-      </div>
+      </section>
 
       {subscription.data.overrides.length > 0 && (
         <details className="commerce-overrides">
@@ -257,6 +282,8 @@ export function UsageMeter({
 }) {
   const { t } = useTranslation();
   const used = consumed + reserved;
+  const formatUsage = (value: number) => entitlement.capability === "ai.cost.daily.cents"
+    ? t("settings.businessWorkspace.plan.cents", { value: formatNumber(value) }) : formatNumber(value);
   const percentage = entitlement.limit && entitlement.limit > 0
     ? Math.min(100, Math.round((used / entitlement.limit) * 100))
     : entitlement.enabled ? 0 : 100;
@@ -267,9 +294,10 @@ export function UsageMeter({
       : percentage >= 70
         ? "warning"
         : "healthy";
+  const isFeature = entitlement.capability.startsWith("feature.") || ["impact.analytics", "fiscal.mirror", "onboarding.guided", "pos.core"].includes(entitlement.capability);
 
   return (
-    <article className={`usage-meter is-${tone}`}>
+    <article className={`usage-meter is-${tone}${isFeature ? " is-feature" : ""}`}>
       <header>
         <span>{capabilityLabel(t, entitlement.capability)}</span>
         {entitlement.enabled
@@ -277,13 +305,13 @@ export function UsageMeter({
           : <span>{t("commercial.subscription.disabled")}</span>}
       </header>
       <strong>
-        {entitlement.limit === null
+        {isFeature ? t(`settings.businessWorkspace.plan.${entitlement.enabled ? "included" : "unavailable"}`) : entitlement.limit === null
           ? entitlement.enabled
-            ? t("commercial.subscription.noLimit")
+            ? t("settings.businessWorkspace.plan.used", { value: formatUsage(used) })
             : t("commercial.subscription.unavailable")
-          : `${formatNumber(used)} / ${formatNumber(entitlement.limit)}`}
+          : `${formatUsage(used)} / ${formatUsage(entitlement.limit)}`}
       </strong>
-      {entitlement.limit !== null && <div
+      {!isFeature && entitlement.limit !== null && <div
         className="usage-track"
         role="progressbar"
         aria-label={t("commercial.subscription.usageAria", {
@@ -295,20 +323,21 @@ export function UsageMeter({
       >
         <span style={{ width: `${percentage}%` }} />
       </div>}
-      <footer>
+      {!isFeature && <footer>
+        {entitlement.limit === null && entitlement.enabled && <span>{t("commercial.subscription.noLimit")}</span>}
         <span>
           {t("commercial.subscription.consumed", {
-            value: formatNumber(consumed),
+            value: formatUsage(consumed),
           })}
         </span>
         {reserved > 0 && (
           <span>
             {t("commercial.subscription.reserved", {
-              value: formatNumber(reserved),
+              value: formatUsage(reserved),
             })}
           </span>
         )}
-      </footer>
+      </footer>}
     </article>
   );
 }

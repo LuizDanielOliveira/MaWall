@@ -1,3 +1,5 @@
+import commercialSubscription from "./pt-BR.commercial-subscription.ts";
+
 /**
  * Parte "platform" do catalogo pt-BR. Vive fora do nucleo porque so aparece
  * atras de uma unica fronteira lazy — quem nunca abre essa tela nunca baixa
@@ -5,6 +7,7 @@
  * entao nenhum componente chega a renderizar com chave crua.
  */
 const ptBRPlatform = {
+  ...commercialSubscription,
   platformPage: {
     common: {
       cancel: "Cancelar",

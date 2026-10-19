@@ -55,6 +55,7 @@ for (const mobile of [false, true]) {
         "../../../lib/api": { api },
         "../../../ui/formatters": { formatDateTime: (value) => value },
         "./SpecialHelp": { SpecialHelp: () => null },
+        "../PersonalizationPanel": { PersonalizationPanel: () => null },
         "../../errors/SafeErrorBoundary": {
           SafeErrorBoundary: ({ children }) => children,
         },
@@ -128,14 +129,15 @@ for (const mobile of [false, true]) {
       await view.render({ ...props, sectionId: "personalization" });
       assert.equal(view.element.querySelector(".pac"), null);
       await view.render(props);
+      await waitFor(() => view.element.querySelector(".pac"));
       assert.equal(
-        view.element.querySelector(".pac"),
+        view.element.querySelector(".pac__callback"),
         null,
-        "returning after consumption does not auto-open or replay the callback",
+        "returning opens the page editor without replaying the consumed callback",
       );
       assert.equal(
         view.element.querySelector(".skit-shell")?.dataset.panelOpen,
-        "false",
+        "true",
       );
     } finally {
       await view.unmount();

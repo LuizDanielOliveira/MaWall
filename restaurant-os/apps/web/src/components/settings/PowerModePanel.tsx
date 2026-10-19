@@ -2,6 +2,7 @@ import { Feather } from "lucide-react";
 import { useId, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { isLowPowerMode } from "../../design-system/v2/theme";
+import "./personal-workspaces.css";
 import {
   readPowerPreference,
   setPowerPreference,
@@ -48,7 +49,11 @@ export function PowerModePanel() {
   );
   // O atributo e a verdade, inclusive entre render e assinatura. O React
   // rele o snapshot ao assinar; promessa antiga nao pode inverter a legenda.
-  const lite = useSyncExternalStore(subscribePowerMode, isLowPowerMode, () => false);
+  const lite = useSyncExternalStore(
+    subscribePowerMode,
+    isLowPowerMode,
+    () => false,
+  );
 
   function choose(next: PowerPreference) {
     setPreference(next);
@@ -56,7 +61,7 @@ export function PowerModePanel() {
   }
 
   return (
-    <section className="set-panel pz-power" aria-labelledby={titleId}>
+    <section className="set-panel pz-power pws-power" aria-labelledby={titleId}>
       <div className="set-panel-head">
         <span className="cc-kicker">
           <Feather size={13} aria-hidden="true" />
@@ -87,16 +92,29 @@ export function PowerModePanel() {
               checked={preference === option.value}
               onChange={() => choose(option.value)}
             />
-            <span>{t(option.labelKey)}</span>
+            <span className="pws-power-choice">
+              <strong>{t(option.labelKey)}</strong>
+              <small>
+                {t(
+                  `settings.personalWorkspace.power.${option.value === "full" ? "full" : option.value === "lite" ? "lite" : "auto"}`,
+                )}
+              </small>
+            </span>
           </label>
         ))}
       </div>
 
-      <p className="pz-power-state" role="status">
-        {lite
-          ? t("settings.powerMode.stateOn")
-          : t("settings.powerMode.stateOff")}
-      </p>
+      <div className="pws-context">
+        <span className="pws-eyebrow">
+          {t("settings.personalWorkspace.power.effective")}
+        </span>
+        <p className="pz-power-state" role="status">
+          {lite
+            ? t("settings.powerMode.stateOn")
+            : t("settings.powerMode.stateOff")}
+        </p>
+        <p>{t("settings.personalWorkspace.power.immediate")}</p>
+      </div>
     </section>
   );
 }

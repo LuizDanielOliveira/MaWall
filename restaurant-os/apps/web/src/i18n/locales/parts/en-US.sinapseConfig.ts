@@ -5,6 +5,71 @@
 const enUSSinapseConfig = {
   settings: {
     sinapseArrival: {
+      workspace: {
+        navigation: "What would you like to adjust in ALI?",
+        effective: "in effect now",
+        humanDecision: "Your team decides and dispatches every trip",
+        layersTitle: "What defines the mode in effect",
+        environment: "Server",
+        account: "Company",
+        branch: "Saved branch",
+        assistAllowed: "Suggestions allowed",
+        observeOnly: "Suggestions not allowed",
+        limiting: "Limits now",
+        requested: "Branch choice:",
+        draft: "Draft",
+        unsaved: "General settings have unsaved changes",
+        savedState: "No general changes pending",
+        discard: "Discard general changes",
+        inheritedValue: "Branch default: {{value}} · leave empty to inherit",
+        vehicles: {
+          BIKE: "Bicycle",
+          BICYCLE: "Bicycle",
+          MOTORCYCLE: "Motorcycle",
+          MOTO: "Motorcycle",
+          CAR: "Car",
+          WALK: "On foot",
+          OTHER: "Other",
+        },
+        example: "Example",
+        draftExample: "Example · draft",
+        journeyTitle: "How the parameters enter a trip",
+        preparation: "1. Preparation",
+        pickup: "2. Pickup",
+        stop: "3. Stop",
+        return: "4. Return",
+        fallback: "per item without history",
+        pickupMargin: "margin after preparation",
+        eachStop: "service per destination",
+        included: "Included",
+        excluded: "Not counted",
+        availability: "for the next trip",
+        exampleHint:
+          "Illustrative sequence using the parameters below. This is neither a delivery nor an arrival prediction; preparation, waiting and travel depend on your operation.",
+        qualitySave:
+          "Policies are saved with the button above. Packaging and rules below have their own save buttons.",
+        tasks: {
+          mode: "ALI mode",
+          timing: "Timing and capacity",
+          router: "Routing",
+          quality: "Quality",
+          couriers: "Couriers",
+          outcomes: "Results",
+        },
+        taskHints: {
+          mode: "Choose how ALI participates. Your choice takes effect after saving, within the server and company limits.",
+          timing:
+            "Adjust your kitchen routine and trip limits. The example follows your changes before you save.",
+          router:
+            "Choose how to estimate routes and check actual service availability. The daily limit controls queries to the provider.",
+          quality:
+            "Choose how to respond to quality limits, then associate packaging and rules with your menu.",
+          couriers:
+            "Customize only couriers who need different limits. Empty fields inherit saved branch values; each row is saved separately.",
+          outcomes:
+            "Compare predictions with delivery records. Open results when you want to review them; this area does not change configuration.",
+        },
+      },
       ui: {
         eyebrow: "Delivery planning",
         current: "Running now",

@@ -1,7 +1,15 @@
-import { BellOff, BellRing, Loader2, ShieldAlert, TriangleAlert } from "lucide-react";
+import {
+  BellOff,
+  BellRing,
+  Loader2,
+  ShieldAlert,
+  TriangleAlert,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../auth/use-auth";
+import { Button } from "../../ui/components/Button";
+import "./personal-workspaces.css";
 import {
   consultarEstado,
   desligarAviso,
@@ -112,100 +120,132 @@ export function AlertDeliveryPanel() {
   const mostraResumo = estado === "LIGADO" || estado === "DESLIGADO";
 
   return (
-    <section className="set-panel">
+    <section className="set-panel pws-alerts">
       <header>
         <h2>{t("settings.alertDelivery.title")}</h2>
         <p>{t("settings.alertDelivery.subtitle")}</p>
       </header>
 
-      <div className="set-alert-delivery" data-state={estado}>
-        {estado === "NAO_SUPORTADO" && (
-          <p className="set-note" role="status">
-            <ShieldAlert size={15} aria-hidden="true" />
-            {t("settings.alertDelivery.unsupported")}
-          </p>
-        )}
+      <div className="pws-alert-grid">
+        <div className="set-alert-delivery pws-context" data-state={estado}>
+          <div className="pws-alert-state">
+            <span className="pws-eyebrow">
+              {t("settings.personalWorkspace.device")}
+            </span>
+            <strong>
+              {falha?.chave === "statusUnavailable"
+                ? t("settings.personalWorkspace.unavailable")
+                : t(`settings.personalWorkspace.alerts.states.${estado}`)}
+            </strong>
+          </div>
+          {estado === "NAO_SUPORTADO" && (
+            <p className="set-note" role="status">
+              <ShieldAlert size={15} aria-hidden="true" />
+              {t("settings.alertDelivery.unsupported")}
+            </p>
+          )}
 
-        {estado === "SERVIDOR_SEM_CHAVE" && (
-          <p className="set-note" role="status">
-            <ShieldAlert size={15} aria-hidden="true" />
-            {t("settings.alertDelivery.serverMissingKey")}
-          </p>
-        )}
+          {estado === "SERVIDOR_SEM_CHAVE" && (
+            <p className="set-note" role="status">
+              <ShieldAlert size={15} aria-hidden="true" />
+              {t("settings.alertDelivery.serverMissingKey")}
+            </p>
+          )}
 
-        {estado === "PERMISSAO_NEGADA" && (
-          <p className="set-note" role="status">
-            <BellOff size={15} aria-hidden="true" />
-            {t("settings.alertDelivery.permissionDenied")}
-          </p>
-        )}
+          {estado === "PERMISSAO_NEGADA" && (
+            <p className="set-note" role="status">
+              <BellOff size={15} aria-hidden="true" />
+              {t("settings.alertDelivery.permissionDenied")}
+            </p>
+          )}
 
-        {estado === "PERMISSAO_SEM_RESPOSTA" && (
-          <p className="set-note" role="status">
-            <BellOff size={15} aria-hidden="true" />
-            {t("settings.alertDelivery.permissionUnanswered")}
-          </p>
-        )}
+          {estado === "PERMISSAO_SEM_RESPOSTA" && (
+            <p className="set-note" role="status">
+              <BellOff size={15} aria-hidden="true" />
+              {t("settings.alertDelivery.permissionUnanswered")}
+            </p>
+          )}
 
-        {podeAlternar && (
-          <>
-            {mostraResumo && (
-              <p className="set-note" role="status">
-                {ligado
-                  ? t("settings.alertDelivery.on")
-                  : t("settings.alertDelivery.off")}
-              </p>
-            )}
-            <button
-              type="button"
-              className={ligado ? "set-btn" : "set-btn is-primary"}
-              onClick={() => void alternar()}
-              disabled={ocupado}
-            >
-              {ocupado ? (
-                <Loader2 size={15} className="set-spin" aria-hidden="true" />
-              ) : ligado ? (
-                <BellOff size={15} aria-hidden="true" />
-              ) : (
-                <BellRing size={15} aria-hidden="true" />
+          {podeAlternar && (
+            <>
+              {mostraResumo && (
+                <p className="set-note" role="status">
+                  {ligado
+                    ? t("settings.alertDelivery.on")
+                    : t("settings.alertDelivery.off")}
+                </p>
               )}
-              {ligado
-                ? t("settings.alertDelivery.disable")
-                : t("settings.alertDelivery.enable")}
-            </button>
-          </>
-        )}
+              <Button
+                type="button"
+                variant={ligado ? "secondary" : "primary"}
+                onClick={() => void alternar()}
+                disabled={ocupado}
+              >
+                {ocupado ? (
+                  <Loader2 size={15} className="set-spin" aria-hidden="true" />
+                ) : ligado ? (
+                  <BellOff size={15} aria-hidden="true" />
+                ) : (
+                  <BellRing size={15} aria-hidden="true" />
+                )}
+                {ligado
+                  ? t("settings.alertDelivery.disable")
+                  : t("settings.alertDelivery.enable")}
+              </Button>
+            </>
+          )}
 
-        {/*
+          {/*
           A espera pela bolha do navegador ganha voz. E o unico momento em que o
           botao fica girando por um motivo legitimo, e o motivo mora fora do app.
         */}
-        {pedindoPermissao && (
-          <p className="set-note" role="status">
-            <BellRing size={15} aria-hidden="true" />
-            {t("settings.alertDelivery.askingPermission")}
-          </p>
-        )}
+          {pedindoPermissao && (
+            <p className="set-note" role="status">
+              <BellRing size={15} aria-hidden="true" />
+              {t("settings.alertDelivery.askingPermission")}
+            </p>
+          )}
 
-        {/*
+          {/*
           `role="alert"` e nao `status`: isto interrompe de proposito. E a linha
           que faltava quando o dono clicava e a tela ficava igual.
         */}
-        {falha && !pedindoPermissao && (
-          <p className="set-error" role="alert">
-            <TriangleAlert size={15} aria-hidden="true" />
-            <span>
-              {t(`settings.alertDelivery.failures.${falha.chave}`, {
-                defaultValue: t("settings.alertDelivery.failures.unexpected"),
-              })}
-              {falha.detalhe ? (
-                <em className="set-error-detail"> ({falha.detalhe})</em>
-              ) : null}
-            </span>
-          </p>
-        )}
+          {falha && !pedindoPermissao && (
+            <p className="set-error" role="alert">
+              <TriangleAlert size={15} aria-hidden="true" />
+              <span>
+                {t(`settings.alertDelivery.failures.${falha.chave}`, {
+                  defaultValue: t("settings.alertDelivery.failures.unexpected"),
+                })}
+                {falha.detalhe ? (
+                  <em className="set-error-detail"> ({falha.detalhe})</em>
+                ) : null}
+              </span>
+            </p>
+          )}
 
-        <p className="set-hint">{t("settings.alertDelivery.scopeHint")}</p>
+          <p className="set-hint">{t("settings.alertDelivery.scopeHint")}</p>
+        </div>
+        <aside
+          className="pws-context"
+          aria-label={t("settings.personalWorkspace.alerts.journey")}
+        >
+          <span className="pws-eyebrow">
+            {t("settings.personalWorkspace.example")}
+          </span>
+          <div className="pws-notification">
+            <BellRing size={22} aria-hidden="true" />
+            <strong>
+              {t("settings.personalWorkspace.alerts.exampleTitle")}
+            </strong>
+            <p>{t("settings.personalWorkspace.alerts.exampleBody")}</p>
+          </div>
+          <p>{t("settings.personalWorkspace.alerts.exampleHint")}</p>
+          <ol className="pws-access">
+            <li>{t("settings.personalWorkspace.alerts.central")}</li>
+            <li>{t("settings.personalWorkspace.alerts.browser")}</li>
+          </ol>
+        </aside>
       </div>
     </section>
   );
