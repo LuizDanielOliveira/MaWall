@@ -1,17 +1,4 @@
-/*
- * Substrato legado de inventory, extraido de src/styles.css.
- *
- * Estas regras so casam com classes que existem apenas nos componentes deste
- * dominio, todos fora do grafo estatico do main.tsx. Na folha global elas
- * desciam em TODA rota antes da primeira pintura; aqui viajam no chunk de quem
- * as usa (cada componente que cita uma destas classes importa esta folha).
- * Ordem interna preservada, e o import vem PRIMEIRO no componente para a folha
- * continuar antes das folhas proprias da tela, como era na global. Regras que
- * empatam em especificidade com uma regra que vinha depois delas (as peles, o
- * resto do styles.css e as folhas das telas) ficaram la: mudar de folha
- * inverteria quem vence.
- * Ver lib/panel-entry-css-contract.test.mjs.
- */
+/* Substrato legado de inventory: ver lib/panel-entry-css-contract.test.mjs. */
 /* -------------------------------------------------------------------------- */
 /* Inventory */
 /* -------------------------------------------------------------------------- */

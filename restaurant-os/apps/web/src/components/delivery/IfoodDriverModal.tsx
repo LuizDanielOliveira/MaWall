@@ -1,4 +1,3 @@
-import "./substrate.css";
 import { useSectionPortalTarget } from "../../lib/section-portals";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";

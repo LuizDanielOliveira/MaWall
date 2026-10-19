@@ -1,4 +1,3 @@
-import "./substrate.css";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";

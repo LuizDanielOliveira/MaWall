@@ -52,6 +52,14 @@ export const SUBSTRATE_FILES = [
   "theme-ember.css",
   "design-system.css",
   join("design-system", "v2", "design-100.css"),
+  // O substrato de cinco telas saiu do styles.css para o chunk de cada uma em
+  // 19/10/2026 (lib/panel-entry-css-contract.test.mjs): mudou de folha, nao
+  // de natureza, e continua contado aqui, nao como ref legada da area.
+  join("components", "brain", "substrate.css"),
+  join("components", "cash", "substrate.css"),
+  join("components", "inventory", "substrate.css"),
+  join("components", "menu", "substrate.css"),
+  join("components", "modifiers", "substrate.css"),
 ];
 
 /** Fontes do vocabulário legado (definições `--nome:` que não são --ros-*). */

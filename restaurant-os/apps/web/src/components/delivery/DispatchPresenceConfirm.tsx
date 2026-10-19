@@ -1,4 +1,3 @@
-import "./substrate.css";
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Truck } from "lucide-react";

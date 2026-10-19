@@ -1,4 +1,3 @@
-import "./substrate.css";
 import { DialogPresence } from "../../ui/dialog-presence";
 import { useShellTopbarHeight } from "../../lib/use-shell-topbar-height";
 import { publishGutterCompensation } from "../../lib/scrollbar-gutter";

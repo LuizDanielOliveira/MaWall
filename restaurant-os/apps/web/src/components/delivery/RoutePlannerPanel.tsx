@@ -1,4 +1,3 @@
-import "./substrate.css";
 import {
   useLayoutEffect,
   useRef,

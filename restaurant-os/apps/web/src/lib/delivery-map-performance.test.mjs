@@ -410,14 +410,10 @@ const tokensCss = await readFile(
   new URL("../design-system/v2/tokens.css", import.meta.url),
   "utf8",
 );
-// O substrato de Entregas saiu da folha global para o chunk da tela; as duas
-// metades continuam sendo a "folha legada" que estes contratos vigiam.
-const shellCss =
-  (await readFile(new URL("../styles.css", import.meta.url), "utf8")) +
-  (await readFile(
-    new URL("../components/delivery/substrate.css", import.meta.url),
-    "utf8",
-  ));
+const shellCss = await readFile(
+  new URL("../styles.css", import.meta.url),
+  "utf8",
+);
 const geoSimSource = await readFile(
   new URL("../components/delivery/geo-sim.ts", import.meta.url),
   "utf8",
