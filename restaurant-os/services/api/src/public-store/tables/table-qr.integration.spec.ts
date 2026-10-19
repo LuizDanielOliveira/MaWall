@@ -329,12 +329,12 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
         {
           id: mesa12.billId,
           tableSessionId: mesa12.sessionId,
-          totalCents: TOTAL_DO_PEDIDO_CENTS,
+          totalCents: CONTA_DA_MESA_CENTS,
         },
         {
           id: mesa13.billId,
           tableSessionId: mesa13.sessionId,
-          totalCents: TOTAL_DO_PEDIDO_CENTS,
+          totalCents: CONTA_DA_MESA_CENTS,
         },
       ]),
     );
@@ -752,7 +752,7 @@ describe('mesa por QR — emissao, leitura, pedido e aceite (Loja App v5, 1c)', 
       expect(conta).toMatchObject({
         status: BillStatus.OPEN,
         subtotalCents: TOTAL_DO_PEDIDO_CENTS,
-        totalCents: TOTAL_DO_PEDIDO_CENTS,
+        totalCents: CONTA_DA_MESA_CENTS,
       });
       expect(
         await prisma.bill.count({
@@ -1118,6 +1118,14 @@ const sha256 = (value: string) =>
 
 /** Dois burgers e uma pizza meia a meia (Calabresa + Portuguesa: cobra so a Portuguesa). */
 const TOTAL_DO_PEDIDO_CENTS = 2 * 2_290 + (4_990 + 1_500);
+
+/**
+ * A conta da mesa ja nasce com a taxa de servico da filial (default de 10%):
+ * enquanto ela esta OPEN, a taxa acompanha o subtotal, igual ao que o garcom
+ * e o caixa veem antes de pedir a conta.
+ */
+const CONTA_DA_MESA_CENTS =
+  TOTAL_DO_PEDIDO_CENTS + Math.round(TOTAL_DO_PEDIDO_CENTS * 0.1);
 
 function pedido(
   loja: {

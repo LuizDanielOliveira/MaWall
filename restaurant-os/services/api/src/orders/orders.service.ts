@@ -3779,8 +3779,22 @@ export class OrdersService {
       0,
     );
 
+    // A taxa de servico acompanha o subtotal enquanto a conta esta OPEN e so
+    // TRAVA ao solicitar a conta — a mesma regra de `BillsService`. Sem isto
+    // a taxa ficava congelada no valor da abertura (zero): garcom e caixa viam
+    // o total sem servico durante todo o consumo e a conta "pulava" 10% no
+    // pedido de pagamento.
+    let serviceFeeCents = bill.serviceFeeCents;
+    if (bill.status === BillStatus.OPEN) {
+      const { serviceFeePercent } =
+        await this.settingsService.ensureBranchSettings(tenantId, branchId);
+      if (typeof serviceFeePercent === 'number') {
+        serviceFeeCents = Math.round(subtotalCents * (serviceFeePercent / 100));
+      }
+    }
+
     const totalCents = Math.max(
-      subtotalCents + bill.serviceFeeCents - bill.discountCents,
+      subtotalCents + serviceFeeCents - bill.discountCents,
       0,
     );
 
@@ -3801,6 +3815,7 @@ export class OrdersService {
       where: { id: billId },
       data: {
         subtotalCents,
+        serviceFeeCents,
         totalCents,
         status,
       },
@@ -3808,7 +3823,7 @@ export class OrdersService {
 
     return {
       subtotalCents,
-      serviceFeeCents: bill.serviceFeeCents,
+      serviceFeeCents,
       discountCents: bill.discountCents,
       paidCents: bill.paidCents,
       totalCents,

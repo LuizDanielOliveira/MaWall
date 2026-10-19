@@ -1675,11 +1675,15 @@ describe('OrdersService workflow guards', () => {
  * falsa porque montar cancel/send so para chegar aqui mediria os mocks.
  */
 describe('OrdersService.recalculateBill: status pela fronteira pago x total', () => {
-  function recalculate(bill: {
-    status: BillStatus;
-    paidCents: number;
-    items: Array<{ totalCents: number }>;
-  }) {
+  function recalculate(
+    bill: {
+      status: BillStatus;
+      paidCents: number;
+      items: Array<{ totalCents: number }>;
+      serviceFeeCents?: number;
+    },
+    serviceFeePercent = 10,
+  ) {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'bill-1' }]),
       bill: {
@@ -1693,11 +1697,14 @@ describe('OrdersService.recalculateBill: status pela fronteira pago x total', ()
         update: jest.fn().mockResolvedValue({}),
       },
     };
+    const settings = {
+      ensureBranchSettings: jest.fn().mockResolvedValue({ serviceFeePercent }),
+    };
     const service = new OrdersService(
       {} as never,
       { create: jest.fn() } as never,
       {} as never,
-      {} as never,
+      settings as never,
       {} as never,
     );
     const run = (
@@ -1728,9 +1735,47 @@ describe('OrdersService.recalculateBill: status pela fronteira pago x total', ()
       where: { id: 'bill-1' },
       data: {
         subtotalCents: 3_000,
+        serviceFeeCents: 0,
         totalCents: 3_000,
         status: BillStatus.PAID,
       },
+    });
+  });
+
+  it('conta OPEN: a taxa de servico acompanha o subtotal (mesma regra do BillsService)', async () => {
+    const { tx, result } = recalculate({
+      status: BillStatus.OPEN,
+      paidCents: 0,
+      items: [{ totalCents: 6_000 }, { totalCents: 1_200 }],
+    });
+
+    await expect(result).resolves.toMatchObject({
+      serviceFeeCents: 720,
+      totalCents: 7_920,
+      status: BillStatus.OPEN,
+    });
+    expect(tx.bill.update).toHaveBeenCalledWith({
+      where: { id: 'bill-1' },
+      data: {
+        subtotalCents: 7_200,
+        serviceFeeCents: 720,
+        totalCents: 7_920,
+        status: BillStatus.OPEN,
+      },
+    });
+  });
+
+  it('conta ja solicitada: a taxa travada nao muda com o subtotal', async () => {
+    const { result } = recalculate({
+      status: BillStatus.PAYMENT_REQUESTED,
+      paidCents: 0,
+      serviceFeeCents: 500,
+      items: [{ totalCents: 3_000 }],
+    });
+
+    await expect(result).resolves.toMatchObject({
+      serviceFeeCents: 500,
+      totalCents: 3_500,
     });
   });
 
