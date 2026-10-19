@@ -1,4 +1,9 @@
-import { billRealtimeRef, orderRealtimeRef } from './realtime-refs';
+import {
+  billRealtimeRef,
+  orderRealtimeRef,
+  sessionRealtimeRef,
+  ticketRealtimeRef,
+} from './realtime-refs';
 
 describe('realtime refs', () => {
   it('reduz o pedido ao que identifica a mudanca, sem itens nem dado do cliente', () => {
@@ -47,5 +52,46 @@ describe('realtime refs', () => {
     });
     expect(billRealtimeRef(null)).toBeNull();
     expect(billRealtimeRef(undefined)).toBeNull();
+  });
+
+  it('reduz a sessao da mesa a identidade e estado, sem conta nem pedidos', () => {
+    expect(
+      sessionRealtimeRef({
+        id: 'session-1',
+        tableId: 'table-1',
+        status: 'CLOSED',
+        closedAt: new Date('2026-10-19T03:00:00.000Z'),
+        updatedAt: new Date('2026-10-19T03:00:00.000Z'),
+        bill: { items: [{ id: 'bill-item-1' }] },
+        orders: [{ id: 'order-1', customerPhone: '+5511999999999' }],
+      } as Parameters<typeof sessionRealtimeRef>[0]),
+    ).toEqual({
+      id: 'session-1',
+      tableId: 'table-1',
+      status: 'CLOSED',
+      closedAt: new Date('2026-10-19T03:00:00.000Z'),
+      updatedAt: new Date('2026-10-19T03:00:00.000Z'),
+    });
+  });
+
+  it('reduz a comanda a identidade e estado, sem itens nem nome do cliente', () => {
+    expect(
+      ticketRealtimeRef({
+        id: 'ticket-1',
+        orderId: 'order-1',
+        kitchenStationId: 'station-1',
+        status: 'READY',
+        priority: 2,
+        items: [{ id: 'ticket-item-1' }],
+        order: { customerName: 'Maria' },
+      } as Parameters<typeof ticketRealtimeRef>[0]),
+    ).toEqual({
+      id: 'ticket-1',
+      orderId: 'order-1',
+      kitchenStationId: 'station-1',
+      status: 'READY',
+      priority: 2,
+      updatedAt: null,
+    });
   });
 });

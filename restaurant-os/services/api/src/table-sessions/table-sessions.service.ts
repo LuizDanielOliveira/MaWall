@@ -29,6 +29,7 @@ import {
   NOOP_DOMAIN_EVENTS,
 } from '../domain-events/domain-events.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { sessionRealtimeRef } from '../realtime/realtime-refs';
 import { CancelTableSessionDto } from './dto/cancel-table-session.dto';
 import { CloseTableSessionDto } from './dto/close-table-session.dto';
 import { CreateTableSessionEventDto } from './dto/create-table-session-event.dto';
@@ -496,7 +497,7 @@ export class TableSessionsService {
       branchId,
       'table_session.opened',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
       },
     );
 
@@ -506,7 +507,7 @@ export class TableSessionsService {
       session.id,
       'table_session.updated',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
       },
     );
 
@@ -593,13 +594,13 @@ export class TableSessionsService {
       branchId,
       id,
       'table_session.updated',
-      { session: fullSession },
+      { session: sessionRealtimeRef(fullSession) },
     );
     this.realtimeService.emitToBranch(
       user.tenantId,
       branchId,
       'table_session.updated',
-      { session: fullSession },
+      { session: sessionRealtimeRef(fullSession) },
     );
 
     return fullSession;
@@ -948,7 +949,7 @@ export class TableSessionsService {
       branchId,
       'table_session.closed',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
       },
     );
 
@@ -958,7 +959,7 @@ export class TableSessionsService {
       id,
       'table_session.updated',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
       },
     );
 
@@ -1215,7 +1216,7 @@ export class TableSessionsService {
       branchId,
       'table_session.cancelled',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
       },
     );
 
@@ -1225,7 +1226,7 @@ export class TableSessionsService {
       id,
       'table_session.updated',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
       },
     );
 
@@ -1429,7 +1430,7 @@ export class TableSessionsService {
       branchId,
       'table_session.transferred',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
         fromTableId: session.tableId,
         toTableId: targetTable.id,
       },
@@ -1441,7 +1442,7 @@ export class TableSessionsService {
       transferred.id,
       'table_session.updated',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
       },
     );
 
@@ -1452,7 +1453,7 @@ export class TableSessionsService {
       {
         fromTableId: session.tableId,
         toTableId: targetTable.id,
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
         reason: dto.reason ?? null,
       },
     );

@@ -80,3 +80,63 @@ export function billRealtimeRef(
     updatedAt: bill.updatedAt ?? null,
   };
 }
+
+/**
+ * Mesmo principio para a sessao da mesa. O `findOne` da sessao traz a conta
+ * com todas as linhas e cada pedido com seus itens: medido localmente, cada
+ * `table_session.closed` saia com 38 KB para todo aparelho com `table.view`.
+ */
+export type SessionRealtimeRef = {
+  id: string;
+  tableId: string;
+  status: string;
+  closedAt: Date | string | null;
+  updatedAt: Date | string | null;
+};
+
+export function sessionRealtimeRef(session: {
+  id: string;
+  tableId: string;
+  status: string;
+  closedAt?: Date | string | null;
+  updatedAt?: Date | string | null;
+}): SessionRealtimeRef {
+  return {
+    id: session.id,
+    tableId: session.tableId,
+    status: session.status,
+    closedAt: session.closedAt ?? null,
+    updatedAt: session.updatedAt ?? null,
+  };
+}
+
+/**
+ * E para a comanda de cozinha e bar: os eventos `*.ticket.*` vao para a sala
+ * da filial, e o ticket inteiro levava itens, produtos e o nome do cliente.
+ */
+export type TicketRealtimeRef = {
+  id: string;
+  orderId: string;
+  kitchenStationId: string;
+  status: string;
+  priority: number;
+  updatedAt: Date | string | null;
+};
+
+export function ticketRealtimeRef(ticket: {
+  id: string;
+  orderId: string;
+  kitchenStationId: string;
+  status: string;
+  priority: number;
+  updatedAt?: Date | string | null;
+}): TicketRealtimeRef {
+  return {
+    id: ticket.id,
+    orderId: ticket.orderId,
+    kitchenStationId: ticket.kitchenStationId,
+    status: ticket.status,
+    priority: ticket.priority,
+    updatedAt: ticket.updatedAt ?? null,
+  };
+}

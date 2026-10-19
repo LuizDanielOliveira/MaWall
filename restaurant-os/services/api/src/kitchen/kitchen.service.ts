@@ -24,6 +24,7 @@ import {
 } from '../database/ai-action-lease';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { ticketRealtimeRef } from '../realtime/realtime-refs';
 import { StockService } from '../inventory/stock.service';
 import {
   DomainEventsService,
@@ -1547,12 +1548,12 @@ export class KitchenService {
     branchId: string,
     scope: TicketScope,
     eventSuffix: string,
-    ticket: unknown,
+    ticket: Parameters<typeof ticketRealtimeRef>[0],
   ) {
     const event = `${scope}.${eventSuffix}`;
 
     this.realtimeService.emitToBranch(user.tenantId, branchId, event, {
-      ticket,
+      ticket: ticketRealtimeRef(ticket),
     });
   }
 
