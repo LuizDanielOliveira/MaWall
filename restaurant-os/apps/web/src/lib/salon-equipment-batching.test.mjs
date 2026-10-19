@@ -15,18 +15,28 @@ function compile(source, imports = {}) {
     `from ${JSON.stringify(imports[specifier] ?? pathToFileURL(require.resolve(specifier).replace('/build/three.cjs', '/build/three.module.js')).href)}`)).toString('base64');
 }
 const subdivision = compile(await readFile(new URL('./subdivide-furniture-faces.ts', sourceUrl), 'utf8'));
+// The geometry bakes roughness/metalness per vertex with the surface defaults.
+const surfaceModules = Object.fromEntries(await Promise.all(['./studio-surface-finishes', './studio-vertex-surface'].map(async name =>
+  [name, compile(await readFile(new URL(`${name}.ts`, sourceUrl), 'utf8'))])));
 // Expose the assembly only in this fixture, so the authored pieces can be
 // recorded before batching without introducing a production test API.
 const source = await readFile(sourceUrl, 'utf8');
-const { Assembly, buildStudioEquipmentGeometry, STUDIO_EQUIPMENT_VARIANTS } = await import(compile(`${source}\nexport { Assembly };`, { './subdivide-furniture-faces': subdivision }));
+const { Assembly, buildStudioEquipmentGeometry, STUDIO_EQUIPMENT_VARIANTS } = await import(compile(`${source}\nexport { Assembly };`, { './subdivide-furniture-faces': subdivision, ...surfaceModules }));
 const dispose = parts => parts.forEach(({ geometry }) => geometry.dispose());
-const shaderKey = finish => JSON.stringify(Object.entries(finish).filter(([key]) => key !== 'color').sort(([a], [b]) => a.localeCompare(b)));
+const { STUDIO_SURFACE_FINISHES } = await import(surfaceModules['./studio-surface-finishes']);
+// Colour, roughness and metalness are per-vertex data; everything else is shader state.
+const PER_VERTEX = new Set(['color', 'roughness', 'metalness']);
+const shaderKey = finish => JSON.stringify(Object.entries(finish).filter(([key]) => !PER_VERTEX.has(key)).sort(([a], [b]) => a.localeCompare(b)));
+// What the material would have used for this piece: its own value, its surface family's, Three's default.
+const effective = (finish, name, fallback) => finish[name] ?? STUDIO_SURFACE_FINISHES[finish.surface ?? 'paint'][name] ?? fallback;
 
 function triangleMultiset(parts) {
   const result = new Map();
   for (const { geometry, finish } of parts) {
     const position = geometry.getAttribute('position'), normal = geometry.getAttribute('normal');
     const uv = geometry.getAttribute('uv'), color = geometry.getAttribute('color'), index = geometry.getIndex();
+    const surface = geometry.getAttribute('studioSurface');
+    const roughness = Math.fround(effective(finish, 'roughness', 1)), metalness = Math.fround(effective(finish, 'metalness', 0));
     const tint = new Color(finish.color), count = index?.count ?? position.count, shader = shaderKey(finish);
     assert.equal(count % 3, 0);
     for (let triangle = 0; triangle < count; triangle += 3) {
@@ -34,7 +44,8 @@ function triangleMultiset(parts) {
       for (let corner = 0; corner < 3; corner++) {
         const i = index ? index.getX(triangle + corner) : triangle + corner;
         vertices.push(position.getX(i), position.getY(i), position.getZ(i), normal.getX(i), normal.getY(i), normal.getZ(i), uv.getX(i), uv.getY(i),
-          Math.fround(tint.r * (color?.getX(i) ?? 1)), Math.fround(tint.g * (color?.getY(i) ?? 1)), Math.fround(tint.b * (color?.getZ(i) ?? 1)));
+          Math.fround(tint.r * (color?.getX(i) ?? 1)), Math.fround(tint.g * (color?.getY(i) ?? 1)), Math.fround(tint.b * (color?.getZ(i) ?? 1)),
+          surface ? surface.getX(i) : roughness, surface ? surface.getY(i) : metalness);
       }
       assert.ok(vertices.every(Number.isFinite), 'finite position, normal, UV and linear colour data');
       // Preserve vertex order too: a reversed triangle must not pass parity.
@@ -92,6 +103,8 @@ test('all 14 variants preserve every authored triangle, linear face colour, UV, 
         const count = geometry.getAttribute('position').count;
         for (const attribute of Object.values(geometry.attributes)) assert.equal(attribute.count, count, `${variant}: aligned attributes`);
         assert.equal(geometry.hasAttribute('color'), !Boolean(finish.transparent));
+        assert.equal(geometry.hasAttribute('studioSurface'), !Boolean(finish.transparent));
+        if (!finish.transparent) assert.ok(!('roughness' in finish) && !('metalness' in finish), `${variant}: baked finishes carry no uniform roughness/metalness`);
         if (!finish.transparent) assert.equal(finish.color, '#ffffff');
       }
     } finally { dispose(model.parts); dispose(authored); }
@@ -99,7 +112,7 @@ test('all 14 variants preserve every authored triangle, linear face colour, UV, 
   assert.ok(newBatches <= oldBatches * .8, `actual material batches decrease: ${oldBatches} -> ${newBatches}`);
 });
 
-test('opaque batching merges only colour differences and preserves source ownership', () => {
+test('opaque batching merges colour, roughness and metalness differences only, and preserves source ownership', () => {
   const assembly = new Assembly(), sources = [], disposal = new Map();
   const common = Object.freeze({ surface: 'paint', color: '#804020', roughness: .4, metalness: .1 });
   for (const [i, finish] of [common, { metalness: .1, roughness: .4, color: '#2070c0', surface: 'paint' },
@@ -112,8 +125,15 @@ test('opaque batching merges only colour differences and preserves source owners
   }
   const parts = assembly.finish();
   try {
-    assert.equal(parts.length, 6, 'only the first two finishes share a draw');
-    assert.equal(parts[0].geometry.getAttribute('position').count, 72, 'two complete boxes');
+    assert.equal(parts.length, 4, 'colour, roughness and metalness variants share a draw; surface, clearcoat and envMap do not');
+    assert.equal(parts[0].geometry.getAttribute('position').count, 144, 'four complete boxes');
+    const surface = parts[0].geometry.getAttribute('studioSurface');
+    for (const [box, roughness, metalness] of [[0, .4, .1], [1, .4, .1], [2, .5, .1], [3, .4, .2]]) {
+      assert.equal(surface.getX(box * 36), Math.fround(roughness), `box ${box} keeps its roughness`);
+      assert.equal(surface.getY(box * 36 + 35), Math.fround(metalness), `box ${box} keeps its metalness`);
+    }
+    const wood = parts.find(({ finish }) => finish.surface === 'wood').geometry.getAttribute('studioSurface');
+    assert.equal(wood.getX(0), Math.fround(.4), 'an explicit value wins over the surface default');
     const colors = parts[0].geometry.getAttribute('color');
     const first = new Color(common.color), second = new Color('#2070c0');
     assert.equal(colors.getX(0), Math.fround(first.r));
@@ -189,6 +209,8 @@ test('equipment renders baked colours, preserves transparent/shadow flags and di
         const part = model.parts.find(({ geometry }) => geometry === mesh.props.geometry);
         assert.equal(material.color, part.finish.color);
         if (!material.transparent) assert.equal(material.color, '#ffffff');
+        assert.equal(typeof material.onBeforeCompile === 'function', !material.transparent, 'only baked parts read the per-vertex surface');
+        if (!material.transparent) assert.equal(material.customProgramCacheKey(), 'mawall-vertex-surface-v1', 'hooked programs are never shared with plain ones');
       }
       const disposals = new Map(model.parts.map(({ geometry }) => [geometry, 0]));
       for (const { geometry } of model.parts) geometry.addEventListener('dispose', () => disposals.set(geometry, disposals.get(geometry) + 1));

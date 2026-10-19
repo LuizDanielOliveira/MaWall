@@ -74,6 +74,14 @@ a DPR 1,5. Funcionários compartilham o relógio de animação e os redraws por 
 aba/canvas ocultos, movimento reduzido e personagens fora da câmera interrompem
 esse relógio. Miniaturas são construídas quando visíveis e em períodos ociosos.
 
+Os móveis de cada mesa e as peças de cozinha, bar e caixa são desenhados em
+lotes: cor, rugosidade e metalicidade vão por vértice, e cada acabamento usa um
+só material no salão inteiro. No showroom, isso levou o quadro de 544 para 389
+chamadas de desenho e de 520 para 307 materiais, com a mesma imagem.
+Durante um arrasto que já baixou a resolução, ela só volta ao soltar; em
+aparelho lento o canvas não alterna mais entre nítido e borrado a cada quadro.
+Passar o ponteiro ou o foco no botão **Salão 3D** já começa o download da cena.
+
 Falha de WebGL ou perda de contexto desmonta a cena e oferece o mapa atual.
 A operação real não tenta o renderer SVG pesado usado pelo protótipo.
 

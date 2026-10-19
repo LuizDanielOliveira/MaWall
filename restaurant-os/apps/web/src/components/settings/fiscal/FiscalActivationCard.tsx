@@ -32,6 +32,7 @@ type Props = {
   canManage: boolean;
   headingRef?: Ref<HTMLHeadingElement>;
   mode?: "credentials" | "activate" | "all";
+  active?: boolean;
 };
 
 type Notice = { tone: "ok" | "error" | "info"; text: string } | null;
@@ -71,6 +72,7 @@ export function FiscalActivationCard({
   canManage,
   headingRef,
   mode = "all",
+  active = true,
 }: Props) {
   const { t } = useTranslation();
   const baseId = useId();
@@ -83,6 +85,13 @@ export function FiscalActivationCard({
   const [cscProdId, setCscProdId] = useState("");
   const [cscProdCode, setCscProdCode] = useState("");
   const fileInput = useRef<HTMLInputElement | null>(null);
+  // Hidden certificate forms can be mistaken for login forms by browser
+  // autofill. Mount the inputs only when this step is first visited; keep
+  // them afterwards so navigating between steps preserves genuine drafts.
+  const [credentialsVisited, setCredentialsVisited] = useState(active);
+  useEffect(() => {
+    if (active) setCredentialsVisited(true);
+  }, [active]);
   useFiscalLocalDraft(
     `credentials-${mode}`,
     canManage &&
@@ -240,9 +249,10 @@ export function FiscalActivationCard({
         </div>
       </header>
 
-      {canManage && mode !== "activate" ? (
+      {canManage && mode !== "activate" && (active || credentialsVisited) ? (
         <form
           className="fsc-form"
+          autoComplete="off"
           noValidate
           onSubmit={(event) => submit(event, false)}
         >
@@ -290,7 +300,8 @@ export function FiscalActivationCard({
                 <input
                   id={`${baseId}-password`}
                   type="password"
-                  autoComplete="off"
+                  autoComplete="new-password"
+                  name="fiscal-certificate-password"
                   value={password}
                   maxLength={128}
                   onChange={(event) => setPassword(event.target.value)}

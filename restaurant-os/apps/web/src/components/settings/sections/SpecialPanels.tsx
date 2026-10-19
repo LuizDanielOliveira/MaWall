@@ -78,9 +78,6 @@ function SpecialPanelFrame({
   });
   return (
     <div className={`ssec-panel ssec-panel--${task}`}>
-      <div className="ssec-panel__guide">
-        <SpecialHelp task={task} detailed />
-      </div>
       <SafeErrorBoundary
         surface={`settings-${sectionId}-${task}`}
         resetKey={task}
@@ -95,6 +92,10 @@ function SpecialPanelFrame({
           <div className="ssec-panel__content">{children}</div>
         </Suspense>
       </SafeErrorBoundary>
+      <div className="ssec-panel__guide">
+        <span>{t(`settings.sections.${sectionId}.panels.${task}.title`)}</span>
+        <SpecialHelp task={task} detailed />
+      </div>
     </div>
   );
 }

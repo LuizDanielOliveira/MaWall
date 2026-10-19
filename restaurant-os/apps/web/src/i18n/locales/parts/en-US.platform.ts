@@ -1,7 +1,9 @@
 import type { PlatformResource } from "./pt-BR.platform";
+import commercialSubscription from "./en-US.commercial-subscription.ts";
 
 /** English (US) — mesma arvore de chaves de pt-BR.platform. */
 const enUSPlatform: PlatformResource = {
+  ...commercialSubscription,
   platformPage: {
     common: {
       cancel: "Cancel",

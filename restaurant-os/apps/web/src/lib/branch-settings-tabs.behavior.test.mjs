@@ -13,7 +13,7 @@ import {
 } from "./test-support/component-harness.mjs";
 import { SETTINGS_CROSS_RULES } from "./settings-cross-rules.js";
 
-// The new task drawers retain the legacy SettingsCenter behavior. Only the
+// The page editors retain the legacy SettingsCenter behavior. Only the
 // network and browser connectivity are replaced; the engine, shell, drawer,
 // draft acknowledgement, cross-rules, help and inputs all run as shipped.
 const require = createRequire(import.meta.url);
@@ -27,6 +27,11 @@ const model = loadComponent("components/settings/branch-tabs/branch-model.ts");
 let server;
 let online = true;
 const formatting = {
+  formatCurrency: (cents) =>
+    (cents / 100).toLocaleString("pt-BR", {
+      style: "currency",
+      currency: "BRL",
+    }),
   formatTime: () => "12:00",
   formatDateTime: () => "12:00",
   formatRelativeTime: () => "now",
@@ -146,8 +151,8 @@ async function open(group = "financial", options = {}) {
     button,
     control,
     async panel(id) {
-      await waitFor(() => q(`[data-card="${id}"] .skit-card__open`));
-      await click(q(`[data-card="${id}"] .skit-card__open`));
+      await waitFor(() => q(`[data-panel-link="${id}"]`));
+      await click(q(`[data-panel-link="${id}"]`));
       await waitFor(() => q(`[data-panel-host="${id}"]`));
     },
     async group(id) {
@@ -271,6 +276,59 @@ test("saving a task sends only its changed keys and retains drafts from other ta
       env.q(".skit-foot").textContent,
       /settings.kit.footer.savedAt/,
     );
+  } finally {
+    await env.close();
+  }
+});
+
+test("the illustration previews only the open task and never labels another section's draft as its own", async () => {
+  const env = await open("financial", {
+    session: {
+      baseline: baseSettings(),
+      draft: { lateOrderThresholdMinutes: 20, serviceFeePercent: 12 },
+    },
+  });
+  try {
+    await waitFor(() => env.q(".gbr-overview .gbr-scenario"));
+    const overview = env.q(".gbr-overview .gbr-scenario");
+    assert.equal(overview.querySelector(".bex-money--total strong").textContent, formatting.formatCurrency(11000));
+    assert.match(overview.textContent, /financial\.service\|\{"percent":10\}/);
+    assert.equal(overview.querySelector(".skit-pill--warn"), null);
+    await env.panel("discounts");
+    const preview = () => env.q(".gbr-preview .gbr-scenario");
+    const revealPreview = async () => {
+      if (!preview()) {
+        await click(env.button("settings.kit.preview.show"));
+        await waitFor(preview);
+      }
+    };
+    await revealPreview();
+    assert.ok(preview());
+    assert.equal(preview().querySelector(".skit-pill--warn"), null);
+    assert.equal(preview().getAttribute("data-example-task"), "discounts");
+    assert.equal(preview().textContent.includes("financial.service"), false, "discount example does not inherit another task's service draft");
+    assert.equal(preview().textContent.includes("production"), false, "financial example does not inherit another section's production draft");
+    assert.equal(preview().querySelectorAll(".bex-money strong")[1].textContent, "10%");
+    const closePreview = env.q('[aria-label="settings.kit.preview.close"]');
+    if (closePreview) await click(closePreview);
+    await env.panel("service");
+    await revealPreview();
+    assert.equal(preview().getAttribute("data-example-task"), "service");
+    assert.equal(preview().querySelector(".bex-money--total strong").textContent, formatting.formatCurrency(11200));
+    assert.match(preview().textContent, /financial\.service\|\{"percent":12\}/);
+    assert.match(
+      preview().querySelector(".skit-pill--warn").textContent,
+      /previewDraft/,
+    );
+    await input(env.control("serviceFeePercent"), "10");
+    assert.equal(preview().querySelector(".bex-money--total strong").textContent, formatting.formatCurrency(11000));
+    assert.equal(
+      preview().querySelector(".skit-pill--warn"),
+      null,
+      "returning to the baseline removes the draft state",
+    );
+    assert.deepEqual(server.patches, []);
+    assert.equal(env.state.session.draft.lateOrderThresholdMinutes, 20);
   } finally {
     await env.close();
   }
@@ -621,7 +679,7 @@ test("printer devices remain reachable when branch settings cannot be read", asy
     const nav = () =>
       [...env.view.element.querySelectorAll("button")].find((node) =>
         node.textContent.includes(
-          "settings.branches.print.areas.devices.label",
+          "settings.branches.print.panels.devices.title",
         ),
       );
     await waitFor(nav);

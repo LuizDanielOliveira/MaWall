@@ -433,6 +433,7 @@ test("certificate validation keeps local secrets; accepted registration clears e
     onLocalDraftChange: (value) => dirty.push(value),
   });
   try {
+    await click(panel.all(".fsc-setup-nav button")[1]);
     const picker = panel.q('.fsc-activation input[type="file"]');
     const file = new window.File(["fixture-certificate"], "fixture.pfx", {
       type: "application/x-pkcs12",
@@ -447,6 +448,11 @@ test("certificate validation keeps local secrets; accepted registration clears e
     await input(panel.field("fiscal.activation.password"), "fixture-password");
     await input(panel.field("fiscal.activation.cscId"), "123456");
     await input(panel.field("fiscal.activation.cscCode"), "fixture-csc");
+    await click(panel.all(".fsc-setup-nav button")[0]);
+    assert.equal(panel.q('[data-fiscal-step="credentials"]').hidden, true);
+    await click(panel.all(".fsc-setup-nav button")[1]);
+    assert.equal(panel.field("fiscal.activation.password").value, "fixture-password", "returning to an opened credential step preserves genuine unsaved secrets");
+    assert.equal(dirty.at(-1), true);
     const validate = panel
       .all(".fsc-activation button")
       .find((button) => button.textContent === "fiscal.activation.validate");
@@ -2040,6 +2046,40 @@ test("o certificado que falta leva ao quadro Ligar a nota fiscal, e o ligar so a
       .textContent.includes("fiscal.activation.notReady"),
   );
   await panel.cleanup();
+});
+
+test("abrir um emitente inexistente com os defaults do servidor nao cria rascunho nem grava", async (context) => {
+  const dirty = [];
+  const empty = Object.fromEntries(["cnpj", "stateRegistration", "taxRegime", "legalName", "tradeName", "addressStreet", "addressNumber", "addressComplement", "addressDistrict", "addressPostalCode", "cityIbgeCode", "cityName", "state"].map((field) => [field, null]));
+  const panel = await openPanel({ profile: baseProfile({ ...empty, exists: false, updatedAt: null }), onLocalDraftChange: (value) => dirty.push(value) });
+  context.after(() => panel.cleanup());
+  await flush();
+  assert.equal(dirty.at(-1), false);
+  assert.equal(dirty.includes(true), false);
+  assert.equal(panel.q('.fsc-activation input[type="password"]'), null, "an unopened hidden certificate step cannot receive saved login autofill");
+  for (const step of panel.all(".fsc-setup-nav button")) await click(step);
+  assert.equal(panel.q('.fsc-activation input[type="password"]').autocomplete, "new-password");
+  assert.equal(dirty.includes(true), false);
+  assert.equal(panel.of("profile").length, 0);
+  assert.equal(panel.of("register").length, 0);
+});
+
+test("workspace fiscal apresenta estado real, separa responsaveis e leva a proxima pendencia sem gravar", async (context) => {
+  const panel = await openPanel();
+  context.after(() => panel.cleanup());
+  const overview = panel.q(".fsc-workspace-overview");
+  assert.ok(overview.textContent.includes("fiscal.state.NOT_ENABLED.title"));
+  assert.ok(overview.textContent.includes("fiscal.state.environment.HOMOLOGACAO"));
+  assert.deepEqual(panel.all(".fsc-workspace-metrics dd").map((node) => node.textContent), ["fiscal.counters.of covered=3 total=4", "4", "1"]);
+  assert.ok(panel.q(".fsc-workspace-server").textContent.includes("GLOBAL_CEILING_CLOSED"));
+  assert.ok(panel.q(".fsc-workspace-next strong").textContent.includes("PROFILE_INCOMPLETE"));
+  await click(panel.all(".fsc-setup-nav button")[1]);
+  await click(panel.q(".fsc-workspace-next button"));
+  assert.equal(panel.q('[data-fiscal-step="company"]').hidden, false);
+  assert.equal(document.activeElement, panel.q(".fsc-profile h3"));
+  assert.equal(panel.of("profile").length, 0);
+  assert.equal(panel.of("register").length, 0);
+  assert.ok(panel.q(".fsc-workspace-documents-empty").textContent.includes("fiscal.workspace.documentsPending"));
 });
 
 test("cadastro em tres etapas preserva o rascunho e leva ao portal oficial do CSC", async (context) => {

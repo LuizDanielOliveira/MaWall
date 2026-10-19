@@ -1,12 +1,6 @@
 import { DialogPresence, DialogSurface } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -31,9 +25,7 @@ import {
   pointUnavailableTextKey,
   terminalPanelSituation,
 } from "../../lib/point-terminal.js";
-import {
-  useEffectiveFeatureFlags,
-} from "../../app/use-effective-feature-flags";
+import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 /*
  * `formatDateTime` e nao `Date#toLocaleString()`, pelo mesmo motivo do painel
@@ -43,6 +35,8 @@ import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags"
  */
 import { formatDateTime } from "../../ui/formatters";
 import "./point-terminal-panel.css";
+import "./personal-workspaces.css";
+import { ReceivingPath } from "./ReceivingPath";
 
 type Props = {
   token: string | null;
@@ -227,7 +221,9 @@ export function PointTerminalPanel({ token, canManage }: Props) {
   if (!token) return null;
 
   if (releasePolicy === "hold" || consulta.isLoading) {
-    return <p className="ptp__loading">{t("settings.pointTerminal.loading")}</p>;
+    return (
+      <p className="ptp__loading">{t("settings.pointTerminal.loading")}</p>
+    );
   }
 
   if (consulta.isError || !consulta.data) {
@@ -298,8 +294,32 @@ export function PointTerminalPanel({ token, canManage }: Props) {
   }
 
   return (
-    <div className="ptp" data-ptp-state={situacao}>
+    <div className="ptp pws-receiving" data-ptp-state={situacao}>
       <Cabecalho t={t} paredeFechada={paredeFechada} />
+      <ReceivingPath current="terminal" />
+      <dl className="pws-facts">
+        <div>
+          <dt>{t("settings.personalWorkspace.receiving.configured")}</dt>
+          <dd>{retrato.terminals.length}</dd>
+        </div>
+        <div>
+          <dt>{t("settings.personalWorkspace.receiving.active")}</dt>
+          <dd>
+            {ativa?.label ?? t("settings.personalWorkspace.receiving.none")}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("settings.personalWorkspace.receiving.release")}</dt>
+          <dd>
+            {t(
+              `settings.personalWorkspace.receiving.${paredeFechada ? "blocked" : "available"}`,
+            )}
+          </dd>
+        </div>
+      </dl>
+      <p className="ptp__hint">
+        {t("settings.personalWorkspace.receiving.deviceHint")}
+      </p>
 
       {paredeFechada ? (
         <div className="ptp__notice" role="status">
@@ -422,16 +442,18 @@ export function PointTerminalPanel({ token, canManage }: Props) {
         ) : null}
       </section>
 
-      <DialogPresence>{confirmandoTroca ? (
-        <ConfirmacaoDeTroca
-          t={t}
-          atual={ativa?.label ?? "—"}
-          proxima={confirmandoTroca.label}
-          busy={parear.isPending || ativar.isPending}
-          onConfirmar={confirmarTroca}
-          onCancelar={() => setConfirmandoTroca(null)}
-        />
-      ) : null}</DialogPresence>
+      <DialogPresence>
+        {confirmandoTroca ? (
+          <ConfirmacaoDeTroca
+            t={t}
+            atual={ativa?.label ?? "—"}
+            proxima={confirmandoTroca.label}
+            busy={parear.isPending || ativar.isPending}
+            onConfirmar={confirmarTroca}
+            onCancelar={() => setConfirmandoTroca(null)}
+          />
+        ) : null}
+      </DialogPresence>
 
       {devices !== null ? (
         <section className="ptp__card ptp__discover">
@@ -636,41 +658,44 @@ function Aparelho({
         </div>
       ) : null}
 
-      <DialogPresence>{confirmandoRemocao ? (
-        <DialogSurface as="div"
-          className="ptp__confirm"
-          id={confirmId}
-          ref={confirmRef}
-          role="alertdialog"
-          aria-labelledby={`${confirmId}-text`}
-          tabIndex={-1}
-        >
-          <p className="ptp__hint" id={`${confirmId}-text`}>
-            {t("settings.pointTerminal.unpair.warning")}
-          </p>
-          <div className="ptp__actions">
-            <button
-              type="button"
-              className="ptp__btn ptp__btn--danger"
-              disabled={ocupado}
-              aria-busy={removendo}
-              onClick={onRemover}
-            >
-              {removendo
-                ? t("settings.pointTerminal.actions.unpairing")
-                : t("settings.pointTerminal.unpair.confirm")}
-            </button>
-            <button
-              type="button"
-              className="ptp__btn"
-              disabled={ocupado}
-              onClick={onCancelarRemocao}
-            >
-              {t("settings.pointTerminal.actions.keepPaired")}
-            </button>
-          </div>
-        </DialogSurface>
-      ) : null}</DialogPresence>
+      <DialogPresence>
+        {confirmandoRemocao ? (
+          <DialogSurface
+            as="div"
+            className="ptp__confirm"
+            id={confirmId}
+            ref={confirmRef}
+            role="alertdialog"
+            aria-labelledby={`${confirmId}-text`}
+            tabIndex={-1}
+          >
+            <p className="ptp__hint" id={`${confirmId}-text`}>
+              {t("settings.pointTerminal.unpair.warning")}
+            </p>
+            <div className="ptp__actions">
+              <button
+                type="button"
+                className="ptp__btn ptp__btn--danger"
+                disabled={ocupado}
+                aria-busy={removendo}
+                onClick={onRemover}
+              >
+                {removendo
+                  ? t("settings.pointTerminal.actions.unpairing")
+                  : t("settings.pointTerminal.unpair.confirm")}
+              </button>
+              <button
+                type="button"
+                className="ptp__btn"
+                disabled={ocupado}
+                onClick={onCancelarRemocao}
+              >
+                {t("settings.pointTerminal.actions.keepPaired")}
+              </button>
+            </div>
+          </DialogSurface>
+        ) : null}
+      </DialogPresence>
     </li>
   );
 }
@@ -696,7 +721,8 @@ function ConfirmacaoDeTroca({
     ref.current?.focus();
   }, []);
   return (
-    <DialogSurface as="div"
+    <DialogSurface
+      as="div"
       className="ptp__card ptp__confirm"
       ref={ref}
       role="alertdialog"
@@ -705,7 +731,9 @@ function ConfirmacaoDeTroca({
       tabIndex={-1}
       data-ptp-switch-confirm
     >
-      <h4 id={`${id}-title`}>{t("settings.pointTerminal.switchActive.title")}</h4>
+      <h4 id={`${id}-title`}>
+        {t("settings.pointTerminal.switchActive.title")}
+      </h4>
       <p className="ptp__hint" id={`${id}-body`}>
         {t("settings.pointTerminal.switchActive.body", {
           current: atual,
@@ -776,7 +804,8 @@ function ListaDeAparelhos({
       0,
       devices.findIndex((device) => device.id === escolhido),
     );
-    const delta = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1;
+    const delta =
+      event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1;
     const proximo = devices[(atual + delta + devices.length) % devices.length];
     if (!proximo) return;
     onEscolher(proximo);

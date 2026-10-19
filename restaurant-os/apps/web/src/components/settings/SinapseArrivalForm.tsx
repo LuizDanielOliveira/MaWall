@@ -1,5 +1,15 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  Check,
+  ChefHat,
+  Gauge,
+  MapPin,
+  PackageCheck,
+  Route,
+  ShieldCheck,
+  Store,
+} from "lucide-react";
 import { KitHelp } from "./kit/KitHelp";
 import {
   SINAPSE_LOAD_POLICIES,
@@ -8,6 +18,7 @@ import {
   SINAPSE_NUMBER_RULES,
   SINAPSE_QUALITY_POLICIES,
   effectiveModeKey,
+  draftFromConfig,
   matrixStatusKey,
   modeSelectable,
   type SinapseArrivalConfigDto,
@@ -17,6 +28,7 @@ import {
 } from "./sinapse-arrival-config";
 
 type Props = {
+  activeSection: ArrivalSection;
   dto: SinapseArrivalConfigDto;
   draft: SinapseArrivalDraft;
   problems: SinapseDraftProblem[];
@@ -26,6 +38,159 @@ type Props = {
   onChange: (draft: SinapseArrivalDraft) => void;
   onSave: () => void;
 };
+
+export type ArrivalSection =
+  "mode" | "timing" | "router" | "quality" | "couriers" | "outcomes";
+
+/** Saved authority stays separate from the requested, unsaved branch mode. */
+export function ArrivalOverview({
+  dto,
+  draft,
+}: {
+  dto: SinapseArrivalConfigDto;
+  draft: SinapseArrivalDraft;
+}) {
+  const { t } = useTranslation();
+  const text = (key: string) => t(`settings.sinapseArrival.${key}`);
+  const layers = [
+    {
+      icon: Gauge,
+      label: text("workspace.environment"),
+      value: text(`modes.${dto.mode.env}`),
+      limited: dto.mode.limitedBy === "ENV",
+    },
+    {
+      icon: ShieldCheck,
+      label: text("workspace.account"),
+      value: text(
+        dto.mode.tenantAssist
+          ? "workspace.assistAllowed"
+          : "workspace.observeOnly",
+      ),
+      limited: dto.mode.limitedBy === "TENANT",
+    },
+    {
+      icon: Store,
+      label: text("workspace.branch"),
+      value: text(`modes.${dto.mode.branch}`),
+      limited: dto.mode.limitedBy === "BRANCH",
+    },
+  ];
+  return (
+    <header className="sar-overview">
+      <div className="sar-effective">
+        <span className="sar-eyebrow">{text("ui.eyebrow")}</span>
+        <h2>{text("title")}</h2>
+        <div className="sar-effective-mode" data-mode={dto.mode.effective}>
+          <span className="sar-state-dot" aria-hidden="true" />
+          <strong>{text(`modes.${dto.mode.effective}`)}</strong>
+          <span>{text("workspace.effective")}</span>
+        </div>
+        <p>{t(effectiveModeKey(dto))}</p>
+        <span className="sar-human">
+          <Check size={16} aria-hidden="true" />
+          {text("workspace.humanDecision")}
+        </span>
+      </div>
+      <div className="sar-layer-card">
+        <h3>{text("workspace.layersTitle")}</h3>
+        <ol className="sar-layers">
+          {layers.map(({ icon: Icon, label, value, limited }) => (
+            <li key={label} data-limited={limited}>
+              <Icon size={18} aria-hidden="true" />
+              <span>
+                <small>{label}</small>
+                <strong>{value}</strong>
+              </span>
+              {limited ? (
+                <span className="sar-layer-limit">
+                  {text("workspace.limiting")}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+        <p className="sar-requested">
+          {text("workspace.requested")}{" "}
+          <strong>{text(`modes.${draft.mode}`)}</strong>
+          {draft.mode !== dto.mode.branch ? (
+            <span className="sar-draft-badge">{text("workspace.draft")}</span>
+          ) : null}
+        </p>
+      </div>
+    </header>
+  );
+}
+
+/** A sequence of parameters, never a fabricated trip duration or live forecast. */
+export function ArrivalJourney({
+  dto,
+  draft,
+}: {
+  dto: SinapseArrivalConfigDto;
+  draft: SinapseArrivalDraft;
+}) {
+  const { t } = useTranslation();
+  const text = (key: string) => t(`settings.sinapseArrival.${key}`);
+  const changed =
+    SINAPSE_NUMBER_RULES.some(
+      ({ key, scale }) =>
+        Number(draft.numbers[key].replace(",", ".")) !== dto.rules[key] / scale,
+    ) || draft.returnToStore !== dto.rules.returnToStore;
+  const value = (key: SinapseNumberRuleKey, unit: string) =>
+    `${draft.numbers[key] || "—"} ${text(`units.${unit}`)}`;
+  const steps = [
+    {
+      icon: ChefHat,
+      label: text("workspace.preparation"),
+      value: value("prepFallbackMinutes", "min"),
+      hint: text("workspace.fallback"),
+    },
+    {
+      icon: PackageCheck,
+      label: text("workspace.pickup"),
+      value: value("pickupSlackSec", "min"),
+      hint: text("workspace.pickupMargin"),
+    },
+    {
+      icon: MapPin,
+      label: text("workspace.stop"),
+      value: value("serviceSec", "min"),
+      hint: text("workspace.eachStop"),
+    },
+    {
+      icon: Route,
+      label: text("workspace.return"),
+      value: text(
+        draft.returnToStore ? "workspace.included" : "workspace.excluded",
+      ),
+      hint: text("workspace.availability"),
+    },
+  ];
+  return (
+    <aside className="sar-journey" aria-label={text("workspace.journeyTitle")}>
+      <div className="sar-journey-heading">
+        <strong>{text("workspace.journeyTitle")}</strong>
+        <span className="sar-draft-badge">
+          {text(changed ? "workspace.draftExample" : "workspace.example")}
+        </span>
+      </div>
+      <ol>
+        {steps.map(({ icon: Icon, label, value: shown, hint }) => (
+          <li key={label}>
+            <span className="sar-journey-icon">
+              <Icon size={18} aria-hidden="true" />
+            </span>
+            <small>{label}</small>
+            <strong>{shown}</strong>
+            <small>{hint}</small>
+          </li>
+        ))}
+      </ol>
+      <p>{text("workspace.exampleHint")}</p>
+    </aside>
+  );
+}
 
 export function ArrivalHelp({
   topic,
@@ -49,6 +214,7 @@ export function ArrivalHelp({
 
 /** Presentation only. Units, ranges, body construction and server authority stay in the existing contract. */
 export function SinapseArrivalForm({
+  activeSection,
   dto,
   draft,
   problems,
@@ -61,6 +227,8 @@ export function SinapseArrivalForm({
   const { t } = useTranslation();
   const id = useId();
   const blocked = !canManage || saving;
+  const hasChanges =
+    JSON.stringify(draft) !== JSON.stringify(draftFromConfig(dto));
   const text = (key: string) => t(`settings.sinapseArrival.${key}`);
   const problemFor = (field: string) =>
     problems.find((problem) => problem.field === field);
@@ -117,42 +285,17 @@ export function SinapseArrivalForm({
   return (
     <form
       className="sar-form"
+      hidden={activeSection === "couriers" || activeSection === "outcomes"}
       onSubmit={(event) => {
         event.preventDefault();
         if (canManage && !saving) onSave();
       }}
     >
       {!canManage ? <p className="sar-notice">{text("ui.readOnly")}</p> : null}
-      <div className="sar-current" role="status">
-        <span className="sar-eyebrow">{text("ui.current")}</span>
-        <strong>{t(effectiveModeKey(dto))}</strong>
-        <details className="sar-details">
-          <summary>{text("ui.availability")}</summary>
-          <ul>
-            <li>
-              {t("settings.sinapseArrival.layers.env", {
-                mode: text(`modes.${dto.mode.env}`),
-              })}
-            </li>
-            <li>
-              {text(
-                dto.mode.tenantAssist ? "layers.tenantOn" : "layers.tenantOff",
-              )}
-            </li>
-            <li>
-              {t("settings.sinapseArrival.layers.branch", {
-                mode: text(`modes.${dto.mode.branch}`),
-              })}
-            </li>
-          </ul>
-        </details>
-      </div>
-
       <fieldset className="sar-editable">
         <legend className="sr-only">{text("ui.configuration")}</legend>
-        <section className="sar-section">
+        <section className="sar-section" hidden={activeSection !== "mode"}>
           {heading("mode", "modeTitle")}
-          <p className="sar-muted">{text("ui.modeIntro")}</p>
           <fieldset className="sar-options sar-mode-options">
             <legend>{text("branchMode")}</legend>
             {SINAPSE_MODES.map((mode) => (
@@ -213,7 +356,7 @@ export function SinapseArrivalForm({
           ) : null}
         </section>
 
-        <section className="sar-section">
+        <section className="sar-section" hidden={activeSection !== "timing"}>
           {heading("timing", "ui.timingTitle")}
           <p className="sar-muted">{text("ui.timingIntro")}</p>
           <div className="sar-grid">
@@ -228,7 +371,7 @@ export function SinapseArrivalForm({
           </div>
         </section>
 
-        <section className="sar-section">
+        <section className="sar-section" hidden={activeSection !== "timing"}>
           {heading("limits", "ui.limitsTitle")}
           <p className="sar-muted">{text("ui.limitsIntro")}</p>
           <div className="sar-grid">
@@ -257,7 +400,7 @@ export function SinapseArrivalForm({
           </label>
         </section>
 
-        <section className="sar-section">
+        <section className="sar-section" hidden={activeSection !== "quality"}>
           {heading("policies", "policies.title")}
           <p className="sar-notice">{text("policies.intro")}</p>
           <div className="sar-grid">
@@ -308,7 +451,7 @@ export function SinapseArrivalForm({
           </div>
         </section>
 
-        <section className="sar-section">
+        <section className="sar-section" hidden={activeSection !== "router"}>
           {heading("router", "router.title")}
           <p className="sar-muted">{text("router.intro")}</p>
           <fieldset className="sar-options">
@@ -376,9 +519,15 @@ export function SinapseArrivalForm({
           ) : null}
         </section>
       </fieldset>
-      <footer className="sar-save">
+      <footer
+        className="sar-save"
+        hidden={activeSection === "couriers" || activeSection === "outcomes"}
+      >
         <div>
           <strong>{text("ui.saveScope")}</strong>
+          <small>
+            {text(hasChanges ? "workspace.unsaved" : "workspace.savedState")}
+          </small>
           <small>
             {dto.source === "DEFAULT"
               ? text("sourceDefault")
@@ -388,9 +537,22 @@ export function SinapseArrivalForm({
           </small>
         </div>
         {canManage ? (
-          <button type="submit" className="set-save" disabled={saving}>
-            {text(saving ? "saving" : "save")}
-          </button>
+          <div className="sar-save-actions">
+            <button
+              type="button"
+              disabled={saving || !hasChanges}
+              onClick={() => onChange(draftFromConfig(dto))}
+            >
+              {text("workspace.discard")}
+            </button>
+            <button
+              type="submit"
+              className="set-save"
+              disabled={saving || !hasChanges}
+            >
+              {text(saving ? "saving" : "save")}
+            </button>
+          </div>
         ) : null}
         {notice ? <p role="status">{notice}</p> : null}
       </footer>

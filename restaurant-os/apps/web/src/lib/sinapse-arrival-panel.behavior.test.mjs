@@ -73,6 +73,7 @@ async function open(
     read,
     put,
     couriers = [],
+    loadOutcomes,
   } = {},
 ) {
   const { default: catalog } = loadComponent(
@@ -85,7 +86,8 @@ async function open(
       : key;
   };
   const calls = [],
-    drafts = [];
+    drafts = [],
+    outcomeLoads = [];
   let server = dto();
   const apiFetch = async (path, options = {}) => {
     calls.push({ path, ...options });
@@ -117,7 +119,12 @@ async function open(
       "../../lib/api": { apiFetch },
       "../../lib/api-error.ts": errorModule,
       "../../auth/use-auth": { useAuth: () => ({ user: { permissions } }) },
-      "../../i18n": { withLocalePart: (_part, load) => load },
+      "../../i18n": {
+        withLocalePart: (part, load) => () => {
+          outcomeLoads.push(part);
+          return loadOutcomes ? loadOutcomes() : load();
+        },
+      },
     },
   );
   const client = new QueryClient({
@@ -138,7 +145,7 @@ async function open(
     await view.unmount();
     client.clear();
   });
-  return { ...view, t, calls, drafts, client };
+  return { ...view, t, calls, drafts, client, outcomeLoads };
 }
 
 for (const locale of ["pt-BR", "en-US"]) {
@@ -326,12 +333,9 @@ test("quality and courier edits participate in the same navigation draft guard",
   await waitFor(() =>
     button(view, view.t("settings.sinapseArrival.quality.newPackaging")),
   );
-  const details = [...view.element.querySelectorAll("details")].find(
-    (node) =>
-      node.querySelector("summary")?.textContent ===
-      view.t("settings.sinapseArrival.quality.title"),
+  await click(
+    button(view, view.t("settings.sinapseArrival.workspace.tasks.quality")),
   );
-  await click(details.querySelector("summary"));
   await click(
     button(view, view.t("settings.sinapseArrival.quality.newPackaging")),
   );
@@ -345,10 +349,123 @@ test("quality and courier edits participate in the same navigation draft guard",
   const courier = view.element.querySelector(
     'input[aria-label="Itens (aprox.) de Entregador de teste"]',
   );
+  await click(
+    button(view, view.t("settings.sinapseArrival.workspace.tasks.couriers")),
+  );
   await input(courier, "7");
   assert.equal(view.drafts.at(-1), true);
   await input(courier, "");
   assert.equal(view.drafts.at(-1), false);
+});
+
+test("decision navigation preserves the draft while the effective server mode and saved layers stay authoritative", async (context) => {
+  const view = await open(context);
+  await waitFor(() => view.element.querySelector("form"));
+  assert.equal(
+    view.element.querySelectorAll(".sar-decisions button").length,
+    6,
+  );
+  assert.equal(
+    view.element.querySelector('.sar-decisions button[aria-current="step"]')
+      .textContent,
+    view.t("settings.sinapseArrival.workspace.tasks.mode"),
+  );
+  for (const option of view.element.querySelectorAll(
+    ".sar-mode-options input",
+  )) {
+    assert.equal(option.closest("[hidden]"), null);
+  }
+  await click(view.element.querySelector('input[value="ASSIST"]'));
+  assert.equal(
+    view.element.querySelector(".sar-effective-mode strong").textContent,
+    view.t("settings.sinapseArrival.modes.OBSERVE"),
+  );
+  assert.equal(
+    view.element.querySelector(".sar-requested strong").textContent,
+    view.t("settings.sinapseArrival.modes.ASSIST"),
+  );
+  assert.ok(view.element.querySelector(".sar-requested .sar-draft-badge"));
+  await input(
+    field(view, view.t("settings.sinapseArrival.reason")),
+    "Planejamento da equipe",
+  );
+  await click(
+    button(view, view.t("settings.sinapseArrival.workspace.tasks.timing")),
+  );
+  const service = field(
+    view,
+    view.t("settings.sinapseArrival.rules.serviceSec"),
+  );
+  assert.equal(service.closest("[hidden]"), null);
+  for (const control of view.element.querySelectorAll(
+    '.sar-form input[inputmode="decimal"]',
+  )) {
+    assert.equal(control.closest("[hidden]"), null);
+  }
+  assert.equal(
+    view.element.querySelector(".sar-mode-options").closest("section").hidden,
+    true,
+  );
+  await input(service, "4");
+  assert.match(view.element.querySelector(".sar-journey").textContent, /4 min/);
+  assert.ok(
+    view.element
+      .querySelector(".sar-journey")
+      .textContent.includes(
+        view.t("settings.sinapseArrival.workspace.draftExample"),
+      ),
+  );
+  await click(
+    button(view, view.t("settings.sinapseArrival.workspace.tasks.router")),
+  );
+  assert.ok(service.closest("[hidden]"));
+  await click(
+    button(view, view.t("settings.sinapseArrival.workspace.tasks.timing")),
+  );
+  assert.equal(service.value, "4");
+  assert.equal(
+    view.element.querySelector('input[value="ASSIST"]').checked,
+    true,
+  );
+  assert.equal(
+    field(view, view.t("settings.sinapseArrival.reason")).value,
+    "Planejamento da equipe",
+  );
+  assert.equal(view.calls.filter((call) => call.method).length, 0);
+  assert.equal(view.drafts.at(-1), true);
+  await click(
+    button(view, view.t("settings.sinapseArrival.workspace.discard")),
+  );
+  assert.equal(service.value, "3");
+  assert.equal(
+    view.element.querySelector('input[value="OBSERVE"]').checked,
+    true,
+  );
+  assert.equal(view.drafts.at(-1), false);
+});
+
+test("results stay unloaded when switching decisions and are imported only by their explicit action", async (context) => {
+  const view = await open(context, {
+    loadOutcomes: async () => () => h("p", null, "Loaded results"),
+  });
+  await waitFor(() => view.element.querySelector("form"));
+  assert.deepEqual(view.outcomeLoads, []);
+  await click(
+    button(view, view.t("settings.sinapseArrival.workspace.tasks.outcomes")),
+  );
+  assert.deepEqual(view.outcomeLoads, []);
+  assert.equal(view.element.querySelector("form").hidden, true);
+  await click(button(view, view.t("settings.sinapseArrival.outcomes.show")));
+  await waitFor(() => view.element.textContent.includes("Loaded results"));
+  assert.deepEqual(view.outcomeLoads, ["sinapseOutcome"]);
+  await click(
+    button(view, view.t("settings.sinapseArrival.workspace.tasks.mode")),
+  );
+  await click(
+    button(view, view.t("settings.sinapseArrival.workspace.tasks.outcomes")),
+  );
+  assert.deepEqual(view.outcomeLoads, ["sinapseOutcome"]);
+  assert.equal(view.calls.filter((call) => call.method).length, 0);
 });
 
 test("configuration loading and failure do not fabricate an empty or saved form", async (context) => {

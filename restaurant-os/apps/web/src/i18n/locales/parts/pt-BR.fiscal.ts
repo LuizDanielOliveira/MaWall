@@ -11,6 +11,21 @@
  */
 const ptBRFiscal = {
   fiscal: {
+    workspace: {
+      next: "Próximo passo",
+      resolve: "Resolver esta pendência",
+      review: "Conferir as pendências",
+      waitingServer: "A preparação do servidor ainda precisa ser concluída",
+      reviewActivation: "Revise as condições antes de ligar a emissão",
+      followDocuments: "Acompanhe as notas emitidas nesta filial",
+      seeDocuments: "Notas e arquivos do contador",
+      numbering: "Numeração e inutilizações",
+      navigation: "Áreas da nota fiscal",
+      branchPending: "Pendências da filial",
+      serverPending: "Pendências do MaWall",
+      serverHint: "A equipe MaWall precisa resolver:",
+      documentsPending: "As notas e os arquivos para o contador aparecem aqui depois que a emissão for ligada. Primeiro conclua o cadastro, as credenciais e as verificações do assistente.",
+    },
     panel: {
       kicker: "Nota fiscal (NFC-e)",
       optional: "Configuração pendente",

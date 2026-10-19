@@ -4,6 +4,10 @@ import { StudioSurfaceMaterial } from './StudioSurfaceMaterial';
 import { isStudioSVGRenderer } from './studio-renderer-kind';
 import type { StudioAppearance } from './salon-studio-model';
 import { buildStudioEquipmentGeometry } from './studio-equipment-geometry';
+import { STUDIO_SURFACE_ATTRIBUTE, studioVertexSurface, studioVertexSurfaceKey } from './studio-vertex-surface';
+
+// Opaque parts carry roughness/metalness per vertex; the hook reads them.
+const VERTEX_SURFACE = { onBeforeCompile: studioVertexSurface, customProgramCacheKey: studioVertexSurfaceKey };
 
 export const StudioEquipment = memo(function StudioEquipment({ appearance, width, depth }: {
   appearance: StudioAppearance & { variant?: string }; width: number; depth: number;
@@ -22,7 +26,7 @@ export const StudioEquipment = memo(function StudioEquipment({ appearance, width
       e transvazada — as outras duas sao vidro macico, que projeta sombra sim. A
       pergunta certa e "da para ver atraves?", e `transparent` responde. */}
     {model.parts.map(({ geometry, finish }, index) => software && finish.transparent ? null : <mesh key={index} geometry={geometry} castShadow={!finish.transparent} receiveShadow>
-      <StudioSurfaceMaterial {...finish} surface={finish.surface ?? 'paint'} vertexColors={geometry.hasAttribute('color')} />
+      <StudioSurfaceMaterial {...finish} {...(geometry.hasAttribute(STUDIO_SURFACE_ATTRIBUTE) ? VERTEX_SURFACE : undefined)} surface={finish.surface ?? 'paint'} vertexColors={geometry.hasAttribute('color')} />
     </mesh>)}
   </group>;
 });

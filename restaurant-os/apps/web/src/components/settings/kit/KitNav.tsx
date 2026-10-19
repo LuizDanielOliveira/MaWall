@@ -175,6 +175,8 @@ function AreaItem({
 }
 
 export function KitNav({
+  directPanels = false,
+  overview = false,
   settingsNav,
   crumbNote,
   summary,
@@ -182,6 +184,8 @@ export function KitNav({
   issues,
   hasIndex,
 }: {
+  directPanels?: boolean;
+  overview?: boolean;
   settingsNav?: ReactNode;
   crumbNote?: string | null;
   summary?: ReactNode;
@@ -199,19 +203,59 @@ export function KitNav({
         {summary}
         {saveSummary}
       </div>
-      {start ? (
+      {directPanels ? (
+        <div className="skit-page-nav">
+          {overview && start ? (
+            <button
+              type="button"
+              className={`skit-navi skit-tone--brand${!shell.route.panel ? " is-on" : ""}`}
+              aria-current={!shell.route.panel ? "page" : undefined}
+              onClick={() => shell.goArea(start.id)}
+            >
+              <span className="skit-navi__ic" aria-hidden="true">
+                <start.icon size={18} />
+              </span>
+              <span className="skit-navi__t">
+                {t(`${shell.def.i18n}.areas.${start.id}.label`)}
+              </span>
+            </button>
+          ) : null}
+          {Object.values(shell.def.panels).map((panel) => {
+            const Icon = panel.icon;
+            const current = shell.route.panel === panel.id;
+            return (
+              <button
+                key={panel.id}
+                data-panel-link={panel.id}
+                type="button"
+                className={`skit-navi skit-tone--brand${current ? " is-on" : ""}`}
+                aria-current={current ? "page" : undefined}
+                onClick={() => shell.openPanel(panel.id)}
+              >
+                <span className="skit-navi__ic" aria-hidden="true">
+                  <Icon size={18} />
+                </span>
+                <span className="skit-navi__t">
+                  {t(`${shell.def.i18n}.panels.${panel.id}.title`)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : start ? (
         <AreaItem area={start.id} issues={issues?.(start.id) ?? null} />
       ) : null}
-      {rest.length ? (
+      {!directPanels && rest.length ? (
         <p className="skit-nav__label">{t("settings.kit.nav.group")}</p>
       ) : null}
-      {rest.map((area) => (
-        <AreaItem
-          key={area.id}
-          area={area.id}
-          issues={issues?.(area.id) ?? null}
-        />
-      ))}
+      {!directPanels &&
+        rest.map((area) => (
+          <AreaItem
+            key={area.id}
+            area={area.id}
+            issues={issues?.(area.id) ?? null}
+          />
+        ))}
       {hasIndex ? (
         <button
           type="button"

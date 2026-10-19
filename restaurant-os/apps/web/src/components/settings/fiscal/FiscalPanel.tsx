@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ArrowRight, FileText, ReceiptText, ShieldCheck } from "lucide-react";
 import {
   listFiscalCodes,
   readFiscalProfile,
@@ -20,6 +21,7 @@ import { FiscalLocalDraftContext } from "./fiscal-local-draft";
 import {
   FISCAL_QUERY_KEYS,
   fiscalErrorMessage,
+  blockerTarget,
   type FiscalTarget,
 } from "./fiscal-view";
 import "./fiscal.css";
@@ -83,6 +85,9 @@ export function FiscalPanel({ token, canManage, onLocalDraftChange }: Props) {
   const linesGroup = useRef<HTMLFieldSetElement | null>(null);
   const codesHeading = useRef<HTMLHeadingElement | null>(null);
   const activationHeading = useRef<HTMLHeadingElement | null>(null);
+  const setupArea = useRef<HTMLDivElement | null>(null);
+  const documentsArea = useRef<HTMLElement | null>(null);
+  const numbersArea = useRef<HTMLDivElement | null>(null);
   const [stage, setStage] = useState<number | null>(null);
   const [codesExpanded, setCodesExpanded] = useState(false);
   const [focusRequest, setFocusRequest] = useState<{
@@ -183,14 +188,47 @@ export function FiscalPanel({ token, canManage, onLocalDraftChange }: Props) {
     );
   }
 
+  const nextBlocker = readiness.data.blockers.find((blocker) => blocker.owner === "BRANCH" && blockerTarget(blocker));
+  const serverBlockers = readiness.data.blockers.filter((blocker) => blocker.owner === "MAWALL");
+  const documentsAvailable = readiness.data.state === "ENABLED" || Boolean(readiness.data.profile.issuanceEnabledAt);
+  function goTo(element: HTMLElement | null) {
+    element?.scrollIntoView?.({ block: "start", behavior: "auto" });
+    element?.focus({ preventScroll: true });
+  }
+
   return (
     <FiscalLocalDraftContext.Provider value={reportDraft}>
       <div className="fsc ros-cascade" data-fiscal-called={called ?? undefined}>
-        <header className="fsc-setup-intro">
-          <h2>{t("fiscal.setup.title")}</h2>
-          <p>{t("fiscal.setup.intro")}</p>
+        <header className="fsc-workspace-overview">
+          <div className="fsc-workspace-lead">
+            <span className="fsc-kicker"><ReceiptText size={16} aria-hidden="true" />{t("fiscal.panel.kicker")}</span>
+            <span className="fsc-chip is-env">{t(`fiscal.state.environment.${readiness.data.profile.sefazEnvironment}`)}</span>
+            <h2>{t(`fiscal.state.${readiness.data.state}.title`)}</h2>
+            <p>{t(`fiscal.state.${readiness.data.state}.body`)}</p>
+          </div>
+          <div className="fsc-workspace-next">
+            <span className="fsc-kicker"><ShieldCheck size={16} aria-hidden="true" />{t("fiscal.workspace.next")}</span>
+            <strong>{nextBlocker ? t(`fiscal.blockers.${nextBlocker.code}.title`) : serverBlockers.length > 0 ? t("fiscal.workspace.waitingServer") : readiness.data.state === "ENABLED" ? t("fiscal.workspace.followDocuments") : t("fiscal.workspace.reviewActivation")}</strong>
+            <button type="button" className="fsc-btn" onClick={() => {
+              if (nextBlocker) { const target = blockerTarget(nextBlocker); if (target) resolve(target); }
+              else if (documentsAvailable) goTo(documentsArea.current);
+              else { setStage(2); goTo(setupArea.current); }
+            }}>{t(nextBlocker ? "fiscal.workspace.resolve" : documentsAvailable ? "fiscal.workspace.seeDocuments" : "fiscal.workspace.review")}<ArrowRight size={16} aria-hidden="true" /></button>
+          </div>
+          <dl className="fsc-workspace-metrics">
+            <div><dt>{t("fiscal.counters.products")}</dt><dd>{t("fiscal.counters.of", {covered: readiness.data.products.covered, total: readiness.data.products.active})}</dd></div>
+            <div><dt>{t("fiscal.workspace.branchPending")}</dt><dd>{readiness.data.blockers.filter((blocker) => blocker.owner === "BRANCH").length}</dd></div>
+            <div><dt>{t("fiscal.workspace.serverPending")}</dt><dd>{serverBlockers.length}</dd></div>
+          </dl>
+          {serverBlockers.length > 0 && <p className="fsc-workspace-server" role="status">{t("fiscal.workspace.serverHint")} {serverBlockers.map((blocker) => t(`fiscal.blockers.${blocker.code}.title`)).join(" · ")}</p>}
         </header>
-        <FiscalBeforeStart />
+        <nav className="fsc-workspace-shortcuts" aria-label={t("fiscal.workspace.navigation")}>
+          <button type="button" onClick={() => goTo(setupArea.current)}><ShieldCheck size={16} aria-hidden="true" />{t("fiscal.setup.title")}</button>
+          <button type="button" onClick={() => goTo(documentsArea.current)}><FileText size={16} aria-hidden="true" />{t("fiscal.workspace.seeDocuments")}</button>
+          <button type="button" onClick={() => {goTo(numbersArea.current); const detail = numbersArea.current?.querySelector("details"); if (detail) detail.open = true;}}><ReceiptText size={16} aria-hidden="true" />{t("fiscal.workspace.numbering")}</button>
+        </nav>
+        <div ref={setupArea} tabIndex={-1} className="fsc-workspace-setup">
+        <header className="fsc-setup-intro"><h3>{t("fiscal.setup.title")}</h3><p>{t("fiscal.setup.intro")}</p></header>
         <nav
           className="fsc-setup-nav"
           aria-label={t("fiscal.setup.stepsLabel")}
@@ -212,6 +250,7 @@ export function FiscalPanel({ token, canManage, onLocalDraftChange }: Props) {
           data-fiscal-step="company"
           className="fsc-setup-step"
         >
+          <FiscalBeforeStart />
           <div
             className={`fsc-slot ${called === "profile" ? "is-called" : ""}`}
           >
@@ -272,6 +311,7 @@ export function FiscalPanel({ token, canManage, onLocalDraftChange }: Props) {
               canManage={canManage}
               headingRef={activationHeading}
               mode="credentials"
+              active={selectedStage === 1}
             />
           </div>
         </div>
@@ -321,19 +361,21 @@ export function FiscalPanel({ token, canManage, onLocalDraftChange }: Props) {
           ) : null}
           <small className="fsc-muted">{t("fiscal.setup.saveReminder")}</small>
         </div>
+        </div>
         <FiscalAlertsCard
           token={token}
           onRenewCertificate={() => resolve("activation")}
         />
-        <FiscalNumberVoids
+        <div ref={numbersArea} tabIndex={-1} className="fsc-workspace-numbering"><FiscalNumberVoids
           token={token}
           canManage={canManage}
           initialSeries={profile.data.nfceSeries ?? 1}
-        />
-        {readiness.data.state === "ENABLED" ||
-        readiness.data.profile.issuanceEnabledAt ? (
+        /></div>
+        <section ref={documentsArea} tabIndex={-1} className="fsc-workspace-documents" aria-label={t("fiscal.workspace.seeDocuments")}>
+        {documentsAvailable ? (
           <FiscalDocumentsDay token={token} />
-        ) : null}
+        ) : <div className="fsc-card fsc-workspace-documents-empty"><FileText size={24} aria-hidden="true" /><h3>{t("fiscal.workspace.seeDocuments")}</h3><p>{t("fiscal.workspace.documentsPending")}</p><button type="button" className="fsc-btn is-quiet" onClick={() => {setStage(2); goTo(setupArea.current);}}>{t("fiscal.workspace.review")}</button></div>}
+        </section>
       </div>
     </FiscalLocalDraftContext.Provider>
   );

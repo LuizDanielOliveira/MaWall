@@ -51,6 +51,16 @@ const {
   `data:text/javascript;base64,${Buffer.from(quality).toString("base64")}`
 );
 
+const {
+  MODEST_DEVICE_MEMORY_GB,
+  MODEST_HARDWARE_CONCURRENCY,
+  looksLikeModestHardware,
+} = await import(
+  `data:text/javascript;base64,${Buffer.from(
+    await importTs(new URL("./modest-hardware.ts", import.meta.url)),
+  ).toString("base64")}`
+);
+
 const STEP = 125;
 const WINDOW = MAP_QUALITY_WINDOW_MS;
 
@@ -525,4 +535,19 @@ test("04/10/2026: o aparelho que se declarou fraco e PISO de 'auto' — o medido
   // Repetir o mesmo estado nao anuncia nada.
   meter.setDeviceLite(false);
   assert.equal(log.length, 4);
+});
+
+test("18/10/2026: aparelho modesto so pelo que o Chromium anuncia; sem deviceMemory nao presume nada", () => {
+  assert.equal(MODEST_DEVICE_MEMORY_GB, 4);
+  assert.equal(MODEST_HARDWARE_CONCURRENCY, 2);
+  for (const deviceMemory of [0.5, 1, 2, 4])
+    assert.equal(looksLikeModestHardware({ deviceMemory, hardwareConcurrency: 8 }), true, `${deviceMemory} GB`);
+  assert.equal(looksLikeModestHardware({ deviceMemory: 8, hardwareConcurrency: 8 }), false);
+  assert.equal(looksLikeModestHardware({ deviceMemory: 8, hardwareConcurrency: 4 }), false);
+  assert.equal(looksLikeModestHardware({ deviceMemory: 8, hardwareConcurrency: 2 }), true);
+  // Safari, Firefox e jsdom: sem memoria anunciada, nem os nucleos decidem.
+  assert.equal(looksLikeModestHardware({ hardwareConcurrency: 2 }), false);
+  assert.equal(looksLikeModestHardware({ deviceMemory: 0, hardwareConcurrency: 1 }), false);
+  assert.equal(looksLikeModestHardware({ deviceMemory: "x" }), false);
+  assert.equal(looksLikeModestHardware(null), false);
 });

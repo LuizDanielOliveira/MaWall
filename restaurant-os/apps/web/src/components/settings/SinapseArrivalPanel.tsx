@@ -1,12 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  Activity,
+  Bike,
+  Clock3,
+  Route,
+  ShieldCheck,
+  SlidersHorizontal,
+} from "lucide-react";
 import { useAuth } from "../../auth/use-auth";
 import { withLocalePart } from "../../i18n";
 import { apiFetch } from "../../lib/api";
 import { serverErrorCode } from "../../lib/operator-error";
 import { SinapseQualitySection } from "./SinapseQualitySection";
-import { ArrivalHelp, SinapseArrivalForm } from "./SinapseArrivalForm";
+import {
+  ArrivalHelp,
+  ArrivalJourney,
+  ArrivalOverview,
+  SinapseArrivalForm,
+  type ArrivalSection,
+} from "./SinapseArrivalForm";
 import "./sinapse-arrival.css";
 import {
   arrivalIfMatch,
@@ -81,6 +95,7 @@ export function SinapseArrivalPanel({ token, onLocalDraftChange }: Props) {
   const [qualityDirty, setQualityDirty] = useState(false);
   const [capacityDirty, setCapacityDirty] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [activeSection, setActiveSection] = useState<ArrivalSection>("mode");
   // Uma chave por gesto: nasce na primeira tentativa de salvar e morre no sucesso.
   const gestureKey = useRef<string | null>(null);
 
@@ -166,7 +181,17 @@ export function SinapseArrivalPanel({ token, onLocalDraftChange }: Props) {
     const built = buildArrivalBody(dto, draft);
     setProblems(built.problems);
     setNotice(null);
-    if (built.problems.length > 0) return;
+    if (built.problems.length > 0) {
+      const field = built.problems[0].field;
+      setActiveSection(
+        field === "mode" || field === "reason"
+          ? "mode"
+          : field === "matrixBudget"
+            ? "router"
+            : "timing",
+      );
+      return;
+    }
     if (!built.body) {
       setNotice(t("settings.sinapseArrival.nothingToSave"));
       return;
@@ -174,62 +199,131 @@ export function SinapseArrivalPanel({ token, onLocalDraftChange }: Props) {
     save.mutate({ body: built.body, ifMatch: arrivalIfMatch(dto) });
   }
 
+  const decisions = [
+    { id: "mode", icon: SlidersHorizontal },
+    { id: "timing", icon: Clock3 },
+    { id: "router", icon: Route },
+    { id: "quality", icon: ShieldCheck },
+    { id: "couriers", icon: Bike },
+    { id: "outcomes", icon: Activity },
+  ] as const;
   return (
-    <section className="sar" aria-labelledby={reasonId + "-title"}>
-      <header className="sar-intro">
-        <span className="sar-eyebrow">
-          {t("settings.sinapseArrival.ui.eyebrow")}
-        </span>
-        <h2 id={reasonId + "-title"}>{t("settings.sinapseArrival.title")}</h2>
-        <p>{t("settings.sinapseArrival.intro")}</p>
-      </header>
-      <SinapseArrivalForm
-        dto={dto}
-        draft={draft}
-        problems={problems}
-        canManage={canManage}
-        saving={save.isPending}
-        notice={notice}
-        onChange={(next) => {
-          if (save.isPending || !canManage) return;
-          setDraft(next);
-          setNotice(null);
-          setProblems([]);
-        }}
-        onSave={submit}
-      />
-      <div className="sar-independent">
-        <h3>{t("settings.sinapseArrival.ui.independentTitle")}</h3>
-        <p>{t("settings.sinapseArrival.ui.independentHint")}</p>
-        <details className="sar-details sar-section">
-          <summary>{t("settings.sinapseArrival.quality.title")}</summary>
-          <ArrivalHelp
-            topic="quality"
-            title={t("settings.sinapseArrival.quality.title")}
+    <section className="sar" aria-label={t("settings.sinapseArrival.title")}>
+      <ArrivalOverview dto={dto} draft={draft} />
+      <nav
+        className="sar-decisions"
+        aria-label={t("settings.sinapseArrival.workspace.navigation")}
+      >
+        {decisions.map(({ id, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={activeSection === id ? "step" : undefined}
+            aria-controls={reasonId + "-workspace"}
+            onClick={() => setActiveSection(id)}
+          >
+            <Icon size={18} aria-hidden="true" />
+            <span>{t(`settings.sinapseArrival.workspace.tasks.${id}`)}</span>
+            {(id === "quality" && qualityDirty) ||
+            (id === "couriers" && capacityDirty) ? (
+              <span
+                className="sar-unsaved-dot"
+                aria-label={t("settings.sinapseArrival.workspace.draft")}
+              />
+            ) : null}
+          </button>
+        ))}
+      </nav>
+      <div
+        id={reasonId + "-workspace"}
+        className="sar-workspace"
+        role="region"
+        aria-label={t(
+          `settings.sinapseArrival.workspace.tasks.${activeSection}`,
+        )}
+      >
+        <div className="sar-decision-intro">
+          <p>
+            {t(`settings.sinapseArrival.workspace.taskHints.${activeSection}`)}
+          </p>
+        </div>
+        <div
+          className="sar-editing-layout"
+          data-timing={activeSection === "timing"}
+          hidden={activeSection === "couriers" || activeSection === "outcomes"}
+        >
+          <SinapseArrivalForm
+            activeSection={activeSection}
+            dto={dto}
+            draft={draft}
+            problems={problems}
+            canManage={canManage}
+            saving={save.isPending}
+            notice={notice}
+            onChange={(next) => {
+              if (save.isPending || !canManage) return;
+              setDraft(next);
+              setNotice(null);
+              setProblems([]);
+            }}
+            onSave={submit}
           />
-          <fieldset className="sar-editable" disabled={!canManage}>
-            <legend className="sr-only">
-              {t("settings.sinapseArrival.quality.title")}
-            </legend>
-            <SinapseQualitySection
+          {activeSection === "timing" ? (
+            <ArrivalJourney dto={dto} draft={draft} />
+          ) : null}
+        </div>
+        <div
+          className="sar-independent"
+          hidden={
+            activeSection !== "quality" &&
+            activeSection !== "couriers" &&
+            activeSection !== "outcomes"
+          }
+        >
+          <section className="sar-section" hidden={activeSection !== "quality"}>
+            <div className="sar-heading">
+              <h3>{t("settings.sinapseArrival.quality.title")}</h3>
+              <ArrivalHelp
+                topic="quality"
+                title={t("settings.sinapseArrival.quality.title")}
+              />
+            </div>
+            <p className="sar-muted">
+              {t("settings.sinapseArrival.workspace.qualitySave")}
+            </p>
+            <fieldset className="sar-editable" disabled={!canManage}>
+              <legend className="sr-only">
+                {t("settings.sinapseArrival.quality.title")}
+              </legend>
+              <SinapseQualitySection
+                token={token}
+                onLocalDraftChange={setQualityDirty}
+              />
+            </fieldset>
+          </section>
+          <section
+            className="sar-section"
+            hidden={activeSection !== "couriers"}
+          >
+            <div className="sar-heading">
+              <h3 id="sinapse-capacity-title">
+                {t("settings.sinapseArrival.capacity.title")}
+              </h3>
+              <ArrivalHelp
+                topic="capacity"
+                title={t("settings.sinapseArrival.capacity.title")}
+              />
+            </div>
+            <CourierCapacitySection
               token={token}
-              onLocalDraftChange={setQualityDirty}
+              defaults={dto.rules}
+              onLocalDraftChange={setCapacityDirty}
             />
-          </fieldset>
-        </details>
-        <details className="sar-details sar-section">
-          <summary>{t("settings.sinapseArrival.capacity.title")}</summary>
-          <ArrivalHelp
-            topic="capacity"
-            title={t("settings.sinapseArrival.capacity.title")}
-          />
-          <CourierCapacitySection
-            token={token}
-            defaults={dto.rules}
-            onLocalDraftChange={setCapacityDirty}
-          />
-        </details>
-        <OutcomeResults token={token} />
+          </section>
+          <div hidden={activeSection !== "outcomes"}>
+            <OutcomeResults token={token} />
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -299,7 +393,7 @@ function OutcomeResults({ token }: { token: string }) {
  * ("itens (aprox.)" = soma das quantidades, nao volume nem peso), o padrao da
  * filial ao lado e, por pessoa, o proprio numero ou "herda" (campo vazio).
  * Editar exige `delivery.courier.manage` — a mesma permissao da rota PATCH;
- * sem ela a tabela so mostra. O veiculo e so leitura: nao muda a capacidade.
+ * sem ela os cartoes so mostram. O veiculo e so leitura: nao muda a capacidade.
  */
 function CourierCapacitySection({
   token,
@@ -365,9 +459,6 @@ function CourierCapacitySection({
   useEffect(() => () => onLocalDraftChange(false), [onLocalDraftChange]);
   return (
     <section className="sar-capacity" aria-labelledby="sinapse-capacity-title">
-      <h3 id="sinapse-capacity-title">
-        {t("settings.sinapseArrival.capacity.title")}
-      </h3>
       <p>{t("settings.sinapseArrival.capacity.unit")}</p>
       <p>
         {t("settings.sinapseArrival.capacity.defaults", {
@@ -383,42 +474,49 @@ function CourierCapacitySection({
         <p>{t("settings.sinapseArrival.capacity.empty")}</p>
       )}
       {rows.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">
-                {t("settings.sinapseArrival.capacity.courier")}
-              </th>
-              <th scope="col">
-                {t("settings.sinapseArrival.capacity.vehicle")}
-              </th>
-              <th scope="col">{t("settings.sinapseArrival.capacity.items")}</th>
-              <th scope="col">{t("settings.sinapseArrival.capacity.stops")}</th>
-              <th scope="col">
-                <span className="sr-only">
-                  {t("settings.sinapseArrival.capacity.actions")}
-                </span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const draft = drafts[row.id] ?? courierCapacityDraft(row);
-              const built = buildCourierCapacityBody(row, draft);
-              const edit = (key: keyof CourierCapacityDraft, value: string) => {
-                if (!canEdit || save.isPending) return;
-                setRowNotice((all) => ({ ...all, [row.id]: "" }));
-                setDrafts((all) => ({
-                  ...all,
-                  [row.id]: { ...draft, [key]: value },
-                }));
-              };
-              return (
-                <tr key={row.id}>
-                  <th scope="row">{row.name}</th>
-                  <td>{row.vehicle}</td>
+        <div className="sar-courier-cards">
+          {rows.map((row) => {
+            const draft = drafts[row.id] ?? courierCapacityDraft(row);
+            const built = buildCourierCapacityBody(row, draft);
+            const edit = (key: keyof CourierCapacityDraft, value: string) => {
+              if (!canEdit || save.isPending) return;
+              setRowNotice((all) => ({ ...all, [row.id]: "" }));
+              setDrafts((all) => ({
+                ...all,
+                [row.id]: { ...draft, [key]: value },
+              }));
+            };
+            return (
+              <article
+                className="sar-courier-card"
+                key={row.id}
+                aria-label={row.name}
+              >
+                <header className="sar-courier-heading">
+                  <span className="sar-courier-avatar" aria-hidden="true">
+                    {row.name.trim().slice(0, 1).toUpperCase()}
+                  </span>
+                  <div>
+                    <h4>{row.name}</h4>
+                    <small>
+                      {t("settings.sinapseArrival.capacity.vehicle")}:{" "}
+                      {t(
+                        `settings.sinapseArrival.workspace.vehicles.${row.vehicle}`,
+                        { defaultValue: row.vehicle },
+                      )}
+                    </small>
+                  </div>
+                </header>
+                <div className="sar-courier-fields">
                   {(["capacityUnits", "maxStops"] as const).map((key) => (
-                    <td key={key}>
+                    <label className="sar-field" key={key}>
+                      <span>
+                        {t(
+                          key === "capacityUnits"
+                            ? "settings.sinapseArrival.capacity.items"
+                            : "settings.sinapseArrival.capacity.stops",
+                        )}
+                      </span>
                       <input
                         inputMode="numeric"
                         aria-label={t(
@@ -443,35 +541,43 @@ function CourierCapacitySection({
                         }
                         onChange={(event) => edit(key, event.target.value)}
                       />
-                    </td>
+                      <small>
+                        {t("settings.sinapseArrival.workspace.inheritedValue", {
+                          value:
+                            key === "capacityUnits"
+                              ? defaults.defaultCapacityUnits
+                              : defaults.defaultMaxStops,
+                        })}
+                      </small>
+                    </label>
                   ))}
-                  <td>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        disabled={!built.body || save.isPending}
-                        onClick={() =>
-                          built.body &&
-                          save.mutate({ id: row.id, body: built.body })
-                        }
-                      >
-                        {t("settings.sinapseArrival.capacity.save")}
-                      </button>
-                    )}
-                    {built.problems.length > 0 && (
-                      <span role="alert">
-                        {t("settings.sinapseArrival.capacity.range")}
-                      </span>
-                    )}
-                    {rowNotice[row.id] && (
-                      <span role="status">{rowNotice[row.id]}</span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                </div>
+                <footer className="sar-courier-actions">
+                  {canEdit && (
+                    <button
+                      type="button"
+                      disabled={!built.body || save.isPending}
+                      onClick={() =>
+                        built.body &&
+                        save.mutate({ id: row.id, body: built.body })
+                      }
+                    >
+                      {t("settings.sinapseArrival.capacity.save")}
+                    </button>
+                  )}
+                  {built.problems.length > 0 && (
+                    <span role="alert">
+                      {t("settings.sinapseArrival.capacity.range")}
+                    </span>
+                  )}
+                  {rowNotice[row.id] && (
+                    <span role="status">{rowNotice[row.id]}</span>
+                  )}
+                </footer>
+              </article>
+            );
+          })}
+        </div>
       )}
     </section>
   );

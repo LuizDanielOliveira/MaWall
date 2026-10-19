@@ -10,6 +10,8 @@ const inicio = (question: string) => ({ inicio: { label: "Home", question } });
 
 export default {
   common: {
+    atBranch: "At the branch now",
+    reviewTitle: "Choose what to adjust",
     fieldCount_one: "{{count}} setting",
     fieldCount_other: "{{count}} settings",
     on: "On",
@@ -27,6 +29,34 @@ export default {
     previewDraft: "Draft · not applied yet",
     previewSaved: "Settings read from the branch",
     unread: "Wait for settings to load before reviewing the values.",
+    scenario: {
+      exampleBill: "Example bill",
+      items: "Order items",
+      service: "Service · {{percent}}%",
+      total: "Example total",
+      disclaimer:
+        "Illustration of this branch's settings, not a real operation.",
+      financial: "How the bill is organized",
+      cash: "From opening to closing the register",
+      stock: "Availability and replenishment",
+      orders: "The order journey",
+      production: "The pace of production",
+      reservations: "The reservation window",
+      tables: "The next table session",
+      map: "An example of your floor",
+      print: "Each printout at the right destination",
+      security: "Operational protection and alerts",
+      steps: {
+        financial: ["Order", "Service", "Payment"],
+        cash: ["Opening", "Activity", "Closing"],
+        stock: ["Received", "Consumed", "Replenished"],
+        orders: ["Sent", "Preparing", "Delivered"],
+        production: ["Received", "Preparing", "Ready"],
+        reservations: ["Booked", "Arrival", "Closed"],
+        print: ["Order", "Queue", "Paper"],
+        security: ["Identify", "Authorize", "Notify"],
+      },
+    },
   },
   financial: {
     preview: { title: "Settings effect" },
