@@ -173,10 +173,10 @@ describe('Corrida: cancelamento de pedido x pagamento parcial (piso financeiro)'
         reason: 'Cliente desistiu antes do preparo',
       });
 
-      // O recalculo dentro do fluxo de pagamento rebaixa a conta zerada para
-      // fora da elegibilidade (nem PAYMENT_REQUESTED nem PARTIALLY_PAID), entao
-      // a recusa vem da porta de STATUS antes de chegar na porta de saldo. O que
-      // o piso exige e a recusa — qual porta recusa e detalhe de implementacao.
+      // O recalculo dentro do fluxo de pagamento leva a conta zerada a PAID
+      // (nada a receber), entao a recusa vem da porta de STATUS antes de chegar
+      // na porta de saldo. O que o piso exige e a recusa; qual porta recusa e
+      // detalhe de implementacao.
       await expect(
         bills.registerPayment(
           user,
@@ -184,7 +184,7 @@ describe('Corrida: cancelamento de pedido x pagamento parcial (piso financeiro)'
           { method: PaymentMethod.CASH, amountCents: PARTIAL_PAYMENT_CENTS },
           `late-payment-${randomUUID()}`,
         ),
-      ).rejects.toThrow('Solicite a conta antes de registrar um pagamento.');
+      ).rejects.toThrow('Esta conta já está paga.');
 
       const bill = await prisma.bill.findUniqueOrThrow({
         where: { id: fixture.billId },

@@ -3410,6 +3410,7 @@ const ptBR = {
       DELIVERY_PARTNER_DRIVER_LIVE:
         "Cancele o entregador do parceiro antes de trocar o entregador da casa.",
       BILL_ALREADY_CLOSED: "Esta conta já está fechada.",
+      BILL_ALREADY_PAID: "Esta conta já está paga.",
       BILL_CANCELLED: "Esta conta foi cancelada.",
       BILL_PENDING_PRODUCTION:
         "Existem itens em produção ou aguardando entrega. Finalize a produção antes de solicitar a conta.",

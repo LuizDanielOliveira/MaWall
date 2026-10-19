@@ -3264,6 +3264,7 @@ const enUS: TranslationResource = {
       DELIVERY_PARTNER_DRIVER_LIVE:
         "Cancel the partner courier before swapping the in-house courier.",
       BILL_ALREADY_CLOSED: "This bill is already closed.",
+      BILL_ALREADY_PAID: "This bill is already paid.",
       BILL_CANCELLED: "This bill was cancelled.",
       BILL_PENDING_PRODUCTION:
         "There are items in production or awaiting delivery. Finish production before requesting the bill.",
