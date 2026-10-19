@@ -535,9 +535,15 @@ try {
   const bill = await call('GET', `/table-sessions/${session.json.id}/bill`, {
     token: ownerToken,
   });
+  // A conta aberta ja traz a taxa de servico da filial (default de 10%): e o
+  // mesmo total que o pedido de pagamento trava logo abaixo.
+  const BILL_TOTAL_CENTS = 9_000 + 900;
   check(
     'a conta nasce com o total do que foi lancado',
-    typeof bill.json?.id === 'string' && bill.json.totalCents === 9_000,
+    typeof bill.json?.id === 'string' &&
+      bill.json.subtotalCents === 9_000 &&
+      bill.json.serviceFeeCents === 900 &&
+      bill.json.totalCents === BILL_TOTAL_CENTS,
     () => JSON.stringify(bill.json).slice(0, 400),
   );
   await call('PATCH', `/bills/${bill.json.id}/request-payment`, {
@@ -549,7 +555,7 @@ try {
   const payment = await call('POST', `/bills/${bill.json.id}/payments`, {
     token: ownerToken,
     idempotencyKey: idempotencyKey('payment'),
-    body: { method: 'CASH', amountCents: 9_000 },
+    body: { method: 'CASH', amountCents: BILL_TOTAL_CENTS },
     expectStatus: 201,
   });
   check(
@@ -564,7 +570,8 @@ try {
     'a conta registra o recebimento',
     Array.isArray(paidBill.json?.payments) &&
       paidBill.json.payments.length === 1 &&
-      paidBill.json.paidCents === 9_000,
+      paidBill.json.paidCents === BILL_TOTAL_CENTS &&
+      paidBill.json.status === 'PAID',
     () => JSON.stringify(paidBill.json).slice(0, 400),
   );
   console.log(`${LABEL} every principal mutation answered through HTTP.`);
