@@ -196,9 +196,57 @@ let LeafletDeliveryMap = lazy(loadLeafletMap);
 // cobrava de TODA loja. Sob demanda, cada tela baixa so o motor que vai usar;
 // o gate (`check-web-bundle-budget.mjs`) mede a rota com o MAIOR dos dois.
 let MapboxDeliveryMap = lazy(loadMapboxMap);
+/** O aquecimento do motor em voo (ver `warmMapboxEngine`). */
+let mapboxEngineWarm: Promise<unknown> | null = null;
 function reloadMapEngines() {
   LeafletDeliveryMap = lazy(loadLeafletMap);
   MapboxDeliveryMap = lazy(loadMapboxMap);
+}
+
+/*
+ * O MOTOR DO MAPA SEM ESCADA (18/10/2026).
+ *
+ * O QUE ESPERAVA. O chunk do motor so era pedido quando o `lazy` renderizava
+ * (dados da Central na mao), e o SDK do Mapbox (1,5 MB) so quando o motor ja
+ * tinha baixado, renderizado e rodado o effect: dados -> chunk -> SDK -> estilo,
+ * um degrau de cada vez. No build de producao, com CPU 4x mais lenta e rede de
+ * celular, o SDK saia segundos depois da doca pronta
+ * (`scripts/bench-delivery-mapbox-load.mjs`).
+ *
+ * O QUE FAZ. Assim que a tela sabe que vai usar o Mapbox, pede o chunk do
+ * motor e faz o preload do SDK e do CSS EM PARALELO (`preloadMapboxGl` nao
+ * executa nada: o `<script>` do carregador continua sendo quem executa). E na
+ * VOLTA a tela (o operador abre Rotas todo dia) nem espera os dados: o
+ * aparelho lembra que esta loja usa o Mapbox (`MAPBOX_HINT_KEY`, so um "1",
+ * nunca o token) e aquece na montagem. Uma loja que perdeu o token baixa o
+ * SDK uma vez a toa e a lembranca se apaga na primeira resposta.
+ */
+const MAPBOX_HINT_KEY = "rd-map-engine-mapbox";
+function warmMapboxEngine() {
+  if (mapboxEngineWarm) return;
+  // O carregador vem por import() (o mesmo chunk que o motor ja pede):
+  // estatico, pesaria tambem na loja que so usa o Leaflet, e a rota de
+  // Entregas mora no teto do orcamento. A falha aqui e muda: o `lazy` pede o
+  // MESMO import e cai na fronteira do motor, que sabe tentar de novo.
+  mapboxEngineWarm = Promise.all([
+    import("../../lib/mapbox-gl-loader").then((loader) =>
+      loader.preloadMapboxGl(),
+    ),
+    loadMapboxMap(),
+  ]).catch(() => (mapboxEngineWarm = null));
+}
+/** A lembranca do aparelho: sem argumento le; `true` grava, `false` apaga. */
+function mapboxHint(usesMapbox?: boolean): boolean {
+  try {
+    const storage = window.localStorage;
+    if (usesMapbox === undefined)
+      return storage.getItem(MAPBOX_HINT_KEY) === "1";
+    if (usesMapbox) storage.setItem(MAPBOX_HINT_KEY, "1");
+    else storage.removeItem(MAPBOX_HINT_KEY);
+  } catch {
+    // Armazenamento bloqueado: so deixa de aquecer antes dos dados.
+  }
+  return false;
 }
 
 /*
@@ -1048,6 +1096,18 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   const mapboxToken = mapboxTokenLatch.current;
   const usingMapbox = Boolean(mapboxToken) && !mapboxFailed;
   const onMapboxFail = useCallback(() => setMapboxFailed(true), []);
+  // Ver `warmMapboxEngine`: na volta a tela, aquece antes dos dados; na
+  // primeira vez, assim que o token chega.
+  useEffect(() => {
+    if (mapboxHint()) warmMapboxEngine();
+  }, []);
+  useEffect(() => {
+    if (usingMapbox) warmMapboxEngine();
+  }, [usingMapbox]);
+  const serverUsesMapbox = data ? Boolean(serverMapboxToken) : undefined;
+  useEffect(() => {
+    if (serverUsesMapbox !== undefined) mapboxHint(serverUsesMapbox);
+  }, [serverUsesMapbox]);
 
   /**
    * F13(b) — ALCANCE REAL (isochrone), a resposta que ja era calculada e

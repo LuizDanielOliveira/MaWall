@@ -5,7 +5,9 @@
  * cast na resolucao do namespace via `window.mapboxgl`; o criterio e tsc limpo
  * sem @types novo e sem `namespace` (proibido pelo eslint do repo). Importante:
  * este modulo so pode ser importado de dentro do chunk lazy da rota de delivery
- * (nunca do entry) para nao vazar nada da Mapbox para o caminho critico.
+ * (nunca do entry) para nao vazar nada da Mapbox para o caminho critico. A
+ * tela de Rotas (`RoutesDeliveries`) pede este modulo por `import()` so para
+ * o `preloadMapboxGl`.
  */
 
 // ---- tipagem estrutural minima de mapbox-gl --------------------------------
@@ -263,6 +265,40 @@ function ensureStylesheet(): void {
   link.rel = "stylesheet";
   link.href = STYLESHEET_HREF;
   link.setAttribute(STYLESHEET_MARK, MAPBOX_GL_VERSION);
+  document.head.appendChild(link);
+}
+
+const PRELOAD_MARK = "data-mapbox-gl-preload";
+
+/**
+ * O SDK SEM ESCADA (18/10/2026).
+ *
+ * O QUE ESPERAVA. O `<script>` so era injetado no effect do motor, e o motor
+ * so monta depois que os dados da Central chegam E o chunk dele
+ * (`MapboxDeliveryMap-*.js`) baixa e renderiza. Tres degraus em fila antes de
+ * pedir o maior arquivo da tela (1,5 MB; ~400 KB comprimido). Medido no
+ * build de producao (`scripts/bench-delivery-mapbox-load.mjs`): o pedido do
+ * SDK saia ~350 ms depois do chunk do motor no desktop.
+ *
+ * O QUE FAZ. Um `<link rel="preload" as="script">` para o MESMO endereco e o
+ * CSS oficial, pedidos pela tela de Rotas assim que ela sabe que vai usar o
+ * Mapbox. Nao executa nada: quem executa continua sendo `loadMapboxGl`, cujo
+ * `<script>` (classico, sem `crossorigin`, como o preload) reaproveita a
+ * resposta que ja chegou. Idempotente; com o SDK ja carregado, nada.
+ */
+export function preloadMapboxGl(): void {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  if ((window as MapboxWindow).mapboxgl?.Map || cachedLoad) return;
+  ensureStylesheet();
+  if (document.querySelector(`link[${PRELOAD_MARK}]`)) return;
+  const link = document.createElement("link");
+  link.rel = "preload";
+  link.as = "script";
+  link.href = SCRIPT_SRC;
+  // Prioridade BAIXA: numa rede de celular os 400 KB do SDK nao podem passar
+  // na frente dos chunks da doca, que o operador usa antes do mapa.
+  link.setAttribute("fetchpriority", "low");
+  link.setAttribute(PRELOAD_MARK, MAPBOX_GL_VERSION);
   document.head.appendChild(link);
 }
 

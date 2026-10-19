@@ -9,7 +9,8 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { MapLightDestinations } from "./MapLightDestinations";
+import { MapLightDestinationsSlot } from "./MapLightDestinations";
+import { createLightPinsStore } from "./light-pins-store";
 import type {
   DeliveryCourier,
   DeliveryDto,
@@ -46,6 +47,7 @@ import { loadMapFieldProbe } from "../../lib/map-field-probe-loader";
 import { createMapPixelRatioController, readMapDevicePixelRatio } from "../../lib/map-pixel-ratio";
 import { refitMapPixelRatio } from "../../lib/map-dpr-refit";
 import { isLowPowerMode } from "../../design-system/v2/theme";
+import { looksLikeModestHardware } from "../../lib/modest-hardware";
 import {
   applyMapQualityAttribute,
   clearMapQualityAttribute,
@@ -473,6 +475,12 @@ const SATELLITE_STYLE = "mapbox://styles/mapbox/standard-satellite";
  * satelite troca o style e o effect de reconcile reconstroi sources/layers.
  */
 export type MapKind = "operational" | "focus" | "satellite";
+/**
+ * A projecao do mapa de Rotas, em qualquer modo. O globo (padrao do estilo
+ * Standard) so muda o desenho abaixo do zoom ~6; a Central trabalha no 13.
+ */
+const MAP_PROJECTION = "mercator";
+
 const MAP_KIND_STYLE: Record<MapKind, string> = {
   operational: STANDARD_STYLE,
   focus: STANDARD_STYLE,
@@ -1132,12 +1140,16 @@ export const MapboxDeliveryMap = memo(
       /**
        * O MODO EFETIVO de qualidade. Nasce da preferencia ('lite' explicito
        * nasce leve) ou do aparelho (04/10/2026: 'auto' num Mac Intel, com
-       * `data-ros-power="lite"`, ja nasce leve — o contexto WebGL, o MSAA e a
-       * projecao sao decididos na criacao do Map e nao trocam depois); depois
-       * quem o move e o medidor, em 'auto'.
+       * `data-ros-power="lite"`, ja nasce leve — o contexto WebGL e o MSAA
+       * sao decididos na criacao do Map e nao trocam depois; 18/10/2026:
+       * 'auto' num aparelho que se anuncia modesto tambem, pelo mesmo piso,
+       * ver lib/modest-hardware.ts); depois quem o move e o medidor, em
+       * 'auto'.
        */
+      const [modestAtMount] = useState(looksLikeModestHardware);
       const [quality, setQuality] = useState<EffectiveMapQuality>(() =>
-        qualityMode === "lite" || (qualityMode === "auto" && isLowPowerMode())
+        qualityMode === "lite" ||
+        (qualityMode === "auto" && (isLowPowerMode() || modestAtMount))
           ? "lite"
           : "full",
       );
@@ -1156,10 +1168,11 @@ export const MapboxDeliveryMap = memo(
       const [detailLevel, setDetailLevel] = useState(ROUTE_DETAIL_MIN_LEVEL);
       const detailLevelRef = useRef(detailLevel);
       detailLevelRef.current = detailLevel;
-      /** Os pinos LEVES, para a lista textual (teclado e leitor de tela). */
-      const [lightPins, setLightPins] = useState<
-        ReadonlyArray<{ id: string; label: string }>
-      >([]);
+      /**
+       * Os pinos LEVES, para a lista textual (teclado e leitor de tela). Num
+       * armazem, e nao em estado do motor: ver `createLightPinsStore`.
+       */
+      const [lightPinsStore] = useState(createLightPinsStore);
 
       const originShape = useRef<{
         signature: string;
@@ -1415,7 +1428,9 @@ export const MapboxDeliveryMap = memo(
           preference: qualityModeRef.current,
           // O Mac Intel (modo leve do painel) e piso de 'auto' — ver
           // `deviceLite` em lib/map-quality.ts.
-          deviceLite: isLowPowerMode(),
+          // 18/10/2026: o aparelho que se anuncia modesto (pouca memoria)
+          // entra no mesmo piso — ver lib/modest-hardware.ts.
+          deviceLite: isLowPowerMode() || modestAtMount,
           onChange: (mode, reason) => {
             setQuality(mode);
             diag.setQuality(mode);
@@ -1430,7 +1445,7 @@ export const MapboxDeliveryMap = memo(
         // O dono troca o modo do aparelho nas Configuracoes com o mapa aberto:
         // o piso acompanha sem recriar nada.
         const powerObserver = new MutationObserver(() =>
-          meter.setDeviceLite(isLowPowerMode()),
+          meter.setDeviceLite(isLowPowerMode() || modestAtMount),
         );
         powerObserver.observe(document.documentElement, {
           attributes: true,
@@ -1442,7 +1457,7 @@ export const MapboxDeliveryMap = memo(
           meter.dispose();
           if (qualityMeter.current === meter) qualityMeter.current = null;
         };
-      }, [diag]);
+      }, [diag, modestAtMount]);
       useEffect(() => {
         qualityMeter.current?.setPreference(qualityMode);
       }, [qualityMode]);
@@ -1487,10 +1502,11 @@ export const MapboxDeliveryMap = memo(
          *    brave://gpu do dono). Linhas, rotulos e poligonos do Mapbox tem
          *    suavizacao propria no shader e nao dependem do MSAA; o que ele
          *    suaviza e a aresta dos predios 3D, que so aparecem inclinado.
-         *  - PROJECAO: no modo leve, `mercator`. O globo so difere abaixo do
-         *    zoom ~6 (o mapa abre no 13 e a loja limita o enquadramento),
-         *    mas a projecao globo mantem o caminho de transicao e a
-         *    atmosfera em todo quadro.
+         *  - PROJECAO: sempre `mercator` (18/10/2026; antes, so no modo
+         *    leve). O globo so difere abaixo do zoom ~6 (o mapa abre no 13 e
+         *    a loja limita o enquadramento), mas mantem o caminho de
+         *    transicao e a atmosfera em todo quadro — custo sem nada na tela
+         *    de quem despacha. Ver `MAP_PROJECTION`.
          *  - A GPU de alto desempenho no Mac e pedida no carregador
          *    (`preferHighPerformanceGpuOnMac`), por ser atributo do contexto
          *    que o GL JS monta sozinho.
@@ -1507,7 +1523,7 @@ export const MapboxDeliveryMap = memo(
             pitch:
               resumed?.pitch ?? (perspectiveRef.current === "tilted" ? 48 : 0),
             bearing: resumed?.bearing ?? 0,
-            projection: liteAtBirth ? "mercator" : "globe",
+            projection: MAP_PROJECTION,
             attributionControl: { compact: true },
             antialias: msaa,
             // O SDK desenha por dados/gestos; nunca pede quadros de depuracao.
@@ -1896,22 +1912,21 @@ export const MapboxDeliveryMap = memo(
       }, [map, lite, surfaceVisible]);
 
       /*
-       * A PROJECAO SEGUE O MODO LEVE DEPOIS DO NASCIMENTO (04/10/2026). O Map
-       * nasce em `mercator` quando ja nasce leve; se o modo muda com o mapa
-       * aberto (o medidor, a escolha do operador, o modo do aparelho nas
-       * Configuracoes), a projecao acompanha sem recriar nada. Na escala da
-       * operacao (zoom 13) as duas projecoes desenham o mesmo mapa; o globo
-       * so se ve abaixo do zoom ~6 e custa mais por quadro.
+       * A PROJECAO FICA EM `mercator` (18/10/2026). Ate aqui ela seguia o modo
+       * leve (globo no completo) e trocava com o mapa aberto; na escala da
+       * operacao (zoom 13) as duas desenham o mesmo mapa e o globo so custa
+       * mais por quadro. O Map ja nasce em `MAP_PROJECTION`; este effect so
+       * garante que um estilo novo (troca de tipo de mapa) nao traga outra.
        */
       useEffect(() => {
         if (!map || !styleReady || liveMapRef.current !== map) return;
-        const wanted = lite ? "mercator" : "globe";
         try {
-          if (map.getProjection?.()?.name !== wanted) map.setProjection?.(wanted);
+          if (map.getProjection?.()?.name !== MAP_PROJECTION)
+            map.setProjection?.(MAP_PROJECTION);
         } catch {
           // Estilo em transicao: o proximo styleReady reaplica.
         }
-      }, [map, styleReady, lite]);
+      }, [map, styleReady]);
 
       /*
        * O MODO EFETIVO NA RAIZ. `data-map-quality` para a folha desligar a
@@ -2075,7 +2090,7 @@ export const MapboxDeliveryMap = memo(
               diag.count("setDataCalls");
             }
           }
-          setLightPins((current) =>
+          lightPinsStore.update((current) =>
             current.length === light.length &&
             current.every(
               (entry, index) =>
@@ -2088,7 +2103,7 @@ export const MapboxDeliveryMap = memo(
           diag.gauge("markersRich", pinMarkers.current.size);
           diag.gauge("markersLight", light.length);
         },
-        [map, gl, diag],
+        [map, gl, diag, lightPinsStore],
       );
 
       useEffect(() => {
@@ -3596,13 +3611,11 @@ export const MapboxDeliveryMap = memo(
               </div>
             ) : null}
           </div>
-          {lightPins.length > 0 ? (
-            <MapLightDestinations
-              pins={lightPins}
-              label={t("delivery.map.lightPinsList")}
-              onSelect={onSelectRef}
-            />
-          ) : null}
+          <MapLightDestinationsSlot
+            store={lightPinsStore}
+            label={t("delivery.map.lightPinsList")}
+            onSelect={onSelectRef}
+          />
         </>
       );
     },

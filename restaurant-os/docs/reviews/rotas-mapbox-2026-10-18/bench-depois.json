@@ -1,0 +1,1832 @@
+{
+ "label": "depois",
+ "revisit": false,
+ "apiLatencyMs": 600,
+ "profile": "operacao",
+ "runs": 5,
+ "conditions": {
+  "desktop": {
+   "summary": {
+    "dockMs": 1368.2999999998137,
+    "engineChunkStartMs": 1306.7999999998137,
+    "mapboxScriptStartMs": 1446.9000000003725,
+    "mapboxScriptEndMs": 1464.2999999998137,
+    "styleStartMs": 2651,
+    "firstPinMs": 2851.7000000001863,
+    "mapRendersUntilReady": 7,
+    "commitsUntilReady": 24,
+    "mapRendersIdle10s": 0,
+    "commitsIdle10s": 10,
+    "mapRendersSelect5": 5,
+    "commitsSelect5": 27,
+    "scriptMsSelect5": 187.59400000000025,
+    "longTaskMsUntilPin": 1227,
+    "longTaskMsFirst10sAfterPin": 748,
+    "projection": "mercator",
+    "antialias": true,
+    "qualityAtPin": "full,full,full,full,full",
+    "qualityAfter10s": "full,full,full,full,full"
+   },
+   "runs": [
+    {
+     "longTaskMsUntilPin": 1389,
+     "longTaskMsFirst10sAfterPin": 735,
+     "qualityAtPin": "full",
+     "dockMs": 1458.0999999996275,
+     "pinMs": 3010.5,
+     "resources": {
+      "routeChunk": {
+       "start": 73.3999999994412,
+       "end": 104.79999999981374
+      },
+      "engineChunk": {
+       "start": 1382.8999999994412,
+       "end": 1394.7999999998137
+      },
+      "mapboxCss": {
+       "start": 1480.2999999998137,
+       "end": 1487
+      },
+      "mapboxScript": {
+       "start": 1480.8999999994412,
+       "end": 1501.0999999996275
+      },
+      "style": {
+       "start": 2733.7999999998137,
+       "end": 2741.699999999255
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 24,
+       "mapRenders": 7,
+       "why": [
+        "(mount)",
+        " [14=object]",
+        " [15=object]",
+        " [32=13]",
+        "",
+        " [17=true 18=1]",
+        " [19=1 32=11]"
+       ]
+      },
+      "idle10s": {
+       "commits": 10,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 27,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 187.59400000000025,
+       "busyMs": 385.4840000000002
+      }
+     },
+     "mapOptions": {
+      "projection": "mercator",
+      "antialias": true,
+      "at": 1798.2999999998137
+     },
+     "quality": "full",
+     "mapDiag": {
+      "mapCreated": 1,
+      "events": [
+       "quality:full:initial",
+       "map:created",
+       "pins:selection:rich=0",
+       "pins:selection:rich=0",
+       "pins:reconcile:rich=12",
+       "pins:moveend:rich=12",
+       "pins:selection:rich=12",
+       "pins:selection:rich=12"
+      ]
+     },
+     "errors": [],
+     "mapboxRequests": [
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css",
+       1480,
+       1487
+      ],
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js",
+       1481,
+       1501
+      ],
+      [
+       "https://api.mapbox.com/styles/v1/mapbox/standard",
+       2734,
+       2742
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       2842,
+       2850
+      ],
+      [
+       "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json",
+       2846,
+       2860
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3066,
+       3073
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3081,
+       3095
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3107,
+       3115
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3808,
+       3813
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       3927,
+       3935
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       3929,
+       3936
+      ],
+      [
+       "https://api.mapbox.com/map-sessions/v1",
+       3952,
+       3957
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4151,
+       4163
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4273,
+       4283
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4476,
+       4489
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4764,
+       4769
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5033,
+       5051
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5278,
+       5283
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5539,
+       5555
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5796,
+       5800
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       6058,
+       6070
+      ]
+     ]
+    },
+    {
+     "longTaskMsUntilPin": 1184,
+     "longTaskMsFirst10sAfterPin": 748,
+     "qualityAtPin": "full",
+     "dockMs": 1368.2999999998137,
+     "pinMs": 2815.0999999996275,
+     "resources": {
+      "routeChunk": {
+       "start": 64.20000000018626,
+       "end": 81.70000000018626
+      },
+      "engineChunk": {
+       "start": 1306.7999999998137,
+       "end": 1312.4000000003725
+      },
+      "mapboxCss": {
+       "start": 1392.0999999996275,
+       "end": 1400.7000000001863
+      },
+      "mapboxScript": {
+       "start": 1392.5,
+       "end": 1404.2999999998137
+      },
+      "style": {
+       "start": 2456.7000000001863,
+       "end": 2466.4000000003725
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 25,
+       "mapRenders": 7,
+       "why": [
+        "(mount)",
+        " [14=object]",
+        " [15=object]",
+        " [32=13]",
+        "",
+        " [17=true 18=1]",
+        " [19=1 32=11]"
+       ]
+      },
+      "idle10s": {
+       "commits": 10,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 27,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 218.13100000000009,
+       "busyMs": 437.9779999999999
+      }
+     },
+     "mapOptions": {
+      "projection": "mercator",
+      "antialias": true,
+      "at": 1711.4000000003725
+     },
+     "quality": "full",
+     "mapDiag": {
+      "mapCreated": 1,
+      "events": [
+       "quality:full:initial",
+       "map:created",
+       "pins:selection:rich=0",
+       "pins:selection:rich=0",
+       "pins:reconcile:rich=12",
+       "pins:moveend:rich=12",
+       "pins:selection:rich=12",
+       "pins:selection:rich=12"
+      ]
+     },
+     "errors": [],
+     "mapboxRequests": [
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css",
+       1392,
+       1401
+      ],
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js",
+       1393,
+       1404
+      ],
+      [
+       "https://api.mapbox.com/styles/v1/mapbox/standard",
+       2457,
+       2466
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       2588,
+       2603
+      ],
+      [
+       "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json",
+       2597,
+       2608
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       2979,
+       2992
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3006,
+       3023
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3910,
+       3914
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3954,
+       3959
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4144,
+       4150
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4462,
+       4467
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4731,
+       4737
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5025,
+       5034
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5281,
+       5287
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5544,
+       5553
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5801,
+       5815
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       6120,
+       6148
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       6128,
+       6149
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       6130,
+       6154
+      ],
+      [
+       "https://api.mapbox.com/map-sessions/v1",
+       6155,
+       6163
+      ]
+     ]
+    },
+    {
+     "longTaskMsUntilPin": 1525,
+     "longTaskMsFirst10sAfterPin": 785,
+     "qualityAtPin": "full",
+     "dockMs": 1356.4000000003725,
+     "pinMs": 3066.100000000559,
+     "resources": {
+      "routeChunk": {
+       "start": 56.90000000037253,
+       "end": 77.79999999981374
+      },
+      "engineChunk": {
+       "start": 1293.2999999998137,
+       "end": 1300.1000000005588
+      },
+      "mapboxCss": {
+       "start": 1472.6000000005588,
+       "end": 1487.4000000003725
+      },
+      "mapboxScript": {
+       "start": 1473.2999999998137,
+       "end": 1489.7999999998137
+      },
+      "style": {
+       "start": 2701.9000000003725,
+       "end": 2712.5
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 25,
+       "mapRenders": 7,
+       "why": [
+        "(mount)",
+        " [14=object]",
+        " [15=object]",
+        " [32=13]",
+        "",
+        " [17=true 18=1]",
+        " [19=1 32=11]"
+       ]
+      },
+      "idle10s": {
+       "commits": 10,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 27,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 238.47799999999975,
+       "busyMs": 443.00200000000035
+      }
+     },
+     "mapOptions": {
+      "projection": "mercator",
+      "antialias": true,
+      "at": 1681.2999999998137
+     },
+     "quality": "full",
+     "mapDiag": {
+      "mapCreated": 1,
+      "events": [
+       "quality:full:initial",
+       "map:created",
+       "pins:selection:rich=0",
+       "pins:selection:rich=0",
+       "pins:reconcile:rich=12",
+       "pins:moveend:rich=12",
+       "pins:selection:rich=12",
+       "pins:selection:rich=12"
+      ]
+     },
+     "errors": [],
+     "mapboxRequests": [
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css",
+       1473,
+       1487
+      ],
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js",
+       1473,
+       1490
+      ],
+      [
+       "https://api.mapbox.com/styles/v1/mapbox/standard",
+       2702,
+       2713
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       2808,
+       2818
+      ],
+      [
+       "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json",
+       2813,
+       2825
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3191,
+       3200
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3212,
+       3231
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4008,
+       4016
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4124,
+       4132
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4253,
+       4262
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4462,
+       4467
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4801,
+       4809
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5050,
+       5060
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5310,
+       5315
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5576,
+       5584
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5837,
+       5847
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       6168,
+       6175
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       6961,
+       6966
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       6963,
+       6974
+      ],
+      [
+       "https://api.mapbox.com/map-sessions/v1",
+       6968,
+       6977
+      ]
+     ]
+    },
+    {
+     "longTaskMsUntilPin": 1227,
+     "longTaskMsFirst10sAfterPin": 805,
+     "qualityAtPin": "full",
+     "dockMs": 1378.5,
+     "pinMs": 2851.7000000001863,
+     "resources": {
+      "routeChunk": {
+       "start": 67.5,
+       "end": 99.5
+      },
+      "engineChunk": {
+       "start": 1319,
+       "end": 1323.5
+      },
+      "mapboxCss": {
+       "start": 1446.7000000001863,
+       "end": 1463.5
+      },
+      "mapboxScript": {
+       "start": 1446.9000000003725,
+       "end": 1464.2999999998137
+      },
+      "style": {
+       "start": 2651,
+       "end": 2656.600000000559
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 23,
+       "mapRenders": 6,
+       "why": [
+        "(mount)",
+        " [14=object]",
+        " [15=object]",
+        " [32=13]",
+        " [17=true 18=1]",
+        " [19=1 32=11]"
+       ]
+      },
+      "idle10s": {
+       "commits": 10,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 27,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 184.68600000000012,
+       "busyMs": 348.14999999999964
+      }
+     },
+     "mapOptions": {
+      "projection": "mercator",
+      "antialias": true,
+      "at": 1720.1000000005588
+     },
+     "quality": "full",
+     "mapDiag": {
+      "mapCreated": 1,
+      "events": [
+       "quality:full:initial",
+       "map:created",
+       "pins:selection:rich=0",
+       "pins:selection:rich=0",
+       "pins:reconcile:rich=12",
+       "pins:moveend:rich=12",
+       "pins:selection:rich=12",
+       "pins:selection:rich=12"
+      ]
+     },
+     "errors": [],
+     "mapboxRequests": [
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css",
+       1447,
+       1464
+      ],
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js",
+       1447,
+       1464
+      ],
+      [
+       "https://api.mapbox.com/styles/v1/mapbox/standard",
+       2651,
+       2657
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       2722,
+       2742
+      ],
+      [
+       "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json",
+       2727,
+       2748
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3071,
+       3077
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3081,
+       3087
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3863,
+       3867
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3984,
+       3989
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4044,
+       4050
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4289,
+       4294
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4618,
+       4624
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4908,
+       4917
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5222,
+       5233
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5522,
+       5531
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5815,
+       5820
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       6139,
+       6145
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       6751,
+       6758
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       6754,
+       6765
+      ],
+      [
+       "https://api.mapbox.com/map-sessions/v1",
+       6760,
+       6768
+      ]
+     ]
+    },
+    {
+     "longTaskMsUntilPin": 1076,
+     "longTaskMsFirst10sAfterPin": 686,
+     "qualityAtPin": "full",
+     "dockMs": 1278,
+     "pinMs": 2645.600000000559,
+     "resources": {
+      "routeChunk": {
+       "start": 50.10000000055879,
+       "end": 73.1000000005588
+      },
+      "engineChunk": {
+       "start": 1213.2999999998137,
+       "end": 1221.2999999998137
+      },
+      "mapboxCss": {
+       "start": 1299.9000000003725,
+       "end": 1313.6000000005588
+      },
+      "mapboxScript": {
+       "start": 1300.2999999998137,
+       "end": 1314.2999999998137
+      },
+      "style": {
+       "start": 2344.600000000559,
+       "end": 2352.600000000559
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 24,
+       "mapRenders": 6,
+       "why": [
+        "(mount)",
+        " [14=object]",
+        " [15=object]",
+        " [32=13]",
+        " [17=true 18=1]",
+        " [19=1 32=11]"
+       ]
+      },
+      "idle10s": {
+       "commits": 10,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 27,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 186.99999999999983,
+       "busyMs": 384.29300000000006
+      }
+     },
+     "mapOptions": {
+      "projection": "mercator",
+      "antialias": true,
+      "at": 1606.7000000001863
+     },
+     "quality": "full",
+     "mapDiag": {
+      "mapCreated": 1,
+      "events": [
+       "quality:full:initial",
+       "map:created",
+       "pins:selection:rich=0",
+       "pins:selection:rich=0",
+       "pins:reconcile:rich=12",
+       "pins:moveend:rich=12",
+       "pins:selection:rich=12",
+       "pins:selection:rich=12"
+      ]
+     },
+     "errors": [],
+     "mapboxRequests": [
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css",
+       1300,
+       1314
+      ],
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js",
+       1300,
+       1314
+      ],
+      [
+       "https://api.mapbox.com/styles/v1/mapbox/standard",
+       2345,
+       2353
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       2421,
+       2429
+      ],
+      [
+       "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json",
+       2426,
+       2436
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       2714,
+       2719
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       2727,
+       2735
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       2740,
+       2747
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       3494,
+       3503
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       3501,
+       3505
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3511,
+       3515
+      ],
+      [
+       "https://api.mapbox.com/map-sessions/v1",
+       3522,
+       3528
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3686,
+       3691
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       3822,
+       3837
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4035,
+       4045
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4307,
+       4319
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4569,
+       4586
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       4840,
+       4848
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5146,
+       5156
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       5435,
+       5442
+      ]
+     ]
+    }
+   ]
+  },
+  "celular": {
+   "summary": {
+    "dockMs": 3146.399999999441,
+    "engineChunkStartMs": 2755.7000000001863,
+    "mapboxScriptStartMs": 3789.7999999998137,
+    "mapboxScriptEndMs": 5896.799999999814,
+    "styleStartMs": 6988.200000000186,
+    "firstPinMs": 8090.799999999814,
+    "mapRendersUntilReady": 6,
+    "commitsUntilReady": 32,
+    "mapRendersIdle10s": 0,
+    "commitsIdle10s": 13,
+    "mapRendersSelect5": 5,
+    "commitsSelect5": 28,
+    "scriptMsSelect5": 1157.7450000000003,
+    "longTaskMsUntilPin": 3611,
+    "longTaskMsFirst10sAfterPin": 1187,
+    "projection": "mercator",
+    "antialias": false,
+    "qualityAtPin": "lite,lite,lite,lite,lite",
+    "qualityAfter10s": "lite,lite,lite,lite,lite"
+   },
+   "runs": [
+    {
+     "longTaskMsUntilPin": 3611,
+     "longTaskMsFirst10sAfterPin": 875,
+     "qualityAtPin": "lite",
+     "dockMs": 3379.7999999998137,
+     "pinMs": 8090.799999999814,
+     "resources": {
+      "routeChunk": {
+       "start": 200.8999999994412,
+       "end": 218.8999999994412
+      },
+      "engineChunk": {
+       "start": 3120,
+       "end": 3135.699999999255
+      },
+      "mapboxCss": {
+       "start": 3788.0999999996275,
+       "end": 3988.5
+      },
+      "mapboxScript": {
+       "start": 3793.7999999998137,
+       "end": 5897
+      },
+      "style": {
+       "start": 7075.699999999255,
+       "end": 7234.5999999996275
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 33,
+       "mapRenders": 6,
+       "why": [
+        "(mount)",
+        " [14=object]",
+        " [15=object]",
+        " [32=13]",
+        " [17=true 18=1]",
+        " [19=1 32=11]"
+       ]
+      },
+      "idle10s": {
+       "commits": 13,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 28,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 1027.386,
+       "busyMs": 2630.781000000001
+      }
+     },
+     "mapOptions": {
+      "projection": "mercator",
+      "antialias": false,
+      "at": 6196.699999999255
+     },
+     "quality": "lite",
+     "mapDiag": {
+      "mapCreated": 1,
+      "events": [
+       "quality:lite:initial",
+       "map:created",
+       "pins:selection:rich=0",
+       "pins:selection:rich=0",
+       "pins:reconcile:rich=12",
+       "pins:moveend:rich=12",
+       "pins:selection:rich=12",
+       "pins:selection:rich=12"
+      ]
+     },
+     "errors": [],
+     "mapboxRequests": [
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css",
+       3788,
+       3989
+      ],
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js",
+       3794,
+       5897
+      ],
+      [
+       "https://api.mapbox.com/styles/v1/mapbox/standard",
+       7076,
+       7235
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       7415,
+       7578
+      ],
+      [
+       "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json",
+       7434,
+       7602
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       8499,
+       8660
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       9143,
+       9346
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       9152,
+       9331
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       9177,
+       9339
+      ],
+      [
+       "https://api.mapbox.com/map-sessions/v1",
+       9189,
+       9359
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       11269,
+       11441
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       14270,
+       14437
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       17312,
+       17477
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       18794,
+       18957
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       19431,
+       19598
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       20754,
+       20917
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       21307,
+       21468
+      ]
+     ]
+    },
+    {
+     "longTaskMsUntilPin": 3472,
+     "longTaskMsFirst10sAfterPin": 1018,
+     "qualityAtPin": "lite",
+     "dockMs": 2953.4000000003725,
+     "pinMs": 7713.5,
+     "resources": {
+      "routeChunk": {
+       "start": 161.6000000005588,
+       "end": 172
+      },
+      "engineChunk": {
+       "start": 2638.4000000003725,
+       "end": 2650
+      },
+      "mapboxCss": {
+       "start": 3419.2999999998137,
+       "end": 3621.600000000559
+      },
+      "mapboxScript": {
+       "start": 3419.600000000559,
+       "end": 5525.299999999814
+      },
+      "style": {
+       "start": 6694.700000000186,
+       "end": 6862.5
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 31,
+       "mapRenders": 6,
+       "why": [
+        "(mount)",
+        " [14=object]",
+        " [15=object]",
+        " [32=13]",
+        " [17=true 18=1]",
+        " [19=1 32=11]"
+       ]
+      },
+      "idle10s": {
+       "commits": 13,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 28,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 1157.7450000000003,
+       "busyMs": 2634.224
+      }
+     },
+     "mapOptions": {
+      "projection": "mercator",
+      "antialias": false,
+      "at": 5810.100000000559
+     },
+     "quality": "lite",
+     "mapDiag": {
+      "mapCreated": 1,
+      "events": [
+       "quality:lite:initial",
+       "map:created",
+       "pins:selection:rich=0",
+       "pins:selection:rich=0",
+       "pins:reconcile:rich=12",
+       "pins:moveend:rich=12",
+       "pins:selection:rich=12",
+       "pins:selection:rich=12"
+      ]
+     },
+     "errors": [],
+     "mapboxRequests": [
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css",
+       3419,
+       3622
+      ],
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js",
+       3420,
+       5525
+      ],
+      [
+       "https://api.mapbox.com/styles/v1/mapbox/standard",
+       6695,
+       6863
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       7033,
+       7205
+      ],
+      [
+       "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json",
+       7047,
+       7216
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       8088,
+       8250
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       8801,
+       8981
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       8812,
+       8999
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       8836,
+       9008
+      ],
+      [
+       "https://api.mapbox.com/map-sessions/v1",
+       8849,
+       9016
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       10949,
+       11131
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       14005,
+       14171
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       16981,
+       17161
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       18330,
+       18490
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       19017,
+       19186
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       19682,
+       19844
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       20374,
+       20537
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       21126,
+       21287
+      ]
+     ]
+    },
+    {
+     "longTaskMsUntilPin": 3989,
+     "longTaskMsFirst10sAfterPin": 1397,
+     "qualityAtPin": "lite",
+     "dockMs": 3146.399999999441,
+     "pinMs": 8209.700000000186,
+     "resources": {
+      "routeChunk": {
+       "start": 160.8999999994412,
+       "end": 184.70000000018626
+      },
+      "engineChunk": {
+       "start": 2755.7000000001863,
+       "end": 2759.2999999998137
+      },
+      "mapboxCss": {
+       "start": 3785.5999999996275,
+       "end": 3992.899999999441
+      },
+      "mapboxScript": {
+       "start": 3789.7999999998137,
+       "end": 5896.799999999814
+      },
+      "style": {
+       "start": 6988.200000000186,
+       "end": 7150.200000000186
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 33,
+       "mapRenders": 6,
+       "why": [
+        "(mount)",
+        " [14=object]",
+        " [15=object]",
+        " [32=13]",
+        " [17=true 18=1]",
+        " [19=1 32=11]"
+       ]
+      },
+      "idle10s": {
+       "commits": 12,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 29,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 1105.098,
+       "busyMs": 3070.0879999999997
+      }
+     },
+     "mapOptions": {
+      "projection": "mercator",
+      "antialias": false,
+      "at": 6137.799999999814
+     },
+     "quality": "lite",
+     "mapDiag": {
+      "mapCreated": 1,
+      "events": [
+       "quality:lite:initial",
+       "map:created",
+       "pins:selection:rich=0",
+       "pins:selection:rich=0",
+       "pins:reconcile:rich=12",
+       "pins:moveend:rich=12",
+       "pins:selection:rich=12",
+       "pins:selection:rich=12"
+      ]
+     },
+     "errors": [],
+     "mapboxRequests": [
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css",
+       3786,
+       3993
+      ],
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js",
+       3790,
+       5897
+      ],
+      [
+       "https://api.mapbox.com/styles/v1/mapbox/standard",
+       6988,
+       7150
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       7327,
+       7492
+      ],
+      [
+       "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json",
+       7342,
+       7512
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       8545,
+       8729
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       11518,
+       11684
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       11836,
+       12019
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       11850,
+       12040
+      ],
+      [
+       "https://api.mapbox.com/map-sessions/v1",
+       11881,
+       12048
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       14545,
+       14722
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       17520,
+       17689
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       18890,
+       19056
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       19438,
+       19601
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       20289,
+       20450
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       21155,
+       21323
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       21881,
+       22046
+      ]
+     ]
+    },
+    {
+     "longTaskMsUntilPin": 3342,
+     "longTaskMsFirst10sAfterPin": 1187,
+     "qualityAtPin": "lite",
+     "dockMs": 3335.2999999998137,
+     "pinMs": 8020.799999999814,
+     "resources": {
+      "routeChunk": {
+       "start": 186.3999999994412,
+       "end": 214.29999999981374
+      },
+      "engineChunk": {
+       "start": 3086.899999999441,
+       "end": 3091
+      },
+      "mapboxCss": {
+       "start": 3838.899999999441,
+       "end": 4037.2999999998137
+      },
+      "mapboxScript": {
+       "start": 3841.5999999996275,
+       "end": 5946.899999999441
+      },
+      "style": {
+       "start": 7054,
+       "end": 7220.699999999255
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 32,
+       "mapRenders": 6,
+       "why": [
+        "(mount)",
+        " [14=object]",
+        " [15=object]",
+        " [32=13]",
+        " [17=true 18=1]",
+        " [19=1 32=11]"
+       ]
+      },
+      "idle10s": {
+       "commits": 13,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 28,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 1273.6299999999999,
+       "busyMs": 2570.73
+      }
+     },
+     "mapOptions": {
+      "projection": "mercator",
+      "antialias": false,
+      "at": 6138.0999999996275
+     },
+     "quality": "lite",
+     "mapDiag": {
+      "mapCreated": 1,
+      "events": [
+       "quality:lite:initial",
+       "map:created",
+       "pins:selection:rich=0",
+       "pins:selection:rich=0",
+       "pins:reconcile:rich=12",
+       "pins:moveend:rich=12",
+       "pins:selection:rich=12",
+       "pins:selection:rich=12"
+      ]
+     },
+     "errors": [],
+     "mapboxRequests": [
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css",
+       3839,
+       4037
+      ],
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js",
+       3842,
+       5947
+      ],
+      [
+       "https://api.mapbox.com/styles/v1/mapbox/standard",
+       7054,
+       7221
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       7401,
+       7571
+      ],
+      [
+       "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json",
+       7419,
+       7578
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       8687,
+       8851
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       9277,
+       9460
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       9284,
+       9475
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       9313,
+       9485
+      ],
+      [
+       "https://api.mapbox.com/map-sessions/v1",
+       9342,
+       9502
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       11402,
+       11577
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       14388,
+       14563
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       17448,
+       17614
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       19058,
+       19223
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       19653,
+       19815
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       20350,
+       20517
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       20883,
+       21047
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       21747,
+       21911
+      ]
+     ]
+    },
+    {
+     "longTaskMsUntilPin": 4278,
+     "longTaskMsFirst10sAfterPin": 1493,
+     "qualityAtPin": "lite",
+     "dockMs": 2999.7000000001863,
+     "pinMs": 8256.100000000559,
+     "resources": {
+      "routeChunk": {
+       "start": 154.80000000074506,
+       "end": 193
+      },
+      "engineChunk": {
+       "start": 2695.2000000001863,
+       "end": 2707.2000000001863
+      },
+      "mapboxCss": {
+       "start": 3518.9000000003725,
+       "end": 3715.7000000001863
+      },
+      "mapboxScript": {
+       "start": 3523.600000000559,
+       "end": 5626.100000000559
+      },
+      "style": {
+       "start": 6949.300000000745,
+       "end": 7121.700000000186
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 31,
+       "mapRenders": 6,
+       "why": [
+        "(mount)",
+        " [14=object]",
+        " [15=object]",
+        " [32=13]",
+        " [17=true 18=1]",
+        " [19=1 32=11]"
+       ]
+      },
+      "idle10s": {
+       "commits": 12,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 29,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 1238.9739999999997,
+       "busyMs": 2921.418
+      }
+     },
+     "mapOptions": {
+      "projection": "mercator",
+      "antialias": false,
+      "at": 5914.5
+     },
+     "quality": "lite",
+     "mapDiag": {
+      "mapCreated": 1,
+      "events": [
+       "quality:lite:initial",
+       "map:created",
+       "pins:selection:rich=0",
+       "pins:selection:rich=0",
+       "pins:reconcile:rich=12",
+       "pins:moveend:rich=12",
+       "pins:selection:rich=12",
+       "pins:selection:rich=12"
+      ]
+     },
+     "errors": [],
+     "mapboxRequests": [
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css",
+       3519,
+       3716
+      ],
+      [
+       "https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js",
+       3524,
+       5626
+      ],
+      [
+       "https://api.mapbox.com/styles/v1/mapbox/standard",
+       6949,
+       7122
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       7345,
+       7527
+      ],
+      [
+       "https://api.mapbox.com/v4/mapbox.mapbox-streets-v8.json",
+       7365,
+       7536
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       8796,
+       8960
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       11523,
+       11690
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       11884,
+       12069
+      ],
+      [
+       "https://events.mapbox.com/events/v2",
+       11893,
+       12085
+      ],
+      [
+       "https://api.mapbox.com/map-sessions/v1",
+       11906,
+       12062
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       14631,
+       14794
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       17553,
+       17720
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       19203,
+       19364
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       20134,
+       20296
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       20817,
+       20982
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       21421,
+       21583
+      ],
+      [
+       "apbox/DIN%20Pro%20Bold,Arial%20Unicode%20MS%20Bold/0-255.pbf",
+       22176,
+       22339
+      ]
+     ]
+    }
+   ]
+  }
+ }
+}

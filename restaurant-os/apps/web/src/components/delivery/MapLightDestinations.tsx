@@ -1,5 +1,11 @@
-import { memo, useState, type RefObject } from "react";
+import {
+  memo,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 import "./map-light-destinations.css";
+import type { LightPinsStore } from "./light-pins-store";
 
 /** Canvas/GL destinations retain a textual path without hidden Tab stops. */
 export const MapLightDestinations = memo(function MapLightDestinations({
@@ -33,4 +39,20 @@ export const MapLightDestinations = memo(function MapLightDestinations({
       ) : null}
     </details>
   );
+});
+
+/** A lista textual, ligada ao armazem: o motor nao re-renderiza por ela. */
+export const MapLightDestinationsSlot = memo(function MapLightDestinationsSlot({
+  store,
+  label,
+  onSelect,
+}: {
+  store: LightPinsStore;
+  label: string;
+  onSelect: RefObject<(id: string) => void>;
+}) {
+  const pins = useSyncExternalStore(store.subscribe, store.get, store.get);
+  return pins.length > 0 ? (
+    <MapLightDestinations pins={pins} label={label} onSelect={onSelect} />
+  ) : null;
 });
