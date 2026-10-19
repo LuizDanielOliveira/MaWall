@@ -1268,14 +1268,26 @@ export const MapboxDeliveryMap = memo(
       const clockOffsetRef = useRef(clockOffsetMs);
       const simSpeedRef = useRef(simSpeed);
       const frameRef = useRef(frame);
+      /*
+       * O TAMANHO DO HOST VEM DO OBSERVADOR (19/10/2026), nao de
+       * `clientWidth` na hora do enquadramento. O enquadramento roda logo
+       * depois de o reconcile pendurar dezenas de marcadores no DOM, e ler o
+       * tamanho ali obrigava o navegador a refazer o layout da pagina inteira
+       * (doca incluida) no meio do script — ~86 ms no celular simulado, no
+       * caminho do primeiro pino. O ResizeObserver abaixo ja le o host quando
+       * o layout esta fresco; `-1` (ainda nao observado) cai na leitura antiga.
+       */
+      const hostSize = useRef({ width: -1, height: -1 });
       // O padding do enquadramento: a moldura mais um respiro, se couber.
       const fitPadding = (inner: number) =>
         framePadding(
           frameRef.current,
-          {
-            width: hostRef.current?.clientWidth ?? 0,
-            height: hostRef.current?.clientHeight ?? 0,
-          },
+          hostSize.current.width >= 0
+            ? hostSize.current
+            : {
+                width: hostRef.current?.clientWidth ?? 0,
+                height: hostRef.current?.clientHeight ?? 0,
+              },
           inner,
         );
       const onSelectRef = useRef(onSelect);
@@ -2196,11 +2208,14 @@ export const MapboxDeliveryMap = memo(
         if (!host) return;
         let intersects = true;
         const update = () => {
+          const width = host.clientWidth;
+          const height = host.clientHeight;
+          hostSize.current = { width, height };
           const visible =
             document.visibilityState === "visible" &&
             intersects &&
-            host.clientWidth > 0 &&
-            host.clientHeight > 0;
+            width > 0 &&
+            height > 0;
           if (!visible) gpsMotion.current?.settle();
           setSurfaceVisible(visible);
         };
@@ -3141,6 +3156,13 @@ export const MapboxDeliveryMap = memo(
              */
             const host = hostRef.current?.getBoundingClientRect();
             const pin = selectedMarker.root.getBoundingClientRect();
+            // O layout ja esta fresco (as duas leituras acima): o tamanho do
+            // host sai de graca e nao depende do observador ter rodado.
+            if (hostRef.current)
+              hostSize.current = {
+                width: hostRef.current.clientWidth,
+                height: hostRef.current.clientHeight,
+              };
             const padding = fitPadding(32);
             const visible =
               selectedMarker.root.isConnected &&

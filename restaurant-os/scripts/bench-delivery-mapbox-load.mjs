@@ -37,6 +37,8 @@
  *        [--dist=apps/web/dist] [--out=<arquivo.json>] [--label=antes]
  *        [--revisit] (o aparelho ja abriu Rotas nesta loja antes)
  *        [--api-latency=600] (atraso de cada resposta de /api/delivery/*)
+ *        [--cpu-profile=<pasta>] (grava um `.cpuprofile` por execucao, da
+ *        navegacao ao fim das selecoes; abre no DevTools > Performance)
  */
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -240,6 +242,7 @@ function resourceTimingExpression() {
     for (const entry of performance.getEntriesByType("resource")) {
       const name = entry.name;
       const key = /MapboxDeliveryMap-[^/]+\\.js$/.test(name) ? "engineChunk"
+        : /mapbox-gl-loader-[^/]+\\.js$/.test(name) ? "loaderChunk"
         : /mapbox-gl\\.js$/.test(name) ? "mapboxScript"
         : /mapbox-gl\\.css$/.test(name) ? "mapboxCss"
         : /\\/styles\\/v1\\//.test(name) ? "style"
@@ -252,7 +255,14 @@ function resourceTimingExpression() {
   })()`;
 }
 
-async function measureRun({ browserCdp, port, previewUrl, scripts, condition }) {
+async function measureRun({
+  browserCdp,
+  port,
+  previewUrl,
+  scripts,
+  condition,
+  cpuProfilePath = null,
+}) {
   const { targetId } = await browserCdp.send("Target.createTarget", {
     url: "about:blank",
   });
@@ -314,6 +324,11 @@ async function measureRun({ browserCdp, port, previewUrl, scripts, condition }) 
       storageTypes: "local_storage",
     });
     await page.send("Performance.enable");
+    if (cpuProfilePath) {
+      await page.send("Profiler.enable");
+      await page.send("Profiler.setSamplingInterval", { interval: 200 });
+      await page.send("Profiler.start");
+    }
     await page.send("Page.navigate", { url: `${previewUrl}${ROUTE}` });
     await waitForDocument(page);
     const dock = await waitForMark(page, "dockCards", "DOCK_CARDS_TIMEOUT");
@@ -346,6 +361,10 @@ async function measureRun({ browserCdp, port, previewUrl, scripts, condition }) 
       "({ ...globalThis.__benchRenders })",
     );
     const resources = await evaluate(page, resourceTimingExpression());
+    if (cpuProfilePath) {
+      const { profile } = await page.send("Profiler.stop");
+      await writeFile(cpuProfilePath, JSON.stringify(profile));
+    }
     const extra = await evaluate(
       page,
       `({
@@ -434,6 +453,7 @@ async function main() {
     "mapbox-dist",
     "revisit",
     "api-latency",
+    "cpu-profile",
   ]);
   const mapboxDist =
     typeof flags["mapbox-dist"] === "string"
@@ -540,6 +560,13 @@ async function main() {
           previewUrl,
           scripts,
           condition,
+          cpuProfilePath:
+            typeof flags["cpu-profile"] === "string"
+              ? join(
+                  resolve(process.cwd(), flags["cpu-profile"]),
+                  `${name}-${index}.cpuprofile`,
+                )
+              : null,
         });
         const kept = index >= warmup;
         process.stdout.write(

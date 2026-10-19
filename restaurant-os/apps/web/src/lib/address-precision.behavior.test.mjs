@@ -210,8 +210,13 @@ test("house-number layer is provider-backed, collision-safe, theme-aware and ide
   assert.equal(layer.minzoom, 17);
   assert.equal(paints.get(`${layer.id}:text-color`), "#f4f1eb");
   assert.equal(paints.get(`${layer.id}:text-halo-color`), "#21252b");
-  const existing = { ...map, getStyle: () => ({ layers: [{ id: "native-numbers", "source-layer": "housenum_label" }] }), addSource: () => assert.fail("do not duplicate native labels") };
+  const existing = { getStyle: () => ({ layers: [{ id: "native-numbers", "source-layer": "housenum_label" }] }), getSource: () => undefined, getLayer: () => undefined, addSource: () => assert.fail("do not duplicate native labels"), addLayer: () => assert.fail("do not duplicate native labels"), setPaintProperty: () => assert.fail("no layer of ours to paint") };
   applyAddressNumberLabels(existing, false);
+  // Once our layer is mounted, theme changes only repaint it: no full style serialization.
+  let serialized = 0;
+  applyAddressNumberLabels({ ...map, getStyle: () => { serialized += 1; return map.getStyle(); } }, false);
+  assert.equal(serialized, 0);
+  assert.equal(paints.get(`${layer.id}:text-color`), "#37332f");
 });
 
 test("async minimap load mounts the initial destination and changes theme without recreating the map", async () => {

@@ -930,7 +930,7 @@ test("o laco para sem rota visivel, pausa com a aba oculta e enquanto a camera s
   // ...e a aba oculta derruba a superficie (o effect do laco nem monta).
   assert.match(
     mapboxSource,
-    /const visible =\s*document\.visibilityState === "visible" &&\s*intersects &&\s*host\.clientWidth > 0 &&\s*host\.clientHeight > 0;/,
+    /const width = host\.clientWidth;\s*const height = host\.clientHeight;\s*hostSize\.current = \{ width, height \};\s*const visible =\s*document\.visibilityState === "visible" &&\s*intersects &&\s*width > 0 &&\s*height > 0;/,
   );
   assert.match(
     mapboxSource,
