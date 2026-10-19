@@ -1579,14 +1579,45 @@ export class KitchenService {
     } satisfies Prisma.KitchenTicketInclude;
   }
 
+  /**
+   * A COMANDA COMO A TELA DE PRODUCAO A LE — e so isso (19/10/2026).
+   *
+   * `findTickets` e relido a cada evento de pedido em todo KDS, no painel de
+   * producao e no dashboard. Com o pedido, a mesa e o produto INTEIROS, 400
+   * comandas ativas davam 1,7 MB por leitura e ~100 ms de CPU no servidor
+   * (o banco respondia em ~4 ms; o resto era hidratar e serializar o que
+   * ninguem le: descricao e custo do produto, receita congelada do item,
+   * telefone do cliente, totais, geometria da mesa). Os campos abaixo sao o
+   * contrato de `KitchenTicketOrder`/`KitchenTicketOrderItem` em
+   * apps/web/src/lib/api.ts: campo novo na tela entra nos dois lados.
+   *
+   * `session.waiterId` fica porque `attachWaiterNames` le dele; `delivery` e
+   * `channelLink.deliveredBy` sao o que o passe usa (`pass-release-policy`).
+   */
   private ticketInclude() {
     return {
-      kitchenStation: true,
+      kitchenStation: { select: { id: true, name: true, type: true } },
       order: {
-        include: {
+        select: {
+          id: true,
+          tableSessionId: true,
+          channel: true,
+          origin: true,
+          code: true,
+          customerName: true,
+          fulfillmentNote: true,
+          status: true,
+          sentAt: true,
+          createdAt: true,
+          updatedAt: true,
           session: {
-            include: {
-              table: true,
+            select: {
+              id: true,
+              tableId: true,
+              status: true,
+              partySize: true,
+              waiterId: true,
+              table: { select: { id: true, code: true, name: true } },
             },
           },
           // Ate onde o passe leva o pedido (`pass-release-policy`): a corrida
@@ -1599,9 +1630,33 @@ export class KitchenService {
       items: {
         include: {
           orderItem: {
-            include: {
-              product: true,
-              modifiers: true,
+            select: {
+              id: true,
+              orderId: true,
+              productId: true,
+              quantity: true,
+              status: true,
+              notes: true,
+              sentAt: true,
+              startedAt: true,
+              readyAt: true,
+              deliveredAt: true,
+              cancelledAt: true,
+              createdAt: true,
+              updatedAt: true,
+              product: {
+                select: { id: true, name: true, preparationTimeMinutes: true },
+              },
+              modifiers: {
+                select: {
+                  id: true,
+                  modifierId: true,
+                  groupNameSnapshot: true,
+                  nameSnapshot: true,
+                  priceCents: true,
+                  quantity: true,
+                },
+              },
             },
           },
         },

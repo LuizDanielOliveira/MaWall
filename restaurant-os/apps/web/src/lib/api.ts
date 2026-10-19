@@ -4046,7 +4046,21 @@ export type OrderItem = {
     priceCents: number;
     quantity: number;
   }>;
-  kitchenTicketItems?: KitchenTicketItem[];
+  /**
+   * Vinculo do item com a comanda, como o DETALHE do pedido devolve
+   * (`findOne`: `kitchenTicketItems.kitchenTicket.kitchenStation`). E daqui
+   * que sai a praca do item; a lista nao traz o vinculo.
+   */
+  kitchenTicketItems?: Array<{
+    id: string;
+    kitchenTicketId: string;
+    orderItemId: string;
+    kitchenTicket?: {
+      id: string;
+      status: KitchenTicketStatus;
+      kitchenStation?: Pick<KitchenStation, "id" | "name" | "type"> | null;
+    } | null;
+  }>;
 };
 
 export type Order = {
@@ -5284,12 +5298,68 @@ export type BillsOutstanding = {
   measuredAt: string;
 };
 
+/*
+ * A COMANDA DA FILA TRAZ SO O QUE A TELA LE (19/10/2026).
+ *
+ * `GET /kitchen/tickets` e `GET /bar/tickets` sao relidos a cada evento de
+ * pedido em toda tela de producao. Com o pedido, a mesa e o produto inteiros
+ * cada leitura chegava a 1,7 MB e ~100 ms de CPU no servidor para 400 comandas
+ * ativas. Os tipos abaixo sao o contrato do `ticketSelect()` do servidor
+ * (services/api/src/kitchen/kitchen-ticket-select.ts): campo que a tela passar
+ * a ler precisa entrar nos dois lados, e o `tsc` acusa quem esquecer deste.
+ */
+export type KitchenTicketOrderItem = Pick<
+  OrderItem,
+  | "id"
+  | "orderId"
+  | "productId"
+  | "quantity"
+  | "status"
+  | "notes"
+  | "sentAt"
+  | "startedAt"
+  | "readyAt"
+  | "deliveredAt"
+  | "cancelledAt"
+  | "createdAt"
+  | "updatedAt"
+  | "modifiers"
+> & {
+  product?: Pick<Product, "id" | "name" | "preparationTimeMinutes">;
+};
+
+export type KitchenTicketOrder = Pick<
+  Order,
+  | "id"
+  | "tableSessionId"
+  | "channel"
+  | "origin"
+  | "code"
+  | "customerName"
+  | "fulfillmentNote"
+  | "status"
+  | "sentAt"
+  | "createdAt"
+  | "updatedAt"
+> & {
+  session?:
+    | (Pick<
+        TableSession,
+        "id" | "tableId" | "status" | "partySize" | "waiterId" | "waiterName"
+      > & {
+        table?: Pick<RestaurantTable, "id" | "code" | "name">;
+      })
+    | null;
+  delivery?: Pick<DeliveryOrderSummary, "status"> | null;
+  channelLink?: Pick<OrderChannelSchedule, "deliveredBy"> | null;
+};
+
 export type KitchenTicketItem = {
   id: string;
   kitchenTicketId: string;
   orderItemId: string;
   status?: OrderItemStatus;
-  orderItem?: OrderItem;
+  orderItem?: KitchenTicketOrderItem;
 };
 
 export type KitchenTicket = {
@@ -5305,8 +5375,8 @@ export type KitchenTicket = {
   deliveredAt?: string | null;
   createdAt: string;
   updatedAt?: string;
-  kitchenStation?: KitchenStation;
-  order?: Order;
+  kitchenStation?: Pick<KitchenStation, "id" | "name" | "type">;
+  order?: KitchenTicketOrder;
   items?: KitchenTicketItem[];
 };
 

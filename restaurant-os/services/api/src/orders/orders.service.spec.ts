@@ -1440,6 +1440,23 @@ describe('OrdersService workflow guards', () => {
       [tx, user, ['item-service'], 'ON_ITEM_READY'],
       [tx, user, ['item-service'], 'ON_ITEM_DELIVERED'],
     ]);
+    // O tempo real avisa O QUE mudou: o pedido inteiro (itens, conta da mesa,
+    // telefone do cliente) so sai pela API, com as permissoes da rota.
+    const emitted = realtime.emitToBranch.mock.calls as Array<
+      [string, string, string, Record<string, Record<string, unknown>>]
+    >;
+    const sent = emitted.find(([, , event]) => event === 'order.sent');
+    expect(sent?.[3]).toEqual({
+      order: expect.objectContaining({
+        id: order.id,
+        status: OrderStatus.DELIVERED,
+        tableSessionId: 'session-1',
+      }) as unknown,
+    });
+    expect(sent?.[3].order).not.toHaveProperty('items');
+    expect(sent?.[3].order).not.toHaveProperty('session');
+    const billUpdated = emitted.find(([, , event]) => event === 'bill.updated');
+    expect(billUpdated?.[3].bill).not.toHaveProperty('items');
   });
 
   it.each([BillStatus.CLOSED, BillStatus.CANCELLED])(
