@@ -1,5 +1,8 @@
 import type { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import { PublicRoute } from '../auth/decorators/public-route.decorator';
+import { JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from '../auth/jwt.constants';
 import { MetricsService } from '../observability/metrics.service';
 import {
   buildSharedRateLimitKey,
@@ -307,5 +310,111 @@ describe('RedisThrottlerStorage lifecycle', () => {
         failureMode: 'degraded',
       }),
     );
+  });
+});
+
+/*
+ * NAT DA CASA (19/10/2026): caixa, KDS, gerente e garcons saem pelo MESMO IP
+ * publico. Em rota autenticada o balde passa a ser a pessoa naquele IP; rota
+ * publica e token de assinatura invalida seguem no balde do IP.
+ */
+describe('RedisThrottlerOptionsFactory tracker autenticado', () => {
+  const SECRET = 'segredo-de-teste-do-throttler-com-32-bytes!!';
+  const jwt = new JwtService({
+    signOptions: {
+      algorithm: JWT_ALGORITHM,
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+    },
+    verifyOptions: {
+      algorithms: [JWT_ALGORITHM],
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+    },
+  });
+  const config = {
+    get: jest.fn().mockReturnValue(''),
+    getOrThrow: jest.fn().mockReturnValue(SECRET),
+  } as unknown as ConfigService;
+
+  class MesasController {
+    listar() {}
+  }
+  class LoginController {
+    @PublicRoute('Porta de entrada da sessao, protegida por teto proprio.')
+    entrar() {}
+  }
+  const contextOf = (controller: new () => object, handler: string) =>
+    ({
+      getClass: () => controller,
+      getHandler: () => handlerOf(controller.prototype, handler as never),
+    }) as never;
+
+  type TrackerOptions = {
+    getTracker: (
+      req: Record<string, unknown>,
+      context: never,
+    ) => string | Promise<string>;
+  };
+
+  function trackerOf() {
+    const factory = new RedisThrottlerOptionsFactory(
+      config,
+      new MetricsService(),
+      new Reflector(),
+      jwt,
+    );
+    const { getTracker } =
+      factory.createThrottlerOptions() as unknown as TrackerOptions;
+    return { factory, getTracker };
+  }
+
+  const tokenOf = (sub: string, secret = SECRET) =>
+    jwt.sign({ sub, tenantId: 't', branchId: 'b' }, { secret });
+
+  it('duas pessoas atras do mesmo IP contam em baldes separados, cada um dentro do IP', async () => {
+    const { factory, getTracker } = trackerOf();
+    const mesas = contextOf(MesasController, 'listar');
+    const garcom = await getTracker(
+      { ip: '187.180.162.21', cookies: { access_token: tokenOf('garcom') } },
+      mesas,
+    );
+    const caixa = await getTracker(
+      {
+        ip: '187.180.162.21',
+        headers: { authorization: `Bearer ${tokenOf('caixa')}` },
+      },
+      mesas,
+    );
+    expect(garcom).toBe('user:garcom|187.180.162.21');
+    expect(caixa).toBe('user:caixa|187.180.162.21');
+    await factory.onModuleDestroy();
+  });
+
+  it('token de assinatura invalida e rota publica seguem no balde do IP', async () => {
+    const { factory, getTracker } = trackerOf();
+    const forjado = tokenOf(
+      'qualquer-um',
+      'outro-segredo-qualquer-com-32-bytes!!',
+    );
+    await expect(
+      getTracker(
+        { ip: '187.180.162.21', cookies: { access_token: forjado } },
+        contextOf(MesasController, 'listar'),
+      ),
+    ).resolves.toBe('187.180.162.21');
+    await expect(
+      getTracker(
+        { ip: '187.180.162.21', cookies: { access_token: tokenOf('garcom') } },
+        contextOf(LoginController, 'entrar'),
+      ),
+    ).resolves.toBe('187.180.162.21');
+    expect(
+      getTracker(
+        { ip: '187.180.162.21' },
+        contextOf(MesasController, 'listar'),
+      ),
+    ).toBe('187.180.162.21');
+    await factory.onModuleDestroy();
   });
 });

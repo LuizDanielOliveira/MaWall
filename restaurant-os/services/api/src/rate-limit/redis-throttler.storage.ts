@@ -1,4 +1,5 @@
 import {
+  type ExecutionContext,
   Injectable,
   Logger,
   OnModuleDestroy,
@@ -6,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
 import {
   type ThrottlerModuleOptions,
   type ThrottlerOptionsFactory,
@@ -13,6 +15,7 @@ import {
   type ThrottlerStorage,
 } from '@nestjs/throttler';
 import Redis from 'ioredis';
+import { PUBLIC_ROUTE_KEY } from '../auth/decorators/public-route.decorator';
 import { RedisConnectionFactory } from '../config/redis-connection';
 import { MetricsService } from '../observability/metrics.service';
 import { safeErrorDescriptor } from '../observability/safe-log';
@@ -240,6 +243,23 @@ return { hits, expiresIn, 0, 0 }
   }
 }
 
+type ThrottledRequest = {
+  headers?: Record<string, string | string[] | undefined>;
+  cookies?: Record<string, unknown>;
+  ip?: string;
+  socket?: { remoteAddress?: string };
+};
+
+/** Mesma precedencia do `JwtAuthGuard`: cookie httpOnly, depois Bearer. */
+function accessTokenOf(req: ThrottledRequest): string | null {
+  const cookie = req.cookies?.access_token;
+  if (typeof cookie === 'string' && cookie.length > 0) return cookie;
+  const authorization = req.headers?.authorization;
+  if (typeof authorization !== 'string') return null;
+  const [type, token] = authorization.split(' ');
+  return type === 'Bearer' && token ? token : null;
+}
+
 @Injectable()
 export class RedisThrottlerOptionsFactory
   implements ThrottlerOptionsFactory, OnModuleDestroy
@@ -253,28 +273,78 @@ export class RedisThrottlerOptionsFactory
    * que e `@Global` — nenhum modulo precisa ser alterado para isto resolver.
    */
   constructor(
-    configService: ConfigService,
+    private readonly configService: ConfigService,
     metrics: MetricsService,
     private readonly reflector: Reflector,
+    private readonly jwtService?: JwtService,
   ) {
     this.storage = new RedisThrottlerStorage(configService, metrics);
+  }
+
+  /*
+   * O BALDE DE QUEM ESTA LOGADO E A PESSOA NAQUELE IP, NAO O IP (19/10/2026).
+   *
+   * Uma casa tem o computador do caixa, o KDS, o painel do gerente e o celular
+   * de cada garcom atras do MESMO IP publico (o NAT do roteador da loja). Com
+   * o rastreador so por IP, todas essas telas dividiam o teto global de 100/min
+   * por rota: cada evento realtime faz cada tela reler `GET /tables`, e quatro
+   * telas num ritmo de um evento a cada 2 s somam 120/min. Medido localmente
+   * (5 contas, mesmo IP, 60 s): 20 de 120 leituras de `/tables` voltaram 429 —
+   * mesa "presa" no pico, que e o risco que `especificacao-v2.md` deixava como
+   * "NAT da casa, NAO MEDIDO".
+   *
+   * So rota AUTENTICADA muda, e so com token de ASSINATURA valida (mesmo
+   * segredo e mesmas travas de algoritmo/emissor/audiencia do `JwtAuthGuard`,
+   * via `JwtModule`): um token forjado nao escolhe balde. Rota publica (login,
+   * refresh, loja, webhooks) segue contando so por IP, como antes. O IP fica
+   * na chave, entao cada balde novo e um SUBCONJUNTO do balde antigo daquele
+   * IP: nenhuma requisicao passa a ser barrada onde antes passava.
+   */
+  private async authenticatedSubject(
+    req: ThrottledRequest,
+    context: ExecutionContext,
+  ): Promise<string | null> {
+    if (!this.jwtService || this.isPublicRoute(context)) return null;
+    const token = accessTokenOf(req);
+    if (!token) return null;
+    try {
+      const payload = await this.jwtService.verifyAsync<{ sub?: unknown }>(
+        token,
+        { secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET') },
+      );
+      return typeof payload.sub === 'string' && payload.sub.length > 0
+        ? payload.sub
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private isPublicRoute(context: ExecutionContext | undefined) {
+    if (!context) return true;
+    const reason = this.reflector.getAllAndOverride<string>(PUBLIC_ROUTE_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    return typeof reason === 'string' && reason.length > 0;
   }
 
   createThrottlerOptions(): ThrottlerModuleOptions {
     return {
       storage: this.storage,
-      getTracker: (req: {
-        headers?: Record<string, string | string[] | undefined>;
-        ip?: string;
-        socket?: { remoteAddress?: string };
-      }) => {
+      getTracker: (req: ThrottledRequest, context: ExecutionContext) => {
         /*
          * O BALDE, e nao o endereco cru (seg m10, onda R3): IPv6 conta por /64,
          * porque o aparelho na rede movel gira o endereco temporario dentro do
          * mesmo /64 e escaparia de todo `@Throttle`. IPv4 sai igual a antes, e
          * o que nao se le cai no balde `unknown` de sempre.
          */
-        return ipBucketOf(req.ip ?? req.socket?.remoteAddress);
+        const bucket = ipBucketOf(req.ip ?? req.socket?.remoteAddress);
+        // Sem token nao ha o que verificar: o caminho anonimo segue sincrono.
+        if (!accessTokenOf(req)) return bucket;
+        return this.authenticatedSubject(req, context).then((subject) =>
+          subject ? `user:${subject}|${bucket}` : bucket,
+        );
       },
       generateKey: (context, tracker, throttlerName) => {
         const mode =
