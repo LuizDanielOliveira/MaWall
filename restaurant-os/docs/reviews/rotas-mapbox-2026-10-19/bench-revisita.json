@@ -1,0 +1,1284 @@
+{
+ "tag": "revisita",
+ "metodo": "pares intercalados antes/depois, 1 aquecimento + 1 execucao por processo, ordem alternada",
+ "summary": {
+  "antes": {
+   "desktop": {
+    "n": 5,
+    "dockMs": 1615.0999999996275,
+    "engineChunkStartMs": 906.5999999996275,
+    "loaderChunkEndMs": 929.2999999998137,
+    "mapboxScriptStartMs": 964.8999999994412,
+    "mapboxScriptEndMs": 990.8999999994412,
+    "styleStartMs": 3520.100000000559,
+    "firstPinMs": 3948.4000000003725,
+    "commitsUntilReady": 23,
+    "commitsIdle10s": 10,
+    "mapRendersSelect5": 5,
+    "commitsSelect5": 30,
+    "scriptMsSelect5": 333.6560000000004,
+    "busyMsSelect5": 1251.5219999999993,
+    "longTaskMsUntilPin": 2213,
+    "longTaskMsFirst10sAfterPin": 1206
+   },
+   "celular": {
+    "n": 5,
+    "dockMs": 4226.799999999814,
+    "engineChunkStartMs": 3046.300000000745,
+    "loaderChunkEndMs": 3040.600000000559,
+    "mapboxScriptStartMs": 3274.800000000745,
+    "mapboxScriptEndMs": 5375.200000000186,
+    "styleStartMs": 7109.300000000745,
+    "firstPinMs": 8466.700000000186,
+    "commitsUntilReady": 31,
+    "commitsIdle10s": 12,
+    "mapRendersSelect5": 5,
+    "commitsSelect5": 29,
+    "scriptMsSelect5": 1781.987,
+    "busyMsSelect5": 4088.186999999999,
+    "longTaskMsUntilPin": 5389,
+    "longTaskMsFirst10sAfterPin": 1668
+   }
+  },
+  "depois": {
+   "desktop": {
+    "n": 5,
+    "dockMs": 1501.7000000001863,
+    "engineChunkStartMs": 812.5999999996275,
+    "loaderChunkEndMs": 811.5,
+    "mapboxScriptStartMs": 885.2000000001863,
+    "mapboxScriptEndMs": 924.0999999996275,
+    "styleStartMs": 3224.600000000559,
+    "firstPinMs": 3627.600000000559,
+    "commitsUntilReady": 23,
+    "commitsIdle10s": 10,
+    "mapRendersSelect5": 5,
+    "commitsSelect5": 23,
+    "scriptMsSelect5": 255.75899999999984,
+    "busyMsSelect5": 954.3949999999996,
+    "longTaskMsUntilPin": 1999,
+    "longTaskMsFirst10sAfterPin": 1183
+   },
+   "celular": {
+    "n": 5,
+    "dockMs": 4148.9000000003725,
+    "engineChunkStartMs": 3085.100000000559,
+    "loaderChunkEndMs": 3089.300000000745,
+    "mapboxScriptStartMs": 3278.2000000001863,
+    "mapboxScriptEndMs": 5407.700000000186,
+    "styleStartMs": 7276.5,
+    "firstPinMs": 8763.100000000559,
+    "commitsUntilReady": 31,
+    "commitsIdle10s": 13,
+    "mapRendersSelect5": 5,
+    "commitsSelect5": 21,
+    "scriptMsSelect5": 1343.8029999999994,
+    "busyMsSelect5": 3473.5280000000002,
+    "longTaskMsUntilPin": 5746,
+    "longTaskMsFirst10sAfterPin": 1696
+   }
+  }
+ },
+ "runs": {
+  "antes-1": {
+   "desktop": [
+    {
+     "dockMs": 1803.2000000001863,
+     "pinMs": 3989.4000000003725,
+     "resources": {
+      "routeChunk": {
+       "start": 90.70000000018626,
+       "end": 123.1000000005588
+      },
+      "loaderChunk": {
+       "start": 1124,
+       "end": 1138.7999999998137
+      },
+      "engineChunk": {
+       "start": 1125.1000000005588,
+       "end": 1138.7999999998137
+      },
+      "mapboxCss": {
+       "start": 1180.1000000005588,
+       "end": 1215.9000000003725
+      },
+      "mapboxScript": {
+       "start": 1180.7000000001863,
+       "end": 1225.7999999998137
+      },
+      "style": {
+       "start": 3520.100000000559,
+       "end": 3525.9000000003725
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 26,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 10,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 31,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 314.3130000000003,
+       "busyMs": 1251.5219999999993
+      }
+     },
+     "longTaskMsUntilPin": 2052,
+     "longTaskMsFirst10sAfterPin": 1206,
+     "qualityAtPin": "full"
+    }
+   ],
+   "celular": [
+    {
+     "dockMs": 3953.7000000001863,
+     "pinMs": 8071.4000000003725,
+     "resources": {
+      "routeChunk": {
+       "start": 215.40000000037253,
+       "end": 225.09999999962747
+      },
+      "loaderChunk": {
+       "start": 2888.0999999996275,
+       "end": 2897.2000000001863
+      },
+      "engineChunk": {
+       "start": 2895.4000000003725,
+       "end": 2900
+      },
+      "mapboxCss": {
+       "start": 3096,
+       "end": 3300.5
+      },
+      "mapboxScript": {
+       "start": 3101.5999999996275,
+       "end": 5216.9000000003725
+      },
+      "style": {
+       "start": 6757.299999999814,
+       "end": 6922.299999999814
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 31,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 12,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 29,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 1514.0529999999997,
+       "busyMs": 3186.3050000000003
+      }
+     },
+     "longTaskMsUntilPin": 4938,
+     "longTaskMsFirst10sAfterPin": 1457,
+     "qualityAtPin": "lite"
+    }
+   ]
+  },
+  "antes-2": {
+   "desktop": [
+    {
+     "dockMs": 1513.2999999998137,
+     "pinMs": 3536.899999999441,
+     "resources": {
+      "routeChunk": {
+       "start": 123.3999999994412,
+       "end": 175.5
+      },
+      "loaderChunk": {
+       "start": 809.3999999994412,
+       "end": 816.3999999994412
+      },
+      "engineChunk": {
+       "start": 810.5,
+       "end": 817
+      },
+      "mapboxCss": {
+       "start": 875.5,
+       "end": 887.6999999992549
+      },
+      "mapboxScript": {
+       "start": 876.0999999996275,
+       "end": 888.5
+      },
+      "style": {
+       "start": 3104.399999999441,
+       "end": 3121.0999999996275
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 25,
+       "mapRenders": 7
+      },
+      "idle10s": {
+       "commits": 10,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 30,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 382.90999999999985,
+       "busyMs": 1508.81
+      }
+     },
+     "longTaskMsUntilPin": 1787,
+     "longTaskMsFirst10sAfterPin": 1094,
+     "qualityAtPin": "full"
+    }
+   ],
+   "celular": [
+    {
+     "dockMs": 4077.100000000559,
+     "pinMs": 8466.700000000186,
+     "resources": {
+      "routeChunk": {
+       "start": 215,
+       "end": 282.5
+      },
+      "loaderChunk": {
+       "start": 3033.2000000001863,
+       "end": 3040.600000000559
+      },
+      "engineChunk": {
+       "start": 3046.300000000745,
+       "end": 3058.800000000745
+      },
+      "mapboxCss": {
+       "start": 3267.600000000559,
+       "end": 3466.100000000559
+      },
+      "mapboxScript": {
+       "start": 3274.800000000745,
+       "end": 5375.200000000186
+      },
+      "style": {
+       "start": 7109.300000000745,
+       "end": 7274
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 32,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 13,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 29,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 1281.5249999999994,
+       "busyMs": 3479.9459999999995
+      }
+     },
+     "longTaskMsUntilPin": 5389,
+     "longTaskMsFirst10sAfterPin": 1605,
+     "qualityAtPin": "lite"
+    }
+   ]
+  },
+  "antes-3": {
+   "desktop": [
+    {
+     "dockMs": 1615.0999999996275,
+     "pinMs": 4051.399999999441,
+     "resources": {
+      "routeChunk": {
+       "start": 133.79999999981374,
+       "end": 171.5
+      },
+      "loaderChunk": {
+       "start": 905.0999999996275,
+       "end": 929.2999999998137
+      },
+      "engineChunk": {
+       "start": 906.5999999996275,
+       "end": 929.5
+      },
+      "mapboxCss": {
+       "start": 962.6999999992549,
+       "end": 989.1999999992549
+      },
+      "mapboxScript": {
+       "start": 964.8999999994412,
+       "end": 990.8999999994412
+      },
+      "style": {
+       "start": 3580,
+       "end": 3600.5999999996275
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 23,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 9,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 30,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 334.64600000000024,
+       "busyMs": 600.7149999999997
+      }
+     },
+     "longTaskMsUntilPin": 2213,
+     "longTaskMsFirst10sAfterPin": 1258,
+     "qualityAtPin": "full"
+    }
+   ],
+   "celular": [
+    {
+     "dockMs": 4872.5999999996275,
+     "pinMs": 9650.200000000186,
+     "resources": {
+      "routeChunk": {
+       "start": 296.40000000037253,
+       "end": 312.59999999962747
+      },
+      "loaderChunk": {
+       "start": 3683.7000000001863,
+       "end": 3697.5999999996275
+      },
+      "engineChunk": {
+       "start": 3703.7999999998137,
+       "end": 3718.7000000001863
+      },
+      "mapboxCss": {
+       "start": 3960.2999999998137,
+       "end": 4170
+      },
+      "mapboxScript": {
+       "start": 3960.7999999998137,
+       "end": 6078.0999999996275
+      },
+      "style": {
+       "start": 7956.5,
+       "end": 8126.5999999996275
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 31,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 13,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 30,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 2059.988,
+       "busyMs": 4491.566999999998
+      }
+     },
+     "longTaskMsUntilPin": 6428,
+     "longTaskMsFirst10sAfterPin": 1668,
+     "qualityAtPin": "lite"
+    }
+   ]
+  },
+  "antes-4": {
+   "desktop": [
+    {
+     "dockMs": 1565,
+     "pinMs": 3877.800000000745,
+     "resources": {
+      "routeChunk": {
+       "start": 99.5,
+       "end": 145.80000000074506
+      },
+      "loaderChunk": {
+       "start": 871.9000000003725,
+       "end": 876.9000000003725
+      },
+      "engineChunk": {
+       "start": 873.6000000005588,
+       "end": 876.9000000003725
+      },
+      "mapboxCss": {
+       "start": 925.5,
+       "end": 941.5
+      },
+      "mapboxScript": {
+       "start": 925.8000000007451,
+       "end": 949.3000000007451
+      },
+      "style": {
+       "start": 3555.2000000001863,
+       "end": 3565.800000000745
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 23,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 10,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 30,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 306.5680000000004,
+       "busyMs": 582.086
+      }
+     },
+     "longTaskMsUntilPin": 2301,
+     "longTaskMsFirst10sAfterPin": 1550,
+     "qualityAtPin": "full"
+    }
+   ],
+   "celular": [
+    {
+     "dockMs": 4844.399999999441,
+     "pinMs": 9447.799999999814,
+     "resources": {
+      "routeChunk": {
+       "start": 263.5,
+       "end": 308.5
+      },
+      "loaderChunk": {
+       "start": 3643.7000000001863,
+       "end": 3649.399999999441
+      },
+      "engineChunk": {
+       "start": 3652.7999999998137,
+       "end": 3658.5
+      },
+      "mapboxCss": {
+       "start": 3902.5,
+       "end": 4106.799999999814
+      },
+      "mapboxScript": {
+       "start": 3903.7000000001863,
+       "end": 6023
+      },
+      "style": {
+       "start": 7836.399999999441,
+       "end": 8007.700000000186
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 32,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 12,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 31,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 1781.987,
+       "busyMs": 4088.186999999999
+      }
+     },
+     "longTaskMsUntilPin": 6350,
+     "longTaskMsFirst10sAfterPin": 1806,
+     "qualityAtPin": "lite"
+    }
+   ]
+  },
+  "antes-5": {
+   "desktop": [
+    {
+     "dockMs": 1648.9000000003725,
+     "pinMs": 3948.4000000003725,
+     "resources": {
+      "routeChunk": {
+       "start": 102.80000000074506,
+       "end": 130.30000000074506
+      },
+      "loaderChunk": {
+       "start": 933.8000000007451,
+       "end": 937.3000000007451
+      },
+      "engineChunk": {
+       "start": 937.1000000005588,
+       "end": 940.5
+      },
+      "mapboxCss": {
+       "start": 1005,
+       "end": 1034.800000000745
+      },
+      "mapboxScript": {
+       "start": 1006.9000000003725,
+       "end": 1035.9000000003725
+      },
+      "style": {
+       "start": 3490.4000000003725,
+       "end": 3503.4000000003725
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 23,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 10,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 32,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 333.6560000000004,
+       "busyMs": 1472.631
+      }
+     },
+     "longTaskMsUntilPin": 2261,
+     "longTaskMsFirst10sAfterPin": 1152,
+     "qualityAtPin": "full"
+    }
+   ],
+   "celular": [
+    {
+     "dockMs": 4226.799999999814,
+     "pinMs": 8285.099999999627,
+     "resources": {
+      "routeChunk": {
+       "start": 193.69999999925494,
+       "end": 215.79999999981374
+      },
+      "loaderChunk": {
+       "start": 3009.899999999441,
+       "end": 3025
+      },
+      "engineChunk": {
+       "start": 3020.2999999998137,
+       "end": 3026.899999999441
+      },
+      "mapboxCss": {
+       "start": 3187.699999999255,
+       "end": 3391.199999999255
+      },
+      "mapboxScript": {
+       "start": 3190.5,
+       "end": 5300.199999999255
+      },
+      "style": {
+       "start": 6836.799999999814,
+       "end": 7006.799999999814
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 31,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 12,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 28,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 1876.9449999999993,
+       "busyMs": 4633.369
+      }
+     },
+     "longTaskMsUntilPin": 5294,
+     "longTaskMsFirst10sAfterPin": 2058,
+     "qualityAtPin": "lite"
+    }
+   ]
+  },
+  "depois-1": {
+   "desktop": [
+    {
+     "dockMs": 1486.0999999996275,
+     "pinMs": 3605.2999999998137,
+     "resources": {
+      "routeChunk": {
+       "start": 97.5,
+       "end": 146
+      },
+      "loaderChunk": {
+       "start": 807.0999999996275,
+       "end": 811.5
+      },
+      "engineChunk": {
+       "start": 812.5999999996275,
+       "end": 816.5
+      },
+      "mapboxCss": {
+       "start": 882.5,
+       "end": 918.5999999996275
+      },
+      "mapboxScript": {
+       "start": 883.0999999996275,
+       "end": 924.0999999996275
+      },
+      "style": {
+       "start": 3211.399999999441,
+       "end": 3231
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 23,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 10,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 21,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 255.75899999999984,
+       "busyMs": 495.7719999999999
+      }
+     },
+     "longTaskMsUntilPin": 1999,
+     "longTaskMsFirst10sAfterPin": 997,
+     "qualityAtPin": "full"
+    }
+   ],
+   "celular": [
+    {
+     "dockMs": 4143.5,
+     "pinMs": 8617.299999999814,
+     "resources": {
+      "routeChunk": {
+       "start": 241.70000000018626,
+       "end": 248.29999999981374
+      },
+      "loaderChunk": {
+       "start": 3059.4000000003725,
+       "end": 3068.9000000003725
+      },
+      "engineChunk": {
+       "start": 3071.4000000003725,
+       "end": 3080.7999999998137
+      },
+      "mapboxCss": {
+       "start": 3212.2000000001863,
+       "end": 3410.5
+      },
+      "mapboxScript": {
+       "start": 3217.7000000001863,
+       "end": 5327.700000000186
+      },
+      "style": {
+       "start": 7276.5,
+       "end": 7441.600000000559
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 32,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 12,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 21,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 1313.8410000000001,
+       "busyMs": 3156.9039999999995
+      }
+     },
+     "longTaskMsUntilPin": 6003,
+     "longTaskMsFirst10sAfterPin": 1696,
+     "qualityAtPin": "lite"
+    }
+   ]
+  },
+  "depois-2": {
+   "desktop": [
+    {
+     "dockMs": 1501.7000000001863,
+     "pinMs": 3423.5999999996275,
+     "resources": {
+      "routeChunk": {
+       "start": 103.3999999994412,
+       "end": 143.59999999962747
+      },
+      "loaderChunk": {
+       "start": 790.3999999994412,
+       "end": 795.2999999998137
+      },
+      "engineChunk": {
+       "start": 793.5999999996275,
+       "end": 800.7000000001863
+      },
+      "mapboxCss": {
+       "start": 884.2999999998137,
+       "end": 903.3999999994412
+      },
+      "mapboxScript": {
+       "start": 885.2000000001863,
+       "end": 921.0999999996275
+      },
+      "style": {
+       "start": 2967.7999999998137,
+       "end": 2976.7999999998137
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 24,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 10,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 23,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 248.07000000000022,
+       "busyMs": 997.5899999999997
+      }
+     },
+     "longTaskMsUntilPin": 1713,
+     "longTaskMsFirst10sAfterPin": 1183,
+     "qualityAtPin": "full"
+    }
+   ],
+   "celular": [
+    {
+     "dockMs": 4759,
+     "pinMs": 9398.899999999441,
+     "resources": {
+      "routeChunk": {
+       "start": 265.29999999981374,
+       "end": 271.19999999925494
+      },
+      "loaderChunk": {
+       "start": 3617.5,
+       "end": 3625.699999999255
+      },
+      "engineChunk": {
+       "start": 3640.399999999441,
+       "end": 3651.199999999255
+      },
+      "mapboxCss": {
+       "start": 3890.2999999998137,
+       "end": 4113.899999999441
+      },
+      "mapboxScript": {
+       "start": 3901,
+       "end": 6031.399999999441
+      },
+      "style": {
+       "start": 7888.399999999441,
+       "end": 8056.299999999814
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 30,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 13,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 22,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 1343.8029999999994,
+       "busyMs": 3131.326
+      }
+     },
+     "longTaskMsUntilPin": 6354,
+     "longTaskMsFirst10sAfterPin": 2264,
+     "qualityAtPin": "lite"
+    }
+   ]
+  },
+  "depois-3": {
+   "desktop": [
+    {
+     "dockMs": 1614.7999999998137,
+     "pinMs": 3805.899999999441,
+     "resources": {
+      "routeChunk": {
+       "start": 115,
+       "end": 161.5
+      },
+      "loaderChunk": {
+       "start": 906.7000000001863,
+       "end": 913.7000000001863
+      },
+      "engineChunk": {
+       "start": 908.2999999998137,
+       "end": 923.5999999996275
+      },
+      "mapboxCss": {
+       "start": 1018.7000000001863,
+       "end": 1032
+      },
+      "mapboxScript": {
+       "start": 1020.3999999994412,
+       "end": 1036.2999999998137
+      },
+      "style": {
+       "start": 3361.7999999998137,
+       "end": 3374
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 23,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 10,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 23,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 261.8680000000007,
+       "busyMs": 954.3949999999996
+      }
+     },
+     "longTaskMsUntilPin": 2087,
+     "longTaskMsFirst10sAfterPin": 1299,
+     "qualityAtPin": "full"
+    }
+   ],
+   "celular": [
+    {
+     "dockMs": 4621.399999999441,
+     "pinMs": 8979.599999999627,
+     "resources": {
+      "routeChunk": {
+       "start": 239.09999999962747,
+       "end": 285.79999999981374
+      },
+      "loaderChunk": {
+       "start": 3508.5,
+       "end": 3522.5
+      },
+      "engineChunk": {
+       "start": 3521.5,
+       "end": 3533.2000000001863
+      },
+      "mapboxCss": {
+       "start": 3735.7000000001863,
+       "end": 3954.5999999996275
+      },
+      "mapboxScript": {
+       "start": 3741.5999999996275,
+       "end": 5861.799999999814
+      },
+      "style": {
+       "start": 7390.700000000186,
+       "end": 7557.899999999441
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 31,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 13,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 22,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 1495.2689999999996,
+       "busyMs": 3886.558000000001
+      }
+     },
+     "longTaskMsUntilPin": 5746,
+     "longTaskMsFirst10sAfterPin": 1594,
+     "qualityAtPin": "lite"
+    }
+   ]
+  },
+  "depois-4": {
+   "desktop": [
+    {
+     "dockMs": 1612,
+     "pinMs": 4291.4000000003725,
+     "resources": {
+      "routeChunk": {
+       "start": 100.79999999981374,
+       "end": 147.20000000018626
+      },
+      "loaderChunk": {
+       "start": 891.6000000005588,
+       "end": 925.2999999998137
+      },
+      "engineChunk": {
+       "start": 893.9000000003725,
+       "end": 925.2999999998137
+      },
+      "mapboxCss": {
+       "start": 963.7999999998137,
+       "end": 1013.5
+      },
+      "mapboxScript": {
+       "start": 964.7999999998137,
+       "end": 1014.5
+      },
+      "style": {
+       "start": 3802.2999999998137,
+       "end": 3810.100000000559
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 23,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 10,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 23,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 346.5530000000001,
+       "busyMs": 1651.9820000000004
+      }
+     },
+     "longTaskMsUntilPin": 2628,
+     "longTaskMsFirst10sAfterPin": 1447,
+     "qualityAtPin": "full"
+    }
+   ],
+   "celular": [
+    {
+     "dockMs": 4148.9000000003725,
+     "pinMs": 8763.100000000559,
+     "resources": {
+      "routeChunk": {
+       "start": 193.1000000005588,
+       "end": 198.1000000005588
+      },
+      "loaderChunk": {
+       "start": 3074.7000000001863,
+       "end": 3089.300000000745
+      },
+      "engineChunk": {
+       "start": 3085.100000000559,
+       "end": 3099.2000000001863
+      },
+      "mapboxCss": {
+       "start": 3273.5,
+       "end": 3494.600000000559
+      },
+      "mapboxScript": {
+       "start": 3278.2000000001863,
+       "end": 5407.700000000186
+      },
+      "style": {
+       "start": 7217,
+       "end": 7389.800000000745
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 32,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 12,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 21,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 1148.306999999999,
+       "busyMs": 3527.2090000000017
+      }
+     },
+     "longTaskMsUntilPin": 5598,
+     "longTaskMsFirst10sAfterPin": 2185,
+     "qualityAtPin": "lite"
+    }
+   ]
+  },
+  "depois-5": {
+   "desktop": [
+    {
+     "dockMs": 1475,
+     "pinMs": 3627.600000000559,
+     "resources": {
+      "routeChunk": {
+       "start": 131.90000000037253,
+       "end": 188.20000000018626
+      },
+      "loaderChunk": {
+       "start": 764.2000000001863,
+       "end": 771.7999999998137
+      },
+      "engineChunk": {
+       "start": 765.6000000005588,
+       "end": 772
+      },
+      "mapboxCss": {
+       "start": 813.2000000001863,
+       "end": 830.2000000001863
+      },
+      "mapboxScript": {
+       "start": 813.9000000003725,
+       "end": 843.9000000003725
+      },
+      "style": {
+       "start": 3224.600000000559,
+       "end": 3241.4000000003725
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 24,
+       "mapRenders": 7
+      },
+      "idle10s": {
+       "commits": 10,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 22,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 229.1430000000001,
+       "busyMs": 448.1150000000001
+      }
+     },
+     "longTaskMsUntilPin": 1923,
+     "longTaskMsFirst10sAfterPin": 1004,
+     "qualityAtPin": "full"
+    }
+   ],
+   "celular": [
+    {
+     "dockMs": 3892.300000000745,
+     "pinMs": 8306.600000000559,
+     "resources": {
+      "routeChunk": {
+       "start": 228.5,
+       "end": 254.20000000018626
+      },
+      "loaderChunk": {
+       "start": 2844,
+       "end": 2848.100000000559
+      },
+      "engineChunk": {
+       "start": 2855.7000000001863,
+       "end": 2862.100000000559
+      },
+      "mapboxCss": {
+       "start": 3033.7000000001863,
+       "end": 3240
+      },
+      "mapboxScript": {
+       "start": 3035.2000000001863,
+       "end": 5150.100000000559
+      },
+      "style": {
+       "start": 6746.4000000003725,
+       "end": 6913.4000000003725
+      }
+     },
+     "renders": {
+      "untilReady": {
+       "commits": 30,
+       "mapRenders": 6
+      },
+      "idle10s": {
+       "commits": 13,
+       "mapRenders": 0
+      },
+      "select5": {
+       "clicked": 5,
+       "commits": 21,
+       "mapRenders": 5,
+       "why": [
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId",
+        "selectedId"
+       ],
+       "scriptMs": 1528.420999999999,
+       "busyMs": 3473.5280000000002
+      }
+     },
+     "longTaskMsUntilPin": 5156,
+     "longTaskMsFirst10sAfterPin": 1619,
+     "qualityAtPin": "lite"
+    }
+   ]
+  }
+ }
+}
