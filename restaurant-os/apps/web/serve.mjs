@@ -209,11 +209,21 @@ function respondJson(request, response, statusCode, payload) {
   else response.end(body);
 }
 
+// `br;q=0` e recusa explicita (RFC 9110 12.5.3), nao aceite.
+function acceptsBrotli(acceptEncoding) {
+  return acceptEncoding.split(",").some((part) => {
+    const [token, ...params] = part.split(";").map((value) => value.trim());
+    if (token.toLowerCase() !== "br") return false;
+    const quality = params.find((param) => /^q=/i.test(param));
+    return quality === undefined || Number(quality.slice(2)) > 0;
+  });
+}
+
 function encodeBody(raw, extension, acceptEncoding = "") {
   if (!COMPRESSIBLE.has(extension) || raw.byteLength < 1024) {
     return { body: raw, encoding: null };
   }
-  if (/(?:^|,)\s*br\s*(?:;|,|$)/i.test(acceptEncoding)) {
+  if (acceptsBrotli(acceptEncoding)) {
     return {
       body: brotliCompressSync(raw, {
         params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 },
@@ -371,12 +381,16 @@ export function createSpaServer(distribution = DIST) {
         await respondMp4(request, response, file, metadata, pathname);
         return;
       }
-      const raw = await readFile(file);
-      const { body, encoding } = encodeBody(
-        raw,
-        extension,
-        request.headers["accept-encoding"] ?? "",
-      );
+      const acceptEncoding = request.headers["accept-encoding"] ?? "";
+      // Mesmo `precompressed br` do Caddyfile: o build grava `assets/*.br` em
+      // brotli 11 (`build-precompress.mjs`); servi-lo poupa a compressao
+      // sincrona por requisicao e entrega os mesmos bytes da producao.
+      const precompressed = acceptsBrotli(acceptEncoding)
+        ? await readFile(`${file}.br`).catch(() => null)
+        : null;
+      const { body, encoding } = precompressed
+        ? { body: precompressed, encoding: "br" }
+        : encodeBody(await readFile(file), extension, acceptEncoding);
 
       response.writeHead(200, {
         ...SECURITY_HEADERS,
