@@ -99,6 +99,9 @@ function ticketDeEntrega(overrides: Partial<TicketRow> = {}): TicketRow {
   };
 }
 
+/** Caixas abertos na filial; o turno vem do parametro do `harness`. */
+let caixasAbertos = 0;
+
 function harness(
   row: TicketRow,
   turnosAbertos = 1,
@@ -147,6 +150,7 @@ function harness(
         ]),
     },
     shift: { count: () => Promise.resolve(turnosAbertos) },
+    cashRegister: { count: () => Promise.resolve(caixasAbertos) },
     // A ORIGEM DA MEDICAO da promessa congelada (§A3/F5). Sem esta linha o
     // aceite de entrega com coordenada quebraria em `undefined.findFirst`
     // dentro da promessa — e o `isolatedModules` deste `ts-jest` nao acusaria
@@ -556,6 +560,19 @@ describe('A1 — o aceite diz se a corrida nasceu', () => {
     );
     expect(directOrders.create).not.toHaveBeenCalled();
     expect(store.row.status).toBe(PublicOrderTicketStatus.PENDING_REVIEW);
+  });
+
+  it('caixa aberto sem turno aceita: o caixa e onde a conta e recebida', async () => {
+    // Caixa e turno abrem separados no PDV. Com o caixa aberto e nenhum turno,
+    // o aceite respondia "Abra o caixa" para quem olhava o caixa aberto.
+    caixasAbertos = 1;
+    try {
+      const { service, directOrders } = harness(ticketDeEntrega(), 0);
+      await service.accept(USER, 'ticket-1');
+      expect(directOrders.create).toHaveBeenCalledTimes(1);
+    } finally {
+      caixasAbertos = 0;
+    }
   });
 
   it('agendado para depois da janela de preparo nao abre comanda (D2)', async () => {

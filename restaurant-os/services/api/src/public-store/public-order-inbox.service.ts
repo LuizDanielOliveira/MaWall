@@ -1442,10 +1442,24 @@ export class PublicOrderInboxService
      * e nao ha corrida a proteger — abrir o caixa no meio do aceite nao muda o
      * que precisa acontecer.
      */
+    /*
+     * CAIXA ABERTO TAMBEM VALE. Caixa e turno sao aberturas separadas no PDV
+     * (o caixa abre sem turno), e este era o UNICO lugar do sistema que exigia
+     * o turno: com o caixa aberto e nenhum turno, o aceite respondia "Abra o
+     * caixa" para quem estava olhando o caixa aberto, e o pedido do link nao
+     * entrava. O que a regra protege (conta que alguem consegue receber) o
+     * caixa aberto cobre; o turno so e consultado quando o caixa nao esta.
+     */
     const turnosAbertos = await this.prisma.shift.count({
       where: { tenantId: user.tenantId, branchId, status: 'OPEN' },
     });
-    if (turnosAbertos === 0) {
+    const caixasAbertos =
+      turnosAbertos > 0
+        ? 0
+        : await this.prisma.cashRegister.count({
+            where: { tenantId: user.tenantId, branchId, status: 'OPEN' },
+          });
+    if (turnosAbertos === 0 && caixasAbertos === 0) {
       throw new ConflictException(
         'Abra o caixa antes de aceitar pedidos do link',
       );
