@@ -182,6 +182,18 @@ import test from "node:test";
  * Pino submit: 3690c76e90d66ca987a8ee8d40713cf5dc739574c01768378310548106fd0091
  * -> 301c1091e02f874717c3b3214cf7d8a87d2ff3c71e15f5fe036eb2d9e615dd3d.
  * Provas e limites: docs/releases/fiscal-checkout-continuity-2026-10-17.md.
+ *
+ * MENSAGEM DO QR COM A MESA ENCERRADA, 19/10/2026 — o dono aprovou por escrito
+ * no cartao de decisao do projeto, escolhendo "Liberar" na pergunta "Liberar a
+ * mudança no trecho congelado do envio do cardápio para corrigir a mensagem do
+ * QR?". O defeito: pedir pelo QR depois de a mesa fechar (ou reabrir com outro
+ * atendimento) mostrava "Guardamos o comprovante anterior" num envio NOVO,
+ * sem comprovante algum. So o texto da recusa muda: `ta.table.closed` ou
+ * `ta.table.reopened`, conforme `resolved.table.sessionOpen`. A recusa continua
+ * a mesma (SHOP_REFUSED, antes do journal, nada gravado nem cobrado); a
+ * retomada de envio anterior segue com `ta.table.changed`. Pino submit:
+ * 301c1091e02f874717c3b3214cf7d8a87d2ff3c71e15f5fe036eb2d9e615dd3d
+ * -> 60de5084aec9fcff458f2d9c2bc489b14499eff484a9d45881095a0c23258da7.
  */
 
 const HERE = fileURLToPath(new URL("./", import.meta.url));
@@ -269,7 +281,7 @@ const FROZEN_BLOCKS = {
     // gravado/cobrado) e `confirmedCouponCode` opcional no corpo, so com
     // `capabilities.couponConfirmation` e cupom aplicado; sem eles os bytes do
     // corpo sao os de antes. Motivo e limites no cabecalho deste arquivo.
-    submit: "301c1091e02f874717c3b3214cf7d8a87d2ff3c71e15f5fe036eb2d9e615dd3d",
+    submit: "60de5084aec9fcff458f2d9c2bc489b14499eff484a9d45881095a0c23258da7",
   },
   "src/api.ts": {
     // 227 linhas — PaymentIntent, OnlinePayment, OnlineCardPayment, SealedCard,
