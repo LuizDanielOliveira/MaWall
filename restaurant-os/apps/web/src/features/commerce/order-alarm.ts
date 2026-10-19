@@ -260,12 +260,16 @@ function ensureChannel() {
 }
 
 function stopLocal() {
+  const wasRinging = timer !== null;
   if (timer) clearInterval(timer);
   timer = null;
   rounds = 0;
   // A vibração é agendada em pattern e continuaria sozinha depois do último
   // ciclo: sem este corte, o aparelho segue tremendo na mão de quem já aceitou.
-  if (typeof navigator.vibrate === 'function') {
+  // Só corta o que ESTA aba agendou: chamar `vibrate(0)` sem alarme tocando
+  // (toda tela que monta com a fila vazia) é recusado pelo navegador antes do
+  // primeiro toque e enchia o console com "Blocked call to navigator.vibrate".
+  if (wasRinging && typeof navigator.vibrate === 'function') {
     try {
       navigator.vibrate(0);
     } catch {
