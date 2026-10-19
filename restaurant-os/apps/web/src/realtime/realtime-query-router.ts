@@ -13,6 +13,27 @@ const tableKeys = [
 
 const orderKeys = ["orders", "kitchen", "bar", "bills"];
 
+/*
+ * EVENTOS SO DE RASCUNHO NAO RELEEM A COZINHA (19/10/2026).
+ *
+ * O servidor emite estes quatro apenas enquanto o pedido e RASCUNHO
+ * (`OrdersService.create`, `addItem`, `updateItem`, `cancelItem` passam por
+ * `getDraftOrder`). Rascunho nao tem comanda, nao tem linha na conta e nao e
+ * pedido de canal: a fila da cozinha e do bar, a fila de aceite e a conta nao
+ * mudam. Ate aqui cada toque do garcom em "adicionar item" fazia todo KDS da
+ * filial reler a fila inteira (~1 MB com 600 comandas ativas).
+ *
+ * `order.created` ainda rele as contas: a lista de contas avisa quando a mesa
+ * tem rascunho aberto (`billing.utils.ts`, `hasDraftOrder`). O envio
+ * (`order.sent`), o cancelamento e `order.updated` seguem o caminho completo.
+ */
+const draftOnlyOrderEvents = new Set([
+  "order.created",
+  "order.item_added",
+  "order.item_updated",
+  "order.item_cancelled",
+]);
+
 const billKeys = [
   "bill",
   "bills",
@@ -228,7 +249,10 @@ export function invalidateOperationalQueries(
     // and payments do not move furniture or change the saved floor layout.
     if (tableEvent) keys.add("floor-map");
 
-    if (orderEvent || productionEvent) {
+    if (draftOnlyOrderEvents.has(event)) {
+      keys.add("orders");
+      if (event === "order.created") keys.add("bills");
+    } else if (orderEvent || productionEvent) {
       orderKeys.forEach((key) => keys.add(key));
       // Fila de aceite dos canais externos. Sem esta chave a chamada do iFood
       // só tocaria no refetch de 30s — e o marketplace cancela sozinho por
