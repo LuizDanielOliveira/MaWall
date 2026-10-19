@@ -10,10 +10,13 @@ const choices = [
   { value: "studio", labelKey: "floor.studio.threeD", Icon: Box },
 ] as const;
 
-/** Changes presentation only; the restaurant operation remains mounted. */
-export function SalonRendererSwitch({ value, onChange }: {
+/** Changes presentation only; the restaurant operation remains mounted.
+ * `onIntent` fires when the pointer or focus reaches an unselected choice, so
+ * its code can start downloading before the click instead of after it. */
+export function SalonRendererSwitch({ value, onChange, onIntent }: {
   value: SalonSpatialRenderer;
   onChange: (value: SalonSpatialRenderer) => void;
+  onIntent?: (value: SalonSpatialRenderer) => void;
 }) {
   const { t } = useTranslation();
   function keyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -37,6 +40,8 @@ export function SalonRendererSwitch({ value, onChange }: {
       aria-checked={value === choice}
       tabIndex={value === choice ? 0 : -1}
       onClick={() => onChange(choice)}
+      onPointerEnter={value === choice ? undefined : () => onIntent?.(choice)}
+      onFocus={value === choice ? undefined : () => onIntent?.(choice)}
       onKeyDown={(event) => keyDown(event, index)}
     ><Icon size={15} aria-hidden="true" /><span>{t(labelKey)}</span></button>)}
   </div>;

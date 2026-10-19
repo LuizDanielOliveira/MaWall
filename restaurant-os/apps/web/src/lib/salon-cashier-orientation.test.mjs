@@ -16,8 +16,11 @@ function compile(source, imports = {}) {
   })).toString('base64');
 }
 const helperUrl = compile(await readFile(new URL('./subdivide-furniture-faces.ts', sourceUrl), 'utf8'));
+// The geometry bakes roughness/metalness per vertex with the surface defaults.
+const surfaceModules = Object.fromEntries(await Promise.all(['./studio-surface-finishes', './studio-vertex-surface'].map(async name =>
+  [name, compile(await readFile(new URL(`${name}.ts`, sourceUrl), 'utf8'))])));
 const source = (await readFile(sourceUrl, 'utf8')).split('export const StudioEquipment =')[0];
-const { buildStudioEquipmentGeometry } = await import(compile(source, { './subdivide-furniture-faces': helperUrl }));
+const { buildStudioEquipmentGeometry } = await import(compile(source, { './subdivide-furniture-faces': helperUrl, ...surfaceModules }));
 
 function centroid(parts, color) {
   const wanted = new Color(color), bounds = new Box3(), point = new Vector3(), tint = new Color();

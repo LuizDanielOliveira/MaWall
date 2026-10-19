@@ -5,7 +5,7 @@ import { React, act, loadComponent, mount } from './test-support/component-harne
 
 // Real React/Activity and an external store reproducing Fiber's public setDpr
 // contract, including initialDpr remaining pinned. This is not WebGL evidence.
-async function fixture(t, { density = 2, policy = [1, 1.5], current = 1 } = {}) {
+async function fixture(t, { density = 2, policy = [1, 1.5], current = 1, controls = null } = {}) {
   const oldDpr = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
   const oldMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
   const media = [];
@@ -33,7 +33,7 @@ async function fixture(t, { density = 2, policy = [1, 1.5], current = 1 } = {}) 
     writes.push(value);
     publish({ viewport: { dpr: value, initialDpr: state.viewport.initialDpr || value } });
   };
-  state = { performance: { current }, viewport: { dpr: density === 1 ? 1 : 1.5, initialDpr: density === 1 ? 1 : 1.5 }, setDpr };
+  state = { performance: { current }, viewport: { dpr: density === 1 ? 1 : 1.5, initialDpr: density === 1 ? 1 : 1.5 }, setDpr, controls };
   const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener); };
   const { StudioAdaptiveDpr } = loadComponent('components/floor-map/StudioAdaptiveDpr.tsx', {
     '@react-three/fiber': { useThree: selector => React.useSyncExternalStore(subscribe, () => selector(state), () => selector(state)) },
@@ -127,6 +127,33 @@ test('public configure DPR changes cannot erase an ongoing adaptive regression a
   await f.density(1);
   assert.equal(f.writes.length, unmounted);
   assert.equal(f.liveMedia(), 0);
+});
+
+test('a regressed gesture keeps one resolution until the controls report its end', async t => {
+  const listeners = new Map();
+  const controls = {
+    addEventListener(type, listener) { listeners.set(type, [...(listeners.get(type) ?? []), listener]); },
+    removeEventListener(type, listener) { listeners.set(type, (listeners.get(type) ?? []).filter(item => item !== listener)); },
+    emit(type) { for (const listener of listeners.get(type) ?? []) listener(); },
+  };
+  const f = await fixture(t, { controls });
+  const emit = type => act(async () => controls.emit(type));
+  await emit('start');
+  assert.equal(f.get().viewport.dpr, 1.5, 'pressing without moving (a tap on a table) changes nothing');
+  await f.performance(.55);
+  assert.equal(f.get().viewport.dpr, .55 * 1.5);
+  const writes = f.writes.length;
+  // A frame slower than the 180 ms debounce: Fiber restores before the next move.
+  for (let frame = 0; frame < 5; frame++) { await f.performance(1); await f.performance(.55); }
+  assert.equal(f.writes.length, writes, 'no resolution flip-flop, no canvas reallocation, while the hand is down');
+  await f.performance(1);
+  assert.equal(f.get().viewport.dpr, .55 * 1.5);
+  await emit('end');
+  assert.equal(f.get().viewport.dpr, 1.5, 'the end of the gesture restores what Fiber reports');
+  await emit('start'); await emit('end');
+  assert.equal(f.get().viewport.dpr, 1.5, 'a wheel step (start/end with no regression) is untouched');
+  await f.unmount();
+  assert.ok([...listeners.values()].every(list => list.length === 0), 'unmount removes the control listeners');
 });
 
 test('the actual scene gives Canvas and adaptive controller the same policy and preserves min/debounce', () => {

@@ -93,6 +93,27 @@ test('renderer switch has one tab stop and arrows wrap selection while moving ke
   assert.deepEqual(changes, ['studio', 'classic']);
 });
 
+test('renderer switch announces intent for the closed view only, before any click', async t => {
+  const h = await domHarness(t), intents = [], changes = [];
+  function Harness() {
+    const [value, setValue] = React.useState('classic');
+    return React.createElement(SalonRendererSwitch, { value, onIntent: next => intents.push(next), onChange: next => { changes.push(next); setValue(next); } });
+  }
+  await h.render(React.createElement(Harness));
+  const [classic, studio] = h.document.querySelectorAll('[role="radio"]');
+  // React listens to pointerover/out to synthesize pointerenter.
+  const hover = node => React.act(() => node.dispatchEvent(new h.dom.window.MouseEvent('pointerover', { bubbles: true })));
+  await hover(classic);
+  assert.deepEqual(intents, [], 'the open view has nothing to preload');
+  await hover(studio);
+  assert.deepEqual(intents, ['studio']);
+  assert.deepEqual(changes, [], 'intent never switches the view');
+  await React.act(() => studio.click());
+  await hover(classic);
+  await React.act(() => studio.focus());
+  assert.deepEqual(intents, ['studio', 'classic'], 'after the switch only the other view is preloaded');
+});
+
 async function operationHarness(t, overrides = {}) {
   const h = await domHarness(t);
   const tables = buildSalonDemoTables(0);
