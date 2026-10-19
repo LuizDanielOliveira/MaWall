@@ -17,6 +17,10 @@ import { RedisConnectionFactory } from '../config/redis-connection';
 import { MetricsService } from '../observability/metrics.service';
 import { safeErrorDescriptor } from '../observability/safe-log';
 import { ipBucketOf } from '../security/client-ip';
+import { JwtService } from '@nestjs/jwt';
+import type { ExecutionContext } from '@nestjs/common';
+import { JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from '../auth/jwt.constants';
+import { staffSessionTracker } from './staff-session.tracker';
 import { createHash } from 'node:crypto';
 import {
   RATE_LIMIT_FAILURE_MODE_KEY,
@@ -252,22 +256,52 @@ export class RedisThrottlerOptionsFactory
    * aqui que a contagem tem de ser garantida. Ele vem de `ObservabilityModule`,
    * que e `@Global` — nenhum modulo precisa ser alterado para isto resolver.
    */
+  private readonly jwt = new JwtService();
+
   constructor(
-    configService: ConfigService,
+    private readonly configService: ConfigService,
     metrics: MetricsService,
     private readonly reflector: Reflector,
   ) {
     this.storage = new RedisThrottlerStorage(configService, metrics);
   }
 
+  /** A mesma conferencia de assinatura do `JwtAuthGuard`, sem ir ao banco. */
+  private verifiesAccessToken(token: string): boolean {
+    const secret = this.configService.get<string>('JWT_ACCESS_SECRET');
+    if (!secret) return false;
+    try {
+      this.jwt.verify(token, {
+        secret,
+        algorithms: [JWT_ALGORITHM],
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   createThrottlerOptions(): ThrottlerModuleOptions {
     return {
       storage: this.storage,
-      getTracker: (req: {
-        headers?: Record<string, string | string[] | undefined>;
-        ip?: string;
-        socket?: { remoteAddress?: string };
-      }) => {
+      getTracker: (
+        req: {
+          headers?: Record<string, string | string[] | undefined>;
+          cookies?: Record<string, unknown>;
+          ip?: string;
+          socket?: { remoteAddress?: string };
+        },
+        context?: ExecutionContext,
+      ) => {
+        // Rota da equipe com token valido: um balde por aparelho, e nao um
+        // balde para o restaurante inteiro atras do mesmo NAT. Ver
+        // `staffSessionTracker`.
+        const staff = staffSessionTracker(req, context, this.reflector, (t) =>
+          this.verifiesAccessToken(t),
+        );
+        if (staff) return staff;
         /*
          * O BALDE, e nao o endereco cru (seg m10, onda R3): IPv6 conta por /64,
          * porque o aparelho na rede movel gira o endereco temporario dentro do
