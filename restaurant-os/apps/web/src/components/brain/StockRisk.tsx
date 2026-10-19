@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { AlertTriangle, PackageCheck, ShoppingCart } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { IngredientRisk, StockForecast } from "../../lib/api";

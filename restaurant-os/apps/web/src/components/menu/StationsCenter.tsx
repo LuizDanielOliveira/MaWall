@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ChefHat, PackageCheck, Route, Wine } from 'lucide-react';
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';

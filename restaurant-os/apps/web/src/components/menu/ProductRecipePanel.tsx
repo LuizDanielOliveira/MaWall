@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,

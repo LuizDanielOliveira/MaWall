@@ -1,0 +1,537 @@
+/* Substrato legado de modifiers: ver lib/panel-entry-css-contract.test.mjs. */
+.modifier-center {
+  display: grid;
+  gap: 12px;
+}
+
+.modifier-toolbar {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) 180px 38px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.modifier-search {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.modifier-refresh-button {
+  width: 38px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.modifier-new-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 13px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: white;
+  font-weight: 850;
+}
+
+.modifier-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.modifier-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 12px;
+  align-items: start;
+}
+
+.modifier-groups-list {
+  display: grid;
+  gap: 8px;
+}
+
+.modifier-group-row {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.modifier-group-row.is-inactive {
+  opacity: 0.66;
+}
+
+.modifier-group-row > header p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.6875rem;
+}
+
+.modifier-group-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.modifier-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.modifier-options-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  border-top: 1px solid var(--border);
+}
+
+/* A celula da opcao deixou de ser o proprio botao quando o "86" do
+   complemento (03/09/2026) ganhou um segundo botao ao lado: botao dentro de
+   botao nao existe em HTML, e o leitor de tela anunciaria um controle so. */
+.modifier-option-cell {
+  min-width: 0;
+  min-height: 52px;
+  display: flex;
+  align-items: stretch;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+
+.modifier-option-cell.is-inactive {
+  opacity: 0.55;
+}
+
+.modifier-option-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.modifier-option-pause {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+}
+
+.modifier-option-pause:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.modifier-option-pause[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.modifier-option-pause:disabled {
+  opacity: 0.5;
+}
+
+.modifier-no-options {
+  grid-column: 1 / -1;
+  padding: 14px;
+  color: var(--muted);
+  font-size: 0.625rem;
+}
+
+.modifier-empty {
+  min-height: 220px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.modifier-form-panel {
+  position: sticky;
+  top: 92px;
+}
+
+.modifier-form-panel > header span,
+.modifier-modal-kicker {
+  color: var(--accent);
+  font-size: 0.5rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.modifier-form-panel > header button,
+.modifier-option-form > header button {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.modifier-form-grid,
+.modifier-option-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.modifier-form-switches {
+  display: grid;
+  gap: 6px;
+}
+
+.modifier-form-error {
+  padding: 8px 9px;
+  border: 1px solid rgba(163, 58, 49, 0.2);
+  border-radius: 6px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.5625rem;
+  font-weight: 800;
+}
+
+.modifier-form-panel footer button,
+.modifier-option-form footer button {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 0.5625rem;
+  font-weight: 850;
+}
+
+.modifier-form-panel footer button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.modifier-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(31, 28, 24, 0.4);
+}
+
+.modifier-modal {
+  width: min(620px, 100%);
+  display: grid;
+  gap: 7px;
+  border-radius: 8px;
+  padding: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.product-modifier-panel > header strong,
+.product-modifier-panel > header span {
+  display: block;
+}
+
+.product-modifier-panel > header strong {
+  font-size: 0.625rem;
+}
+
+.product-modifier-panel > header span {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.5rem;
+}
+
+.product-modifier-panel > header button {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 0.5rem;
+  font-weight: 850;
+}
+
+.product-modifier-summary {
+  display: grid;
+  gap: 5px;
+}
+
+.product-modifier-editor {
+  display: grid;
+  gap: 5px;
+}
+
+.product-modifier-editor label input {
+  accent-color: var(--accent);
+}
+
+.product-modifier-editor label strong,
+.product-modifier-editor label small {
+  display: block;
+}
+
+.product-modifier-editor label strong {
+  font-size: 0.5rem;
+}
+
+.product-modifier-editor label small {
+  color: var(--muted);
+  font-size: 0.4375rem;
+}
+
+.product-modifier-order {
+  display: flex;
+  gap: 3px;
+}
+
+.product-modifier-save {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: white;
+  font-size: 0.5rem;
+  font-weight: 850;
+}
+
+.product-modifier-message {
+  color: var(--accent);
+  font-size: 0.5rem;
+  font-weight: 800;
+}
+
+.modifier-summary {
+  display: grid;
+  gap: 3px;
+  margin-top: 5px;
+}
+
+.table-context-orders .modifier-summary > div {
+  grid-template-columns: 60px minmax(0, 1fr);
+}
+
+.table-context-orders .modifier-summary strong,
+.table-context-orders .modifier-summary span {
+  font-size: 0.4375rem;
+}
+
+.modifier-selector {
+  display: grid;
+  gap: 7px;
+}
+
+.modifier-choice {
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.modifier-choice legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.modifier-choice legend strong {
+  font-size: 0.5625rem;
+}
+
+.modifier-choice legend b {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.375rem;
+  text-transform: uppercase;
+}
+
+.modifier-choice legend small {
+  color: var(--muted);
+  font-size: 0.4375rem;
+}
+
+.modifier-choice label span {
+  overflow: hidden;
+  font-size: 0.5rem;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modifier-choice label strong {
+  color: var(--accent);
+  font-size: 0.4375rem;
+  white-space: nowrap;
+}
+
+.order-cart .modifier-summary > div {
+  grid-template-columns: 58px minmax(0, 1fr);
+}
+
+.order-cart .modifier-summary strong,
+.order-cart .modifier-summary span {
+  font-size: 0.4375rem;
+}
+
+.production-ticket-item .modifier-summary strong,
+.production-ticket-item .modifier-summary span {
+  font-size: 0.625rem;
+}
+
+@media (max-width: 1100px) {
+  .modifier-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .modifier-form-panel {
+    position: static;
+  }
+}
+
+@media (max-width: 760px) {
+  .modifier-toolbar {
+    grid-template-columns: minmax(0, 1fr) 38px;
+  }
+
+  .modifier-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .modifier-options-list,
+  .modifier-form-grid,
+  .modifier-option-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .modifier-option-cell {
+    border-right: 0;
+  }
+}
+
+.production-ticket-item > .modifier-summary > div {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 7px;
+}
+
+.menu-message {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 140;
+  max-width: min(420px, calc(100vw - 32px));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  font-size: 0.625rem;
+  font-weight: 800;
+}
+
+.production-ticket-item > .modifier-summary > div {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 7px;
+}
+
+.production-ticket-item > .modifier-summary span {
+  min-width: min(100%, 160px);
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+@media (max-width: 768px) {
+
+  .modifier-selector {
+    gap: 10px;
+  }
+
+  .modifier-choice {
+    gap: 9px;
+    padding: 11px;
+  }
+
+  .modifier-choice legend strong {
+    font-size: 0.8125rem;
+  }
+
+  .modifier-choice legend b {
+    font-size: 0.5rem;
+  }
+
+  .modifier-choice legend small {
+    font-size: 0.625rem;
+  }
+
+  .modifier-choice input {
+    width: 17px;
+    height: 17px;
+  }
+
+  .modifier-choice label span {
+    font-size: 0.8125rem;
+  }
+
+  .modifier-choice label strong {
+    font-size: 0.6875rem;
+  }
+
+}

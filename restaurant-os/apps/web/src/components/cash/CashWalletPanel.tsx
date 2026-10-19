@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDownToLine, Banknote, Loader2, Wallet } from "lucide-react";

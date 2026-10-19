@@ -28,7 +28,12 @@ const products = [{ id: "dish", categoryId: categories[0].id }, { id: "loose", c
 // This checks visibility/access contracts; native geometry and Tab are browser evidence.
 function categoryStyles(width, touch = false, includeForms = false) {
   const style = document.createElement("style");
-  style.textContent = (includeForms ? readFileSync(new URL("../styles.css", import.meta.url), "utf8") : "")
+  // The form substrate left the global sheet for the menu chunk; its import is
+  // first in each menu component, so it still sits between the two.
+  style.textContent = (includeForms
+    ? readFileSync(new URL("../styles.css", import.meta.url), "utf8")
+      + readFileSync(new URL("../components/menu/substrate.css", import.meta.url), "utf8")
+    : "")
     + readFileSync(new URL("../components/menu/menu-workspace.css", import.meta.url), "utf8");
   document.head.append(style);
   function matches(query) {

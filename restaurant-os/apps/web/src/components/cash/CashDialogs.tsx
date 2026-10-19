@@ -1,3 +1,4 @@
+import "./substrate.css";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,

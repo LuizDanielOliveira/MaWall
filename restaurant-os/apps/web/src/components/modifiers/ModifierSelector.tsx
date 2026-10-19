@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { useTranslation } from "react-i18next";
 import type { ModifierGroup } from "../../lib/api";
 import { formatMenuMoney } from "../menu/menu.utils";

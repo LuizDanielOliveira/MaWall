@@ -1,3 +1,4 @@
+import "./substrate.css";
 import { Ban, CheckCheck, Link2, Link2Off, Wallet } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
