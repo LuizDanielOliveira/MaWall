@@ -64,7 +64,12 @@
     // `/health/live` 404 contra `/api/health/live` 200.
     "API_PATH_PREFIX": "/api",
     "ADMIN_BASE_URL": "https://restaurant-os.up.railway.app",
-    "MENU_BASE_URL": "https://storefront-production-aa20.up.railway.app",
+    // A loja e sondada pelo dominio que o cliente digita, nao pelo endereco
+    // interno da Railway. Em 18/10/2026 o registro `pedir` sumiu do DNS (troca
+    // de nameservers para a KingHost em 08/10) e a loja ficou inalcancavel
+    // enquanto `menu-health` seguia verde contra `*.up.railway.app`. Pelo
+    // dominio publico a mesma sonda pega DNS, certificado e servico de uma vez.
+    "MENU_BASE_URL": "https://pedir.mawall.com.br",
     "BACKUP_PREFIX": "mawall-production/daily/",
   },
   "kv_namespaces": [
