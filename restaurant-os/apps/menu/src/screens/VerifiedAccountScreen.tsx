@@ -14,6 +14,7 @@ import { AccountLoyalty } from '../components/AccountLoyalty';
 import { AccountAddressManager } from '../components/AccountAddressManager';
 import { tu } from '../strings-account';
 import { t } from '../strings';
+import { formatStoreDate } from '../format';
 
 const AccountWallet = lazy(() => import("../components/AccountWallet").then(module => ({ default: module.AccountWallet })));
 
@@ -66,10 +67,10 @@ export function VerifiedAccountScreen({ account }: { account: CustomerSession })
    * link da equipe troca a senha por uma que outra pessoa escolheu. A conta
    * diz isso no lugar onde a pessoa cuida do acesso, enquanto for a senha atual.
    */
-  const resetByStore = account.passwordResetByStoreAt ? tu.me.resetByStore(new Intl.DateTimeFormat(store.locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: store.timezone }).format(new Date(account.passwordResetByStoreAt))) : null;
+  const resetByStore = account.passwordResetByStoreAt ? tu.me.resetByStore(formatStoreDate(new Date(account.passwordResetByStoreAt), store, 'dateTime')) : null;
   return <main className="shop-account" id="conteudo-principal">
     <header className="shop-account__identity"><span className="shop-account__avatar" aria-hidden="true">{deviceInitials(account.name ?? '')}</span><div>
-      <h1 ref={title} data-step-title="account" tabIndex={-1}>{account.name || tu.profile.guest}</h1><p>{account.phoneMasked}{tu.me.since(new Intl.DateTimeFormat(store.locale, { year: 'numeric', timeZone: store.timezone }).format(new Date(account.since)))}</p>
+      <h1 ref={title} data-step-title="account" tabIndex={-1}>{account.name || tu.profile.guest}</h1><p>{account.phoneMasked}{tu.me.since(formatStoreDate(new Date(account.since), store, 'year'))}</p>
     </div></header>
     <AccountLoyalty key={`${store.slug}:${account.token}`} account={account} />
     <section className="shop-account__rows" aria-label={tu.me.rows}>

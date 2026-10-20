@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { precompressAssetsPlugin } from './build-precompress.mjs';
+import { lazyBoundaryOwnershipPlugin } from './build-lazy-boundaries.mjs';
 import { webWorkboxPolicy } from './pwa-policy.mjs';
 import {
   WEB_PUBLIC_CONFIG_KEYS,
@@ -486,6 +487,7 @@ export default defineConfig(({ mode }) => {
       localeModulePreloadPlugin(),
       fontPreloadPlugin(),
       precompressAssetsPlugin(),
+      lazyBoundaryOwnershipPlugin(),
     ],
     // Remove o polyfill inline de modulepreload para manter script-src 'self'.
     build: {

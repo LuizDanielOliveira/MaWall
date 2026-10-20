@@ -1,4 +1,4 @@
-import { formatDateTime } from '@restaurant-os/money-core';
+import { formatStoreDateTime } from '../format';
 import type { Store } from '../api';
 import { Icon, type IconName } from './Icon';
 import { t } from '../strings';
@@ -80,9 +80,5 @@ export function storeTime(
   at: number,
   store: Pick<Store, 'locale' | 'timezone'>,
 ): string {
-  return formatDateTime(
-    new Date(at),
-    { locale: store.locale, timeZone: store.timezone },
-    { hour: '2-digit', minute: '2-digit' },
-  );
+  return formatStoreDateTime(new Date(at), store, 'localTime');
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ShopError } from '../api';
 import type { CustomerSession } from '../api-customer';
 import { apiLoyalty, type AccountLoyaltyCatalog, type AccountReward, type RewardCoupon, type RewardReceipt } from '../api-loyalty';
-import { money } from '../format';
+import { formatStoreDate, money } from '../format';
 import { catalogItem } from '../state/catalog-draft';
 import { copyText } from '../state/copy-text';
 import { acknowledgeLoyaltyCommand, canRetryLoyaltyCommand, clearLoyaltyCommand, prepareLoyaltyCommand, readLoyaltyCommand, type LoyaltyCommand } from '../state/loyalty-command';
@@ -38,7 +38,7 @@ export function AccountLoyalty({ account }: { account: CustomerSession }) {
     return () => abort.abort();
   }, [scope, account.token, reload]);
   const format = (cents: number) => money(cents, { currency: store.currency, locale: store.locale });
-  const date = (iso: string) => new Intl.DateTimeFormat(store.locale, { day: '2-digit', month: '2-digit', timeZone: store.timezone }).format(new Date(iso));
+  const date = (iso: string) => formatStoreDate(new Date(iso), store);
   const redeem = async (rewardId: string) => {
     // An existing key may still recover a receipt after the release gate closes.
     if (busyRef.current || shell.paymentOpen || (!pending && (!store.capabilities.coupon || catalog?.enabled === false))) return;

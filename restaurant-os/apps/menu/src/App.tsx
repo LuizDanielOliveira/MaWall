@@ -69,6 +69,7 @@ import { installViewportSettle } from "./state/visual-viewport";
 import { RecentOrderStrip } from "./components/RecentOrders";
 import { ActiveOrderStrips } from "./components/ActiveOrders";
 import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
+import { LazyScreenBoundary, ScreenLoading } from "./components/LazyScreenBoundary";
 import { OfflineBanner, ToastHost } from "./components/Toast";
 import { money,parseMoney,isValidPhone,brazilPhoneDigits } from "./format";
 import { PRIVACY_NOTICE_VERSION } from "./privacy-notice";
@@ -210,44 +211,6 @@ import {
 } from "./state/steps";
 import { currentTrafficOrigin, reachedFunnelRung } from "./telemetry";
 import { t } from "./strings";
-
-/**
- * A espera entre tocar e a tela chegar.
- *
- * Quase sempre invisível: o pedaço do fechamento já foi buscado quando o
- * primeiro item entrou na sacola. Ela existe para o caso em que não foi — rede
- * caindo no meio, aba aberta direto no `/fechar` por um link colado — e diz
- * "carregando" com as palavras que o resto da loja já usa, em vez de piscar uma
- * tela branca sem explicação.
- *
- * `role="status"` e não `alert`: é progresso, não problema.
- */
-function ScreenLoading() {
-  return (
-    <main className="shop-skel-form" id="conteudo-principal" aria-busy="true">
-      {/* A FORMA do que vem (B-03): cabeçalho de passo com o círculo do
-          voltar, dois blocos-cartão com campos e o CTA — a geometria real do
-          fechamento, para a troca esqueleto→tela não mover nada de lugar. */}
-      <div className="shop-skel-head">
-        <div className="shop-skeleton shop-skeleton--circle" />
-        <div className="shop-skeleton shop-skeleton--title" />
-      </div>
-      <div className="shop-skel-block">
-        <div className="shop-skeleton shop-skeleton--label" />
-        <div className="shop-skeleton shop-skeleton--field" />
-        <div className="shop-skeleton shop-skeleton--field" />
-      </div>
-      <div className="shop-skel-block">
-        <div className="shop-skeleton shop-skeleton--label" />
-        <div className="shop-skeleton shop-skeleton--field" />
-      </div>
-      <div className="shop-skeleton shop-skeleton--cta" />
-      <span className="shop-sr" role="status">
-        {t.a11y.loading}
-      </span>
-    </main>
-  );
-}
 
 /**
  * Tolerância entre o `staleAfter` do servidor e o rebaixamento visual para
@@ -551,21 +514,21 @@ export function App() {
     // reperguntado com o mesmo codigo na cotacao refeita.
     if (couponCode || quote?.coupon) setQuote(null);
   }, [cartComposition, couponCode, quote]);
-  const initialCustomer = useRef(readCustomer());
+  const [initialCustomer] = useState(readCustomer);
   const [customer, setCustomer] = useState<
     Pick<CustomerMemory, "name" | "phone">
   >({
-    name: initialCustomer.current.name,
-    phone: initialCustomer.current.phone,
+    name: initialCustomer.name,
+    phone: initialCustomer.phone,
   });
   useEffect(() => {
     if (!account || submissionLockedRef.current) return;
     setCustomer({ name: account.name ?? "", phone: account.phone ? account.phone.replace(/^\+55/, "") : "" });
   }, [account?.customerContextRef, account?.name, account?.phone]);
   const [rememberCustomer, setRememberCustomer] = useState(
-    initialCustomer.current.remembered,
+    initialCustomer.remembered,
   );
-  const [deviceMemory, setDeviceMemory] = useState<Pick<CustomerMemory, "address" | "addresses">>(() => ({ address: initialCustomer.current.address, addresses: initialCustomer.current.addresses }));
+  const [deviceMemory, setDeviceMemory] = useState<Pick<CustomerMemory, "address" | "addresses">>(() => ({ address: initialCustomer.address, addresses: initialCustomer.addresses }));
   const [notificationsEnabled, setNotificationsEnabledState] = useState(() => {
     try { return localStorage.getItem(`shop:notifications:v1:${slug}`) !== "false"; }
     catch { return true; }
@@ -2567,6 +2530,12 @@ export function App() {
   };
   const savedCustomer = readCustomer();
   const catalogVisible = step === "menu" || (step === "address" && addressReturnStep.current === "menu") || (step === "product" && (wideViewport || store?.variants?.product !== "PAGE"));
+  const upsell = useMemo(() => {
+    const curated = store?.upsellProductIds ?? [];
+    if (!curated.length) return [];
+    const items = categories?.flatMap((category) => category.items) ?? [];
+    return curated.flatMap((id) => cart.lines.some((line) => line.productId === id) ? [] : items.filter((item) => item.id === id && item.available)).slice(0, 4);
+  }, [categories, store?.upsellProductIds, cart.lines]);
   const shell: ShopShell = {
     store, categories, availability, capabilities: store?.capabilities ?? null, canOrder,
     fulfillment, changeFulfillment, table:{...table,selected:tableSelected},selectTable, retryTable: () => setTableAttempt((attempt) => attempt + 1), cart,
@@ -2593,8 +2562,8 @@ export function App() {
     feeLabel: tableSelected?ta.table.mode:fulfillment === "DELIVERY" ? ta.home.deliveryFee : ta.home.pickup,
     pointsPreview: account && store?.capabilities.loyalty && store.loyalty ? Math.floor(Math.max(0, shellTotals.subtotalCents - shellTotals.discountCents) / 100 * store.loyalty.pointsPerReal) : null,
     freeDeliveryRemainingCents: !tableSelected&&fulfillment === "DELIVERY" && store?.delivery?.freeAboveCents != null ? Math.max(0, store.delivery.freeAboveCents - cart.subtotalCents) : null,
-    inCart: (productId) => cart.lines.filter((line) => line.productId === productId).reduce((sum, line) => sum + line.quantity, 0),
-    supportsQuickAdd, upsell: (store?.upsellProductIds ?? []).flatMap((id) => categories?.flatMap((category) => category.items).filter((item) => item.id === id && item.available && !cart.lines.some((line) => line.productId === id)) ?? []).slice(0, 4),
+    inCart: (productId) => cart.lines.reduce((sum, line) => sum + (line.productId === productId ? line.quantity : 0), 0),
+    supportsQuickAdd, upsell,
     customer: { ...savedCustomer, ...deviceMemory, ...customer, addresses: deliveryAddresses, remembered: rememberCustomer }, updateCustomer,
     updateDeviceProfile, forgetDeviceProfile,
     useSavedAddress: address => { void useDeliveryAddress(address); },
@@ -2666,12 +2635,11 @@ export function App() {
     const refusedOrder = pastOrders.find((order) => order.token === token);
     const pixOnline = (store.onlinePayment?.pix ?? "disabled") !== "disabled" && store.onlinePayment?.unavailable !== true;
     return token ? (
-      <ShopShellProvider value={shell}><PublicErrorBoundary
+      <ShopShellProvider value={shell}><LazyScreenBoundary
         surface="public-done"
         resetKey={`done:${token}`}
         contactPhone={store.contactPhone}
       >
-        <Suspense fallback={<ScreenLoading />}>
         <DoneScreen
           slug={slug}
           store={store}
@@ -2743,8 +2711,7 @@ export function App() {
             reorderPastOrder(refusedOrder);
           } : null}
         />
-        </Suspense>
-      </PublicErrorBoundary></ShopShellProvider>
+      </LazyScreenBoundary></ShopShellProvider>
     ) : null;
   }
 
@@ -2958,7 +2925,7 @@ export function App() {
           />
         </PublicErrorBoundary>
       ) : (step === "cart" || (step === "address" && addressReturnStep.current === "cart")) && store ? (
-        <PublicErrorBoundary surface="public-cart" resetKey={`cart:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
+        <LazyScreenBoundary surface="public-cart" resetKey={`cart:${slug}`} contactPhone={store.contactPhone}>
           <CartScreen couponsReady={true} onStepQuantity={(index, delta) => {
             if (submissionLocked || (delta > 0 && !canOrder)) return false;
             const line = cart.lines[index]; if (!line || line.quantity + delta < 1 || line.quantity + delta > 20) return false;
@@ -2969,21 +2936,21 @@ export function App() {
           addressSheetOpen={modal === "cart-address"} onOpenAddressSheet={() => openSheet("cart-address")} onCloseAddressSheet={() => closeSheet("cart-address")}
           onNewAddress={() => { if (submissionLocked) return; closeSheet("cart-address"); setAddressForm(null); setQuote(null); goTo("address"); }}
           addressLabel={addressForm?.postalCode ? `CEP ${addressForm.postalCode.slice(0, 5)}-${addressForm.postalCode.slice(5)} · ${addressForm.withoutNumber ? "S/N" : addressForm.number}` : null} />
-        </Suspense></PublicErrorBoundary>
+        </LazyScreenBoundary>
       ) : step === "product" || step === "builder" ? null : step === "orders" && store ? (
-        <PublicErrorBoundary surface="public-orders" resetKey={`orders:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
+        <LazyScreenBoundary surface="public-orders" resetKey={`orders:${slug}`} contactPhone={store.contactPhone}>
           <OrdersScreen account={account} accountLoading={accountLoading} orders={pastOrders} store={store} activeOrders={activeOrders} disabled={submissionLocked}
             onTrack={trackPastOrder} onOpenActive={(token) => goTo("done", { token })}
             onSettled={settleActiveOrder}
             onRate={(order) => { trackPastOrder(order); window.history.replaceState({ ...window.history.state, rate: true }, "", location.href); setRatingOpen(true); }}
             onReorder={reorderPastOrder} onForget={() => { forgetOrders(); setPastOrders([]); }} onBack={() => goTo("menu")} />
-        </Suspense></PublicErrorBoundary>
+        </LazyScreenBoundary>
       ) : step === "coupons" && store ? (
-        <PublicErrorBoundary surface="public-coupons" resetKey={`coupons:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
+        <LazyScreenBoundary surface="public-coupons" resetKey={`coupons:${slug}`} contactPhone={store.contactPhone}>
           <CouponsScreen />
-        </Suspense></PublicErrorBoundary>
+        </LazyScreenBoundary>
       ) : (step === "account" || step === "login" || (step === "address" && addressReturnStep.current === "account")) && store ? (
-        <PublicErrorBoundary surface={`public-${step}`} resetKey={`${step}:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
+        <LazyScreenBoundary surface={`public-${step}`} resetKey={`${step}:${slug}`} contactPhone={store.contactPhone}>
           {step !== "login" ? <AccountScreen /> : <LoginScreen action={customerAction} onActionConsumed={() => setCustomerAction(null)} allowVisitor={!checkoutLoginPending} checkoutEntry={checkoutLoginPending} onAuthenticated={() => {
             // Fora do fechamento, quem entrou (pela aba Conta, pelo cadastro ou
             // pelo link "redefinir acesso" da loja) vai para a CONTA: ate
@@ -2993,7 +2960,7 @@ export function App() {
             setCheckoutLoginPending(false); saveCheckoutAddressForAccount.current = fulfillment === 'DELIVERY' && addressForm !== null;
             setCheckoutDraft(previous => ({ ...previous, stepIndex: 1 })); goTo('checkout', { replace: true });
           }} />}
-        </Suspense></PublicErrorBoundary>
+        </LazyScreenBoundary>
       ) : step !== "checkout" && step !== "card" && step !== "address" ? (
         // Toda tela da v5 existe. Este ramo so e alcancado enquanto a loja
         // ainda nao chegou (`store` nulo) numa aba aberta direto (/pedidos,
@@ -3001,12 +2968,11 @@ export function App() {
         // da onda 0 mentia sobre uma tela que so estava carregando (R3, C6).
         <ScreenLoading />
       ) : store?.requireCustomerAccountBeforePayment && !account && !accountLoading && !accountRestoreIssue && !submissionLocked && (step === 'card' || (step === 'checkout' && (checkoutDraft.stepIndex > 0 || tableSelected))) ? (
-        <PublicErrorBoundary surface="public-checkout-login" resetKey={`checkout-login:${slug}`} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
+        <LazyScreenBoundary surface="public-checkout-login" resetKey={`checkout-login:${slug}`} contactPhone={store.contactPhone}>
           <LoginScreen allowVisitor={false} checkoutEntry={true} onAuthenticated={() => { saveCheckoutAddressForAccount.current = fulfillment === 'DELIVERY' && addressForm !== null; setCheckoutDraft(previous => ({ ...previous, stepIndex: 1 })); goTo('checkout', { replace: true }); }} />
-        </Suspense></PublicErrorBoundary>
+        </LazyScreenBoundary>
       ) : tableSelected&&store ? (
-        <PublicErrorBoundary surface="public-table-checkout" resetKey={`table:${slug}`} contactPhone={store.contactPhone}>
-          <Suspense fallback={<ScreenLoading/>}>
+        <LazyScreenBoundary surface="public-table-checkout" resetKey={`table:${slug}`} contactPhone={store.contactPhone}>
             <TableCheckoutScreen store={store} table={table} contact={tableContact} accountContact={account!==null} rememberContact={rememberCustomer} lines={cart.lines} subtotalCents={cart.subtotalCents} quote={quote}
               policy={tablePolicy} paymentIntent={tableIntent} terminalCardKind={checkoutDraft.terminalCardKind} onTerminalCardKind={terminalCardKind=>setCheckoutDraft(previous=>({...previous,terminalCardKind}))}
               cash={{needsChange:checkoutDraft.needsChange,tendered:checkoutDraft.tendered,error:tableCashError}} note={checkoutDraft.note} privacyAccepted={tablePrivacy} online={online} busy={transactionState==='sending'||transactionState==='recovering'}
@@ -3016,15 +2982,13 @@ export function App() {
               onNeedsChange={needsChange=>setCheckoutDraft(previous=>({...previous,needsChange,tendered:needsChange?previous.tendered:''}))} onTendered={tendered=>setCheckoutDraft(previous=>({...previous,tendered}))}
               onNote={note=>setCheckoutDraft(previous=>({...previous,note}))} onPrivacy={setTablePrivacy} onRetryTable={()=>setTableAttempt(previous=>previous+1)}
               onChangeTable={()=>showToast('ok',ta.table.hint)} onBack={()=>goTo('cart')} onSubmit={submitTable} onRecover={recoverOrder} onRetrySameOrder={retryTableOrder}/>
-          </Suspense>
-        </PublicErrorBoundary>
+        </LazyScreenBoundary>
       ) : (
-        <PublicErrorBoundary
+        <LazyScreenBoundary
           surface="public-checkout"
           resetKey={`checkout:${slug}`}
           contactPhone={store?.contactPhone}
         >
-          <Suspense fallback={<ScreenLoading />}>
           <CheckoutScreen
             customerAccount={account}
             onBeforePayment={() => { setCheckoutLoginPending(true); goTo('login'); }}
@@ -3074,8 +3038,7 @@ export function App() {
             onForget={forgetDeviceProfile}
             onSubmit={submit}
           />
-          </Suspense>
-        </PublicErrorBoundary>
+        </LazyScreenBoundary>
       )}
 
       {step === "address" && store ? (
@@ -3145,7 +3108,7 @@ export function App() {
       ) : null}
 
       {(step === "product" || step === "builder") && store ? (
-        <PublicErrorBoundary surface="public-product" resetKey={routeParam ?? sheet?.item.id ?? "product"} contactPhone={store.contactPhone}><Suspense fallback={<ScreenLoading />}>
+        <LazyScreenBoundary surface="public-product" resetKey={routeParam ?? sheet?.item.id ?? "product"} contactPhone={store.contactPhone}>
           {createElement(step === "builder" ? BuilderScreen : ProductScreen, {
             key: routeParam ?? sheet?.item.id,
             itemId: routeParam ?? sheet?.item.id, initial: sheet?.draft,
@@ -3156,7 +3119,7 @@ export function App() {
               goTo(productReturnRef.current === "product" || productReturnRef.current === "builder" ? "menu" : productReturnRef.current, { replace: true });
             },
           })}
-        </Suspense></PublicErrorBoundary>
+        </LazyScreenBoundary>
       ) : null}
 
       {/* A fila de avisos (B-02): qualquer código chama `showToast`; quem

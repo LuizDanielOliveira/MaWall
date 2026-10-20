@@ -1,4 +1,4 @@
-import { formatDateTime } from '@restaurant-os/money-core';
+import { formatStoreDateTime } from '../format.ts';
 import { t } from '../strings.ts';
 import { calendarDayIn } from './next-open.ts';
 
@@ -117,11 +117,8 @@ export function scheduledView(
 ): ScheduledView | null {
   const atMs = Date.parse(scheduledFor);
   if (!Number.isFinite(atMs)) return null;
-  const options = { locale, timeZone };
-  const time = formatDateTime(new Date(atMs), options, {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const options = { locale, timezone: timeZone };
+  const time = formatStoreDateTime(new Date(atMs), options, 'localTime');
   const today = calendarDayIn(timeZone, nowMs);
   const day = calendarDayIn(timeZone, atMs);
   const tomorrow = calendarDayIn(timeZone, nowMs + 24 * 60 * MINUTE_MS);
@@ -134,11 +131,7 @@ export function scheduledView(
   return {
     kind: 'other',
     time,
-    day: formatDateTime(new Date(atMs), options, {
-      weekday: 'long',
-      day: '2-digit',
-      month: '2-digit',
-    }),
+    day: formatStoreDateTime(new Date(atMs), options, 'scheduledDay'),
   };
 }
 

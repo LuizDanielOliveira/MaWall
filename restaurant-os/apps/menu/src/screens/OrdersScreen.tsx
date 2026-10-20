@@ -5,7 +5,7 @@ import { currentOrderCard, deviceOrderDate, orderReviewAvailable, type OrderCard
 import { useOrderCardReads } from '../components/OrderHistoryCards';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { money } from '../format';
+import { formatStoreDate, money } from '../format';
 import { th } from '../strings-orders';
 import { useEffect, useRef, useState } from 'react';
 import '../shop-orders.css';
@@ -52,7 +52,7 @@ function AccountOrders({ store, account, onBack, onTrack, onReorder, onRate, dis
     ? { slug: store.slug, token: order.trackingToken, placedAt: Date.parse(order.placedAt), totalCents: order.totalCents, lines: order.lines ?? [] } : null;
   const branchLink = (order: CustomerOrder) => order.trackingToken && order.branchSlug
     ? `/pedir/${encodeURIComponent(order.branchSlug)}/p/${encodeURIComponent(order.trackingToken)}` : null;
-  const dateOf = (order: CustomerOrder) => new Intl.DateTimeFormat(store.locale, { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: store.timezone }).format(new Date(order.placedAt));
+  const dateOf = (order: CustomerOrder) => formatStoreDate(new Date(order.placedAt), store, 'order');
   const modeOfOrder = (order: CustomerOrder) => order.fulfillment === 'TABLE' ? ta.table.mode : order.fulfillment === 'DELIVERY' ? t.fulfillment.delivery : t.fulfillment.pickup;
   const otherBranchAction = (order: CustomerOrder) => {
     const href = branchLink(order);

@@ -6,10 +6,11 @@ import test from "node:test";
 /**
  * CONTRATO DE EXPOSICAO DO REACT ROUTER.
  *
- * react-router 7.18.3 preserva a correcao de GHSA-qwww-vcr4-c8h2 entregue em
- * 7.18.2 e reforca a validacao de origens/URLs na propria linha 7.x, sem
- * excecao de auditoria. Patch revisado em 14/09/2026 nas fontes oficiais:
- * https://github.com/remix-run/react-router/releases/tag/react-router@7.18.3
+ * react-router 7.18.4 preserva a correcao de GHSA-qwww-vcr4-c8h2 entregue em
+ * 7.18.2 e a validacao de origens/URLs de 7.18.3, sem excecao de auditoria.
+ * Tambem corrige escapes de redirects RSC e transicoes indevidas durante
+ * hydration/revalidate. Patch revisado em 20/10/2026 nas fontes oficiais:
+ * https://github.com/remix-run/react-router/releases/tag/react-router@7.18.4
  * https://github.com/remix-run/react-router/security/advisories/GHSA-qwww-vcr4-c8h2
  * Este projeto continua sendo uma SPA pura, sem
  * RSC/SSR/framework mode; as guardas abaixo preservam esse limite arquitetural
@@ -52,8 +53,8 @@ test("a dependencia corrigida esta fixada sem excecao de auditoria", async () =>
 
   assert.equal(
     manifest.dependencies["react-router-dom"],
-    "7.18.3",
-    "react-router-dom precisa permanecer no patch 7.18.3 revisado ou ser atualizado conscientemente",
+    "7.18.4",
+    "react-router-dom precisa permanecer no patch 7.18.4 revisado ou ser atualizado conscientemente",
   );
   assert.doesNotMatch(
     workspace,

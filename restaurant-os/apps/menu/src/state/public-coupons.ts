@@ -1,5 +1,6 @@
 import { MAX_MONEY_INPUT_CENTS, parseExplicitInstant } from '@restaurant-os/money-core';
 import type { Quote } from '../api';
+import { formatStoreDate } from '../format.ts';
 import { couponFloors, requestedCouponApplied } from './coupon.ts';
 
 /** The anonymous catalog deliberately contains no redemption counters or owner. */
@@ -75,6 +76,6 @@ export function couponChoice(code: string, selected: string, quote: Quote | null
 export function couponDate(at: string | null, locale: string, timeZone: string): string | null {
   if (!at) return null;
   try {
-    return new Intl.DateTimeFormat(locale, { timeZone, day: '2-digit', month: '2-digit' }).format(parseExplicitInstant(at));
+    return formatStoreDate(parseExplicitInstant(at), { locale, timezone: timeZone });
   } catch { return null; }
 }

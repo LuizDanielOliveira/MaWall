@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Store, Fulfillment } from '../api';
 import { homeEta } from '../state/home-view';
+import { formatDecimal } from '../format';
 import { Icon } from './Icon';
 import { initialsOf } from '../state/menu-view';
 import type { StoreAvailabilityObservation } from '../state/store-availability';
@@ -164,8 +165,8 @@ export function StoreStatusChips({ store, availability, fulfillment, distance = 
       ? <span className="shop-homechip shop-homechip--pending"><span className="shop-sr">{t.store.statusChecking}</span><span className="shop-skeleton" aria-hidden="true" /></span>
       : <span className={`shop-homechip shop-homechip--status is-${availability.state}`}><span className="shop-state-dot" aria-hidden="true" />{stateLabelOf(availability)}</span>}
     <span className="shop-homechip shop-homechip--time"><Icon name="clock" />{eta.min}–{eta.max} min</span>
-    {store.rating && store.capabilities.reviews ? <span className="shop-homechip shop-homechip--rating"><Icon name="star" />{new Intl.NumberFormat(store.locale, { maximumFractionDigits: 1 }).format(store.rating.average)}</span> : null}
-    {distance !== null ? <span className="shop-homechip">{new Intl.NumberFormat(store.locale, { maximumFractionDigits: 1 }).format(distance)} km</span> : null}
+    {store.rating && store.capabilities.reviews ? <span className="shop-homechip shop-homechip--rating"><Icon name="star" />{formatDecimal(store.rating.average, store.locale)}</span> : null}
+    {distance !== null ? <span className="shop-homechip">{formatDecimal(distance, store.locale)} km</span> : null}
   </div>;
 }
 
