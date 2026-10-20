@@ -879,6 +879,7 @@ export class OrdersService {
             items: {
               include: {
                 orderItem: {
+                  omit: ORDER_ITEM_OMIT,
                   include: {
                     product: { omit: ORDER_PRODUCT_OMIT },
                     modifiers: true,

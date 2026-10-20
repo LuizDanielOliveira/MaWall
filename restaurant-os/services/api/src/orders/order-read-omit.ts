@@ -33,7 +33,7 @@ export const KITCHEN_STATION_OMIT = { searchFolded: true } as const;
  * tempo de preparo, praca, preco e foto. Chaves de escopo, ordenacao do
  * cardapio e carimbos de data do produto e da mesa nao aparecem em nenhuma
  * linha nem na pintura inicial do detalhe (que e semeada pela lista e logo
- * relida pelo `findOne`, que continua com o produto completo).
+ * relida pelo `findOne`, que continua com os demais campos operacionais do produto).
  */
 export const ORDER_LIST_PRODUCT_OMIT = {
   ...ORDER_PRODUCT_OMIT,
