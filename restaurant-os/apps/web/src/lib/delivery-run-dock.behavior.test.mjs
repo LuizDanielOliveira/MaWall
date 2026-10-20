@@ -4439,14 +4439,20 @@ test("o dedo apertado com parada selecionada nao re-renderiza a Central, e segur
   const pressed = cards()[0].querySelector(".rd-run-more");
   await pointer(view, pressed, "pointerdown");
   assert.equal(globalThis.__deliveryMapProps, before, "o toque nao re-renderizou a Central");
+  await pointer(view, pressed, "pointerup");
+  assert.equal(globalThis.__deliveryMapProps, before, "soltar com selecao nao re-renderizou a Central");
+  await pointer(view, pressed, "pointerdown");
+  // A ordem nova ja esta aguardando enquanto a selecao segura os cartoes.
+  // Limpar a selecao nao pode descartar essa base antes de o dedo assumir.
+  const next = snapshot();
+  next.runs = [runC(), runA(), runB()];
+  await view.pushSnapshot(next);
+  assert.deepEqual(order(), [RUN_A, RUN_C], "a selecao segura a ordem que chegou");
   // A selecao sai com o dedo ainda apertado (o fundo do mapa limpa a selecao):
   // agora e o dedo que segura a ordem.
   await React.act(async () => globalThis.__deliveryMapProps.onClearSelection());
   await view.flush();
   assert.equal(globalThis.__deliveryMapProps.selectedId ?? null, null);
-  const next = snapshot();
-  next.runs = [runC(), runA(), runB()];
-  await view.pushSnapshot(next);
   assert.deepEqual(order(), [RUN_A, RUN_C], "a ordem nao muda debaixo do dedo");
   await pointer(view, pressed, "pointerup");
   assert.deepEqual(order(), [RUN_C, RUN_A], "solto o dedo, vale a ordem do servidor");

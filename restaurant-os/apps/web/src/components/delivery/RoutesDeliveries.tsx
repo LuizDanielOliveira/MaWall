@@ -1820,9 +1820,15 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * A LISTA NAO REORDENA DEBAIXO DA MAO: com um cartao selecionado, o
    * inspetor aberto ou o ponteiro apertado, a ordem congela e o que chegar
    * depois entra no fim, contado ("N novas"), ate o operador soltar.
+   * O ref tambem cobre o primeiro render sem selecao: o efeito de layout
+   * ainda vai ligar pointerActive, mas a doca nao pode perder a base
+   * congelada nesse intervalo e aplicar uma ordem que estava aguardando.
    */
   const anchorFrozen =
-    pointerActive || selectedId !== null || inspector !== null;
+    pointerActive ||
+    pointerHeld.current !== null ||
+    selectedId !== null ||
+    inspector !== null;
   const assignableCouriers = useMemo(
     () => couriers.filter((courier) => courier.status !== "OFFLINE"),
     [couriers],
