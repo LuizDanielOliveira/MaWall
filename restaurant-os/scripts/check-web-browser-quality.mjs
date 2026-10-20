@@ -8776,8 +8776,12 @@ async function browserInteractionAudit(pathname) {
 
   if (pathname === "/waiter/tables/quality-waiter-table-6/checkout") {
     const originalPathname = window.location.pathname;
+    // Pedir a conta e informar recebimento sao acoes distintas. O segundo
+    // botao e um submit legitimo que aparece depois do handoff; a confirmacao
+    // deve retirar somente a acao de pedir a conta, preservando esse fluxo.
+    const requestPaymentSelector = '.wt-checkout-page button.wt-btn-primary[type="button"]';
     const sendButton = await waitFor(() => {
-      const candidate = document.querySelector(".wt-checkout-page .wt-btn-primary");
+      const candidate = document.querySelector(requestPaymentSelector);
       return candidate instanceof HTMLButtonElement && !candidate.disabled ? candidate : null;
     });
     const balanceBefore = document.querySelector(".wt-payment-balance strong")?.textContent?.trim();
@@ -8788,7 +8792,9 @@ async function browserInteractionAudit(pathname) {
       return request?.status != null ? request : null;
     });
     const confirmed = await waitFor(() =>
-      !document.querySelector(".wt-checkout-page .wt-btn-primary") && document.querySelector(".wt-cashier-handoff [role=status]"));
+      !document.querySelector(requestPaymentSelector) &&
+      globalThis.__waiterQuality?.handoff?.billStatus === "PAYMENT_REQUESTED" &&
+      document.querySelector(".wt-cashier-handoff [role=status]"));
     const balanceAfter = document.querySelector(".wt-payment-balance strong")?.textContent?.trim();
     const financialWrites = (globalThis.__waiterQuality?.requests ?? []).filter((request) =>
       request.method !== "GET" && (

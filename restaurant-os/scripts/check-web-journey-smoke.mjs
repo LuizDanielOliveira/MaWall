@@ -2434,6 +2434,25 @@ export function journeyApiDouble(seed) {
     }
     if (method === "GET") {
       if (url.pathname === "/api/auth/me") return reply(currentUser);
+      if (
+        at(0) === "fiscal" &&
+        at(1) === "bills" &&
+        at(3) === "document" &&
+        segments.length === 4
+      ) {
+        // FiscalController.billDocument exige bill.view; FiscalDocumentsService
+        // .forBill devolve este envelope quando a filial nao habilitou emissao.
+        // A jornada do salao nao emite nota nem simula resposta de provedor.
+        if (!currentUser.permissions.includes("bill.view")) {
+          return refuse("Sem permissão para consultar a conta", 403);
+        }
+        return reply({
+          billId: at(2),
+          enabled: false,
+          current: null,
+          history: [],
+        });
+      }
       if (url.pathname === "/api/feature-flags/effective") {
         return reply({
           flags: {
