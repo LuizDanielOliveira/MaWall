@@ -10,12 +10,16 @@ const LAYER = "mawall-address-numbers-label";
  * https://docs.mapbox.com/data/tilesets/reference/mapbox-streets-v8/#housenum_label
  * Standard exposes no documented house-number configuration property. */
 export function applyAddressNumberLabels(map: MapboxMap, dark: boolean): void {
-  const style = map.getStyle() as { layers?: Array<{ id: string; "source-layer"?: string; layout?: Record<string, unknown> }> } | null;
-  if (style?.layers?.some((layer) => layer.id !== LAYER && layer["source-layer"] === "housenum_label" && layer.layout?.visibility !== "none")) return;
-  if (!map.getSource(SOURCE)) {
-    map.addSource(SOURCE, { type: "vector", url: "mapbox://mapbox.mapbox-streets-v8" });
-  }
+  // `getStyle()` serializes the whole style (a full copy of every layer). Our
+  // layer only exists when the style had no native numbers at style.load, and
+  // a new style purges it, so once it is there only the colours change: the
+  // theme, map-kind and lite toggles stop paying for the serialization.
   if (!map.getLayer(LAYER)) {
+    const style = map.getStyle() as { layers?: Array<{ id: string; "source-layer"?: string; layout?: Record<string, unknown> }> } | null;
+    if (style?.layers?.some((layer) => layer["source-layer"] === "housenum_label" && layer.layout?.visibility !== "none")) return;
+    if (!map.getSource(SOURCE)) {
+      map.addSource(SOURCE, { type: "vector", url: "mapbox://mapbox.mapbox-streets-v8" });
+    }
     map.addLayer({
       id: LAYER,
       type: "symbol",

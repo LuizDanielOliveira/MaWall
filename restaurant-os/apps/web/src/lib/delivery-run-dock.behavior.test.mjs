@@ -4424,6 +4424,34 @@ test("V2-U08: com o dedo apertado na doca, sem selecao, a ordem nao muda; o poin
   assert.ok(view.calls.every((call) => call.method === "deliveryMapSnapshot"));
 });
 
+test("o dedo apertado com parada selecionada nao re-renderiza a Central, e segura a ordem se a selecao sair antes de soltar", async (t) => {
+  const view = await mount(t);
+  await view.tab("collect");
+  const cards = () => view.$$('[data-band="collect"] > .rd-run-card');
+  const order = () => cards().map((card) => card.dataset.runId);
+  await view.click(
+    view.$(`[data-run-id="${RUN_A}"] .rd-runline-node[data-stop-id="s1"]`),
+  );
+  assert.equal(globalThis.__deliveryMapProps.selectedId, "s1");
+  // A selecao ja congela a ordem: apertar e soltar nao muda nada que se veja,
+  // e o mapa (filho da Central) nao recebe props novas.
+  const before = globalThis.__deliveryMapProps;
+  const pressed = cards()[0].querySelector(".rd-run-more");
+  await pointer(view, pressed, "pointerdown");
+  assert.equal(globalThis.__deliveryMapProps, before, "o toque nao re-renderizou a Central");
+  // A selecao sai com o dedo ainda apertado (o fundo do mapa limpa a selecao):
+  // agora e o dedo que segura a ordem.
+  await React.act(async () => globalThis.__deliveryMapProps.onClearSelection());
+  await view.flush();
+  assert.equal(globalThis.__deliveryMapProps.selectedId ?? null, null);
+  const next = snapshot();
+  next.runs = [runC(), runA(), runB()];
+  await view.pushSnapshot(next);
+  assert.deepEqual(order(), [RUN_A, RUN_C], "a ordem nao muda debaixo do dedo");
+  await pointer(view, pressed, "pointerup");
+  assert.deepEqual(order(), [RUN_C, RUN_A], "solto o dedo, vale a ordem do servidor");
+});
+
 test("V2-U09: o cartao selecionado recebe atualizacao do servidor — o mesmo no, o foco, a selecao, o inspetor aberto e a rolagem da doca continuam", async (t) => {
   const view = await mount(t);
   await view.tab("collect");

@@ -1,0 +1,159 @@
+{
+  "metodo": "5 pares intercalados, rodada 1 (depois) x rodada 2 (depois2)",
+  "primeira": {
+    "depois": {
+      "desktop": {
+        "n": 5,
+        "dockMs": 1461.5,
+        "engineChunkStartMs": 1388.5,
+        "loaderChunkEndMs": 1401.7000000001863,
+        "mapboxScriptStartMs": 1571.9000000001397,
+        "mapboxScriptEndMs": 1598.9000000001397,
+        "styleStartMs": 3122.1999999999534,
+        "firstPinMs": 3461.5,
+        "commitsUntilReady": 25,
+        "commitsIdle10s": 10,
+        "mapRendersSelect5": 5,
+        "commitsSelect5": 22,
+        "scriptMsSelect5": 225.8610000000001,
+        "busyMsSelect5": 452.95500000000044,
+        "longTaskMsUntilPin": 1734,
+        "longTaskMsFirst10sAfterPin": 961
+      },
+      "celular": {
+        "n": 5,
+        "dockMs": 3446.1999999999534,
+        "engineChunkStartMs": 3159,
+        "loaderChunkEndMs": 3184.5999999998603,
+        "mapboxScriptStartMs": 3902.7999999998137,
+        "mapboxScriptEndMs": 6028.199999999953,
+        "styleStartMs": 7213,
+        "firstPinMs": 8396.300000000047,
+        "commitsUntilReady": 31,
+        "commitsIdle10s": 12,
+        "mapRendersSelect5": 5,
+        "commitsSelect5": 21,
+        "scriptMsSelect5": 1216.9290000000003,
+        "busyMsSelect5": 3146.344,
+        "longTaskMsUntilPin": 4086,
+        "longTaskMsFirst10sAfterPin": 1391
+      }
+    },
+    "depois2": {
+      "desktop": {
+        "n": 5,
+        "dockMs": 1478.3000000000466,
+        "engineChunkStartMs": 1392,
+        "loaderChunkEndMs": 1406.0999999998603,
+        "mapboxScriptStartMs": 1510.1000000000931,
+        "mapboxScriptEndMs": 1537,
+        "styleStartMs": 2782.2000000001863,
+        "firstPinMs": 3085.7000000001863,
+        "commitsUntilReady": 24,
+        "commitsIdle10s": 10,
+        "mapRendersSelect5": 5,
+        "commitsSelect5": 21,
+        "scriptMsSelect5": 230.4020000000002,
+        "busyMsSelect5": 444.2440000000001,
+        "longTaskMsUntilPin": 1424,
+        "longTaskMsFirst10sAfterPin": 956
+      },
+      "celular": {
+        "n": 5,
+        "dockMs": 3440.0999999998603,
+        "engineChunkStartMs": 3101.6999999999534,
+        "loaderChunkEndMs": 3117.3000000000466,
+        "mapboxScriptStartMs": 3823.899999999907,
+        "mapboxScriptEndMs": 5927.800000000047,
+        "styleStartMs": 7145.300000000047,
+        "firstPinMs": 8229.5,
+        "commitsUntilReady": 31,
+        "commitsIdle10s": 12,
+        "mapRendersSelect5": 5,
+        "commitsSelect5": 21,
+        "scriptMsSelect5": 1058.4390000000008,
+        "busyMsSelect5": 3001.4440000000013,
+        "longTaskMsUntilPin": 3996,
+        "longTaskMsFirst10sAfterPin": 1387
+      }
+    }
+  },
+  "revisita": {
+    "depois": {
+      "desktop": {
+        "n": 5,
+        "dockMs": 1405.3000000002794,
+        "engineChunkStartMs": 732.3999999999069,
+        "loaderChunkEndMs": 738.7000000001863,
+        "mapboxScriptStartMs": 789.8999999999069,
+        "mapboxScriptEndMs": 813.3999999999069,
+        "styleStartMs": 2851.899999999907,
+        "firstPinMs": 3214.399999999907,
+        "commitsUntilReady": 24,
+        "commitsIdle10s": 10,
+        "mapRendersSelect5": 5,
+        "commitsSelect5": 21,
+        "scriptMsSelect5": 176.47499999999994,
+        "busyMsSelect5": 414.20800000000025,
+        "longTaskMsUntilPin": 1585,
+        "longTaskMsFirst10sAfterPin": 748
+      },
+      "celular": {
+        "n": 5,
+        "dockMs": 3507,
+        "engineChunkStartMs": 2467.5,
+        "loaderChunkEndMs": 2465.899999999907,
+        "mapboxScriptStartMs": 2534.6999999997206,
+        "mapboxScriptEndMs": 4662.299999999814,
+        "styleStartMs": 5747.5,
+        "firstPinMs": 6993.600000000093,
+        "commitsUntilReady": 31,
+        "commitsIdle10s": 12,
+        "mapRendersSelect5": 5,
+        "commitsSelect5": 21,
+        "scriptMsSelect5": 1071.3240000000005,
+        "busyMsSelect5": 2893.034,
+        "longTaskMsUntilPin": 3952,
+        "longTaskMsFirst10sAfterPin": 1475
+      }
+    },
+    "depois2": {
+      "desktop": {
+        "n": 5,
+        "dockMs": 1397.5999999996275,
+        "engineChunkStartMs": 698.7999999998137,
+        "loaderChunkEndMs": 701.0999999996275,
+        "mapboxScriptStartMs": 753.4000000003725,
+        "mapboxScriptEndMs": 774.7000000001863,
+        "styleStartMs": 2860.5999999996275,
+        "firstPinMs": 3203,
+        "commitsUntilReady": 24,
+        "commitsIdle10s": 10,
+        "mapRendersSelect5": 5,
+        "commitsSelect5": 20,
+        "scriptMsSelect5": 171.24400000000017,
+        "busyMsSelect5": 373.88299999999975,
+        "longTaskMsUntilPin": 1521,
+        "longTaskMsFirst10sAfterPin": 925
+      },
+      "celular": {
+        "n": 5,
+        "dockMs": 3485.399999999907,
+        "engineChunkStartMs": 2461.5999999996275,
+        "loaderChunkEndMs": 2460.5999999996275,
+        "mapboxScriptStartMs": 2598.7000000001863,
+        "mapboxScriptEndMs": 4720.5,
+        "styleStartMs": 5846.200000000186,
+        "firstPinMs": 6820.4000000003725,
+        "commitsUntilReady": 31,
+        "commitsIdle10s": 12,
+        "mapRendersSelect5": 5,
+        "commitsSelect5": 20,
+        "scriptMsSelect5": 1010.1960000000006,
+        "busyMsSelect5": 2588.5860000000016,
+        "longTaskMsUntilPin": 3934,
+        "longTaskMsFirst10sAfterPin": 1399
+      }
+    }
+  }
+}
