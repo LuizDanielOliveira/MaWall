@@ -15,6 +15,7 @@ import { PrismaService } from '../database/prisma.service';
 import { DomainEventsService } from '../domain-events/domain-events.service';
 import { StockService } from '../inventory/stock.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { orderRealtimeRef } from '../realtime/realtime-refs';
 import { SettingsService } from '../settings/settings.service';
 
 import { resolveModifiers } from './modifier-selection';
@@ -674,8 +675,9 @@ export class DirectOrderService {
         kitchenTickets: { include: { kitchenStation: true } },
       },
     });
+    const orderRef = order ? orderRealtimeRef(order) : null;
     this.realtime.emitToBranch(user.tenantId, branchId, 'order.sent', {
-      order,
+      order: orderRef,
     });
 
     const stationTypes = new Set(
@@ -686,12 +688,12 @@ export class DirectOrderService {
         user.tenantId,
         branchId,
         'kitchen.queue_updated',
-        { order },
+        { order: orderRef },
       );
     }
     if (stationTypes.has(StationType.BAR)) {
       this.realtime.emitToBar(user.tenantId, branchId, 'bar.queue_updated', {
-        order,
+        order: orderRef,
       });
     }
 

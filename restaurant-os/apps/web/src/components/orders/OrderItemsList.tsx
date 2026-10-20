@@ -19,9 +19,12 @@ export function OrderItemsList({ items }: { items: OrderItem[] }) {
   return (
     <div className="order-detail-items">
       {items.map((item) => {
+        // A praca vem da comanda que o detalhe do pedido traz. Ate 19/10/2026
+        // isto lia `kitchenTicketItems[0].orderItem.product.kitchenStation`, um
+        // caminho que o servidor nunca devolveu: a praca nao aparecia nunca.
         const station =
-          item.kitchenTicketItems?.[0]?.orderItem?.product?.kitchenStation
-            ?.name ?? item.product?.kitchenStation?.name;
+          item.kitchenTicketItems?.[0]?.kitchenTicket?.kitchenStation?.name ??
+          item.product?.kitchenStation?.name;
 
         return (
           <article key={item.id} className="order-detail-item">
