@@ -23,13 +23,13 @@ const orderKeys = ["orders", "kitchen", "bar", "bills"];
  * filial reler a fila inteira (~1 MB com 600 comandas ativas).
  *
  * `order.created` tambem vem de `IntegrationSyncService` quando materializa
- * pedido de canal. Como o roteador recebe apenas o nome do evento, ele rele a
- * fila de aceite e as contas (que avisam mesa com rascunho aberto), mas nao a
- * cozinha nem o bar. O envio (`order.sent`), o cancelamento e `order.updated`
- * seguem o caminho completo.
+ * pedido de canal. Se ja chegou confirmado, a materializacao abre comandas
+ * e nao ha `order.sent` posterior: a criacao precisa reler cozinha, bar e a
+ * fila de aceite, alem das contas (que avisam mesa com rascunho aberto).
+ * O envio (`order.sent`), o cancelamento e `order.updated` tambem seguem o
+ * caminho completo.
  */
 const draftOnlyOrderEvents = new Set([
-  "order.created",
   "order.item_added",
   "order.item_updated",
   "order.item_cancelled",
@@ -252,10 +252,6 @@ export function invalidateOperationalQueries(
 
     if (draftOnlyOrderEvents.has(event)) {
       keys.add("orders");
-      if (event === "order.created") {
-        keys.add("bills");
-        keys.add("channel-orders");
-      }
     } else if (orderEvent || productionEvent) {
       orderKeys.forEach((key) => keys.add(key));
       // Fila de aceite dos canais externos. Sem esta chave a chamada do iFood

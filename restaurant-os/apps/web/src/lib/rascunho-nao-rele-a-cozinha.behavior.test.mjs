@@ -56,25 +56,30 @@ test("item lancado, alterado ou tirado do rascunho rele so pedidos e mesa", asyn
   }
 });
 
-test("pedido novo avisa contas e aceite sem reler cozinha nem bar", async () => {
+test("pedido novo avisa contas, aceite, cozinha e bar", async () => {
   assert.deepEqual(await fetchedAfter(["order.created"]), [
+    "bar",
     "bills",
     "channel-orders",
+    "kitchen",
     "orders",
     "table-sessions",
   ]);
 });
 
-test("pedido materializado pelo canal avisa a fila de aceite sem esperar o poll", async () => {
-  // Mesmo evento de IntegrationSyncService.announceMaterializedOrders.
-  // RealtimeProvider encaminha somente o nome ao roteador.
+test("pedido que chega CFM ao canal atualiza as comandas criadas na materializacao", async () => {
+  // writeChannelOrder abre tickets quando o pedido ja chega confirmado.
+  // announceMaterializedOrders usa o mesmo evento; acceptFromPartner nesse
+  // caso faz backfill e nao emite order.sent para acordar o KDS.
   const received = {
     event: "order.created",
-    data: { orderId: "ifood-order-1", source: "channel" },
+    data: { orderId: "ifood-born-confirmed", source: "channel" },
   };
   assert.deepEqual(await fetchedAfter([received.event]), [
+    "bar",
     "bills",
     "channel-orders",
+    "kitchen",
     "orders",
     "table-sessions",
   ]);
