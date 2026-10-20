@@ -1794,7 +1794,11 @@ export class FiscalEmissionService {
       branchId: inputScope.branchId,
     };
     const document = await this.prisma.fiscalDocument.findFirst({
-      where: { id: documentId, ...scope },
+      where: {
+        id: documentId,
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+      },
     });
     const cancelled = document?.status === 'CANCELLED';
     if (
@@ -1839,7 +1843,12 @@ export class FiscalEmissionService {
       // passada repete somente o arquivo (chave e bytes idempotentes).
       await this.prisma.$transaction(async (tx) => {
         const moved = await tx.fiscalDocument.updateMany({
-          where: { id: document.id, ...scope, status: document.status },
+          where: {
+            id: document.id,
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            status: document.status,
+          },
           data: {
             status: 'CANCELLED',
             cancelledAt: event.registeredAt,
@@ -1851,7 +1860,8 @@ export class FiscalEmissionService {
         await tx.fiscalDocumentAttempt.updateMany({
           where: {
             documentId: document.id,
-            ...scope,
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
             ...uncertainCancellationWhere(now),
           },
           data: {
@@ -1886,7 +1896,8 @@ export class FiscalEmissionService {
         const written = await tx.fiscalDocument.updateMany({
           where: {
             id: document.id,
-            ...scope,
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
             status: 'CANCELLED',
             accessKey: document.accessKey,
             cancellationXmlStorageKey: null,
@@ -1915,7 +1926,11 @@ export class FiscalEmissionService {
       this.logFailure('cancellation-xml', error);
       // A transacao de estado pode ter terminado antes da falha no bucket.
       const current = await this.prisma.fiscalDocument.findFirst({
-        where: { id: document.id, ...scope },
+        where: {
+          id: document.id,
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+        },
         select: { status: true },
       });
       return { cancelled: current?.status === 'CANCELLED', xml: 'FAILED' };

@@ -150,7 +150,8 @@ export class FiscalCancellationService {
     const uncertain = await this.prisma.fiscalDocumentAttempt.findFirst({
       where: {
         documentId: document.id,
-        ...scope,
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
         ...uncertainCancellationWhere(clock()),
       },
       select: { id: true },
