@@ -457,11 +457,12 @@ describe('BackgroundJobsObservabilityService', () => {
     const dailyJob = BackgroundJobName.StoreOrderReviewRedact;
     const lastDailyCompletion = new Date(now - 8 * 60 * 60_000);
     const durable = {
-      lastCompletedAt: jest.fn(
-        async (names: BackgroundJobName[]) =>
+      lastCompletedAt: jest.fn((names: BackgroundJobName[]) =>
+        Promise.resolve(
           new Map(
             names.includes(dailyJob) ? [[dailyJob, lastDailyCompletion]] : [],
           ),
+        ),
       ),
     };
     const service = new BackgroundJobsObservabilityService(

@@ -7,7 +7,10 @@ import {
   BackgroundJobLeaseUnavailableError,
   type BackgroundJobLeaseExecutionContext,
 } from './background-job-lease.service';
-import { BackgroundJobProcessor } from './background-job.processor';
+import {
+  BackgroundJobProcessor,
+  type BackgroundJobResult,
+} from './background-job.processor';
 import {
   BackgroundJobName,
   type BackgroundJobData,
@@ -22,7 +25,7 @@ function job(
   opts: Record<string, unknown> = {},
   data?: BackgroundJobData,
   id?: string,
-): Job<BackgroundJobData> {
+): Job<BackgroundJobData, BackgroundJobResult> {
   const { repeatJobKey, ...persistedOpts } = opts;
   const resolvedData =
     data ??
@@ -40,7 +43,7 @@ function job(
     repeatJobKey: typeof repeatJobKey === 'string' ? repeatJobKey : undefined,
     data: resolvedData,
     id,
-  } as Job<BackgroundJobData>;
+  } as Job<BackgroundJobData, BackgroundJobResult>;
 }
 
 describe('BackgroundJobProcessor', () => {
@@ -711,9 +714,7 @@ describe('BackgroundJobProcessor', () => {
       });
     });
 
-    await services.processor.process(
-      job(BackgroundJobName.ProjectionCatchUp) as never,
-    );
+    await services.processor.process(job(BackgroundJobName.ProjectionCatchUp));
 
     const registro = JSON.parse(linhas[0] ?? '{}') as Record<string, unknown>;
     expect(registro.event).toBe('projection.tick');
@@ -738,12 +739,8 @@ describe('BackgroundJobProcessor', () => {
       });
     });
 
-    await services.processor.process(
-      job(BackgroundJobName.ProjectionCatchUp) as never,
-    );
-    await services.processor.process(
-      job(BackgroundJobName.ProjectionCatchUp) as never,
-    );
+    await services.processor.process(job(BackgroundJobName.ProjectionCatchUp));
+    await services.processor.process(job(BackgroundJobName.ProjectionCatchUp));
 
     expect(vistos).toHaveLength(2);
     expect(vistos[0]).toEqual(expect.any(String));
@@ -1009,7 +1006,7 @@ describe('BackgroundJobProcessor', () => {
           schedulerId: 'operational-load-capture-v1',
         },
         `repeat:operational-load-capture-v1:${scheduledAt.getTime()}`,
-      ) as never,
+      ),
     );
 
     expect(loadMonitor.tick).toHaveBeenCalledWith(scheduledAt, {
@@ -1201,24 +1198,25 @@ describe('BackgroundJobProcessor', () => {
   it('preserva o sucesso diario da redacao, coalesce o mesmo slot e executa o proximo', async () => {
     const context = new TenantContextService();
     const reviews = {
-      redactExpiredComments: jest.fn(async () => {
+      redactExpiredComments: jest.fn(() => {
         expect(context.current()?.scope).toMatchObject({
           kind: 'system',
           name: 'background-job-execution',
           subject: BackgroundJobName.StoreOrderReviewRedact,
         });
-        return { branches: 1, redacted: 1, failed: 0 };
+        return Promise.resolve({ branches: 1, redacted: 1, failed: 0 });
       }),
     };
     const services = build(true, {}, { storeOrderReviews: reviews });
     const today = scheduledAt.getTime();
     let completed = 0;
-    services.watermark.claim.mockImplementation(
-      async (_name: string, at: Date) => at.getTime() > completed,
+    services.watermark.claim.mockImplementation((_name: string, at: Date) =>
+      Promise.resolve(at.getTime() > completed),
     );
     services.watermark.complete.mockImplementation(
-      async (_name: string, at: Date) => {
+      (_name: string, at: Date) => {
         completed = at.getTime();
+        return Promise.resolve();
       },
     );
     const dailyJob = (at: number) =>
@@ -1264,11 +1262,13 @@ describe('BackgroundJobProcessor', () => {
     'nao confirma redacao diaria com falha %s',
     async (failure) => {
       const reviews = {
-        redactExpiredComments: jest.fn(async () => ({
-          branches: 1,
-          redacted: 0,
-          failed: failure === 'partial' ? 1 : 0,
-        })),
+        redactExpiredComments: jest.fn(() =>
+          Promise.resolve({
+            branches: 1,
+            redacted: 0,
+            failed: failure === 'partial' ? 1 : 0,
+          }),
+        ),
       };
       const services = build(true, {}, { storeOrderReviews: reviews });
       if (failure === 'throw') {
@@ -1276,9 +1276,9 @@ describe('BackgroundJobProcessor', () => {
           new Error('redaction failed'),
         );
       } else if (failure === 'lease-abort') {
-        reviews.redactExpiredComments.mockImplementationOnce(async () => {
+        reviews.redactExpiredComments.mockImplementationOnce(() => {
           services.leaseController.abort(new BackgroundJobLeaseLostError());
-          return { branches: 1, redacted: 0, failed: 0 };
+          return Promise.resolve({ branches: 1, redacted: 0, failed: 0 });
         });
       }
 
