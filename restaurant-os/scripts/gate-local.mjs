@@ -1516,6 +1516,9 @@ if (variaveisAusentes.size > 0) {
 const inicio = Date.now();
 const falhas = [];
 const indeterminadas = [];
+// O planner/autoteste tambem roda em repositorios isolados contendo apenas os
+// arquivos do protocolo; carregar o executor so depois das suas saidas.
+const { runGateStep } = await import("./lib/gate-step-process.mjs");
 
 for (const [indice, etapa] of etapas.entries()) {
   const rotulo = `[${indice + 1}/${etapas.length}] ${etapa.nome}`;
@@ -1532,16 +1535,20 @@ for (const [indice, etapa] of etapas.entries()) {
   process.stdout.write(`${rotulo}...\n`);
   relatorio?.iniciar(indice);
   const etapaInicio = Date.now();
-  const resultado = spawnSync(executableForCommand(etapa.comando), etapa.args, {
-    stdio: etapa.knownFailure ? "pipe" : "inherit",
-    encoding: etapa.knownFailure ? "utf8" : undefined,
-    // `pnpm.cmd` precisa do shell no Windows; `node` deve receber argv cru.
-    // Isso preserva regexes com espacos/parênteses como um unico argumento.
-    shell: shellForCommand(etapa.comando),
-    cwd: etapa.cwd ?? process.cwd(),
-    env: { ...childEnv, ...(etapa.env ?? {}) },
-    timeout: stepTimeoutMs,
-  });
+  const resultado = await runGateStep(
+    executableForCommand(etapa.comando),
+    etapa.args,
+    {
+      stdio: etapa.knownFailure ? "pipe" : "inherit",
+      encoding: etapa.knownFailure ? "utf8" : undefined,
+      // `pnpm.cmd` precisa do shell no Windows; `node` deve receber argv cru.
+      // Isso preserva regexes com espacos/parênteses como um unico argumento.
+      shell: shellForCommand(etapa.comando),
+      cwd: etapa.cwd ?? process.cwd(),
+      env: { ...childEnv, ...(etapa.env ?? {}) },
+      timeout: stepTimeoutMs,
+    },
+  );
   const segundos = ((Date.now() - etapaInicio) / 1000).toFixed(1);
   const capturedOutput = etapa.knownFailure
     ? `${resultado.stdout ?? ""}${resultado.stderr ?? ""}`
@@ -1559,9 +1566,11 @@ for (const [indice, etapa] of etapas.entries()) {
     // contencao de maquina e passaram sozinhas minutos depois; um resumo que
     // chama isso de "codigo 1" ensina a reexecutar em vez de ler.
     const indeterminada =
-      resultado.error?.code === "ETIMEDOUT" || resultado.signal != null;
+      resultado.error?.code === "ETIMEDOUT" ||
+      resultado.signal != null ||
+      resultado.cleanupError != null;
     const detalhe = indeterminada
-      ? `INDETERMINADO (${resultado.error?.code === "ETIMEDOUT" ? "timeout" : resultado.signal})`
+      ? `INDETERMINADO (${resultado.error?.code === "ETIMEDOUT" ? "timeout" : (resultado.signal ?? "falha ao encerrar arvore")})`
       : `codigo ${resultado.status ?? "nulo"}`;
     if (indeterminada) indeterminadas.push(etapa.nome);
     falhas.push(`${etapa.nome}: ${detalhe} apos ${segundos}s`);
@@ -1571,6 +1580,16 @@ for (const [indice, etapa] of etapas.entries()) {
       sinal: resultado.signal,
       segundos,
     });
+    if (resultado.cleanupError) {
+      console.error(
+        `${rotulo}: encerramento da arvore falhou; nenhuma outra etapa sera iniciada: ${resultado.cleanupError.message}`,
+      );
+    }
+    if (resultado.interruptedSignal) {
+      relatorio?.finalizar("FALHA");
+      process.exit(resultado.interruptedSignal === "SIGINT" ? 130 : 143);
+    }
+    if (resultado.cleanupError) break;
     if (failFast) break;
   } else {
     console.log(
