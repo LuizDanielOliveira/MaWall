@@ -1586,6 +1586,10 @@ export class BillsService {
       throw recusa('BILL_ALREADY_CLOSED', 'Conta já fechada');
     }
 
+    if (bill.status === BillStatus.PAID) {
+      throw recusa('BILL_ALREADY_PAID', 'Esta conta já está paga.');
+    }
+
     if (
       !dto.receiptDeclarationId &&
       bill.status !== BillStatus.PAYMENT_REQUESTED &&
@@ -1658,6 +1662,11 @@ export class BillsService {
         recalculatedBefore.closedAt
       ) {
         throw new BadRequestException('Conta não aceita mais pagamentos');
+      }
+      // Dois caixas cobrando a mesma conta ao mesmo tempo: quem chega depois
+      // encontra a conta ja paga, e pedir a conta de novo nao faz sentido.
+      if (recalculatedBefore.status === BillStatus.PAID) {
+        throw recusa('BILL_ALREADY_PAID', 'Esta conta já está paga.');
       }
       if (
         recalculatedBefore.status !== BillStatus.PAYMENT_REQUESTED &&

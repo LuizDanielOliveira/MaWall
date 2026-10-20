@@ -294,7 +294,7 @@ export class TableSessionsService {
     }
 
     if (table.currentSessionId) {
-      throw new BadRequestException('Mesa já possui sessão aberta');
+      throw new ConflictException('Mesa já possui sessão aberta');
     }
 
     if (table.status === TableStatus.BLOCKED) {
@@ -1336,6 +1336,15 @@ export class TableSessionsService {
         );
       }
 
+      // A mesa destino herda o estado do atendimento: uma conta ja pedida
+      // continua "aguardando pagamento". Marcar OCCUPIED aqui deixava a conta
+      // impossivel de fechar depois de paga (o fechamento exige a mesa em
+      // WAITING_PAYMENT) e a mesa presa ate alguem intervir no banco.
+      const carriedStatus =
+        currentSession.table.status === TableStatus.WAITING_PAYMENT
+          ? TableStatus.WAITING_PAYMENT
+          : TableStatus.OCCUPIED;
+
       await tx.restaurantTable.update({
         where: { id: currentSession.tableId },
         data: {
@@ -1347,7 +1356,7 @@ export class TableSessionsService {
       await tx.restaurantTable.update({
         where: { id: targetTable.id },
         data: {
-          status: TableStatus.OCCUPIED,
+          status: carriedStatus,
           currentSessionId: id,
         },
       });
@@ -1377,7 +1386,7 @@ export class TableSessionsService {
           branchId,
           tableId: targetTable.id,
           fromStatus: targetTable.status,
-          toStatus: TableStatus.OCCUPIED,
+          toStatus: carriedStatus,
           reason: dto.reason ?? `Recebeu sessão da mesa ${session.table.code}`,
           createdBy: user.sub,
         },

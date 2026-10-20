@@ -43,6 +43,7 @@ import {
 import { getActiveFormatting } from "../../ui/formatters";
 import {
   executeOfflineMutation,
+  OFFLINE_QUEUE_NETWORK_MODE,
   isNetworkError,
   offlineQueueSnapshot,
   offlineQueueScopeFor,
@@ -488,6 +489,7 @@ export function WaiterOrder() {
   };
 
   const addItem = useMutation({
+    networkMode: OFFLINE_QUEUE_NETWORK_MODE,
     mutationFn: async (input: {
       productId: string;
       modifiers?: ChosenModifier[];
@@ -661,6 +663,7 @@ export function WaiterOrder() {
   }
 
   const sendOrder = useMutation({
+    networkMode: OFFLINE_QUEUE_NETWORK_MODE,
     mutationFn: () => {
       if (modifierLoadingRef.current)
         return Promise.reject(new Error(t("waiter.order.loadingOptions")));
@@ -728,6 +731,7 @@ export function WaiterOrder() {
   });
 
   const cancelOrder = useMutation({
+    networkMode: OFFLINE_QUEUE_NETWORK_MODE,
     mutationFn: () => {
       if (modifierLoadingRef.current)
         return Promise.reject(new Error(t("waiter.order.loadingOptions")));
@@ -759,6 +763,7 @@ export function WaiterOrder() {
   });
 
   const changeQuantity = useMutation({
+    networkMode: OFFLINE_QUEUE_NETWORK_MODE,
     mutationFn: ({ item, next }: QuantityChange) => {
       const orderId = requireDraftOrderId();
       return commands.run(async () => {

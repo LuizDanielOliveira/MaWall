@@ -1934,7 +1934,7 @@ export function App() {
           if(!token||token!==tableProof.token)throw new ShopError(SHOP_REFUSED,ta.table.proofRequired);
           const {resolveTableContext}=await import('./state/table-lifecycle');
           const resolved=await resolveTableContext(slug,token,tableProof.contextRef);
-          if(!resolved.proof)throw new ShopError(SHOP_REFUSED,ta.table.changed);
+          if(!resolved.proof)throw new ShopError(SHOP_REFUSED,resolved.table.sessionOpen?ta.table.reopened:ta.table.closed);
           tableExecutionProof=resolved.proof;
           const {apiOrderContext}=await import('./api-order-context');
           orderQuote=await apiOrderContext.quoteTable(slug,{subtotalCents:cart.subtotalCents,items:quoteItems},undefined,accountRef.current);

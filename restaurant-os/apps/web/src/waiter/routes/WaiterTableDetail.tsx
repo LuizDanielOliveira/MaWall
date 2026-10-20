@@ -48,7 +48,11 @@ import { useOperationalFlags } from "../../lib/use-operational-flags";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { paymentMethodLabel } from "../../ui/status";
 import { waiterReceiptBalance } from "../waiter-receipts";
-import { executeOfflineMutation, offlineQueueScopeFor } from "../offline-queue";
+import {
+  executeOfflineMutation,
+  OFFLINE_QUEUE_NETWORK_MODE,
+  offlineQueueScopeFor,
+} from "../offline-queue";
 import {
   billRemainingCents,
   hasWaiterConsumption,
@@ -334,6 +338,7 @@ export function WaiterTableDetail() {
   });
 
   const updateStatus = useMutation({
+    networkMode: OFFLINE_QUEUE_NETWORK_MODE,
     mutationFn: (input: { status: TableStatus; reason: string }) =>
       executeOfflineMutation<RestaurantTable>(
         token ?? "",
@@ -382,6 +387,7 @@ export function WaiterTableDetail() {
   });
 
   const transferSession = useMutation({
+    networkMode: OFFLINE_QUEUE_NETWORK_MODE,
     mutationFn: () =>
       executeOfflineMutation<TableSession>(
         token ?? "",

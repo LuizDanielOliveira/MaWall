@@ -284,6 +284,28 @@ describe('BillsService workflow guards', () => {
     ).rejects.toThrow('Solicite a conta antes de registrar um pagamento');
   });
 
+  it('refuses a second payment on a bill that is already paid', async () => {
+    const { service } = createService({
+      bill: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ ...bill, status: 'PAID', paidCents: 1000 }),
+      },
+    });
+
+    await expect(
+      service.registerPayment(
+        user as never,
+        bill.id,
+        {
+          method: 'CASH',
+          amountCents: 1000,
+        } as never,
+        'payment-after-paid-001',
+      ),
+    ).rejects.toThrow('Esta conta já está paga');
+  });
+
   /*
    * AS DUAS ENVS VIRARAM 'false', UMA DE CADA VEZ, E POR MOTIVOS IGUAIS.
    *

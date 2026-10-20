@@ -90,6 +90,18 @@ const waiterOfflineQueue = createOfflineQueue({
   },
 });
 
+/**
+ * O `useMutation` que chama `executeOfflineMutation` precisa RODAR sem rede.
+ *
+ * O padrao do React Query (`networkMode: "online"`) PAUSA a mutacao quando
+ * `navigator.onLine` e falso: a `mutationFn` nem comeca, entao o kernel nunca
+ * ve a falha de rede e nada vai para o localStorage. O garcom via "Enviando..."
+ * parado, e fechar o app ou recarregar a tela perdia o envio — o pedido nao
+ * chegava a cozinha. Com "always" a tentativa acontece na hora, falha por rede
+ * e o kernel enfileira com a chave de idempotencia, como a fila foi desenhada.
+ */
+export const OFFLINE_QUEUE_NETWORK_MODE = "always" as const;
+
 export function enqueueOfflineMutation(
   scope: OfflineQueueScope,
   labelKey: string,
