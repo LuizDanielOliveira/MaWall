@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 // These are source identities, not a request for one output chunk per module.
 // Rolldown can merge or rename chunks without changing the lazy boundary.
@@ -36,7 +35,6 @@ export const LAZY_BOUNDARY_MODULES = Object.freeze({
     "src/components/delivery/run-receipt/CashDeliveryRuns.tsx",
 });
 
-const WEB_ROOT = fileURLToPath(new URL(".", import.meta.url));
 const RECEIPT_FILE = "lazy-boundaries.json";
 const SCRIPT_ASSET = /^assets\/[^/]+\.js$/;
 const normalized = (path) => path.replaceAll("\\", "/");
@@ -143,7 +141,7 @@ export function lazyBoundaryLeaked(owners, label, reached) {
   return files.some((name) => reached.has(name));
 }
 
-export function readLazyBoundaryOwners(dist, root = WEB_ROOT) {
+export function readLazyBoundaryOwners(dist, root) {
   const assets = Object.fromEntries(
     readdirSync(join(dist, "assets"))
       .filter((name) => name.endsWith(".js"))
@@ -159,13 +157,14 @@ export function readLazyBoundaryOwners(dist, root = WEB_ROOT) {
 }
 
 /** Local evidence only: never emit module metadata into dist or the PWA. */
-export function lazyBoundaryOwnershipPlugin() {
+export function lazyBoundaryOwnershipPlugin(root) {
+  const webRoot = resolve(root);
   return {
     name: "lazy-boundary-ownership",
     apply: "build",
     writeBundle(_options, bundle) {
-      const receipt = createLazyBoundaryReceipt(bundle, WEB_ROOT);
-      const directory = join(WEB_ROOT, ".cache");
+      const receipt = createLazyBoundaryReceipt(bundle, webRoot);
+      const directory = join(webRoot, ".cache");
       mkdirSync(directory, { recursive: true });
       writeFileSync(
         join(directory, RECEIPT_FILE),

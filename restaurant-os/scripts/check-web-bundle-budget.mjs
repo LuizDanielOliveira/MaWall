@@ -11,7 +11,8 @@ import {
   gzipSync,
 } from "node:zlib";
 
-const dist = join(process.cwd(), "apps", "web", "dist");
+const webRoot = join(process.cwd(), "apps", "web");
+const dist = join(webRoot, "dist");
 const assetsDir = join(dist, "assets");
 const files = assetFiles(assetsDir).map(({ name, path }) => {
   const content = readFileSync(path);
@@ -330,7 +331,7 @@ if (failed) {
  * substituido, foi antecipado.
  */
 async function routeScriptTransfers() {
-  const boundaryOwners = readLazyBoundaryOwners(dist);
+  const boundaryOwners = readLazyBoundaryOwners(dist, webRoot);
   const html = readFileSync(join(dist, "index.html"), "utf8");
   // Os scripts da raiz (`/theme-boot.js`, `/registerSW.js`) e os de `assets/`
   // vem do HTML construido para que renomear qualquer um deles nao possa

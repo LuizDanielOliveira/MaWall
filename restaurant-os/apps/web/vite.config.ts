@@ -487,7 +487,7 @@ export default defineConfig(({ mode }) => {
       localeModulePreloadPlugin(),
       fontPreloadPlugin(),
       precompressAssetsPlugin(),
-      lazyBoundaryOwnershipPlugin(),
+      lazyBoundaryOwnershipPlugin(fileURLToPath(new URL('.', import.meta.url))),
     ],
     // Remove o polyfill inline de modulepreload para manter script-src 'self'.
     build: {

@@ -1,9 +1,21 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import test from "node:test";
 import {
+  LAZY_BOUNDARY_MODULES,
   createLazyBoundaryReceipt,
   lazyBoundaryLeaked,
+  lazyBoundaryOwnershipPlugin,
+  readLazyBoundaryOwners,
   scriptAssetDigest,
   verifyLazyBoundaryReceipt,
 } from "../../build-lazy-boundaries.mjs";
@@ -191,4 +203,43 @@ test("module paths use the same identity across Windows separator conventions", 
   );
   const receipt = createLazyBoundaryReceipt(bundle, root, identities);
   assert.deepEqual(receipt.owners["helper-"], ["assets/optional-renamed.js"]);
+});
+
+test("plugin and reader round-trip an explicit root without publishing the receipt", (t) => {
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "mawall-lazy-boundaries-"));
+  t.after(() => rmSync(temporaryRoot, { recursive: true, force: true }));
+  const webRoot = join(temporaryRoot, "web");
+  const dist = join(webRoot, "dist");
+  mkdirSync(join(dist, "assets"), { recursive: true });
+  const fileName = "assets/renamed-lazy.js";
+  const code = "export const lazy = true;";
+  const bundle = {
+    [fileName]: {
+      type: "chunk",
+      code,
+      modules: Object.fromEntries(
+        Object.values(LAZY_BOUNDARY_MODULES).map((source) => [
+          resolve(webRoot, source),
+          {},
+        ]),
+      ),
+    },
+  };
+  writeFileSync(join(dist, fileName), code);
+
+  lazyBoundaryOwnershipPlugin(webRoot).writeBundle({}, bundle);
+  const receipt = JSON.parse(
+    readFileSync(join(webRoot, ".cache", "lazy-boundaries.json"), "utf8"),
+  );
+  assert.deepEqual(receipt, createLazyBoundaryReceipt(bundle, webRoot));
+  const owners = readLazyBoundaryOwners(dist, webRoot);
+  assert.equal(owners.size, Object.keys(LAZY_BOUNDARY_MODULES).length);
+  for (const label of Object.keys(LAZY_BOUNDARY_MODULES)) {
+    assert.deepEqual(owners.get(label), ["renamed-lazy.js"]);
+  }
+  assert.equal(existsSync(join(dist, "lazy-boundaries.json")), false);
+  assert.equal(existsSync(join(dist, ".cache")), false);
+
+  writeFileSync(join(dist, fileName), "export const lazy = false;");
+  assert.throws(() => readLazyBoundaryOwners(dist, webRoot), /stale/);
 });

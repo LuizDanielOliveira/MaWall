@@ -128,9 +128,10 @@ async function buildReleases(directory, sources = { webRoot, fixtureRoot }, only
         ? { config: (await import(`${pathToFileURL(configPath).href}?release=${name}`)).default({ command: "build", mode: "production" }) }
         : await loadConfigFromFile({ command: "build", mode: "production" }, configPath);
       assert.ok(loaded, "the production Vite config must load");
-      // These two plugins require the COMPLETE app's fonts/catalog. Neither
-      // changes SW/recovery policy; retain every other production plugin.
-      const omitted = new Set(["html-font-preload", "html-locale-modulepreload", "html-locale-preload"]);
+      // These plugins require the COMPLETE app's fonts/catalog/module graph.
+      // Ownership remains verified by the real app build and bundle budget;
+      // none changes SW/recovery policy. Retain every other production plugin.
+      const omitted = new Set(["html-font-preload", "html-locale-modulepreload", "html-locale-preload", "lazy-boundary-ownership"]);
       const plugins = loaded.config.plugins.filter(plugin => !omitted.has(plugin?.name));
       const reactRoot = resolve(webRoot, "node_modules/react");
       const reactDomRoot = resolve(webRoot, "node_modules/react-dom");
