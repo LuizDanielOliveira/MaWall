@@ -16,16 +16,17 @@ const orderKeys = ["orders", "kitchen", "bar", "bills"];
 /*
  * EVENTOS SO DE RASCUNHO NAO RELEEM A COZINHA (19/10/2026).
  *
- * O servidor emite estes quatro apenas enquanto o pedido e RASCUNHO
- * (`OrdersService.create`, `addItem`, `updateItem`, `cancelItem` passam por
- * `getDraftOrder`). Rascunho nao tem comanda, nao tem linha na conta e nao e
- * pedido de canal: a fila da cozinha e do bar, a fila de aceite e a conta nao
- * mudam. Ate aqui cada toque do garcom em "adicionar item" fazia todo KDS da
+ * Edicoes de item (`addItem`, `updateItem`, `cancelItem`) passam por
+ * `getDraftOrder`. Rascunho nao tem comanda nem linha na conta: editar seus
+ * itens nao muda a fila da cozinha, do bar, de aceite nem a conta.
+ * Ate aqui cada toque do garcom em "adicionar item" fazia todo KDS da
  * filial reler a fila inteira (~1 MB com 600 comandas ativas).
  *
- * `order.created` ainda rele as contas: a lista de contas avisa quando a mesa
- * tem rascunho aberto (`billing.utils.ts`, `hasDraftOrder`). O envio
- * (`order.sent`), o cancelamento e `order.updated` seguem o caminho completo.
+ * `order.created` tambem vem de `IntegrationSyncService` quando materializa
+ * pedido de canal. Como o roteador recebe apenas o nome do evento, ele rele a
+ * fila de aceite e as contas (que avisam mesa com rascunho aberto), mas nao a
+ * cozinha nem o bar. O envio (`order.sent`), o cancelamento e `order.updated`
+ * seguem o caminho completo.
  */
 const draftOnlyOrderEvents = new Set([
   "order.created",
@@ -251,7 +252,10 @@ export function invalidateOperationalQueries(
 
     if (draftOnlyOrderEvents.has(event)) {
       keys.add("orders");
-      if (event === "order.created") keys.add("bills");
+      if (event === "order.created") {
+        keys.add("bills");
+        keys.add("channel-orders");
+      }
     } else if (orderEvent || productionEvent) {
       orderKeys.forEach((key) => keys.add(key));
       // Fila de aceite dos canais externos. Sem esta chave a chamada do iFood

@@ -56,9 +56,25 @@ test("item lancado, alterado ou tirado do rascunho rele so pedidos e mesa", asyn
   }
 });
 
-test("rascunho novo tambem avisa as contas (a fila mostra mesa com rascunho)", async () => {
+test("pedido novo avisa contas e aceite sem reler cozinha nem bar", async () => {
   assert.deepEqual(await fetchedAfter(["order.created"]), [
     "bills",
+    "channel-orders",
+    "orders",
+    "table-sessions",
+  ]);
+});
+
+test("pedido materializado pelo canal avisa a fila de aceite sem esperar o poll", async () => {
+  // Mesmo evento de IntegrationSyncService.announceMaterializedOrders.
+  // RealtimeProvider encaminha somente o nome ao roteador.
+  const received = {
+    event: "order.created",
+    data: { orderId: "ifood-order-1", source: "channel" },
+  };
+  assert.deepEqual(await fetchedAfter([received.event]), [
+    "bills",
+    "channel-orders",
     "orders",
     "table-sessions",
   ]);
