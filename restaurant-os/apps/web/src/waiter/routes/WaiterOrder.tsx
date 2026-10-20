@@ -624,6 +624,10 @@ export function WaiterOrder() {
           queryKey: ["product-modifier-groups", product.id],
           queryFn: () => api.productModifierGroups(token ?? "", product.id),
           staleTime: 5 * 60_000,
+          // Sem cache, a falta de rede deve recusar este produto e liberar o
+          // rascunho; uma consulta pausada manteria todos os botoes bloqueados.
+          networkMode: "always",
+          retry: false,
         })
       )
         .filter((g) => g.modifierGroup.isActive)
@@ -651,7 +655,13 @@ export function WaiterOrder() {
         setPending({ product, groups });
       }
     } catch (err) {
-      mutationError(t("waiter.order.errors.add"))(err);
+      mutationError(
+        t(
+          hasModifierLookup
+            ? "waiter.order.errors.modifiers"
+            : "waiter.order.errors.add",
+        ),
+      )(err);
     } finally {
       if (hasModifierLookup) {
         modifierLoadingRef.current = false;

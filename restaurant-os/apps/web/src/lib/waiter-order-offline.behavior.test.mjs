@@ -72,6 +72,7 @@ function freshServer({
   queueAdds = false,
   queueWrites = false,
   createOrderFails = false,
+  modifierLookupFails = false,
   staleReads = false,
 }) {
   const session = {
@@ -94,6 +95,8 @@ function freshServer({
     queueAdds,
     queueWrites,
     createOrderFails,
+    modifierLookupFails,
+    modifierLookups: 0,
     // A rede cai logo depois de criar o rascunho: as releituras seguintes
     // ainda nao trazem o pedido novo.
     staleReads,
@@ -145,7 +148,11 @@ const { WaiterOrder } = loadComponent("waiter/routes/WaiterOrder.tsx", {
     api: {
       categories: async () => [],
       products: async () => copy(products),
-      productModifierGroups: async () => [],
+      productModifierGroups: async () => {
+        server.modifierLookups += 1;
+        if (server.modifierLookupFails) throw new TypeError("Failed to fetch");
+        return [];
+      },
       createOrder: async () => {
         if (server.createOrderFails) throw new TypeError("Failed to fetch");
         const order = {
@@ -397,5 +404,56 @@ test("aparelho offline: o item lancado entra na fila na hora", async () => {
   } finally {
     onlineManager.setOnline(true);
     await env.close();
+  }
+});
+
+test("opcoes sem cache e sem rede: recusa o produto e libera o restante do rascunho", async () => {
+  const originalGroups = products[1].modifierGroups;
+  products[1].modifierGroups = [
+    { modifierGroup: { id: "required-group", isRequired: true } },
+  ];
+  const item = {
+    id: "item-1",
+    product: products[0],
+    quantity: 1,
+    unitPriceCents: 800,
+    totalCents: 800,
+    status: "DRAFT",
+    modifiers: [],
+  };
+  const env = await open({
+    orders: [draft([item])],
+    queueWrites: true,
+    modifierLookupFails: true,
+  });
+  try {
+    await waitFor(() => env.product("b") && !env.product("b").disabled);
+    onlineManager.setOnline(false);
+    await click(env.product("b"));
+    await waitFor(
+      () => env.q(".wt-toast-error"),
+      "a leitura sem rede falha em vez de pausar a tela",
+    );
+    assert.equal(
+      env.q(".wt-toast-error").textContent,
+      "waiter.order.errors.modifiers",
+    );
+    assert.equal(server.modifierLookups, 1);
+    assert.deepEqual(server.requests, [], "nao adiciona sem validar as opcoes");
+    assert.deepEqual(server.offline.pending, []);
+    assert.equal(env.product("a").disabled, false);
+
+    const sendButton = [...env.view.element.querySelectorAll("button")].find(
+      (node) => node.textContent === "waiter.order.send",
+    );
+    assert.ok(sendButton);
+    assert.equal(sendButton.disabled, false);
+    await click(sendButton);
+    await waitFor(() => server.offline.pending.length === 1);
+    assert.equal(server.requests[0].path, "/orders/order-1/send");
+  } finally {
+    products[1].modifierGroups = originalGroups;
+    await env.close();
+    onlineManager.setOnline(true);
   }
 });

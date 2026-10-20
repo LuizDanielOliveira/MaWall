@@ -30,7 +30,11 @@ import {
  *     some ao trocar de destino.
  */
 const require = createRequire(import.meta.url);
-const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
+const {
+  QueryClient,
+  QueryClientProvider,
+  onlineManager,
+} = require("@tanstack/react-query");
 
 class ApiError extends Error {
   constructor(message, status = 400) {
@@ -72,9 +76,11 @@ async function detail({
   permissions = [],
   api: overrides = {},
   offline,
+  pending = [],
 }) {
   const navigations = [];
   const calls = [];
+  const queue = { pending: copy(pending) };
   const server = {
     tables: copy(tables),
     session: copy(session),
@@ -152,9 +158,16 @@ async function detail({
       "../waiter-demo-data": demo,
       "./waiter-demo-data": demo,
       "../offline-queue": {
+        OFFLINE_QUEUE_NETWORK_MODE: "always",
         offlineQueueScopeFor: () => "fixture",
-        executeOfflineMutation: async (_token, _scope, _label, spec) =>
-          offline ? offline(spec) : { queued: false, value: {} },
+        useOfflineQueue: () => queue,
+        executeOfflineMutation: async (_token, _scope, labelKey, spec) => {
+          const result = offline
+            ? await offline(spec)
+            : { queued: false, value: {} };
+          if (result.queued) queue.pending.push({ labelKey, spec: copy(spec) });
+          return result;
+        },
       },
     },
   );
@@ -178,6 +191,7 @@ async function detail({
     calls,
     server,
     client,
+    queue,
     navigations,
     button,
     names: () => calls.map(([name]) => name),
@@ -556,6 +570,7 @@ test("transferencia que entrou na fila fica na mesa de origem e diz que esta na 
   });
   try {
     await waitFor(() => view.button("waiter.detail.transferTable"));
+    onlineManager.setOnline(false);
     await click(view.button("waiter.detail.transferTable"));
     const sheet = () => document.body.querySelector(".wt-transfer-sheet");
     await click(sheet().querySelector(".wt-transfer-grid button"));
@@ -572,6 +587,7 @@ test("transferencia que entrou na fila fica na mesa de origem e diz que esta na 
     );
   } finally {
     await view.cleanup();
+    onlineManager.setOnline(true);
   }
 });
 
@@ -595,6 +611,7 @@ test("mudanca de status que entrou na fila e dita como tal", async () => {
   });
   try {
     await waitFor(() => view.button("waiter.detail.recoverAction"));
+    onlineManager.setOnline(false);
     await click(view.button("waiter.detail.recoverAction"));
     await waitFor(() => view.element.querySelector(".wt-toast-info"));
     assert.equal(
@@ -603,6 +620,81 @@ test("mudanca de status que entrou na fila e dita como tal", async () => {
     );
   } finally {
     await view.cleanup();
+    onlineManager.setOnline(true);
+  }
+});
+
+test("cancelar rascunho no detalhe offline usa a fila e bloqueia repeticao inclusive ao remontar", async () => {
+  const session = {
+    ...readySession([]),
+    orders: [
+      {
+        id: "draft-1",
+        status: "DRAFT",
+        createdAt: OPENED_AT,
+        items: [],
+        kitchenTickets: [],
+      },
+    ],
+  };
+  let directCalls = 0;
+  let queueCalls = 0;
+  const options = {
+    tables: [occupiedTable(session)],
+    session,
+    permissions: ["order.item.cancel"],
+    api: {
+      cancelOrder: async () => {
+        directCalls += 1;
+        return {};
+      },
+    },
+    offline: async () => {
+      queueCalls += 1;
+      return { queued: true, value: null };
+    },
+  };
+  const view = await detail(options);
+  let pending;
+  try {
+    await waitFor(() => view.button("waiter.detail.cancel"));
+    onlineManager.setOnline(false);
+    await click(view.button("waiter.detail.cancel"));
+    await waitFor(() => view.element.querySelector(".wt-toast-info"));
+    assert.equal(
+      view.element.querySelector(".wt-toast-info").textContent,
+      "waiter.order.cancelQueued",
+    );
+    assert.equal(queueCalls, 1);
+    assert.equal(directCalls, 0);
+    assert.deepEqual(view.queue.pending, [
+      {
+        labelKey: "waiter.offline.cancelOrder",
+        spec: {
+          path: "/orders/draft-1/cancel",
+          method: "PATCH",
+          body: { reason: "waiter.reasons.draftCancelled" },
+        },
+      },
+    ]);
+    assert.equal(view.button("waiter.order.itemQueued").disabled, true);
+    assert.equal(
+      view.button("waiter.order.itemQueued").querySelector("small").textContent,
+      "waiter.order.cancelQueued",
+    );
+    pending = copy(view.queue.pending);
+  } finally {
+    await view.cleanup();
+    onlineManager.setOnline(true);
+  }
+  const reloaded = await detail({ ...options, pending });
+  try {
+    await waitFor(() => reloaded.button("waiter.order.itemQueued"));
+    assert.equal(reloaded.button("waiter.order.itemQueued").disabled, true);
+    assert.equal(queueCalls, 1);
+    assert.equal(directCalls, 0);
+  } finally {
+    await reloaded.cleanup();
   }
 });
 

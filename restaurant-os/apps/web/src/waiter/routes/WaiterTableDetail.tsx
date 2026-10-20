@@ -52,6 +52,7 @@ import {
   executeOfflineMutation,
   OFFLINE_QUEUE_NETWORK_MODE,
   offlineQueueScopeFor,
+  useOfflineQueue,
 } from "../offline-queue";
 import {
   billRemainingCents,
@@ -127,6 +128,7 @@ export function WaiterTableDetail() {
   const now = useWaiterClock();
   const { demoMode } = useWaiterDemo();
   const offlineScope = useMemo(() => offlineQueueScopeFor(user), [user]);
+  const offline = useOfflineQueue(offlineScope);
   const queryClient = useQueryClient();
   const { blockBillRequestWithPendingProduction } = useOperationalFlags(token);
   const {
@@ -158,6 +160,14 @@ export function WaiterTableDetail() {
   const activeOrders = orders.filter((order) => order.status !== "CANCELLED");
   const draftOrder =
     activeOrders.find((order) => order.status === "DRAFT") ?? null;
+  const cancelDraftQueued = Boolean(
+    draftOrder &&
+    offline.pending.some(
+      (entry) =>
+        entry.spec.method === "PATCH" &&
+        entry.spec.path === `/orders/${draftOrder.id}/cancel`,
+    ),
+  );
   const [partySize, setPartySize] = useState(2);
   const [customerSearch, setCustomerSearch] = useState("");
   const deferredCustomerSearch = useDeferredValue(customerSearch.trim());
@@ -366,11 +376,27 @@ export function WaiterTableDetail() {
   });
 
   const cancelDraft = useMutation({
-    mutationFn: () =>
-      api.cancelOrder(token ?? "", draftOrder!.id, {
-        reason: t("waiter.reasons.draftCancelled"),
-      }),
-    onSuccess: refresh,
+    networkMode: OFFLINE_QUEUE_NETWORK_MODE,
+    mutationFn: () => {
+      if (!draftOrder) {
+        throw new WaiterRefusal(t("waiter.order.loadingDraft"));
+      }
+      return executeOfflineMutation(
+        token ?? "",
+        offlineScope,
+        "waiter.offline.cancelOrder",
+        {
+          path: `/orders/${draftOrder.id}/cancel`,
+          method: "PATCH",
+          body: { reason: t("waiter.reasons.draftCancelled") },
+        },
+      );
+    },
+    onSuccess: (result) => {
+      setError(null);
+      setNotice(result.queued ? t("waiter.order.cancelQueued") : null);
+      refresh();
+    },
     onError: mutationError(t("waiter.detail.errors.cancelOrder")),
   });
 
@@ -1081,12 +1107,21 @@ export function WaiterTableDetail() {
                 <ActionButton
                   icon={<Trash2 size={19} />}
                   label={
-                    cancelDraft.isPending
-                      ? t("waiter.detail.cancelling")
-                      : t("waiter.detail.cancel")
+                    cancelDraftQueued
+                      ? t("waiter.order.itemQueued")
+                      : cancelDraft.isPending
+                        ? t("waiter.detail.cancelling")
+                        : t("waiter.detail.cancel")
+                  }
+                  hint={
+                    cancelDraftQueued
+                      ? t("waiter.order.cancelQueued")
+                      : undefined
                   }
                   danger
-                  disabled={cancelDraft.isPending || demoMode}
+                  disabled={
+                    cancelDraft.isPending || cancelDraftQueued || demoMode
+                  }
                   onClick={() => cancelDraft.mutate()}
                 />
               )}
