@@ -262,8 +262,8 @@ describe('AuthService session generation', () => {
       const h = setup();
       // Exercise the public login path and the real signer; the fixture only
       // replaces password verification and persistence, never adds a nonce.
-      h.jwt.signAsync.mockImplementation(
-        (payload, options?: JwtSignOptions) => jwt.signAsync(payload, options),
+      h.jwt.signAsync.mockImplementation((payload, options?: JwtSignOptions) =>
+        jwt.signAsync(payload, options),
       );
       const first = await h.service.login(h.user.email, 'correct-password');
       const second = await h.service.login(h.user.email, 'correct-password');
@@ -294,7 +294,7 @@ describe('AuthService session generation', () => {
       expect(payloads[1].jti).not.toBe(payloads[0].jti);
 
       class KitchenController {
-        tickets() {}
+        tickets(this: void) {}
       }
       const context = {
         getClass: () => KitchenController,
@@ -305,11 +305,7 @@ describe('AuthService session generation', () => {
           request: Record<string, unknown>,
           context: never,
         ) => string | Promise<string>;
-        generateKey: (
-          context: never,
-          tracker: string,
-          name: string,
-        ) => string;
+        generateKey: (context: never, tracker: string, name: string) => string;
       };
       const trackerOf = (token: string) =>
         options.getTracker(
@@ -318,7 +314,9 @@ describe('AuthService session generation', () => {
         );
       const firstTracker = await trackerOf(first.accessToken);
       const secondTracker = await trackerOf(second.accessToken);
-      expect(firstTracker).toMatch(/^user:user-1:[0-9a-f]{16}\|203\.0\.113\.7$/);
+      expect(firstTracker).toMatch(
+        /^user:user-1:[0-9a-f]{16}\|203\.0\.113\.7$/,
+      );
       expect(secondTracker).not.toBe(firstTracker);
       expect(await trackerOf(first.accessToken)).toBe(firstTracker);
       expect(options.generateKey(context, secondTracker, 'default')).not.toBe(
