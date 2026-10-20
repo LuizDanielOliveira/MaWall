@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import { readSyntheticConfig, targetProof } from "../src/config.mjs";
@@ -122,6 +124,126 @@ class FakeAdapter {
     };
   }
 }
+
+test("heartbeat retries only its identical confirmation after transient failures", async () => {
+  for (const failure of ["timeout", "network", "server"]) {
+    const adapter = new FakeAdapter();
+    const bodies = [];
+    adapter.sendHeartbeat = createProcessAdapter(
+      { ...config(), timeoutMs: 10 },
+      async (_url, init) => {
+        bodies.push(init.body);
+        if (bodies.length === 1) {
+          if (failure === "server") return new Response(null, { status: 503 });
+          if (failure === "network") throw new TypeError("private transport detail");
+          return new Promise((_resolve, reject) => {
+            init.signal.addEventListener("abort", () =>
+              reject(new DOMException("private transport detail", "AbortError")),
+            );
+          });
+        }
+        return new Response(null, { status: 202 });
+      },
+    ).sendHeartbeat;
+    const ids = [FIRST_ID, CANCEL_ID];
+    const result = await executeSyntheticMonitor({
+      config: config(),
+      adapter,
+      createId: () => ids.shift(),
+    });
+    assert.equal(result.status, "HEALTHY", failure);
+    assert.equal(bodies.length, 2, failure);
+    assert.equal(bodies[0], bodies[1], "retry preserves observedAt and payload");
+    assert.equal(adapter.posts.length, 2, "order and cancellation are not retried");
+    assert.equal(adapter.cancelled, true);
+    assert.equal(adapter.state, null);
+  }
+});
+
+test("exhausted heartbeat timeout reports confirmation failure after verified cancellation", async () => {
+  const adapter = new FakeAdapter();
+  const bodies = [];
+  adapter.sendHeartbeat = createProcessAdapter(
+    { ...config(), timeoutMs: 10 },
+    async (_url, init) => {
+      bodies.push(JSON.parse(init.body));
+      if (bodies.at(-1).status === "failed") {
+        return new Response(null, { status: 202 });
+      }
+      return new Promise((_resolve, reject) => {
+        init.signal.addEventListener("abort", () =>
+          reject(new DOMException("private transport detail", "AbortError")),
+        );
+      });
+    },
+  ).sendHeartbeat;
+  const ids = [FIRST_ID, CANCEL_ID];
+  await assert.rejects(
+    executeSyntheticMonitor({ config: config(), adapter, createId: () => ids.shift() }),
+    (error) => {
+      assert.deepEqual(syntheticFailureLog(error), {
+        event: "synthetic_monitor_failed",
+        code: "SYNTHETIC_HEARTBEAT_TIMEOUT",
+        stage: "heartbeat",
+      });
+      return true;
+    },
+  );
+  assert.equal(adapter.posts.length, 2);
+  assert.equal(adapter.cancelled, true);
+  assert.equal(adapter.state, null);
+  assert.equal(bodies.length, 3);
+  assert.deepEqual(bodies[0], bodies[1]);
+  assert.equal(bodies[2].status, "failed");
+  assert.equal(bodies[2].stage, "heartbeat");
+  validateHeartbeat(bodies[2], config(), new Date(bodies[2].observedAt));
+});
+
+test("heartbeat rejects permanent HTTP failures once and bounds persistent server failures", async () => {
+  for (const status of [400, 401, 403, 409, 429, 500, 503]) {
+    let calls = 0;
+    const adapter = createProcessAdapter(config(), async () => {
+      calls += 1;
+      return new Response(null, { status });
+    });
+    await assert.rejects(adapter.sendHeartbeat({ status: "healthy" }), {
+      code: status >= 500
+        ? "SYNTHETIC_HEARTBEAT_UNAVAILABLE"
+        : "SYNTHETIC_HEARTBEAT_REJECTED",
+    });
+    assert.equal(calls, status >= 500 ? 2 : 1, `HTTP ${status}`);
+  }
+});
+
+test("failed state removal preserves recovery state and identifies the post-cancellation stage", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "mawall-synthetic-clear-"));
+  try {
+    const adapter = new FakeAdapter();
+    adapter.clearState = createProcessAdapter(config()).clearState;
+    const ids = [FIRST_ID, CANCEL_ID];
+    await assert.rejects(
+      executeSyntheticMonitor({
+        config: { ...config(), stateFile: directory },
+        adapter,
+        createId: () => ids.shift(),
+      }),
+      (error) => {
+        assert.deepEqual(syntheticFailureLog(error), {
+          event: "synthetic_monitor_failed",
+          code: "SYNTHETIC_STATE_CLEAR_FAILED",
+          stage: "state-clear",
+        });
+        return true;
+      },
+    );
+    assert.equal(adapter.cancelled, true);
+    assert.equal(adapter.posts.length, 2);
+    assert.equal(adapter.state.key, FIRST_ID);
+    assert.equal(adapter.heartbeats.at(-1).stage, "state-clear");
+  } finally {
+    await rm(directory, { recursive: true });
+  }
+});
 
 test("disabled monitor is inert", async () => {
   assert.deepEqual(readSyntheticConfig({}), { enabled: false });

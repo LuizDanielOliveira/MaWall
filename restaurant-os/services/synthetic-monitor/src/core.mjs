@@ -37,8 +37,10 @@ export async function executeSyntheticMonitor({
 
     stage = "cancel";
     await cancelAndVerify(config, adapter, state, accepted.trackingToken);
+    stage = "state-clear";
     await adapter.clearState(config.stateFile);
 
+    stage = "heartbeat";
     const observedAt = clock().toISOString();
     await adapter.sendHeartbeat({
       source: "synthetic-monitor",

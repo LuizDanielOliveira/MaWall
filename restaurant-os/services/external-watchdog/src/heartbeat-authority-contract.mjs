@@ -53,6 +53,8 @@ const STAGES = new Set([
   "replay",
   "tracking",
   "cancel",
+  "state-clear",
+  "heartbeat",
 ]);
 
 export function heartbeatStreamId(environment) {

@@ -229,6 +229,39 @@ test("legacy Alertmanager heartbeat remains on its explicit KV contract", async 
   );
 });
 
+test("post-cancellation failures preserve stage, alert severity and idempotent acceptance", async () => {
+  for (const [stage, code] of [
+    ["state-clear", "SYNTHETIC_STATE_CLEAR_FAILED"],
+    ["heartbeat", "SYNTHETIC_HEARTBEAT_TIMEOUT"],
+  ]) {
+    const environment = enabledEnvironment();
+    const deliveries = [];
+    const fetcher = healthyFetcher({
+      override: async (url, init) => {
+        if (!url.includes("discord.com")) return null;
+        deliveries.push(JSON.parse(init.body));
+        return new Response(null, { status: 204 });
+      },
+    });
+    const failed = heartbeat({ status: "failed", stage, code });
+    const first = await routeRequest(post("/heartbeat", failed), environment, {
+      now: NOW,
+      fetcher,
+    });
+    assert.equal(first.status, 202);
+    assert.equal((await currentHeartbeat(environment)).stage, stage);
+    assert.equal(deliveries.length, 1);
+    assert.match(deliveries[0].content, /^🔴 URGENTE/u);
+    assert.match(deliveries[0].content, /cancelamento.*foi confirmado/u);
+    const duplicate = await routeRequest(post("/heartbeat", failed), environment, {
+      now: new Date(NOW.getTime() + 1_000),
+      fetcher,
+    });
+    assert.equal((await duplicate.json()).code, "ALREADY_ACCEPTED");
+    assert.equal(deliveries.length, 1);
+  }
+});
+
 test("synthetic heartbeat uses the serialized authority for regression and conflict guards", async () => {
   const environment = enabledEnvironment();
   const first = heartbeat();

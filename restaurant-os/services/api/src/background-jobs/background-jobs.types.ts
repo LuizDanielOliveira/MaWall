@@ -331,6 +331,7 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
 /** Jobs cujo instante agendado faz parte da identidade dos efeitos. */
 export function isBackgroundJobSlotBased(name: string): boolean {
   return (
+    name === BackgroundJobName.StoreOrderReviewRedact ||
     name === BackgroundJobName.OperationalLoadCapture ||
     name === BackgroundJobName.OperationalAlertsScan ||
     name === BackgroundJobName.SinapseOutcomeEvaluate ||
@@ -343,6 +344,10 @@ export function isBackgroundJobSlotBased(name: string): boolean {
 /** Jobs cujo último slot concluído é persistido fora da retenção do BullMQ. */
 export function isBackgroundJobWatermarked(name: BackgroundJobName): boolean {
   return (
+    // O job diario sai da amostra dos ultimos 200 completed em poucos minutos.
+    // Seu ultimo sucesso precisa sobreviver a essa retencao, como os ciclos
+    // longos da Sinapse; o slot seguinte continua sendo uma nova execucao.
+    name === BackgroundJobName.StoreOrderReviewRedact ||
     name === BackgroundJobName.SinapseOutcomeEvaluate ||
     name === BackgroundJobName.SinapsePatternRefresh ||
     name === BackgroundJobName.SinapseConsolidationRun ||

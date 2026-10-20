@@ -53,6 +53,7 @@ describe('BackgroundJobProcessor', () => {
       cardMachinePayments?: unknown;
       /** A emissao da nota fiscal (`fiscal.issue`, F3). */
       fiscalEmission?: unknown;
+      storeOrderReviews?: unknown;
     } = {},
   ) {
     const { withPaymentServices = true } = opts;
@@ -260,7 +261,7 @@ describe('BackgroundJobProcessor', () => {
         (withPaymentServices ? paymentCharges : undefined) as never,
         (withPaymentServices ? refundIntents : undefined) as never,
         undefined,
-        undefined,
+        opts.storeOrderReviews as never,
         moduleRef as never,
         opts.fiscalEmission as never,
       ),
@@ -1195,6 +1196,122 @@ describe('BackgroundJobProcessor', () => {
       ),
     ).rejects.toBeInstanceOf(BackgroundJobLeaseLostError);
     expect(services.watermark.complete).not.toHaveBeenCalled();
+  });
+
+  it('preserva o sucesso diario da redacao, coalesce o mesmo slot e executa o proximo', async () => {
+    const context = new TenantContextService();
+    const reviews = {
+      redactExpiredComments: jest.fn(async () => {
+        expect(context.current()?.scope).toMatchObject({
+          kind: 'system',
+          name: 'background-job-execution',
+          subject: BackgroundJobName.StoreOrderReviewRedact,
+        });
+        return { branches: 1, redacted: 1, failed: 0 };
+      }),
+    };
+    const services = build(true, {}, { storeOrderReviews: reviews });
+    const today = scheduledAt.getTime();
+    let completed = 0;
+    services.watermark.claim.mockImplementation(
+      async (_name: string, at: Date) => at.getTime() > completed,
+    );
+    services.watermark.complete.mockImplementation(
+      async (_name: string, at: Date) => {
+        completed = at.getTime();
+      },
+    );
+    const dailyJob = (at: number) =>
+      job(
+        BackgroundJobName.StoreOrderReviewRedact,
+        at - 86_400_000,
+        { repeatJobKey: 'store-order-review-redact-v1' },
+        {
+          schemaVersion: 2,
+          source: 'job-scheduler',
+          schedulerId: 'store-order-review-redact-v1',
+        },
+        `repeat:store-order-review-redact-v1:${at}`,
+      );
+
+    await expect(
+      services.processor.process(dailyJob(today)),
+    ).resolves.toMatchObject({
+      executed: true,
+    });
+    await expect(services.processor.process(dailyJob(today))).resolves.toEqual({
+      executed: false,
+      reason: 'superseded',
+    });
+    await expect(
+      services.processor.process(dailyJob(today + 86_400_000)),
+    ).resolves.toMatchObject({ executed: true });
+    expect(reviews.redactExpiredComments.mock.calls).toHaveLength(2);
+    expect(services.watermark.complete).toHaveBeenNthCalledWith(
+      1,
+      BackgroundJobName.StoreOrderReviewRedact,
+      new Date(today),
+    );
+    expect(services.watermark.complete).toHaveBeenNthCalledWith(
+      2,
+      BackgroundJobName.StoreOrderReviewRedact,
+      new Date(today + 86_400_000),
+    );
+    expect(context.current()).toBeUndefined();
+  });
+
+  it.each(['throw', 'partial', 'lease-abort'])(
+    'nao confirma redacao diaria com falha %s',
+    async (failure) => {
+      const reviews = {
+        redactExpiredComments: jest.fn(async () => ({
+          branches: 1,
+          redacted: 0,
+          failed: failure === 'partial' ? 1 : 0,
+        })),
+      };
+      const services = build(true, {}, { storeOrderReviews: reviews });
+      if (failure === 'throw') {
+        reviews.redactExpiredComments.mockRejectedValueOnce(
+          new Error('redaction failed'),
+        );
+      } else if (failure === 'lease-abort') {
+        reviews.redactExpiredComments.mockImplementationOnce(async () => {
+          services.leaseController.abort(new BackgroundJobLeaseLostError());
+          return { branches: 1, redacted: 0, failed: 0 };
+        });
+      }
+
+      await expect(
+        services.processor.process(
+          job(BackgroundJobName.StoreOrderReviewRedact),
+        ),
+      ).rejects.toThrow();
+      expect(services.watermark.claim).toHaveBeenCalledWith(
+        BackgroundJobName.StoreOrderReviewRedact,
+        scheduledAt,
+      );
+      expect(services.watermark.complete).not.toHaveBeenCalled();
+    },
+  );
+
+  it('nao avanca o watermark diario com timestamp de criacao sem slot comprovado', async () => {
+    const reviews = {
+      redactExpiredComments: jest.fn(),
+    };
+    const services = build(true, {}, { storeOrderReviews: reviews });
+    await expect(
+      services.processor.process(
+        job(
+          BackgroundJobName.StoreOrderReviewRedact,
+          scheduledAt.getTime(),
+          {},
+          { schemaVersion: 1, source: 'scheduler' },
+        ),
+      ),
+    ).rejects.toThrow();
+    expect(services.watermark.claim).not.toHaveBeenCalled();
+    expect(reviews.redactExpiredComments).not.toHaveBeenCalled();
   });
 
   it('coalesce sobreposicao sem executar o handler', async () => {

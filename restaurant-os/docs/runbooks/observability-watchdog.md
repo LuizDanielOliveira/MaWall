@@ -10,6 +10,30 @@ configurado e o bucket privado de backup.
 O deploy e inerte ate a ativacao explicita. Sem `WATCHDOG_ACTIVATION`, tanto o
 Cron quanto os receivers respondem sem acessar rede, KV ou R2.
 
+## `FLEET_JOBS_DOWN` com fila corrente vazia
+
+Leia o motivo de `/health/fleet`, os heartbeats das lanes, `schedulerLagSeconds`,
+o próximo horário do scheduler e a data do dead letter mais recente. A idade de
+criação de um job `delayed` não significa atraso: ele pode estar agendado para
+amanhã. O total histórico da DLQ também não prova falha corrente.
+
+O job diário `store-order-review.redact` grava seu último slot concluído no
+`BackgroundJobWatermark`, fora da amostra dos últimos 200 jobs concluídos do
+BullMQ. Assim, centenas de `projection.catch-up` posteriores não apagam a prova
+da execução diária. Falha em qualquer filial, exceção ou perda de lease não
+confirma esse slot; repetir o mesmo slot concluído não repete a redação e o slot
+do dia seguinte continua elegível.
+
+Na primeira publicação dessa cobertura, não existe watermark histórico do job.
+Até a próxima execução natural, vale o baseline de inicialização já existente
+na observabilidade. Isso ainda não comprova a correção em produção. Não force
+redação nem preencha o watermark com um horário inferido só para obter verde.
+Após o próximo slot natural, confirme o evento de conclusão, o watermark
+`scheduler:store-order-review.redact` com o slot correto e `schedulerLagSeconds`
+estável depois de mais de 200 conclusões posteriores. Confirme também API e
+worker na versão nova; publicar somente a API não instala a escrita do watermark.
+Os limites de atraso, os alertas e a DLQ permanecem preservados.
+
 ## Checks e frequencias
 
 | Check                            | Recurso                                           | Frequencia |
