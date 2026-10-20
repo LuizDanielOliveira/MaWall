@@ -196,6 +196,9 @@ export class AuthService {
     return this.jwtService.signAsync(payload, {
       secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
       expiresIn,
+      // Separate legitimate sessions issued for the same account in the same
+      // second; authenticated rate limits fingerprint the complete token.
+      jwtid: randomUUID(),
     });
   }
 
