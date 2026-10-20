@@ -19,6 +19,7 @@ import {
 import {
   startTransition,
   useCallback,
+  useContext,
   useId,
   useEffect,
   useMemo,
@@ -29,9 +30,11 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useBranchSettingsContext } from "../app/use-branch-settings-context";
+import { EffectiveFeatureFlagsContext } from "../app/use-effective-feature-flags";
 import { useAuth } from "../auth/use-auth";
 import { getProductionErrorMessage } from "../components/production/production.utils";
 import { api, type KitchenTicket } from "../lib/api";
+import { releaseCapabilityQueryPolicy } from "../lib/effective-feature-flags";
 import { useRealtimeConnection } from "../realtime/use-realtime";
 import { formatTime } from "../ui/formatters";
 import { ExitPresence } from "../ui/exit-presence";
@@ -609,11 +612,21 @@ export function KdsBoard({
   // Sob o prefixo da fila: o refresh e a invalidacao realtime que refazem os
   // tickets refazem a dica junto. Falha da rota = sem selo, sem erro barulhento
   // (`retry: false`, nenhum toast). O bar nao chama rede (`kdsDepartureHints`).
+  //
+  // A rota vive no controller de chegada, atras de `DELIVERY_ENABLED`: casa sem
+  // entrega recebe 404 de proposito (UI-01). Ate 19/10/2026 o KDS consultava
+  // assim mesmo, a cada 30 s e a cada evento da fila: um 404 por ciclo no
+  // console e no teto de requisicoes da loja, para um selo que nunca aparece.
+  const featureFlags = useContext(EffectiveFeatureFlagsContext);
+  const departureHintsMounted =
+    featureFlags === null ||
+    releaseCapabilityQueryPolicy(featureFlags, "DELIVERY_ENABLED") === "mount";
   const departureHintsQuery = useQuery({
     queryKey: [kdsQueueKey(kind), KDS_DEPARTURE_HINTS_KEY],
     queryFn: ({ signal }) =>
       kdsDepartureHints(kind, token as string, { signal }),
-    enabled: Boolean(token) && !demo && kind === "kitchen",
+    enabled:
+      Boolean(token) && !demo && kind === "kitchen" && departureHintsMounted,
     refetchInterval: realtime.connected ? 30_000 : 15_000,
     retry: false,
   });
