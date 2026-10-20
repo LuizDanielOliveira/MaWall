@@ -2132,10 +2132,21 @@ export const MapboxDeliveryMap = memo(
             refreshMarkerVisibility();
           });
         };
+        const onMapResize = () => {
+          // O SDK pode atualizar o canvas antes da entrega do ResizeObserver.
+          // O proximo enquadramento precisa usar esse tamanho ja vigente.
+          const host = hostRef.current;
+          if (host)
+            hostSize.current = {
+              width: host.clientWidth,
+              height: host.clientHeight,
+            };
+          refreshMarkerVisibility();
+        };
         refreshMarkerVisibility();
         map.on("move", scheduleViewportRefresh);
         map.on("moveend", refreshMarkerVisibility);
-        map.on("resize", refreshMarkerVisibility);
+        map.on("resize", onMapResize);
         /*
          * A CAMERA OCUPA O MAPA. `movestart`/`zoomstart` ligam a razao
          * `camera` de `data-map-busy` e suspendem o laco; `moveend`/`zoomend`
@@ -2196,7 +2207,7 @@ export const MapboxDeliveryMap = memo(
           map.off("moveend", refreshMarkerVisibility);
           map.off("moveend", refreshRichPins);
           map.off("zoomend", syncDetailLevel);
-          map.off("resize", refreshMarkerVisibility);
+          map.off("resize", onMapResize);
           for (const type of CAMERA_EVENTS) map.off(type, syncCamera);
           cameraMoving.current = false;
           userGesture.current = false;

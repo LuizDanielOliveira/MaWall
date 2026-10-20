@@ -926,3 +926,83 @@ test("M12 — abrir/fechar o inspetor 5x nao redimensiona o canvas por quadro; `
   }
   assert.equal(live.size, 0, "o motor desligou os observadores ao desmontar");
 });
+
+test("resize do SDK antes do ResizeObserver enquadra usando o tamanho atual do host", async () => {
+  const live = new Set();
+  const PreviousObserver = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    constructor(callback) {
+      this.callback = callback;
+    }
+    observe(element) {
+      observers.observed += 1;
+      this.element = element;
+      live.add(this);
+    }
+    disconnect() {
+      observers.disconnected += 1;
+      live.delete(this);
+    }
+  };
+  const size = { width: 800, height: 600 };
+  const proto = window.HTMLElement.prototype;
+  const previousWidth = Object.getOwnPropertyDescriptor(proto, "clientWidth");
+  const previousHeight = Object.getOwnPropertyDescriptor(proto, "clientHeight");
+  Object.defineProperty(proto, "clientWidth", {
+    get: () => size.width,
+    configurable: true,
+  });
+  Object.defineProperty(proto, "clientHeight", {
+    get: () => size.height,
+    configurable: true,
+  });
+  let app;
+  let map;
+  try {
+    app = await mount(MapboxDeliveryMap, baseProps());
+    await flush();
+    map = created.at(-1);
+    assert.ok(map, "o Map nao nasceu");
+    const hostObserver = [...live].find((observer) =>
+      observer.element.classList.contains("rd-mbx-host"),
+    );
+    assert.ok(hostObserver, "o host tem observador de tamanho");
+    await act(async () => hostObserver.callback([]));
+    assert.equal(map.camera.length, 0, "o estilo ainda nao liberou o enquadramento");
+
+    // O SDK trata window.resize e emite resize depois de atualizar o canvas,
+    // antes de o navegador entregar o ResizeObserver do novo tamanho.
+    size.height = 200;
+    await act(async () => {
+      map.resize();
+      map.fire("resize");
+      map.fire("style.load");
+    });
+    await flush();
+    const fit = map.camera.find(([kind]) => kind === "fitBounds");
+    assert.ok(fit, "o estilo pronto liberou o enquadramento inicial");
+    const { top, bottom } = fit[1].padding;
+    assert.ok(
+      top + bottom < size.height,
+      `padding ${top}+${bottom} excede a altura atual ${size.height}`,
+    );
+
+    const cameraCalls = map.camera.length;
+    await act(async () => {
+      for (const observer of [...live])
+        observer.callback([{ target: observer.element }], observer);
+    });
+    assert.equal(
+      map.camera.length,
+      cameraCalls,
+      "a entrega posterior dos observadores nao reenquadra a camera",
+    );
+  } finally {
+    await app?.unmount();
+    globalThis.ResizeObserver = PreviousObserver;
+    Object.defineProperty(proto, "clientWidth", previousWidth);
+    Object.defineProperty(proto, "clientHeight", previousHeight);
+  }
+  assert.equal(live.size, 0, "os observadores foram desligados");
+  assert.equal(map.listenerCount, 0, "o listener de resize foi removido com os demais");
+});
