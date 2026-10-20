@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { runGateStep } from "../lib/gate-step-process.mjs";
+import { runGateStep, terminateOwnedTree } from "../lib/gate-step-process.mjs";
 
 const captured = { stdio: "pipe", encoding: "utf8", timeout: 5_000 };
 const sourcePath = new URL("../lib/gate-step-process.mjs", import.meta.url)
@@ -142,6 +142,7 @@ test("cleanup failure remains an indeterminate timeout and requires gate stop", 
 });
 
 function createTreeFixture(t) {
+  let stopped = false;
   const directory = mkdtempSync(join(tmpdir(), "mawall gate tree "));
   const fixture = join(directory, "fixture.cjs");
   const launcher = join(directory, "stage.cmd");
@@ -168,7 +169,7 @@ function createTreeFixture(t) {
       .map((file) => Number(readFileSync(join(directory, file), "utf8")));
   t.after(() => {
     // Only fixture PIDs created by this test, including on an assertion failure.
-    for (const pid of ownedPids()) {
+    for (const pid of stopped ? [] : ownedPids()) {
       try {
         process.kill(pid, "SIGKILL");
       } catch (error) {
@@ -182,23 +183,37 @@ function createTreeFixture(t) {
       retryDelay: 100,
     });
   });
-  return { directory, fixture, launcher, ownedPids };
+  return {
+    directory,
+    fixture,
+    launcher,
+    ownedPids,
+    markStopped: () => {
+      stopped = true;
+    },
+  };
 }
 
-async function assertTreeStopped({ directory, ownedPids }) {
+async function assertTreeStopped(
+  { directory, ownedPids, markStopped },
+  extraPids = [],
+) {
   assert.equal(
     ownedPids().length,
     3,
     "root, child and grandchild must all start",
   );
   // Check immediately after await, before any following stage would start.
-  for (const pid of ownedPids()) {
+  for (const pid of new Set([...ownedPids(), ...extraPids])) {
     assert.throws(
       () => process.kill(pid, 0),
       { code: "ESRCH" },
       `fixture PID ${pid} survived timeout`,
     );
   }
+  // Do not signal these numeric PIDs again after proving exit: a later
+  // process could reuse one while the test checks the stable heartbeat files.
+  markStopped();
   const pulses = ["root", "child", "grandchild"].map((role) =>
     join(directory, `${role}.pulse`),
   );
@@ -210,31 +225,81 @@ async function assertTreeStopped({ directory, ownedPids }) {
   );
 }
 
-for (const stdio of ["pipe", "inherit"]) {
-  test(`timeout terminates owned child and nested grandchild with ${stdio} stdio`, async (t) => {
-    const tree = createTreeFixture(t);
-    const { directory, fixture, launcher } = tree;
-    const started = Date.now();
-    const result = await runGateStep(
-      process.platform === "win32" ? `"${launcher}"` : process.execPath,
-      process.platform === "win32" ? [] : [fixture],
-      {
-        ...captured,
-        stdio,
-        timeout: 5_000,
-        shell: process.platform === "win32",
-        env: { ...process.env, GATE_TREE_FIXTURE: directory },
-      },
-    );
-    assert.equal(result.error?.code, "ETIMEDOUT");
-    assert.equal(result.status, null);
-    assert.equal(result.cleanupError, null);
-    assert.ok(
-      Date.now() - started < 15_000,
-      "timeout must return within its cleanup budget",
-    );
-    await assertTreeStopped(tree);
-  });
+for (const { stdio, forceNonzero = false } of [
+  { stdio: "pipe" },
+  { stdio: "inherit" },
+  { stdio: "pipe", forceNonzero: true },
+]) {
+  test(
+    `timeout terminates owned child and nested grandchild with ${stdio} stdio${forceNonzero ? " and a conservative nonzero cleanup result" : ""}`,
+    {
+      skip: forceNonzero && process.platform !== "win32",
+    },
+    async (t) => {
+      const tree = createTreeFixture(t);
+      const { directory, fixture, launcher } = tree;
+      const started = Date.now();
+      let rootPid;
+      const result = await runGateStep(
+        process.platform === "win32" ? `"${launcher}"` : process.execPath,
+        process.platform === "win32" ? [] : [fixture],
+        {
+          ...captured,
+          stdio,
+          timeout: 5_000,
+          shell: process.platform === "win32",
+          env: { ...process.env, GATE_TREE_FIXTURE: directory },
+        },
+        {
+          terminateTree(child) {
+            rootPid = child.pid;
+            return terminateOwnedTree(child, {
+              run(command, args, options) {
+                const killed = spawnSync(command, args, options);
+                // Run the real tree termination first. Model its benign shell
+                // race deterministically without making that result verified.
+                return forceNonzero
+                  ? {
+                      ...killed,
+                      status: 23,
+                      stderr: "controlled nonzero after real taskkill",
+                    }
+                  : killed;
+              },
+            });
+          },
+        },
+      );
+      assert.equal(result.error?.code, "ETIMEDOUT");
+      assert.equal(result.status, null);
+      assert.ok(
+        Date.now() - started < 15_000,
+        "timeout must return within its cleanup budget",
+      );
+      assert.ok(Number.isInteger(rootPid) && rootPid > 0);
+      // Includes cmd.exe itself on Windows, not just the three Node fixtures.
+      await assertTreeStopped(tree, [rootPid]);
+      if (process.platform === "win32" && result.cleanupError) {
+        assert.equal(result.cleanupError.code, "GATE_TREE_CLEANUP_FAILED");
+        const gate = readFileSync(
+          new URL("../gate-local.mjs", import.meta.url),
+          "utf8",
+        );
+        assert.match(
+          gate,
+          /if \(resultado\.cleanupError\) break;\s*if \(failFast\) break;/,
+        );
+        t.diagnostic(
+          "Owned fixture is stopped; nonzero taskkill remains INDETERMINADO and stops the gate.",
+        );
+      } else {
+        assert.equal(result.cleanupError, null);
+      }
+      if (forceNonzero) {
+        assert.equal(result.cleanupError?.code, "GATE_TREE_CLEANUP_FAILED");
+      }
+    },
+  );
 }
 
 for (const signal of ["SIGINT", "SIGTERM"]) {

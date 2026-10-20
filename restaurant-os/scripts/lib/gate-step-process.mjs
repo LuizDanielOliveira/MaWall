@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 const cleanupTimeoutMs = 10_000;
 const failure = (code, message) => Object.assign(new Error(message), { code });
 
-function terminateOwnedTree(child) {
+export function terminateOwnedTree(child, { run = spawnSync } = {}) {
   if (!child.pid) return;
   if (process.platform !== "win32") {
     try {
@@ -17,11 +17,13 @@ function terminateOwnedTree(child) {
 
   // Kill the tree BEFORE killing cmd/pnpm: after its parent exits, Windows
   // cannot reliably discover the descendants through that parent PID.
-  const killed = spawnSync(
-    "taskkill.exe",
-    ["/PID", String(child.pid), "/T", "/F"],
-    { windowsHide: true, encoding: "utf8", timeout: cleanupTimeoutMs },
-  );
+  const killed = run("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], {
+    windowsHide: true,
+    encoding: "utf8",
+    timeout: cleanupTimeoutMs,
+  });
+  // A shell may exit naturally while taskkill terminates its children. Keep
+  // any nonzero result inconclusive: root exit alone cannot prove tree exit.
   if (killed.error || killed.status !== 0) {
     throw failure(
       "GATE_TREE_CLEANUP_FAILED",
