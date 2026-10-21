@@ -100,10 +100,10 @@ function buildHarness(
   };
 
   const connections: AnyRecord = {
-    findScoped: jest.fn(async () => ({
+    findScoped: jest.fn().mockResolvedValue({
       ...CONNECTION,
       provider: options.provider ?? CONNECTION.provider,
-    })),
+    }),
   };
   const audit: AnyRecord = {
     create: jest.fn(async (input: AnyRecord) => {

@@ -61,7 +61,7 @@ function buildPrisma(state: {
   const commands = state.commands ?? [];
   const calls = {
     created: [] as AnyRecord[],
-    updated: [] as AnyRecord[],
+    updated: [] as Array<{ where: AnyRecord; data: AnyRecord }>,
     journal: [] as AnyRecord[],
     /** Escritas do estado do espelho na conexao (reviewSyncedAt/skipReason). */
     mirror: [] as AnyRecord[],
@@ -69,7 +69,7 @@ function buildPrisma(state: {
   const match = (row: AnyRecord, where: AnyRecord) =>
     Object.entries(where).every(([key, value]) => {
       if (value && typeof value === 'object' && 'in' in value) {
-        return (value.in as unknown[]).includes(row[key]);
+        return (value as { in: unknown[] }).in.includes(row[key]);
       }
       if (value && typeof value === 'object' && 'gte' in value) {
         return row[key] !== null && row[key] >= (value as AnyRecord).gte;
@@ -82,61 +82,64 @@ function buildPrisma(state: {
     });
 
   const prisma = {
-    $queryRaw: jest.fn(async () => connections),
+    $queryRaw: jest.fn(() => Promise.resolve(connections)),
     $transaction: jest.fn(
       (fn: (tx: unknown) => Promise<unknown>): Promise<unknown> => fn(prisma),
     ),
     channelReview: {
-      findFirst: jest.fn(
-        async ({ where }: AnyRecord) =>
-          reviews.find((row) => match(row, where)) ?? null,
+      findFirst: jest.fn(({ where }: { where: AnyRecord }) =>
+        Promise.resolve(reviews.find((row) => match(row, where)) ?? null),
       ),
-      findMany: jest.fn(async ({ where }: AnyRecord) =>
-        reviews.filter((row) => match(row, where)),
+      findMany: jest.fn(({ where }: { where: AnyRecord }) =>
+        Promise.resolve(reviews.filter((row) => match(row, where))),
       ),
-      count: jest.fn(
-        async ({ where }: AnyRecord) =>
-          reviews.filter((row) => match(row, where)).length,
+      count: jest.fn(({ where }: { where: AnyRecord }) =>
+        Promise.resolve(reviews.filter((row) => match(row, where)).length),
       ),
-      create: jest.fn(async ({ data }: AnyRecord) => {
+      create: jest.fn(({ data }: { data: AnyRecord }) => {
         calls.created.push(data);
         reviews.push({ id: `review-${reviews.length + 1}`, ...data });
-        return reviews.at(-1);
+        return Promise.resolve(reviews.at(-1));
       }),
-      updateMany: jest.fn(async ({ where, data }: AnyRecord) => {
-        const hits = reviews.filter((row) => match(row, where));
-        calls.updated.push({ where, data });
-        for (const hit of hits) Object.assign(hit, data);
-        return { count: hits.length };
-      }),
+      updateMany: jest.fn(
+        ({ where, data }: { where: AnyRecord; data: AnyRecord }) => {
+          const hits = reviews.filter((row) => match(row, where));
+          calls.updated.push({ where, data });
+          for (const hit of hits) Object.assign(hit, data);
+          return Promise.resolve({ count: hits.length });
+        },
+      ),
     },
     integrationConnection: {
-      findFirst: jest.fn(
-        async ({ where }: AnyRecord) =>
+      findFirst: jest.fn(({ where }: { where: AnyRecord }) =>
+        Promise.resolve(
           connections.find(
             (row) =>
               row.tenantId === where.tenantId &&
               // A consulta ao vivo procura a conexao da filial SEM id.
               sameIdOrAny(row, where.id),
           ) ?? null,
+        ),
       ),
-      findMany: jest.fn(async () => connections),
-      updateMany: jest.fn(async ({ where, data }: AnyRecord) => {
-        const hits = connections.filter(
-          (row) => row.tenantId === where.tenantId && row.id === where.id,
-        );
-        calls.mirror.push({ where, data });
-        for (const hit of hits) Object.assign(hit, data);
-        return { count: hits.length };
-      }),
+      findMany: jest.fn(() => Promise.resolve(connections)),
+      updateMany: jest.fn(
+        ({ where, data }: { where: AnyRecord; data: AnyRecord }) => {
+          const hits = connections.filter(
+            (row) => row.tenantId === where.tenantId && row.id === where.id,
+          );
+          calls.mirror.push({ where, data });
+          for (const hit of hits) Object.assign(hit, data);
+          return Promise.resolve({ count: hits.length });
+        },
+      ),
     },
     providerCommandJournal: {
-      findMany: jest.fn(async () => commands),
+      findMany: jest.fn(() => Promise.resolve(commands)),
       // `answer()` le o estado de envio da avaliacao antes de decidir entre
       // 409 e reenvio: sem este duplo o servico quebraria com TypeError, que
       // e um jeito de o teste passar sem provar nada.
-      findFirst: jest.fn(
-        async ({ where }: AnyRecord) =>
+      findFirst: jest.fn(({ where }: { where: AnyRecord }) =>
+        Promise.resolve(
           commands.find(
             (row) =>
               (where.connectionId === undefined ||
@@ -146,13 +149,18 @@ function buildPrisma(state: {
               (where.idempotencyKey === undefined ||
                 row.idempotencyKey === where.idempotencyKey),
           ) ?? null,
+        ),
       ),
-      updateMany: jest.fn(async ({ where, data }: AnyRecord) => {
-        const hits = commands.filter((row) => match(row, where));
-        hits.forEach((row) => Object.assign(row, data));
-        return { count: hits.length };
-      }),
-      upsert: jest.fn(async (args: AnyRecord) => {
+      updateMany: jest.fn(
+        ({ where, data }: { where: AnyRecord; data: AnyRecord }) => {
+          const hits = commands.filter((row) => match(row, where));
+          hits.forEach((row) => {
+            Object.assign(row, data);
+          });
+          return Promise.resolve({ count: hits.length });
+        },
+      ),
+      upsert: jest.fn((args: { create: AnyRecord; update: AnyRecord }) => {
         calls.journal.push(structuredClone(args));
         const previous = commands.find(
           (row) =>
@@ -161,11 +169,11 @@ function buildPrisma(state: {
         );
         if (previous) {
           Object.assign(previous, args.update);
-          return previous;
+          return Promise.resolve(previous);
         }
         const row = { id: `command-${commands.length + 1}`, ...args.create };
         commands.push(row);
-        return row;
+        return Promise.resolve(row);
       }),
     },
   };
@@ -190,25 +198,26 @@ function buildService(prisma: AnyRecord, adapter: AnyRecord | null = {}) {
   };
   const emitted: AnyRecord[] = [];
   const realtime: AnyRecord = {
-    emitToBranch: jest.fn((tenantId, branchId, event, data) =>
-      emitted.push({ tenantId, branchId, event, data }),
+    emitToBranch: jest.fn(
+      (tenantId: string, branchId: string, event: string, data: unknown) =>
+        emitted.push({ tenantId, branchId, event, data }),
     ),
   };
   const audits: AnyRecord[] = [];
   const audit: AnyRecord = {
-    create: jest.fn(async (input: AnyRecord) => {
+    create: jest.fn((input: AnyRecord) => {
       audits.push(input);
-      return input;
+      return Promise.resolve(input);
     }),
   };
   const killSwitch = { assert: jest.fn().mockResolvedValue({ allowed: true }) };
   const service = new ChannelReviewsService(
-    prisma as any,
-    connections as any,
-    registry as any,
-    realtime as any,
-    audit as any,
-    killSwitch as any,
+    prisma as never,
+    connections as never,
+    registry as never,
+    realtime as never,
+    audit as never,
+    killSwitch as never,
   );
   return { service, emitted, audits, registry, killSwitch };
 }
@@ -342,23 +351,25 @@ describe('mergeSummaries', () => {
 describe('ChannelReviewsService.syncDueConnections', () => {
   it('cria a avaliacao nova e anuncia por realtime SO com ids', async () => {
     const { prisma, calls } = buildPrisma({ reviews: [] });
-    const fetchReviews = jest.fn(async () => ({
-      items: [
-        {
-          id: 'ext-1',
-          rating: 4,
-          comment: 'demorou mas chegou quente',
-          customerName: 'Ana',
-          orderId: 'order-ext-1',
-          createdAt: '2026-07-30T12:00:00.000Z',
-          answered: false,
-          answer: null,
-        },
-      ],
-      page: 1,
-      size: 50,
-      hasNextPage: false,
-    }));
+    const fetchReviews = jest.fn(() =>
+      Promise.resolve({
+        items: [
+          {
+            id: 'ext-1',
+            rating: 4,
+            comment: 'demorou mas chegou quente',
+            customerName: 'Ana',
+            orderId: 'order-ext-1',
+            createdAt: '2026-07-30T12:00:00.000Z',
+            answered: false,
+            answer: null,
+          },
+        ],
+        page: 1,
+        size: 50,
+        hasNextPage: false,
+      }),
+    );
     const h = buildService(prisma, { fetchReviews });
 
     const result = await h.service.syncDueConnections(new Date());
@@ -406,23 +417,25 @@ describe('ChannelReviewsService.syncDueConnections', () => {
     });
     // O parceiro ainda devolve a avaliacao SEM resposta (a pagina dele demora
     // a refletir) e com o comentario atualizado.
-    const fetchReviews = jest.fn(async () => ({
-      items: [
-        {
-          id: 'ext-1',
-          rating: 4,
-          comment: 'novo texto',
-          customerName: 'Ana',
-          orderId: null,
-          createdAt: null,
-          answered: false,
-          answer: null,
-        },
-      ],
-      page: 1,
-      size: 50,
-      hasNextPage: false,
-    }));
+    const fetchReviews = jest.fn(() =>
+      Promise.resolve({
+        items: [
+          {
+            id: 'ext-1',
+            rating: 4,
+            comment: 'novo texto',
+            customerName: 'Ana',
+            orderId: null,
+            createdAt: null,
+            answered: false,
+            answer: null,
+          },
+        ],
+        page: 1,
+        size: 50,
+        hasNextPage: false,
+      }),
+    );
     const h = buildService(prisma, { fetchReviews });
 
     await h.service.syncDueConnections(new Date());
@@ -442,9 +455,7 @@ describe('ChannelReviewsService.syncDueConnections', () => {
     const forbidden = Object.assign(new Error('sem modulo'), {
       code: 'IFOOD_REVIEW_FORBIDDEN',
     });
-    const fetchReviews = jest.fn(async () => {
-      throw forbidden;
-    });
+    const fetchReviews = jest.fn(() => Promise.reject(forbidden));
     const h = buildService(prisma, { fetchReviews });
 
     const result = await h.service.syncDueConnections(new Date());
@@ -491,26 +502,28 @@ describe('ChannelReviewsService.syncDueConnections', () => {
         },
       ],
     });
-    const fetchReviews = jest.fn(async () => ({
-      items: [
-        {
-          id: 'ext-1',
-          rating: 4,
-          comment: 'ok',
-          customerName: 'Ana',
-          orderId: null,
-          createdAt: null,
-          answered: true,
-          answer: {
-            text: 'Obrigado pelo retorno!',
-            createdAt: '2026-07-31T10:00:00.000Z',
+    const fetchReviews = jest.fn(() =>
+      Promise.resolve({
+        items: [
+          {
+            id: 'ext-1',
+            rating: 4,
+            comment: 'ok',
+            customerName: 'Ana',
+            orderId: null,
+            createdAt: null,
+            answered: true,
+            answer: {
+              text: 'Obrigado pelo retorno!',
+              createdAt: '2026-07-31T10:00:00.000Z',
+            },
           },
-        },
-      ],
-      page: 1,
-      size: 50,
-      hasNextPage: false,
-    }));
+        ],
+        page: 1,
+        size: 50,
+        hasNextPage: false,
+      }),
+    );
     const h = buildService(prisma, { fetchReviews });
 
     const result = await h.service.syncDueConnections(new Date());
@@ -549,12 +562,14 @@ describe('ChannelReviewsService.syncDueConnections', () => {
         },
       ],
     });
-    const fetchReviews = jest.fn(async () => ({
-      items: [],
-      page: 1,
-      size: 50,
-      hasNextPage: false,
-    }));
+    const fetchReviews = jest.fn(() =>
+      Promise.resolve({
+        items: [],
+        page: 1,
+        size: 50,
+        hasNextPage: false,
+      }),
+    );
     const h = buildService(prisma, { fetchReviews });
 
     await h.service.syncDueConnections(new Date());
@@ -575,12 +590,14 @@ describe('ChannelReviewsService.syncDueConnections', () => {
     // incremental ficava DESLIGADA para sempre: a varredura voltava a bater
     // no teto de 20 paginas e as avaliacoes novas nunca entravam.
     const { prisma } = buildPrisma({ reviews: [] });
-    const fetchReviews = jest.fn(async () => ({
-      items: [],
-      page: 1,
-      size: 50,
-      hasNextPage: false,
-    }));
+    const fetchReviews = jest.fn(() =>
+      Promise.resolve({
+        items: [],
+        page: 1,
+        size: 50,
+        hasNextPage: false,
+      }),
+    );
     const h = buildService(prisma, { fetchReviews });
 
     await h.service.syncDueConnections(new Date());
@@ -618,12 +635,14 @@ describe('ChannelReviewsService.syncDueConnections', () => {
         },
       ],
     });
-    const fetchReviews = jest.fn(async () => ({
-      items: [],
-      page: 1,
-      size: 50,
-      hasNextPage: false,
-    }));
+    const fetchReviews = jest.fn(() =>
+      Promise.resolve({
+        items: [],
+        page: 1,
+        size: 50,
+        hasNextPage: false,
+      }),
+    );
     const h = buildService(prisma, { fetchReviews });
 
     await h.service.syncDueConnections(new Date());
@@ -636,12 +655,14 @@ describe('ChannelReviewsService.syncDueConnections', () => {
 
   it('primeira varredura da conexao vai SEM janela (nao ha espelho para partir)', async () => {
     const { prisma } = buildPrisma({ reviews: [] });
-    const fetchReviews = jest.fn(async () => ({
-      items: [],
-      page: 1,
-      size: 50,
-      hasNextPage: false,
-    }));
+    const fetchReviews = jest.fn(() =>
+      Promise.resolve({
+        items: [],
+        page: 1,
+        size: 50,
+        hasNextPage: false,
+      }),
+    );
     const h = buildService(prisma, { fetchReviews });
 
     await h.service.syncDueConnections(new Date());
@@ -655,22 +676,26 @@ describe('ChannelReviewsService.syncDueConnections', () => {
     // avaliacoes seguintes daquela pagina nao eram espelhadas.
     const { prisma } = buildPrisma({ reviews: [] });
     let first = true;
-    prisma.channelReview.create = jest.fn(async ({ data }: AnyRecord) => {
+    prisma.channelReview.create = jest.fn(({ data }: { data: AnyRecord }) => {
       if (first) {
         first = false;
-        throw Object.assign(new Error('unique'), { code: 'P2002' });
+        return Promise.reject(
+          Object.assign(new Error('unique'), { code: 'P2002' }),
+        );
       }
-      return { id: 'review-2', ...data };
+      return Promise.resolve({ id: 'review-2', ...data });
     });
-    const fetchReviews = jest.fn(async () => ({
-      items: [
-        { id: 'ext-1', rating: 5, answered: false, answer: null },
-        { id: 'ext-2', rating: 1, answered: false, answer: null },
-      ],
-      page: 1,
-      size: 50,
-      hasNextPage: false,
-    }));
+    const fetchReviews = jest.fn(() =>
+      Promise.resolve({
+        items: [
+          { id: 'ext-1', rating: 5, answered: false, answer: null },
+          { id: 'ext-2', rating: 1, answered: false, answer: null },
+        ],
+        page: 1,
+        size: 50,
+        hasNextPage: false,
+      }),
+    );
     const h = buildService(prisma, { fetchReviews });
 
     const result = await h.service.syncDueConnections(new Date());
@@ -684,12 +709,14 @@ describe('ChannelReviewsService.syncDueConnections', () => {
 
   it('respeita o intervalo: a segunda rodada seguida nao chama o parceiro', async () => {
     const { prisma } = buildPrisma({ reviews: [] });
-    const fetchReviews = jest.fn(async () => ({
-      items: [],
-      page: 1,
-      size: 50,
-      hasNextPage: false,
-    }));
+    const fetchReviews = jest.fn(() =>
+      Promise.resolve({
+        items: [],
+        page: 1,
+        size: 50,
+        hasNextPage: false,
+      }),
+    );
     const h = buildService(prisma, { fetchReviews });
     const now = new Date('2026-07-31T12:00:00.000Z');
 
@@ -898,7 +925,9 @@ describe('ChannelReviewsService.answer', () => {
     const { prisma } = buildPrisma({ reviews: [review()] });
     // Simula o perdedor: o updateMany condicionado a `answered:false` nao
     // alcanca linha nenhuma porque o vencedor ja commitou.
-    prisma.channelReview.updateMany = jest.fn(async () => ({ count: 0 }));
+    prisma.channelReview.updateMany = jest.fn(() =>
+      Promise.resolve({ count: 0 }),
+    );
     const h = buildService(prisma, {});
 
     await expect(
@@ -945,11 +974,13 @@ describe('estado do ESPELHO de avaliacoes (lista vazia nao e "nada pendente")', 
     // afirmava "nada pendente com o cliente" enquanto a loja acumulava
     // avaliacoes 1-2 estrelas sem resposta no app do parceiro.
     const { prisma, calls } = buildPrisma({ reviews: [] });
-    const fetchReviews = jest.fn(async () => {
-      throw Object.assign(new Error('403'), {
-        code: 'IFOOD_REVIEWS_FORBIDDEN',
-      });
-    });
+    const fetchReviews = jest.fn(() =>
+      Promise.reject(
+        Object.assign(new Error('403'), {
+          code: 'IFOOD_REVIEWS_FORBIDDEN',
+        }),
+      ),
+    );
     const h = buildService(prisma, { fetchReviews });
 
     const result = await h.service.syncDueConnections(new Date());
@@ -964,12 +995,14 @@ describe('estado do ESPELHO de avaliacoes (lista vazia nao e "nada pendente")', 
 
   it('rodada bem-sucedida LIMPA o motivo e carimba a hora', async () => {
     const { prisma, calls } = buildPrisma({ reviews: [] });
-    const fetchReviews = jest.fn(async () => ({
-      items: [],
-      page: 1,
-      size: 50,
-      hasNextPage: false,
-    }));
+    const fetchReviews = jest.fn(() =>
+      Promise.resolve({
+        items: [],
+        page: 1,
+        size: 50,
+        hasNextPage: false,
+      }),
+    );
     const h = buildService(prisma, { fetchReviews });
     const now = new Date('2026-08-01T12:00:00.000Z');
 
@@ -1184,19 +1217,21 @@ describe('ChannelReviewsService.fetchPartnerReview', () => {
 
   it('le o parceiro ao vivo e, se la ja ha resposta, marca o espelho como respondido com o texto DO PARCEIRO', async () => {
     const { prisma, calls, reviews } = buildPrisma({ reviews: [review()] });
-    const fetchReview = jest.fn(async () => ({
-      id: 'ext-1',
-      rating: 2,
-      comment: 'Frio',
-      customerName: 'Ana',
-      orderId: 'order-x',
-      createdAt: '2026-08-20T12:00:00.000Z',
-      answered: true,
-      answer: {
-        text: 'Sentimos muito.',
-        createdAt: '2026-08-21T09:00:00.000Z',
-      },
-    }));
+    const fetchReview = jest.fn(() =>
+      Promise.resolve({
+        id: 'ext-1',
+        rating: 2,
+        comment: 'Frio',
+        customerName: 'Ana',
+        orderId: 'order-x',
+        createdAt: '2026-08-20T12:00:00.000Z',
+        answered: true,
+        answer: {
+          text: 'Sentimos muito.',
+          createdAt: '2026-08-21T09:00:00.000Z',
+        },
+      }),
+    );
     const h = buildService(prisma, { fetchReview });
 
     const view = await h.service.fetchPartnerReview(USER, 'review-1');
@@ -1230,27 +1265,31 @@ describe('ChannelReviewsService.fetchPartnerReview', () => {
     };
     const { prisma, calls } = buildPrisma({ reviews: [local] });
     const h = buildService(prisma, {
-      fetchReview: jest.fn(async () => ({
-        id: 'ext-1',
-        rating: 5,
-        comment: null,
-        customerName: null,
-        orderId: null,
-        createdAt: null,
-        answered: false,
-        answer: null,
-      })),
+      fetchReview: jest.fn(() =>
+        Promise.resolve({
+          id: 'ext-1',
+          rating: 5,
+          comment: null,
+          customerName: null,
+          orderId: null,
+          createdAt: null,
+          answered: false,
+          answer: null,
+        }),
+      ),
     });
     const view = await h.service.fetchPartnerReview(USER, 'review-1');
     expect(view.mirror.answerText).toBe('na fila');
     expect(calls.updated).toHaveLength(0);
 
     const gone = buildService(prisma, {
-      fetchReview: jest.fn(async () => {
-        throw Object.assign(new Error('404'), {
-          code: 'IFOOD_REVIEW_NOT_FOUND',
-        });
-      }),
+      fetchReview: jest.fn(() =>
+        Promise.reject(
+          Object.assign(new Error('404'), {
+            code: 'IFOOD_REVIEW_NOT_FOUND',
+          }),
+        ),
+      ),
     });
     await expect(
       gone.service.fetchPartnerReview(USER, 'review-1'),

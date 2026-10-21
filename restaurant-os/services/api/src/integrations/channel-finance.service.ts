@@ -454,7 +454,14 @@ export function salesReportToCsv(report: FinanceSalesReport): string {
     let text = value ?? '';
     // Text from the partner must stay text when opened in a spreadsheet.
     // Monetary columns bypass this helper: negative debits remain numbers.
-    if (/^[\s\u0000-\u001f]*[=+\-@]/u.test(text)) text = `'${text}`;
+    let start = 0;
+    while (
+      start < text.length &&
+      (text.charCodeAt(start) <= 0x1f || /\s/u.test(text[start]))
+    ) {
+      start += 1;
+    }
+    if (/^[=+\-@]/u.test(text.slice(start))) text = `'${text}`;
     return /[;"\r\n]/u.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const lines = [SALES_CSV_SIGN_NOTE, header.join(';')];

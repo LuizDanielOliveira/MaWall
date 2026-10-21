@@ -202,7 +202,9 @@ describe('ChannelAvailabilityService production Catalog scope', () => {
         mappings: [mapping],
         groupProducts: ['produto-1'],
       });
-      const findGrant = jest.fn().mockResolvedValue(null);
+      const findGrant = jest
+        .fn<Promise<{ id: string } | null>, [unknown]>()
+        .mockResolvedValue(null);
       h.db.integrationProductionGrant = { findFirst: findGrant };
       const service = new ChannelAvailabilityService(
         h.db as never,
@@ -256,7 +258,7 @@ describe('ChannelAvailabilityService production Catalog scope', () => {
           adapterVersion: 1,
           merchantId: 'merchant-1',
           revokedAt: null,
-          expiresAt: { gt: expect.any(Date) },
+          expiresAt: { gt: expect.any(Date) as unknown },
         },
       });
       findGrant.mockResolvedValue({ id: 'catalog-grant' });

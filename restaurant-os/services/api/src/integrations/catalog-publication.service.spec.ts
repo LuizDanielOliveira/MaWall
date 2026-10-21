@@ -2272,12 +2272,12 @@ describe('CatalogPublicationService', () => {
       expect(h.updates).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            where: expect.objectContaining({ id: 'map-1' }),
+            where: expect.objectContaining({ id: 'map-1' }) as unknown,
             data: expect.objectContaining({
               metadata: expect.objectContaining({
                 optionImages: { 'mod-1': optionCache },
-              }),
-            }),
+              }) as unknown,
+            }) as unknown,
           }),
         ]),
       );

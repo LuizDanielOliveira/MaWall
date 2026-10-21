@@ -63,7 +63,7 @@ describe('scheduled kitchen fairness and grant races (PostgreSQL)', () => {
             IFOOD_PRODUCTION_GRANT_KEY: grantKey,
           })[key] ?? fallback,
       } as ConfigService,
-      { resolve: async () => JSON.stringify(credentials) } as never,
+      { resolve: () => Promise.resolve(JSON.stringify(credentials)) } as never,
       {} as never,
     );
   });
@@ -364,7 +364,9 @@ describe('scheduled kitchen fairness and grant races (PostgreSQL)', () => {
             return rows;
           };
         const value: unknown = Reflect.get(target, property);
-        return typeof value === 'function' ? value.bind(target) : value;
+        return typeof value === 'function'
+          ? (value.bind(target) as unknown)
+          : value;
       },
     });
     const results = await system(() =>

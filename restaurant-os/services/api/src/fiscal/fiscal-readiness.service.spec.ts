@@ -35,7 +35,11 @@ function setup(environment = 'HOMOLOGACAO', storage = true, proof = false) {
     residualLineMode: 'BLOCK',
   };
   const prisma = {
-    branchFiscalProfile: { findUnique: jest.fn().mockResolvedValue(profile) },
+    branchFiscalProfile: {
+      findUnique: jest
+        .fn<Promise<typeof profile>, []>()
+        .mockResolvedValue(profile),
+    },
     category: { findMany: jest.fn().mockResolvedValue([]) },
     product: {
       findMany: jest

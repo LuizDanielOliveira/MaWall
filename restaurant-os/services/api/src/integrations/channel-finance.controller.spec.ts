@@ -138,10 +138,10 @@ describe('partner financial downloads use the authoritative export permission', 
     downloadPath: null,
   });
   const finance = {
-    reconciliation: async () => monthly,
-    requestOnDemand: async () => status,
-    onDemandStatus: async () => status,
-    listOnDemand: async () => ({ items: [status, pending] }),
+    reconciliation: () => Promise.resolve(monthly),
+    requestOnDemand: () => Promise.resolve(status),
+    onDemandStatus: () => Promise.resolve(status),
+    listOnDemand: () => Promise.resolve({ items: [status, pending] }),
   };
   const controller = new ChannelFinanceController(finance as never);
 
@@ -222,7 +222,7 @@ describe('partner financial downloads use the authoritative export permission', 
     'listOnDemand',
     'onDemandStatus',
   ] as const)('%s disables HTTP caching of signed URLs', (method) => {
-    const headers: Array<{ name: string; value: string }> = Reflect.getMetadata(
+    const headers: unknown = Reflect.getMetadata(
       HEADERS_METADATA,
       handlerOf(ChannelFinanceController.prototype, method),
     );

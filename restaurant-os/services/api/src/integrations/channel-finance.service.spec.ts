@@ -914,6 +914,8 @@ describe('salesReportToCsv', () => {
     '\r\n=1',
     '\uFEFF=1',
     '\u000b=1',
+    '\u0000\t=1',
+    '\u001f \u0000+1',
     '="x;y"',
     'texto;"aspas"\r\nlinha',
     'retorno\risolado',
@@ -922,15 +924,16 @@ describe('salesReportToCsv', () => {
     async (value) => {
       const h = buildHarness({
         adapter: {
-          fetchSales: async () => ({
-            page: 1,
-            size: 1,
-            total: 1,
-            pageCount: 1,
-            beginSalesDate: '2025-08-01',
-            endSalesDate: '2025-08-08',
-            sales: [structuredClone(SALE)],
-          }),
+          fetchSales: () =>
+            Promise.resolve({
+              page: 1,
+              size: 1,
+              total: 1,
+              pageCount: 1,
+              beginSalesDate: '2025-08-01',
+              endSalesDate: '2025-08-08',
+              sales: [structuredClone(SALE)],
+            }),
         },
       });
       const report = await h.service.sales(USER, 'pub-1', {

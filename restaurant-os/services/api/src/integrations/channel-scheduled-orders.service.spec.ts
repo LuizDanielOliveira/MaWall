@@ -16,6 +16,10 @@ const DUE_LINK = {
   externalId: 'ext-1',
   preparationStartAt: new Date('2026-08-01T18:20:00.000Z'),
 };
+type LinkUpdate = {
+  where: { id: string };
+  data: Record<string, unknown>;
+};
 
 /** Politica que concede comanda: o caso em que o tick produz efeito. */
 const SOR_POLICY = {
@@ -29,31 +33,33 @@ const SOR_POLICY = {
 
 function buildHarness(
   options: {
-    due?: AnyRecord[];
+    due?: Array<typeof DUE_LINK>;
     policy?: AnyRecord | null;
     existingTickets?: number;
     order?: AnyRecord | null;
     /** Status devolvido pelo SELECT ... FOR UPDATE; null = pedido sumiu. */
     lockedStatus?: string | null;
-    mayProcessOrder?: (link: AnyRecord) => Promise<boolean>;
+    mayProcessOrder?: (link: typeof DUE_LINK) => Promise<boolean>;
   } = {},
 ) {
   const ticketCreates: AnyRecord[] = [];
   const ticketItemCreates: AnyRecord[] = [];
-  const linkUpdates: AnyRecord[] = [];
+  const linkUpdates: LinkUpdate[] = [];
   const emitted: AnyRecord[] = [];
   /** Ordem real das operacoes da transacao — e ela que prova o lock-primeiro. */
   const sequence: string[] = [];
   const tx: AnyRecord = {
     // SELECT ... FOR UPDATE na linha do pedido: e o unico $queryRaw da tx.
-    $queryRaw: jest.fn(async (query: AnyRecord) => {
+    $queryRaw: jest.fn((query: { strings: readonly string[] }) => {
       if (query.strings.join('').includes('"IntegrationConnection"')) {
         sequence.push('connection-lock');
-        return [{ id: DUE_LINK.connectionId }];
+        return Promise.resolve([{ id: DUE_LINK.connectionId }]);
       }
       sequence.push('lock');
-      if (options.lockedStatus === null) return [];
-      return [{ id: DUE_LINK.orderId, status: options.lockedStatus ?? 'SENT' }];
+      if (options.lockedStatus === null) return Promise.resolve([]);
+      return Promise.resolve([
+        { id: DUE_LINK.orderId, status: options.lockedStatus ?? 'SENT' },
+      ]);
     }),
     kitchenTicket: {
       count: jest.fn(async () => {
@@ -86,19 +92,22 @@ function buildHarness(
       ),
     },
     channelOrderLink: {
-      updateMany: jest.fn(async (args: AnyRecord) => {
+      updateMany: jest.fn((args: LinkUpdate) => {
         linkUpdates.push(args);
-        return { count: 1 };
+        return Promise.resolve({ count: 1 });
       }),
     },
   };
   const prisma: AnyRecord = {
-    $queryRaw: jest.fn(async (query: AnyRecord) => {
+    $queryRaw: jest.fn((query: { values: readonly unknown[] }) => {
       const rows = options.due ?? [DUE_LINK];
-      const cursorId = query.values.length > 3 ? query.values[3] : null;
-      return rows
-        .filter((row) => !cursorId || row.id > cursorId)
-        .slice(0, SCHEDULED_PAGE_SIZE);
+      const cursorId =
+        typeof query.values[3] === 'string' ? query.values[3] : null;
+      return Promise.resolve(
+        rows
+          .filter((row) => !cursorId || row.id > cursorId)
+          .slice(0, SCHEDULED_PAGE_SIZE),
+      );
     }),
     integrationAuthorityPolicy: {
       findUnique: jest.fn(async () =>
@@ -106,9 +115,9 @@ function buildHarness(
       ),
     },
     channelOrderLink: {
-      updateMany: jest.fn(async (args: AnyRecord) => {
+      updateMany: jest.fn((args: LinkUpdate) => {
         linkUpdates.push(args);
-        return { count: 1 };
+        return Promise.resolve({ count: 1 });
       }),
     },
     $transaction: jest.fn(async (fn: (client: AnyRecord) => Promise<unknown>) =>
@@ -123,7 +132,9 @@ function buildHarness(
   const service = new ChannelScheduledOrdersService(
     prisma as never,
     realtime as never,
-    { mayProcessOrder: options.mayProcessOrder ?? (async () => true) } as never,
+    {
+      mayProcessOrder: options.mayProcessOrder ?? (() => Promise.resolve(true)),
+    } as never,
   );
   return {
     service,
@@ -318,8 +329,8 @@ describe('scheduled authorization and bounded fairness', () => {
   it('passes 50 temporarily denied orders and revisits them after grant renewal', async () => {
     let renewed = false;
     const due = links(51);
-    const mayProcessOrder = jest.fn(
-      async (link: AnyRecord) => renewed || link.id === due[50].id,
+    const mayProcessOrder = jest.fn((link: typeof DUE_LINK) =>
+      Promise.resolve(renewed || link.id === due[50].id),
     );
     const h = buildHarness({ due, mayProcessOrder });
     expect(await h.service.openDuePreparations()).toEqual({
@@ -342,7 +353,7 @@ describe('scheduled authorization and bounded fairness', () => {
     const due = links(bound + 1);
     const h = buildHarness({
       due,
-      mayProcessOrder: async (link) => link.id === due[bound].id,
+      mayProcessOrder: (link) => Promise.resolve(link.id === due[bound].id),
     });
     expect(await h.service.openDuePreparations()).toEqual({
       scanned: bound,

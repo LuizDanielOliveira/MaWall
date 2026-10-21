@@ -13,7 +13,6 @@ import {
   ORDER_DETAIL_UNAVAILABLE_CODE,
   assignDriverBody,
   buildShippingExternalOrderPayload,
-  describeProviderError,
   describeReviewError,
   parseReview,
   parseReviewSummary,
