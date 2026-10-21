@@ -304,10 +304,29 @@ describe('Terminal Orders grants with real database and tenant enforcement', () 
   ti(
     'absent, expired and revoked authorizations fail; grant and revocation are audited',
     async () => {
+      await expect(service.overview({ tenantId, branchId })).resolves.toEqual({
+        tenantId,
+        certificationConfigured: true,
+        grants: [],
+      });
       await expect(
         assertTerminalOrdersGrantWithin(prisma, scope()),
       ).rejects.toThrow();
       const grant = await issue();
+      const grantedOverview = await service.overview({ tenantId, branchId });
+      expect(grantedOverview.tenantId).toBe(tenantId);
+      expect(grantedOverview.grants).toHaveLength(1);
+      expect(grantedOverview.grants[0]).toMatchObject({
+        id: grant.id,
+        tenantId,
+        branchId,
+        grantedBy: 'local-fixture-admin',
+        revokedBy: null,
+        reason: 'Disposable database fixture only',
+        evidenceRef: JSON.stringify(evidence),
+        evidence,
+        live: true,
+      });
       await expect(
         assertTerminalOrdersGrantWithin(prisma, scope()),
       ).resolves.toBe(grant.id);
@@ -324,6 +343,15 @@ describe('Terminal Orders grants with real database and tenant enforcement', () 
         actorId: 'local-fixture-admin',
         reason: 'Revoked in disposable fixture',
       });
+      const revokedOverview = await service.overview({ tenantId, branchId });
+      expect(revokedOverview.tenantId).toBe(tenantId);
+      expect(revokedOverview.grants[0]).toMatchObject({
+        id: grant.id,
+        grantedBy: 'local-fixture-admin',
+        revokedBy: 'local-fixture-admin',
+        evidence,
+        live: false,
+      });
       await expect(
         assertTerminalOrdersGrantWithin(prisma, scope()),
       ).rejects.toThrow();
@@ -335,6 +363,64 @@ describe('Terminal Orders grants with real database and tenant enforcement', () 
         'payment.terminal_orders.granted',
         'payment.terminal_orders.revoked',
       ]);
+    },
+  );
+
+  ti(
+    'overview checks the branch tenant even during cross-tenant platform reads',
+    async () => {
+      const otherTenantId = randomUUID();
+      await harness.createTenant(prisma, {
+        data: {
+          id: otherTenantId,
+          name: 'Other local grant fixture',
+          slug: `other-grant-${otherTenantId}`,
+        },
+      });
+      try {
+        const otherBranch = await harness.runInTenant(otherTenantId, () =>
+          prisma.branch.create({
+            data: {
+              tenantId: otherTenantId,
+              name: 'Other tenant branch',
+              slug: randomUUID(),
+            },
+          }),
+        );
+        await harness.tenantContext.runWithSystemScope(
+          {
+            name: 'test-fixture',
+            owner: 'TenantIsolationTestHarness',
+            reason:
+              'Conferir filtros de tenant da leitura administrativa no banco descartavel',
+          },
+          async () => {
+            await expect(
+              service.overview({ tenantId, branchId: randomUUID() }),
+            ).rejects.toThrow('Filial nao encontrada');
+            await expect(
+              service.overview({ tenantId, branchId: otherBranch.id }),
+            ).rejects.toThrow('Filial nao encontrada');
+            await expect(
+              service.overview({
+                tenantId: otherTenantId,
+                branchId: otherBranch.id,
+              }),
+            ).resolves.toEqual({
+              tenantId: otherTenantId,
+              certificationConfigured: true,
+              grants: [],
+            });
+          },
+        );
+      } finally {
+        await harness.runInTenant(otherTenantId, async () => {
+          await prisma.branch.deleteMany({
+            where: { tenantId: otherTenantId },
+          });
+          await prisma.tenant.deleteMany({ where: { id: otherTenantId } });
+        });
+      }
     },
   );
 

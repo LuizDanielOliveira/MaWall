@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { PlatformPersonalDataRead } from '../audit/platform-personal-data-read.decorator';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -16,6 +17,18 @@ import { TerminalOrdersGrantsService } from './terminal-orders-grants.service';
 export class TerminalOrdersGrantsController {
   constructor(private readonly grants: TerminalOrdersGrantsService) {}
 
+  @PlatformPersonalDataRead({
+    purpose:
+      'Conferir a liberacao da maquininha da filial antes de emitir ou revogar o grant: quem autorizou ou revogou, por qual motivo e com quais evidencias de aparelho e provedor.',
+    subjectTenantPath: 'tenantId',
+    records: [
+      'terminalOrdersGrant.grantedBy',
+      'terminalOrdersGrant.revokedBy',
+      'terminalOrdersGrant.reason',
+      'terminalOrdersGrant.evidenceRef',
+      'terminalOrdersGrant.evidence',
+    ],
+  })
   @Get()
   overview(
     @Param('tenantId') tenantId: string,

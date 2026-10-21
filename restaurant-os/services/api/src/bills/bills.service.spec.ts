@@ -583,6 +583,7 @@ describe('BillsService workflow guards', () => {
     };
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'locked' }]),
+      paymentCharge: { findFirst: jest.fn().mockResolvedValue(null) },
       bill: {
         findUnique: jest.fn().mockResolvedValue(lockedBill),
         update: jest.fn(({ data }: { data: Record<string, unknown> }) =>
@@ -864,6 +865,7 @@ describe('BillsService workflow guards', () => {
   it('commits the AI receipt in the same transaction as requesting the bill', async () => {
     const lease = { executionId: 'execution-1', leaseToken: 'lease-1' };
     const tx = {
+      paymentCharge: { findFirst: jest.fn().mockResolvedValue(null) },
       $queryRaw: jest
         .fn()
         .mockResolvedValueOnce([

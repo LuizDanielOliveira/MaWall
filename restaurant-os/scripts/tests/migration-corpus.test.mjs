@@ -25,6 +25,7 @@ import test from "node:test";
 import {
   MIGRATION_ROLLBACK_VERDICTS as V,
   planMigrationRollback,
+  splitSqlStatements,
 } from "../lib/migration-rollback.mjs";
 
 const migrationsDirectory = fileURLToPath(
@@ -82,6 +83,37 @@ test("todo plano do historico responde REVERSIVEL ou IRREVERSIVEL, sem meio-term
   // Numero medido, nao alvo: serve de contexto no log do CI.
   console.log(
     `[rollback] ${corpus.length} migrations: ${reversible.length} voltam por SQL, ${irreversible.length} so por restore.`,
+  );
+});
+
+test("disposicao outbox reconhece o constraint trigger mas continua exigindo restore", async () => {
+  const name = "20261021020000_outbox_notification_disposition";
+  const sql = await readFile(
+    join(migrationsDirectory, name, "migration.sql"),
+    "utf8",
+  );
+  const plan = planMigrationRollback({ name, sql });
+  const trigger = plan.statements.find(
+    (entry) => entry.rule === "create-constraint-trigger",
+  );
+  assert.ok(trigger, "constraint trigger de commit nao foi reconhecido");
+  assert.equal(
+    trigger.inverse,
+    'DROP TRIGGER IF EXISTS "OutboxNotificationDisposition_terminal_commit" ON "OutboxNotificationDisposition" RESTRICT;',
+  );
+  assert.equal(plan.verdict, V.IRREVERSIBLE);
+  assert.equal(plan.executable, false);
+  assert.ok(
+    plan.blockers.some((entry) => entry.rule === "alter-type-add-value"),
+  );
+  assert.ok(plan.blockers.some((entry) => entry.rule === "drop-constraint"));
+  assert.ok(
+    plan.blockers.some((entry) => entry.rule === "function-or-procedure"),
+  );
+  assert.equal(splitSqlStatements(plan.downSql).length, 0);
+  assert.doesNotMatch(
+    plan.downSql,
+    /DROP TRIGGER|DELETE FROM "_prisma_migrations"/u,
   );
 });
 

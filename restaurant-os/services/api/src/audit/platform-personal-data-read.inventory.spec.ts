@@ -46,6 +46,7 @@ const platformReads = platformRoutes.filter((route) => route.verb === 'GET');
 const LEITURAS_COM_DADO_PESSOAL: readonly string[] = [
   'GET /platform/provision-runs/:onboardingRunId',
   'GET /platform/tenants/:id',
+  'GET /platform/tenants/:tenantId/branches/:branchId/terminal-orders-grants',
 ];
 
 /**

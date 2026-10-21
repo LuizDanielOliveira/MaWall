@@ -653,15 +653,20 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "Instalacao BEFORE INSERT preserva comandos existentes e escritores sem revisao; testes no SQL integral impedem escopo alheio e revisao vencida; grants falhos revertem junto com journal",
   },
-  // Razoes atualizadas no adiamento de 17/10/2026, sem tocar caminho, regra
-  // ou SHA das excecoes. A prova PG de 23/09 mediu que o leitor com enum
-  // antigo REJEITA o valor novo. Novas cobrancas Orders e legado permanecem
-  // bloqueadas em producao mesmo com env=true; o perfil beta exige false.
-  // Consulta/cancelamento/liquidacao existentes sao preservados. Grants e
-  // hardware ainda nao liberam novas operacoes nesta entrega. Uma futura
-  // liberacao precisa rever convivencia N-1 e estas justificativas antes de
-  // habilitar escritores. Excecoes de schema nao autorizam operacao terminal.
-  // Evidencia: docs/releases/evidence/migration-terminal-enum-review-2026-09-23.md.
+  // Revisao de 21/10/2026: caminho, regra e hashes permanecem imutaveis.
+  // A prova PG de 23/09 mostra que o leitor PRE-enum REJEITA o valor novo;
+  // ela nao certifica convivencia com escritores Orders habilitados.
+  // O alvo de retorno desta entrega e 0f26a9a8e77bcd3763fa17296578453a9b95780b:
+  // seu schema Prisma foi conferido e JA reconhece os tres valores abaixo.
+  // Isso prova vocabulario de enum, nao rollback funcional/frota/hardware.
+  // O perfil beta continua false, e o legado permanece hard-off. Novas
+  // Orders reais exigem software pronto + opt-in + PRODUCTION_CERTIFIED e
+  // grant vigente com evidencia da filial/conta, revisto antes de reservar e
+  // de cada envio. Publicacao/ativacao nao podem conviver com leitor PRE-enum;
+  // qualquer troca do alvo de retorno exige nova verificacao dessa premissa.
+  // Evidencia historica (limite preservado):
+  // docs/releases/evidence/migration-terminal-enum-review-2026-09-23.md.
+  // Condicoes desta entrega: docs/releases/fiscal-terminal-readiness-2026-10-21.md.
   {
     path: "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
     rule: "alter-type-add-value",
@@ -670,7 +675,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     migrationSha256:
       "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
     rationale:
-      "TERMINAL aditivo sem default/backfill; PG prova old-reader/writer e rejeicao pelo leitor antigo. Novas cobrancas Orders e legado bloqueadas em producao inclusive env=true; beta false. Grants/hardware e convivencia N-1 devem ser revistos antes de liberar novos escritores; convergencia de cobranca existente preservada.",
+      "TERMINAL aditivo sem default/backfill. PG historico preserva valores antigos, mas leitor pre-enum rejeita TERMINAL. Alvo de retorno 0f26a9a8 ja declara o valor; nao aprova retorno a leitor pre-enum. Perfil beta off e legado hard-off; Orders exige opt-in, PRODUCTION_CERTIFIED e grant vigente da filial/conta antes da reserva/envio. Excecao de schema nao habilita operacao.",
   },
   {
     path: "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
@@ -680,7 +685,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     migrationSha256:
       "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
     rationale:
-      "CARD_TERMINAL_CREDIT sem default/backfill; novas cobrancas Orders e legado bloqueadas em producao inclusive env=true. Ledger so converge cobranca terminal preexistente; registro manual externo preserva seu metodo. Grants/hardware e convivencia N-1 pendentes para liberar novos escritores.",
+      "CARD_TERMINAL_CREDIT sem default/backfill; alvo de retorno 0f26a9a8 ja declara o metodo, sem estender a prova ao cliente pre-enum. Registro humano externo preserva seu metodo; ledger terminal exige cobranca confirmada. Perfil beta off, legado hard-off e novas Orders condicionadas a certificacao e grant vigente da filial/conta. Hardware/provedor nao homologados por esta excecao.",
   },
   {
     path: "services/api/prisma/migrations/20260826160000_maquininha_pareada_por_filial/migration.sql",
@@ -690,7 +695,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     migrationSha256:
       "24e31eff55f0d84b6a533c47e9aa4e6e0805335e14052ce4218c92f40f836791",
     rationale:
-      "CARD_TERMINAL_DEBIT sem default/backfill; novas cobrancas Orders e legado bloqueadas em producao inclusive env=true, com negativos de controller/kernel PG sem nova cobranca/ledger/rede. Liquidacao existente preservada. Grants/hardware e convivencia N-1 pendentes para liberar novos escritores.",
+      "CARD_TERMINAL_DEBIT sem default/backfill; alvo de retorno 0f26a9a8 ja declara o metodo, e leitor pre-enum continua incompativel com valores novos. Perfil beta off e legado hard-off; software pronto/env isolada nao substituem certificacao e grant vigente da filial/conta. Liquidacao/recuperacao existente preservadas; ativacao exige frota/leitor de retorno compativeis e prova externa.",
   },
   // PG18 pre-migration fixtures and historical readers: see
   // docs/releases/evidence/migration-review-local-2026-09-23.md.

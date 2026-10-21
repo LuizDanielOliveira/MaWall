@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import ts from 'typescript';
 import { INTEGRATION_TOPIC_CATALOG } from './event-topics';
 
 /**
@@ -135,6 +136,86 @@ function derivesTopicFromCatalog(source: string): boolean {
   return /\btopicForEvent\s*\(/.test(codeOnly(source));
 }
 
+/**
+ * O reparo administrativo precisa reconhecer o destino historico invalido.
+ * A excecao permite exatamente uma comparacao e um filtro findMany; nenhum
+ * uso como destino de escrita, alias ou nova referencia e autorizado.
+ */
+function isHistoricalReadOnlyTopic(
+  path: string,
+  source: string,
+  topic: string,
+) {
+  if (
+    path !== 'domain-events/outbox-notification-disposition.service.ts' ||
+    topic !== 'restaurant.payments.v1'
+  )
+    return false;
+  const code = codeOnly(source);
+  const tree = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true);
+  let literals = 0;
+  let declarations = 0;
+  let comparisons = 0;
+  let queries = 0;
+  let forbidden = false;
+  const visit = (node: ts.Node) => {
+    if (
+      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+      node.text === topic
+    )
+      literals++;
+    if (ts.isIdentifier(node) && node.text === 'LEGACY_TOPIC') {
+      const parent = node.parent;
+      if (
+        ts.isVariableDeclaration(parent) &&
+        parent.name === node &&
+        parent.initializer &&
+        ts.isStringLiteral(parent.initializer) &&
+        parent.initializer.text === topic
+      ) {
+        declarations++;
+      } else if (
+        ts.isBinaryExpression(parent) &&
+        parent.right === node &&
+        parent.operatorToken.kind ===
+          ts.SyntaxKind.ExclamationEqualsEqualsToken &&
+        ts.isPropertyAccessExpression(parent.left) &&
+        parent.left.name.text === 'topic'
+      ) {
+        comparisons++;
+      } else if (
+        ts.isPropertyAssignment(parent) &&
+        parent.initializer === node &&
+        parent.name.getText(tree) === 'topic'
+      ) {
+        const where = parent.parent.parent;
+        const call = where.parent.parent;
+        if (
+          ts.isPropertyAssignment(where) &&
+          where.name.getText(tree) === 'where' &&
+          ts.isCallExpression(call) &&
+          call.arguments[0] === where.parent &&
+          ts.isPropertyAccessExpression(call.expression) &&
+          call.expression.name.text === 'findMany' &&
+          ts.isPropertyAccessExpression(call.expression.expression) &&
+          call.expression.expression.name.text === 'outboxEvent'
+        ) {
+          queries++;
+        } else forbidden = true;
+      } else forbidden = true;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  return (
+    !forbidden &&
+    literals === 1 &&
+    declarations === 1 &&
+    comparisons === 1 &&
+    queries === 1
+  );
+}
+
 function productionSources(): Array<{ path: string; source: string }> {
   const files: Array<{ path: string; source: string }> = [];
   const walk = (directory: string) => {
@@ -209,10 +290,49 @@ describe('contrato: todo destino publicado existe no catalogo de topicos', () =>
   it('nenhum topico escrito a mao no codigo de producao esta fora do catalogo', () => {
     const forasteiros = productionSources().flatMap(({ path, source }) =>
       topicLiteralsIn(source)
-        .filter((topico) => !INTEGRATION_TOPIC_CATALOG.includes(topico))
+        .filter(
+          (topico) =>
+            !INTEGRATION_TOPIC_CATALOG.includes(topico) &&
+            !isHistoricalReadOnlyTopic(path, source, topico),
+        )
         .map((topico) => `${path}: ${topico}`),
     );
     expect(forasteiros).toEqual([]);
+  });
+
+  it('o destino historico so pode ser lido pelo reparo, nunca republicado ou alterado', () => {
+    const path = 'domain-events/outbox-notification-disposition.service.ts';
+    const topic = 'restaurant.payments.v1';
+    const source = productionSources().find(
+      (entry) => entry.path === path,
+    )!.source;
+    expect(isHistoricalReadOnlyTopic(path, source, topic)).toBe(true);
+    expect(
+      isHistoricalReadOnlyTopic(
+        'payments/refund-intent.service.ts',
+        source,
+        topic,
+      ),
+    ).toBe(false);
+    for (const mutation of [
+      'tx.outboxEvent.create({ data: { topic: LEGACY_TOPIC } });',
+      'tx.outboxEvent.updateMany({ data: { topic: LEGACY_TOPIC } });',
+      'const alias = LEGACY_TOPIC;',
+      "tx.outboxEvent.create({ data: { topic: 'restaurant.payments.v1' } });",
+      'tx.outboxEvent.updateMany({ data: { topic: "restaurant.payments.v1" } });',
+      'tx.outboxEvent.updateMany({ data: { topic: `restaurant.payments.v1` } });',
+    ]) {
+      expect(isHistoricalReadOnlyTopic(path, source + mutation, topic)).toBe(
+        false,
+      );
+    }
+    expect(
+      isHistoricalReadOnlyTopic(
+        path,
+        source.replace('topic: LEGACY_TOPIC', 'topic: other'),
+        topic,
+      ),
+    ).toBe(false);
   });
 
   it('a varredura estrutural acusa quem escreve no Outbox sem consultar o catalogo', () => {

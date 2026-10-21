@@ -54,9 +54,12 @@
     "Nesta retomada o dono autorizou concluir o bloqueio, atestar e integrar",
     "pelo protocolo. TERMINAL_ORDERS=false criada e relida via Railway CLI",
     "nos cinco servicos em production antes do merge, sem disparar deploys.",
-    "O catalogo recusa true em producao (TERMINAL_ORDERS_DEFERRED); nem flag",
-    "global nem grant liberam esta entrega. development/test explicitos",
-    "preservam os simuladores. TERMINAL_PAYMENTS continua false e trancado."
+    "Em 21/10/2026, o software manual e o grant por filial foram concluidos.",
+    "O perfil continua false. Producao exige opt-in, certificacao e grant",
+    "vigente da filial/conta; o padrao sem certificacao continua bloqueado",
+    "(TERMINAL_ORDERS_CERTIFICATION_REQUIRED). Provas fisicas e autorizacao",
+    "do provedor permanecem externas. Nenhuma chave foi ativada nem houve",
+    "deploy nesta entrega. TERMINAL_PAYMENTS continua false e trancado."
   ],
   "servicos": {
     "api": {

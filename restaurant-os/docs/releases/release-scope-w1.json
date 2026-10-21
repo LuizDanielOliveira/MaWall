@@ -57,9 +57,13 @@
     "TERMINAL_ORDERS": {
       "scope": "OUT",
       "resolved": [false],
-      "enforcement": ["ENV:TERMINAL_ORDERS", "WALL_CODE:TERMINAL_ORDERS_DEFERRED"],
+      "enforcement": [
+        "ENV:TERMINAL_ORDERS",
+        "WALL_CODE:TERMINAL_ORDERS_CERTIFICATION_REQUIRED",
+        "PRODUCTION_GRANT:TerminalOrdersGrant"
+      ],
       "walls": ["BLK-TEF-001"],
-      "reason": "Adiada pelo dono em 17/10/2026. Código bloqueia novas cobranças em produção e ambiente ausente mesmo com opt-in; env false confirmada nos cinco serviços. Consulta, cancelamento e liquidação de cobranças existentes preservados. Grant por filial, SmartApp e prova em aparelho real pendentes para liberação futura."
+      "reason": "O fluxo manual Smart/Pro foi implementado no código; isso não certifica aparelho ou provedor nem inclui a capacidade no GO W1. TERMINAL_ORDERS continua false no perfil beta e por padrão. Novas cobranças reais exigem opt-in explícito, certificação PRODUCTION_CERTIFIED (o padrão é UNVERIFIED) e TerminalOrdersGrant vigente para a filial e a conta do provedor. Consulta, cancelamento e recuperação de cobranças existentes permanecem disponíveis. Prova em aparelho real e liberação de produção continuam pendentes; SmartApp não faz parte desta entrega manual."
     },
     "PUBLIC_VOUCHER_ON_DELIVERY": {
       "scope": "IN",

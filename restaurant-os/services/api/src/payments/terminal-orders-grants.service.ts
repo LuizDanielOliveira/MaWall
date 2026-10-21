@@ -25,6 +25,11 @@ export class TerminalOrdersGrantsService {
   ) {}
 
   async overview(scope: Scope) {
+    const branch = await this.prisma.branch.findFirst({
+      where: { tenantId: scope.tenantId, id: scope.branchId },
+      select: { tenantId: true },
+    });
+    if (!branch) throw new NotFoundException('Filial nao encontrada.');
     const account = await this.prisma.paymentProviderAccount.findFirst({
       where: {
         tenantId: scope.tenantId,
@@ -41,6 +46,8 @@ export class TerminalOrdersGrantsService {
     });
     const now = new Date();
     return {
+      // The read audit resolves its subject from the verified database result.
+      tenantId: branch.tenantId,
       certificationConfigured: this.certified(),
       grants: grants.map((grant) => ({
         ...grant,

@@ -193,6 +193,56 @@ test("ALTER TYPE ADD VALUE e irreversivel porque o PostgreSQL nao remove valor",
   assert.equal(entry.inverse, null);
 });
 
+test("constraint trigger novo volta apenas com DROP TRIGGER RESTRICT na tabela correta", () => {
+  const sql = `CREATE CONSTRAINT TRIGGER "receipt complete" AFTER INSERT OR UPDATE
+    ON "audit"."Receipt" DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION "audit"."check_receipt"();`;
+  const plan = planMigrationRollback({ name: "20261021000000_trigger", sql });
+  assert.equal(plan.verdict, V.REVERSIBLE);
+  assert.equal(plan.executable, true);
+  assert.equal(plan.statements[0].rule, "create-constraint-trigger");
+  assert.equal(
+    plan.statements[0].inverse,
+    'DROP TRIGGER IF EXISTS "receipt complete" ON "audit"."Receipt" RESTRICT;',
+  );
+  assert.doesNotMatch(plan.downSql, /CASCADE|DROP FUNCTION|DROP CONSTRAINT/u);
+});
+
+test("funcao ou escrita junto do constraint trigger impede qualquer down parcial", () => {
+  const trigger = `CREATE CONSTRAINT TRIGGER receipt_complete AFTER INSERT
+    ON receipts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+    EXECUTE FUNCTION check_receipt();`;
+  const dependencies = [
+    `CREATE OR REPLACE FUNCTION check_receipt() RETURNS trigger LANGUAGE plpgsql
+      AS $$ BEGIN RETURN NULL; END; $$;`,
+    `UPDATE receipts SET complete = true;`,
+  ];
+  for (const dependency of dependencies) {
+    const plan = planMigrationRollback({
+      name: "20261021000000_guard",
+      sql: `${dependency}\n${trigger}`,
+    });
+    assert.equal(plan.verdict, V.IRREVERSIBLE);
+    assert.equal(plan.executable, false);
+    assert.equal(plan.blockerCount, 1);
+    assert.match(plan.downSql, /RESTORE/u);
+    assert.equal(splitSqlStatements(plan.downSql).length, 0);
+    assert.doesNotMatch(
+      plan.downSql,
+      /DROP TRIGGER|DELETE FROM "_prisma_migrations"/u,
+    );
+  }
+});
+
+test("substituir trigger existente nao passa pela regra de criacao nova", () => {
+  const entry = classifyStatement(
+    `CREATE OR REPLACE TRIGGER receipt_complete AFTER INSERT ON receipts
+      FOR EACH ROW EXECUTE FUNCTION check_receipt()`,
+  );
+  assert.equal(entry.verdict, V.IRREVERSIBLE);
+  assert.equal(entry.inverse, null);
+});
+
 test("DROP COLUMN e irreversivel: a coluna levou o dado", () => {
   const entry = classifyStatement('ALTER TABLE "Bill" DROP COLUMN "oldCents"');
   assert.equal(entry.verdict, V.IRREVERSIBLE);

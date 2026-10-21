@@ -383,6 +383,23 @@ describe('Terminal operator recovery with real journal and ledger (PK10)', () =>
     prisma.externalPaymentRecord.findMany({
       where: { tenantId, branchId, billId },
     });
+  const assertCommandReceipt = async (
+    key: string,
+    scope: string,
+    chargeId: string,
+  ) => {
+    const receipts = await prisma.idempotencyKey.findMany({
+      where: { tenantId, key },
+    });
+    expect(receipts).toEqual([
+      expect.objectContaining({
+        scope: `branch:${branchId}:${scope}`,
+        status: 'COMPLETED',
+        resourceType: 'PaymentCharge',
+        resourceId: chargeId,
+      }),
+    ]);
+  };
   const openAlert = (chargeId: string) =>
     prisma.operationalAlert.create({
       data: {
@@ -433,6 +450,11 @@ describe('Terminal operator recovery with real journal and ledger (PK10)', () =>
         ).phase,
       ).toBe('SETTLED');
       expect(await records(f.bill.id)).toHaveLength(1);
+      await assertCommandReceipt(
+        key,
+        'payment.terminal-charge.review',
+        f.charge.id,
+      );
     },
   );
   ti(
@@ -533,6 +555,11 @@ describe('Terminal operator recovery with real journal and ledger (PK10)', () =>
       ).toBe('SETTLED');
       expect(await records(f.bill.id)).toHaveLength(1);
       expect(await activeAlerts(f.charge.id)).toBe(0);
+      await assertCommandReceipt(
+        key,
+        'payment.terminal-charge.late-adopt',
+        f.charge.id,
+      );
     },
   );
   ti('adoption refuses a paid/closed target without rearming', async () => {
@@ -551,13 +578,27 @@ describe('Terminal operator recovery with real journal and ledger (PK10)', () =>
     async () => {
       const f = await setup(true);
       await openAlert(f.charge.id);
+      const key = randomUUID();
       const result = await f.controller.refundLateTerminalPayment(
         user,
         f.charge.id,
         { reason: 'Cliente recebeu outro meio' },
-        randomUUID(),
+        key,
       );
       expect(result.queued).toBe(true);
+      expect(
+        await f.controller.refundLateTerminalPayment(
+          user,
+          f.charge.id,
+          { reason: 'Cliente recebeu outro meio' },
+          key,
+        ),
+      ).toEqual(result);
+      await assertCommandReceipt(
+        key,
+        'payment.terminal-charge.late-refund',
+        f.charge.id,
+      );
       expect(
         (
           await listChargesNeedingAttention(prisma, user, {

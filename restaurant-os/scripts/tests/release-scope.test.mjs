@@ -83,6 +83,40 @@ test("o escopo W1 versionado e valido contra o Program Truth e as travas reais",
   assert.deepEqual(SCOPE.capabilities.AI_MODE.resolved, [BETA_PROFILE.AI_MODE]);
 });
 
+test("Smart/Pro manual implementada continua fora do W1, com certificacao e grant exigidos", () => {
+  const terminal = SCOPE.capabilities.TERMINAL_ORDERS;
+  assert.equal(BETA_PROFILE.TERMINAL_ORDERS, "false");
+  assert.equal(terminal.scope, "OUT");
+  assert.deepEqual(terminal.resolved, [false]);
+  assert.deepEqual(terminal.enforcement, [
+    "ENV:TERMINAL_ORDERS",
+    "WALL_CODE:TERMINAL_ORDERS_CERTIFICATION_REQUIRED",
+    "PRODUCTION_GRANT:TerminalOrdersGrant",
+  ]);
+  assert.deepEqual(terminal.walls, ["BLK-TEF-001"]);
+  assert.deepEqual(problemsOf(SCOPE), []);
+
+  // Uma capacidade ligada continua reprovando a leitura do W1, mesmo com
+  // software manual implementado; nao se inventa certificacao de producao.
+  const enabled = scopeReading();
+  enabled.version.featureFlags.TERMINAL_ORDERS = true;
+  assert.match(
+    scopeProductionReadingProblems(SCOPE, enabled, CONTEXT).join("\n"),
+    /TERMINAL_ORDERS resolve true .*\(OUT\)/u,
+  );
+
+  // Nao trocar a referencia real por uma guarda removida so para manter o
+  // texto antigo: o validador precisa continuar exigindo codigo existente.
+  const stale = clone(SCOPE);
+  stale.capabilities.TERMINAL_ORDERS.enforcement = [
+    "WALL_CODE:TERMINAL_ORDERS_DEFERRED",
+  ];
+  assert.match(
+    problemsOf(stale).join("\n"),
+    /TERMINAL_ORDERS_DEFERRED nao existe nas travas de producao/u,
+  );
+});
+
 /*
  * DECISAO DO DONO DE 12/10/2026 ("tudo ativado"). Ate 11/10 o W1 exigia
  * `AI_MODE=read-only` ("So leitura no GO"); agora exige `confirm`: a IA

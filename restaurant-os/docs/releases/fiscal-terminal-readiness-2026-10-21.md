@@ -21,7 +21,7 @@ O site Casa Brasa é um repositório separado: a correção WebKit está em `sit
 
 1. Regularizar a cobrança da Railway. Confirmar a disponibilidade do projeto antes de publicar.
 2. Publicar manualmente o último commit aprovado da `main`, usando **Deploy Latest Commit**. Não reimplantar um deployment antigo. Os gatilhos automáticos ficam suspensos até decisão explícita de retomá-los.
-3. Conferir o SHA publicado em cada perfil, execução das migrações, API/fleet, jobs, filas, notificações e monitor sintético. Usar `pnpm check:published-sha -- --sha=<SHA publicado> --strict` junto das verificações operacionais. Um merge não prova essa etapa.
+3. Conferir o SHA publicado em cada perfil, execução das migrações, API/fleet, jobs, filas, notificações e monitor sintético. Usar `pnpm check:published-sha -- --sha=<SHA publicado> --strict` junto das verificações operacionais. Depois de confirmar a publicação, atualizar a identificação do vigia externo com o SHA e roster efetivamente publicados, conforme [CONTRIBUTING.md](../../../CONTRIBUTING.md#depois-do-merge-deploy). Um merge não prova essa etapa.
 4. Para NFC-e, completar emitente, certificado, CSC, credenciais Focus e armazenamento privado de XML. O contador deve confirmar o enquadramento e os parâmetros reais. Resolver os bloqueios da tela e realizar homologação representativa na UF antes de habilitar emissão de produção.
 5. Para Smart/Pro, associar o aparelho à loja/POS no Mercado Pago, configurar PDV, reiniciar quando solicitado e conferir o modo. Produzir as evidências reais de venda, cancelamento, interrupção, retomada, liquidação e aprovação do provedor. Um administrador autorizado registra o grant da filial/conta, com validade e StepUp, e configura a certificação. As chaves não são ativadas automaticamente pelo código.
 6. No Mac, atualizar a pasta da branch Casa Brasa pelo aplicativo Git usado no computador e abrir novamente o Live Server. Se a animação falhar, abrir o mesmo endereço com `?diagnostico=animacoes` para obter o relatório copiável. Ele não depende de comandos Git e não envia dados automaticamente.
@@ -33,3 +33,5 @@ O site Casa Brasa é um repositório separado: a correção WebKit está em `sit
 - [Disposição administrativa do outbox](../runbooks/outbox-notification-disposition.md).
 
 As dependências externas acima não foram simuladas como concluídas. A liberação fiscal e de hardware continua separada da publicação do software.
+
+A auditoria histórica anterior a este lote, sobre `0f26a9a8`, encontrou 26 estados atestados e quatro sem atestação registrada: `7a70d70e` (PR #445), `d61a4338` (PR #450), `977fee50` (PR #453) e `f5811776` (PR #459). A atestação integral da nova árvore e a auditoria do novo merge devem ser conferidas separadamente; elas não apagam essas lacunas históricas.

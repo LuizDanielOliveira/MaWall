@@ -153,6 +153,27 @@ const KERNEL_OWNED_MONEY_ROUTES: Record<string, HttpCommandProof> = {
     service: 'PaymentChargesService',
     proof: 'payments/terminal-charge-lifecycle.integration.spec.ts',
   },
+  'POST /payments/charges/:id/terminal/review': {
+    scope: 'payment.terminal-charge.review',
+    controller: 'PaymentsController',
+    handler: 'reviewTerminalCharge',
+    service: 'TerminalOrderReviewService',
+    proof: 'payments/terminal-order-review.integration.spec.ts',
+  },
+  'POST /payments/charges/:id/terminal/late-payment/adopt': {
+    scope: 'payment.terminal-charge.late-adopt',
+    controller: 'PaymentsController',
+    handler: 'adoptLateTerminalPayment',
+    service: 'TerminalOrderReviewService',
+    proof: 'payments/terminal-order-review.integration.spec.ts',
+  },
+  'POST /payments/charges/:id/terminal/late-payment/refund': {
+    scope: 'payment.terminal-charge.late-refund',
+    controller: 'PaymentsController',
+    handler: 'refundLateTerminalPayment',
+    service: 'TerminalOrderReviewService',
+    proof: 'payments/terminal-order-review.integration.spec.ts',
+  },
   /**
    * O CARTAO DA POINT MINI NFC 2 (15/10/2026), com as metades na ordem inversa
    * da Pix e da maquininha integrada: a releitura no Mercado Pago vem ANTES do

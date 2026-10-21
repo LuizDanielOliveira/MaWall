@@ -532,6 +532,19 @@ const RULES = [
     }),
   },
   {
+    id: "create-constraint-trigger",
+    // Somente CREATE novo: substituir uma definicao anterior nao tem inverso
+    // derivavel. Nao remover a funcao nem dependencias por CASCADE. Outros
+    // comandos da migration continuam podendo exigir restore do plano inteiro.
+    match:
+      /^CREATE\s+CONSTRAINT\s+TRIGGER\s+("[^"]+"|\w+)\s+AFTER\s+(?:INSERT|UPDATE|DELETE)(?:\s+OR\s+(?:INSERT|UPDATE|DELETE))*\s+ON\s+((?:"[^"]+"|\w+)(?:\.(?:"[^"]+"|\w+))?)(?=\s|$)/iu,
+    plan: (groups) => ({
+      verdict: REVERSIBLE,
+      inverse: `DROP TRIGGER IF EXISTS ${qualified(groups[1])} ON ${qualified(groups[2])} RESTRICT;`,
+      note: "O constraint trigger nasceu aqui. Remove apenas sua definicao; preserva a funcao e RESTRICT recusa dependencias adicionais. Efeitos de dado nao sao desfeitos por este DROP.",
+    }),
+  },
+  {
     id: "function-or-procedure",
     match:
       /^(?:CREATE|REPLACE)\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE|TRIGGER)/iu,

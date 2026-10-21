@@ -813,6 +813,7 @@ describe('TableSessionsService merge', () => {
       billItem: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
       order: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       bill: { update: jest.fn().mockResolvedValue({}) },
+      paymentCharge: { findFirst: jest.fn().mockResolvedValue(null) },
       restaurantTable: { update: jest.fn().mockResolvedValue({}) },
       tableStatusHistory: { create: jest.fn().mockResolvedValue({}) },
       tableSessionEvent: {
