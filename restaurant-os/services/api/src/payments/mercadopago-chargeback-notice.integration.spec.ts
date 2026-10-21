@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
-import { BillStatus, TableSessionStatus, TableStatus } from '@prisma/client';
+import {
+  BillStatus,
+  Prisma,
+  TableSessionStatus,
+  TableStatus,
+} from '@prisma/client';
 import type { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { BillsService } from '../bills/bills.service';
@@ -371,6 +376,10 @@ describe('Topico de chargebacks do Mercado Pago contra Postgres (sem sessao, gua
     ]);
     await harness.runInTenant(tenantId, async () => {
       const original = await linha(charge.id);
+      expect(original).toMatchObject({
+        rail: 'PIX',
+        terminalOrderPayload: null,
+      });
       await prisma.paymentCharge.update({
         where: { id: charge.id },
         data: { updatedAt: new Date(Date.now() - 120_000) },
@@ -380,6 +389,9 @@ describe('Topico de chargebacks do Mercado Pago contra Postgres (sem sessao, gua
           ...original,
           id: randomUUID(),
           providerChargeId: 'MP_SECOND',
+          // Pix has no Orders snapshot. A read null must remain SQL NULL;
+          // spreading it unchanged writes JSON null, forbidden by the CHECK.
+          terminalOrderPayload: Prisma.DbNull,
           updatedAt: new Date(Date.now() - 90_000),
         },
       });
