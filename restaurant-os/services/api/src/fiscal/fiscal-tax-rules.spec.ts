@@ -1,0 +1,304 @@
+import { emptyFiscalCodes, type FiscalCodes } from './fiscal-codes';
+import { fiscalTaxIssues } from './fiscal-tax-rules';
+
+const context = { state: 'SP', date: new Date('2026-10-21T15:00:00Z') };
+const normal: FiscalCodes = {
+  ...emptyFiscalCodes(),
+  ncm: '21069090',
+  cfop: '5102',
+  cstIcms: '00',
+  origin: 0,
+  unit: 'UN',
+  icmsRate: '18.0000',
+  fcpRate: '0.0000',
+  pisCst: '01',
+  pisRate: '1.6500',
+  cofinsCst: '01',
+  cofinsRate: '7.6000',
+  pisCofinsBaseMode: 'NET_OF_ICMS',
+  cstIbsCbs: '000',
+  cClassTrib: '000001',
+  ibsUfRate: '0.1000',
+  ibsMunRate: '0.0000',
+  cbsRate: '0.9000',
+};
+
+describe('regras tributarias NFC-e compartilhadas entre prontidao e emissao', () => {
+  it('aceita configuracao normal completa sem inferir aliquotas', () => {
+    expect(fiscalTaxIssues(normal, 3, context)).toEqual([]);
+    expect(
+      fiscalTaxIssues({ ...normal, icmsRate: null }, 3, context),
+    ).toContainEqual({
+      field: 'icmsRate',
+      reason: 'TAX_PARAMETER_REQUIRED',
+    });
+  });
+
+  it.each(['101', '201', '202', '203'])(
+    'CSOSN %s continua proibido mesmo com aliquotas',
+    (csosn) => {
+      expect(fiscalTaxIssues({ ...normal, csosn }, 1, context)).toContainEqual({
+        field: 'csosn',
+        reason: 'NFCE_ICMS_NOT_ALLOWED',
+      });
+    },
+  );
+
+  it.each(['10', '30', '50', '51', '70'])(
+    'CST ICMS %s nao e liberado por cadastro completo',
+    (cstIcms) => {
+      expect(
+        fiscalTaxIssues({ ...normal, cstIcms }, 3, context),
+      ).toContainEqual({
+        field: 'cstIcms',
+        reason: 'NFCE_ICMS_NOT_ALLOWED',
+      });
+    },
+  );
+
+  it('confere CFOP conforme ICMS e limita a excecao 5949 ao RS, sem impor a NFC-e a regra CEST do modelo55', () => {
+    expect(
+      fiscalTaxIssues({ ...normal, cfop: '5405' }, 3, context),
+    ).toContainEqual({
+      field: 'cfop',
+      reason: 'NFCE_CFOP_INCOMPATIBLE',
+    });
+    const st = {
+      ...normal,
+      cstIcms: '60',
+      cfop: '5405',
+      icmsRate: null,
+      fcpRate: null,
+    };
+    expect(fiscalTaxIssues(st, 3, context)).toEqual([]);
+    expect(fiscalTaxIssues({ ...st, cest: '1700100' }, 3, context)).toEqual([]);
+    expect(
+      fiscalTaxIssues({ ...normal, cfop: '5949' }, 3, context),
+    ).toContainEqual({
+      field: 'cfop',
+      reason: 'NFCE_CFOP_INCOMPATIBLE',
+    });
+    expect(
+      fiscalTaxIssues({ ...normal, cfop: '5949', cstIcms: '90' }, 3, {
+        ...context,
+        state: 'RS',
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['RS', '90', '5949'],
+    ['ES', '90', '5949'],
+    ['SP', '40', '5949'],
+    ['AM', '40', '5949'],
+    ['CE', '90', '5405'],
+  ])(
+    'excecao regional %s CST%s CFOP%s nao e generalizada para outro CST',
+    (state, cstIcms, cfop) => {
+      expect(
+        fiscalTaxIssues(
+          {
+            ...normal,
+            cstIcms,
+            cfop,
+            ...(cstIcms === '40' ? { icmsRate: null, fcpRate: null } : {}),
+          },
+          3,
+          { ...context, state },
+        ),
+      ).toEqual([]);
+      expect(
+        fiscalTaxIssues({ ...normal, cstIcms: '00', cfop }, 3, {
+          ...context,
+          state,
+        }),
+      ).toContainEqual({ field: 'cfop', reason: 'NFCE_CFOP_INCOMPATIBLE' });
+    },
+  );
+
+  it('MEI modelo65 aceita apenas CSOSN102/300 e CFOP5102', () => {
+    const mei = { ...emptyFiscalCodes(), csosn: '102', cfop: '5102' };
+    expect(fiscalTaxIssues(mei, 4, context)).toEqual([]);
+    expect(fiscalTaxIssues({ ...mei, csosn: '300' }, 4, context)).toEqual([]);
+    expect(
+      fiscalTaxIssues({ ...mei, csosn: '500', cfop: '5405' }, 4, context),
+    ).toEqual(
+      expect.arrayContaining([
+        { field: 'csosn', reason: 'NFCE_ICMS_NOT_ALLOWED' },
+        { field: 'cfop', reason: 'NFCE_CFOP_INCOMPATIBLE' },
+      ]),
+    );
+  });
+
+  it('CST20 exige reducao ICMS e base FCP explicitamente, sem copiar a reducao do ICMS', () => {
+    const reduced = { ...normal, cstIcms: '20', fcpRate: '2.0000' };
+    expect(fiscalTaxIssues(reduced, 3, context)).toEqual(
+      expect.arrayContaining([
+        { field: 'icmsBaseReduction', reason: 'TAX_PARAMETER_REQUIRED' },
+        { field: 'fcpBaseReduction', reason: 'TAX_PARAMETER_REQUIRED' },
+      ]),
+    );
+    expect(
+      fiscalTaxIssues(
+        {
+          ...reduced,
+          icmsBaseReduction: '50.0000',
+          fcpBaseReduction: '0.0000',
+        },
+        3,
+        context,
+      ),
+    ).toEqual([]);
+  });
+
+  it('CSOSN900 com FCP proprio nao suportado bloqueia, nunca omite o FCP', () => {
+    expect(
+      fiscalTaxIssues(
+        {
+          ...normal,
+          csosn: '900',
+          fcpRate: '2.0000',
+          fcpBaseReduction: '0.0000',
+        },
+        1,
+        context,
+      ),
+    ).toContainEqual({
+      field: 'fcpRate',
+      reason: 'TAX_COMBINATION_UNSUPPORTED',
+    });
+  });
+
+  it.each(['pis', 'cofins'] as const)(
+    'CST de %s por quantidade/ST nao passa como pronto',
+    (tax) => {
+      for (const cst of ['03', '05']) {
+        expect(
+          fiscalTaxIssues({ ...normal, [tax + 'Cst']: cst }, 3, context),
+        ).toContainEqual({
+          field: tax + 'Cst',
+          reason: 'TAX_COMBINATION_UNSUPPORTED',
+        });
+      }
+    },
+  );
+
+  it('CRT2 exige ICMS normal mas nao impoe regime federal normal nem IBS/CBS de CRT3', () => {
+    const crt2 = {
+      ...emptyFiscalCodes(),
+      cstIcms: '00',
+      cfop: '5102',
+      icmsRate: '18.0000',
+      fcpRate: '0.0000',
+    };
+    expect(fiscalTaxIssues(crt2, 2, context)).toEqual([]);
+    expect(fiscalTaxIssues(crt2, 3, context)).toContainEqual({
+      field: 'pisCst',
+      reason: 'TAX_PARAMETER_REQUIRED',
+    });
+  });
+
+  it('base das contribuicoes e CST sao obrigatorios para rate cobrada, zero continua uma escolha explicita', () => {
+    expect(
+      fiscalTaxIssues({ ...normal, pisCofinsBaseMode: null }, 3, context),
+    ).toContainEqual({
+      field: 'pisCofinsBaseMode',
+      reason: 'TAX_PARAMETER_REQUIRED',
+    });
+    expect(
+      fiscalTaxIssues({ ...normal, pisRate: '0.0000' }, 3, context),
+    ).toEqual([]);
+    expect(
+      fiscalTaxIssues({ ...normal, pisCst: '07' }, 3, context),
+    ).toContainEqual({
+      field: 'pisRate',
+      reason: 'TAX_PARAMETER_INAPPLICABLE',
+    });
+  });
+
+  it('confere classificacao oficial, modelo NFC-e, grupo extra e reducoes', () => {
+    expect(
+      fiscalTaxIssues(
+        {
+          ...normal,
+          cstIbsCbs: '200',
+          cClassTrib: '200047',
+          ibsReduction: '40.0000',
+          cbsReduction: '40.0000',
+        },
+        3,
+        context,
+      ),
+    ).toEqual([]);
+    expect(
+      fiscalTaxIssues(
+        {
+          ...normal,
+          cstIbsCbs: '200',
+          cClassTrib: '200047',
+          ibsReduction: '60.0000',
+          cbsReduction: '40.0000',
+        },
+        3,
+        context,
+      ),
+    ).toContainEqual({
+      field: 'ibsReduction',
+      reason: 'IBS_CBS_REDUCTION_MISMATCH',
+    });
+    expect(
+      fiscalTaxIssues(
+        { ...normal, cstIbsCbs: '400', cClassTrib: '400001' },
+        3,
+        context,
+      ),
+    ).toContainEqual({
+      field: 'cClassTrib',
+      reason: 'IBS_CBS_CLASSIFICATION_INVALID',
+    });
+    expect(
+      fiscalTaxIssues(
+        { ...normal, cstIbsCbs: '620', cClassTrib: '620006' },
+        3,
+        context,
+      ),
+    ).toContainEqual({
+      field: 'cClassTrib',
+      reason: 'TAX_COMBINATION_UNSUPPORTED',
+    });
+  });
+
+  it('recusa percentual IBS/CBS divergente e dados de 2026 usados em 2027', () => {
+    expect(
+      fiscalTaxIssues({ ...normal, ibsUfRate: '0.2000' }, 3, context),
+    ).toContainEqual({
+      field: 'ibsUfRate',
+      reason: 'IBS_CBS_RATE_MISMATCH',
+    });
+    expect(
+      fiscalTaxIssues(normal, 3, {
+        ...context,
+        date: new Date('2027-01-01T12:00:00Z'),
+      }),
+    ).toContainEqual({
+      field: 'cstIbsCbs',
+      reason: 'TAX_RULES_YEAR_UNSUPPORTED',
+    });
+    // UTC ja virou o ano, mas o XML no Acre ainda tem data civil de 2026.
+    expect(
+      fiscalTaxIssues(normal, 3, {
+        state: 'AC',
+        date: new Date('2027-01-01T04:59:59Z'),
+      }),
+    ).toEqual([]);
+    expect(
+      fiscalTaxIssues(normal, 3, {
+        state: 'AC',
+        date: new Date('2027-01-01T05:00:00Z'),
+      }),
+    ).toContainEqual({
+      field: 'cstIbsCbs',
+      reason: 'TAX_RULES_YEAR_UNSUPPORTED',
+    });
+  });
+});

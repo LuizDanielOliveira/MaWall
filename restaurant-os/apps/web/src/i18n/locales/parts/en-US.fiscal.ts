@@ -4,6 +4,21 @@
  */
 const enUSFiscal = {
   fiscal: {
+    tax: {
+      title: "Tax calculation",
+      hint: "Complete with your accountant. Percentages accept up to four decimal places. Zero means a zero rate; an empty field means unspecified or inherited from the category. Rates are never selected automatically.",
+      netOfIcms: "Transaction value minus ICMS",
+      netOfIcmsFcp: "Transaction value minus ICMS and FCP",
+      gross: "Transaction value",
+      invalidNfce: "not allowed for this NFC-e",
+      reviewFields: "Review with your accountant: {{fields}}.",
+      affectedRecords: "Records with tax issues: {{count}}",
+      openProductHint:
+        "In Menu, open the listed product and its Tax receipt section to review its own fields and values inherited from the category.",
+      editLine: "Review fee",
+      moreRecords:
+        "{{count}} more records have issues. Correct the listed items and refresh to review the next ones.",
+    },
     workspace: {
       next: "Next step",
       resolve: "Resolve this requirement",
@@ -17,7 +32,8 @@ const enUSFiscal = {
       branchPending: "Branch requirements",
       serverPending: "MaWall requirements",
       serverHint: "The MaWall team needs to resolve:",
-      documentsPending: "Receipts and accountant files will appear here after issuance is enabled. First complete the company details, credentials and assistant checks.",
+      documentsPending:
+        "Receipts and accountant files will appear here after issuance is enabled. First complete the company details, credentials and assistant checks.",
     },
     panel: {
       kicker: "Tax receipt (NFC-e)",
@@ -64,6 +80,18 @@ const enUSFiscal = {
       coverage: "{{percent}}% of active products with codes",
     },
     blockers: {
+      TAX_RULES_YEAR_UNSUPPORTED: {
+        title: "Update MaWall tax rules",
+        detail:
+          "Issuance is blocked because the implemented tax rules do not cover this date. The MaWall team must update the calculation before releasing new receipts.",
+      },
+      TAX_CONFIGURATION_INVALID: {
+        title: "Review item taxation",
+        detail_one:
+          "{{count}} item has incompatible codes or calculation parameters. Review the fields indicated in its fiscal settings.",
+        detail_other:
+          "{{count}} items have incompatible codes or calculation parameters. Review the fields indicated in their fiscal settings.",
+      },
       branchTitle: "What is missing",
       mawallTitle: "With the MaWall team",
       mawallHint:
@@ -150,6 +178,21 @@ const enUSFiscal = {
       more_other: "And {{count}} more products.",
     },
     fields: {
+      icmsRate: "ICMS rate (%)",
+      icmsBaseReduction: "ICMS base reduction (%)",
+      fcpRate: "FCP rate (%)",
+      fcpBaseReduction: "FCP base reduction (%)",
+      icmsBenefitCode: "ICMS tax benefit (cBenef)",
+      pisCst: "PIS CST",
+      pisRate: "PIS rate (%)",
+      cofinsCst: "COFINS CST",
+      cofinsRate: "COFINS rate (%)",
+      pisCofinsBaseMode: "PIS/COFINS calculation base",
+      ibsUfRate: "State IBS rate (%)",
+      ibsMunRate: "Municipal IBS rate (%)",
+      cbsRate: "CBS rate (%)",
+      ibsReduction: "IBS rate reduction (%)",
+      cbsReduction: "CBS rate reduction (%)",
       ncm: "NCM",
       cfop: "CFOP",
       csosn: "CSOSN",
@@ -162,6 +205,30 @@ const enUSFiscal = {
       gtin: "GTIN",
     },
     hints: {
+      icmsRate:
+        "Percentage confirmed by your accountant; do not enter an estimate.",
+      icmsBaseReduction:
+        "ICMS base reduction applicable to this tax treatment.",
+      fcpRate:
+        "Enter 0 when FCP does not apply, after confirming with your accountant.",
+      fcpBaseReduction:
+        "FCP-specific reduction. This is not copied from ICMS; enter 0 for the full base.",
+      icmsBenefitCode: "State code when the tax benefit requires cBenef.",
+      pisCst: "Two-digit code defined by your accountant.",
+      pisRate: "PIS percentage when required by the CST.",
+      cofinsCst: "Two-digit code defined by your accountant.",
+      cofinsRate: "COFINS percentage when required by the CST.",
+      pisCofinsBaseMode:
+        "Your accountant confirms whether ICMS is excluded from the base.",
+      ibsUfRate:
+        "State rate before reduction, according to the period and classification.",
+      ibsMunRate:
+        "Municipal rate before reduction; zero must also be entered explicitly.",
+      cbsRate: "CBS rate before reduction.",
+      ibsReduction:
+        "Reduction compatible with the supplied tax classification.",
+      cbsReduction:
+        "Reduction compatible with the supplied tax classification.",
       ncm: "8 digits",
       cfop: "In-state sale: 5xxx",
       csosn: "Simples Nacional",
@@ -186,6 +253,27 @@ const enUSFiscal = {
     },
     choose: "Choose",
     reasons: {
+      NFCE_ICMS_NOT_ALLOWED:
+        "This ICMS tax treatment is not allowed on NFC-e. Check with your accountant.",
+      NFCE_CFOP_INCOMPATIBLE:
+        "The CFOP does not match this NFC-e tax treatment in this state.",
+      TAX_PARAMETER_REQUIRED:
+        "Ask your accountant for this parameter; an empty field does not mean zero.",
+      TAX_PARAMETER_INVALID: "Check this tax parameter's value and format.",
+      TAX_PARAMETER_INAPPLICABLE:
+        "This parameter does not apply to the selected tax treatment.",
+      TAX_COMBINATION_UNSUPPORTED:
+        "This tax combination is not supported for issuance yet. Contact support and your accountant.",
+      IBS_CBS_CLASSIFICATION_INVALID:
+        "Check cClassTrib and its CST against the classifications allowed on NFC-e.",
+      IBS_CBS_CLASSIFICATION_EXPIRED:
+        "This classification is not valid on the issue date.",
+      IBS_CBS_REDUCTION_MISMATCH:
+        "The reduction must match the tax classification confirmed by your accountant.",
+      IBS_CBS_RATE_MISMATCH:
+        "The rate does not match the rules in force on the issue date.",
+      TAX_RULES_YEAR_UNSUPPORTED:
+        "MaWall needs updated tax rules for this date before issuing receipts.",
       NCM_FORMAT: "NCM has 8 digits.",
       CFOP_FORMAT: "CFOP has 4 digits.",
       CFOP_NOT_INTERNAL_SALE: "On NFC-e the CFOP starts with 5.",
@@ -728,7 +816,8 @@ const enUSFiscal = {
       reissue: "Send again",
       reissued: "Receipt sent again.",
       dismiss: "Not now",
-      autoPrint: "Open the receipt print preview automatically on this register",
+      autoPrint:
+        "Open the receipt print preview automatically on this register",
       failed: "Could not finish. Try again.",
     },
     danfe: {

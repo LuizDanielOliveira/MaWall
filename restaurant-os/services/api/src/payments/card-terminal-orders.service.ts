@@ -33,17 +33,20 @@
  * `payment.terminal_charge.dispatched` e `.cancel_requested` NA MESMA
  * transacao do CAS que os marca, com o autor e sem dado de cartao.
  *
- * O QUE AINDA NAO ESTA AQUI, de proposito: o realtime e o aviso `order` e a
- * vigia (PK-09), a conferencia humana e o pagamento tardio adotado (PK-10), a
- * fila (PK-22). O ponto de chamada `onChargeFinal` ja existe e nao faz nada
- * ate o PK-22: o nucleo o chama nos desfechos sem dinheiro, e a liquidacao
- * (`payment-charges.service.ts`) nos desfechos com dinheiro, inclusive os da
- * varredura que nao passam por aqui.
+ * O aviso `order`, a vigia de dinheiro tardio e a busca da revisao humana
+ * convergem por este nucleo. A fila automatica (PK-22) e uma evolucao separada,
+ * nao um requisito para a cobranca manual. O ponto de chamada `onChargeFinal`
+ * fica disponivel para ela: nucleo e liquidacao o chamam depois do commit.
  *
  * Comentario sem acento de proposito (catraca de i18n).
  */
 
 import { createHash } from 'node:crypto';
+import {
+  assertTerminalOrdersGrantWithin,
+  assertTerminalOrdersProductionCeiling,
+  TerminalOrdersAuthorizationError,
+} from './terminal-orders-authorization';
 import {
   BadRequestException,
   ConflictException,
@@ -86,12 +89,14 @@ import {
   dispatchRetryDecision,
   isAccountChangedOpen,
   isAmountHeldMarker,
+  isLatePaymentMarker,
   notSentReasonFromMarker,
   notSentReasonOf,
   orderViuDinheiro,
   TERMINAL_ACCOUNT_CHANGED,
   TERMINAL_CANCELED_PREFIX,
   TERMINAL_EXPIRED_PREFIX,
+  TERMINAL_LATE_PAYMENT,
   TERMINAL_NOT_SENT_PREFIX,
   TERMINAL_ORDER_TTL,
   TERMINAL_ORDER_TTL_QUEUE,
@@ -217,6 +222,7 @@ type Locator = { tenantId: string; branchId: string; chargeId: string };
 
 /** As escritas que a reserva precisa, do servico de cobrancas. */
 export type CardTerminalOrdersDeps = {
+  getConfig?: (key: string) => unknown;
   prisma: PrismaService;
   registry: PointOrdersRegistry | undefined;
   logger: Logger;
@@ -259,6 +265,7 @@ export type CardTerminalOrdersDeps = {
    * se precisar. Nunca lanca.
    */
   resolverAvisoDeContaTrocada: (charge: PaymentCharge) => Promise<unknown>;
+  avisarPagamentoTardio?: (charge: PaymentCharge) => Promise<unknown>;
   /** `AuditLogService.createWithin`, quando o modulo a injeta. */
   auditar?: (
     tx: Prisma.TransactionClient,
@@ -430,6 +437,15 @@ export class CardTerminalOrdersService {
         message: erro.message,
       });
     }
+
+    const grantScope = {
+      tenantId,
+      branchId,
+      environment: conta.environment,
+      accountRef: conta.externalAccountRef,
+    };
+    assertTerminalOrdersProductionCeiling(grantScope, this.deps.getConfig);
+    await assertTerminalOrdersGrantWithin(tx, grantScope, this.agora());
 
     const dueCents = await this.deps.apurarSaldo(tx, {
       tenantId,
@@ -640,13 +656,44 @@ export class CardTerminalOrdersService {
       });
     }
     const candidato = candidatos.find((c) => c.publicId === alvo);
-    const aparelho = aparelhos.find((a) => a.publicId === alvo);
+    let aparelho = aparelhos.find((a) => a.publicId === alvo);
     if (!candidato || !aparelho) {
       throw new ConflictException({
         code: 'TERMINAL_CHOICE_REQUIRED',
         message: 'Escolha a maquininha para esta cobranca.',
       });
     }
+    // Coordinate with setup/unpair. The initial list is only a preference
+    // snapshot: readiness and occupancy must survive the same row lock that
+    // the administrator takes before changing a physical terminal's mode.
+    const current = await tx.$queryRaw<
+      Array<{
+        deviceId: string;
+        publicId: string;
+        label: string;
+        inService: boolean;
+        operatingMode: string | null;
+        modeRequestedAt: Date | null;
+        modeCheckedAt: Date | null;
+        setupOperationUntil: Date | null;
+      }>
+    >(
+      Prisma.sql`SELECT "deviceId", "publicId", "label", "inService", "operatingMode", "modeRequestedAt", "modeCheckedAt", "setupOperationUntil" FROM "PaymentTerminal" WHERE "tenantId"=${scope.tenantId} AND "branchId"=${scope.branchId} AND "publicId"=${alvo} AND "apiVersion"='ORDERS' FOR UPDATE`,
+    );
+    if (!current[0])
+      throw new NotFoundException({
+        code: 'TERMINAL_NOT_FOUND',
+        message: 'Maquininha nao encontrada nesta filial.',
+      });
+    aparelho = { ...aparelho, ...current[0] };
+    const busyNow = await aparelhosOcupados(tx, scope);
+    ocupados.clear();
+    for (const [deviceId, charge] of busyNow) ocupados.set(deviceId, charge);
+    candidato.readiness =
+      current[0].setupOperationUntil &&
+      current[0].setupOperationUntil > this.agora()
+        ? 'NOT_PDV'
+        : readinessOf(aparelho, ocupados.has(aparelho.deviceId));
     if (
       candidato.readiness === 'NEEDS_RESTART' ||
       candidato.readiness === 'NOT_PDV' ||
@@ -766,7 +813,17 @@ export class CardTerminalOrdersService {
               (dados.surface === 'QUEUE' ? 15 : 5) * 60_000,
           ),
         },
-        select: { id: true },
+      });
+      const payload = await this.pedidoDaOrder(linha, tx);
+      await tx.paymentCharge.update({
+        where: {
+          tenantId_branchId_id: {
+            tenantId: linha.tenantId,
+            branchId: linha.branchId,
+            id: linha.id,
+          },
+        },
+        data: { terminalOrderPayload: { ...payload } },
       });
       return linha.id;
     } catch (error) {
@@ -828,7 +885,11 @@ export class CardTerminalOrdersService {
       return this.viewDe(locator, userId);
     }
 
-    const pedido = await this.pedidoDaOrder(linha);
+    // A pre-migration RESERVED row may not have a snapshot yet. Freeze it in
+    // the same CAS as the dispatch marker, before any request can leave.
+    const pedido =
+      this.pedidoCongelado(linha) ??
+      (await this.pedidoDaOrder(linha, this.deps.prisma));
     const marcada = await this.casComAuditoria(
       (tx) =>
         tx.paymentCharge.updateMany({
@@ -843,6 +904,7 @@ export class CardTerminalOrdersService {
           data: {
             terminalDispatchedAt: this.agora(),
             terminalDispatchAttempts: 1,
+            terminalOrderPayload: { ...pedido },
           },
         }),
       (tx) =>
@@ -922,19 +984,64 @@ export class CardTerminalOrdersService {
     return provedorDaLinha(this.deps.registry, linha);
   }
 
-  /**
-   * O PEDIDO DA ORDER, montado da LINHA. `amountCents`, tipo, parcelas,
-   * aparelho e prazo vem da cobranca (gravados na reserva) e nao mudam entre
-   * tentativas. O nome da filial, o codigo da mesa, `family` e
-   * `printOnTerminal` sao lidos de novo a cada tentativa (nao ha coluna que os
-   * congele nesta migracao): se um deles mudar dentro da janela de 90 s, o
-   * provedor responde `409 idempotency_key_already_used` e a repeticao fecha a
-   * linha como envio NAO CONFIRMADO com vigia, nunca como "nao chegou"
-   * (`enviar`, tentativa > 1). Congelar os quatro numa coluna fica anotado para
-   * a migracao da fila (PK-22).
-   */
-  private async pedidoDaOrder(linha: PaymentCharge): Promise<CreatePointOrder> {
-    const aparelho = await this.deps.prisma.paymentTerminal.findFirst({
+  /** Snapshot validation also binds the stored input to its financial row. */
+  private pedidoCongelado(linha: PaymentCharge): CreatePointOrder | null {
+    const raw = linha.terminalOrderPayload;
+    if (!raw || Array.isArray(raw) || typeof raw !== 'object') return null;
+    const desc = raw.description;
+    if (!desc || Array.isArray(desc) || typeof desc !== 'object') return null;
+    const target = desc.target;
+    if (!target || Array.isArray(target) || typeof target !== 'object')
+      return null;
+    const validTarget =
+      target.kind === 'TABLE' && typeof target.code === 'string'
+        ? { kind: 'TABLE' as const, code: target.code }
+        : target.kind === 'BILL' &&
+            target.billId === linha.billId &&
+            typeof target.billId === 'string'
+          ? { kind: 'BILL' as const, billId: target.billId }
+          : null;
+    if (
+      !validTarget ||
+      typeof desc.branch !== 'string' ||
+      raw.chargeId !== linha.id ||
+      raw.amountCents !== linha.amountCents ||
+      raw.kind !== kindDaOrder(linha) ||
+      raw.installments !==
+        (kindDaOrder(linha) === 'credit' ? (linha.installments ?? 1) : 1) ||
+      raw.deviceId !== linha.terminalDeviceId ||
+      (raw.family !== null && raw.family !== 'SMART' && raw.family !== 'PRO') ||
+      typeof raw.printOnTerminal !== 'boolean' ||
+      (raw.platformId !== null &&
+        (typeof raw.platformId !== 'string' ||
+          !/^[A-Za-z0-9_-]{1,64}$/.test(raw.platformId))) ||
+      raw.expiration !==
+        (linha.terminalSurface === 'QUEUE'
+          ? TERMINAL_ORDER_TTL_QUEUE
+          : TERMINAL_ORDER_TTL)
+    )
+      return null;
+    return {
+      chargeId: linha.id,
+      amountCents: linha.amountCents,
+      kind: kindDaOrder(linha),
+      installments:
+        kindDaOrder(linha) === 'credit' ? (linha.installments ?? 1) : 1,
+      deviceId: linha.terminalDeviceId!,
+      family: raw.family,
+      printOnTerminal: raw.printOnTerminal,
+      platformId: raw.platformId,
+      expiration: raw.expiration,
+      description: { branch: desc.branch, target: validTarget },
+    };
+  }
+
+  /** Used once during reservation (or migration of a never-dispatched row). */
+  private async pedidoDaOrder(
+    linha: PaymentCharge,
+    db: Leitor,
+  ): Promise<CreatePointOrder> {
+    const aparelho = await db.paymentTerminal.findFirst({
       where: {
         tenantId: linha.tenantId,
         branchId: linha.branchId,
@@ -942,11 +1049,14 @@ export class CardTerminalOrdersService {
       },
       select: { family: true, printOnTerminal: true },
     });
-    const filial = await this.deps.prisma.branch.findFirst({
+    const filial = await db.branch.findFirst({
       where: { tenantId: linha.tenantId, id: linha.branchId },
       select: { name: true },
     });
-    const codigo = await codigoDaMesa(this.deps.prisma, linha, linha.billId);
+    const codigo = await codigoDaMesa(db, linha, linha.billId);
+    const configuredPlatform = this.deps.getConfig?.('MERCADOPAGO_PLATFORM_ID');
+    const platformId =
+      typeof configuredPlatform === 'string' ? configuredPlatform.trim() : '';
     return {
       chargeId: linha.id,
       amountCents: linha.amountCents,
@@ -960,6 +1070,7 @@ export class CardTerminalOrdersService {
       deviceId: linha.terminalDeviceId ?? '',
       family: familiaDe(aparelho?.family ?? null),
       printOnTerminal: aparelho?.printOnTerminal ?? false,
+      platformId: /^[A-Za-z0-9_-]{1,64}$/.test(platformId) ? platformId : null,
       description: terminalDescription({
         branchName: filial?.name ?? '',
         tableCode: codigo,
@@ -980,6 +1091,34 @@ export class CardTerminalOrdersService {
     pedido: CreatePointOrder,
     tentativa: number,
   ): Promise<void> {
+    // Revalidate after credential refresh, request preparation and dispatch
+    // CAS. Background retries enter here too. Recovery/cancellation of orders
+    // already sent remain available after revocation.
+    try {
+      assertTerminalOrdersProductionCeiling(linha, this.deps.getConfig);
+      await assertTerminalOrdersGrantWithin(
+        this.deps.prisma,
+        linha,
+        this.agora(),
+      );
+    } catch (error) {
+      if (!(error instanceof TerminalOrdersAuthorizationError)) throw error;
+      // Another attempt may have been in flight: retain the orphan-payment
+      // watch rather than claiming that the customer was not charged.
+      await this.fecharSobVigia(
+        linha,
+        `${TERMINAL_EXPIRED_PREFIX}UNCONFIRMED`,
+        { status: 'EXPIRED', intentId: null },
+      );
+      this.deps.logger.warn(
+        JSON.stringify({
+          event: 'terminal_order_authorization_denied',
+          chargeRef: opaqueOperationalRef(linha.id),
+          attempt: tentativa,
+        }),
+      );
+      return;
+    }
     let snapshot: PointOrderSnapshot;
     try {
       snapshot = await cliente.createOrder(pedido);
@@ -1297,6 +1436,182 @@ export class CardTerminalOrdersService {
   // A CONVERGENCIA — um metodo, quatro portas.
   // =========================================================================
 
+  /** A notice supplies only an order ID. Provider identity and the fresh GET
+   * bind an orphan response to its original charge; callback money is ignored. */
+  async receiveOrderNotice(
+    locator: Locator,
+    orderId: string,
+  ): Promise<boolean> {
+    if (this.deps.prisma.hasAmbientTransaction())
+      throw new Error('PAYMENT_TERMINAL_ORDER_NOTICE_INSIDE_TRANSACTION');
+    const row = await this.ler(locator);
+    if (row.terminalIntentId && row.terminalIntentId !== orderId) return false;
+    if (!row.terminalIntentId && !row.terminalDispatchedAt) return false;
+    const provider = await this.provedorOuMotivo(row);
+    if (!provider.ok) throw new PointOrderError('REVOKED');
+    const snapshot = await provider.cliente.getOrder(orderId);
+    if (
+      snapshot.orderId !== orderId ||
+      snapshot.externalReference !== row.id ||
+      snapshot.terminalId !== row.terminalDeviceId
+    ) {
+      this.deps.logger.error(
+        JSON.stringify({
+          event: 'terminal_order_notice_identity_mismatch',
+          chargeRef: opaqueOperationalRef(row.id),
+        }),
+      );
+      return false;
+    }
+    if (!row.terminalIntentId) {
+      const linked = await this.deps.prisma.paymentCharge.updateMany({
+        where: {
+          tenantId: row.tenantId,
+          branchId: row.branchId,
+          id: row.id,
+          terminalIntentId: null,
+          terminalDispatchedAt: { not: null },
+          status: row.status,
+        },
+        data: { terminalIntentId: snapshot.orderId },
+      });
+      if (linked.count !== 1) return false;
+    }
+    await this.aplicarRetrato(await this.ler(locator), snapshot);
+    return true;
+  }
+
+  private async watchClosed(row: PaymentCharge): Promise<boolean> {
+    if (isLatePaymentMarker(row.settleError)) {
+      await this.deps.avisarPagamentoTardio?.(row);
+      return true;
+    }
+    const provider = await this.provedorOuMotivo(row);
+    if (!provider.ok) return false;
+    try {
+      if (row.terminalIntentId) {
+        const snapshot = await provider.cliente.getOrder(row.terminalIntentId);
+        if (
+          snapshot.orderId !== row.terminalIntentId ||
+          snapshot.terminalId !== row.terminalDeviceId
+        )
+          return false;
+        await this.aplicarRetrato(row, snapshot);
+      } else if (row.terminalDispatchedAt) {
+        // Unknown order ID after a lost POST response. Search is read-only;
+        // never retry creating a new order after the dispatch window closed.
+        const hits = await provider.cliente.searchPaymentsByExternalReference(
+          row.id,
+        );
+        const paid = hits.find(
+          (hit) =>
+            hit.externalReference === row.id &&
+            hit.accountRef === row.accountRef &&
+            hit.liveMode === (row.environment === 'production') &&
+            hit.currency === 'BRL' &&
+            hit.status === 'approved' &&
+            hit.statusDetail === 'accredited' &&
+            Number.isSafeInteger(hit.amountCents) &&
+            (hit.amountCents ?? 0) > 0,
+        );
+        if (!paid) return true;
+        const changed = await this.deps.prisma.paymentCharge.updateMany({
+          where: {
+            tenantId: row.tenantId,
+            branchId: row.branchId,
+            id: row.id,
+            status: row.status,
+            providerChargeId: null,
+            terminalIntentId: null,
+          },
+          data: {
+            providerChargeId: paid.providerPaymentId,
+            settleError: TERMINAL_LATE_PAYMENT,
+          },
+        });
+        if (changed.count === 1) await this.depoisDaTransicao(row, 'late');
+      }
+      return true;
+    } catch (error) {
+      this.deps.logger.warn(
+        JSON.stringify({
+          event: 'terminal_order_watch_failed',
+          chargeRef: opaqueOperationalRef(row.id),
+          ...safeErrorDescriptor(error),
+        }),
+      );
+      return false;
+    }
+  }
+
+  /** The operator reported approval but the order still requires review.
+   * Search only; neither an empty index nor an outage permits a new charge. */
+  private async searchReviewedPayment(row: PaymentCharge): Promise<boolean> {
+    const provider = await this.provedorOuMotivo(row);
+    if (!provider.ok) return false;
+    try {
+      if (row.terminalIntentId) {
+        const snapshot = await provider.cliente.getOrder(row.terminalIntentId);
+        if (
+          snapshot.orderId !== row.terminalIntentId ||
+          snapshot.externalReference !== row.id ||
+          snapshot.terminalId !== row.terminalDeviceId
+        )
+          return false;
+        await this.aplicarRetrato(row, snapshot);
+      }
+      const current = await this.ler(locatorDe(row));
+      if (terminalPhaseOf(current, this.agora()) !== 'REVIEW_SEARCHING') {
+        return true;
+      }
+      const hits = await provider.cliente.searchPaymentsByExternalReference(
+        row.id,
+      );
+      const approved = hits.filter(
+        (hit) =>
+          hit.externalReference === row.id &&
+          hit.accountRef === row.accountRef &&
+          hit.liveMode === (row.environment === 'production') &&
+          hit.currency === 'BRL' &&
+          hit.status === 'approved' &&
+          hit.statusDetail === 'accredited',
+      );
+      if (
+        approved.length !== 1 ||
+        approved[0].amountCents !== row.amountCents
+      ) {
+        return true;
+      }
+      const bound = await this.deps.prisma.paymentCharge.updateMany({
+        where: {
+          tenantId: row.tenantId,
+          branchId: row.branchId,
+          id: row.id,
+          status: 'PENDING',
+          terminalOrderStatus: 'action_required',
+          terminalReviewVerdict: 'approved_on_device',
+          providerChargeId: null,
+          terminalReviewedAt: current.terminalReviewedAt,
+        },
+        data: {
+          providerChargeId: approved[0].providerPaymentId,
+          terminalOrderStatus: 'processed',
+        },
+      });
+      if (bound.count === 1) await this.liquidar(current);
+      return true;
+    } catch (error) {
+      this.deps.logger.warn(
+        JSON.stringify({
+          event: 'terminal_order_review_search_failed',
+          chargeRef: opaqueOperationalRef(row.id),
+          ...safeErrorDescriptor(error),
+        }),
+      );
+      return false;
+    }
+  }
+
   async converge(
     locator: Locator,
     opts: {
@@ -1310,6 +1625,36 @@ export class CardTerminalOrdersService {
     }
     const linha = await this.ler(locator);
     if (linha.status !== 'PENDING') {
+      const watch =
+        ['EXPIRED', 'CANCELLED', 'FAILED'].includes(linha.status) &&
+        linha.terminalWatchUntil &&
+        linha.terminalWatchUntil > this.agora();
+      if (watch && opts.source !== 'screen') {
+        const claimed = await this.deps.prisma.paymentCharge.updateMany({
+          where: {
+            tenantId: linha.tenantId,
+            branchId: linha.branchId,
+            id: linha.id,
+            status: linha.status,
+            terminalWatchUntil: { gt: this.agora() },
+            OR: [
+              { terminalSyncedAt: null },
+              {
+                terminalSyncedAt: {
+                  lt: new Date(
+                    this.agora().getTime() - TERMINAL_SYNC_MIN_INTERVAL_MS,
+                  ),
+                },
+              },
+            ],
+          },
+          data: { terminalSyncedAt: this.agora() },
+        });
+        if (claimed.count === 1) {
+          const live = await this.watchClosed(linha);
+          return this.viewDe(locator, opts.userId, live ? 'live' : 'stale');
+        }
+      }
       // Ja tem desfecho. POST_BLOCKED (PAID com marcador) nao volta ao
       // provedor pela tela: quem retenta o lancamento e a varredura (S57).
       return this.viewDe(locator, opts.userId);
@@ -1352,6 +1697,11 @@ export class CardTerminalOrdersService {
     if (linha.providerChargeId) {
       await this.liquidar(linha);
       return this.viewDe(locator, opts.userId);
+    }
+
+    if (terminalPhaseOf(linha, agora) === 'REVIEW_SEARCHING') {
+      const live = await this.searchReviewedPayment(linha);
+      return this.viewDe(locator, opts.userId, live ? 'live' : 'stale');
     }
 
     if (!linha.terminalIntentId) {
@@ -1555,6 +1905,9 @@ export class CardTerminalOrdersService {
             chargeRef: opaqueOperationalRef(linha.id),
           }),
         );
+        await this.deps.avisarPagamentoTardio?.(
+          await this.ler(locatorDe(linha)),
+        );
         return;
       case 'none':
         return;
@@ -1675,6 +2028,17 @@ export class CardTerminalOrdersService {
       return;
     }
     if (decisao !== 'RETRY') return;
+    const pedido = this.pedidoCongelado(linha);
+    if (!pedido) {
+      // Old dispatched rows have no provable original body. Rebuilding one
+      // could differ from the PSP request; recover by observation instead.
+      await this.fecharSobVigia(
+        linha,
+        `${TERMINAL_EXPIRED_PREFIX}UNCONFIRMED`,
+        { status: 'EXPIRED', intentId: null },
+      );
+      return;
+    }
     const provedor = await this.provedorOuMotivo(linha);
     if (!provedor.ok) return;
     const tentativa = linha.terminalDispatchAttempts + 1;
@@ -1692,7 +2056,6 @@ export class CardTerminalOrdersService {
       data: { terminalDispatchAttempts: tentativa },
     });
     if (ganhou.count === 0) return;
-    const pedido = await this.pedidoDaOrder(linha);
     await this.enviar(linha, provedor.cliente, pedido, tentativa);
   }
 

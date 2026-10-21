@@ -1890,3 +1890,29 @@ button.fsc-todo__item:focus-visible .fsc-todo__go {
   color: var(--ros-warning-strong);
   background: var(--ros-warning-soft);
 }
+
+.fsc-tax-editor {
+  margin-block: var(--ros-space-3);
+  border-block: 1px solid var(--ros-border);
+  padding-block: var(--ros-space-2);
+}
+.fsc-tax-editor > summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+.fsc-tax-editor > summary:focus-visible {
+  outline: 2px solid var(--ros-brand);
+  outline-offset: 2px;
+}
+.fsc-tax-editor__group {
+  min-width: 0;
+  margin: var(--ros-space-3) 0;
+  padding: 0;
+  border: 0;
+}
+.fsc-tax-editor__group > legend {
+  margin-bottom: var(--ros-space-2);
+  font-weight: 600;
+}

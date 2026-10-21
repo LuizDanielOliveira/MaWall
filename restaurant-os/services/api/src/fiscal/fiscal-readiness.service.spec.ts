@@ -85,6 +85,83 @@ function setup(environment = 'HOMOLOGACAO', storage = true, proof = false) {
 }
 
 describe('prontidao fiscal exige guarda e ensaio antes de producao', () => {
+  it('regras fiscais de outro ano sao pendencia MaWall, nao um pedido de trocar aliquota ao contador', async () => {
+    const { service } = setup();
+    const result = await service.readiness(
+      USER,
+      new Date('2027-01-01T12:00:00Z'),
+    );
+    expect(result.blockers).toContainEqual({
+      code: 'TAX_RULES_YEAR_UNSUPPORTED',
+      owner: 'MAWALL',
+    });
+    expect(
+      result.blockers.some(
+        (blocker) => blocker.code === 'TAX_CONFIGURATION_INVALID',
+      ),
+    ).toBe(false);
+  });
+  it('cadastro de codigos sem parametros de calculo bloqueia prontidao e reduz cobertura', async () => {
+    const { service, prisma } = setup();
+    const profile = await prisma.branchFiscalProfile.findUnique();
+    prisma.branchFiscalProfile.findUnique.mockResolvedValue({
+      ...profile,
+      taxRegime: 3,
+      issuanceEnabledAt: NOW,
+    });
+    prisma.productFiscalCode.findMany.mockResolvedValue([
+      {
+        productId: 'product-1',
+        ncm: '21069090',
+        cfop: '5102',
+        cstIcms: '00',
+        origin: 0,
+        unit: 'UN',
+        cstIbsCbs: '000',
+        cClassTrib: '000001',
+        source: 'MANUAL',
+        confirmedAt: NOW,
+        updatedAt: NOW,
+      },
+    ] as never);
+    const result = await service.readiness(USER, NOW);
+    expect(result.blockers).toContainEqual(
+      expect.objectContaining({
+        code: 'TAX_CONFIGURATION_INVALID',
+        count: 1,
+        products: [
+          expect.objectContaining({
+            productId: 'product-1',
+            issues: expect.arrayContaining([
+              { field: 'icmsRate', reason: 'TAX_PARAMETER_REQUIRED' },
+            ]),
+          }),
+        ],
+      }),
+    );
+    expect(result.state).not.toBe('ENABLED');
+    expect(result.products.covered).toBe(0);
+  });
+
+  it('readinessWithin usa o cliente transacional recebido e preserva escopo da filial', async () => {
+    const { service, prisma } = setup();
+    const tx = {
+      ...prisma,
+      productFiscalCode: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    await service.readinessWithin(
+      tx as never,
+      { tenantId: USER.tenantId, branchId: USER.branchId! },
+      NOW,
+    );
+    expect(tx.productFiscalCode.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: USER.tenantId, branchId: USER.branchId },
+      }),
+    );
+    expect(prisma.productFiscalCode.findMany).not.toHaveBeenCalled();
+  });
+
   it('homologacao pode ligar antes da primeira nota, com XML configurado', async () => {
     const { service, prisma } = setup();
     const result = await service.readiness(USER, NOW);

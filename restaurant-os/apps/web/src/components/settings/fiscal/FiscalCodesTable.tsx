@@ -87,7 +87,7 @@ type Props = {
  * grava os mesmos codigos, que e exatamente o que o servidor conta como
  * confirmado.
  *
- * O PUT e o conjunto INTEIRO: o corpo leva os nove codigos, inclusive os que
+ * O PUT e o conjunto INTEIRO: o corpo leva os codigos e parametros, inclusive os que
  * o regime nao mostra, para nunca apagar o que a tela nao exibe.
  */
 export function FiscalCodesTable({
@@ -142,8 +142,11 @@ export function FiscalCodesTable({
   function startEdit(row: FiscalCategoryRow) {
     setEditing(row.categoryId);
     setDraft(codesDraft(row.codes));
-    setErrors(new Map());
+    setErrors(
+      new Map((row.taxIssues ?? []).map((issue) => [issue.field, issue])),
+    );
     setNotice(null);
+    setSaveState("idle");
   }
 
   // "Abrir Bebidas" no que falta: a linha abre em edicao, a vista e com foco.
@@ -180,8 +183,11 @@ export function FiscalCodesTable({
       queued.current = null;
       setEditing(row.categoryId);
       setDraft(codesDraft(row.codes));
-      setErrors(new Map());
+      setErrors(
+        new Map((row.taxIssues ?? []).map((issue) => [issue.field, issue])),
+      );
       setNotice(null);
+      setSaveState("idle");
     }
     return revealRow(`${baseId}-row-${targetId}`);
   }, [openRequest, baseId]);
@@ -341,7 +347,7 @@ export function FiscalCodesTable({
     save.mutate({
       categoryId: row.categoryId,
       body: codesBody(draft, FISCAL_CODE_FIELDS),
-      changed: changedCodeFields(row.codes, draft, fields),
+      changed: changedCodeFields(row.codes, draft, FISCAL_CODE_FIELDS),
       confirming: row.toConfirm,
     });
   }
@@ -556,6 +562,19 @@ export function FiscalCodesTable({
                       <span className={`fsc-badge is-${status}`}>
                         {t(`fiscal.codes.states.${status}`)}
                       </span>
+                      {row.taxIssues?.length ? (
+                        <small className="fsc-cell__note">
+                          {t("fiscal.tax.reviewFields", {
+                            fields: [
+                              ...new Set(
+                                row.taxIssues.map((issue) =>
+                                  t(`fiscal.fields.${issue.field}`),
+                                ),
+                              ),
+                            ].join(", "),
+                          })}
+                        </small>
+                      ) : null}
                       {row.source === "SUGGESTED" && row.toConfirm ? (
                         <small className="fsc-cell__note">
                           {t("fiscal.codes.suggested")}

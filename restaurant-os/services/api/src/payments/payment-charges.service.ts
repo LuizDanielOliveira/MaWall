@@ -9,6 +9,7 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   AlertSeverity,
   PaymentChargeRail,
@@ -48,7 +49,10 @@ import {
   opaqueOperationalRef,
   safeErrorDescriptor,
 } from '../observability/safe-log';
-import { PAYMENT_CHARGE_DISPUTED } from '../operational-alerts/alert.constants';
+import {
+  PAYMENT_CHARGE_DISPUTED,
+  PAYMENT_CHARGE_STUCK,
+} from '../operational-alerts/alert.constants';
 import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 import { MERCADOPAGO_PROVIDER } from './mercadopago-provider.registry';
 import { PagSeguroClient } from './pagseguro.client';
@@ -88,6 +92,7 @@ import {
 } from './mercadopago.client';
 import {
   POINT_ORDERS_REGISTRY,
+  PointOrderError,
   type PointOrdersRegistry,
 } from './point-orders.port';
 import {
@@ -99,7 +104,6 @@ import {
 } from './card-terminal-orders.service';
 import {
   isLatePaymentMarker,
-  isTerminalPostBlockedMark,
   lancamentoDaOrder,
   orderViuDinheiro,
   TERMINAL_ACCOUNT_CHANGED,
@@ -791,7 +795,7 @@ function isRefundMarker(settleError: string | null): boolean {
  * fica visivel a todo usuario autenticado. Criar um modulo novo tambem nao seria
  * opcao: `AlertModule` e um Record EXAUSTIVO duplicado no front (`MODULE_IMPACT`).
  */
-export const PAYMENT_CHARGE_STUCK = 'PAYMENT_CHARGE_STUCK';
+export { PAYMENT_CHARGE_STUCK } from '../operational-alerts/alert.constants';
 
 /**
  * As TRES classes que nascem deste servico. A quarta (`REFUND_DEAD_LETTER`) tem
@@ -1341,6 +1345,8 @@ export class PaymentChargesService {
      */
     @Optional()
     private readonly audit?: AuditLogService,
+    @Optional()
+    private readonly terminalConfig?: ConfigService,
   ) {}
 
   /**
@@ -1354,6 +1360,7 @@ export class PaymentChargesService {
   private orders(): CardTerminalOrdersService {
     if (!this.ordersCore) {
       this.ordersCore = new CardTerminalOrdersService({
+        getConfig: (key) => this.terminalConfig?.get(key),
         prisma: this.prisma,
         registry: this.pointOrders,
         logger: this.logger,
@@ -1369,6 +1376,12 @@ export class PaymentChargesService {
           ),
         resolverAvisoDeContaTrocada: (charge) =>
           this.resolverAvisoDeDinheiroPreso(charge),
+        avisarPagamentoTardio: (charge) =>
+          this.avisarDinheiroPreso(charge, TERMINAL_LATE_PAYMENT, {
+            title: 'Pagamento tardio na maquininha',
+            message:
+              'O provedor encontrou pagamento depois que a cobranca foi encerrada. Confira a conta antes de adotar ou estornar; nenhum novo lancamento foi feito.',
+          }),
         auditar: this.audit
           ? (tx, input) =>
               (this.audit as AuditLogService).createWithin(tx, input)
@@ -4034,6 +4047,39 @@ export class PaymentChargesService {
     return charge;
   }
 
+  private async terminalOrderForUser(user: JwtPayload, chargeId: string) {
+    const charge = await this.getCharge(user, chargeId);
+    if (!ehCobrancaOrders(charge)) {
+      throw new BadRequestException({ code: 'TERMINAL_ORDER_REQUIRED' });
+    }
+    return charge;
+  }
+
+  /** Read-only view for recovery. It never dispatches or queries the PSP. */
+  async terminalOrderView(user: JwtPayload, chargeId: string) {
+    const charge = await this.terminalOrderForUser(user, chargeId);
+    return this.orders().viewDe(
+      { tenantId: charge.tenantId, branchId: charge.branchId, chargeId },
+      user.sub,
+    );
+  }
+
+  /** Called after the human decision transaction commits. */
+  async convergeTerminalOrderReview(user: JwtPayload, chargeId: string) {
+    const charge = await this.terminalOrderForUser(user, chargeId);
+    return this.orders().converge(
+      { tenantId: charge.tenantId, branchId: charge.branchId, chargeId },
+      { force: true, source: 'review', userId: user.sub },
+    );
+  }
+
+  /** Reuses the authoritative payment reader and financial locking path. */
+  async settleTerminalOrderReview(user: JwtPayload, chargeId: string) {
+    const charge = await this.terminalOrderForUser(user, chargeId);
+    await this.settleIfPaid(charge);
+    return this.terminalOrderView(user, chargeId);
+  }
+
   /**
    * Poll da UI: consulta o provedor e liquida se pago. Idempotente — pode ser
    * chamado quantas vezes for; a chave de idempotencia trava o registro.
@@ -4300,6 +4346,122 @@ export class PaymentChargesService {
         JSON.stringify({
           event: 'pix_charge_webhook_settle_failed',
           chargeRef: opaqueOperationalRef(charge.id),
+          ...safeErrorDescriptor(error),
+        }),
+      );
+      return 'RETRY';
+    }
+  }
+
+  /** Point Orders callback: no callback amount, status, payment ID or tenant
+   * is authoritative. Every state transition follows a scoped provider GET. */
+  async settleFromTerminalOrderNotice(
+    orderId: string,
+    accountHint: string | null,
+  ): Promise<WebhookSettlementOutcome> {
+    if (!this.pointOrders || !/^[A-Za-z0-9_-]{1,64}$/.test(orderId))
+      return 'OK';
+    const system = <T>(callback: () => Promise<T>) =>
+      this.tenantContext.runWithSystemScope(
+        {
+          name: 'payment-webhook-lookup',
+          owner: 'PaymentChargesService.settleFromTerminalOrderNotice',
+          reason:
+            'Resolver a filial de uma order autenticada, antes de reconsultar no escopo do dono',
+        },
+        callback,
+      );
+    try {
+      let charge = await system(() =>
+        this.prisma.paymentCharge.findFirst({
+          where: {
+            provider: MERCADOPAGO_PROVIDER,
+            terminalProtocol: 'orders',
+            terminalIntentId: orderId,
+            ...(accountHint ? { accountRef: accountHint } : {}),
+          },
+          select: { id: true, tenantId: true, branchId: true },
+        }),
+      );
+      if (!charge && accountHint) {
+        const account = await system(() =>
+          this.prisma.paymentProviderAccount.findFirst({
+            where: {
+              provider: MERCADOPAGO_PROVIDER,
+              externalAccountRef: accountHint,
+              status: 'ACTIVE',
+            },
+            select: { tenantId: true, branchId: true, environment: true },
+          }),
+        );
+        if (!account) return 'OK';
+        const discovery = await this.tenantContext.runWithTenantScope(
+          { ...account, source: 'provider-webhook' },
+          async () => {
+            const provider = await this.pointOrders!.for(account);
+            if (
+              provider.accountRef !== accountHint ||
+              provider.environment !== account.environment
+            )
+              return null;
+            const snapshot = await provider.getOrder(orderId);
+            return snapshot.orderId === orderId
+              ? {
+                  reference: snapshot.externalReference,
+                  environment: provider.environment,
+                }
+              : null;
+          },
+        );
+        if (!discovery) return 'OK';
+        charge = await system(() =>
+          this.prisma.paymentCharge.findFirst({
+            where: {
+              provider: MERCADOPAGO_PROVIDER,
+              terminalProtocol: 'orders',
+              id: discovery.reference,
+              accountRef: accountHint,
+              environment: discovery.environment,
+              OR: [{ terminalIntentId: null }, { terminalIntentId: orderId }],
+              terminalDispatchedAt: { not: null },
+            },
+            select: { id: true, tenantId: true, branchId: true },
+          }),
+        );
+      }
+      if (!charge) return 'OK';
+      const locator = charge;
+      return await this.tenantContext.runWithTenantScope(
+        {
+          tenantId: locator.tenantId,
+          branchId: locator.branchId,
+          source: 'provider-webhook',
+        },
+        async () => {
+          const accepted = await this.orders().receiveOrderNotice(
+            {
+              tenantId: locator.tenantId,
+              branchId: locator.branchId,
+              chargeId: locator.id,
+            },
+            orderId,
+          );
+          if (!accepted) return 'OK';
+          // Existing settlement also rechecks /v1/payments for refunds/disputes
+          // after SETTLED. Closed late payments remain review-only below.
+          const current = await this.settleIfPaidWithinTenant(locator, {
+            viaWebhook: true,
+          });
+          return reentregaAjudaOEstornoForcado(current) ? 'RETRY' : 'OK';
+        },
+      );
+    } catch (error) {
+      if (error instanceof PointOrderError && error.kind === 'NOT_FOUND')
+        return 'OK';
+      this.logger.warn(
+        JSON.stringify({
+          event: 'terminal_order_notice_retry',
+          orderRef: opaqueOperationalRef(orderId),
           ...safeErrorDescriptor(error),
         }),
       );
@@ -4938,18 +5100,67 @@ export class PaymentChargesService {
         charge.status === 'EXPIRED' ||
         charge.status === 'FAILED')
     ) {
+      // A devolucao confirmada e final. O mesmo payment_id continua na linha
+      // para auditoria; sua presenca nao significa dinheiro novo num replay.
+      if (
+        charge.terminalOrderStatus === 'refunded' ||
+        (await this.prisma.refundIntent.findFirst({
+          where: {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            paymentChargeId: charge.id,
+            status: 'SUCCEEDED',
+          },
+          select: { id: true },
+        }))
+      )
+        return this.relerCobranca(charge);
+      if (
+        charge.terminalWatchUntil &&
+        charge.terminalWatchUntil > new Date() &&
+        !charge.providerChargeId
+      ) {
+        await this.orders().converge(
+          {
+            tenantId: charge.tenantId,
+            branchId: charge.branchId,
+            chargeId: charge.id,
+          },
+          { force: true, source: 'sweep' },
+        );
+        return this.relerCobranca(charge);
+      }
       if (charge.providerChargeId && !isLatePaymentMarker(charge.settleError)) {
-        await this.prisma.paymentCharge.updateMany({
+        const marked = await this.prisma.paymentCharge.updateMany({
           where: {
             tenantId: charge.tenantId,
             branchId: charge.branchId,
             id: charge.id,
             status: charge.status,
+            OR: [
+              { terminalOrderStatus: null },
+              { terminalOrderStatus: { not: 'refunded' } },
+            ],
+            refundIntent: { isNot: { status: 'SUCCEEDED' } },
           },
           data: { settleError: TERMINAL_LATE_PAYMENT },
         });
-        return this.relerCobranca(charge);
+        const late = await this.relerCobranca(charge);
+        if (marked.count !== 1 || !isLatePaymentMarker(late.settleError))
+          return late;
+        await this.avisarDinheiroPreso(late, TERMINAL_LATE_PAYMENT, {
+          title: 'Pagamento tardio na maquininha',
+          message:
+            'Confira o pagamento tardio antes de adotar ou estornar. Nenhum novo lancamento foi feito.',
+        });
+        return late;
       }
+      if (isLatePaymentMarker(charge.settleError))
+        await this.avisarDinheiroPreso(charge, TERMINAL_LATE_PAYMENT, {
+          title: 'Pagamento tardio na maquininha',
+          message:
+            'Confira o pagamento tardio antes de adotar ou estornar. Nenhum novo lancamento foi feito.',
+        });
       return charge;
     }
 
@@ -5985,8 +6196,6 @@ export class PaymentChargesService {
   ): Promise<void> {
     if (
       !ehCobrancaOrders(antes) ||
-      antes.status !== 'PAID' ||
-      !isTerminalPostBlockedMark(antes.settleError) ||
       (depois.status !== 'SETTLED' && depois.status !== 'CHARGED_BACK')
     ) {
       return;
@@ -6818,6 +7027,19 @@ export class PaymentChargesService {
               },
             ],
           },
+          {
+            terminalProtocol: 'orders',
+            status: { in: ['EXPIRED', 'CANCELLED', 'FAILED'] },
+            terminalWatchUntil: { gt: now },
+            OR: [
+              { terminalSyncedAt: null },
+              {
+                terminalSyncedAt: {
+                  lt: new Date(now.getTime() - TERMINAL_STALE_SYNC_MS),
+                },
+              },
+            ],
+          },
           // Estorno interrompido no meio (intencao com desfecho desconhecido
           // ou cancel confirmado sem compensacao local): a charge e SETTLED,
           // mas ha dinheiro em transito — a varredura LISTA o caso em vez de
@@ -7014,7 +7236,9 @@ export class PaymentChargesService {
           // retentativa do estorno e quem converge; a varredura so reporta).
           if (isRefundMarker(outcome.settleError)) summary.requiresManual += 1;
           else summary.settled += 1;
-        } else if (outcome.status === 'EXPIRED') summary.expired += 1;
+        } else if (isLatePaymentMarker(outcome.settleError))
+          summary.requiresManual += 1;
+        else if (outcome.status === 'EXPIRED') summary.expired += 1;
         else if (outcome.status === 'PAID' && outcome.settleError) {
           summary.requiresManual += 1;
         } else if (

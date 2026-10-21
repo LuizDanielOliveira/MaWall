@@ -42,6 +42,9 @@ export const MONEY_COMMAND_SCOPES = {
    * mao ja envelheceu uma vez, com 100% dos pagamentos morrendo em 409.
    */
   createTerminalCharge: 'payment.terminal-charge.create',
+  reviewTerminalCharge: 'payment.terminal-charge.review',
+  adoptLateTerminalPayment: 'payment.terminal-charge.late-adopt',
+  refundLateTerminalPayment: 'payment.terminal-charge.late-refund',
   /**
    * Rota HTTP real: POST payments/bills/:billId/card-machine-payments
    * (15/10/2026, kernel transacional aberto no controller). Registra o cartao

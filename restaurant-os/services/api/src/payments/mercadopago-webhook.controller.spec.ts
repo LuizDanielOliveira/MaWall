@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { MercadoPagoWebhookController } from './mercadopago-webhook.controller';
+import { MercadoPagoWebhookAuthenticityPolicy } from './mercadopago-webhook-authenticity';
 
 /*
  * O QUE ESTA SUITE PROTEGE: a fronteira do webhook responde a CADA forma de
@@ -19,12 +20,59 @@ import { MercadoPagoWebhookController } from './mercadopago-webhook.controller';
 
 type Desfecho = 'OK' | 'RETRY';
 
+test('Orders verifica HMAC real do id alfanumerico e recusa substituicao do recurso ou request id', async () => {
+  const secret = 'local-test-webhook-signing-key';
+  const config = new ConfigService({ MERCADOPAGO_WEBHOOK_SECRET: secret });
+  const charges = {
+    settleFromTerminalOrderNotice: jest.fn().mockResolvedValue('OK'),
+  };
+  const controller = new MercadoPagoWebhookController(
+    charges as never,
+    new MercadoPagoWebhookAuthenticityPolicy(config),
+    config,
+  );
+  const resourceId = 'ORD0123456789ABCDEFGHIJKLMNOP';
+  const requestId = 'local-test-request';
+  const ts = '1760000000';
+  const digest = createHmac('sha256', secret)
+    .update(`id:${resourceId.toLowerCase()};request-id:${requestId};ts:${ts};`)
+    .digest('hex');
+  const signature = `ts=${ts},v1=${digest}`;
+  await expect(
+    controller.receive(resourceId, 'order', undefined, signature, requestId, {
+      user_id: '12345',
+    }),
+  ).resolves.toEqual({ ok: true });
+  await expect(
+    controller.receive(
+      `${resourceId}X`,
+      'order',
+      undefined,
+      signature,
+      requestId,
+    ),
+  ).rejects.toBeInstanceOf(UnauthorizedException);
+  await expect(
+    controller.receive(
+      resourceId,
+      'order',
+      undefined,
+      signature,
+      'another-request',
+    ),
+  ).rejects.toBeInstanceOf(UnauthorizedException);
+  expect(charges.settleFromTerminalOrderNotice).toHaveBeenCalledTimes(1);
+});
+
 function monta(opts?: {
   secret?: string;
   verdictOk?: boolean;
   desfecho?: Desfecho;
 }) {
   const charges = {
+    settleFromTerminalOrderNotice: jest
+      .fn()
+      .mockResolvedValue(opts?.desfecho ?? ('OK' as Desfecho)),
     settleFromWebhook: jest
       .fn()
       .mockResolvedValue(opts?.desfecho ?? ('OK' as Desfecho)),
@@ -51,6 +99,37 @@ function monta(opts?: {
   );
   return { controller, charges, authenticity };
 }
+
+test('Orders usa o id assinado da query e somente a dica de conta do corpo', async () => {
+  const { controller, charges } = monta();
+  await expect(
+    controller.receive('ORD_QUERY', 'order', undefined, 'signed', 'request', {
+      user_id: '123456',
+      data: {
+        id: 'ORD_FORGED',
+        status: 'processed',
+        total_paid_amount: '999999',
+      },
+    }),
+  ).resolves.toEqual({ ok: true });
+  expect(charges.settleFromTerminalOrderNotice).toHaveBeenCalledWith(
+    'ORD_QUERY',
+    '123456',
+  );
+  expect(charges.settleFromWebhook).not.toHaveBeenCalled();
+});
+
+test('Orders sem assinatura valida nao alcanca a consulta e falha transitoria pede reentrega', async () => {
+  const denied = monta({ verdictOk: false });
+  await expect(
+    denied.controller.receive('ORD_QUERY', 'order'),
+  ).rejects.toBeInstanceOf(UnauthorizedException);
+  expect(denied.charges.settleFromTerminalOrderNotice).not.toHaveBeenCalled();
+  const retry = monta({ desfecho: 'RETRY' });
+  await expect(
+    retry.controller.receive('ORD_QUERY', 'order'),
+  ).rejects.toBeInstanceOf(ServiceUnavailableException);
+});
 
 test('sem segredo configurado a rota nem existe: 404, sem diagnostico', async () => {
   const { controller, charges, authenticity } = monta({ secret: '' });
@@ -208,3 +287,5 @@ describe('topico de chargebacks', () => {
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });
+import { createHmac } from 'node:crypto';
+import { ConfigService } from '@nestjs/config';

@@ -66,6 +66,8 @@ export const ATTENTION_KINDS = [
   'REFUND_IN_FLIGHT',
   'REFUND_DEAD_LETTER',
   'DISPUTE',
+  'TERMINAL_REVIEW',
+  'TERMINAL_LATE_PAYMENT',
 ] as const;
 
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
@@ -73,6 +75,21 @@ export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 /** O filtro de cada classe, num lugar só: a listagem e a contagem leem daqui. */
 function whereOfKind(kind: AttentionKind): Prisma.PaymentChargeWhereInput {
   switch (kind) {
+    case 'TERMINAL_REVIEW':
+      return {
+        rail: 'TERMINAL',
+        terminalProtocol: 'orders',
+        status: 'PENDING',
+        terminalOrderStatus: 'action_required',
+      };
+    case 'TERMINAL_LATE_PAYMENT':
+      return {
+        rail: 'TERMINAL',
+        terminalProtocol: 'orders',
+        status: { in: ['EXPIRED', 'CANCELLED', 'FAILED'] },
+        settleError: { startsWith: 'TERMINAL_LATE_PAYMENT' },
+        refundIntent: { is: null },
+      };
     case 'SETTLE_BLOCKED':
       return {
         status: PaymentChargeStatus.PAID,
@@ -91,10 +108,21 @@ function whereOfKind(kind: AttentionKind): Prisma.PaymentChargeWhereInput {
       };
     case 'REFUND_IN_FLIGHT':
       return {
-        status: PaymentChargeStatus.SETTLED,
         OR: [
-          { settleError: { startsWith: REFUND_ATTEMPT_PREFIX } },
-          { settleError: { startsWith: REFUND_UNSETTLED_PREFIX } },
+          {
+            status: PaymentChargeStatus.SETTLED,
+            OR: [
+              { settleError: { startsWith: REFUND_ATTEMPT_PREFIX } },
+              { settleError: { startsWith: REFUND_UNSETTLED_PREFIX } },
+            ],
+          },
+          {
+            rail: 'TERMINAL',
+            terminalProtocol: 'orders',
+            refundIntent: {
+              is: { status: { in: ['PENDING', 'PROCESSING', 'RETRYING'] } },
+            },
+          },
         ],
       };
     case 'REFUND_DEAD_LETTER':
@@ -118,6 +146,8 @@ const ROW_SELECT = {
   provider: true,
   providerChargeId: true,
   rail: true,
+  terminalProtocol: true,
+  terminalOrderStatus: true,
   status: true,
   amountCents: true,
   /*
@@ -202,6 +232,20 @@ export function attentionOf(charge: ChargeRow): AttentionKind {
   }
   if (charge.refundIntent?.deadLetteredAt != null) return 'REFUND_DEAD_LETTER';
   const marker = charge.settleError ?? '';
+  if (
+    charge.terminalProtocol === 'orders' &&
+    charge.refundIntent &&
+    ['PENDING', 'PROCESSING', 'RETRYING'].includes(charge.refundIntent.status)
+  )
+    return 'REFUND_IN_FLIGHT';
+  if (marker.startsWith('TERMINAL_LATE_PAYMENT'))
+    return 'TERMINAL_LATE_PAYMENT';
+  if (
+    charge.terminalProtocol === 'orders' &&
+    charge.status === 'PENDING' &&
+    charge.terminalOrderStatus === 'action_required'
+  )
+    return 'TERMINAL_REVIEW';
   if (
     marker.startsWith(REFUND_ATTEMPT_PREFIX) ||
     marker.startsWith(REFUND_UNSETTLED_PREFIX)

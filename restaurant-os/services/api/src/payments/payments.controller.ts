@@ -61,6 +61,16 @@ import {
 } from './card-terminal-orders.service';
 import type { TerminalSurface } from './terminal-device-resolution';
 import { exigirTrilhoDoProtocolo } from './terminal-protocol-reader';
+import {
+  TerminalOrderReviewService,
+  type TerminalReviewProof,
+} from './terminal-order-review.service';
+import {
+  TerminalOrderReviewDto,
+  TerminalOrderReferenceDto,
+  TerminalLateRefundDto,
+  TerminalChargesLiveQueryDto,
+} from './dto/terminal-order-review.dto';
 
 export class CreatePixChargeDto {
   @IsInt()
@@ -394,6 +404,7 @@ export class PaymentsController {
      * `@Optional()`, pela mesma regra dos irmaos acima.
      */
     @Optional() private readonly cardMachine?: CardMachinePaymentsService,
+    @Optional() private readonly terminalReview?: TerminalOrderReviewService,
   ) {}
 
   /**
@@ -797,6 +808,141 @@ export class PaymentsController {
   @Post('charges/:id/terminal/cancel')
   cancelTerminal(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return nuncaQuinhentos(() => this.charges.cancelTerminalCharge(user, id));
+  }
+
+  @RequirePermissions('bill.payment.register')
+  @Get('terminal-charges/live')
+  liveTerminalCharges(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: TerminalChargesLiveQueryDto,
+  ) {
+    return this.requireTerminalReview().live(user, query.billId);
+  }
+
+  @RequirePermissions('bill.payment.register')
+  @Get('charges/:id/terminal')
+  viewTerminalCharge(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.requireTerminalReview().view(user, id);
+  }
+
+  @RequirePermissions('bill.payment.register')
+  @RequireIdempotency({ scope: MONEY_COMMAND_SCOPES.reviewTerminalCharge })
+  @Post('charges/:id/terminal/review')
+  async reviewTerminalCharge(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: TerminalOrderReviewDto,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    const service = this.requireTerminalReview();
+    const prepared = await this.prepareTerminalReview(user, id);
+    const result = await runCriticalBranchCommand(this.idempotency, user, {
+      scope: MONEY_COMMAND_SCOPES.reviewTerminalCharge,
+      key,
+      request: { id, ...dto },
+      resourceType: 'PaymentCharge',
+      resourceId: id,
+      executePrecondition: () => {
+        if (!prepared.ok) throw prepared.error;
+      },
+      handler: ({ tx }) => {
+        if (!prepared.ok) throw prepared.error;
+        return service.reviewWithin(tx, user, prepared.proof, dto.verdict);
+      },
+    });
+    return nuncaQuinhentos(() =>
+      this.charges.convergeTerminalOrderReview(user, result.chargeId),
+    );
+  }
+
+  @RequirePermissions('bill.payment.register')
+  @RequireIdempotency({ scope: MONEY_COMMAND_SCOPES.adoptLateTerminalPayment })
+  @Post('charges/:id/terminal/late-payment/adopt')
+  async adoptLateTerminalPayment(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Headers('idempotency-key') key?: string,
+    @Body() dto: TerminalOrderReferenceDto = {},
+  ) {
+    const service = this.requireTerminalReview();
+    const prepared = await this.prepareTerminalReview(user, id, {
+      orderId: dto.orderId,
+    });
+    const result = await runCriticalBranchCommand(this.idempotency, user, {
+      scope: MONEY_COMMAND_SCOPES.adoptLateTerminalPayment,
+      key,
+      request: { id, ...dto },
+      resourceType: 'PaymentCharge',
+      resourceId: id,
+      executePrecondition: () => {
+        if (!prepared.ok) throw prepared.error;
+      },
+      handler: ({ tx }) => {
+        if (!prepared.ok) throw prepared.error;
+        return service.adoptWithin(tx, user, prepared.proof);
+      },
+    });
+    return nuncaQuinhentos(() =>
+      this.charges.convergeTerminalOrderReview(user, result.chargeId),
+    );
+  }
+
+  @RequirePermissions('bill.payment.reverse')
+  @RequireIdempotency({ scope: MONEY_COMMAND_SCOPES.refundLateTerminalPayment })
+  @Post('charges/:id/terminal/late-payment/refund')
+  async refundLateTerminalPayment(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: TerminalLateRefundDto,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    await this.requireFinancialPolicy().require(user, 'payment.charge.refund');
+    const service = this.requireTerminalReview();
+    const prepared = await this.prepareTerminalReview(user, id, {
+      orderId: dto.orderId,
+      refund: true,
+    });
+    return runCriticalBranchCommand(this.idempotency, user, {
+      scope: MONEY_COMMAND_SCOPES.refundLateTerminalPayment,
+      key,
+      request: { id, ...dto },
+      resourceType: 'PaymentCharge',
+      resourceId: id,
+      executePrecondition: () => {
+        if (!prepared.ok) throw prepared.error;
+      },
+      handler: ({ tx }) => {
+        if (!prepared.ok) throw prepared.error;
+        return service.refundWithin(tx, user, prepared.proof, dto.reason);
+      },
+    });
+  }
+
+  private requireTerminalReview() {
+    if (!this.terminalReview)
+      throw new ServiceUnavailableException({
+        code: 'TERMINAL_REVIEW_UNAVAILABLE',
+      });
+    return this.terminalReview;
+  }
+
+  private async prepareTerminalReview(
+    user: JwtPayload,
+    id: string,
+    options?: { orderId?: string; refund?: boolean },
+  ): Promise<
+    { ok: true; proof: TerminalReviewProof } | { ok: false; error: unknown }
+  > {
+    try {
+      return {
+        ok: true,
+        proof: await nuncaQuinhentos(() =>
+          this.requireTerminalReview().prepare(user, id, options),
+        ),
+      };
+    } catch (error) {
+      return { ok: false, error };
+    }
   }
 
   /**

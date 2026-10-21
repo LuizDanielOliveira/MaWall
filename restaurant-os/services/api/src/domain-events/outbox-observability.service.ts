@@ -27,6 +27,7 @@ const EMPTY_EVENTS: OutboxMetricSnapshot['events'] = {
   PUBLISHED: 0,
   FAILED: 0,
   DEAD_LETTER: 0,
+  SUPERSEDED_NOTIFICATION: 0,
 };
 
 @Injectable()
@@ -135,6 +136,7 @@ export class OutboxObservabilityService
               COUNT(*) FILTER (WHERE "status" = 'PUBLISHED')::bigint AS "published",
               COUNT(*) FILTER (WHERE "status" = 'FAILED')::bigint AS "failed",
               COUNT(*) FILTER (WHERE "status" = 'DEAD_LETTER')::bigint AS "deadLetter",
+              COUNT(*) FILTER (WHERE "status" = 'SUPERSEDED_NOTIFICATION')::bigint AS "supersededNotification",
               EXTRACT(EPOCH FROM (
                 CURRENT_TIMESTAMP - MIN("createdAt") FILTER (
                   WHERE "status" IN ('PENDING', 'PROCESSING', 'FAILED')
@@ -159,6 +161,7 @@ export class OutboxObservabilityService
         PUBLISHED: Number(row.published),
         FAILED: Number(row.failed),
         DEAD_LETTER: Number(row.deadLetter),
+        SUPERSEDED_NOTIFICATION: Number(row.supersededNotification),
       };
 
       const observedAtMs = Date.now();
@@ -193,6 +196,7 @@ type OutboxProbeRow = {
   published: bigint;
   failed: bigint;
   deadLetter: bigint;
+  supersededNotification: bigint;
   oldestUnpublishedAgeSeconds: number | null;
   staleProcessingEvents: bigint;
   quarantinedPublishers: bigint;

@@ -7,6 +7,7 @@ import { AlertTriangle, Landmark, RefreshCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StuckRefundReview } from "./StuckRefundReview";
+import { TerminalChargeReview } from "./TerminalChargeReview";
 import { useOnlineStatus } from "../remote-data/use-online-status";
 import {
   deriveRemoteDataState,
@@ -60,6 +61,8 @@ const STUCK_AUTHORITY_MS = 60_000;
 const STUCK_PAGE_LIMIT = 50;
 
 const KIND_TONE: Record<ChargeAttentionKind, "danger" | "attention"> = {
+  TERMINAL_REVIEW: "attention",
+  TERMINAL_LATE_PAYMENT: "danger",
   // O dominio recusou registrar dinheiro que ja esta na conta do gateway: o
   // razao esta errado AGORA, e a diferenca cresce a cada venda.
   SETTLE_BLOCKED: "danger",
@@ -281,6 +284,7 @@ export function StuckChargesSection({
   const online = useOnlineStatus();
   const scopeKey = `${user?.id}:${user?.tenantId}:${user?.branchId}:${user?.supportSession?.id ?? "direct"}`;
   const [reviewId, setReviewId] = useState<string | null>(null);
+  const [terminalReviewId, setTerminalReviewId] = useState<string | null>(null);
   /*
    * A ROTA EXIGE `bill.payment.register`, e os relatorios exigem `report.view`:
    * um perfil de leitura chega aqui sem poder ler as cobrancas. Perguntar antes
@@ -331,11 +335,14 @@ export function StuckChargesSection({
         : undefined,
   });
 
-  function canReview() {
+  function canReview(
+    permission:
+      "bill.payment.register" | "bill.payment.reverse" = "bill.payment.reverse",
+  ) {
     return (
       Boolean(token) &&
       podeVer &&
-      can("bill.payment.reverse") &&
+      can(permission) &&
       !user?.supportSession &&
       online &&
       navigator.onLine &&
@@ -514,6 +521,20 @@ export function StuckChargesSection({
           onClose={() => setReviewId(null)}
         />
       )}
+      {terminalReviewId &&
+        query.data?.data.some((charge) => charge.id === terminalReviewId) && (
+          <TerminalChargeReview
+            key={`${scopeKey}:${terminalReviewId}`}
+            token={token}
+            scopeKey={scopeKey}
+            charge={query.data.data.find(
+              (charge) => charge.id === terminalReviewId,
+            )!}
+            canReview={() => canReview("bill.payment.register")}
+            canRefund={() => canReview("bill.payment.reverse")}
+            onClose={() => setTerminalReviewId(null)}
+          />
+        )}
       {query.isSuccess && !canReview() && can("bill.payment.reverse") && (
         <p className="rep-stuck-note">
           {t(
@@ -602,6 +623,16 @@ export function StuckChargesSection({
                         ? "billing.providerRefund.review.action"
                         : "billing.providerRefund.review.refreshRequired",
                     )}
+                  </button>
+                ) : cobranca.attention === "TERMINAL_REVIEW" ||
+                  cobranca.attention === "TERMINAL_LATE_PAYMENT" ? (
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn-secondary ds-btn-sm"
+                    disabled={!canReview("bill.payment.register")}
+                    onClick={() => setTerminalReviewId(cobranca.id)}
+                  >
+                    {t("reports.terminalReview.open")}
                   </button>
                 ) : null,
               ),

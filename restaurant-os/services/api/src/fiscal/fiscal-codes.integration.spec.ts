@@ -476,6 +476,119 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
   );
 
   ti(
+    '[FISCAL-TAX] parametros persistidos por tela e CSV chegam a heranca, prontidao e calculo sem atravessar filiais',
+    async () => {
+      const { codes, profiles, readiness } = services();
+      const owner = actor(tenantId, f.branchId);
+      await profiles.updateProfile(owner, { ...EMITENTE_PUT, taxRegime: 3 });
+      const parameters = {
+        ...PRATOS,
+        csosn: null,
+        cstIcms: '00',
+        icmsRate: '18,5',
+        fcpRate: '0',
+        pisCst: '01',
+        pisRate: '1,65',
+        cofinsCst: '01',
+        cofinsRate: '7,6',
+        pisCofinsBaseMode: 'NET_OF_ICMS',
+        cClassTrib: '200047',
+        cstIbsCbs: '200',
+        ibsUfRate: '0,1',
+        ibsMunRate: '0',
+        cbsRate: '0,9',
+        ibsReduction: '40',
+        cbsReduction: '40',
+      };
+      await codes.putCategoryCodes(owner, f.pratosId, parameters);
+      const row = await prisma.categoryFiscalCode.findFirstOrThrow({
+        where: { tenantId, categoryId: f.pratosId },
+      });
+      expect(row).toMatchObject({
+        icmsRate: '18.5000',
+        fcpRate: '0.0000',
+        ibsReduction: '40.0000',
+        pisCofinsBaseMode: 'NET_OF_ICMS',
+      });
+      const inherited = await codes.getProductCodes(owner, f.parmegianaId);
+      expect(inherited).toMatchObject({
+        taxIssues: [],
+        effective: { icmsRate: '18.5000', cbsRate: '0.9000' },
+      });
+      expect(inherited.inherited).toEqual(
+        expect.arrayContaining(['icmsRate', 'pisCst', 'cbsRate']),
+      );
+
+      await codes.putProductCodes(owner, f.parmegianaId, { icmsRate: '0' });
+      expect(
+        (await codes.getProductCodes(owner, f.parmegianaId)).effective.icmsRate,
+      ).toBe('0.0000');
+      // Partial CSV changes only present columns, retaining tax classification/rates elsewhere.
+      await codes.importCodes(owner, {
+        csv: 'TIPO;CATEGORIA;ICMS_ALIQUOTA;FCP_ALIQUOTA\nCATEGORIA;Pratos;19;0\n',
+      });
+      expect(
+        (await codes.getProductCodes(owner, f.sucoPratosId)).effective,
+      ).toMatchObject({
+        icmsRate: '19.0000',
+        pisRate: '1.6500',
+        cbsReduction: '40.0000',
+      });
+      await codes.importCodes(owner, {
+        csv: 'TIPO;PRODUTO;ICMS_ALIQUOTA\nPRODUTO;Parmegiana;\n',
+      });
+      expect(
+        (await codes.getProductCodes(owner, f.parmegianaId)).effective.icmsRate,
+      ).toBe('19.0000');
+      await codes.importCodes(owner, {
+        csv: 'TIPO;CATEGORIA;CBS_ALIQUOTA\nCATEGORIA;Pratos;\n',
+      });
+      expect(
+        (await readiness.readiness(owner, new Date('2026-10-21T12:00:00Z')))
+          .blockers,
+      ).toContainEqual(
+        expect.objectContaining({
+          code: 'TAX_CONFIGURATION_INVALID',
+          products: expect.arrayContaining([
+            expect.objectContaining({
+              productId: f.parmegianaId,
+              issues: expect.arrayContaining([
+                { field: 'cbsRate', reason: 'TAX_PARAMETER_REQUIRED' },
+              ]),
+            }),
+          ]),
+        }),
+      );
+      await expect(
+        codes.putCategoryCodes(actor(tenantId, f.otherBranchId), f.pratosId, {
+          icmsRate: '0',
+        }),
+      ).rejects.toBeInstanceOf(HttpException);
+      await harness.runInTenant(otherTenantId, async () => {
+        await expect(
+          codes.putCategoryCodes(
+            actor(otherTenantId, f.otherTenantBranchId),
+            f.pratosId,
+            { icmsRate: '0' },
+          ),
+        ).rejects.toBeInstanceOf(HttpException);
+      });
+      expect(
+        (
+          await prisma.categoryFiscalCode.findFirstOrThrow({
+            where: { tenantId, categoryId: f.pratosId },
+          })
+        ).icmsRate,
+      ).toBe('19.0000');
+      await expect(
+        prisma.categoryFiscalCode.count({
+          where: { tenantId, branchId: f.otherBranchId },
+        }),
+      ).resolves.toBe(0);
+    },
+  );
+
+  ti(
     '[F1-HERANCA] o produto herda campo a campo e limpar a excecao volta a herdar',
     async () => {
       const { codes } = services();

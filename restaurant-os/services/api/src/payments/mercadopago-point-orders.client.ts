@@ -25,10 +25,9 @@
  * da filial, o codigo da mesa, `printOnTerminal` e `family` vivem em cadastros
  * que mudam (o PATCH de Configuracoes muda os dois ultimos), e por isso o
  * contrato de `CreatePointOrder` exige que quem chama os congele na reserva e
- * os releia da linha a cada repeticao. A unica entrada que este adapter le
- * sozinho e o `platform_id` (configuracao do deploy): trocar essa variavel no
- * meio de uma janela de repeticao de 90 s faria o provedor responder `409`, que
- * vira `IDEMPOTENCY_CONFLICT` e alerta, nunca uma segunda order.
+ * os releia da linha a cada repeticao, inclusive `platform_id`. O fallback da
+ * configuracao abaixo so atende chamadores antigos sem snapshot; o nucleo
+ * Orders passa o valor congelado explicitamente, mesmo quando ele e nulo.
  * ---------------------------------------------------------------------------
  *
  * O QUE FOI MEDIDO: nada contra o provedor. O mapeamento segue a referencia
@@ -798,7 +797,12 @@ export class MercadoPagoPointOrdersClient implements PointOrdersProvider {
         family: input.family,
         printOnTerminal: input.printOnTerminal,
       },
-      { platformId: this.options.platformId },
+      {
+        platformId:
+          input.platformId !== undefined
+            ? input.platformId
+            : this.options.platformId,
+      },
     );
 
     const response = await this.enviar({
@@ -1127,12 +1131,22 @@ export class MercadoPagoPointOrdersClient implements PointOrdersProvider {
     // Lista ilegivel e erro retentavel, nunca "nenhum pagamento": "nada
     // encontrado" liberaria a conta de um cliente que talvez tenha pago.
     if (!resultados) throw foraDoContrato();
-    return resultados
-      .map((item) => lerPagamentoDeMaquininha(item))
-      .filter(
-        (item): item is CardMachinePayment =>
-          item !== null && item.externalReference === ref,
-      );
+    const paging = objeto(corpo?.paging);
+    const total = paging?.total;
+    // Truncated or malformed evidence cannot prove absence of a capture.
+    if (
+      resultados.length >= 50 ||
+      !Number.isSafeInteger(total) ||
+      total !== resultados.length
+    )
+      throw foraDoContrato();
+    const parsed = resultados.map((item) => lerPagamentoDeMaquininha(item));
+    if (parsed.some((item) => item === null || item.externalReference !== ref))
+      throw foraDoContrato();
+    return parsed.filter(
+      (item): item is CardMachinePayment =>
+        item !== null && item.externalReference === ref,
+    );
   }
 
   /**

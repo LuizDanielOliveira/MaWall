@@ -1,10 +1,10 @@
 /**
  * OS CODIGOS FISCAIS DO ITEM, sem Nest e sem Prisma (nota fiscal, passo F1).
  *
- * O MaWall NAO calcula imposto, e a Focus NFe tambem nao: o que mora aqui e o
- * FORMATO dos codigos que o contador manda (o que a SEFAZ recusaria de cara),
+ * Aqui mora o FORMATO dos codigos e parametros que o contador confirma,
  * a heranca campo a campo da categoria para o produto (D7) e a lista do que
- * falta para um produto sair na nota. A escolha tributaria e do contador.
+ * falta para um produto sair na nota. A escolha tributaria e do contador;
+ * o calculo deterministico fica em emission/nfce-tax.ts.
  *
  * As regras de formato sao as MESMAS das CHECKs da migracao
  * `20261016140100_cadastro_fiscal` (`*_codes_check`): o servico recusa antes,
@@ -25,14 +25,55 @@ export const FISCAL_CODE_FIELDS = [
   'unit',
   'cClassTrib',
   'cstIbsCbs',
+  'icmsRate',
+  'icmsBaseReduction',
+  'fcpRate',
+  'fcpBaseReduction',
+  'icmsBenefitCode',
+  'pisCst',
+  'pisRate',
+  'cofinsCst',
+  'cofinsRate',
+  'pisCofinsBaseMode',
+  'ibsUfRate',
+  'ibsMunRate',
+  'cbsRate',
+  'ibsReduction',
+  'cbsReduction',
 ] as const;
+
+/** Percentuais fornecidos pelo contador, em pontos percentuais (18 = 18%). */
+export const FISCAL_RATE_FIELDS = [
+  'icmsRate',
+  'icmsBaseReduction',
+  'fcpRate',
+  'fcpBaseReduction',
+  'pisRate',
+  'cofinsRate',
+  'ibsUfRate',
+  'ibsMunRate',
+  'cbsRate',
+  'ibsReduction',
+  'cbsReduction',
+] as const;
+export type FiscalRateField = (typeof FISCAL_RATE_FIELDS)[number];
+export type FiscalTaxParameters = Partial<
+  Record<
+    | FiscalRateField
+    | 'icmsBenefitCode'
+    | 'pisCst'
+    | 'cofinsCst'
+    | 'pisCofinsBaseMode',
+    string | null
+  >
+>;
 
 export type FiscalCodeField = (typeof FISCAL_CODE_FIELDS)[number];
 
 /** O produto guarda tambem o GTIN (codigo de barras), que nunca e herdado. */
 export type ProductFiscalField = FiscalCodeField | 'gtin';
 
-export type FiscalCodes = {
+export type FiscalCodes = FiscalTaxParameters & {
   ncm: string | null;
   cfop: string | null;
   csosn: string | null;
@@ -94,6 +135,11 @@ export type FiscalFieldReason =
   | 'CCLASSTRIB_FORMAT'
   | 'CST_IBS_CBS_FORMAT'
   | 'GTIN_FORMAT'
+  | 'TAX_RATE_FORMAT'
+  | 'TAX_RATE_RANGE'
+  | 'CONTRIBUTION_CST_UNKNOWN'
+  | 'CONTRIBUTION_BASE_MODE_UNKNOWN'
+  | 'ICMS_BENEFIT_FORMAT'
   | 'NOT_TEXT';
 
 export type FiscalFieldError = {
@@ -184,6 +230,38 @@ export function readFiscalField(
   const trimmed = raw.trim();
   if (trimmed.length === 0) return { value: null };
 
+  if ((FISCAL_RATE_FIELDS as readonly string[]).includes(field)) {
+    return readFiscalRate(trimmed);
+  }
+  if (field === 'pisCofinsBaseMode') {
+    return ['NET_OF_ICMS', 'NET_OF_ICMS_FCP', 'GROSS'].includes(trimmed)
+      ? { value: trimmed }
+      : { error: 'CONTRIBUTION_BASE_MODE_UNKNOWN' };
+  }
+  if (field === 'icmsBenefitCode') {
+    return /^[A-Z0-9]{8,10}$/u.test(trimmed)
+      ? { value: trimmed }
+      : { error: 'ICMS_BENEFIT_FORMAT' };
+  }
+  if (field === 'pisCst' || field === 'cofinsCst') {
+    const cst = reading === 'spreadsheet' ? trimmed.padStart(2, '0') : trimmed;
+    return [
+      '01',
+      '02',
+      '03',
+      '04',
+      '05',
+      '06',
+      '07',
+      '08',
+      '09',
+      '49',
+      '99',
+    ].includes(cst)
+      ? { value: cst }
+      : { error: 'CONTRIBUTION_CST_UNKNOWN' };
+  }
+
   if (field === 'unit') {
     const unit = trimmed.toUpperCase();
     return /^[A-Z0-9]{1,6}$/u.test(unit)
@@ -236,6 +314,17 @@ export function readFiscalField(
         ? { value: digits }
         : { error: 'CST_IBS_CBS_FORMAT' };
   }
+  return { error: 'NOT_TEXT' };
+}
+
+/** Decimal exato: nunca aceita expoente, sinal, arredondamento ou separador de milhar. */
+export function readFiscalRate(raw: string): FieldResult<string> {
+  if (!/^\d{1,3}(?:[.,]\d{1,4})?$/u.test(raw))
+    return { error: 'TAX_RATE_FORMAT' };
+  const [whole, fraction = ''] = raw.replace(',', '.').split('.');
+  const scaled = BigInt(whole) * 10_000n + BigInt(fraction.padEnd(4, '0'));
+  if (scaled > 1_000_000n) return { error: 'TAX_RATE_RANGE' };
+  return { value: `${Number(whole)}.${fraction.padEnd(4, '0')}` };
 }
 
 /**
@@ -300,10 +389,25 @@ export function emptyFiscalCodes(): FiscalCodes {
     unit: null,
     cClassTrib: null,
     cstIbsCbs: null,
+    icmsRate: null,
+    icmsBaseReduction: null,
+    fcpRate: null,
+    fcpBaseReduction: null,
+    icmsBenefitCode: null,
+    pisCst: null,
+    pisRate: null,
+    cofinsCst: null,
+    cofinsRate: null,
+    pisCofinsBaseMode: null,
+    ibsUfRate: null,
+    ibsMunRate: null,
+    cbsRate: null,
+    ibsReduction: null,
+    cbsReduction: null,
   };
 }
 
-/** So os nove codigos de uma linha qualquer (categoria, produto ou nada). */
+/** Codigos e parametros tributarios de uma categoria, produto ou linha vazia. */
 export function pickFiscalCodes(
   row: Partial<Record<FiscalCodeField, unknown>> | null | undefined,
 ): FiscalCodes {
@@ -342,9 +446,9 @@ export function effectiveFiscalCodes(
   const codes = emptyFiscalCodes();
   const inherited: FiscalCodeField[] = [];
   for (const field of FISCAL_CODE_FIELDS) {
-    if (own[field] !== null) {
+    if (own[field] != null) {
       setCode(codes, field, own[field]);
-    } else if (parent[field] !== null) {
+    } else if (parent[field] != null) {
       setCode(codes, field, parent[field]);
       inherited.push(field);
     }

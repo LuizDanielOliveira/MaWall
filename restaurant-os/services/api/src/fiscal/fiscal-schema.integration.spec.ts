@@ -337,6 +337,66 @@ describe('o cadastro fiscal no banco (integracao, nota fiscal F1)', () => {
     },
   );
 
+  ti(
+    'parametros tributarios nullable, canonicos e limitados sao protegidos no banco das duas tabelas',
+    async () => {
+      for (const table of [
+        'CategoryFiscalCode',
+        'ProductFiscalCode',
+      ] as const) {
+        const id = await insertCode(db, table, f, {});
+        // Existing rows have no invented default rate.
+        const before = await db.query(
+          `SELECT "icmsRate", "fcpRate", "cbsRate" FROM "${table}" WHERE id = $1`,
+          [id],
+        );
+        expect(before.rows).toEqual([
+          { icmsRate: null, fcpRate: null, cbsRate: null },
+        ]);
+        await db.query(
+          `UPDATE "${table}" SET "icmsRate"='18.0000', "fcpRate"='0.0000', "fcpBaseReduction"='100.0000', "pisCst"='01', "pisCofinsBaseMode"='NET_OF_ICMS_FCP' WHERE id=$1`,
+          [id],
+        );
+        for (const value of [
+          '100.0001',
+          '-1.0000',
+          '1.00001',
+          '1e1',
+          '18',
+          '01.0000',
+        ]) {
+          const error = await refused(
+            db.query(`UPDATE "${table}" SET "icmsRate"=$1 WHERE id=$2`, [
+              value,
+              id,
+            ]),
+          );
+          expect(error).toEqual({
+            code: '23514',
+            constraint: `${table}_icmsRate_check`,
+          });
+        }
+        for (const [field, value, constraint] of [
+          ['fcpBaseReduction', '100.0001', 'fcpBaseReduction_check'],
+          ['pisCst', '50', 'tax_codes_check'],
+          ['pisCofinsBaseMode', 'IMPLICIT', 'tax_codes_check'],
+        ]) {
+          const error = await refused(
+            db.query(`UPDATE "${table}" SET "${field}"=$1 WHERE id=$2`, [
+              value,
+              id,
+            ]),
+          );
+          expect(error).toEqual({
+            code: '23514',
+            constraint: `${table}_${constraint}`,
+          });
+        }
+        await db.query(`DELETE FROM "${table}" WHERE id=$1`, [id]);
+      }
+    },
+  );
+
   ti('os codigos da categoria que o cadastro grava sao aceitos', async () => {
     const aceitos: Array<[string, Partial<CodeRow>]> = [
       ['Simples Nacional', {}],
@@ -692,10 +752,34 @@ describe('o cadastro fiscal no banco (integracao, nota fiscal F1)', () => {
         'BranchFiscalProfile_identity_check',
         'BranchFiscalProfile_line_mode_check',
         'BranchFiscalProfile_nfce_check',
+        'CategoryFiscalCode_cbsRate_check',
+        'CategoryFiscalCode_cbsReduction_check',
         'CategoryFiscalCode_codes_check',
+        'CategoryFiscalCode_cofinsRate_check',
+        'CategoryFiscalCode_fcpBaseReduction_check',
+        'CategoryFiscalCode_fcpRate_check',
+        'CategoryFiscalCode_ibsMunRate_check',
+        'CategoryFiscalCode_ibsReduction_check',
+        'CategoryFiscalCode_ibsUfRate_check',
+        'CategoryFiscalCode_icmsBaseReduction_check',
+        'CategoryFiscalCode_icmsRate_check',
+        'CategoryFiscalCode_pisRate_check',
         'CategoryFiscalCode_source_check',
+        'CategoryFiscalCode_tax_codes_check',
+        'ProductFiscalCode_cbsRate_check',
+        'ProductFiscalCode_cbsReduction_check',
         'ProductFiscalCode_codes_check',
+        'ProductFiscalCode_cofinsRate_check',
+        'ProductFiscalCode_fcpBaseReduction_check',
+        'ProductFiscalCode_fcpRate_check',
+        'ProductFiscalCode_ibsMunRate_check',
+        'ProductFiscalCode_ibsReduction_check',
+        'ProductFiscalCode_ibsUfRate_check',
+        'ProductFiscalCode_icmsBaseReduction_check',
+        'ProductFiscalCode_icmsRate_check',
+        'ProductFiscalCode_pisRate_check',
         'ProductFiscalCode_source_check',
+        'ProductFiscalCode_tax_codes_check',
       ]);
       // So o escopo, os carimbos e o que tem default sao NOT NULL: todo o
       // emitente e todo codigo sao anulaveis (cadastro salvo aos poucos) e por

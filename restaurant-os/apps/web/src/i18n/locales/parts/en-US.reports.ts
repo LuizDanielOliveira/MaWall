@@ -1,96 +1,108 @@
+import terminalReview from "./en-US.reports-terminal-review.ts";
 import type { ReportsResource } from "./pt-BR.reports";
 
 /** English (US) — mesma arvore de chaves de pt-BR.reports. */
 const enUSReports: ReportsResource = {
   reports: {
+    terminalReview,
     explorer: {
-      "eyebrow": "Business insight",
-      "title": "Clarity to decide.",
-      "subtitle": "Understand results. Check the source. Find your next step.",
-      "start": "Your overview",
-      "export": "Export",
-      "exportView": "CSV for this view",
-      "exportScope": "The file includes the period and all available data in this view. Table searches do not limit the CSV.",
-      "exportDenied": "Your role allows viewing reports, without exporting.",
-      "from": "From",
-      "to": "To",
-      "chooseReport": "Explore reports",
-      "searchReports": "Find a report",
-      "searchRows": "Search this table",
-      "clearSearch": "Clear search",
-      "resultCount": "{{count}} of {{total}} records",
-      "scrollTable": "Report data. Scroll horizontally to see every column.",
-      "noMatches": "No records match your search.",
-      "pageCount": "Page {{page}} of {{pages}}",
-      "previousPage": "Previous page",
-      "nextPage": "Next page",
-      "compare": "Compare period",
-      "previousPeriod": "Change from {{from}} to {{to}} · same duration",
-      "noBaseline": "No percentage baseline",
-      "percentChange": "{{value}}% versus previous",
-      "comparison": {
-        "sales": "Closed sales",
-        "receipts": "Net receipts",
-        "refunds": "Refunds",
-        "bills": "Closed bills"
+      eyebrow: "Business insight",
+      title: "Clarity to decide.",
+      subtitle: "Understand results. Check the source. Find your next step.",
+      start: "Your overview",
+      export: "Export",
+      exportView: "CSV for this view",
+      exportScope:
+        "The file includes the period and all available data in this view. Table searches do not limit the CSV.",
+      exportDenied: "Your role allows viewing reports, without exporting.",
+      from: "From",
+      to: "To",
+      chooseReport: "Explore reports",
+      searchReports: "Find a report",
+      searchRows: "Search this table",
+      clearSearch: "Clear search",
+      resultCount: "{{count}} of {{total}} records",
+      scrollTable: "Report data. Scroll horizontally to see every column.",
+      noMatches: "No records match your search.",
+      pageCount: "Page {{page}} of {{pages}}",
+      previousPage: "Previous page",
+      nextPage: "Next page",
+      compare: "Compare period",
+      previousPeriod: "Change from {{from}} to {{to}} · same duration",
+      noBaseline: "No percentage baseline",
+      percentChange: "{{value}}% versus previous",
+      comparison: {
+        sales: "Closed sales",
+        receipts: "Net receipts",
+        refunds: "Refunds",
+        bills: "Closed bills",
       },
-      "rangeError": {
-        "required": "Enter both dates to run the report.",
+      rangeError: {
+        required: "Enter both dates to run the report.",
         "invalid-date": "Choose valid dates.",
-        "reversed": "End date must be on or after start date.",
-        "too-long": "Query up to 366 days at a time."
+        reversed: "End date must be on or after start date.",
+        "too-long": "Query up to 366 days at a time.",
       },
-      "printError": "Unable to prepare printing. Please try again.",
-      "netReceipts": "Net receipts",
-      "grossReceipts": "Received before refunds",
-      "refunds": "Confirmed refunds",
-      "netDescription": "Receipts in the period minus confirmed refunds. Provider fees are detailed in the statement.",
-      "checkReceipts": "Review payments",
-      "refundDateNote": "Refunds appear on the date the reversal was recorded, even when the sale occurred before this period.",
-      "salesClosed": "Sales on closed bills",
-      "averageTicket": "Average ticket",
-      "ticketBasis": "Net sales divided by closed bills in the period.",
-      "estimatedMargin": "Estimated gross margin",
-      "noCost": "No inventory cost recorded: margin does not yet have a reliable basis.",
-      "marginBasis": "After {{cost}} in estimated costs. This is not net profit.",
-      "attention": "Period signals",
-      "methodNote": "Gross receipts, refunds and net amounts for each payment method. Negative net values may represent refunds of older sales.",
-      "destination": "Receipt destination",
-      "reviewedOutside": "Reviewed outside the register",
-      "destinationNote": "Payment attribution in the system. Register-linked payments may also be electronic; this is not physical cash in the drawer.",
-      "refundLedger": "Refunds in this period",
-      "refundsUnavailable": "Refund details have not been provided for this query yet.",
-      "refundCount": "{{count}} confirmed refunds",
-      "cashRefunds": "Cash",
-      "otherRefunds": "Other methods",
-      "drawerNote": "Electronic refunds do not leave the drawer. Physical cash and the closing count are shown separately.",
-      "refundedAt": "Recorded at",
-      "reference": "Original bill",
-      "reason": "Reason",
-      "noRefunds": "No confirmed refunds in this period.",
-      "refundLimit": "Showing the {{count}} most recent refunds. Totals include all refunds; narrow the period to review others.",
-      "csvRecord": "Record",
-      "yes": "Yes",
-      "no": "No",
-      "descriptions": {
-        "day": "What came in, what was returned, and what needs attention.",
-        "ask": "Quick answers with a defined source and period.",
-        "overview": "Indicators and calculation sources for reviewing results.",
-        "full": "All available sections in one report.",
-        "impact": "Observed outcomes and the evidence behind each metric.",
-        "reconciliation": "Compare sources and investigate differences.",
-        "consistency": "Current system conditions, independent of the selected period.",
-        "payments": "Receipts, refunds and net amounts by payment method.",
-        "gateway": "Fees, settlements and charges needing attention.",
-        "channels": "Results by order source and channel reviews.",
-        "products": "Sales, costs and margin by product.",
-        "cash": "Period refunds and closed register reconciliation.",
-        "tables": "Sales and visit duration by table.",
-        "production": "Preparation and delivery times with sample sizes.",
-        "inventory": "Consumption, purchases, waste and inventory cost.",
-        "customers": "Customer frequency, spending and average ticket.",
-        "reservations": "Reservations, attendance and conversion in the period."
-      }
+      printError: "Unable to prepare printing. Please try again.",
+      netReceipts: "Net receipts",
+      grossReceipts: "Received before refunds",
+      refunds: "Confirmed refunds",
+      netDescription:
+        "Receipts in the period minus confirmed refunds. Provider fees are detailed in the statement.",
+      checkReceipts: "Review payments",
+      refundDateNote:
+        "Refunds appear on the date the reversal was recorded, even when the sale occurred before this period.",
+      salesClosed: "Sales on closed bills",
+      averageTicket: "Average ticket",
+      ticketBasis: "Net sales divided by closed bills in the period.",
+      estimatedMargin: "Estimated gross margin",
+      noCost:
+        "No inventory cost recorded: margin does not yet have a reliable basis.",
+      marginBasis: "After {{cost}} in estimated costs. This is not net profit.",
+      attention: "Period signals",
+      methodNote:
+        "Gross receipts, refunds and net amounts for each payment method. Negative net values may represent refunds of older sales.",
+      destination: "Receipt destination",
+      reviewedOutside: "Reviewed outside the register",
+      destinationNote:
+        "Payment attribution in the system. Register-linked payments may also be electronic; this is not physical cash in the drawer.",
+      refundLedger: "Refunds in this period",
+      refundsUnavailable:
+        "Refund details have not been provided for this query yet.",
+      refundCount: "{{count}} confirmed refunds",
+      cashRefunds: "Cash",
+      otherRefunds: "Other methods",
+      drawerNote:
+        "Electronic refunds do not leave the drawer. Physical cash and the closing count are shown separately.",
+      refundedAt: "Recorded at",
+      reference: "Original bill",
+      reason: "Reason",
+      noRefunds: "No confirmed refunds in this period.",
+      refundLimit:
+        "Showing the {{count}} most recent refunds. Totals include all refunds; narrow the period to review others.",
+      csvRecord: "Record",
+      yes: "Yes",
+      no: "No",
+      descriptions: {
+        day: "What came in, what was returned, and what needs attention.",
+        ask: "Quick answers with a defined source and period.",
+        overview: "Indicators and calculation sources for reviewing results.",
+        full: "All available sections in one report.",
+        impact: "Observed outcomes and the evidence behind each metric.",
+        reconciliation: "Compare sources and investigate differences.",
+        consistency:
+          "Current system conditions, independent of the selected period.",
+        payments: "Receipts, refunds and net amounts by payment method.",
+        gateway: "Fees, settlements and charges needing attention.",
+        channels: "Results by order source and channel reviews.",
+        products: "Sales, costs and margin by product.",
+        cash: "Period refunds and closed register reconciliation.",
+        tables: "Sales and visit duration by table.",
+        production: "Preparation and delivery times with sample sizes.",
+        inventory: "Consumption, purchases, waste and inventory cost.",
+        customers: "Customer frequency, spending and average ticket.",
+        reservations: "Reservations, attendance and conversion in the period.",
+      },
     },
     channels: {
       empty: "No orders in this period.",
@@ -580,7 +592,7 @@ const enUSReports: ReportsResource = {
       empty:
         "Nothing stuck. Every payment the provider confirmed is recorded in the ledger.",
       emptyKind:
-        "Nothing in this class. The others still hold what is stuck — pick \"Everything\" to see it.",
+        'Nothing in this class. The others still hold what is stuck — pick "Everything" to see it.',
       error: "Could not read the stuck charges. Try again in a moment.",
       loading: "Reading the charges…",
       all: "Everything",
@@ -593,6 +605,8 @@ const enUSReports: ReportsResource = {
       focus: "Filtered by the alert you opened.",
       clearFocus: "See everything that is stuck",
       kind: {
+        TERMINAL_REVIEW: "Check the terminal",
+        TERMINAL_LATE_PAYMENT: "Payment after closure",
         SETTLE_BLOCKED: "Paid and not recorded",
         AMOUNT_UNVERIFIED: "Amount not verified",
         REFUND_IN_FLIGHT: "Refund in flight",
@@ -604,6 +618,10 @@ const enUSReports: ReportsResource = {
         consumed: "money already left",
       },
       why: {
+        TERMINAL_REVIEW:
+          "The terminal requested human verification before completing the charge.",
+        TERMINAL_LATE_PAYMENT:
+          "The provider found a payment after local closure. No automatic posting was made.",
         SETTLE_BLOCKED:
           "The provider confirmed the payment and the system refused to record it. The money is in the gateway account and not in the ledger.",
         AMOUNT_UNVERIFIED:
@@ -616,6 +634,10 @@ const enUSReports: ReportsResource = {
           "The customer disputed the payment at Mercado Pago (dispute open: the amount may be held and come back) or the chargeback was already consumed (the money left the account and the ledger received a forced reversal).",
       },
       action: {
+        TERMINAL_REVIEW:
+          "Open Review terminal payment and check the device and receipt.",
+        TERMINAL_LATE_PAYMENT:
+          "Verify the payment and choose to record it against the original bill or request a refund.",
         SETTLE_BLOCKED:
           "Clear what the system refused (the reason is on the row) and record the payment on the bill.",
         AMOUNT_UNVERIFIED:

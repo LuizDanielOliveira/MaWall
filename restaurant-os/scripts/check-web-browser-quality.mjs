@@ -4486,6 +4486,13 @@ function authenticatedQualityFixtureScript() {
     // controles, CLS 0,0037 e 0,1491 (teto 0,1). Servida a rota com a leitura
     // VAZIA — que e o estado normal de um caixa sem cobranca travada — a secao
     // se cala de proposito e a rota volta a ser deterministica.
+    // A payment panel first recovers existing terminal commands, even when
+    // creation is switched off. This fixture has no outstanding commands.
+    "/api/payments/terminal-charges/live": { charges: [], truncated: false },
+    "/api/payments/terminals/orders/available": {
+      branchReleased: false,
+      terminals: [],
+    },
     "/api/payments/charges": {
       data: [],
       total: 0,

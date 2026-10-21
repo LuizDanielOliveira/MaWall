@@ -4,6 +4,7 @@
   "testEnvironment": "node",
   "globalSetup": "<rootDir>/../test/onda3-preflight.global-setup.ts",
   "testMatch": [
+    "<rootDir>/payments/terminal-order-review.integration.spec.ts",
     "<rootDir>/documents/production-print.integration.spec.ts",
     "<rootDir>/kitchen/kitchen-dashboard.integration.spec.ts",
     "<rootDir>/shifts/handoff/handoff.integration.spec.ts",
@@ -96,6 +97,7 @@
     "<rootDir>/domain-events/inbox.integration.spec.ts",
     "<rootDir>/domain-events/kafka-inbox-attempt.integration.spec.ts",
     "<rootDir>/domain-events/outbox-quarantine.integration.spec.ts",
+    "<rootDir>/domain-events/outbox-notification-disposition.integration.spec.ts",
     "<rootDir>/feature-flags/feature-flags.integration.spec.ts",
     "<rootDir>/fiscal/fiscal-schema.integration.spec.ts",
     "<rootDir>/fiscal/fiscal-codes.integration.spec.ts",
@@ -148,6 +150,7 @@
     "<rootDir>/payments/refund-dead-letter-disposition.integration.spec.ts",
     "<rootDir>/payments/terminal-charge-lifecycle.integration.spec.ts",
     "<rootDir>/payments/terminal-order-indexes.integration.spec.ts",
+    "<rootDir>/payments/terminal-orders-grants.integration.spec.ts",
     "<rootDir>/payments/terminal-order-lifecycle.integration.spec.ts",
     "<rootDir>/payments/terminal-order-recovery.integration.spec.ts",
     "<rootDir>/products/product-modifier-group-isolation.integration.spec.ts",

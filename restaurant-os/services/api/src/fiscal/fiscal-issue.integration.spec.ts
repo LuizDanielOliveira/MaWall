@@ -944,6 +944,95 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
   );
 
   ti(
+    '[FISCAL-TAX] regime normal recusa parametro ausente antes da Focus; apos correcao monta valores herdados e preserva a mesma nota',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      await prisma.branchFiscalProfile.updateMany({
+        where: { tenantId, branchId: branch.branchId },
+        data: { taxRegime: 3 },
+      });
+      await prisma.categoryFiscalCode.updateMany({
+        where: {
+          tenantId,
+          branchId: branch.branchId,
+          categoryId: branch.categoryId,
+        },
+        data: {
+          csosn: null,
+          cstIcms: '00',
+          icmsRate: '18.0000',
+          fcpRate: '0.0000',
+          pisCst: '01',
+          pisRate: '1.6500',
+          cofinsCst: '01',
+          cofinsRate: '7.6000',
+          pisCofinsBaseMode: 'NET_OF_ICMS',
+          cstIbsCbs: '200',
+          cClassTrib: '200047',
+          ibsUfRate: '0.1000',
+          ibsMunRate: '0.0000',
+          ibsReduction: '40.0000',
+          cbsReduction: '40.0000',
+          cbsRate: null,
+        },
+      });
+      const billId = await counterBill(branch, {
+        quantity: 4,
+        payments: [{ method: 'CASH', amountCents: 10_000 }],
+      });
+      const k = kit();
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'REJECTED',
+        rejection: {
+          code: 'FISCAL_NFCE_ITEM_TAX_CONFIGURATION_INVALID',
+          owner: 'ACCOUNTANT',
+          fields: ['cbsRate'],
+        },
+      });
+      expect(k.transport.calls).toHaveLength(0);
+      const [rejected] = await documentsOf(branch, billId);
+
+      await prisma.categoryFiscalCode.updateMany({
+        where: {
+          tenantId,
+          branchId: branch.branchId,
+          categoryId: branch.categoryId,
+        },
+        data: { cbsRate: '0.9000' },
+      });
+      k.transport.push('issueNfce', autorizada());
+      k.transport.push('downloadXml', xmlOk);
+      expect(
+        await k.service.reissueBill(branch, billId, randomUUID()),
+      ).toMatchObject({ outcome: 'AUTHORIZED' });
+      const [item] = sentBody(k).items as Array<Record<string, string>>;
+      expect(item).toMatchObject({
+        valor_bruto: '100.00',
+        icms_base_calculo: '100.00',
+        icms_valor: '18.00',
+        pis_base_calculo: '82.00',
+        pis_valor: '1.35',
+        cofins_valor: '6.23',
+        ibs_cbs_situacao_tributaria: '200',
+        ibs_cbs_classificacao_tributaria: '200047',
+        ibs_cbs_base_calculo: '74.42',
+        ibs_uf_aliquota_efetiva: '0.0600',
+        ibs_uf_valor: '0.04',
+        cbs_aliquota_efetiva: '0.5400',
+        cbs_valor: '0.40',
+      });
+      const [authorized] = await documentsOf(branch, billId);
+      expect(authorized).toMatchObject({
+        id: rejected.id,
+        totalCents: 10_000,
+        status: 'AUTHORIZED',
+      });
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+      k.transport.assertEveryCallScripted();
+    },
+  );
+
+  ti(
     'conta de balcao fechada vira nota AUTORIZADA: a tentativa da chave da conta, o diario e o XML guardado com hash',
     async () => {
       const branch = await seedBranch(tenantId);

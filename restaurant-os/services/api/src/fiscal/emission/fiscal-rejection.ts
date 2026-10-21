@@ -4,6 +4,7 @@ import {
   type NfceBuildErrorCode,
 } from './nfce-payload';
 import type { FocusNfeError, FocusNfeErrorKind } from './focus-nfe.port';
+import { FISCAL_CODE_FIELDS } from '../fiscal-codes';
 
 /**
  * A REJEICAO EXPLICADA (nota fiscal, passo F3): toda nota que nao sai leva um
@@ -113,7 +114,25 @@ const BUILD: Readonly<Record<NfceBuildErrorCode, Entry>> = {
     owner: 'ACCOUNTANT',
     retry: 'AFTER_FIX',
     message:
-      'Um produto usa um codigo que pede aliquota. Peca outro ao contador.',
+      'Um produto precisa de aliquota. Complete os parametros confirmados pelo contador em Nota fiscal.',
+  },
+  [NFCE_BUILD_ERROR.ITEM_TAX_CONFIGURATION_INVALID]: {
+    owner: 'ACCOUNTANT',
+    retry: 'AFTER_FIX',
+    message:
+      'Tributacao incompleta ou incompativel com NFC-e. Confira as pendencias em Nota fiscal com o contador.',
+  },
+  [NFCE_BUILD_ERROR.ITEM_TAX_BASE_INVALID]: {
+    owner: 'ACCOUNTANT',
+    retry: 'AFTER_FIX',
+    message:
+      'A base tributaria calculada e invalida. Confira aliquotas, reducoes e bases com o contador.',
+  },
+  [NFCE_BUILD_ERROR.TAX_RULES_YEAR_UNSUPPORTED]: {
+    owner: 'MAWALL',
+    retry: 'AFTER_FIX',
+    message:
+      'O MaWall precisa atualizar as regras fiscais para este ano. Fale com o suporte antes de emitir.',
   },
   [NFCE_BUILD_ERROR.LINE_CODES_MISSING]: {
     owner: 'ACCOUNTANT',
@@ -383,10 +402,21 @@ const SEFAZ: ReadonlyMap<string, Entry> = new Map([
 const SEFAZ_STATUS = /^[0-9]{1,4}$/u;
 const FIELD = /^[a-z0-9_.[\]]{1,80}$/u;
 const MAX_FIELDS = 10;
+// Internal field identifiers are camelCase; do not broaden the provider's
+// sanitization to arbitrary uppercase/free text just to retain these names.
+const INTERNAL_FIELDS = new Set<string>([
+  ...FISCAL_CODE_FIELDS,
+  'gtin',
+  'taxRegime',
+]);
 
 function sanitizedFields(fields: readonly string[] | undefined): string[] {
   return [
-    ...new Set((fields ?? []).filter((field) => FIELD.test(field))),
+    ...new Set(
+      (fields ?? []).filter(
+        (field) => FIELD.test(field) || INTERNAL_FIELDS.has(field),
+      ),
+    ),
   ].slice(0, MAX_FIELDS);
 }
 

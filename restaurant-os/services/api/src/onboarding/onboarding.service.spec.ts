@@ -10,6 +10,36 @@ import {
   STANDARD_ONBOARDING_STEPS,
 } from './onboarding.service';
 
+function fiscalReadinessMock() {
+  return {
+    readinessWithin: jest.fn().mockResolvedValue({
+      state: 'NOT_ENABLED',
+      cadastroComplete: true,
+      blockers: [{ code: 'GLOBAL_CEILING_CLOSED', owner: 'MAWALL' }],
+      profile: { sefazEnvironment: 'HOMOLOGACAO', issuanceEnabledAt: null },
+    }),
+  };
+}
+
+function fiscalVerifier(service: OnboardingService) {
+  return service as unknown as {
+    systemVerification(
+      tx: unknown,
+      input: Record<string, unknown>,
+    ): Promise<{
+      passed: boolean;
+      verifier: string;
+      summary: string;
+      facts: Record<string, unknown>;
+    }>;
+    fiscalVerification(
+      tx: unknown,
+      tenantId: string,
+      branchId: string | null,
+    ): Promise<unknown>;
+  };
+}
+
 describe('onboarding run state', () => {
   it('is blocked when any required step is blocked', () => {
     const steps = STANDARD_ONBOARDING_STEPS.map((step) => ({
@@ -127,6 +157,7 @@ describe('onboarding run state', () => {
       {} as never,
       {} as never,
       {} as never,
+      fiscalReadinessMock() as never,
     );
     const verification = await (
       service as unknown as {
@@ -153,9 +184,9 @@ describe('onboarding run state', () => {
     expect(verification.summary).not.toContain('bloqueado');
     expect(verification.facts).toEqual(
       expect.objectContaining({
-        activeFiscalMirrorConnections: 1,
-        issuanceAdapterImplemented: false,
-        productionCertified: false,
+        provider: 'FOCUS',
+        state: 'NOT_ENABLED',
+        blockerCodes: ['GLOBAL_CEILING_CLOSED'],
       }),
     );
   });
@@ -176,6 +207,7 @@ describe('onboarding run state', () => {
       {} as never,
       {} as never,
       {} as never,
+      fiscalReadinessMock() as never,
     );
     const verification = await (
       service as unknown as {
@@ -207,6 +239,84 @@ describe('onboarding run state', () => {
         fiscalReady: false,
       }),
     );
+  });
+
+  it.each([
+    ['READY_TO_ENABLE', 'HOMOLOGACAO', [], true],
+    ['ENABLED', 'PRODUCAO', [], true],
+    [
+      'ENABLED',
+      'PRODUCAO',
+      [{ code: 'CERTIFICATE_EXPIRED', owner: 'BRANCH' }],
+      false,
+    ],
+    [
+      'ENABLED',
+      'PRODUCAO',
+      [{ code: 'HOMOLOGATION_REQUIRED', owner: 'BRANCH' }],
+      false,
+    ],
+  ])(
+    'fiscal usa autoridade atual, estado %s ambiente %s',
+    async (state, environment, blockers, expected) => {
+      const tx = {
+        branch: { findFirst: jest.fn().mockResolvedValue({ id: 'branch-1' }) },
+        integrationConnection: { count: jest.fn() },
+      };
+      const fiscal = fiscalReadinessMock();
+      fiscal.readinessWithin.mockResolvedValue({
+        state,
+        cadastroComplete: true,
+        blockers,
+        profile: {
+          sefazEnvironment: environment,
+          issuanceEnabledAt: state === 'ENABLED' ? new Date() : null,
+        },
+      });
+      const service = new OnboardingService(
+        {} as never,
+        {} as never,
+        {} as never,
+        fiscal as never,
+      );
+      const result = await fiscalVerifier(service).systemVerification(tx, {
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        key: 'fiscal_setup',
+        steps: [],
+        baselineStartedAt: new Date(),
+      });
+      expect(fiscal.readinessWithin).toHaveBeenCalledWith(tx, {
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+      });
+      expect(tx.integrationConnection.count).not.toHaveBeenCalled();
+      expect(result.passed).toBe(expected);
+      expect(result.verifier).toBe('fiscal.focus-readiness.v3');
+      expect(result.facts.environment).toBe(environment);
+      if (environment === 'HOMOLOGACAO')
+        expect(result.summary).toContain('antes da producao');
+    },
+  );
+
+  it('fiscal sem filial nao escolhe outra filial nem consulta prontidao', async () => {
+    const fiscal = fiscalReadinessMock();
+    const service = new OnboardingService(
+      {} as never,
+      {} as never,
+      {} as never,
+      fiscal as never,
+    );
+    const result = await fiscalVerifier(service).fiscalVerification(
+      {},
+      'tenant-1',
+      null,
+    );
+    expect(result).toMatchObject({
+      passed: false,
+      facts: { branchId: null, blockerCodes: ['BRANCH_REQUIRED'] },
+    });
+    expect(fiscal.readinessWithin).not.toHaveBeenCalled();
   });
 
   it('conclui um run READY sem nota fiscal e devolve a etapa fiscal como opcional', async () => {
@@ -250,6 +360,7 @@ describe('onboarding run state', () => {
         resolveWithin: jest.fn().mockResolvedValue({ enabled: true }),
       } as never,
       audit as never,
+      fiscalReadinessMock() as never,
     );
 
     const completed = await service.complete({
@@ -306,6 +417,7 @@ describe('onboarding run state', () => {
         resolveWithin: jest.fn().mockResolvedValue({ enabled: true }),
       } as never,
       { createWithin: jest.fn() } as never,
+      fiscalReadinessMock() as never,
     );
 
     await expect(
@@ -338,6 +450,7 @@ describe('onboarding run state', () => {
       {} as never,
       {} as never,
       {} as never,
+      fiscalReadinessMock() as never,
     );
     const verification = await (
       service as unknown as {
@@ -394,6 +507,7 @@ describe('onboarding run state', () => {
       prisma as never,
       entitlements as never,
       { createWithin: jest.fn() } as never,
+      fiscalReadinessMock() as never,
     );
 
     await expect(
@@ -466,6 +580,7 @@ describe('onboarding run state', () => {
         resolveWithin: jest.fn().mockResolvedValue({ enabled: true }),
       } as never,
       { createWithin: jest.fn() } as never,
+      fiscalReadinessMock() as never,
     );
 
     await expect(
@@ -511,6 +626,7 @@ describe('onboarding run state', () => {
         resolveWithin: jest.fn().mockResolvedValue({ enabled: true }),
       } as never,
       { createWithin: jest.fn() } as never,
+      fiscalReadinessMock() as never,
     );
 
     await expect(
@@ -573,6 +689,7 @@ describe('onboarding run state', () => {
         resolveWithin: jest.fn().mockResolvedValue({ enabled: true }),
       } as never,
       { createWithin: jest.fn().mockResolvedValue({}) } as never,
+      fiscalReadinessMock() as never,
     );
 
     await service.setStep({
@@ -585,13 +702,9 @@ describe('onboarding run state', () => {
       blockedReason: 'Catalogo ficou incompleto.',
     });
 
-    expect(tx.onboardingStep.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ evidence: expect.anything() }),
-      }),
-    );
-    expect(tx.onboardingStep.update.mock.calls[0]?.[0]?.data.evidence).toBe(
-      Prisma.JsonNull,
-    );
+    const updates = tx.onboardingStep.update.mock.calls as unknown as Array<
+      [{ data: { evidence: unknown } }]
+    >;
+    expect(updates[0]?.[0].data.evidence).toBe(Prisma.JsonNull);
   });
 });

@@ -7,10 +7,25 @@
  *
  * Nenhuma frase promete o que o cadastro nao faz: aqui nada liga a nota
  * (isso e do assistente com a equipe do MaWall, dentro do teto global), e
- * o MaWall nao calcula imposto — guarda os codigos que o contador manda.
+ * os cálculos usam exclusivamente os parâmetros confirmados pelo contador.
  */
 const ptBRFiscal = {
   fiscal: {
+    tax: {
+      title: "Cálculo de tributos",
+      hint: "Preencha com o contador. Percentuais aceitam até quatro casas decimais. Zero significa alíquota zero; vazio significa não informado ou herdado da categoria. Nenhuma alíquota é escolhida automaticamente.",
+      netOfIcms: "Valor da operação menos ICMS",
+      netOfIcmsFcp: "Valor da operação menos ICMS e FCP",
+      gross: "Valor da operação",
+      invalidNfce: "não permitido nesta NFC-e",
+      reviewFields: "Revisar com o contador: {{fields}}.",
+      affectedRecords: "Cadastros com pendência tributária: {{count}}",
+      openProductHint:
+        "No Cardápio, abra o produto listado e a seção Nota fiscal para revisar os campos próprios e herdados da categoria.",
+      editLine: "Revisar taxa",
+      moreRecords:
+        "Mais {{count}} cadastros com pendência. Corrija os itens listados e atualize para conferir os próximos.",
+    },
     workspace: {
       next: "Próximo passo",
       resolve: "Resolver esta pendência",
@@ -24,7 +39,8 @@ const ptBRFiscal = {
       branchPending: "Pendências da filial",
       serverPending: "Pendências do MaWall",
       serverHint: "A equipe MaWall precisa resolver:",
-      documentsPending: "As notas e os arquivos para o contador aparecem aqui depois que a emissão for ligada. Primeiro conclua o cadastro, as credenciais e as verificações do assistente.",
+      documentsPending:
+        "As notas e os arquivos para o contador aparecem aqui depois que a emissão for ligada. Primeiro conclua o cadastro, as credenciais e as verificações do assistente.",
     },
     panel: {
       kicker: "Nota fiscal (NFC-e)",
@@ -70,6 +86,18 @@ const ptBRFiscal = {
       coverage: "{{percent}}% dos produtos ativos com código",
     },
     blockers: {
+      TAX_RULES_YEAR_UNSUPPORTED: {
+        title: "Atualizar as regras fiscais do MaWall",
+        detail:
+          "A emissão está bloqueada porque as regras implementadas não cobrem esta data. A equipe MaWall precisa atualizar o cálculo antes de liberar novas notas.",
+      },
+      TAX_CONFIGURATION_INVALID: {
+        title: "Conferir a tributação dos itens",
+        detail_one:
+          "{{count}} item tem códigos ou parâmetros de cálculo incompatíveis. Confira os campos indicados no cadastro fiscal.",
+        detail_other:
+          "{{count}} itens têm códigos ou parâmetros de cálculo incompatíveis. Confira os campos indicados no cadastro fiscal.",
+      },
       branchTitle: "O que falta",
       mawallTitle: "Com a equipe do MaWall",
       mawallHint:
@@ -155,6 +183,21 @@ const ptBRFiscal = {
       more_other: "E mais {{count}} produtos.",
     },
     fields: {
+      icmsRate: "Alíquota ICMS (%)",
+      icmsBaseReduction: "Redução da base ICMS (%)",
+      fcpRate: "Alíquota FCP (%)",
+      fcpBaseReduction: "Redução da base FCP (%)",
+      icmsBenefitCode: "Benefício fiscal ICMS (cBenef)",
+      pisCst: "CST PIS",
+      pisRate: "Alíquota PIS (%)",
+      cofinsCst: "CST COFINS",
+      cofinsRate: "Alíquota COFINS (%)",
+      pisCofinsBaseMode: "Base de cálculo PIS/COFINS",
+      ibsUfRate: "Alíquota IBS estadual (%)",
+      ibsMunRate: "Alíquota IBS municipal (%)",
+      cbsRate: "Alíquota CBS (%)",
+      ibsReduction: "Redução da alíquota IBS (%)",
+      cbsReduction: "Redução da alíquota CBS (%)",
       ncm: "NCM",
       cfop: "CFOP",
       csosn: "CSOSN",
@@ -167,6 +210,29 @@ const ptBRFiscal = {
       gtin: "GTIN",
     },
     hints: {
+      icmsRate:
+        "Percentual confirmado pelo contador; não informe um valor estimado.",
+      icmsBaseReduction:
+        "Redução aplicável à base do ICMS, conforme o enquadramento.",
+      fcpRate: "Informe 0 quando não houver FCP, após conferir com o contador.",
+      fcpBaseReduction:
+        "Redução própria do FCP. Não é copiada da redução do ICMS; informe 0 quando a base for integral.",
+      icmsBenefitCode: "Código da UF quando o benefício fiscal exigir cBenef.",
+      pisCst: "Código de dois dígitos definido pelo contador.",
+      pisRate: "Percentual do PIS quando o CST exigir cálculo.",
+      cofinsCst: "Código de dois dígitos definido pelo contador.",
+      cofinsRate: "Percentual da COFINS quando o CST exigir cálculo.",
+      pisCofinsBaseMode:
+        "O contador confirma se o ICMS deve ser excluído da base.",
+      ibsUfRate:
+        "Alíquota estadual antes da redução, conforme o período e a classificação.",
+      ibsMunRate:
+        "Alíquota municipal antes da redução; zero também precisa ser informado.",
+      cbsRate: "Alíquota da CBS antes da redução.",
+      ibsReduction:
+        "Redução compatível com a classificação tributária informada.",
+      cbsReduction:
+        "Redução compatível com a classificação tributária informada.",
       ncm: "8 números",
       cfop: "Venda no estado: 5xxx",
       csosn: "Simples Nacional",
@@ -191,6 +257,28 @@ const ptBRFiscal = {
     },
     choose: "Escolha",
     reasons: {
+      NFCE_ICMS_NOT_ALLOWED:
+        "Este enquadramento de ICMS não é permitido na NFC-e. Confira com o contador.",
+      NFCE_CFOP_INCOMPATIBLE:
+        "O CFOP não combina com este enquadramento para NFC-e nesta UF.",
+      TAX_PARAMETER_REQUIRED:
+        "Informe este parâmetro com o contador; campo vazio não significa zero.",
+      TAX_PARAMETER_INVALID:
+        "Confira o valor e o formato deste parâmetro tributário.",
+      TAX_PARAMETER_INAPPLICABLE:
+        "Este parâmetro não se aplica ao enquadramento selecionado.",
+      TAX_COMBINATION_UNSUPPORTED:
+        "Esta combinação tributária ainda não é suportada para emissão. Fale com o suporte e o contador.",
+      IBS_CBS_CLASSIFICATION_INVALID:
+        "Confira o cClassTrib e seu CST na tabela de classificações permitidas para NFC-e.",
+      IBS_CBS_CLASSIFICATION_EXPIRED:
+        "Esta classificação não está vigente na data da emissão.",
+      IBS_CBS_REDUCTION_MISMATCH:
+        "A redução deve corresponder à classificação tributária confirmada pelo contador.",
+      IBS_CBS_RATE_MISMATCH:
+        "A alíquota não corresponde às regras vigentes para a data da emissão.",
+      TAX_RULES_YEAR_UNSUPPORTED:
+        "As regras fiscais desta data precisam de atualização no MaWall antes da emissão.",
       NCM_FORMAT: "O NCM tem 8 números.",
       CFOP_FORMAT: "O CFOP tem 4 números.",
       CFOP_NOT_INTERNAL_SALE: "Na NFC-e o CFOP começa com 5.",

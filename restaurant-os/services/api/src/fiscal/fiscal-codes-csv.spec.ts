@@ -10,6 +10,48 @@ const HEADER =
   'TIPO;CATEGORIA;PRODUTO;SKU;NCM;CFOP;CSOSN;CST_ICMS;CEST;ORIGEM;UNIDADE;CCLASSTRIB;CST_IBS_CBS';
 
 describe('o CSV do contador (parser puro)', () => {
+  it('importa percentuais decimais, contribuicoes e escolha de base, preservando nulos', () => {
+    const result = parseFiscalCodesCsv(
+      'TIPO;CATEGORIA;ICMS_ALIQUOTA;FCP_ALIQUOTA;PIS_CST;PIS_ALIQUOTA;COFINS_CST;COFINS_ALIQUOTA;PIS_COFINS_BASE;IBS_UF_ALIQUOTA;IBS_MUN_ALIQUOTA;CBS_ALIQUOTA;IBS_REDUCAO;CBS_REDUCAO\n' +
+        'CATEGORIA;Pratos;18;0;01;1,65;01;7,6;NET_OF_ICMS;0,1;0;0,9;;\n',
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.rows[0].codes).toEqual({
+      icmsRate: '18.0000',
+      fcpRate: '0.0000',
+      pisCst: '01',
+      pisRate: '1.6500',
+      cofinsCst: '01',
+      cofinsRate: '7.6000',
+      pisCofinsBaseMode: 'NET_OF_ICMS',
+      ibsUfRate: '0.1000',
+      ibsMunRate: '0.0000',
+      cbsRate: '0.9000',
+      ibsReduction: null,
+      cbsReduction: null,
+    });
+  });
+
+  it('entende aliases do contador e nao descarta percentual invalido', () => {
+    expect(
+      parseFiscalCodesCsv(
+        'TIPO;CATEGORIA;ALIQUOTA_ICMS;REDUCAO_BASE_FCP\nCATEGORIA;Pratos;18,5;0\n',
+      ).rows[0].codes,
+    ).toEqual({
+      icmsRate: '18.5000',
+      fcpBaseReduction: '0.0000',
+    });
+    expect(
+      parseFiscalCodesCsv(
+        'TIPO;CATEGORIA;ICMS_ALIQUOTA\nCATEGORIA;Pratos;100,0001\n',
+      ).errors,
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ line: 2, reason: 'TAX_RATE_RANGE' }),
+      ]),
+    );
+  });
+
   it('le o arquivo do Excel: BOM, ponto e virgula, CRLF e as treze colunas', () => {
     const text = `\uFEFF${HEADER}\r\nCATEGORIA;Bebidas;;;2202.10.00;5405;500;;0300700;0;UN;;\r\nPRODUTO;;Agua com gas;AG-1;22011000;;;;;;;;\r\n`;
     const parsed = parseFiscalCodesCsv(text);

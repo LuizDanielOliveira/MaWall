@@ -306,6 +306,15 @@ export function terminalPhaseOf(
       break;
   }
   if (isLatePaymentMarker(row.settleError)) return 'LATE_PAYMENT';
+  // Estorno tardio nao cria um pagamento local: a linha permanece fechada,
+  // mas o estado financeiro exibido e a devolucao confirmada pelo provedor.
+  if (
+    row.terminalOrderStatus === 'refunded' &&
+    (row.status === 'FAILED' ||
+      row.status === 'EXPIRED' ||
+      row.status === 'CANCELLED')
+  )
+    return 'REFUNDED';
   if (row.status === 'FAILED') return 'DECLINED';
   if (row.status === 'EXPIRED') return 'EXPIRED';
   if (row.status === 'CANCELLED') {

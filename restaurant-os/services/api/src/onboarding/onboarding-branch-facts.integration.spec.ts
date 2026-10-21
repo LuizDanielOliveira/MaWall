@@ -7,6 +7,7 @@ import type { EntitlementsService } from '../commercial/entitlements.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
 import { OnboardingService } from './onboarding.service';
+import { FiscalReadinessService } from '../fiscal/fiscal-readiness.service';
 
 jest.setTimeout(60_000);
 
@@ -61,6 +62,7 @@ describe('onboarding — verificadores de filial (ONB-ASSISTED-002)', () => {
       guarded,
       entitlements,
       new AuditLogService(guarded),
+      new FiscalReadinessService(guarded),
     );
   });
 

@@ -272,7 +272,12 @@ export type OutboxMetricSnapshot = {
   enabled: boolean;
   probeReady: boolean;
   events: Record<
-    'PENDING' | 'PROCESSING' | 'PUBLISHED' | 'FAILED' | 'DEAD_LETTER',
+    | 'PENDING'
+    | 'PROCESSING'
+    | 'PUBLISHED'
+    | 'FAILED'
+    | 'DEAD_LETTER'
+    | 'SUPERSEDED_NOTIFICATION',
     number
   >;
   oldestUnpublishedAgeSeconds: number | null;
@@ -1664,6 +1669,7 @@ export class MetricsService {
       'PUBLISHED',
       'FAILED',
       'DEAD_LETTER',
+      'SUPERSEDED_NOTIFICATION',
     ] as const) {
       lines.push(
         `restaurant_os_outbox_events${labelSet({ status })} ${snapshot.events[status]}`,

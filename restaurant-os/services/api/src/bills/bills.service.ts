@@ -1144,9 +1144,15 @@ export class BillsService {
            */
           status: { in: ['PENDING', 'PAID', 'DISPUTED'] },
         },
-        select: { id: true },
+        select: { id: true, rail: true },
       });
       if (activeCharge) {
+        if (activeCharge.rail === 'TERMINAL')
+          throw new ConflictException({
+            code: 'TERMINAL_CHARGE_LIVE_LOCK',
+            message:
+              'Cancele ou concilie a cobranca na maquininha antes de alterar o total da conta.',
+          });
         throw new ConflictException(
           'Existe uma cobranca online ativa. Concilie-a antes de alterar o total da conta.',
         );
@@ -2357,6 +2363,68 @@ export class BillsService {
             'Registro pendente nao representa dinheiro e nao aceita estorno.',
           );
         }
+        // O journal de estorno reserva a compensacao antes da chamada ao PSP.
+        // Uma reversao manual durante esse intervalo devolveria o mesmo valor
+        // por outro caminho. Criacao do journal e esta leitura seguram Bill.
+        if (
+          payment.idempotencyKeyId &&
+          (payment.method === PaymentMethod.CARD_TERMINAL_CREDIT ||
+            payment.method === PaymentMethod.CARD_TERMINAL_DEBIT)
+        ) {
+          const receiptCommand = await tx.idempotencyKey.findFirst({
+            where: {
+              tenantId: user.tenantId,
+              branchId,
+              id: payment.idempotencyKeyId,
+              scope: LEGACY_PAYMENT_COMMAND_SCOPE,
+              key: { startsWith: 'payment-charge:' },
+            },
+            select: { key: true },
+          });
+          if (receiptCommand) {
+            const refund = await tx.refundIntent.findFirst({
+              where: {
+                tenantId: user.tenantId,
+                branchId,
+                paymentChargeId: receiptCommand.key.slice(
+                  'payment-charge:'.length,
+                ),
+                status: {
+                  in: ['PENDING', 'PROCESSING', 'RETRYING', 'DEAD_LETTER'],
+                },
+                paymentCharge: {
+                  is: { rail: 'TERMINAL', terminalProtocol: 'orders' },
+                },
+              },
+              select: {
+                id: true,
+                paymentChargeId: true,
+                paymentCharge: { select: { providerChargeId: true } },
+              },
+            });
+            if (
+              refund &&
+              !(
+                (user.sub === 'refund-saga' &&
+                  key === `refund-intent:${refund.id}`) ||
+                // Reconciliacao interna ja confirmou a devolucao/chargeback
+                // no PSP; deve compensar mesmo quando o journal esta em DLQ.
+                (user.sub === 'pagseguro-settlement' &&
+                  key ===
+                    `payment-charge-chargeback:${refund.paymentChargeId}` &&
+                  dto.kind === PaymentReversalKind.REFUND &&
+                  providerReference !== null &&
+                  providerReference === refund.paymentCharge.providerChargeId)
+              )
+            ) {
+              throw new ConflictException({
+                code: 'TERMINAL_REFUND_IN_PROGRESS',
+                message:
+                  'Esta devolucao ja esta em conciliacao. Aguarde a confirmacao ou revise o estorno pendente antes de registrar outra reversao.',
+              });
+            }
+          }
+        }
         const externallyCaptured = new Set<PaymentMethod>([
           PaymentMethod.CREDIT_MACHINE,
           PaymentMethod.DEBIT_MACHINE,
@@ -3114,6 +3182,25 @@ export class BillsService {
 
     const paidCents = receivedCents(bill.payments);
 
+    if (!recomputeTerminalFinancials && totalCents !== bill.totalCents) {
+      const terminalCharge = await tx.paymentCharge.findFirst({
+        where: {
+          tenantId,
+          branchId,
+          billId,
+          rail: 'TERMINAL',
+          status: { in: ['PENDING', 'PAID', 'DISPUTED'] },
+        },
+        select: { id: true },
+      });
+      if (terminalCharge)
+        throw new ConflictException({
+          code: 'TERMINAL_CHARGE_LIVE_LOCK',
+          message:
+            'Cancele ou concilie a cobranca na maquininha antes de alterar o total da conta.',
+        });
+    }
+
     // Recalcular uma conta nunca pode apagar valor que ja entrou no caixa.
     // O caminho terminal e reservado ao estorno, que reduz o pago por um
     // lancamento compensatorio auditado e pode reparar estados legados.
@@ -3531,6 +3618,7 @@ export class BillsService {
         orderBy: { createdAt: 'asc' },
         select: {
           id: true,
+          billSplitId: true,
           provider: true,
           rail: true,
           status: true,

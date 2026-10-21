@@ -29,8 +29,18 @@ import {
 import { MONEY_COMMAND_SCOPES } from '../domain-events/money-command-scopes';
 import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
 import { opaqueOperationalRef } from '../observability/safe-log';
-import { PAYMENT_REFUND_DEAD_LETTER } from '../operational-alerts/alert.constants';
+import {
+  PAYMENT_CHARGE_STUCK,
+  PAYMENT_REFUND_DEAD_LETTER,
+} from '../operational-alerts/alert.constants';
 import { MERCADOPAGO_PROVIDER } from './mercadopago-provider.registry';
+import { MercadoPagoPixClient } from './mercadopago.client';
+import {
+  POINT_ORDERS_REGISTRY,
+  type PointOrdersRegistry,
+} from './point-orders.port';
+import { provedorDaLinha } from './terminal-protocol-reader';
+import { isLatePaymentMarker } from './terminal-charge-machine';
 import { PagSeguroClient } from './pagseguro.client';
 import {
   PIX_ONLINE_PROVIDER_REGISTRY,
@@ -202,6 +212,9 @@ export class RefundIntentService {
     @Optional()
     @Inject(PIX_ONLINE_PROVIDER_REGISTRY)
     private readonly pixProviders?: PixOnlineProviderRegistry,
+    @Optional()
+    @Inject(POINT_ORDERS_REGISTRY)
+    private readonly pointOrders?: PointOrdersRegistry,
   ) {}
 
   /**
@@ -217,6 +230,33 @@ export class RefundIntentService {
    */
   providerEnabled(): boolean {
     return this.pagseguro.enabled() || Boolean(this.pixProviders);
+  }
+
+  /** Caller already holds Bill then PaymentCharge. A late capture has no
+   * ledger entry; returning it must not invent a receipt to reverse. */
+  async createForLateTerminalWithin(
+    tx: Prisma.TransactionClient,
+    charge: import('@prisma/client').PaymentCharge,
+    input: { reason: string; createdBy: string },
+  ) {
+    if (
+      charge.rail !== 'TERMINAL' ||
+      charge.terminalProtocol !== 'orders' ||
+      !isLatePaymentMarker(charge.settleError) ||
+      !['EXPIRED', 'CANCELLED', 'FAILED'].includes(charge.status) ||
+      !charge.providerChargeId ||
+      !charge.terminalIntentId
+    ) {
+      throw new ConflictException({ code: 'TERMINAL_LATE_PAYMENT_REQUIRED' });
+    }
+    if (input.reason.trim().length < 3 || input.reason.trim().length > 280)
+      throw new BadRequestException({ code: 'REFUND_REASON_REQUIRED' });
+    return this.createWithin(tx, charge, {
+      billId: charge.billId,
+      deliveryOrderId: null,
+      publicOrderTicketId: null,
+      ...input,
+    });
   }
 
   /**
@@ -1692,6 +1732,83 @@ export class RefundIntentService {
     throw new RefundWorkerError('REFUND_PROVIDER_NOT_TERMINAL');
   }
 
+  private async resolveTerminalOrdersRefund(
+    intent: ClaimedRefund,
+    charge: import('@prisma/client').PaymentCharge,
+    providerChargeId: string,
+  ) {
+    if (
+      !charge.terminalIntentId ||
+      intent.amountCents !== charge.amountCents ||
+      providerChargeId !== charge.providerChargeId
+    )
+      throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+    const resolved = await provedorDaLinha(this.pointOrders, charge);
+    if (!resolved.ok)
+      throw new RefundWorkerError(`REFUND_TERMINAL_${resolved.motivo}`);
+    const order = await resolved.cliente.getOrder(charge.terminalIntentId);
+    if (
+      order.orderId !== charge.terminalIntentId ||
+      order.externalReference !== charge.id ||
+      order.terminalId !== charge.terminalDeviceId ||
+      order.payment?.referenceId !== providerChargeId ||
+      order.payment.amountCents !== intent.amountCents
+    )
+      throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+    const provider = await this.pixProviders?.for({
+      tenantId: charge.tenantId,
+      branchId: charge.branchId,
+    });
+    if (
+      !(provider instanceof MercadoPagoPixClient) ||
+      provider.accountRef !== charge.accountRef ||
+      provider.environment !== charge.environment
+    )
+      throw new RefundWorkerError('REFUND_PROVIDER_ACCOUNT_CHANGED');
+    // The order proves payment ownership; the payment proves capture/refund.
+    // HTTP 201 can still mean processing, so it never completes the journal.
+    const payment = await provider.consultCharge(providerChargeId, {
+      referenceId: null,
+      chargeId: charge.id,
+      amountCents: charge.amountCents,
+    });
+    if (payment.providerChargeId !== providerChargeId)
+      throw new RefundWorkerError('REFUND_PROVIDER_RECEIPT_MISMATCH');
+    if (
+      payment.refundedChargeId === providerChargeId &&
+      payment.refundedCents === intent.amountCents
+    )
+      return {
+        outcome: RefundIntentOutcome.REFUNDED,
+        providerRefundId: providerChargeId,
+        refundedCents: intent.amountCents,
+        providerStatus: payment.providerStatus,
+      };
+    if (
+      (payment.refundedCents ?? 0) > 0 ||
+      (payment.providerRefundCount ?? 0) > 0 ||
+      order.status === 'refunded'
+    )
+      throw new RefundWorkerError('REFUND_PROVIDER_REFUND_ALREADY_STARTED');
+    if (
+      !payment.paid ||
+      payment.paidCents !== intent.amountCents ||
+      order.status !== 'processed'
+    )
+      throw new RefundWorkerError('REFUND_PROVIDER_NOT_TERMINAL');
+    await this.assertLedgerAbsorbsRefund(intent, charge);
+    if (
+      isLatePaymentMarker(charge.settleError) &&
+      (await this.ledgerPaymentForCharge(intent, charge.id))
+    )
+      throw new RefundWorkerError('REFUND_LATE_PAYMENT_ALREADY_POSTED');
+    const result = await resolved.cliente.refundOrder({
+      orderId: charge.terminalIntentId,
+      idempotencyKey: `refund-intent:${intent.id}`,
+    });
+    throw new RefundWorkerError(`REFUND_TERMINAL_${result}`);
+  }
+
   private async executeClaimed(intent: ClaimedRefund): Promise<void> {
     const charge = await this.prisma.paymentCharge.findFirst({
       where: {
@@ -1736,7 +1853,18 @@ export class RefundIntentService {
     let refundedCents: number;
     let providerStatus: string;
 
-    if (charge.provider === MERCADOPAGO_PROVIDER) {
+    if (
+      charge.provider === MERCADOPAGO_PROVIDER &&
+      charge.rail === 'TERMINAL' &&
+      charge.terminalProtocol === 'orders'
+    ) {
+      ({ outcome, providerRefundId, refundedCents, providerStatus } =
+        await this.resolveTerminalOrdersRefund(
+          intent,
+          charge,
+          providerChargeId,
+        ));
+    } else if (charge.provider === MERCADOPAGO_PROVIDER) {
       /*
        * SO O DESFECHO e resolvido por provedor. Tudo que vem depois — a
        * reversao no razao, o digest do recibo, a transicao da cobranca e a
@@ -1796,7 +1924,18 @@ export class RefundIntentService {
       }
     }
 
-    if (outcome === RefundIntentOutcome.REFUNDED && charge.billId) {
+    const lateUnposted =
+      charge.rail === 'TERMINAL' &&
+      charge.terminalProtocol === 'orders' &&
+      isLatePaymentMarker(charge.settleError) &&
+      ['EXPIRED', 'CANCELLED', 'FAILED'].includes(charge.status);
+    if (lateUnposted && (await this.ledgerPaymentForCharge(intent, charge.id)))
+      throw new RefundWorkerError('REFUND_LATE_PAYMENT_ALREADY_POSTED');
+    if (
+      outcome === RefundIntentOutcome.REFUNDED &&
+      charge.billId &&
+      !lateUnposted
+    ) {
       const paymentId = await this.paymentIdForCharge(intent, charge.id);
       /*
        * A COMPENSACAO DESTE INTENT JA EXISTE? — reconhecida pela CHAVE.
@@ -1852,6 +1991,45 @@ export class RefundIntentService {
     });
 
     await this.prisma.$transaction(async (tx) => {
+      if (
+        charge.rail === 'TERMINAL' &&
+        charge.terminalProtocol === 'orders' &&
+        outcome === RefundIntentOutcome.REFUNDED
+      ) {
+        const changed = await tx.paymentCharge.updateMany({
+          where: {
+            id: charge.id,
+            tenantId: intent.tenantId,
+            branchId: intent.branchId,
+            status: charge.status,
+            providerChargeId,
+            ...(lateUnposted ? { settleError: charge.settleError } : {}),
+          },
+          data: {
+            terminalOrderStatus: 'refunded',
+            settleError: null,
+            terminalWatchUntil: null,
+          },
+        });
+        if (changed.count !== 1)
+          throw new RefundWorkerError('REFUND_CHARGE_TARGET_CHANGED');
+        await tx.operationalAlert.updateMany({
+          where: {
+            tenantId: intent.tenantId,
+            branchId: intent.branchId,
+            type: PAYMENT_CHARGE_STUCK,
+            entity: 'PaymentCharge',
+            entityId: charge.id,
+            status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] },
+          },
+          data: {
+            status: AlertStatus.RESOLVED,
+            resolvedAt: confirmedAt,
+            autoResolved: true,
+            resolvedReason: 'Estorno confirmado pelo provedor.',
+          },
+        });
+      }
       if (charge.publicOrderTicketId) {
         const transitioned = await tx.paymentCharge.updateMany({
           where: {

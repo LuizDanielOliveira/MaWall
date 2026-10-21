@@ -1,3 +1,4 @@
+import { fiscalTaxIssues, type FiscalTaxContext } from './fiscal-tax-rules';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
@@ -135,7 +136,10 @@ export class FiscalCodesService {
     return {
       taxRegime: catalog.taxRegime,
       categories: catalog.categories.map((category) => ({
-        ...categoryView(category),
+        ...categoryView(category, catalog.taxRegime, {
+          state: catalog.state,
+          date: new Date(),
+        }),
         productCount: productCount.get(category.id) ?? 0,
       })),
       products: productViews(catalog),
@@ -218,6 +222,8 @@ export class FiscalCodesService {
       action: outcome.action,
       ...categoryView(
         category ?? { id: categoryId, name: '', isActive: true, codes: null },
+        catalog.taxRegime,
+        { state: catalog.state, date: new Date() },
       ),
     };
   }
@@ -495,8 +501,16 @@ export class FiscalCodesService {
       : null;
     return {
       taxRegime: catalog.taxRegime,
-      ...productFiscalView(product, category, catalog.taxRegime),
-      category: category ? categoryView(category) : null,
+      ...productFiscalView(product, category, catalog.taxRegime, {
+        state: catalog.state,
+        date: new Date(),
+      }),
+      category: category
+        ? categoryView(category, catalog.taxRegime, {
+            state: catalog.state,
+            date: new Date(),
+          })
+        : null,
     };
   }
 
@@ -512,12 +526,19 @@ function scopeOf(user: JwtPayload): Scope {
   return { tenantId: user.tenantId, branchId: user.branchId };
 }
 
-function categoryView(category: CatalogCategory) {
+function categoryView(
+  category: CatalogCategory,
+  regime: number | null,
+  context: FiscalTaxContext,
+) {
   return {
     categoryId: category.id,
     name: category.name,
     isActive: category.isActive,
     codes: category.codes ? pickFiscalCodes(category.codes) : null,
+    taxIssues: category.codes
+      ? fiscalTaxIssues(pickFiscalCodes(category.codes), regime, context)
+      : [],
     source: category.codes?.source ?? null,
     confirmedAt: category.codes?.confirmedAt ?? null,
     toConfirm: unconfirmed(category.codes),

@@ -25,6 +25,8 @@ export type HandoffDestination = {
     | 'AMOUNT_UNVERIFIED'
     | 'REFUND_IN_FLIGHT'
     | 'REFUND_DEAD_LETTER'
+    | 'TERMINAL_REVIEW'
+    | 'TERMINAL_LATE_PAYMENT'
     | 'DISPUTE';
 };
 export type HandoffItem = {

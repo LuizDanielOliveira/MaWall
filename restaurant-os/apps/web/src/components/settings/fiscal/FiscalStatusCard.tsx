@@ -43,7 +43,9 @@ export function FiscalStatusCard({
   const { t } = useTranslation();
   const titleId = useId();
   const missingId = useId();
+  const taxIssuesId = useId();
   const [showMissing, setShowMissing] = useState(false);
+  const [showTaxIssues, setShowTaxIssues] = useState(false);
   const { state, products, categories } = readiness;
   const groups = blockerGroups(readiness.blockers);
   const ratio = coverageRatio(products.active, products.covered);
@@ -87,6 +89,7 @@ export function FiscalStatusCard({
         });
       case "PRODUCTS_WITHOUT_CODES":
       case "CODES_TO_CONFIRM":
+      case "TAX_CONFIGURATION_INVALID":
         return t(`fiscal.blockers.${blocker.code}.detail`, { count });
       default:
         return t(`fiscal.blockers.${blocker.code}.detail`);
@@ -133,6 +136,21 @@ export function FiscalStatusCard({
 
   const listed = products.missing.slice(0, LISTED_MISSING);
   const unlisted = products.missingCount - listed.length;
+  const taxBlocker = readiness.blockers.find(
+    (
+      blocker,
+    ): blocker is Extract<
+      FiscalBlocker,
+      { code: "TAX_CONFIGURATION_INVALID" }
+    > => blocker.code === "TAX_CONFIGURATION_INVALID",
+  );
+  const taxProducts = taxBlocker?.products.slice(0, LISTED_MISSING) ?? [];
+  const taxUnlisted = taxBlocker
+    ? Math.max(
+        0,
+        taxBlocker.count - taxProducts.length - taxBlocker.lines.length,
+      )
+    : 0;
 
   return (
     <section
@@ -259,6 +277,83 @@ export function FiscalStatusCard({
         ) : (
           <ul className="fsc-todo__list">{groups.branch.map(item)}</ul>
         )}
+
+        {taxBlocker ? (
+          <div className="fsc-missing">
+            <button
+              type="button"
+              className="fsc-link"
+              aria-expanded={showTaxIssues}
+              aria-controls={taxIssuesId}
+              onClick={() => setShowTaxIssues((open) => !open)}
+            >
+              {t("fiscal.tax.affectedRecords", { count: taxBlocker.count })}
+              {" · "}
+              {showTaxIssues
+                ? t("fiscal.missing.hide")
+                : t("fiscal.missing.show")}
+            </button>
+            {showTaxIssues ? (
+              <div id={taxIssuesId}>
+                {taxProducts.length > 0 ? (
+                  <p className="fsc-muted">{t("fiscal.tax.openProductHint")}</p>
+                ) : null}
+                <ul className="fsc-missing__list">
+                  {taxProducts.map((product) => (
+                    <li key={product.productId}>
+                      <span className="fsc-missing__copy">
+                        <strong>{product.name}</strong>
+                        <small>
+                          {t("fiscal.tax.reviewFields", {
+                            fields: names([
+                              ...new Set(
+                                product.issues.map((issue) =>
+                                  t(`fiscal.fields.${issue.field}`),
+                                ),
+                              ),
+                            ]),
+                          })}
+                        </small>
+                      </span>
+                    </li>
+                  ))}
+                  {taxBlocker.lines.map((line) => (
+                    <li key={line.line}>
+                      <span className="fsc-missing__copy">
+                        <strong>
+                          {t(`fiscal.profile.lines.${line.line}`)}
+                        </strong>
+                        <small>
+                          {t("fiscal.tax.reviewFields", {
+                            fields: names([
+                              ...new Set(
+                                line.issues.map((issue) =>
+                                  t(`fiscal.fields.${issue.field}`),
+                                ),
+                              ),
+                            ]),
+                          })}
+                        </small>
+                      </span>
+                      <button
+                        type="button"
+                        className="fsc-btn is-quiet"
+                        onClick={() => onResolve("lines")}
+                      >
+                        {t("fiscal.tax.editLine")}
+                      </button>
+                    </li>
+                  ))}
+                  {taxUnlisted > 0 ? (
+                    <li className="fsc-missing__more">
+                      {t("fiscal.tax.moreRecords", { count: taxUnlisted })}
+                    </li>
+                  ) : null}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {products.missingCount > 0 ? (
           <div className="fsc-missing">

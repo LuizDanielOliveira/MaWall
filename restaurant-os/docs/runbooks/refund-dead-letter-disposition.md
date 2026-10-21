@@ -1,5 +1,10 @@
 # Estornos mortos (DEAD_LETTER): disposição sem segunda devolução
 
+Para **avisos OutboxEvent legados de estornos já encerrados**, use o procedimento
+separado [Disposição de notificações superadas](outbox-notification-disposition.md).
+A CLI deste documento concilia RefundIntent e só lista os avisos: não os publica,
+não os dispõe nem substitui aprovação do lote e step-up administrativo.
+
 Para o dono. Este runbook fecha os `RefundIntent` parados em `DEAD_LETTER`
 sem mandar dinheiro a ninguém e sem deixar o sistema contando "dinheiro
 devido" que não existe. Vale para os dez estornos mortos conhecidos (nove de

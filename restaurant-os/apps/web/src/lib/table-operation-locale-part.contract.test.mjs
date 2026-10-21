@@ -19,7 +19,7 @@ import enUSTableOperation from "../i18n/locales/parts/en-US.tableOperation.ts";
  */
 const SRC = fileURLToPath(new URL("../", import.meta.url));
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-const MOVED = ["cardMachine", "tableOp", "pad"];
+const MOVED = ["terminalManual", "cardMachine", "tableOp", "pad"];
 /*
  * `cardMachine` (17/10/2026): a faixa da Point Mini NFC 2 mora em
  * `components/billing/`, mas so e montada pelo painel de pagamento do modal da
@@ -30,6 +30,26 @@ const CARD_MACHINE_READERS = [
   "components/billing/CardMachineLinkPicker.tsx",
   "components/billing/card-machine-labels.ts",
 ];
+
+test("terminalManual stays behind the table operation locale boundary", () => {
+  const files = readdirSync(SRC, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.(tsx?|jsx?)$/.test(entry.name))
+    .map((entry) => join(entry.parentPath ?? entry.path, entry.name))
+    .map((file) => relative(SRC, file).split(sep).join("/"))
+    .filter((file) => !file.startsWith("i18n/"));
+  const readers = files.filter((file) =>
+    /["'`]terminalManual\.[A-Za-z_$]/.test(
+      readFileSync(join(SRC, file), "utf8"),
+    ),
+  );
+  assert.deepEqual(readers, ["components/billing/TerminalManualPayment.tsx"]);
+  const importers = files.filter((file) =>
+    /from ["'][^"']*TerminalManualPayment["']/.test(
+      readFileSync(join(SRC, file), "utf8"),
+    ),
+  );
+  assert.deepEqual(importers, ["components/table-action/PaymentPanel.tsx"]);
+});
 
 function keyPaths(node, prefix = "") {
   if (typeof node !== "object" || node === null) return [prefix];
@@ -43,10 +63,17 @@ test("tableOperation: a parte existe nos dois idiomas, com as mesmas chaves, e s
     ["pt-BR", ptBRTableOperation],
     ["en-US", enUSTableOperation],
   ]) {
-    assert.deepEqual(Object.keys(part), MOVED, `${name}: so cardMachine, tableOp e pad`);
+    assert.deepEqual(
+      Object.keys(part),
+      MOVED,
+      `${name}: namespaces exclusivos da operacao da mesa`,
+    );
   }
   const ptKeys = keyPaths(ptBRTableOperation).sort();
-  assert.ok(ptKeys.length > 100, `parte tableOperation com ${ptKeys.length} chaves`);
+  assert.ok(
+    ptKeys.length > 100,
+    `parte tableOperation com ${ptKeys.length} chaves`,
+  );
   assert.deepEqual(keyPaths(enUSTableOperation).sort(), ptKeys);
   for (const [name, core] of [
     ["pt-BR", ptBRCore],
@@ -62,7 +89,11 @@ test("tableOperation: a parte existe nos dois idiomas, com as mesmas chaves, e s
 
 test("tableOperation: o carregador do modal traz a parte, e e o unico caminho ate o modal", () => {
   const index = read("../i18n/index.ts");
-  assert.match(index, /^ {2}"tableOperation",$/m, "tableOperation fora de LOCALE_PARTS");
+  assert.match(
+    index,
+    /^ {2}"tableOperation",$/m,
+    "tableOperation fora de LOCALE_PARTS",
+  );
   for (const locale of ["pt-BR", "en-US"]) {
     assert.ok(
       index.includes(
@@ -82,7 +113,9 @@ test("tableOperation: o carregador do modal traz a parte, e e o unico caminho at
     .filter((entry) => entry.isFile() && /\.(tsx?|jsx?)$/.test(entry.name))
     .map((entry) => join(entry.parentPath ?? entry.path, entry.name));
   const importers = files
-    .filter((file) => /table-action\/TableOperationModal["']/.test(readFileSync(file, "utf8")))
+    .filter((file) =>
+      /table-action\/TableOperationModal["']/.test(readFileSync(file, "utf8")),
+    )
     .map((file) => relative(SRC, file).split(sep).join("/"));
   assert.deepEqual(importers, ["pages/OperationalDashboard.tsx"]);
 });
@@ -110,9 +143,12 @@ test("tableOperation: cardMachine so e lido pela faixa da maquininha, montada so
     .map((entry) => join(entry.parentPath ?? entry.path, entry.name))
     .map((file) => relative(SRC, file).split(sep).join("/"))
     .filter((file) => !file.startsWith("i18n/") && !file.endsWith(".test.mjs"));
-  const readers = files.filter((file) => key.test(readFileSync(join(SRC, file), "utf8")));
+  const readers = files.filter((file) =>
+    key.test(readFileSync(join(SRC, file), "utf8")),
+  );
   assert.deepEqual(readers.sort(), [...CARD_MACHINE_READERS].sort());
-  const importer = /from ["'][^"']*(?:CardMachineLinkPicker|card-machine-labels)["']/;
+  const importer =
+    /from ["'][^"']*(?:CardMachineLinkPicker|card-machine-labels)["']/;
   const importers = files
     .filter((file) => !CARD_MACHINE_READERS.includes(file))
     .filter((file) => importer.test(readFileSync(join(SRC, file), "utf8")));

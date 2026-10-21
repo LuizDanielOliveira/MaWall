@@ -1,5 +1,11 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Prisma } from '@prisma/client';
+import {
+  fiscalTaxIssues,
+  fiscalTaxRulesYearSupported,
+  type FiscalTaxIssue,
+} from './fiscal-tax-rules';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import type { FiscalSefazEnvironment } from './documents/fiscal-document.vocabulary';
@@ -61,6 +67,18 @@ export type FiscalBlocker =
       owner: 'BRANCH';
       lines: NonProductLineGap[];
     }
+  | {
+      code: 'TAX_CONFIGURATION_INVALID';
+      owner: 'BRANCH';
+      count: number;
+      products: Array<{
+        productId: string;
+        name: string;
+        issues: FiscalTaxIssue[];
+      }>;
+      lines: Array<{ line: NonProductLineKey; issues: FiscalTaxIssue[] }>;
+      truncated: boolean;
+    }
   | { code: 'CERTIFICATE_MISSING'; owner: 'BRANCH' }
   | { code: 'CERTIFICATE_EXPIRED'; owner: 'BRANCH' }
   | { code: 'PROVIDER_COMPANY_MISSING'; owner: 'BRANCH' }
@@ -72,6 +90,7 @@ export type FiscalBlocker =
   | { code: 'PROVIDER_TOKEN_MISSING'; owner: 'MAWALL'; variable: string }
   | { code: 'XML_STORAGE_UNAVAILABLE'; owner: 'MAWALL' }
   | { code: 'HOMOLOGATION_REQUIRED'; owner: 'BRANCH' }
+  | { code: 'TAX_RULES_YEAR_UNSUPPORTED'; owner: 'MAWALL' }
   | { code: 'GLOBAL_CEILING_CLOSED'; owner: 'MAWALL' }
   | { code: 'PRODUCTION_NOT_RELEASED'; owner: 'MAWALL' };
 
@@ -99,8 +118,7 @@ export type MissingProduct = {
  * decisao do dono): a filial so liga a nota quando todo produto ATIVO tiver
  * codigo, proprio ou herdado da categoria, e a tela lista o que falta.
  *
- * Tres estados (o passo fiscal do onboarding ainda nao le esta prontidao;
- * ligar os dois e de outro pacote):
+ * Tres estados, compartilhados com o onboarding na mesma transacao:
  *   ENABLED          a nota esta ligada;
  *   READY_TO_ENABLE  nada falta: o assistente do F6 pode ligar;
  *   NOT_ENABLED      falta algo (ver `blockers`).
@@ -124,16 +142,27 @@ export class FiscalReadinessService {
 
   async readiness(user: JwtPayload, now: Date = new Date()) {
     if (!user.branchId) throw activeBranchRequired();
-    const scope = { tenantId: user.tenantId, branchId: user.branchId };
+    return this.readinessWithin(
+      this.prisma,
+      { tenantId: user.tenantId, branchId: user.branchId },
+      now,
+    );
+  }
+
+  async readinessWithin(
+    db: PrismaService | Prisma.TransactionClient,
+    scope: { tenantId: string; branchId: string },
+    now: Date = new Date(),
+  ) {
     const [profile, catalog] = await Promise.all([
-      this.prisma.branchFiscalProfile.findUnique({
+      db.branchFiscalProfile.findUnique({
         where: { tenantId_branchId: scope },
       }),
-      loadFiscalCatalog(this.prisma, scope),
+      loadFiscalCatalog(db, scope),
     ]);
     const ceiling = readFiscalIssuanceCeiling(this.configService);
 
-    const active = productViews(catalog).filter((view) => view.isActive);
+    const active = productViews(catalog, now).filter((view) => view.isActive);
     const missing: MissingProduct[] = active
       .filter((view) => view.missing.length > 0)
       .map((view) => ({
@@ -203,7 +232,52 @@ export class FiscalReadinessService {
         lines: lineGaps,
       });
     }
+    const taxProducts = active
+      .map((view) => ({
+        productId: view.productId,
+        name: view.name,
+        issues: view.taxIssues.filter(
+          (issue) => issue.reason !== 'TAX_RULES_YEAR_UNSUPPORTED',
+        ),
+      }))
+      .filter((view) => view.issues.length > 0);
+    const taxLines: Array<{
+      line: NonProductLineKey;
+      issues: FiscalTaxIssue[];
+    }> = [];
+    if (profile) {
+      const stored =
+        profile.nonProductLineCodes &&
+        typeof profile.nonProductLineCodes === 'object' &&
+        !Array.isArray(profile.nonProductLineCodes)
+          ? (profile.nonProductLineCodes as Record<string, unknown>)
+          : {};
+      for (const [mode, line] of Object.entries(NON_PRODUCT_LINES) as Array<
+        [keyof typeof NON_PRODUCT_LINES, NonProductLineKey]
+      >) {
+        if (profile[mode] !== 'ITEM') continue;
+        const raw = stored[line];
+        const issues = fiscalTaxIssues(
+          pickFiscalCodes(raw && typeof raw === 'object' ? raw : null),
+          profile.taxRegime,
+          { state: profile.state, date: now },
+        ).filter((issue) => issue.reason !== 'TAX_RULES_YEAR_UNSUPPORTED');
+        if (issues.length > 0) taxLines.push({ line, issues });
+      }
+    }
+    if (taxProducts.length + taxLines.length > 0)
+      blockers.push({
+        code: 'TAX_CONFIGURATION_INVALID',
+        owner: 'BRANCH',
+        count: taxProducts.length + taxLines.length,
+        products: taxProducts.slice(0, READINESS_LISTED_PRODUCTS),
+        lines: taxLines,
+        truncated: taxProducts.length > READINESS_LISTED_PRODUCTS,
+      });
     const cadastroComplete = blockers.length === 0;
+    if (!fiscalTaxRulesYearSupported({ state: profile?.state, date: now })) {
+      blockers.push({ code: 'TAX_RULES_YEAR_UNSUPPORTED', owner: 'MAWALL' });
+    }
 
     if (!profile?.certificateValidUntil) {
       blockers.push({ code: 'CERTIFICATE_MISSING', owner: 'BRANCH' });
@@ -243,7 +317,7 @@ export class FiscalReadinessService {
     // liga depois de uma nota autorizada e guardada, da mesma filial/CNPJ.
     if (profile?.sefazEnvironment === 'PRODUCAO') {
       const proofs = profile.cnpj
-        ? await this.prisma.fiscalDocument.findMany({
+        ? await db.fiscalDocument.findMany({
             where: {
               tenantId: scope.tenantId,
               branchId: scope.branchId,
@@ -264,11 +338,12 @@ export class FiscalReadinessService {
         blockers.push({ code: 'HOMOLOGATION_REQUIRED', owner: 'BRANCH' });
     }
 
-    const state: FiscalReadinessState = profile?.issuanceEnabledAt
-      ? 'ENABLED'
-      : blockers.length === 0
-        ? 'READY_TO_ENABLE'
-        : 'NOT_ENABLED';
+    const state: FiscalReadinessState =
+      profile?.issuanceEnabledAt && blockers.length === 0
+        ? 'ENABLED'
+        : blockers.length === 0
+          ? 'READY_TO_ENABLE'
+          : 'NOT_ENABLED';
 
     return {
       state,
@@ -284,7 +359,9 @@ export class FiscalReadinessService {
       },
       products: {
         active: active.length,
-        covered: active.length - missing.length,
+        covered: active.filter(
+          (view) => view.missing.length === 0 && view.taxIssues.length === 0,
+        ).length,
         missingCount: missing.length,
         missing: missing.slice(0, READINESS_LISTED_PRODUCTS),
         truncated: missing.length > READINESS_LISTED_PRODUCTS,

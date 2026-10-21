@@ -1242,6 +1242,47 @@ describe('tenant-guard', () => {
       ).toBeNull();
     });
 
+    it('permite somente lock_timeout local e tornar a transacao read-only', () => {
+      expect(
+        resolveTenantRawSqlIntent(
+          '$executeRaw',
+          [Prisma.sql`SET LOCAL lock_timeout = '1000ms'`],
+          'tenant-a',
+        ),
+      ).toBe('local-lock-timeout');
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRaw',
+          [Prisma.sql`SELECT set_config('lock_timeout', ${'1000ms'}, true)`],
+          'tenant-a',
+        ),
+      ).toBe('local-lock-timeout');
+      expect(
+        resolveTenantRawSqlIntent(
+          '$executeRaw',
+          [Prisma.sql`SET TRANSACTION READ ONLY`],
+          'tenant-a',
+        ),
+      ).toBe('read-only-transaction');
+      for (const sql of [
+        'SET TRANSACTION READ WRITE',
+        'SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY',
+        "SET lock_timeout = '1000ms'",
+        'SET TRANSACTION READ ONLY; DELETE FROM "User"',
+      ]) {
+        expect(
+          resolveTenantRawSqlIntent('$executeRawUnsafe', [sql], 'tenant-a'),
+        ).toBeNull();
+      }
+      expect(
+        resolveTenantRawSqlIntent(
+          '$queryRaw',
+          [Prisma.sql`SELECT set_config('lock_timeout', ${'1000ms'}, false)`],
+          'tenant-a',
+        ),
+      ).toBeNull();
+    });
+
     it('statement_timeout local é aceito nas duas formas e nada além dele', () => {
       expect(
         resolveTenantRawSqlIntent(

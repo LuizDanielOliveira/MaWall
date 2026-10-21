@@ -229,6 +229,18 @@ export class MercadoPagoWebhookController {
       return { ok: true };
     }
 
+    if (assunto === 'order') {
+      const outcome = await this.charges.settleFromTerminalOrderNotice(
+        id,
+        contaApontadaPeloCorpo(body),
+      );
+      if (outcome === 'RETRY')
+        throw new ServiceUnavailableException(
+          'Falha ao conferir a order; reenvie a notificacao.',
+        );
+      return { ok: true };
+    }
+
     if (assunto !== 'payment') return { ok: true };
 
     const desfecho = await this.charges.settleFromWebhook(

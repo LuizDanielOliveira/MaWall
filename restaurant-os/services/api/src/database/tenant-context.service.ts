@@ -54,6 +54,7 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
   ],
   'payment-webhook-lookup': [
     'PaymentChargesService.lookupWebhookCharge',
+    'PaymentChargesService.settleFromTerminalOrderNotice',
     // O aviso de chargeback (02/09/2026) chega com o id do CHARGEBACK e a
     // conta do lojista; resolver QUAL filial e dona dessa conta e a mesma
     // pergunta que o aviso de pagamento ja fazia — so a chave de busca muda.
@@ -164,7 +165,10 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
    * O `select` daquela consulta carrega so `id` e `tenantId`: a resposta diz SE
    * ha outro dono, e nao QUEM e nem o que ele tem.
    */
-  'terminal-pairing': ['PaymentTerminalsService.pair'],
+  'terminal-pairing': [
+    'PaymentTerminalsService.pair',
+    'PaymentTerminalsOrdersService.pair',
+  ],
   /*
    * MENSALIDADE DO MAWALL — dois nomes, e a separacao e o ponto.
    *

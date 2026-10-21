@@ -185,6 +185,7 @@ async function tablePanel({ payments = [], registered = [] } = {}) {
   const { PaymentPanel } = loadComponent(
     "components/table-action/PaymentPanel.tsx",
     {
+      "../../lib/terminal-manual-api": { terminalManualApi: { live: async () => ({ charges: [], truncated: false }) } },
       "react-i18next": { useTranslation: () => ({ t: translate }) },
       "../../i18n": { __esModule: true, default: { t: translate } },
       "../i18n": { __esModule: true, default: { t: translate } },

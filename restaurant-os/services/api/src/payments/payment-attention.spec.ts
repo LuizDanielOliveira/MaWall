@@ -94,6 +94,25 @@ describe('classificação da linha', () => {
     ).toBe('REFUND_IN_FLIGHT');
   });
 
+  it.each(['PENDING', 'PROCESSING', 'RETRYING'] as const)(
+    'estorno tardio Orders %s aparece em andamento antes do marcador antigo',
+    (status) => {
+      expect(
+        attentionOf(
+          linha({
+            terminalProtocol: 'orders',
+            status: PaymentChargeStatus.CANCELLED,
+            settleError: 'TERMINAL_LATE_PAYMENT',
+            refundIntent: {
+              status,
+              deadLetteredAt: null,
+            } as Linha['refundIntent'],
+          }),
+        ),
+      ).toBe('REFUND_IN_FLIGHT');
+    },
+  );
+
   it('cobrança em disputa ou com chargeback é DISPUTE, antes de qualquer marcador', () => {
     /*
      * O STATUS decide, e decide primeiro: DISPUTED/CHARGED_BACK é um fato do

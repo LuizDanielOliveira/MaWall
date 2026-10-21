@@ -40,7 +40,11 @@ describe('PaymentTerminalsService: reconciliacao e traducao das recusas', () => 
         findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest
           .fn()
-          .mockResolvedValue({ id: 'row-1', deviceId: 'DEV_1' }),
+          .mockResolvedValue({
+            id: 'row-1',
+            deviceId: 'DEV_1',
+            apiVersion: 'LEGACY',
+          }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         create: jest.fn(),
         deleteMany: jest.fn(),

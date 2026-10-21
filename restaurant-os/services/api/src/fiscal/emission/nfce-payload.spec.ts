@@ -124,6 +124,8 @@ const NORMAL_MT: NfceEmitter = {
       unit: 'UN',
       cClassTrib: '410999',
       cstIbsCbs: '410',
+      pisCst: '07',
+      cofinsCst: '07',
     },
   },
 };
@@ -164,6 +166,16 @@ function entrega(overrides: Partial<NfceSale> = {}): NfceSale {
           unit: 'UN',
           cClassTrib: '000001',
           cstIbsCbs: '000',
+          icmsRate: '18.0000',
+          fcpRate: '0.0000',
+          pisCst: '01',
+          pisRate: '1.6500',
+          cofinsCst: '01',
+          cofinsRate: '7.6000',
+          pisCofinsBaseMode: 'NET_OF_ICMS',
+          ibsUfRate: '0.1000',
+          ibsMunRate: '0.0000',
+          cbsRate: '0.9000',
         },
       },
       {
@@ -183,6 +195,11 @@ function entrega(overrides: Partial<NfceSale> = {}): NfceSale {
           unit: 'UN',
           cClassTrib: '000001',
           cstIbsCbs: '000',
+          pisCst: '04',
+          cofinsCst: '04',
+          ibsUfRate: '0.1000',
+          ibsMunRate: '0.0000',
+          cbsRate: '0.9000',
         },
       },
       { kind: 'DELIVERY_FEE', description: 'Taxa de entrega', totalCents: 800 },
@@ -307,11 +324,7 @@ describe('montador da NFC-e no formato da Focus NFe', () => {
     expect(result.totalCents).toBe(9990);
     expect(result.presenceIndicator).toBe(4);
     expect(result.recipientTaxId).toBe('11144477735');
-    // CST 000 do IBS/CBS pede valores: o grupo sai da pizza e do refri.
-    expect(result.adjustments).toEqual([
-      { kind: 'IBS_CBS_OMITTED', lineIndex: 0, cst: '000' },
-      { kind: 'IBS_CBS_OMITTED', lineIndex: 1, cst: '000' },
-    ]);
+    expect(result.adjustments).toEqual([]);
   });
 
   it('balcao em homologacao com servico fora da nota, cortesia, vale e Smart: o corpo e o golden byte a byte', () => {
@@ -587,26 +600,68 @@ describe('montador da NFC-e no formato da Focus NFe', () => {
     });
   });
 
-  describe('o MaWall nao calcula imposto', () => {
-    it('CST que pede aliquota (00) e recusado com o campo', () => {
+  describe('parametros tributarios confirmados antes do calculo', () => {
+    it('calcula tributos depois do desconto e das despesas, sem alterar total pago em2026', () => {
+      const sale = entrega();
+      const pizza = sale.lines[0] as NfceProductLine;
+      const result = buildNfceBody({
+        ...sale,
+        emitter: { ...sale.emitter, serviceFeeMode: 'OTHER_EXPENSES' },
+        lines: [{ ...pizza, totalCents: 10_000 }],
+        serviceFeeCents: 2000,
+        discountCents: 1000,
+        payments: [{ method: 'CASH', amountCents: 11_000 }],
+      });
+      expect(
+        (result.body.items as Array<Record<string, string>>)[0],
+      ).toMatchObject({
+        valor_bruto: '100.00',
+        valor_desconto: '10.00',
+        valor_outras_despesas: '20.00',
+        icms_base_calculo: '110.00',
+        icms_valor: '19.80',
+        pis_base_calculo: '90.20',
+        pis_valor: '1.49',
+        cofins_valor: '6.86',
+        ibs_cbs_base_calculo: '81.85',
+        ibs_uf_valor: '0.08',
+        cbs_valor: '0.74',
+      });
+      expect(result.totalCents).toBe(11_000);
+    });
+
+    it('CST que pede aliquota (00) sem o parametro e recusado com o campo', () => {
       const sale = entrega();
       const pizza = sale.lines[0] as NfceProductLine;
       const error = expectRefusal(
         {
           ...sale,
-          lines: [{ ...pizza, productCodes: { cstIcms: '00' } }, sale.lines[2]],
+          lines: [
+            {
+              ...pizza,
+              categoryCodes: {
+                ...pizza.categoryCodes,
+                cstIcms: '00',
+                icmsRate: null,
+              },
+            },
+            sale.lines[2],
+          ],
           payments: [{ method: 'PIX_ONLINE', amountCents: 8790, pix: null }],
         },
-        NFCE_BUILD_ERROR.ITEM_NEEDS_TAX_RATE,
+        NFCE_BUILD_ERROR.ITEM_TAX_CONFIGURATION_INVALID,
       );
-      expect(error.detail).toEqual({ lineIndex: 0, fields: ['cstIcms'] });
+      expect(error.detail).toMatchObject({
+        lineIndex: 0,
+        fields: ['icmsRate'],
+      });
     });
 
     it('CSOSN com credito ou substituicao (101, 201) e recusado', () => {
       for (const csosn of ['101', '201']) {
         expectRefusal(
           mesa({ lines: [burger({ productCodes: { csosn } })] }),
-          NFCE_BUILD_ERROR.ITEM_NEEDS_TAX_RATE,
+          NFCE_BUILD_ERROR.ITEM_TAX_CONFIGURATION_INVALID,
         );
       }
     });
@@ -734,9 +789,6 @@ describe('montador da NFC-e no formato da Focus NFe', () => {
           paymentIndex: 0,
           reason: 'PIX_WITHOUT_END_TO_END',
         },
-        // O CST 000 do IBS/CBS da pizza e do refri (o golden da entrega).
-        { kind: 'IBS_CBS_OMITTED', lineIndex: 0, cst: '000' },
-        { kind: 'IBS_CBS_OMITTED', lineIndex: 1, cst: '000' },
       ]);
     });
 
@@ -888,8 +940,12 @@ describe('montador da NFC-e no formato da Focus NFe', () => {
     });
   });
 
-  describe('IBS/CBS no regime normal: o MaWall nao inventa valor', () => {
-    function withPizzaIbsCbs(cstIbsCbs: string, cClassTrib: string) {
+  describe('IBS/CBS no regime normal: classificacao e valores explicitos', () => {
+    function withPizzaIbsCbs(
+      cstIbsCbs: string,
+      cClassTrib: string,
+      parameters: Record<string, string | null> = {},
+    ) {
       const sale = entrega();
       const pizza = sale.lines[0] as NfceProductLine;
       return buildNfceBody({
@@ -897,49 +953,61 @@ describe('montador da NFC-e no formato da Focus NFe', () => {
         lines: [
           {
             ...pizza,
-            categoryCodes: { ...pizza.categoryCodes, cstIbsCbs, cClassTrib },
+            categoryCodes: {
+              ...pizza.categoryCodes,
+              cstIbsCbs,
+              cClassTrib,
+              ...parameters,
+            },
           },
           ...sale.lines.slice(1),
         ],
       });
     }
 
-    it('CST que dispensa valores (400, 410) vai com o cClassTrib', () => {
-      for (const [cst, cClassTrib] of [
-        ['400', '400001'],
-        ['410', '410999'],
-      ]) {
-        const result = withPizzaIbsCbs(cst, cClassTrib);
-        const items = result.body.items as Array<Record<string, string>>;
-        expect(items[0].ibs_cbs_situacao_tributaria).toBe(cst);
-        expect(items[0].ibs_cbs_classificacao_tributaria).toBe(cClassTrib);
-        expect(result.adjustments).not.toContainEqual({
-          kind: 'IBS_CBS_OMITTED',
-          lineIndex: 0,
-          cst,
-        });
-      }
+    it('CST 410 permitido na NFC-e vai sem grupo de valores', () => {
+      const result = withPizzaIbsCbs('410', '410999', {
+        ibsUfRate: null,
+        ibsMunRate: null,
+        cbsRate: null,
+      });
+      const items = result.body.items as Array<Record<string, string>>;
+      expect(items[0]).toMatchObject({
+        ibs_cbs_situacao_tributaria: '410',
+        ibs_cbs_classificacao_tributaria: '410999',
+      });
+      expect(items[0]).not.toHaveProperty('ibs_cbs_base_calculo');
+      expect(result.adjustments).toEqual([]);
     });
 
-    it('CST que pede base e aliquota (000, 200) tira o grupo inteiro do item e fica no ajuste', () => {
-      for (const [cst, cClassTrib] of [
-        ['000', '000001'],
-        ['200', '200001'],
-      ]) {
-        const result = withPizzaIbsCbs(cst, cClassTrib);
-        const items = result.body.items as Array<Record<string, string>>;
-        expect(Object.keys(items[0])).not.toContain(
-          'ibs_cbs_situacao_tributaria',
-        );
-        expect(Object.keys(items[0])).not.toContain(
-          'ibs_cbs_classificacao_tributaria',
-        );
-        expect(result.adjustments).toContainEqual({
-          kind: 'IBS_CBS_OMITTED',
-          lineIndex: 0,
-          cst,
-        });
-      }
+    it('CST 400 nao tem classificacao permitida na NFC-e na tabela oficial', () => {
+      expect(() => withPizzaIbsCbs('400', '400001')).toThrow(NfceBuildError);
+    });
+
+    it('CST 200 de bares e restaurantes calcula a reducao confirmada, sem retirar o tributo', () => {
+      const result = withPizzaIbsCbs('200', '200047', {
+        ibsReduction: '40.0000',
+        cbsReduction: '40.0000',
+      });
+      const items = result.body.items as Array<Record<string, string>>;
+      // 79,90 - ICMS 14,38 - PIS 1,08 - COFINS 4,98 = base 59,46.
+      expect(items[0]).toMatchObject({
+        ibs_cbs_base_calculo: '59.46',
+        ibs_uf_aliquota_efetiva: '0.0600',
+        ibs_uf_valor: '0.04',
+        cbs_aliquota_efetiva: '0.5400',
+        cbs_valor: '0.32',
+      });
+      expect(result.adjustments).toEqual([]);
+      // No periodo de 2026, IBS/CBS nao acrescem o valor da nota.
+      expect(result.totalCents).toBe(9990);
+    });
+
+    it('grupo tributario incompleto e recusado, nunca silenciosamente omitido', () => {
+      expect(() =>
+        withPizzaIbsCbs('000', '000001', { ibsUfRate: null }),
+      ).toThrow(NfceBuildError);
+      expect(() => withPizzaIbsCbs('200', '200047')).toThrow(NfceBuildError);
     });
   });
 
