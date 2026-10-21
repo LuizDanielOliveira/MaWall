@@ -10452,52 +10452,29 @@ async function browserInteractionAudit(pathname) {
   }
 
   if (pathname === "/app/settings") {
-    const settingsNavigation = document.querySelector(".set-nav");
-    // Compact settings use the native section picker. Exercise its real change
-    // handler; finding a hidden desktop button would not prove mobile access.
-    const sectionPicker = settingsNavigation?.querySelector(
-      ".set-section-picker select",
-    );
-    let selectedUsersSection = false;
-    if (sectionPicker instanceof HTMLSelectElement && isVisible(sectionPicker)) {
-      const usersOption = [...sectionPicker.options].find(
-        (option) => !option.disabled && option.textContent?.toLowerCase().includes("usu"),
-      );
-      if (usersOption) {
-        sectionPicker.focus();
-        sectionPicker.value = usersOption.value;
-        sectionPicker.dispatchEvent(new Event("change", { bubbles: true }));
-        selectedUsersSection = true;
+    // Settings and Storefront now share a section menu in their breadcrumb.
+    // Open the visible control and use its aria-controls target, just as an
+    // operator does; the removed .set-nav sidebar proves nothing about access.
+    const sectionTrigger = [...document.querySelectorAll(
+      ".skit-crumb__button, .sfx-crumb__button",
+    )].find(isVisible);
+    let settingsNavigation = null;
+    if (sectionTrigger instanceof HTMLElement) {
+      sectionTrigger.focus();
+      if (sectionTrigger.getAttribute("aria-expanded") !== "true") {
+        sectionTrigger.click();
       }
-    }
-    /*
-     * EM CELULAR E TABLET A LISTA DE SECOES MORA ATRAS DE UM INTERRUPTOR.
-     *
-     * Desde 736d2c87 (SettingsSectionNavigation) a lista vem recolhida abaixo
-     * do corte de settings.css e so abre pelo `.set-nav-switch` — de proposito,
-     * para a tarefa nao vir depois de um diretorio inteiro. O gate procurava o
-     * botao "Usuarios" sem abrir a lista, nao achava nada visivel e reprovava
-     * mobile e tablet-portrait na main limpa (6a7196bd, medido em 01/10/2026).
-     *
-     * O gate agora faz o que a pessoa faz: abre a lista e so entao procura. A
-     * exigencia nao muda — sem o botao visivel depois de abrir, reprova igual.
-     */
-    const navigationSwitch = settingsNavigation?.querySelector(
-      ".set-nav-switch[aria-expanded='false']",
-    );
-    if (
-      settingsNavigation &&
-      !findButtonByText("usu", settingsNavigation) &&
-      isVisible(navigationSwitch)
-    ) {
-      navigationSwitch.click();
-      await waitFor(() => findButtonByText("usu", settingsNavigation));
+      const menuId = sectionTrigger.getAttribute("aria-controls");
+      settingsNavigation = await waitFor(() => {
+        const menu = menuId ? document.getElementById(menuId) : null;
+        return isVisible(menu) ? menu : null;
+      });
     }
     const usersNavigation = settingsNavigation
       ? findButtonByText("usu", settingsNavigation)
       : null;
-    if (selectedUsersSection || usersNavigation instanceof HTMLElement) {
-      if (!selectedUsersSection) usersNavigation.click();
+    if (usersNavigation instanceof HTMLElement) {
+      usersNavigation.click();
       const usersPage = await waitFor(() => document.querySelector(".adm-page"));
       if (!usersPage) {
         failures.push("settings users navigation does not open the users panel");
