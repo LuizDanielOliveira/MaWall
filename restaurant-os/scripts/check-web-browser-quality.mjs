@@ -4872,6 +4872,17 @@ function authenticatedQualityFixtureScript() {
   const serializedWaiter = JSON.stringify(waiterFixtures);
   return `
     (() => {
+      // These successful API fixtures model an online restaurant. A runner
+      // isolated with Docker --network none otherwise reports onLine=false,
+      // correctly making the real app inert and preventing sale confirmation.
+      // This changes only the fixture signal, not the runner's network access.
+      // Configurable so a dedicated offline scenario can still replace it.
+      if (typeof navigator !== "undefined") {
+        Object.defineProperty(navigator, "onLine", {
+          configurable: true,
+          value: true,
+        });
+      }
       const fixtures = ${serialized};
       // A LOJA PUBLICA DA ABA DE CONFIGURACOES (caso settings-storefront,
       // SPEC §11). Inerte por padrao: so responde quando a passada da aba
@@ -10442,6 +10453,23 @@ async function browserInteractionAudit(pathname) {
 
   if (pathname === "/app/settings") {
     const settingsNavigation = document.querySelector(".set-nav");
+    // Compact settings use the native section picker. Exercise its real change
+    // handler; finding a hidden desktop button would not prove mobile access.
+    const sectionPicker = settingsNavigation?.querySelector(
+      ".set-section-picker select",
+    );
+    let selectedUsersSection = false;
+    if (sectionPicker instanceof HTMLSelectElement && isVisible(sectionPicker)) {
+      const usersOption = [...sectionPicker.options].find(
+        (option) => !option.disabled && option.textContent?.toLowerCase().includes("usu"),
+      );
+      if (usersOption) {
+        sectionPicker.focus();
+        sectionPicker.value = usersOption.value;
+        sectionPicker.dispatchEvent(new Event("change", { bubbles: true }));
+        selectedUsersSection = true;
+      }
+    }
     /*
      * EM CELULAR E TABLET A LISTA DE SECOES MORA ATRAS DE UM INTERRUPTOR.
      *
@@ -10468,9 +10496,12 @@ async function browserInteractionAudit(pathname) {
     const usersNavigation = settingsNavigation
       ? findButtonByText("usu", settingsNavigation)
       : null;
-    if (usersNavigation instanceof HTMLElement) {
-      usersNavigation.click();
-      await waitFor(() => document.querySelector(".adm-page"));
+    if (selectedUsersSection || usersNavigation instanceof HTMLElement) {
+      if (!selectedUsersSection) usersNavigation.click();
+      const usersPage = await waitFor(() => document.querySelector(".adm-page"));
+      if (!usersPage) {
+        failures.push("settings users navigation does not open the users panel");
+      }
       const usersPanel = document.querySelector(".adm-list-head");
       await auditDialogLifecycle({
         name: "access-user",

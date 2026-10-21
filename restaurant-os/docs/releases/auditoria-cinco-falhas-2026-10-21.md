@@ -58,6 +58,15 @@ três falhas de iFood (fila, fórmula CSV e permissão de exportação).
   exige identidade exata do schema, restore financeiro, verificação dos bytes
   e API restaurada. Prova local não preenche RPO/RTO nem recuperação dos dados
   de produção. O relatório JSON passa a incluir os problemas que motivam falha.
+  O [ensaio com 335 migrações](evidence/recovery-schema335-local-2026-10-21T13-22-35-653Z-summary.json)
+  passou no commit `57bca47a68cc09e4f06d4cad46efe21a20859bdb`:
+  backups anterior/atual, verificação profunda, restore, 268 métricas financeiras,
+  API atual e anterior sobre o restaurado e nova migração do backup anterior.
+  A passagem inteira levou 218 segundos, em dados sintéticos locais; esse tempo
+  não é uma estimativa de recuperação de produção. O cluster privado foi removido.
+  Antes da publicação futura, atualizar o motor de backup e verificar um backup
+  íntegro anterior às novas migrações: o motor histórico não foi comprovado pelo
+  ensaio que explicitamente usa o motor corrigido.
 - Desktop: instalador Windows beta.9 gerado localmente com `--publish never`.
   Os 34 arquivos de `src/` no ASAR correspondem byte a byte às fontes. Tamanho
   `120378895` bytes; SHA-256

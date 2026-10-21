@@ -93,7 +93,7 @@
 }
 
 .commerce-plan > div:first-child { display: grid; gap: 2px; }
-.commerce-plan > div:first-child span { color: var(--ros-text-muted); font-size: var(--ros-text-xs); font-weight: 700; }
+.commerce-plan > div:first-child span { color: var(--ros-text); font-size: var(--ros-text-xs); font-weight: 700; }
 .commerce-plan > div:first-child strong { font-size: 1.5rem; letter-spacing: -.03em; }
 .commerce-plan-status { padding: 5px 9px; border-radius: 999px; background: var(--ros-success-soft); color: var(--ros-success-strong); font-size: 0.6875rem; font-weight: 800; }
 .commerce-plan.is-past_due .commerce-plan-status,
