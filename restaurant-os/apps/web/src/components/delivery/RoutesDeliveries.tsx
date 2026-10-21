@@ -624,17 +624,46 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * reordena debaixo do dedo (com selecao ou inspetor aberto tambem nao). O
    * `pointerup` e ouvido na janela porque o dedo pode soltar fora da doca.
    */
+  /*
+   * O DEDO SO VIRA ESTADO QUANDO MUDA A ORDEM (19/10/2026). Com uma parada
+   * selecionada ou o inspetor aberto a lista ja esta congelada, e o par
+   * `pointerdown`/`pointerup` so re-renderizava a Central inteira duas vezes
+   * antes do clique (medido: 3 renders por toque num cartao, 1 deles util).
+   * O dedo apertado fica num ref; vira estado quando e ele que segura a
+   * ordem — no toque sem selecao, ou quando a selecao sai com o dedo ainda
+   * apertado (efeito de layout abaixo, antes da pintura).
+   */
   const [pointerActive, setPointerActive] = useState(false);
-  useEffect(() => {
-    if (!pointerActive) return;
-    const release = () => setPointerActive(false);
-    window.addEventListener("pointerup", release);
-    window.addEventListener("pointercancel", release);
-    return () => {
+  const pointerHeld = useRef<(() => void) | null>(null);
+  const frozenBySelection = selectedId !== null || inspector !== null;
+  const frozenBySelectionRef = useRef(frozenBySelection);
+  useLayoutEffect(() => {
+    frozenBySelectionRef.current = frozenBySelection;
+    if (!frozenBySelection && pointerHeld.current) setPointerActive(true);
+  }, [frozenBySelection]);
+  const holdPointer = useCallback(() => {
+    if (pointerHeld.current) return;
+    const release = () => {
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);
+      pointerHeld.current = null;
+      setPointerActive(false);
     };
-  }, [pointerActive]);
+    pointerHeld.current = release;
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    if (!frozenBySelectionRef.current) setPointerActive(true);
+  }, []);
+  useEffect(
+    () => () => {
+      const release = pointerHeld.current;
+      if (!release) return;
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+      pointerHeld.current = null;
+    },
+    [],
+  );
   /*
    * QUALIDADE DO MAPA, POR APARELHO. Preferencia LOCAL (nao e regra de
    * negocio): um tablet fraco escolhe "Leve" uma vez e o motor le daqui. O
@@ -1791,9 +1820,15 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
    * A LISTA NAO REORDENA DEBAIXO DA MAO: com um cartao selecionado, o
    * inspetor aberto ou o ponteiro apertado, a ordem congela e o que chegar
    * depois entra no fim, contado ("N novas"), ate o operador soltar.
+   * O ref tambem cobre o primeiro render sem selecao: o efeito de layout
+   * ainda vai ligar pointerActive, mas a doca nao pode perder a base
+   * congelada nesse intervalo e aplicar uma ordem que estava aguardando.
    */
   const anchorFrozen =
-    pointerActive || selectedId !== null || inspector !== null;
+    pointerActive ||
+    pointerHeld.current !== null ||
+    selectedId !== null ||
+    inspector !== null;
   const assignableCouriers = useMemo(
     () => couriers.filter((courier) => courier.status !== "OFFLINE"),
     [couriers],
@@ -3069,7 +3104,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
             className="rd-dock-scroll"
             /* A ancoragem comeca no primeiro toque na lista: enquanto o dedo
              estiver apertado, nada reordena debaixo dele. */
-            onPointerDown={() => setPointerActive(true)}
+            onPointerDown={holdPointer}
           >
             {/*
             OS ESTADOS HONESTOS DA DOCA (26/09/2026). Sem instantaneo e

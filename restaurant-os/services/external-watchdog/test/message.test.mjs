@@ -118,6 +118,22 @@ test("uma verificacao desconhecida ainda produz uma mensagem util", () => {
   assert.match(message, /verificação=am-algo-novo/u);
 });
 
+test("falhas depois do cancelamento indicam a etapa real sem diminuir a gravidade", () => {
+  for (const code of [
+    "SYNTHETIC_HEARTBEAT_TIMEOUT",
+    "SYNTHETIC_HEARTBEAT_UNAVAILABLE",
+    "SYNTHETIC_HEARTBEAT_REJECTED",
+    "SYNTHETIC_STATE_CLEAR_FAILED",
+  ]) {
+    const message = renderAlertMessage(alert({ check: "synthetic-monitor", code }));
+    assert.match(message, /^🔴 URGENTE/u);
+    assert.match(message, /cancelamento.*foi confirmado/u);
+    assert.doesNotMatch(message, /Faça você mesmo um pedido/u);
+    assert.match(message, /gravidade=SEV1/u);
+    assert.ok(message.length <= 2_000);
+  }
+});
+
 test("a mensagem cabe no limite do Discord mesmo no pior caso", () => {
   const message = renderAlertMessage(
     alert({

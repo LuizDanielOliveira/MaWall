@@ -12,9 +12,10 @@ import {
  * de UI contra uma fixture que quita a conta cedo; não substitui o teste do
  * servidor/ledger, que roda nas integrações da API.
  */
-function fixture() {
+function fixture({ permissions } = {}) {
   const storage = new Map();
   const seed = seedFor("pt-BR", "empty");
+  if (permissions) seed.user.permissions = permissions;
   let context;
   const load = () => {
     context = vm.createContext({
@@ -66,6 +67,36 @@ function fixture() {
     },
   };
 }
+
+test("consulta fiscal segue o contrato de filial sem emissão e não altera a conta", async () => {
+  const journey = fixture();
+  const before = journey.snapshot();
+  const result = await journey.request(
+    "GET",
+    `/fiscal/bills/${journey.billId}/document`,
+  );
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body, {
+    billId: journey.billId,
+    enabled: false,
+    current: null,
+    history: [],
+  });
+  assert.equal(journey.log().at(-1).matched, true);
+  assert.deepEqual(journey.snapshot(), before);
+});
+
+test("consulta fiscal exige bill.view no dublê, como no controller real", async () => {
+  const journey = fixture({ permissions: [] });
+  const before = journey.snapshot();
+  const result = await journey.request(
+    "GET",
+    `/fiscal/bills/${journey.billId}/document`,
+  );
+  assert.equal(result.status, 403);
+  assert.equal(journey.log().at(-1).matched, true);
+  assert.deepEqual(journey.snapshot(), before);
+});
 
 test("o dublê recusa escritas financeiras do garçom e conserva o saldo", async () => {
   const journey = fixture();

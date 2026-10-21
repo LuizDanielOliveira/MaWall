@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import {
   BillStatus,
   KitchenTicketStatus,
@@ -8,6 +9,7 @@ import {
   TableStatus,
 } from '@prisma/client';
 import { TableSessionsService } from './table-sessions.service';
+import { BillsService } from '../bills/bills.service';
 
 describe('TableSessionsService concurrency guards', () => {
   const user = {
@@ -109,11 +111,28 @@ describe('TableSessionsService concurrency guards', () => {
       currentSessionId: 'session-winner',
     });
 
+    // 409 nos dois caminhos (pre-checagem e recheck sob lock): o mesmo fato
+    // respondia 400 ou 409 conforme a corrida, e o cliente nao podia confiar
+    // no codigo para distinguir "mesa ja aberta" de validacao.
     await expect(
       service.open(user as never, { tableId: table.id }),
-    ).rejects.toThrow('Mesa já possui sessão aberta');
+    ).rejects.toBeInstanceOf(ConflictException);
 
     expect(tx.$queryRaw).toHaveBeenCalled();
+    expect(tx.tableSession.create).not.toHaveBeenCalled();
+  });
+
+  it('mesa ja aberta antes do lock tambem responde 409', async () => {
+    const { service, prisma, tx } = createService();
+    prisma.restaurantTable.findFirst.mockResolvedValue({
+      ...table,
+      status: TableStatus.OCCUPIED,
+      currentSessionId: 'session-open',
+    });
+
+    await expect(
+      service.open(user as never, { tableId: table.id }),
+    ).rejects.toBeInstanceOf(ConflictException);
     expect(tx.tableSession.create).not.toHaveBeenCalled();
   });
 
@@ -260,6 +279,80 @@ describe('TableSessionsService concurrency guards', () => {
     expect(tx.restaurantTable.update).not.toHaveBeenCalled();
     expect(tx.tableSession.update).not.toHaveBeenCalled();
     expect(tx.tableStatusHistory.create).not.toHaveBeenCalled();
+  });
+
+  it('transferir mesa com conta pedida mantem a destino aguardando pagamento', async () => {
+    const session = {
+      id: 'session-paying',
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      tableId: 'table-source',
+      status: TableSessionStatus.OPEN,
+      table: {
+        id: 'table-source',
+        code: '01',
+        status: TableStatus.WAITING_PAYMENT,
+        currentSessionId: 'session-paying',
+      },
+    };
+    const target = {
+      id: 'table-target',
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      code: '02',
+      status: TableStatus.AVAILABLE,
+      currentSessionId: null,
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'locked' }]),
+      tableSession: {
+        findFirst: jest.fn().mockResolvedValue(session),
+        update: jest.fn().mockResolvedValue({ ...session, tableId: target.id }),
+      },
+      restaurantTable: {
+        findFirst: jest.fn().mockResolvedValue(target),
+        update: jest.fn(),
+      },
+      tableStatusHistory: { create: jest.fn() },
+      tableSessionEvent: { create: jest.fn() },
+    };
+    const prisma = {
+      tableSession: { findFirst: jest.fn().mockResolvedValue(session) },
+      restaurantTable: { findFirst: jest.fn().mockResolvedValue(target) },
+      $transaction: jest
+        .fn()
+        .mockImplementation(
+          (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        ),
+    };
+    const service = new TableSessionsService(
+      prisma as never,
+      { create: jest.fn() } as never,
+      { emitToBranch: jest.fn(), emitToSession: jest.fn() } as never,
+      undefined,
+      { closeBillWithin: jest.fn() } as never,
+    );
+
+    await service.transfer(user as never, session.id, {
+      toTableId: target.id,
+    });
+
+    expect(tx.restaurantTable.update).toHaveBeenCalledWith({
+      where: { id: target.id },
+      data: {
+        status: TableStatus.WAITING_PAYMENT,
+        currentSessionId: session.id,
+      },
+    });
+    const historico = tx.tableStatusHistory.create.mock.calls.map(
+      ([arg]) => (arg as { data: { tableId: string; toStatus: string } }).data,
+    );
+    expect(historico).toContainEqual(
+      expect.objectContaining({
+        tableId: target.id,
+        toStatus: TableStatus.WAITING_PAYMENT,
+      }),
+    );
   });
 
   it('rejects close when a transfer moved the session after preflight', async () => {
@@ -737,20 +830,196 @@ describe('TableSessionsService merge', () => {
     const audit = { create: jest.fn().mockResolvedValue(undefined) };
     const realtime = { emitToBranch: jest.fn(), emitToSession: jest.fn() };
     const events = { appendWithin: jest.fn().mockResolvedValue({}) };
+    const bills = {
+      closeBillWithin: jest.fn(),
+      recalculateForReceiptWithin: jest.fn(),
+    };
     const service = new TableSessionsService(
       prisma as never,
       audit as never,
       realtime as never,
       events as never,
-      { closeBillWithin: jest.fn() } as never,
+      bills as never,
     );
     jest.spyOn(service, 'findOne').mockResolvedValue({
       id: target.id,
       tableId: target.tableId,
       table: target.table,
     } as never);
-    return { audit, events, prisma, realtime, service, source, target, tx };
+    return {
+      audit,
+      bills,
+      events,
+      prisma,
+      realtime,
+      service,
+      source,
+      target,
+      tx,
+    };
   }
+
+  it('emits only session references after merging while returning the full session', async () => {
+    const fixture = createMergeService();
+    const fullSession = {
+      ...fixture.target,
+      closedAt: null,
+      updatedAt: new Date('2026-10-20T12:00:00Z'),
+      customer: { name: 'Cliente', phone: '5511999999999' },
+      orders: [{ items: [{ recipeSnapshot: { privateRecipe: true } }] }],
+    };
+    jest
+      .spyOn(fixture.service, 'findOne')
+      .mockResolvedValue(fullSession as never);
+
+    const result = await fixture.service.merge(
+      user as never,
+      fixture.source.id,
+      {
+        targetSessionId: fixture.target.id,
+      },
+    );
+
+    const reference = {
+      id: fixture.target.id,
+      tableId: fixture.target.tableId,
+      status: TableSessionStatus.OPEN,
+      closedAt: null,
+      updatedAt: fullSession.updatedAt,
+    };
+    expect(fixture.realtime.emitToBranch).toHaveBeenCalledWith(
+      user.tenantId,
+      user.branchId,
+      'table_session.merged',
+      {
+        session: reference,
+        sourceSessionId: fixture.source.id,
+        sourceTableId: fixture.source.tableId,
+        targetTableId: fixture.target.tableId,
+      },
+    );
+    expect(fixture.realtime.emitToSession).toHaveBeenCalledWith(
+      user.tenantId,
+      user.branchId,
+      fixture.target.id,
+      'table_session.updated',
+      { session: reference },
+    );
+    expect(result.session).toBe(fullSession);
+  });
+
+  it.each([
+    { serviceFeePercent: 10, serviceFeeCents: 21, totalCents: 216 },
+    { serviceFeePercent: 20, serviceFeeCents: 42, totalCents: 237 },
+    { serviceFeePercent: 0, serviceFeeCents: 0, totalCents: 195 },
+  ])(
+    'recalculates merged OPEN consumption using the canonical current $serviceFeePercent% fee',
+    async ({ serviceFeePercent, serviceFeeCents, totalCents }) => {
+      const fixture = createMergeService();
+      const scope = { tenantId: user.tenantId, branchId: user.branchId };
+      for (const [index, bill] of [
+        fixture.source.bill,
+        fixture.target.bill,
+      ].entries()) {
+        Object.assign(bill, scope, {
+          subtotalCents: 105,
+          serviceFeeCents: 11,
+          discountCents: index === 0 ? 5 : 10,
+          totalCents: index === 0 ? 111 : 106,
+          items: [
+            {
+              id: `item-${index}`,
+              orderItemId: `order-item-${index}`,
+              nameSnapshot: 'Prato',
+              quantity: 1,
+              unitPriceCents: 105,
+              totalCents: 105,
+            },
+          ],
+        });
+      }
+      // Model only persistence; use BillsService itself for the financial rule.
+      fixture.tx.billItem.createMany.mockImplementation(
+        ({ data }: { data: Prisma.BillItemCreateManyInput[] }) => {
+          Object.assign(fixture.target.bill, {
+            items: [...fixture.target.bill.items, ...data],
+          });
+          return Promise.resolve({ count: data.length });
+        },
+      );
+      fixture.tx.bill.update.mockImplementation(
+        ({
+          where,
+          data,
+        }: {
+          where: { id: string };
+          data: Prisma.BillUpdateInput;
+        }) => {
+          const bill =
+            where.id === fixture.target.bill.id
+              ? fixture.target.bill
+              : fixture.source.bill;
+          Object.assign(bill, data);
+          return Promise.resolve(bill);
+        },
+      );
+      Object.assign(fixture.tx.bill, {
+        findUnique: jest.fn().mockResolvedValue(fixture.target.bill),
+      });
+      const settings = {
+        ensureBranchSettings: jest
+          .fn()
+          .mockResolvedValue({ serviceFeePercent }),
+      };
+      const canonicalBills = new BillsService(
+        fixture.prisma as never,
+        fixture.audit as never,
+        fixture.realtime as never,
+        settings as never,
+        {} as never,
+        {} as never,
+      );
+      fixture.bills.recalculateForReceiptWithin.mockImplementation(
+        canonicalBills.recalculateForReceiptWithin.bind(canonicalBills),
+      );
+
+      await fixture.service.merge(user as never, fixture.source.id, {
+        targetSessionId: fixture.target.id,
+      });
+
+      expect(fixture.target.bill).toMatchObject({
+        status: BillStatus.OPEN,
+        subtotalCents: 210,
+        discountCents: 15,
+        serviceFeeCents,
+        totalCents,
+      });
+      expect(settings.ensureBranchSettings).toHaveBeenCalledWith(
+        user.tenantId,
+        user.branchId,
+      );
+      expect(fixture.source.bill.status).toBe(BillStatus.CANCELLED);
+    },
+  );
+
+  it.each(['source', 'target'] as const)(
+    'preserves a frozen PAYMENT_REQUESTED bill on the %s side by refusing the merge',
+    async (side) => {
+      const fixture = createMergeService();
+      fixture[side].bill.status = BillStatus.PAYMENT_REQUESTED;
+
+      await expect(
+        fixture.service.merge(user as never, fixture.source.id, {
+          targetSessionId: fixture.target.id,
+        }),
+      ).rejects.toThrow(
+        'Nao e possivel juntar mesas depois de dividir, cobrar ou receber a conta.',
+      );
+      expect(fixture.prisma.$transaction).not.toHaveBeenCalled();
+      expect(fixture.bills.recalculateForReceiptWithin).not.toHaveBeenCalled();
+      expect(fixture[side].bill.serviceFeeCents).toBe(200);
+    },
+  );
 
   it('preserves the source bill history and moves the operational truth once', async () => {
     const sourceItem = {

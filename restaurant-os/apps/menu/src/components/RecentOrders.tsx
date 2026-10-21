@@ -1,6 +1,5 @@
-import { formatDateTime } from '@restaurant-os/money-core';
 import type { Store } from '../api';
-import { money } from '../format';
+import { formatStoreDateTime, money } from '../format';
 import type { PastOrder } from '../state/order-history';
 import { t } from '../strings';
 
@@ -24,11 +23,7 @@ import { t } from '../strings';
  */
 
 function whenOf(order: PastOrder, store: Store): string {
-  return formatDateTime(
-    new Date(order.placedAt),
-    { locale: store.locale, timeZone: store.timezone },
-    { day: '2-digit', month: '2-digit' },
-  );
+  return formatStoreDateTime(new Date(order.placedAt), store);
 }
 
 export function RecentOrderStrip({

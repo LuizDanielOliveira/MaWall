@@ -1,10 +1,39 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { countdownLabel, nextOpenView } from './next-open.ts';
+import { calendarDayIn, countdownLabel, nextOpenView } from './next-open.ts';
 
 const LOCALE = 'pt-BR';
 const TZ = 'America/Sao_Paulo';
+
+test('calendario reutilizado mantem en-CA, viradas locais e rejeicao de fuso/data', () => {
+  for (const zone of [TZ, 'America/New_York', 'Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+    for (const iso of ['2026-03-08T06:59:59Z', '2026-03-08T07:00:00Z', '2026-11-01T06:00:00Z', '2027-01-01T03:00:00Z']) {
+      const at = Date.parse(iso);
+      assert.equal(calendarDayIn(zone, at), new Intl.DateTimeFormat('en-CA', {
+        timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+      }).format(at));
+    }
+  }
+  assert.throws(() => calendarDayIn('Invalid/Zone', 0), RangeError);
+  assert.throws(() => calendarDayIn(TZ, NaN), RangeError);
+});
+
+test('abertura em DST mantem hora local, ciclo do locale e contagem por instante', () => {
+  for (const [now, next, time] of [
+    ['2026-03-08T06:30:00Z', '2026-03-08T07:30:00Z', '03:30 AM'],
+    ['2026-11-01T05:30:00Z', '2026-11-01T06:30:00Z', '01:30 AM'],
+  ]) {
+    const view = nextOpenView(next, Date.parse(now), 'en-US', 'America/New_York');
+    assert.equal(view?.kind, 'today');
+    assert.equal(view?.time, time);
+    assert.equal(view?.countdown, '1 h');
+  }
+  assert.throws(() => nextOpenView('2026-03-08T07:30:00Z', 0, 'invalid_locale', 'Invalid/Zone'), {
+    name: 'RangeError', message: 'Invalid IANA time zone.',
+  });
+  assert.equal(nextOpenView('invalid', 0, 'invalid_locale', 'Invalid/Zone'), null);
+});
 
 test('abertura no mesmo dia da loja e "hoje", com contagem', () => {
   // 15:00 em Sorocaba; abre 19:16 do MESMO dia.

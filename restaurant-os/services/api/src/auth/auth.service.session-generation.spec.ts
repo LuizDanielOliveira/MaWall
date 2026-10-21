@@ -1,8 +1,14 @@
 import { UnauthorizedException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
+import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import { createHash } from 'node:crypto';
+import { MetricsService } from '../observability/metrics.service';
+import { RedisThrottlerOptionsFactory } from '../rate-limit/redis-throttler.storage';
 import { AuthService } from './auth.service';
 import { MfaFactorType } from './dto/mfa.dto';
 import type { JwtPayload } from './auth.types';
+import { JWT_ALGORITHM, JWT_AUDIENCE, JWT_ISSUER } from './jwt.constants';
 
 jest.mock('argon2', () => ({ verify: jest.fn().mockResolvedValue(true) }));
 
@@ -228,6 +234,100 @@ function setup(generation = 3) {
 }
 
 describe('AuthService session generation', () => {
+  it('separates two same-account logins in the same second into distinct tokens and rate-limit buckets', async () => {
+    const now = Math.floor(Date.now() / 1_000);
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now * 1_000);
+    const jwt = new JwtService({
+      signOptions: {
+        algorithm: JWT_ALGORITHM,
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      },
+      verifyOptions: {
+        algorithms: [JWT_ALGORITHM],
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      },
+    });
+    const factory = new RedisThrottlerOptionsFactory(
+      {
+        get: () => '',
+        getOrThrow: () => 'test-secret',
+      } as unknown as ConfigService,
+      new MetricsService(),
+      new Reflector(),
+      jwt,
+    );
+    try {
+      const h = setup();
+      // Exercise the public login path and the real signer; the fixture only
+      // replaces password verification and persistence, never adds a nonce.
+      h.jwt.signAsync.mockImplementation((payload, options?: JwtSignOptions) =>
+        jwt.signAsync(payload, options),
+      );
+      const first = await h.service.login(h.user.email, 'correct-password');
+      const second = await h.service.login(h.user.email, 'correct-password');
+      if (first.mfaRequired || second.mfaRequired)
+        throw new Error('Unexpected MFA challenge in login fixture');
+      const payloads = await Promise.all(
+        [first.accessToken, second.accessToken].map((token) =>
+          jwt.verifyAsync<JwtPayload>(token, { secret: 'test-secret' }),
+        ),
+      );
+      for (const payload of payloads) {
+        expect(payload).toMatchObject({
+          sub: h.user.id,
+          tenantId: h.user.tenantId,
+          branchId: h.user.branchId,
+          email: h.user.email,
+          authVersion: h.user.authVersion,
+          amr: ['pwd'],
+          iss: JWT_ISSUER,
+          aud: JWT_AUDIENCE,
+          iat: now,
+          exp: now + 900,
+        });
+      }
+      expect(second.accessToken).not.toBe(first.accessToken);
+      for (const payload of payloads)
+        expect(payload.jti).toEqual(expect.any(String));
+      expect(payloads[1].jti).not.toBe(payloads[0].jti);
+
+      class KitchenController {
+        tickets(this: void) {}
+      }
+      const context = {
+        getClass: () => KitchenController,
+        getHandler: () => KitchenController.prototype.tickets,
+      } as never;
+      const options = factory.createThrottlerOptions() as {
+        getTracker: (
+          request: Record<string, unknown>,
+          context: never,
+        ) => string | Promise<string>;
+        generateKey: (context: never, tracker: string, name: string) => string;
+      };
+      const trackerOf = (token: string) =>
+        options.getTracker(
+          { ip: '203.0.113.7', cookies: { access_token: token } },
+          context,
+        );
+      const firstTracker = await trackerOf(first.accessToken);
+      const secondTracker = await trackerOf(second.accessToken);
+      expect(firstTracker).toMatch(
+        /^user:user-1:[0-9a-f]{16}\|203\.0\.113\.7$/,
+      );
+      expect(secondTracker).not.toBe(firstTracker);
+      expect(await trackerOf(first.accessToken)).toBe(firstTracker);
+      expect(options.generateKey(context, secondTracker, 'default')).not.toBe(
+        options.generateKey(context, firstTracker, 'default'),
+      );
+    } finally {
+      clock.mockRestore();
+      await factory.onModuleDestroy();
+    }
+  });
+
   it.each(['refresh', 'password', 'mfa'] as const)(
     'logout fences an in-flight %s before persistence',
     async (flow) => {

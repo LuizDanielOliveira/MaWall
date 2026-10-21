@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import * as apiModule from './api.ts';
+import * as customerMemory from './state/customer.ts';
 import { React, act, click, loadComponent, mount, waitFor } from '../../web/src/lib/test-support/component-harness.mjs';
 
 const { MobileOrderBar } = loadComponent(fileURLToPath(new URL('./components/BagBar.tsx', import.meta.url)), {});
@@ -91,7 +92,7 @@ test('removing a configured line commits the basket before leaving, without an u
   }
 });
 
-test('the real App announces consecutive removals of the same named product through a stable discreet live region', async () => {
+test('the real App initializes customer memory once, preserves edits, and announces consecutive removals through a stable live region', async () => {
   const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const sessionDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
   const originalPath = window.location.pathname;
@@ -111,6 +112,11 @@ test('the real App announces consecutive removals of the same named product thro
   const noop = () => {};
   const nothing = () => null;
   let shell: any;
+  let customerReads = 0;
+  let shellRenders = 0;
+  const initialCustomer = { name: 'Primeiro nome', phone: '11987654321', remembered: true,
+    address: { postalCode: '18010000', number: '12', complement: '', reference: '' }, addresses: [] };
+  customerMemory.writeCustomer(initialCustomer, undefined, true);
   const store = { slug, name: 'Design', currency: 'BRL', locale: 'pt-BR', timezone: 'America/Sao_Paulo', accentColor: null,
     minOrderCents: 0, maxOrderCents: 100000, maxItems: 100, capabilities: {}, fulfillment: { pickup: true, delivery: false, table: false },
     schedule: { enabled: false }, prepMinutes: { min: 20, max: 40 }, variants: { menu: 'FEED', checkout: 'STEPS' },
@@ -126,7 +132,8 @@ test('the real App announces consecutive removals of the same named product thro
     '../api': apiModule, '../api.ts': apiModule, './api.ts': apiModule,
     './api-customer': { apiCustomer: {} },
     './state/customer-session': { useCustomerSession: () => ({ account: null, setAccount: noop, loading: false, restoreIssue: null, retryRestore: noop, continueAsVisitor: noop, expireAccount: noop, logout: async () => true }) },
-    './state/shop-shell': { ShopShellProvider: ({ value, children }: any) => { shell = value; return children; } },
+    './state/shop-shell': { ShopShellProvider: ({ value, children }: any) => { shell = value; shellRenders += 1; return children; } },
+    './state/customer': { ...customerMemory, readCustomer: () => { customerReads += 1; return customerMemory.readCustomer(); } },
     './state/checkout-captcha': { CaptchaCancelled: class extends Error {}, useCheckoutCaptcha: () => ({ request: async () => null, pending: false, dialog: null }) },
     './state/lazy-screens': { CartScreen: CartFixture, prefetchAfterOrder: noop, prefetchCheckout: noop, prefetchWelcomeCoupon: noop },
     './components/StoreIdentity': { StoreBar: nothing, StoreHero: nothing, useStickyHeader: () => ({ compact: false, sentinelRef: { current: null } }) },
@@ -146,6 +153,23 @@ test('the real App announces consecutive removals of the same named product thro
   try {
     app = await mount(App);
     await waitFor(() => app!.element.querySelectorAll('[data-remove-line]').length === 2);
+    assert.equal(shell.customer.name, initialCustomer.name);
+    assert.equal(shell.customer.phone, initialCustomer.phone);
+    assert.equal(shell.customer.remembered, true);
+    assert.deepEqual(shell.customer.address, initialCustomer.address);
+    const readsBefore = customerReads;
+    const rendersBefore = shellRenders;
+    customerMemory.writeCustomer({ ...initialCustomer, name: 'Outro valor salvo' }, undefined, true);
+    await app.render({});
+    assert.ok(shellRenders > rendersBefore);
+    assert.equal(customerReads - readsBefore, shellRenders - rendersBefore,
+      'rerenders keep only the current shell read; the initial snapshot is not read again');
+    assert.equal(shell.customer.name, initialCustomer.name, 'later storage changes do not replace initialized form state');
+    await act(async () => shell.updateDeviceProfile({ name: 'Nome atualizado' }));
+    await app.render({});
+    assert.equal(shell.customer.name, 'Nome atualizado', 'profile edits survive later rerenders');
+    assert.equal(customerMemory.readCustomer().name, 'Nome atualizado');
+    assert.deepEqual(shell.customer.address, initialCustomer.address);
     const region = app.element.querySelector('.shop-sr[role="status"][aria-live="polite"]')!;
     assert.ok(region);
     assert.equal(region.getAttribute('aria-atomic'), 'true');
@@ -163,6 +187,7 @@ test('the real App announces consecutive removals of the same named product thro
     assert.equal([...app.element.querySelectorAll('button')].some(button => button.textContent?.trim() === 'Desfazer'), false);
   } finally {
     await app?.unmount();
+    customerMemory.forgetCustomer();
     window.localStorage.removeItem(key);
     window.history.replaceState(null, '', originalPath);
     window.matchMedia = originalMatchMedia;

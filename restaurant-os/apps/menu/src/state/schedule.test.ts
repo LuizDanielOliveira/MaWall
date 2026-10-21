@@ -29,6 +29,27 @@ import { t } from '../strings.ts';
 const LOCALE = 'pt-BR';
 const SP = 'America/Sao_Paulo';
 
+test('apresentacao agendada preserva DST, ciclo local e erro de fuso antes de locale', () => {
+  for (const [now, next, time] of [
+    ['2026-03-08T06:30:00Z', '2026-03-08T07:30:00Z', '03:30 AM'],
+    ['2026-11-01T05:30:00Z', '2026-11-01T06:30:00Z', '01:30 AM'],
+  ]) {
+    const view = scheduledView(next, Date.parse(now), 'en-US', 'America/New_York');
+    assert.equal(view?.kind, 'today');
+    assert.equal(view?.time, time);
+  }
+  const next = '2027-01-03T03:00:00Z';
+  const view = scheduledView(next, Date.parse('2026-12-31T03:00:00Z'), 'en-US', SP);
+  assert.equal(view?.kind, 'other');
+  assert.equal(view?.day, new Intl.DateTimeFormat('en-US', {
+    timeZone: SP, weekday: 'long', day: '2-digit', month: '2-digit',
+  }).format(new Date(next)));
+  assert.throws(() => scheduledView(next, 0, 'invalid_locale', 'Invalid/Zone'), {
+    name: 'RangeError', message: 'Invalid IANA time zone.',
+  });
+  assert.equal(scheduledView('invalid', 0, 'invalid_locale', 'Invalid/Zone'), null);
+});
+
 test('final scheduling preflight uses the fresh server clock and rejects malformed dates', () => {
   const now = '2026-09-14T12:00:00.000Z';
   assert.equal(submittedScheduleProblem(null, now), null);

@@ -4,6 +4,7 @@ import type { ModuleRef } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { PaymentMethod } from '@prisma/client';
 import { Client } from 'pg';
+import { unzipSync } from 'fflate';
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { BackgroundJobsService } from '../background-jobs/background-jobs.service';
@@ -332,7 +333,7 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
   }
 
   /** A passada agendada, no escopo de sistema do job (allowlist). */
-  function sweep(service: FiscalEmissionService) {
+  function sweep(service: FiscalEmissionService, now?: Date) {
     return harness.tenantContext.runWithSystemScope(
       {
         name: 'background-job-execution',
@@ -340,7 +341,7 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
         reason: 'Executar job global allowlisted fiscal.issue',
         subject: 'fiscal.issue',
       },
-      () => service.sweep(),
+      () => service.sweep({ now }),
     );
   }
 
@@ -2997,23 +2998,49 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
       k.repository,
       new FocusNfeClient(k.transport),
       new EnvFiscalIssuerCredentials((key) => env[key]),
+      k.service,
       configService(env),
     );
   }
 
-  async function autorizadaNaConta(k: Kit) {
+  function cancellationXml(numero: number, at: Date, reason = MOTIVO) {
+    const identity =
+      `<tpAmb>2</tpAmb><chNFe>${chave(numero)}</chNFe>` +
+      '<tpEvento>110111</tpEvento><nSeqEvento>1</nSeqEvento>';
+    return (
+      '<procEventoNFe versao="1.00" xmlns="http://www.portalfiscal.inf.br/nfe">' +
+      `<evento><infEvento>${identity}<detEvento>` +
+      `<nProt>135260000000001</nProt><xJust>${reason}</xJust>` +
+      `</detEvento></infEvento></evento><retEvento><infEvento>${identity}` +
+      `<cStat>135</cStat><nProt>135260000000002</nProt>` +
+      `<dhRegEvento>${at.toISOString()}</dhRegEvento>` +
+      '</infEvento></retEvento></procEventoNFe>'
+    );
+  }
+
+  async function autorizadaNaConta(
+    k: Kit,
+    eventXml?: (numero: number, at: Date) => FocusScriptEntry[],
+  ) {
     const branch = await seedBranch(tenantId);
     const billId = await counterBill(branch, {
       payments: [{ method: 'CASH', amountCents: 2_500 }],
     });
     const numero = nextNumber++;
+    const registeredAt = new Date(Date.now() + 60_000);
     k.transport.push('issueNfce', autorizada(numero));
-    k.transport.push('downloadXml', xmlOk);
+    k.transport.push(
+      'downloadXml',
+      xmlOk,
+      ...(eventXml?.(numero, registeredAt) ?? [
+        { status: 200, body: cancellationXml(numero, registeredAt) },
+      ]),
+    );
     expect(await issue(k, branch, billId)).toMatchObject({
       outcome: 'AUTHORIZED',
     });
     const [document] = await documentsOf(branch, billId);
-    return { branch, billId, numero, document };
+    return { branch, billId, numero, document, registeredAt };
   }
 
   const cancel = (
@@ -3066,7 +3093,10 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
       ]);
       const events = await eventsOf(branch, document.id);
       expect(
-        events.slice(-2).map(({ type, toStatus }) => [type, toStatus]),
+        events
+          .filter((event) => event.type !== 'XML_STORED')
+          .slice(-2)
+          .map(({ type, toStatus }) => [type, toStatus]),
       ).toEqual([
         ['CANCEL_REQUESTED', 'AUTHORIZED'],
         ['CANCELLED', 'CANCELLED'],
@@ -3168,10 +3198,13 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
   );
 
   ti(
-    'a Focus cai no meio: "tente de novo", e o reenvio que ja foi processado converge pela consulta',
+    'a Focus cai no meio: a tentativa anterior converge pela consulta sem outro cancelamento',
     async () => {
       const k = kit();
-      const { branch, billId, numero, document } = await autorizadaNaConta(k);
+      const { branch, billId, numero, document } = await autorizadaNaConta(
+        k,
+        (n, at) => [{ status: 200, body: cancellationXml(n, at) }],
+      );
       const service = cancelador(k);
       // A primeira ida cai (503); a segunda chega a uma nota ja processada.
       k.transport.push(
@@ -3202,6 +3235,7 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
           chave_nfe: `NFe${key}`,
           numero: String(numero),
           serie: '1',
+          caminho_xml_cancelamento: `/arquivos_development/${key}-can.xml`,
         },
       });
       expect(await cancel(service, branch, document.id)).toMatchObject({
@@ -3211,6 +3245,231 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
         status: 'CANCELLED',
         cancelReason: MOTIVO,
       });
+      expect(k.transport.callsTo('cancelNfce')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'recupera cancelamento perdido depois do prazo sem outro DELETE e preserva o evento real',
+    async () => {
+      const k = kit();
+      const { branch, billId, numero, document, registeredAt } =
+        await autorizadaNaConta(k, (n, at) => [
+          { status: 200, body: cancellationXml(n, at) },
+        ]);
+      const service = cancelador(k);
+      k.transport.push('cancelNfce', { kind: 'timeout' });
+      expect(await cancel(service, branch, document.id)).toMatchObject({
+        outcome: 'PENDING_RETRY',
+      });
+      k.transport.push('getNfce', {
+        ...cancelada(numero),
+        body: {
+          ...(cancelada(numero) as { body: Record<string, unknown> }).body,
+          chave_nfe: `NFe${chave(numero)}`,
+        },
+      });
+      const results = await harness.runInTenant(branch.tenantId, () =>
+        Promise.all(
+          [1, 2].map(() =>
+            service.cancel(
+              branch,
+              document.id,
+              'Uma justificativa diferente escrita no retry',
+              'operador-1',
+              new Date(document.cancellableUntil!.getTime() + 1_000),
+            ),
+          ),
+        ),
+      );
+      expect(results.map((result) => result.outcome)).toEqual([
+        'CANCELLED',
+        'CANCELLED',
+      ]);
+      const [after] = await documentsOf(branch, billId);
+      expect(after).toMatchObject({
+        status: 'CANCELLED',
+        cancelReason: MOTIVO,
+        cancelledAt: registeredAt,
+        cancellationXmlStorageKey: expect.stringContaining(
+          '-cancelamento.xml',
+        ) as unknown,
+        cancellationXmlSha256: expect.stringMatching(
+          /^[0-9a-f]{64}$/,
+        ) as unknown,
+      });
+      expect(k.transport.callsTo('cancelNfce')).toHaveLength(1);
+      expect(k.transport.callsTo('getNfce')).toHaveLength(2);
+      expect(
+        (await eventsOf(branch, document.id)).filter(
+          (event) => event.type === 'CANCELLED',
+        ),
+      ).toHaveLength(1);
+      expect(
+        (await attemptsOf(branch, billId)).filter((a) => a.kind === 'CANCEL'),
+      ).toMatchObject([
+        { status: 'SUCCEEDED', outcomeCode: 'CANCELLED_RECONCILED' },
+      ]);
+      const reports = new FiscalReportsService(prisma, k.store);
+      const reportBranch = await prisma.branch.findFirstOrThrow({
+        where: { id: branch.branchId, tenantId: branch.tenantId },
+        select: { timezone: true },
+      });
+      const monthParts = new Intl.DateTimeFormat('en', {
+        timeZone: reportBranch.timezone,
+        year: 'numeric',
+        month: '2-digit',
+      }).formatToParts(registeredAt);
+      const reportMonth = ['year', 'month']
+        .map((part) => monthParts.find((value) => value.type === part)!.value)
+        .join('-');
+      const report = await harness.runInTenant(branch.tenantId, () =>
+        reports.monthlyZip(
+          { ...branch, sub: 'operador-1' } as never,
+          reportMonth,
+        ),
+      );
+      expect(Object.keys(unzipSync(report.content))).toContain(
+        `xml/${chave(numero)}-cancelamento.xml`,
+      );
+      k.transport.assertEveryCallScripted();
+    },
+  );
+
+  ti(
+    'arquiva cancelamento idempotente; falha de bucket preserva CANCELLED e a passada recupera o XML',
+    async () => {
+      const k = kit();
+      const { branch, billId, numero, document, registeredAt } =
+        await autorizadaNaConta(k, (n, at) => [
+          { status: 200, body: cancellationXml(n, at) },
+        ]);
+      const service = cancelador(k);
+      const write = jest.spyOn(k.store, 'put');
+      write.mockRejectedValueOnce(new Error('simulated storage unavailable'));
+      k.transport.push('cancelNfce', cancelada(numero));
+      expect(await cancel(service, branch, document.id)).toMatchObject({
+        outcome: 'CANCELLED',
+      });
+      let [after] = await documentsOf(branch, billId);
+      expect(after).toMatchObject({
+        status: 'CANCELLED',
+        cancelledAt: registeredAt,
+        cancelReason: MOTIVO,
+      });
+      expect(after.xmlStorageKey).toBe(document.xmlStorageKey);
+      expect(after.cancellationXmlStorageKey).toBeNull();
+      k.transport.push('getNfce', cancelada(numero));
+      await db.query(
+        'UPDATE "FiscalDocument" SET "updatedAt" = NOW() - INTERVAL \'2 hours\' WHERE "id" = $1',
+        [document.id],
+      );
+      expect(await sweep(k.service)).toMatchObject({ xml: 1 });
+      [after] = await documentsOf(branch, billId);
+      expect(after).toMatchObject({
+        cancelReason: MOTIVO,
+        cancelledAt: registeredAt,
+        cancellationXmlStorageKey: expect.any(String) as unknown,
+      });
+      await sweep(k.service);
+      expect(k.transport.callsTo('cancelNfce')).toHaveLength(1);
+      expect(k.transport.callsTo('getNfce')).toHaveLength(1);
+      expect(
+        (await eventsOf(branch, document.id)).filter(
+          (event) =>
+            event.type === 'XML_STORED' &&
+            (event.detail as { kind?: string }).kind === 'CANCELLATION',
+        ),
+      ).toHaveLength(1);
+      await expect(
+        k.store.get(
+          { tenantId: otherTenantId, branchId: branch.branchId },
+          after.cancellationXmlStorageKey!,
+          after.cancellationXmlSha256!,
+        ),
+      ).rejects.toMatchObject({ code: 'FISCAL_XML_KEY_INVALID' });
+      k.transport.assertEveryCallScripted();
+    },
+  );
+
+  ti(
+    'a passada recupera CANCEL incerto expirado sem usuario e nao reenvia se a Focus continua autorizada',
+    async () => {
+      const k = kit();
+      const { branch, billId, numero, document } = await autorizadaNaConta(
+        k,
+        (n, at) => [{ status: 200, body: cancellationXml(n, at) }],
+      );
+      const service = cancelador(k);
+      k.transport.push('cancelNfce', { kind: 'timeout' });
+      await cancel(service, branch, document.id);
+      k.transport.push('getNfce', autorizada(numero, 200), cancelada(numero));
+      const late = new Date(document.cancellableUntil!.getTime() + 1_000);
+      expect(
+        await service.cancel(branch, document.id, MOTIVO, null, late),
+      ).toMatchObject({ outcome: 'WINDOW_CLOSED' });
+      expect(k.transport.callsTo('cancelNfce')).toHaveLength(1);
+      await db.query(
+        'UPDATE "FiscalDocument" SET "updatedAt" = NOW() - INTERVAL \'2 hours\' WHERE "id" = $1',
+        [document.id],
+      );
+      await sweep(k.service, late);
+      expect((await documentsOf(branch, billId))[0].status).toBe('CANCELLED');
+      expect(k.transport.callsTo('cancelNfce')).toHaveLength(1);
+      expect(k.transport.callsTo('getNfce')).toHaveLength(2);
+      k.transport.assertEveryCallScripted();
+    },
+  );
+
+  ti(
+    'XML de outra nota nao confirma cancelamento; tenant e filial alheios nao consultam o provedor',
+    async () => {
+      const k = kit();
+      const { branch, billId, numero, document } = await autorizadaNaConta(
+        k,
+        (n, at) => [
+          { status: 200, body: cancellationXml(n + 1, at) },
+          { status: 200, body: cancellationXml(n, at) },
+        ],
+      );
+      const service = cancelador(k);
+      k.transport.push('cancelNfce', { kind: 'timeout' });
+      await cancel(service, branch, document.id);
+      const late = new Date(document.cancellableUntil!.getTime() + 1_000);
+      k.transport.push('getNfce', cancelada(numero));
+      expect(
+        await service.cancel(branch, document.id, MOTIVO, null, late),
+      ).toMatchObject({
+        outcome: 'PENDING_RETRY',
+        code: 'CANCELLATION_XML_PENDING',
+      });
+      expect((await documentsOf(branch, billId))[0].status).toBe('AUTHORIZED');
+      expect(
+        await harness.runInTenant(otherTenantId, () =>
+          service.cancel(
+            { tenantId: otherTenantId, branchId: branch.branchId },
+            document.id,
+            MOTIVO,
+            null,
+            late,
+          ),
+        ),
+      ).toEqual({ outcome: 'NOT_FOUND' });
+      expect(
+        await service.cancel(
+          { tenantId: branch.tenantId, branchId: randomUUID() },
+          document.id,
+          MOTIVO,
+          null,
+          late,
+        ),
+      ).toEqual({ outcome: 'NOT_FOUND' });
+      expect(k.transport.callsTo('getNfce')).toHaveLength(1);
+      expect(
+        await service.cancel(branch, document.id, MOTIVO, null, late),
+      ).toMatchObject({ outcome: 'CANCELLED' });
+      expect(k.transport.callsTo('cancelNfce')).toHaveLength(1);
+      k.transport.assertEveryCallScripted();
     },
   );
   // -------------------------------------------------------------------------

@@ -10,6 +10,10 @@ packages:
 # `syncInjectedDepsAfterScripts` que existia aqui tambem nao tinha o que
 # sincronizar. Quem voltar a injetar um pacote precisa dos dois de novo.
 overrides:
+  # Nest 11.1.24 fixa Socket.IO 4.8.3 no adaptador. O patch 4.8.4 corrige
+  # a retencao de acknowledgements expirados; atualizar so a dependencia
+  # direta da API deixaria o servidor real na versao antiga.
+  "@nestjs/platform-socket.io>socket.io": 4.8.4
   "@hono/node-server": 2.0.10
   body-parser: 2.3.0
   # GHSA-c83g-rgw3-j3cx e GHSA-73wf-gq98-2v4g. Todos os consumidores aceitam

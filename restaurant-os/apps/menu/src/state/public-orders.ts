@@ -2,6 +2,7 @@ import type { Store, TrackedOrder } from '../api';
 import type { PastOrder } from './order-history';
 import type { ReviewEligibility } from '../api-review';
 import { settlesActiveOrder } from './journey.ts';
+import { formatStoreDate } from '../format.ts';
 
 /** A narrow projection: history never retains a Pix charge or delivery secret. */
 export type OrderCardFacts = Pick<TrackedOrder, 'journeyStep' | 'totalCents' | 'placedAt' | 'fulfillment' | 'displayCode' | 'serviceMode' | 'tableLabel' | 'scheduledFor' | 'review'> & {
@@ -29,6 +30,5 @@ export function orderReviewAvailable(read: OrderCardRead | undefined, enabled: b
   return enabled && read?.error === null && read?.facts?.journeyStep === 'ENTREGUE' && read.eligibility?.canReview === true && !read.eligibility.review;
 }
 export function deviceOrderDate(order: PastOrder, facts: OrderCardFacts | null, store: Store): string {
-  return new Intl.DateTimeFormat(store.locale, { timeZone: store.timezone, weekday: 'short', day: '2-digit', month: '2-digit' })
-    .format(facts ? new Date(facts.placedAt) : new Date(order.placedAt));
+  return formatStoreDate(facts ? new Date(facts.placedAt) : new Date(order.placedAt), store, 'order');
 }

@@ -34,6 +34,14 @@ import {
   lockRestaurantTableForUpdate,
 } from '../database/transaction-locks';
 import { RealtimeService } from '../realtime/realtime.service';
+import { billRealtimeRef, orderRealtimeRef } from '../realtime/realtime-refs';
+import {
+  KITCHEN_STATION_OMIT,
+  ORDER_ITEM_OMIT,
+  ORDER_LIST_PRODUCT_OMIT,
+  ORDER_LIST_TABLE_OMIT,
+  ORDER_PRODUCT_OMIT,
+} from './order-read-omit';
 import { SettingsService } from '../settings/settings.service';
 import { StockService } from '../inventory/stock.service';
 import { releaseOrderItemsWithin } from '../inventory/release-order-items';
@@ -772,8 +780,9 @@ export class OrdersService {
       },
       include: {
         items: {
+          omit: ORDER_ITEM_OMIT,
           include: {
-            product: true,
+            product: { omit: ORDER_PRODUCT_OMIT },
             modifiers: {
               include: {
                 modifier: true,
@@ -783,7 +792,7 @@ export class OrdersService {
               include: {
                 kitchenTicket: {
                   include: {
-                    kitchenStation: true,
+                    kitchenStation: { omit: KITCHEN_STATION_OMIT },
                   },
                 },
               },
@@ -792,7 +801,7 @@ export class OrdersService {
         },
         kitchenTickets: {
           include: {
-            kitchenStation: true,
+            kitchenStation: { omit: KITCHEN_STATION_OMIT },
             items: true,
           },
         },
@@ -845,8 +854,9 @@ export class OrdersService {
           },
         },
         items: {
+          omit: ORDER_ITEM_OMIT,
           include: {
-            product: true,
+            product: { omit: ORDER_PRODUCT_OMIT },
             modifiers: {
               include: {
                 modifier: true,
@@ -856,7 +866,7 @@ export class OrdersService {
               include: {
                 kitchenTicket: {
                   include: {
-                    kitchenStation: true,
+                    kitchenStation: { omit: KITCHEN_STATION_OMIT },
                   },
                 },
               },
@@ -865,12 +875,13 @@ export class OrdersService {
         },
         kitchenTickets: {
           include: {
-            kitchenStation: true,
+            kitchenStation: { omit: KITCHEN_STATION_OMIT },
             items: {
               include: {
                 orderItem: {
+                  omit: ORDER_ITEM_OMIT,
                   include: {
-                    product: true,
+                    product: { omit: ORDER_PRODUCT_OMIT },
                     modifiers: true,
                   },
                 },
@@ -1064,7 +1075,7 @@ export class OrdersService {
       branchId,
       'order.created',
       {
-        order: fullOrder,
+        order: orderRealtimeRef(fullOrder),
       },
     );
 
@@ -1074,7 +1085,7 @@ export class OrdersService {
       order.tableSessionId,
       'order.updated',
       {
-        order: fullOrder,
+        order: orderRealtimeRef(fullOrder),
       },
     );
 
@@ -1596,14 +1607,14 @@ export class OrdersService {
       fullOrder.kitchenTickets.map((ticket) => ticket.kitchenStation.type),
     );
     this.realtimeService.emitToBranch(user.tenantId, branchId, 'order.sent', {
-      order: fullOrder,
+      order: orderRealtimeRef(fullOrder),
     });
     if ([...stationTypes].some((type) => type !== StationType.BAR)) {
       this.realtimeService.emitToKitchen(
         user.tenantId,
         branchId,
         'kitchen.queue_updated',
-        { order: fullOrder },
+        { order: orderRealtimeRef(fullOrder) },
       );
     }
     if (stationTypes.has(StationType.BAR)) {
@@ -1611,7 +1622,7 @@ export class OrdersService {
         user.tenantId,
         branchId,
         'bar.queue_updated',
-        { order: fullOrder },
+        { order: orderRealtimeRef(fullOrder) },
       );
     }
     this.realtimeService.emitToSession(
@@ -1619,7 +1630,7 @@ export class OrdersService {
       branchId,
       input.tableSessionId,
       'order.updated',
-      { order: fullOrder },
+      { order: orderRealtimeRef(fullOrder) },
     );
     this.realtimeService.emitToBranch(
       user.tenantId,
@@ -1641,7 +1652,7 @@ export class OrdersService {
         branchId,
         'bill.updated',
         {
-          bill: fullOrder.session.bill,
+          bill: billRealtimeRef(fullOrder.session.bill),
         },
       );
     }
@@ -1866,7 +1877,7 @@ export class OrdersService {
       branchId,
       'order.item_added',
       {
-        order: fullOrder,
+        order: orderRealtimeRef(fullOrder),
       },
     );
 
@@ -1876,7 +1887,7 @@ export class OrdersService {
       fullOrder.tableSessionId,
       'order.updated',
       {
-        order: fullOrder,
+        order: orderRealtimeRef(fullOrder),
       },
     );
 
@@ -2041,7 +2052,7 @@ export class OrdersService {
       branchId,
       'order.item_updated',
       {
-        order: fullOrder,
+        order: orderRealtimeRef(fullOrder),
       },
     );
 
@@ -2051,7 +2062,7 @@ export class OrdersService {
       fullOrder.tableSessionId,
       'order.updated',
       {
-        order: fullOrder,
+        order: orderRealtimeRef(fullOrder),
       },
     );
 
@@ -2194,7 +2205,7 @@ export class OrdersService {
       branchId,
       'order.item_cancelled',
       {
-        order: fullOrder,
+        order: orderRealtimeRef(fullOrder),
       },
     );
 
@@ -2204,7 +2215,7 @@ export class OrdersService {
       fullOrder.tableSessionId,
       'order.updated',
       {
-        order: fullOrder,
+        order: orderRealtimeRef(fullOrder),
       },
     );
 
@@ -2651,7 +2662,7 @@ export class OrdersService {
     );
 
     this.realtimeService.emitToBranch(user.tenantId, branchId, 'order.sent', {
-      order: fullOrder,
+      order: orderRealtimeRef(fullOrder),
     });
 
     if (hasKitchenItems) {
@@ -2660,7 +2671,7 @@ export class OrdersService {
         branchId,
         'kitchen.queue_updated',
         {
-          order: fullOrder,
+          order: orderRealtimeRef(fullOrder),
         },
       );
     }
@@ -2671,7 +2682,7 @@ export class OrdersService {
         branchId,
         'bar.queue_updated',
         {
-          order: fullOrder,
+          order: orderRealtimeRef(fullOrder),
         },
       );
     }
@@ -2682,7 +2693,7 @@ export class OrdersService {
       fullOrder.tableSessionId,
       'order.updated',
       {
-        order: fullOrder,
+        order: orderRealtimeRef(fullOrder),
       },
     );
 
@@ -2706,7 +2717,7 @@ export class OrdersService {
     );
 
     this.realtimeService.emitToBranch(user.tenantId, branchId, 'bill.updated', {
-      bill: fullOrder.session.bill,
+      bill: billRealtimeRef(fullOrder.session.bill),
     });
 
     this.logger.log(
@@ -3384,7 +3395,7 @@ export class OrdersService {
       branchId,
       'order.cancelled',
       {
-        order: fullOrder,
+        order: orderRealtimeRef(fullOrder),
       },
     );
 
@@ -3394,7 +3405,7 @@ export class OrdersService {
       before.tableSessionId,
       'order.updated',
       {
-        order: fullOrder,
+        order: orderRealtimeRef(fullOrder),
       },
     );
 
@@ -3556,19 +3567,20 @@ export class OrdersService {
       channelLink: { select: CHANNEL_LINK_SELECT },
       session: {
         include: {
-          table: true,
+          table: { omit: ORDER_LIST_TABLE_OMIT },
           bill: true,
         },
       },
       items: {
+        omit: ORDER_ITEM_OMIT,
         include: {
-          product: true,
+          product: { omit: ORDER_LIST_PRODUCT_OMIT },
           modifiers: true,
         },
       },
       kitchenTickets: {
         include: {
-          kitchenStation: true,
+          kitchenStation: { omit: KITCHEN_STATION_OMIT },
         },
       },
     } satisfies Prisma.OrderInclude;
@@ -3779,8 +3791,22 @@ export class OrdersService {
       0,
     );
 
+    // A taxa de servico acompanha o subtotal enquanto a conta esta OPEN e so
+    // TRAVA ao solicitar a conta — a mesma regra de `BillsService`. Sem isto
+    // a taxa ficava congelada no valor da abertura (zero): garcom e caixa viam
+    // o total sem servico durante todo o consumo e a conta "pulava" 10% no
+    // pedido de pagamento.
+    let serviceFeeCents = bill.serviceFeeCents;
+    if (bill.status === BillStatus.OPEN) {
+      const { serviceFeePercent } =
+        await this.settingsService.ensureBranchSettings(tenantId, branchId);
+      if (typeof serviceFeePercent === 'number') {
+        serviceFeeCents = Math.round(subtotalCents * (serviceFeePercent / 100));
+      }
+    }
+
     const totalCents = Math.max(
-      subtotalCents + bill.serviceFeeCents - bill.discountCents,
+      subtotalCents + serviceFeeCents - bill.discountCents,
       0,
     );
 
@@ -3801,6 +3827,7 @@ export class OrdersService {
       where: { id: billId },
       data: {
         subtotalCents,
+        serviceFeeCents,
         totalCents,
         status,
       },
@@ -3808,7 +3835,7 @@ export class OrdersService {
 
     return {
       subtotalCents,
-      serviceFeeCents: bill.serviceFeeCents,
+      serviceFeeCents,
       discountCents: bill.discountCents,
       paidCents: bill.paidCents,
       totalCents,

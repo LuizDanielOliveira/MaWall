@@ -1,4 +1,5 @@
 import type { Regionalization } from '@restaurant-os/money-core';
+import { assertTimeZone } from '@restaurant-os/money-core';
 
 export {
   MAX_MONEY_INPUT_CENTS,
@@ -11,6 +12,67 @@ export type MoneyRegionalization = Pick<
   Regionalization,
   'locale' | 'currency'
 >;
+
+let decimalLocale: string | undefined;
+let decimalFormatter: Intl.NumberFormat | undefined;
+
+/** Ratings and distances share one decimal presentation; currency stays in money-core. */
+export function formatDecimal(value: number, locale: string): string {
+  if (!decimalFormatter || decimalLocale !== locale) {
+    decimalFormatter = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+    decimalLocale = locale;
+  }
+  return decimalFormatter.format(value);
+}
+
+const DATE_FORMATS = {
+  date: { day: '2-digit', month: '2-digit' },
+  order: { weekday: 'short', day: '2-digit', month: '2-digit' },
+  time: { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
+  localTime: { hour: '2-digit', minute: '2-digit' },
+  weekday: { weekday: 'long' },
+  scheduledDay: { weekday: 'long', day: '2-digit', month: '2-digit' },
+  calendar: { year: 'numeric', month: '2-digit', day: '2-digit' },
+  scheduled: { weekday: 'long', day: 'numeric', month: 'short' },
+  dateTime: { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' },
+  year: { year: 'numeric' },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
+export type StoreDateStyle = keyof typeof DATE_FORMATS;
+const dateFormatters = new Map<StoreDateStyle, { region: string; formatter: Intl.DateTimeFormat }>();
+
+/** Each fixed preset retains only its most recent branch locale/zone. */
+export function formatStoreDate(
+  value: Date | number,
+  store: { locale: string; timezone: string },
+  style: StoreDateStyle = 'date',
+): string {
+  const region = `${store.locale}\u0000${store.timezone}`;
+  let cached = dateFormatters.get(style);
+  if (!cached || cached.region !== region) {
+    cached = { region, formatter: new Intl.DateTimeFormat(store.locale, { ...DATE_FORMATS[style], timeZone: store.timezone }) };
+    dateFormatters.set(style, cached);
+  }
+  return cached.formatter.format(value);
+}
+
+/** Preserve money-core's Date/fuso errors while reusing the presentation cache. */
+export function formatStoreDateTime(
+  value: Date,
+  store: { locale: string; timezone: string },
+  style: StoreDateStyle = 'date',
+): string {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
+    throw new RangeError('Invalid date.');
+  }
+  try {
+    // A successful Intl construction validates the zone too. On failure retain
+    // money-core's zone-before-locale precedence and its exact zone error.
+    return formatStoreDate(value, store, style);
+  } catch (error) {
+    assertTimeZone(store.timezone);
+    throw error;
+  }
+}
 
 /** Só os dígitos, para telefone e valores digitados. */
 export function digitsOf(value: string): string {

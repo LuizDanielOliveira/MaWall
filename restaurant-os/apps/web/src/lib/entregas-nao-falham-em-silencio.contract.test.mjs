@@ -719,7 +719,7 @@ test("a linha pendente recebe o relogio, e a espera vem de placedAt", () => {
 
 test("o pino do mapa emite o mesmo sinal de espera, pelo mesmo limite", () => {
   assert.equal(
-    (mapa.match(/deliveryPinHtml\(meta\.color, label, waitingLong\)/g) ?? [])
+    (mapa.match(/deliveryPinHtml\(color, label, waitingLong\)/g) ?? [])
       .length,
     2,
     "criacao e atualizacao do pino precisam passar o sinal",

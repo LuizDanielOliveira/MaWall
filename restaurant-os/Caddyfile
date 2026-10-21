@@ -316,7 +316,14 @@
 			# SPA: qualquer rota desconhecida cai no index.html.
 			try_files {path} {path}.html {path}/index.html /index.html
 
+			# `precompressed br`: o build grava `assets/*.br` em brotli 11
+			# (`apps/web/build-precompress.mjs`), e o `encode` acima so fala gzip
+			# e zstd. Quem aceita brotli recebe o `.br` pronto (-15% no primeiro
+			# carregamento, sem CPU por requisicao); quem nao aceita, ou pede um
+			# arquivo sem `.br`, segue no `encode` como antes. A resposta ja
+			# codificada passa intacta pelo `encode`.
 			file_server {
+				precompressed br
 				hide .git
 				hide .env*
 			}

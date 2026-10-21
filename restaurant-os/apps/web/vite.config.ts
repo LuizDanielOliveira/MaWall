@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { precompressAssetsPlugin } from './build-precompress.mjs';
+import { lazyBoundaryOwnershipPlugin } from './build-lazy-boundaries.mjs';
 import { webWorkboxPolicy } from './pwa-policy.mjs';
 import {
   WEB_PUBLIC_CONFIG_KEYS,
@@ -484,6 +486,8 @@ export default defineConfig(({ mode }) => {
       buildIdentityPlugin('restaurant-os-web', stamp),
       localeModulePreloadPlugin(),
       fontPreloadPlugin(),
+      precompressAssetsPlugin(),
+      lazyBoundaryOwnershipPlugin(fileURLToPath(new URL('.', import.meta.url))),
     ],
     // Remove o polyfill inline de modulepreload para manter script-src 'self'.
     build: {

@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { SyntheticMonitorError } from "./errors.mjs";
 
 export function createProcessAdapter(config, fetchImplementation = fetch) {
@@ -97,28 +98,49 @@ async function readPublicFailureCode(response) {
 }
 
 async function sendHeartbeat(config, fetchImplementation, payload) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), config.timeoutMs);
-  try {
-    const response = await fetchImplementation(config.watchdogUrl, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${config.watchdogToken}`,
-        "Content-Type": "application/json",
-        "User-Agent": "mawall-synthetic-monitor/1",
-      },
-      body: JSON.stringify(payload),
-      redirect: "error",
-      signal: controller.signal,
-    });
-    if (!response.ok) {
+  // A autoridade deduplica o mesmo observedAt e payload. Uma resposta perdida
+  // pode repetir SOMENTE esse heartbeat, sem refazer pedido ou cancelamento.
+  const body = JSON.stringify(payload);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), config.timeoutMs);
+    try {
+      const response = await fetchImplementation(config.watchdogUrl, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${config.watchdogToken}`,
+          "Content-Type": "application/json",
+          "User-Agent": "mawall-synthetic-monitor/1",
+        },
+        body,
+        redirect: "error",
+        signal: controller.signal,
+      });
+      await response.body?.cancel().catch(() => undefined);
+      if (response.ok) return;
       throw new SyntheticMonitorError(
-        "SYNTHETIC_HEARTBEAT_REJECTED",
-        "Synthetic heartbeat was rejected.",
+        response.status >= 500 && response.status <= 599
+          ? "SYNTHETIC_HEARTBEAT_UNAVAILABLE"
+          : "SYNTHETIC_HEARTBEAT_REJECTED",
+        "Synthetic heartbeat was not accepted.",
       );
+    } catch (error) {
+      const safe = error instanceof SyntheticMonitorError
+        ? error
+        : new SyntheticMonitorError(
+            controller.signal.aborted || error?.name === "AbortError"
+              ? "SYNTHETIC_HEARTBEAT_TIMEOUT"
+              : "SYNTHETIC_HEARTBEAT_UNAVAILABLE",
+            "Synthetic heartbeat delivery failed.",
+            { cause: error },
+          );
+      if (safe.code === "SYNTHETIC_HEARTBEAT_REJECTED" || attempt === 1) {
+        throw safe;
+      }
+    } finally {
+      clearTimeout(timeout);
     }
-  } finally {
-    clearTimeout(timeout);
+    await delay(250);
   }
 }
 
@@ -156,5 +178,13 @@ async function writeState(path, value) {
 }
 
 async function clearState(path) {
-  await rm(path, { force: true });
+  try {
+    await rm(path, { force: true });
+  } catch (error) {
+    throw new SyntheticMonitorError(
+      "SYNTHETIC_STATE_CLEAR_FAILED",
+      "Synthetic recovery state could not be cleared.",
+      { cause: error },
+    );
+  }
 }

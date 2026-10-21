@@ -2,13 +2,14 @@ import type { Fulfillment, JourneyStep, Store, TrackedOrder } from '../api';
 import { isBadEnding, trailFor, type TrailKey } from './journey.ts';
 import { to } from '../strings-order.ts';
 import { t } from '../strings.ts';
+import { formatStoreDate } from '../format.ts';
 
 type ClockStore = Pick<Store, 'locale' | 'timezone'>;
 export function orderTime(at: string | number | null | undefined, store: ClockStore): string | null {
   if (at === null || at === undefined) return null;
   const instant = typeof at === 'number' ? at : Date.parse(at);
   if (!Number.isFinite(instant)) return null;
-  return new Intl.DateTimeFormat(store.locale, { timeZone: store.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(instant);
+  return formatStoreDate(instant, store, 'time');
 }
 
 export type OrderTimelineStep = { key: 'sent' | 'preparing' | 'ready' | 'done'; title: string; hint: string; state: 'done' | 'now' | 'next' };
@@ -52,7 +53,7 @@ export function orderEta(step: JourneyStep, fulfillment: Fulfillment | null, tra
   if (isBadEnding(step) || awaitingPayment) return { kicker: '', hero: null, hint: null, small: null, clock: false };
   const schedule = !table && scheduledAt ? Date.parse(scheduledAt) : NaN;
   if (Number.isFinite(schedule)) {
-    const day = new Intl.DateTimeFormat(store.locale, { timeZone: store.timezone, weekday: 'long', day: 'numeric', month: 'short' }).format(schedule);
+    const day = formatStoreDate(schedule, store, 'scheduled');
     return { kicker: `${to.tracking.scheduled} ${day}`, hero: orderTime(schedule, store), hint: null, small: null, clock: true };
   }
   if (step === 'PENDING_REVIEW') return { kicker: to.tracking.noPromise, hero: null, hint: null, small: null, clock: false };

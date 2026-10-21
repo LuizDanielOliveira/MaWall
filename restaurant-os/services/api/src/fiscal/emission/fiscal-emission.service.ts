@@ -14,6 +14,7 @@ import { TenantContextService } from '../../database/tenant-context.service';
 import { requestNeverDispatched } from '../../integrations/contracts/integration-adapter';
 import { safeErrorDescriptor } from '../../observability/safe-log';
 import { FiscalDocumentRepository } from '../documents/fiscal-document.repository';
+import { validateCancellationXml } from '../documents/fiscal-cancellation-xml';
 import {
   isOpenFiscalDocumentStatus,
   NFCE_CANCELLATION_WINDOW_MINUTES,
@@ -60,6 +61,7 @@ import {
   FocusNfeError,
   type FiscalIssuerPort,
   type FocusNfceSnapshot,
+  type FocusNfceCancelSnapshot,
   type FocusNfeCredential,
 } from './focus-nfe.port';
 import {
@@ -69,6 +71,35 @@ import {
   type NfceBuildResult,
   type NfceSale,
 } from './nfce-payload';
+
+/** Uma ida anterior pode ter cancelado; consultar nunca reenvia o evento. */
+export function uncertainCancellationWhere(
+  now: Date,
+): Prisma.FiscalDocumentAttemptWhereInput {
+  return {
+    kind: 'CANCEL',
+    startedAt: { not: null },
+    OR: [
+      {
+        status: 'SENDING',
+        startedAt: { lte: new Date(now.getTime() - 2 * 60_000) },
+      },
+      {
+        status: 'FAILED',
+        outcomeCode: {
+          in: [
+            'FOCUS_NFE_UNKNOWN_OUTCOME',
+            'FOCUS_NFE_TRANSIENT',
+            'FOCUS_NFE_ALREADY_PROCESSED',
+            'FOCUS_NFE_PENDING_OPERATION',
+            'INTERNAL_ERROR',
+            'STALE_SENDING',
+          ],
+        },
+      },
+    ],
+  };
+}
 
 /**
  * A EMISSAO DA NOTA (nota fiscal, passo F3): do fechamento da conta e do
@@ -1740,6 +1771,172 @@ export class FiscalEmissionService {
   // O XML no armazenamento privado.
   // -------------------------------------------------------------------------
 
+  /**
+   * O XML do evento e a fonte da justificativa e da hora reais. A consulta
+   * pode recuperar uma resposta perdida sem nova operacao fiscal, mesmo
+   * depois do prazo. Uma falha de arquivo nao desfaz cancelamento conhecido.
+   */
+  async reconcileCancellationSnapshot(
+    inputScope: FiscalScope,
+    documentId: string,
+    snapshot: Pick<
+      FocusNfceSnapshot | FocusNfceCancelSnapshot,
+      'ref' | 'status' | 'cancellationXmlUrl'
+    >,
+    source: {
+      credential: FocusNfeCredential;
+      environment: FiscalSefazEnvironment;
+    },
+    now = new Date(),
+  ): Promise<{ cancelled: boolean; xml: XmlOutcome }> {
+    const scope = {
+      tenantId: inputScope.tenantId,
+      branchId: inputScope.branchId,
+    };
+    const document = await this.prisma.fiscalDocument.findFirst({
+      where: {
+        id: documentId,
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+      },
+    });
+    const cancelled = document?.status === 'CANCELLED';
+    if (
+      !document ||
+      !['AUTHORIZED', 'CANCELLED'].includes(document.status) ||
+      snapshot.status !== 'CANCELLED' ||
+      snapshot.ref !== document.providerRef ||
+      source.environment !== document.sefazEnvironment ||
+      !document.accessKey ||
+      !snapshot.cancellationXmlUrl
+    )
+      return { cancelled, xml: 'SKIPPED' };
+    if (
+      source.environment === 'PRODUCAO' &&
+      !readFiscalIssuanceCeiling(this.configService).productionAllowed
+    )
+      return { cancelled, xml: 'SKIPPED' };
+    if (
+      cancelled &&
+      document.cancellationXmlStorageKey &&
+      document.cancellationXmlSha256
+    )
+      return { cancelled: true, xml: 'ALREADY_STORED' };
+    try {
+      const bytes = await this.issuer.downloadXml(
+        source.credential,
+        source.environment,
+        snapshot.cancellationXmlUrl,
+      );
+      const event = validateCancellationXml(bytes, {
+        accessKey: document.accessKey,
+        sefazEnvironment: document.sefazEnvironment,
+        authorizationProtocol: document.authorizationProtocol,
+      });
+      if (
+        document.authorizedAt &&
+        event.registeredAt.getTime() < document.authorizedAt.getTime()
+      )
+        throw new Error('FISCAL_CANCELLATION_XML_IDENTITY_INVALID');
+
+      // Gravar o desfecho independe do bucket. Se o PUT falhar, a proxima
+      // passada repete somente o arquivo (chave e bytes idempotentes).
+      await this.prisma.$transaction(async (tx) => {
+        const moved = await tx.fiscalDocument.updateMany({
+          where: {
+            id: document.id,
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            status: document.status,
+          },
+          data: {
+            status: 'CANCELLED',
+            cancelledAt: event.registeredAt,
+            cancelReason: event.reason,
+            statusCode: `SEFAZ_${event.status}`,
+            statusMessage: null,
+          },
+        });
+        await tx.fiscalDocumentAttempt.updateMany({
+          where: {
+            documentId: document.id,
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            ...uncertainCancellationWhere(now),
+          },
+          data: {
+            status: 'SUCCEEDED',
+            outcomeCode: 'CANCELLED_RECONCILED',
+            finishedAt: now,
+          },
+        });
+        if (moved.count === 1 && document.status === 'AUTHORIZED') {
+          await this.documents.appendEvent(
+            scope,
+            {
+              documentId: document.id,
+              type: 'CANCELLED',
+              fromStatus: 'AUTHORIZED',
+              toStatus: 'CANCELLED',
+              detail: { source: 'XML_EVENT', sefazStatus: event.status },
+            },
+            tx,
+          );
+        }
+      });
+      if (this.xmlStore.driver === 'disabled')
+        return { cancelled: true, xml: 'SKIPPED' };
+      const key = buildFiscalXmlKey({
+        scope,
+        accessKey: document.accessKey,
+        kind: 'CANCELLATION',
+      });
+      const stored = await this.xmlStore.put(scope, key, bytes);
+      const xml = await this.prisma.$transaction(async (tx) => {
+        const written = await tx.fiscalDocument.updateMany({
+          where: {
+            id: document.id,
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            status: 'CANCELLED',
+            accessKey: document.accessKey,
+            cancellationXmlStorageKey: null,
+          },
+          data: {
+            cancellationXmlStorageKey: stored.key,
+            cancellationXmlSha256: stored.sha256,
+            cancelledAt: event.registeredAt,
+            cancelReason: event.reason,
+          },
+        });
+        if (written.count !== 1) return 'ALREADY_STORED' as const;
+        await this.documents.appendEvent(
+          scope,
+          {
+            documentId: document.id,
+            type: 'XML_STORED',
+            detail: { kind: 'CANCELLATION', byteSize: stored.byteSize },
+          },
+          tx,
+        );
+        return 'STORED' as const;
+      });
+      return { cancelled: true, xml };
+    } catch (error) {
+      this.logFailure('cancellation-xml', error);
+      // A transacao de estado pode ter terminado antes da falha no bucket.
+      const current = await this.prisma.fiscalDocument.findFirst({
+        where: {
+          id: document.id,
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+        },
+        select: { status: true },
+      });
+      return { cancelled: current?.status === 'CANCELLED', xml: 'FAILED' };
+    }
+  }
+
   private async storeXml(
     scope: FiscalScope,
     documentId: string,
@@ -1852,8 +2049,9 @@ export class FiscalEmissionService {
   }
 
   /**
-   * O XML que nao foi guardado na autorizacao (armazenamento fora, Focus
-   * lenta): a varredura consulta a nota para ter o endereco e guarda. Com
+   * O XML da nota ou do cancelamento que nao foi guardado (bucket fora,
+   * Focus lenta), e a tentativa CANCEL sem desfecho: consulta sem reenviar.
+   * O XML do evento permite recuperar justificativa e hora reais. Com
    * respiro que cresce desde a autorizacao: o XML que falha de novo nao
    * consulta a Focus a cada tique.
    */
@@ -1864,14 +2062,26 @@ export class FiscalEmissionService {
     now: Date,
     outOfTime: () => boolean,
   ): Promise<number> {
-    if (this.xmlStore.driver === 'disabled') return 0;
+    const missingXml: Prisma.FiscalDocumentWhereInput = {
+      OR: [
+        { xmlStorageKey: null },
+        { status: 'CANCELLED', cancellationXmlStorageKey: null },
+      ],
+    };
+    const uncertainCancel: Prisma.FiscalDocumentWhereInput = {
+      status: 'AUTHORIZED',
+      attempts: { some: uncertainCancellationWhere(now) },
+    };
     const candidates = await this.prisma.fiscalDocument.findMany({
       where: {
         tenantId: scope.tenantId,
         branchId: scope.branchId,
         status: { in: ['AUTHORIZED', 'CANCELLED'] },
         accessKey: { not: null },
-        xmlStorageKey: null,
+        OR: [
+          ...(this.xmlStore.driver === 'disabled' ? [] : [missingXml]),
+          uncertainCancel,
+        ],
         updatedAt: { lte: new Date(now.getTime() - FISCAL_RESUME_MIN_MS) },
       },
       select: {
@@ -1882,6 +2092,9 @@ export class FiscalEmissionService {
         authorizedAt: true,
         createdAt: true,
         updatedAt: true,
+        status: true,
+        xmlStorageKey: true,
+        cancellationXmlStorageKey: true,
       },
       orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
       take: limit * STUCK_WINDOW_FACTOR,
@@ -1903,6 +2116,11 @@ export class FiscalEmissionService {
       // orcamento da passada e o sinal da lease valem aqui tambem.
       if (outOfTime()) break;
       const environment = row.sefazEnvironment as FiscalSefazEnvironment;
+      if (
+        environment === 'PRODUCAO' &&
+        !readFiscalIssuanceCeiling(this.configService).productionAllowed
+      )
+        continue;
       const credential = await this.credentials.tokenFor({
         companyRef: profile.issuerCompanyRef,
         expectedCnpj: profile.cnpj,
@@ -1916,24 +2134,36 @@ export class FiscalEmissionService {
           environment,
           row.providerRef,
         );
-        outcome = await this.storeXml(scope, row.id, row.accessKey, {
-          xmlUrl: snapshot.xmlUrl,
-          credential,
-          environment,
-        });
+        if (!row.xmlStorageKey) {
+          outcome = await this.storeXml(scope, row.id, row.accessKey, {
+            xmlUrl: snapshot.xmlUrl,
+            credential,
+            environment,
+          });
+          if (outcome === 'STORED') stored += 1;
+        }
+        if (snapshot.status === 'CANCELLED' && !outOfTime()) {
+          const cancellation = await this.reconcileCancellationSnapshot(
+            scope,
+            row.id,
+            snapshot,
+            { credential, environment },
+            now,
+          );
+          outcome = cancellation.xml;
+          if (outcome === 'STORED') stored += 1;
+        }
       } catch (error) {
         this.logFailure('xml-retry', error);
       }
-      if (outcome === 'STORED') {
-        stored += 1;
-      } else if (outcome !== 'ALREADY_STORED') {
+      if (outcome !== 'STORED' && outcome !== 'ALREADY_STORED') {
         // Olhada e ainda sem XML: o respiro conta daqui.
         await this.prisma.fiscalDocument.updateMany({
           where: {
             id: row.id,
             tenantId: scope.tenantId,
             branchId: scope.branchId,
-            xmlStorageKey: null,
+            updatedAt: row.updatedAt,
           },
           data: { updatedAt: new Date() },
         });

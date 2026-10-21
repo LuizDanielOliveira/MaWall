@@ -252,7 +252,7 @@ export class OrdersController {
       return this.ordersService.findAll(user, query);
     }
     if (!user.branchId) {
-      throw new BadRequestException('UsuÃ¡rio sem filial ativa');
+      throw new BadRequestException('Usuário sem filial ativa');
     }
     const cursors = this.cursorCodec();
     const request = cursors.prepare(query, {

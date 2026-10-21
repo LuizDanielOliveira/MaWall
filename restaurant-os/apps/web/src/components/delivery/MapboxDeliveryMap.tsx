@@ -1065,6 +1065,7 @@ function routesCollection(
 
 /** A colecao dos pinos LEVES: um ponto por destino fora do teto de ricos. */
 function lightPinsCollection(records: readonly PinRecord[]): FeatureCollection {
+  const statusColors = deliveryPalette().status;
   return {
     type: "FeatureCollection",
     features: records.map((record) => ({
@@ -1072,7 +1073,7 @@ function lightPinsCollection(records: readonly PinRecord[]): FeatureCollection {
       geometry: { type: "Point", coordinates: [record.lng, record.lat] },
       properties: {
         id: record.id,
-        color: STATUS_META[record.status].color,
+        color: statusColors[record.status],
         label: record.labelText,
         waiting: record.waitingLong ? 1 : 0,
       },
@@ -1268,14 +1269,26 @@ export const MapboxDeliveryMap = memo(
       const clockOffsetRef = useRef(clockOffsetMs);
       const simSpeedRef = useRef(simSpeed);
       const frameRef = useRef(frame);
+      /*
+       * O TAMANHO DO HOST VEM DO OBSERVADOR (19/10/2026), nao de
+       * `clientWidth` na hora do enquadramento. O enquadramento roda logo
+       * depois de o reconcile pendurar dezenas de marcadores no DOM, e ler o
+       * tamanho ali obrigava o navegador a refazer o layout da pagina inteira
+       * (doca incluida) no meio do script — ~86 ms no celular simulado, no
+       * caminho do primeiro pino. O ResizeObserver abaixo ja le o host quando
+       * o layout esta fresco; `-1` (ainda nao observado) cai na leitura antiga.
+       */
+      const hostSize = useRef({ width: -1, height: -1 });
       // O padding do enquadramento: a moldura mais um respiro, se couber.
       const fitPadding = (inner: number) =>
         framePadding(
           frameRef.current,
-          {
-            width: hostRef.current?.clientWidth ?? 0,
-            height: hostRef.current?.clientHeight ?? 0,
-          },
+          hostSize.current.width >= 0
+            ? hostSize.current
+            : {
+                width: hostRef.current?.clientWidth ?? 0,
+                height: hostRef.current?.clientHeight ?? 0,
+              },
           inner,
         );
       const onSelectRef = useRef(onSelect);
@@ -2041,17 +2054,20 @@ export const MapboxDeliveryMap = memo(
             pinMarkers.current.delete(id);
             pinSignatures.current.delete(id);
           }
+          // Uma leitura da paleta por passada, nao uma por pino (o getter
+          // `STATUS_META[x].color` refaz a assinatura das folhas a cada uso).
+          const statusColors = deliveryPalette().status;
           for (const deliveryId of rich) {
             const record = pinData.current.get(deliveryId);
             if (!record) continue;
-            const meta = STATUS_META[record.status];
+            const color = statusColors[record.status];
             const { label, waitingLong } = record;
             let marker = pinMarkers.current.get(deliveryId);
             if (!marker) {
               marker = createMarker(gl, map, {
                 lng: record.lng,
                 lat: record.lat,
-                html: deliveryPinHtml(meta.color, label, waitingLong),
+                html: deliveryPinHtml(color, label, waitingLong),
                 anchor: "bottom",
                 interactive: true,
                 label: record.aria,
@@ -2067,7 +2083,7 @@ export const MapboxDeliveryMap = memo(
               pinSignatures.current.get(deliveryId) !== record.signature
             ) {
               marker.setLngLat(record.lng, record.lat);
-              marker.setHtml(deliveryPinHtml(meta.color, label, waitingLong));
+              marker.setHtml(deliveryPinHtml(color, label, waitingLong));
               marker.setTip(record.tipHtml);
               marker.setLabel(record.aria);
             }
@@ -2116,10 +2132,21 @@ export const MapboxDeliveryMap = memo(
             refreshMarkerVisibility();
           });
         };
+        const onMapResize = () => {
+          // O SDK pode atualizar o canvas antes da entrega do ResizeObserver.
+          // O proximo enquadramento precisa usar esse tamanho ja vigente.
+          const host = hostRef.current;
+          if (host)
+            hostSize.current = {
+              width: host.clientWidth,
+              height: host.clientHeight,
+            };
+          refreshMarkerVisibility();
+        };
         refreshMarkerVisibility();
         map.on("move", scheduleViewportRefresh);
         map.on("moveend", refreshMarkerVisibility);
-        map.on("resize", refreshMarkerVisibility);
+        map.on("resize", onMapResize);
         /*
          * A CAMERA OCUPA O MAPA. `movestart`/`zoomstart` ligam a razao
          * `camera` de `data-map-busy` e suspendem o laco; `moveend`/`zoomend`
@@ -2180,7 +2207,7 @@ export const MapboxDeliveryMap = memo(
           map.off("moveend", refreshMarkerVisibility);
           map.off("moveend", refreshRichPins);
           map.off("zoomend", syncDetailLevel);
-          map.off("resize", refreshMarkerVisibility);
+          map.off("resize", onMapResize);
           for (const type of CAMERA_EVENTS) map.off(type, syncCamera);
           cameraMoving.current = false;
           userGesture.current = false;
@@ -2196,11 +2223,14 @@ export const MapboxDeliveryMap = memo(
         if (!host) return;
         let intersects = true;
         const update = () => {
+          const width = host.clientWidth;
+          const height = host.clientHeight;
+          hostSize.current = { width, height };
           const visible =
             document.visibilityState === "visible" &&
             intersects &&
-            host.clientWidth > 0 &&
-            host.clientHeight > 0;
+            width > 0 &&
+            height > 0;
           if (!visible) gpsMotion.current?.settle();
           setSurfaceVisible(visible);
         };
@@ -2215,7 +2245,16 @@ export const MapboxDeliveryMap = memo(
               });
         observer?.observe(host);
         document.addEventListener("visibilitychange", update);
-        update();
+        /*
+         * A PRIMEIRA LEITURA VEM DO OBSERVADOR (19/10/2026). Ler `clientWidth`
+         * aqui, no effect da montagem, forcava o layout da pagina inteira no
+         * meio do commit que monta o motor (159 ms de CPU no celular simulado,
+         * perfil do banco). O IntersectionObserver SEMPRE entrega a primeira
+         * observacao — inclusive com o host oculto, que o ResizeObserver de
+         * 0x0 nao entrega — e ela chega com o layout ja feito. Sem ele, a
+         * leitura de antes.
+         */
+        if (!observer) update();
         return () => {
           observer?.disconnect();
           resize.disconnect();
@@ -2347,7 +2386,7 @@ export const MapboxDeliveryMap = memo(
           )
             continue;
           const color =
-            courierColor.get(courier.id) ?? STATUS_META.DISPATCHED.color;
+            courierColor.get(courier.id) ?? palette.status.DISPATCHED;
           const liveLabel = t("delivery.map.tagLive");
           const signature = [
             color,
@@ -2450,8 +2489,8 @@ export const MapboxDeliveryMap = memo(
         for (const run of runPlan.runs) {
           if (run.path.length < 2 && run.straight.length === 0) continue;
           const color = run.courierId
-            ? (courierColor.get(run.courierId) ?? STATUS_META.ASSIGNED.color)
-            : STATUS_META.DISPATCHED.color;
+            ? (courierColor.get(run.courierId) ?? palette.status.ASSIGNED)
+            : palette.status.DISPATCHED;
           nextRunLines.set(
             run.id,
             runLineFor(run, color, routeCache.current, rebuilt),
@@ -2487,7 +2526,7 @@ export const MapboxDeliveryMap = memo(
           ) {
             boundsPoints.push([d.lng, d.lat]);
           }
-          const meta = STATUS_META[d.status];
+          const statusColor = palette.status[d.status];
           const label = d.routeSeq
             ? `<b>${d.routeSeq}</b>`
             : d.status === "DELIVERED"
@@ -2499,7 +2538,7 @@ export const MapboxDeliveryMap = memo(
             d.status === "PENDING" &&
             (nowMs - Date.parse(d.placedAt)) / 60_000 >=
               PENDING_LONG_WAIT_MINUTES;
-          const markerLabel = `${d.code}, ${d.customerName}, ${d.addressLine}, ${t(meta.labelKey)}`;
+          const markerLabel = `${d.code}, ${d.customerName}, ${d.addressLine}, ${t(STATUS_META[d.status].labelKey)}`;
           // O balao liga o cartao ao pino: codigo em mono (a folha o pinta no tom
           // de pendente), nome e valor — o mesmo trio do cartao selecionado.
           const markerTooltip = `<b>${escapeHtml(d.code)}</b>${escapeHtml(d.customerName)} · ${brl(d.totalCents)}<span class="rd-mbx-address">${escapeHtml(d.addressLine)}</span>`;
@@ -2513,7 +2552,7 @@ export const MapboxDeliveryMap = memo(
             d.addressLine,
             d.neighborhood ?? d.addressLine,
             d.totalCents,
-            meta.color,
+            statusColor,
             markerLabel,
             waitingLong ? "wait" : "",
           ].join(":");
@@ -2556,8 +2595,8 @@ export const MapboxDeliveryMap = memo(
             // da corrida; a troca da parada da vez so faz `setData`.
             desiredVehicleIds.add(placed.run.id);
             const color = d.courierId
-              ? (courierColor.get(d.courierId) ?? STATUS_META.ASSIGNED.color)
-              : STATUS_META.DISPATCHED.color;
+              ? (courierColor.get(d.courierId) ?? palette.status.ASSIGNED)
+              : palette.status.DISPATCHED;
             const vehName =
               (d.courierId
                 ? courierById.get(d.courierId)?.vehicle
@@ -3141,6 +3180,13 @@ export const MapboxDeliveryMap = memo(
              */
             const host = hostRef.current?.getBoundingClientRect();
             const pin = selectedMarker.root.getBoundingClientRect();
+            // O layout ja esta fresco (as duas leituras acima): o tamanho do
+            // host sai de graca e nao depende do observador ter rodado.
+            if (hostRef.current)
+              hostSize.current = {
+                width: hostRef.current.clientWidth,
+                height: hostRef.current.clientHeight,
+              };
             const padding = fitPadding(32);
             const visible =
               selectedMarker.root.isConnected &&

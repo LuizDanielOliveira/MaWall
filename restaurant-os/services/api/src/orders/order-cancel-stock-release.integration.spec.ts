@@ -16,6 +16,7 @@ import {
 } from '@prisma/client';
 import type { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
+import { BillsService } from '../bills/bills.service';
 import { PrismaService } from '../database/prisma.service';
 import { NOOP_DOMAIN_EVENTS } from '../domain-events/domain-events.service';
 import {
@@ -758,7 +759,18 @@ describe('OrdersService: cancel/send concorrentes e servico entregue no envio', 
         mergeServices.audit as never,
         mergeServices.realtime,
         NOOP_DOMAIN_EVENTS,
-        {} as never,
+        new BillsService(
+          other,
+          mergeServices.audit as never,
+          mergeServices.realtime,
+          {
+            ensureBranchSettings: jest
+              .fn()
+              .mockResolvedValue({ serviceFeePercent: 0 }),
+          } as never,
+          mergeServices.stock,
+          {} as never,
+        ),
       );
       const pending = command(
         cancel,

@@ -1,6 +1,7 @@
 import { MetricsService } from '../observability/metrics.service';
 import { BackgroundJobsObservabilityService } from './background-jobs-observability.service';
 import {
+  BACKGROUND_JOB_DEFINITIONS,
   BACKGROUND_LANE_QUEUE_NAMES,
   BACKGROUND_QUEUE_NAME,
   BackgroundJobName,
@@ -238,6 +239,7 @@ describe('BackgroundJobsObservabilityService', () => {
         DEADLINE_MONITOR_ENABLED: 'false',
         LOAD_MONITOR_ENABLED: 'false',
         ALERTS_ENGINE_ENABLED: 'false',
+        STORE_ORDER_REVIEW_REDACT_ENABLED: 'false',
         PATTERN_MONITOR_ENABLED: 'false',
         OUTCOME_MONITOR_ENABLED: 'false',
         CONSOLIDATION_MONITOR_ENABLED: 'false',
@@ -429,6 +431,7 @@ describe('BackgroundJobsObservabilityService', () => {
         INITIATIVE_MONITOR_ENABLED: 'false',
         LOAD_MONITOR_ENABLED: 'false',
         ALERTS_ENGINE_ENABLED: 'false',
+        STORE_ORDER_REVIEW_REDACT_ENABLED: 'false',
       }) as never,
       new MetricsService(),
       durable as never,
@@ -447,6 +450,69 @@ describe('BackgroundJobsObservabilityService', () => {
         BackgroundJobName.SinapseConsolidationRun
       ],
     ).toBe(0);
+    await service.shutdown();
+  });
+
+  it('nao perde o sucesso diario apos 200 conclusoes posteriores nem confunde o proximo slot com atraso', async () => {
+    const dailyJob = BackgroundJobName.StoreOrderReviewRedact;
+    const lastDailyCompletion = new Date(now - 8 * 60 * 60_000);
+    const durable = {
+      lastCompletedAt: jest.fn((names: BackgroundJobName[]) =>
+        Promise.resolve(
+          new Map(
+            names.includes(dailyJob) ? [[dailyJob, lastDailyCompletion]] : [],
+          ),
+        ),
+      ),
+    };
+    const service = new BackgroundJobsObservabilityService(
+      config(
+        Object.fromEntries(
+          BACKGROUND_JOB_DEFINITIONS.filter(
+            (definition) =>
+              definition.name !== dailyJob &&
+              definition.name !== BackgroundJobName.ProjectionCatchUp,
+          ).map((definition) => [definition.enabledConfigKey, 'false']),
+        ),
+      ) as never,
+      new MetricsService(),
+      durable as never,
+    );
+    const recent = Array.from({ length: 201 }, (_, index) => ({
+      name: BackgroundJobName.ProjectionCatchUp,
+      timestamp: now - (index + 1) * 2_000,
+      finishedOn: now - (index + 1) * 2_000,
+      returnvalue: { executed: true },
+    }));
+    const { main, dlq } = queues();
+    main.getJobs.mockImplementation((types: string[]) =>
+      Promise.resolve(
+        types.includes('completed')
+          ? recent.slice(0, 200)
+          : [
+              {
+                name: dailyJob,
+                timestamp: lastDailyCompletion.getTime(),
+                delay: 86_400_000,
+              },
+            ],
+      ),
+    );
+    service.attachProducer(
+      main as never,
+      dlq as never,
+      () => new Date(now - 5 * 86_400_000),
+    );
+    await service.refreshNow();
+
+    expect(durable.lastCompletedAt).toHaveBeenCalledWith([dailyJob]);
+    expect(service.status(now)).toMatchObject({
+      ready: true,
+      schedulerLagSeconds: { [dailyJob]: 0 },
+      // Idade de criacao do job futuro continua uma metrica, nao uma prova de atraso.
+      oldestPendingAgeSeconds: 8 * 60 * 60,
+    });
+    expect(main.getJobs).toHaveBeenCalledWith(['completed'], 0, 199, false);
     await service.shutdown();
   });
 

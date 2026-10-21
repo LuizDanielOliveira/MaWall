@@ -29,6 +29,12 @@ import {
   NOOP_DOMAIN_EVENTS,
 } from '../domain-events/domain-events.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { sessionRealtimeRef } from '../realtime/realtime-refs';
+import {
+  KITCHEN_STATION_OMIT,
+  ORDER_ITEM_OMIT,
+  ORDER_PRODUCT_OMIT,
+} from '../orders/order-read-omit';
 import { CancelTableSessionDto } from './dto/cancel-table-session.dto';
 import { CloseTableSessionDto } from './dto/close-table-session.dto';
 import { CreateTableSessionEventDto } from './dto/create-table-session-event.dto';
@@ -138,8 +144,9 @@ export class TableSessionsService {
           },
           include: {
             items: {
+              omit: ORDER_ITEM_OMIT,
               include: {
-                product: true,
+                product: { omit: ORDER_PRODUCT_OMIT },
                 modifiers: true,
               },
             },
@@ -148,12 +155,13 @@ export class TableSessionsService {
                 createdAt: 'asc',
               },
               include: {
-                kitchenStation: true,
+                kitchenStation: { omit: KITCHEN_STATION_OMIT },
                 items: {
                   include: {
                     orderItem: {
+                      omit: ORDER_ITEM_OMIT,
                       include: {
-                        product: true,
+                        product: { omit: ORDER_PRODUCT_OMIT },
                         modifiers: true,
                       },
                     },
@@ -246,8 +254,9 @@ export class TableSessionsService {
           },
           include: {
             orderItem: {
+              omit: ORDER_ITEM_OMIT,
               include: {
-                product: true,
+                product: { omit: ORDER_PRODUCT_OMIT },
                 modifiers: true,
                 order: {
                   select: {
@@ -294,7 +303,7 @@ export class TableSessionsService {
     }
 
     if (table.currentSessionId) {
-      throw new BadRequestException('Mesa já possui sessão aberta');
+      throw new ConflictException('Mesa já possui sessão aberta');
     }
 
     if (table.status === TableStatus.BLOCKED) {
@@ -496,7 +505,7 @@ export class TableSessionsService {
       branchId,
       'table_session.opened',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
       },
     );
 
@@ -506,7 +515,7 @@ export class TableSessionsService {
       session.id,
       'table_session.updated',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
       },
     );
 
@@ -593,13 +602,13 @@ export class TableSessionsService {
       branchId,
       id,
       'table_session.updated',
-      { session: fullSession },
+      { session: sessionRealtimeRef(fullSession) },
     );
     this.realtimeService.emitToBranch(
       user.tenantId,
       branchId,
       'table_session.updated',
-      { session: fullSession },
+      { session: sessionRealtimeRef(fullSession) },
     );
 
     return fullSession;
@@ -948,7 +957,7 @@ export class TableSessionsService {
       branchId,
       'table_session.closed',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
       },
     );
 
@@ -958,7 +967,7 @@ export class TableSessionsService {
       id,
       'table_session.updated',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
       },
     );
 
@@ -1215,7 +1224,7 @@ export class TableSessionsService {
       branchId,
       'table_session.cancelled',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
       },
     );
 
@@ -1225,7 +1234,7 @@ export class TableSessionsService {
       id,
       'table_session.updated',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
       },
     );
 
@@ -1336,6 +1345,15 @@ export class TableSessionsService {
         );
       }
 
+      // A mesa destino herda o estado do atendimento: uma conta ja pedida
+      // continua "aguardando pagamento". Marcar OCCUPIED aqui deixava a conta
+      // impossivel de fechar depois de paga (o fechamento exige a mesa em
+      // WAITING_PAYMENT) e a mesa presa ate alguem intervir no banco.
+      const carriedStatus =
+        currentSession.table.status === TableStatus.WAITING_PAYMENT
+          ? TableStatus.WAITING_PAYMENT
+          : TableStatus.OCCUPIED;
+
       await tx.restaurantTable.update({
         where: { id: currentSession.tableId },
         data: {
@@ -1347,7 +1365,7 @@ export class TableSessionsService {
       await tx.restaurantTable.update({
         where: { id: targetTable.id },
         data: {
-          status: TableStatus.OCCUPIED,
+          status: carriedStatus,
           currentSessionId: id,
         },
       });
@@ -1377,7 +1395,7 @@ export class TableSessionsService {
           branchId,
           tableId: targetTable.id,
           fromStatus: targetTable.status,
-          toStatus: TableStatus.OCCUPIED,
+          toStatus: carriedStatus,
           reason: dto.reason ?? `Recebeu sessão da mesa ${session.table.code}`,
           createdBy: user.sub,
         },
@@ -1429,7 +1447,7 @@ export class TableSessionsService {
       branchId,
       'table_session.transferred',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
         fromTableId: session.tableId,
         toTableId: targetTable.id,
       },
@@ -1441,7 +1459,7 @@ export class TableSessionsService {
       transferred.id,
       'table_session.updated',
       {
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
       },
     );
 
@@ -1452,7 +1470,7 @@ export class TableSessionsService {
       {
         fromTableId: session.tableId,
         toTableId: targetTable.id,
-        session: fullSession,
+        session: sessionRealtimeRef(fullSession),
         reason: dto.reason ?? null,
       },
     );
@@ -1611,13 +1629,17 @@ export class TableSessionsService {
         await tx.bill.update({
           where: { id: targetBill.id, tenantId: user.tenantId },
           data: {
-            subtotalCents: targetBill.subtotalCents + sourceBill.subtotalCents,
-            serviceFeeCents:
-              targetBill.serviceFeeCents + sourceBill.serviceFeeCents,
             discountCents: targetBill.discountCents + sourceBill.discountCents,
-            totalCents: targetBill.totalCents + sourceBill.totalCents,
           },
         });
+        // Ambas as contas ainda estão OPEN: a taxa acompanha o subtotal
+        // consolidado e a configuração vigente, pelo mesmo writer da cobrança.
+        // Somar taxas já arredondadas faria o total mudar ao pedir a conta.
+        await this.billsService.recalculateForReceiptWithin(
+          tx,
+          user,
+          targetBill.id,
+        );
         await tx.bill.update({
           where: { id: sourceBill.id, tenantId: user.tenantId },
           data: {
@@ -1744,12 +1766,13 @@ export class TableSessionsService {
     });
 
     const session = await this.findOne(user, merged.targetSessionId);
+    const sessionRef = sessionRealtimeRef(session);
     this.realtimeService.emitToBranch(
       user.tenantId,
       branchId,
       'table_session.merged',
       {
-        session,
+        session: sessionRef,
         sourceSessionId: id,
         sourceTableId: merged.sourceTableId,
         targetTableId: merged.targetTableId,
@@ -1760,7 +1783,7 @@ export class TableSessionsService {
       branchId,
       merged.targetSessionId,
       'table_session.updated',
-      { session },
+      { session: sessionRef },
     );
 
     return {

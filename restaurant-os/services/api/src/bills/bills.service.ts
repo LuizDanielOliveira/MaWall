@@ -48,6 +48,8 @@ import {
   lockRestaurantTableForUpdate,
 } from '../database/transaction-locks';
 import { RealtimeService } from '../realtime/realtime.service';
+import { billRealtimeRef } from '../realtime/realtime-refs';
+import { ORDER_ITEM_OMIT, ORDER_PRODUCT_OMIT } from '../orders/order-read-omit';
 import { SettingsService } from '../settings/settings.service';
 import { StockService } from '../inventory/stock.service';
 import { CashWalletService } from '../cash-registers/cash-wallet.service';
@@ -578,7 +580,7 @@ export class BillsService {
       tableSessionId,
       'bill.updated',
       {
-        bill: fullBill,
+        bill: billRealtimeRef(fullBill),
       },
     );
 
@@ -875,7 +877,7 @@ export class BillsService {
       branchId,
       'bill.payment_requested',
       {
-        bill: fullBill,
+        bill: billRealtimeRef(fullBill),
       },
     );
 
@@ -885,7 +887,7 @@ export class BillsService {
       bill.tableSessionId,
       'bill.updated',
       {
-        bill: fullBill,
+        bill: billRealtimeRef(fullBill),
       },
     );
 
@@ -1045,7 +1047,7 @@ export class BillsService {
     const fullBill = await this.findOne(user, bill.id);
 
     this.realtimeService.emitToBranch(user.tenantId, branchId, 'bill.resumed', {
-      bill: fullBill,
+      bill: billRealtimeRef(fullBill),
     });
 
     this.realtimeService.emitToSession(
@@ -1054,7 +1056,7 @@ export class BillsService {
       bill.tableSessionId,
       'bill.updated',
       {
-        bill: fullBill,
+        bill: billRealtimeRef(fullBill),
       },
     );
 
@@ -1236,7 +1238,7 @@ export class BillsService {
       branchId,
       'bill.discount_applied',
       {
-        bill: fullBill,
+        bill: billRealtimeRef(fullBill),
       },
     );
 
@@ -1246,7 +1248,7 @@ export class BillsService {
       bill.tableSessionId,
       'bill.updated',
       {
-        bill: fullBill,
+        bill: billRealtimeRef(fullBill),
       },
     );
 
@@ -1402,14 +1404,14 @@ export class BillsService {
 
     const fullBill = await this.findOne(user, splitOutcome.billId);
     this.realtimeService.emitToBranch(user.tenantId, branchId, 'bill.updated', {
-      bill: fullBill,
+      bill: billRealtimeRef(fullBill),
     });
     this.realtimeService.emitToSession(
       user.tenantId,
       branchId,
       bill.tableSessionId,
       'bill.updated',
-      { bill: fullBill },
+      { bill: billRealtimeRef(fullBill) },
     );
     return fullBill;
   }
@@ -1586,6 +1588,10 @@ export class BillsService {
       throw recusa('BILL_ALREADY_CLOSED', 'Conta já fechada');
     }
 
+    if (bill.status === BillStatus.PAID) {
+      throw recusa('BILL_ALREADY_PAID', 'Esta conta já está paga.');
+    }
+
     if (
       !dto.receiptDeclarationId &&
       bill.status !== BillStatus.PAYMENT_REQUESTED &&
@@ -1658,6 +1664,11 @@ export class BillsService {
         recalculatedBefore.closedAt
       ) {
         throw new BadRequestException('Conta não aceita mais pagamentos');
+      }
+      // Dois caixas cobrando a mesma conta ao mesmo tempo: quem chega depois
+      // encontra a conta ja paga, e pedir a conta de novo nao faz sentido.
+      if (recalculatedBefore.status === BillStatus.PAID) {
+        throw recusa('BILL_ALREADY_PAID', 'Esta conta já está paga.');
       }
       if (
         recalculatedBefore.status !== BillStatus.PAYMENT_REQUESTED &&
@@ -2176,7 +2187,7 @@ export class BillsService {
       branchId,
       'bill.payment_registered',
       {
-        bill: fullBill,
+        bill: billRealtimeRef(fullBill),
       },
     );
 
@@ -2215,7 +2226,7 @@ export class BillsService {
       bill.tableSessionId,
       'bill.updated',
       {
-        bill: fullBill,
+        bill: billRealtimeRef(fullBill),
       },
     );
 
@@ -2575,14 +2586,14 @@ export class BillsService {
       user.tenantId,
       branchId,
       'bill.payment_reversed',
-      { bill: fullBill, paymentId, reversalId },
+      { bill: billRealtimeRef(fullBill), paymentId, reversalId },
     );
     this.realtimeService.emitToSession(
       user.tenantId,
       branchId,
       bill.tableSessionId,
       'bill.updated',
-      { bill: fullBill },
+      { bill: billRealtimeRef(fullBill) },
     );
     return fullBill;
   }
@@ -2720,7 +2731,7 @@ export class BillsService {
     const fullBill = await this.findOne(user, bill.id);
 
     this.realtimeService.emitToBranch(user.tenantId, branchId, 'bill.closed', {
-      bill: fullBill,
+      bill: billRealtimeRef(fullBill),
     });
 
     this.realtimeService.emitToSession(
@@ -2729,7 +2740,7 @@ export class BillsService {
       bill.tableSessionId,
       'bill.updated',
       {
-        bill: fullBill,
+        bill: billRealtimeRef(fullBill),
       },
     );
 
@@ -3414,7 +3425,21 @@ export class BillsService {
         include: {
           table: true,
           customer: true,
+          /*
+           * SO OS EVENTOS DA CONTA (19/10/2026). A sessao guarda um evento por
+           * item lancado, por envio e por mudanca de mesa; a conta lia todos e
+           * so usa os `bill.*` e o `session.closed` (`bill-queue.ts`,
+           * `billing.utils.ts`, `BillDetailPanel.tsx`). Numa mesa aberta desde
+           * o almoco isso era a maior parte de `GET /bills`, relido a cada
+           * evento de pedido na tela de Contas.
+           */
           events: {
+            where: {
+              OR: [
+                { type: { startsWith: 'bill.' } },
+                { type: 'session.closed' },
+              ],
+            },
             orderBy: {
               createdAt: 'asc',
             },
@@ -3439,8 +3464,9 @@ export class BillsService {
         },
         include: {
           orderItem: {
+            omit: ORDER_ITEM_OMIT,
             include: {
-              product: true,
+              product: { omit: ORDER_PRODUCT_OMIT },
               modifiers: true,
               order: {
                 select: {

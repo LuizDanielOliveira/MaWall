@@ -3,6 +3,7 @@ import type { StoreBranchSummary } from "../public-response-schemas";
 import { branchDistance, sortBranches, type Coordinates } from "../state/branches";
 import { useShopShell } from "../state/shop-shell";
 import { initialsOf } from "../state/menu-view";
+import { formatDecimal } from "../format";
 import { ta } from "../strings-app";
 import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
@@ -54,7 +55,7 @@ export function BranchSwitcher({ onLocated, onPreferred, preferredSlug, onClose 
             }}>
             <span className="shop-branch__mark" aria-hidden="true">{initialsOf(branch.name)}</span>
             <span className="shop-branch__copy"><strong>{branch.label}</strong>{branch.addressLabel ? <span>{branch.addressLabel}</span> : null}
-              <span>{branch.open ? ta.branches.open : ta.branches.closed}{distance !== null ? ` · ${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(distance)} km` : ""}</span>
+              <span>{branch.open ? ta.branches.open : ta.branches.closed}{distance !== null ? ` · ${formatDecimal(distance, "pt-BR")} km` : ""}</span>
               {current ? <em>{onPreferred ? tu.options.preferred : ta.branches.current}</em> : null}</span><Icon name={current ? "check" : "chevron-right"} />
           </button>;
         })}

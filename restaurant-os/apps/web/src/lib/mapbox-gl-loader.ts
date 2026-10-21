@@ -216,8 +216,9 @@ type MapboxWindow = Window & { mapboxgl?: MapboxGL };
 
 // Versao fixada do flagship v3 (Standard style, predios 3D, globo, lightPreset).
 const MAPBOX_GL_VERSION = "3.9.0";
-const SCRIPT_SRC = `https://api.mapbox.com/mapbox-gl-js/v${MAPBOX_GL_VERSION}/mapbox-gl.js`;
-const STYLESHEET_HREF = `https://api.mapbox.com/mapbox-gl-js/v${MAPBOX_GL_VERSION}/mapbox-gl.css`;
+const MAPBOX_ORIGIN = "https://api.mapbox.com";
+const SCRIPT_SRC = `${MAPBOX_ORIGIN}/mapbox-gl-js/v${MAPBOX_GL_VERSION}/mapbox-gl.js`;
+const STYLESHEET_HREF = `${MAPBOX_ORIGIN}/mapbox-gl-js/v${MAPBOX_GL_VERSION}/mapbox-gl.css`;
 const STYLESHEET_MARK = "data-mapbox-gl";
 
 let cachedLoad: Promise<MapboxGL> | null = null;
@@ -285,12 +286,23 @@ const PRELOAD_MARK = "data-mapbox-gl-preload";
  * Mapbox. Nao executa nada: quem executa continua sendo `loadMapboxGl`, cujo
  * `<script>` (classico, sem `crossorigin`, como o preload) reaproveita a
  * resposta que ja chegou. Idempotente; com o SDK ja carregado, nada.
+ *
+ * E A CONEXAO DO ESTILO (19/10/2026). O SDK vem por `<script>` classico (o
+ * pool de conexoes COM credenciais), mas o estilo, os tiles e os glifos vem
+ * por `fetch` CORS sem credenciais: outro pool, outra conexao TLS com o mesmo
+ * host, aberta so quando o `new Map` pede o estilo. O `preconnect` com
+ * `crossorigin` abre essa conexao enquanto o SDK ainda baixa e avalia.
  */
 export function preloadMapboxGl(): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
   if ((window as MapboxWindow).mapboxgl?.Map || cachedLoad) return;
   ensureStylesheet();
   if (document.querySelector(`link[${PRELOAD_MARK}]`)) return;
+  const connect = document.createElement("link");
+  connect.rel = "preconnect";
+  connect.href = MAPBOX_ORIGIN;
+  connect.crossOrigin = "anonymous";
+  document.head.appendChild(connect);
   const link = document.createElement("link");
   link.rel = "preload";
   link.as = "script";

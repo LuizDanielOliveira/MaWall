@@ -1,4 +1,4 @@
-import { formatDateTime } from '@restaurant-os/money-core';
+import { formatStoreDate, formatStoreDateTime } from '../format.ts';
 
 /**
  * O "QUANDO ABRE" DO CARTÃO FECHADO.
@@ -38,12 +38,7 @@ export type NextOpenView = {
  */
 export function calendarDayIn(timeZone: string, atMs: number): string {
   // en-CA porque o formato é ISO (2026-08-28) — estável para comparar.
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(atMs);
+  return formatStoreDate(atMs, { locale: 'en-CA', timezone: timeZone }, 'calendar');
 }
 
 /** "2 h 15 min", "1 h", "35 min" — nunca "0 min": arredonda para cima. */
@@ -68,12 +63,9 @@ export function nextOpenView(
   if (!Number.isFinite(openMs) || openMs <= nowMs) return null;
 
   const openDate = new Date(openMs);
-  const options = { locale, timeZone };
-  const time = formatDateTime(openDate, options, {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  const weekday = formatDateTime(openDate, options, { weekday: 'long' });
+  const options = { locale, timezone: timeZone };
+  const time = formatStoreDateTime(openDate, options, 'localTime');
+  const weekday = formatStoreDateTime(openDate, options, 'weekday');
 
   const today = calendarDayIn(timeZone, nowMs);
   const openDay = calendarDayIn(timeZone, openMs);

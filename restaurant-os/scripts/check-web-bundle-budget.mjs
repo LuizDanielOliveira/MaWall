@@ -2,12 +2,17 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
+  lazyBoundaryLeaked,
+  readLazyBoundaryOwners,
+} from "../apps/web/build-lazy-boundaries.mjs";
+import {
   brotliCompressSync,
   constants as zlibConstants,
   gzipSync,
 } from "node:zlib";
 
-const dist = join(process.cwd(), "apps", "web", "dist");
+const webRoot = join(process.cwd(), "apps", "web");
+const dist = join(webRoot, "dist");
 const assetsDir = join(dist, "assets");
 const files = assetFiles(assetsDir).map(({ name, path }) => {
   const content = readFileSync(path);
@@ -127,8 +132,10 @@ const AUTOMATIC_SECTION_MODULES = Object.freeze({
  * mexer no teto — e basta um `import` estatico esquecido para ele voltar,
  * mudo, cobrado de toda abertura da rota. Aqui a pergunta e feita aos chunks
  * CONSTRUIDOS: se o fecho da secao (com qualquer um dos motores do mapa)
- * alcancar um destes prefixos, o gate reprova. O chunk tem de existir no
- * build, senao a prova seria vazia. Na Central: a recusa do despacho pela
+ * alcancar um chunk dono destes modulos, o gate reprova. Os rotulos abaixo
+ * identificam fontes em build-lazy-boundaries.mjs: o bundler pode unir ou
+ * renomear os arquivos. O recibo local vincula a propriedade aos bytes do
+ * build; fonte ausente tambem reprova. Na Central: a recusa do despacho pela
  * corrida anterior (so depois de um 409), o ensaio de rota (so depois de um
  * endereco escolhido) e o texto dos dois (Entregas V3, 5.6).
  */
@@ -185,8 +192,8 @@ const partsOf = (section) => {
  * o historico de corridas chegam com o inspetor da Central e com o painel do
  * Caixa, depois de um toque ou so quando ha o que mostrar — nunca na abertura
  * da rota: `/app/delivery` encosta no teto de 400 KiB, e a regra do projeto e
- * "a rota nao cresce". Estes chunks precisam EXISTIR no build (senao a prova
- * olharia para o nada: `byPrefix` reprova) e ficar FORA do fecho estatico das
+ * "a rota nao cresce". Estes modulos precisam EXISTIR no build (senao a prova
+ * olharia para o nada: o recibo reprova) e ficar FORA do fecho estatico das
  * duas rotas. A mesma fronteira e cobrada na fonte por
  * `apps/web/src/lib/recibo-da-corrida.test.mjs`.
  */
@@ -270,7 +277,7 @@ for (const route of routeRows) {
   for (const { prefix, leaked } of route.lazyOnly) {
     failed ||= leaked;
     console.log(
-      `${leaked ? "FAIL" : "PASS"} ${route.section.padEnd(24)} ${prefix}*`,
+      `${leaked ? "FAIL" : "PASS"} ${route.section.padEnd(24)} ${prefix} (source)`,
     );
   }
 }
@@ -324,6 +331,7 @@ if (failed) {
  * substituido, foi antecipado.
  */
 async function routeScriptTransfers() {
+  const boundaryOwners = readLazyBoundaryOwners(dist, webRoot);
   const html = readFileSync(join(dist, "index.html"), "utf8");
   // Os scripts da raiz (`/theme-boot.js`, `/registerSW.js`) e os de `assets/`
   // vem do HTML construido para que renomear qualquer um deles nao possa
@@ -409,15 +417,13 @@ async function routeScriptTransfers() {
       ...(LAZY_ONLY_BY_SECTION[id] ?? []),
       ...(LAZY_RUN_RECEIPT_ROUTES.has(id) ? LAZY_RUN_RECEIPT_CHUNKS : []),
     ].map((prefix) => {
-      graph.byPrefix(prefix);
+      assertPresent(boundaryOwners.has(prefix), `lazy source ${prefix}`);
       return { prefix, leaked: false };
     });
     for (const engine of engineRoots) {
       const reached = graph.staticClosure(engine ? [...roots, engine] : roots);
       for (const entry of lazyOnly) {
-        entry.leaked ||= [...reached].some((name) =>
-          name.startsWith(entry.prefix),
-        );
+        entry.leaked ||= lazyBoundaryLeaked(boundaryOwners, entry.prefix, reached);
       }
       let transferBytes = 0;
       for (const name of reached) {

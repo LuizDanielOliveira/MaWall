@@ -583,12 +583,16 @@ export class BackgroundJobProcessor {
         if (!this.storeOrderReviews) {
           throw new Error('Store order review redaction worker is unavailable');
         }
-        return {
-          ...(await this.storeOrderReviews.redactExpiredComments(
-            scheduledAt,
-            execution,
-          )),
-        };
+        const result = await this.storeOrderReviews.redactExpiredComments(
+          scheduledAt,
+          execution,
+        );
+        // Nao confirmar o slot duravel enquanto alguma filial ficou por fazer.
+        // O retry e seguro: o handler seleciona apenas comentarios nao redigidos.
+        if (result.failed > 0) {
+          throw new Error('Store order review redaction was incomplete');
+        }
+        return { ...result };
       }
       default:
         throw new Error('Unknown background job after validation');

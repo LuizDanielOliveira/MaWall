@@ -11,8 +11,10 @@ import type { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { resolveOrderItemCogs } from '../costing/cogs';
 import { PrismaService } from '../database/prisma.service';
+import { OrdersService } from '../orders/orders.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { SettingsService } from '../settings/settings.service';
+import { TableSessionsService } from '../table-sessions/table-sessions.service';
 import {
   defineTenantIntegrationTest,
   TenantIntegrationHarness,
@@ -80,6 +82,7 @@ describe('congelamento de receita, timing e custo no item do pedido', () => {
   afterEach(async () => {
     await tenantFixture.runInTenant(async () => {
       await prisma.stockMovement.deleteMany({ where: { tenantId } });
+      await prisma.bill.deleteMany({ where: { tenantId } });
       await prisma.orderItem.deleteMany({ where: { tenantId } });
       await prisma.order.deleteMany({ where: { tenantId } });
       await prisma.recipeItem.deleteMany({ where: { tenantId } });
@@ -94,6 +97,176 @@ describe('congelamento de receita, timing e custo no item do pedido', () => {
   afterAll(async () => {
     await prisma.onModuleDestroy();
   });
+
+  ti(
+    'pedido, sessão e conta omitem receita e custo preservando preços, modificadores e comandas',
+    async () => {
+      const scope = await seedBranch(prisma, tenantId);
+      const ingredientId = await seedIngredient(prisma, scope, {
+        name: 'Ingrediente reservado',
+        stock: 10,
+        costCents: 3_000,
+      });
+      const { productId } = await seedProduct(prisma, scope, [
+        { ingredientId, quantity: 0.15 },
+      ]);
+      const [orderItemId] = await seedOrder(prisma, scope, [
+        { productId, quantity: 1 },
+      ]);
+      const group = await prisma.modifierGroup.create({
+        data: { ...scope, name: 'Adicionais' },
+      });
+      const modifier = await prisma.modifier.create({
+        data: {
+          ...scope,
+          modifierGroupId: group.id,
+          name: 'Molho',
+          priceCents: 250,
+        },
+      });
+      await prisma.orderItem.update({
+        where: { id: orderItemId },
+        data: {
+          unitPriceCents: 3_250,
+          modifiers: {
+            create: {
+              ...scope,
+              modifierId: modifier.id,
+              groupNameSnapshot: 'Adicionais',
+              nameSnapshot: 'Molho',
+              priceCents: 250,
+              quantity: 1,
+            },
+          },
+        },
+      });
+      const user = actor(scope);
+      const stock = stockService(prisma, {
+        allowNegativeStock: true,
+        blockSaleWithoutStock: false,
+        autoMarkProductUnavailableWithoutStock: false,
+        stockConsumptionTiming: 'ON_BILL_CLOSED',
+      });
+      await prisma.$transaction((tx) =>
+        stock.consumeOrderItemsAtTiming(
+          tx,
+          user,
+          [orderItemId],
+          'ON_ORDER_SENT',
+        ),
+      );
+      const frozen = await prisma.orderItem.findFirstOrThrow({
+        where: { id: orderItemId },
+      });
+      expect(frozen.unitCostSnapshotCents).toBe(450);
+      expect(frozen.recipeSnapshot).not.toBeNull();
+      const station = await prisma.kitchenStation.create({
+        data: { ...scope, name: 'Cozinha' },
+      });
+      const ticket = await prisma.kitchenTicket.create({
+        data: {
+          ...scope,
+          orderId: frozen.orderId,
+          kitchenStationId: station.id,
+          items: { create: { orderItemId } },
+        },
+      });
+      const table = await prisma.restaurantTable.create({
+        data: { ...scope, code: '01', capacity: 4 },
+      });
+      const tableSession = await prisma.tableSession.create({
+        data: { ...scope, tableId: table.id, openedBy: user.sub },
+      });
+      await prisma.order.update({
+        where: { id: frozen.orderId },
+        data: { tableSessionId: tableSession.id },
+      });
+      const storedBill = await prisma.bill.create({
+        data: {
+          ...scope,
+          tableSessionId: tableSession.id,
+          subtotalCents: 3_250,
+          totalCents: 3_250,
+        },
+      });
+      await prisma.billItem.create({
+        data: {
+          ...scope,
+          billId: storedBill.id,
+          orderItemId,
+          nameSnapshot: 'Prato com molho',
+          quantity: 1,
+          unitPriceCents: 3_250,
+          totalCents: 3_250,
+        },
+      });
+
+      const orders = new OrdersService(
+        prisma,
+        {} as AuditLogService,
+        {} as RealtimeService,
+        {} as SettingsService,
+      );
+      const detail = await orders.findOne(user, frozen.orderId);
+      const sessions = new TableSessionsService(
+        prisma,
+        {} as AuditLogService,
+        {} as RealtimeService,
+        undefined,
+        {} as never,
+      );
+      const session = await sessions.findOne(user, tableSession.id);
+      const bill = await sessions.findBill(user, tableSession.id);
+      expect(session.bill).toBeUndefined();
+      expect(bill.totalCents).toBe(3_250);
+      expect(bill.items[0].totalCents).toBe(3_250);
+      for (const observed of [detail, session.orders[0]]) {
+        expect(observed.kitchenTickets[0]).toMatchObject({
+          id: ticket.id,
+          kitchenStationId: station.id,
+          status: 'OPEN',
+          kitchenStation: { id: station.id, name: 'Cozinha' },
+        });
+      }
+      const operationalItems = {
+        order: detail.items[0],
+        orderTicket: detail.kitchenTickets[0].items[0].orderItem,
+        session: session.orders[0].items[0],
+        sessionTicket: session.orders[0].kitchenTickets[0].items[0].orderItem,
+        bill: bill.items[0].orderItem,
+      };
+      const leakedFields: string[] = [];
+      for (const [source, item] of Object.entries(operationalItems)) {
+        if (!item) throw new Error(`Missing operational item at ${source}`);
+        expect(item.id).toBe(orderItemId);
+        expect(item.quantity).toBe(1);
+        expect(item.unitPriceCents).toBe(3_250);
+        expect(item.product?.id).toBe(productId);
+        expect(item.product?.priceCents).toBe(3_000);
+        expect(item.modifiers).toEqual([
+          expect.objectContaining({
+            modifierId: modifier.id,
+            groupNameSnapshot: 'Adicionais',
+            nameSnapshot: 'Molho',
+            priceCents: 250,
+            quantity: 1,
+          }),
+        ]);
+        for (const field of ['recipeSnapshot', 'unitCostSnapshotCents']) {
+          if (Object.hasOwn(item, field))
+            leakedFields.push(`${source}.${field}`);
+        }
+        if (item.product && Object.hasOwn(item.product, 'costCents')) {
+          leakedFields.push(`${source}.product.costCents`);
+        }
+      }
+      expect(leakedFields).toEqual([]);
+      // The read projection must not erase the server's frozen costing evidence.
+      expect(
+        await prisma.orderItem.findFirstOrThrow({ where: { id: orderItemId } }),
+      ).toEqual(frozen);
+    },
+  );
 
   /**
    * A JORNADA DO VEREDITO. Filial baixa no FECHAMENTO DA CONTA. O item é

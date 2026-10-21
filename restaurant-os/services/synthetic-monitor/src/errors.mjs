@@ -19,6 +19,8 @@ const FAILURE_STAGES = new Set([
   "submit",
   "tracking",
   "cancel",
+  "state-clear",
+  "heartbeat",
 ]);
 
 export class SyntheticMonitorError extends Error {

@@ -141,6 +141,7 @@ const { WaiterTableDetail } = loadComponent(
     "../../ui/status": { paymentMethodLabel: { CASH: "Cash" } },
     "../offline-queue": {
       offlineQueueScopeFor: () => ({}),
+      useOfflineQueue: () => ({ pending: [] }),
       executeOfflineMutation() {},
     },
     "../waiter-demo-data": { useWaiterDemo: () => ({ active: false }) },

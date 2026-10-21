@@ -27,6 +27,7 @@ const require = createRequire(import.meta.url);
 const {
   QueryClient,
   QueryClientProvider,
+  onlineManager,
   useQuery,
 } = require("@tanstack/react-query");
 const h = React.createElement;
@@ -69,7 +70,9 @@ function freshServer({
   orders,
   pending = [],
   queueAdds = false,
+  queueWrites = false,
   createOrderFails = false,
+  modifierLookupFails = false,
   staleReads = false,
 }) {
   const session = {
@@ -90,7 +93,10 @@ function freshServer({
     },
     offline: { pending: copy(pending), flushing: false },
     queueAdds,
+    queueWrites,
     createOrderFails,
+    modifierLookupFails,
+    modifierLookups: 0,
     // A rede cai logo depois de criar o rascunho: as releituras seguintes
     // ainda nao trazem o pedido novo.
     staleReads,
@@ -142,7 +148,11 @@ const { WaiterOrder } = loadComponent("waiter/routes/WaiterOrder.tsx", {
     api: {
       categories: async () => [],
       products: async () => copy(products),
-      productModifierGroups: async () => [],
+      productModifierGroups: async () => {
+        server.modifierLookups += 1;
+        if (server.modifierLookupFails) throw new TypeError("Failed to fetch");
+        return [];
+      },
       createOrder: async () => {
         if (server.createOrderFails) throw new TypeError("Failed to fetch");
         const order = {
@@ -158,13 +168,17 @@ const { WaiterOrder } = loadComponent("waiter/routes/WaiterOrder.tsx", {
     },
   },
   "../offline-queue": {
+    OFFLINE_QUEUE_NETWORK_MODE: "always",
     offlineQueueScopeFor: () => "fixture",
     useOfflineQueue: () => server.offline,
     offlineQueueSnapshot: () => server.offline,
     isNetworkError: (error) => error instanceof TypeError,
     executeOfflineMutation: async (_token, _scope, labelKey, spec, options) => {
       server.requests.push(copy(spec));
-      if (spec.method === "POST" && server.queueAdds) {
+      if (
+        server.queueWrites ||
+        (spec.method === "POST" && server.queueAdds)
+      ) {
         const entry = {
           id: `queued-${server.offline.pending.length + 1}`,
           labelKey,
@@ -327,5 +341,119 @@ test("rascunho criado aqui e logo sem rede: o item enfileirado ainda tem painel 
     assert.match(env.q(".wt-cart-item.is-queued").textContent, /1x Product b/);
   } finally {
     await env.close();
+  }
+});
+
+/*
+ * APARELHO QUE SE DECLARA SEM REDE (`navigator.onLine === false`).
+ *
+ * O React Query pausa toda mutacao com `networkMode: "online"` (o padrao)
+ * quando o aparelho diz estar offline: a `mutationFn` nem roda, o kernel nunca
+ * ve a falha e nada vai para o localStorage. Na tela, "Enviando..." parado; ao
+ * fechar o app, o envio sumia e a comanda nunca chegava a cozinha. A fila
+ * precisa receber a escrita NA HORA.
+ */
+test("aparelho offline: o envio entra na fila na hora, em vez de ficar pausado em memoria", async () => {
+  const item = {
+    id: "item-1",
+    product: products[0],
+    quantity: 1,
+    unitPriceCents: 800,
+    totalCents: 800,
+    status: "DRAFT",
+    modifiers: [],
+  };
+  const env = await open({ orders: [draft([item])], queueWrites: true });
+  onlineManager.setOnline(false);
+  try {
+    const sendButton = () =>
+      [...env.view.element.querySelectorAll("button.wt-btn-primary")].find(
+        (node) => node.textContent === "waiter.order.send",
+      ) ?? null;
+    await waitFor(
+      () => sendButton() && !sendButton().disabled,
+      "o envio liberou",
+    );
+    await click(sendButton());
+    await waitFor(
+      () => server.requests.length > 0,
+      "a escrita chegou ao kernel da fila",
+    );
+    assert.equal(server.requests[0].path, "/orders/order-1/send");
+    assert.equal(server.offline.pending.length, 1);
+  } finally {
+    onlineManager.setOnline(true);
+    await env.close();
+  }
+});
+
+test("aparelho offline: o item lancado entra na fila na hora", async () => {
+  const env = await open({ orders: [draft()], queueAdds: true });
+  onlineManager.setOnline(false);
+  try {
+    await waitFor(
+      () => env.product("b") && !env.product("b").disabled,
+      "o cardapio liberou",
+    );
+    await click(env.product("b"));
+    await waitFor(
+      () => env.q(".wt-cart-item.is-queued"),
+      "o item aparece como enfileirado",
+    );
+    assert.equal(server.requests[0].path, "/orders/order-1/items");
+  } finally {
+    onlineManager.setOnline(true);
+    await env.close();
+  }
+});
+
+test("opcoes sem cache e sem rede: recusa o produto e libera o restante do rascunho", async () => {
+  const originalGroups = products[1].modifierGroups;
+  products[1].modifierGroups = [
+    { modifierGroup: { id: "required-group", isRequired: true } },
+  ];
+  const item = {
+    id: "item-1",
+    product: products[0],
+    quantity: 1,
+    unitPriceCents: 800,
+    totalCents: 800,
+    status: "DRAFT",
+    modifiers: [],
+  };
+  const env = await open({
+    orders: [draft([item])],
+    queueWrites: true,
+    modifierLookupFails: true,
+  });
+  try {
+    await waitFor(() => env.product("b") && !env.product("b").disabled);
+    onlineManager.setOnline(false);
+    await click(env.product("b"));
+    await waitFor(
+      () => env.q(".wt-toast-error"),
+      "a leitura sem rede falha em vez de pausar a tela",
+    );
+    assert.equal(
+      env.q(".wt-toast-error").textContent,
+      "waiter.order.errors.modifiers",
+    );
+    assert.equal(server.modifierLookups, 1);
+    assert.deepEqual(server.requests, [], "nao adiciona sem validar as opcoes");
+    assert.deepEqual(server.offline.pending, []);
+    assert.equal(env.product("a").disabled, false);
+
+    const sendButton = [...env.view.element.querySelectorAll("button")].find(
+      (node) => node.textContent === "waiter.order.send",
+    );
+    assert.ok(sendButton);
+    assert.equal(sendButton.disabled, false);
+    await click(sendButton);
+    await waitFor(() => server.offline.pending.length === 1);
+    assert.equal(server.requests[0].path, "/orders/order-1/send");
+  } finally {
+    products[1].modifierGroups = originalGroups;
+    await env.close();
+    onlineManager.setOnline(true);
   }
 });

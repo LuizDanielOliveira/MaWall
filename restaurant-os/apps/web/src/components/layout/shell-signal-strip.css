@@ -65,7 +65,7 @@
 }
 
 .shell-signal small {
-  color: var(--ros-text-muted, #64748b);
+  color: inherit;
   font-size: 0.75rem;
   font-weight: 500;
 }

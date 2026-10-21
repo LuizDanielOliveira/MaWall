@@ -119,10 +119,30 @@ segredo fica fora da prova `SYNTHETIC_SANDBOX_PROOF` de propósito.
 
 ## Falha e recuperação
 
-O processo sai diferente de zero, mantém o journal e envia ao watchdog somente
+O processo sai diferente de zero e envia ao watchdog somente
 `environment`, `observedAt`, `releaseSha`, `status`, `stage` e um código
 sanitizado. Nunca envia corpo HTTP, URL completa, slug, produto, pedido, bearer,
 telefone ou nome.
+
+O journal é mantido até o cancelamento ser confirmado. Depois dessa confirmação,
+`stage=state-clear` identifica falha ao remover o journal
+(`SYNTHETIC_STATE_CLEAR_FAILED`); `stage=heartbeat` identifica falha ao comunicar
+o sucesso ao vigia, quando o journal já foi removido. Essas etapas não significam
+falha na criação ou no cancelamento do pedido.
+
+O heartbeat tem no máximo duas tentativas, separadas por 250 ms, cada uma com o
+timeout HTTP configurado. Só timeout, falha de transporte e HTTP 5xx permitem a
+segunda tentativa. Ela preserva exatamente o corpo e `observedAt`; não repete
+criação nem cancelamento. HTTP 4xx não é repetido. Esgotadas as tentativas, o
+processo continua falhando e tenta comunicar o código específico
+`SYNTHETIC_HEARTBEAT_TIMEOUT`, `SYNTHETIC_HEARTBEAT_UNAVAILABLE` ou
+`SYNTHETIC_HEARTBEAT_REJECTED`, sem reduzir a gravidade do alerta.
+
+Publique primeiro o watchdog com as etapas `state-clear` e `heartbeat` na lista
+permitida e depois o synthetic-monitor: o receptor antigo recusaria as novas
+etapas. Confirme o código do processo e o estado aceito pelo Durable Object.
+Um timeout não comprova indisponibilidade da loja; confirme a etapa e os
+resultados HTTP do percurso, sem expor o token de tracking.
 
 O destino do heartbeat recusa porta, query, fragmento, credencial na URL,
 trailing slash e qualquer path diferente de `/heartbeat`; host e path entram na

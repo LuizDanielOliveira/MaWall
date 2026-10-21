@@ -115,6 +115,26 @@ const ALIASES = new Map([
 
 // Quando o codigo muda a consequencia pratica, ele manda no texto.
 const BY_CHECK_AND_CODE = new Map([
+  ...[
+    "SYNTHETIC_HEARTBEAT_TIMEOUT",
+    "SYNTHETIC_HEARTBEAT_UNAVAILABLE",
+    "SYNTHETIC_HEARTBEAT_REJECTED",
+  ].map((code) => [
+    `synthetic-monitor:${code}`,
+    {
+      title: "A confirmação do teste automático não chegou",
+      what: "O pedido de teste foi criado e o cancelamento foi confirmado. A falha ocorreu ao comunicar o resultado ao vigia.",
+      action: "Chame o suporte para verificar a comunicação entre o robô e o vigia. Este aviso não comprova uma falha nos pedidos dos clientes.",
+    },
+  ]),
+  [
+    "synthetic-monitor:SYNTHETIC_STATE_CLEAR_FAILED",
+    {
+      title: "O registro local do teste automático não foi finalizado",
+      what: "O cancelamento do pedido de teste foi confirmado, mas o robô não conseguiu limpar seu registro de recuperação.",
+      action: "Chame o suporte para verificar o armazenamento do robô e preservar o registro até confirmar a recuperação.",
+    },
+  ],
   // A READINESS REPROVA POR TRES MOTIVOS DIFERENTES, E ELES PEDEM CONSELHOS
   // OPOSTOS. Ate 16/08/2026 os tres saiam com o texto do banco: o dono recebeu
   // "pare de lancar pedidos, nao feche o caixa" enquanto o banco respondia em

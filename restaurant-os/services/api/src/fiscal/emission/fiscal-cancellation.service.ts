@@ -9,7 +9,11 @@ import type {
   FiscalSefazEnvironment,
 } from '../documents/fiscal-document.vocabulary';
 import { readFiscalIssuanceCeiling } from '../fiscal-issuance-ceiling';
-import { FISCAL_ISSUER } from './fiscal-emission.service';
+import {
+  FISCAL_ISSUER,
+  FiscalEmissionService,
+  uncertainCancellationWhere,
+} from './fiscal-emission.service';
 import {
   FISCAL_ISSUER_CREDENTIALS,
   type FiscalIssuerCredentials,
@@ -106,16 +110,21 @@ export class FiscalCancellationService {
     @Inject(FISCAL_ISSUER) private readonly issuer: FiscalIssuerPort,
     @Inject(FISCAL_ISSUER_CREDENTIALS)
     private readonly credentials: FiscalIssuerCredentials,
+    private readonly emission: FiscalEmissionService,
     @Optional() private readonly configService?: ConfigService,
   ) {}
 
   async cancel(
-    scope: { tenantId: string; branchId: string },
+    inputScope: { tenantId: string; branchId: string },
     documentId: string,
     rawReason: unknown,
     actorId: string | null,
     now?: Date,
   ): Promise<FiscalCancelResult> {
+    const scope = {
+      tenantId: inputScope.tenantId,
+      branchId: inputScope.branchId,
+    };
     const clock: Clock = () => now ?? new Date();
     const reason = normalizeCancelReason(rawReason);
     if (!reason) return { outcome: 'INVALID_REASON' };
@@ -135,10 +144,19 @@ export class FiscalCancellationService {
     if (status !== 'AUTHORIZED') {
       return { outcome: 'NOT_CANCELLABLE', documentId: document.id, status };
     }
-    if (
+    const windowClosed = () =>
       !document.cancellableUntil ||
-      clock().getTime() >= document.cancellableUntil.getTime()
-    ) {
+      clock().getTime() >= document.cancellableUntil.getTime();
+    const uncertain = await this.prisma.fiscalDocumentAttempt.findFirst({
+      where: {
+        documentId: document.id,
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        ...uncertainCancellationWhere(clock()),
+      },
+      select: { id: true },
+    });
+    if (windowClosed() && !uncertain) {
       return { outcome: 'WINDOW_CLOSED', documentId: document.id };
     }
 
@@ -173,8 +191,63 @@ export class FiscalCancellationService {
       };
     }
 
+    if (uncertain) {
+      try {
+        const previous = await this.issuer.getNfce(
+          credential,
+          environment,
+          document.providerRef,
+        );
+        if (previous.status === 'CANCELLED') {
+          const recovered = await this.emission.reconcileCancellationSnapshot(
+            scope,
+            document.id,
+            previous,
+            { credential, environment },
+            clock(),
+          );
+          return recovered.cancelled
+            ? { outcome: 'CANCELLED', documentId: document.id }
+            : {
+                outcome: 'PENDING_RETRY',
+                documentId: document.id,
+                code: 'CANCELLATION_XML_PENDING',
+              };
+        }
+        if (previous.status !== 'AUTHORIZED') {
+          return {
+            outcome: 'PENDING_RETRY',
+            documentId: document.id,
+            code: 'CANCELLATION_STATUS_PENDING',
+          };
+        }
+      } catch (error) {
+        this.logger.warn(
+          JSON.stringify({
+            event: 'fiscal_cancel_reconcile_failed',
+            error: safeErrorDescriptor(error),
+          }),
+        );
+        return {
+          outcome: 'PENDING_RETRY',
+          documentId: document.id,
+          code: 'CANCELLATION_STATUS_PENDING',
+        };
+      }
+    }
+    if (windowClosed())
+      return { outcome: 'WINDOW_CLOSED', documentId: document.id };
     const claim = await this.claim(scope, document, actorId, clock(), reason);
     if (!claim) return { outcome: 'BUSY', documentId: document.id };
+    // A consulta e a disputa da tentativa podem atravessar o limite.
+    if (windowClosed()) {
+      await this.finishAttempt(scope, claim, {
+        status: 'FAILED',
+        outcomeCode: 'CANCEL_WINDOW_CLOSED',
+        now: clock(),
+      });
+      return { outcome: 'WINDOW_CLOSED', documentId: document.id };
+    }
 
     let snapshot: FocusNfceCancelSnapshot;
     try {
@@ -187,7 +260,7 @@ export class FiscalCancellationService {
     } catch (error) {
       return this.applyError(scope, document, claim, error, clock());
     }
-    return this.applySnapshot(
+    const result = await this.applySnapshot(
       scope,
       document,
       claim,
@@ -196,6 +269,16 @@ export class FiscalCancellationService {
       actorId,
       clock(),
     );
+    if (result.outcome === 'CANCELLED') {
+      await this.emission.reconcileCancellationSnapshot(
+        scope,
+        document.id,
+        snapshot,
+        { credential, environment },
+        clock(),
+      );
+    }
+    return result;
   }
 
   /**
@@ -411,12 +494,7 @@ export class FiscalCancellationService {
         ? document.authorizedAt
         : now;
     const moved = await this.prisma.$transaction(async (tx) => {
-      await this.finishAttempt(
-        scope,
-        claim,
-        { status: 'SUCCEEDED', outcomeCode: 'CANCELLED', now },
-        tx,
-      );
+      // Mesma ordem da reconciliacao e do claim: nota antes da tentativa.
       const changed = await tx.fiscalDocument.updateMany({
         where: {
           id: document.id,
@@ -432,6 +510,12 @@ export class FiscalCancellationService {
           statusMessage: snapshot.sefazMessage,
         },
       });
+      await this.finishAttempt(
+        scope,
+        claim,
+        { status: 'SUCCEEDED', outcomeCode: 'CANCELLED', now },
+        tx,
+      );
       if (changed.count === 1) {
         await this.documents.appendEvent(
           scope,

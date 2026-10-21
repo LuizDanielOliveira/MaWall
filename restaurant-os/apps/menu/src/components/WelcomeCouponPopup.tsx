@@ -1,4 +1,4 @@
-import { money } from "../format";
+import { formatStoreDate, money } from "../format";
 import { apiCatalog } from "../api-catalog";
 import { couponIneligibility } from "../state/public-coupons";
 import { useShopShell } from "../state/shop-shell";
@@ -68,7 +68,7 @@ export function WelcomeCouponPopup({ dismiss }: { dismiss: () => void }) {
   const terms = [
     coupon.minSubtotalCents > 0 ? ta.welcome.minimumShort(money(coupon.minSubtotalCents, store)) : "",
     coupon.firstOrderOnly && !/primeir|1º/i.test(coupon.headline) ? ta.welcome.first : "",
-    coupon.endsAt ? ta.welcome.endsShort(new Intl.DateTimeFormat(store.locale, { timeZone: store.timezone, day: "2-digit", month: "2-digit" }).format(new Date(coupon.endsAt))) : "",
+    coupon.endsAt ? ta.welcome.endsShort(formatStoreDate(new Date(coupon.endsAt), store)) : "",
   ].filter(Boolean).map((term) => term.replace(/ /g, "\u00a0")).join(" · ");
   return <Sheet title={ta.welcome.title} onClose={dismiss}>
     <div className="shop-welcome"><div className="shop-welcome__hero">
