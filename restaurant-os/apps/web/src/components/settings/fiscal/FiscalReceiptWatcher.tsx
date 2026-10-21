@@ -7,12 +7,14 @@ import {
   type FiscalDocumentView,
 } from "../../../lib/fiscal-api";
 import { PrintButton } from "../../documents/PrintButton";
+import { FiscalProviderDanfe } from "./FiscalProviderDanfe";
 import {
   alreadyPrintedHere,
   autoPrintEnabled,
   forgetWatchedBill,
   readWatchedBills,
   rememberPrinted,
+  originalDanfeUrl,
   watchBill,
 } from "./nfce-device";
 import "./fiscal-bill-strip.css";
@@ -30,7 +32,7 @@ const FINAL_WITHOUT_PAPER = new Set([
   "DISCARDED",
 ]);
 
-type Ready = { billId: string; document: FiscalDocumentView };
+type Ready = { billId: string; document: FiscalDocumentView; token: string };
 
 /*
  * O VIGIA DA NOTA (nota fiscal F5): fica ligado no painel e, para cada conta
@@ -81,7 +83,13 @@ export function FiscalReceiptWatcher({ token }: Props) {
   }, [refresh]);
 
   useEffect(() => {
-    if (watched.length === 0 || ready) return;
+    if (
+      watched.length === 0 ||
+      (ready &&
+        ready.token === token &&
+        (ready.document.xmlStored || originalDanfeUrl(ready.document.danfeUrl)))
+    )
+      return;
     let stopped = false;
     const controller = new AbortController();
     const tick = async () => {
@@ -119,16 +127,25 @@ export function FiscalReceiptWatcher({ token }: Props) {
             continue;
           }
           if (!current || !PRINTABLE.has(current.status)) continue;
-          forgetWatchedBill(entry.billId);
+          if (current.status === "AUTHORIZED" && !current.xmlStored) continue;
           const forced = current.status === "CONTINGENCY";
           if (
             (autoPrintEnabled() || forced) &&
             !alreadyPrintedHere(current.id)
           ) {
-            rememberPrinted(current.id);
-            if (!stopped) setReady({ billId: entry.billId, document: current });
+            if (!stopped)
+              setReady((previous) =>
+                previous?.token === token &&
+                previous?.document.id === current.id &&
+                previous.document.danfeUrl === current.danfeUrl &&
+                previous.document.status === current.status &&
+                previous.document.xmlStored === current.xmlStored
+                  ? previous
+                  : { billId: entry.billId, document: current, token },
+              );
             return;
           }
+          forgetWatchedBill(entry.billId);
         }
       } finally {
         busy.current = false;
@@ -144,8 +161,13 @@ export function FiscalReceiptWatcher({ token }: Props) {
     };
   }, [watched, ready, token, refresh]);
 
-  if (!ready) return null;
+  if (!ready || ready.token !== token) return null;
   const { document } = ready;
+  const dismiss = () => {
+    forgetWatchedBill(ready.billId);
+    setReady(null);
+    refresh();
+  };
   return (
     <div className="fbs-watch" role="status">
       <Printer size={16} aria-hidden="true" />
@@ -154,21 +176,29 @@ export function FiscalReceiptWatcher({ token }: Props) {
           number: document.number ?? "-",
         })}
       </span>
-      <PrintButton
-        load={(printToken) => readNfceDanfe(printToken, document.id)}
-        escposPath={`nfce/${document.id}`}
-        reference={{ type: "fiscal-document", id: document.id }}
-        permission="document.print_bill"
-        autoOpen
-        label={t("fiscal.bill.print")}
-        className="fbs__btn is-primary"
-        onClosed={() => setReady(null)}
-      />
-      <button
-        type="button"
-        className="fbs__btn is-quiet"
-        onClick={() => setReady(null)}
-      >
+      {document.status === "AUTHORIZED" ? (
+        <PrintButton
+          load={(printToken) => readNfceDanfe(printToken, document.id)}
+          escposPath={`nfce/${document.id}`}
+          reference={{ type: "fiscal-document", id: document.id }}
+          permission="document.print_bill"
+          autoOpen
+          label={t("fiscal.bill.print")}
+          className="fbs__btn is-primary"
+          onClosed={({ impresso }) => {
+            if (impresso) rememberPrinted(document.id);
+            dismiss();
+          }}
+        />
+      ) : (
+        <FiscalProviderDanfe
+          key={document.id}
+          documentId={document.id}
+          url={document.danfeUrl}
+          onConfirmed={dismiss}
+        />
+      )}
+      <button type="button" className="fbs__btn is-quiet" onClick={dismiss}>
         {t("fiscal.bill.dismiss")}
       </button>
     </div>

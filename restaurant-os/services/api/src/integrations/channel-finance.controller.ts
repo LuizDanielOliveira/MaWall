@@ -7,12 +7,13 @@ import {
   Param,
   Post,
   Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { IsOptional, IsString, Matches } from 'class-validator';
-import type { JwtPayload } from '../auth/auth.types';
+import type { AuthenticatedRequest, JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -50,6 +51,22 @@ export class FinanceRangeQueryDto {
 }
 
 const refreshFlag = (value?: string) => value === '1' || value === 'true';
+
+/** Redact after the shared service cache; never mutate its partner snapshot. */
+function authorizedDownload<T extends { downloadPath: string | null }>(
+  file: T,
+  request: AuthenticatedRequest,
+) {
+  const permissions = request.authUser?.permissions ?? [];
+  const canExport =
+    permissions.includes('report.view') &&
+    permissions.includes('report.export');
+  return {
+    ...file,
+    downloadAvailable: Boolean(file.downloadPath),
+    downloadPath: canExport ? file.downloadPath : null,
+  };
+}
 
 /**
  * Financeiro do canal lido do PARCEIRO (Financial v3), por conexao.
@@ -144,16 +161,21 @@ export class ChannelFinanceController {
   /** Arquivo mensal de conciliacao (CSV.gz do parceiro) ja resumido. */
   @Get('connections/:publicId/finance/reconciliation')
   @RequirePermissions('report.view')
-  reconciliation(
+  @Header('Cache-Control', 'no-store')
+  async reconciliation(
     @CurrentUser() user: JwtPayload,
     @Param('publicId') publicId: string,
+    @Req() request: AuthenticatedRequest,
     @Query('competence') competence?: string,
     @Query('refresh') refresh?: string,
   ) {
-    return this.finance.reconciliation(user, publicId, {
+    const result = await this.finance.reconciliation(user, publicId, {
       competence,
       refresh: refreshFlag(refresh),
     });
+    return 'unavailable' in result
+      ? result
+      : { ...result, file: authorizedDownload(result.file, request) };
   }
 
   /**
@@ -162,6 +184,7 @@ export class ChannelFinanceController {
    */
   @Post('connections/:publicId/finance/reconciliation/on-demand')
   @HttpCode(202)
+  @Header('Cache-Control', 'no-store')
   @RequirePermissions('settings.manage')
   @RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
   @UseGuards(ReleaseCapabilityGuard)
@@ -170,12 +193,16 @@ export class ChannelFinanceController {
     justification:
       'Pedido de conciliacao sob demanda: o parceiro deduplica por periodo (409 reaproveita o requestId) e a resposta e uma leitura; repetir converge para o mesmo arquivo.',
   })
-  requestOnDemand(
+  async requestOnDemand(
     @CurrentUser() user: JwtPayload,
     @Param('publicId') publicId: string,
     @Body() body: FinanceRangeDto,
+    @Req() request: AuthenticatedRequest,
   ) {
-    return this.finance.requestOnDemand(user, publicId, body);
+    const result = await this.finance.requestOnDemand(user, publicId, body);
+    return 'unavailable' in result
+      ? result
+      : authorizedDownload(result, request);
   }
 
   /**
@@ -185,26 +212,37 @@ export class ChannelFinanceController {
    */
   @Get('connections/:publicId/finance/reconciliation/on-demand')
   @RequirePermissions('report.view')
-  listOnDemand(
+  @Header('Cache-Control', 'no-store')
+  async listOnDemand(
     @CurrentUser() user: JwtPayload,
     @Param('publicId') publicId: string,
+    @Req() request: AuthenticatedRequest,
   ) {
-    return this.finance.listOnDemand(user, publicId);
+    const result = await this.finance.listOnDemand(user, publicId);
+    return {
+      ...result,
+      items: result.items.map((item) => authorizedDownload(item, request)),
+    };
   }
 
   @Get('connections/:publicId/finance/reconciliation/on-demand/:requestId')
   @RequirePermissions('report.view')
-  onDemandStatus(
+  @Header('Cache-Control', 'no-store')
+  async onDemandStatus(
     @CurrentUser() user: JwtPayload,
     @Param('publicId') publicId: string,
     @Param('requestId') requestId: string,
+    @Req() request: AuthenticatedRequest,
   ) {
-    return this.finance.onDemandStatus(user, publicId, requestId);
+    const result = await this.finance.onDemandStatus(user, publicId, requestId);
+    return 'unavailable' in result
+      ? result
+      : authorizedDownload(result, request);
   }
 
   /** Exportacao CSV (nossa) das vendas do periodo, com a nossa conta ao lado. */
   @Get('connections/:publicId/finance/sales.csv')
-  @RequirePermissions('report.view')
+  @RequirePermissions('report.view', 'report.export')
   @Header('Cache-Control', 'no-store')
   async exportSales(
     @CurrentUser() user: JwtPayload,

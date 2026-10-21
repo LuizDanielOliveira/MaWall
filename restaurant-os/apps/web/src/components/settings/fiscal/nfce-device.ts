@@ -49,7 +49,7 @@ export function alreadyPrintedHere(documentId: string): boolean {
   }
 }
 
-/** Marca a nota como ja aberta para impressao neste aparelho (uma vez so). */
+/** Marks paper confirmed by the operator/transport, never a preview opening. */
 export function rememberPrinted(documentId: string) {
   const store = storage();
   if (!store) return;
@@ -67,6 +67,27 @@ export function rememberPrinted(documentId: string) {
     store.setItem(PRINTED_INDEX_KEY, index.join(","));
   } catch {
     /* storage cheio: na pior hipotese a previa abre de novo */
+  }
+}
+
+/** Provider documents are opened only on the configured Focus HTTPS hosts. */
+export function originalDanfeUrl(
+  value: string | null | undefined,
+): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      ["api.focusnfe.com.br", "homologacao.focusnfe.com.br"].includes(
+        url.hostname,
+      )
+      ? url.href
+      : null;
+  } catch {
+    return null;
   }
 }
 

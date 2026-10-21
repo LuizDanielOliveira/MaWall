@@ -1048,11 +1048,7 @@ export type IntegrationConnection = {
    * com a confirmacao do dono a libera. Opcional: backend anterior nao manda.
    */
   merchantProbe?:
-    | "OWNED"
-    | "MODULE_REFUSED"
-    | "NOT_OWNED"
-    | "FAILED"
-    | "UNKNOWN";
+    "OWNED" | "MODULE_REFUSED" | "NOT_OWNED" | "FAILED" | "UNKNOWN";
   /**
    * Primeira leitura de eventos do iFood com sucesso (200/204) depois de um
    * grant com a confirmacao do dono; `null` antes disso. E a prova de que a
@@ -1818,7 +1814,12 @@ export type ChannelFinanceReconciliationSummary = {
 export type ChannelFinanceReconciliationReport = {
   competence: string;
   fetchedAt: string;
-  file: { competence: string; downloadPath: string; createdAt: string | null };
+  file: {
+    competence: string;
+    downloadPath: string | null;
+    downloadAvailable?: boolean;
+    createdAt: string | null;
+  };
   summary: ChannelFinanceReconciliationSummary | null;
   summaryReason: string | null;
 };
@@ -1828,6 +1829,7 @@ export type ChannelFinanceOnDemandReport = {
   status: string | null;
   competence: string | null;
   downloadPath: string | null;
+  downloadAvailable?: boolean;
   fetchedAt: string;
   summary: ChannelFinanceReconciliationSummary | null;
   summaryReason: string | null;
@@ -1846,6 +1848,7 @@ export type ChannelFinanceOnDemandRequestRow = {
   competence: string | null;
   status: string | null;
   downloadPath: string | null;
+  downloadAvailable?: boolean;
   requestedById: string | null;
   createdAt: string;
   updatedAt: string;
@@ -3209,8 +3212,14 @@ export type RefundReport = {
   electronicCents: number;
   cashFromOtherRegistersCents: number;
   items: Array<{
-    id: string; billId: string; paymentId: string; kind: string;
-    amountCents: number; reason: string; createdAt: string; method: string;
+    id: string;
+    billId: string;
+    paymentId: string;
+    kind: string;
+    amountCents: number;
+    reason: string;
+    createdAt: string;
+    method: string;
     originalCashRegisterId: string | null;
   }>;
   truncated: boolean;
@@ -3783,7 +3792,10 @@ export type RestaurantTable = {
     bill?:
       | (Pick<Bill, "id" | "status" | "totalCents" | "paidCents"> & {
           receiptDeclarations?: Array<
-            Pick<BillReceiptDeclaration, "id" | "version" | "status" | "amountCents">
+            Pick<
+              BillReceiptDeclaration,
+              "id" | "version" | "status" | "amountCents"
+            >
           >;
         })
       | null;
@@ -5070,12 +5082,7 @@ export type CardMachineInboxItem = {
 };
 
 export type CardMachineInboxDismissReason =
-  | "NOT_A_BILL"
-  | "TIP"
-  | "OTHER_BRANCH"
-  | "TEST"
-  | "OVER_BILL"
-  | "OTHER";
+  "NOT_A_BILL" | "TIP" | "OTHER_BRANCH" | "TEST" | "OVER_BILL" | "OTHER";
 
 export type CardMachineInbox = {
   serverNow: string;
@@ -5094,7 +5101,8 @@ export type CardMachineInbox = {
     providerPaymentId: string;
     amountCents: number;
     status: "LINKED" | "DISMISSED" | "GONE" | "EXPIRED";
-    goneReason: "NOT_APPROVED" | "NOT_FOUND" | "OTHER_BRANCH" | "TERMINAL_CHARGE" | null;
+    goneReason:
+      "NOT_APPROVED" | "NOT_FOUND" | "OTHER_BRANCH" | "TERMINAL_CHARGE" | null;
     linkMode: "TAP" | "AUTO" | "ATTACH" | null;
     linkedTo: { billId: string; tableNumber: string | null } | null;
     /** Quem vinculou (S194); `name` nulo para ator de sistema. */
@@ -5167,7 +5175,8 @@ export type BillSplit = {
   }>;
 };
 
-export type BillReceiptMethod = "CASH" | "PIX_EXTERNAL" | "DEBIT_MACHINE" | "CREDIT_MACHINE" | "VOUCHER";
+export type BillReceiptMethod =
+  "CASH" | "PIX_EXTERNAL" | "DEBIT_MACHINE" | "CREDIT_MACHINE" | "VOUCHER";
 
 export type BillReceiptDeclaration = {
   id: string;
@@ -5501,7 +5510,8 @@ export type BrainOccupancyForecast = {
 
 // CoreAI (Fase 6/7): assistente operacional + feedback.
 export type AiVerdict = "ACCEPTED" | "REJECTED" | "IGNORED";
-export type AiFeedbackReason = "INCORRECT" | "INCOMPLETE" | "IRRELEVANT" | "SLOW" | "UNCLEAR" | "OTHER";
+export type AiFeedbackReason =
+  "INCORRECT" | "INCOMPLETE" | "IRRELEVANT" | "SLOW" | "UNCLEAR" | "OTHER";
 export type AiSeverity = "info" | "warning" | "critical";
 export type AiStatement = {
   text: string;
@@ -6109,12 +6119,7 @@ export type DeliveryDto = {
  * nao confirmado e `ONLINE_PENDING`, nunca "pago".
  */
 export type DeliveryDoorPaymentState =
-  | "DUE"
-  | "ONLINE_PENDING"
-  | "PAID"
-  | "COURTESY"
-  | "PARTNER"
-  | "UNKNOWN";
+  "DUE" | "ONLINE_PENDING" | "PAID" | "COURTESY" | "PARTNER" | "UNKNOWN";
 export type DeliveryDoorPaymentPart = {
   method: PaymentMethod;
   amountCents: number;
@@ -6778,9 +6783,17 @@ export type DeliveryRunCollectSummary = {
    */
   /** Dinheiro da porta que a conta nao deve mais: custodia, nunca venda. */
   custodyCents?: number;
-  custody?: Array<{ deliveryId: string; incidentId: string | null; amountCents: number }>;
+  custody?: Array<{
+    deliveryId: string;
+    incidentId: string | null;
+    amountCents: number;
+  }>;
   /** Recebido em parte na porta: o resto continua devendo. */
-  partial?: Array<{ deliveryId: string; receivedCents: number; openCents: number }>;
+  partial?: Array<{
+    deliveryId: string;
+    receivedCents: number;
+    openCents: number;
+  }>;
   /** Nada recebido nesta porta (declaracao do motoboy ou decisao da loja). */
   notReceived?: Array<{
     deliveryId: string;
@@ -6794,7 +6807,11 @@ export type DeliveryRunCollectSummary = {
    * As paradas do bloqueio `INCIDENT_OPEN` com o dinheiro que cada uma soma
    * no esperado (Entregas V3 4.8): o que sai do botao com "Mercadoria voltou".
    */
-  incidentOpen?: Array<{ deliveryId: string; incidentIds: string[]; cashCents: number }>;
+  incidentOpen?: Array<{
+    deliveryId: string;
+    incidentIds: string[];
+    cashCents: number;
+  }>;
   summaryVersion: string;
 };
 
@@ -6895,11 +6912,7 @@ export type DeliveryRunProgressDto = {
 
 /** A forma que o operador escolhe ao resolver uma parada de metodo desconhecido. */
 export type DeliveryRunResolutionMethod =
-  | "CASH"
-  | "CREDIT_MACHINE"
-  | "DEBIT_MACHINE"
-  | "PIX_EXTERNAL"
-  | "VOUCHER";
+  "CASH" | "CREDIT_MACHINE" | "DEBIT_MACHINE" | "PIX_EXTERNAL" | "VOUCHER";
 
 export type DeliveryRunCollectBody = {
   summaryVersion: string;
@@ -7046,9 +7059,7 @@ export type SinapsePlanDto = {
 };
 
 export type SinapseSuggestionKind =
-  | "DEPART_NOW"
-  | "WAIT_FOR_READY"
-  | "NO_COURIER";
+  "DEPART_NOW" | "WAIT_FOR_READY" | "NO_COURIER";
 
 export type SinapseSuggestionDto = {
   kind: SinapseSuggestionKind;
@@ -7122,9 +7133,7 @@ export type SinapseDeparturesDto = {
 };
 
 export type SinapseDecisionOperatorAction =
-  | "ACCEPTED"
-  | "OVERRIDDEN"
-  | "IGNORED";
+  "ACCEPTED" | "OVERRIDDEN" | "IGNORED";
 
 export type SinapseDecisionActionBody = {
   action: SinapseDecisionOperatorAction;
@@ -7223,7 +7232,12 @@ export type ChatRestaurantMemory = ChatMemoryProposal & {
   id: string;
   sourceConversationId: string | null;
   validUntil?: string | null;
-  validity?: "active" | "expired" | "source_changed" | "source_missing" | "source_revoked";
+  validity?:
+    | "active"
+    | "expired"
+    | "source_changed"
+    | "source_missing"
+    | "source_revoked";
   requiredPermissions?: string[];
   createdAt: string;
   updatedAt: string;
@@ -8626,7 +8640,12 @@ export type TerminalChargeView = {
  * cobraria o mesmo cliente duas vezes. `UNKNOWN` nao afirma nem uma coisa nem
  * outra — a cobranca fica aberta e a conciliacao resolve.
  */
-export type TerminalCancelVerdict = "CANCELED" | "CANCEL_REQUESTED" | "CANCEL_ON_DEVICE" | "ALREADY_PAID" | "UNKNOWN";
+export type TerminalCancelVerdict =
+  | "CANCELED"
+  | "CANCEL_REQUESTED"
+  | "CANCEL_ON_DEVICE"
+  | "ALREADY_PAID"
+  | "UNKNOWN";
 
 export type TerminalChargeCancelResult = TerminalChargeView & {
   verdict: TerminalCancelVerdict;
@@ -8760,7 +8779,10 @@ export type ProductionPrintDispatch = {
   failureCode?: string | null;
 };
 
-export type OrderReceiptDocumentData = Omit<TicketDocumentData, "ticketCode" | "station" | "table" | "attendant"> & {
+export type OrderReceiptDocumentData = Omit<
+  TicketDocumentData,
+  "ticketCode" | "station" | "table" | "attendant"
+> & {
   orderId: string;
   receiptCode: string;
   billId: string | null;
@@ -8772,10 +8794,17 @@ export type ProductionPrintClaim = {
   claimed: boolean;
   dispatch: ProductionPrintDispatch;
   claimToken?: string;
-  payload?: { encoding: "escpos"; base64: string; byteLength: number; sha256: string; version: 1 };
+  payload?: {
+    encoding: "escpos";
+    base64: string;
+    byteLength: number;
+    sha256: string;
+    version: 1;
+  };
 };
 
-export type ProductionPrintDocument = "kitchen-ticket" | "bar-ticket" | "order-receipt";
+export type ProductionPrintDocument =
+  "kitchen-ticket" | "bar-ticket" | "order-receipt";
 
 export type BillDocumentItem = {
   quantity: number;
@@ -8844,7 +8873,13 @@ export type CashSummaryDocumentData = {
     counted: number | null;
     difference: number | null;
   };
-  payments: { method: PaymentMethod; amountCents: number; grossCents?: number; reversedCents?: number; reversedCount?: number }[];
+  payments: {
+    method: PaymentMethod;
+    amountCents: number;
+    grossCents?: number;
+    reversedCents?: number;
+    reversedCount?: number;
+  }[];
   note: string | null;
 };
 
@@ -8913,15 +8948,15 @@ function announceBillClosed(billId: string | null | undefined) {
 }
 
 /** O CSV autenticado (sessao, renovacao do token); reaproveitado por `fiscal-api.ts`. */
-export async function fetchCsv(
-  path: string,
-  retried = false,
-): Promise<string> {
+export async function fetchCsv(path: string, retried = false): Promise<string> {
   return (await fetchExportResponse(path, "text/csv", retried)).text();
 }
 
 /** Arquivo autenticado; conserva cookies, renovacao unica e erros estruturados. */
-export async function fetchBlob(path: string, accept = "application/zip"): Promise<Blob> {
+export async function fetchBlob(
+  path: string,
+  accept = "application/zip",
+): Promise<Blob> {
   return (await fetchExportResponse(path, accept)).blob();
 }
 
@@ -8941,7 +8976,11 @@ async function fetchExportResponse(
   if (!response.ok) {
     const text = await response.text();
     let payload: unknown = null;
-    try { payload = JSON.parse(text); } catch { /* Erro sem JSON. */ }
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      /* Erro sem JSON. */
+    }
     throw new ApiError(
       text.slice(0, 300) || response.statusText,
       response.status,
@@ -10112,7 +10151,12 @@ export const api = {
 
   orderAutoPrintCandidates(
     token: string,
-    query: { since: string; limit?: number; cursor?: string; scope?: "central" },
+    query: {
+      since: string;
+      limit?: number;
+      cursor?: string;
+      scope?: "central";
+    },
   ) {
     return apiFetch<CursorPage<AutoPrintCandidate>>(
       "/orders/auto-print-candidates",
@@ -10120,8 +10164,14 @@ export const api = {
     );
   },
 
-  orderAutoPrintReceipts(token: string, query: { since: string; limit?: number; cursor?: string; scope: "central" }) {
-    return apiFetch<CursorPage<ProductionReceiptCandidate>>("/orders/auto-print-receipts", { token, query });
+  orderAutoPrintReceipts(
+    token: string,
+    query: { since: string; limit?: number; cursor?: string; scope: "central" },
+  ) {
+    return apiFetch<CursorPage<ProductionReceiptCandidate>>(
+      "/orders/auto-print-receipts",
+      { token, query },
+    );
   },
 
   /**
@@ -11073,7 +11123,11 @@ export const api = {
    * qualquer novo gesto a tela releia o `run` e decida pelo que o servidor
    * gravou, nunca pelo que ela achou que mandou.
    */
-  deliveryRun(token: string, runId: string, options: { signal?: AbortSignal } = {}) {
+  deliveryRun(
+    token: string,
+    runId: string,
+    options: { signal?: AbortSignal } = {},
+  ) {
     return apiFetch<DeliveryRunDto>(
       `/delivery/runs/${encodeURIComponent(runId)}`,
       { token, signal: options.signal },
@@ -12282,10 +12336,19 @@ export const api = {
     });
   },
   ifoodOnboarding(token: string) {
-    return apiFetch<{ managedCredentialsAvailable: boolean; clientId: string | null }>("/integrations/ifood/onboarding", { token });
+    return apiFetch<{
+      managedCredentialsAvailable: boolean;
+      clientId: string | null;
+    }>("/integrations/ifood/onboarding", { token });
   },
-  createManagedIfoodConnection(token: string, body: { displayName: string; merchantId: string }) {
-    return apiFetch<IntegrationConnectionProvisioned>("/integrations/ifood/connections", { method: "POST", token, body });
+  createManagedIfoodConnection(
+    token: string,
+    body: { displayName: string; merchantId: string },
+  ) {
+    return apiFetch<IntegrationConnectionProvisioned>(
+      "/integrations/ifood/connections",
+      { method: "POST", token, body },
+    );
   },
   integrationConnections(token: string) {
     return apiFetch<IntegrationConnection[]>("/integrations/connections", {
@@ -13842,25 +13905,82 @@ export const api = {
 
   documents: {
     activateProductionPrint(token: string) {
-      return apiFetch<{ watchingSince: string }>("/documents/production-print/activate", { token, method: "POST", body: {} });
+      return apiFetch<{ watchingSince: string }>(
+        "/documents/production-print/activate",
+        { token, method: "POST", body: {} },
+      );
     },
     orderReceipt(token: string, orderId: string) {
-      return apiFetch<DocumentEnvelope<OrderReceiptDocumentData>>(`/documents/order-receipt/${encodeURIComponent(orderId)}`, { token });
+      return apiFetch<DocumentEnvelope<OrderReceiptDocumentData>>(
+        `/documents/order-receipt/${encodeURIComponent(orderId)}`,
+        { token },
+      );
     },
     productionPrintDispatches(token: string, state?: "SUBMITTED") {
-      return apiFetch<{ items: ProductionPrintDispatch[] }>("/documents/production-print/dispatches", { token, query: state ? { state } : undefined });
+      return apiFetch<{ items: ProductionPrintDispatch[] }>(
+        "/documents/production-print/dispatches",
+        { token, query: state ? { state } : undefined },
+      );
     },
-    claimProductionPrint(token: string, kind: ProductionPrintDocument, ticketId: string, body: { deviceId: string; printerName: string }) {
-      return apiFetch<ProductionPrintClaim>(`/documents/${kind}/${encodeURIComponent(ticketId)}/dispatch/claim`, { token, method: "POST", body });
+    claimProductionPrint(
+      token: string,
+      kind: ProductionPrintDocument,
+      ticketId: string,
+      body: { deviceId: string; printerName: string },
+    ) {
+      return apiFetch<ProductionPrintClaim>(
+        `/documents/${kind}/${encodeURIComponent(ticketId)}/dispatch/claim`,
+        { token, method: "POST", body },
+      );
     },
-    productionPrintResult(token: string, kind: ProductionPrintDocument, ticketId: string, body: { deviceId: string; claimToken: string; outcome: "SUBMITTED" | "FAILED" | "UNCERTAIN"; failureCode?: string }) {
-      return apiFetch<ProductionPrintDispatch>(`/documents/${kind}/${encodeURIComponent(ticketId)}/dispatch/result`, { token, method: "POST", body });
+    productionPrintResult(
+      token: string,
+      kind: ProductionPrintDocument,
+      ticketId: string,
+      body: {
+        deviceId: string;
+        claimToken: string;
+        outcome: "SUBMITTED" | "FAILED" | "UNCERTAIN";
+        failureCode?: string;
+      },
+    ) {
+      return apiFetch<ProductionPrintDispatch>(
+        `/documents/${kind}/${encodeURIComponent(ticketId)}/dispatch/result`,
+        { token, method: "POST", body },
+      );
     },
-    reprintProductionPrint(token: string, kind: ProductionPrintDocument, ticketId: string, body: { deviceId: string; printerName: string; acknowledgeDuplicateRisk: true; reason: string; requestId: string; expectedAttempt: number }) {
-      return apiFetch<ProductionPrintClaim>(`/documents/${kind}/${encodeURIComponent(ticketId)}/dispatch/reprint`, { token, method: "POST", body });
+    reprintProductionPrint(
+      token: string,
+      kind: ProductionPrintDocument,
+      ticketId: string,
+      body: {
+        deviceId: string;
+        printerName: string;
+        acknowledgeDuplicateRisk: true;
+        reason: string;
+        requestId: string;
+        expectedAttempt: number;
+      },
+    ) {
+      return apiFetch<ProductionPrintClaim>(
+        `/documents/${kind}/${encodeURIComponent(ticketId)}/dispatch/reprint`,
+        { token, method: "POST", body },
+      );
     },
-    confirmProductionPrint(token: string, kind: ProductionPrintDocument, ticketId: string, expectedAttempt: number) {
-      return apiFetch<ProductionPrintDispatch>(`/documents/${kind}/${encodeURIComponent(ticketId)}/dispatch/confirm`, { token, method: "POST", body: { paperConfirmed: true, expectedAttempt } });
+    confirmProductionPrint(
+      token: string,
+      kind: ProductionPrintDocument,
+      ticketId: string,
+      expectedAttempt: number,
+    ) {
+      return apiFetch<ProductionPrintDispatch>(
+        `/documents/${kind}/${encodeURIComponent(ticketId)}/dispatch/confirm`,
+        {
+          token,
+          method: "POST",
+          body: { paperConfirmed: true, expectedAttempt },
+        },
+      );
     },
     kitchenTicket(token: string, ticketId: string) {
       return apiFetch<DocumentEnvelope<TicketDocumentData>>(
@@ -13957,7 +14077,10 @@ export const api = {
      * `MFA_STEP_UP_REQUIRED` e repete o comando depois do codigo, entao aqui
      * nao ha nada de especial a fazer.
      */
-    linkMercadoPago(token: string, environment: "production" | "sandbox" = "production") {
+    linkMercadoPago(
+      token: string,
+      environment: "production" | "sandbox" = "production",
+    ) {
       return apiFetch<{ authorizationUrl: string; accountPublicId: string }>(
         "/payments/accounts/mercadopago/link",
         { method: "POST", token, body: { environment } },
@@ -14144,14 +14267,21 @@ export const api = {
         { timeoutMs: 20_000, signal },
       );
     },
-    setFreeDelivery(token: string, minSubtotalCents: number | null, signal?: AbortSignal) {
+    setFreeDelivery(
+      token: string,
+      minSubtotalCents: number | null,
+      signal?: AbortSignal,
+    ) {
       return apiFetch<{ freeDeliveryAboveCents: number | null }>(
         "/v1/storefront/config/free-delivery",
         { token, method: "PUT", body: { minSubtotalCents }, signal },
       );
     },
     config(token: string, signal?: AbortSignal) {
-      return apiFetch<StorefrontConfig>("/v1/storefront/config", { token, signal });
+      return apiFetch<StorefrontConfig>("/v1/storefront/config", {
+        token,
+        signal,
+      });
     },
 
     claimSlug(token: string, slug: string, signal?: AbortSignal) {
@@ -14163,7 +14293,11 @@ export const api = {
       });
     },
 
-    update(token: string, body: Partial<StorefrontConfigInput>, signal?: AbortSignal) {
+    update(
+      token: string,
+      body: Partial<StorefrontConfigInput>,
+      signal?: AbortSignal,
+    ) {
       return apiFetch<StorefrontConfig>("/v1/storefront/config", {
         method: "PUT",
         token,
@@ -14192,7 +14326,11 @@ export const api = {
      * grade nova toda vale, ou a antiga continua. Lista vazia apaga a grade —
      * e sem grade a loja volta a abrir e fechar junto com o turno do caixa.
      */
-    saveOpeningHours(token: string, windows: StorefrontOpeningWindowInput[], signal?: AbortSignal) {
+    saveOpeningHours(
+      token: string,
+      windows: StorefrontOpeningWindowInput[],
+      signal?: AbortSignal,
+    ) {
       return apiFetch<StorefrontOpeningHours>(
         "/v1/storefront/config/opening-hours",
         { method: "PUT", token, body: { windows }, signal },
@@ -14222,7 +14360,12 @@ export const api = {
      * Pausar e despausar pelo MESMO comando: `minutes: 0` despausa. O teto de
      * 480 min e do DTO — acima disso nao e pausa, e excecao por data.
      */
-    pause(token: string, minutes: number, reason?: string, signal?: AbortSignal) {
+    pause(
+      token: string,
+      minutes: number,
+      reason?: string,
+      signal?: AbortSignal,
+    ) {
       return apiFetch<StorefrontOpeningHours>("/v1/storefront/config/pause", {
         method: "PUT",
         token,
@@ -14720,225 +14863,224 @@ export type StorefrontPublishedState = {
   addressLabel?: string | null;
 };
 
-export type StorefrontConfig = StorefrontCaps & StorefrontV5ConfigInput & {
-  rating: { average: number | null; count: number };
-  activeTableQrCount: number;
-  freeDeliveryAboveCents: number | null;
-  imageStorageActive: boolean;
-  enabled: boolean;
-  slug: string | null;
-  /** Enderecos aposentados: seguem reservados e redirecionam para o atual. */
-  retiredSlugs: string[];
-  logoUrl: string | null;
-  /** Capa larga da loja e o texto de "sobre" — a identidade fora do logo. */
-  coverUrl: string | null;
-  description: string | null;
-  /**
-   * Telefone de contato da loja publica. O servidor grava, devolve e a vitrine
-   * consome em cinco pontos (bloco de contato, becos de erro) desde que o campo
-   * nasceu — mas este tipo NAO o declarava e a tela nunca teve input: o unico
-   * caminho de escrita era o PUT na mao. Com menos de 8 digitos a loja esconde
-   * o numero (`apps/menu/src/components/StoreContact.tsx`).
-   */
-  contactPhone: string | null;
-  autoAccept: boolean;
-  /** Modalidades aceitas hoje. A entrega vem desligada; a retirada, ligada. */
-  acceptsDelivery: boolean;
-  acceptsPickup: boolean;
-  minOrderCents: number;
-  prepMinutesMin: number;
-  prepMinutesMax: number;
-  notice: string | null;
-  /**
-   * O TEMA DA VITRINE — decisao da marca, nao do aparelho do cliente.
-   *
-   * Ate 17/08/2026 a loja publica aplicava o escuro so por
-   * `prefers-color-scheme`, com os mesmos tokens do sistema de gestao: toda
-   * loja aberta num celular no modo escuro virava um painel administrativo com
-   * a logo do restaurante, e filial nenhuma podia escolher.
-   */
-  theme: "light" | "dark" | "auto";
-  /**
-   * Pix online. Lido pelo servico de pedidos desde sempre e ate agora sem
-   * NENHUMA tela que gravasse — so dava para ligar com SQL direto.
-   *
-   * Gravar aqui nao faz a loja anunciar Pix: a capacidade de release manda, e o
-   * payload publico devolve `disabled` enquanto ela estiver desligada.
-   */
-  onlinePixMode: "DISABLED" | "OFFERED" | "REQUIRED";
-  prepayAboveCents: number;
-  /**
-   * VALE-REFEICAO NA PORTA (Sodexo, Alelo, VR, Ticket).
-   *
-   * `PaymentMethod.VOUCHER` ja existia no PDV, no fechamento de caixa e no
-   * relatorio; o link publico era a UNICA superficie que nao oferecia, e no
-   * almoco de dia util isso e venda perdida em silencio.
-   *
-   * Booleano e nao um modo de tres estados como o Pix: nao existe "exigir
-   * vale". Nasce desligado — anunciar vale sem credenciamento com a operadora
-   * manda o entregador ate a porta para descobrir la que a maquininha recusa.
-   */
-  acceptsVoucher: boolean;
-  /**
-   * CARTAO PAGO DENTRO DO LINK.
-   *
-   * Booleano e nao um modo de tres estados como o Pix porque nao existe
-   * "exigir cartao": quem quer o dinheiro antes de produzir usa o Pix, que cai
-   * na conta na hora, sem taxa de adquirente e sem contestacao.
-   *
-   * Gravar aqui NAO faz a loja anunciar cartao. A capability
-   * `PUBLIC_CARD_ONLINE` continua por cima (fechada ate BLK-CARD-001 ser
-   * aprovado por gente) e o payload publico devolve `card: null` enquanto ela
-   * estiver fechada — a configuracao fica pronta, a capacidade continua sendo
-   * decisao de release.
-   */
-  acceptsOnlineCard: boolean;
-  /**
-   * AS TRES FORMAS QUE SE PAGAM NA PORTA — dinheiro, cartao e Pix na entrega.
-   *
-   * Elas ganharam interruptor porque uma loja pode decidir que so recebe pago
-   * dentro do link: sem troco na rua, sem maquininha com o entregador, sem
-   * ninguem cobrando na porta. Antes disso a decisao nao existia — as tres eram
-   * aceitas sempre, e a unica forma de recusa-las era despublicar a loja.
-   *
-   * NASCEM LIGADAS, ao contrario do vale e do cartao acima. Aquelas duas sao
-   * formas NOVAS, que ninguem pode prometer sem ter combinado com uma
-   * operadora; estas ja estavam vendendo em toda filial desde o primeiro dia.
-   */
-  acceptsCashOnDelivery: boolean;
-  acceptsCardOnDelivery: boolean;
-  acceptsPixOnDelivery: boolean;
-  /**
-   * O PEDIDO PAGO ONLINE SO CHEGA A LOJA DEPOIS QUE O DINHEIRO ENTRA.
-   *
-   * Ligado, o ticket de Pix ou cartao no link nasce RETIDO: fora da fila, sem
-   * aviso em tempo real, sem aceite automatico. A liquidacao da cobranca e quem
-   * o entrega a loja. Ele continua expirando no mesmo prazo — quem nao pagou
-   * nao virou pedido.
-   *
-   * SO VALE PARA QUEM PAGA AGORA. Ligar isto sem oferecer Pix ou cartao no link
-   * nao muda nada, e nao e erro: e uma loja preparando a configuracao antes de
-   * vincular a conta de recebimento.
-   */
-  paymentFirst: boolean;
-  /** Teto de parcelas oferecido no link. `1` = so a vista. */
-  cardMaxInstallments: number;
-  /** Piso por parcela, em centavos. `0` = sem piso (politica legitima). */
-  cardMinInstallmentCents: number;
-  /**
-   * Consumo da hora corrente no unico teto que o servidor mede por filial: o
-   * de cotacoes de entrega. `limit: 0` = teto desligado, e ai `remaining` e
-   * nulo. Os outros sete tetos nao tem contador exposto — a tela NAO inventa um.
-   */
-  quoteQuota: {
-    limit: number;
-    used: number;
-    remaining: number | null;
-    resetInSeconds: number;
+export type StorefrontConfig = StorefrontCaps &
+  StorefrontV5ConfigInput & {
+    rating: { average: number | null; count: number };
+    activeTableQrCount: number;
+    freeDeliveryAboveCents: number | null;
+    imageStorageActive: boolean;
+    enabled: boolean;
+    slug: string | null;
+    /** Enderecos aposentados: seguem reservados e redirecionam para o atual. */
+    retiredSlugs: string[];
+    logoUrl: string | null;
+    /** Capa larga da loja e o texto de "sobre" — a identidade fora do logo. */
+    coverUrl: string | null;
+    description: string | null;
+    /**
+     * Telefone de contato da loja publica. O servidor grava, devolve e a vitrine
+     * consome em cinco pontos (bloco de contato, becos de erro) desde que o campo
+     * nasceu — mas este tipo NAO o declarava e a tela nunca teve input: o unico
+     * caminho de escrita era o PUT na mao. Com menos de 8 digitos a loja esconde
+     * o numero (`apps/menu/src/components/StoreContact.tsx`).
+     */
+    contactPhone: string | null;
+    autoAccept: boolean;
+    /** Modalidades aceitas hoje. A entrega vem desligada; a retirada, ligada. */
+    acceptsDelivery: boolean;
+    acceptsPickup: boolean;
+    minOrderCents: number;
+    prepMinutesMin: number;
+    prepMinutesMax: number;
+    notice: string | null;
+    /**
+     * O TEMA DA VITRINE — decisao da marca, nao do aparelho do cliente.
+     *
+     * Ate 17/08/2026 a loja publica aplicava o escuro so por
+     * `prefers-color-scheme`, com os mesmos tokens do sistema de gestao: toda
+     * loja aberta num celular no modo escuro virava um painel administrativo com
+     * a logo do restaurante, e filial nenhuma podia escolher.
+     */
+    theme: "light" | "dark" | "auto";
+    /**
+     * Pix online. Lido pelo servico de pedidos desde sempre e ate agora sem
+     * NENHUMA tela que gravasse — so dava para ligar com SQL direto.
+     *
+     * Gravar aqui nao faz a loja anunciar Pix: a capacidade de release manda, e o
+     * payload publico devolve `disabled` enquanto ela estiver desligada.
+     */
+    onlinePixMode: "DISABLED" | "OFFERED" | "REQUIRED";
+    prepayAboveCents: number;
+    /**
+     * VALE-REFEICAO NA PORTA (Sodexo, Alelo, VR, Ticket).
+     *
+     * `PaymentMethod.VOUCHER` ja existia no PDV, no fechamento de caixa e no
+     * relatorio; o link publico era a UNICA superficie que nao oferecia, e no
+     * almoco de dia util isso e venda perdida em silencio.
+     *
+     * Booleano e nao um modo de tres estados como o Pix: nao existe "exigir
+     * vale". Nasce desligado — anunciar vale sem credenciamento com a operadora
+     * manda o entregador ate a porta para descobrir la que a maquininha recusa.
+     */
+    acceptsVoucher: boolean;
+    /**
+     * CARTAO PAGO DENTRO DO LINK.
+     *
+     * Booleano e nao um modo de tres estados como o Pix porque nao existe
+     * "exigir cartao": quem quer o dinheiro antes de produzir usa o Pix, que cai
+     * na conta na hora, sem taxa de adquirente e sem contestacao.
+     *
+     * Gravar aqui NAO faz a loja anunciar cartao. A capability
+     * `PUBLIC_CARD_ONLINE` continua por cima (fechada ate BLK-CARD-001 ser
+     * aprovado por gente) e o payload publico devolve `card: null` enquanto ela
+     * estiver fechada — a configuracao fica pronta, a capacidade continua sendo
+     * decisao de release.
+     */
+    acceptsOnlineCard: boolean;
+    /**
+     * AS TRES FORMAS QUE SE PAGAM NA PORTA — dinheiro, cartao e Pix na entrega.
+     *
+     * Elas ganharam interruptor porque uma loja pode decidir que so recebe pago
+     * dentro do link: sem troco na rua, sem maquininha com o entregador, sem
+     * ninguem cobrando na porta. Antes disso a decisao nao existia — as tres eram
+     * aceitas sempre, e a unica forma de recusa-las era despublicar a loja.
+     *
+     * NASCEM LIGADAS, ao contrario do vale e do cartao acima. Aquelas duas sao
+     * formas NOVAS, que ninguem pode prometer sem ter combinado com uma
+     * operadora; estas ja estavam vendendo em toda filial desde o primeiro dia.
+     */
+    acceptsCashOnDelivery: boolean;
+    acceptsCardOnDelivery: boolean;
+    acceptsPixOnDelivery: boolean;
+    /**
+     * O PEDIDO PAGO ONLINE SO CHEGA A LOJA DEPOIS QUE O DINHEIRO ENTRA.
+     *
+     * Ligado, o ticket de Pix ou cartao no link nasce RETIDO: fora da fila, sem
+     * aviso em tempo real, sem aceite automatico. A liquidacao da cobranca e quem
+     * o entrega a loja. Ele continua expirando no mesmo prazo — quem nao pagou
+     * nao virou pedido.
+     *
+     * SO VALE PARA QUEM PAGA AGORA. Ligar isto sem oferecer Pix ou cartao no link
+     * nao muda nada, e nao e erro: e uma loja preparando a configuracao antes de
+     * vincular a conta de recebimento.
+     */
+    paymentFirst: boolean;
+    /** Teto de parcelas oferecido no link. `1` = so a vista. */
+    cardMaxInstallments: number;
+    /** Piso por parcela, em centavos. `0` = sem piso (politica legitima). */
+    cardMinInstallmentCents: number;
+    /**
+     * Consumo da hora corrente no unico teto que o servidor mede por filial: o
+     * de cotacoes de entrega. `limit: 0` = teto desligado, e ai `remaining` e
+     * nulo. Os outros sete tetos nao tem contador exposto — a tela NAO inventa um.
+     */
+    quoteQuota: {
+      limit: number;
+      used: number;
+      remaining: number | null;
+      resetInSeconds: number;
+    };
+    /**
+     * O funil da janela recente. Visita e CONTADA no servidor; pedido e derivado
+     * da tabela de tickets — contar pedido de novo criaria uma segunda verdade.
+     *
+     * `conversionPercent` e nulo, e nao zero, quando nao houve visita: zero por
+     * cento afirmaria que ninguem que entrou comprou.
+     */
+    /*
+     * OPCIONAL PORQUE O SERVIDOR O TORNA OPCIONAL. `StorefrontFunnelService` entra
+     * no controller como `@Optional()`, entao esta chave PODE nao vir — e declara-la
+     * obrigatoria aqui era uma promessa que o backend nunca fez. O tipo mentindo
+     * fazia o compilador aprovar `data.funnel.windowHours`, e o `TypeError` so
+     * aparecia em runtime, derrubando a tela inteira de Configuracoes.
+     */
+    funnel?: {
+      windowHours: number;
+      visits: number;
+      orders: number;
+      conversionPercent: number | null;
+      startsAt?: string;
+      endsAt?: string;
+      summarizedAt?: string;
+      resolution?: "closed_hour";
+      coverage?: "unknown";
+      visitsMeaning?: "page_openings";
+      ordersMeaning?: "created_tickets";
+    };
+    /*
+     * LEITURAS DO PAINEL QUE NASCERAM COM A ABA NOVA (contrato c3, 02/10/2026).
+     *
+     * Todas OPCIONAIS pelo mesmo motivo do funil logo acima: uma API anterior nao
+     * as manda, e a tela precisa tratar "nao veio" como "nao sei" — nunca como
+     * zero, falso ou centro. Nenhuma delas e gravavel por este tipo; o ponto
+     * focal da capa entra em `StorefrontConfigInput` so quando o DTO do servidor
+     * o aceitar (o contrato `storefront-dto-contract` reprova chave de escrita
+     * que o servidor nao declara).
+     */
+    /** Ticket medio dos ultimos 30 dias, em centavos. `null` = sem pedido. */
+    avgTicketCents30d?: number | null;
+    /**
+     * A API esta vendo o IP PUBLICO do cliente nas rotas da loja (janela movel
+     * em memoria, a mesma classificacao do diagnostico da R0). Enquanto for
+     * falso, nenhuma frase do painel pode prometer "mesma internet".
+     */
+    clientIpTrusted?: boolean;
+    /** Ponto focal da capa, 0-100 em cada eixo. Ausente = centro (50/50). */
+    coverFocal?: { x: number; y: number };
+    /**
+     * Por que "Exigir conta" nao pode valer agora: o login da filial esta
+     * desligado, ou a capacidade de login da plataforma esta indisponivel.
+     * `null` = a exigencia vale (ou nao foi ligada).
+     */
+    /**
+     * Por que "exigir conta" nao vale agora. `REGISTRATION_CAPPED` (revisao de
+     * seguranca da R1+R2, M1): o teto de cadastro da hora fechou — cliente NOVO
+     * pede como visitante ate a hora virar; quem tem conta continua entrando.
+     */
+    requireAccountBlockedReason?:
+      null | "LOGIN_DISABLED" | "LOGIN_UNAVAILABLE" | "REGISTRATION_CAPPED";
   };
-  /**
-   * O funil da janela recente. Visita e CONTADA no servidor; pedido e derivado
-   * da tabela de tickets — contar pedido de novo criaria uma segunda verdade.
-   *
-   * `conversionPercent` e nulo, e nao zero, quando nao houve visita: zero por
-   * cento afirmaria que ninguem que entrou comprou.
-   */
-  /*
-   * OPCIONAL PORQUE O SERVIDOR O TORNA OPCIONAL. `StorefrontFunnelService` entra
-   * no controller como `@Optional()`, entao esta chave PODE nao vir — e declara-la
-   * obrigatoria aqui era uma promessa que o backend nunca fez. O tipo mentindo
-   * fazia o compilador aprovar `data.funnel.windowHours`, e o `TypeError` so
-   * aparecia em runtime, derrubando a tela inteira de Configuracoes.
-   */
-  funnel?: {
-    windowHours: number;
-    visits: number;
-    orders: number;
-    conversionPercent: number | null;
-    startsAt?: string;
-    endsAt?: string;
-    summarizedAt?: string;
-    resolution?: "closed_hour";
-    coverage?: "unknown";
-    visitsMeaning?: "page_openings";
-    ordersMeaning?: "created_tickets";
-  };
-  /*
-   * LEITURAS DO PAINEL QUE NASCERAM COM A ABA NOVA (contrato c3, 02/10/2026).
-   *
-   * Todas OPCIONAIS pelo mesmo motivo do funil logo acima: uma API anterior nao
-   * as manda, e a tela precisa tratar "nao veio" como "nao sei" — nunca como
-   * zero, falso ou centro. Nenhuma delas e gravavel por este tipo; o ponto
-   * focal da capa entra em `StorefrontConfigInput` so quando o DTO do servidor
-   * o aceitar (o contrato `storefront-dto-contract` reprova chave de escrita
-   * que o servidor nao declara).
-   */
-  /** Ticket medio dos ultimos 30 dias, em centavos. `null` = sem pedido. */
-  avgTicketCents30d?: number | null;
-  /**
-   * A API esta vendo o IP PUBLICO do cliente nas rotas da loja (janela movel
-   * em memoria, a mesma classificacao do diagnostico da R0). Enquanto for
-   * falso, nenhuma frase do painel pode prometer "mesma internet".
-   */
-  clientIpTrusted?: boolean;
-  /** Ponto focal da capa, 0-100 em cada eixo. Ausente = centro (50/50). */
-  coverFocal?: { x: number; y: number };
-  /**
-   * Por que "Exigir conta" nao pode valer agora: o login da filial esta
-   * desligado, ou a capacidade de login da plataforma esta indisponivel.
-   * `null` = a exigencia vale (ou nao foi ligada).
-   */
-  /**
-   * Por que "exigir conta" nao vale agora. `REGISTRATION_CAPPED` (revisao de
-   * seguranca da R1+R2, M1): o teto de cadastro da hora fechou — cliente NOVO
-   * pede como visitante ate a hora virar; quem tem conta continua entrando.
-   */
-  requireAccountBlockedReason?:
-    | null
-    | "LOGIN_DISABLED"
-    | "LOGIN_UNAVAILABLE"
-    | "REGISTRATION_CAPPED";
-};
 
-export type StorefrontConfigInput = StorefrontCaps & StorefrontV5ConfigInput & {
-  enabled: boolean;
-  autoAccept: boolean;
-  acceptsDelivery: boolean;
-  acceptsPickup: boolean;
-  minOrderCents: number;
-  prepMinutesMin: number;
-  prepMinutesMax: number;
-  notice: string | null;
-  theme: "light" | "dark" | "auto";
-  onlinePixMode: "DISABLED" | "OFFERED" | "REQUIRED";
-  prepayAboveCents: number;
-  acceptsVoucher: boolean;
-  acceptsOnlineCard: boolean;
-  acceptsCashOnDelivery: boolean;
-  acceptsCardOnDelivery: boolean;
-  acceptsPixOnDelivery: boolean;
-  paymentFirst: boolean;
-  cardMaxInstallments: number;
-  cardMinInstallmentCents: number;
-  logoUrl: string | null;
-  coverUrl: string | null;
-  description: string | null;
-  /** `null` limpa o telefone; ausente nao mexe — a mesma regra de `notice`. */
-  contactPhone: string | null;
-  /**
-   * Gesto, nao estado: o servidor aplica o conjunto conservador e nao guarda
-   * "estou em modo defensivo". Guardar criaria uma segunda verdade sobre os
-   * mesmos tetos, e as duas divergiriam no primeiro ajuste manual.
-   */
-  defensiveMode: boolean;
-  /**
-   * Ponto focal da CAPA, inteiros 0-100 (contrato c3, `CoverFocalDto`). O
-   * servidor grava e a loja publicada o usa como `object-position` do topo.
-   * Ausente nao mexe. O logo NAO tem ponto focal: a loja o recorta no
-   * circulo, e nenhum servidor guardaria um ponto inventado aqui.
-   */
-  coverFocal?: { x: number; y: number };
-};
+export type StorefrontConfigInput = StorefrontCaps &
+  StorefrontV5ConfigInput & {
+    enabled: boolean;
+    autoAccept: boolean;
+    acceptsDelivery: boolean;
+    acceptsPickup: boolean;
+    minOrderCents: number;
+    prepMinutesMin: number;
+    prepMinutesMax: number;
+    notice: string | null;
+    theme: "light" | "dark" | "auto";
+    onlinePixMode: "DISABLED" | "OFFERED" | "REQUIRED";
+    prepayAboveCents: number;
+    acceptsVoucher: boolean;
+    acceptsOnlineCard: boolean;
+    acceptsCashOnDelivery: boolean;
+    acceptsCardOnDelivery: boolean;
+    acceptsPixOnDelivery: boolean;
+    paymentFirst: boolean;
+    cardMaxInstallments: number;
+    cardMinInstallmentCents: number;
+    logoUrl: string | null;
+    coverUrl: string | null;
+    description: string | null;
+    /** `null` limpa o telefone; ausente nao mexe — a mesma regra de `notice`. */
+    contactPhone: string | null;
+    /**
+     * Gesto, nao estado: o servidor aplica o conjunto conservador e nao guarda
+     * "estou em modo defensivo". Guardar criaria uma segunda verdade sobre os
+     * mesmos tetos, e as duas divergiriam no primeiro ajuste manual.
+     */
+    defensiveMode: boolean;
+    /**
+     * Ponto focal da CAPA, inteiros 0-100 (contrato c3, `CoverFocalDto`). O
+     * servidor grava e a loja publicada o usa como `object-position` do topo.
+     * Ausente nao mexe. O logo NAO tem ponto focal: a loja o recorta no
+     * circulo, e nenhum servidor guardaria um ponto inventado aqui.
+     */
+    coverFocal?: { x: number; y: number };
+  };
 
 // ── Promocoes da filial (cupom) ────────────────────────────────────────────
 

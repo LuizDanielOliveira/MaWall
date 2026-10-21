@@ -1,7 +1,4 @@
-import type {
-  ChannelFinanceResult,
-  ChannelFinanceUnavailable,
-} from "./api";
+import type { ChannelFinanceResult, ChannelFinanceUnavailable } from "./api";
 import { addCalendarDays } from "../ui/formatters";
 
 /**
@@ -35,7 +32,10 @@ export function daysBetween(range: FinanceRange): number {
  * Recorta o periodo ao teto do parceiro, mantendo o FIM (o operador quer o
  * mais recente). Devolve tambem se houve recorte, para a tela avisar.
  */
-export function clampRange(range: FinanceRange, maxDays: number): {
+export function clampRange(
+  range: FinanceRange,
+  maxDays: number,
+): {
   range: FinanceRange;
   clamped: boolean;
 } {
@@ -49,8 +49,6 @@ export function clampRange(range: FinanceRange, maxDays: number): {
     clamped: true,
   };
 }
-
-
 
 /**
  * Polling dos pedidos de conciliacao sob demanda: 30 s, dobrando ate o teto
@@ -69,9 +67,16 @@ export function onDemandPollInterval(attempt: number): number {
 
 /** Ha pedido ainda sem arquivo? E o que mantem o polling vivo. */
 export function hasPendingOnDemand(
-  items: ReadonlyArray<{ downloadPath: string | null }> | undefined,
+  items:
+    | ReadonlyArray<{
+        downloadPath: string | null;
+        downloadAvailable?: boolean;
+      }>
+    | undefined,
 ): boolean {
-  return Boolean(items?.some((item) => !item.downloadPath));
+  return Boolean(
+    items?.some((item) => !item.downloadAvailable && !item.downloadPath),
+  );
 }
 
 /**

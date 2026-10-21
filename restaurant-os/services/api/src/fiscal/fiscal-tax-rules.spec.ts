@@ -1,5 +1,9 @@
 import { emptyFiscalCodes, type FiscalCodes } from './fiscal-codes';
-import { fiscalTaxIssues } from './fiscal-tax-rules';
+import {
+  fiscalTaxIssues,
+  fiscalTaxRulesValidity,
+  fiscalTaxRulesYearSupported,
+} from './fiscal-tax-rules';
 
 const context = { state: 'SP', date: new Date('2026-10-21T15:00:00Z') };
 const normal: FiscalCodes = {
@@ -24,6 +28,46 @@ const normal: FiscalCodes = {
 };
 
 describe('regras tributarias NFC-e compartilhadas entre prontidao e emissao', () => {
+  it.each([
+    ['SP', '2026-10-01T02:59:59Z', '2026-09-30', 'SUPPORTED'],
+    ['SP', '2026-10-01T03:00:00Z', '2026-10-01', 'UPDATE_DUE'],
+    ['SP', '2027-01-01T02:59:59Z', '2026-12-31', 'UPDATE_DUE'],
+    ['SP', '2027-01-01T03:00:00Z', '2027-01-01', 'UNSUPPORTED'],
+    ['AC', '2027-01-01T04:59:59Z', '2026-12-31', 'UPDATE_DUE'],
+    ['AC', '2027-01-01T05:00:00Z', '2027-01-01', 'UNSUPPORTED'],
+    ['MT', '2027-01-01T03:59:59Z', '2026-12-31', 'UPDATE_DUE'],
+    ['MT', '2027-01-01T04:00:00Z', '2027-01-01', 'UNSUPPORTED'],
+    ['SP', '2028-01-01T12:00:00Z', '2028-01-01', 'UNSUPPORTED'],
+  ])(
+    'vigencia em %s no instante %s usa o dia civil %s',
+    (state, instant, day, status) => {
+      const taxContext = { state, date: new Date(instant) };
+      expect(fiscalTaxRulesValidity(taxContext)).toEqual({
+        version: 'nfce-rtc-2026-v1',
+        supportedThrough: '2026-12-31',
+        changesFrom: '2027-01-01',
+        emissionDate: day,
+        status,
+        owner: 'MAWALL',
+      });
+      expect(fiscalTaxRulesYearSupported(taxContext)).toBe(
+        status !== 'UNSUPPORTED',
+      );
+    },
+  );
+
+  it.each([1, 2, 3, 4])(
+    'CRT %s fora da vigencia nao pede que o contador preencha parametros de 2026',
+    (regime) => {
+      expect(
+        fiscalTaxIssues(emptyFiscalCodes(), regime, {
+          state: 'SP',
+          date: new Date('2027-01-01T12:00:00Z'),
+        }),
+      ).toEqual([{ field: 'cstIbsCbs', reason: 'TAX_RULES_YEAR_UNSUPPORTED' }]);
+    },
+  );
+
   it('aceita configuracao normal completa sem inferir aliquotas', () => {
     expect(fiscalTaxIssues(normal, 3, context)).toEqual([]);
     expect(

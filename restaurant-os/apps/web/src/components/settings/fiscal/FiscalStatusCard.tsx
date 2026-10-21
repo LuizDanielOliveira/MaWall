@@ -2,6 +2,7 @@ import { ArrowRight, Check, CircleDashed, ReceiptText } from "lucide-react";
 import { useId, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import type { FiscalBlocker, FiscalReadiness } from "../../../lib/fiscal-api";
+import { formatDate } from "../../../ui/formatters";
 import { RollingNumber } from "../../../ui/components/RollingNumber";
 import {
   blockerCount,
@@ -186,6 +187,18 @@ export function FiscalStatusCard({
       {readiness.profile.sefazEnvironment === "HOMOLOGACAO" ? (
         <p className="fsc-notice is-info">
           {t("fiscal.state.homologationWarning")}
+        </p>
+      ) : null}
+
+      {readiness.taxRules?.status === "UPDATE_DUE" ? (
+        <p className="fsc-notice is-info" data-fiscal-rules-update>
+          {t("fiscal.state.taxRulesUpdateDue", {
+            supportedThrough: formatDate(
+              readiness.taxRules.supportedThrough,
+              "UTC",
+            ),
+            changesFrom: formatDate(readiness.taxRules.changesFrom, "UTC"),
+          })}
         </p>
       ) : null}
 

@@ -209,7 +209,7 @@ test("a cobertura mede contra a evidencia mais FORTE, nao contra a local", () =>
   assert.match(verdict.source, /PRODUCAO/u);
   assert.equal(verdict.uncovered, 22);
   assert.match(verdict.failure, /210 migrations/u);
-  assert.match(verdict.failure, /22 migrations nunca foram exercitadas/u);
+  assert.match(verdict.failure, /22 migrations estao sem evidencia valida/u);
   // O numero errado que ele imprimia antes nao pode voltar.
   assert.doesNotMatch(verdict.failure, /54 migrations/u);
 });

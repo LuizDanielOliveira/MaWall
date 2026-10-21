@@ -1,6 +1,5 @@
 import { EscPosBuilder } from '../../printing/escpos-encoder';
 import {
-  approximateTaxesFromXml,
   decimalToCents,
   formatCnpj,
   formatCpf,
@@ -23,15 +22,6 @@ describe('o DANFE NFC-e (F5): conversores e o QR da termica', () => {
     );
     expect(formatCnpj('11222333000181')).toBe('11.222.333/0001-81');
     expect(formatCpf('12345678909')).toBe('123.456.789-09');
-  });
-
-  it('acha os tributos aproximados no total do XML autorizado', () => {
-    const xml = Buffer.from(
-      '<nfeProc><NFe><infNFe><det><imposto><vTotTrib>1.00</vTotTrib></imposto></det>' +
-        '<total><ICMSTot><vNF>25.00</vNF><vTotTrib>3.45</vTotTrib></ICMSTot></total></infNFe></NFe></nfeProc>',
-    );
-    expect(approximateTaxesFromXml(xml)).toBe(345);
-    expect(approximateTaxesFromXml(Buffer.from('<nfeProc/>'))).toBeNull();
   });
 
   it('o QR sai no comando GS ( k do modelo 2, com o tamanho e os dados exatos', () => {

@@ -77,7 +77,7 @@ const SAFE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 /** A chave de acesso da NFC-e (modelo 65), com CNPJ alfanumerico. */
 const ACCESS_KEY = /^[0-9]{6}[0-9A-Z]{12}[0-9]{2}65[0-9]{22}$/;
 const KEY_SHAPE =
-  /^fiscal-xml\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/(20[0-9]{2})\/(0[1-9]|1[0-2])\/([0-9A-Z]{44})-(nfce|cancelamento)\.xml$/;
+  /^fiscal-xml\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/(20[0-9]{2})\/(0[1-9]|1[0-2])\/([0-9A-Z]{44})-(nfce(?:-[0-9a-f]{64})?|cancelamento)\.xml$/;
 const VOID_KEY_SHAPE =
   /^fiscal-xml\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/(20[0-9]{2})\/inutilizacoes\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\.xml$/;
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -104,6 +104,8 @@ export function buildFiscalXmlKey(input: {
   scope: FiscalXmlScope;
   accessKey: string;
   kind: FiscalXmlKind;
+  /** A validated replacement preserves the invalid legacy object untouched. */
+  revisionSha256?: string;
 }): string {
   const { tenantId, branchId } = assertScope(input.scope);
   if (!ACCESS_KEY.test(input.accessKey)) {
@@ -120,7 +122,19 @@ export function buildFiscalXmlKey(input: {
       'Chave de acesso com mes de emissao invalido.',
     );
   }
-  const suffix = input.kind === 'AUTHORIZATION' ? 'nfce' : 'cancelamento';
+  if (
+    input.revisionSha256 &&
+    (input.kind !== 'AUTHORIZATION' || !SHA256.test(input.revisionSha256))
+  ) {
+    throw new FiscalXmlStorageError(
+      FISCAL_XML_ERROR.KEY_INVALID,
+      'Hash da revisao fiscal invalido.',
+    );
+  }
+  const suffix =
+    input.kind === 'AUTHORIZATION'
+      ? `nfce${input.revisionSha256 ? `-${input.revisionSha256}` : ''}`
+      : 'cancelamento';
   return `${FISCAL_XML_ROOT}/${tenantId}/${branchId}/${year}/${month}/${input.accessKey}-${suffix}.xml`;
 }
 

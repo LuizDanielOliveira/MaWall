@@ -59,6 +59,8 @@ const enUSFiscal = {
       },
       homologationWarning:
         "Test environment: receipts are for testing only and have no fiscal validity. Enabling this environment does not activate official production receipts.",
+      taxRulesUpdateDue:
+        "This version's calculation rules cover receipts issued through {{supportedThrough}}. Tax reform requires a MaWall update from {{changesFrom}}. The MaWall team must complete this update before the new period; changing account details alone does not resolve it. This notice does not block receipts for the current period.",
       steps: {
         label: "Tax receipt stages",
         cadastro: "Setup",
@@ -83,7 +85,7 @@ const enUSFiscal = {
       TAX_RULES_YEAR_UNSUPPORTED: {
         title: "Update MaWall tax rules",
         detail:
-          "Issuance is blocked because the implemented tax rules do not cover this date. The MaWall team must update the calculation before releasing new receipts.",
+          "Issuance is blocked because the implemented tax rules do not cover this date. The MaWall team must update calculations, totals and tax regime rules before releasing new receipts. Changing account details alone does not resolve it.",
       },
       TAX_CONFIGURATION_INVALID: {
         title: "Review item taxation",
@@ -807,6 +809,13 @@ const enUSFiscal = {
         CANCELLED: "Receipt cancelled",
         DISCARDED: "This bill did not generate a receipt",
       },
+      providerPrintHint:
+        "Open the original Focus DANFE, print it, and check the paper before confirming.",
+      providerPrintWaiting:
+        "The original DANFE is not available yet. Waiting for the provider; retry from the receipt if the wait continues.",
+      providerPrint: "Open original DANFE to print",
+      paperConfirmed: "I confirmed the paper was printed",
+      paperRecorded: "Printing confirmed on this register.",
       contingencyHint:
         "SEFAZ was offline. Print and hand it over: the confirmation arrives on its own.",
       print: "Print receipt",

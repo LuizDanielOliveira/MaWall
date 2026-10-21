@@ -305,6 +305,43 @@ function expectRefusal(sale: NfceSale, code: NfceBuildErrorCode) {
 }
 
 describe('montador da NFC-e no formato da Focus NFe', () => {
+  it.each([1, 2, 3, 4])(
+    'CRT %s recusa o periodo antes de exigir configuracao tributaria de itens',
+    (taxRegime) => {
+      const error = expectRefusal(
+        mesa({
+          issuedAt: new Date('2027-01-01T03:00:00Z'),
+          emitter: { ...SIMPLES_SP, taxRegime },
+          lines: [burger({ categoryCodes: null, productCodes: null })],
+        }),
+        NFCE_BUILD_ERROR.TAX_RULES_YEAR_UNSUPPORTED,
+      );
+      expect(error.detail).toEqual({
+        taxRulesVersion: 'nfce-rtc-2026-v1',
+        supportedThrough: '2026-12-31',
+        emissionDate: '2027-01-01',
+      });
+    },
+  );
+
+  it.each([
+    ['SP', '2027-01-01T02:59:59Z', '2027-01-01T03:00:00Z'],
+    ['MT', '2027-01-01T03:59:59Z', '2027-01-01T04:00:00Z'],
+    ['AC', '2027-01-01T04:59:59Z', '2027-01-01T05:00:00Z'],
+  ])(
+    'emissao em %s preserva total e arredondamento de 2026 ate a virada civil',
+    (state, before, after) => {
+      const emitter = { ...SIMPLES_SP, state };
+      const body = buildNfceBody(mesa({ emitter, issuedAt: new Date(before) }));
+      expect(body.totalCents).toBe(6100);
+      expect(body.body.data_emissao).toContain('2026-12-31T23:59:59');
+      expectRefusal(
+        mesa({ emitter, issuedAt: new Date(after) }),
+        NFCE_BUILD_ERROR.TAX_RULES_YEAR_UNSUPPORTED,
+      );
+    },
+  );
+
   it('mesa no Simples com servico, desconto, troco e Point Mini: o corpo e o golden byte a byte', () => {
     const result = buildNfceBody(mesa());
     expect(

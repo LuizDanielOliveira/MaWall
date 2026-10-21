@@ -85,6 +85,21 @@ function setup(environment = 'HOMOLOGACAO', storage = true, proof = false) {
 }
 
 describe('prontidao fiscal exige guarda e ensaio antes de producao', () => {
+  it('antecipa a atualizacao sem bloquear a ativacao no periodo implementado', async () => {
+    const { service } = setup();
+    const result = await service.readiness(USER, NOW);
+    expect(result.state).toBe('READY_TO_ENABLE');
+    expect(result.blockers).toEqual([]);
+    expect(result.taxRules).toEqual({
+      version: 'nfce-rtc-2026-v1',
+      supportedThrough: '2026-12-31',
+      changesFrom: '2027-01-01',
+      emissionDate: '2026-10-17',
+      status: 'UPDATE_DUE',
+      owner: 'MAWALL',
+    });
+  });
+
   it('regras fiscais de outro ano sao pendencia MaWall, nao um pedido de trocar aliquota ao contador', async () => {
     const { service } = setup();
     const result = await service.readiness(
@@ -95,11 +110,39 @@ describe('prontidao fiscal exige guarda e ensaio antes de producao', () => {
       code: 'TAX_RULES_YEAR_UNSUPPORTED',
       owner: 'MAWALL',
     });
+    expect(result.state).toBe('NOT_ENABLED');
+    expect(result.taxRules.status).toBe('UNSUPPORTED');
+    expect(result.taxRules.emissionDate).toBe('2027-01-01');
     expect(
       result.blockers.some(
         (blocker) => blocker.code === 'TAX_CONFIGURATION_INVALID',
       ),
     ).toBe(false);
+  });
+
+  it('filial ja habilitada deixa de estar ENABLED ao vencer a matriz, sem desabilitar o cadastro', async () => {
+    const { service, prisma } = setup();
+    const profile = await prisma.branchFiscalProfile.findUnique();
+    prisma.branchFiscalProfile.findUnique.mockResolvedValue({
+      ...profile,
+      state: 'AC',
+      issuanceEnabledAt: NOW,
+    } as never);
+    const before = await service.readiness(
+      USER,
+      new Date('2027-01-01T04:59:59Z'),
+    );
+    const after = await service.readiness(
+      USER,
+      new Date('2027-01-01T05:00:00Z'),
+    );
+    expect(before.state).toBe('ENABLED');
+    expect(after.state).toBe('NOT_ENABLED');
+    expect(after.cadastroComplete).toBe(true);
+    expect(after.profile.issuanceEnabledAt).toEqual(NOW);
+    expect(after.blockers).toEqual([
+      { code: 'TAX_RULES_YEAR_UNSUPPORTED', owner: 'MAWALL' },
+    ]);
   });
   it('cadastro de codigos sem parametros de calculo bloqueia prontidao e reduz cobertura', async () => {
     const { service, prisma } = setup();

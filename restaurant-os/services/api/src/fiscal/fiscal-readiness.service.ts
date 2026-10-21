@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import {
   fiscalTaxIssues,
-  fiscalTaxRulesYearSupported,
+  fiscalTaxRulesValidity,
   type FiscalTaxIssue,
 } from './fiscal-tax-rules';
 import type { JwtPayload } from '../auth/auth.types';
@@ -275,7 +275,11 @@ export class FiscalReadinessService {
         truncated: taxProducts.length > READINESS_LISTED_PRODUCTS,
       });
     const cadastroComplete = blockers.length === 0;
-    if (!fiscalTaxRulesYearSupported({ state: profile?.state, date: now })) {
+    const taxRules = fiscalTaxRulesValidity({
+      state: profile?.state,
+      date: now,
+    });
+    if (taxRules.status === 'UNSUPPORTED') {
       blockers.push({ code: 'TAX_RULES_YEAR_UNSUPPORTED', owner: 'MAWALL' });
     }
 
@@ -349,6 +353,7 @@ export class FiscalReadinessService {
       state,
       cadastroComplete,
       blockers,
+      taxRules,
       profile: {
         exists: profile !== null,
         missingFields: profileFields,

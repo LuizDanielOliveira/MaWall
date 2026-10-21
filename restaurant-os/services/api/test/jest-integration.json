@@ -107,6 +107,7 @@
     "<rootDir>/fiscal/fiscal-email.integration.spec.ts",
     "<rootDir>/forensics/forensics.service.spec.ts",
     "<rootDir>/integrations/channel-finance-ledger.integration.spec.ts",
+    "<rootDir>/integrations/channel-scheduled-orders.integration.spec.ts",
     "<rootDir>/integrations/channel-shipping-request-race.integration.spec.ts",
     "<rootDir>/integrations/channel-logistics-reporter.integration.spec.ts",
     "<rootDir>/integrations/channel-order-progress.integration.spec.ts",

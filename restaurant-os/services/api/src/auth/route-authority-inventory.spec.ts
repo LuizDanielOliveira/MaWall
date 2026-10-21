@@ -447,7 +447,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /integrations/connections/:publicId/finance/reconciliation/on-demand | report.view',
   'GET /integrations/connections/:publicId/finance/reconciliation/on-demand/:requestId | report.view',
   'GET /integrations/connections/:publicId/finance/sales | report.view',
-  'GET /integrations/connections/:publicId/finance/sales.csv | report.view',
+  'GET /integrations/connections/:publicId/finance/sales.csv | report.view+report.export',
   'GET /integrations/connections/:publicId/finance/settlements | report.view',
   'GET /integrations/connections/:publicId/merchant/interruptions | settings.view | ReleaseCapabilityGuard',
   'GET /integrations/connections/:publicId/merchant/opening-hours | settings.view | ReleaseCapabilityGuard',

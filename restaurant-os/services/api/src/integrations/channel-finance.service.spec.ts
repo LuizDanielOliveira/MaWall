@@ -905,6 +905,71 @@ describe('ChannelFinanceService.events / settlements / reconciliation', () => {
 });
 
 describe('salesReportToCsv', () => {
+  it.each([
+    '=1+1',
+    '+SUM(1)',
+    '-1+2',
+    '@SUM(1)',
+    ' \t=1',
+    '\r\n=1',
+    '\uFEFF=1',
+    '\u000b=1',
+    '="x;y"',
+    'texto;"aspas"\r\nlinha',
+    'retorno\risolado',
+  ])(
+    'keeps text inert and round-trippable without changing signed money: %j',
+    async (value) => {
+      const h = buildHarness({
+        adapter: {
+          fetchSales: async () => ({
+            page: 1,
+            size: 1,
+            total: 1,
+            pageCount: 1,
+            beginSalesDate: '2025-08-01',
+            endSalesDate: '2025-08-08',
+            sales: [structuredClone(SALE)],
+          }),
+        },
+      });
+      const report = await h.service.sales(USER, 'pub-1', {
+        beginDate: '2025-08-01',
+        endDate: '2025-08-08',
+      });
+      if ('unavailable' in report) throw new Error('Expected sales fixture');
+      const row = report.rows[0];
+      Object.assign(row.sale, {
+        id: value,
+        shortId: value,
+        createdAt: value,
+        currentStatus: value,
+        salesChannel: value,
+      });
+      row.sale.delivery.logisticProvider = value;
+      row.partner.commissionCents = -1;
+      row.partner.paymentFeeCents = 0;
+      row.partner.subsidyCents = 1;
+      const csv = salesReportToCsv(report);
+      const expected =
+        value.startsWith('texto') || value.startsWith('retorno')
+          ? value
+          : `'${value}`;
+      const expectedCsv: Record<string, string> = {
+        '\r\n=1': '"\'\r\n=1"',
+        '="x;y"': '"\'=""x;y"""',
+        'texto;"aspas"\r\nlinha': '"texto;""aspas""\r\nlinha"',
+        'retorno\risolado': '"retorno\risolado"',
+      };
+      const fields = Array<string>(6).fill(expectedCsv[value] ?? expected);
+      expect(
+        csv.endsWith(
+          `${fields.join(';')};59.80;0.00;-0.99;-0.01;0.00;0.01;50.71;;;;;\r\n`,
+        ),
+      ).toBe(true);
+    },
+  );
+
   it('uma linha por venda, com a nossa conta ao lado e divergencia; valores em reais com ponto', () => {
     const csv = salesReportToCsv({
       range: { beginDate: '2025-08-01', endDate: '2025-08-08' },

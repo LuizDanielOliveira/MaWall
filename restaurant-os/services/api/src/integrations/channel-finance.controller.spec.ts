@@ -1,6 +1,6 @@
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
-import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { GUARDS_METADATA, HEADERS_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import {
   ReleaseCapabilityGuard,
@@ -8,6 +8,7 @@ import {
 } from '../config/release-capability.guard';
 import { handlerOf } from '../testing/controller-metadata';
 import { ChannelFinanceController } from './channel-finance.controller';
+import { PermissionGuard } from '../auth/guards/permission.guard';
 
 /**
  * O DEFEITO QUE ESTE SPEC PRENDE (29/08/2026).
@@ -71,6 +72,166 @@ const LEITURAS = [
   'onDemandStatus',
   'exportSales',
 ] as const;
+
+describe('ChannelFinanceController — authoritative export permissions', () => {
+  function setup(permissions: string[]) {
+    const user = {
+      sub: 'user',
+      tenantId: 'tenant',
+      branchId: 'branch',
+      email: 'user@example.test',
+      authVersion: 1,
+    };
+    const authUser = { ...user, id: user.sub, permissions };
+    const request = { user, authUser };
+    const context = {
+      ...contextFor('exportSales'),
+      switchToHttp: () => ({ getRequest: () => request }),
+    } as ExecutionContext;
+    return {
+      context,
+      authUser,
+      guard: new PermissionGuard(new Reflector(), {} as never),
+    };
+  }
+
+  it.each(
+    [[], ['report.view'], ['report.export']].map((permissions) => ({
+      permissions,
+    })),
+  )('rejects incomplete permissions: $permissions', async ({ permissions }) => {
+    const { guard, context } = setup(permissions);
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('permits view + export and rejects the same live session after export is revoked', async () => {
+    const { guard, context, authUser } = setup([
+      'report.view',
+      'report.export',
+    ]);
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    authUser.permissions = ['report.view'];
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(guardChain('exportSales')).toContain(PermissionGuard);
+  });
+});
+
+describe('partner financial downloads use the authoritative export permission', () => {
+  const fileUrl = 'https://files.example.test/finance.csv.gz?signature=fixture';
+  const monthly = Object.freeze({
+    file: Object.freeze({ downloadPath: fileUrl }),
+    summary: { rows: 1 },
+  });
+  const status = Object.freeze({
+    requestId: 'request',
+    status: 'ready',
+    downloadPath: fileUrl,
+    summary: { rows: 1 },
+  });
+  const pending = Object.freeze({
+    requestId: 'pending',
+    status: 'pending',
+    downloadPath: null,
+  });
+  const finance = {
+    reconciliation: async () => monthly,
+    requestOnDemand: async () => status,
+    onDemandStatus: async () => status,
+    listOnDemand: async () => ({ items: [status, pending] }),
+  };
+  const controller = new ChannelFinanceController(finance as never);
+
+  async function readAll(permissions: string[]) {
+    // JWT claims never supply permissions; only the guard's current user does.
+    const request = {
+      user: { permissions: ['report.view', 'report.export'] },
+      authUser: { permissions },
+    } as never;
+    const user = {} as never;
+    const reconciliation = await controller.reconciliation(
+      user,
+      'connection',
+      request,
+      '2026-10',
+    );
+    const created = await controller.requestOnDemand(
+      user,
+      'connection',
+      { beginDate: '2026-10-01', endDate: '2026-10-02' },
+      request,
+    );
+    const read = await controller.onDemandStatus(
+      user,
+      'connection',
+      'request',
+      request,
+    );
+    const list = await controller.listOnDemand(user, 'connection', request);
+    if (
+      'unavailable' in reconciliation ||
+      'unavailable' in created ||
+      'unavailable' in read
+    )
+      throw new Error('Expected fixtures');
+    return [reconciliation.file, created, read, ...list.items];
+  }
+
+  it.each(
+    [['report.view'], ['report.export'], ['settings.manage'], []].map(
+      (permissions) => ({ permissions }),
+    ),
+  )(
+    'redacts cached URLs for $permissions and preserves ready/pending metadata',
+    async ({ permissions }) => {
+      const results = await readAll(permissions);
+      expect(results.map((row) => row.downloadPath)).toEqual([
+        null,
+        null,
+        null,
+        null,
+        null,
+      ]);
+      expect(results.map((row) => row.downloadAvailable)).toEqual([
+        true,
+        true,
+        true,
+        true,
+        false,
+      ]);
+      expect(monthly.file.downloadPath).toBe(fileUrl);
+      expect(status.downloadPath).toBe(fileUrl);
+    },
+  );
+
+  it('does not reuse an authorized cached response after permission is revoked', async () => {
+    const authorized = await readAll(['report.view', 'report.export']);
+    expect(
+      authorized.slice(0, 4).every((row) => row.downloadPath === fileUrl),
+    ).toBe(true);
+    const revoked = await readAll(['report.view']);
+    expect(revoked.every((row) => row.downloadPath === null)).toBe(true);
+  });
+
+  it.each([
+    'reconciliation',
+    'requestOnDemand',
+    'listOnDemand',
+    'onDemandStatus',
+  ] as const)('%s disables HTTP caching of signed URLs', (method) => {
+    const headers: Array<{ name: string; value: string }> = Reflect.getMetadata(
+      HEADERS_METADATA,
+      handlerOf(ChannelFinanceController.prototype, method),
+    );
+    expect(headers).toContainEqual({
+      name: 'Cache-Control',
+      value: 'no-store',
+    });
+  });
+});
 
 describe('ChannelFinanceController — leitura financeira sem a trava de escrita', () => {
   it.each(LEITURAS)(

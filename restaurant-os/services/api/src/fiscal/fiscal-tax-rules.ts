@@ -29,6 +29,22 @@ export type FiscalTaxIssue = {
 };
 export type FiscalTaxContext = { state?: string | null; date?: Date };
 
+// Version the implemented matrix, not the accountant's configuration. Updating
+// this boundary requires new tax/payload rules and their regression evidence.
+export const NFCE_TAX_RULES_VERSION = 'nfce-rtc-2026-v1';
+export const NFCE_TAX_RULES_SUPPORTED_THROUGH = '2026-12-31';
+export const NFCE_TAX_RULES_CHANGES_FROM = '2027-01-01';
+const NFCE_TAX_RULES_REVIEW_FROM = '2026-10-01';
+
+export type FiscalTaxRulesValidity = {
+  version: string;
+  supportedThrough: string;
+  changesFrom: string;
+  emissionDate: string | null;
+  status: 'SUPPORTED' | 'UPDATE_DUE' | 'UNSUPPORTED';
+  owner: 'MAWALL';
+};
+
 function fiscalTaxRuleDay(context: FiscalTaxContext): string | undefined {
   const state = context.state ?? '';
   return context.date
@@ -43,7 +59,27 @@ export function fiscalTaxRulesYearSupported(
   context: FiscalTaxContext,
 ): boolean {
   const day = fiscalTaxRuleDay(context);
-  return !day || day < '2027-01-01';
+  return !day || day < NFCE_TAX_RULES_CHANGES_FROM;
+}
+
+/** Civil date of the issuer, shared by readiness and final emission. */
+export function fiscalTaxRulesValidity(
+  context: FiscalTaxContext,
+): FiscalTaxRulesValidity {
+  const day = fiscalTaxRuleDay(context);
+  return {
+    version: NFCE_TAX_RULES_VERSION,
+    supportedThrough: NFCE_TAX_RULES_SUPPORTED_THROUGH,
+    changesFrom: NFCE_TAX_RULES_CHANGES_FROM,
+    emissionDate: day ?? null,
+    status:
+      day && day >= NFCE_TAX_RULES_CHANGES_FROM
+        ? 'UNSUPPORTED'
+        : day && day >= NFCE_TAX_RULES_REVIEW_FROM
+          ? 'UPDATE_DUE'
+          : 'SUPPORTED',
+    owner: 'MAWALL',
+  };
 }
 
 // MOC 7 N12-30/N12a-20, NT2026.002 v1.11 / NT2023.003 v1.40.
@@ -61,6 +97,10 @@ export function fiscalTaxIssues(
   regime: number | null | undefined,
   context: FiscalTaxContext = {},
 ): FiscalTaxIssue[] {
+  // Do not tell the accountant to fix a 2027 record using a 2026 matrix.
+  // The implementation must first support the actual issuance period.
+  if (!fiscalTaxRulesYearSupported(context))
+    return [{ field: 'cstIbsCbs', reason: 'TAX_RULES_YEAR_UNSUPPORTED' }];
   const issues: FiscalTaxIssue[] = [];
   const add = (field: FiscalCodeField, reason: FiscalTaxIssueReason) => {
     if (
@@ -159,11 +199,6 @@ export function fiscalTaxIssues(
 
   // Use the same civil date that the XML emits, including the western UFs.
   const day = fiscalTaxRuleDay(context);
-  if (day && day >= '2027-01-01') {
-    // The 2027 transition changes fiscal totals and Simples treatment. Refuse
-    // to silently reuse 2026 pricing/totals until that version is implemented.
-    add('cstIbsCbs', 'TAX_RULES_YEAR_UNSUPPORTED');
-  }
   if (regime === 3) {
     const cst = codes.cstIbsCbs;
     const classification = codes.cClassTrib
@@ -187,7 +222,7 @@ export function fiscalTaxIssues(
         need(field);
       // Source: NT2025.002 v1.52 UB18-10, UB37-10, UB56-10. Validate input,
       // not a default: missing accountant configuration is still a blocker.
-      if (!day || day < '2027-01-01') {
+      if (!day || day < NFCE_TAX_RULES_CHANGES_FROM) {
         for (const [field, expected] of [
           ['ibsUfRate', 1000n],
           ['ibsMunRate', 0n],

@@ -52,6 +52,8 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import process from "node:process";
+import { schemaIdentity } from "./lib/schema-identity.mjs";
+import { assessLocalRecoveryEvidence } from "./lib/local-recovery-evidence.mjs";
 
 import {
   FINANCIAL_TABLES,
@@ -165,8 +167,23 @@ async function main(argv = process.argv.slice(2)) {
   };
 
   if (!coverageOnly) {
+    const beforeLocalFreshness = failures.length;
     report.freshness = await auditDrillFreshness();
+    const localDumpProblems = failures.splice(beforeLocalFreshness);
     report.productionEvidence = await loadProductionEvidence();
+    report.localSchemaEvidence = assessLocalRecoveryEvidence(
+      (await collectEvidenceDocuments()).documents,
+      schemaIdentity(migrationsDirectory),
+    );
+    report.freshness.problems = localDumpProblems;
+    if (
+      report.localSchemaEvidence.restore?.counts &&
+      report.freshness.dumps === 0
+    )
+      notes.push(
+        "Sem dump avulso neste clone; o ensaio LOCAL versionado comprova a recuperacao deste schema com dados sinteticos.",
+      );
+    else failures.push(...localDumpProblems);
     for (const problem of report.productionEvidence.problems) {
       failures.push(problem);
     }
@@ -179,9 +196,19 @@ async function main(argv = process.argv.slice(2)) {
       localDrillMigrations:
         report.freshness.drill?.migrationsAtDrillTime ?? null,
       productionRestore: report.productionEvidence.restore,
+      localSchemaRestore: report.localSchemaEvidence.restore,
     });
     report.restoreCoverage = verdict;
     if (verdict.failure) failures.push(verdict.failure);
+    report.productionRestoreCoverage = restoreCoverageVerdict({
+      migrationsInRepository,
+      productionRestore: report.productionEvidence.restore,
+    });
+    if (
+      report.productionRestoreCoverage.failure &&
+      report.productionRestoreCoverage.failure !== verdict.failure
+    )
+      failures.push(`PRODUCAO: ${report.productionRestoreCoverage.failure}`);
 
     report.recoveryObjectives = await buildObjectives(
       report.freshness,
@@ -189,6 +216,9 @@ async function main(argv = process.argv.slice(2)) {
       await readRollbackDrills(),
     );
   }
+
+  report.problems = [...failures];
+  report.notes = [...notes];
 
   if (asJson) {
     console.log(JSON.stringify(report, null, 2));
@@ -391,8 +421,15 @@ export function restoreCoverageVerdict({
   migrationsInRepository,
   localDrillMigrations = null,
   productionRestore = null,
+  localSchemaRestore = null,
 }) {
   const candidates = [];
+  if (localSchemaRestore?.counts) {
+    candidates.push({
+      migrations: localSchemaRestore.migrationsAtDrillTime,
+      source: `ensaio LOCAL com identidade do schema (${localSchemaRestore.file})`,
+    });
+  }
   if (typeof localDrillMigrations === "number") {
     candidates.push({
       migrations: localDrillMigrations,
@@ -469,7 +506,7 @@ export function restoreCoverageVerdict({
     failure:
       uncovered > 0
         ? `A evidencia mais forte de restore (${strongest.source}) cobriu ${strongest.migrations} migrations ` +
-          `e o repositorio tem ${migrationsInRepository}. ${uncovered} migrations nunca foram exercitadas num restore.`
+          `e o repositorio tem ${migrationsInRepository}. ${uncovered} migrations estao sem evidencia valida de restore neste conjunto de provas.`
         : null,
   };
 }
@@ -815,6 +852,16 @@ function printHuman(value) {
     );
     console.log(
       `   migrations exercitadas    : ${value.restoreCoverage.migrationsExercised ?? "DESCONHECIDO"} de ${value.migrationsInRepository}`,
+    );
+  }
+
+  if (value.localSchemaEvidence?.restore) {
+    const local = value.localSchemaEvidence.restore;
+    console.log(
+      `   ensaio LOCAL versionado   : ${local.file} (${local.counts ? "VALE para este schema" : local.reasons.join(", ")})`,
+    );
+    console.log(
+      "   Este ensaio nao comprova recuperacao dos dados nem RPO/RTO de producao.",
     );
   }
 

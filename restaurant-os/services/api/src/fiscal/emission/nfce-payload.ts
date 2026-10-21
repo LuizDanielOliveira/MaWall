@@ -1,5 +1,9 @@
 import type { OrderOrigin, PaymentMethod } from '@prisma/client';
-import { fiscalTaxIssues, type FiscalTaxContext } from '../fiscal-tax-rules';
+import {
+  fiscalTaxIssues,
+  fiscalTaxRulesValidity,
+  type FiscalTaxContext,
+} from '../fiscal-tax-rules';
 import { calculateNfceItemTaxes, NfceTaxCalculationError } from './nfce-tax';
 import { isFocusRef } from '../documents/fiscal-document-keys';
 import type { FiscalPresenceIndicator } from '../documents/fiscal-document.vocabulary';
@@ -266,6 +270,9 @@ export class NfceBuildError extends Error {
       fields?: string[];
       expectedCents?: number;
       paidCents?: number;
+      taxRulesVersion?: string;
+      supportedThrough?: string;
+      emissionDate?: string;
     } = {},
   ) {
     super(code);
@@ -500,6 +507,17 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
     throw new NfceBuildError(NFCE_BUILD_ERROR.ORIGIN_OUT_OF_SCOPE);
   }
   const emitter = checkEmitter(sale.emitter);
+  const taxRules = fiscalTaxRulesValidity({
+    state: emitter.state,
+    date: sale.issuedAt,
+  });
+  if (taxRules.status === 'UNSUPPORTED') {
+    throw new NfceBuildError(NFCE_BUILD_ERROR.TAX_RULES_YEAR_UNSUPPORTED, {
+      taxRulesVersion: taxRules.version,
+      supportedThrough: taxRules.supportedThrough,
+      emissionDate: taxRules.emissionDate!,
+    });
+  }
   const homologation = sale.emitter.sefazEnvironment === 'HOMOLOGACAO';
   if (!isCents(sale.serviceFeeCents) || !isCents(sale.discountCents)) {
     throw new NfceBuildError(NFCE_BUILD_ERROR.AMOUNT_INVALID);
