@@ -22,8 +22,12 @@ import type {
   HttpRequest,
 } from './contracts/integration-adapter';
 import {
-  assertIfoodOrdersRequest,
+  IFOOD_PRODUCTION_MODULES,
+  ifoodProductionModule,
+  ifoodRequestModule,
+  type IfoodProductionModule,
   ifoodCredentialFingerprint,
+  ifoodModuleCredentialFingerprint,
   IfoodProductionDenied,
   type IfoodCredentials,
   type IfoodProductionAuthorization,
@@ -38,6 +42,8 @@ import {
 } from './ifood-merchant-probe';
 
 export interface IssueIfoodProductionGrant {
+  /** Omitted by older clients means Orders/Events only. */
+  module?: IfoodProductionModule;
   tenantId: string;
   branchId: string;
   publicId: string;
@@ -84,20 +90,51 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
    * A identidade efetiva da conexao — a MESMA funcao que o motor de alertas
    * usa para dizer que o grant nao vale mais (`ifood-connection-identity.ts`).
    */
-  private identity(connection: IfoodConnectionIdentitySource) {
-    return resolveIfoodConnectionIdentity(
+  private async identity(
+    connection: IfoodConnectionIdentitySource,
+    module: IfoodProductionModule = 'ORDERS',
+  ) {
+    const identity = await resolveIfoodConnectionIdentity(
       connection,
       this.secrets,
       this.grantKey(),
     );
+    return {
+      ...identity,
+      credentialFingerprint: ifoodModuleCredentialFingerprint(
+        identity.credentialFingerprint,
+        this.grantKey(),
+        module,
+      ),
+    };
   }
 
   private grantKey() {
     return this.config.get<string>('IFOOD_PRODUCTION_GRANT_KEY', '');
   }
 
-  private fingerprint(credentials: IfoodCredentials) {
-    return ifoodCredentialFingerprint(credentials, this.grantKey());
+  private fingerprint(
+    credentials: IfoodCredentials,
+    module: IfoodProductionModule = 'ORDERS',
+  ) {
+    return ifoodModuleCredentialFingerprint(
+      ifoodCredentialFingerprint(credentials, this.grantKey()),
+      this.grantKey(),
+      module,
+    );
+  }
+
+  async hasAnyGrant(
+    connection: IfoodConnectionIdentitySource &
+      Pick<
+        IntegrationConnection,
+        'id' | 'adapterVersion' | 'executionRevision'
+      >,
+  ) {
+    for (const module of IFOOD_PRODUCTION_MODULES) {
+      if (await this.hasGrant(connection, undefined, module)) return true;
+    }
+    return false;
   }
 
   async hasGrant(
@@ -113,9 +150,10 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
       | 'executionRevision'
     >,
     workCreatedAt?: Date,
+    module: IfoodProductionModule = 'ORDERS',
   ): Promise<boolean> {
     try {
-      const identity = await this.identity(connection);
+      const identity = await this.identity(connection, module);
       return Boolean(
         await this.prisma.integrationProductionGrant.findFirst({
           where: {
@@ -123,6 +161,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
             branchId: connection.branchId,
             connectionId: connection.id,
             provider: 'ifood',
+            module,
             adapterVersion: connection.adapterVersion,
             executionRevision: connection.executionRevision,
             ...identity,
@@ -168,17 +207,26 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         : '';
     if (merchantId !== context.config.merchantId)
       throw new IfoodProductionDenied('IFOOD_PRODUCTION_MERCHANT_MISMATCH');
-    assertIfoodOrdersRequest(request, merchantId, diagnostic);
+    const requestedModule = ifoodRequestModule(request, merchantId, diagnostic);
     // Diagnostic token + merchant listing does not need a grant or production key.
     if (diagnostic) {
       if (connection.secretRef !== context.secretRef)
         throw new IfoodProductionDenied('IFOOD_PRODUCTION_SOURCE_CHANGED');
       return;
     }
+    const capabilities = resolveReleaseCapabilitiesFrom((key) =>
+      this.config.get(key),
+    );
+    const enabledModules = IFOOD_PRODUCTION_MODULES.filter((module) =>
+      module === 'ORDERS'
+        ? capabilities.IFOOD_ORDERS_ENABLED
+        : capabilities.IFOOD_MANAGEMENT_ENABLED,
+    );
     if (
-      !resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
-        .IFOOD_ORDERS_ENABLED ||
-      !['ACTIVE', 'DEGRADED'].includes(connection.status)
+      !['ACTIVE', 'DEGRADED'].includes(connection.status) ||
+      (requestedModule === 'AUTH'
+        ? enabledModules.length === 0
+        : !enabledModules.includes(requestedModule))
     ) {
       throw new IfoodProductionDenied('IFOOD_PRODUCTION_DISABLED');
     }
@@ -191,9 +239,25 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         branchId: context.branchId,
         connectionId: connection.id,
         provider: 'ifood',
+        module:
+          requestedModule === 'AUTH' ? { in: enabledModules } : requestedModule,
         adapterVersion: connection.adapterVersion,
         executionRevision: connection.executionRevision,
-        ...identity,
+        clientId: identity.clientId,
+        merchantId: identity.merchantId,
+        ...(requestedModule === 'AUTH'
+          ? {
+              OR: enabledModules.map((module) => ({
+                module,
+                credentialFingerprint: this.fingerprint(credentials, module),
+              })),
+            }
+          : {
+              credentialFingerprint: this.fingerprint(
+                credentials,
+                requestedModule,
+              ),
+            }),
         revokedAt: null,
         expiresAt: { gt: new Date() },
       },
@@ -326,6 +390,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         tenantId: input.tenantId,
         branchId: input.branchId,
         connectionId: connection.id,
+        module: 'ORDERS',
         executionRevision: connection.executionRevision,
         revokedAt: null,
         expiresAt: { gt: new Date() },
@@ -362,6 +427,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         branchId: connection.branchId,
         connectionId: connection.id,
         provider: 'ifood',
+        module: 'ORDERS',
         adapterVersion: connection.adapterVersion,
         executionRevision: connection.executionRevision,
         ...identity,
@@ -421,24 +487,61 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
             : 'IFOOD_PRODUCTION_SOURCE_INVALID';
       }
       const config = (connection.config ?? {}) as Record<string, unknown>;
-      const grant = await this.prisma.integrationProductionGrant.findFirst({
-        where: {
-          tenantId,
-          branchId: connection.branchId,
-          connectionId: connection.id,
-          provider: 'ifood',
-          revokedAt: null,
-        },
-        orderBy: [{ grantedAt: 'desc' }, { id: 'asc' }],
-      });
-      // As mesmas cinco comparacoes do agendador e do motor de alertas: o
-      // veredito do quadro nao pode divergir do alerta que a Central mostra.
-      const valid = Boolean(
-        grant &&
-        identity &&
-        grant.expiresAt > now &&
-        ifoodGrantSourceMismatch(grant, identity, connection).length === 0,
-      );
+      const moduleGrants = [];
+      for (const module of IFOOD_PRODUCTION_MODULES) {
+        const moduleIdentity = identity
+          ? {
+              ...identity,
+              credentialFingerprint: ifoodModuleCredentialFingerprint(
+                identity.credentialFingerprint,
+                this.grantKey(),
+                module,
+              ),
+            }
+          : null;
+        const grant = await this.prisma.integrationProductionGrant.findFirst({
+          where: {
+            tenantId,
+            branchId: connection.branchId,
+            connectionId: connection.id,
+            provider: 'ifood',
+            module,
+            revokedAt: null,
+          },
+          orderBy: [{ grantedAt: 'desc' }, { id: 'asc' }],
+        });
+        // As mesmas cinco comparacoes do agendador e do motor de alertas: o
+        // veredito do quadro nao pode divergir do alerta que a Central mostra.
+        const valid = Boolean(
+          grant &&
+          moduleIdentity &&
+          grant.expiresAt > now &&
+          ifoodGrantSourceMismatch(grant, moduleIdentity, connection).length ===
+            0,
+        );
+        moduleGrants.push({
+          module,
+          grant: grant
+            ? {
+                id: grant.id,
+                module,
+                grantedAt: grant.grantedAt.toISOString(),
+                expiresAt: grant.expiresAt.toISOString(),
+                valid,
+                expired: grant.expiresAt <= now,
+                clientId: grant.clientId,
+                merchantId: grant.merchantId,
+                executionRevision: grant.executionRevision,
+                adapterVersion: grant.adapterVersion,
+                applicationApprovalEvidence: grant.applicationApprovalEvidence,
+                merchantAuthorizationEvidence:
+                  grant.merchantAuthorizationEvidence,
+                reason: grant.reason,
+                merchantProbeWaiver: merchantProbeWaiverView(grant),
+              }
+            : null,
+        });
+      }
       const probe = ifoodMerchantProbeDto(connection);
       rows.push({
         branchId: connection.branchId,
@@ -458,24 +561,10 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
             : null),
         clientId: identity?.clientId ?? null,
         identityError,
-        grant: grant
-          ? {
-              id: grant.id,
-              grantedAt: grant.grantedAt.toISOString(),
-              expiresAt: grant.expiresAt.toISOString(),
-              valid,
-              expired: grant.expiresAt <= now,
-              clientId: grant.clientId,
-              merchantId: grant.merchantId,
-              executionRevision: grant.executionRevision,
-              adapterVersion: grant.adapterVersion,
-              applicationApprovalEvidence: grant.applicationApprovalEvidence,
-              merchantAuthorizationEvidence:
-                grant.merchantAuthorizationEvidence,
-              reason: grant.reason,
-              merchantProbeWaiver: merchantProbeWaiverView(grant),
-            }
-          : null,
+        grant:
+          moduleGrants.find((entry) => entry.module === 'ORDERS')?.grant ??
+          null,
+        moduleGrants,
       });
     }
     return { generatedAt: now.toISOString(), connections: rows };
@@ -483,6 +572,12 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
 
   /** Called only after a fresh successful, revision-fenced connection probe. */
   async issue(input: IssueIfoodProductionGrant) {
+    let module: IfoodProductionModule;
+    try {
+      module = ifoodProductionModule(input.module);
+    } catch {
+      throw new BadRequestException('Modulo iFood invalido.');
+    }
     if (this.config.get<string>('NODE_ENV') !== 'production')
       throw new BadRequestException(
         'Grant produtivo exige ambiente production.',
@@ -555,13 +650,19 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
       const moduleRefused =
         connection.lastErrorCode === IFOOD_MERCHANT_MODULE_REFUSED ||
         connection.ifoodMerchantProbe === 'MODULE_REFUSED';
+      if (module !== 'ORDERS' && (moduleRefused || waiver))
+        throw new BadRequestException({
+          code: 'IFOOD_PRODUCTION_MANAGEMENT_PROBE_REQUIRED',
+          message:
+            'Gestao exige a verificacao de acesso a loja; a dispensa exclusiva de Orders nao autoriza outros modulos.',
+        });
       if (waiver && !moduleRefused)
         throw new BadRequestException({
           code: IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE,
           message:
             'A dispensa da sonda so vale para conexao cujo Verificar acesso respondeu IFOOD_MERCHANT_MODULE_REFUSED.',
         });
-      const identity = await this.identity(connection);
+      const identity = await this.identity(connection, module);
       if (
         identity.clientId !== input.clientId ||
         identity.merchantId !== input.merchantId
@@ -575,6 +676,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
           branchId: input.branchId,
           connectionId: connection.id,
           provider: 'ifood',
+          module,
           ...identity,
           adapterVersion: connection.adapterVersion,
           executionRevision: connection.executionRevision,
@@ -599,6 +701,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
             tenantId: input.tenantId,
             branchId: input.branchId,
             connectionId: connection.id,
+            module,
             revokedAt: null,
           },
           data: {
@@ -639,6 +742,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
               branchId: input.branchId,
               connectionId: connection.id,
               provider: 'ifood',
+              module,
               ...identity,
               adapterVersion: connection.adapterVersion,
               executionRevision: connection.executionRevision,
@@ -691,7 +795,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
           connectionId: connection.id,
           executionRevision: connection.executionRevision,
           merchantId: identity.merchantId,
-          modules: ['ORDER', 'EVENTS'],
+          modules: module === 'ORDERS' ? ['ORDER', 'EVENTS'] : [module],
           expiresAt: expiresAt.toISOString(),
           applicationApprovalEvidence: input.applicationApprovalEvidence,
           merchantAuthorizationEvidence: input.merchantAuthorizationEvidence,
@@ -707,7 +811,8 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         id: grant.id,
         executionRevision: grant.executionRevision,
         expiresAt: grant.expiresAt,
-        modules: ['ORDER', 'EVENTS'],
+        module,
+        modules: module === 'ORDERS' ? ['ORDER', 'EVENTS'] : [module],
         merchantProbeWaiver: merchantProbeWaiverView(grant),
       };
     });
@@ -758,7 +863,11 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         action: 'ifood.production.revoked',
         entity: 'IntegrationProductionGrant',
         entityId: grant.id,
-        metadata: { reason: input.reason, connectionId: grant.connectionId },
+        metadata: {
+          reason: input.reason,
+          connectionId: grant.connectionId,
+          module: grant.module,
+        },
       });
       return { revoked: true };
     });

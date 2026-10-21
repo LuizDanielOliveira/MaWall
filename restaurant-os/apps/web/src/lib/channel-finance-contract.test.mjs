@@ -195,12 +195,12 @@ test("the finance tab exists everywhere a tab is declared, and mounts the panel"
 test("every block shows WHEN it was read, and degrades with a reason instead of a blank", () => {
   assert.match(panel, /integrations\.center\.finance\.readAt/);
   assert.match(panel, /integrations\.center\.finance\.notRead/);
-  assert.match(panel, /FINANCIAL_UNAVAILABLE: "integrations\.center\.finance\.unavailable\.financialUnavailable"/);
+  assert.match(panel, /FINANCIAL_UNAVAILABLE:\s*"integrations\.center\.finance\.unavailable\.financialUnavailable"/);
   // A estimativa NOSSA fica ao lado da conta do parceiro, com a divergencia.
   assert.match(panel, /commissionDivergenceCents/);
   assert.match(panel, /integrations\.center\.finance\.sales\.diverges/);
   // Exportacao CSV existe e baixa pelo cliente (Blob), com o cookie de sessao.
-  assert.match(panel, /api\.channelFinanceSalesCsv\(token, connection\.publicId, salesRange\.range\)/);
+  assert.match(panel, /api\.channelFinanceSalesCsv\(\s*token,\s*connection\.publicId,\s*salesRange\.range,?\s*\)/);
   assert.match(panel, /new Blob\(\[csv\], \{ type: "text\/csv;charset=utf-8" \}\)/);
 });
 

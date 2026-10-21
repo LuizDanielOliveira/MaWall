@@ -13,10 +13,12 @@ import { api } from "../../lib/api";
 export function IntegrationCatalog({
   token,
   canManage,
+  ifoodManagementOnly = false,
   onSelect,
 }: {
   token: string;
   canManage: boolean;
+  ifoodManagementOnly?: boolean;
   onSelect: (provider: string) => void;
 }) {
   const { t } = useTranslation();
@@ -35,7 +37,7 @@ export function IntegrationCatalog({
       body: "ifood",
       action: "configure",
     },
-    ...(canManage
+    ...(canManage && !ifoodManagementOnly
       ? (providers.data ?? [])
           .filter((provider) =>
             ["csv-br-pos", "nuvem-fiscal"].includes(provider.provider),

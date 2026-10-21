@@ -294,9 +294,26 @@ export function buildFinancialFingerprintExpression(rawCatalog) {
     .map((entry) => `'${entry.table}', ${groupExpression(entry)}`);
   return `json_build_object(
     'version', 2,
-    'tables', json_build_object(${tables.join(",\n      ")}),
-    'groups', json_build_object(${groups.join(",\n      ")})
+    'tables', ${jsonObjectExpression(tables)},
+    'groups', ${jsonObjectExpression(groups)}
   )`;
+}
+
+/** PostgreSQL permits at most 100 function arguments (50 key/value pairs).
+ * Keep each object constructor within that limit, including wide tables.
+ * Concatenating disjoint object chunks changes no keys, text metrics or row
+ * digests; the returned type stays json and existing manifests stay valid.
+ */
+function jsonObjectExpression(pairs) {
+  const chunks = [];
+  for (let index = 0; index < pairs.length; index += 50) {
+    chunks.push(
+      `json_build_object(${pairs.slice(index, index + 50).join(",\n      ")})`,
+    );
+  }
+  if (chunks.length === 0) return "json_build_object()";
+  if (chunks.length === 1) return chunks[0];
+  return `((${chunks.map((chunk) => `${chunk}::jsonb`).join(" || ")})::json)`;
 }
 
 export function buildFinancialFingerprintSql(catalog) {
@@ -394,7 +411,7 @@ function aggregateExpression(entry) {
   metrics.push(
     `'digest', md5(coalesce(string_agg(md5(to_jsonb(ARRAY[${digestColumns.join(", ")}]::text[])::text), '' ORDER BY ${orderBy}), ''))`,
   );
-  return `(SELECT json_build_object(${metrics.join(", ")}) FROM ${quoteIdentifier(entry.table)}${joins})`;
+  return `(SELECT ${jsonObjectExpression(metrics)} FROM ${quoteIdentifier(entry.table)}${joins})`;
 }
 
 function groupExpression(entry) {
@@ -409,7 +426,7 @@ function groupExpression(entry) {
       ELSE 'text:' || ${quoteIdentifier(entry.group)}::text
     END`;
   return `(SELECT coalesce(json_object_agg(bucket.key, bucket.value ORDER BY bucket.key), '{}'::json) FROM (
-    SELECT md5(${grouped}) AS key, json_build_object(${metrics.join(", ")}) AS value
+    SELECT md5(${grouped}) AS key, ${jsonObjectExpression(metrics)} AS value
     FROM ${quoteIdentifier(entry.table)}${joins}
     GROUP BY ${grouped}
   ) bucket)`;

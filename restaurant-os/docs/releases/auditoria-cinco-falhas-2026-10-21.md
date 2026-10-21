@@ -37,10 +37,20 @@ três falhas de iFood (fila, fórmula CSV e permissão de exportação).
 
 ## Outras pendências verificadas
 
+- O ensaio real revelou uma falha adicional no motor de backup: o catálogo
+  financeiro atual ultrapassa o limite de argumentos de `json_build_object`
+  do PostgreSQL. O gerador SQL foi corrigido para compor objetos maiores sem perder
+  tabelas, métricas ou recortes. O primeiro ensaio falhou antes do dump, com
+  `SNAPSHOT_PROCESS_EXITED`; seu relatório foi preservado. Para ensaiar o backup
+  anterior à migração com o motor corrigido, o runner exige a escolha explícita
+  `--previous-backup-engine current` e registra que isso não comprova o motor
+  histórico. O cenário representa atualizar o serviço de backup antes da
+  migração; não modifica nem declara funcionais os binários anteriores.
 - [iFood Merchant, Review e Catalog](ifood-merchant-review-catalog-audit-2026-10-21.md):
-  a conferência adicional do checklist identificou trabalho de código ainda
-  pendente nesses módulos. As correções de fila e exportação desta entrega não
-  concluem esses módulos nem constituem homologação pelo parceiro.
+  a conferência adicional identificou lacunas, cuja conclusão foi autorizada
+  em seguida. A [entrega dos três módulos](ifood-modulos-entrega-2026-10-21.md)
+  registra as correções, os gates por módulo e as evidências externas restantes.
+  Testes locais não constituem homologação pelo parceiro.
 - [Vigência RTC](fiscal-rtc-vigencia-2026-10-21.md): emissão do novo período de
   2027 ainda exige evolução do MaWall e definições oficiais pendentes. A tela
   antecipa esse limite, sem atribuí-lo ao cadastro do contador.

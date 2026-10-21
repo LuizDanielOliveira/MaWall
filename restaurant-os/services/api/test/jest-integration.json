@@ -4,6 +4,7 @@
   "testEnvironment": "node",
   "globalSetup": "<rootDir>/../test/onda3-preflight.global-setup.ts",
   "testMatch": [
+    "<rootDir>/integrations/catalog-mutation-atomicity.integration.spec.ts",
     "<rootDir>/payments/terminal-order-review.integration.spec.ts",
     "<rootDir>/documents/production-print.integration.spec.ts",
     "<rootDir>/kitchen/kitchen-dashboard.integration.spec.ts",
@@ -108,6 +109,7 @@
     "<rootDir>/forensics/forensics.service.spec.ts",
     "<rootDir>/integrations/channel-finance-ledger.integration.spec.ts",
     "<rootDir>/integrations/channel-scheduled-orders.integration.spec.ts",
+    "<rootDir>/integrations/channel-reviews.integration.spec.ts",
     "<rootDir>/integrations/channel-shipping-request-race.integration.spec.ts",
     "<rootDir>/integrations/channel-logistics-reporter.integration.spec.ts",
     "<rootDir>/integrations/channel-order-progress.integration.spec.ts",

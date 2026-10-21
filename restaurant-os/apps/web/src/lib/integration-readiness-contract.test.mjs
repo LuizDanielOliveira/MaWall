@@ -505,7 +505,7 @@ test("no button pretends to work when the connection cannot operate", () => {
   // comparar: o clique produzia um resultado vazio com cara de veredito.
   assert.match(
     center,
-    /onClick=\{\(\) => reconcile\.mutate\(selected\)\}\s*disabled=\{\s*reconcile\.isPending \|\|\s*!canRunIntegrationOperations\(selected\.status\)\s*\}/,
+    /onClick=\{\(\) => reconcile\.mutate\(selected\)\}\s*disabled=\{\s*reconcile\.isPending \|\|\s*ifoodManagementOnly \|\|\s*!canRunIntegrationOperations\(selected\.status\)\s*\}/,
     "reconciliar tem de obedecer a mesma trava de testar/sincronizar/replay",
   );
 });

@@ -1,5 +1,8 @@
 import { IfoodProductionGrantsService } from './ifood-production-grants.service';
-import { ifoodCredentialFingerprint } from './ifood-production-policy';
+import {
+  ifoodCredentialFingerprint,
+  ifoodModuleCredentialFingerprint,
+} from './ifood-production-policy';
 
 const KEY = Buffer.alloc(32, 7).toString('base64');
 const NOW = new Date('2026-09-25T15:00:00.000Z');
@@ -60,7 +63,13 @@ function build(options: {
       findFirst: jest.fn((args: { where: Row }) => {
         grantQueries.push(args.where);
         return Promise.resolve(
-          options.grants?.[String(args.where.connectionId)] ?? null,
+          options.grants?.[
+            `${String(args.where.connectionId)}:${String(args.where.module)}`
+          ] ??
+            (args.where.module === 'ORDERS'
+              ? options.grants?.[String(args.where.connectionId)]
+              : null) ??
+            null,
         );
       }),
     },
@@ -87,6 +96,39 @@ function build(options: {
 }
 
 describe('IfoodProductionGrantsService.overview', () => {
+  it('validates each management grant with its module binding without exposing the HMAC', async () => {
+    const original = ifoodCredentialFingerprint(CREDENTIAL, KEY);
+    const { service } = build({
+      connections: [connection()],
+      grants: {
+        'conn-1:REVIEW': grant({
+          module: 'REVIEW',
+          credentialFingerprint: ifoodModuleCredentialFingerprint(
+            original,
+            KEY,
+            'REVIEW',
+          ),
+        }),
+        'conn-1:CATALOG': grant({
+          module: 'CATALOG',
+          credentialFingerprint: original,
+        }),
+      },
+    });
+    const view = await service.overview('tenant-1', NOW);
+    expect(
+      view.connections[0].moduleGrants.find(
+        (entry) => entry.module === 'REVIEW',
+      )?.grant?.valid,
+    ).toBe(true);
+    expect(
+      view.connections[0].moduleGrants.find(
+        (entry) => entry.module === 'CATALOG',
+      )?.grant?.valid,
+    ).toBe(false);
+    expect(view.connections[0].grant).toBeNull();
+    expect(JSON.stringify(view)).not.toContain('credentialFingerprint');
+  });
   it('mostra a identidade efetiva e o grant vivo que ainda vale', async () => {
     const { service, grantQueries } = build({
       connections: [connection()],
@@ -115,15 +157,21 @@ describe('IfoodProductionGrantsService.overview', () => {
       }),
     ]);
     // So o grant NAO revogado entra no quadro, e sempre desta conexao.
-    expect(grantQueries).toEqual([
-      {
+    expect(grantQueries).toEqual(
+      ['ORDERS', 'MERCHANT', 'REVIEW', 'CATALOG'].map((module) => ({
         tenantId: 'tenant-1',
         branchId: 'branch-1',
         connectionId: 'conn-1',
         provider: 'ifood',
+        module,
         revokedAt: null,
-      },
-    ]);
+      })),
+    );
+    expect(
+      view.connections[0].moduleGrants
+        .slice(1)
+        .every((entry) => entry.grant === null),
+    ).toBe(true);
     // Nenhum segredo sai: nem o segredo, nem a impressao digital.
     expect(JSON.stringify(view)).not.toContain(CREDENTIAL.clientSecret);
     expect(JSON.stringify(view)).not.toContain('credentialFingerprint');

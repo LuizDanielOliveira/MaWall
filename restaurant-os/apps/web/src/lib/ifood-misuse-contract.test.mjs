@@ -295,7 +295,7 @@ test("every misuse string exists in BOTH catalogs", () => {
 test("the block lives in the health tab, only for iFood, keyed by connection", () => {
   assert.match(
     center,
-    /\(!hubExperience \|\| activeTab === "health"\) &&\s*selected\.provider === "ifood" && \(\s*<IfoodApiUsageCard/,
+    /\(!hubExperience \|\| activeTab === "health"\) &&\s*!ifoodManagementOnly &&\s*selected\.provider === "ifood" && \(\s*<IfoodApiUsageCard/,
   );
   assert.match(center, /key=\{`misuse-\$\{selected\.publicId\}`\}/);
   assert.match(center, /api\.fetchIfoodMisuse\(token, connection\.publicId\)/);

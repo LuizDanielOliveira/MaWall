@@ -9,6 +9,8 @@ describe('ProductsService menu rules', () => {
   };
 
   function createService(prisma: Record<string, unknown>) {
+    prisma.$transaction ??= (run: (tx: unknown) => Promise<unknown>) =>
+      run(prisma);
     const realtime = {
       emitToBranch: jest.fn(),
     };
@@ -30,6 +32,104 @@ describe('ProductsService menu rules', () => {
     );
     return { service, realtime, channelAvailability };
   }
+
+  it('price and availability use the same transaction and drain only after commit', async () => {
+    const current = {
+      id: 'p1',
+      name: 'Produto',
+      priceCents: 1000,
+      isActive: true,
+      isAvailable: true,
+      updatedAt: new Date(),
+    };
+    let committed = false;
+    const tx = {
+      product: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    };
+    const prisma = {
+      product: { findFirst: jest.fn().mockResolvedValue(current) },
+      $transaction: async (run: (db: typeof tx) => Promise<void>) => {
+        await run(tx);
+        committed = true;
+      },
+    };
+    const { service, channelAvailability } = createService(prisma);
+    jest.spyOn(service, 'findOne').mockResolvedValue(current as never);
+    channelAvailability.drainNow.mockImplementation(() => {
+      expect(committed).toBe(true);
+    });
+    await service.update(user as never, 'p1', {
+      priceCents: 1200,
+      isAvailable: false,
+    });
+    expect(channelAvailability.propagate.mock.calls[0][0]).toBe(tx);
+    expect(channelAvailability.propagatePrice.mock.calls[0][0]).toBe(tx);
+    expect(tx.product.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          tenantId: user.tenantId,
+          branchId: user.branchId,
+          priceCents: 1000,
+          isAvailable: true,
+          updatedAt: current.updatedAt,
+        }) as unknown,
+      }),
+    );
+    expect(channelAvailability.drainNow).toHaveBeenCalledTimes(2);
+  });
+
+  it('enqueue failure rejects the transaction and does not drain or emit success', async () => {
+    const current = {
+      id: 'p1',
+      name: 'Produto',
+      priceCents: 1000,
+      isActive: true,
+      isAvailable: true,
+    };
+    let committed = false;
+    const tx = {
+      product: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    };
+    const prisma = {
+      product: { findFirst: jest.fn().mockResolvedValue(current) },
+      $transaction: async (run: (db: typeof tx) => Promise<void>) => {
+        await run(tx);
+        committed = true;
+      },
+    };
+    const { service, channelAvailability, realtime } = createService(prisma);
+    channelAvailability.propagatePrice.mockRejectedValueOnce(
+      new Error('enqueue failed'),
+    );
+    await expect(
+      service.update(user as never, 'p1', { priceCents: 1200 }),
+    ).rejects.toThrow('enqueue failed');
+    expect(committed).toBe(false);
+    expect(channelAvailability.drainNow).not.toHaveBeenCalled();
+    expect(realtime.emitToBranch).not.toHaveBeenCalled();
+  });
+
+  it('concurrent edit fails before outbox instead of publishing an obsolete price', async () => {
+    const current = {
+      id: 'p1',
+      name: 'Produto',
+      priceCents: 1000,
+      isActive: true,
+      isAvailable: true,
+    };
+    const tx = {
+      product: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    };
+    const { service, channelAvailability } = createService({
+      product: { findFirst: jest.fn().mockResolvedValue(current) },
+      $transaction: (run: (db: typeof tx) => Promise<void>) => run(tx),
+    });
+    await expect(
+      service.update(user as never, 'p1', { priceCents: 1200 }),
+    ).rejects.toThrow('produto mudou');
+    expect(channelAvailability.propagatePrice).not.toHaveBeenCalled();
+    expect(channelAvailability.drainNow).not.toHaveBeenCalled();
+  });
 
   it('applies menu filters and relational search', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
@@ -269,7 +369,7 @@ describe('ProductsService menu rules', () => {
     });
 
     it('permite mover UM produto pela edição do produto', async () => {
-      const update = jest.fn();
+      const update = jest.fn().mockResolvedValue({ count: 1 });
       const { service } = createService({
         product: {
           findFirst: jest.fn().mockResolvedValue({
@@ -279,7 +379,7 @@ describe('ProductsService menu rules', () => {
             isActive: true,
             isAvailable: true,
           }),
-          update,
+          updateMany: update,
         },
       });
       jest

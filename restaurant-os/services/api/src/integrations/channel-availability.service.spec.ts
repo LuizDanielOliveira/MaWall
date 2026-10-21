@@ -1,4 +1,5 @@
 import { ProviderCommandType } from '@prisma/client';
+import { ConfigService } from '@nestjs/config';
 import {
   AVAILABILITY_OSCILLATION_LIMIT,
   AVAILABILITY_OSCILLATION_WINDOW_MS,
@@ -183,6 +184,92 @@ function publishedMapping(overrides: AnyRecord = {}): AnyRecord {
     ...overrides,
   };
 }
+
+describe('ChannelAvailabilityService production Catalog scope', () => {
+  it.each(['item', 'item-price', 'option', 'option-price'] as const)(
+    'queues %s only for current mapping + explicit Catalog grant',
+    async (operation) => {
+      const mapping = publishedMapping({
+        executionRevision: 4,
+        connection: {
+          config: { merchantId: 'merchant-1' },
+          provider: 'ifood',
+          adapterVersion: 1,
+          executionRevision: 4,
+        },
+      });
+      const h = buildHarness({
+        mappings: [mapping],
+        groupProducts: ['produto-1'],
+      });
+      const findGrant = jest.fn().mockResolvedValue(null);
+      h.db.integrationProductionGrant = { findFirst: findGrant };
+      const service = new ChannelAvailabilityService(
+        h.db as never,
+        undefined,
+        new ConfigService({
+          NODE_ENV: 'production',
+          IFOOD_MANAGEMENT_ENABLED: 'true',
+          INTEGRATION_SYNC_ENABLED: 'true',
+        }),
+      );
+      const invoke = () =>
+        operation === 'item'
+          ? service.propagate(
+              h.db as never,
+              SCOPE,
+              ['produto-1'],
+              false,
+              CONTEXT,
+            )
+          : operation === 'item-price'
+            ? service.propagatePrice(
+                h.db as never,
+                SCOPE,
+                'produto-1',
+                1500,
+                CONTEXT,
+              )
+            : operation === 'option'
+              ? service.propagateOption(
+                  h.db as never,
+                  SCOPE,
+                  { optionId: 'option', modifierGroupId: 'group' },
+                  false,
+                  CONTEXT,
+                )
+              : service.propagateOptionPrice(
+                  h.db as never,
+                  SCOPE,
+                  { optionId: 'option', modifierGroupId: 'group' },
+                  250,
+                  CONTEXT,
+                );
+      expect((await invoke()).enqueued).toBe(0);
+      expect(findGrant.mock.calls[0]?.[0]).toMatchObject({
+        where: {
+          module: 'CATALOG',
+          tenantId: SCOPE.tenantId,
+          branchId: SCOPE.branchId,
+          connectionId: 'conn-1',
+          executionRevision: 4,
+          adapterVersion: 1,
+          merchantId: 'merchant-1',
+          revokedAt: null,
+          expiresAt: { gt: expect.any(Date) },
+        },
+      });
+      findGrant.mockResolvedValue({ id: 'catalog-grant' });
+      expect((await invoke()).enqueued).toBe(1);
+      expect(h.upserts[0]).toMatchObject({
+        create: { executionRevision: 4, merchantRef: 'merchant-1' },
+      });
+      mapping.executionRevision = 3;
+      expect((await invoke()).enqueued).toBe(0);
+      expect(h.upserts).toHaveLength(1);
+    },
+  );
+});
 
 describe('ChannelAvailabilityService.propagatePrice', () => {
   const PRICE_CONTEXT = {

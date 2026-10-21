@@ -88,6 +88,7 @@ describe('release capabilities', () => {
       AI_MODE: 'off',
       IFOOD_ENABLED: false,
       IFOOD_ORDERS_ENABLED: false,
+      IFOOD_MANAGEMENT_ENABLED: false,
       INTEGRATION_WRITES_ENABLED: false,
       IMPERSONATION_ENABLED: false,
       SELF_SERVICE_ONBOARDING: false,
@@ -467,7 +468,7 @@ describe('release capabilities', () => {
     ).toMatchObject({ PUBLIC_STOREFRONT: true, PUBLIC_PICKUP: true });
     expect(
       releaseCapabilityIssues({ PUBLIC_STORE_ENABLED: 'true' }),
-    ).toHaveLength(RELEASE_CAPABILITY_KEYS.length);
+    ).toHaveLength(RELEASE_CAPABILITY_KEYS.length - 1); // New opt-in management flag is optional and defaults off.
   });
 
   it('nao transforma valor canonico invalido em fallback legado ligado', () => {

@@ -106,7 +106,7 @@ test("reading is settings.view and writing is settings.manage", () => {
   );
   assert.match(
     controller,
-    /@RequireReleaseCapability\('IFOOD_ORDERS_ENABLED'\)/,
+    /@RequireReleaseCapability\('IFOOD_CONNECTION_MANAGEMENT'\)/,
   );
 });
 

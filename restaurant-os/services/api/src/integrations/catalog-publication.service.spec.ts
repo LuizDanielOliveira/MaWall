@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import { BadRequestException, type HttpException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  type HttpException,
+} from '@nestjs/common';
 import {
   IntegrationConnectionStatus,
   ProviderCommandStatus,
@@ -454,6 +458,7 @@ function buildHarness(
   };
 
   const connections: AnyRecord = {
+    assertManagementScope: jest.fn(),
     findScoped: jest.fn(async () => connection),
     context: jest.fn(() => ({
       tenantId: connection.tenantId,
@@ -536,6 +541,22 @@ function publishInput(planFingerprint: string, overrides: AnyRecord = {}) {
 }
 
 describe('CatalogPublicationService', () => {
+  it('rejects a provider outside the release scope before reading the partner catalog', async () => {
+    const h = buildHarness();
+    const connections = h.connections as {
+      assertManagementScope: jest.Mock;
+      context: jest.Mock;
+    };
+    const registry = h.registry as { get: jest.Mock };
+    connections.assertManagementScope.mockImplementation(() => {
+      throw new ForbiddenException('Gestao deste provider indisponivel');
+    });
+    await expect(h.service.preview(USER, PUBLIC_ID)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(registry.get).not.toHaveBeenCalled();
+    expect(connections.context).not.toHaveBeenCalled();
+  });
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -2025,6 +2046,366 @@ describe('CatalogPublicationService', () => {
         .spyOn(target, 'downloadImage')
         .mockResolvedValue({ bytes: BYTES, contentType: 'image/png' });
     }
+
+    function optionPhotoHarness(
+      overrides: Parameters<typeof buildHarness>[0] = {},
+    ) {
+      const harness = buildHarness({
+        products: [product()],
+        modifierLinks: [{ productId: 'prod-1', modifierGroupId: 'group-1' }],
+        modifierGroups: [modifierGroupRow()],
+        modifiers: [modifierRow({ imageUrl: IMAGE_URL })],
+        partner: [
+          catalog({ categories: [{ id: 'if-cat-1', name: 'Pizzas' }] }),
+        ],
+        ...overrides,
+      });
+      return {
+        ...harness,
+        adapter: harness.adapter as {
+          publishPartnerItem: jest.Mock;
+          uploadCatalogImage: jest.Mock;
+          fetchPartnerCatalog: jest.Mock;
+        },
+      };
+    }
+    const optionPartner = (path = 'merchant-1/antiga.png') =>
+      partnerItem({
+        optionGroups: [
+          {
+            id: 'group-1',
+            name: 'Ponto da carne',
+            min: 1,
+            max: 1,
+            status: 'AVAILABLE',
+            options: [
+              {
+                id: 'mod-1',
+                name: 'Ao ponto',
+                priceCents: 0,
+                status: 'AVAILABLE',
+                imagePath: path,
+              },
+            ],
+          },
+        ],
+      });
+    const optionCache = {
+      sourceUrl: IMAGE_URL,
+      sha256: SHA,
+      partnerPath: 'merchant-1/antiga.png',
+    };
+
+    it('foto do complemento sobe com a identidade correta mesmo sem foto do produto principal', async () => {
+      const h = optionPhotoHarness();
+      spyDownload(h);
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      const result = await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+      expect(sentPayload(h.adapter.publishPartnerItem, 0).products).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: 'mod-1',
+            externalCode: 'mod-1',
+            imagePath: 'merchant-1/upload-1.png',
+          }),
+        ]),
+      );
+      expect(
+        sentPayload(h.adapter.publishPartnerItem, 0).products[0].imagePath,
+      ).toBeUndefined();
+      expect(result.items[0].photoWarning).toBeNull();
+      expect(h.creates[0]).toMatchObject({
+        metadata: {
+          optionImages: {
+            'mod-1': { ...optionCache, partnerPath: 'merchant-1/upload-1.png' },
+          },
+        },
+      });
+    });
+
+    it('opcao compartilhada sobe uma vez e nao recria o produto no segundo item', async () => {
+      const h = optionPhotoHarness({
+        products: [product(), product({ id: 'prod-2', name: 'Outra pizza' })],
+        modifierLinks: [
+          { productId: 'prod-1', modifierGroupId: 'group-1' },
+          { productId: 'prod-2', modifierGroupId: 'group-1' },
+        ],
+      });
+      spyDownload(h);
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+      expect(h.adapter.uploadCatalogImage).toHaveBeenCalledTimes(1);
+      expect(h.adapter.publishPartnerItem).toHaveBeenCalledTimes(2);
+      expect(
+        sentPayload(h.adapter.publishPartnerItem, 1).products.map(
+          (entry) => entry.id,
+        ),
+      ).toEqual(['prod-2']);
+    });
+
+    it('editar bytes da foto do complemento na mesma URL invalida UNCHANGED e atualiza o produto da opcao', async () => {
+      const h = optionPhotoHarness({
+        partner: [
+          catalog({
+            categories: [{ id: 'if-cat-1', name: 'Pizzas' }],
+            items: [optionPartner()],
+          }),
+        ],
+        mappings: [
+          mappingRow({
+            metadata: {
+              optionImages: {
+                'mod-1': { ...optionCache, sha256: 'outro-hash' },
+              },
+            },
+          }),
+        ],
+      });
+      spyDownload(h);
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      expect(preview.plan.items[0].action).toBe('UPDATE');
+      await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+      expect(sentPayload(h.adapter.publishPartnerItem, 0).item.id).toBe(
+        'if-item-1',
+      );
+      expect(
+        sentPayload(h.adapter.publishPartnerItem, 0).products[1].imagePath,
+      ).toBe('merchant-1/upload-1.png');
+      expect(h.updates[0]).toMatchObject({
+        data: { metadata: { optionImages: { 'mod-1': { sha256: SHA } } } },
+      });
+    });
+
+    it('cache validado por bytes e snapshot evita upload e PUT de opcao intacta', async () => {
+      const h = optionPhotoHarness({
+        partner: [
+          catalog({
+            categories: [{ id: 'if-cat-1', name: 'Pizzas' }],
+            items: [optionPartner()],
+          }),
+        ],
+        mappings: [
+          mappingRow({ metadata: { optionImages: { 'mod-1': optionCache } } }),
+        ],
+      });
+      spyDownload(h);
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      expect(preview.plan.items[0].action).toBe('UNCHANGED');
+      await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+      expect(h.adapter.uploadCatalogImage).not.toHaveBeenCalled();
+      expect(h.adapter.publishPartnerItem).not.toHaveBeenCalled();
+    });
+
+    it('republicar outro campo preserva o cache validado mais recente de uma opcao compartilhada', async () => {
+      const h = optionPhotoHarness({
+        products: [
+          product({ name: 'Pizza renomeada' }),
+          product({ id: 'prod-2', name: 'Outra pizza' }),
+        ],
+        modifierLinks: [
+          { productId: 'prod-1', modifierGroupId: 'group-1' },
+          { productId: 'prod-2', modifierGroupId: 'group-1' },
+        ],
+        partner: [
+          catalog({
+            categories: [{ id: 'if-cat-1', name: 'Pizzas' }],
+            items: [
+              optionPartner(),
+              {
+                ...optionPartner(),
+                id: 'if-item-2',
+                externalCode: 'prod-2',
+                name: 'Outra pizza',
+              },
+            ],
+          }),
+        ],
+        mappings: [
+          mappingRow({
+            metadata: {
+              publishedAt: '2026-10-20T10:00:00.000Z',
+              optionImages: {
+                'mod-1': {
+                  ...optionCache,
+                  sha256: 'stale-bytes',
+                  partnerPath: 'merchant-1/stale.png',
+                },
+              },
+            },
+          }),
+          mappingRow({
+            id: 'map-2',
+            externalId: 'prod-2',
+            localEntityId: 'prod-2',
+            externalNameKey: 'nome:outra pizza',
+            metadata: {
+              publishedAt: '2026-10-21T10:00:00.000Z',
+              optionImages: { 'mod-1': optionCache },
+            },
+          }),
+        ],
+      });
+      spyDownload(h);
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+      expect(h.adapter.uploadCatalogImage).not.toHaveBeenCalled();
+      expect(h.updates).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            where: expect.objectContaining({ id: 'map-1' }),
+            data: expect.objectContaining({
+              metadata: expect.objectContaining({
+                optionImages: { 'mod-1': optionCache },
+              }),
+            }),
+          }),
+        ]),
+      );
+    });
+
+    it('falha de upload da opcao conserva foto antiga e informa o nome sem impedir preco', async () => {
+      const h = optionPhotoHarness({
+        products: [product({ priceCents: 5000 })],
+        partner: [
+          catalog({
+            categories: [{ id: 'if-cat-1', name: 'Pizzas' }],
+            items: [optionPartner()],
+          }),
+        ],
+        mappings: [
+          mappingRow({
+            metadata: {
+              optionImages: { 'mod-1': { ...optionCache, sha256: 'antigo' } },
+            },
+          }),
+        ],
+      });
+      spyDownload(h);
+      h.adapter.uploadCatalogImage.mockRejectedValue(
+        new Error('CDN indisponivel'),
+      );
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      const result = await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+      expect(result.items[0]).toMatchObject({
+        outcome: 'PUBLISHED',
+        photoWarning: 'Ao ponto: CDN indisponivel',
+      });
+      expect(
+        sentPayload(h.adapter.publishPartnerItem, 0).products[1].imagePath,
+      ).toBe(optionCache.partnerPath);
+      expect(h.updates).toHaveLength(0);
+    });
+
+    it('item recusado nao grava cache de foto da opcao como publicada', async () => {
+      const h = optionPhotoHarness({
+        outcomes: [{ kind: 'PERMANENT', error: 'rejeitado' }],
+      });
+      spyDownload(h);
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      const result = await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+      expect(result.items[0].outcome).toBe('REJECTED');
+      expect(h.creates).toHaveLength(0);
+      expect(h.updates).toHaveLength(0);
+    });
+
+    it('criacao com complemento preexistente aplica a foto por UPDATE apos resolver a nova identidade', async () => {
+      const existing = catalog({
+        categories: [{ id: 'if-cat-1', name: 'Pizzas' }],
+        items: [{ ...optionPartner(), externalCode: 'outro-produto' }],
+      });
+      const afterCreation = catalog({
+        ...existing,
+        items: [
+          ...existing.items,
+          { ...optionPartner(), id: 'new-partner-item' },
+        ],
+      });
+      const h = optionPhotoHarness({
+        partner: [existing, existing, afterCreation],
+      });
+      spyDownload(h);
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      const result = await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+      expect(h.adapter.publishPartnerItem).toHaveBeenCalledTimes(2);
+      expect(
+        sentPayload(h.adapter.publishPartnerItem, 0).products.map(
+          (entry) => entry.id,
+        ),
+      ).toEqual(['prod-1']);
+      expect(sentPayload(h.adapter.publishPartnerItem, 1).item.id).toBe(
+        'new-partner-item',
+      );
+      expect(
+        sentPayload(h.adapter.publishPartnerItem, 1).products[1].imagePath,
+      ).toBe('merchant-1/upload-1.png');
+      expect(result.items[0].photoWarning).toBeNull();
+      expect(h.creates[0]).toMatchObject({
+        metadata: { optionImages: { 'mod-1': { sha256: SHA } } },
+      });
+    });
+
+    it('identidade ainda ausente apos criacao informa foto pendente e nao cacheia sucesso inexistente', async () => {
+      const existing = catalog({
+        categories: [{ id: 'if-cat-1', name: 'Pizzas' }],
+        items: [{ ...optionPartner(), externalCode: 'outro-produto' }],
+      });
+      const h = optionPhotoHarness({ partner: [existing] });
+      spyDownload(h);
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      const result = await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+      expect(h.adapter.publishPartnerItem).toHaveBeenCalledTimes(1);
+      expect(result.items[0].outcome).toBe('PUBLISHED');
+      expect(result.items[0].photoWarning).toContain(
+        'republique para concluir',
+      );
+      expect(h.creates[0].metadata).not.toHaveProperty('optionImages');
+    });
+
+    it('trocar URL da foto do complemento muda a assinatura mesmo com UPDATE por preco', async () => {
+      const h = optionPhotoHarness();
+      const before = await h.service.preview(USER, PUBLIC_ID);
+      const edited = optionPhotoHarness({
+        modifiers: [modifierRow({ imageUrl: 'https://fotos.local/novo.png' })],
+      });
+      const after = await edited.service.preview(USER, PUBLIC_ID);
+      expect(after.planFingerprint).not.toBe(before.planFingerprint);
+    });
 
     it('foto nova: baixa, sobe, publica o caminho e grava o cache no vinculo', async () => {
       const h = buildHarness({

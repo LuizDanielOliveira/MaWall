@@ -398,15 +398,7 @@ export function PlatformAccountsPage() {
     effectiveFlags,
     "INTEGRATION_WRITES_ENABLED",
   );
-  /**
-   * "Pedidos do iFood" segue o gate do PILOTO, nao o do pacote amplo: o grant
-   * so faz sentido com `IFOOD_ORDERS_ENABLED` ligado (roteiro de ativacao,
-   * passo 5). Mesma regra de leitura do mapa: so some quando o servidor diz.
-   */
-  const ifoodOrdersPolicy = releaseCapabilityQueryPolicy(
-    effectiveFlags,
-    "IFOOD_ORDERS_ENABLED",
-  );
+  // Autorizações podem ser preparadas antes de ligar o tráfego de cada módulo.
   const visibleTenantTabs = useMemo(
     () =>
       PLATFORM_TENANT_TABS.filter(
@@ -414,9 +406,9 @@ export function PlatformAccountsPage() {
           !(
             integrationsPolicy === "unavailable" &&
             (tab === "integrations" || tab === "data-health")
-          ) && !(ifoodOrdersPolicy === "unavailable" && tab === "ifood-orders"),
+          ),
       ),
-    [integrationsPolicy, ifoodOrdersPolicy],
+    [integrationsPolicy],
   );
   const queryClient = useQueryClient();
   const [form, setForm] = useState(empty);

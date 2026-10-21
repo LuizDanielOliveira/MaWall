@@ -520,7 +520,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // +3 PK10: human review, late adoption and refund use the domain kernel;
   // provider evidence is obtained before its transaction and replay cannot
   // create a second decision or refund intent.
-  total: 414,
+  total: 415,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -578,11 +578,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // 376 em `total`, 305 + 4 = 309 em `required`; sha repinado.
   // Juncao de 17/10/2026: 299 + 2 + 10 = 311 em `required`, 66 + 13 + 1 = 80
   // em `explicitSkip`; sha repinado na juncao.
-  required: 325,
+  required: 326,
   explicitSkip: 89,
   legacy: 0,
-  // Email fiscal passou de http para domain: claim confirma antes da Focus.
-  sha256: '0ae2e81bb2141b7681d1564394c40826796dfedafbd29e008658114f4dfc99fd',
+  // Review live adds a domain receipt before the partner HTTP request.
+  sha256: '22d4b6face996eff0fb740480cf8e293ec84d88c3f1dbc3bc66ef66e3d5af5d5',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -778,6 +778,8 @@ const APPROVED_DEFAULT_OFF_CAPABILITIES = {
 } as const;
 
 const CRITICAL_COMMAND_ROUTES = {
+  // Claim duravel anterior ao HTTP e reconciliacao do resultado no servico.
+  'POST /channel-reviews/live/:externalId/answer': 'channel-review.live-answer',
   'POST /platform/outbox/notifications/dispose':
     'outbox.notification-disposition',
   // Claim duravel antes da Focus; falha apos envio nunca pode fazer rollback

@@ -29,6 +29,9 @@ export type RoutedReleaseCapability =
   | 'DELIVERY_ENABLED'
   | 'INTEGRATION_WRITES_ENABLED'
   | 'IFOOD_ORDERS_ENABLED'
+  | 'IFOOD_MANAGEMENT_ENABLED'
+  /** Configuration/authority shared by Orders and the three management modules. */
+  | 'IFOOD_CONNECTION_MANAGEMENT'
   /** O portal do entregador por link e a emissao do link no painel. */
   | 'COURIER_LINK'
   /** Loja App v5: as rotas de conta do cliente (`/public/v1/.../auth/*`, `me`). */
@@ -85,10 +88,17 @@ export class ReleaseCapabilityGuard implements CanActivate {
         ? (requirement.aiModes ?? []).includes(release.AI_MODE)
         : requirement.capability === 'IFOOD_ORDERS_ENABLED'
           ? release.IFOOD_ORDERS_ENABLED || release.INTEGRATION_WRITES_ENABLED
-          : requirement.capability === 'PUBLIC_CUSTOMER_ACCOUNT'
-            ? release.PUBLIC_CUSTOMER_LOGIN ||
-              release.PUBLIC_CUSTOMER_PASSWORD_LOGIN
-            : release[requirement.capability];
+          : requirement.capability === 'IFOOD_CONNECTION_MANAGEMENT'
+            ? release.IFOOD_ORDERS_ENABLED ||
+              release.IFOOD_MANAGEMENT_ENABLED ||
+              release.INTEGRATION_WRITES_ENABLED
+            : requirement.capability === 'IFOOD_MANAGEMENT_ENABLED'
+              ? release.IFOOD_MANAGEMENT_ENABLED ||
+                release.INTEGRATION_WRITES_ENABLED
+              : requirement.capability === 'PUBLIC_CUSTOMER_ACCOUNT'
+                ? release.PUBLIC_CUSTOMER_LOGIN ||
+                  release.PUBLIC_CUSTOMER_PASSWORD_LOGIN
+                : release[requirement.capability];
 
     if (!enabled) {
       // 404, e nao 403/503: a resposta nao revela se o recurso existe e esta

@@ -63,10 +63,15 @@ describe('product video persistence', () => {
         videoUrl: cases.accepted[0],
       }),
       create: jest.fn().mockResolvedValue({ id: 'p1' }),
-      update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     };
     const service = new ProductsService(
-      { product } as never,
+      {
+        product,
+        $transaction: (
+          run: (tx: { product: typeof product }) => Promise<unknown>,
+        ) => run({ product }),
+      } as never,
       { emitToBranch: jest.fn() } as never,
       {} as never,
     );
@@ -98,18 +103,30 @@ describe('product video persistence', () => {
   it('replaces and removes video while an omitted patch preserves it', async () => {
     const { service, product } = harness();
     await service.update(user as never, 'p1', { videoUrl: cases.accepted[1] });
-    expect(product.update).toHaveBeenLastCalledWith({
-      where: { id: 'p1' },
+    expect(product.updateMany).toHaveBeenLastCalledWith({
+      where: expect.objectContaining({
+        id: 'p1',
+        tenantId: 't1',
+        branchId: 'b1',
+      }) as unknown,
       data: { videoUrl: cases.accepted[1] },
     });
     await service.update(user as never, 'p1', { videoUrl: null });
-    expect(product.update).toHaveBeenLastCalledWith({
-      where: { id: 'p1' },
+    expect(product.updateMany).toHaveBeenLastCalledWith({
+      where: expect.objectContaining({
+        id: 'p1',
+        tenantId: 't1',
+        branchId: 'b1',
+      }) as unknown,
       data: { videoUrl: null },
     });
     await service.update(user as never, 'p1', { description: 'Atualizada' });
-    expect(product.update).toHaveBeenLastCalledWith({
-      where: { id: 'p1' },
+    expect(product.updateMany).toHaveBeenLastCalledWith({
+      where: expect.objectContaining({
+        id: 'p1',
+        tenantId: 't1',
+        branchId: 'b1',
+      }) as unknown,
       data: { description: 'Atualizada' },
     });
   });
@@ -118,7 +135,7 @@ describe('product video persistence', () => {
     await expect(
       service.update(user as never, 'p1', { videoUrl: cases.rejected[0] }),
     ).rejects.toThrow();
-    expect(product.update).not.toHaveBeenCalled();
+    expect(product.updateMany).not.toHaveBeenCalled();
     product.findFirst.mockResolvedValue(null);
     await expect(
       service.create(user as never, {

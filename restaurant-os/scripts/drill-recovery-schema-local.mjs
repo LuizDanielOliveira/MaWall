@@ -38,6 +38,11 @@
  *     --postgres-bin /usr/lib/postgresql/16/bin \
  *     --current-sha <sha40> --previous-sha <sha40> \
  *     --evidence-dir docs/releases/evidence
+ *
+ * Por padrao B_anterior usa o motor do commit anterior. Quando o motor de
+ * backup precisa ser corrigido ANTES de uma migration, informe explicitamente
+ * --previous-backup-engine current. O relatorio identifica esse produtor e
+ * nao conta a execucao como prova de funcionamento do motor historico.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -103,6 +108,7 @@ export function parseOptions(args) {
     "--evidence-dir",
     "--database-admin-url",
     "--database-prefix",
+    "--previous-backup-engine",
   ];
   const values = {};
   for (let index = 0; index < args.length; index += 2) {
@@ -119,10 +125,14 @@ export function parseOptions(args) {
     values["--current-sha"] === values["--previous-sha"]
   )
     throw new Error("ARTIFACT_IDENTITIES_REQUIRED");
+  const previousBackupEngine = values["--previous-backup-engine"] ?? "previous";
+  if (!["previous", "current"].includes(previousBackupEngine))
+    throw new Error("PREVIOUS_BACKUP_ENGINE_INVALID");
   return {
     postgresBin: resolve(values["--postgres-bin"]),
     currentSha: values["--current-sha"],
     previousSha: values["--previous-sha"],
+    previousBackupEngine,
     evidenceDir: resolve(values["--evidence-dir"]),
     ...parseSharedServer(
       values["--database-admin-url"] ?? null,
@@ -271,6 +281,7 @@ async function main() {
     startedAt: new Date(started).toISOString(),
     currentSha: options.currentSha,
     previousSha: options.previousSha,
+    previousBackupEngine: options.previousBackupEngine,
     phase: "preflight",
     operations: {
       R2: 0,
@@ -297,6 +308,9 @@ async function main() {
       "WRITE_PATH_PAYMENT_REFUND_OR_NOTIFICATION_REPLAY",
       "PRODUCTION_SECRETS_OR_AGE_KEY_CUSTODY",
       "PREVIOUS_ARTIFACT_BUILT_WITH_ITS_OWN_LOCKFILE_DEPENDENCIES",
+      ...(options.previousBackupEngine === "current"
+        ? ["PREVIOUS_BACKUP_ENGINE_ON_PREVIOUS_SCHEMA"]
+        : []),
     ],
   };
   const owner = randomUUID().replaceAll("-", "");
@@ -415,9 +429,8 @@ async function main() {
           "tsconfig.build.json",
           "package.json",
         ].map((name) => `restaurant-os/services/api/${name}`),
-        // O motor de backup DAQUELE commit: o backup "anterior" e tirado com
-        // o motor anterior (catalogo financeiro v1), como os backups que ja
-        // estao no R2.
+        // Exporta tambem o motor historico para registrar sua identidade e
+        // usa-lo quando o ensaio selecionar o produtor anterior (padrao).
         "restaurant-os/services/db-backup/src",
       ]);
       await run("tar", ["-xf", archive, "-C", exported]);
@@ -489,9 +502,8 @@ async function main() {
     };
     stem = evidenceStem(artifacts.current.migrations.length, new Date(started));
 
-    // Os dois motores de backup: o ATUAL (desta arvore) e o do commit
-    // anterior, importado do export. O anterior grava manifesto sem
-    // `financialCatalogVersion` (v1); o atual, v2.
+    // Registra os dois motores sem presumir a versao do catalogo: ela vem
+    // de cada artefato. O produtor de B_anterior e uma escolha explicita.
     const previousEngineDir = join(
       directory,
       "previous",
@@ -855,7 +867,7 @@ async function main() {
 
     // 4. Backup antes da migration.
     stage("backup-previous-schema");
-    const before = await backup("previous", "previous");
+    const before = await backup("previous", options.previousBackupEngine);
     if (before.manifest.migration !== artifacts.previous.migrations.at(-1))
       throw new Error("BACKUP_PREVIOUS_HEAD_MISMATCH");
 

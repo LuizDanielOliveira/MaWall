@@ -169,7 +169,7 @@ describe('IntegrationConnectionsService activation policy', () => {
           ? new ConfigService({ NODE_ENV: 'production' })
           : undefined,
         {
-          hasGrant: jest
+          hasAnyGrant: jest
             .fn()
             .mockResolvedValue(input.productionAuthorized ?? false),
         } as never,
@@ -181,6 +181,24 @@ describe('IntegrationConnectionsService activation policy', () => {
       connection,
     };
   }
+
+  it('management release scope accepts iFood and rejects other providers only in production', () => {
+    const production = setup({
+      provider: 'ifood',
+      status: 'DRAFT',
+      production: true,
+    });
+    expect(() =>
+      production.service.assertManagementScope({ provider: 'ifood' }),
+    ).not.toThrow();
+    expect(() =>
+      production.service.assertManagementScope({ provider: 'fixture-br-pos' }),
+    ).toThrow('Gestao deste provider indisponivel no release.');
+    const testing = setup({ provider: 'fixture-br-pos', status: 'DRAFT' });
+    expect(() =>
+      testing.service.assertManagementScope({ provider: 'fixture-br-pos' }),
+    ).not.toThrow();
+  });
 
   describe('initial iFood ownership verification', () => {
     it('keeps successful production diagnostics DRAFT without a durable grant', async () => {

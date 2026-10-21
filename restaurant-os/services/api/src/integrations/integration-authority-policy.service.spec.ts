@@ -43,7 +43,12 @@ const STORED = {
 };
 
 function buildHarness(
-  options: { current?: AnyRecord | null; userName?: string | null } = {},
+  options: {
+    current?: AnyRecord | null;
+    userName?: string | null;
+    environment?: Record<string, unknown>;
+    provider?: string;
+  } = {},
 ) {
   const audits: AnyRecord[] = [];
   const updates: AnyRecord[] = [];
@@ -95,7 +100,10 @@ function buildHarness(
   };
 
   const connections: AnyRecord = {
-    findScoped: jest.fn(async () => CONNECTION),
+    findScoped: jest.fn(async () => ({
+      ...CONNECTION,
+      provider: options.provider ?? CONNECTION.provider,
+    })),
   };
   const audit: AnyRecord = {
     create: jest.fn(async (input: AnyRecord) => {
@@ -108,6 +116,9 @@ function buildHarness(
     prisma as never,
     connections as never,
     audit as never,
+    options.environment
+      ? ({ get: (key: string) => options.environment?.[key] } as never)
+      : undefined,
   );
   return {
     service,
@@ -137,6 +148,47 @@ function buildHarness(
  *  4. toda mudanca deixa trilha com o antes e o depois.
  */
 describe('IntegrationAuthorityPolicyService.find', () => {
+  it('keeps the management-only production authority route scoped to iFood', async () => {
+    const environment = {
+      NODE_ENV: 'production',
+      IFOOD_MANAGEMENT_ENABLED: true,
+      IFOOD_ORDERS_ENABLED: false,
+      INTEGRATION_WRITES_ENABLED: false,
+    };
+    const blocked = buildHarness({ environment, provider: 'other-provider' });
+    const blockedPrisma = blocked.prisma as {
+      integrationAuthorityPolicy: { findUnique: jest.Mock };
+      $transaction: jest.Mock;
+    };
+    await expect(
+      blocked.service.find(USER as never, 'pub-1'),
+    ).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(
+      blocked.service.save(USER as never, 'pub-1', {
+        reason: 'Trying to change an unrelated provider',
+        authorityMode: 'ASSISTED_WRITE',
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(
+      blockedPrisma.integrationAuthorityPolicy.findUnique,
+    ).not.toHaveBeenCalled();
+    expect(blockedPrisma.$transaction).not.toHaveBeenCalled();
+
+    const allowed = buildHarness({ environment });
+    const allowedConnections = allowed.connections as { findScoped: jest.Mock };
+    await expect(
+      allowed.service.find(USER as never, 'pub-1'),
+    ).resolves.toMatchObject({
+      isDefault: true,
+    });
+    expect(allowedConnections.findScoped).toHaveBeenCalledWith(
+      'tenant-1',
+      'branch-1',
+      'pub-1',
+    );
+  });
   it('devolve o DEFAULT marcado como default quando ninguem decidiu', async () => {
     const h = buildHarness({ current: null });
 

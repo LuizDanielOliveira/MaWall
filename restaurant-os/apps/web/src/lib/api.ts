@@ -1866,6 +1866,7 @@ export type MerchantProfileOperation = {
   /** delivery / takeout / indoor… — traduzido na tela; desconhecido sai cru. */
   name: string;
   salesChannels: string[];
+  salesChannelAvailability?: Array<{ name: string; enabled: boolean | null }>;
 };
 
 export type MerchantProfileAddress = {
@@ -1888,6 +1889,9 @@ export type MerchantProfileDetails = {
   description: string | null;
   type: string | null;
   status: string | null;
+  averageTicketCents?: number;
+  exclusive?: boolean;
+  createdAt?: string;
   operations: MerchantProfileOperation[];
   address: MerchantProfileAddress | null;
 };
@@ -2520,7 +2524,9 @@ export type ChannelPriceList = {
  * `identityError` diz por que ele nao pode ser lido (sem credencial, chave do
  * grant ausente). `grant.valid` e o mesmo veredito do agendador.
  */
+export type PlatformIfoodProductionModule = "ORDERS" | "MERCHANT" | "REVIEW" | "CATALOG";
 export type PlatformIfoodProductionGrant = {
+  module?: PlatformIfoodProductionModule;
   id: string;
   grantedAt: string;
   expiresAt: string;
@@ -2556,10 +2562,12 @@ export type PlatformIfoodProductionOverview = {
     merchantProbe?: IntegrationConnection["merchantProbe"];
     merchantAuthorizationConfirmedAt?: string | null;
     grant: PlatformIfoodProductionGrant | null;
+    moduleGrants?: Array<{ module: PlatformIfoodProductionModule; grant: PlatformIfoodProductionGrant | null }>;
   }>;
 };
 
 export type PlatformIssueIfoodProductionGrantBody = {
+  module?: PlatformIfoodProductionModule;
   expectedExecutionRevision: number;
   clientId: string;
   merchantId: string;
@@ -4675,6 +4683,7 @@ export type ChannelReviewAnswerDelivery =
   | "REJECTED"
   | "FAILED"
   | "ABANDONED"
+  | "NOT_ANSWERABLE"
   | "ALREADY_ANSWERED";
 
 /** A avaliacao como o PARCEIRO a ve agora, ao lado do nosso espelho. */
@@ -4711,6 +4720,7 @@ export type ChannelReviewSummary = {
   count: number | null;
   /** Nota (como texto, ex. "5") -> quantidade. Ausente = sem distribuicao. */
   distribution: Record<string, number> | null;
+  validCount?: number | null;
 };
 
 /**
@@ -4731,6 +4741,7 @@ export type ChannelReviewMirrorState = {
 };
 
 export type ChannelReviewsPage = {
+  connections?: { publicId: string; displayName: string }[];
   items: ChannelReview[];
   page: number;
   size: number;
@@ -4760,6 +4771,41 @@ export type ChannelReviewAnswerResult = {
   ok: boolean;
   answeredAt: string;
   answerDelivery: ChannelReviewAnswerDelivery;
+};
+
+/**
+ * CONSULTA AO VIVO NO IFOOD (homologacao do modulo Review).
+ *
+ * Diferente da lista acima (o ESPELHO no nosso banco), estas rotas falam com
+ * o parceiro a cada chamada: os filtros `page`/`pageSize`/`dateFrom`/`dateTo`
+ * chegam a ele, a resposta e publicada na hora e a recusa DELE volta na
+ * resposta de erro (`payload.code`, `payload.message`, `payload.partnerStatus`).
+ */
+export type ChannelReviewReply = { text: string; from: string | null; createdAt: string | null };
+export type ChannelReviewQuestion = { id: string | null; type: string | null; title: string | null; answers: { id: string | null; title: string | null }[] };
+export type ChannelReviewLiveItem = {
+  externalId: string; mirrorId: string | null;
+  rating: number | null; comment: string | null; customerName: string | null;
+  orderId: string | null; createdAt: string | null; answered: boolean;
+  answer: { text: string; createdAt: string | null } | null;
+  status: string | null; visibility: string | null; version: string | null;
+  replies: ChannelReviewReply[];
+  order: { id: string | null; shortId: string | null; createdAt: string | null } | null;
+  questions: ChannelReviewQuestion[]; surveyId: string | null;
+};
+export type ChannelReviewLivePage = {
+  connectionId: string; fetchedAt: string; dateFrom: string | null; dateTo: string | null;
+  page: number; pageSize: number; requestedPageSize: number; returnedCount: number;
+  total: number | null; pageCount: number | null; hasNextPage: boolean;
+  items: ChannelReviewLiveItem[];
+};
+export type ChannelReviewLiveQuery = {
+  connectionPublicId?: string;
+  connectionId?: string; dateFrom?: string; dateTo?: string; page?: number; pageSize?: number;
+};
+export type ChannelReviewLiveDetail = { connectionId: string; fetchedAt: string; item: ChannelReviewLiveItem };
+export type ChannelReviewLiveAnswerResult = {
+  ok: true; connectionId: string; externalId: string; answeredAt: string; length: number;
 };
 
 /**
@@ -10455,6 +10501,28 @@ export const api = {
     return apiFetch<ChannelReviewPartnerView>(
       `/channel-reviews/${id}/partner`,
       { token },
+    );
+  },
+
+  /** Lista de avaliacoes lida AGORA no iFood, com os filtros do parceiro. */
+  channelReviewsLive(token: string, query?: ChannelReviewLiveQuery) {
+    return apiFetch<ChannelReviewLivePage>("/channel-reviews/live", {
+      token,
+      query,
+    });
+  },
+
+  /** Uma avaliacao lida AGORA no iFood pelo id dele. */
+  channelReviewLiveDetail(token: string, externalId: string, connectionId?: string, connectionPublicId?: string) {
+    return apiFetch<ChannelReviewLiveDetail>(
+      `/channel-reviews/live/${encodeURIComponent(externalId)}`,
+      { token, query: { ...(connectionId ? { connectionId } : {}), ...(connectionPublicId ? { connectionPublicId } : {}) } },
+    );
+  },
+  answerChannelReviewLive(token: string, externalId: string, text: string, connectionId: string) {
+    return apiFetch<ChannelReviewLiveAnswerResult>(
+      `/channel-reviews/live/${encodeURIComponent(externalId)}/answer`,
+      { method: "POST", token, query: { connectionId }, body: { text } },
     );
   },
 

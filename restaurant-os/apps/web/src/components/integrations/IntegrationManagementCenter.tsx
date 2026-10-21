@@ -195,10 +195,14 @@ export function IntegrationManagementCenter({
   initialIntegrationTab = null,
   onRouteChange,
   providerFilter,
+  ifoodManagementOnly = false,
 }: Props & { providerFilter?: string }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const hubExperience = experience === "hub-v2";
+  const effectiveProviderFilter = ifoodManagementOnly
+    ? "ifood"
+    : providerFilter;
   const [selectedId, setSelectedId] = useState<string | null>(
     initialIntegrationPublicId,
   );
@@ -250,8 +254,8 @@ export function IntegrationManagementCenter({
     queryKey: ["integrations", "providers"],
     queryFn: () => api.integrationProviders(token as string),
     select: (rows) =>
-      providerFilter
-        ? rows.filter((row) => row.provider === providerFilter)
+      effectiveProviderFilter
+        ? rows.filter((row) => row.provider === effectiveProviderFilter)
         : rows,
     enabled: Boolean(token && canManage),
     staleTime: 5 * 60_000,
@@ -260,8 +264,8 @@ export function IntegrationManagementCenter({
     queryKey: ["integrations", "connections"],
     queryFn: () => api.integrationConnections(token as string),
     select: (rows) =>
-      providerFilter
-        ? rows.filter((row) => row.provider === providerFilter)
+      effectiveProviderFilter
+        ? rows.filter((row) => row.provider === effectiveProviderFilter)
         : rows,
     enabled: Boolean(token && canManage),
     staleTime: 30_000,
@@ -269,7 +273,7 @@ export function IntegrationManagementCenter({
   const health = useQuery({
     queryKey: ["integrations", "data-health"],
     queryFn: () => api.integrationDataHealth(token as string),
-    enabled: Boolean(token && canManage),
+    enabled: Boolean(token && canManage && !ifoodManagementOnly),
     staleTime: 30_000,
   });
   const selected = useMemo(
@@ -285,9 +289,10 @@ export function IntegrationManagementCenter({
         ? resolveIntegrationProviderManifest(
             selected.provider,
             providers.data ?? [],
+            ifoodManagementOnly,
           )
         : null,
-    [providers.data, selected],
+    [providers.data, selected, ifoodManagementOnly],
   );
   const runsCursor = currentCursor(runsWindow);
   const issuesCursor = currentCursor(issuesWindow);
@@ -421,6 +426,7 @@ export function IntegrationManagementCenter({
             await api.integrationRuns(token as string, selectedId as string),
           ),
     enabled: Boolean(
+      !ifoodManagementOnly &&
       token &&
       canManage &&
       selectedId &&
@@ -453,6 +459,7 @@ export function IntegrationManagementCenter({
             ),
           ),
     enabled: Boolean(
+      !ifoodManagementOnly &&
       token &&
       canManage &&
       selectedId &&
@@ -797,6 +804,7 @@ export function IntegrationManagementCenter({
     const manifest = resolveIntegrationProviderManifest(
       connection.provider,
       providers.data ?? [],
+      ifoodManagementOnly,
     );
     const nextTab = coerceIntegrationTab(requestedTab, manifest);
     if (publicId !== selectedId) resetConnectionWindows();
@@ -838,14 +846,22 @@ export function IntegrationManagementCenter({
       </div>
     );
   }
-  if (providers.isLoading || connections.isLoading || health.isLoading) {
+  if (
+    providers.isLoading ||
+    connections.isLoading ||
+    (!ifoodManagementOnly && health.isLoading)
+  ) {
     return (
       <div className="commerce-state" role="status">
         {t("integrations.center.loading")}
       </div>
     );
   }
-  if (providers.isError || connections.isError || health.isError) {
+  if (
+    providers.isError ||
+    connections.isError ||
+    (!ifoodManagementOnly && health.isError)
+  ) {
     return (
       <div className="commerce-state is-error" role="alert">
         <AlertTriangle size={20} />
@@ -948,32 +964,34 @@ export function IntegrationManagementCenter({
         </div>
       )}
 
-      <section
-        className="integration-kpis"
-        aria-label={t("integrations.center.kpis.aria")}
-      >
-        <HealthFact
-          icon={Link2}
-          label={t("integrations.center.kpis.connections")}
-          value={String(dataHealth.length)}
-        />
-        <HealthFact
-          icon={Database}
-          label={t("integrations.center.kpis.mirroredRecords")}
-          value={formatNumber(totalRecords)}
-        />
-        <HealthFact
-          icon={ShieldCheck}
-          label={t("integrations.center.kpis.noPending")}
-          value={`${healthy}/${dataHealth.length}`}
-        />
-        <HealthFact
-          icon={AlertTriangle}
-          label={t("integrations.center.kpis.openIssues")}
-          value={String(totalIssues)}
-          tone={totalIssues > 0 ? "warning" : "good"}
-        />
-      </section>
+      {!ifoodManagementOnly && (
+        <section
+          className="integration-kpis"
+          aria-label={t("integrations.center.kpis.aria")}
+        >
+          <HealthFact
+            icon={Link2}
+            label={t("integrations.center.kpis.connections")}
+            value={String(dataHealth.length)}
+          />
+          <HealthFact
+            icon={Database}
+            label={t("integrations.center.kpis.mirroredRecords")}
+            value={formatNumber(totalRecords)}
+          />
+          <HealthFact
+            icon={ShieldCheck}
+            label={t("integrations.center.kpis.noPending")}
+            value={`${healthy}/${dataHealth.length}`}
+          />
+          <HealthFact
+            icon={AlertTriangle}
+            label={t("integrations.center.kpis.openIssues")}
+            value={String(totalIssues)}
+            tone={totalIssues > 0 ? "warning" : "good"}
+          />
+        </section>
+      )}
 
       {wizardOpen && (
         <ConnectionWizard
@@ -1019,6 +1037,7 @@ export function IntegrationManagementCenter({
                 const manifest = resolveIntegrationProviderManifest(
                   connection.provider,
                   providers.data ?? [],
+                  ifoodManagementOnly,
                 );
                 return (
                   <button
@@ -1213,7 +1232,7 @@ export function IntegrationManagementCenter({
                       <button
                         className="cust-primary"
                         onClick={() => sync.mutate(selected)}
-                        disabled={sync.isPending}
+                        disabled={sync.isPending || ifoodManagementOnly}
                       >
                         <RotateCw size={14} />{" "}
                         {sync.isPending
@@ -1230,7 +1249,7 @@ export function IntegrationManagementCenter({
                             reason: "",
                           })
                         }
-                        disabled={replay.isPending}
+                        disabled={replay.isPending || ifoodManagementOnly}
                       >
                         <RefreshCcw size={14} />{" "}
                         {t("integrations.center.actions.fullReplay")}
@@ -1276,6 +1295,7 @@ export function IntegrationManagementCenter({
                     onClick={() => reconcile.mutate(selected)}
                     disabled={
                       reconcile.isPending ||
+                      ifoodManagementOnly ||
                       !canRunIntegrationOperations(selected.status)
                     }
                     title={
@@ -1440,11 +1460,15 @@ export function IntegrationManagementCenter({
                   />
                 )}
 
-              {(!hubExperience ||
-                activeTab === "overview" ||
-                activeTab === "health") && (
-                <DataHealthCard health={selectedHealth} connection={selected} />
-              )}
+              {!ifoodManagementOnly &&
+                (!hubExperience ||
+                  activeTab === "overview" ||
+                  activeTab === "health") && (
+                  <DataHealthCard
+                    health={selectedHealth}
+                    connection={selected}
+                  />
+                )}
 
               {/* Uso da API do iFood (politica de uso indevido do parceiro):
                   taxa de erro por endpoint, ACK, leituras por pedido e
@@ -1452,6 +1476,7 @@ export function IntegrationManagementCenter({
                   para o iFood — e a unica integracao com politica medida.
                   `key` por conexao porque o retrato e DELA. */}
               {(!hubExperience || activeTab === "health") &&
+                !ifoodManagementOnly &&
                 selected.provider === "ifood" && (
                   <IfoodApiUsageCard
                     key={`misuse-${selected.publicId}`}
@@ -1467,6 +1492,7 @@ export function IntegrationManagementCenter({
                   sistema dizia QUAL e a URL — nem o host, nem o publicId da
                   conexao. O dono ia ao Portal sem ter o que colar. */}
               {(!hubExperience || activeTab === "settings") &&
+                !ifoodManagementOnly &&
                 selectedManifest.capabilities.has("store") && (
                   <ChannelWebhookUrlCard
                     provider={selected.provider}
@@ -1478,7 +1504,10 @@ export function IntegrationManagementCenter({
                   app do iFood. Tambem e leitura do branch, nao da conexao. */}
               {(!hubExperience || activeTab === "reviews") &&
                 selectedManifest.capabilities.has("reviews") && (
-                  <ChannelReviewsPanel token={token as string} />
+                  <ChannelReviewsPanel
+                    token={token as string}
+                    connectionPublicId={selected.publicId}
+                  />
                 )}
 
               {/* Financeiro do canal lido do parceiro (Financial v3): vendas,
@@ -1497,6 +1526,7 @@ export function IntegrationManagementCenter({
                   configurado no Portal do Desenvolvedor. `key` por conexao
                   porque a URL vive no config DELA. */}
               {(!hubExperience || activeTab === "settings") &&
+                !ifoodManagementOnly &&
                 selectedManifest.capabilities.has("store") && (
                   <ChannelWidgetSlot
                     key={`widget-${selected.publicId}`}
@@ -1634,7 +1664,7 @@ export function IntegrationManagementCenter({
                   />
                 )}
 
-              {!hubExperience && (
+              {!hubExperience && !ifoodManagementOnly && (
                 <div className="integration-columns">
                   <SyncTimeline
                     loading={runs.isLoading}
@@ -1805,9 +1835,11 @@ export function IntegrationManagementCenter({
           )}
         </div>
       )}
-      {!hubExperience && (connections.data?.length ?? 0) > 0 && (
-        <WebhookDeliveryPortal token={token as string} experience="legacy" />
-      )}
+      {!ifoodManagementOnly &&
+        !hubExperience &&
+        (connections.data?.length ?? 0) > 0 && (
+          <WebhookDeliveryPortal token={token as string} experience="legacy" />
+        )}
     </section>
   );
 }
@@ -2727,7 +2759,7 @@ function merchantProfileReasonLabel(t: Translator, reason: string): string {
  * omitidos. O aceite automatico vive aqui tambem, com o aviso honesto do
  * SLA: o iFood cancela com penalidade se ninguem confirmar em 8 minutos.
  */
-function ChannelMerchantPanel({
+export function ChannelMerchantPanel({
   token,
   connection,
   onNotice,
@@ -2758,6 +2790,7 @@ function ChannelMerchantPanel({
   const [listSize, setListSize] = useState<number>(
     MERCHANT_LIST_SIZES[MERCHANT_LIST_SIZES.length - 1],
   );
+  const [listPage, setListPage] = useState(1);
   const statusKey = ["integrations", connection.publicId, "merchant-status"];
   const interruptionsKey = [
     "integrations",
@@ -2777,6 +2810,7 @@ function ChannelMerchantPanel({
     connection.publicId,
     "merchant-profile",
     String(listSize),
+    String(listPage),
   ];
   /** Proxima leitura de status atravessa o cache do servidor (?refresh=1). */
   const forceStatusRef = useRef(false);
@@ -2822,6 +2856,7 @@ function ChannelMerchantPanel({
       return api.fetchMerchantProfile(token, connection.publicId, {
         refresh,
         size: listSize,
+        page: listPage,
       });
     },
     // Cadastro muda por semanas: sem intervalo — quem quer ver a mudanca
@@ -3245,6 +3280,48 @@ function ChannelMerchantPanel({
                     <code>{merchantDetails.id}</code>
                   </dd>
                 </div>
+                {merchantDetails.description && (
+                  <div>
+                    <dt>
+                      {t("integrations.center.merchant.profile.description")}
+                    </dt>
+                    <dd>{merchantDetails.description}</dd>
+                  </div>
+                )}
+                {merchantDetails.averageTicketCents !== undefined && (
+                  <div>
+                    <dt>
+                      {t("integrations.center.merchant.profile.averageTicket")}
+                    </dt>
+                    <dd>
+                      {formatBranchCurrency(merchantDetails.averageTicketCents)}
+                    </dd>
+                  </div>
+                )}
+                {merchantDetails.exclusive !== undefined && (
+                  <div>
+                    <dt>
+                      {t("integrations.center.merchant.profile.exclusive")}
+                    </dt>
+                    <dd>
+                      {t(
+                        `integrations.center.merchant.profile.${merchantDetails.exclusive ? "yes" : "no"}`,
+                      )}
+                    </dd>
+                  </div>
+                )}
+                {merchantDetails.createdAt && (
+                  <div>
+                    <dt>
+                      {t("integrations.center.merchant.profile.createdAt")}
+                    </dt>
+                    <dd>
+                      <time dateTime={merchantDetails.createdAt}>
+                        {merchantDetails.createdAt}
+                      </time>
+                    </dd>
+                  </div>
+                )}
                 {(merchantDetails.type || merchantDetails.status) && (
                   <div>
                     <dt>{t("integrations.center.merchant.profile.kind")}</dt>
@@ -3274,10 +3351,21 @@ function ChannelMerchantPanel({
                             <span className="integration-merchant-chip is-ok">
                               {merchantOperationLabel(t, operation.name)}
                             </span>
-                            {operation.salesChannels.length > 0 && (
+                            {operation.salesChannelAvailability?.length ? (
                               <small>
-                                {operation.salesChannels.join(", ")}
+                                {operation.salesChannelAvailability
+                                  .map(
+                                    (channel) =>
+                                      `${channel.name}: ${t(`integrations.center.merchant.profile.${channel.enabled === true ? "enabled" : channel.enabled === false ? "disabled" : "notInformed"}`)}`,
+                                  )
+                                  .join(", ")}
                               </small>
+                            ) : (
+                              operation.salesChannels.length > 0 && (
+                                <small>
+                                  {operation.salesChannels.join(", ")}
+                                </small>
+                              )
                             )}
                           </li>
                         ))}
@@ -3300,6 +3388,18 @@ function ChannelMerchantPanel({
                         ))}
                   </dd>
                 </div>
+                {merchantDetails.address?.latitude != null &&
+                  merchantDetails.address.longitude != null && (
+                    <div>
+                      <dt>
+                        {t("integrations.center.merchant.profile.coordinates")}
+                      </dt>
+                      <dd>
+                        {merchantDetails.address.latitude},{" "}
+                        {merchantDetails.address.longitude}
+                      </dd>
+                    </div>
+                  )}
               </dl>
             ) : (
               // Detalhe falhou mas a lista abaixo respondeu: o 404 aqui e
@@ -3350,7 +3450,10 @@ function ChannelMerchantPanel({
                     className={listSize === size ? "is-active" : undefined}
                     aria-pressed={listSize === size}
                     disabled={profile.isFetching}
-                    onClick={() => setListSize(size)}
+                    onClick={() => {
+                      setListPage(1);
+                      setListSize(size);
+                    }}
                   >
                     {size}
                   </button>
@@ -3403,6 +3506,37 @@ function ChannelMerchantPanel({
             </small>
           </>
         ) : null}
+        <nav
+          className="integration-merchant-pagesize"
+          aria-label={t("integrations.center.merchant.profile.paginationLabel")}
+        >
+          <button
+            type="button"
+            disabled={profile.isFetching || listPage <= 1}
+            onClick={() => setListPage((page) => Math.max(1, page - 1))}
+          >
+            {t("integrations.center.merchant.profile.previousPage")}
+          </button>
+          <span role="status" aria-live="polite">
+            {t("integrations.center.merchant.profile.pageLabel", {
+              page: listPage,
+            })}
+          </span>
+          <button
+            type="button"
+            disabled={
+              profile.isFetching ||
+              profile.isError ||
+              !profileData ||
+              profileData.listedMerchantsReason !== null ||
+              profileData.listedMerchants.length < listSize ||
+              listPage >= Number.MAX_SAFE_INTEGER
+            }
+            onClick={() => setListPage((page) => page + 1)}
+          >
+            {t("integrations.center.merchant.profile.nextPage")}
+          </button>
+        </nav>
       </div>
 
       {/* ------------------------------------------------------ status */}

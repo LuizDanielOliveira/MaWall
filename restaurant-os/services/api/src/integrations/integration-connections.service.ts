@@ -13,6 +13,7 @@ import {
 } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { ConfigService } from '@nestjs/config';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { IfoodProductionGrantsService } from './ifood-production-grants.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantContextService } from '../database/tenant-context.service';
@@ -83,6 +84,23 @@ export class IntegrationConnectionsService {
 
   providers() {
     return this.registry.list();
+  }
+
+  /** A scoped iFood release must never activate another provider's adapter. */
+  assertManagementScope(connection: { provider: string }) {
+    if (
+      (this.configService?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
+        'production' &&
+      connection.provider !== 'ifood' &&
+      !resolveReleaseCapabilitiesFrom(
+        (key) => this.configService?.get(key) ?? process.env[key],
+      ).INTEGRATION_WRITES_ENABLED
+    ) {
+      throw new ForbiddenException({
+        code: 'INTEGRATION_MANAGEMENT_PROVIDER_DISABLED',
+        message: 'Gestao deste provider indisponivel no release.',
+      });
+    }
   }
 
   /** Only public setup metadata leaves the server; the platform key never does. */
@@ -810,7 +828,7 @@ export class IntegrationConnectionsService {
         (this.configService?.get<string>('NODE_ENV') ??
           process.env.NODE_ENV) === 'production';
       const productionAuthorized = restrictedProduction
-        ? ((await this.productionGrants?.hasGrant(connection)) ?? false)
+        ? ((await this.productionGrants?.hasAnyGrant(connection)) ?? false)
         : true;
       await this.prisma.$transaction(async (tx) => {
         const current = await this.assertConnectionMayActivateWithin(

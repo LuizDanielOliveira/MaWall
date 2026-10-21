@@ -150,14 +150,19 @@ describe('product gallery persistence through ProductsService', () => {
         stored = { id: 'p1', recipe: null, ...data };
         return Promise.resolve(stored);
       }),
-      update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
+      updateMany: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         stored = { ...stored, ...data };
-        return Promise.resolve(stored);
+        return Promise.resolve({ count: 1 });
       }),
     };
     const realtime = { emitToBranch: jest.fn() };
     const service = new ProductsService(
-      { product } as never,
+      {
+        product,
+        $transaction: (
+          run: (tx: { product: typeof product }) => Promise<unknown>,
+        ) => run({ product }),
+      } as never,
       realtime as never,
       {} as never,
     );
@@ -225,8 +230,12 @@ describe('product gallery persistence through ProductsService', () => {
     expect(
       await service.update(user, 'p1', { description: 'Nova descrição' }),
     ).toEqual(expect.objectContaining({ galleryImageUrls: reversed }));
-    expect(product.update).toHaveBeenLastCalledWith({
-      where: { id: 'p1' },
+    expect(product.updateMany).toHaveBeenLastCalledWith({
+      where: expect.objectContaining({
+        id: 'p1',
+        tenantId: 't1',
+        branchId: 'b1',
+      }) as unknown,
       data: { description: 'Nova descrição' },
     });
     expect(await service.update(user, 'p1', { galleryImageUrls: [] })).toEqual(
@@ -283,7 +292,7 @@ describe('product gallery persistence through ProductsService', () => {
         service.update(user, 'p1', { galleryImageUrls: value } as never),
       ).rejects.toThrow();
     }
-    expect(product.update).not.toHaveBeenCalled();
+    expect(product.updateMany).not.toHaveBeenCalled();
     expect(realtime.emitToBranch).not.toHaveBeenCalled();
   });
 });

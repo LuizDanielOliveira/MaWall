@@ -298,6 +298,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /channel-prices/connections/:publicId | product.view+settings.view',
   'GET /channel-reviews | report.view | ReleaseCapabilityGuard',
   'GET /channel-reviews/:id/partner | report.view | ReleaseCapabilityGuard',
+  'GET /channel-reviews/live | report.view | ReleaseCapabilityGuard',
+  'GET /channel-reviews/live/:externalId | report.view | ReleaseCapabilityGuard',
   'GET /channel-shipping/external-order/:deliveryOrderId | delivery.view | ReleaseCapabilityGuard',
   'GET /channel-shipping/requests/:deliveryOrderId | delivery.view | ReleaseCapabilityGuard',
   'GET /commercial/entitlements | settings.manage',
@@ -807,6 +809,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /channel-orders/:id/verify-delivery-code | delivery.deliver | ReleaseCapabilityGuard,IfoodOrdersScopeGuard',
   'POST /channel-orders/disputes/:disputeId/respond | order.item.cancel | ReleaseCapabilityGuard,IfoodOrdersScopeGuard',
   'POST /channel-reviews/:id/answer | report.view+settings.manage | ReleaseCapabilityGuard',
+  'POST /channel-reviews/live/:externalId/answer | report.view+settings.manage | ReleaseCapabilityGuard',
   'POST /channel-shipping/quotes | delivery.manage | ReleaseCapabilityGuard',
   'POST /channel-shipping/requests | delivery.manage | ReleaseCapabilityGuard',
   /*

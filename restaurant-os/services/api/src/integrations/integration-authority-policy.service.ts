@@ -2,7 +2,10 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   IntegrationAuthorityMode,
   IntegrationEntityType,
@@ -20,6 +23,7 @@ import {
   type AuthorityPolicyInput,
 } from './integration-authority';
 import { IntegrationConnectionsService } from './integration-connections.service';
+import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 
 /**
  * A matriz de autoridade so governa o PEDIDO.
@@ -153,6 +157,7 @@ export class IntegrationAuthorityPolicyService {
     private readonly prisma: PrismaService,
     private readonly connections: IntegrationConnectionsService,
     private readonly audit: AuditLogService,
+    @Optional() private readonly config?: ConfigService,
   ) {}
 
   /**
@@ -314,6 +319,19 @@ export class IntegrationAuthorityPolicyService {
       branchId,
       publicId,
     );
+    // The scoped iFood release opens this shared route, never another
+    // provider's authority matrix. Broad integration writes remain separate.
+    const release = resolveReleaseCapabilitiesFrom(
+      (key) => this.config?.get(key) ?? process.env[key],
+    );
+    if (
+      (this.config?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
+        'production' &&
+      !release.INTEGRATION_WRITES_ENABLED &&
+      connection.provider !== 'ifood'
+    ) {
+      throw new NotFoundException('Recurso indisponivel');
+    }
     return { tenantId: user.tenantId, branchId, connection };
   }
 

@@ -30,7 +30,9 @@ const read = (relative) =>
 
 const apiSource = read("./api.ts");
 const panel = read("../components/integrations/ChannelReviewsPanel.tsx");
-const center = read("../components/integrations/IntegrationManagementCenter.tsx");
+const center = read(
+  "../components/integrations/IntegrationManagementCenter.tsx",
+);
 const css = read("../components/integrations/integrations.css");
 const realtimeRouter = read("../realtime/realtime-query-router.ts");
 const ptBR = readCatalogSource("pt-BR");
@@ -69,36 +71,69 @@ test("the partner's rules are visible: policy link, 5-day deadline, 10-minute ed
     "../../../../services/api/src/integrations/adapters/ifood.adapter.ts",
   );
   // A URL da politica e UMA constante, documentada, igual a da API.
-  assert.match(reviewsUi, /export const IFOOD_REVIEW_POLICY_URL =\s*"https:\/\/www\.ifood\.com\.br\/politica-de-avaliacoes";/);
-  assert.match(serverAdapter, /export const IFOOD_REVIEW_POLICY_URL =\s*'https:\/\/www\.ifood\.com\.br\/politica-de-avaliacoes';/);
+  assert.match(
+    reviewsUi,
+    /export const IFOOD_REVIEW_POLICY_URL =\s*"https:\/\/www\.ifood\.com\.br\/politica-de-avaliacoes";/,
+  );
+  assert.match(
+    serverAdapter,
+    /export const IFOOD_REVIEW_POLICY_URL =\s*'https:\/\/www\.ifood\.com\.br\/politica-de-avaliacoes';/,
+  );
   assert.match(reviewsUi, /export const REVIEW_ANSWER_WINDOW_DAYS = 5;/);
-  assert.match(reviewsUi, /export const REVIEW_ANSWER_EDIT_WINDOW_MINUTES = 10;/);
-  assert.match(serverAdapter, /export const IFOOD_REVIEW_ANSWER_WINDOW_DAYS = 5;/);
-  assert.match(serverAdapter, /export const IFOOD_REVIEW_ANSWER_EDIT_WINDOW_MINUTES = 10;/);
+  assert.match(
+    reviewsUi,
+    /export const REVIEW_ANSWER_EDIT_WINDOW_MINUTES = 10;/,
+  );
+  assert.match(
+    serverAdapter,
+    /export const IFOOD_REVIEW_ANSWER_WINDOW_DAYS = 5;/,
+  );
+  assert.match(
+    serverAdapter,
+    /export const IFOOD_REVIEW_ANSWER_EDIT_WINDOW_MINUTES = 10;/,
+  );
   assert.match(panel, /href=\{IFOOD_REVIEW_POLICY_URL\}/);
-  assert.match(panel, /<AnswerDeadline publishedAt=\{review\.publishedAt\} \/>/);
+  assert.match(
+    panel,
+    /<AnswerDeadline publishedAt=\{review\.publishedAt\} \/>/,
+  );
   assert.match(panel, /reviews\.editWindow/);
   // ALREADY_ANSWERED existe no tipo, NAO e repetivel e pinta como publicada.
   assert.match(apiSource, /\| "ALREADY_ANSWERED";/);
-  assert.match(panel, /if \(delivery === "SENT" \|\| delivery === "ALREADY_ANSWERED"\) return "sent";/);
-  assert.doesNotMatch(panel, /RETRYABLE_DELIVERY = new Set<ChannelReviewAnswerDelivery>\(\[[^\]]*ALREADY_ANSWERED/);
+  assert.match(
+    panel,
+    /if \(delivery === "SENT" \|\| delivery === "ALREADY_ANSWERED"\) return "sent";/,
+  );
+  assert.doesNotMatch(
+    panel,
+    /RETRYABLE_DELIVERY = new Set<ChannelReviewAnswerDelivery>\(\[[^\]]*ALREADY_ANSWERED/,
+  );
   // O parceiro capa a pagina em 50 e o adapter recorta ANTES da rede.
   assert.match(serverAdapter, /export const IFOOD_REVIEW_PAGE_SIZE_MAX = 50;/);
-  assert.match(serverAdapter, /Math\.min\(IFOOD_REVIEW_PAGE_SIZE_MAX, Math\.floor\(Number\(options\.size\)\)\)/);
+  assert.match(
+    serverAdapter,
+    /const sizeCap = options\.partnerValidatesPageSize\s*\? IFOOD_REVIEW_PAGE_SIZE_SANITY_MAX\s*:\s*IFOOD_REVIEW_PAGE_SIZE_MAX;/,
+  );
 });
 
 test("the api types keep nulls that the partner really sends", () => {
   // Nota e comentario anulaveis: o parceiro aceita nota sem texto E texto sem
   // nota. Um tipo `number` aqui faria a tela renderizar 0 sem reclamar.
-  assert.match(apiSource, /export type ChannelReview = \{[\s\S]*?rating: number \| null;/);
-  assert.match(apiSource, /export type ChannelReview = \{[\s\S]*?comment: string \| null;/);
   assert.match(
     apiSource,
-    /export type ChannelReviewSummary = \{\s*average: number \| null;\s*count: number \| null;\s*\/\*\*[\s\S]*?\*\/\s*distribution: Record<string, number> \| null;\s*\};/,
+    /export type ChannelReview = \{[\s\S]*?rating: number \| null;/,
   );
   assert.match(
     apiSource,
-    /export type ChannelReviewsPage = \{\s*items: ChannelReview\[\];\s*page: number;\s*size: number;\s*total: number;\s*summary: ChannelReviewSummary \| null;\s*mirror: ChannelReviewMirrorState;\s*\};/,
+    /export type ChannelReview = \{[\s\S]*?comment: string \| null;/,
+  );
+  assert.match(
+    apiSource,
+    /export type ChannelReviewSummary = \{\s*average: number \| null;\s*count: number \| null;\s*\/\*\*[\s\S]*?\*\/\s*distribution: Record<string, number> \| null;\s*validCount\?: number \| null;\s*\};/,
+  );
+  assert.match(
+    apiSource,
+    /export type ChannelReviewsPage = \{\s*connections\?: \{\s*publicId: string;\s*displayName: string\s*;?\s*\}\[\];\s*items: ChannelReview\[\];\s*page: number;\s*size: number;\s*total: number;\s*summary: ChannelReviewSummary \| null;\s*mirror: ChannelReviewMirrorState;\s*\};/,
   );
   // Lista vazia e AMBIGUA: "nenhuma avaliacao esperando resposta" e "o
   // espelho nunca recebeu uma linha (403 do modulo no Portal)" produzem a
@@ -119,10 +154,7 @@ test("the api types keep nulls that the partner really sends", () => {
     /export type ChannelReviewAnswerResult = \{\s*ok: boolean;\s*answeredAt: string;\s*answerDelivery: ChannelReviewAnswerDelivery;\s*\};/,
   );
   // E o 2xx NAO significa publicado no parceiro: a entrega comeca PENDING.
-  assert.match(
-    apiSource,
-    /export type ChannelReviewAnswerDelivery =/,
-  );
+  assert.match(apiSource, /export type ChannelReviewAnswerDelivery =/);
 });
 
 test("a missing rating renders a state, never five empty stars", () => {
@@ -131,7 +163,10 @@ test("a missing rating renders a state, never five empty stars", () => {
   assert.match(panel, /channel-review-stars is-empty/);
   assert.match(panel, /ratingMissing/);
   // E media/contagem ausentes viram texto proprio, nunca 0.
-  assert.match(panel, /typeof summary\.average === "number"\s*\? summary\.average\.toFixed\(1\)/);
+  assert.match(
+    panel,
+    /typeof summary\.average === "number"\s*\? summary\.average\.toFixed\(1\)/,
+  );
   assert.match(panel, /averageUnknown/);
   assert.match(panel, /countUnknown/);
   // Sumario ausente inteiro tambem e estado explicado.
@@ -156,11 +191,7 @@ test("the answer flow is honest: queued != published, 409 has its own text", () 
     ["en-US", enUS],
   ]) {
     const block = catalogue.slice(catalogue.indexOf("      reviews: {"));
-    assert.match(
-      block.slice(0, 4000),
-      /queued:/,
-      `${name} sem a chave queued`,
-    );
+    assert.match(block.slice(0, 4000), /queued:/, `${name} sem a chave queued`);
   }
   // 409 = ja respondida: ramo dedicado, nao o texto generico de erro.
   assert.match(
@@ -247,10 +278,13 @@ test("`count` is never the interpolation variable (i18next reserves it)", () => 
 });
 
 test("the center mounts the review panel only on the reviews capability surface", () => {
-  assert.match(center, /import \{ ChannelReviewsPanel \} from "\.\/ChannelReviewsPanel";/);
   assert.match(
     center,
-    /\{\(!hubExperience \|\| activeTab === "reviews"\) &&\s*selectedManifest\.capabilities\.has\("reviews"\) && \(\s*<ChannelReviewsPanel token=\{token as string\} \/>\s*\)\}/,
+    /import \{ ChannelReviewsPanel \} from "\.\/ChannelReviewsPanel";/,
+  );
+  assert.match(
+    center,
+    /\{\(!hubExperience \|\| activeTab === "reviews"\) &&\s*selectedManifest\.capabilities\.has\("reviews"\) && \(\s*<ChannelReviewsPanel\s+token=\{token as string\}\s+connectionPublicId=\{selected\.publicId\}\s*\/>\s*\)\}/,
   );
 });
 
@@ -324,7 +358,10 @@ test("every review string exists in BOTH catalogues", () => {
   ]) {
     const start = catalogue.indexOf("      reviews: {");
     assert.ok(start > -1, `${name} sem o bloco reviews`);
-    const block = catalogue.slice(start, catalogue.indexOf("      readiness: {"));
+    const block = catalogue.slice(
+      start,
+      catalogue.indexOf("      readiness: {"),
+    );
     for (const key of keys) {
       assert.ok(block.includes(key), `${name} sem a chave ${key} em reviews`);
     }

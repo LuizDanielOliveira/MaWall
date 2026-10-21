@@ -15,6 +15,8 @@
 
 /** Opcao de um grupo de complementos, como vive no nosso banco. */
 export type LocalModifierOption = {
+  imageUrl?: string | null;
+  imageCache?: LocalImageCache | null;
   id: string;
   name: string;
   /** Em centavos, como todo dinheiro interno. */
@@ -96,6 +98,7 @@ export type PartnerOptionGroup = {
    * grupo esta igual, e o item vira UPDATE conservador.
    */
   options?: Array<{
+    imagePath?: string | null;
     id: string;
     name: string;
     priceCents: number;
@@ -216,6 +219,8 @@ export type CategoryPlan = {
 
 /** Opcao de complemento como ela SERA publicada. */
 export type ItemOptionPlan = {
+  imageUrl?: string | null;
+  imageCache?: LocalImageCache | null;
   localModifierId: string;
   name: string;
   priceCents: number;
@@ -673,6 +678,9 @@ export function planItemOptionGroups(groups: LocalModifierGroup[]): {
       sequence: planned.length,
       options: activeOptions.map((option, index) => ({
         localModifierId: option.id,
+        ...(option.imageUrl
+          ? { imageUrl: option.imageUrl, imageCache: option.imageCache ?? null }
+          : {}),
         name: option.name,
         priceCents: option.priceCents,
         sequence: index,
@@ -734,6 +742,14 @@ export function sameOptionGroups(
       if (partnerOption.name !== option.name) return false;
       if (partnerOption.priceCents !== option.priceCents) return false;
       if (partnerOption.status === 'UNAVAILABLE') return false;
+      if (
+        !samePublishedPhoto(
+          option.imageUrl ?? null,
+          option.imageCache ?? null,
+          partnerOption,
+        )
+      )
+        return false;
     }
   }
   return true;
@@ -872,6 +888,7 @@ export function buildItemUpsertPayload(
   partnerCategoryId: string,
   imagePath: string | null = null,
   existing: PartnerSharedIds = EMPTY_SHARED_IDS,
+  optionImagePaths: ReadonlyMap<string, string> = new Map(),
 ) {
   const groups = item.optionGroups;
   // Item NOVO (sem `partnerItemId`): o lote INSERE tudo que vier, e insercao
@@ -911,6 +928,9 @@ export function buildItemUpsertPayload(
         id: option.localModifierId,
         externalCode: option.localModifierId,
         name: option.name,
+        ...(optionImagePaths.has(option.localModifierId)
+          ? { imagePath: optionImagePaths.get(option.localModifierId) }
+          : {}),
       })),
     ),
   ];

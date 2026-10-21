@@ -1,5 +1,7 @@
 # Homologação iFood — dossiê módulo a módulo
 
+> Atualização de 21/10/2026: [Merchant, Review e Catalog — entrega de código e limites de homologação](releases/ifood-modulos-entrega-2026-10-21.md).
+
 > Escrito em 29/08/2026. **Este arquivo não repete o runbook.** Existem dois
 > documentos e eles têm papéis diferentes:
 >

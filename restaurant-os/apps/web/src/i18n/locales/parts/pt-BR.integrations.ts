@@ -569,6 +569,7 @@ const ptBRIntegrations = {
         mirrorDown:
           "As avaliações não estão sendo espelhadas ({{reason}}): esta lista não prova que não há pendência. Confira no app do iFood até o módulo de avaliações ser liberado no Portal.",
         averageUnknown: "Sem média",
+        validCountLabel: "{{total}} avaliações válidas",
         countLabel: "{{total}} avaliações",
         countUnknown: "Total não informado",
         distributionUnavailable:
@@ -600,6 +601,7 @@ const ptBRIntegrations = {
           FAILED: "Falha ao enviar ao iFood — envie de novo",
           ABANDONED:
             "Envio desistiu depois de várias tentativas — envie de novo",
+          NOT_ANSWERABLE: "O estado desta avaliação não permite responder",
           ALREADY_ANSWERED:
             "O iFood já tinha uma resposta publicada para esta avaliação — registrada como respondida",
           PARTNER: "Respondida no aplicativo do iFood",
@@ -632,6 +634,45 @@ const ptBRIntegrations = {
         previous: "Anteriores",
         next: "Próximas",
         pageOf: "Página {{page}} de {{pages}} · {{total}} avaliações",
+      },
+      reviewsLive: {
+        connection: "Loja do iFood",
+        title: "Consulta ao vivo no iFood",
+        subtitle:
+          "Cada busca, detalhe e resposta vai direto ao iFood. É o caminho usado na homologação do módulo de avaliações.",
+        from: "De",
+        to: "Até",
+        pageSize: "Por página",
+        search: "Buscar no iFood",
+        searching: "Consultando o iFood…",
+        windowRule:
+          "O iFood aceita períodos de até 90 dias atrás. Fora disso, a recusa dele aparece aqui.",
+        lookupLabel: "ID da avaliação no iFood",
+        lookupPlaceholder: "Cole o id da avaliação",
+        lookup: "Abrir avaliação",
+        idle: "Escolha o período e clique em Buscar no iFood.",
+        empty: "O iFood não devolveu avaliações neste período (consulta às {{at}}).",
+        meta: "Página {{page}} de {{pages}} · {{total}} avaliações no período · {{returned}} nesta página · solicitado {{requested}} / retornado {{size}} · lido no iFood às {{at}}",
+        order: "Pedido {{order}}",
+        publishedAnswer: "Resposta publicada no iFood",
+        detail: "Ler detalhe no iFood",
+        detailRead: "Detalhe lido no iFood às {{at}}",
+        sendNow: "Publicar no iFood",
+        outOfRange:
+          "O iFood aceita de {{min}} a {{max}} caracteres. Se enviar assim, ele vai recusar e a recusa aparece aqui.",
+        answered: "Resposta publicada no iFood às {{at}}.",
+        failure: "HTTP {{status}} · {{code}} · status do iFood: {{partner}} —",
+        failureGeneric: "Não foi possível falar com o iFood agora.",
+        status: "Status no iFood",
+        visibility: "Visibilidade",
+        version: "Versão",
+        survey: "Pesquisa",
+        orderDetails: "Detalhes do pedido",
+        conversation: "Conversa da avaliação",
+        limitTest: "100 — testar limite do iFood",
+        checkRefusal: "Verificar recusa do iFood",
+        testRefusal: "Confirmo o envio para validar a recusa do iFood neste cenário de homologação.",
+        portalEvidence: "O máximo normal é 50 por página. A opção 100 testa a recusa do parceiro. Os logs para a homologação devem ser obtidos no Developer Portal.",
       },
       readiness: {
         title: "Prontidão para produção",
@@ -945,7 +986,20 @@ const ptBRIntegrations = {
           listed: "Lojas visíveis para esta credencial",
           listedHint:
             "Página {{page}}, até {{size}} por página — {{count}} encontrada(s).",
-          listedEmpty: "Nenhuma loja listada para esta credencial.",
+          listedEmpty: "Nenhuma loja nesta página.",
+          previousPage: "Página anterior",
+          nextPage: "Próxima página",
+          paginationLabel: "Páginas das lojas vinculadas",
+          pageLabel: "Página {{page}}",
+          description: "Descrição",
+          averageTicket: "Ticket médio informado pelo iFood",
+          exclusive: "Exclusividade no iFood",
+          createdAt: "Cadastro no iFood",
+          coordinates: "Coordenadas",
+          enabled: "habilitado",
+          disabled: "desabilitado",
+          yes: "Sim",
+          no: "Não",
           listedFailed: "Não foi possível listar as lojas: {{reason}}",
           // Checklist Merchant do iFood (29/08/2026): `?page=1&size=10` tem
           // que devolver no máximo 10 lojas — o número escolhido aqui viaja

@@ -451,58 +451,75 @@ export class ProductsService {
     if (dto.tags !== undefined) data.tags = normalizeProductTags(dto.tags);
     if (dto.builderKind !== undefined) data.builderKind = dto.builderKind;
 
-    await this.prisma.product.update({
-      where: { id },
-      data,
-    });
-
-    // A tela de edicao tambem marca 86 (o campo `isAvailable` do formulario, e
-    // o `isActive: false` que arrasta a disponibilidade junto). So propaga
-    // quando o valor MUDOU: reenviar o mesmo estado a cada salvamento de preco
-    // gastaria cota do parceiro por nada.
-    if (
-      typeof data.isAvailable === 'boolean' &&
-      data.isAvailable !== current.isAvailable
-    ) {
-      const availabilityResult = await this.channelAvailability?.propagate(
-        this.prisma,
-        { tenantId: user.tenantId, branchId },
-        [id],
-        data.isAvailable,
-        {
-          reason: data.isAvailable
-            ? 'Produto disponibilizado no cadastro'
-            : 'Produto marcado como indisponivel no cadastro',
-          actorId: user.sub,
-          requestedBy: 'cardapio',
+    const results: ChannelAvailabilityResult[] = [];
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.product.updateMany({
+        where: {
+          id,
+          tenantId: user.tenantId,
+          branchId,
+          updatedAt: current.updatedAt,
+          priceCents: current.priceCents,
+          isAvailable: current.isAvailable,
+          isActive: current.isActive,
         },
-      );
-      // Fora de transacao: o comando ja esta visivel, escoa agora (<= 2 s).
-      if (availabilityResult) {
-        this.channelAvailability?.drainNow(availabilityResult, user);
+        data,
+      });
+      if (claimed.count !== 1)
+        throw new ConflictException(
+          'O produto mudou enquanto a alteração era aplicada. Atualize e tente novamente.',
+        );
+
+      // A tela de edicao tambem marca 86 (o campo `isAvailable` do formulario, e
+      // o `isActive: false` que arrasta a disponibilidade junto). So propaga
+      // quando o valor MUDOU: reenviar o mesmo estado a cada salvamento de preco
+      // gastaria cota do parceiro por nada.
+      if (
+        typeof data.isAvailable === 'boolean' &&
+        data.isAvailable !== current.isAvailable
+      ) {
+        const availabilityResult = await this.channelAvailability?.propagate(
+          tx,
+          { tenantId: user.tenantId, branchId },
+          [id],
+          data.isAvailable,
+          {
+            reason: data.isAvailable
+              ? 'Produto disponibilizado no cadastro'
+              : 'Produto marcado como indisponivel no cadastro',
+            actorId: user.sub,
+            requestedBy: 'cardapio',
+          },
+        );
+        // Guardar o resultado; o escoamento ocorre somente depois do commit.
+        if (availabilityResult) {
+          results.push(availabilityResult);
+        }
       }
-    }
 
-    // Preco novo no cadastro sobe ao parceiro por PATCH, sem republicar.
-    // So quando MUDOU: salvar o formulario sem mexer no preco nao pode
-    // gastar cota nem escrever comando.
-    if (
-      typeof data.priceCents === 'number' &&
-      data.priceCents !== current.priceCents
-    ) {
-      const priceResult = await this.channelAvailability?.propagatePrice(
-        this.prisma,
-        { tenantId: user.tenantId, branchId },
-        id,
-        data.priceCents,
-        {
-          reason: 'Preco alterado no cadastro',
-          actorId: user.sub,
-          requestedBy: 'cardapio',
-        },
-      );
-      if (priceResult) this.channelAvailability?.drainNow(priceResult, user);
-    }
+      // Preco novo no cadastro sobe ao parceiro por PATCH, sem republicar.
+      // So quando MUDOU: salvar o formulario sem mexer no preco nao pode
+      // gastar cota nem escrever comando.
+      if (
+        typeof data.priceCents === 'number' &&
+        data.priceCents !== current.priceCents
+      ) {
+        const priceResult = await this.channelAvailability?.propagatePrice(
+          tx,
+          { tenantId: user.tenantId, branchId },
+          id,
+          data.priceCents,
+          {
+            reason: 'Preco alterado no cadastro',
+            actorId: user.sub,
+            requestedBy: 'cardapio',
+          },
+        );
+        if (priceResult) results.push(priceResult);
+      }
+    });
+    for (const result of results)
+      this.channelAvailability?.drainNow(result, user);
 
     const product = await this.findOne(user, id);
     this.emitProductEvent(user, branchId, 'product.updated', product);

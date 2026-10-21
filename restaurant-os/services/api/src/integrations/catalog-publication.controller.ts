@@ -55,7 +55,7 @@ export class PublishCatalogDto {
  * so o cano.
  */
 @RequireTransactionalMutations('catalog-publication')
-@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+@RequireReleaseCapability('IFOOD_MANAGEMENT_ENABLED')
 @UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @Controller('catalog-publication')
 export class CatalogPublicationController {

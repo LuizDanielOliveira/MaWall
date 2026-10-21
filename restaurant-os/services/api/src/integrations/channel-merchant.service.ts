@@ -12,6 +12,10 @@ import {
 } from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import { IntegrationKillSwitchService } from './integration-kill-switch.service';
+import {
+  merchantDetailExtras,
+  merchantSalesChannels,
+} from './merchant-profile-values';
 
 /**
  * Contrato do item (1) da onda 2 iFood, pinado entre os agentes: os metodos
@@ -198,6 +202,7 @@ export interface MerchantListing {
 export interface MerchantProfileOperation {
   name: string;
   salesChannels: string[];
+  salesChannelAvailability?: Array<{ name: string; enabled: boolean | null }>;
 }
 
 export interface MerchantProfileAddress {
@@ -221,6 +226,9 @@ export interface MerchantProfileDetails {
   description: string | null;
   type: string | null;
   status: string | null;
+  averageTicketCents?: number;
+  exclusive?: boolean;
+  createdAt?: string;
   operations: MerchantProfileOperation[];
   address: MerchantProfileAddress | null;
 }
@@ -238,7 +246,7 @@ export interface MerchantProfileDetails {
 export interface MerchantProfile {
   merchant: MerchantProfileDetails | null;
   merchantReason: string | null;
-  /** Ate `MERCHANT_LIST_SIZE` itens da primeira pagina. */
+  /** Itens da pagina solicitada, limitados pelo tamanho escolhido. */
   listedMerchants: MerchantListing[];
   listedMerchantsReason: string | null;
   listedPage: { page: number; size: number };
@@ -842,6 +850,7 @@ export class ChannelMerchantService {
       branchId,
       publicId,
     );
+    this.connections.assertManagementScope(connection);
     try {
       const adapter = this.registry.get(
         connection.provider,
@@ -1074,6 +1083,7 @@ function normalizeMerchantDetails(raw: unknown): MerchantProfileDetails | null {
     description: textOrNull(merchant.description),
     type: textOrNull(merchant.type),
     status: textOrNull(merchant.status),
+    ...merchantDetailExtras(merchant),
     operations: Array.isArray(merchant.operations)
       ? merchant.operations.flatMap((entry) => {
           if (!entry || typeof entry !== 'object') return [];
@@ -1083,12 +1093,13 @@ function normalizeMerchantDetails(raw: unknown): MerchantProfileDetails | null {
           return [
             {
               name,
-              salesChannels: Array.isArray(operation.salesChannels)
-                ? operation.salesChannels.flatMap((channel) => {
-                    const text = textOrNull(channel);
-                    return text ? [text] : [];
-                  })
-                : [],
+              ...merchantSalesChannels(
+                Array.isArray(operation.salesChannelAvailability)
+                  ? operation.salesChannelAvailability
+                  : Array.isArray(operation.salesChannels)
+                    ? operation.salesChannels
+                    : [],
+              ),
             },
           ];
         })

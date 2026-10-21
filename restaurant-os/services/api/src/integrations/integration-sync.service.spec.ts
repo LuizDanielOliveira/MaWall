@@ -2689,6 +2689,65 @@ describe('drainProviderCommands: lease do claim IN_FLIGHT', () => {
     );
     expect(h.prisma.providerCommandJournal.updateMany).not.toHaveBeenCalled();
   });
+
+  it('limits production queue election to approved modules and never replays a live Review response', async () => {
+    const h = drainHarness();
+    const now = new Date();
+    const adapter = {
+      ...h.adapter,
+      provider: 'ifood',
+      supportedCommands: [
+        'ACCEPT_ORDER',
+        'ANSWER_REVIEW',
+        'PAUSE_CATALOG_ITEM',
+      ],
+    };
+    await drainProviderCommands(
+      h.prisma as never,
+      adapter as never,
+      {
+        ifoodProductionExecution: true,
+        executionRevision: 3,
+        config: { merchantId: 'merchant' },
+      } as never,
+      CONN,
+      now,
+      ['REVIEW'],
+    );
+    expect(h.requeues[0]).toMatchObject({
+      where: {
+        tenantId: 'tenant-1',
+        connectionId: 'conn-1',
+        type: 'ANSWER_REVIEW',
+        status: 'IN_FLIGHT',
+        payload: { path: ['via'], equals: 'live' },
+      },
+      data: {
+        status: 'FAILED',
+        lastError: 'IFOOD_REVIEW_LIVE_OUTCOME_UNKNOWN',
+      },
+    });
+    expect(h.requeues[1]).toMatchObject({
+      where: {
+        type: { in: ['ANSWER_REVIEW'] },
+        executionRevision: 3,
+        merchantRef: 'merchant',
+        AND: [expect.any(Object)],
+      },
+      data: { status: 'PENDING' },
+    });
+    expect(
+      h.prisma.providerCommandJournal.findMany.mock.calls[0]?.[0],
+    ).toMatchObject({
+      where: {
+        type: { in: ['ANSWER_REVIEW'] },
+        executionRevision: 3,
+        merchantRef: 'merchant',
+        AND: [expect.any(Object)],
+      },
+    });
+    expect(adapter.sendCommand).not.toHaveBeenCalled();
+  });
 });
 
 /**

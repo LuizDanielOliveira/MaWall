@@ -218,7 +218,8 @@ const ptBRPlatform = {
         // escrever nenhuma delas.
         consequenceEntitlements:
           "As capacidades da conta passam a ser as do plano {{plan}}.",
-        consequencePeriod: "O período pago passa a valer de {{start}} a {{end}}.",
+        consequencePeriod:
+          "O período pago passa a valer de {{start}} a {{end}}.",
         consequenceCancelsPrevious:
           "A assinatura efetiva anterior é CANCELADA nesta mesma operação.",
         consequenceAccessBack: "O acesso volta a valer até {{until}}.",
@@ -268,12 +269,19 @@ const ptBRPlatform = {
         progressAria: "Progresso do onboarding",
       },
       ifoodOrders: {
-        kicker: "Pedidos do iFood",
-        title: "Autorização por loja (grant)",
+        kicker: "Autorizações iFood",
+        title: "Autorização por loja e módulo",
+        module: "Módulo autorizado",
+        modules: {
+          ORDERS: "Pedidos e eventos",
+          MERCHANT: "Loja (Merchant)",
+          REVIEW: "Avaliações (Review)",
+          CATALOG: "Catálogo (Catalog)",
+        },
         intro:
-          "O grant deixa o MaWall processar pedidos e eventos de uma loja do iFood. Ele vale no máximo {{days}} dias: vencido, a loja para de receber pedidos. Emitir e renovar repetem o diagnóstico no iFood antes.",
+          "Cada autorização vale somente para a loja e o módulo selecionados, por até {{days}} dias. Registre a aprovação desse módulo pelo iFood e a autorização da loja. Emitir um grant não liga o tráfego: a liberação do módulo também precisa estar ativa.",
         loading: "Lendo as lojas e os grants…",
-        loadError: "Não foi possível ler os grants de pedidos do iFood.",
+        loadError: "Não foi possível ler as autorizações do iFood.",
         emptyTitle: "Nenhuma conexão iFood nesta conta.",
         emptyBody:
           " A loja cadastra a conexão em Integrações › iFood › Nova conexão.",
@@ -285,10 +293,10 @@ const ptBRPlatform = {
         state: {
           valid: "Vale até {{date}}",
           expiring: "Vence em breve: {{date}}. Renove antes.",
-          expired: "Vencido em {{date}}. A loja parou de receber pedidos.",
+          expired: "Vencido em {{date}}. Este módulo está sem autorização.",
           stale:
             "Não vale mais: aplicativo, loja, credencial ou revisão mudaram. Emita de novo.",
-          none: "Sem grant. A loja não recebe pedidos.",
+          none: "Sem autorização para este módulo.",
           blocked: "Não dá para emitir ainda.",
         },
         identity: {
@@ -312,24 +320,24 @@ const ptBRPlatform = {
         confirmedAt:
           "Autorização da loja confirmada pela leitura do iFood em {{date}}.",
         waiver: "Emitido com a confirmação do dono em {{date}}: {{reason}}",
-        issue: "Autorizar pedidos reais",
+        issue: "Autorizar módulo",
         renew: "Renovar",
         revoke: "Revogar",
         revokeWarning:
-          "Revogar para o polling desta loja na próxima leitura. Pedidos já em curso podem precisar de conferência no Portal do Parceiro.",
+          "Revogar impede novas operações deste módulo para esta loja. As autorizações dos outros módulos permanecem. Confira operações já iniciadas no Portal do Parceiro.",
         revokeConfirm: "Revogar agora",
         form: {
           expires: "Vale até (fim do dia, horário de Brasília)",
           expiresHint:
-            "No máximo {{days}} dias. Anote a data: vencido, a loja para de receber pedidos.",
+            "No máximo {{days}} dias. Renove antes do vencimento para manter este módulo autorizado.",
           applicationApprovalEvidence: "Evidência da aprovação do aplicativo",
           applicationApprovalEvidencePlaceholder:
-            "Ex.: e-mail do iFood de 25/09/2026 com o aplicativo aprovado; Portal: Parcialmente homologado (Order e Events).",
+            "Ex.: e-mail ou registro no Portal confirmando a aprovação do aplicativo para o módulo selecionado, com data.",
           merchantAuthorizationEvidence: "Evidência da autorização da loja",
           merchantAuthorizationEvidencePlaceholder:
             "Ex.: a loja autorizou o aplicativo no Portal do Parceiro em DD/MM; Verificar acesso confirmou o merchant.",
           reason: "Motivo",
-          reasonPlaceholder: "Ex.: piloto de pedidos reais na loja X.",
+          reasonPlaceholder: "Ex.: ativação do módulo homologado na loja X.",
           checkNote:
             "Antes de emitir, o servidor verifica o acesso no iFood de novo. Se a listagem de lojas falhar, nada é emitido.",
           waiverNote:
@@ -354,7 +362,7 @@ const ptBRPlatform = {
           generic: "Não foi possível concluir. Tente de novo.",
         },
         footer:
-          "Só pedidos e eventos. Catálogo, financeiro, logística e webhook continuam fechados.",
+          "Uma autorização não libera os outros módulos. Financeiro, logística e webhook não são autorizados por este painel.",
       },
       integrations: {
         loading: "Carregando integrações…",
@@ -405,7 +413,8 @@ const ptBRPlatform = {
         withheldSub:
           "Abaixo do piso de {{floor}} contas no mês a faixa não é publicada.",
         trendLabel: "Direção",
-        trendSub: "Contra o próprio histórico da conta, nunca contra outros clientes.",
+        trendSub:
+          "Contra o próprio histórico da conta, nunca contra outros clientes.",
         billsLabel: "Contas fechadas",
         billsSub: "Piso para classificar: {{floor}}.",
         churnSignal:
@@ -487,7 +496,7 @@ const ptBRPlatform = {
         onboarding: "Onboarding",
         integrations: "Integrações",
         dataHealth: "Qualidade",
-        ifoodOrders: "Pedidos do iFood",
+        ifoodOrders: "Autorizações iFood",
         impact: "Impacto",
       },
       errors: {
@@ -685,8 +694,7 @@ const ptBRPlatform = {
           "Um novo link de uso único será emitido para {{name}} ({{email}}).",
         resetRevokesPrevious:
           "Qualquer link de recuperação anterior deste usuário deixa de funcionar.",
-        resetSingleUse:
-          "O novo link vale uma única vez e expira sozinho.",
+        resetSingleUse: "O novo link vale uma única vez e expira sozinho.",
         resetOnlyCopy:
           "O link aparece uma vez só: se a janela fechar sem copiar, é preciso emitir outro.",
         resetConfirmAction: "Emitir link",
@@ -705,14 +713,16 @@ const ptBRPlatform = {
         calmSub:
           "Nenhum cliente em situação comercial crítica e nenhuma pendência na fila examinada.",
         partial: "A leitura da fila ainda é parcial",
-        partialSub: "O histórico não foi classificado por inteiro. Ainda não é possível afirmar que não há pendências.",
+        partialSub:
+          "O histórico não foi classificado por inteiro. Ainda não é possível afirmar que não há pendências.",
         historyDisabled: "Histórico aguardando revisão",
-        historyDisabledSub: "A limpeza está desativada. Estes registros de falhas anteriores não significam, por si só, que o trabalho atual está parado.",
+        historyDisabledSub:
+          "A limpeza está desativada. Estes registros de falhas anteriores não significam, por si só, que o trabalho atual está parado.",
         history: "Há histórico aguardando limpeza",
-        historySub: "Nenhum caso manual foi identificado na leitura completa. A fila histórica ainda contém registros; isso não comprova falha no trabalho atual.",
+        historySub:
+          "Nenhum caso manual foi identificado na leitura completa. A fila histórica ainda contém registros; isso não comprova falha no trabalho atual.",
         needsYou: "Há coisas esperando você",
-        needsYouSub:
-          "Cada fato abre o bloco que resolve aquele assunto.",
+        needsYouSub: "Cada fato abre o bloco que resolve aquele assunto.",
         reading: "Lendo o estado da plataforma…",
         readingSub: "Os números aparecem assim que a leitura voltar.",
         unreadable: "Não foi possível ler o estado da plataforma",

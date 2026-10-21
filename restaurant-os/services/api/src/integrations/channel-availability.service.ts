@@ -90,6 +90,7 @@ export type ChannelAvailabilityScope = { tenantId: string; branchId: string };
  */
 export type ChannelAvailabilityDecision =
   | 'ENQUEUED'
+  | 'PRODUCTION_GRANT_REQUIRED'
   /** O parceiro ja esta no estado pedido — repetir gastaria cota por nada. */
   | 'ALREADY_IN_STATE'
   /** Muitas viradas na janela: parou de propagar para nao pingar o cliente. */
@@ -261,11 +262,61 @@ export class ChannelAvailabilityService {
       (this.config?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
       'production'
     )
-      return false;
+      return resolveReleaseCapabilitiesFrom(
+        (key) => this.config?.get(key) ?? process.env[key],
+      ).IFOOD_MANAGEMENT_ENABLED;
     return this.config
       ? resolveReleaseCapabilitiesFrom((key) => this.config?.get(key))
           .INTEGRATION_WRITES_ENABLED
       : process.env.INTEGRATION_WRITES_ENABLED !== 'false';
+  }
+
+  /** Queue precondition only. The HTTP boundary rechecks credential HMAC and
+   * grant expiration/revocation immediately before every provider request. */
+  private async productionMappingAuthorized(
+    db: AvailabilityDb,
+    scope: ChannelAvailabilityScope,
+    mapping: {
+      connectionId: string;
+      executionRevision: number;
+      connection: {
+        config: unknown;
+        provider: string;
+        adapterVersion: number;
+        executionRevision: number;
+      };
+    },
+  ) {
+    if (
+      (this.config?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) !==
+      'production'
+    )
+      return true;
+    if (
+      mapping.connection.provider !== 'ifood' ||
+      mapping.executionRevision !== mapping.connection.executionRevision
+    )
+      return false;
+    return Boolean(
+      await db.integrationProductionGrant.findFirst({
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          connectionId: mapping.connectionId,
+          provider: 'ifood',
+          module: 'CATALOG',
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+          executionRevision: mapping.connection.executionRevision,
+          adapterVersion: mapping.connection.adapterVersion,
+          merchantId: merchantRefFromConfig(
+            mapping.connection.config,
+            mapping.connectionId,
+          ),
+        },
+        select: { id: true },
+      }),
+    );
   }
 
   /**
@@ -319,7 +370,15 @@ export class ChannelAvailabilityService {
         connectionId: true,
         externalId: true,
         localEntityId: true,
-        connection: { select: { config: true } },
+        executionRevision: true,
+        connection: {
+          select: {
+            config: true,
+            provider: true,
+            adapterVersion: true,
+            executionRevision: true,
+          },
+        },
       },
     });
     if (mappings.length === 0) return EMPTY_RESULT;
@@ -335,6 +394,10 @@ export class ChannelAvailabilityService {
         connectionId: mapping.connectionId,
         type: desired,
       };
+      if (!(await this.productionMappingAuthorized(db, scope, mapping))) {
+        outcomes.push({ ...base, decision: 'PRODUCTION_GRANT_REQUIRED' });
+        continue;
+      }
 
       // O comando carrega o NOSSO id de produto, porque e ele que a publicacao
       // gravou como `externalCode` no item do parceiro (e e por `externalCode`
@@ -415,6 +478,7 @@ export class ChannelAvailabilityService {
           tenantId: scope.tenantId,
           branchId: scope.branchId,
           connectionId: mapping.connectionId,
+          executionRevision: mapping.connection.executionRevision,
           merchantRef,
           // Para comando de CATALOGO o "pedido externo" e o ITEM: e o nosso id
           // de produto que viaja, exatamente como o adapter o espera.
@@ -478,7 +542,15 @@ export class ChannelAvailabilityService {
         connectionId: true,
         externalId: true,
         localEntityId: true,
-        connection: { select: { config: true } },
+        executionRevision: true,
+        connection: {
+          select: {
+            config: true,
+            provider: true,
+            adapterVersion: true,
+            executionRevision: true,
+          },
+        },
       },
     });
     if (mappings.length === 0) return EMPTY_RESULT;
@@ -498,6 +570,10 @@ export class ChannelAvailabilityService {
     let enqueued = 0;
     for (const mapping of mappings) {
       const base = { productId, connectionId: mapping.connectionId, type };
+      if (!(await this.productionMappingAuthorized(db, scope, mapping))) {
+        outcomes.push({ ...base, decision: 'PRODUCTION_GRANT_REQUIRED' });
+        continue;
+      }
       // Mesmo criterio da pausa: so o que NOS publicamos tem `externalCode`
       // igual ao nosso id, e e por ele que o adapter acha o item la.
       if (mapping.externalId !== productId) {
@@ -539,6 +615,7 @@ export class ChannelAvailabilityService {
           tenantId: scope.tenantId,
           branchId: scope.branchId,
           connectionId: mapping.connectionId,
+          executionRevision: mapping.connection.executionRevision,
           merchantRef,
           externalId: productId,
           type,
@@ -697,6 +774,7 @@ export class ChannelAvailabilityService {
           tenantId: scope.tenantId,
           branchId: scope.branchId,
           connectionId: connection.connectionId,
+          executionRevision: connection.executionRevision,
           merchantRef: connection.merchantRef,
           externalId: optionId,
           type: desired,
@@ -785,6 +863,7 @@ export class ChannelAvailabilityService {
           tenantId: scope.tenantId,
           branchId: scope.branchId,
           connectionId: connection.connectionId,
+          executionRevision: connection.executionRevision,
           merchantRef: connection.merchantRef,
           externalId: optionId,
           type,
@@ -828,7 +907,13 @@ export class ChannelAvailabilityService {
     db: AvailabilityDb,
     scope: ChannelAvailabilityScope,
     modifierGroupId: string,
-  ): Promise<Array<{ connectionId: string; merchantRef: string }>> {
+  ): Promise<
+    Array<{
+      connectionId: string;
+      merchantRef: string;
+      executionRevision: number;
+    }>
+  > {
     const links = await db.productModifierGroup.findMany({
       where: {
         tenantId: scope.tenantId,
@@ -854,22 +939,38 @@ export class ChannelAvailabilityService {
         connectionId: true,
         externalId: true,
         localEntityId: true,
-        connection: { select: { config: true } },
+        executionRevision: true,
+        connection: {
+          select: {
+            config: true,
+            provider: true,
+            adapterVersion: true,
+            executionRevision: true,
+          },
+        },
       },
     });
 
-    const byConnection = new Map<string, string>();
+    const byConnection = new Map<
+      string,
+      { merchantRef: string; executionRevision: number }
+    >();
     for (const mapping of mappings) {
       if (mapping.externalId !== mapping.localEntityId) continue;
       if (byConnection.has(mapping.connectionId)) continue;
-      byConnection.set(
-        mapping.connectionId,
-        merchantRefFromConfig(mapping.connection.config, mapping.connectionId),
-      );
+      if (!(await this.productionMappingAuthorized(db, scope, mapping)))
+        continue;
+      byConnection.set(mapping.connectionId, {
+        merchantRef: merchantRefFromConfig(
+          mapping.connection.config,
+          mapping.connectionId,
+        ),
+        executionRevision: mapping.connection.executionRevision,
+      });
     }
-    return [...byConnection].map(([connectionId, merchantRef]) => ({
+    return [...byConnection].map(([connectionId, source]) => ({
       connectionId,
-      merchantRef,
+      ...source,
     }));
   }
 

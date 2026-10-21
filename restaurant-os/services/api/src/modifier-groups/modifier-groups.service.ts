@@ -10,7 +10,10 @@ import type { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
-import { ChannelAvailabilityService } from '../integrations/channel-availability.service';
+import {
+  ChannelAvailabilityService,
+  type ChannelOptionAvailabilityResult,
+} from '../integrations/channel-availability.service';
 import { normalizeImageUrlInput } from '../public-store/storefront-image-url';
 import { RealtimeService } from '../realtime/realtime.service';
 import { CreateModifierGroupDto } from './dto/create-modifier-group.dto';
@@ -332,73 +335,101 @@ export class ModifierGroupsService {
       );
     }
 
-    const modifier = await this.prisma.modifier.update({
-      where: { id: modifierId },
-      data,
-    });
-
-    await this.auditLogService.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'modifier.updated',
-      entity: 'Modifier',
-      entityId: modifierId,
-      before: this.toJson(current),
-      after: this.toJson(modifier),
-    });
-
-    // O "86" DO COMPLEMENTO ATRAVESSA A PORTA (03/09/2026).
-    //
-    // Ate aqui pausar "Adicionar bacon" na tela mudava so o cardapio daqui: o
-    // complemento seguia vendavel no iFood dentro de todos os lanches que o
-    // carregam, e o pedido entrava com um adicional que a cozinha nao tem. A
-    // homologacao do modulo Catalogo nomeia os dois criterios que fecham isto
-    // (PATCH /options/status e /options/price).
-    //
-    // So propaga o que MUDOU: salvar o formulario sem mexer em disponibilidade
-    // ou preco nao pode gastar cota do parceiro nem escrever comando.
-    const target = { optionId: modifierId, modifierGroupId: groupId };
-    if (
-      typeof data.isActive === 'boolean' &&
-      data.isActive !== current.isActive
-    ) {
-      const availabilityResult =
-        await this.channelAvailability?.propagateOption(
-          this.prisma,
-          { tenantId: user.tenantId, branchId },
-          target,
-          data.isActive,
-          {
-            reason: data.isActive
-              ? 'Complemento disponibilizado no cadastro'
-              : 'Complemento marcado como indisponivel no cadastro',
-            actorId: user.sub,
-            requestedBy: 'cardapio',
-          },
-        );
-      // Fora de transacao: o comando ja esta visivel, escoa agora (<= 2 s).
-      if (availabilityResult) {
-        this.channelAvailability?.drainNow(availabilityResult, user);
-      }
-    }
-    if (
-      typeof data.priceCents === 'number' &&
-      data.priceCents !== current.priceCents
-    ) {
-      const priceResult = await this.channelAvailability?.propagateOptionPrice(
-        this.prisma,
-        { tenantId: user.tenantId, branchId },
-        target,
-        data.priceCents,
-        {
-          reason: 'Preco do complemento alterado no cadastro',
-          actorId: user.sub,
-          requestedBy: 'cardapio',
+    const results: ChannelOptionAvailabilityResult[] = [];
+    const modifier = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.modifier.updateMany({
+        where: {
+          id: modifierId,
+          modifierGroupId: groupId,
+          tenantId: user.tenantId,
+          branchId,
+          updatedAt: current.updatedAt,
+          priceCents: current.priceCents,
+          isActive: current.isActive,
         },
-      );
-      if (priceResult) this.channelAvailability?.drainNow(priceResult, user);
-    }
+        data,
+      });
+      if (claimed.count !== 1)
+        throw new ConflictException(
+          'O complemento mudou enquanto a alteração era aplicada. Atualize e tente novamente.',
+        );
+      const saved = await tx.modifier.findFirstOrThrow({
+        where: {
+          id: modifierId,
+          tenantId: user.tenantId,
+          branchId,
+          modifierGroupId: groupId,
+        },
+      });
+
+      await this.auditLogService.createWithin(tx, {
+        tenantId: user.tenantId,
+        branchId,
+        userId: user.sub,
+        action: 'modifier.updated',
+        entity: 'Modifier',
+        entityId: modifierId,
+        before: this.toJson(current),
+        after: this.toJson(saved),
+      });
+
+      // O "86" DO COMPLEMENTO ATRAVESSA A PORTA (03/09/2026).
+      //
+      // Ate aqui pausar "Adicionar bacon" na tela mudava so o cardapio daqui: o
+      // complemento seguia vendavel no iFood dentro de todos os lanches que o
+      // carregam, e o pedido entrava com um adicional que a cozinha nao tem. A
+      // homologacao do modulo Catalogo nomeia os dois criterios que fecham isto
+      // (PATCH /options/status e /options/price).
+      //
+      // So propaga o que MUDOU: salvar o formulario sem mexer em disponibilidade
+      // ou preco nao pode gastar cota do parceiro nem escrever comando.
+      const target = { optionId: modifierId, modifierGroupId: groupId };
+      if (
+        typeof data.isActive === 'boolean' &&
+        data.isActive !== current.isActive
+      ) {
+        const availabilityResult =
+          await this.channelAvailability?.propagateOption(
+            tx,
+            { tenantId: user.tenantId, branchId },
+            target,
+            data.isActive,
+            {
+              reason: data.isActive
+                ? 'Complemento disponibilizado no cadastro'
+                : 'Complemento marcado como indisponivel no cadastro',
+              actorId: user.sub,
+              requestedBy: 'cardapio',
+            },
+          );
+        // O escoamento só começa depois que o estado e o comando foram commitados.
+        if (availabilityResult) {
+          results.push(availabilityResult);
+        }
+      }
+      if (
+        typeof data.priceCents === 'number' &&
+        data.priceCents !== current.priceCents
+      ) {
+        const priceResult =
+          await this.channelAvailability?.propagateOptionPrice(
+            tx,
+            { tenantId: user.tenantId, branchId },
+            target,
+            data.priceCents,
+            {
+              reason: 'Preco do complemento alterado no cadastro',
+              actorId: user.sub,
+              requestedBy: 'cardapio',
+            },
+          );
+        if (priceResult) results.push(priceResult);
+      }
+
+      return saved;
+    });
+    for (const result of results)
+      this.channelAvailability?.drainNow(result, user);
 
     this.emit(user, branchId, 'modifier.updated', modifier);
     return modifier;

@@ -2250,6 +2250,10 @@ export function OperationalDashboard() {
               sectionAccessContext,
             )}
             ordersPilot={releaseCapabilities?.IFOOD_ORDERS_ENABLED === true}
+            ifoodManagementOnly={
+              releaseCapabilities?.IFOOD_MANAGEMENT_ENABLED === true &&
+              releaseCapabilities?.INTEGRATION_WRITES_ENABLED !== true
+            }
             experience={integrationHubV2Enabled ? "hub-v2" : "legacy"}
             // Publicar cardapio exige autoridade de CARDAPIO, o mesmo par que
             // o servidor cobra no publish (menu.manage + product.view).
