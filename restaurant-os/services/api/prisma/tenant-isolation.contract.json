@@ -1,5 +1,5 @@
 {
-  "version": 20,
+  "version": 21,
   "scopeClasses": {
     "global": [
       "PlatformRetentionRun",
@@ -130,6 +130,7 @@
       "Order",
       "OrderItem",
       "OrderItemModifier",
+      "OutboxNotificationDisposition",
       "PaymentCharge",
       "PaymentProviderAccount",
       "PaymentReversal",
