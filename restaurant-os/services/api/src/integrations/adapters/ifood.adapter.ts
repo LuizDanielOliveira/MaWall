@@ -1,5 +1,8 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { merchantDetailExtras, merchantSalesChannels } from '../merchant-profile-values';
+import {
+  merchantDetailExtras,
+  merchantSalesChannels,
+} from '../merchant-profile-values';
 import {
   Inject,
   Injectable,
@@ -2633,7 +2636,15 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
                       ).map((option) => ({
                         id: String(option.id ?? ''),
                         name: String(option.name ?? ''),
-                        ...(option.imagePath !== undefined ? { imagePath: typeof option.imagePath === 'string' && option.imagePath.trim() ? option.imagePath : null } : {}),
+                        ...(option.imagePath !== undefined
+                          ? {
+                              imagePath:
+                                typeof option.imagePath === 'string' &&
+                                option.imagePath.trim()
+                                  ? option.imagePath
+                                  : null,
+                            }
+                          : {}),
                         priceCents: monetaryToCents(option.price),
                         status:
                           option.status === 'UNAVAILABLE'
@@ -4170,7 +4181,11 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       // avaliacao PUBLISHED nunca teve resposta e nunca vai aceitar uma.
       // Codigo proprio para a tela dizer a verdade; nao repetivel porque o
       // estado so muda pelo lado do parceiro.
-      if (/NOT_REPLIED|PUBLISHED|DISCARDED|status.*(?:review|answer)|review.*status/i.test(partnerMessage)) {
+      if (
+        /NOT_REPLIED|PUBLISHED|DISCARDED|status.*(?:review|answer)|review.*status/i.test(
+          partnerMessage,
+        )
+      ) {
         throw withHttpStatus(
           new IntegrationAdapterError(
             'IFOOD_REVIEW_STATUS_NOT_ANSWERABLE',
@@ -4189,7 +4204,9 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         // recuperavel na tela).
         throw withHttpStatus(
           new IntegrationAdapterError(
-            (/already\s+(?:answered|replied)|ja.*respondid/i.test(partnerMessage) ? 'IFOOD_REVIEW_ALREADY_ANSWERED' : 'IFOOD_REVIEW_STATUS_NOT_ANSWERABLE'),
+            /already\s+(?:answered|replied)|ja.*respondid/i.test(partnerMessage)
+              ? 'IFOOD_REVIEW_ALREADY_ANSWERED'
+              : 'IFOOD_REVIEW_STATUS_NOT_ANSWERABLE',
             `O iFood recusou a resposta pelo estado da avaliacao (HTTP 409): ${partnerMessage}`,
             false,
           ),
@@ -8403,7 +8420,12 @@ export function describePartnerRejection(status: number, body: unknown) {
 export function describeReviewError(body: unknown): string {
   if (body && typeof body === 'object' && !Array.isArray(body)) {
     const source = body as Record<string, unknown>;
-    if (typeof source.error === 'string' && !source.message && !source.errorMessage && !source.detail) {
+    if (
+      typeof source.error === 'string' &&
+      !source.message &&
+      !source.errorMessage &&
+      !source.detail
+    ) {
       return source.error.trim().slice(0, 400) || 'erro sem mensagem';
     }
   }

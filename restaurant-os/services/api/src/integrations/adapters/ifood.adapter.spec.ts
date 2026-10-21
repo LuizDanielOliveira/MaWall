@@ -2855,7 +2855,8 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
                           {
                             id: 'o1',
                             name: 'Ao ponto',
-                            imagePath: 'https://cdn.ifood.com.br/merchant-1/opcao.png',
+                            imagePath:
+                              'https://cdn.ifood.com.br/merchant-1/opcao.png',
                             externalCode: 'o1',
                             productId: 'o1',
                             status: 'AVAILABLE',
@@ -2895,7 +2896,13 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
           max: 1,
           status: 'AVAILABLE',
           options: [
-            { id: 'o1', name: 'Ao ponto', priceCents: 0, status: 'AVAILABLE', imagePath: 'https://cdn.ifood.com.br/merchant-1/opcao.png' },
+            {
+              id: 'o1',
+              name: 'Ao ponto',
+              priceCents: 0,
+              status: 'AVAILABLE',
+              imagePath: 'https://cdn.ifood.com.br/merchant-1/opcao.png',
+            },
             { id: 'o2', name: 'Bacon', priceCents: 550, status: 'UNAVAILABLE' },
           ],
         },
@@ -4934,7 +4941,10 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
                 { name: 'DELIVERY', salesChannels: ['IFOOD', 'WHITELABEL'] },
                 // Dialeto antigo: type + salesChannel singular.
                 { type: 'TAKEOUT', salesChannel: 'IFOOD' },
-                { name: 'DELIVERY_OBJECT', salesChannels: [{ name: 'MARKETPLACE', enabled: false }] },
+                {
+                  name: 'DELIVERY_OBJECT',
+                  salesChannels: [{ name: 'MARKETPLACE', enabled: false }],
+                },
                 'INDOOR',
                 { salesChannels: ['IFOOD'] }, // sem nome: descartada
               ],
@@ -4967,7 +4977,11 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         operations: [
           { name: 'DELIVERY', salesChannels: ['IFOOD', 'WHITELABEL'] },
           { name: 'TAKEOUT', salesChannels: ['IFOOD'] },
-          { name: 'DELIVERY_OBJECT', salesChannels: ['MARKETPLACE'], salesChannelAvailability: [{ name: 'MARKETPLACE', enabled: false }] },
+          {
+            name: 'DELIVERY_OBJECT',
+            salesChannels: ['MARKETPLACE'],
+            salesChannelAvailability: [{ name: 'MARKETPLACE', enabled: false }],
+          },
           { name: 'INDOOR', salesChannels: [] },
         ],
         address: {

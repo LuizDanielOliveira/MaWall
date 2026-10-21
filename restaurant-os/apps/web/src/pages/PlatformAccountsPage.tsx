@@ -398,7 +398,7 @@ export function PlatformAccountsPage() {
     effectiveFlags,
     "INTEGRATION_WRITES_ENABLED",
   );
-  // Autorizações podem ser preparadas antes de ligar o tráfego de cada módulo.
+  // Grants can be prepared before enabling traffic for each module.
   const visibleTenantTabs = useMemo(
     () =>
       PLATFORM_TENANT_TABS.filter(
