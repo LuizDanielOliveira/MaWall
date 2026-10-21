@@ -1,3 +1,4 @@
+import ordersTerminal from "./pt-BR.settings-orders-terminal.ts";
 import branches from "./pt-BR.settings-branches.ts";
 import sections from "./pt-BR.settings-sections.ts";
 import commercialSubscription from "./pt-BR.commercial-subscription.ts";
@@ -23,6 +24,7 @@ import { branchExampleLabels } from "./pt-BR.settings-branch-examples.ts";
 const ptBRSettings = {
   ...commercialSubscription,
   settings: {
+    ordersTerminal,
     personalWorkspace: personalWorkspaceLabels,
     businessWorkspace,
     branchExamples: branchExampleLabels,

@@ -619,7 +619,7 @@ describe('production deploy preflight', () => {
       name: 'TERMINAL_PAYMENTS',
     });
     expect(comMaquininha.issues).toContainEqual({
-      code: 'TERMINAL_ORDERS_DEFERRED',
+      code: 'TERMINAL_ORDERS_CERTIFICATION_REQUIRED',
       name: 'TERMINAL_ORDERS',
     });
   });

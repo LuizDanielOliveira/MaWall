@@ -492,7 +492,12 @@ export class RefundDeadLetterDisposition {
         outbox: await this.prisma.outboxEvent.findMany({
           where: {
             aggregateType: 'RefundIntent',
-            status: { not: OutboxEventStatus.PUBLISHED },
+            status: {
+              notIn: [
+                OutboxEventStatus.PUBLISHED,
+                OutboxEventStatus.SUPERSEDED_NOTIFICATION,
+              ],
+            },
             ...(options.tenantId ? { tenantId: options.tenantId } : {}),
           },
           select: {

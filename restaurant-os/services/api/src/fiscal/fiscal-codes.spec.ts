@@ -10,6 +10,45 @@ import {
 } from './fiscal-codes';
 
 describe('os codigos fiscais do item (formato, heranca e o que falta)', () => {
+  it('percentuais sao pontos percentuais canonicos, sem arredondar entradas invalidas', () => {
+    for (const [input, output] of [
+      ['18', '18.0000'],
+      ['0,1', '0.1000'],
+      ['0', '0.0000'],
+      ['100.0000', '100.0000'],
+      ['1.2345', '1.2345'],
+    ]) {
+      expect(readFiscalField('icmsRate', input)).toEqual({ value: output });
+    }
+    for (const input of ['18.12345', '1e1', '-1', '+1', '1.000,50', '0.1.2']) {
+      expect(readFiscalField('icmsRate', input)).toEqual({
+        error: 'TAX_RATE_FORMAT',
+      });
+    }
+    expect(readFiscalField('icmsRate', '100.0001')).toEqual({
+      error: 'TAX_RATE_RANGE',
+    });
+    expect(readFiscalField('icmsRate', 18)).toEqual({ error: 'NOT_TEXT' });
+  });
+
+  it('percentual zero do produto prevalece sobre a categoria, nulo volta a herdar', () => {
+    const category = {
+      icmsRate: '18.0000',
+      fcpRate: '2.0000',
+      pisCofinsBaseMode: 'NET_OF_ICMS',
+    };
+    const result = effectiveFiscalCodes(
+      { icmsRate: '0.0000', fcpRate: null },
+      category,
+    );
+    expect(result.codes).toMatchObject({
+      icmsRate: '0.0000',
+      fcpRate: '2.0000',
+      pisCofinsBaseMode: 'NET_OF_ICMS',
+    });
+    expect(result.inherited).toEqual(['fcpRate', 'pisCofinsBaseMode']);
+  });
+
   it('le os codigos com pontuacao como o contador escreve', () => {
     expect(readFiscalField('ncm', '2202.10.00')).toEqual({ value: '22021000' });
     expect(readFiscalField('cfop', '5.102')).toEqual({ value: '5102' });

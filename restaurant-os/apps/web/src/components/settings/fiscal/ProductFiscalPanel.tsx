@@ -170,19 +170,32 @@ export function ProductFiscalPanel({ token, productId, canManage }: Props) {
 
   const summary = !detail
     ? null
-    : detail.missing.length > 0
-      ? t("fiscal.product.summary.missing", { count: detail.missing.length })
-      : detail.own
-        ? t("fiscal.product.summary.own")
-        : categoryName
-          ? t("fiscal.product.summary.inherits", { category: categoryName })
-          : t("fiscal.product.summary.noCategory");
+    : detail.taxIssues?.length
+      ? t("fiscal.tax.reviewFields", {
+          fields: [
+            ...new Set(
+              detail.taxIssues.map((issue) =>
+                t(`fiscal.fields.${issue.field}`),
+              ),
+            ),
+          ].join(", "),
+        })
+      : detail.missing.length > 0
+        ? t("fiscal.product.summary.missing", { count: detail.missing.length })
+        : detail.own
+          ? t("fiscal.product.summary.own")
+          : categoryName
+            ? t("fiscal.product.summary.inherits", { category: categoryName })
+            : t("fiscal.product.summary.noCategory");
 
   function startEdit() {
     if (!detail || clear.isPending) return;
     setDraft(codesDraft(detail.own));
-    setErrors(new Map());
+    setErrors(
+      new Map((detail.taxIssues ?? []).map((issue) => [issue.field, issue])),
+    );
     setNotice(null);
+    setSaveState("idle");
     setEditing(true);
   }
 
@@ -191,7 +204,7 @@ export function ProductFiscalPanel({ token, productId, canManage }: Props) {
     if (!detail || save.isPending) return;
     save.mutate({
       body: codesBody(draft, PRODUCT_FIELDS),
-      changed: changedCodeFields(detail.own, draft, shown),
+      changed: changedCodeFields(detail.own, draft, PRODUCT_FIELDS),
     });
   }
 

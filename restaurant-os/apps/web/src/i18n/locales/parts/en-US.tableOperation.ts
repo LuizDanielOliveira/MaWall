@@ -9,7 +9,9 @@
  *
  * POR QUE SAIU DO NUCLEO em 09/10/2026: ver `pt-BR.tableOperation.ts`.
  */
+import { terminalManual } from "./en-US.terminal-manual.ts";
 const enUSTableOperation = {
+  terminalManual,
   /* The Point Mini NFC 2 card (15/10/2026): the non-integrated card machine. */
   cardMachine: {
     title: "Card machine payment",

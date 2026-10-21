@@ -1,5 +1,9 @@
 import { ApiError } from "../../../lib/api-error";
 import {
+  FISCAL_RATE_FIELDS,
+  FISCAL_TAX_CSV_FIELDS,
+} from "../../../lib/fiscal-tax-fields";
+import {
   operatorErrorMessage,
   serverErrorCode,
   type OperatorTranslate,
@@ -43,37 +47,17 @@ export const FISCAL_QUERY_KEYS = {
   product: (productId: string) => ["fiscal", "product", productId] as const,
 };
 
-/** Os codigos validos (as mesmas listas da CHECK do banco). */
+/** NFC-e options; legacy stored values remain visible for correction. */
 export const CSOSN_OPTIONS = [
-  "101",
   "102",
   "103",
-  "201",
-  "202",
-  "203",
   "300",
   "400",
   "500",
   "900",
 ] as const;
 
-export const CST_ICMS_OPTIONS = [
-  "00",
-  "02",
-  "10",
-  "15",
-  "20",
-  "30",
-  "40",
-  "41",
-  "50",
-  "51",
-  "53",
-  "60",
-  "61",
-  "70",
-  "90",
-] as const;
+export const CST_ICMS_OPTIONS = ["00", "20", "40", "41", "60", "90"] as const;
 
 export const ORIGIN_OPTIONS = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
 
@@ -147,11 +131,7 @@ export function readinessStep(state: FiscalReadinessState): 0 | 1 | 2 {
 
 /** Onde cada falta se resolve nesta tela (`null`: fora dela). */
 export type FiscalTarget =
-  | "profile"
-  | "lines"
-  | "codes"
-  | "import"
-  | "activation";
+  "profile" | "lines" | "codes" | "import" | "activation";
 
 export function blockerTarget(blocker: FiscalBlocker): FiscalTarget | null {
   switch (blocker.code) {
@@ -162,6 +142,10 @@ export function blockerTarget(blocker: FiscalBlocker): FiscalTarget | null {
     case "PRODUCTS_WITHOUT_CODES":
     case "CODES_TO_CONFIRM":
       return "codes";
+    case "TAX_CONFIGURATION_INVALID":
+      return blocker.products.length === 0 && blocker.lines.length > 0
+        ? "lines"
+        : "codes";
     case "CERTIFICATE_MISSING":
     case "CERTIFICATE_EXPIRED":
     case "PROVIDER_COMPANY_MISSING":
@@ -188,6 +172,7 @@ export function blockerCount(blocker: FiscalBlocker): number {
       return blocker.fields.length;
     case "PRODUCTS_WITHOUT_CODES":
     case "CODES_TO_CONFIRM":
+    case "TAX_CONFIGURATION_INVALID":
       return blocker.count;
     case "NON_PRODUCT_LINE_CODES_MISSING":
       return blocker.lines.length;
@@ -505,11 +490,14 @@ export function codesBody(
 ): FiscalCodesBody {
   const body: FiscalCodesBody = {};
   for (const field of fields) {
-    const value = draft[field].trim();
+    const value = (draft[field] ?? "").trim();
     if (value === "") body[field] = null;
     else if (field === "origin" && /^\d$/.test(value))
       body[field] = Number(value);
-    else body[field] = value;
+    else
+      body[field] = FISCAL_RATE_FIELDS.has(field)
+        ? value.replace(",", ".")
+        : value;
   }
   return body;
 }
@@ -525,7 +513,7 @@ export function changedCodeFields(
 ): ProductFiscalField[] {
   const current = codesDraft(before);
   return fields.filter(
-    (field) => current[field].trim() !== draft[field].trim(),
+    (field) => (current[field] ?? "").trim() !== (draft[field] ?? "").trim(),
   );
 }
 
@@ -533,10 +521,11 @@ export type CategoryStatus =
   "missing" | "toConfirm" | "incomplete" | "confirmed";
 
 export function categoryStatus(
-  row: Pick<FiscalCategoryRow, "codes" | "toConfirm">,
+  row: Pick<FiscalCategoryRow, "codes" | "toConfirm" | "taxIssues">,
   taxRegime: number | null,
 ): CategoryStatus {
   if (!row.codes) return "missing";
+  if (row.taxIssues?.length) return "incomplete";
   if (row.toConfirm) return "toConfirm";
   return missingFields(row.codes, taxRegime).length > 0
     ? "incomplete"
@@ -796,6 +785,9 @@ const CSV_HEADER = [
   "CCLASSTRIB",
   "CST_IBS_CBS",
   "GTIN",
+  ...(Object.keys(
+    FISCAL_TAX_CSV_FIELDS,
+  ) as (keyof typeof FISCAL_TAX_CSV_FIELDS)[]),
 ] as const;
 
 const CSV_FIELD: Partial<
@@ -811,6 +803,7 @@ const CSV_FIELD: Partial<
   CCLASSTRIB: "cClassTrib",
   CST_IBS_CBS: "cstIbsCbs",
   GTIN: "gtin",
+  ...FISCAL_TAX_CSV_FIELDS,
 };
 
 /** Marca de UTF-8 no inicio: o Excel abre o acento do nome certo. */

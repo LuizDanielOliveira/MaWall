@@ -17,12 +17,14 @@
  *
  * `tableOps` (o painel de pagamento da mesa) FICA no nucleo: o contrato da
  * cortesia (`waiter-authority-honesty-contract`) prende as frases dele la.
-*
+ *
  * `cardMachine` (17/10/2026): a faixa da Point Mini so existe dentro do painel
  * de pagamento do modal da mesa (`components/billing/CardMachineLinkPicker`,
  * montado so por `table-action/PaymentPanel`), atras da mesma fronteira lazy.
  */
+import { terminalManual } from "./pt-BR.terminal-manual.ts";
 const ptBRTableOperation = {
+  terminalManual,
   /* O cartao da Point Mini NFC 2 (15/10/2026): a maquininha nao integrada. */
   cardMachine: {
     title: "Pagamento na maquininha",

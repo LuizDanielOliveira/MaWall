@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-10-17.v23';
+export const RETENTION_POLICY_VERSION = '2026-10-21.v24';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -567,9 +567,23 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     disposition: 'DELETE',
     partitionStrategy: 'MONTHLY_CANDIDATE',
     containsPotentialPersonalData: true,
-    extraPredicate: '"status" = \'PUBLISHED\' AND "publishedAt" IS NOT NULL',
+    extraPredicate:
+      '"status" = \'PUBLISHED\' AND "publishedAt" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "OutboxNotificationDisposition" d WHERE d."closureEventId" = t."id")',
     rationale:
-      'Somente envelopes confirmadamente publicados; pendentes, falhos e dead-letter ficam fora.',
+      'Somente envelopes confirmadamente publicados; pendentes, falhos, dead-letter e SUPERSEDED_NOTIFICATION ficam fora.',
+  },
+  {
+    key: 'outbox-notification-disposition',
+    dataClass: 'DOMAIN_EVENT',
+    model: 'OutboxNotificationDisposition',
+    table: 'OutboxNotificationDisposition',
+    timestampColumn: 'createdAt',
+    retentionDays: 1_825,
+    disposition: 'ARCHIVE_ONLY',
+    partitionStrategy: 'NOT_APPLICABLE',
+    containsPotentialPersonalData: true,
+    rationale:
+      'Recibo append-only da superacao de notificacoes, com autoria, change record e provas. Nunca purge nem publish presumido; FK e trigger preservam o envelope original.',
   },
   {
     key: 'idempotency-expired',

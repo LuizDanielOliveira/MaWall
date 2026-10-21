@@ -1,3 +1,5 @@
+import { TERMINAL_ORDERS_SOFTWARE_READY } from '../payments/terminal-orders-software-readiness';
+
 /**
  * Capacidades publicaveis do perfil de release.
  *
@@ -34,9 +36,10 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
    * usar. Se as duas morassem numa chave so, liberar a Smart destrancaria o
    * legado junto — ou o legado trancado seguraria a Smart para sempre.
    *
-   * Adiada pelo dono em 17/10/2026: a liberacao por filial e a prova fisica
-   * ainda nao foram entregues. O catalogo bloqueia producao mesmo com a env
-   * ligada; apenas development/test explicitos preservam as provas locais.
+   * Software manual e autorizacao por filial implementados em 21/10/2026.
+   * Producao exige opt-in e certificacao, alem do grant vigente conferido
+   * no despacho. O padrao continua desligado e sem certificacao; estas
+   * alteracoes nao substituem a prova fisica nem ativam uma filial.
    * Consulta, cancelamento e liquidacao de cobrancas existentes continuam.
    */
   TERMINAL_ORDERS: { kind: 'boolean', scope: 'global', safeDefault: false },
@@ -331,11 +334,11 @@ export const BETA_BLOCKED_CONDITIONAL_CAPABILITIES = {
    * O que o proprio registro do bloqueio autoriza — "protocolo tipado e
    * terminal fake" — cabe inteiro atras desta parede, e e o que existe hoje.
    *
-   * Orders tambem fica bloqueada: o adiamento de 17/10/2026 nao e uma
-   * liberacao da maquininha nem uma implementacao do grant por filial.
+   * Orders usa sua propria certificacao configurada + grant vivo por filial,
+   * conta e ambiente (terminal-orders-authorization). A ausencia de ambos
+   * continua recusando qualquer cobranca de producao.
    */
   TERMINAL_PAYMENTS: 'BLK_TEF_001_NOT_CERTIFIED',
-  TERMINAL_ORDERS: 'TERMINAL_ORDERS_DEFERRED',
   /*
    * O QUE EXISTIA AQUI, E POR QUE SAIU EM 14/09/2026.
    *
@@ -714,7 +717,10 @@ export function resolveReleaseCapabilities(
     // (mesmo motivo de cima) nem de `TERMINAL_PAYMENTS` (o legado trancado nao
     // segura a Smart, e a Smart liberada nao destranca o legado).
     TERMINAL_ORDERS:
-      allowsDeferredCardMachineIntegration(values.NODE_ENV) &&
+      (allowsDeferredCardMachineIntegration(values.NODE_ENV) ||
+        (TERMINAL_ORDERS_SOFTWARE_READY &&
+          values.TERMINAL_ORDERS_CERTIFICATION_STATE ===
+            'PRODUCTION_CERTIFIED')) &&
       configuredBoolean(values.TERMINAL_ORDERS, false),
     PUBLIC_VOUCHER_ON_DELIVERY:
       configuredBoolean(values.PUBLIC_VOUCHER_ON_DELIVERY, false) && storefront,
@@ -819,6 +825,7 @@ export function resolveReleaseCapabilitiesFrom(
   for (const key of RELEASE_CAPABILITY_KEYS) values[key] = getValue(key);
   for (const dependency of [
     'NODE_ENV',
+    'TERMINAL_ORDERS_CERTIFICATION_STATE',
     'PUBLIC_STORE_ENABLED',
     'SELF_SIGNUP_ENABLED',
     'INTEGRATION_SYNC_ENABLED',
@@ -868,6 +875,27 @@ export function releaseCapabilityIssues(
   }
 
   const flags = requestedReleaseCapabilities(values);
+
+  if (
+    flags.TERMINAL_ORDERS &&
+    !allowsDeferredCardMachineIntegration(values.NODE_ENV) &&
+    values.TERMINAL_ORDERS_CERTIFICATION_STATE === 'PRODUCTION_CERTIFIED' &&
+    !TERMINAL_ORDERS_SOFTWARE_READY
+  ) {
+    addIssue(issues, 'TERMINAL_ORDERS_SOFTWARE_NOT_READY', 'TERMINAL_ORDERS');
+  }
+
+  if (
+    flags.TERMINAL_ORDERS &&
+    !allowsDeferredCardMachineIntegration(values.NODE_ENV) &&
+    values.TERMINAL_ORDERS_CERTIFICATION_STATE !== 'PRODUCTION_CERTIFIED'
+  ) {
+    addIssue(
+      issues,
+      'TERMINAL_ORDERS_CERTIFICATION_REQUIRED',
+      'TERMINAL_ORDERS',
+    );
+  }
 
   if (values.NODE_ENV === 'production') {
     for (const [name, code] of Object.entries(

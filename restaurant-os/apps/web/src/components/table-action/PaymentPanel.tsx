@@ -46,6 +46,7 @@ import {
 } from "../../ui/formatters";
 import { paymentMethodLabel } from "../billing/billing.utils";
 import { CardMachineLinkPicker } from "../billing/CardMachineLinkPicker";
+import { TerminalManualPayment } from "../billing/TerminalManualPayment";
 import {
   cardMachineReceiptLabel,
   useCardMachineAvailability,
@@ -207,6 +208,7 @@ export function PaymentPanel({
   // passado na maquininha pode ser achado na conta e registrado com comprovante.
   const cardMachineAvailable = useCardMachineAvailability(token);
   const { user } = useAuth();
+  const terminalScopeKey = `${user?.tenantId ?? ""}:${user?.branchId ?? ""}:${user?.id ?? ""}:${user?.supportSession?.id ?? "direct"}`;
   const requireCourtesyReason = flags.requireCourtesyReason;
   // Duas condicoes independentes: a filial precisa PERMITIR a cortesia e o
   // perfil precisa TER a chave de perdao. Perdoar ate 100% da conta deixou de
@@ -223,6 +225,8 @@ export function PaymentPanel({
   const [customText, setCustomText] = useState("");
   const [receivedText, setReceivedText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [terminalBlocked, setTerminalBlocked] = useState(true);
+  const [terminalVisible, setTerminalVisible] = useState(false);
   const [targetSplitId, setTargetSplitId] = useState<string | null>(null);
   const [splitOpen, setSplitOpen] = useState(false);
   const [redoOpen, setRedoOpen] = useState(false);
@@ -316,7 +320,8 @@ export function PaymentPanel({
     amountCents !== null &&
     receivedCents < amountCents;
 
-  const locked = Boolean(disabled) || busy || !token;
+  const locked =
+    Boolean(disabled) || busy || !token || (canRegister && terminalBlocked);
   const disabledHint = disabled
     ? t("tableOps.paypanel.disabledHint")
     : undefined;
@@ -936,13 +941,55 @@ export function PaymentPanel({
     amountCents !== null &&
     amountCents > 0 &&
     amountCents <= targetRemaining;
+  const integratedTerminal = (
+    <TerminalManualPayment
+      key={`${token}:${terminalScopeKey}:${bill.id}:${canRegister}`}
+      token={token}
+      scopeKey={terminalScopeKey}
+      billId={bill.id}
+      amountCents={
+        !wholeBillLocked &&
+        amountCents !== null &&
+        amountCents <= targetRemaining
+          ? amountCents
+          : null
+      }
+      billSplitId={selectedSplit?.id}
+      kind={
+        !settled && method === "CREDIT_MACHINE"
+          ? "credit"
+          : !settled && method === "DEBIT_MACHINE"
+            ? "debit"
+            : null
+      }
+      canRegister={canRegister}
+      releaseEnabled={
+        effectiveFeatureFlags.status === "ready" &&
+        effectiveFeatureFlags.releaseCapabilitiesKnown &&
+        effectiveFeatureFlags.releaseCapabilities.TERMINAL_ORDERS
+      }
+      disabled={Boolean(disabled) || busy || pixPending}
+      onBlockedChange={setTerminalBlocked}
+      onVisibleChange={setTerminalVisible}
+      onBillChange={onBillChange}
+    />
+  );
+
   const temPagamentoEmCurso =
-    Boolean(pixCharge) || (terminalMethod && busy) || showCardMachine;
-  const pagamentoEmCurso = temPagamentoEmCurso ? (
+    Boolean(pixCharge) ||
+    (terminalMethod && busy) ||
+    showCardMachine ||
+    terminalVisible;
+  const pagamentoEmCurso = (
     <section
-      className="paypanel-card paypanel-live"
+      className={
+        temPagamentoEmCurso
+          ? "paypanel-card paypanel-live"
+          : "paypanel-terminal-host"
+      }
       aria-label={t("tableOps.paypanel.liveTitle")}
     >
+      {integratedTerminal}
       {pixCharge && (
         <div className="paypanel-pix">
           <div className="paypanel-pix-head">
@@ -1023,7 +1070,7 @@ export function PaymentPanel({
         />
       )}
     </section>
-  ) : null;
+  );
 
   // ------- Conta quitada: painel colapsa para o desfecho -------
   if (settled) {
@@ -1042,7 +1089,7 @@ export function PaymentPanel({
             <button
               type="button"
               className="paypanel-register"
-              disabled={Boolean(disabled) || busy}
+              disabled={Boolean(disabled) || busy || terminalBlocked}
               title={disabledHint}
               onClick={() => void onFinish()}
             >
@@ -1063,6 +1110,7 @@ export function PaymentPanel({
         <Suspense fallback={null}>
           <FiscalBillStrip billId={bill.id} billStatus={bill.status} />
         </Suspense>
+        {pagamentoEmCurso}
         {historyList}
       </div>
     );

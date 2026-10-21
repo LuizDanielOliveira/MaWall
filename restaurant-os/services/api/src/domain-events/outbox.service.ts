@@ -392,7 +392,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
               FROM "OutboxEvent" AS predecessor
               WHERE predecessor."tenantId" = candidate."tenantId"
                 AND predecessor."partitionKey" = candidate."partitionKey"
-                AND predecessor."status" <> 'PUBLISHED'
+                AND predecessor."status" NOT IN ('PUBLISHED', 'SUPERSEDED_NOTIFICATION')
                 AND (predecessor."createdAt", predecessor."id")
                   < (candidate."createdAt", candidate."id")
             )

@@ -31,8 +31,8 @@ const Account = retryableLazyComponent(() =>
   })),
 );
 const Terminal = retryableLazyComponent(() =>
-  import("../PointTerminalPanel").then((m) => ({
-    default: m.PointTerminalPanel,
+  import("../TerminalSettingsPanel").then((m) => ({
+    default: m.TerminalSettingsPanel,
   })),
 );
 const Reconciliation = retryableLazyComponent(() =>

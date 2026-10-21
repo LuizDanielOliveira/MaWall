@@ -116,6 +116,21 @@ function retrato(
 }
 
 describe('terminal-charge-machine (MAQ)', () => {
+  it.each(['FAILED', 'CANCELLED', 'EXPIRED'])(
+    'devolucao tardia confirmada em %s e REFUNDED sem inventar lancamento',
+    (status) => {
+      expect(
+        terminalPhaseOf(
+          linha({
+            status,
+            terminalOrderStatus: 'refunded',
+            providerChargeId: '12345678',
+          }),
+          AGORA,
+        ),
+      ).toBe('REFUNDED');
+    },
+  );
   describe('[S30] tabela inteira: posto gravado x retrato do provedor', () => {
     const POSTOS_VIVOS: (string | null)[] = [
       null,

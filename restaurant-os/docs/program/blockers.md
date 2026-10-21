@@ -1,19 +1,19 @@
 # Paredes externas — 30 blockers: 23 abertos, 7 `RESOLVED_PROVEN`
 
 ```yaml
-baseline_sha: 94bdf4501a0794bfdb1f7d89384199102e1b2e6c
-generated_at: 2026-10-17
+baseline_sha: 0f26a9a8e77bcd3763fa17296578453a9b95780b
+generated_at: 2026-10-20
 blockers_total: 30
 source: legacy imported-state + conservative Git reanchor
 source_snapshot_sha: 2864e6a8d1e93f0aad27672c94d3366317cbda55
-source_snapshot_drift: 1204
+source_snapshot_drift: 1301
 ```
 
 > **Projeção, não fonte.** Os 30 registros vieram do snapshot v3 e foram
 > preservados aqui como legado. Não há fonte v4 disponível ou versionada. O v3
 > externo existe sem Git, e seu `MANIFEST.sha256` cobre 105 dos 1.422 arquivos
 > observados; por isso, nenhuma resolução histórica é promovida automaticamente.
-> O snapshot está 1204 commits atrás de `94bdf450`.
+> O snapshot está 1301 commits atrás de `0f26a9a8`.
 
 As descrições de evaluator e `RESOLVED_PROVEN` abaixo registram a releitura
 histórica de 29/08/2026. Nesta reancoragem elas são contexto, não prova same-SHA
@@ -850,12 +850,17 @@ qualquer escopo que as ligue.
 - **Escopo W1:** `OUT_OF_SCOPE` — TERMINAL_PAYMENTS resolve false em produção
   por parede. Trava: `WALL_CODE:BLK_TEF_001_NOT_CERTIFIED`, `ENV:TEF_ENABLED`,
   `READING:escopo-producao`.
-- **Adiamento em 17/10/2026:** Mini e Smart/Orders adiadas pelo dono:
-  TERMINAL_ORDERS_DEFERRED bloqueia novas cobrancas fora de development/test,
-  inclusive opt-in em producao; Mini bloqueia busca, sync, vinculo e anexo.
-  Historico, expiracao e tratamento de cobrancas existentes preservados. Grants
-  por filial, SmartApp e prova fisica pendentes; decisao em
-  docs/releases/payment-machine-deferral-owner-approval-2026-10-17.md.
+- **Adiamento em 17/10/2026:** Mini continua adiada e bloqueia busca, sync,
+  vinculo e anexo. Smart/Orders tem grants vivos por filial/conta, revogacao
+  auditada, configuracao de terminal e lease implementados em 21/10/2026; o
+  fluxo manual PK09/PK10/PK11 e interface esta implementado e revisado, com
+  SOFTWARE_READY=true. Producao permanece bloqueada por
+  TERMINAL_ORDERS_CERTIFICATION_REQUIRED sem provas externas e configuracao
+  administrativa, alem de exigir grant vivo da filial/conta. PK22 e fila
+  compartilhada pertencem ao escopo futuro. Nenhuma chave foi ativada.
+  Historico, expiracao e tratamento de cobrancas existentes preservados.
+  SmartApp e prova fisica pendentes. Continuidade:
+  docs/design/maquininha/continuidade-software-20261021.md.
 - **Estado/dono:** `BLOCKED_HARDWARE` · Owner/Payments/Hardware Partner
 - **Destrava:** `PAY-TEF-001`, `KIOSK-001`; gate G6.
 - **Ação humana:** selecionar rail/provider e disponibilizar device/lab.

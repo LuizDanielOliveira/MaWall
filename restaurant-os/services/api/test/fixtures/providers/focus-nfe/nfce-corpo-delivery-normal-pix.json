@@ -1,8 +1,8 @@
 {
   "origem": "montado-pelo-mawall",
   "fonte": "https://doc.focusnfe.com.br/reference/emitir_nfce.md e https://campos.focusnfe.com.br/nfe/NotaFiscalXML.html (nomes dos campos, lidos em 16/10/2026)",
-  "aviso": "O CORPO QUE O MAWALL MANDA, calculado a mao a partir do cenario (o montador tem de chegar byte a byte a ele). Nomes fora da pagina da NFC-e (endereco do destinatario, indicador_intermediario, cest, codigo_barras_*, ibs_cbs_*) ficam A CONFIRMAR na prova do fim (T1-T4). Tambem A CONFIRMAR: o CST 000 do IBS/CBS pede o grupo de valores (gIBSCBS), que o MaWall nao tem; por isso o grupo do IBS/CBS sai inteiro desses itens (fatos externos E16) e so o CST sem valores (410) vai na nota.",
-  "cenario": "Entrega do link proprio, regime normal (CRT 3), MT (fuso -04:00). Pizza 79,90 (CST 90) e 2 refrigerantes 12,00 (CST 60, CEST), com CST 000 do IBS/CBS: o grupo do IBS/CBS sai do item. Taxa de entrega 8,00 como item, com os codigos do perfil e CST 410 do IBS/CBS (codigos ilustrativos; os reais sao do contador): CST e cClassTrib vao na nota sem valor. Pix 99,90 pelo QR dinamico com endToEndId (tipo_integracao 1). CPF e endereco obrigatorios (indPres 4, sem intermediador).",
+  "aviso": "Corpo esperado calculado independentemente; nao e evidencia de autorizacao Focus/SEFAZ. Parametros ilustrativos de teste, nunca sugestao de enquadramento. Nomes do schema Focus e calculo RTC NT2025.002 v1.52 conferidos em 21/10/2026. A aceitacao dos CST/beneficios pela UF e do XML resultante exige homologacao com dados confirmados pelo contador.",
+  "cenario": "Entrega CRT3 MT: pizza 79,90 CST90 ICMS18%=14,38; base PIS/COFINS liquida ICMS=65,52, PIS1,65%=1,08 e COFINS7,6%=4,98. Base IBS/CBS=59,46, IBSUF0,1%=0,06 e CBS0,9%=0,54. Refrigerantes12,00 CST60 PIS/COFINS04 e IBS/CBS000: IBS0,01 CBS0,11. Entrega8,00 CST41 PIS/COFINS07 IBS/CBS410. Em2026 IBS/CBS nao acrescem total99,90. Parametros todos explicitos no fixture; nao inferidos pelo montador.",
   "corpo": {
     "cnpj_emitente": "12345678000195",
     "data_emissao": "2026-10-16T19:15:00-04:00",
@@ -39,7 +39,30 @@
         "codigo_barras_comercial": "SEM GTIN",
         "codigo_barras_tributavel": "SEM GTIN",
         "icms_origem": "0",
-        "icms_situacao_tributaria": "90"
+        "icms_situacao_tributaria": "90",
+        "icms_modalidade_base_calculo": "3",
+        "icms_base_calculo": "79.90",
+        "icms_reducao_base_calculo": "0.0000",
+        "icms_aliquota": "18.0000",
+        "icms_valor": "14.38",
+        "pis_situacao_tributaria": "01",
+        "pis_base_calculo": "65.52",
+        "pis_aliquota_porcentual": "1.6500",
+        "pis_valor": "1.08",
+        "cofins_situacao_tributaria": "01",
+        "cofins_base_calculo": "65.52",
+        "cofins_aliquota_porcentual": "7.6000",
+        "cofins_valor": "4.98",
+        "ibs_cbs_situacao_tributaria": "000",
+        "ibs_cbs_classificacao_tributaria": "000001",
+        "ibs_cbs_base_calculo": "59.46",
+        "ibs_uf_aliquota": "0.1000",
+        "ibs_uf_valor": "0.06",
+        "ibs_mun_aliquota": "0.0000",
+        "ibs_mun_valor": "0.00",
+        "cbs_aliquota": "0.9000",
+        "cbs_valor": "0.54",
+        "ibs_valor_total": "0.06"
       },
       {
         "numero_item": "2",
@@ -58,7 +81,19 @@
         "codigo_barras_comercial": "SEM GTIN",
         "codigo_barras_tributavel": "SEM GTIN",
         "icms_origem": "0",
-        "icms_situacao_tributaria": "60"
+        "icms_situacao_tributaria": "60",
+        "pis_situacao_tributaria": "04",
+        "cofins_situacao_tributaria": "04",
+        "ibs_cbs_situacao_tributaria": "000",
+        "ibs_cbs_classificacao_tributaria": "000001",
+        "ibs_cbs_base_calculo": "12.00",
+        "ibs_uf_aliquota": "0.1000",
+        "ibs_uf_valor": "0.01",
+        "ibs_mun_aliquota": "0.0000",
+        "ibs_mun_valor": "0.00",
+        "cbs_aliquota": "0.9000",
+        "cbs_valor": "0.11",
+        "ibs_valor_total": "0.01"
       },
       {
         "numero_item": "3",
@@ -77,6 +112,8 @@
         "codigo_barras_tributavel": "SEM GTIN",
         "icms_origem": "0",
         "icms_situacao_tributaria": "41",
+        "pis_situacao_tributaria": "07",
+        "cofins_situacao_tributaria": "07",
         "ibs_cbs_situacao_tributaria": "410",
         "ibs_cbs_classificacao_tributaria": "410999"
       }

@@ -60,15 +60,37 @@ function profile(overrides = {}) {
     certificateValidUntil: null,
     issuanceEnabledAt: null,
     updatedAt: "2026-10-16T12:00:00.000Z",
-    ceiling: { open: false, environment: "homologation", productionAllowed: false },
+    ceiling: {
+      open: false,
+      environment: "homologation",
+      productionAllowed: false,
+    },
     ...overrides,
   };
 }
 
 test("o regime decide o que o item precisa: CSOSN no Simples, CST e IBS/CBS no normal", () => {
-  assert.deepEqual(view.requiredFiscalFields(1), ["ncm", "cfop", "csosn", "origin", "unit"]);
-  assert.deepEqual(view.requiredFiscalFields(null), ["ncm", "cfop", "csosn", "origin", "unit"]);
-  assert.deepEqual(view.requiredFiscalFields(2), ["ncm", "cfop", "cstIcms", "origin", "unit"]);
+  assert.deepEqual(view.requiredFiscalFields(1), [
+    "ncm",
+    "cfop",
+    "csosn",
+    "origin",
+    "unit",
+  ]);
+  assert.deepEqual(view.requiredFiscalFields(null), [
+    "ncm",
+    "cfop",
+    "csosn",
+    "origin",
+    "unit",
+  ]);
+  assert.deepEqual(view.requiredFiscalFields(2), [
+    "ncm",
+    "cfop",
+    "cstIcms",
+    "origin",
+    "unit",
+  ]);
   assert.deepEqual(view.requiredFiscalFields(3), [
     "ncm",
     "cfop",
@@ -79,7 +101,14 @@ test("o regime decide o que o item precisa: CSOSN no Simples, CST e IBS/CBS no n
     "cstIbsCbs",
   ]);
   // A tabela mostra o exigido e o CEST (opcional), na ordem do leiaute.
-  assert.deepEqual(view.visibleFiscalFields(1), ["ncm", "cfop", "csosn", "cest", "origin", "unit"]);
+  assert.deepEqual(view.visibleFiscalFields(1), [
+    "ncm",
+    "cfop",
+    "csosn",
+    "cest",
+    "origin",
+    "unit",
+  ]);
 });
 
 test("o formulario reenviado sem mudanca nao vira gravacao", () => {
@@ -88,7 +117,10 @@ test("o formulario reenviado sem mudanca nao vira gravacao", () => {
   // A mascara de leitura (CNPJ e CEP) nao conta como mudanca.
   assert.equal(draft.cnpj, "11.222.333/0001-81");
   assert.equal(draft.addressPostalCode, "01001-000");
-  assert.deepEqual(view.profilePatch(stored, draft), { patch: {}, changed: [] });
+  assert.deepEqual(view.profilePatch(stored, draft), {
+    patch: {},
+    changed: [],
+  });
 });
 
 test("o patch leva so o que mudou, na forma que o servidor grava", () => {
@@ -110,12 +142,20 @@ test("o patch leva so o que mudou, na forma que o servidor grava", () => {
     taxRegime: 3,
     nfceSeries: 2,
   });
-  assert.deepEqual(changed.sort(), ["addressNumber", "nfceSeries", "taxRegime", "tradeName"]);
+  assert.deepEqual(changed.sort(), [
+    "addressNumber",
+    "nfceSeries",
+    "taxRegime",
+    "tradeName",
+  ]);
 });
 
 test("serie que nao e numero vai como texto, para o servidor recusar no campo certo", () => {
   const stored = profile();
-  const { patch } = view.profilePatch(stored, { ...view.profileDraft(stored), nfceSeries: "" });
+  const { patch } = view.profilePatch(stored, {
+    ...view.profileDraft(stored),
+    nfceSeries: "",
+  });
   assert.deepEqual(patch, { nfceSeries: "" });
 });
 
@@ -128,7 +168,10 @@ test("a taxa como item leva os codigos; a que sai de item guarda o que tinha", (
   assert.equal(draft.lineCodes.SERVICE_FEE.cfop, "5102");
 
   // Nada mudou nos codigos: o JSON nao vai.
-  assert.equal("nonProductLineCodes" in view.profilePatch(stored, draft).patch, false);
+  assert.equal(
+    "nonProductLineCodes" in view.profilePatch(stored, draft).patch,
+    false,
+  );
 
   // Mudou o CFOP da taxa de servico: o JSON vai inteiro, sem os vazios.
   draft.lineCodes.SERVICE_FEE.cfop = "5405";
@@ -138,7 +181,9 @@ test("a taxa como item leva os codigos; a que sai de item guarda o que tinha", (
 
   // A taxa saiu de "como item": o modo muda e os codigos ficam guardados.
   const back = { ...view.profileDraft(stored), serviceFeeMode: "OMIT" };
-  assert.deepEqual(view.profilePatch(stored, back).patch, { serviceFeeMode: "OMIT" });
+  assert.deepEqual(view.profilePatch(stored, back).patch, {
+    serviceFeeMode: "OMIT",
+  });
 });
 
 test("o CEP preenche o endereco e diz quais campos mudaram", () => {
@@ -173,7 +218,10 @@ test("o CEP preenche o endereco e diz quais campos mudaram", () => {
 });
 
 test("CEP geral sem rua e sem IBGE: nada e inventado e a tela pede para conferir", () => {
-  const draft = { ...view.profileDraft(profile()), addressStreet: "Rua que eu digitei" };
+  const draft = {
+    ...view.profileDraft(profile()),
+    addressStreet: "Rua que eu digitei",
+  };
   const result = view.applyPostalAddress(draft, {
     postalCode: "01001000",
     street: null,
@@ -211,39 +259,77 @@ test("o corpo dos codigos: vazio e null, origem e numero, o resto vai como esta"
 test("os campos que mudaram contam contra o gravado, nao contra o vazio", () => {
   const draft = view.codesDraft({ ncm: "22021000", cfop: "5102" });
   draft.cfop = "5405";
-  assert.deepEqual(view.changedCodeFields({ ncm: "22021000", cfop: "5102" }, draft, ["ncm", "cfop"]), [
-    "cfop",
-  ]);
+  assert.deepEqual(
+    view.changedCodeFields({ ncm: "22021000", cfop: "5102" }, draft, [
+      "ncm",
+      "cfop",
+    ]),
+    ["cfop"],
+  );
 });
 
 test("situacao da categoria: sem codigo, a confirmar, incompleta pelo regime, confirmada", () => {
-  const full = { ncm: "22021000", cfop: "5102", csosn: "102", origin: 0, unit: "UN" };
-  assert.equal(view.categoryStatus({ codes: null, toConfirm: false }, 1), "missing");
-  assert.equal(view.categoryStatus({ codes: full, toConfirm: true }, 1), "toConfirm");
-  assert.equal(view.categoryStatus({ codes: full, toConfirm: false }, 1), "confirmed");
+  const full = {
+    ncm: "22021000",
+    cfop: "5102",
+    csosn: "102",
+    origin: 0,
+    unit: "UN",
+  };
+  assert.equal(
+    view.categoryStatus({ codes: null, toConfirm: false }, 1),
+    "missing",
+  );
+  assert.equal(
+    view.categoryStatus({ codes: full, toConfirm: true }, 1),
+    "toConfirm",
+  );
+  assert.equal(
+    view.categoryStatus({ codes: full, toConfirm: false }, 1),
+    "confirmed",
+  );
   // O mesmo codigo e incompleto no regime normal (falta CST e IBS/CBS).
-  assert.equal(view.categoryStatus({ codes: full, toConfirm: false }, 3), "incomplete");
+  assert.equal(
+    view.categoryStatus({ codes: full, toConfirm: false }, 3),
+    "incomplete",
+  );
 });
 
 test("o que falta e separado por dono e cada falta da filial aponta onde se resolve", () => {
   const blockers = [
     { code: "PROFILE_INCOMPLETE", owner: "BRANCH", fields: ["cnpj", "state"] },
     { code: "PRODUCTS_WITHOUT_CODES", owner: "BRANCH", count: 4 },
-    { code: "NON_PRODUCT_LINE_CODES_MISSING", owner: "BRANCH", lines: [{ line: "SERVICE_FEE", missingFields: ["cfop"] }] },
+    {
+      code: "NON_PRODUCT_LINE_CODES_MISSING",
+      owner: "BRANCH",
+      lines: [{ line: "SERVICE_FEE", missingFields: ["cfop"] }],
+    },
     { code: "CERTIFICATE_MISSING", owner: "BRANCH" },
     { code: "PROVIDER_COMPANY_MISSING", owner: "BRANCH" },
     { code: "PROVIDER_TOKEN_MISSING", owner: "MAWALL" },
   ];
   const groups = view.blockerGroups(blockers);
-  assert.deepEqual(groups.branch.map((b) => b.code), [
-    "PROFILE_INCOMPLETE",
-    "PRODUCTS_WITHOUT_CODES",
-    "NON_PRODUCT_LINE_CODES_MISSING",
-    "CERTIFICATE_MISSING",
-    "PROVIDER_COMPANY_MISSING",
+  assert.deepEqual(
+    groups.branch.map((b) => b.code),
+    [
+      "PROFILE_INCOMPLETE",
+      "PRODUCTS_WITHOUT_CODES",
+      "NON_PRODUCT_LINE_CODES_MISSING",
+      "CERTIFICATE_MISSING",
+      "PROVIDER_COMPANY_MISSING",
+    ],
+  );
+  assert.deepEqual(
+    groups.mawall.map((b) => b.code),
+    ["PROVIDER_TOKEN_MISSING"],
+  );
+  assert.deepEqual(groups.branch.map(view.blockerTarget), [
+    "profile",
+    "codes",
+    "lines",
+    "activation",
+    "activation",
   ]);
-  assert.deepEqual(groups.mawall.map((b) => b.code), ["PROVIDER_TOKEN_MISSING"]);
-  assert.deepEqual(groups.branch.map(view.blockerTarget), ["profile", "codes", "lines", "activation", "activation"]);
   assert.deepEqual(groups.branch.map(view.blockerCount), [2, 4, 1, 1, 1]);
   assert.equal(view.coverageRatio(0, 0), 0);
   assert.equal(view.coverageRatio(8, 6), 0.75);
@@ -253,13 +339,39 @@ test("a previa do CSV: cada linha na ordem do arquivo, o erro no lugar da linha"
   const report = {
     errors: [
       { line: 0, code: "CSV_TOO_MANY_ROWS" },
-      { line: 4, code: "CSV_FIELD_INVALID", column: "NCM", field: "ncm", reason: "NCM_FORMAT" },
-      { line: 4, code: "CSV_FIELD_INVALID", column: "CFOP", field: "cfop", reason: "CFOP_FORMAT" },
+      {
+        line: 4,
+        code: "CSV_FIELD_INVALID",
+        column: "NCM",
+        field: "ncm",
+        reason: "NCM_FORMAT",
+      },
+      {
+        line: 4,
+        code: "CSV_FIELD_INVALID",
+        column: "CFOP",
+        field: "cfop",
+        reason: "CFOP_FORMAT",
+      },
       { line: 2, code: "CSV_CATEGORY_NOT_FOUND", column: "CATEGORIA" },
     ],
     items: [
-      { line: 3, kind: "CATEGORY", id: "c1", name: "Bebidas", action: "UPDATE", changedFields: ["ncm"] },
-      { line: 5, kind: "PRODUCT", id: "p1", name: "Suco", action: "UNCHANGED", changedFields: [] },
+      {
+        line: 3,
+        kind: "CATEGORY",
+        id: "c1",
+        name: "Bebidas",
+        action: "UPDATE",
+        changedFields: ["ncm"],
+      },
+      {
+        line: 5,
+        kind: "PRODUCT",
+        id: "p1",
+        name: "Suco",
+        action: "UNCHANGED",
+        changedFields: [],
+      },
     ],
     summary: {
       categories: { CREATE: 1, UPDATE: 2, CLEAR: 0, UNCHANGED: 3 },
@@ -276,8 +388,15 @@ test("a previa do CSV: cada linha na ordem do arquivo, o erro no lugar da linha"
       [5, "item"],
     ],
   );
-  assert.equal(lines[2].issues.length, 2, "as duas recusas da linha 4 ficam juntas");
-  assert.deepEqual(view.csvFileIssues(report).map((issue) => issue.code), ["CSV_TOO_MANY_ROWS"]);
+  assert.equal(
+    lines[2].issues.length,
+    2,
+    "as duas recusas da linha 4 ficam juntas",
+  );
+  assert.deepEqual(
+    view.csvFileIssues(report).map((issue) => issue.code),
+    ["CSV_TOO_MANY_ROWS"],
+  );
   assert.deepEqual(view.importTotals(report), {
     create: 1,
     update: 3,
@@ -294,18 +413,46 @@ test("o modelo do contador: categorias com o gravado, so as excecoes de produto,
       {
         categoryId: "c1",
         name: 'Bebidas; "geladas"',
-        codes: { ncm: "22021000", cfop: "5102", csosn: "102", cstIcms: null, cest: null, origin: 0, unit: "UN", cClassTrib: null, cstIbsCbs: null },
+        codes: {
+          ncm: "22021000",
+          cfop: "5102",
+          csosn: "102",
+          cstIcms: null,
+          cest: null,
+          origin: 0,
+          unit: "UN",
+          cClassTrib: null,
+          cstIbsCbs: null,
+        },
       },
       { categoryId: "c2", name: "=Sobremesas", codes: null },
     ],
     products: [
-      { productId: "p1", name: "Suco", sku: "SUC-1", categoryName: "Bebidas", own: null },
+      {
+        productId: "p1",
+        name: "Suco",
+        sku: "SUC-1",
+        categoryName: "Bebidas",
+        own: null,
+      },
       {
         productId: "p2",
         name: "Cerveja",
         sku: null,
         categoryName: "Bebidas",
-        own: { ncm: "22030000", cfop: null, csosn: "500", cstIcms: null, cest: "0302100", origin: null, unit: null, cClassTrib: null, cstIbsCbs: null, gtin: "7891234567895", source: "MANUAL" },
+        own: {
+          ncm: "22030000",
+          cfop: null,
+          csosn: "500",
+          cstIcms: null,
+          cest: "0302100",
+          origin: null,
+          unit: null,
+          cClassTrib: null,
+          cstIbsCbs: null,
+          gtin: "7891234567895",
+          source: "MANUAL",
+        },
       },
     ],
   });
@@ -313,14 +460,22 @@ test("o modelo do contador: categorias com o gravado, so as excecoes de produto,
   const rows = csv.slice(1).trimEnd().split("\r\n");
   assert.equal(
     rows[0],
-    "TIPO;CATEGORIA;PRODUTO;SKU;NCM;CFOP;CSOSN;CST_ICMS;CEST;ORIGEM;UNIDADE;CCLASSTRIB;CST_IBS_CBS;GTIN",
+    "TIPO;CATEGORIA;PRODUTO;SKU;NCM;CFOP;CSOSN;CST_ICMS;CEST;ORIGEM;UNIDADE;CCLASSTRIB;CST_IBS_CBS;GTIN;ICMS_ALIQUOTA;ICMS_REDUCAO_BASE;FCP_ALIQUOTA;FCP_REDUCAO_BASE;ICMS_BENEFICIO;PIS_CST;PIS_ALIQUOTA;COFINS_CST;COFINS_ALIQUOTA;PIS_COFINS_BASE;IBS_UF_ALIQUOTA;IBS_MUN_ALIQUOTA;CBS_ALIQUOTA;IBS_REDUCAO;CBS_REDUCAO",
   );
-  assert.equal(rows[1], 'CATEGORIA;"Bebidas; ""geladas""";;;22021000;5102;102;;;0;UN;;;');
+  assert.equal(
+    rows[1],
+    'CATEGORIA;"Bebidas; ""geladas""";;;22021000;5102;102;;;0;UN;;;' +
+      ";".repeat(15),
+  );
   // Celula que viraria formula no Excel e desarmada por um espaco na frente.
-  assert.equal(rows[2], "CATEGORIA; =Sobremesas;;;;;;;;;;;;");
+  assert.equal(rows[2], "CATEGORIA; =Sobremesas;;;;;;;;;;;;" + ";".repeat(15));
   // So o produto com excecao entra; o que herda tudo fica de fora.
   assert.equal(rows.length, 4);
-  assert.equal(rows[3], "PRODUTO;Bebidas;Cerveja;;22030000;;500;;0302100;;;;;7891234567895");
+  assert.equal(
+    rows[3],
+    "PRODUTO;Bebidas;Cerveja;;22030000;;500;;0302100;;;;;7891234567895" +
+      ";".repeat(15),
+  );
 });
 
 test("de onde vem cada codigo do produto: proprio, herdado, falta ou vazio", () => {
@@ -342,12 +497,20 @@ test("a recusa estruturada vira campo e motivo; texto do servidor nunca vira cop
     message: "Confira os campos marcados do emitente.",
     fields: [
       { field: "cnpj", reason: "CNPJ_INVALID" },
-      { field: "nonProductLineCodes.SERVICE_FEE", reason: "LINE_CODES_INVALID", codeField: "cfop", codeReason: "CFOP_FORMAT" },
+      {
+        field: "nonProductLineCodes.SERVICE_FEE",
+        reason: "LINE_CODES_INVALID",
+        codeField: "cfop",
+        codeReason: "CFOP_FORMAT",
+      },
       { field: 42, reason: "X" },
     ],
   });
   const issues = view.serverFieldErrors(error);
-  assert.deepEqual([...issues.keys()], ["cnpj", "nonProductLineCodes.SERVICE_FEE.cfop"]);
+  assert.deepEqual(
+    [...issues.keys()],
+    ["cnpj", "nonProductLineCodes.SERVICE_FEE.cfop"],
+  );
   assert.deepEqual(issues.get("nonProductLineCodes.SERVICE_FEE.cfop"), {
     reason: "LINE_CODES_INVALID",
     codeField: "cfop",
@@ -355,7 +518,10 @@ test("a recusa estruturada vira campo e motivo; texto do servidor nunca vira cop
   });
   // A nota ligada recusa com a lista de nomes: cada um vira "travado".
   const locked = view.serverFieldErrors(
-    new ApiError("x", 409, { code: "FISCAL_ENABLED_PROFILE_LOCKED", fields: ["cnpj", "taxRegime"] }),
+    new ApiError("x", 409, {
+      code: "FISCAL_ENABLED_PROFILE_LOCKED",
+      fields: ["cnpj", "taxRegime"],
+    }),
   );
   assert.deepEqual(Object.fromEntries(locked), {
     cnpj: { reason: "LOCKED" },
@@ -363,14 +529,23 @@ test("a recusa estruturada vira campo e motivo; texto do servidor nunca vira cop
   });
   assert.equal(view.serverFieldErrors(new Error("x")).size, 0);
 
-  const t = (key) => (key === "fiscal.errors.FISCAL_CSV_CHANGED" ? "Mudou o arquivo." : key);
+  const t = (key) =>
+    key === "fiscal.errors.FISCAL_CSV_CHANGED" ? "Mudou o arquivo." : key;
   assert.equal(
-    view.fiscalErrorMessage(new ApiError("x", 409, { code: "FISCAL_CSV_CHANGED" }), t, "falhou"),
+    view.fiscalErrorMessage(
+      new ApiError("x", 409, { code: "FISCAL_CSV_CHANGED" }),
+      t,
+      "falhou",
+    ),
     "Mudou o arquivo.",
   );
   // Codigo sem frase no catalogo cai no tradutor geral, nunca na chave crua.
   assert.equal(
-    view.fiscalErrorMessage(new ApiError("Erro HTTP 500 em /fiscal/codes", 500, null), t, "falhou"),
+    view.fiscalErrorMessage(
+      new ApiError("Erro HTTP 500 em /fiscal/codes", 500, null),
+      t,
+      "falhou",
+    ),
     "falhou",
   );
 });
@@ -383,13 +558,21 @@ test("formatacao de leitura: CNPJ alfanumerico e CEP com hifen", () => {
 });
 
 test("os dois idiomas da parte fiscal tem exatamente as mesmas chaves", async () => {
-  const { default: ptBR } = await import("../i18n/locales/parts/pt-BR.fiscal.ts");
-  const { default: enUS } = await import("../i18n/locales/parts/en-US.fiscal.ts");
+  const { default: ptBR } =
+    await import("../i18n/locales/parts/pt-BR.fiscal.ts");
+  const { default: enUS } =
+    await import("../i18n/locales/parts/en-US.fiscal.ts");
   const keys = (node, prefix = "") =>
     Object.entries(node).flatMap(([key, value]) =>
-      value && typeof value === "object" ? keys(value, `${prefix}${key}.`) : [`${prefix}${key}`],
+      value && typeof value === "object"
+        ? keys(value, `${prefix}${key}.`)
+        : [`${prefix}${key}`],
     );
-  assert.deepEqual(Object.keys(ptBR), ["fiscal"], "a parte so carrega o ramo fiscal");
+  assert.deepEqual(
+    Object.keys(ptBR),
+    ["fiscal"],
+    "a parte so carrega o ramo fiscal",
+  );
   assert.deepEqual(keys(enUS).sort(), keys(ptBR).sort());
   // Toda chave montada em tempo de execucao pela tela existe: motivos dos dois
   // crivos, os estados, as recusas do CSV e os rotulos dos campos.
@@ -411,7 +594,10 @@ test("os dois idiomas da parte fiscal tem exatamente as mesmas chaves", async ()
 // volta do modelo ser provada contra quem de fato le o arquivo.
 const serverCsv = loadComponent(
   fileURLToPath(
-    new URL("../../../../services/api/src/fiscal/fiscal-codes-csv.ts", import.meta.url),
+    new URL(
+      "../../../../services/api/src/fiscal/fiscal-codes-csv.ts",
+      import.meta.url,
+    ),
   ),
 );
 
@@ -422,7 +608,10 @@ test("o nome que comeca por = + - @ sai desarmado e volta casando com o cardapio
     categories: names.map((name, index) => ({
       categoryId: `c${index}`,
       name,
-      codes: { ...Object.fromEntries(FISCAL_CODE_FIELDS.map((field) => [field, null])), ncm: "21069090" },
+      codes: {
+        ...Object.fromEntries(FISCAL_CODE_FIELDS.map((field) => [field, null])),
+        ncm: "21069090",
+      },
     })),
     products: [
       {
@@ -430,12 +619,23 @@ test("o nome que comeca por = + - @ sai desarmado e volta casando com o cardapio
         name: "-Agua",
         sku: "@1",
         categoryName: "-Promo",
-        own: { ...Object.fromEntries(FISCAL_CODE_FIELDS.map((field) => [field, null])), cfop: "5405", gtin: null, source: "MANUAL" },
+        own: {
+          ...Object.fromEntries(
+            FISCAL_CODE_FIELDS.map((field) => [field, null]),
+          ),
+          cfop: "5405",
+          gtin: null,
+          source: "MANUAL",
+        },
       },
     ],
   });
   // Nenhuma celula do arquivo comeca por um caractere de formula.
-  const cells = csv.slice(1).trimEnd().split("\r\n").flatMap((row) => row.split(";"));
+  const cells = csv
+    .slice(1)
+    .trimEnd()
+    .split("\r\n")
+    .flatMap((row) => row.split(";"));
   assert.equal(cells.filter((cell) => /^[=+\-@]/.test(cell)).length, 0);
 
   const parsed = serverCsv.parseFiscalCodesCsv(csv);
@@ -448,7 +648,10 @@ test("o nome que comeca por = + - @ sai desarmado e volta casando com o cardapio
   );
   // E o nome casa com o cardapio pela mesma dobra que o servidor usa.
   for (const [index, row] of categories.entries()) {
-    assert.equal(serverCsv.foldName(row.categoryName), serverCsv.foldName(names[index]));
+    assert.equal(
+      serverCsv.foldName(row.categoryName),
+      serverCsv.foldName(names[index]),
+    );
   }
   const [product] = parsed.rows.filter((row) => row.kind === "PRODUCT");
   assert.equal(product.productName, "-Agua");
@@ -462,9 +665,15 @@ test("o CSV do Excel em portugues (Windows-1252) chega com o acento", () => {
   // "Pao;Porcoes" com til e cedilha, em Windows-1252: a-til = 0xE3,
   // o-til = 0xF5, c-cedilha = 0xE7.
   const accented = "Pão;Porções";
-  const latin = new Uint8Array([0x50, 0xe3, 0x6f, 0x3b, 0x50, 0x6f, 0x72, 0xe7, 0xf5, 0x65, 0x73]);
+  const latin = new Uint8Array([
+    0x50, 0xe3, 0x6f, 0x3b, 0x50, 0x6f, 0x72, 0xe7, 0xf5, 0x65, 0x73,
+  ]);
   assert.equal(view.decodeCsvBytes(latin), accented);
-  assert.equal(view.decodeCsvBytes(latin).includes("�"), false, "nenhum caractere de substituicao");
+  assert.equal(
+    view.decodeCsvBytes(latin).includes("�"),
+    false,
+    "nenhum caractere de substituicao",
+  );
   // O euro existe no Windows-1252 (0x80) e nao no latin1 puro.
   assert.equal(view.decodeCsvBytes(new Uint8Array([0x80])), "€");
   // UTF-8 (o modelo que o MaWall entrega) continua UTF-8, e o BOM sai.
@@ -483,26 +692,52 @@ test("a retentativa de timeout leva a mesma chave; recusa nomeada, sucesso ou co
 
   const first = view.gestureKeyFor(slot, "profile", body, mint);
   // O pedido venceu o tempo (ou a rede caiu): a chave fica.
-  view.settleGesture(slot, new ApiError("timeout", 0, null, "timeout", "timeout"));
-  assert.equal(view.gestureKeyFor(slot, "profile", { legalName: "Cantina Nova" }, mint), first);
+  view.settleGesture(
+    slot,
+    new ApiError("timeout", 0, null, "timeout", "timeout"),
+  );
+  assert.equal(
+    view.gestureKeyFor(slot, "profile", { legalName: "Cantina Nova" }, mint),
+    first,
+  );
   view.settleGesture(slot, new ApiError("indisponivel", 503, null));
-  assert.equal(view.gestureKeyFor(slot, "profile", body, mint), first, "5xx sem codigo nao e recusa nomeada");
+  assert.equal(
+    view.gestureKeyFor(slot, "profile", body, mint),
+    first,
+    "5xx sem codigo nao e recusa nomeada",
+  );
 
   // Recusa nomeada fecha o gesto: o proximo toque e outro gesto.
-  view.settleGesture(slot, new ApiError("x", 400, { code: "FISCAL_PROFILE_INVALID" }));
+  view.settleGesture(
+    slot,
+    new ApiError("x", 400, { code: "FISCAL_PROFILE_INVALID" }),
+  );
   const second = view.gestureKeyFor(slot, "profile", body, mint);
   assert.notEqual(second, first);
 
   // Outro corpo (a pessoa mudou o rascunho) ou outro comando: chave nova.
-  const third = view.gestureKeyFor(slot, "profile", { legalName: "Outra" }, mint);
+  const third = view.gestureKeyFor(
+    slot,
+    "profile",
+    { legalName: "Outra" },
+    mint,
+  );
   assert.notEqual(third, second);
-  const fourth = view.gestureKeyFor(slot, "product-clear", { legalName: "Outra" }, mint);
+  const fourth = view.gestureKeyFor(
+    slot,
+    "product-clear",
+    { legalName: "Outra" },
+    mint,
+  );
   assert.notEqual(fourth, third);
 
   // Sucesso fecha o gesto.
   view.settleGesture(slot, null);
   assert.equal(slot.current, null);
-  assert.notEqual(view.gestureKeyFor(slot, "product-clear", { legalName: "Outra" }, mint), fourth);
+  assert.notEqual(
+    view.gestureKeyFor(slot, "product-clear", { legalName: "Outra" }, mint),
+    fourth,
+  );
 });
 
 test("o kernel diz 'ainda gravando' ou 'resultado incerto': a terceira tentativa leva a MESMA chave", () => {
@@ -518,11 +753,21 @@ test("o kernel diz 'ainda gravando' ou 'resultado incerto': a terceira tentativa
     const slot = { current: null };
     const first = view.gestureKeyFor(slot, "category", body, mint);
     // O cliente desistiu do pedido que o servidor ainda roda.
-    view.settleGesture(slot, new ApiError("timeout", 0, null, "timeout", "timeout"));
+    view.settleGesture(
+      slot,
+      new ApiError("timeout", 0, null, "timeout", "timeout"),
+    );
     assert.equal(view.gestureKeyFor(slot, "category", body, mint), first);
     // A retentativa com a mesma chave encontra o primeiro pedido no ar.
-    view.settleGesture(slot, new ApiError("x", 409, { code, message: "Repita com a mesma chave." }));
-    assert.equal(view.gestureStillOpen(new ApiError("x", 409, { code })), true, code);
+    view.settleGesture(
+      slot,
+      new ApiError("x", 409, { code, message: "Repita com a mesma chave." }),
+    );
+    assert.equal(
+      view.gestureStillOpen(new ApiError("x", 409, { code })),
+      true,
+      code,
+    );
     assert.equal(
       view.gestureKeyFor(slot, "category", body, mint),
       first,
@@ -532,9 +777,17 @@ test("o kernel diz 'ainda gravando' ou 'resultado incerto': a terceira tentativa
   // Outro codigo do kernel que e recusa de verdade fecha o gesto.
   const slot = { current: null };
   const key = view.gestureKeyFor(slot, "category", body, mint);
-  view.settleGesture(slot, new ApiError("x", 409, { code: "IDEMPOTENCY_FINGERPRINT_MISMATCH" }));
+  view.settleGesture(
+    slot,
+    new ApiError("x", 409, { code: "IDEMPOTENCY_FINGERPRINT_MISMATCH" }),
+  );
   assert.notEqual(view.gestureKeyFor(slot, "category", body, mint), key);
-  assert.equal(view.gestureStillOpen(new ApiError("x", 400, { code: "FISCAL_CODES_INVALID" })), false);
+  assert.equal(
+    view.gestureStillOpen(
+      new ApiError("x", 400, { code: "FISCAL_CODES_INVALID" }),
+    ),
+    false,
+  );
   assert.equal(view.gestureStillOpen(null), false);
 });
 
@@ -551,12 +804,23 @@ test("outra gravacao chega com rascunho aberto: o que a pessoa mudou fica, o res
   const typed = {
     ...before,
     addressStreet: "Rua que eu digitei",
-    lineCodes: { ...before.lineCodes, SERVICE_FEE: { ...before.lineCodes.SERVICE_FEE, cfop: "5405" } },
+    lineCodes: {
+      ...before.lineCodes,
+      SERVICE_FEE: { ...before.lineCodes.SERVICE_FEE, cfop: "5405" },
+    },
   };
   const rebased = view.rebaseProfileDraft(before, after, typed);
   assert.equal(rebased.kept, true);
-  assert.equal(rebased.draft.addressStreet, "Rua que eu digitei", "o digitado fica");
-  assert.equal(rebased.draft.legalName, "Cantina Renomeada Ltda", "o campo intocado vem do servidor");
+  assert.equal(
+    rebased.draft.addressStreet,
+    "Rua que eu digitei",
+    "o digitado fica",
+  );
+  assert.equal(
+    rebased.draft.legalName,
+    "Cantina Renomeada Ltda",
+    "o campo intocado vem do servidor",
+  );
   assert.equal(rebased.draft.addressNumber, "99");
   assert.equal(rebased.draft.serviceFeeMode, "ITEM");
   // Codigo a codigo na taxa: o CFOP digitado fica, o NCM vem do servidor.
@@ -583,15 +847,26 @@ test("outra gravacao chega com rascunho aberto: o que a pessoa mudou fica, o res
 });
 
 test("so o que falta segura a linha em edicao e a que acabou de gravar", () => {
-  const full = { ncm: "22021000", cfop: "5102", csosn: "102", origin: 0, unit: "UN" };
+  const full = {
+    ncm: "22021000",
+    cfop: "5102",
+    csosn: "102",
+    origin: 0,
+    unit: "UN",
+  };
   const rows = [
     { categoryId: "c1", codes: full, toConfirm: false },
     { categoryId: "c2", codes: null, toConfirm: false },
     { categoryId: "c3", codes: full, toConfirm: false },
   ];
-  assert.deepEqual(view.pendingCategories(rows, 1).map((row) => row.categoryId), ["c2"]);
   assert.deepEqual(
-    view.pendingCategories(rows, 1, new Set(["c3"])).map((row) => row.categoryId),
+    view.pendingCategories(rows, 1).map((row) => row.categoryId),
+    ["c2"],
+  );
+  assert.deepEqual(
+    view
+      .pendingCategories(rows, 1, new Set(["c3"]))
+      .map((row) => row.categoryId),
     ["c2", "c3"],
     "a ordem da tabela nao muda",
   );

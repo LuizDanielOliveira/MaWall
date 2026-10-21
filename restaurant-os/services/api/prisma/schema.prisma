@@ -456,6 +456,7 @@ enum OutboxEventStatus {
   PUBLISHED
   FAILED
   DEAD_LETTER
+  SUPERSEDED_NOTIFICATION
 }
 
 enum IdempotencyKeyStatus {
@@ -776,6 +777,7 @@ model Tenant {
   retentionRuns           DataRetentionRun[]
   eventStoreEntries       EventStoreEntry[]
   outboxEvents            OutboxEvent[]
+  outboxNotificationDispositions OutboxNotificationDisposition[]
   refundIntents           RefundIntent[]
   inboxMessages           InboxMessage[]
   kafkaInboxAttempts      KafkaInboxAttempt[]
@@ -896,6 +898,7 @@ model Branch {
   pushSubscriptions  PushSubscription[]
   auditLogs          AuditLog[]
   outboxEvents       OutboxEvent[]
+  outboxNotificationDispositions OutboxNotificationDisposition[]
   inboxMessages      InboxMessage[]
   kafkaInboxAttempts KafkaInboxAttempt[]
   eventStoreEntries  EventStoreEntry[]
@@ -4194,8 +4197,8 @@ model BranchFiscalProfile {
 }
 
 /// OS CODIGOS FISCAIS DA CATEGORIA (D7): o contador confirma uma vez por
-/// categoria e cada produto herda. O MaWall nao calcula imposto, e a Focus
-/// tambem nao: aqui ficam os codigos que o contador manda. O banco confere o
+/// categoria e cada produto herda. Aqui ficam os codigos e parametros que
+/// o contador confirma para o calculo fiscal. O banco confere o
 /// formato (NCM de 8, CFOP de saida interna 5xxx, CSOSN/CST do leiaute...),
 /// nunca a escolha tributaria. Coluna nula = ainda nao informado.
 ///
@@ -4228,6 +4231,22 @@ model CategoryFiscalCode {
   category Category @relation(fields: [tenantId, branchId, categoryId], references: [tenantId, branchId, id], onDelete: Cascade, map: "CategoryFiscalCode_category_scope_fkey")
 
   @@unique([tenantId, branchId, categoryId])
+  /// Parametros do contador; null herda da categoria, nunca representa aliquota zero.
+  icmsRate String? @db.VarChar(8)
+  icmsBaseReduction String? @db.VarChar(8)
+  fcpRate String? @db.VarChar(8)
+  fcpBaseReduction String? @db.VarChar(8)
+  icmsBenefitCode String? @db.VarChar(10)
+  pisCst String? @db.VarChar(2)
+  pisRate String? @db.VarChar(8)
+  cofinsCst String? @db.VarChar(2)
+  cofinsRate String? @db.VarChar(8)
+  pisCofinsBaseMode String? @db.VarChar(15)
+  ibsUfRate String? @db.VarChar(8)
+  ibsMunRate String? @db.VarChar(8)
+  cbsRate String? @db.VarChar(8)
+  ibsReduction String? @db.VarChar(8)
+  cbsReduction String? @db.VarChar(8)
 }
 
 /// A EXCECAO FISCAL DO PRODUTO. Mesmas colunas da categoria, mais o GTIN;
@@ -4258,6 +4277,22 @@ model ProductFiscalCode {
   product Product @relation(fields: [tenantId, branchId, productId], references: [tenantId, branchId, id], onDelete: Cascade, map: "ProductFiscalCode_product_scope_fkey")
 
   @@unique([tenantId, branchId, productId])
+  /// Parametros do contador; null herda da categoria, nunca representa aliquota zero.
+  icmsRate String? @db.VarChar(8)
+  icmsBaseReduction String? @db.VarChar(8)
+  fcpRate String? @db.VarChar(8)
+  fcpBaseReduction String? @db.VarChar(8)
+  icmsBenefitCode String? @db.VarChar(10)
+  pisCst String? @db.VarChar(2)
+  pisRate String? @db.VarChar(8)
+  cofinsCst String? @db.VarChar(2)
+  cofinsRate String? @db.VarChar(8)
+  pisCofinsBaseMode String? @db.VarChar(15)
+  ibsUfRate String? @db.VarChar(8)
+  ibsMunRate String? @db.VarChar(8)
+  cbsRate String? @db.VarChar(8)
+  ibsReduction String? @db.VarChar(8)
+  cbsReduction String? @db.VarChar(8)
 }
 
 /// A NOTA FISCAL (NFC-e) DE UMA CONTA — documento fiscal, passo F2
@@ -5249,6 +5284,8 @@ model PaymentCharge {
   terminalDispatchedAt      DateTime?
   /// Tentativas do POST identico, incrementadas por CAS (uma replica por vez).
   terminalDispatchAttempts  Int       @default(0)
+  /// Canonical Orders input frozen before dispatch; retries never reread mutable setup.
+  terminalOrderPayload      Json?
   /// Gravado antes do pedido de cancelamento: depois dele, nenhum POST de
   /// criacao se repete.
   terminalCancelRequestedAt DateTime?
@@ -7015,6 +7052,9 @@ model OutboxEvent {
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
 
+  notificationDisposition OutboxNotificationDisposition? @relation("OutboxDispositionEvent")
+  closureDispositions OutboxNotificationDisposition[] @relation("OutboxDispositionClosure")
+
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branch Branch? @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
 
@@ -7024,6 +7064,34 @@ model OutboxEvent {
   @@index([eventType])
   @@index([topic])
   @@index([createdAt])
+}
+
+/// Recibo append-only de uma notificacao legada superada; nunca prova publish.
+/// O envelope original permanece em OutboxEvent, protegido por trigger.
+model OutboxNotificationDisposition {
+  id                 String   @id @default(uuid())
+  tenantId           String
+  branchId           String
+  eventId            String   @unique
+  closureEventId     String
+  commandId          String
+  batchDigest        String
+  changeRecordId     String
+  changeRecordSha256 String
+  actorUserId        String
+  reason             String
+  before             Json
+  closureProof       Json
+  createdAt          DateTime @default(now())
+
+  event OutboxEvent @relation("OutboxDispositionEvent", fields: [eventId], references: [id], onDelete: Restrict)
+  closureEvent OutboxEvent @relation("OutboxDispositionClosure", fields: [closureEventId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, branchId, createdAt])
+  @@index([tenantId, branchId, commandId])
+  @@index([closureEventId])
 }
 
 // Circuit breaker distribuido do publisher. Um timeout Kafka e ambiguo (o
@@ -9329,6 +9397,9 @@ model PaymentTerminal {
   /// Quando pedimos a troca de modo, e quando a conferimos depois.
   modeRequestedAt       DateTime?
   modeCheckedAt         DateTime?
+  /// Durable lease for remote setup; a stale response cannot re-enable a terminal.
+  setupOperation        String?
+  setupOperationUntil   DateTime?
   /// Loja e caixa do Mercado Pago a que o aparelho esta vinculado.
   providerStoreId       String?
   providerPosId         String?

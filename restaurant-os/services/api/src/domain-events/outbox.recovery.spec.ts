@@ -145,7 +145,9 @@ describe('OutboxService recovery and fencing', () => {
     expect(capture.querySql).toContain('CURRENT_TIMESTAMP');
     expect(capture.querySql).toContain('"OutboxPublisherQuarantine"');
     expect(capture.querySql).toContain('predecessor."partitionKey"');
-    expect(capture.querySql).toContain('predecessor."status" <> \'PUBLISHED\'');
+    expect(capture.querySql).toContain(
+      "predecessor.\"status\" NOT IN ('PUBLISHED', 'SUPERSEDED_NOTIFICATION')",
+    );
     expect(capture.update?.where).toMatchObject({
       id: EVENT.id,
       status: 'PROCESSING',

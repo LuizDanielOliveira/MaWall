@@ -1644,7 +1644,7 @@
             "bullets": [
               [
                 "Adiamento em 17/10/2026",
-                "Mini e Smart/Orders adiadas pelo dono: TERMINAL_ORDERS_DEFERRED bloqueia novas cobrancas fora de development/test, inclusive opt-in em producao; Mini bloqueia busca, sync, vinculo e anexo. Historico, expiracao e tratamento de cobrancas existentes preservados. Grants por filial, SmartApp e prova fisica pendentes; decisao em docs/releases/payment-machine-deferral-owner-approval-2026-10-17.md."
+                "Mini continua adiada e bloqueia busca, sync, vinculo e anexo. Smart/Orders tem grants vivos por filial/conta, revogacao auditada, configuracao de terminal e lease implementados em 21/10/2026; o fluxo manual PK09/PK10/PK11 e interface esta implementado e revisado, com SOFTWARE_READY=true. Producao permanece bloqueada por TERMINAL_ORDERS_CERTIFICATION_REQUIRED sem provas externas e configuracao administrativa, alem de exigir grant vivo da filial/conta. PK22 e fila compartilhada pertencem ao escopo futuro. Nenhuma chave foi ativada. Historico, expiracao e tratamento de cobrancas existentes preservados. SmartApp e prova fisica pendentes. Continuidade: docs/design/maquininha/continuidade-software-20261021.md."
               ],
               [
                 "Estado/dono",

@@ -1,4 +1,10 @@
 import { Module } from '@nestjs/common';
+import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
+import { TerminalOrdersGrantsController } from './terminal-orders-grants.controller';
+import { TerminalOrdersGrantsService } from './terminal-orders-grants.service';
+import { PaymentTerminalsOrdersController } from './payment-terminals-orders.controller';
+import { PaymentTerminalsOrdersService } from './payment-terminals-orders.service';
+import { TerminalOrderReviewService } from './terminal-order-review.service';
 import { AuthModule } from '../auth/auth.module';
 import { BillsModule } from '../bills/bills.module';
 import { HttpTransportModule } from '../integrations/http-transport.module';
@@ -74,6 +80,8 @@ import { PaymentSettlementService } from './settlement/payment-settlement.servic
     OperationalAlertsModule,
   ],
   controllers: [
+    PaymentTerminalsOrdersController,
+    TerminalOrdersGrantsController,
     PaymentsController,
     PagSeguroWebhookController,
     MercadoPagoWebhookController,
@@ -89,6 +97,10 @@ import { PaymentSettlementService } from './settlement/payment-settlement.servic
     PaymentSettlementController,
   ],
   providers: [
+    TerminalOrderReviewService,
+    PaymentTerminalsOrdersService,
+    SuperAdminGuard,
+    TerminalOrdersGrantsService,
     PaymentSettlementService,
     PagSeguroClient,
     PagSeguroWebhookAuthenticityPolicy,

@@ -15,6 +15,7 @@ import { KafkaIntegrationEventPublisher } from './kafka-integration-event-publis
 import { KafkaInboxAttemptService } from './kafka-inbox-attempt.service';
 import { KafkaInboxConsumerService } from './kafka-inbox-consumer.service';
 import { OutboxService } from './outbox.service';
+import { OutboxNotificationDispositionService } from './outbox-notification-disposition.service';
 import { OutboxObservabilityService } from './outbox-observability.service';
 import { OutboxPublishedObserver } from './outbox-published.observer';
 import { RedisRealtimeEffectPublisher } from './redis-realtime-effect.publisher';
@@ -32,6 +33,7 @@ import { IdempotencyCommandsController } from './idempotency-commands.controller
     IdempotencyService,
     InboxService,
     OutboxService,
+    OutboxNotificationDispositionService,
     OutboxObservabilityService,
     OutboxPublishedObserver,
     RedisRealtimeEffectPublisher,
@@ -61,6 +63,7 @@ import { IdempotencyCommandsController } from './idempotency-commands.controller
     IdempotencyService,
     InboxService,
     OutboxService,
+    OutboxNotificationDispositionService,
     OutboxObservabilityService,
     OutboxPublishedObserver,
     RedisRealtimeEffectPublisher,

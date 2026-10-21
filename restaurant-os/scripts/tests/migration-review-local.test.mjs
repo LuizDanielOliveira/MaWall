@@ -15,6 +15,7 @@ import {
   splitSqlStatements,
 } from "../lib/migration-rollback.mjs";
 import {
+  BETA_PROFILE,
   migrationPolicyFindings,
   REVIEWED_BETA_MIGRATION_EXCEPTIONS,
 } from "../lib/release-candidate.mjs";
@@ -1037,70 +1038,263 @@ test("Entregas V3 5.5: the plan-trigger migration exception is exactly the findi
   );
 });
 
-test("terminal enum exceptions require a production hard-off even when configured true", async () => {
+async function executeTerminalReleaseSources() {
   const req = createRequire(join(process.cwd(), "services/api/package.json"));
   const ts = req("typescript");
-  const source = await readFile(
-    join(process.cwd(), "services/api/src/config/release-capabilities.ts"),
-    "utf8",
-  );
-  const exports = {};
-  runInNewContext(
-    ts.transpileModule(source, {
-      compilerOptions: {
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.CommonJS,
+  async function execute(path, imports = {}) {
+    const source = await readFile(join(process.cwd(), path), "utf8");
+    const exports = {};
+    runInNewContext(
+      ts.transpileModule(source, {
+        compilerOptions: {
+          target: ts.ScriptTarget.ES2022,
+          module: ts.ModuleKind.CommonJS,
+        },
+      }).outputText,
+      {
+        exports,
+        require(name) {
+          assert.ok(Object.hasOwn(imports, name), `unreviewed import: ${name}`);
+          return imports[name];
+        },
       },
-    }).outputText,
-    { exports },
-    { timeout: 1000 },
+      { timeout: 1000 },
+    );
+    return exports;
+  }
+  // Execute the actual readiness dependency. A stubbed `true` or `false`
+  // would hide the change to the migration exception's writer premise.
+  const readiness = await execute(
+    "services/api/src/payments/terminal-orders-software-readiness.ts",
   );
-  for (const flag of ["true", "false"])
+  return {
+    readiness,
+    capabilities: await execute(
+      "services/api/src/config/release-capabilities.ts",
+      { "../payments/terminal-orders-software-readiness": readiness },
+    ),
+    authorization: await execute(
+      "services/api/src/payments/terminal-orders-authorization.ts",
+      {
+        "./terminal-orders-software-readiness": readiness,
+        "@nestjs/common": req("@nestjs/common"),
+      },
+    ),
+  };
+}
+
+test("terminal enum writers retain legacy hard-off and independent Orders opt-in/certification", async () => {
+  const { readiness, capabilities } = await executeTerminalReleaseSources();
+  assert.equal(readiness.TERMINAL_ORDERS_SOFTWARE_READY, true);
+  assert.equal(BETA_PROFILE.TERMINAL_PAYMENTS, "false");
+  assert.equal(BETA_PROFILE.TERMINAL_ORDERS, "false");
+  // Completing software does not activate the release profile, even if an
+  // operator has separately supplied production certification.
+  const release = capabilities.resolveReleaseCapabilities({
+    ...BETA_PROFILE,
+    NODE_ENV: "production",
+    TERMINAL_ORDERS_CERTIFICATION_STATE: "PRODUCTION_CERTIFIED",
+  });
+  assert.equal(release.TERMINAL_ORDERS, false);
+  assert.equal(release.TERMINAL_PAYMENTS, false);
+  for (const flag of [undefined, "true", "false", "TRUE", "1"])
     assert.equal(
-      exports.resolveReleaseCapabilities({
+      capabilities.resolveReleaseCapabilities({
         NODE_ENV: "production",
         TERMINAL_PAYMENTS: flag,
+        TERMINAL_ORDERS: "true",
+        TERMINAL_ORDERS_CERTIFICATION_STATE: "PRODUCTION_CERTIFIED",
       }).TERMINAL_PAYMENTS,
       false,
     );
-  // Adiamento de 17/10/2026: nenhum opt-in pode emitir os novos enums na
-  // producao ou em ambiente ausente. Provas locais continuam explicitas.
+  // Env alone cannot start production writers. Only explicit local hosts
+  // get the sandbox capability without certification; production credentials
+  // still pass the independent authorization module below on those hosts.
   for (const NODE_ENV of ["production", undefined, "", "staging"])
     for (const flag of [undefined, "false", "TRUE", "1", "true"])
-      assert.equal(
-        exports.resolveReleaseCapabilities({
-          NODE_ENV,
-          TERMINAL_ORDERS: flag,
-        }).TERMINAL_ORDERS,
-        false,
-      );
-  const smartLigada = exports.resolveReleaseCapabilities({
-    NODE_ENV: "production",
-    TERMINAL_ORDERS: "true",
-    TERMINAL_PAYMENTS: "true",
-  });
-  assert.equal(smartLigada.TERMINAL_ORDERS, false);
-  assert.equal(smartLigada.TERMINAL_PAYMENTS, false);
+      for (const certification of [
+        undefined,
+        "UNVERIFIED",
+        "HOMOLOGATION_CERTIFIED",
+      ])
+        assert.equal(
+          capabilities.resolveReleaseCapabilities({
+            NODE_ENV,
+            TERMINAL_ORDERS: flag,
+            TERMINAL_ORDERS_CERTIFICATION_STATE: certification,
+          }).TERMINAL_ORDERS,
+          false,
+        );
   assert.equal(
     Object.hasOwn(
-      exports.BETA_BLOCKED_CONDITIONAL_CAPABILITIES,
+      capabilities.BETA_BLOCKED_CONDITIONAL_CAPABILITIES,
       "TERMINAL_PAYMENTS",
     ),
     true,
   );
+  // Positive control: this is conditional authorization now, not the former
+  // absolute production wall. The grant check is still mandatory afterwards.
   assert.equal(
-    Object.hasOwn(
-      exports.BETA_BLOCKED_CONDITIONAL_CAPABILITIES,
-      "TERMINAL_ORDERS",
-    ),
+    capabilities.resolveReleaseCapabilities({
+      NODE_ENV: "production",
+      TERMINAL_ORDERS: "true",
+      TERMINAL_ORDERS_CERTIFICATION_STATE: "PRODUCTION_CERTIFIED",
+    }).TERMINAL_ORDERS,
     true,
   );
   for (const NODE_ENV of ["test", "development"])
     assert.equal(
-      exports.resolveReleaseCapabilities({ NODE_ENV, TERMINAL_ORDERS: "true" })
-        .TERMINAL_ORDERS,
+      capabilities.resolveReleaseCapabilities({
+        NODE_ENV,
+        TERMINAL_ORDERS: "true",
+      }).TERMINAL_ORDERS,
       true,
     );
+});
+
+test("Orders certification never substitutes for a live grant of this branch and provider account", async () => {
+  const { authorization } = await executeTerminalReleaseSources();
+  const now = new Date("2026-10-21T12:00:00.000Z");
+  const scope = {
+    tenantId: "tenant-a",
+    branchId: "branch-a",
+    environment: "production",
+    accountRef: "123456",
+  };
+  const evidence = {
+    version: 1,
+    environment: "production",
+    accountRef: scope.accountRef,
+    testedAt: "2026-10-20T12:00:00.000Z",
+    cases: Object.fromEntries(
+      authorization.TERMINAL_CERTIFICATION_CASES.map((key) => [
+        key,
+        `hardware-evidence/${key}`,
+      ]),
+    ),
+  };
+  const refused = (reason) => (error) =>
+    error.getResponse().code === "TERMINAL_ORDERS_NOT_RELEASED" &&
+    error.getResponse().reason === reason;
+  for (const NODE_ENV of ["production", "test", "development", undefined]) {
+    for (const certification of [
+      undefined,
+      "UNVERIFIED",
+      "HOMOLOGATION_CERTIFIED",
+    ])
+      assert.throws(
+        () =>
+          authorization.assertTerminalOrdersProductionCeiling(
+            scope,
+            (key) =>
+              ({
+                NODE_ENV,
+                TERMINAL_ORDERS: "true",
+                TERMINAL_ORDERS_CERTIFICATION_STATE: certification,
+              })[key],
+          ),
+        refused("PRODUCTION_CERTIFICATION_REQUIRED"),
+      );
+  }
+  const certified = (key) =>
+    ({
+      TERMINAL_ORDERS: "true",
+      TERMINAL_ORDERS_CERTIFICATION_STATE: "PRODUCTION_CERTIFIED",
+    })[key];
+  assert.doesNotThrow(() =>
+    authorization.assertTerminalOrdersProductionCeiling(scope, certified),
+  );
+  for (const rows of [
+    [],
+    [
+      {
+        id: "legacy",
+        evidenceRef: "approved manually before structured evidence",
+      },
+    ],
+    [
+      {
+        id: "foreign",
+        evidenceRef: JSON.stringify({ ...evidence, accountRef: "999" }),
+      },
+    ],
+    [
+      {
+        id: "incomplete",
+        evidenceRef: JSON.stringify({ ...evidence, cases: {} }),
+      },
+    ],
+  ]) {
+    await assert.rejects(
+      authorization.assertTerminalOrdersGrantWithin(
+        { terminalOrdersGrant: { findMany: async () => rows } },
+        scope,
+        now,
+      ),
+      refused("LIVE_BRANCH_GRANT_REQUIRED"),
+    );
+  }
+  let grantQuery;
+  const database = {
+    terminalOrdersGrant: {
+      async findMany(query) {
+        grantQuery = query;
+        return [
+          { id: "reviewed-grant", evidenceRef: JSON.stringify(evidence) },
+        ];
+      },
+    },
+  };
+  assert.equal(
+    await authorization.assertTerminalOrdersGrantWithin(database, scope, now),
+    "reviewed-grant",
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(grantQuery)), {
+    where: {
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      revokedAt: null,
+      grantedAt: { lte: now.toISOString() },
+      expiresAt: { gt: now.toISOString() },
+    },
+    orderBy: { grantedAt: "desc" },
+    take: 10,
+  });
+});
+
+test("terminal enum evidence does not claim compatibility with a pre-enum reader", async () => {
+  const evidence = JSON.parse(
+    await readFile(
+      join(
+        process.cwd(),
+        "docs/releases/evidence/migration-terminal-local-2026-09-23.json",
+      ),
+      "utf8",
+    ),
+  );
+  assert.equal(
+    evidence.compatibility.terminal.revision,
+    "baf3ac0ec842a6f0cfb6841e811f52587a91b9d7",
+  );
+  assert.equal(
+    evidence.compatibility.terminal.unknownValueBehavior,
+    "REJECTS_UNKNOWN_ENUM",
+  );
+  assert.equal(evidence.compatibility.terminal.oldRowsPreserved, true);
+  assert.equal(evidence.compatibility.terminal.oldWriterSucceeds, true);
+  // The return target reviewed for this delivery is 0f26a9a8, whose actual
+  // Prisma schema was inspected separately. It already has all three values.
+  // This source test protects the current reader, not a full historical
+  // application rollback drill or proof about production's current rows.
+  const schema = await readFile(
+    join(process.cwd(), "services/api/prisma/schema.prisma"),
+    "utf8",
+  );
+  const rail = /enum PaymentChargeRail\s*\{([^}]+)\}/u.exec(schema)?.[1];
+  const method = /enum PaymentMethod\s*\{([^}]+)\}/u.exec(schema)?.[1];
+  assert.match(rail, /^\s*TERMINAL\s*$/mu);
+  assert.match(method, /^\s*CARD_TERMINAL_CREDIT\s*$/mu);
+  assert.match(method, /^\s*CARD_TERMINAL_DEBIT\s*$/mu);
 });
 
 test("backfills with remaining preference, authority or replay concerns stay blocked", async () => {

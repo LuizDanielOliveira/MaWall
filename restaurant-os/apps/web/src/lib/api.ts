@@ -8414,6 +8414,8 @@ export type RefundDeadLetterResult = {
  *    o dinheiro de volta e ele nao voltou.
  */
 export const CHARGE_ATTENTION_KINDS = [
+  "TERMINAL_REVIEW",
+  "TERMINAL_LATE_PAYMENT",
   "SETTLE_BLOCKED",
   "AMOUNT_UNVERIFIED",
   "REFUND_IN_FLIGHT",
@@ -8436,6 +8438,8 @@ export type ChargeAttentionKind = (typeof CHARGE_ATTENTION_KINDS)[number];
  * nao informou", NUNCA "taxa zero". Quem exibe precisa distinguir os dois.
  */
 export type ChargeNeedingAttention = {
+  terminalProtocol?: string | null;
+  terminalOrderStatus?: string | null;
   id: string;
   provider: string;
   providerChargeId: string | null;
@@ -8580,6 +8584,14 @@ export type TerminalChargeState =
 
 export type TerminalChargeView = {
   chargeId: string;
+  protocol?: "orders";
+  phase?: string;
+  revision?: string;
+  billId?: string | null;
+  billSplitId?: string | null;
+  cancelHint?: "API" | "ON_DEVICE" | null;
+  connection?: "live" | "stale";
+  device?: { publicId: string; label: string; virtual: boolean } | null;
   state: TerminalChargeState;
   amountCents: number;
   kind: TerminalChargeKind;
@@ -8594,7 +8606,7 @@ export type TerminalChargeView = {
    */
   settled: boolean;
   /** Apelido do aparelho, para o garcom saber para onde olhar. */
-  deviceLabel: string;
+  deviceLabel?: string;
   /**
    * O retrato do cartao. Cartao PRESENTE tem NSU e tem comprovante — e o que
    * separa este trilho de uma anotacao a mao. Nunca contem o numero do cartao.
@@ -8614,7 +8626,7 @@ export type TerminalChargeView = {
  * cobraria o mesmo cliente duas vezes. `UNKNOWN` nao afirma nem uma coisa nem
  * outra — a cobranca fica aberta e a conciliacao resolve.
  */
-export type TerminalCancelVerdict = "CANCELED" | "ALREADY_PAID" | "UNKNOWN";
+export type TerminalCancelVerdict = "CANCELED" | "CANCEL_REQUESTED" | "CANCEL_ON_DEVICE" | "ALREADY_PAID" | "UNKNOWN";
 
 export type TerminalChargeCancelResult = TerminalChargeView & {
   verdict: TerminalCancelVerdict;
@@ -13651,6 +13663,8 @@ export const api = {
         kind: TerminalChargeKind;
         installments?: number;
         billSplitId?: string;
+        terminalPublicId?: string;
+        surface?: "WAITER" | "TABLE" | "SELL" | "BILLING" | "CASH";
       },
     ) {
       /*
@@ -13668,7 +13682,7 @@ export const api = {
       const installments = input.installments ?? 1;
       const intent = {
         billId,
-        method: `POINT_TERMINAL:${input.kind}:${installments}`,
+        method: `POINT_TERMINAL:${input.kind}:${installments}${input.terminalPublicId || input.surface ? `:${input.terminalPublicId ?? "auto"}:${input.surface ?? "auto"}` : ""}`,
         amountCents: input.amountCents,
         billSplitId: input.billSplitId,
       };
@@ -13683,6 +13697,8 @@ export const api = {
             kind: input.kind,
             installments,
             billSplitId: input.billSplitId,
+            terminalPublicId: input.terminalPublicId,
+            surface: input.surface,
           },
           idempotencyKey,
         },

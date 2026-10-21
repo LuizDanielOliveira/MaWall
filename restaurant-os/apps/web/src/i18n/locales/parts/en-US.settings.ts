@@ -1,3 +1,4 @@
+import ordersTerminal from "./en-US.settings-orders-terminal.ts";
 import branches from "./en-US.settings-branches.ts";
 import sections from "./en-US.settings-sections.ts";
 import commercialSubscription from "./en-US.commercial-subscription.ts";
@@ -21,6 +22,7 @@ import { branchExampleLabels } from "./en-US.settings-branch-examples.ts";
 const enUSSettings = {
   ...commercialSubscription,
   settings: {
+    ordersTerminal,
     personalWorkspace: personalWorkspaceLabels,
     businessWorkspace,
     branchExamples: branchExampleLabels,

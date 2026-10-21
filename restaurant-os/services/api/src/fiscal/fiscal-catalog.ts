@@ -1,3 +1,8 @@
+import {
+  fiscalTaxIssues,
+  type FiscalTaxContext,
+  type FiscalTaxIssue,
+} from './fiscal-tax-rules';
 import type { Prisma } from '@prisma/client';
 import type { PrismaService } from '../database/prisma.service';
 import {
@@ -49,6 +54,7 @@ export type CatalogProduct = {
 
 export type FiscalCatalog = {
   taxRegime: number | null;
+  state?: string | null;
   categories: CatalogCategory[];
   products: CatalogProduct[];
 };
@@ -63,6 +69,21 @@ const CODE_SELECT = {
   unit: true,
   cClassTrib: true,
   cstIbsCbs: true,
+  icmsRate: true,
+  icmsBaseReduction: true,
+  fcpRate: true,
+  fcpBaseReduction: true,
+  icmsBenefitCode: true,
+  pisCst: true,
+  pisRate: true,
+  cofinsCst: true,
+  cofinsRate: true,
+  pisCofinsBaseMode: true,
+  ibsUfRate: true,
+  ibsMunRate: true,
+  cbsRate: true,
+  ibsReduction: true,
+  cbsReduction: true,
   source: true,
   confirmedAt: true,
   updatedAt: true,
@@ -100,7 +121,7 @@ export async function loadFiscalCatalog(
             branchId: scope.branchId,
           },
         },
-        select: { taxRegime: true },
+        select: { taxRegime: true, state: true },
       }),
       db.category.findMany({
         where: { tenantId: scope.tenantId, branchId: scope.branchId },
@@ -147,6 +168,7 @@ export async function loadFiscalCatalog(
   );
   return {
     taxRegime: profile?.taxRegime ?? null,
+    state: profile?.state ?? null,
     categories: categories.map((category) => ({
       ...category,
       codes: byCategory.get(category.id) ?? null,
@@ -171,6 +193,7 @@ export type ProductFiscalView = {
   effective: ProductFiscalCodes;
   inherited: FiscalCodeField[];
   missing: FiscalCodeField[];
+  taxIssues: FiscalTaxIssue[];
   /** Algum codigo efetivo veio de sugestao ainda nao confirmada. */
   toConfirm: boolean;
 };
@@ -179,6 +202,7 @@ export function productFiscalView(
   product: CatalogProduct,
   category: CatalogCategory | null,
   taxRegime: number | null,
+  context: FiscalTaxContext = {},
 ): ProductFiscalView {
   const { codes, inherited } = effectiveFiscalCodes(
     product.codes,
@@ -203,6 +227,7 @@ export function productFiscalView(
     effective: { ...codes, gtin: product.codes?.gtin ?? null },
     inherited,
     missing: missingFiscalFields(codes, taxRegime),
+    taxIssues: fiscalTaxIssues(codes, taxRegime, context),
     toConfirm: unconfirmed(product.codes) || fromUnconfirmedCategory,
   };
 }
@@ -212,7 +237,10 @@ export function unconfirmed(row: StoredCodeRow | null | undefined) {
   return Boolean(row && row.source === 'SUGGESTED' && !row.confirmedAt);
 }
 
-export function productViews(catalog: FiscalCatalog): ProductFiscalView[] {
+export function productViews(
+  catalog: FiscalCatalog,
+  date: Date = new Date(),
+): ProductFiscalView[] {
   const categories = new Map(
     catalog.categories.map((category) => [category.id, category]),
   );
@@ -221,6 +249,7 @@ export function productViews(catalog: FiscalCatalog): ProductFiscalView[] {
       product,
       product.categoryId ? (categories.get(product.categoryId) ?? null) : null,
       catalog.taxRegime,
+      { state: catalog.state, date },
     ),
   );
 }

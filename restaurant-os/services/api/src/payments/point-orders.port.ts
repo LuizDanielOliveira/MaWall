@@ -216,6 +216,9 @@ export interface CreatePointOrder {
   family: PointTerminalFamily | null;
   /** `PaymentTerminal.printOnTerminal`: via do vendedor ou nenhuma. */
   printOnTerminal: boolean;
+  /** Frozen integrator identity; null explicitly omits integration_data.
+   * Undefined is only for legacy callers, never proof of an identical retry. */
+  platformId?: string | null;
   /**
    * O que aparece no extrato do lojista: o adapter monta "MaWall <filial>
    * <mesa ou conta>". `branch` e o nome da filial (o nome do negocio, que ja e

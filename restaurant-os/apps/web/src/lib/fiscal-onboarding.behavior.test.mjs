@@ -61,6 +61,84 @@ function readiness(environment = "HOMOLOGACAO", state = "ENABLED") {
 }
 
 for (const locale of ["pt-BR", "en-US"]) {
+  test(`${locale}: tax blockers identify product overrides and fee fields even when no base code is missing`, async (context) => {
+    const { t, stub } = language(locale);
+    const { FiscalStatusCard } = loadComponent(
+      "components/settings/fiscal/FiscalStatusCard.tsx",
+      {
+        "react-i18next": stub,
+        "../../../lib/fiscal-api": { FISCAL_CODE_FIELDS: [] },
+        "../../../ui/components/RollingNumber": {
+          RollingNumber: ({ value }) => h("span", null, value),
+        },
+      },
+    );
+    const fiscal = readiness("HOMOLOGACAO", "NOT_ENABLED");
+    fiscal.cadastroComplete = false;
+    fiscal.products.active = 42;
+    fiscal.products.covered = 0;
+    fiscal.blockers = [
+      {
+        code: "TAX_CONFIGURATION_INVALID",
+        owner: "BRANCH",
+        count: 43,
+        truncated: true,
+        products: Array.from({ length: 40 }, (_, index) => ({
+          productId: `product-${index}`,
+          name: index === 0 ? "Prato com exceção" : `Produto ${index}`,
+          issues: [
+            { field: "icmsBaseReduction", reason: "TAX_PARAMETER_REQUIRED" },
+          ],
+        })),
+        lines: [
+          {
+            line: "SERVICE_FEE",
+            issues: [{ field: "pisCst", reason: "TAX_PARAMETER_REQUIRED" }],
+          },
+        ],
+      },
+    ];
+    const targets = [];
+    const view = await mount(FiscalStatusCard, {
+      readiness: fiscal,
+      onResolve: (target) => targets.push(target),
+      onOpenCategory() {},
+    });
+    context.after(() => view.unmount());
+    const disclosure = [...view.element.querySelectorAll("button")].find(
+      (button) =>
+        button.textContent.includes(
+          t("fiscal.tax.affectedRecords", { count: 43 }),
+        ),
+    );
+    assert.equal(disclosure.getAttribute("aria-expanded"), "false");
+    assert.equal(view.element.textContent.includes("Prato com exceção"), false);
+    await click(disclosure);
+    assert.equal(disclosure.getAttribute("aria-expanded"), "true");
+    const details = document.getElementById(
+      disclosure.getAttribute("aria-controls"),
+    );
+    assert.ok(details.textContent.includes("Prato com exceção"));
+    assert.ok(
+      details.textContent.includes(t("fiscal.fields.icmsBaseReduction")),
+    );
+    assert.ok(details.textContent.includes(t("fiscal.tax.openProductHint")));
+    assert.ok(
+      details.textContent.includes(t("fiscal.profile.lines.SERVICE_FEE")),
+    );
+    assert.ok(details.textContent.includes(t("fiscal.fields.pisCst")));
+    assert.equal(details.querySelectorAll("strong").length, 13);
+    assert.ok(
+      details.textContent.includes(t("fiscal.tax.moreRecords", { count: 30 })),
+    );
+    assert.equal(details.textContent.includes("Produto 12"), false);
+    await click(details.querySelector("button"));
+    assert.deepEqual(targets, ["lines"]);
+    assert.doesNotMatch(details.textContent, /fiscal\.(tax|fields|profile)\./);
+  });
+}
+
+for (const locale of ["pt-BR", "en-US"]) {
   test(`${locale}: preparation guide copies only its static accountant request and explains the real rehearsal`, async (context) => {
     const { t, stub } = language(locale);
     const copied = [];

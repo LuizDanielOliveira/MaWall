@@ -59,7 +59,8 @@ const BLOCKERS = "docs/program/blockers.md";
  */
 const REGISTRO = Object.freeze({
   BLK_TEF_001_NOT_CERTIFIED: "BLK-TEF-001",
-  TERMINAL_ORDERS_DEFERRED: "BLK-TEF-001",
+  TERMINAL_ORDERS_CERTIFICATION_REQUIRED: "BLK-TEF-001",
+  TERMINAL_ORDERS_SOFTWARE_NOT_READY: "BLK-TEF-001",
   INT_01_NOT_CERTIFIED: "BLK-IFOOD-001",
   SELF_SERVICE_ONBOARDING_NOT_CERTIFIED: "BLK-SELF-SERVICE-001",
   SUP_01_NOT_CERTIFIED: "BLK-SUPPORT-ACCESS-001",
@@ -114,6 +115,14 @@ if (!modoIa) {
   process.exit(1);
 }
 paredes.push({ capability: "AI_MODE", codigo: modoIa[1] ?? modoIa[2] });
+
+// Orders has separate software and external-certification barriers. They are
+// conditional diagnostics rather than a permanently false capability map.
+for (const [, codigo] of fonte.matchAll(
+  /addIssue\(\s*issues,\s*'(TERMINAL_ORDERS_(?:CERTIFICATION_REQUIRED|SOFTWARE_NOT_READY))'/gu,
+)) {
+  paredes.push({ capability: "TERMINAL_ORDERS", codigo });
+}
 
 /*
  * Fonte 3: o preflight recusa provider e chave externa com codigos proprios,

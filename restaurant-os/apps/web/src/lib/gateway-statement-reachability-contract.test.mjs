@@ -41,14 +41,15 @@ const consulta = leia(`${raizServidor}/payments/payment-attention.query.ts`);
 const cobrancas = leia(`${raizServidor}/payments/payment-charges.service.ts`);
 const relatorios = leia(`${raizServidor}/reports/reports.service.ts`);
 
-// Cinco desde 02/09/2026: a disputa/chargeback e a unica classe decidida pelo
-// STATUS da cobranca, e nao por um marcador nosso.
-const AS_CINCO = [
+// Every server attention class must reach the operator with localized actions.
+const AS_CLASSES = [
   "SETTLE_BLOCKED",
   "AMOUNT_UNVERIFIED",
   "REFUND_IN_FLIGHT",
   "REFUND_DEAD_LETTER",
   "DISPUTE",
+  "TERMINAL_REVIEW",
+  "TERMINAL_LATE_PAYMENT",
 ];
 
 /* -------------------------------------------------- 1. o extrato tem tela */
@@ -179,7 +180,7 @@ test("quem tem a chave da rota alcanca a fila, mesmo sem ler relatorios", () => 
   );
 });
 
-test("as cinco classes de dinheiro preso sao as MESMAS nos dois lados", () => {
+test("as classes de dinheiro preso sao as MESMAS nos dois lados", () => {
   const doServidor =
     /export const ATTENTION_KINDS = \[([\s\S]*?)\] as const;/.exec(
       consulta,
@@ -201,7 +202,7 @@ test("as cinco classes de dinheiro preso sao as MESMAS nos dois lados", () => {
     nomes(doServidor),
     "cliente e servidor discordam sobre as classes: um filtro invalido responde 400, e a tela mostraria erro de rede para quem so clicou num alerta",
   );
-  assert.deepEqual(nomes(doServidor), [...AS_CINCO].sort());
+  assert.deepEqual(nomes(doServidor), [...AS_CLASSES].sort());
 });
 
 test("cada classe diz o que houve, por que e o que fazer — nos dois idiomas", () => {
@@ -210,7 +211,7 @@ test("cada classe diz o que houve, por que e o que fazer — nos dois idiomas", 
     ["en-US", enUSReports],
   ]) {
     const preso = catalogo.reports.stuck;
-    for (const classe of AS_CINCO) {
+    for (const classe of AS_CLASSES) {
       for (const parte of ["kind", "why", "action"]) {
         assert.equal(
           typeof preso[parte][classe],
@@ -337,25 +338,54 @@ test("o estorno, o bruto e o liquido aparecem com nome na tela de pagamentos", a
     /reversedCents: number;\n\s*reversedCount: number;/,
     "o tipo do cliente nao declara a linha de devolucoes",
   );
-  const { mountReportsCenter } = await import("./testing/reports-center-harness.mjs");
+  const { mountReportsCenter } =
+    await import("./testing/reports-center-harness.mjs");
   const app = await mountReportsCenter(t, {
     path: "/app/reports/payments",
-    methods: { reportPayments: async () => ({
-      totalCents: 8000, grossCents: 10000, reversedCents: 2000, reversedCount: 1,
-      methods: [{ method: "CASH", count: 2, amountCents: 8000, reversedCents: 2000 }],
-    }) },
+    methods: {
+      reportPayments: async () => ({
+        totalCents: 8000,
+        grossCents: 10000,
+        reversedCents: 2000,
+        reversedCount: 1,
+        methods: [
+          { method: "CASH", count: 2, amountCents: 8000, reversedCents: 2000 },
+        ],
+      }),
+    },
   });
   await app.settle(() => app.container.querySelector(".rep-table"));
   const normalize = (text) => text.replace(/\s+/g, " ").trim();
-  const metrics = [...app.container.querySelectorAll(".rep-metric")].map((item) => normalize(item.textContent));
-  for (const [label, value] of [["grossReceipts", "R$ 100,00"], ["refunds", "R$ 20,00"], ["netReceipts", "R$ 80,00"]]) {
-    assert.ok(metrics.some((item) => item.includes("reports.explorer." + label) && item.includes(value)), `${label} precisa estar visivel e identificado`);
+  const metrics = [...app.container.querySelectorAll(".rep-metric")].map(
+    (item) => normalize(item.textContent),
+  );
+  for (const [label, value] of [
+    ["grossReceipts", "R$ 100,00"],
+    ["refunds", "R$ 20,00"],
+    ["netReceipts", "R$ 80,00"],
+  ]) {
+    assert.ok(
+      metrics.some(
+        (item) =>
+          item.includes("reports.explorer." + label) && item.includes(value),
+      ),
+      `${label} precisa estar visivel e identificado`,
+    );
   }
   const table = app.container.querySelector(".rep-table");
-  const headers = [...table.querySelectorAll("th")].map((item) => normalize(item.textContent));
-  for (const key of ["gross", "reversed", "net"]) assert.ok(headers.includes("reports.columns." + key), key);
-  const cells = [...table.querySelectorAll("tbody tr:first-child td")].map((item) => normalize(item.textContent));
-  assert.deepEqual(cells.slice(2), ["R$ 100,00", "-R$ 20,00", "R$ 80,00"], "a mesma linha apresenta bruto, devolucao e liquido, sem depender de tooltip");
+  const headers = [...table.querySelectorAll("th")].map((item) =>
+    normalize(item.textContent),
+  );
+  for (const key of ["gross", "reversed", "net"])
+    assert.ok(headers.includes("reports.columns." + key), key);
+  const cells = [...table.querySelectorAll("tbody tr:first-child td")].map(
+    (item) => normalize(item.textContent),
+  );
+  assert.deepEqual(
+    cells.slice(2),
+    ["R$ 100,00", "-R$ 20,00", "R$ 80,00"],
+    "a mesma linha apresenta bruto, devolucao e liquido, sem depender de tooltip",
+  );
 });
 
 test("nenhuma linha de metodo sai com a chave crua do enum", () => {

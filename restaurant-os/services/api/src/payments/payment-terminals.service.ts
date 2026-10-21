@@ -109,7 +109,7 @@ export class PaymentTerminalsService {
         select: { credentialRef: true, externalAccountRef: true },
       }),
       this.prisma.paymentTerminal.findMany({
-        where: { tenantId: user.tenantId, branchId },
+        where: { tenantId: user.tenantId, branchId, apiVersion: 'LEGACY' },
         orderBy: [{ active: 'desc' }, { createdAt: 'asc' }],
       }),
     ]);
@@ -165,6 +165,7 @@ export class PaymentTerminalsService {
           branchId,
           provider: MERCADOPAGO_PROVIDER,
           deviceId: device.id,
+          apiVersion: 'LEGACY',
         },
         data: {
           acceptsRemoteOrders: device.acceptsRemoteOrders,
@@ -189,6 +190,16 @@ export class PaymentTerminalsService {
     input: { deviceId: string; label: string },
   ): Promise<TerminalPanel> {
     const branchId = this.requireBranch(user);
+
+    const protocol = await this.prisma.paymentTerminal.findFirst({
+      where: { tenantId: user.tenantId, deviceId: input.deviceId },
+      select: { apiVersion: true },
+    });
+    if (protocol && protocol.apiVersion !== 'LEGACY') {
+      throw new NotFoundException(
+        'Use a configuracao Orders desta maquininha.',
+      );
+    }
 
     /*
      * O MODO INTEGRADO E LIGADO ANTES DE ESCREVER a linha ativa.
@@ -291,7 +302,12 @@ export class PaymentTerminalsService {
   async activate(user: JwtPayload, publicId: string): Promise<TerminalPanel> {
     const branchId = this.requireBranch(user);
     const alvo = await this.prisma.paymentTerminal.findFirst({
-      where: { publicId, tenantId: user.tenantId, branchId },
+      where: {
+        publicId,
+        tenantId: user.tenantId,
+        branchId,
+        apiVersion: 'LEGACY',
+      },
       select: { id: true, deviceId: true },
     });
     if (!alvo) throw new NotFoundException('Maquininha nao encontrada.');
@@ -333,7 +349,12 @@ export class PaymentTerminalsService {
   ): Promise<TerminalPanel & { unpaired: UnpairedTerminal }> {
     const branchId = this.requireBranch(user);
     const alvo = await this.prisma.paymentTerminal.findFirst({
-      where: { publicId, tenantId: user.tenantId, branchId },
+      where: {
+        publicId,
+        tenantId: user.tenantId,
+        branchId,
+        apiVersion: 'LEGACY',
+      },
       select: { id: true, deviceId: true, label: true },
     });
     if (!alvo) throw new NotFoundException('Maquininha nao encontrada.');

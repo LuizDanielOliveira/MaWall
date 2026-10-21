@@ -517,7 +517,10 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // concluida apos um duplo clique; falha de rede continua resultado incerto.
   // +3 inutilizacao: faixa duravel, reconsulta sem reenvio e nova tentativa
   // explicita somente depois de rejeicao definitiva, com claim atomico.
-  total: 401,
+  // +3 PK10: human review, late adoption and refund use the domain kernel;
+  // provider evidence is obtained before its transaction and replay cannot
+  // create a second decision or refund intent.
+  total: 414,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -575,11 +578,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // 376 em `total`, 305 + 4 = 309 em `required`; sha repinado.
   // Juncao de 17/10/2026: 299 + 2 + 10 = 311 em `required`, 66 + 13 + 1 = 80
   // em `explicitSkip`; sha repinado na juncao.
-  required: 315,
-  explicitSkip: 86,
+  required: 325,
+  explicitSkip: 89,
   legacy: 0,
   // Email fiscal passou de http para domain: claim confirma antes da Focus.
-  sha256: '6c144691d2a4b95c1642c82c828c029f038c540b242caf127b6e83826bc3de26',
+  sha256: '0ae2e81bb2141b7681d1564394c40826796dfedafbd29e008658114f4dfc99fd',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -676,6 +679,8 @@ const APPROVED_EXPLICIT_SKIPS = {
   // abertura de tela para congelar uma resposta que o lojista abriu a tela
   // justamente para ver atualizada (ele acabou de ligar a maquininha nova).
   'POST /payments/terminals/discover': 'READ_ONLY_POST',
+  'POST /payments/terminals/orders/discover': 'READ_ONLY_POST',
+  'POST /payments/terminals/orders/:publicId/verify': 'PROVIDER_CONVERGENCE',
   'POST /payments/accounts/mercadopago/link': 'READ_ONLY_POST',
   'POST /billing/webhooks/mercadopago': 'SIGNED_CALLBACK',
   'POST /payments/webhooks/mercadopago': 'SIGNED_CALLBACK',
@@ -689,6 +694,7 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /platform/background-jobs/dead-letter/redrive-batch':
     'CANONICAL_DEFAULT_OFF',
   'POST /platform/outbox/dead-letter/:id/redrive': 'CANONICAL_DEFAULT_OFF',
+  'POST /platform/outbox/notifications/preview': 'READ_ONLY_POST',
   'POST /platform/tenants': 'ONE_TIME_SECRET',
   // Mutacao de credencial: o KDF nao pode rodar dentro da transacao do
   // interceptor, e repetir com outra senha e correcao, nao replay. Argumento
@@ -772,6 +778,8 @@ const APPROVED_DEFAULT_OFF_CAPABILITIES = {
 } as const;
 
 const CRITICAL_COMMAND_ROUTES = {
+  'POST /platform/outbox/notifications/dispose':
+    'outbox.notification-disposition',
   // Claim duravel antes da Focus; falha apos envio nunca pode fazer rollback
   // do claim e liberar reenvio do email pela mesma chave.
   'POST /fiscal/documents/:documentId/email': 'fiscal.email',
@@ -834,6 +842,14 @@ const CRITICAL_COMMAND_ROUTES = {
   // e a trava da comanda por esse tempo — em toda cobranca, na hora do rush.
   'POST /payments/bills/:billId/terminal-charges':
     'payment.terminal-charge.create',
+  // PK10: authoritative PSP query precedes the atomic decision; financial
+  // convergence happens after commit, never with an open transaction.
+  'POST /payments/charges/:id/terminal/review':
+    'payment.terminal-charge.review',
+  'POST /payments/charges/:id/terminal/late-payment/adopt':
+    'payment.terminal-charge.late-adopt',
+  'POST /payments/charges/:id/terminal/late-payment/refund':
+    'payment.terminal-charge.late-refund',
   // O cartao da Point Mini NFC 2 (15/10/2026): a releitura no Mercado Pago fica
   // FORA da transacao (antes do kernel) e o registro com o comprovante fica
   // dentro. Embrulhar o handler no interceptor seguraria a conexao esperando

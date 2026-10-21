@@ -16,6 +16,7 @@ import { PrismaService } from '../database/prisma.service';
 import { EntitlementsService } from '../commercial/entitlements.service';
 import { ensureBranchSettingsWithin } from '../settings/ensure-branch-settings';
 import { saleAvailabilityWhere } from '../products/sale-availability';
+import { FiscalReadinessService } from '../fiscal/fiscal-readiness.service';
 
 import {
   canonicalStepRequired,
@@ -74,6 +75,7 @@ export class OnboardingService {
     private readonly prisma: PrismaService,
     private readonly entitlements: EntitlementsService,
     private readonly audit: AuditLogService,
+    private readonly fiscalReadiness: FiscalReadinessService,
   ) {}
 
   async start(input: {
@@ -727,36 +729,43 @@ export class OnboardingService {
     tenantId: string,
     branchId: string | null,
   ): Promise<SystemVerification> {
-    const mirrorConnections = branchId
-      ? await tx.integrationConnection.count({
-          where: {
-            tenantId,
-            branchId,
-            provider: 'nuvem-fiscal',
-            status: IntegrationConnectionStatus.ACTIVE,
-          },
-        })
-      : 0;
-    // O adapter Nuvem Fiscal existente e deliberadamente read-only. Nao ha
-    // emissor/cancelador NFC-e homologado conectado ao fechamento de conta;
-    // logo uma conexao de espelho nao pode liberar go-live fiscal.
-    const issuanceAdapterImplemented: boolean = false;
-    const productionCertified: boolean = false;
-    const passed =
-      mirrorConnections > 0 &&
-      issuanceAdapterImplemented &&
-      productionCertified;
+    if (!branchId) {
+      return verification(
+        false,
+        'fiscal.focus-readiness.v3',
+        'Nota fiscal opcional: selecione uma filial para verificar o cadastro fiscal.',
+        {
+          branchId: null,
+          provider: 'FOCUS',
+          blockerCodes: ['BRANCH_REQUIRED'],
+        },
+      );
+    }
+    // A mesma autoridade do assistente fiscal, na transacao desta revisao.
+    // ENABLED sozinho nao basta: certificado/token/cadastro podem ter perdido
+    // validade desde a ativacao. Homologacao pronta nao significa producao.
+    const readiness = await this.fiscalReadiness.readinessWithin(tx, {
+      tenantId,
+      branchId,
+    });
+    const passed = readiness.blockers.length === 0;
+    const production = readiness.profile.sefazEnvironment === 'PRODUCAO';
     return verification(
       passed,
-      'fiscal.issuance-readiness.v2',
+      'fiscal.focus-readiness.v3',
       passed
-        ? 'Emissao e cancelamento NFC-e homologados para a filial.'
-        : 'Nota fiscal opcional, ainda nao ligada: a filial ja opera sem ela.',
+        ? production
+          ? 'Cadastro e prontidao fiscal da filial conferidos para producao. Consulte o assistente fiscal para ativacao e acompanhamento.'
+          : 'Cadastro fiscal pronto para homologacao. A autorizacao de teste ainda deve ser conferida antes da producao.'
+        : 'Nota fiscal opcional: consulte as pendencias atuais no assistente fiscal. A filial pode operar sem emissao automatica.',
       {
         branchId,
-        activeFiscalMirrorConnections: mirrorConnections,
-        issuanceAdapterImplemented,
-        productionCertified,
+        provider: 'FOCUS',
+        state: readiness.state,
+        environment: readiness.profile.sefazEnvironment,
+        issuanceEnabled: Boolean(readiness.profile.issuanceEnabledAt),
+        cadastroComplete: readiness.cadastroComplete,
+        blockerCodes: readiness.blockers.map((blocker) => blocker.code),
       },
     );
   }

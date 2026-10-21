@@ -26,6 +26,44 @@
   color: var(--ros-ink-muted);
 }
 
+.ptp__orders-fields {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.ptp__orders-fields legend {
+  margin-bottom: 1rem;
+  font-weight: 650;
+}
+
+.ptp__orders-fields select {
+  width: 100%;
+  min-height: var(--ptp-touch);
+  color: var(--ros-ink);
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  padding: 0.5rem;
+}
+
+.ptp__orders-check,
+.ptp__legacy summary {
+  min-height: var(--ptp-touch);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ptp__orders-fields select:focus-visible,
+.ptp__legacy summary:focus-visible {
+  outline: 2px solid var(--ros-brand);
+  outline-offset: 3px;
+}
+
 .ptp__retry {
   justify-self: start;
 }
@@ -277,7 +315,8 @@
   display: grid;
   gap: 0.75rem;
   padding: 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--ros-danger-strong) 30%, transparent);
+  border: 1px solid
+    color-mix(in srgb, var(--ros-danger-strong) 30%, transparent);
   border-radius: var(--ros-radius-sm);
   background: var(--ros-danger-soft);
 }

@@ -206,6 +206,20 @@ describe('rejeicao explicada da nota fiscal', () => {
     expect(value.fields).toEqual(['cpf_destinatario']);
   });
 
+  it('preserva nomes internos permitidos em camelCase sem admitir texto livre do provedor', () => {
+    const value = explainSefazRefusal({
+      sefazStatus: '225',
+      fields: [
+        'icmsRate',
+        'cbsRate',
+        'pisCofinsBaseMode',
+        'MariaCliente',
+        'DadosDoCliente',
+      ],
+    });
+    expect(value.fields).toEqual(['icmsRate', 'cbsRate', 'pisCofinsBaseMode']);
+  });
+
   it('o detalhe do diario e pequeno e so tem codigos', () => {
     const detail = rejectionDetail(
       explainSefazRefusal({ sefazStatus: '778', fields: ['items[0].ncm'] }),

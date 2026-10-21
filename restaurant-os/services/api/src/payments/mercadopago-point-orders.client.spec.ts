@@ -1916,7 +1916,9 @@ describe('pre-voo de loja, caixa e busca — entrada torta nao chega ao fio', ()
     const { http, client } = cliente({
       criarLoja: [{ status: 201, body: { id: 1 } }],
       criarCaixa: [{ status: 201, body: { id: 2 } }],
-      buscarPagamentos: [{ status: 200, body: { results: [] } }],
+      buscarPagamentos: [
+        { status: 200, body: { results: [], paging: { total: 0 } } },
+      ],
     });
     const erro = await erroDe(chamar(client));
     expect(erro.kind).toBe('REJECTED');
@@ -1964,7 +1966,9 @@ describe('pre-voo de loja, caixa e busca — entrada torta nao chega ao fio', ()
     const { http, client } = cliente({
       criarLoja: [{ status: 201, body: { id: 1 } }],
       criarCaixa: [{ status: 201, body: { id: 2 } }],
-      buscarPagamentos: [{ status: 200, body: { results: [] } }],
+      buscarPagamentos: [
+        { status: 200, body: { results: [], paging: { total: 0 } } },
+      ],
     });
     await expect(client.ensureStore(LOJA)).resolves.toEqual({ storeId: '1' });
     await expect(client.ensurePos(CAIXA)).resolves.toEqual({ posId: '2' });
@@ -1976,39 +1980,63 @@ describe('pre-voo de loja, caixa e busca — entrada torta nao chega ao fio', ()
 });
 
 describe('busca de pagamentos e simulador', () => {
-  it('busca por external_reference e devolve so os de referencia igual', async () => {
-    const pagamento = (id: number, ref: string | null) => ({
-      id,
-      status: 'approved',
-      status_detail: 'accredited',
-      collector_id: Number(CONTA),
-      live_mode: false,
-      currency_id: 'BRL',
-      transaction_amount: 54,
-      payment_type_id: 'debit_card',
-      external_reference: ref,
-    });
-    const { http, client } = cliente({
-      buscarPagamentos: [
-        {
-          status: 200,
-          body: {
-            results: [
-              pagamento(111, COBRANCA),
-              pagamento(222, 'outra'),
-              pagamento(333, null),
-            ],
+  it.each([
+    { results: [] },
+    { results: [], paging: {} },
+    { results: [null], paging: { total: 1 } },
+    { results: [{ id: {} }], paging: { total: 1 } },
+    { results: [], paging: { total: 1 } },
+    { results: [], paging: { total: -1 } },
+  ])(
+    'malformed or incomplete evidence never becomes an empty search: %j',
+    async (body) => {
+      const { client } = cliente({ buscarPagamentos: [{ status: 200, body }] });
+      expect(
+        (await erroDe(client.searchPaymentsByExternalReference(COBRANCA))).kind,
+      ).toBe('TRANSIENT');
+    },
+  );
+  it.each([COBRANCA, 'outra', null])(
+    'busca exige referencia exata em todos os resultados: %s',
+    async (ref) => {
+      const pagamento = (id: number, ref: string | null) => ({
+        id,
+        status: 'approved',
+        status_detail: 'accredited',
+        collector_id: Number(CONTA),
+        live_mode: false,
+        currency_id: 'BRL',
+        transaction_amount: 54,
+        payment_type_id: 'debit_card',
+        external_reference: ref,
+      });
+      const { http, client } = cliente({
+        buscarPagamentos: [
+          {
+            status: 200,
+            body: {
+              paging: { total: 1 },
+              results: [pagamento(111, ref)],
+            },
           },
-        },
-      ],
-    });
-    const achados = await client.searchPaymentsByExternalReference(COBRANCA);
-    expect(achados.map((p) => p.providerPaymentId)).toEqual(['111']);
-    expect(achados[0].amountCents).toBe(5400);
-    const url = new URL(http.calls[0].url);
-    expect(url.pathname).toBe('/v1/payments/search');
-    expect(url.searchParams.get('external_reference')).toBe(COBRANCA);
-  });
+        ],
+      });
+      if (ref === COBRANCA) {
+        const achados =
+          await client.searchPaymentsByExternalReference(COBRANCA);
+        expect(achados.map((p) => p.providerPaymentId)).toEqual(['111']);
+        expect(achados[0].amountCents).toBe(5400);
+      } else {
+        expect(
+          (await erroDe(client.searchPaymentsByExternalReference(COBRANCA)))
+            .kind,
+        ).toBe('TRANSIENT');
+      }
+      const url = new URL(http.calls[0].url);
+      expect(url.pathname).toBe('/v1/payments/search');
+      expect(url.searchParams.get('external_reference')).toBe(COBRANCA);
+    },
+  );
 
   it('lista ilegivel e erro retentavel, nunca "nenhum pagamento"', async () => {
     const { client } = cliente({

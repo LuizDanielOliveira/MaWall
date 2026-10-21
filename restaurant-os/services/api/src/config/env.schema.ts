@@ -201,6 +201,9 @@ export const envSchema = z
     // A Smart pela API de Orders (15/10/2026): mesma regra do legado acima, e a
     // prova que a cobra e a mesma que nasceu do esquecimento dele.
     TERMINAL_ORDERS: z.enum(['true', 'false']).optional(),
+    TERMINAL_ORDERS_CERTIFICATION_STATE: z
+      .enum(['UNVERIFIED', 'HOMOLOGATION_CERTIFIED', 'PRODUCTION_CERTIFIED'])
+      .default('UNVERIFIED'),
     PUBLIC_VOUCHER_ON_DELIVERY: z.enum(['true', 'false']).optional(),
     AI_MODE: z
       .enum(['off', 'shadow', 'read-only', 'confirm', 'autonomous'])

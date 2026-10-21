@@ -1,4 +1,9 @@
 import { apiFetch, fetchBlob, fetchCsv, type DocumentEnvelope } from "./api";
+import {
+  FISCAL_TAX_FIELDS,
+  type FiscalTaxField,
+  type FISCAL_TAX_CSV_FIELDS,
+} from "./fiscal-tax-fields";
 
 /**
  * O CADASTRO FISCAL DA FILIAL NO PAINEL (nota fiscal, passo F1): o emitente,
@@ -31,12 +36,15 @@ export const FISCAL_CODE_FIELDS = [
   "unit",
   "cClassTrib",
   "cstIbsCbs",
+  ...FISCAL_TAX_FIELDS,
 ] as const;
 
 export type FiscalCodeField = (typeof FISCAL_CODE_FIELDS)[number];
 export type ProductFiscalField = FiscalCodeField | "gtin";
 
-export type FiscalCodes = {
+export type FiscalTaxIssue = { field: ProductFiscalField; reason: string };
+
+export type FiscalCodes = Partial<Record<FiscalTaxField, string | null>> & {
   ncm: string | null;
   cfop: string | null;
   csosn: string | null;
@@ -125,6 +133,13 @@ export type NonProductLineGap = {
  * do MaWall resolve. A tela nunca pede ao restaurante o que nao e dele.
  */
 export type FiscalBlocker =
+  | {
+      code: "TAX_CONFIGURATION_INVALID";
+      owner: "BRANCH";
+      count: number;
+      products: { productId: string; name: string; issues: FiscalTaxIssue[] }[];
+      lines: { line: NonProductLineKey; issues: FiscalTaxIssue[] }[];
+    }
   | { code: "PROFILE_INCOMPLETE"; owner: "BRANCH"; fields: string[] }
   | { code: "NO_ACTIVE_PRODUCTS"; owner: "BRANCH" }
   | { code: "PRODUCTS_WITHOUT_CODES"; owner: "BRANCH"; count: number }
@@ -145,6 +160,7 @@ export type FiscalBlocker =
   | { code: "CERTIFICATE_EXPIRED"; owner: "BRANCH" }
   | { code: "HOMOLOGATION_REQUIRED"; owner: "BRANCH" }
   | { code: "XML_STORAGE_UNAVAILABLE"; owner: "MAWALL" }
+  | { code: "TAX_RULES_YEAR_UNSUPPORTED"; owner: "MAWALL" }
   | { code: "PROVIDER_COMPANY_MISSING"; owner: "MAWALL" }
   /** A empresa existe na Focus, mas o token dela ainda nao esta no servidor. */
   | { code: "PROVIDER_TOKEN_MISSING"; owner: "MAWALL"; variable: string }
@@ -190,6 +206,7 @@ export type FiscalReadiness = {
 };
 
 export type FiscalCategoryCodes = {
+  taxIssues?: FiscalTaxIssue[];
   categoryId: string;
   name: string;
   isActive: boolean;
@@ -203,6 +220,7 @@ export type FiscalCategoryCodes = {
 export type FiscalCategoryRow = FiscalCategoryCodes & { productCount: number };
 
 export type FiscalProductView = {
+  taxIssues?: FiscalTaxIssue[];
   productId: string;
   name: string;
   sku: string | null;
@@ -242,6 +260,7 @@ export type FiscalProductWrite = FiscalProductDetail & {
 };
 
 export type FiscalCsvColumn =
+  | keyof typeof FISCAL_TAX_CSV_FIELDS
   | "TIPO"
   | "CATEGORIA"
   | "PRODUTO"
@@ -573,7 +592,11 @@ export function readFiscalAlerts(token: string, signal?: AbortSignal) {
   return apiFetch<FiscalAlerts>("/fiscal/alerts", { token, signal });
 }
 
-export function emailFiscalDocument(token: string, documentId: string, emails: string[]) {
+export function emailFiscalDocument(
+  token: string,
+  documentId: string,
+  emails: string[],
+) {
   return apiFetch<{ queued: true }>(
     `/fiscal/documents/${encodeURIComponent(documentId)}/email`,
     { token, method: "POST", body: { emails }, timeoutMs: 45_000 },
@@ -596,7 +619,10 @@ export type FiscalCompanyLookup = {
 };
 
 export function lookupFiscalCompany(token: string, cnpj: string) {
-  return apiFetch<FiscalCompanyLookup>(`/fiscal/company-lookup/${encodeURIComponent(cnpj)}`, { token });
+  return apiFetch<FiscalCompanyLookup>(
+    `/fiscal/company-lookup/${encodeURIComponent(cnpj)}`,
+    { token },
+  );
 }
 
 export type FiscalNumberVoidInput = {
@@ -620,23 +646,45 @@ export type FiscalNumberVoidView = Omit<FiscalNumberVoidInput, "reason"> & {
 };
 
 export function listFiscalNumberVoids(token: string, signal?: AbortSignal) {
-  return apiFetch<{ items: FiscalNumberVoidView[]; truncated: boolean }>("/fiscal/number-voids", { token, signal });
+  return apiFetch<{ items: FiscalNumberVoidView[]; truncated: boolean }>(
+    "/fiscal/number-voids",
+    { token, signal },
+  );
 }
 
-export function createFiscalNumberVoid(token: string, input: FiscalNumberVoidInput, idempotencyKey: string) {
-  return apiFetch<FiscalNumberVoidView>("/fiscal/number-voids", { token, method: "POST", body: input, idempotencyKey, timeoutMs: 45_000 });
+export function createFiscalNumberVoid(
+  token: string,
+  input: FiscalNumberVoidInput,
+  idempotencyKey: string,
+) {
+  return apiFetch<FiscalNumberVoidView>("/fiscal/number-voids", {
+    token,
+    method: "POST",
+    body: input,
+    idempotencyKey,
+    timeoutMs: 45_000,
+  });
 }
 
 export function reconcileFiscalNumberVoid(token: string, id: string) {
-  return apiFetch<FiscalNumberVoidView>(`/fiscal/number-voids/${encodeURIComponent(id)}/reconcile`, { token, method: "POST", timeoutMs: 45_000 });
+  return apiFetch<FiscalNumberVoidView>(
+    `/fiscal/number-voids/${encodeURIComponent(id)}/reconcile`,
+    { token, method: "POST", timeoutMs: 45_000 },
+  );
 }
 
 export function fiscalNumberVoidXml(id: string) {
-  return fetchBlob(`/fiscal/number-voids/${encodeURIComponent(id)}/xml`, "application/xml");
+  return fetchBlob(
+    `/fiscal/number-voids/${encodeURIComponent(id)}/xml`,
+    "application/xml",
+  );
 }
 
 export function retryFiscalNumberVoid(token: string, id: string) {
-  return apiFetch<FiscalNumberVoidView>(`/fiscal/number-voids/${encodeURIComponent(id)}/retry`, { token, method: "POST", timeoutMs: 45_000 });
+  return apiFetch<FiscalNumberVoidView>(
+    `/fiscal/number-voids/${encodeURIComponent(id)}/retry`,
+    { token, method: "POST", timeoutMs: 45_000 },
+  );
 }
 
 export function cancelFiscalDocument(
@@ -736,4 +784,3 @@ export function readNfceDanfe(token: string, documentId: string) {
     { token },
   );
 }
-

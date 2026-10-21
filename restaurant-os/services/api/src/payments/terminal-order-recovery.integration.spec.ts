@@ -6,6 +6,7 @@ import {
   AlertStatus,
   BillStatus,
   PaymentMethod,
+  Prisma,
   TableSessionStatus,
   TableStatus,
 } from '@prisma/client';
@@ -179,16 +180,22 @@ describe('Maquininha com tela (Orders) — retomada contra Postgres (TOR)', () =
       release?: Record<string, string>;
       contas?: BillsService;
       auditoria?: boolean;
+      platformId?: string | null;
       /** A campainha de dinheiro preso (`PAYMENT_CHARGE_STUCK`), dublada. */
       alertas?: OperationalAlertsService;
     } = {},
   ) {
     const fake = new FakeMercadoPagoOrdersTransport(roteiro);
     const fio = new EcoDaCobranca(fake);
+    let platformId = opcoes.platformId ?? null;
+    const runtimeConfig = new ConfigService({
+      MERCADOPAGO_PLATFORM_ID: platformId,
+    });
     const clientesDa = (conta: string) => ({
       ordens: new MercadoPagoPointOrdersClient(
         { accessToken: FAKE_TOKEN, accountRef: conta, environment: 'sandbox' },
         fio,
+        { platformId },
       ),
       pix: new MercadoPagoPixClient(
         {
@@ -206,6 +213,11 @@ describe('Maquininha com tela (Orders) — retomada contra Postgres (TOR)', () =
     let { ordens, pix } = clientesDa(CONTA);
     const trocarConta = (conta: string) => {
       ({ ordens, pix } = clientesDa(conta));
+    };
+    const trocarPlatformId = (next: string | null) => {
+      platformId = next;
+      runtimeConfig.set('MERCADOPAGO_PLATFORM_ID', next);
+      ({ ordens, pix } = clientesDa(ordens.accountRef));
     };
     const registry: PointOrdersRegistry = {
       for: () => Promise.resolve(ordens),
@@ -227,6 +239,7 @@ describe('Maquininha com tela (Orders) — retomada contra Postgres (TOR)', () =
       opcoes.alertas,
       registry,
       opcoes.auditoria ? new AuditLogService(prisma) : undefined,
+      runtimeConfig,
     );
     const controller = new PaymentsController(
       charges,
@@ -243,7 +256,7 @@ describe('Maquininha com tela (Orders) — retomada contra Postgres (TOR)', () =
           })[key],
       } as never,
     );
-    return { fake, fio, charges, controller, trocarConta };
+    return { fake, fio, charges, controller, trocarConta, trocarPlatformId };
   }
 
   async function semear(
@@ -477,6 +490,452 @@ describe('Maquininha com tela (Orders) — retomada contra Postgres (TOR)', () =
       expect(cabecalho(posts[1], 'X-Idempotency-Key')).toBe(view.chargeId);
       const [repetida] = await linhas(fixture.billId);
       expect(repetida.terminalDispatchAttempts).toBe(2);
+    },
+  );
+
+  ti(
+    '[PK07] retentativa usa corpo congelado apesar de nome, mesa, familia e impressao mudarem',
+    async () => {
+      const fixture = await semear();
+      const { fio, controller } = montar({
+        criarOrder: [{ kind: 'timeout' }, { kind: 'timeout' }],
+      });
+      const view = await cobrar(controller, fixture);
+      await prismaControl.branch.updateMany({
+        where: { tenantId, id: fixture.user.branchId },
+        data: { name: 'Outro nome' },
+      });
+      await prismaControl.restaurantTable.updateMany({
+        where: { tenantId, branchId: fixture.user.branchId },
+        data: { code: '99' },
+      });
+      await prismaControl.paymentTerminal.updateMany({
+        where: { tenantId, branchId: fixture.user.branchId },
+        data: { family: 'PRO', printOnTerminal: true },
+      });
+      await envelhecerEnvio(view.chargeId, 2_500);
+      expect(
+        (await refresh(controller, fixture.user, view.chargeId)).phase,
+      ).toBe('DISPATCHING');
+      const posts = fio.callsTo('criarOrder');
+      expect(posts).toHaveLength(2);
+      expect(posts[1].body).toBe(posts[0].body);
+      expect(cabecalho(posts[1], 'X-Idempotency-Key')).toBe(view.chargeId);
+      expect(
+        (await linhas(fixture.billId))[0].terminalOrderPayload,
+      ).toBeTruthy();
+    },
+  );
+
+  for (const initialPlatformId of [null, 'integrator_original']) {
+    ti(
+      `[PK09] frozen platformId ${initialPlatformId ?? 'null'} survives runtime configuration and provider-client changes`,
+      async () => {
+        const fixture = await semear();
+        const { fio, controller, trocarPlatformId } = montar(
+          { criarOrder: [{ kind: 'timeout' }, { kind: 'timeout' }] },
+          { platformId: initialPlatformId },
+        );
+        const view = await cobrar(controller, fixture);
+        const payload = (await linhas(fixture.billId))[0]
+          .terminalOrderPayload as Prisma.JsonObject;
+        expect(payload).toHaveProperty('platformId', initialPlatformId);
+
+        trocarPlatformId('integrator_changed');
+        await envelhecerEnvio(view.chargeId, 2_500);
+        expect(
+          (await refresh(controller, fixture.user, view.chargeId)).phase,
+        ).toBe('DISPATCHING');
+        const posts = fio.callsTo('criarOrder');
+        expect(posts).toHaveLength(2);
+        expect(posts[1].body).toBe(posts[0].body);
+        expect(cabecalho(posts[1], 'X-Idempotency-Key')).toBe(view.chargeId);
+        const body = JSON.parse(posts[0].body as string) as {
+          integration_data?: { platform_id: string };
+        };
+        expect(body.integration_data).toEqual(
+          initialPlatformId ? { platform_id: initialPlatformId } : undefined,
+        );
+      },
+    );
+  }
+
+  ti(
+    '[PK09] dispatched legacy snapshot without platformId is watched without reconstructing the request',
+    async () => {
+      const fixture = await semear();
+      const { fio, controller, trocarPlatformId } = montar({
+        criarOrder: [{ kind: 'timeout' }],
+      });
+      const view = await cobrar(controller, fixture);
+      const payload = {
+        ...((await linhas(fixture.billId))[0]
+          .terminalOrderPayload as Prisma.JsonObject),
+      };
+      delete payload.platformId;
+      await prismaControl.paymentCharge.updateMany({
+        where: { tenantId, id: view.chargeId },
+        data: { terminalOrderPayload: payload },
+      });
+      trocarPlatformId('integrator_changed');
+      await envelhecerEnvio(view.chargeId, 2_500);
+      expect(
+        (await refresh(controller, fixture.user, view.chargeId)).phase,
+      ).toBe('EXPIRED');
+      expect(
+        (await linhas(fixture.billId))[0].terminalWatchUntil?.getTime(),
+      ).toBeGreaterThan(Date.now());
+      expect(fio.callsTo('criarOrder')).toHaveLength(1);
+      expect(await lancamentos(fixture.billId)).toHaveLength(0);
+    },
+  );
+
+  ti(
+    '[PK07] cobranca antiga ja despachada sem corpo original entra em vigia, sem repetir corpo inventado',
+    async () => {
+      const fixture = await semear();
+      const { fio, controller } = montar({ criarOrder: [{ kind: 'timeout' }] });
+      const view = await cobrar(controller, fixture);
+      await prismaControl.paymentCharge.updateMany({
+        where: { tenantId, id: view.chargeId },
+        data: { terminalOrderPayload: Prisma.DbNull },
+      });
+      await envelhecerEnvio(view.chargeId, 2_500);
+      expect(
+        (await refresh(controller, fixture.user, view.chargeId)).phase,
+      ).toBe('EXPIRED');
+      expect(
+        (await linhas(fixture.billId))[0].terminalWatchUntil?.getTime(),
+      ).toBeGreaterThan(Date.now());
+      expect(fio.callsTo('criarOrder')).toHaveLength(1);
+      expect(await lancamentos(fixture.billId)).toHaveLength(0);
+    },
+  );
+
+  ti(
+    '[PK09] avisos Orders concorrentes reconsultam e liquidam uma vez, sem aceitar conta estrangeira',
+    async () => {
+      const fixture = await semear();
+      const ord = novaOrderId();
+      const { fio, charges, controller } = montar({
+        criarOrder: [order(ord, 'created')],
+        consultarOrder: [order(ord, 'processed')],
+        consultarPagamento: [pagamento({ tipo: 'debit_card' })],
+      });
+      await cobrar(controller, fixture);
+      expect(
+        await charges.settleFromTerminalOrderNotice(ord, '999999999'),
+      ).toBe('OK');
+      expect(fio.callsTo('consultarOrder')).toHaveLength(0);
+      expect(
+        await Promise.all(
+          Array.from({ length: 6 }, () =>
+            charges.settleFromTerminalOrderNotice(ord, CONTA),
+          ),
+        ),
+      ).toEqual(Array(6).fill('OK'));
+      expect((await linhas(fixture.billId))[0].status).toBe('SETTLED');
+      expect(await lancamentos(fixture.billId)).toHaveLength(1);
+      expect(fio.callsTo('criarOrder')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    '[PK09] order orfa de resposta perdida e encontrada por reconsulta, nunca pelo external_reference do corpo',
+    async () => {
+      const fixture = await semear();
+      const ord = novaOrderId();
+      const snapshot = order(ord, 'processed');
+      const { fio, charges, controller } = montar({
+        criarOrder: [{ kind: 'timeout' }],
+        consultarOrder: [snapshot],
+        consultarPagamento: [pagamento({ tipo: 'debit_card' })],
+      });
+      const view = await cobrar(controller, fixture);
+      snapshot.body.external_reference = view.chargeId;
+      expect(await charges.settleFromTerminalOrderNotice(ord, CONTA)).toBe(
+        'OK',
+      );
+      expect((await linhas(fixture.billId))[0]).toMatchObject({
+        status: 'SETTLED',
+        terminalIntentId: ord,
+      });
+      expect(await lancamentos(fixture.billId)).toHaveLength(1);
+      expect(fio.callsTo('criarOrder')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    '[PK09] callback para terminal errado nao associa a order nem dispara outra cobranca',
+    async () => {
+      const fixture = await semear();
+      const ord = novaOrderId();
+      const snapshot = order(ord, 'processed', { deviceId: 'FOREIGN__DEVICE' });
+      const { fio, charges, controller } = montar({
+        criarOrder: [{ kind: 'timeout' }],
+        consultarOrder: [snapshot],
+      });
+      const view = await cobrar(controller, fixture);
+      snapshot.body.external_reference = view.chargeId;
+      expect(await charges.settleFromTerminalOrderNotice(ord, CONTA)).toBe(
+        'OK',
+      );
+      expect((await linhas(fixture.billId))[0]).toMatchObject({
+        status: 'PENDING',
+        terminalIntentId: null,
+        providerChargeId: null,
+      });
+      expect(await lancamentos(fixture.billId)).toHaveLength(0);
+      expect(fio.callsTo('criarOrder')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    '[PK09] aviso indisponivel pede RETRY e uma reentrega posterior converge',
+    async () => {
+      const fixture = await semear();
+      const ord = novaOrderId();
+      const { charges, controller } = montar({
+        criarOrder: [order(ord, 'created')],
+        consultarOrder: [{ kind: 'timeout' }, order(ord, 'processed')],
+        consultarPagamento: [pagamento({ tipo: 'debit_card' })],
+      });
+      await cobrar(controller, fixture);
+      expect(await charges.settleFromTerminalOrderNotice(ord, CONTA)).toBe(
+        'RETRY',
+      );
+      expect(await charges.settleFromTerminalOrderNotice(ord, CONTA)).toBe(
+        'OK',
+      );
+      expect(await lancamentos(fixture.billId)).toHaveLength(1);
+    },
+  );
+
+  ti(
+    '[PK09] vigia EXPIRED com order encontra pagamento tardio e alerta sem lancar',
+    async () => {
+      const fixture = await semear();
+      const ord = novaOrderId();
+      const alert = campainha();
+      const { fio, charges, controller } = montar(
+        {
+          criarOrder: [order(ord, 'created')],
+          consultarOrder: [order(ord, 'processed')],
+        },
+        { alertas: alert.alertas },
+      );
+      const view = await cobrar(controller, fixture);
+      await prismaControl.paymentCharge.updateMany({
+        where: { tenantId, id: view.chargeId },
+        data: {
+          status: 'EXPIRED',
+          settleError: 'TERMINAL_EXPIRED:UNCONFIRMED',
+          terminalWatchUntil: new Date(Date.now() + 60_000),
+        },
+      });
+      expect((await varrer(charges, view.chargeId)).requiresManual).toBe(1);
+      expect((await linhas(fixture.billId))[0]).toMatchObject({
+        status: 'EXPIRED',
+        providerChargeId: PAYMENT_ID,
+        settleError: 'TERMINAL_LATE_PAYMENT',
+      });
+      expect(await lancamentos(fixture.billId)).toHaveLength(0);
+      expect(
+        alert
+          .toques()
+          .some(
+            (item) => item.metadata.failureType === 'TERMINAL_LATE_PAYMENT',
+          ),
+      ).toBe(true);
+      expect(fio.callsTo('criarOrder')).toHaveLength(1);
+      expect(fio.callsTo('consultarPagamento')).toHaveLength(0);
+    },
+  );
+
+  ti(
+    '[PK09] vigia sem id de order busca pagamento na conta e nunca repete POST fora da janela',
+    async () => {
+      const fixture = await semear();
+      const search = {
+        status: 200,
+        body: { paging: { total: 1 }, results: [] as unknown[] },
+      };
+      const { fio, charges, controller } = montar({
+        criarOrder: [{ kind: 'timeout' }],
+        buscarPagamentos: [search],
+      });
+      const view = await cobrar(controller, fixture);
+      await envelhecerEnvio(view.chargeId, 94_000);
+      await refresh(controller, fixture.user, view.chargeId);
+      const paid = pagamento({ tipo: 'debit_card', referencia: view.chargeId });
+      search.body.results = ['body' in paid ? paid.body : null];
+      expect((await varrer(charges, view.chargeId)).requiresManual).toBe(1);
+      expect((await linhas(fixture.billId))[0]).toMatchObject({
+        status: 'EXPIRED',
+        providerChargeId: PAYMENT_ID,
+        settleError: 'TERMINAL_LATE_PAYMENT',
+      });
+      expect(await lancamentos(fixture.billId)).toHaveLength(0);
+      expect(fio.callsTo('buscarPagamentos')).toHaveLength(1);
+      expect(fio.callsTo('criarOrder')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    '[PK09] vigia encerrada nao gera consultas e busca de outra conta nao marca pagamento',
+    async () => {
+      const fixture = await semear();
+      const search = {
+        status: 200,
+        body: { paging: { total: 1 }, results: [] as unknown[] },
+      };
+      const { fio, charges, controller } = montar({
+        criarOrder: [{ kind: 'timeout' }],
+        buscarPagamentos: [search],
+      });
+      const view = await cobrar(controller, fixture);
+      const paid = pagamento({ tipo: 'debit_card', referencia: view.chargeId });
+      search.body.results = [
+        'body' in paid
+          ? {
+              ...(paid.body as Record<string, unknown>),
+              collector_id: 999999999,
+            }
+          : null,
+      ];
+      await prismaControl.paymentCharge.updateMany({
+        where: { tenantId, id: view.chargeId },
+        data: {
+          status: 'EXPIRED',
+          settleError: 'TERMINAL_EXPIRED:UNCONFIRMED',
+          terminalWatchUntil: new Date(Date.now() - 1000),
+        },
+      });
+      expect((await varrer(charges, view.chargeId)).scanned).toBe(0);
+      expect(fio.callsTo('buscarPagamentos')).toHaveLength(0);
+      await prismaControl.paymentCharge.updateMany({
+        where: { tenantId, id: view.chargeId },
+        data: { terminalWatchUntil: new Date(Date.now() + 60_000) },
+      });
+      await varrer(charges, view.chargeId);
+      expect((await linhas(fixture.billId))[0].providerChargeId).toBeNull();
+      expect(await lancamentos(fixture.billId)).toHaveLength(0);
+    },
+  );
+
+  ti(
+    '[PK10] revisao aprovada pesquisa pagamento e liquida uma vez mesmo com order ainda action_required',
+    async () => {
+      const fixture = await semear();
+      const ord = novaOrderId();
+      const search = {
+        status: 200,
+        body: { paging: { total: 1 }, results: [] as unknown[] },
+      };
+      const { fio, charges, controller } = montar({
+        criarOrder: [order(ord, 'action_required')],
+        consultarOrder: [order(ord, 'action_required')],
+        buscarPagamentos: [search],
+        consultarPagamento: [pagamento({ tipo: 'debit_card' })],
+      });
+      const view = await cobrar(controller, fixture);
+      const paid = pagamento({ tipo: 'debit_card', referencia: view.chargeId });
+      search.body.results = ['body' in paid ? paid.body : null];
+      await prismaControl.paymentCharge.updateMany({
+        where: { tenantId, id: view.chargeId },
+        data: {
+          terminalReviewVerdict: 'approved_on_device',
+          terminalReviewedAt: new Date(),
+        },
+      });
+      await Promise.all(
+        Array.from({ length: 4 }, () =>
+          charges.convergeTerminalOrderReview(fixture.user, view.chargeId),
+        ),
+      );
+      expect(
+        (await charges.terminalOrderView(fixture.user, view.chargeId)).phase,
+      ).toBe('SETTLED');
+      expect(await lancamentos(fixture.billId)).toHaveLength(1);
+      expect(fio.callsTo('criarOrder')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    '[PK10] revisao aprovada permanece presa diante de busca vazia, ambigua, valor diferente ou falha',
+    async () => {
+      const fixture = await semear();
+      const ord = novaOrderId();
+      const empty = {
+        status: 200,
+        body: { paging: { total: 0 }, results: [] as unknown[] },
+      };
+      const ambiguous = {
+        status: 200,
+        body: { paging: { total: 2 }, results: [] as unknown[] },
+      };
+      const mismatch = {
+        status: 200,
+        body: { paging: { total: 1 }, results: [] as unknown[] },
+      };
+      const { fio, charges, controller } = montar({
+        criarOrder: [order(ord, 'action_required')],
+        consultarOrder: [order(ord, 'action_required')],
+        buscarPagamentos: [empty, ambiguous, mismatch, { kind: 'timeout' }],
+      });
+      const view = await cobrar(controller, fixture);
+      const paid = pagamento({ tipo: 'debit_card', referencia: view.chargeId });
+      const body = 'body' in paid ? (paid.body as Record<string, unknown>) : {};
+      ambiguous.body.results = [body, { ...body, id: Number(PAYMENT_ID) + 1 }];
+      mismatch.body.results = [{ ...body, transaction_amount: 0.01 }];
+      await prismaControl.paymentCharge.updateMany({
+        where: { tenantId, id: view.chargeId },
+        data: {
+          terminalReviewVerdict: 'approved_on_device',
+          terminalReviewedAt: new Date(),
+        },
+      });
+      for (let i = 0; i < 4; i += 1) {
+        expect(
+          (
+            await charges.convergeTerminalOrderReview(
+              fixture.user,
+              view.chargeId,
+            )
+          ).phase,
+        ).toBe('REVIEW_SEARCHING');
+      }
+      expect((await linhas(fixture.billId))[0].providerChargeId).toBeNull();
+      expect(await lancamentos(fixture.billId)).toHaveLength(0);
+      expect(fio.callsTo('criarOrder')).toHaveLength(1);
+      expect(fio.callsTo('consultarPagamento')).toHaveLength(0);
+    },
+  );
+
+  ti(
+    '[PK10] hooks de revisao isolam filial e a leitura nao consulta o provedor',
+    async () => {
+      const fixture = await semear();
+      const { fio, charges, controller } = montar({
+        criarOrder: [order(novaOrderId(), 'created')],
+      });
+      const view = await cobrar(controller, fixture);
+      expect(
+        (await charges.terminalOrderView(fixture.user, view.chargeId)).phase,
+      ).toBe('QUEUED');
+      expect(fio.callsTo('consultarOrder')).toHaveLength(0);
+      const other = { ...fixture.user, branchId: randomUUID() };
+      await expect(
+        charges.terminalOrderView(other, view.chargeId),
+      ).rejects.toThrow();
+      await expect(
+        charges.convergeTerminalOrderReview(other, view.chargeId),
+      ).rejects.toThrow();
+      await expect(
+        charges.settleTerminalOrderReview(other, view.chargeId),
+      ).rejects.toThrow();
+      expect(fio.callsTo('consultarOrder')).toHaveLength(0);
+      expect(fio.callsTo('consultarPagamento')).toHaveLength(0);
     },
   );
 

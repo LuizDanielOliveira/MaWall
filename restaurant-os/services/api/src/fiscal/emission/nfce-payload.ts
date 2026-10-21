@@ -1,11 +1,12 @@
 import type { OrderOrigin, PaymentMethod } from '@prisma/client';
+import { fiscalTaxIssues, type FiscalTaxContext } from '../fiscal-tax-rules';
+import { calculateNfceItemTaxes, NfceTaxCalculationError } from './nfce-tax';
 import { isFocusRef } from '../documents/fiscal-document-keys';
 import type { FiscalPresenceIndicator } from '../documents/fiscal-document.vocabulary';
 import {
   effectiveFiscalCodes,
   missingFiscalFields,
   pickFiscalCodes,
-  type FiscalCodeField,
   type FiscalCodes,
   type ProductFiscalCodes,
 } from '../fiscal-codes';
@@ -48,18 +49,11 @@ import {
  *    pagamento, ver `trimOmitted`);
  *  - VALE-REFEICAO: saia 05 ("credito loja"); e 11.
  *
- * O MaWall NAO calcula imposto e a Focus tambem nao (D2, termos 10.1): o que
- * vai na nota sao os CODIGOS que o contador deu, herdados da categoria para o
- * produto campo a campo (D7, `effectiveFiscalCodes` do F1). Por isso o
- * montador so aceita a situacao tributaria que a nota leva SEM aliquota; a que
- * pede base e aliquota (CST 00, 10, 20...; CSOSN 101, 201...) e recusada com
- * codigo, porque o cadastro nao tem aliquota e inventar e pior que parar.
- *
- * PIS e COFINS ficam de fora: na NFC-e os grupos sao opcionais, e a pagina de
- * emissao da Focus nao os lista. IBS/CBS vai so no regime normal (CRT 3,
- * obrigatorio desde 03/08/2026), e so o CST que dispensa valores
- * (`CST_IBS_CBS_WITHOUT_VALUES`); no Simples e no MEI a tributacao comeca em
- * 2027 com nota tecnica propria (fatos externos E2 e E16).
+ * Calcula tributos com os parametros expressos do contador. A mesma matriz
+ * de prontidao valida CST/CSOSN, CFOP e parametros, e impede envio incompleto.
+ * IBS/CBS do CRT3 nunca e omitido: os valores saem do liquido do item, ja
+ * rateados os descontos e despesas, descontados ICMS/FCP/PIS/COFINS.
+ * Regras e nomes de campos verificados nas fontes oficiais em 21/10/2026.
  *
  * Funcao pura: sem banco, sem relogio (a hora vem de quem chama), sem rede.
  * O mesmo pedido com a mesma hora da sempre o mesmo corpo, byte a byte, com
@@ -68,15 +62,11 @@ import {
  * 704), entao o reenvio monta de novo com uma hora nova, e o corpo muda so
  * em `data_emissao`.
  *
- * Nomes de campo da Focus conferidos em doc.focusnfe.com.br e
- * campos.focusnfe.com.br em 16/10/2026. Ficam A CONFIRMAR na prova do fim
- * (T1-T4) os que a pagina da NFC-e nao lista e vem do leiaute geral:
- * `valor_troco` na raiz, `valor_outras_despesas`, `codigo_barras_*` e `cest`
- * no item, o endereco do destinatario e os dois campos de IBS/CBS. Tambem A
- * CONFIRMAR no T1: se a Focus deriva `codigo_municipio_destinatario` (cMun,
- * obrigatorio no endereco do destinatario) do nome do municipio; se nao
- * derivar, o disparo (FS-4b) busca o IBGE pelo CEP (`/fiscal/postal-codes`)
- * antes de montar.
+ * Nomes de campo conferidos na referencia NFC-e e no schema completo
+ * campos.focusnfe.com.br em 21/10/2026. O endereco de entrega ja inclui
+ * codigo_municipio_destinatario; nao depende de inferencia do provedor.
+ * Os testes locais conferem formato e calculo. A prova de autorizacao na
+ * Focus/SEFAZ por UF e enquadramento continua sendo a homologacao.
  */
 
 export type NfceChannel = 'DINE_IN' | 'COUNTER' | 'TAKEAWAY' | 'DELIVERY';
@@ -192,16 +182,6 @@ export type NfceAdjustment =
       omittedCents: number;
     }
   /**
-   * O CST do IBS/CBS pede o grupo de valores (base e aliquotas), que o MaWall
-   * nao tem: o grupo inteiro do IBS/CBS sai do item (fatos externos E16).
-   */
-  | {
-      kind: 'IBS_CBS_OMITTED';
-      lineIndex?: number;
-      line?: NonProductLineKey;
-      cst: string;
-    }
-  /**
    * A taxa fora da nota saiu deste pagamento. `integrated`: o corte caiu num
    * pagamento integrado (`tipo_integracao` 1), cujo valor a adquirente tambem
    * informa a SEFAZ (Convenio ICMS 134/2016); o valor da nota fica abaixo do
@@ -253,6 +233,9 @@ export const NFCE_BUILD_ERROR = {
   EMPTY_SALE: 'FISCAL_NFCE_EMPTY_SALE',
   ITEM_CODES_MISSING: 'FISCAL_NFCE_ITEM_CODES_MISSING',
   ITEM_NEEDS_TAX_RATE: 'FISCAL_NFCE_ITEM_NEEDS_TAX_RATE',
+  ITEM_TAX_CONFIGURATION_INVALID: 'FISCAL_NFCE_ITEM_TAX_CONFIGURATION_INVALID',
+  ITEM_TAX_BASE_INVALID: 'FISCAL_NFCE_ITEM_TAX_BASE_INVALID',
+  TAX_RULES_YEAR_UNSUPPORTED: 'FISCAL_NFCE_TAX_RULES_YEAR_UNSUPPORTED',
   LINE_CODES_MISSING: 'FISCAL_NFCE_LINE_CODES_MISSING',
   DISCOUNT_EXCEEDS_ITEMS: 'FISCAL_NFCE_DISCOUNT_EXCEEDS_ITEMS',
   NON_POSITIVE_TOTAL: 'FISCAL_NFCE_NON_POSITIVE_TOTAL',
@@ -301,30 +284,6 @@ export const HOMOLOGATION_ITEM_TEXT =
   'NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL';
 export const HOMOLOGATION_RECIPIENT_TEXT =
   'NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL';
-
-/**
- * A situacao tributaria do ICMS que a nota leva SEM base nem aliquota. As
- * outras pedem valores que o MaWall nao tem (e nao calcula).
- *  - CST (regime normal e Simples com excesso): 40 isenta, 41 nao tributada,
- *    50 suspensao, 51 diferimento e 90 outras (grupos de valor opcionais no
- *    leiaute), 60 cobrado antes por substituicao tributaria;
- *  - CSOSN (Simples e MEI): 102, 103, 300, 400, 500 e 900.
- */
-export const CST_ICMS_WITHOUT_RATE = ['40', '41', '50', '51', '60', '90'];
-export const CSOSN_WITHOUT_RATE = ['102', '103', '300', '400', '500', '900'];
-
-/**
- * O CST do IBS/CBS que vai na nota SEM o grupo de valores (gIBSCBS): 400
- * isencao e 410 imunidade e nao incidencia. Os outros (000 tributacao
- * integral, 200 aliquota reduzida, 510 diferimento...) pedem base e
- * aliquotas, que o MaWall nao tem (e nao calcula). Para eles o grupo do
- * IBS/CBS sai INTEIRO do item, porque o autorizador hoje nao rejeita a nota
- * sem o grupo (fatos externos E16) e um grupo pela metade pode cair no
- * schema. E a mesma regra do ICMS (nao inventar valor), sem parar a venda.
- * A CONFIRMAR com o contador no T4, e de novo quando a SEFAZ passar a exigir
- * o grupo.
- */
-export const CST_IBS_CBS_WITHOUT_VALUES = ['400', '410'];
 
 const LINE_PRODUCT_CODE: Record<NonProductLineKey, string> = {
   SERVICE_FEE: 'TAXA-SERVICO',
@@ -400,6 +359,7 @@ function checkItemCodes(
   codes: FiscalCodes,
   taxRegime: number,
   where: { lineIndex?: number; line?: NonProductLineKey },
+  context: FiscalTaxContext,
 ) {
   const missing = missingFiscalFields(codes, taxRegime);
   if (missing.length > 0) {
@@ -410,13 +370,17 @@ function checkItemCodes(
       { ...where, fields: missing },
     );
   }
-  const simples = taxRegime === 1 || taxRegime === 4;
-  const field: FiscalCodeField = simples ? 'csosn' : 'cstIcms';
-  const allowed = simples ? CSOSN_WITHOUT_RATE : CST_ICMS_WITHOUT_RATE;
-  if (!allowed.includes(String(codes[field]))) {
-    throw new NfceBuildError(NFCE_BUILD_ERROR.ITEM_NEEDS_TAX_RATE, {
+  const issues = fiscalTaxIssues(codes, taxRegime, context);
+  if (issues.some((issue) => issue.reason === 'TAX_RULES_YEAR_UNSUPPORTED')) {
+    throw new NfceBuildError(
+      NFCE_BUILD_ERROR.TAX_RULES_YEAR_UNSUPPORTED,
+      where,
+    );
+  }
+  if (issues.length > 0) {
+    throw new NfceBuildError(NFCE_BUILD_ERROR.ITEM_TAX_CONFIGURATION_INVALID, {
       ...where,
-      fields: [field],
+      fields: [...new Set(issues.map((issue) => issue.field))],
     });
   }
 }
@@ -556,7 +520,12 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
       otherExpensesCents += cents;
     } else if (mode === 'ITEM') {
       const codes = pickFiscalCodes(sale.emitter.nonProductLineCodes?.[line]);
-      checkItemCodes(codes, emitter.taxRegime, { line });
+      checkItemCodes(
+        codes,
+        emitter.taxRegime,
+        { line },
+        { state: emitter.state, date: sale.issuedAt },
+      );
       items.push({
         productCode: LINE_PRODUCT_CODE[line],
         description: description ?? LINE_DESCRIPTION[line],
@@ -596,7 +565,12 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
       line.productCodes,
       line.categoryCodes,
     );
-    checkItemCodes(codes, emitter.taxRegime, { lineIndex });
+    checkItemCodes(
+      codes,
+      emitter.taxRegime,
+      { lineIndex },
+      { state: emitter.state, date: sale.issuedAt },
+    );
     const sku = nfceText(line.sku, 60);
     const gtin = line.productCodes?.gtin?.trim() || null;
     items.push({
@@ -781,17 +755,21 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
   }
 
   // 6. O corpo, na ordem do leiaute.
-  const crt3 = emitter.taxRegime === 3;
   const simples = emitter.taxRegime === 1 || emitter.taxRegime === 4;
   const bodyItems: FocusNfceItem[] = items.map((item, index) => {
-    const cstIbsCbs = String(item.codes.cstIbsCbs);
-    const ibsCbs = crt3 && CST_IBS_CBS_WITHOUT_VALUES.includes(cstIbsCbs);
-    if (crt3 && !ibsCbs) {
-      adjustments.push({
-        kind: 'IBS_CBS_OMITTED',
-        ...item.where,
-        cst: cstIbsCbs,
-      });
+    let taxes: Record<string, string>;
+    try {
+      taxes = calculateNfceItemTaxes(
+        item.codes,
+        emitter.taxRegime,
+        item.totalCents - discounts[index] + others[index],
+      );
+    } catch (error) {
+      if (!(error instanceof NfceTaxCalculationError)) throw error;
+      throw new NfceBuildError(
+        NFCE_BUILD_ERROR.ITEM_TAX_BASE_INVALID,
+        item.where,
+      );
     }
     const quantity = quantityToDecimal(item.quantity);
     const unit = unitPriceToDecimal(item.totalCents, item.quantity);
@@ -824,12 +802,7 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
       icms_situacao_tributaria: String(
         simples ? item.codes.csosn : item.codes.cstIcms,
       ),
-      ...(ibsCbs
-        ? {
-            ibs_cbs_situacao_tributaria: cstIbsCbs,
-            ibs_cbs_classificacao_tributaria: String(item.codes.cClassTrib),
-          }
-        : {}),
+      ...taxes,
     };
   });
 

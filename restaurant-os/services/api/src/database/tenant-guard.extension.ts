@@ -681,7 +681,11 @@ export function withInheritedTenantScopedUniqueWhere(
 type RawSqlStatement = { text: string; values: unknown[] };
 
 export type TenantRawSqlIntent =
-  'advisory-lock' | 'local-statement-timeout' | 'tenant-predicate';
+  | 'advisory-lock'
+  | 'local-statement-timeout'
+  | 'local-lock-timeout'
+  | 'read-only-transaction'
+  | 'tenant-predicate';
 
 function rawSqlStatement(
   operation: string,
@@ -863,7 +867,7 @@ function isAdvisoryLockOnly(text: string): boolean {
 }
 
 /**
- * Teto de tempo LOCAL à transação corrente, e nada além disso. As duas formas
+ * Teto de tempo LOCAL à transação corrente (statement_timeout/lock_timeout), e nada além disso. As duas formas
  * aceitas (`SET LOCAL statement_timeout = '<duração literal>'` e
  * `SELECT set_config('statement_timeout', <duração>, true)`) não leem nem
  * escrevem linha de tenant nenhum. O nome do GUC é exigido no TEXTO do
@@ -875,14 +879,15 @@ function isLocalStatementTimeoutOnly(statement: RawSqlStatement): boolean {
   if (normalized.includes(';')) return false;
   const duration = `\\d+(?:\\.\\d+)?\\s*(?:us|ms|s|min|h|d)?`;
   if (
-    new RegExp(`^SET LOCAL statement_timeout = '${duration}'$`, 'i').test(
-      normalized,
-    )
+    new RegExp(
+      `^SET LOCAL (?:statement|lock)_timeout = '${duration}'$`,
+      'i',
+    ).test(normalized)
   ) {
     return true;
   }
   const match = new RegExp(
-    `^SELECT set_config\\(\\s*'statement_timeout'\\s*,\\s*` +
+    `^SELECT set_config\\(\\s*'(?:statement|lock)_timeout'\\s*,\\s*` +
       `(?:'${duration}'|__TENANT_RAW_PARAM_(\\d+)__)\\s*,\\s*true\\s*\\)` +
       `(?: AS "?[A-Za-z_][A-Za-z0-9_]*"?)?$`,
     'i',
@@ -951,8 +956,17 @@ export function resolveTenantRawSqlIntent(
   };
   if (isAdvisoryLockOnly(statement.text)) return 'advisory-lock';
   if (isLocalStatementTimeoutOnly(statement)) {
-    return 'local-statement-timeout';
+    return /\block_timeout\b/i.test(statement.text)
+      ? 'local-lock-timeout'
+      : 'local-statement-timeout';
   }
+  // Narrowing the current transaction to read-only cannot change a tenant's
+  // data. READ WRITE, session defaults, multi-statements and dynamic GUCs remain closed.
+  if (
+    normalizeRawSql(statement.text).toUpperCase() ===
+    'SET TRANSACTION READ ONLY'
+  )
+    return 'read-only-transaction';
   if (hasTenantPredicate(statement, tenantId)) return 'tenant-predicate';
   return null;
 }

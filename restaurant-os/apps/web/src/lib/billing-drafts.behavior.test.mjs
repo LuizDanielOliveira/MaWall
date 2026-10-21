@@ -37,6 +37,7 @@ const stubs = {
     useBranchSettingsContext: () => ({ settings: {} }),
   },
   "../../lib/api": { api: {} },
+  "../../lib/terminal-manual-api": { terminalManualApi: { live: async () => ({ charges: [], truncated: false }) } },
   "../../ui/components": {
     useToast: () => ({ success() {}, danger() {} }),
     Skeleton: () => null,

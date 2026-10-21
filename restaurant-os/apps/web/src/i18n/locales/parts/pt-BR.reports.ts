@@ -1,3 +1,4 @@
+import terminalReview from "./pt-BR.reports-terminal-review.ts";
 /**
  * Parte "reports" do catalogo pt-BR. Vive fora do nucleo porque so aparece
  * atras de uma unica fronteira lazy — quem nunca abre essa tela nunca baixa
@@ -6,94 +7,111 @@
  */
 const ptBRReports = {
   reports: {
+    terminalReview,
     explorer: {
-      "eyebrow": "Leitura do negócio",
-      "title": "Clareza para decidir.",
-      "subtitle": "Entenda o resultado. Confira a origem. Encontre o próximo passo.",
-      "start": "Seu panorama",
-      "export": "Exportar",
-      "exportView": "CSV desta visão",
-      "exportScope": "O arquivo inclui o período e todos os dados disponíveis desta visão. As buscas nas tabelas não limitam o CSV.",
-      "exportDenied": "Seu perfil permite consultar os relatórios, sem exportar.",
-      "from": "De",
-      "to": "Até",
-      "chooseReport": "Explorar relatório",
-      "searchReports": "Buscar relatório",
-      "searchRows": "Buscar nesta tabela",
-      "clearSearch": "Limpar busca",
-      "resultCount": "{{count}} de {{total}} registros",
-      "scrollTable": "Dados do relatório. Role horizontalmente para ver todas as colunas.",
-      "noMatches": "Nenhum registro corresponde à busca.",
-      "pageCount": "Página {{page}} de {{pages}}",
-      "previousPage": "Página anterior",
-      "nextPage": "Próxima página",
-      "compare": "Comparar período",
-      "previousPeriod": "Variação sobre {{from}} a {{to}} · mesma duração",
-      "noBaseline": "Sem base para percentual",
-      "percentChange": "{{value}}% em relação ao anterior",
-      "comparison": {
-        "sales": "Vendas fechadas",
-        "receipts": "Recebimento líquido",
-        "refunds": "Estornos",
-        "bills": "Contas fechadas"
+      eyebrow: "Leitura do negócio",
+      title: "Clareza para decidir.",
+      subtitle:
+        "Entenda o resultado. Confira a origem. Encontre o próximo passo.",
+      start: "Seu panorama",
+      export: "Exportar",
+      exportView: "CSV desta visão",
+      exportScope:
+        "O arquivo inclui o período e todos os dados disponíveis desta visão. As buscas nas tabelas não limitam o CSV.",
+      exportDenied: "Seu perfil permite consultar os relatórios, sem exportar.",
+      from: "De",
+      to: "Até",
+      chooseReport: "Explorar relatório",
+      searchReports: "Buscar relatório",
+      searchRows: "Buscar nesta tabela",
+      clearSearch: "Limpar busca",
+      resultCount: "{{count}} de {{total}} registros",
+      scrollTable:
+        "Dados do relatório. Role horizontalmente para ver todas as colunas.",
+      noMatches: "Nenhum registro corresponde à busca.",
+      pageCount: "Página {{page}} de {{pages}}",
+      previousPage: "Página anterior",
+      nextPage: "Próxima página",
+      compare: "Comparar período",
+      previousPeriod: "Variação sobre {{from}} a {{to}} · mesma duração",
+      noBaseline: "Sem base para percentual",
+      percentChange: "{{value}}% em relação ao anterior",
+      comparison: {
+        sales: "Vendas fechadas",
+        receipts: "Recebimento líquido",
+        refunds: "Estornos",
+        bills: "Contas fechadas",
       },
-      "rangeError": {
-        "required": "Preencha as duas datas para consultar.",
+      rangeError: {
+        required: "Preencha as duas datas para consultar.",
         "invalid-date": "Escolha datas válidas.",
-        "reversed": "A data final precisa ser igual ou posterior à inicial.",
-        "too-long": "Consulte até 366 dias de cada vez."
+        reversed: "A data final precisa ser igual ou posterior à inicial.",
+        "too-long": "Consulte até 366 dias de cada vez.",
       },
-      "printError": "Não foi possível preparar a impressão. Tente novamente.",
-      "netReceipts": "Recebimento líquido",
-      "grossReceipts": "Recebido antes dos estornos",
-      "refunds": "Estornos confirmados",
-      "netDescription": "Recebimentos do período, descontadas as devoluções confirmadas. Taxas do provedor são conferidas no extrato.",
-      "checkReceipts": "Conferir pagamentos",
-      "refundDateNote": "Estornos entram na data em que a devolução foi registrada, mesmo quando a venda ocorreu antes do período.",
-      "salesClosed": "Vendas em contas fechadas",
-      "averageTicket": "Ticket médio",
-      "ticketBasis": "Venda líquida dividida pelas contas fechadas no período.",
-      "estimatedMargin": "Margem bruta estimada",
-      "noCost": "Sem custo de estoque apurado: a margem ainda não tem uma base confiável.",
-      "marginBasis": "Após {{cost}} de custo estimado. Não representa lucro líquido.",
-      "attention": "Sinais do período",
-      "methodNote": "Bruto, devoluções e líquido de cada forma de pagamento. Um líquido negativo pode indicar devoluções de vendas anteriores.",
-      "destination": "Destino dos recebimentos",
-      "reviewedOutside": "Conferido fora do caixa",
-      "destinationNote": "Vínculo dos pagamentos no sistema. Pagamentos associados a um caixa também podem ser eletrônicos; isso não é o saldo físico da gaveta.",
-      "refundLedger": "Devoluções do período",
-      "refundsUnavailable": "O detalhamento de estornos ainda não foi informado para esta consulta.",
-      "refundCount": "{{count}} devoluções confirmadas",
-      "cashRefunds": "Em dinheiro",
-      "otherRefunds": "Outros meios",
-      "drawerNote": "Devoluções eletrônicas não saem da gaveta. O saldo físico e a conferência de um caixa fechado são apresentados separadamente.",
-      "refundedAt": "Registrado em",
-      "reference": "Conta de origem",
-      "reason": "Motivo",
-      "noRefunds": "Nenhuma devolução confirmada neste período.",
-      "refundLimit": "Exibindo as {{count}} devoluções mais recentes. Os totais consideram todas; reduza o período para consultar as demais.",
-      "csvRecord": "Registro",
-      "yes": "Sim",
-      "no": "Não",
-      "descriptions": {
-        "day": "O que entrou, o que voltou e o que merece atenção.",
-        "ask": "Respostas rápidas, com fonte e período definidos.",
-        "overview": "Indicadores e bases de cálculo para conferir o resultado.",
-        "full": "Todas as seções disponíveis em uma única leitura.",
-        "impact": "Resultados observados e a qualidade da evidência de cada indicador.",
-        "reconciliation": "Compare as origens dos valores e investigue diferenças.",
-        "consistency": "Condições do sistema neste momento, independentemente do período.",
-        "payments": "Recebimentos, estornos e líquido por forma de pagamento.",
-        "gateway": "Taxas, repasses e cobranças que precisam de atenção.",
-        "channels": "Resultado por origem dos pedidos e avaliações dos canais.",
-        "products": "Vendas, custos e margem por produto.",
-        "cash": "Devoluções do período e conferência dos caixas encerrados.",
-        "tables": "Venda e tempo de permanência por mesa.",
-        "production": "Tempos de preparo e entrega, com a amostra de cada indicador.",
-        "inventory": "Consumo, compras, perdas e custo de estoque.",
-        "customers": "Frequência, consumo e ticket dos clientes.",
-        "reservations": "Reservas, comparecimento e conversão do período."
-      }
+      printError: "Não foi possível preparar a impressão. Tente novamente.",
+      netReceipts: "Recebimento líquido",
+      grossReceipts: "Recebido antes dos estornos",
+      refunds: "Estornos confirmados",
+      netDescription:
+        "Recebimentos do período, descontadas as devoluções confirmadas. Taxas do provedor são conferidas no extrato.",
+      checkReceipts: "Conferir pagamentos",
+      refundDateNote:
+        "Estornos entram na data em que a devolução foi registrada, mesmo quando a venda ocorreu antes do período.",
+      salesClosed: "Vendas em contas fechadas",
+      averageTicket: "Ticket médio",
+      ticketBasis: "Venda líquida dividida pelas contas fechadas no período.",
+      estimatedMargin: "Margem bruta estimada",
+      noCost:
+        "Sem custo de estoque apurado: a margem ainda não tem uma base confiável.",
+      marginBasis:
+        "Após {{cost}} de custo estimado. Não representa lucro líquido.",
+      attention: "Sinais do período",
+      methodNote:
+        "Bruto, devoluções e líquido de cada forma de pagamento. Um líquido negativo pode indicar devoluções de vendas anteriores.",
+      destination: "Destino dos recebimentos",
+      reviewedOutside: "Conferido fora do caixa",
+      destinationNote:
+        "Vínculo dos pagamentos no sistema. Pagamentos associados a um caixa também podem ser eletrônicos; isso não é o saldo físico da gaveta.",
+      refundLedger: "Devoluções do período",
+      refundsUnavailable:
+        "O detalhamento de estornos ainda não foi informado para esta consulta.",
+      refundCount: "{{count}} devoluções confirmadas",
+      cashRefunds: "Em dinheiro",
+      otherRefunds: "Outros meios",
+      drawerNote:
+        "Devoluções eletrônicas não saem da gaveta. O saldo físico e a conferência de um caixa fechado são apresentados separadamente.",
+      refundedAt: "Registrado em",
+      reference: "Conta de origem",
+      reason: "Motivo",
+      noRefunds: "Nenhuma devolução confirmada neste período.",
+      refundLimit:
+        "Exibindo as {{count}} devoluções mais recentes. Os totais consideram todas; reduza o período para consultar as demais.",
+      csvRecord: "Registro",
+      yes: "Sim",
+      no: "Não",
+      descriptions: {
+        day: "O que entrou, o que voltou e o que merece atenção.",
+        ask: "Respostas rápidas, com fonte e período definidos.",
+        overview: "Indicadores e bases de cálculo para conferir o resultado.",
+        full: "Todas as seções disponíveis em uma única leitura.",
+        impact:
+          "Resultados observados e a qualidade da evidência de cada indicador.",
+        reconciliation:
+          "Compare as origens dos valores e investigue diferenças.",
+        consistency:
+          "Condições do sistema neste momento, independentemente do período.",
+        payments: "Recebimentos, estornos e líquido por forma de pagamento.",
+        gateway: "Taxas, repasses e cobranças que precisam de atenção.",
+        channels: "Resultado por origem dos pedidos e avaliações dos canais.",
+        products: "Vendas, custos e margem por produto.",
+        cash: "Devoluções do período e conferência dos caixas encerrados.",
+        tables: "Venda e tempo de permanência por mesa.",
+        production:
+          "Tempos de preparo e entrega, com a amostra de cada indicador.",
+        inventory: "Consumo, compras, perdas e custo de estoque.",
+        customers: "Frequência, consumo e ticket dos clientes.",
+        reservations: "Reservas, comparecimento e conversão do período.",
+      },
     },
     channels: {
       empty: "Nenhum pedido no periodo.",
@@ -131,7 +149,8 @@ const ptBRReports = {
       pauseHint: "Pausar para conferir sem o número mudar.",
       resumeHint: "Voltar a atualizar automaticamente.",
       closedPeriod: "Período fechado",
-      closedHint: "Período anterior. Atualize para incluir correções registradas depois.",
+      closedHint:
+        "Período anterior. Atualize para incluir correções registradas depois.",
     },
     full: {
       branchFallback: "Filial",
@@ -191,8 +210,7 @@ const ptBRReports = {
       inBody_other:
         "em {{count}} contas fechadas, ticket médio de {{ticket}}. Base: contas fechadas no período.",
       gotTitle: "Recebeu",
-      gotBodyMatch:
-        "exatamente o que as contas fecharam. {{methods}}",
+      gotBodyMatch: "exatamente o que as contas fecharam. {{methods}}",
       gotBodyDiff:
         "{{delta}} em relação ao que as contas fecharam. {{methods}}",
       gotMethods: "Dinheiro {{cash}} · cartões {{cards}} · Pix {{pix}}.",
@@ -592,7 +610,7 @@ const ptBRReports = {
       empty:
         "Nada preso. Todo dinheiro que o provedor confirmou está registrado no razão.",
       emptyKind:
-        "Nada nesta classe. As outras continuam com o que está preso — clique em \"Tudo\" para ver.",
+        'Nada nesta classe. As outras continuam com o que está preso — clique em "Tudo" para ver.',
       error:
         "Não foi possível ler as cobranças presas. Tente de novo em instantes.",
       loading: "Lendo as cobranças…",
@@ -606,6 +624,8 @@ const ptBRReports = {
       focus: "Filtrado pelo alerta que você abriu.",
       clearFocus: "Ver tudo que está preso",
       kind: {
+        TERMINAL_REVIEW: "Conferir na maquininha",
+        TERMINAL_LATE_PAYMENT: "Pagamento após encerramento",
         SETTLE_BLOCKED: "Pago e não registrado",
         AMOUNT_UNVERIFIED: "Valor não conferido",
         REFUND_IN_FLIGHT: "Estorno em andamento",
@@ -617,6 +637,10 @@ const ptBRReports = {
         consumed: "dinheiro já saiu",
       },
       why: {
+        TERMINAL_REVIEW:
+          "A maquininha pediu uma conferência humana antes de concluir a cobrança.",
+        TERMINAL_LATE_PAYMENT:
+          "O provedor encontrou pagamento depois do encerramento local. Nenhum lançamento automático foi feito.",
         SETTLE_BLOCKED:
           "O provedor confirmou o pagamento e o sistema recusou registrá-lo. O dinheiro está na conta do gateway e não está no razão.",
         AMOUNT_UNVERIFIED:
@@ -629,6 +653,10 @@ const ptBRReports = {
           "O cliente contestou o pagamento no Mercado Pago (disputa aberta: o valor pode ficar retido e voltar) ou o chargeback já foi consumado (o dinheiro saiu da conta e o razão recebeu um estorno forçado).",
       },
       action: {
+        TERMINAL_REVIEW:
+          "Abra Revisar maquininha e confira o aparelho e o comprovante.",
+        TERMINAL_LATE_PAYMENT:
+          "Confira o pagamento e escolha registrar na conta original ou solicitar devolução.",
         SETTLE_BLOCKED:
           "Destrave o que o sistema recusou (o motivo está na linha) e registre o pagamento na conta.",
         AMOUNT_UNVERIFIED:

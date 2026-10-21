@@ -40,6 +40,51 @@ export class FiscalCategoryCodesDto {
 
   @IsOptional()
   cstIbsCbs?: string | null;
+
+  @IsOptional()
+  icmsRate?: string | null;
+
+  @IsOptional()
+  icmsBaseReduction?: string | null;
+
+  @IsOptional()
+  fcpRate?: string | null;
+
+  @IsOptional()
+  fcpBaseReduction?: string | null;
+
+  @IsOptional()
+  icmsBenefitCode?: string | null;
+
+  @IsOptional()
+  pisCst?: string | null;
+
+  @IsOptional()
+  pisRate?: string | null;
+
+  @IsOptional()
+  cofinsCst?: string | null;
+
+  @IsOptional()
+  cofinsRate?: string | null;
+
+  @IsOptional()
+  pisCofinsBaseMode?: string | null;
+
+  @IsOptional()
+  ibsUfRate?: string | null;
+
+  @IsOptional()
+  ibsMunRate?: string | null;
+
+  @IsOptional()
+  cbsRate?: string | null;
+
+  @IsOptional()
+  ibsReduction?: string | null;
+
+  @IsOptional()
+  cbsReduction?: string | null;
 }
 
 /** O mesmo conjunto, mais o GTIN (codigo de barras), que so o produto tem. */

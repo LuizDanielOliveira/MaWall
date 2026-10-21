@@ -879,6 +879,47 @@ describe('release capabilities', () => {
    * explicitos preservam as provas locais sem destrancar outros trilhos.
    */
   describe('TERMINAL_ORDERS: a Smart pela API de Orders, separada do legado', () => {
+    it('completed manual software requires an explicit opt-in and production certification', () => {
+      const env = {
+        ...explicitOff,
+        NODE_ENV: 'production',
+        TERMINAL_ORDERS: 'true',
+        TERMINAL_ORDERS_CERTIFICATION_STATE: 'PRODUCTION_CERTIFIED',
+      };
+      expect(resolveReleaseCapabilities(env).TERMINAL_ORDERS).toBe(true);
+      expect(resolveReleaseCapabilities(env).TERMINAL_PAYMENTS).toBe(false);
+      expect(releaseCapabilityIssues(env)).not.toContainEqual({
+        code: 'TERMINAL_ORDERS_SOFTWARE_NOT_READY',
+        name: 'TERMINAL_ORDERS',
+      });
+    });
+    it('a software release hold still defeats production certification', () => {
+      try {
+        jest.isolateModules(() => {
+          jest.doMock('../payments/terminal-orders-software-readiness', () => ({
+            TERMINAL_ORDERS_SOFTWARE_READY: false,
+          }));
+          const held = jest.requireActual<
+            typeof import('./release-capabilities')
+          >('./release-capabilities');
+          const env = {
+            ...explicitOff,
+            NODE_ENV: 'production',
+            TERMINAL_ORDERS: 'true',
+            TERMINAL_ORDERS_CERTIFICATION_STATE: 'PRODUCTION_CERTIFIED',
+          };
+          expect(held.resolveReleaseCapabilities(env).TERMINAL_ORDERS).toBe(
+            false,
+          );
+          expect(held.releaseCapabilityIssues(env)).toContainEqual({
+            code: 'TERMINAL_ORDERS_SOFTWARE_NOT_READY',
+            name: 'TERMINAL_ORDERS',
+          });
+        });
+      } finally {
+        jest.dontMock('../payments/terminal-orders-software-readiness');
+      }
+    });
     it('nasce desligada por ausencia ou valor invalido, dentro e fora de producao', () => {
       for (const NODE_ENV of ['test', 'production']) {
         for (const value of [undefined, 'false', 'TRUE', '1', 'yes', '']) {
@@ -908,7 +949,10 @@ describe('release capabilities', () => {
       const issues = releaseCapabilityIssues(values);
       expect(issues).toEqual([
         { code: 'BLK_TEF_001_NOT_CERTIFIED', name: 'TERMINAL_PAYMENTS' },
-        { code: 'TERMINAL_ORDERS_DEFERRED', name: 'TERMINAL_ORDERS' },
+        {
+          code: 'TERMINAL_ORDERS_CERTIFICATION_REQUIRED',
+          name: 'TERMINAL_ORDERS',
+        },
       ]);
     });
 
