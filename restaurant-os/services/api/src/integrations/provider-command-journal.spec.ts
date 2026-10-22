@@ -212,6 +212,25 @@ describe('nextCommandState', () => {
     expect(result.respondedAt).toBeNull();
   });
 
+  it('exige confirmacao da publicacao na primeira duvida mesmo com tentativas restantes', () => {
+    expect(PROVIDER_COMMAND_REPLAY_SAFETY.PUBLISH_CATALOG_ITEM).toBe(
+      'REQUIRES_CONFIRMATION',
+    );
+    const result = nextCommandState(
+      state({ attempts: 0, maxAttempts: 5, type: 'PUBLISH_CATALOG_ITEM' }),
+      { kind: 'UNKNOWN', error: 'catalog batch confirmation unavailable' },
+      now,
+    );
+
+    expect(result).toMatchObject({
+      status: ProviderCommandStatus.FAILED,
+      attempts: 1,
+      nextAttemptAt: null,
+      respondedAt: null,
+      requiresReconciliation: true,
+    });
+  });
+
   it('trata confirmar, despachar e cancelar como o mesmo caso', () => {
     for (const type of [
       'ACCEPT_ORDER',
