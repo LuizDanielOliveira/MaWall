@@ -153,6 +153,17 @@ PostgreSQL terminou com 32 cenários aprovados.
 O cache de catálogo não decide que um comando já enfileirado foi aplicado: uma
 resolução feita em outro worker não pode ser ignorada por um snapshot antigo.
 
+O [ensaio local do schema 336](evidence/recovery-schema336-local-2026-10-22T22-44-41-077Z-summary.json)
+terminou `VERIFIED` sobre o código `92b5771b`, comparado a `66a5e170` (schema 335).
+Backup, verificação profunda, restauração dos dois esquemas, quatro leituras de
+API e reaplicação da migração passaram. Os cinco comandos da fixture de catálogo
+foram restaurados com o mesmo hash: os dois dependentes e os dois sucessores
+continuaram bloqueados pelo recibo incerto, mesmo após a troca de revisão da
+conexão, e um recurso independente permaneceu livre. Foram executados os
+predicados compilados do código atual em transação somente de leitura. Isso não
+certifica replay de worker, compatibilidade do enum com worker antigo, término
+no parceiro ou recuperação de infraestrutura e dados produtivos.
+
 Nenhuma chamada de escrita foi feita em loja real e nenhum deploy foi executado
 nesta entrega. A configuração produtiva de gestão foi habilitada por autorização
 do dono, preservando os grants por módulo. Ainda é necessário executar

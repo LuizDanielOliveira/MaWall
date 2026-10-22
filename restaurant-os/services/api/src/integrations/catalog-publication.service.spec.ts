@@ -1965,9 +1965,9 @@ describe('CatalogPublicationService', () => {
       expect(result.summary.published).toBe(2);
       expect(h.publishItem).toHaveBeenCalledTimes(2);
       expect(sentPayload(h.publishItem, 1).options).toEqual([]);
-      const reservations = jest.mocked(
-        publicationCommands.reserveCatalogPublication,
-      ).mock.calls.slice(-2);
+      const reservations = jest
+        .mocked(publicationCommands.reserveCatalogPublication)
+        .mock.calls.slice(-2);
       expect(reservations[0][7]).toEqual(new Set());
       expect(reservations[1][7]).toEqual(new Set(['mod-1']));
     });
