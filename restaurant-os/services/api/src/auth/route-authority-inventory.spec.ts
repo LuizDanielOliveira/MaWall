@@ -705,6 +705,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'PATCH /platform/users/:id/email | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'PATCH /products/:id | product.manage',
   'PATCH /products/:id/availability | product.manage',
+  'PATCH /products/bulk | product.manage',
   'PATCH /purchase-orders/:id/receive | inventory.manage',
   'PATCH /reservations/:id | reservation.manage',
   'PATCH /reservations/:id/cancel | reservation.manage',

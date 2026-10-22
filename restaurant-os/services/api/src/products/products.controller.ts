@@ -16,6 +16,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { CreateProductDto } from './dto/create-product.dto';
+import { BulkUpdateProductsDto } from './dto/bulk-update-products.dto';
 import { ProductQueryDto } from './dto/product-query.dto';
 import { ReorderProductsDto } from './dto/reorder-products.dto';
 import { UpdateProductAvailabilityDto } from './dto/update-product-availability.dto';
@@ -77,6 +78,15 @@ export class ProductsController {
   @Post()
   create(@CurrentUser() user: JwtPayload, @Body() dto: CreateProductDto) {
     return this.productsService.create(user, dto);
+  }
+
+  @RequirePermissions('product.manage')
+  @Patch('bulk')
+  bulkUpdate(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: BulkUpdateProductsDto,
+  ) {
+    return this.productsService.bulkUpdate(user, dto);
   }
 
   @RequirePermissions('product.manage')

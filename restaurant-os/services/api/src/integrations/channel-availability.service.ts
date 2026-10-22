@@ -343,6 +343,8 @@ export class ChannelAvailabilityService {
       actorId?: string | null;
       /** Quem pediu, para o diario: 'estoque-sem-lastro', 'cardapio', ... */
       requestedBy: string;
+      /** Server-generated identity of a single atomic product bulk mutation. */
+      catalogBatchId?: string;
     },
   ): Promise<ChannelAvailabilityResult> {
     if (!this.catalogWritesEnabled()) return EMPTY_RESULT;
@@ -485,7 +487,12 @@ export class ChannelAvailabilityService {
           externalId: productId,
           type: desired,
           idempotencyKey,
-          payload: { reason: context.reason },
+          payload: {
+            reason: context.reason,
+            ...(context.catalogBatchId
+              ? { catalogBatchId: context.catalogBatchId }
+              : {}),
+          },
           requestedBy: context.requestedBy,
         },
         // Corrida entre dois caminhos que decidiram a mesma virada: quem chegou
@@ -521,7 +528,12 @@ export class ChannelAvailabilityService {
     scope: ChannelAvailabilityScope,
     productId: string,
     priceCents: number,
-    context: { reason: string; actorId?: string | null; requestedBy: string },
+    context: {
+      reason: string;
+      actorId?: string | null;
+      requestedBy: string;
+      catalogBatchId?: string;
+    },
   ): Promise<ChannelAvailabilityResult> {
     if (!this.catalogWritesEnabled()) return EMPTY_RESULT;
     if (!productId || !Number.isSafeInteger(priceCents) || priceCents < 0) {
@@ -620,7 +632,13 @@ export class ChannelAvailabilityService {
           externalId: productId,
           type,
           idempotencyKey,
-          payload: { priceCents, reason: context.reason },
+          payload: {
+            priceCents,
+            reason: context.reason,
+            ...(context.catalogBatchId
+              ? { catalogBatchId: context.catalogBatchId }
+              : {}),
+          },
           requestedBy: context.requestedBy,
         },
         update: {},

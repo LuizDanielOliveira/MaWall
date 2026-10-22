@@ -520,7 +520,9 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // +3 PK10: human review, late adoption and refund use the domain kernel;
   // provider evidence is obtained before its transaction and replay cannot
   // create a second decision or refund intent.
-  total: 415,
+  // +1 REQUIRED: PATCH /products/bulk atualiza produtos e grava a intencao
+  // de catalogo na mesma transacao HTTP; replay nao pode enfileirar outro lote.
+  total: 416,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -578,11 +580,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // 376 em `total`, 305 + 4 = 309 em `required`; sha repinado.
   // Juncao de 17/10/2026: 299 + 2 + 10 = 311 em `required`, 66 + 13 + 1 = 80
   // em `explicitSkip`; sha repinado na juncao.
-  required: 326,
+  required: 327,
   explicitSkip: 89,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '22d4b6face996eff0fb740480cf8e293ec84d88c3f1dbc3bc66ef66e3d5af5d5',
+  sha256: 'b376ee519c95929fd6f491a280ad226851e0bed02b3f548c1d0f928208c00554',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -1082,6 +1084,22 @@ describe('HTTP idempotency route inventory', () => {
       handler: 'createManagedIfoodConnection',
       required: {
         scope: 'integration.create-managed-ifood-connection',
+        receiptVersion: 1,
+        execution: 'http',
+      },
+    });
+    expect(route?.skip).toBeNull();
+  });
+
+  it('wraps a product bulk change and its catalog intentions in one HTTP receipt', () => {
+    const route = unsafe.find(
+      (entry) => entry.route === 'PATCH /products/bulk',
+    );
+    expect(route).toMatchObject({
+      controller: 'ProductsController',
+      handler: 'bulkUpdate',
+      required: {
+        scope: 'product.bulk-update',
         receiptVersion: 1,
         execution: 'http',
       },

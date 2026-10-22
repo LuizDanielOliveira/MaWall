@@ -9,6 +9,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import type { FiscalSefazEnvironment } from './documents/fiscal-document.vocabulary';
+import { validateAuthorizationXml } from './documents/fiscal-authorization-xml';
 import {
   resolveFiscalXmlStorage,
   type FiscalXmlStore,
@@ -39,6 +40,8 @@ import {
 
 /** Quantos produtos a lista do "o que falta" traz; o total vem sempre. */
 export const READINESS_LISTED_PRODUCTS = 100;
+/** Bound private-storage reads even if a branch has a large test history. */
+const READINESS_HOMOLOGATION_PROOFS = 5;
 
 /**
  * O QUE FALTA, e de quem:
@@ -332,12 +335,52 @@ export class FiscalReadinessService {
               xmlStorageKey: { not: null },
               xmlSha256: { not: null },
             },
-            select: { accessKey: true },
+            select: {
+              accessKey: true,
+              sefazEnvironment: true,
+              authorizationProtocol: true,
+              number: true,
+              series: true,
+              totalCents: true,
+              recipientTaxId: true,
+              xmlStorageKey: true,
+              xmlSha256: true,
+            },
+            orderBy: [{ authorizedAt: 'desc' }, { id: 'desc' }],
+            take: READINESS_HOMOLOGATION_PROOFS,
           })
         : [];
-      const hasProof = proofs.some(
-        (proof) => proof.accessKey?.slice(6, 20) === profile.cnpj,
-      );
+      let hasProof = false;
+      const store = this.xmlStore;
+      if (store && store.driver !== 'disabled') {
+        try {
+          // Legacy rows may point to HTML or another note despite having a
+          // stored key/hash. Readiness must prove the bytes, not just the row.
+          // This is read-only: transport/integrity failures never quarantine
+          // an object or change the document while enabling fiscal issuance.
+          // The bounded reads run together: a valid proof need not wait for an
+          // unavailable earlier object or accumulate storage timeout budgets.
+          hasProof = await Promise.any(
+            proofs.map(async (proof) => {
+              if (
+                proof.accessKey?.slice(6, 20) !== profile.cnpj ||
+                !proof.xmlStorageKey ||
+                !proof.xmlSha256
+              )
+                throw new Error('FISCAL_HOMOLOGATION_PROOF_UNVERIFIED');
+              const bytes = await store.get(
+                scope,
+                proof.xmlStorageKey,
+                proof.xmlSha256,
+              );
+              validateAuthorizationXml(bytes, proof);
+              return true;
+            }),
+          );
+        } catch {
+          // No usable proof; never expose XML or storage diagnostics to the UI.
+        }
+      }
       if (!hasProof)
         blockers.push({ code: 'HOMOLOGATION_REQUIRED', owner: 'BRANCH' });
     }

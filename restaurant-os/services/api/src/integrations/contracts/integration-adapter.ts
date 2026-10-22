@@ -127,6 +127,18 @@ export interface AdapterWebhookResult {
   channelEvents?: unknown;
 }
 
+export interface AdapterCommand {
+  type: ProviderCommandType;
+  externalId: string;
+  idempotencyKey: string;
+  payload?: Record<string, unknown>;
+}
+
+export interface CatalogCommandOutcome {
+  idempotencyKey: string;
+  outcome: CommandOutcome;
+}
+
 export interface IntegrationAdapter {
   readonly provider: string;
   readonly contractVersion: number;
@@ -187,6 +199,11 @@ export interface IntegrationAdapter {
       payload?: Record<string, unknown>;
     },
   ): Promise<CommandOutcome>;
+  /** One remote catalog PATCH; every command retains its own journal outcome. */
+  sendCatalogBatch?(
+    context: AdapterContext,
+    commands: readonly AdapterCommand[],
+  ): Promise<CatalogCommandOutcome[]>;
 }
 
 export class IntegrationAdapterError extends Error {

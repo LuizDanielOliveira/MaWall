@@ -2965,9 +2965,12 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
    * item esgotado a venda por medo de um efeito que nao duplica.
    */
   it('reenvia efeito desconhecido quando o reenvio converge', async () => {
-    const h = journalHarness(row({ type: 'PAUSE_CATALOG_ITEM' }));
+    // Item ordering now requires a real connection lock and is exercised by
+    // catalog-command-batch.integration.spec.ts; this pure journal fixture
+    // retains the retry rule through an absolute option status command.
+    const h = journalHarness(row({ type: 'PAUSE_CATALOG_OPTION' }));
     const adapter = {
-      supportedCommands: ['PAUSE_CATALOG_ITEM'],
+      supportedCommands: ['PAUSE_CATALOG_OPTION'],
       sendCommand: jest.fn(() => {
         if (adapter.sendCommand.mock.calls.length === 1) {
           return Promise.reject(new Error('socket hang up'));

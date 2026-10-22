@@ -17,18 +17,14 @@ function bulkWith(apiFetch) {
   }).runCatalogBulk;
 }
 
-test("bulk prices use ordinary scoped product PATCH and report every partial outcome with at most four in flight", async () => {
+test("product bulk sends one atomic request and confirms changed and unchanged rows", async () => {
   const requests = [];
-  let active = 0,
-    peak = 0;
   const run = bulkWith(async (path, options) => {
     requests.push({ path, ...options });
-    active++;
-    peak = Math.max(peak, active);
-    await new Promise((resolve) => setTimeout(resolve, 1));
-    active--;
-    if (path.endsWith("p2")) throw new Error("conflict");
-    return {};
+    return {
+      updatedIds: targets.slice(1).map((row) => row.id),
+      unchangedIds: [targets[0].id],
+    };
   });
   const result = await run(
     "token",
@@ -37,16 +33,106 @@ test("bulk prices use ordinary scoped product PATCH and report every partial out
     new AbortController().signal,
     1234,
   );
-  assert.equal(peak, 4);
-  assert.equal(requests.length, 9);
-  assert.equal(result[2].status, "rejected");
+  assert.equal(requests.length, 1);
   assert.equal(
     result.filter((entry) => entry.status === "fulfilled").length,
-    8,
+    9,
   );
-  assert.equal(requests[0].path, "/products/p0");
-  assert.deepEqual(requests[0].body, { priceCents: 1234 });
+  assert.equal(requests[0].path, "/products/bulk");
+  assert.deepEqual(requests[0].body, {
+    productIds: targets.map((row) => row.id),
+    action: "price",
+    priceCents: 1234,
+  });
   assert.equal(requests[0].method, "PATCH");
+  assert.equal(requests[0].token, "token");
+});
+
+test("product chunks are bounded and a rejected chunk never retries individual products", async () => {
+  const rows = Array.from({ length: 205 }, (_, i) => ({
+    id: `product-${i}`,
+    name: `${i}`,
+  }));
+  const requests = [];
+  const run = bulkWith(async (path, options) => {
+    requests.push({ path, ...options });
+    if (requests.length === 2) throw new Error("conflict");
+    return { updatedIds: options.body.productIds, unchangedIds: [] };
+  });
+  const result = await run(
+    "token",
+    rows,
+    "pause",
+    new AbortController().signal,
+  );
+  assert.deepEqual(
+    requests.map((request) => request.body.productIds.length),
+    [100, 100, 5],
+  );
+  assert.ok(
+    requests.every(
+      (request) =>
+        request.path === "/products/bulk" && request.body.action === "pause",
+    ),
+  );
+  assert.ok(requests.every((request) => !("priceCents" in request.body)));
+  assert.ok(
+    result.slice(0, 100).every((entry) => entry.status === "fulfilled"),
+  );
+  assert.ok(
+    result.slice(100, 200).every((entry) => entry.status === "rejected"),
+  );
+  assert.ok(result.slice(200).every((entry) => entry.status === "fulfilled"));
+});
+
+test("missing, duplicate or unrelated response IDs never report a product batch as successful", async () => {
+  for (const response of [
+    undefined,
+    {},
+    { updatedIds: ["p0"], unchangedIds: [] },
+    { updatedIds: ["p0", "p0"], unchangedIds: [] },
+    { updatedIds: ["p0", "other"], unchangedIds: [] },
+  ]) {
+    let calls = 0;
+    const run = bulkWith(async () => {
+      calls++;
+      return response;
+    });
+    const result = await run(
+      "token",
+      targets.slice(0, 2),
+      "resume",
+      new AbortController().signal,
+    );
+    assert.equal(calls, 1);
+    assert.ok(result.every((entry) => entry.status === "rejected"));
+  }
+});
+
+test("duplicate or mixed identities are rejected before sending a request", async () => {
+  let calls = 0;
+  const run = bulkWith(async () => {
+    calls++;
+  });
+  await assert.rejects(
+    run(
+      "token",
+      [targets[0], targets[0]],
+      "pause",
+      new AbortController().signal,
+    ),
+    /Duplicate/,
+  );
+  await assert.rejects(
+    run(
+      "token",
+      [targets[0], { id: "o", name: "Option", groupId: "g" }],
+      "pause",
+      new AbortController().signal,
+    ),
+    /Mixed/,
+  );
+  assert.equal(calls, 0);
 });
 
 test("option bulk preserves group and modifier identity for price, pause and resume", async () => {
@@ -72,18 +158,15 @@ test("option bulk preserves group and modifier identity for price, pause and res
     requests.map((entry) => entry.body),
     [{ priceCents: 250 }, { isActive: false }, { isActive: true }],
   );
-  await run("token", [targets[0]], "pause", signal);
-  assert.equal(requests.at(-1).path, "/products/p0/availability");
-  assert.deepEqual(requests.at(-1).body, { isAvailable: false });
 });
 
 test("invalid money makes no requests; zero is accepted and account cancellation stops unsent rows", async () => {
   let calls = 0;
   const controller = new AbortController();
-  const run = bulkWith(async () => {
+  const run = bulkWith(async (_path, options) => {
     calls++;
     if (calls === 1) controller.abort();
-    return {};
+    return { updatedIds: options.body.productIds, unchangedIds: [] };
   });
   for (const value of [-1, NaN, Infinity, 2.5, 2147483648, undefined])
     await assert.rejects(
@@ -91,11 +174,41 @@ test("invalid money makes no requests; zero is accepted and account cancellation
       /Invalid catalog price/,
     );
   assert.equal(calls, 0);
-  const results = await run("token", targets, "price", controller.signal, 0);
+  const many = Array.from({ length: 105 }, (_, i) => ({
+    id: `p${i}`,
+    name: `${i}`,
+  }));
+  const results = await run("token", many, "price", controller.signal, 0);
   assert.equal(calls, 1);
-  assert.equal(results.length, 9);
+  assert.equal(results.length, 105);
   assert.equal(
     results.filter((entry) => entry.status === "rejected").length,
+    5,
+  );
+});
+
+test("option mutations retain individual outcomes and at most four requests in flight", async () => {
+  let active = 0,
+    peak = 0;
+  const run = bulkWith(async (path) => {
+    active++;
+    peak = Math.max(peak, active);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    active--;
+    if (path.endsWith("p2")) throw new Error("conflict");
+    return {};
+  });
+  const result = await run(
+    "token",
+    targets.map((target) => ({ ...target, groupId: "g" })),
+    "price",
+    new AbortController().signal,
+    500,
+  );
+  assert.equal(peak, 4);
+  assert.equal(result[2].status, "rejected");
+  assert.equal(
+    result.filter((entry) => entry.status === "fulfilled").length,
     8,
   );
 });

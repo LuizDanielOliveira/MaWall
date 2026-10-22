@@ -388,6 +388,43 @@ describe('ChannelAvailabilityService.propagatePrice', () => {
 });
 
 describe('ChannelAvailabilityService.propagate', () => {
+  it('preserves the server batch identity on price and status commands in the same transaction', async () => {
+    const h = buildHarness({ mappings: [publishedMapping()] });
+    const catalogBatchId = '00000000-0000-4000-8000-000000000001';
+    const context = { ...CONTEXT, catalogBatchId };
+    await h.service.propagate(
+      h.db as never,
+      SCOPE,
+      ['produto-1'],
+      false,
+      context,
+    );
+    await h.service.propagatePrice(
+      h.db as never,
+      SCOPE,
+      'produto-1',
+      1290,
+      context,
+    );
+    expect(h.upserts).toHaveLength(2);
+    expect(h.upserts[0]).toMatchObject({
+      create: {
+        tenantId: SCOPE.tenantId,
+        branchId: SCOPE.branchId,
+        type: PAUSE,
+        payload: { catalogBatchId, reason: CONTEXT.reason },
+      },
+    });
+    expect(h.upserts[1]).toMatchObject({
+      create: {
+        tenantId: SCOPE.tenantId,
+        branchId: SCOPE.branchId,
+        type: 'UPDATE_CATALOG_ITEM_PRICE',
+        payload: { catalogBatchId, priceCents: 1290, reason: CONTEXT.reason },
+      },
+    });
+  });
+
   it('produto sem vinculo de canal nao faz NADA', async () => {
     const h = buildHarness({ mappings: [] });
     const result = await h.service.propagate(

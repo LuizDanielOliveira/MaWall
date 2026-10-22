@@ -5,8 +5,9 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { ProductType } from '@prisma/client';
-import type { Prisma } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { Prisma, ProductType } from '@prisma/client';
+import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { resolveProductCogs } from '../costing/cogs';
@@ -22,6 +23,11 @@ import {
 } from '../integrations/channel-availability.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { CreateProductDto } from './dto/create-product.dto';
+import {
+  BulkUpdateProductsDto,
+  PRODUCT_BULK_ACTIONS,
+  PRODUCT_BULK_LIMIT,
+} from './dto/bulk-update-products.dto';
 import { ProductQueryDto } from './dto/product-query.dto';
 import { ReorderProductsDto } from './dto/reorder-products.dto';
 import { UpdateProductAvailabilityDto } from './dto/update-product-availability.dto';
@@ -354,6 +360,177 @@ export class ProductsService {
     this.emitProductEvent(user, branchId, 'product.created', fullProduct);
 
     return fullProduct;
+  }
+
+  async bulkUpdate(user: JwtPayload, dto: BulkUpdateProductsDto) {
+    const branchId = this.getBranchId(user);
+    if (
+      !Array.isArray(dto.productIds) ||
+      dto.productIds.length < 1 ||
+      dto.productIds.length > PRODUCT_BULK_LIMIT ||
+      dto.productIds.some(
+        (id) => typeof id !== 'string' || !id.trim() || id.length > 191,
+      ) ||
+      new Set(dto.productIds).size !== dto.productIds.length ||
+      !PRODUCT_BULK_ACTIONS.includes(dto.action)
+    )
+      throw new BadRequestException(
+        'Selecione de 1 a 100 produtos diferentes e uma ação válida.',
+      );
+    if (
+      dto.action === 'price'
+        ? typeof dto.priceCents !== 'number' ||
+          !Number.isInteger(dto.priceCents) ||
+          dto.priceCents < 0 ||
+          dto.priceCents > MAX_MONEY_INPUT_CENTS
+        : dto.priceCents !== undefined
+    )
+      throw new BadRequestException(
+        'Informe um preço válido somente na alteração de preço.',
+      );
+
+    const scope = { tenantId: user.tenantId, branchId };
+    const ids = [...dto.productIds].sort();
+    const catalogBatchId = randomUUID();
+    const outcomes: ChannelAvailabilityResult['outcomes'] = [];
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        // Lock the complete selection in a stable order before touching either
+        // local rows or channel commands. A concurrent pause cannot turn a resume
+        // into a stale no-op, and overlapping batches do not reverse lock order.
+        const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT "id" FROM "Product"
+        WHERE "tenantId" = ${scope.tenantId} AND "branchId" = ${scope.branchId}
+          AND "id" IN (${Prisma.join(ids)})
+        ORDER BY "id" FOR UPDATE
+      `);
+        if (locked.length !== ids.length)
+          throw new NotFoundException(
+            'Um ou mais produtos não foram encontrados nesta filial.',
+          );
+        const current = await tx.product.findMany({
+          where: {
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            id: { in: ids },
+          },
+          orderBy: { id: 'asc' },
+        });
+        if (current.length !== ids.length)
+          throw new ConflictException(
+            'A seleção de produtos mudou. Atualize e tente novamente.',
+          );
+        if (
+          dto.action === 'resume' &&
+          current.some((product) => !product.isActive)
+        )
+          throw new BadRequestException(
+            'Ative todos os produtos selecionados antes de disponibilizá-los.',
+          );
+
+        const updatedIds: string[] = [];
+        const unchangedIds: string[] = [];
+        const availabilityIds: string[] = [];
+        for (const product of current) {
+          const data: Prisma.ProductUpdateManyMutationInput =
+            dto.action === 'price'
+              ? { priceCents: dto.priceCents }
+              : dto.action === 'deactivate'
+                ? { isActive: false, isAvailable: false }
+                : { isAvailable: dto.action === 'resume' };
+          const changed =
+            (typeof data.priceCents === 'number' &&
+              data.priceCents !== product.priceCents) ||
+            (typeof data.isActive === 'boolean' &&
+              data.isActive !== product.isActive) ||
+            (typeof data.isAvailable === 'boolean' &&
+              data.isAvailable !== product.isAvailable);
+          if (!changed) {
+            unchangedIds.push(product.id);
+            continue;
+          }
+          const moved = await tx.product.updateMany({
+            where: {
+              tenantId: scope.tenantId,
+              branchId: scope.branchId,
+              id: product.id,
+              updatedAt: product.updatedAt,
+              priceCents: product.priceCents,
+              isActive: product.isActive,
+              isAvailable: product.isAvailable,
+            },
+            data,
+          });
+          if (moved.count !== 1)
+            throw new ConflictException(
+              'Um produto mudou durante a alteração. Nenhum produto foi alterado.',
+            );
+          updatedIds.push(product.id);
+          if (
+            typeof data.isAvailable === 'boolean' &&
+            data.isAvailable !== product.isAvailable
+          )
+            availabilityIds.push(product.id);
+        }
+
+        const context = {
+          reason:
+            dto.action === 'price'
+              ? 'Preço alterado em lote no cardápio'
+              : 'Disponibilidade alterada em lote no cardápio',
+          actorId: user.sub,
+          requestedBy: 'cardapio',
+          catalogBatchId,
+        };
+        if (availabilityIds.length) {
+          const propagated = await this.channelAvailability?.propagate(
+            tx,
+            scope,
+            availabilityIds,
+            dto.action === 'resume',
+            context,
+          );
+          if (propagated) outcomes.push(...propagated.outcomes);
+        }
+        if (dto.action === 'price') {
+          for (const id of updatedIds) {
+            const propagated = await this.channelAvailability?.propagatePrice(
+              tx,
+              scope,
+              id,
+              dto.priceCents!,
+              context,
+            );
+            if (propagated) outcomes.push(...propagated.outcomes);
+          }
+        }
+        const products = updatedIds.length
+          ? await tx.product.findMany({
+              where: {
+                tenantId: scope.tenantId,
+                branchId: scope.branchId,
+                id: { in: updatedIds },
+              },
+              orderBy: { id: 'asc' },
+            })
+          : [];
+        return { updatedIds, unchangedIds, products };
+      },
+      // Match the HTTP idempotency kernel's bounded 30s budget for direct calls.
+      // A batch performs up to 100 local writes plus scoped outbox writes; no HTTP.
+      { maxWait: 5_000, timeout: 30_000 },
+    );
+
+    // The HTTP receipt can own an outer transaction: returning from the inner
+    // callback is not its COMMIT. Never drain or announce that uncommitted work.
+    if (result.updatedIds.length)
+      this.prisma.deferAfterCommit(() => {
+        if (outcomes.length)
+          this.channelAvailability?.drainNow({ outcomes }, user);
+        for (const product of result.products)
+          this.emitProductEvent(user, branchId, 'product.updated', product);
+      });
+    return { updatedIds: result.updatedIds, unchangedIds: result.unchangedIds };
   }
 
   async update(user: JwtPayload, id: string, dto: UpdateProductDto) {

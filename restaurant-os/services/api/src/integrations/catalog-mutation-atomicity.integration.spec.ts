@@ -141,6 +141,7 @@ describe('catalog mutations and outbox atomicity in PostgreSQL', () => {
       optionId,
       channel,
       drain,
+      realtime,
       user,
       products: new ProductsService(prisma, realtime as never, audit, channel),
       modifiers: new ModifierGroupsService(
@@ -154,6 +155,359 @@ describe('catalog mutations and outbox atomicity in PostgreSQL', () => {
         fixture.runInTenant(tenantId, operation),
     };
   }
+
+  async function addProduct(s: Awaited<ReturnType<typeof store>>) {
+    const id = randomUUID();
+    await s.run(async () => {
+      await prisma.product.create({
+        data: {
+          id,
+          tenantId: s.tenantId,
+          branchId: s.branchId,
+          name: 'Segundo',
+          priceCents: 1000,
+          isAvailable: true,
+        },
+      });
+      await prisma.integrationMapping.create({
+        data: {
+          tenantId: s.tenantId,
+          branchId: s.branchId,
+          connectionId: s.connectionId,
+          executionRevision: 1,
+          externalEntityType: 'PRODUCT',
+          externalId: id,
+          localEntityType: 'Product',
+          localEntityId: id,
+          confidence: 1,
+        },
+      });
+    });
+    return id;
+  }
+
+  async function bulkState(s: Awaited<ReturnType<typeof store>>) {
+    return s.run(async () => ({
+      products: await prisma.product.findMany({
+        where: { tenantId: s.tenantId, branchId: s.branchId },
+        orderBy: { id: 'asc' },
+      }),
+      commands: await prisma.providerCommandJournal.findMany({
+        where: { tenantId: s.tenantId, branchId: s.branchId },
+      }),
+      audits: await prisma.auditLog.count({
+        where: { tenantId: s.tenantId, branchId: s.branchId },
+      }),
+    }));
+  }
+
+  it('bulk commits both products and two price commands under one batch before one drain', async () => {
+    const s = await store();
+    const ids = [s.productId, await addProduct(s)].sort();
+    await expect(
+      s.run(() =>
+        s.products.bulkUpdate(s.user, {
+          productIds: [...ids].reverse(),
+          action: 'price',
+          priceCents: 1400,
+        }),
+      ),
+    ).resolves.toEqual({ updatedIds: ids, unchangedIds: [] });
+    const state = await bulkState(s);
+    expect(state.products.map((product) => product.priceCents)).toEqual([
+      1400, 1400,
+    ]);
+    expect(state.commands).toHaveLength(2);
+    expect(
+      state.commands.every(
+        (command) => command.type === 'UPDATE_CATALOG_ITEM_PRICE',
+      ),
+    ).toBe(true);
+    const batches = state.commands.map(
+      (command) =>
+        (command.payload as { catalogBatchId: string }).catalogBatchId,
+    );
+    expect(batches[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(new Set(batches).size).toBe(1);
+    expect(s.drain).toHaveBeenCalledTimes(1);
+    expect(s.realtime.emitToBranch).toHaveBeenCalledTimes(4);
+  });
+
+  it('bulk rolls back every product, command and audit if the second real enqueue fails', async () => {
+    const s = await store();
+    const ids = [s.productId, await addProduct(s)].sort();
+    const original = s.channel.propagatePrice.bind(s.channel);
+    let enqueued = 0;
+    jest
+      .spyOn(s.channel, 'propagatePrice')
+      .mockImplementation(async (...args) => {
+        const result = await original(...args);
+        expect(result.enqueued).toBe(1);
+        if (++enqueued === 2) throw new Error('second bulk enqueue failure');
+        return result;
+      });
+    await expect(
+      s.run(() =>
+        s.products.bulkUpdate(s.user, {
+          productIds: ids,
+          action: 'price',
+          priceCents: 1400,
+        }),
+      ),
+    ).rejects.toThrow('second bulk enqueue failure');
+    expect(enqueued).toBe(2);
+    const state = await bulkState(s);
+    expect(state.products.map((product) => product.priceCents)).toEqual([
+      1000, 1000,
+    ]);
+    expect(state.commands).toHaveLength(0);
+    expect(state.audits).toBe(0);
+    expect(s.drain).not.toHaveBeenCalled();
+    expect(s.realtime.emitToBranch).not.toHaveBeenCalled();
+  });
+
+  it('bulk leaves unchanged products, timestamps, commands and audit untouched', async () => {
+    const s = await store();
+    const ids = [s.productId, await addProduct(s)].sort();
+    const before = await bulkState(s);
+    await expect(
+      s.run(() =>
+        s.products.bulkUpdate(s.user, {
+          productIds: ids,
+          action: 'price',
+          priceCents: 1000,
+        }),
+      ),
+    ).resolves.toEqual({ updatedIds: [], unchangedIds: ids });
+    expect(await bulkState(s)).toEqual(before);
+    expect(s.drain).not.toHaveBeenCalled();
+    expect(s.realtime.emitToBranch).not.toHaveBeenCalled();
+  });
+
+  it('accepts the complete 100-product batch within one local transaction', async () => {
+    const s = await store();
+    const addedIds = Array.from({ length: 99 }, () => randomUUID());
+    await s.run(async () => {
+      await prisma.product.createMany({
+        data: addedIds.map((id) => ({
+          id,
+          tenantId: s.tenantId,
+          branchId: s.branchId,
+          name: `Produto ${id}`,
+          priceCents: 1000,
+        })),
+      });
+      await prisma.integrationMapping.createMany({
+        data: addedIds.map((id) => ({
+          tenantId: s.tenantId,
+          branchId: s.branchId,
+          connectionId: s.connectionId,
+          executionRevision: 1,
+          externalEntityType: 'PRODUCT',
+          externalId: id,
+          localEntityType: 'Product',
+          localEntityId: id,
+          confidence: 1,
+        })),
+      });
+    });
+    const ids = [s.productId, ...addedIds].sort();
+    await expect(
+      s.run(() =>
+        s.products.bulkUpdate(s.user, {
+          productIds: [...ids].reverse(),
+          action: 'price',
+          priceCents: 1750,
+        }),
+      ),
+    ).resolves.toEqual({ updatedIds: ids, unchangedIds: [] });
+    const state = await bulkState(s);
+    expect(state.products).toHaveLength(100);
+    expect(state.products.every((product) => product.priceCents === 1750)).toBe(
+      true,
+    );
+    expect(state.commands).toHaveLength(100);
+    expect(
+      new Set(
+        state.commands.map(
+          (command) =>
+            (command.payload as { catalogBatchId: string }).catalogBatchId,
+        ),
+      ).size,
+    ).toBe(1);
+    expect(s.drain).toHaveBeenCalledTimes(1);
+  });
+
+  it('a concurrent resume waits for the complete pause and rereads its committed state', async () => {
+    const s = await store();
+    const ids = [s.productId, await addProduct(s)].sort();
+    let entered!: () => void;
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const proceed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const original = s.channel.propagate.bind(s.channel);
+    jest.spyOn(s.channel, 'propagate').mockImplementation(async (...args) => {
+      const result = await original(...args);
+      if (!args[3]) {
+        entered();
+        await proceed;
+      }
+      return result;
+    });
+    const pause = s.run(() =>
+      s.products.bulkUpdate(s.user, {
+        productIds: ids,
+        action: 'pause',
+      }),
+    );
+    await paused;
+    const resume = s.run(() =>
+      s.products.bulkUpdate(s.user, {
+        productIds: [...ids].reverse(),
+        action: 'resume',
+      }),
+    );
+    const settled = Promise.allSettled([pause, resume]);
+    let observedLock = false;
+    try {
+      const deadline = Date.now() + 5000;
+      while (!observedLock && Date.now() < deadline) {
+        const blocked = await fixture.tenantContext.runWithSystemScope(
+          {
+            name: 'test-fixture',
+            owner: 'TenantIsolationTestHarness',
+            reason: 'Observar bloqueio entre transacoes no banco descartavel',
+          },
+          () => prisma.$queryRaw<Array<{ blocked: boolean }>>`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_stat_activity
+            WHERE datname = current_database()
+              AND cardinality(pg_blocking_pids(pid)) > 0
+              AND query LIKE '%ORDER BY "id" FOR UPDATE%'
+          ) AS blocked
+        `,
+        );
+        observedLock = blocked[0]?.blocked === true;
+        if (!observedLock)
+          await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    } finally {
+      release();
+    }
+    const outcomes = await settled;
+    expect(observedLock).toBe(true);
+    expect(outcomes).toEqual([
+      { status: 'fulfilled', value: { updatedIds: ids, unchangedIds: [] } },
+      { status: 'fulfilled', value: { updatedIds: ids, unchangedIds: [] } },
+    ]);
+    const state = await bulkState(s);
+    expect(state.products.every((product) => product.isAvailable)).toBe(true);
+    expect(state.commands.map((command) => command.type).sort()).toEqual([
+      'PAUSE_CATALOG_ITEM',
+      'PAUSE_CATALOG_ITEM',
+      'RESUME_CATALOG_ITEM',
+      'RESUME_CATALOG_ITEM',
+    ]);
+    expect(s.drain).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['commit', 'rollback'] as const)(
+    'bulk effects follow the real ambient receipt %s',
+    async (outcome) => {
+      const s = await store();
+      const ids = [s.productId, await addProduct(s)].sort();
+      const afterCommit: Array<() => void | Promise<void>> = [];
+      const transaction = s.run(() =>
+        prisma.$transaction(
+          (tx) =>
+            prisma.runWithTransaction(
+              tx,
+              async () => {
+                const result = await s.products.bulkUpdate(s.user, {
+                  productIds: ids,
+                  action: 'price',
+                  priceCents: 1400,
+                });
+                expect(result.updatedIds).toEqual(ids);
+                expect(s.drain).not.toHaveBeenCalled();
+                expect(s.realtime.emitToBranch).not.toHaveBeenCalled();
+                if (outcome === 'rollback') throw new Error('receipt rejected');
+              },
+              afterCommit,
+            ),
+          { timeout: 30000 },
+        ),
+      );
+      if (outcome === 'rollback')
+        await expect(transaction).rejects.toThrow('receipt rejected');
+      else {
+        await transaction;
+        for (const effect of afterCommit) await effect();
+      }
+      expect(afterCommit).toHaveLength(1);
+      const state = await bulkState(s);
+      expect(state.products.map((product) => product.priceCents)).toEqual(
+        outcome === 'commit' ? [1400, 1400] : [1000, 1000],
+      );
+      expect(state.commands).toHaveLength(outcome === 'commit' ? 2 : 0);
+      if (outcome === 'rollback') expect(state.audits).toBe(0);
+      expect(s.drain).toHaveBeenCalledTimes(outcome === 'commit' ? 1 : 0);
+      expect(s.realtime.emitToBranch).toHaveBeenCalledTimes(
+        outcome === 'commit' ? 4 : 0,
+      );
+    },
+  );
+
+  it.each(['tenant', 'branch'] as const)(
+    'bulk rejects a foreign %s product and preserves the entire selection',
+    async (foreign) => {
+      const s = await store();
+      let foreignProductId: string;
+      if (foreign === 'tenant') foreignProductId = (await store()).productId;
+      else {
+        foreignProductId = randomUUID();
+        await s.run(async () => {
+          const branch = await prisma.branch.create({
+            data: {
+              tenantId: s.tenantId,
+              name: 'Outra filial',
+              slug: randomUUID(),
+            },
+          });
+          await prisma.product.create({
+            data: {
+              id: foreignProductId,
+              tenantId: s.tenantId,
+              branchId: branch.id,
+              name: 'Outra filial',
+              priceCents: 1000,
+            },
+          });
+        });
+      }
+      await expect(
+        s.run(() =>
+          s.products.bulkUpdate(s.user, {
+            productIds: [s.productId, foreignProductId],
+            action: 'price',
+            priceCents: 1400,
+          }),
+        ),
+      ).rejects.toThrow('não foram encontrados');
+      const state = await bulkState(s);
+      expect(state.products.map((product) => product.priceCents)).toEqual([
+        1000,
+      ]);
+      expect(state.commands).toHaveLength(0);
+      expect(state.audits).toBe(0);
+      expect(s.drain).not.toHaveBeenCalled();
+      expect(s.realtime.emitToBranch).not.toHaveBeenCalled();
+    },
+  );
 
   it('commits product and option price/status with four dedicated command types', async () => {
     const s = await store();

@@ -28,6 +28,8 @@ import {
   IntegrationAdapterError,
   requestNeverDispatched,
   type AdapterContext,
+  type AdapterCommand,
+  type CatalogCommandOutcome,
   type AdapterWebhookRequest,
   type AdapterWebhookResult,
   type HttpRequest,
@@ -37,6 +39,7 @@ import {
   type IntegrationSecretResolver,
   type PullRequest,
 } from '../contracts/integration-adapter';
+import { validCatalogCommandBatch } from '../catalog-command-batch';
 import {
   IFOOD_ORDER_DETAIL_READ_BUDGET,
   IfoodOrderReadLedger,
@@ -2572,6 +2575,10 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         : [];
       return list.map((item) => ({
         id: String(item.id ?? ''),
+        productId:
+          typeof item.productId === 'string' && item.productId.trim()
+            ? item.productId
+            : null,
         externalCode:
           typeof item.externalCode === 'string' && item.externalCode
             ? item.externalCode
@@ -2967,6 +2974,210 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
    * (NAO provado por sonda ate a primeira execucao real); uma recusa 4xx
    * chega classificada (`describePartnerRejection`) para a tela traduzir.
    */
+  /**
+   * Homologation bulk contract: prices use productId; statuses use item id.
+   * A single accepted batch is polled once, then settled by resourceId. Never
+   * retry through a different endpoint/payload after an uncertain response.
+   */
+  async sendCatalogBatch(
+    context: AdapterContext,
+    commands: readonly AdapterCommand[],
+  ): Promise<CatalogCommandOutcome[]> {
+    let accepted = false;
+    const outcomes = new Map<string, CommandOutcome>();
+    const finish = () =>
+      commands.map((command) => ({
+        idempotencyKey: command.idempotencyKey,
+        outcome: outcomes.get(command.idempotencyKey) ?? {
+          kind: 'UNKNOWN' as const,
+          error: 'IFOOD_CATALOG_BATCH_UNCONFIRMED:missing outcome',
+        },
+      }));
+    const settleRemaining = (outcome: CommandOutcome) => {
+      for (const command of commands) {
+        if (!outcomes.has(command.idempotencyKey))
+          outcomes.set(command.idempotencyKey, outcome);
+      }
+      return finish();
+    };
+    if (!validCatalogCommandBatch(commands))
+      return settleRemaining({
+        kind: 'PERMANENT',
+        error: 'IFOOD_CATALOG_BATCH_INVALID',
+      });
+
+    try {
+      const merchantId = this.merchantId(context);
+      const partner = await this.cachedPartnerCatalog(context);
+      const isPrice = commands[0].type === 'UPDATE_CATALOG_ITEM_PRICE';
+      const status =
+        commands[0].type === 'PAUSE_CATALOG_ITEM' ? 'UNAVAILABLE' : 'AVAILABLE';
+      const pending: Array<{
+        command: AdapterCommand;
+        item: (typeof partner.items)[number];
+        resourceId: string;
+        priceCents: number;
+      }> = [];
+      for (const command of commands) {
+        const matches = partner.items.filter(
+          (item) => item.externalCode === command.externalId,
+        );
+        const item = matches[0];
+        const priceCents = command.payload?.priceCents;
+        if (matches.length !== 1 || !item.id) {
+          outcomes.set(command.idempotencyKey, {
+            kind: 'PERMANENT',
+            error: `IFOOD_ITEM_MAPPING_INVALID:${command.externalId}`,
+          });
+          continue;
+        }
+        if (
+          isPrice &&
+          (!Number.isSafeInteger(priceCents) || (priceCents as number) < 0)
+        ) {
+          outcomes.set(command.idempotencyKey, {
+            kind: 'PERMANENT',
+            error: `IFOOD_ITEM_PRICE_INVALID:${String(priceCents)}`,
+          });
+          continue;
+        }
+        const resourceId = isPrice ? item.productId : item.id;
+        if (!resourceId) {
+          outcomes.set(command.idempotencyKey, {
+            kind: 'PERMANENT',
+            error: `IFOOD_ITEM_PRODUCT_ID_MISSING:${item.id}`,
+          });
+          continue;
+        }
+        pending.push({
+          command,
+          item,
+          resourceId,
+          priceCents: isPrice ? (priceCents as number) : 0,
+        });
+      }
+      const changed = pending.filter((entry) => {
+        if (
+          pending.filter((other) => other.resourceId === entry.resourceId)
+            .length !== 1
+        ) {
+          outcomes.set(entry.command.idempotencyKey, {
+            kind: 'PERMANENT',
+            error: `IFOOD_CATALOG_RESOURCE_AMBIGUOUS:${entry.resourceId}`,
+          });
+          return false;
+        }
+        const unchanged = isPrice
+          ? entry.item.priceCents === entry.priceCents
+          : entry.item.status === status;
+        if (unchanged)
+          outcomes.set(entry.command.idempotencyKey, {
+            kind: 'SUCCESS',
+            providerRef: `CATALOG_UNCHANGED:${entry.resourceId}`,
+          });
+        return !unchanged;
+      });
+      if (!changed.length) return finish();
+      const response = await this.withFreshTokenOn401(context, (token) =>
+        this.http(context).request({
+          method: 'PATCH',
+          url: `${IFOOD_BASE_URL}${isPrice ? ITEM_PRICE_PATH(merchantId) : ITEM_STATUS_PATH(merchantId)}`,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(
+            isPrice
+              ? {
+                  prices: changed.map((entry) => ({
+                    productId: entry.resourceId,
+                    price: entry.priceCents / 100,
+                  })),
+                }
+              : {
+                  items: changed.map((entry) => ({
+                    id: entry.resourceId,
+                    status,
+                  })),
+                },
+          ),
+        }),
+      );
+      if (response.status < 200 || response.status >= 300)
+        return settleRemaining({
+          kind:
+            response.status >= 500 || response.status === 429
+              ? 'TRANSIENT'
+              : 'PERMANENT',
+          error: describePartnerRejection(response.status, response.body),
+        });
+      accepted = true;
+      const batchId = readCatalogBatchId(response.body);
+      if (!batchId)
+        return settleRemaining({
+          kind: 'UNKNOWN',
+          error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:missing batchId`,
+        });
+
+      let view: CatalogBatchView;
+      for (let attempt = 0; ; attempt += 1) {
+        const result = await this.withFreshTokenOn401(context, (token) =>
+          this.http(context).request({
+            method: 'GET',
+            url: `${IFOOD_BASE_URL}${CATALOG_BATCH_PATH(merchantId, batchId)}`,
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+        );
+        if (result.status < 200 || result.status >= 300)
+          return settleRemaining({
+            kind: 'UNKNOWN',
+            error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId} HTTP ${result.status}`,
+          });
+        view = readCatalogBatchView(result.body);
+        if (view.state !== 'PROCESSING') break;
+        if (attempt >= CATALOG_BATCH_POLL_BACKOFF_MS.length) break;
+        await sleep(CATALOG_BATCH_POLL_BACKOFF_MS[attempt]);
+      }
+      for (const entry of changed) {
+        const results = view.results.filter(
+          (result) => result.resourceId === entry.resourceId,
+        );
+        let outcome: CommandOutcome;
+        if (view.state === 'PROCESSING' || results.length !== 1) {
+          outcome = {
+            kind: 'UNKNOWN',
+            error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId}:${entry.resourceId}`,
+          };
+        } else if (view.state === 'FAILED') {
+          outcome = {
+            kind: 'PERMANENT',
+            error: `${IFOOD_CATALOG_BATCH_FAILED_CODE}:${batchId}`,
+          };
+        } else if (!results[0].ok) {
+          outcome = {
+            kind: 'PERMANENT',
+            error: `${IFOOD_CATALOG_BATCH_FAILED_CODE}:${batchId} ${results[0].detail}`,
+          };
+        } else {
+          outcome = { kind: 'SUCCESS', providerRef: batchId };
+          if (isPrice) entry.item.priceCents = entry.priceCents;
+          else entry.item.status = status;
+        }
+        outcomes.set(entry.command.idempotencyKey, outcome);
+      }
+      return finish();
+    } catch (error) {
+      return settleRemaining(
+        accepted
+          ? {
+              kind: 'UNKNOWN',
+              error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:poll failed after acceptance`,
+            }
+          : commandOutcomeFromError(error, 'ifood catalog batch falhou'),
+      );
+    }
+  }
+
   private async patchItemPrice(
     context: AdapterContext,
     externalCode: string,

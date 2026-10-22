@@ -78,13 +78,21 @@ import {
   type IntegrationAdapter,
 } from './contracts/integration-adapter';
 import { deriveCommandIdempotencyKey } from './provider-command-journal';
+import { claimCatalogCommands } from './catalog-command-claim';
+import { electCatalogCommands } from './catalog-command-election';
 import {
   dispatchProviderCommand,
+  dispatchCatalogCommandBatch,
   dueProviderCommandsWhere,
   expiredProviderCommandClaimWhere,
   providerCommandOutcomeFields,
   type ProviderCommandStore,
 } from './provider-command-dispatch';
+import {
+  CATALOG_COMMAND_BATCH_LIMIT,
+  catalogCommandBatchId,
+  isCatalogBatchCommand,
+} from './catalog-command-batch';
 import {
   resolveAuthority,
   type AuthorityDecision,
@@ -1175,6 +1183,12 @@ export class IntegrationSyncService {
     tenantId: string,
     nowValue = new Date(),
   ): Promise<boolean> {
+    if (
+      this.prisma.deferAfterCommitIfActive?.(async () => {
+        await this.drainConnectionNow(connectionId, tenantId);
+      })
+    )
+      return false;
     const connection = await this.prisma.integrationConnection.findFirst({
       where: { id: connectionId, tenantId, ...DRAINABLE_CONNECTION_WHERE },
       select: DRAINABLE_CONNECTION_SELECT,
@@ -3665,12 +3679,18 @@ const providerCommandDrainLogger = new Logger('ProviderCommandDrain');
  * durante o POST vence o nosso desfecho). `count === 1` e o que transporta as
  * duas condicoes para quem chama.
  */
-function prismaProviderCommandStore(
+export function prismaProviderCommandStore(
   prisma: PrismaService,
   tenantId: string,
+  now = new Date(),
 ): ProviderCommandStore {
   return {
+    async claimBatch(commands) {
+      return claimCatalogCommands(prisma, tenantId, commands, now);
+    },
     async claim(command) {
+      if (isCatalogBatchCommand(command.type))
+        return claimCatalogCommands(prisma, tenantId, [command], now);
       const claimed = await prisma.providerCommandJournal.updateMany({
         where: {
           id: command.id,
@@ -3821,6 +3841,19 @@ export async function drainProviderCommands(
   now: Date,
   productionModules: readonly IfoodProductionModule[] = ['ORDERS'],
 ): Promise<void> {
+  if (
+    prisma.deferAfterCommitIfActive?.(() =>
+      drainProviderCommands(
+        prisma,
+        adapter,
+        context,
+        connection,
+        new Date(),
+        productionModules,
+      ),
+    )
+  )
+    return;
   if (!adapter.sendCommand) return;
   const productionExecution =
     process.env.NODE_ENV === 'production' ||
@@ -3960,7 +3993,7 @@ export async function drainProviderCommands(
               }
             : {}),
         },
-        supported,
+        supported.filter((type) => !isCatalogBatchCommand(type)),
         now,
       ),
       ...(supported.includes(ProviderCommandType.ANSWER_REVIEW)
@@ -3975,11 +4008,32 @@ export async function drainProviderCommands(
     orderBy: [{ createdAt: 'asc' }, { sequence: 'asc' }],
     take: 20,
   });
+  due.push(
+    ...(await electCatalogCommands(
+      prisma,
+      {
+        tenantId: connection.tenantId,
+        connectionId: connection.id,
+        ...(productionExecution && adapter.provider === 'ifood'
+          ? {
+              executionRevision: context.executionRevision,
+              merchantRef:
+                typeof context.config.merchantId === 'string'
+                  ? context.config.merchantId
+                  : '',
+            }
+          : {}),
+      },
+      supported,
+      now,
+    )),
+  );
 
   // O passo por comando (claim -> envio -> escrita condicional) mora em
   // `provider-command-dispatch.ts` sobre uma PORTA de persistencia. Aqui fica
   // so o laco do lote e o que exige o banco: a pendencia de cancelamento.
-  const store = prismaProviderCommandStore(prisma, connection.tenantId);
+  const store = prismaProviderCommandStore(prisma, connection.tenantId, now);
+  const visitedCatalogBatches = new Set<string>();
   for (const command of due) {
     if (
       command.type === ProviderCommandType.ANSWER_REVIEW &&
@@ -3996,6 +4050,73 @@ export async function drainProviderCommands(
         command.merchantRef !== context.config.merchantId)
     )
       continue;
+    const catalogBatchId = catalogCommandBatchId(command.payload);
+    if (catalogBatchId && isCatalogBatchCommand(command.type)) {
+      // Never degrade a requested batch into N single calls, even when an
+      // old adapter is temporarily running alongside the new producer.
+      if (!adapter.sendCatalogBatch) continue;
+      const groupKey = JSON.stringify([
+        catalogBatchId,
+        command.type,
+        command.branchId,
+        command.merchantRef,
+        command.executionRevision,
+      ]);
+      if (visitedCatalogBatches.has(groupKey)) continue;
+      visitedCatalogBatches.add(groupKey);
+      // The ordinary drain page has 20 rows. Fetch the entire committed
+      // batch independently, rather than silently splitting a 100-item edit.
+      const batch = await prisma.providerCommandJournal.findMany({
+        where: {
+          tenantId: connection.tenantId,
+          branchId: command.branchId,
+          connectionId: connection.id,
+          merchantRef: command.merchantRef,
+          executionRevision: command.executionRevision,
+          type: command.type,
+          status: {
+            in: [
+              ProviderCommandStatus.PENDING,
+              ProviderCommandStatus.IN_FLIGHT,
+            ],
+          },
+          payload: { path: ['catalogBatchId'], equals: catalogBatchId },
+        },
+        orderBy: [{ createdAt: 'asc' }, { sequence: 'asc' }],
+        take: CATALOG_COMMAND_BATCH_LIMIT + 1,
+      });
+      if (!batch.length) continue;
+      if (
+        batch.some(
+          (row) =>
+            row.status !== ProviderCommandStatus.PENDING ||
+            (row.nextAttemptAt && row.nextAttemptAt > now),
+        )
+      )
+        continue;
+      if (batch.length > CATALOG_COMMAND_BATCH_LIMIT) {
+        providerCommandDrainLogger.error(
+          `Catalog batch ${catalogBatchId} exceeds the internal limit; held without dispatch.`,
+        );
+        continue;
+      }
+      const freshGate = resolveKillSwitch(
+        await loadKillSwitchInput(prisma, {
+          tenantId: connection.tenantId,
+          connectionId: connection.id,
+        }),
+        'COMMAND_PROVIDER',
+      );
+      if (!freshGate.allowed) return;
+      await dispatchCatalogCommandBatch({
+        adapter,
+        context,
+        commands: batch,
+        store,
+        now,
+      });
+      continue;
+    }
     const result = await dispatchProviderCommand({
       adapter,
       context,

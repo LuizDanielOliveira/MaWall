@@ -13,6 +13,11 @@ de produção.
    protocolo e total antes de armazenar. HTML com HTTP 200 e documentos de outra
    identidade são recusados. O parser tem limites e recusa DTD. Esta validação
    não é verificação criptográfica de assinatura nem homologação SEFAZ.
+   A prontidão para produção também confere bytes, hash e identidade da prova
+   de homologação; uma referência legada a HTML não libera a filial. A leitura
+   verifica até cinco autorizações recentes da mesma filial/CNPJ em paralelo,
+   aceita a primeira válida e permanece bloqueada se nenhuma for comprovada.
+   Não grava, reemite, descarta objetos nem consulta o emissor nesse processo.
 3. **Recuperação de XML legado:** conteúdo comprovadamente inválido é registrado
    em evento imutável; a referência é retirada com comparação do estado anterior
    e a versão correta recebe uma chave vinculada ao hash. O objeto antigo não é

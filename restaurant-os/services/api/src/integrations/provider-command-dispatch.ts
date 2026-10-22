@@ -3,7 +3,10 @@ import {
   commandOutcomeFromError,
   type AdapterContext,
   type IntegrationAdapter,
+  type AdapterCommand,
+  type CatalogCommandOutcome,
 } from './contracts/integration-adapter';
+import { validCatalogCommandBatch } from './catalog-command-batch';
 import {
   ProviderCommandUnsupportedError,
   assertCommandSupported,
@@ -62,6 +65,13 @@ export interface ProviderCommandRow {
   respondedAt?: Date | null;
 }
 
+export interface CatalogProviderCommandRow extends ProviderCommandRow {
+  tenantId: string;
+  branchId: string;
+  connectionId: string;
+  merchantRef: string;
+}
+
 /**
  * As DUAS escritas condicionais do passo, e so elas.
  *
@@ -74,12 +84,89 @@ export interface ProviderCommandRow {
 export interface ProviderCommandStore {
   /** PENDING -> IN_FLIGHT. `false` quando outro drenador chegou antes. */
   claim(command: ProviderCommandRow): Promise<boolean>;
+  /** Atomic all-or-none claim; a partial claim must roll back. */
+  claimBatch?(commands: readonly CatalogProviderCommandRow[]): Promise<boolean>;
   /** Grava o desfecho SOMENTE se a linha ainda estiver IN_FLIGHT. */
   writeOutcome(
     command: ProviderCommandRow,
     transition: CommandTransition,
     now: Date,
   ): Promise<boolean>;
+}
+
+/** Same journal semantics as single dispatch, with one remote catalog batch. */
+export async function dispatchCatalogCommandBatch(input: {
+  adapter: IntegrationAdapter;
+  context: AdapterContext;
+  commands: readonly CatalogProviderCommandRow[];
+  store: ProviderCommandStore;
+  now: Date;
+}): Promise<'DISPATCHED' | 'NOT_CLAIMED' | 'INVALID'> {
+  const { adapter, context, commands, store, now } = input;
+  const send = adapter.sendCatalogBatch?.bind(adapter);
+  const first = commands[0];
+  const wireCommands: AdapterCommand[] = commands.map((command) => ({
+    type: command.type as ProviderCommandType,
+    externalId: command.externalId,
+    idempotencyKey: command.idempotencyKey,
+    payload: command.payload as Record<string, unknown> | undefined,
+  }));
+  if (
+    !send ||
+    !store.claimBatch ||
+    !validCatalogCommandBatch(wireCommands) ||
+    commands.some(
+      (command) =>
+        command.tenantId !== context.tenantId ||
+        command.branchId !== context.branchId ||
+        command.connectionId !== context.connectionId ||
+        command.merchantRef !== context.config.merchantId ||
+        command.executionRevision !== first.executionRevision ||
+        command.status !== ProviderCommandStatus.PENDING ||
+        !(adapter.supportedCommands ?? []).includes(
+          command.type as ProviderCommandType,
+        ),
+    ) ||
+    (adapter.provider === 'ifood' &&
+      (process.env.NODE_ENV === 'production' ||
+        context.ifoodProductionExecution === true) &&
+      first.executionRevision !== context.executionRevision)
+  )
+    return 'INVALID';
+  if (!(await store.claimBatch(commands))) return 'NOT_CLAIMED';
+
+  let results: CatalogCommandOutcome[];
+  try {
+    results = await send(context, wireCommands);
+  } catch (error) {
+    const outcome = commandOutcomeFromError(error, 'catalog batch falhou');
+    results = commands.map((command) => ({
+      idempotencyKey: command.idempotencyKey,
+      outcome,
+    }));
+  }
+  for (const command of commands) {
+    const matches = results.filter(
+      (result) => result.idempotencyKey === command.idempotencyKey,
+    );
+    const outcome: CommandOutcome =
+      matches.length === 1
+        ? matches[0].outcome
+        : { kind: 'UNKNOWN', error: 'CATALOG_BATCH_OUTCOME_UNCONFIRMED' };
+    const transition = nextCommandState(
+      {
+        status: command.status,
+        attempts: command.attempts,
+        maxAttempts: command.maxAttempts,
+        type: command.type,
+        seed: command.idempotencyKey,
+      },
+      outcome,
+      now,
+    );
+    await store.writeOutcome(command, transition, now);
+  }
+  return 'DISPATCHED';
 }
 
 export type ProviderCommandDispatchResult =

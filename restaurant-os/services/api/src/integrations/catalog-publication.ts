@@ -121,6 +121,8 @@ export type PartnerCatalogSnapshot = {
   }>;
   items: Array<{
     id: string;
+    /** Partner product identity used by the bulk price contract. */
+    productId?: string | null;
     externalCode: string | null;
     name: string;
     priceCents: number;
