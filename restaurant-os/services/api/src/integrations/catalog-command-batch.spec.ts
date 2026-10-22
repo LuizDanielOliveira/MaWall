@@ -1,5 +1,6 @@
 import {
   dispatchCatalogCommandBatch,
+  dispatchProviderCommand,
   type CatalogProviderCommandRow,
   type ProviderCommandStore,
 } from './provider-command-dispatch';
@@ -8,7 +9,10 @@ import type {
   CatalogCommandOutcome,
   IntegrationAdapter,
 } from './contracts/integration-adapter';
-import { validCatalogCommandBatch } from './catalog-command-batch';
+import {
+  CATALOG_MUTATION_COMMAND_TYPES,
+  validCatalogCommandBatch,
+} from './catalog-command-batch';
 
 const context: AdapterContext = {
   tenantId: 'tenant',
@@ -89,6 +93,34 @@ function harness() {
 }
 
 describe('catalog journal batch dispatch', () => {
+  it.each(CATALOG_MUTATION_COMMAND_TYPES)(
+    'stops %s at the first uncertain effect',
+    async (type) => {
+      const h = harness();
+      h.commands[0].type = type;
+      h.store.claim = () => Promise.resolve(true);
+      const result = await dispatchProviderCommand({
+        adapter: {
+          provider: 'ifood',
+          supportedCommands: [type],
+          sendCommand: () =>
+            Promise.resolve({ kind: 'UNKNOWN', error: 'accepted but pending' }),
+        } as IntegrationAdapter,
+        context,
+        command: h.commands[0],
+        store: h.store,
+        now: new Date(),
+      });
+      expect(result).toMatchObject({
+        kind: 'DISPATCHED',
+        transition: {
+          status: 'FAILED',
+          attempts: 1,
+          requiresReconciliation: true,
+        },
+      });
+    },
+  );
   it('claims before one send and settles each command independently', async () => {
     const h = harness();
     expect(await h.run()).toBe('DISPATCHED');

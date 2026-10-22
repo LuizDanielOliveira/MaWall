@@ -1144,6 +1144,30 @@ export type IntegrationProviderCommand = {
   updatedAt: string;
 };
 
+export type CatalogUncertainCommand = {
+  id: string;
+  type: string;
+  externalId: string;
+  merchantRef: string;
+  executionRevision: number | null;
+  updatedAt: string;
+  createdAt: string;
+  lastError: string | null;
+  providerRef: string | null;
+};
+
+export type CatalogCommandResolutionInput = {
+  confirm: string;
+  expectedUpdatedAt: string;
+  expectedExecutionRevision: number;
+  expectedCommandRevision: number | null;
+  merchantRef: string;
+  outcome: "APPLIED" | "NOT_APPLIED";
+  reason: string;
+  evidence: string;
+  finalityConfirmed: true;
+};
+
 export type IntegrationReconciliationIssue = {
   id: string;
   issueKey: string;
@@ -2524,7 +2548,8 @@ export type ChannelPriceList = {
  * `identityError` diz por que ele nao pode ser lido (sem credencial, chave do
  * grant ausente). `grant.valid` e o mesmo veredito do agendador.
  */
-export type PlatformIfoodProductionModule = "ORDERS" | "MERCHANT" | "REVIEW" | "CATALOG";
+export type PlatformIfoodProductionModule =
+  "ORDERS" | "MERCHANT" | "REVIEW" | "CATALOG";
 export type PlatformIfoodProductionGrant = {
   module?: PlatformIfoodProductionModule;
   id: string;
@@ -2562,7 +2587,10 @@ export type PlatformIfoodProductionOverview = {
     merchantProbe?: IntegrationConnection["merchantProbe"];
     merchantAuthorizationConfirmedAt?: string | null;
     grant: PlatformIfoodProductionGrant | null;
-    moduleGrants?: Array<{ module: PlatformIfoodProductionModule; grant: PlatformIfoodProductionGrant | null }>;
+    moduleGrants?: Array<{
+      module: PlatformIfoodProductionModule;
+      grant: PlatformIfoodProductionGrant | null;
+    }>;
   }>;
 };
 
@@ -4781,31 +4809,72 @@ export type ChannelReviewAnswerResult = {
  * chegam a ele, a resposta e publicada na hora e a recusa DELE volta na
  * resposta de erro (`payload.code`, `payload.message`, `payload.partnerStatus`).
  */
-export type ChannelReviewReply = { text: string; from: string | null; createdAt: string | null };
-export type ChannelReviewQuestion = { id: string | null; type: string | null; title: string | null; answers: { id: string | null; title: string | null }[] };
+export type ChannelReviewReply = {
+  text: string;
+  from: string | null;
+  createdAt: string | null;
+};
+export type ChannelReviewQuestion = {
+  id: string | null;
+  type: string | null;
+  title: string | null;
+  answers: { id: string | null; title: string | null }[];
+};
 export type ChannelReviewLiveItem = {
-  externalId: string; mirrorId: string | null;
-  rating: number | null; comment: string | null; customerName: string | null;
-  orderId: string | null; createdAt: string | null; answered: boolean;
+  externalId: string;
+  mirrorId: string | null;
+  rating: number | null;
+  comment: string | null;
+  customerName: string | null;
+  orderId: string | null;
+  createdAt: string | null;
+  answered: boolean;
   answer: { text: string; createdAt: string | null } | null;
-  status: string | null; visibility: string | null; version: string | null;
+  status: string | null;
+  visibility: string | null;
+  version: string | null;
   replies: ChannelReviewReply[];
-  order: { id: string | null; shortId: string | null; createdAt: string | null } | null;
-  questions: ChannelReviewQuestion[]; surveyId: string | null;
+  order: {
+    id: string | null;
+    shortId: string | null;
+    createdAt: string | null;
+  } | null;
+  questions: ChannelReviewQuestion[];
+  surveyId: string | null;
 };
 export type ChannelReviewLivePage = {
-  connectionId: string; fetchedAt: string; dateFrom: string | null; dateTo: string | null;
-  page: number; pageSize: number; requestedPageSize: number; returnedCount: number;
-  total: number | null; pageCount: number | null; hasNextPage: boolean;
+  connectionId: string;
+  fetchedAt: string;
+  dateFrom: string | null;
+  dateTo: string | null;
+  page: number;
+  pageSize: number;
+  requestedPageSize: number;
+  returnedCount: number;
+  total: number | null;
+  pageCount: number | null;
+  hasNextPage: boolean;
   items: ChannelReviewLiveItem[];
 };
 export type ChannelReviewLiveQuery = {
   connectionPublicId?: string;
-  connectionId?: string; dateFrom?: string; dateTo?: string; page?: number; pageSize?: number;
+  connectionId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  pageSize?: number;
 };
-export type ChannelReviewLiveDetail = { connectionId: string; fetchedAt: string; item: ChannelReviewLiveItem };
+export type ChannelReviewLiveDetail = {
+  connectionId: string;
+  fetchedAt: string;
+  item: ChannelReviewLiveItem;
+};
 export type ChannelReviewLiveAnswerResult = {
-  ok: true; connectionId: string; externalId: string; answeredAt: string; length: number;
+  ok: true;
+  connectionId: string;
+  externalId: string;
+  answeredAt: string;
+  length: number;
 };
 
 /**
@@ -10513,13 +10582,29 @@ export const api = {
   },
 
   /** Uma avaliacao lida AGORA no iFood pelo id dele. */
-  channelReviewLiveDetail(token: string, externalId: string, connectionId?: string, connectionPublicId?: string) {
+  channelReviewLiveDetail(
+    token: string,
+    externalId: string,
+    connectionId?: string,
+    connectionPublicId?: string,
+  ) {
     return apiFetch<ChannelReviewLiveDetail>(
       `/channel-reviews/live/${encodeURIComponent(externalId)}`,
-      { token, query: { ...(connectionId ? { connectionId } : {}), ...(connectionPublicId ? { connectionPublicId } : {}) } },
+      {
+        token,
+        query: {
+          ...(connectionId ? { connectionId } : {}),
+          ...(connectionPublicId ? { connectionPublicId } : {}),
+        },
+      },
     );
   },
-  answerChannelReviewLive(token: string, externalId: string, text: string, connectionId: string) {
+  answerChannelReviewLive(
+    token: string,
+    externalId: string,
+    text: string,
+    connectionId: string,
+  ) {
     return apiFetch<ChannelReviewLiveAnswerResult>(
       `/channel-reviews/live/${encodeURIComponent(externalId)}/answer`,
       { method: "POST", token, query: { connectionId }, body: { text } },
@@ -12555,6 +12640,34 @@ export const api = {
     return apiFetch<IntegrationMappingSuggestion[]>(
       `/integrations/connections/${encodeURIComponent(publicId)}/reconciliation/mapping-suggestions`,
       { token },
+    );
+  },
+  catalogUncertainCommands(token: string, publicId: string, page = 1) {
+    return apiFetch<{
+      executionRevision: number;
+      page: number;
+      hasMore: boolean;
+      items: CatalogUncertainCommand[];
+    }>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/catalog-commands/unresolved`,
+      { token, query: { page } },
+    );
+  },
+  resolveCatalogCommand(
+    token: string,
+    publicId: string,
+    commandId: string,
+    body: CatalogCommandResolutionInput,
+    idempotencyKey: string,
+  ) {
+    return apiFetch<{
+      id: string;
+      status: "ABANDONED";
+      outcome: "APPLIED" | "NOT_APPLIED";
+      resolvedAt: string;
+    }>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/catalog-commands/${encodeURIComponent(commandId)}/resolve`,
+      { token, method: "POST", body, idempotencyKey },
     );
   },
   applyIntegrationMappingSuggestions(

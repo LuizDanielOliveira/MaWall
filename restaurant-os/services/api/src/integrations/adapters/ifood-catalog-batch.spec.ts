@@ -105,6 +105,289 @@ function harness(
 }
 
 describe('iFood catalog real bulk contract', () => {
+  it.each(['merchant', 'revision'] as const)(
+    'never reuses cached partner identities across a %s change',
+    async (change) => {
+      const h = harness();
+      await h.adapter.sendCatalogBatch(context, commands());
+      h.items.forEach((item, i) => {
+        item.productId = `new-product-${i}`;
+      });
+      const changedContext =
+        change === 'merchant'
+          ? { ...context, config: { merchantId: 'new-merchant' } }
+          : { ...context, executionRevision: 2 };
+      await h.adapter.sendCatalogBatch(changedContext, commands());
+      const patches = h.calls.filter((call) => call.method === 'PATCH');
+      expect(JSON.parse(patches[1].body!)).toEqual({
+        prices: [
+          { productId: 'new-product-0', price: 26.5 },
+          { productId: 'new-product-1', price: 26.5 },
+        ],
+      });
+      if (change === 'merchant')
+        expect(patches[1].url).toContain('/merchants/new-merchant/');
+      expect(
+        h.calls.filter((call) => call.url.endsWith('/catalogs')),
+      ).toHaveLength(2);
+    },
+  );
+  it('sends a successor equal to the old cached price after another worker confirms the first change', async () => {
+    const h = harness({ pollError: new Error('first confirmation lost') });
+    await h.adapter.sendCatalogBatch(context, commands());
+    // Remote reconciliation/manual resolution happens on another process.
+    // This instance still has the original cached price of 10.
+    const successor = commands().map((command) => ({
+      ...command,
+      idempotencyKey: `next-${command.idempotencyKey}`,
+      payload: { ...command.payload, priceCents: 1000 },
+    }));
+    await h.adapter.sendCatalogBatch(context, successor);
+    const patches = h.calls.filter((call) => call.method === 'PATCH');
+    expect(patches).toHaveLength(2);
+    expect(JSON.parse(patches[1].body!)).toEqual({
+      prices: [
+        { productId: 'product-a', price: 10 },
+        { productId: 'product-b', price: 10 },
+      ],
+    });
+  });
+
+  it('sends resume after an externally resolved pause despite the old option cache', async () => {
+    const h = harness({ pollError: new Error('first confirmation lost') });
+    for (const item of h.items)
+      item.optionGroups = [
+        {
+          id: 'group',
+          name: 'Extras',
+          options: [
+            {
+              id: 'option-a',
+              name: 'Extra',
+              price: { value: 10 },
+              status: 'AVAILABLE',
+            },
+          ],
+        },
+      ];
+    await h.adapter.sendCommand(context, {
+      type: 'PAUSE_CATALOG_OPTION',
+      externalId: 'option-a',
+      idempotencyKey: 'pause',
+    });
+    await h.adapter.sendCommand(context, {
+      type: 'RESUME_CATALOG_OPTION',
+      externalId: 'option-a',
+      idempotencyKey: 'resume',
+    });
+    const patches = h.calls.filter((call) => call.method === 'PATCH');
+    expect(patches).toHaveLength(2);
+    expect(JSON.parse(patches[1].body!)).toEqual({
+      optionId: 'option-a',
+      status: 'AVAILABLE',
+    });
+  });
+  it.each([
+    'PAUSE_CATALOG_OPTION',
+    'RESUME_CATALOG_OPTION',
+    'UPDATE_CATALOG_OPTION_PRICE',
+  ] as const)(
+    'keeps %s individual and persists its receipt before a failed GET',
+    async (type) => {
+      const h = harness({ pollError: new Error('confirmation unavailable') });
+      for (const item of h.items)
+        item.optionGroups = [
+          {
+            id: 'group',
+            name: 'Extras',
+            options: [
+              {
+                id: 'option-a',
+                name: 'Extra',
+                price: { value: 10 },
+                status:
+                  type === 'RESUME_CATALOG_OPTION'
+                    ? 'UNAVAILABLE'
+                    : 'AVAILABLE',
+              },
+            ],
+          },
+        ];
+      const onAccepted = jest.fn(() => {
+        expect(h.calls.some((call) => call.url.includes('/batch/'))).toBe(
+          false,
+        );
+        return Promise.resolve();
+      });
+      const result = await h.adapter.sendCommand(
+        context,
+        {
+          type,
+          externalId: 'option-a',
+          idempotencyKey: 'option-command',
+          payload: { priceCents: 2650 },
+        },
+        { onAccepted },
+      );
+      expect(result.kind).toBe('UNKNOWN');
+      expect(onAccepted).toHaveBeenCalledWith([
+        {
+          idempotencyKey: 'option-command',
+          receipt: {
+            batchId: 'partner-batch',
+            resourceId: 'option-a',
+          },
+        },
+      ]);
+      const patches = h.calls.filter((call) => call.method === 'PATCH');
+      expect(patches).toHaveLength(1);
+      expect(JSON.parse(patches[0].body!)).toEqual(
+        type === 'UPDATE_CATALOG_OPTION_PRICE'
+          ? { optionId: 'option-a', price: { value: 26.5 } }
+          : {
+              optionId: 'option-a',
+              status:
+                type === 'PAUSE_CATALOG_OPTION' ? 'UNAVAILABLE' : 'AVAILABLE',
+            },
+      );
+    },
+  );
+
+  it('rechecks the current production grant before confirming an old batch', async () => {
+    const h = harness({
+      authorization: {
+        assertRequest: (_ctx, _credentials, request) =>
+          request.url.includes('/batch/')
+            ? Promise.reject(
+                new IfoodProductionDenied('IFOOD_PRODUCTION_GRANT_REQUIRED'),
+              )
+            : Promise.resolve(),
+      },
+    });
+    const result = await h.adapter.reconcileCatalogBatch(context, [
+      {
+        idempotencyKey: 'old',
+        receipt: {
+          batchId: 'old-batch',
+          resourceId: 'product-a',
+        },
+      },
+    ]);
+    expect(result[0].outcome.kind).toBe('UNKNOWN');
+    expect(
+      h.calls.some(
+        (call) => call.url.includes('/batch/') || call.method === 'PATCH',
+      ),
+    ).toBe(false);
+  });
+
+  it('keeps a failure before the mutation retryable', async () => {
+    const h = harness();
+    h.request.mockRejectedValueOnce(new Error('catalog read unavailable'));
+    const result = await h.adapter.sendCatalogBatch(context, commands());
+    expect(result.every((entry) => entry.outcome.kind === 'TRANSIENT')).toBe(
+      true,
+    );
+    expect(h.calls.some((call) => call.method === 'PATCH')).toBe(false);
+  });
+  it('persists accepted handles before GET, including a lost confirmation response', async () => {
+    const h = harness({ pollError: new Error('lost response') });
+    const onAccepted = jest.fn((receipts) => {
+      expect(h.calls.some((call) => call.url.includes('/batch/'))).toBe(false);
+      expect(receipts).toEqual(
+        ['a', 'b'].map((id) => ({
+          idempotencyKey: `command-${id}`,
+          receipt: { batchId: 'partner-batch', resourceId: `product-${id}` },
+        })),
+      );
+      return Promise.resolve();
+    });
+    const results = await h.adapter.sendCatalogBatch(context, commands(), {
+      onAccepted,
+    });
+    expect(onAccepted).toHaveBeenCalledTimes(1);
+    expect(
+      results.every(
+        (entry) =>
+          entry.outcome.kind === 'UNKNOWN' &&
+          entry.receipt?.batchId === 'partner-batch',
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    {
+      status: 'FAILED',
+      results: [{ resourceId: 'product-a', result: 'SUCCESS' }],
+    },
+    {
+      status: 'COMPLETED',
+      batchStatus: 'PROCESSING',
+      results: [{ resourceId: 'product-a', result: 'SUCCESS' }],
+    },
+    {
+      status: 'COMPLETED',
+      results: [
+        { resourceId: 'product-a', result: 'SUCCESS', status: 'ERROR' },
+      ],
+    },
+    {
+      status: 'COMPLETED',
+      results: [{ resourceId: 'product-a', id: 'other', result: 'SUCCESS' }],
+    },
+    {
+      status: 'COMPLETED',
+      results: [{ resourceId: 'product-a', result: 'PROCESSING' }],
+    },
+  ])(
+    'never releases a contradictory or nonterminal resource: %j',
+    async (body) => {
+      const h = harness({ settled: { status: 200, body } });
+      const results = await h.adapter.reconcileCatalogBatch(context, [
+        {
+          idempotencyKey: 'a',
+          receipt: { batchId: 'batch', resourceId: 'product-a' },
+        },
+      ]);
+      expect(results[0].outcome.kind).toBe('UNKNOWN');
+      expect(
+        h.calls
+          .filter((call) => call.url.includes('/catalog/'))
+          .map((call) => call.method),
+      ).toEqual(['GET']);
+    },
+  );
+
+  it('reconciles a stored receipt with one GET and independent per-resource outcomes', async () => {
+    const h = harness({
+      settled: {
+        status: 200,
+        body: {
+          batchStatus: 'COMPLETED',
+          results: [
+            { resourceId: 'product-a', result: 'SUCCESS' },
+            { resourceId: 'product-b', result: 'ERROR' },
+          ],
+        },
+      },
+    });
+    const results = await h.adapter.reconcileCatalogBatch(
+      context,
+      ['a', 'b', 'missing'].map((id) => ({
+        idempotencyKey: id,
+        receipt: { batchId: 'accepted-earlier', resourceId: `product-${id}` },
+      })),
+    );
+    expect(results.map((entry) => entry.outcome.kind)).toEqual([
+      'SUCCESS',
+      'PERMANENT',
+      'UNKNOWN',
+    ]);
+    expect(h.calls.some((call) => call.method === 'PATCH')).toBe(false);
+    expect(h.calls.filter((call) => call.url.includes('/batch/'))).toHaveLength(
+      1,
+    );
+  });
   it('sends two actual productIds in one price PATCH and polls the accepted batch once', async () => {
     const h = harness();
     const result = await h.adapter.sendCatalogBatch(context, commands());
@@ -127,7 +410,7 @@ describe('iFood catalog real bulk contract', () => {
       'SUCCESS',
     ]);
     await h.adapter.sendCatalogBatch(context, commands());
-    expect(h.calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
+    expect(h.calls.filter((call) => call.method === 'PATCH')).toHaveLength(2);
   });
 
   it.each(['PAUSE_CATALOG_ITEM', 'RESUME_CATALOG_ITEM'] as const)(
@@ -176,7 +459,10 @@ describe('iFood catalog real bulk contract', () => {
     await h.adapter.sendCatalogBatch(context, commands());
     const patches = h.calls.filter((call) => call.method === 'PATCH');
     expect(JSON.parse(patches[1].body!)).toEqual({
-      prices: [{ productId: 'product-b', price: 26.5 }],
+      prices: [
+        { productId: 'product-a', price: 26.5 },
+        { productId: 'product-b', price: 26.5 },
+      ],
     });
   });
 
@@ -251,7 +537,7 @@ describe('iFood catalog real bulk contract', () => {
 
   it.each([
     [429, 'TRANSIENT'],
-    [503, 'TRANSIENT'],
+    [503, 'UNKNOWN'],
     [400, 'PERMANENT'],
   ] as const)(
     'preserves retry classification of HTTP %s',

@@ -522,7 +522,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // create a second decision or refund intent.
   // +1 REQUIRED: PATCH /products/bulk atualiza produtos e grava a intencao
   // de catalogo na mesma transacao HTTP; replay nao pode enfileirar outro lote.
-  total: 416,
+  total: 417,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -580,11 +580,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // 376 em `total`, 305 + 4 = 309 em `required`; sha repinado.
   // Juncao de 17/10/2026: 299 + 2 + 10 = 311 em `required`, 66 + 13 + 1 = 80
   // em `explicitSkip`; sha repinado na juncao.
-  required: 327,
+  required: 328,
   explicitSkip: 89,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: 'b376ee519c95929fd6f491a280ad226851e0bed02b3f548c1d0f928208c00554',
+  sha256: '685e977a1b411662b2821b507f69160de21b6f6643970ea449c6c4dcfc6a1226',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -1128,6 +1128,24 @@ describe('HTTP idempotency route inventory', () => {
       });
       expect(route?.skip).toBeNull();
     }
+  });
+
+  it('commits a catalog disposition and its audit in one HTTP receipt', () => {
+    const disposition = unsafe.find(
+      (entry) =>
+        entry.route ===
+        'POST /integrations/connections/:publicId/catalog-commands/:commandId/resolve',
+    );
+    expect(disposition).toMatchObject({
+      controller: 'CatalogCommandResolutionController',
+      handler: 'resolve',
+      required: {
+        scope: 'catalog-command-resolution.resolve',
+        receiptVersion: 1,
+        execution: 'http',
+      },
+    });
+    expect(disposition?.skip).toBeNull();
   });
 
   it('shares a scope only between the JSON and SSE transports of the same chat command', () => {

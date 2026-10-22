@@ -7,6 +7,18 @@ export const CATALOG_BATCH_COMMAND_TYPES = [
   'PAUSE_CATALOG_ITEM',
   'RESUME_CATALOG_ITEM',
 ] as const;
+export const CATALOG_OPTION_COMMAND_TYPES = [
+  'UPDATE_CATALOG_OPTION_PRICE',
+  'PAUSE_CATALOG_OPTION',
+  'RESUME_CATALOG_OPTION',
+] as const;
+export const CATALOG_MUTATION_COMMAND_TYPES = [
+  ...CATALOG_BATCH_COMMAND_TYPES,
+  ...CATALOG_OPTION_COMMAND_TYPES,
+] as const;
+export function isCatalogMutationCommand(type: string): boolean {
+  return (CATALOG_MUTATION_COMMAND_TYPES as readonly string[]).includes(type);
+}
 
 export function catalogCommandBatchId(payload: unknown): string | null {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload))

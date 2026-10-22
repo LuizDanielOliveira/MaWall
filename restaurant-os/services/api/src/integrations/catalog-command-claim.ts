@@ -3,6 +3,9 @@ import { PrismaService } from '../database/prisma.service';
 import {
   catalogCommandBatchId,
   isCatalogBatchCommand,
+  isCatalogMutationCommand,
+  CATALOG_BATCH_COMMAND_TYPES,
+  CATALOG_OPTION_COMMAND_TYPES,
 } from './catalog-command-batch';
 import {
   loadKillSwitchInput,
@@ -26,7 +29,7 @@ export async function claimCatalogCommands(
       const first = await tx.providerCommandJournal.findFirst({
         where: { tenantId, id: commands[0].id },
       });
-      if (!first || !isCatalogBatchCommand(first.type)) return false;
+      if (!first || !isCatalogMutationCommand(first.type)) return false;
       const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         SELECT "id" FROM "IntegrationConnection"
         WHERE "tenantId"=${tenantId} AND "branchId"=${first.branchId}
@@ -80,6 +83,11 @@ export async function claimCatalogCommands(
             row.externalId !== expected.externalId ||
             row.idempotencyKey !== expected.idempotencyKey ||
             row.attempts !== expected.attempts ||
+            (row.attempts > 0 &&
+              (!row.payload ||
+                typeof row.payload !== 'object' ||
+                Array.isArray(row.payload) ||
+                row.payload.catalogUncertainty !== false)) ||
             row.executionRevision !== expected.executionRevision ||
             catalogCommandBatchId(row.payload) !==
               catalogCommandBatchId(expected.payload)
@@ -88,7 +96,7 @@ export async function claimCatalogCommands(
       )
         return false;
       const batchId = catalogCommandBatchId(first.payload);
-      if (batchId) {
+      if (batchId && isCatalogBatchCommand(first.type)) {
         // A page/retry must not claim only the currently due subset of a batch.
         const unselected = await tx.providerCommandJournal.count({
           where: {
@@ -116,18 +124,49 @@ export async function claimCatalogCommands(
           branchId: first.branchId,
           connectionId: first.connectionId,
           merchantRef: first.merchantRef,
-          executionRevision: first.executionRevision,
-          status: {
-            in: [
-              ProviderCommandStatus.PENDING,
-              ProviderCommandStatus.IN_FLIGHT,
-            ],
-          },
+          // Remote effects outlive credential rotations. Only never-sent
+          // PENDING commands are scoped to the current execution revision.
+          AND: [
+            {
+              OR: [
+                {
+                  status: ProviderCommandStatus.PENDING,
+                  executionRevision: first.executionRevision,
+                },
+                {
+                  status: ProviderCommandStatus.PENDING,
+                  attempts: { gt: 0 },
+                  OR: [
+                    { payload: { path: ['catalogUncertainty'], equals: true } },
+                    {
+                      payload: {
+                        path: ['catalogUncertainty'],
+                        equals: Prisma.AnyNull,
+                      },
+                    },
+                  ],
+                },
+                { status: ProviderCommandStatus.IN_FLIGHT },
+                {
+                  status: ProviderCommandStatus.FAILED,
+                  OR: [
+                    { payload: { path: ['catalogUncertainty'], equals: true } },
+                    {
+                      payload: {
+                        path: ['catalogUncertainty'],
+                        equals: Prisma.AnyNull,
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
           type: {
             in: [
-              'UPDATE_CATALOG_ITEM_PRICE',
-              'PAUSE_CATALOG_ITEM',
-              'RESUME_CATALOG_ITEM',
+              ...(isCatalogBatchCommand(first.type)
+                ? CATALOG_BATCH_COMMAND_TYPES
+                : CATALOG_OPTION_COMMAND_TYPES),
             ],
           },
           id: { notIn: selected.map((row) => row.id) },

@@ -7,7 +7,21 @@ import { claimCatalogCommands } from './catalog-command-claim';
 import {
   drainProviderCommands,
   IntegrationSyncService,
+  prismaProviderCommandStore,
 } from './integration-sync.service';
+import { dispatchCatalogCommandBatch } from './provider-command-dispatch';
+import {
+  expireCatalogClaims,
+  reconcileCatalogCommands,
+  writeCatalogOutcome,
+} from './catalog-command-settlement';
+import type {
+  AdapterContext,
+  AdapterCommand,
+  CatalogBatchHooks,
+  CatalogCommandReceipt,
+  IntegrationAdapter,
+} from './contracts/integration-adapter';
 
 jest.setTimeout(30_000);
 
@@ -85,6 +99,7 @@ describe('catalog batch claims in PostgreSQL', () => {
         status?: ProviderCommandStatus;
         nextAttemptAt?: Date;
         type?: ProviderCommandType;
+        executionRevision?: number;
         createdAt?: Date;
       } = {},
     ) =>
@@ -94,7 +109,7 @@ describe('catalog batch claims in PostgreSQL', () => {
             tenantId,
             branchId,
             connectionId,
-            executionRevision: 1,
+            executionRevision: options.executionRevision ?? 1,
             merchantRef: 'merchant',
             externalId,
             type: options.type ?? 'UPDATE_CATALOG_ITEM_PRICE',
@@ -125,6 +140,258 @@ describe('catalog batch claims in PostgreSQL', () => {
         ),
     };
   }
+
+  function contextFor(
+    s: Awaited<ReturnType<typeof setup>>,
+    revision = 1,
+  ): AdapterContext {
+    return {
+      tenantId: s.tenantId,
+      branchId: s.branchId,
+      connectionId: s.connectionId,
+      executionRevision: revision,
+      secretRef: null,
+      config: { merchantId: 'merchant' },
+    };
+  }
+
+  it('holds an accepted batch across restart and rotation, then releases only GET-confirmed resources', async () => {
+    const s = await setup(),
+      batchId = randomUUID();
+    const old = [await s.add('a', { batchId }), await s.add('b', { batchId })];
+    const sendCatalogBatch = jest.fn(
+      async (
+        _context: AdapterContext,
+        commands: readonly AdapterCommand[],
+        hooks: CatalogBatchHooks,
+      ) => {
+        const receipts = commands.map(
+          (row: { idempotencyKey: string; externalId: string }) => ({
+            idempotencyKey: row.idempotencyKey,
+            receipt: {
+              batchId: 'remote-still-running',
+              resourceId: `remote-${row.externalId}`,
+            },
+          }),
+        );
+        await hooks.onAccepted(receipts);
+        const saved = await s.rows();
+        expect(
+          saved.every(
+            (row) =>
+              row.providerRef === 'remote-still-running' &&
+              row.status === 'IN_FLIGHT',
+          ),
+        ).toBe(true);
+        return receipts.map((entry: CatalogCommandReceipt) => ({
+          ...entry,
+          outcome: { kind: 'UNKNOWN' as const, error: 'still processing' },
+        }));
+      },
+    );
+    await s.run(() =>
+      dispatchCatalogCommandBatch({
+        adapter: {
+          provider: 'ifood',
+          supportedCommands: ['UPDATE_CATALOG_ITEM_PRICE'],
+          sendCatalogBatch,
+        } as unknown as IntegrationAdapter,
+        context: contextFor(s),
+        commands: old,
+        store: prismaProviderCommandStore(prisma, s.tenantId, s.now),
+        now: s.now,
+      }),
+    );
+    expect(
+      (await s.rows()).every(
+        (row) => row.status === 'FAILED' && row.attempts === 1,
+      ),
+    ).toBe(true);
+    const operatorToken = (await s.rows())[1].updatedAt;
+    await s.run(() =>
+      prisma.integrationConnection.updateMany({
+        where: { tenantId: s.tenantId, id: s.connectionId },
+        data: { executionRevision: 2 },
+      }),
+    );
+    const a = await s.add('a', { executionRevision: 2 }),
+      b = await s.add('b', { executionRevision: 2 }),
+      independent = await s.add('independent', { executionRevision: 2 });
+    await s.run(() =>
+      prisma.providerCommandJournal.updateMany({
+        where: {
+          tenantId: s.tenantId,
+          id: { in: [a.id, b.id, independent.id] },
+        },
+        data: { executionRevision: 2 },
+      }),
+    );
+    const rows = (await s.rows()).slice(2);
+    for (const row of rows.slice(0, 2))
+      expect(
+        await s.run(() =>
+          claimCatalogCommands(prisma, s.tenantId, [row], s.now),
+        ),
+      ).toBe(false);
+    expect(
+      await s.run(() =>
+        claimCatalogCommands(prisma, s.tenantId, [rows[2]], s.now),
+      ),
+    ).toBe(true);
+    const reconcileCatalogBatch = jest.fn(
+      (_ctx, receipts: readonly CatalogCommandReceipt[]) =>
+        Promise.resolve(
+          receipts.map((entry) => ({
+            ...entry,
+            outcome:
+              entry.receipt.resourceId === 'remote-a'
+                ? {
+                    kind: 'SUCCESS' as const,
+                    providerRef: entry.receipt.batchId!,
+                  }
+                : { kind: 'UNKNOWN' as const, error: 'processing' },
+          })),
+        ),
+    );
+    await s.run(() =>
+      reconcileCatalogCommands(
+        prisma,
+        { reconcileCatalogBatch } as unknown as IntegrationAdapter,
+        contextFor(s, 2),
+        new Date(s.now.getTime() + 31_000),
+      ),
+    );
+    expect(reconcileCatalogBatch).toHaveBeenCalledTimes(1);
+    expect(sendCatalogBatch).toHaveBeenCalledTimes(1);
+    // The operator can spend >30s filling evidence without an inconclusive
+    // GET invalidating the decision token. Terminal confirmation still does.
+    expect((await s.rows())[1].updatedAt).toEqual(operatorToken);
+    expect(
+      await s.run(() =>
+        claimCatalogCommands(prisma, s.tenantId, [rows[0]], s.now),
+      ),
+    ).toBe(true);
+    expect(
+      await s.run(() =>
+        claimCatalogCommands(prisma, s.tenantId, [rows[1]], s.now),
+      ),
+    ).toBe(false);
+    const issues = await s.run(() =>
+      prisma.integrationReconciliationIssue.findMany({
+        where: { tenantId: s.tenantId, connectionId: s.connectionId },
+        orderBy: { externalId: 'asc' },
+      }),
+    );
+    expect(issues.find((issue) => issue.externalId === old[0].id)?.status).toBe(
+      'RESOLVED',
+    );
+    expect(issues.find((issue) => issue.externalId === old[1].id)?.status).toBe(
+      'OPEN',
+    );
+  });
+
+  it.each(['IN_FLIGHT', 'PENDING', 'FAILED'] as const)(
+    'quarantines %s legacy without replay and blocks it before sweeping',
+    async (status) => {
+      const s = await setup();
+      const old = await s.add('a', { status });
+      await s.run(() =>
+        prisma.providerCommandJournal.updateMany({
+          where: { tenantId: s.tenantId, id: old.id },
+          data: {
+            attempts: 1,
+            updatedAt: new Date(s.now.getTime() - 360_000),
+            lastError: 'legacy unknown',
+          },
+        }),
+      );
+      const attempted = (await s.rows())[0];
+      if (status === 'PENDING')
+        expect(
+          await s.run(() =>
+            claimCatalogCommands(prisma, s.tenantId, [attempted], s.now),
+          ),
+        ).toBe(false);
+      await s.run(() =>
+        prisma.integrationConnection.updateMany({
+          where: { tenantId: s.tenantId, id: s.connectionId },
+          data: { executionRevision: 2 },
+        }),
+      );
+      const newer = await s.add('a', { executionRevision: 2 });
+      await s.run(() =>
+        prisma.providerCommandJournal.updateMany({
+          where: { tenantId: s.tenantId, id: newer.id },
+          data: { executionRevision: 2 },
+        }),
+      );
+      const reread = (await s.rows())[1];
+      expect(
+        await s.run(() =>
+          claimCatalogCommands(prisma, s.tenantId, [reread], s.now),
+        ),
+      ).toBe(false);
+      await s.run(() =>
+        expireCatalogClaims(
+          prisma,
+          contextFor(s, 2),
+          s.now,
+          new Date(s.now.getTime() - 300_000),
+        ),
+      );
+      expect((await s.rows())[0]).toMatchObject({
+        status: 'FAILED',
+        payload: { catalogUncertainty: true },
+        nextAttemptAt: null,
+      });
+    },
+  );
+
+  it('does not block a new command after exhausted proven preflight failure', async () => {
+    const s = await setup();
+    const old = await s.add('a', { status: 'IN_FLIGHT' });
+    await s.run(() =>
+      writeCatalogOutcome(
+        prisma,
+        s.tenantId,
+        old,
+        {
+          status: 'FAILED',
+          attempts: 5,
+          nextAttemptAt: null,
+          lastError: 'never dispatched',
+          requiresReconciliation: false,
+        },
+        s.now,
+      ),
+    );
+    const newer = await s.add('a');
+    expect(
+      await s.run(() =>
+        claimCatalogCommands(prisma, s.tenantId, [newer], s.now),
+      ),
+    ).toBe(true);
+  });
+
+  it('keeps option uncertainty scoped to options even when a product has the same ID', async () => {
+    const s = await setup();
+    await s.add('same-id', {
+      status: 'FAILED',
+      type: 'UPDATE_CATALOG_OPTION_PRICE',
+    });
+    const option = await s.add('same-id', { type: 'PAUSE_CATALOG_OPTION' });
+    const item = await s.add('same-id', { type: 'PAUSE_CATALOG_ITEM' });
+    expect(
+      await s.run(() =>
+        claimCatalogCommands(prisma, s.tenantId, [option], s.now),
+      ),
+    ).toBe(false);
+    expect(
+      await s.run(() =>
+        claimCatalogCommands(prisma, s.tenantId, [item], s.now),
+      ),
+    ).toBe(true);
+  });
 
   it('claims a 25-item batch once even with competing workers', async () => {
     const s = await setup(),

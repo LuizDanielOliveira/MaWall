@@ -1,6 +1,6 @@
 import { ProviderCommandType } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import { isCatalogBatchCommand } from './catalog-command-batch';
+import { isCatalogMutationCommand } from './catalog-command-batch';
 import {
   dueProviderCommandsWhere,
   type ProviderCommandScope,
@@ -22,7 +22,7 @@ export async function electCatalogCommands(
   supported: readonly ProviderCommandType[],
   now: Date,
 ) {
-  const types = supported.filter(isCatalogBatchCommand);
+  const types = supported.filter(isCatalogMutationCommand);
   if (!types.length) return [];
   const key = JSON.stringify([
     scope.tenantId,

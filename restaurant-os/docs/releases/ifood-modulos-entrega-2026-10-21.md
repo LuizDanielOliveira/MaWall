@@ -31,6 +31,26 @@ desse escopo. Esta entrega não constitui aprovação pelo iFood.
   na mesma transação. Se a fila falhar, o cadastro também volta ao estado
   anterior; o envio ao parceiro acontece depois do commit.
 
+## Resultado incerto de catálogo
+
+Preço, pausa e retomada de produtos e complementos preservam o recibo do
+parceiro. Uma resposta incerta interrompe o reenvio automático: com identificador
+de lote, o worker consulta o resultado por GET; sem confirmação definitiva, uma
+alteração posterior do mesmo recurso permanece bloqueada. Outros recursos podem
+continuar. A proteção também considera comandos da mesma loja anteriores à
+troca de credenciais e comandos legados que podem ter sido enviados antes de um
+reinício. Complementos continuam usando operações individuais.
+
+Quando não é possível obter a conclusão automática, a aba Catálogo mostra a
+pendência. Um operador com `settings.manage` e `product.manage`, após confirmação
+de MFA, pode registrar evidência e justificativa de que a operação terminou no
+parceiro, indicando se foi aplicada. O preço atual, isoladamente, não demonstra
+que um processamento remoto terminou. Essa decisão encerra o comando local
+sem reenviá-lo; recibo, erro anterior, autor e evidência permanecem no histórico.
+O comando, a ocorrência de reconciliação e a auditoria são atualizados juntos,
+com proteção contra decisões concorrentes ou baseadas em uma tela desatualizada.
+Esse fluxo está disponível também quando apenas a gestão iFood está habilitada.
+
 ## Autorização de produção
 
 A migração `20261021170000_ifood_module_production_grants` atribui `ORDERS` aos
@@ -89,6 +109,17 @@ de produtos e a prontidão fiscal passaram em 45 testes unitários e 12 cenário
 de PostgreSQL; a interface de lote, em 9 testes. Os perfis e a leitura de grants
 por módulo passaram em 153 testes de contrato. Esses números descrevem rodadas
 específicas, com sobreposição, e não substituem o gate integral do candidato.
+
+A revisão posterior dos resultados incertos passou em 551 testes de adaptador,
+fila e sincronização, mais 97 de journal e política de produção. Os 19 cenários
+de PostgreSQL do lote cobrem também recuperação de comandos e ordem entre
+revisões. A resolução manual passou em 45 testes unitários e de inventário,
+13 cenários de PostgreSQL, incluindo disputa simultânea contra a confirmação
+automática e formulário aberto durante consultas inconclusivas; seu formulário
+passou em 5 testes de comportamento. A rodada conjunta dos dois fluxos de
+PostgreSQL terminou com 32 cenários aprovados.
+O cache de catálogo não decide que um comando já enfileirado foi aplicado: uma
+resolução feita em outro worker não pode ser ignorada por um snapshot antigo.
 
 Nenhuma chamada de escrita foi feita em loja real e nenhum deploy foi executado
 nesta entrega. A configuração produtiva de gestão foi habilitada por autorização

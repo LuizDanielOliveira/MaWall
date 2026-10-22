@@ -1,0 +1,62 @@
+.catalog-command-resolution {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.catalog-command-resolution p {
+  margin: 0;
+}
+.catalog-command-resolution-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.catalog-command-resolution-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.catalog-command-resolution-list li > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.catalog-command-resolution code {
+  overflow-wrap: anywhere;
+}
+.catalog-command-resolution fieldset {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  padding: 16px;
+}
+.catalog-command-resolution label {
+  display: grid;
+  gap: 6px;
+}
+.catalog-command-resolution
+  :is(textarea, select, input:not([type="checkbox"])) {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.catalog-command-resolution textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+.catalog-command-resolution .catalog-command-finality {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.catalog-command-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

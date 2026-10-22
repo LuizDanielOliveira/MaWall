@@ -38,6 +38,8 @@ import { CatalogPublicationController } from './catalog-publication.controller';
 import { CatalogPublicationService } from './catalog-publication.service';
 import { CatalogChannelPriceService } from './catalog-channel-price.service';
 import { CatalogReconciliationService } from './catalog-reconciliation.service';
+import { CatalogCommandResolutionController } from './catalog-command-resolution.controller';
+import { CatalogCommandResolutionService } from './catalog-command-resolution.service';
 import { ChannelPriceController } from './channel-price.controller';
 import { ChannelFinanceController } from './channel-finance.controller';
 import { ChannelFinanceService } from './channel-finance.service';
@@ -83,6 +85,7 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
     IntegrationsPlatformController,
     ChannelOrdersController,
     CatalogPublicationController,
+    CatalogCommandResolutionController,
     // Espelho INVERSO do cardapio (parceiro -> nosso). Controlador proprio pelo
     // mesmo motivo do de publicacao: a permissao e de cardapio, nao de
     // configuracao de integracao.
@@ -120,6 +123,7 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
     OpaqueCursorCodec,
     MenuStockService,
     CatalogPublicationService,
+    CatalogCommandResolutionService,
     CatalogImportService,
     CatalogChannelPriceService,
     // Onda 2: gestao da loja no parceiro (status/pausas/horarios) — delega ao

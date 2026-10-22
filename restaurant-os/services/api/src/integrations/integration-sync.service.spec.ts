@@ -2959,45 +2959,8 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
     expect(h.rows[0].providerRef).toBe('ack-1');
   });
 
-  /**
-   * Comando que CONVERGE por reenvio nao paga o preco da parada: reaplicar um
-   * status absoluto de catalogo leva ao mesmo lugar, e segurar isso deixaria
-   * item esgotado a venda por medo de um efeito que nao duplica.
-   */
-  it('reenvia efeito desconhecido quando o reenvio converge', async () => {
-    // Item ordering now requires a real connection lock and is exercised by
-    // catalog-command-batch.integration.spec.ts; this pure journal fixture
-    // retains the retry rule through an absolute option status command.
-    const h = journalHarness(row({ type: 'PAUSE_CATALOG_OPTION' }));
-    const adapter = {
-      supportedCommands: ['PAUSE_CATALOG_OPTION'],
-      sendCommand: jest.fn(() => {
-        if (adapter.sendCommand.mock.calls.length === 1) {
-          return Promise.reject(new Error('socket hang up'));
-        }
-        return Promise.resolve({ kind: 'SUCCESS', providerRef: 'ack-2' });
-      }),
-    };
-
-    await drainProviderCommands(
-      h.prisma as never,
-      adapter as never,
-      {} as never,
-      CONN,
-      first,
-    );
-    expect(h.rows[0].status).toBe('PENDING');
-
-    await drainProviderCommands(
-      h.prisma as never,
-      adapter as never,
-      {} as never,
-      CONN,
-      later,
-    );
-    expect(adapter.sendCommand).toHaveBeenCalledTimes(2);
-    expect(h.rows[0].status).toBe('SUCCEEDED');
-  });
+  // All six catalog mutations now stop at the first unknown async effect;
+  // catalog-command-batch.spec and its PG suite prove settlement and ordering.
 
   /*
    * REQUEST_CANCELLATION recusado pelo parceiro nao pode ser mudo: o pedido

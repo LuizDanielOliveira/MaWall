@@ -7,6 +7,53 @@
 const ptBRIntegrations = {
   integrations: {
     center: {
+      commandResolution: {
+        title: "Tentativas de catálogo aguardando confirmação",
+        description:
+          "Estas solicitações ficaram sem resultado definitivo. Novas alterações do mesmo produto aguardam a conclusão da tentativa anterior.",
+        saved:
+          "Decisão registrada com a evidência informada. A tentativa foi encerrada localmente; as próximas alterações seguem as autorizações normais. Nenhum comando foi reenviado.",
+        loading: "Carregando pendências…",
+        loadError: "Não foi possível carregar as pendências.",
+        empty:
+          "Nenhuma tentativa de catálogo com resultado incerto nesta loja.",
+        product: "Produto: {{id}}",
+        option: "Complemento: {{id}}",
+        merchant: "Loja iFood: {{id}}",
+        receipt: "Protocolo do lote: {{id}}",
+        review: "Revisar conclusão",
+        permission:
+          "A resolução exige permissão para gerenciar produtos e configurações.",
+        decision: "Registrar conclusão informada pelo operador",
+        warning:
+          "Use apenas uma confirmação definitiva do iFood para esta solicitação ou lote. O preço ou a disponibilidade atual do produto não comprovam que uma solicitação atrasada terminou. Esta ação encerra a tentativa no MaWall e permite o processamento das próximas alterações; não envia nem repete o comando.",
+        outcome: "Conclusão definitiva no parceiro",
+        choose: "Selecione a conclusão",
+        applied: "Solicitação concluída e aplicada",
+        notApplied: "Solicitação encerrada sem aplicação",
+        evidence:
+          "Evidência de conclusão deste pedido de alteração (protocolo, registro ou confirmação do suporte, com data e hora)",
+        reason: "Motivo da decisão",
+        confirm: "Digite o identificador do comando exibido acima",
+        finality:
+          "Confirmo que a evidência se refere a esta solicitação ou lote e comprova seu encerramento definitivo no parceiro; não estou me baseando apenas no estado atual do produto.",
+        save: "Registrar decisão e liberar próximas alterações",
+        cancel: "Cancelar",
+        reload: "Atualizar pendências",
+        previous: "Anterior",
+        next: "Próxima página",
+        saveError:
+          "Não foi possível registrar a decisão. Atualize a pendência se o comando mudou.",
+        incomplete: "Preencha a evidência, o motivo e todas as confirmações.",
+        types: {
+          UPDATE_CATALOG_ITEM_PRICE: "Alteração de preço",
+          PAUSE_CATALOG_ITEM: "Pausa de produto",
+          RESUME_CATALOG_ITEM: "Retomada de produto",
+          UPDATE_CATALOG_OPTION_PRICE: "Alteração de preço do complemento",
+          PAUSE_CATALOG_OPTION: "Pausa de complemento",
+          RESUME_CATALOG_OPTION: "Retomada de complemento",
+        },
+      },
       catalog: {
         title: "Conecte os serviços da sua loja",
         subtitle: "Escolha uma integração para configurar ou acompanhar.",
@@ -651,7 +698,8 @@ const ptBRIntegrations = {
         lookupPlaceholder: "Cole o id da avaliação",
         lookup: "Abrir avaliação",
         idle: "Escolha o período e clique em Buscar no iFood.",
-        empty: "O iFood não devolveu avaliações neste período (consulta às {{at}}).",
+        empty:
+          "O iFood não devolveu avaliações neste período (consulta às {{at}}).",
         meta: "Página {{page}} de {{pages}} · {{total}} avaliações no período · {{returned}} nesta página · solicitado {{requested}} / retornado {{size}} · lido no iFood às {{at}}",
         order: "Pedido {{order}}",
         publishedAnswer: "Resposta publicada no iFood",
@@ -671,8 +719,10 @@ const ptBRIntegrations = {
         conversation: "Conversa da avaliação",
         limitTest: "100 — testar limite do iFood",
         checkRefusal: "Verificar recusa do iFood",
-        testRefusal: "Confirmo o envio para validar a recusa do iFood neste cenário de homologação.",
-        portalEvidence: "O máximo normal é 50 por página. A opção 100 testa a recusa do parceiro. Os logs para a homologação devem ser obtidos no Developer Portal.",
+        testRefusal:
+          "Confirmo o envio para validar a recusa do iFood neste cenário de homologação.",
+        portalEvidence:
+          "O máximo normal é 50 por página. A opção 100 testa a recusa do parceiro. Os logs para a homologação devem ser obtidos no Developer Portal.",
       },
       readiness: {
         title: "Prontidão para produção",

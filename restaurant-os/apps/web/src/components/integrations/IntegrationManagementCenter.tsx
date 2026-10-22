@@ -81,6 +81,7 @@ import {
   formatNumber,
 } from "../../ui/formatters";
 import { CatalogImportPanel } from "./CatalogImportPanel";
+import { CatalogCommandResolutionPanel } from "./CatalogCommandResolutionPanel";
 import { CatalogPublicationPanel } from "./CatalogPublicationPanel";
 import { ChannelPricePanel } from "./ChannelPricePanel";
 import {
@@ -1532,6 +1533,15 @@ export function IntegrationManagementCenter({
                     key={`widget-${selected.publicId}`}
                     token={token as string}
                     connection={selected}
+                  />
+                )}
+
+              {(!hubExperience || activeTab === "catalog") &&
+                selected.provider === "ifood" && (
+                  <CatalogCommandResolutionPanel
+                    key={selected.publicId}
+                    token={token as string}
+                    publicId={selected.publicId}
                   />
                 )}
 

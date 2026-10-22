@@ -79,6 +79,12 @@ import {
 } from './contracts/integration-adapter';
 import { deriveCommandIdempotencyKey } from './provider-command-journal';
 import { claimCatalogCommands } from './catalog-command-claim';
+import {
+  expireCatalogClaims,
+  reconcileCatalogCommands,
+  recordCatalogAcceptance,
+  writeCatalogOutcome,
+} from './catalog-command-settlement';
 import { electCatalogCommands } from './catalog-command-election';
 import {
   dispatchProviderCommand,
@@ -92,6 +98,7 @@ import {
   CATALOG_COMMAND_BATCH_LIMIT,
   catalogCommandBatchId,
   isCatalogBatchCommand,
+  isCatalogMutationCommand,
 } from './catalog-command-batch';
 import {
   resolveAuthority,
@@ -3685,11 +3692,14 @@ export function prismaProviderCommandStore(
   now = new Date(),
 ): ProviderCommandStore {
   return {
+    async recordCatalogAcceptance(commands, receipts) {
+      await recordCatalogAcceptance(prisma, tenantId, commands, receipts);
+    },
     async claimBatch(commands) {
       return claimCatalogCommands(prisma, tenantId, commands, now);
     },
     async claim(command) {
-      if (isCatalogBatchCommand(command.type))
+      if (isCatalogMutationCommand(command.type))
         return claimCatalogCommands(prisma, tenantId, [command], now);
       const claimed = await prisma.providerCommandJournal.updateMany({
         where: {
@@ -3702,7 +3712,16 @@ export function prismaProviderCommandStore(
       });
       return claimed.count === 1;
     },
-    async writeOutcome(command, transition, now) {
+    async writeOutcome(command, transition, now, receipt) {
+      if (isCatalogMutationCommand(command.type))
+        return writeCatalogOutcome(
+          prisma,
+          tenantId,
+          command,
+          transition,
+          now,
+          receipt,
+        );
       // O tenant literal custa nada e impede o update de alcancar diario de
       // outro cliente.
       const written = await prisma.providerCommandJournal.updateMany({
@@ -3967,7 +3986,7 @@ export async function drainProviderCommands(
               }
             : {}),
         },
-        supported,
+        supported.filter((type) => !isCatalogMutationCommand(type)),
         new Date(now.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
       ),
       ...(supported.includes(ProviderCommandType.ANSWER_REVIEW)
@@ -3976,6 +3995,16 @@ export async function drainProviderCommands(
     },
     data: { status: ProviderCommandStatus.PENDING },
   });
+
+  if (supported.some(isCatalogMutationCommand)) {
+    await expireCatalogClaims(
+      prisma,
+      context,
+      now,
+      new Date(now.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
+    );
+    await reconcileCatalogCommands(prisma, adapter, context, now);
+  }
 
   const due = await prisma.providerCommandJournal.findMany({
     where: {
@@ -3993,7 +4022,7 @@ export async function drainProviderCommands(
               }
             : {}),
         },
-        supported.filter((type) => !isCatalogBatchCommand(type)),
+        supported.filter((type) => !isCatalogMutationCommand(type)),
         now,
       ),
       ...(supported.includes(ProviderCommandType.ANSWER_REVIEW)

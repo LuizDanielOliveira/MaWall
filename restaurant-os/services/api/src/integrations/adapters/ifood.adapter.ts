@@ -30,6 +30,9 @@ import {
   type AdapterContext,
   type AdapterCommand,
   type CatalogCommandOutcome,
+  type CatalogBatchHooks,
+  type CatalogCommandReceipt,
+  type CatalogRemoteReceipt,
   type AdapterWebhookRequest,
   type AdapterWebhookResult,
   type HttpRequest,
@@ -975,6 +978,7 @@ function readCatalogBatchId(body: unknown): string | null {
 type CatalogBatchResult = {
   resourceId: string;
   ok: boolean;
+  refused: boolean;
   detail: string;
 };
 
@@ -1012,13 +1016,19 @@ function readBatchText(...values: unknown[]): string {
  */
 function readCatalogBatchView(body: unknown): CatalogBatchView {
   const source = (body ?? {}) as Record<string, unknown>;
+  const conflictingStatus =
+    typeof source.status === 'string' &&
+    typeof source.batchStatus === 'string' &&
+    source.status.trim().toUpperCase() !==
+      source.batchStatus.trim().toUpperCase();
   const rawStatus = readBatchText(source.status, source.batchStatus)
     .trim()
     .toUpperCase();
-  const state: CatalogBatchView['state'] =
-    rawStatus === 'COMPLETED' ||
-    rawStatus === 'FINISHED' ||
-    rawStatus === 'DONE'
+  const state: CatalogBatchView['state'] = conflictingStatus
+    ? 'PROCESSING'
+    : rawStatus === 'COMPLETED' ||
+        rawStatus === 'FINISHED' ||
+        rawStatus === 'DONE'
       ? 'COMPLETED'
       : rawStatus === 'FAILED' || rawStatus === 'ERROR'
         ? 'FAILED'
@@ -1027,12 +1037,25 @@ function readCatalogBatchView(body: unknown): CatalogBatchView {
     ? (source.results as Array<Record<string, unknown>>)
     : [];
   const results = rawResults.map((entry) => {
-    const verdict = readBatchText(entry.result, entry.status)
+    const conflictingVerdict =
+      typeof entry.result === 'string' &&
+      typeof entry.status === 'string' &&
+      entry.result.trim().toUpperCase() !== entry.status.trim().toUpperCase();
+    const conflictingIdentity =
+      typeof entry.resourceId === 'string' &&
+      typeof entry.id === 'string' &&
+      entry.resourceId !== entry.id;
+    const verdict = (
+      conflictingVerdict ? '' : readBatchText(entry.result, entry.status)
+    )
       .trim()
       .toUpperCase();
     return {
-      resourceId: readBatchText(entry.resourceId, entry.id),
+      resourceId: conflictingIdentity
+        ? ''
+        : readBatchText(entry.resourceId, entry.id),
       ok: verdict === 'SUCCESS' || verdict === 'SUCCEEDED' || verdict === 'OK',
+      refused: ['ERROR', 'FAILED', 'FAILURE', 'REJECTED'].includes(verdict),
       detail: verdict
         ? `${verdict}: ${describeProviderError(entry.error ?? entry.message ?? entry)}`
         : describeProviderError(entry),
@@ -1984,6 +2007,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     string,
     {
       expiresAtMs: number;
+      scopeKey: string;
       snapshot: Awaited<ReturnType<IfoodAdapter['fetchPartnerCatalog']>>;
     }
   >();
@@ -2467,12 +2491,21 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
   private async cachedPartnerCatalog(context: AdapterContext) {
     // Every network read/write is still authorized by the module-scoped transport gate.
     const key = context.connectionId;
+    const scopeKey = JSON.stringify([
+      context.tenantId,
+      context.branchId,
+      context.connectionId,
+      context.config.merchantId,
+      context.executionRevision,
+    ]);
     const nowMs = Date.now();
     const cached = this.catalogSnapshotCache.get(key);
-    if (cached && cached.expiresAtMs > nowMs) return cached.snapshot;
+    if (cached && cached.scopeKey === scopeKey && cached.expiresAtMs > nowMs)
+      return cached.snapshot;
     const snapshot = await this.fetchPartnerCatalog(context);
     this.catalogSnapshotCache.set(key, {
       expiresAtMs: nowMs + CATALOG_SNAPSHOT_CACHE_TTL_MS,
+      scopeKey,
       snapshot,
     });
     return snapshot;
@@ -2982,12 +3015,18 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
   async sendCatalogBatch(
     context: AdapterContext,
     commands: readonly AdapterCommand[],
+    hooks?: CatalogBatchHooks,
   ): Promise<CatalogCommandOutcome[]> {
     let accepted = false;
+    let writeStarted = false;
     const outcomes = new Map<string, CommandOutcome>();
+    const receipts = new Map<string, CatalogRemoteReceipt>();
     const finish = () =>
       commands.map((command) => ({
         idempotencyKey: command.idempotencyKey,
+        ...(receipts.has(command.idempotencyKey)
+          ? { receipt: receipts.get(command.idempotencyKey)! }
+          : {}),
         outcome: outcomes.get(command.idempotencyKey) ?? {
           kind: 'UNKNOWN' as const,
           error: 'IFOOD_CATALOG_BATCH_UNCONFIRMED:missing outcome',
@@ -3067,17 +3106,12 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
           });
           return false;
         }
-        const unchanged = isPrice
-          ? entry.item.priceCents === entry.priceCents
-          : entry.item.status === status;
-        if (unchanged)
-          outcomes.set(entry.command.idempotencyKey, {
-            kind: 'SUCCESS',
-            providerRef: `CATALOG_UNCHANGED:${entry.resourceId}`,
-          });
-        return !unchanged;
+        // The cache establishes identity only. Another worker or an audited
+        // resolution may have changed this resource since the cached read.
+        return true;
       });
       if (!changed.length) return finish();
+      writeStarted = true;
       const response = await this.withFreshTokenOn401(context, (token) =>
         this.http(context).request({
           method: 'PATCH',
@@ -3106,52 +3140,60 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       if (response.status < 200 || response.status >= 300)
         return settleRemaining({
           kind:
-            response.status >= 500 || response.status === 429
-              ? 'TRANSIENT'
-              : 'PERMANENT',
+            response.status >= 500
+              ? 'UNKNOWN'
+              : response.status === 429
+                ? 'TRANSIENT'
+                : 'PERMANENT',
           error: describePartnerRejection(response.status, response.body),
         });
       accepted = true;
       const batchId = readCatalogBatchId(response.body);
+      for (const entry of changed)
+        receipts.set(entry.command.idempotencyKey, {
+          batchId,
+          resourceId: entry.resourceId,
+        });
+      await hooks?.onAccepted(
+        changed.map((entry) => ({
+          idempotencyKey: entry.command.idempotencyKey,
+          receipt: receipts.get(entry.command.idempotencyKey)!,
+        })),
+      );
       if (!batchId)
         return settleRemaining({
           kind: 'UNKNOWN',
           error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:missing batchId`,
         });
 
-      let view: CatalogBatchView;
-      for (let attempt = 0; ; attempt += 1) {
-        const result = await this.withFreshTokenOn401(context, (token) =>
-          this.http(context).request({
-            method: 'GET',
-            url: `${IFOOD_BASE_URL}${CATALOG_BATCH_PATH(merchantId, batchId)}`,
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-        );
-        if (result.status < 200 || result.status >= 300)
-          return settleRemaining({
-            kind: 'UNKNOWN',
-            error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId} HTTP ${result.status}`,
-          });
-        view = readCatalogBatchView(result.body);
-        if (view.state !== 'PROCESSING') break;
-        if (attempt >= CATALOG_BATCH_POLL_BACKOFF_MS.length) break;
-        await sleep(CATALOG_BATCH_POLL_BACKOFF_MS[attempt]);
-      }
+      // One immediate read. A still-running batch is resumed by the durable
+      // GET-only scheduler, avoiding a burst of polls or another PATCH.
+      const result = await this.withFreshTokenOn401(context, (token) =>
+        this.http(context).request({
+          method: 'GET',
+          url: `${IFOOD_BASE_URL}${CATALOG_BATCH_PATH(merchantId, batchId)}`,
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      );
+      if (result.status < 200 || result.status >= 300)
+        return settleRemaining({
+          kind: 'UNKNOWN',
+          error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId} HTTP ${result.status}`,
+        });
+      const view = readCatalogBatchView(result.body);
       for (const entry of changed) {
         const results = view.results.filter(
           (result) => result.resourceId === entry.resourceId,
         );
         let outcome: CommandOutcome;
-        if (view.state === 'PROCESSING' || results.length !== 1) {
+        if (
+          view.state !== 'COMPLETED' ||
+          results.length !== 1 ||
+          (!results[0].ok && !results[0].refused)
+        ) {
           outcome = {
             kind: 'UNKNOWN',
             error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId}:${entry.resourceId}`,
-          };
-        } else if (view.state === 'FAILED') {
-          outcome = {
-            kind: 'PERMANENT',
-            error: `${IFOOD_CATALOG_BATCH_FAILED_CODE}:${batchId}`,
           };
         } else if (!results[0].ok) {
           outcome = {
@@ -3167,13 +3209,80 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       }
       return finish();
     } catch (error) {
+      const failure = commandOutcomeFromError(
+        error,
+        'ifood catalog batch falhou',
+      );
       return settleRemaining(
         accepted
           ? {
               kind: 'UNKNOWN',
               error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:poll failed after acceptance`,
             }
-          : commandOutcomeFromError(error, 'ifood catalog batch falhou'),
+          : !writeStarted && failure.kind === 'UNKNOWN'
+            ? { kind: 'TRANSIENT', error: failure.error }
+            : failure,
+      );
+    }
+  }
+
+  async reconcileCatalogBatch(
+    context: AdapterContext,
+    receipts: readonly CatalogCommandReceipt[],
+    preserveSnapshot = false,
+  ): Promise<CatalogCommandOutcome[]> {
+    const batchId = receipts[0]?.receipt.batchId;
+    const unknown = (error: string): CatalogCommandOutcome[] =>
+      receipts.map((entry) => ({
+        ...entry,
+        outcome: { kind: 'UNKNOWN', error },
+      }));
+    if (
+      !batchId ||
+      receipts.some(
+        (entry) =>
+          entry.receipt.batchId !== batchId || !entry.receipt.resourceId,
+      )
+    )
+      return unknown('IFOOD_CATALOG_BATCH_RECEIPT_INVALID');
+    try {
+      const merchantId = this.merchantId(context);
+      const result = await this.withFreshTokenOn401(context, (token) =>
+        this.http(context).request({
+          method: 'GET',
+          url: `${IFOOD_BASE_URL}${CATALOG_BATCH_PATH(merchantId, batchId)}`,
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      );
+      if (result.status < 200 || result.status >= 300)
+        return unknown(
+          `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId} HTTP ${result.status}`,
+        );
+      const view = readCatalogBatchView(result.body);
+      // A prior cached price/status predates the late remote confirmation.
+      if (!preserveSnapshot) this.forgetCatalogSnapshot(context);
+      return receipts.map((entry) => {
+        const matches = view.results.filter(
+          (result) => result.resourceId === entry.receipt.resourceId,
+        );
+        let outcome: CommandOutcome = {
+          kind: 'UNKNOWN',
+          error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId}:${entry.receipt.resourceId}`,
+        };
+        if (view.state === 'COMPLETED' && matches.length === 1) {
+          if (matches[0].ok)
+            outcome = { kind: 'SUCCESS', providerRef: batchId };
+          else if (matches[0].refused)
+            outcome = {
+              kind: 'PERMANENT',
+              error: `${IFOOD_CATALOG_BATCH_FAILED_CODE}:${batchId} ${matches[0].detail}`,
+            };
+        }
+        return { ...entry, outcome };
+      });
+    } catch {
+      return unknown(
+        `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId}:confirmation unavailable`,
       );
     }
   }
@@ -3456,7 +3565,11 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     context: AdapterContext,
     optionId: string,
     status: 'AVAILABLE' | 'UNAVAILABLE',
+    idempotencyKey: string,
+    hooks?: CatalogBatchHooks,
   ): Promise<CommandOutcome> {
+    let writeStarted = false;
+    let accepted = false;
     try {
       const merchantId = this.merchantId(context);
       const partner = await this.cachedPartnerCatalog(context);
@@ -3471,12 +3584,8 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
           error: `IFOOD_OPTION_NOT_IN_CATALOG:${optionId}`,
         };
       }
-      if (options.every((option) => option.status === status)) {
-        // Ja esta como pedido em toda aparicao: repetir gastaria cota e um
-        // retry ficaria em loop sobre um estado ja correto.
-        return { kind: 'SUCCESS', providerRef: `OPTION:${status}:${optionId}` };
-      }
-
+      // Identity may be cached; value/status is never proof of a no-op.
+      writeStarted = true;
       const response = await this.withFreshTokenOn401(context, (token) =>
         this.http(context).request({
           method: 'PATCH',
@@ -3489,40 +3598,45 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         }),
       );
       if (response.status >= 200 && response.status < 300) {
-        // Mesmo lote assincrono do item: 2xx e aceite, nao aplicacao.
-        const settlement = await this.settleCatalogBatch(
-          context,
-          merchantId,
-          response.body,
-          optionId,
-        );
-        if (settlement.kind === 'REFUSED') {
-          return { kind: 'PERMANENT', error: settlement.error };
-        }
-        if (settlement.kind === 'UNCONFIRMED') {
-          return { kind: 'UNKNOWN', error: settlement.error };
-        }
-        for (const option of options) option.status = status;
-        return {
-          kind: 'SUCCESS',
-          providerRef:
-            settlement.kind === 'CONFIRMED'
-              ? `OPTION:${status}:${optionId}:${settlement.batchId}`
-              : `OPTION:${status}:${optionId}`,
+        accepted = true;
+        const receipt = {
+          batchId: readCatalogBatchId(response.body),
+          resourceId: optionId,
         };
+        await hooks?.onAccepted([{ idempotencyKey, receipt }]);
+        const [result] = await this.reconcileCatalogBatch(
+          context,
+          [{ idempotencyKey, receipt }],
+          true,
+        );
+        if (result.outcome.kind === 'SUCCESS') {
+          for (const option of options) option.status = status;
+        }
+        return result.outcome;
       }
       if (response.status >= 500 || response.status === 429) {
-        return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
+        return {
+          kind: response.status >= 500 ? 'UNKNOWN' : 'TRANSIENT',
+          error: `HTTP ${response.status}`,
+        };
       }
       return {
         kind: 'PERMANENT',
         error: describePartnerRejection(response.status, response.body),
       };
     } catch (error) {
-      return commandOutcomeFromError(
+      const failure = commandOutcomeFromError(
         error,
-        `ifood option status ${status} falhou`,
+        'ifood option mutation falhou',
       );
+      if (accepted)
+        return {
+          kind: 'UNKNOWN',
+          error: 'IFOOD_CATALOG_BATCH_UNCONFIRMED:accepted option',
+        };
+      return !writeStarted && failure.kind === 'UNKNOWN'
+        ? { kind: 'TRANSIENT', error: failure.error }
+        : failure;
     }
   }
 
@@ -3538,6 +3652,8 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     context: AdapterContext,
     optionId: string,
     priceCents: unknown,
+    idempotencyKey: string,
+    hooks?: CatalogBatchHooks,
   ): Promise<CommandOutcome> {
     if (!Number.isSafeInteger(priceCents) || (priceCents as number) < 0) {
       return {
@@ -3546,6 +3662,8 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       };
     }
     const targetCents = priceCents as number;
+    let writeStarted = false;
+    let accepted = false;
     try {
       const merchantId = this.merchantId(context);
       const partner = await this.cachedPartnerCatalog(context);
@@ -3556,12 +3674,8 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
           error: `IFOOD_OPTION_NOT_IN_CATALOG:${optionId}`,
         };
       }
-      if (options.every((option) => option.priceCents === targetCents)) {
-        return {
-          kind: 'SUCCESS',
-          providerRef: `OPTION_PRICE:${targetCents}:${optionId}`,
-        };
-      }
+      // Identity may be cached; value/status is never proof of a no-op.
+      writeStarted = true;
       const response = await this.withFreshTokenOn401(context, (token) =>
         this.http(context).request({
           method: 'PATCH',
@@ -3577,36 +3691,45 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         }),
       );
       if (response.status >= 200 && response.status < 300) {
-        const settlement = await this.settleCatalogBatch(
-          context,
-          merchantId,
-          response.body,
-          optionId,
-        );
-        if (settlement.kind === 'REFUSED') {
-          return { kind: 'PERMANENT', error: settlement.error };
-        }
-        if (settlement.kind === 'UNCONFIRMED') {
-          return { kind: 'UNKNOWN', error: settlement.error };
-        }
-        for (const option of options) option.priceCents = targetCents;
-        return {
-          kind: 'SUCCESS',
-          providerRef:
-            settlement.kind === 'CONFIRMED'
-              ? `OPTION_PRICE:${targetCents}:${optionId}:${settlement.batchId}`
-              : `OPTION_PRICE:${targetCents}:${optionId}`,
+        accepted = true;
+        const receipt = {
+          batchId: readCatalogBatchId(response.body),
+          resourceId: optionId,
         };
+        await hooks?.onAccepted([{ idempotencyKey, receipt }]);
+        const [result] = await this.reconcileCatalogBatch(
+          context,
+          [{ idempotencyKey, receipt }],
+          true,
+        );
+        if (result.outcome.kind === 'SUCCESS') {
+          for (const option of options) option.priceCents = targetCents;
+        }
+        return result.outcome;
       }
       if (response.status >= 500 || response.status === 429) {
-        return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
+        return {
+          kind: response.status >= 500 ? 'UNKNOWN' : 'TRANSIENT',
+          error: `HTTP ${response.status}`,
+        };
       }
       return {
         kind: 'PERMANENT',
         error: describePartnerRejection(response.status, response.body),
       };
     } catch (error) {
-      return commandOutcomeFromError(error, 'ifood option price falhou');
+      const failure = commandOutcomeFromError(
+        error,
+        'ifood option mutation falhou',
+      );
+      if (accepted)
+        return {
+          kind: 'UNKNOWN',
+          error: 'IFOOD_CATALOG_BATCH_UNCONFIRMED:accepted option',
+        };
+      return !writeStarted && failure.kind === 'UNKNOWN'
+        ? { kind: 'TRANSIENT', error: failure.error }
+        : failure;
     }
   }
 
@@ -3777,6 +3900,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       idempotencyKey: string;
       payload?: Record<string, unknown>;
     },
+    hooks?: CatalogBatchHooks,
   ): Promise<CommandOutcome> {
     // ===== CORTE DE 8 HORAS, LADO DA ESCRITA (29/08/2026) =====
     //
@@ -3877,6 +4001,8 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         (command.type as string) === 'PAUSE_CATALOG_OPTION'
           ? 'UNAVAILABLE'
           : 'AVAILABLE',
+        command.idempotencyKey,
+        hooks,
       );
     }
     if ((command.type as string) === 'UPDATE_CATALOG_OPTION_PRICE') {
@@ -3884,6 +4010,8 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         context,
         command.externalId,
         command.payload?.priceCents,
+        command.idempotencyKey,
+        hooks,
       );
     }
 

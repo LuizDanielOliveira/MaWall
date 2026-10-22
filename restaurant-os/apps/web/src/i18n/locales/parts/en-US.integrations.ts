@@ -4,6 +4,53 @@ import type { IntegrationsResource } from "./pt-BR.integrations";
 const enUSIntegrations: IntegrationsResource = {
   integrations: {
     center: {
+      commandResolution: {
+        title: "Catalog attempts awaiting confirmation",
+        description:
+          "These requests have no final outcome. Further changes to the same product wait for the earlier attempt to finish.",
+        saved:
+          "Decision recorded with the supplied evidence. The attempt was closed locally; subsequent changes remain subject to normal authorization. No command was resent.",
+        loading: "Loading pending attempts…",
+        loadError: "Unable to load pending attempts.",
+        empty:
+          "No catalog attempts with an uncertain outcome for this merchant.",
+        product: "Product: {{id}}",
+        option: "Option: {{id}}",
+        merchant: "iFood merchant: {{id}}",
+        receipt: "Batch receipt: {{id}}",
+        review: "Review final outcome",
+        permission:
+          "Resolution requires product and settings management permissions.",
+        decision: "Record the operator-reported final outcome",
+        warning:
+          "Use only a definitive iFood confirmation for this request or batch. Current product price or availability does not prove that a delayed request has finished. This action closes the attempt in MaWall and allows subsequent changes to proceed; it does not send or repeat the command.",
+        outcome: "Final outcome at the partner",
+        choose: "Select the final outcome",
+        applied: "Request completed and applied",
+        notApplied: "Request terminated without applying",
+        evidence:
+          "Evidence of this change request's final outcome (receipt, record or support confirmation, with date and time)",
+        reason: "Reason for the decision",
+        confirm: "Enter the command identifier shown above",
+        finality:
+          "I confirm the evidence refers to this request or batch and establishes its final completion at the partner; I am not relying only on the product's current state.",
+        save: "Record decision and release subsequent changes",
+        cancel: "Cancel",
+        reload: "Refresh pending attempts",
+        previous: "Previous",
+        next: "Next page",
+        saveError:
+          "Unable to record the decision. Refresh the pending attempt if the command changed.",
+        incomplete: "Provide evidence, a reason and all confirmations.",
+        types: {
+          UPDATE_CATALOG_ITEM_PRICE: "Price change",
+          PAUSE_CATALOG_ITEM: "Pause product",
+          RESUME_CATALOG_ITEM: "Resume product",
+          UPDATE_CATALOG_OPTION_PRICE: "Option price change",
+          PAUSE_CATALOG_OPTION: "Pause option",
+          RESUME_CATALOG_OPTION: "Resume option",
+        },
+      },
       catalog: {
         title: "Connect your store's services",
         subtitle: "Choose an integration to set up or review.",
@@ -652,8 +699,10 @@ const enUSIntegrations: IntegrationsResource = {
         conversation: "Review conversation",
         limitTest: "100 — test iFood limit",
         checkRefusal: "Check iFood rejection",
-        testRefusal: "I confirm submission to verify the iFood rejection in this homologation scenario.",
-        portalEvidence: "The regular limit is 50 per page. Selecting 100 tests the provider rejection. Obtain homologation request logs from the Developer Portal.",
+        testRefusal:
+          "I confirm submission to verify the iFood rejection in this homologation scenario.",
+        portalEvidence:
+          "The regular limit is 50 per page. Selecting 100 tests the provider rejection. Obtain homologation request logs from the Developer Portal.",
       },
       readiness: {
         title: "Production readiness",

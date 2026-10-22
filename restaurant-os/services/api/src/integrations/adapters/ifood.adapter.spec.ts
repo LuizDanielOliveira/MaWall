@@ -1954,14 +1954,23 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
     it('pausa o complemento por PATCH /options/status com o nosso id', async () => {
       const { adapter, calls } = buildAdapter({
         ...catalogStubs(),
-        '/options/status': [{ status: 200 }],
+        '/options/status': [{ status: 202, body: { batchId: 'option-batch' } }],
+        '/batch/': [
+          {
+            status: 200,
+            body: {
+              status: 'COMPLETED',
+              results: [{ resourceId: 'mod-1', result: 'SUCCESS' }],
+            },
+          },
+        ],
       });
 
       const outcome = await adapter.sendCommand(context, pauseOption);
 
       expect(outcome).toEqual({
         kind: 'SUCCESS',
-        providerRef: 'OPTION:UNAVAILABLE:mod-1',
+        providerRef: 'option-batch',
       });
       const patch = calls.find((call) => call.url.endsWith('/options/status'));
       expect(patch?.method).toBe('PATCH');
@@ -1980,7 +1989,16 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       // complemento ficaria pausado na loja.
       const { adapter, calls } = buildAdapter({
         ...catalogStubs(),
-        '/options/status': [{ status: 200 }],
+        '/options/status': [{ status: 202, body: { batchId: 'option-batch' } }],
+        '/batch/': [
+          {
+            status: 200,
+            body: {
+              status: 'COMPLETED',
+              results: [{ resourceId: 'mod-1', result: 'SUCCESS' }],
+            },
+          },
+        ],
       });
 
       await adapter.sendCommand(context, pauseOption);
@@ -1992,24 +2010,33 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
 
       expect(outcome).toEqual({
         kind: 'SUCCESS',
-        providerRef: 'OPTION:AVAILABLE:mod-1',
+        providerRef: 'option-batch',
       });
       expect(
         calls.filter((call) => call.url.endsWith('/options/status')).length,
       ).toBe(2);
     });
 
-    it('complemento ja no estado pedido e sucesso SEM PATCH', async () => {
-      const { adapter, calls } = buildAdapter(
-        catalogStubs({ status: 'UNAVAILABLE' }),
+    it('does not infer an option no-op from a cached value', async () => {
+      const { adapter, calls } = buildAdapter({
+        ...catalogStubs({ status: 'UNAVAILABLE' }),
+        '/options/status': [{ status: 202, body: { batchId: 'option-batch' } }],
+        '/batch/': [
+          {
+            status: 200,
+            body: {
+              status: 'COMPLETED',
+              results: [{ resourceId: 'mod-1', result: 'SUCCESS' }],
+            },
+          },
+        ],
+      });
+      expect((await adapter.sendCommand(context, pauseOption)).kind).toBe(
+        'SUCCESS',
       );
-
-      const outcome = await adapter.sendCommand(context, pauseOption);
-
-      expect(outcome.kind).toBe('SUCCESS');
-      expect(calls.some((call) => call.url.endsWith('/options/status'))).toBe(
-        false,
-      );
+      expect(
+        calls.filter((call) => call.url.endsWith('/options/status')),
+      ).toHaveLength(1);
     });
 
     it('complemento fora do catalogo do parceiro e recusa definitiva', async () => {
@@ -2029,7 +2056,16 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
     it('preco do complemento vai em reais no PATCH /options/price', async () => {
       const { adapter, calls } = buildAdapter({
         ...catalogStubs(),
-        '/options/price': [{ status: 200 }],
+        '/options/price': [{ status: 202, body: { batchId: 'option-batch' } }],
+        '/batch/': [
+          {
+            status: 200,
+            body: {
+              status: 'COMPLETED',
+              results: [{ resourceId: 'mod-1', result: 'SUCCESS' }],
+            },
+          },
+        ],
       });
 
       const outcome = await adapter.sendCommand(context, {
@@ -2041,7 +2077,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
 
       expect(outcome).toEqual({
         kind: 'SUCCESS',
-        providerRef: 'OPTION_PRICE:450:mod-1',
+        providerRef: 'option-batch',
       });
       const patch = calls.find((call) => call.url.endsWith('/options/price'));
       expect(patch?.method).toBe('PATCH');
@@ -2067,7 +2103,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       expect(calls).toHaveLength(0);
     });
 
-    it('4xx e recusa classificada; 5xx e transitorio', async () => {
+    it('4xx e recusa classificada; 5xx preserva efeito incerto', async () => {
       const rejected = buildAdapter({
         ...catalogStubs(),
         '/options/status': [
@@ -2089,7 +2125,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       });
       expect(
         (await unavailable.adapter.sendCommand(context, pauseOption)).kind,
-      ).toBe('TRANSIENT');
+      ).toBe('UNKNOWN');
     });
   });
 
@@ -2376,9 +2412,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       });
 
       expect(outcome.kind).toBe('UNKNOWN');
-      expect(outcome.kind === 'UNKNOWN' && outcome.error).toContain(
-        'GET do lote respondeu HTTP 404',
-      );
+      expect(outcome.kind === 'UNKNOWN' && outcome.error).toContain('HTTP 404');
     });
 
     it('o complemento confirmado pelo lote carrega o batchId no recibo', async () => {
@@ -2390,7 +2424,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
 
       expect(await adapter.sendCommand(context, pauseOption)).toEqual({
         kind: 'SUCCESS',
-        providerRef: 'OPTION:UNAVAILABLE:mod-1:lote-9',
+        providerRef: 'lote-9',
       });
     });
 
