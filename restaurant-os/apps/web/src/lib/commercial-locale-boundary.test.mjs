@@ -3,6 +3,7 @@ import test from "node:test";
 import { createInstance } from "i18next";
 import { catalogValue, loadCatalogCore, loadCatalogWithParts } from "./locale-catalog.mjs";
 import { registerTsxHooks } from "./testing/mount-tsx.mjs";
+import { loadComponent, mount } from "./test-support/component-harness.mjs";
 
 registerTsxHooks();
 
@@ -27,6 +28,40 @@ for (const route of ["settings", "platform"]) {
       assert.ok(Object.keys(catalogValue(catalog, prefix)).length >= 19);
     }
   });
+}
+
+for (const route of ["settings", "platform"]) {
+  for (const locale of Object.keys(examples)) {
+    test(`${route} renders shared usage states on a fresh ${locale} locale without loading another route`, async () => {
+      const instance = createInstance();
+      await instance.init({
+        lng: locale,
+        fallbackLng: false,
+        resources: { [locale]: { translation: await loadCatalogWithParts(locale, [route]) } },
+      });
+      const { UsageMeter } = loadComponent("components/commercial/SubscriptionPanel.tsx", {
+        "react-i18next": { useTranslation: () => ({ t: instance.t.bind(instance) }) },
+        "../../lib/api": { api: {} },
+        "./SubscriptionSelfService": { SubscriptionSelfService: () => null },
+        "../../ui/formatters": { formatNumber: String },
+      });
+      const cases = [
+        { capability: "impact.analytics", enabled: true, limit: null, expected: locale === "pt-BR" ? "Incluído no plano" : "Included in your plan" },
+        { capability: "feature.delivery", enabled: false, limit: null, expected: locale === "pt-BR" ? "Fora do plano" : "Not included" },
+        { capability: "ai.requests.monthly", enabled: true, limit: null, expected: locale === "pt-BR" ? "7 em uso" : "7 in use" },
+        { capability: "ai.cost.daily.cents", enabled: true, limit: 100, expected: locale === "pt-BR" ? "7 centavos / 100 centavos" : "7 cents / 100 cents" },
+      ];
+      for (const { expected, ...entitlement } of cases) {
+        const screen = await mount(UsageMeter, { entitlement, consumed: 5, reserved: 2 });
+        try {
+          assert.equal(screen.element.querySelector("article > strong").textContent, expected);
+          assert.doesNotMatch(screen.element.textContent, /(?:settings\.businessWorkspace|commercial\.subscription)\./);
+        } finally {
+          await screen.unmount();
+        }
+      }
+    });
+  }
 }
 
 test("loading either route first and changing language keeps consumption and shared subscription text", async () => {

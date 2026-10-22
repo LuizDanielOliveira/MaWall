@@ -160,7 +160,9 @@ const testedPages = [
     consultation: true,
   },
   { path: "/app/onboarding", readySelector: "#onboarding-title" },
-  { path: "/app/settings", readySelector: ".set-page", consultation: true },
+  // The outer .set-page exists while its lazy editor still shows the fallback.
+  // Capture only after the actual settings shell has mounted.
+  { path: "/app/settings", readySelector: ".set-page .skit-shell", consultation: true },
   {
     path: "/app/settings/subscription",
     readySelector: "#subscription-title",
@@ -10452,6 +10454,17 @@ async function browserInteractionAudit(pathname) {
   }
 
   if (pathname === "/app/settings") {
+    // A completed exit must stay hidden. An exit animation selector must not
+    // override [hidden] and leave the closed mobile preview over the editors.
+    const hiddenPreviews = [...document.querySelectorAll(".skit-preview[hidden]")];
+    const hiddenPreviewVisible = hiddenPreviews.some(isVisible);
+    result.checks.push({
+      name: "settings-hidden-preview",
+      hiddenPreviews: hiddenPreviews.length,
+      hiddenPreviewVisible,
+    });
+    if (hiddenPreviewVisible)
+      failures.push("settings closed preview remains visibly over the page");
     // Settings and Storefront now share a section menu in their breadcrumb.
     // Open the visible control and use its aria-controls target, just as an
     // operator does; the removed .set-nav sidebar proves nothing about access.

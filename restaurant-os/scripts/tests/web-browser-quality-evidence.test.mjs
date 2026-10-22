@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createRequire } from "node:module";
 import test from "node:test";
 import {
   auditStructuralBaseline,
@@ -26,6 +27,25 @@ import {
 } from "../lib/web-browser-quality-evidence.mjs";
 
 const runId = "quality-test-run";
+
+test("settings readiness excludes the lazy fallback in every viewport", () => {
+  const requireWeb = createRequire(new URL("../../apps/web/package.json", import.meta.url));
+  const { JSDOM } = requireWeb("jsdom");
+  const dom = new JSDOM('<main><div class="set-page"><div class="set-body"><p class="skit-loading" role="status">Carregando configurações…</p></div></div></main>');
+  try {
+    const settingsCases = fullBrowserQualityCaseMatrix.filter((entry) => entry.path === "/app/settings");
+    assert.equal(settingsCases.length, 7);
+    for (const entry of settingsCases) {
+      assert.equal(dom.window.document.querySelector(entry.page.readySelector), null, `${entry.id} must not accept the lazy fallback`);
+    }
+    dom.window.document.querySelector(".set-body").innerHTML = '<section class="skit-shell"><button>Ver como aparece</button></section>';
+    for (const entry of settingsCases) {
+      assert.equal(dom.window.document.querySelector(entry.page.readySelector)?.className, "skit-shell", `${entry.id} waits for the editor shell`);
+    }
+  } finally {
+    dom.window.close();
+  }
+});
 
 test("canonical 185-case matrix partitions every N without duplicates or gaps", () => {
   assert.equal(

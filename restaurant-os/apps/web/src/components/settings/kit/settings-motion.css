@@ -173,7 +173,7 @@
     animation: skit-panel-enter var(--ros-duration-drawer)
       var(--ros-ease-drawer) both;
   }
-  .skit-shell .skit-preview[data-motion-state="closing"] {
+  .skit-shell .skit-preview[data-motion-state="closing"]:not([hidden]) {
     display: grid;
     position: fixed;
     z-index: var(--ros-z-modal);

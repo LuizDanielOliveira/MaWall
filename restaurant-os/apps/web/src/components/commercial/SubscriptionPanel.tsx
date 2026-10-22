@@ -283,7 +283,7 @@ export function UsageMeter({
   const { t } = useTranslation();
   const used = consumed + reserved;
   const formatUsage = (value: number) => entitlement.capability === "ai.cost.daily.cents"
-    ? t("settings.businessWorkspace.plan.cents", { value: formatNumber(value) }) : formatNumber(value);
+    ? t("commercial.subscription.cents", { value: formatNumber(value) }) : formatNumber(value);
   const percentage = entitlement.limit && entitlement.limit > 0
     ? Math.min(100, Math.round((used / entitlement.limit) * 100))
     : entitlement.enabled ? 0 : 100;
@@ -305,9 +305,9 @@ export function UsageMeter({
           : <span>{t("commercial.subscription.disabled")}</span>}
       </header>
       <strong>
-        {isFeature ? t(`settings.businessWorkspace.plan.${entitlement.enabled ? "included" : "unavailable"}`) : entitlement.limit === null
+        {isFeature ? t(`commercial.subscription.${entitlement.enabled ? "included" : "notIncluded"}`) : entitlement.limit === null
           ? entitlement.enabled
-            ? t("settings.businessWorkspace.plan.used", { value: formatUsage(used) })
+            ? t("commercial.subscription.used", { value: formatUsage(used) })
             : t("commercial.subscription.unavailable")
           : `${formatUsage(used)} / ${formatUsage(entitlement.limit)}`}
       </strong>
