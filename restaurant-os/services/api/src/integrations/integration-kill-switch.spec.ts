@@ -415,12 +415,17 @@ describe('drainProviderCommands x kill switch — a fault matrix do funil', () =
       );
 
       expect(h.adapter.sendCommand).toHaveBeenCalledTimes(1);
-      expect(h.adapter.sendCommand).toHaveBeenCalledWith(expect.anything(), {
-        type: 'ACCEPT_ORDER',
-        externalId: 'ext-1',
-        idempotencyKey: 'key-1',
-        payload: undefined,
-      });
+      // Orders usa a assinatura compartilhada sem receber hooks de catalogo.
+      expect(h.adapter.sendCommand).toHaveBeenCalledWith(
+        expect.anything(),
+        {
+          type: 'ACCEPT_ORDER',
+          externalId: 'ext-1',
+          idempotencyKey: 'key-1',
+          payload: undefined,
+        },
+        undefined,
+      );
     },
   );
 
