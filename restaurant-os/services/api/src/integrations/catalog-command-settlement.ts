@@ -1,4 +1,5 @@
 import { Prisma, type ProviderCommandJournal } from '@prisma/client';
+import { isDeepStrictEqual } from 'node:util';
 import {
   CATALOG_MUTATION_COMMAND_TYPES,
   isCatalogBatchCommand,
@@ -7,6 +8,7 @@ import { PrismaService } from '../database/prisma.service';
 import type {
   AdapterContext,
   CatalogCommandReceipt,
+  CatalogPublicationExpectation,
   CatalogRemoteReceipt,
   IntegrationAdapter,
 } from './contracts/integration-adapter';
@@ -20,6 +22,7 @@ import {
   loadKillSwitchInput,
   resolveKillSwitch,
 } from './integration-kill-switch';
+import { cancelUnsentPublicationChildren } from './catalog-publication-journal-state';
 
 export const CATALOG_COMMAND_OUTCOME_UNKNOWN =
   'CATALOG_COMMAND_OUTCOME_UNKNOWN';
@@ -29,6 +32,16 @@ function objectPayload(value: unknown): Prisma.InputJsonObject {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? value
     : {};
+}
+
+function nonemptyStringList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (entry: unknown) => typeof entry === 'string' && entry.length > 0,
+    )
+  );
 }
 
 export function catalogRemoteReceipt(payload: unknown): CatalogRemoteReceipt {
@@ -42,6 +55,18 @@ export function catalogRemoteReceipt(payload: unknown): CatalogRemoteReceipt {
       typeof receipt.resourceId === 'string' && receipt.resourceId
         ? receipt.resourceId
         : null,
+    ...(receipt.wholeBatch === true ? { wholeBatch: true as const } : {}),
+    ...(nonemptyStringList(receipt.expectedResourceIds)
+      ? { expectedResourceIds: [...receipt.expectedResourceIds] }
+      : {}),
+    ...(receipt.expectedPublication &&
+    typeof receipt.expectedPublication === 'object' &&
+    !Array.isArray(receipt.expectedPublication)
+      ? {
+          expectedPublication:
+            receipt.expectedPublication as unknown as CatalogPublicationExpectation,
+        }
+      : {}),
   };
 }
 
@@ -138,11 +163,20 @@ export async function writeCatalogOutcome(
         uncertain &&
         prior.catalogUncertainty === true &&
         savedReceipt.batchId === previousReceipt.batchId &&
-        savedReceipt.resourceId === previousReceipt.resourceId
+        savedReceipt.resourceId === previousReceipt.resourceId &&
+        savedReceipt.wholeBatch === previousReceipt.wholeBatch &&
+        JSON.stringify(savedReceipt.expectedResourceIds ?? null) ===
+          JSON.stringify(previousReceipt.expectedResourceIds ?? null) &&
+        isDeepStrictEqual(
+          savedReceipt.expectedPublication,
+          previousReceipt.expectedPublication,
+        )
           ? { updatedAt: row.updatedAt }
           : {}),
         nextAttemptAt:
-          uncertain && savedReceipt.batchId && savedReceipt.resourceId
+          uncertain &&
+          savedReceipt.batchId &&
+          (savedReceipt.resourceId || savedReceipt.wholeBatch === true)
             ? new Date(now.getTime() + READ_RETRY_MS)
             : transition.status === 'PENDING'
               ? transition.nextAttemptAt
@@ -163,6 +197,13 @@ export async function writeCatalogOutcome(
       },
     });
     if (written.count !== 1) return false;
+    if (transition.status === 'REJECTED')
+      await cancelUnsentPublicationChildren(
+        tx,
+        row,
+        'Catalog publication was definitively refused.',
+        now,
+      );
     if (uncertain) {
       await upsertReconciliationIssues(
         tx,
@@ -178,9 +219,11 @@ export async function writeCatalogOutcome(
             severity: 'CRITICAL',
             entityType: 'PRODUCT',
             externalId: row.id,
-            localEntityType: isCatalogBatchCommand(row.type)
-              ? 'Product'
-              : 'Modifier',
+            localEntityType:
+              isCatalogBatchCommand(row.type) ||
+              row.type === 'PUBLISH_CATALOG_ITEM'
+                ? 'Product'
+                : 'Modifier',
             localEntityId: row.externalId,
             expected: {
               commandId: row.id,
@@ -193,7 +236,8 @@ export async function writeCatalogOutcome(
               resourceId: savedReceipt.resourceId,
               error: transition.lastError ?? null,
               automaticConfirmation: !!(
-                savedReceipt.batchId && savedReceipt.resourceId
+                savedReceipt.batchId &&
+                (savedReceipt.resourceId || savedReceipt.wholeBatch === true)
               ),
             },
           },
@@ -359,7 +403,11 @@ export async function reconcileCatalogCommands(
   const groups = new Map<string, ProviderCommandJournal[]>();
   for (const row of due) {
     const receipt = catalogRemoteReceipt(row.payload);
-    if (!receipt.batchId || !receipt.resourceId) continue;
+    if (
+      !receipt.batchId ||
+      (!receipt.resourceId && receipt.wholeBatch !== true)
+    )
+      continue;
     const group = groups.get(receipt.batchId) ?? [];
     group.push(row);
     groups.set(receipt.batchId, group);

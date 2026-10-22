@@ -23,7 +23,7 @@ const enUSIntegrations: IntegrationsResource = {
           "Resolution requires product and settings management permissions.",
         decision: "Record the operator-reported final outcome",
         warning:
-          "Use only a definitive iFood confirmation for this request or batch. Current product price or availability does not prove that a delayed request has finished. This action closes the attempt in MaWall and allows subsequent changes to proceed; it does not send or repeat the command.",
+          "Use only a definitive iFood confirmation for this request or batch. Current product price or availability does not prove that a delayed request has finished. This action closes the attempt in MaWall without resending it. For a publication, applied allows dependent price and availability changes to proceed; not applied cancels dependents that have not been sent.",
         outcome: "Final outcome at the partner",
         choose: "Select the final outcome",
         applied: "Request completed and applied",
@@ -43,6 +43,7 @@ const enUSIntegrations: IntegrationsResource = {
           "Unable to record the decision. Refresh the pending attempt if the command changed.",
         incomplete: "Provide evidence, a reason and all confirmations.",
         types: {
+          PUBLISH_CATALOG_ITEM: "Product and option publication",
           UPDATE_CATALOG_ITEM_PRICE: "Price change",
           PAUSE_CATALOG_ITEM: "Pause product",
           RESUME_CATALOG_ITEM: "Resume product",
@@ -1811,8 +1812,7 @@ const enUSIntegrations: IntegrationsResource = {
         confirmMismatch:
           "The typed value does not match the id above — use the Copy button instead of typing.",
         title: "Publish the menu to the partner",
-        subtitle:
-          "Mandatory review: this is the only operation here that writes to the store",
+        subtitle: "Review each change before sending it to the partner store",
         brandLabel: "iFood",
         intro:
           "Nothing is sent before you review the plan item by item. Reading the partner catalog is a live call and only happens when you ask for it.",
@@ -1827,17 +1827,22 @@ const enUSIntegrations: IntegrationsResource = {
         emptyPlan:
           "No active product to publish. Activate the products in the menu first.",
         readAt: "Plan read at {{time}}",
+        preservedPauses:
+          "Existing group and option pauses will be preserved.",
         expiredTitle: "This plan expired",
         expiredBody:
           "The reading is over {{minutes}} minutes old and the partner catalog may have changed since. Read it again before publishing: the numbers on screen no longer hold.",
         staleTitle: "The catalog changed during the review",
         staleBody:
           "The partner catalog changed after your reading, so the plan you confirmed no longer describes the store. Read it again and review the numbers.",
-        nothingTitle: "The partner menu already matches yours",
+        uncertainTitle: "An earlier change is still unconfirmed",
+        uncertainBody:
+          "The partner may still be processing a change to this catalog. Check the pending case in “{{panel}}” and establish the final outcome of that same operation before publishing again. The current price alone does not prove it finished. After resolution, read a new plan.",
+        nothingTitle: "No pending changes in this plan",
         nothingBody_one:
-          "{{count}} published item matches the menu here. There is nothing to send.",
+          "{{count}} item has no publication changes. Existing group and option pauses remain unchanged.",
         nothingBody_other:
-          "{{count}} published items match the menu here. There is nothing to send.",
+          "{{count}} items have no publication changes. Existing group and option pauses remain unchanged.",
         preview: {
           aria: "Summary of what would be published",
           categoriesToCreate_one: "category to create",
@@ -1953,14 +1958,31 @@ const enUSIntegrations: IntegrationsResource = {
           published_other: "{{count}} items published",
           failed_one: "{{count}} failure",
           failed_other: "{{count}} failures",
-          allOk: "Every item in the plan went up to the store.",
+          unconfirmed_one: "{{count}} unconfirmed item",
+          unconfirmed_other: "{{count}} unconfirmed items",
+          queued_one: "{{count}} item awaiting dependent changes",
+          queued_other: "{{count}} items awaiting dependent changes",
+          partial_one: "{{count}} item partially published",
+          partial_other: "{{count}} items partially published",
+          unconfirmedCategories_one: "{{count}} unconfirmed category",
+          unconfirmedCategories_other: "{{count}} unconfirmed categories",
+          allOk:
+            "The plan's items were published or already matched the store.",
           hasFailures:
-            "Failed items keep their old value in the store. Reading the plan again and publishing resends only what still differs.",
+            "Check each item's outcome and address the reported reason. A rejection or an item not sent does not establish the store's current state.",
+          hasUnconfirmed:
+            "The partner may have applied some changes or may still be processing them. Do not repeat an unconfirmed operation: establish its final outcome from the receipt or partner support. Checking the current price or reading the catalog again does not resolve it.",
+          hasQueued:
+            "Product details were confirmed, but dependent price or availability changes are still queued. The new values are not yet confirmed at the partner. Wait for completion; do not publish again to try to speed it up.",
+          hasPartial:
+            "Some changes were confirmed, but other steps were not sent and will not resume automatically. Check each item's details and read the catalog again to review what remains.",
           requiresReview:
-            "Some items lack confirmation or were not sent: read the plan again before concluding anything about the store.",
+            "Some outcomes need review. Wait for queued changes and resolve unconfirmed operations first, then read a new plan before deciding on another submission.",
           outcome: {
             published: "Published",
             unchanged: "Unchanged",
+            queued: "Details confirmed; dependent changes queued",
+            partial: "Partially published; review required",
             rejected: "Refused by the partner",
             retryable: "Temporary failure",
             unknown: "Not confirmed",
@@ -1976,13 +1998,13 @@ const enUSIntegrations: IntegrationsResource = {
               "The partner rejected one of the item fields. Check the detail, fix it in the menu and read the plan again.",
             rejected: "The partner rejected the item.",
           },
-          imageWarning: "The item went up, but the photo did not: {{reason}}",
+          imageWarning: "Photo needs attention: {{reason}}",
         },
         notices: {
           published_one:
-            "Publication finished: {{count}} item sent, {{failed}} failed.",
+            "Publication result: {{count}} item published, {{failed}} pending review.",
           published_other:
-            "Publication finished: {{count}} items sent, {{failed}} failed.",
+            "Publication result: {{count}} items published, {{failed}} pending review.",
         },
       },
       streams: {

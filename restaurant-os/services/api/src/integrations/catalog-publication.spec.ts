@@ -1,5 +1,6 @@
 import {
   buildItemUpsertPayload,
+  needsCatalogStructurePut,
   collectPartnerSharedIds,
   planCatalogPublication,
   planItemOptionGroups,
@@ -30,6 +31,104 @@ function product(over: Partial<LocalMenuProduct> = {}): LocalMenuProduct {
 }
 
 const EMPTY: PartnerCatalogSnapshot = { categories: [], items: [] };
+
+describe('publication preserves current partner commercial fields', () => {
+  it('uses fresh item/option prices and paused states in metadata PUT, retaining partner product identities', () => {
+    const item = run([product({ modifierGroups: [modifierGroup()] })]).items[0];
+    item.partnerItemId = 'remote-item';
+    item.action = 'UPDATE';
+    const fresh: PartnerCatalogSnapshot = {
+      categories: [],
+      items: [
+        {
+          id: 'remote-item',
+          productId: 'remote-product',
+          externalCode: item.externalCode,
+          name: 'Old name',
+          priceCents: 9900,
+          status: 'UNAVAILABLE',
+          categoryId: 'remote-category',
+          imagePath: 'merchant/old-item.png',
+          optionGroups: [
+            {
+              ...partnerGroupOf(item.optionGroups[0]),
+              status: 'UNAVAILABLE',
+              options: [
+                {
+                  id: 'opt-1',
+                  productId: 'remote-option-product',
+                  name: 'Old option',
+                  priceCents: 700,
+                  status: 'UNAVAILABLE',
+                  imagePath: 'merchant/old-option.png',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const payload = buildItemUpsertPayload(
+      item,
+      'remote-category',
+      null,
+      collectPartnerSharedIds(fresh),
+      new Map(),
+      fresh,
+    );
+    expect(payload.item).toMatchObject({
+      productId: 'remote-product',
+      price: { value: 99 },
+      status: 'UNAVAILABLE',
+    });
+    expect(payload.products[0]).toMatchObject({
+      id: 'remote-product',
+      imagePath: 'merchant/old-item.png',
+    });
+    expect(payload.optionGroups[0].status).toBe('UNAVAILABLE');
+    expect(payload.options[0]).toMatchObject({
+      productId: 'remote-option-product',
+      price: { value: 7 },
+      status: 'UNAVAILABLE',
+    });
+    expect(payload.products[1]).toMatchObject({
+      id: 'remote-option-product',
+      imagePath: 'merchant/old-option.png',
+    });
+  });
+
+  it('a price or pause change alone does not require the structural PUT', () => {
+    const item = run().items[0];
+    item.partnerItemId = 'remote-item';
+    const fresh: PartnerCatalogSnapshot = {
+      categories: [],
+      items: [
+        {
+          id: 'remote-item',
+          externalCode: item.externalCode,
+          name: item.name,
+          description: item.description,
+          categoryId: 'remote-category',
+          priceCents: 100,
+          status: 'UNAVAILABLE',
+          optionGroups: [],
+        },
+      ],
+    };
+    expect(
+      needsCatalogStructurePut(item, 'remote-category', fresh, null, new Map()),
+    ).toBe(false);
+    expect(
+      needsCatalogStructurePut(
+        { ...item, name: 'New name' },
+        'remote-category',
+        fresh,
+        null,
+        new Map(),
+      ),
+    ).toBe(true);
+  });
+});
 
 function run(
   products: LocalMenuProduct[] = [product()],
@@ -482,6 +581,40 @@ describe('planCatalogPublication', () => {
       expect(plan.items[0].action).toBe('UNCHANGED');
     });
 
+    it('publicacao geral preserva pausa de grupo e opcao sem prometer reativacao', () => {
+      const local = product({ modifierGroups: [modifierGroup()] });
+      const planned = planItemOptionGroups(local.modifierGroups!).groups;
+      const partner: PartnerCatalogSnapshot = {
+        categories: partnerCategories,
+        items: [
+          {
+            ...partnerBase,
+            optionGroups: planned.map((group) => ({
+              ...partnerGroupOf(group),
+              status: 'UNAVAILABLE',
+              options: partnerGroupOf(group).options.map((option) => ({
+                ...option,
+                status: 'UNAVAILABLE',
+              })),
+            })),
+          },
+        ],
+      };
+      expect(run([local], partner).items[0].action).toBe('UNCHANGED');
+      const changed = run([{ ...local, name: 'Novo nome' }], partner).items[0];
+      expect(changed.action).toBe('UPDATE');
+      const payload = buildItemUpsertPayload(
+        changed,
+        'pc-1',
+        null,
+        collectPartnerSharedIds(partner),
+        new Map(),
+        partner,
+      );
+      expect(payload.optionGroups[0].status).toBe('UNAVAILABLE');
+      expect(payload.options[0].status).toBe('UNAVAILABLE');
+    });
+
     it('sequence divergente NAO forca UPDATE', () => {
       // Provado contra a API real: a listagem reindexa sequence numa ordem
       // propria, diferente da do GET do item. Compara-la condenaria itens
@@ -532,13 +665,6 @@ describe('planCatalogPublication', () => {
       [
         'min diferente',
         (group: ReturnType<typeof partnerGroupOf>) => ({ ...group, min: 2 }),
-      ],
-      [
-        'grupo pausado no portal',
-        (group: ReturnType<typeof partnerGroupOf>) => ({
-          ...group,
-          status: 'UNAVAILABLE' as const,
-        }),
       ],
       [
         'opcao a mais no parceiro',

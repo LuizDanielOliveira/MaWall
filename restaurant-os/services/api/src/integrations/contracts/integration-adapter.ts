@@ -143,7 +143,42 @@ export interface CatalogCommandOutcome {
 export interface CatalogRemoteReceipt {
   batchId: string | null;
   resourceId: string | null;
+  /** PUT /items owns the complete batch, including its groups and options. */
+  wholeBatch?: true;
+  /** Complete PUT resource set, fixed before dispatch; missing coverage is UNKNOWN. */
+  expectedResourceIds?: string[];
+  /** JSON projection of the actual PUT, never of its later PATCH children. */
+  expectedPublication?: CatalogPublicationExpectation;
 }
+
+export type CatalogPublicationExpectation = {
+  itemId: string;
+  productId: string;
+  externalCode: string;
+  categoryId: string;
+  name: string;
+  description: string | null;
+  imagePath: string | null;
+  priceCents: number;
+  status: string;
+  groups: Array<{
+    id: string;
+    min: number;
+    max: number;
+    sequence: number;
+    name?: string;
+    status?: string;
+    options?: Array<{
+      id: string;
+      productId: string;
+      name: string;
+      imagePath: string | null;
+      priceCents: number;
+      status: string;
+      sequence: number;
+    }>;
+  }>;
+};
 
 export interface CatalogCommandReceipt {
   idempotencyKey: string;

@@ -1,8 +1,15 @@
 import { randomUUID } from 'node:crypto';
+import type { ExecutionContext } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
+import { Prisma } from '@prisma/client';
+import { defer, lastValueFrom } from 'rxjs';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
+import { HttpIdempotencyInterceptor } from '../domain-events/http-idempotency.interceptor';
+import { IdempotencyService } from '../domain-events/idempotency.service';
+import { ModifierGroupsController } from '../modifier-groups/modifier-groups.controller';
 import { ModifierGroupsService } from '../modifier-groups/modifier-groups.service';
 import { ProductsService } from '../products/products.service';
 import { TenantIntegrationHarness } from '../testing/tenant-integration-harness';
@@ -143,6 +150,7 @@ describe('catalog mutations and outbox atomicity in PostgreSQL', () => {
       drain,
       realtime,
       user,
+      audit,
       products: new ProductsService(prisma, realtime as never, audit, channel),
       modifiers: new ModifierGroupsService(
         prisma,
@@ -155,6 +163,341 @@ describe('catalog mutations and outbox atomicity in PostgreSQL', () => {
         fixture.runInTenant(tenantId, operation),
     };
   }
+
+  async function optionSyncState(s: Awaited<ReturnType<typeof store>>) {
+    return s.run(async () => ({
+      option: await prisma.modifier.findFirstOrThrow({
+        where: { tenantId: s.tenantId, branchId: s.branchId, id: s.optionId },
+      }),
+      commands: await prisma.providerCommandJournal.findMany({
+        where: { tenantId: s.tenantId, branchId: s.branchId },
+        orderBy: { sequence: 'asc' },
+      }),
+      audits: await prisma.auditLog.findMany({
+        where: { tenantId: s.tenantId, branchId: s.branchId },
+      }),
+    }));
+  }
+
+  function syncOptionThroughHttp(
+    s: Awaited<ReturnType<typeof store>>,
+    key: string,
+    failAfterHandler = false,
+  ) {
+    const controller = new ModifierGroupsController(s.modifiers);
+    const interceptor = new HttpIdempotencyInterceptor(
+      new IdempotencyService(prisma),
+      new Reflector(),
+    );
+    const context = {
+      getType: () => 'http',
+      getHandler: () =>
+        // eslint-disable-next-line @typescript-eslint/unbound-method -- Nest requires the original method identity for metadata; it is not invoked here.
+        ModifierGroupsController.prototype.syncModifierAvailability,
+      getClass: () => ModifierGroupsController,
+      switchToHttp: () => ({
+        getRequest: () => ({
+          method: 'POST',
+          params: { id: s.groupId, modifierId: s.optionId },
+          query: {},
+          body: {},
+          user: s.user,
+          header: (name: string) =>
+            name.toLowerCase() === 'idempotency-key' ? key : undefined,
+        }),
+      }),
+    } as unknown as ExecutionContext;
+    return s.run(() =>
+      lastValueFrom(
+        interceptor.intercept(context, {
+          handle: () =>
+            defer(async () => {
+              const result = await controller.syncModifierAvailability(
+                s.user,
+                s.groupId,
+                s.optionId,
+                {},
+              );
+              expect(s.drain).not.toHaveBeenCalled();
+              if (failAfterHandler)
+                throw new Error('synthetic receipt rollback');
+              return result;
+            }),
+        }),
+      ),
+    );
+  }
+
+  it('explicit option sync preserves the active local record and queues a fresh resume even after a successful resume', async () => {
+    const s = await store();
+    await s.run(() =>
+      prisma.providerCommandJournal.create({
+        data: {
+          tenantId: s.tenantId,
+          branchId: s.branchId,
+          connectionId: s.connectionId,
+          merchantRef: 'fixture-merchant',
+          executionRevision: 1,
+          externalId: s.optionId,
+          type: 'RESUME_CATALOG_OPTION',
+          status: 'SUCCEEDED',
+          attempts: 1,
+          idempotencyKey: randomUUID(),
+          payload: { catalogUncertainty: false },
+        },
+      }),
+    );
+    const before = await optionSyncState(s);
+    const result = await s.run(() =>
+      s.modifiers.syncModifierAvailability(s.user, s.groupId, s.optionId),
+    );
+    const after = await optionSyncState(s);
+    expect(result).toEqual({
+      optionId: s.optionId,
+      isActive: true,
+      enqueued: 1,
+      skipped: 0,
+    });
+    expect(after.option).toEqual(before.option);
+    expect(after.commands).toHaveLength(2);
+    expect(after.commands[1]).toMatchObject({
+      type: 'RESUME_CATALOG_OPTION',
+      status: 'PENDING',
+      attempts: 0,
+    });
+    expect(after.commands[1].idempotencyKey).not.toBe(
+      after.commands[0].idempotencyKey,
+    );
+    expect(
+      after.audits.filter(
+        (row) => row.action === 'modifier.availability_sync_requested',
+      ),
+    ).toHaveLength(1);
+    expect(s.drain).toHaveBeenCalledTimes(1);
+  });
+
+  it('explicit option sync rolls back its real outbox and both audits if the action audit fails', async () => {
+    const s = await store();
+    const before = await optionSyncState(s);
+    const original = s.audit.createWithin.bind(s.audit);
+    jest.spyOn(s.audit, 'createWithin').mockImplementation(async (...args) => {
+      const result = await original(...args);
+      if (args[1].action === 'modifier.availability_sync_requested')
+        throw new Error('synthetic sync audit failure');
+      return result;
+    });
+    await expect(
+      s.run(() =>
+        s.modifiers.syncModifierAvailability(s.user, s.groupId, s.optionId),
+      ),
+    ).rejects.toThrow('synthetic sync audit failure');
+    expect(await optionSyncState(s)).toEqual(before);
+    expect(s.drain).not.toHaveBeenCalled();
+  });
+
+  it('explicit option sync does not drain or retain outbox/audit after an outer HTTP receipt rollback', async () => {
+    const s = await store();
+    const before = await optionSyncState(s);
+    await expect(syncOptionThroughHttp(s, randomUUID(), true)).rejects.toThrow(
+      'synthetic receipt rollback',
+    );
+    expect(await optionSyncState(s)).toEqual(before);
+    expect(s.drain).not.toHaveBeenCalled();
+  });
+
+  it('the real HTTP idempotency kernel replays option sync with one command and one action audit', async () => {
+    const s = await store();
+    const key = randomUUID();
+    const first = await syncOptionThroughHttp(s, key);
+    const replay = await syncOptionThroughHttp(s, key);
+    expect(replay).toEqual(first);
+    expect(first).toEqual({
+      optionId: s.optionId,
+      isActive: true,
+      enqueued: 1,
+      skipped: 0,
+    });
+    const after = await optionSyncState(s);
+    expect(after.commands).toHaveLength(1);
+    expect(after.audits).toHaveLength(2);
+    expect(
+      after.audits.filter(
+        (row) => row.action === 'modifier.availability_sync_requested',
+      ),
+    ).toHaveLength(1);
+    expect(s.drain).toHaveBeenCalledTimes(1);
+    const receipt = await s.run(() =>
+      prisma.idempotencyKey.findFirstOrThrow({
+        where: { tenantId: s.tenantId, key },
+      }),
+    );
+    expect(receipt.status).toBe('COMPLETED');
+  });
+
+  function checkpoint() {
+    let resolve!: () => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<void>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    return { promise, resolve, reject };
+  }
+
+  async function awaitJournalWriterLock() {
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      const [row] = await fixture.tenantContext.runWithSystemScope(
+        {
+          name: 'test-fixture',
+          owner: 'TenantIsolationTestHarness',
+          reason: 'Observar bloqueio do enqueue no banco descartavel',
+        },
+        () =>
+          prisma.$queryRaw<Array<{ waiting: boolean }>>(Prisma.sql`
+        SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+          WHERE datname=current_database() AND pid<>pg_backend_pid()
+            AND wait_event_type='Lock'
+            AND (query LIKE '%IntegrationConnection%' OR query LIKE '%ProviderCommandJournal%')) AS waiting
+      `),
+      );
+      if (row.waiting) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error(
+      'Expected catalog writer to wait on publication/queue connection lock',
+    );
+  }
+
+  it('serializes two concurrent item prices before epoch allocation without swallowing either value', async () => {
+    const s = await store();
+    const firstQueued = checkpoint(),
+      releaseFirst = checkpoint();
+    const context = {
+      reason: 'Concurrent catalog price proof',
+      requestedBy: 'integration-test',
+    };
+    const first = s.run(() =>
+      prisma.$transaction(
+        async (tx) => {
+          await s.channel.propagatePrice(tx, s, s.productId, 2500, context);
+          firstQueued.resolve();
+          await releaseFirst.promise;
+        },
+        { timeout: 15_000 },
+      ),
+    );
+    void first.catch(firstQueued.reject);
+    await firstQueued.promise;
+    const second = s.run(() =>
+      s.channel.propagatePrice(prisma, s, s.productId, 2900, context),
+    );
+    void second.catch(() => undefined);
+    try {
+      await s.run(awaitJournalWriterLock);
+    } finally {
+      releaseFirst.resolve();
+      await Promise.all([first, second]);
+    }
+    const rows = await s.run(() =>
+      prisma.providerCommandJournal.findMany({
+        where: {
+          tenantId: s.tenantId,
+          branchId: s.branchId,
+          connectionId: s.connectionId,
+          externalId: s.productId,
+          type: 'UPDATE_CATALOG_ITEM_PRICE',
+        },
+        orderBy: { sequence: 'asc' },
+      }),
+    );
+    expect(
+      rows.map((row) => (row.payload as Prisma.JsonObject).priceCents),
+    ).toEqual([2500, 2900]);
+    expect(new Set(rows.map((row) => row.idempotencyKey)).size).toBe(2);
+  });
+
+  it('allocates a concurrent enqueue sequence only after a publication parent and all of its children', async () => {
+    const s = await store();
+    const parentCreated = checkpoint(),
+      enqueueWaiting = checkpoint();
+    let parentId!: string, childId!: string;
+    const publication = s.run(() =>
+      prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "IntegrationConnection"
+        WHERE "tenantId"=${s.tenantId} AND "branchId"=${s.branchId} AND "id"=${s.connectionId} FOR UPDATE`);
+          const common = {
+            tenantId: s.tenantId,
+            branchId: s.branchId,
+            connectionId: s.connectionId,
+            executionRevision: 1,
+            merchantRef: 'fixture-merchant',
+            externalId: s.productId,
+          };
+          const parent = await tx.providerCommandJournal.create({
+            data: {
+              ...common,
+              type: 'PUBLISH_CATALOG_ITEM',
+              status: 'IN_FLIGHT',
+              idempotencyKey: randomUUID(),
+              payload: {
+                resourceKeys: [`ITEM:${s.productId}`],
+                catalogUncertainty: true,
+              },
+            },
+          });
+          parentId = parent.id;
+          parentCreated.resolve();
+          await enqueueWaiting.promise;
+          const child = await tx.providerCommandJournal.create({
+            data: {
+              ...common,
+              type: 'UPDATE_CATALOG_ITEM_PRICE',
+              idempotencyKey: randomUUID(),
+              payload: {
+                publicationCommandId: parent.id,
+                catalogUncertainty: false,
+                priceCents: 2500,
+              },
+            },
+          });
+          childId = child.id;
+        },
+        { timeout: 15_000 },
+      ),
+    );
+    void publication.catch(parentCreated.reject);
+    await parentCreated.promise;
+    const successor = s.run(() =>
+      s.channel.propagatePrice(prisma, s, s.productId, 2900, {
+        reason: 'Price after publication reservation',
+        requestedBy: 'integration-test',
+      }),
+    );
+    void successor.catch(() => undefined);
+    try {
+      await s.run(awaitJournalWriterLock);
+    } finally {
+      enqueueWaiting.resolve();
+      await Promise.all([publication, successor]);
+    }
+    const rows = await s.run(() =>
+      prisma.providerCommandJournal.findMany({
+        where: {
+          tenantId: s.tenantId,
+          branchId: s.branchId,
+          connectionId: s.connectionId,
+        },
+        orderBy: { sequence: 'asc' },
+      }),
+    );
+    expect(rows).toHaveLength(3);
+    expect(rows[0].id).toBe(parentId);
+    expect(rows[1].id).toBe(childId);
+    expect((rows[2].payload as Prisma.JsonObject).priceCents).toBe(2900);
+    expect(rows[1].sequence).toBeLessThan(rows[2].sequence);
+  });
 
   async function addProduct(s: Awaited<ReturnType<typeof store>>) {
     const id = randomUUID();

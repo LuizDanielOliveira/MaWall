@@ -4,9 +4,10 @@ import {
   Injectable,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
@@ -433,6 +434,70 @@ export class ModifierGroupsService {
 
     this.emit(user, branchId, 'modifier.updated', modifier);
     return modifier;
+  }
+
+  async syncModifierAvailability(
+    user: JwtPayload,
+    groupId: string,
+    modifierId: string,
+  ) {
+    const branchId = this.getBranchId(user);
+    const availability = this.channelAvailability;
+    if (!availability)
+      throw new ServiceUnavailableException(
+        'Sincronização de canais indisponível.',
+      );
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        const [current] = await tx.$queryRaw<
+          Array<{ id: string; isActive: boolean }>
+        >(Prisma.sql`
+        SELECT "id", "isActive" FROM "Modifier"
+        WHERE "tenantId"=${user.tenantId} AND "branchId"=${branchId}
+          AND "modifierGroupId"=${groupId} AND "id"=${modifierId}
+        FOR UPDATE`);
+        if (!current) throw new NotFoundException('Modificador não encontrado');
+        const propagation = await availability.reapplyOption(
+          tx,
+          { tenantId: user.tenantId, branchId },
+          { optionId: modifierId, modifierGroupId: groupId },
+          current.isActive,
+          {
+            actorId: user.sub,
+            reason:
+              'Disponibilidade atual reaplicada explicitamente aos canais',
+            requestedBy: 'cardapio',
+          },
+        );
+        await this.auditLogService.createWithin(tx, {
+          tenantId: user.tenantId,
+          branchId,
+          userId: user.sub,
+          action: 'modifier.availability_sync_requested',
+          entity: 'Modifier',
+          entityId: modifierId,
+          before: { isActive: current.isActive },
+          after: this.toJson({
+            isActive: current.isActive,
+            modifierGroupId: groupId,
+            ...propagation,
+          }),
+        });
+        return { isActive: current.isActive, propagation };
+      },
+      { maxWait: 5_000, timeout: 30_000 },
+    );
+    this.prisma.deferAfterCommit(() =>
+      availability.drainNow(result.propagation, user),
+    );
+    return {
+      optionId: modifierId,
+      isActive: result.isActive,
+      enqueued: result.propagation.enqueued,
+      skipped: result.propagation.outcomes.filter(
+        (outcome) => outcome.decision !== 'ENQUEUED',
+      ).length,
+    };
   }
 
   private groupInclude() {

@@ -17,6 +17,7 @@ import {
   isCatalogMutationCommand,
 } from './catalog-command-batch';
 import type { ResolveCatalogCommandDto } from './catalog-command-resolution.dto';
+import { cancelUnsentPublicationChildren } from './catalog-publication-journal-state';
 
 const PAGE_SIZE = 50;
 type CommandViewRow = Pick<
@@ -171,6 +172,17 @@ export class CatalogCommandResolutionService {
           },
         });
         if (changed.count !== 1) throw stale();
+        // A refused metadata publication cannot release its dependent price or
+        // availability writes. The decision and cancellation commit together.
+        const cancelledUnsentChildren =
+          input.outcome === 'NOT_APPLIED'
+            ? await cancelUnsentPublicationChildren(
+                tx,
+                command,
+                'PUBLICATION_NOT_APPLIED_BY_OPERATOR',
+                resolvedAt,
+              )
+            : 0;
         await tx.integrationReconciliationIssue.updateMany({
           where: {
             tenantId: user.tenantId,
@@ -220,6 +232,7 @@ export class CatalogCommandResolutionService {
               module: 'CATALOG',
               providerRequestSent: false,
               grantChanged: false,
+              cancelledUnsentChildren,
             },
           },
         });

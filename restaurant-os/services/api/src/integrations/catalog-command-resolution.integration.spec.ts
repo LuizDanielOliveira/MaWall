@@ -7,6 +7,7 @@ import { TenantIntegrationHarness } from '../testing/tenant-integration-harness'
 import { CatalogCommandResolutionService } from './catalog-command-resolution.service';
 import type { ResolveCatalogCommandDto } from './catalog-command-resolution.dto';
 import { writeCatalogOutcome } from './catalog-command-settlement';
+import { publicationDependencySatisfied } from './catalog-publication-journal-state';
 
 jest.setTimeout(30_000);
 describe('catalog disposition atomicity in PostgreSQL', () => {
@@ -43,7 +44,9 @@ describe('catalog disposition atomicity in PostgreSQL', () => {
     const tenantId = randomUUID(),
       branchId = randomUUID(),
       connectionId = randomUUID(),
-      publicId = randomUUID();
+      publicId = randomUUID(),
+      productRef = randomUUID();
+    const dependentIds: string[] = [];
     const user = {
       sub: randomUUID(),
       tenantId,
@@ -81,7 +84,7 @@ describe('catalog disposition atomicity in PostgreSQL', () => {
           connectionId,
           executionRevision: revision,
           merchantRef: 'merchant',
-          externalId: randomUUID(),
+          externalId: productRef,
           type,
           status: 'FAILED',
           idempotencyKey: randomUUID(),
@@ -89,6 +92,11 @@ describe('catalog disposition atomicity in PostgreSQL', () => {
             priceCents: 1234,
             catalogUncertainty: true,
             catalogReceipt: { batchId: 'remote-batch', resourceId },
+            ...(type === 'PUBLISH_CATALOG_ITEM'
+              ? {
+                  resourceKeys: [`ITEM:${productRef}`, `OPTION:${productRef}`],
+                }
+              : {}),
           },
           lastError: 'UNKNOWN_TIMEOUT',
           attempts: 1,
@@ -109,6 +117,50 @@ describe('catalog disposition atomicity in PostgreSQL', () => {
           localEntityId: row.externalId,
         },
       });
+      if (type === 'PUBLISH_CATALOG_ITEM') {
+        for (const child of [
+          {
+            type: 'UPDATE_CATALOG_ITEM_PRICE' as const,
+            attempts: 0,
+            parentId: row.id,
+          },
+          {
+            type: 'PAUSE_CATALOG_OPTION' as const,
+            attempts: 0,
+            parentId: row.id,
+          },
+          {
+            type: 'UPDATE_CATALOG_ITEM_PRICE' as const,
+            attempts: 1,
+            parentId: row.id,
+          },
+          {
+            type: 'UPDATE_CATALOG_ITEM_PRICE' as const,
+            attempts: 0,
+            parentId: randomUUID(),
+          },
+        ]) {
+          const created = await prisma.providerCommandJournal.create({
+            data: {
+              tenantId,
+              branchId,
+              connectionId,
+              executionRevision: revision,
+              merchantRef: 'merchant',
+              externalId: productRef,
+              type: child.type,
+              status: 'PENDING',
+              attempts: child.attempts,
+              idempotencyKey: randomUUID(),
+              payload: {
+                publicationCommandId: child.parentId,
+                priceCents: 1234,
+              },
+            },
+          });
+          dependentIds.push(created.id);
+        }
+      }
       await prisma.integrationConnection.updateMany({
         where: { tenantId, branchId, id: connectionId },
         data: { executionRevision: 3 },
@@ -159,8 +211,95 @@ describe('catalog disposition atomicity in PostgreSQL', () => {
       run,
       resolve,
       state,
+      dependentIds,
     };
   }
+
+  async function publicationChildren(s: Awaited<ReturnType<typeof setup>>) {
+    return s.run(() =>
+      prisma.providerCommandJournal.findMany({
+        where: {
+          tenantId: s.tenantId,
+          branchId: s.branchId,
+          id: { in: s.dependentIds },
+        },
+        orderBy: { sequence: 'asc' },
+      }),
+    );
+  }
+
+  it('NOT_APPLIED cancels only unsent publication children and preserves attempted or unrelated commands', async () => {
+    const s = await setup(1, 'PUBLISH_CATALOG_ITEM');
+    expect(
+      (await s.run(() => s.service.list(s.user, s.publicId))).items[0]?.type,
+    ).toBe('PUBLISH_CATALOG_ITEM');
+    await s.resolve();
+    expect((await publicationChildren(s)).map((row) => row.status)).toEqual([
+      'ABANDONED',
+      'ABANDONED',
+      'PENDING',
+      'PENDING',
+    ]);
+    const state = await s.state();
+    expect(state.command.status).toBe('ABANDONED');
+    expect(state.issue.status).toBe('RESOLVED');
+    expect(state.audits[0]?.metadata).toMatchObject({
+      cancelledUnsentChildren: 2,
+      providerRequestSent: false,
+    });
+  });
+
+  it('APPLIED preserves the reviewed publication children and satisfies their dependency without a provider write', async () => {
+    const s = await setup(1, 'PUBLISH_CATALOG_ITEM');
+    await s.run(() =>
+      s.service.resolve(s.user, s.publicId, s.command.id, {
+        ...s.input,
+        outcome: 'APPLIED',
+      }),
+    );
+    const children = await publicationChildren(s);
+    expect(children.map((row) => row.status)).toEqual([
+      'PENDING',
+      'PENDING',
+      'PENDING',
+      'PENDING',
+    ]);
+    for (const row of children.slice(0, 2)) {
+      expect(
+        await s.run(() =>
+          prisma.$transaction((tx) => publicationDependencySatisfied(tx, row)),
+        ),
+      ).toBe(true);
+    }
+    expect((await s.state()).audits[0]?.metadata).toMatchObject({
+      cancelledUnsentChildren: 0,
+      providerRequestSent: false,
+    });
+  });
+
+  it('outer HTTP rollback restores publication parent, cancelled children, issue and audit together', async () => {
+    const s = await setup(1, 'PUBLISH_CATALOG_ITEM');
+    await expect(
+      s.run(() =>
+        prisma.$transaction((tx) =>
+          prisma.runWithTransaction(tx, async () => {
+            await s.service.resolve(s.user, s.publicId, s.command.id, s.input);
+            throw new Error('receipt rejected');
+          }, []),
+        ),
+      ),
+    ).rejects.toThrow('receipt rejected');
+    expect((await publicationChildren(s)).map((row) => row.status)).toEqual([
+      'PENDING',
+      'PENDING',
+      'PENDING',
+      'PENDING',
+    ]);
+    const state = await s.state();
+    expect(state.command.status).toBe('FAILED');
+    expect(state.issue.status).toBe('OPEN');
+    expect(state.audits).toHaveLength(0);
+  });
 
   it.each([1, null])(
     'lists and resolves revision %s for the same merchant after rotation',

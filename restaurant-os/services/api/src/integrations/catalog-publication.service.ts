@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   BadGatewayException,
   BadRequestException,
@@ -22,6 +22,7 @@ import { AdapterRegistryService } from './adapter-registry.service';
 import type { IfoodAdapter } from './adapters/ifood.adapter';
 import {
   buildItemUpsertPayload,
+  needsCatalogStructurePut,
   categoryKey,
   collectPartnerSharedIds,
   parsePartnerRejection,
@@ -34,6 +35,7 @@ import {
   type PartnerRejectionKey,
   type PublicationBlocker,
   type PublicationPlan,
+  type PartnerSharedIds,
 } from './catalog-publication';
 import { productNameKey } from './channel-order-materializer';
 import {
@@ -42,6 +44,8 @@ import {
   requestNeverDispatched,
   type AdapterContext,
   type IntegrationAdapter,
+  type CatalogBatchHooks,
+  type CatalogRemoteReceipt,
 } from './contracts/integration-adapter';
 import { canonicalChecksum } from './fiscal-projection';
 import { IntegrationConnectionsService } from './integration-connections.service';
@@ -57,6 +61,15 @@ import {
   nextCommandState,
   type CommandOutcome,
 } from './provider-command-journal';
+import {
+  dispatchPublicationChildren,
+  publicationResourceKeys,
+  publicationScope,
+  reserveCatalogPublication,
+  settleCatalogPublication,
+} from './catalog-publication-command';
+import { findCatalogResourceBlocker } from './catalog-publication-journal-state';
+import { recordCatalogAcceptance } from './catalog-command-settlement';
 
 /**
  * Publicacao do nosso cardapio no catalogo do parceiro.
@@ -189,6 +202,10 @@ export interface CatalogPublishingAdapter {
   publishPartnerItem(
     context: AdapterContext,
     payload: unknown,
+    hooks?: {
+      idempotencyKey: string;
+      onAccepted: CatalogBatchHooks['onAccepted'];
+    },
   ): Promise<CommandOutcome>;
   /**
    * OPCIONAL de proposito, e fora do type guard: foto e acessorio. Um provider
@@ -287,6 +304,8 @@ export type PublishedItemResult = {
     | 'REJECTED'
     | 'RETRYABLE'
     | 'UNKNOWN'
+    | 'QUEUED'
+    | 'PARTIAL'
     | 'SKIPPED';
   skipReason: 'CATEGORY_FAILED' | 'DEADLINE' | 'CAP' | 'LEASE_LOST' | null;
   priceCents: number;
@@ -335,6 +354,8 @@ export type CatalogPublicationResult = {
     rejected: number;
     retryable: number;
     unknown: number;
+    queued: number;
+    partial: number;
     skipped: number;
     categoriesCreated: number;
     categoriesFailed: number;
@@ -435,6 +456,8 @@ export class CatalogPublicationService {
     publicId: string,
     input: PublishCatalogInput,
   ): Promise<CatalogPublicationResult> {
+    if (this.prisma.hasAmbientTransaction?.())
+      throw new Error('CATALOG_PUBLICATION_AMBIENT_TRANSACTION');
     // Validacoes baratas ANTES de qualquer rede: recusar depois de ter lido o
     // catalogo do parceiro gasta cota de API para dizer o que se sabia no
     // primeiro caractere.
@@ -580,6 +603,30 @@ export class CatalogPublicationService {
       });
     }
 
+    // Read-only preflight improves the error before any category creation.
+    // The durable per-item reservation below repeats this under the connection lock.
+    const keys = [
+      ...new Set(
+        derived.plan.items
+          .filter((item) => item.action !== 'UNCHANGED')
+          .flatMap(publicationResourceKeys),
+      ),
+    ];
+    if (keys.length) {
+      const blocker = await findCatalogResourceBlocker(
+        this.prisma,
+        publicationScope(params.context),
+        keys,
+      );
+      if (blocker)
+        throw new ConflictException({
+          code: 'CATALOG_COMMAND_OUTCOME_UNKNOWN',
+          message:
+            'Aguarde ou resolva os comandos anteriores destes itens antes de publicar.',
+          commandId: blocker.id,
+        });
+    }
+
     const { categories, categoryIdByLocal } = await this.publishCategories(
       params.adapter,
       params.context,
@@ -601,6 +648,8 @@ export class CatalogPublicationService {
         imageCacheByProduct: derived.imageCacheByProduct,
         deadlineAt: params.deadlineAt,
         leaseContext: params.leaseContext,
+        actorId: params.user.sub,
+        reason: params.reason,
       });
 
     await this.linkPublishedItems({
@@ -619,6 +668,8 @@ export class CatalogPublicationService {
       rejected: items.filter((item) => item.outcome === 'REJECTED').length,
       retryable: items.filter((item) => item.outcome === 'RETRYABLE').length,
       unknown: items.filter((item) => item.outcome === 'UNKNOWN').length,
+      queued: items.filter((item) => item.outcome === 'QUEUED').length,
+      partial: items.filter((item) => item.outcome === 'PARTIAL').length,
       skipped: items.filter((item) => item.outcome === 'SKIPPED').length,
       categoriesCreated: categories.filter((c) => c.outcome === 'CREATED')
         .length,
@@ -657,6 +708,8 @@ export class CatalogPublicationService {
       summary,
       requiresReview:
         summary.unknown > 0 ||
+        summary.queued > 0 ||
+        summary.partial > 0 ||
         summary.retryable > 0 ||
         summary.skipped > 0 ||
         // Secao que talvez exista no parceiro e o caso que MAIS precisa de
@@ -1097,7 +1150,7 @@ export class CatalogPublicationService {
    * `externalCode` do PUT nao depende de quem chegou primeiro.
    */
   private async publishItems(params: {
-    adapter: CatalogPublishingAdapter;
+    adapter: IntegrationAdapter & CatalogPublishingAdapter;
     context: AdapterContext;
     plan: PublicationPlan;
     /** O instantaneo que gerou o plano: e dele que saem os grupos ja de la. */
@@ -1106,6 +1159,8 @@ export class CatalogPublicationService {
     imageCacheByProduct: Map<string, LocalImageCache>;
     deadlineAt: number;
     leaseContext: BackgroundJobLeaseExecutionContext;
+    actorId: string;
+    reason: string;
   }): Promise<{
     items: PublishedItemResult[];
     /** Uploads confirmados nesta execucao, para gravar no cache do vinculo. */
@@ -1295,19 +1350,20 @@ export class CatalogPublicationService {
               optionCaches[option.localModifierId] = validatedCache;
           }
         }
-      const payload = buildItemUpsertPayload(
+      calls += 1;
+      const operation = await this.publishReservedItem({
+        ...params,
         item,
         partnerCategoryId,
-        image.imagePath,
-        shared,
+        imagePath: image.imagePath,
         optionImagePaths,
-      );
-      calls += 1;
-      const outcome = await params.adapter.publishPartnerItem(
-        params.context,
-        payload,
-      );
-      if (outcome.kind === 'SUCCESS') {
+        shared,
+      });
+      let outcome = operation.outcome;
+      let childState: typeof operation.childState | 'PARTIAL' =
+        operation.childState;
+      const payload = operation.payload;
+      if (outcome.kind === 'SUCCESS' && payload) {
         // O que este PUT criou passa a existir para o resto da cadeia: o
         // proximo item com o mesmo grupo so o referencia.
         for (const group of item.optionGroups) {
@@ -1317,7 +1373,7 @@ export class CatalogPublicationService {
           }
         }
       }
-      if (outcome.kind === 'SUCCESS') {
+      if (outcome.kind === 'SUCCESS' && payload) {
         const sentIds = new Set(payload.products.map((product) => product.id));
         const omittedPhotos = [...optionImagePaths].filter(
           ([id, path]) =>
@@ -1337,7 +1393,12 @@ export class CatalogPublicationService {
         // Creating an item must reference existing shared option products, not
         // recreate them. Once the item exists, a full UPDATE may safely change
         // those products. Resolve its partner ID from a fresh, scoped snapshot.
-        if (omittedPhotos.length) {
+        if (omittedPhotos.length && childState !== 'PUBLISHED') {
+          photoWarnings.push(
+            'Fotos compartilhadas ainda nao foram enviadas. Primeiro conclua ou resolva os comandos pendentes; depois releia o catalogo para publicar as fotos.',
+          );
+        }
+        if (omittedPhotos.length && childState === 'PUBLISHED') {
           try {
             if (
               params.leaseContext.signal.aborted ||
@@ -1366,19 +1427,25 @@ export class CatalogPublicationService {
                 'Prazo de publicacao encerrado; republique para concluir as fotos compartilhadas.',
               );
             calls += 1;
-            const updated = await params.adapter.publishPartnerItem(
-              params.context,
-              buildItemUpsertPayload(
-                { ...item, partnerItemId: matches[0].id, action: 'UPDATE' },
-                partnerCategoryId,
-                image.imagePath,
-                shared,
-                optionImagePaths,
-              ),
-            );
-            if (updated.kind !== 'SUCCESS') throw new Error(updated.error);
+            const updated = await this.publishReservedItem({
+              ...params,
+              item: { ...item, partnerItemId: matches[0].id, action: 'UPDATE' },
+              partner: refreshed,
+              partnerCategoryId,
+              imagePath: image.imagePath,
+              optionImagePaths,
+              includePatches: false,
+            });
+            if (updated.outcome.kind !== 'SUCCESS') {
+              outcome = updated.outcome;
+              throw new Error(updated.outcome.error);
+            }
+            if (updated.childState !== 'PUBLISHED')
+              childState = updated.childState;
             for (const [id] of omittedPhotos) sentIds.add(id);
           } catch (error) {
+            if (outcome.kind === 'SUCCESS' && childState === 'PUBLISHED')
+              childState = 'PARTIAL';
             photoWarnings.push(
               `Fotos de complementos compartilhados: ${describeError(error)}`,
             );
@@ -1399,12 +1466,21 @@ export class CatalogPublicationService {
       }
       results[index] = {
         ...base,
-        outcome: publishedOutcome(outcome),
+        outcome: operation.skipReason
+          ? 'SKIPPED'
+          : outcome.kind === 'SUCCESS'
+            ? childState
+            : publishedOutcome(outcome),
+        skipReason: operation.skipReason ?? null,
         providerRef:
           outcome.kind === 'SUCCESS' ? (outcome.providerRef ?? null) : null,
         error:
           outcome.kind === 'SUCCESS'
-            ? null
+            ? childState === 'PUBLISHED'
+              ? null
+              : childState === 'PARTIAL'
+                ? 'Parte do item foi confirmada. Releia o catalogo e revise a foto pendente.'
+                : 'A publicacao estrutural foi confirmada; consulte os comandos de preco e disponibilidade pendentes.'
             : outcome.error.slice(0, PROVIDER_ERROR_MAX_CHARS),
         ...describeItemFailure(outcome),
         photoWarning: photoWarnings.length
@@ -1431,6 +1507,205 @@ export class CatalogPublicationService {
       uploadedImages,
       uploadedOptionImages,
     };
+  }
+
+  /** One durable remote operation. A fresh snapshot is read only after reservation. */
+  private async publishReservedItem(params: {
+    adapter: IntegrationAdapter & CatalogPublishingAdapter;
+    context: AdapterContext;
+    item: ItemPlan;
+    partner: PartnerCatalogSnapshot;
+    partnerCategoryId: string;
+    imagePath: string | null;
+    optionImagePaths: ReadonlyMap<string, string>;
+    actorId: string;
+    reason: string;
+    includePatches?: boolean;
+    shared?: PartnerSharedIds;
+    deadlineAt: number;
+    leaseContext: BackgroundJobLeaseExecutionContext;
+  }): Promise<{
+    outcome: CommandOutcome;
+    childState: 'PUBLISHED' | 'QUEUED' | 'UNKNOWN' | 'REJECTED';
+    payload: ReturnType<typeof buildItemUpsertPayload> | null;
+    skipReason?: 'DEADLINE' | 'LEASE_LOST';
+  }> {
+    let reservation: Awaited<ReturnType<typeof reserveCatalogPublication>>;
+    try {
+      reservation = await reserveCatalogPublication(
+        this.prisma,
+        params.context,
+        params.item,
+        params.partner,
+        params.actorId,
+        params.reason,
+        params.includePatches,
+        new Set(params.shared?.optionIds),
+      );
+    } catch (error) {
+      // Another writer may have reserved after the read-only preflight. Nothing
+      // from this item was sent; report it without discarding earlier results.
+      return {
+        outcome: { kind: 'TRANSIENT', error: describeError(error) },
+        childState: 'QUEUED',
+        payload: null,
+      };
+    }
+    const { parent, children } = reservation;
+    let receipt: CatalogRemoteReceipt | undefined;
+    let payload: ReturnType<typeof buildItemUpsertPayload> | null = null;
+    let outcome: CommandOutcome;
+    let writeStarted = false;
+    let skipReason: 'DEADLINE' | 'LEASE_LOST' | undefined;
+    try {
+      const fresh = await params.adapter.fetchPartnerCatalog(params.context);
+      if (
+        params.item.partnerItemId &&
+        !fresh.items.some((item) => item.id === params.item.partnerItemId)
+      )
+        throw new Error(
+          'CATALOG_PUBLICATION_PLAN_STALE: o item deixou de existir no parceiro.',
+        );
+      if (
+        !params.item.partnerItemId &&
+        fresh.items.some(
+          (item) => item.externalCode === params.item.externalCode,
+        )
+      )
+        throw new Error(
+          'CATALOG_PUBLICATION_PLAN_STALE: o parceiro ja criou este item.',
+        );
+      const oldOptions = new Set(
+        params.partner.items.flatMap((item) =>
+          (item.optionGroups ?? []).flatMap((group) =>
+            (group.options ?? []).map((option) => option.id),
+          ),
+        ),
+      );
+      const newOptions = new Set(
+        fresh.items.flatMap((item) =>
+          (item.optionGroups ?? []).flatMap((group) =>
+            (group.options ?? []).map((option) => option.id),
+          ),
+        ),
+      );
+      for (const id of params.shared?.optionIds ?? []) {
+        if (oldOptions.has(id)) continue;
+        oldOptions.add(id);
+        // CREATE only references these confirmed shared options. UPDATE must
+        // actually read them, because its PUT includes their preserved values.
+        if (!params.item.partnerItemId) newOptions.add(id);
+      }
+      if (
+        params.item.optionGroups.some((group) =>
+          group.options.some(
+            (option) =>
+              oldOptions.has(option.localModifierId) !==
+              newOptions.has(option.localModifierId),
+          ),
+        )
+      )
+        throw new Error(
+          'CATALOG_PUBLICATION_PLAN_STALE: os complementos do parceiro mudaram.',
+        );
+      const shared = collectPartnerSharedIds(fresh);
+      // A prior confirmed create in this same chain may not be listed yet.
+      for (const id of params.shared?.groupIds ?? []) shared.groupIds.add(id);
+      for (const id of params.shared?.optionIds ?? []) shared.optionIds.add(id);
+      payload = buildItemUpsertPayload(
+        params.item,
+        params.partnerCategoryId,
+        params.imagePath,
+        shared,
+        params.optionImagePaths,
+        fresh,
+      );
+      if (
+        needsCatalogStructurePut(
+          params.item,
+          params.partnerCategoryId,
+          fresh,
+          params.imagePath,
+          params.optionImagePaths,
+        )
+      ) {
+        const optionIds = new Set(
+          params.item.optionGroups.flatMap((group) =>
+            group.options.map((option) => option.localModifierId),
+          ),
+        );
+        if (
+          fresh.items.some(
+            (item) =>
+              (item.id === params.item.partnerItemId ||
+                item.optionGroups?.some((group) =>
+                  group.options?.some((option) => optionIds.has(option.id)),
+                )) &&
+              item.publicationStateVerified === false,
+          )
+        )
+          throw new Error(
+            'CATALOG_PUBLICATION_PLAN_STALE: preco ou disponibilidade nao comprovados no parceiro.',
+          );
+        if (params.leaseContext.signal.aborted) skipReason = 'LEASE_LOST';
+        else if (Date.now() > params.deadlineAt) skipReason = 'DEADLINE';
+        if (skipReason) throw new Error(`CATALOG_PUBLICATION_${skipReason}`);
+        if (!payload.item.id) payload.item.id = randomUUID();
+        writeStarted = true;
+        outcome = await params.adapter.publishPartnerItem(
+          params.context,
+          payload,
+          {
+            idempotencyKey: parent.idempotencyKey,
+            onAccepted: async (entries) => {
+              receipt = entries.find(
+                (entry) => entry.idempotencyKey === parent.idempotencyKey,
+              )?.receipt;
+              await recordCatalogAcceptance(
+                this.prisma,
+                params.context.tenantId,
+                [parent],
+                entries,
+              );
+            },
+          },
+        );
+      } else
+        outcome = {
+          kind: 'SUCCESS',
+          providerRef: 'CATALOG_STRUCTURE_UNCHANGED',
+        };
+    } catch (error) {
+      outcome = {
+        kind: writeStarted ? 'UNKNOWN' : 'TRANSIENT',
+        error: describeError(error),
+      };
+    }
+    const persisted = await settleCatalogPublication(
+      this.prisma,
+      parent,
+      outcome,
+      receipt,
+    );
+    if (!persisted)
+      return {
+        outcome: {
+          kind: 'UNKNOWN',
+          error: 'CATALOG_PUBLICATION_SETTLEMENT_CONFLICT',
+        },
+        childState: 'UNKNOWN',
+        payload,
+      };
+    const childState =
+      outcome.kind === 'SUCCESS'
+        ? await dispatchPublicationChildren(
+            this.prisma,
+            params.adapter,
+            params.context,
+            children,
+          )
+        : 'UNKNOWN';
+    return { outcome, childState, payload, skipReason };
   }
 
   /**

@@ -92,6 +92,7 @@ export type PartnerOptionGroup = {
   name: string;
   min: number;
   max: number;
+  sequence?: number;
   status?: 'AVAILABLE' | 'UNAVAILABLE';
   /**
    * Ausente = o adapter nao leu as opcoes. Sem elas nao ha como afirmar que o
@@ -100,6 +101,8 @@ export type PartnerOptionGroup = {
   options?: Array<{
     imagePath?: string | null;
     id: string;
+    productId?: string | null;
+    sequence?: number;
     name: string;
     priceCents: number;
     status?: 'AVAILABLE' | 'UNAVAILABLE';
@@ -121,6 +124,9 @@ export type PartnerCatalogSnapshot = {
   }>;
   items: Array<{
     id: string;
+    /** Raw response evidence; display normalization must never prove a write. */
+    publicationStateVerified?: boolean;
+    publicationEvidenceComplete?: boolean;
     /** Partner product identity used by the bulk price contract. */
     productId?: string | null;
     externalCode: string | null;
@@ -730,9 +736,8 @@ export function sameOptionGroups(
     if (!partner) return false;
     if (partner.name !== group.name) return false;
     if (partner.min !== group.min || partner.max !== group.max) return false;
-    // Grupo pausado no portal esta invisivel para o cliente; a publicacao o
-    // reativaria (status AVAILABLE), entao "igual" seria mentira.
-    if (partner.status === 'UNAVAILABLE') return false;
+    // Publication preserves existing group/option pauses. Only explicit
+    // availability commands may resume a shared resource.
     if (partner.options === undefined) return false;
     if (partner.options.length !== group.options.length) return false;
     const optionById = new Map(
@@ -743,7 +748,6 @@ export function sameOptionGroups(
       if (!partnerOption) return false;
       if (partnerOption.name !== option.name) return false;
       if (partnerOption.priceCents !== option.priceCents) return false;
-      if (partnerOption.status === 'UNAVAILABLE') return false;
       if (
         !samePublishedPhoto(
           option.imageUrl ?? null,
@@ -891,6 +895,7 @@ export function buildItemUpsertPayload(
   imagePath: string | null = null,
   existing: PartnerSharedIds = EMPTY_SHARED_IDS,
   optionImagePaths: ReadonlyMap<string, string> = new Map(),
+  freshPartner?: PartnerCatalogSnapshot,
 ) {
   const groups = item.optionGroups;
   // Item NOVO (sem `partnerItemId`): o lote INSERE tudo que vier, e insercao
@@ -902,6 +907,20 @@ export function buildItemUpsertPayload(
   // atualiza em vez de inserir, e e por esse caminho que uma opcao nova entra
   // num grupo compartilhado.
   const creating = item.partnerItemId === null;
+  const remoteItem = freshPartner?.items.find(
+    (entry) => entry.id === item.partnerItemId,
+  );
+  const remoteGroups = new Map(
+    freshPartner?.items
+      .flatMap((entry) => entry.optionGroups ?? [])
+      .map((group) => [group.id, group]),
+  );
+  const remoteOptions = new Map(
+    [...remoteGroups.values()]
+      .flatMap((group) => group.options ?? [])
+      .map((option) => [option.id, option]),
+  );
+  const productId = remoteItem?.productId ?? item.localProductId;
   const newGroups = creating
     ? groups.filter((group) => !existing.groupIds.has(group.localGroupId))
     : groups;
@@ -909,11 +928,13 @@ export function buildItemUpsertPayload(
     !creating || !existing.optionIds.has(option.localModifierId);
   const products: UpsertProductEntry[] = [
     {
-      id: item.localProductId,
+      id: productId,
       externalCode: item.externalCode,
       name: item.name,
       ...(item.description ? { description: item.description } : {}),
-      ...(imagePath ? { imagePath } : {}),
+      ...(imagePath || remoteItem?.imagePath
+        ? { imagePath: imagePath ?? remoteItem!.imagePath! }
+        : {}),
       ...(groups.length > 0
         ? {
             optionGroups: groups.map((group) => ({
@@ -927,11 +948,18 @@ export function buildItemUpsertPayload(
     },
     ...groups.flatMap((group) =>
       group.options.filter(needsProductEntry).map((option) => ({
-        id: option.localModifierId,
+        id:
+          remoteOptions.get(option.localModifierId)?.productId ??
+          option.localModifierId,
         externalCode: option.localModifierId,
         name: option.name,
-        ...(optionImagePaths.has(option.localModifierId)
-          ? { imagePath: optionImagePaths.get(option.localModifierId) }
+        ...(optionImagePaths.has(option.localModifierId) ||
+        remoteOptions.get(option.localModifierId)?.imagePath
+          ? {
+              imagePath:
+                optionImagePaths.get(option.localModifierId) ??
+                remoteOptions.get(option.localModifierId)!.imagePath!,
+            }
           : {}),
       })),
     ),
@@ -941,19 +969,20 @@ export function buildItemUpsertPayload(
       ...(item.partnerItemId ? { id: item.partnerItemId } : {}),
       type: 'DEFAULT' as const,
       categoryId: partnerCategoryId,
-      status: item.status,
+      status: remoteItem?.status ?? item.status,
       // A API do iFood fala em unidade monetaria, nao em centavos. Dividir aqui
       // e o unico lugar onde a conversao acontece.
-      price: { value: item.priceCents / 100 },
+      price: { value: (remoteItem?.priceCents ?? item.priceCents) / 100 },
       externalCode: item.externalCode,
-      productId: item.localProductId,
+      productId,
     },
     products,
     optionGroups: newGroups.map((group) => ({
       id: group.localGroupId,
       name: group.name,
       externalCode: group.localGroupId,
-      status: 'AVAILABLE' as const,
+      status:
+        remoteGroups.get(group.localGroupId)?.status ?? ('AVAILABLE' as const),
       sequence: group.sequence,
       min: group.min,
       max: group.max,
@@ -963,16 +992,81 @@ export function buildItemUpsertPayload(
       group.options.map((option) => ({
         id: option.localModifierId,
         groupId: group.localGroupId,
-        status: 'AVAILABLE' as const,
+        status:
+          remoteOptions.get(option.localModifierId)?.status ??
+          ('AVAILABLE' as const),
         sequence: option.sequence,
         // Mesma fronteira de dinheiro do item: centavos viram unidade
         // monetaria SO aqui.
-        price: { value: option.priceCents / 100 },
+        price: {
+          value:
+            (remoteOptions.get(option.localModifierId)?.priceCents ??
+              option.priceCents) / 100,
+        },
         externalCode: option.localModifierId,
-        productId: option.localModifierId,
+        productId:
+          remoteOptions.get(option.localModifierId)?.productId ??
+          option.localModifierId,
       })),
     ),
   };
+}
+
+/** Ignore commercial values here: existing prices and pauses travel via PATCH. */
+export function needsCatalogStructurePut(
+  item: ItemPlan,
+  categoryId: string,
+  partner: PartnerCatalogSnapshot,
+  imagePath: string | null,
+  optionImagePaths: ReadonlyMap<string, string>,
+): boolean {
+  const remote = partner.items.find((entry) => entry.id === item.partnerItemId);
+  if (!remote) return true;
+  if (
+    remote.externalCode !== item.externalCode ||
+    remote.name !== item.name ||
+    remote.categoryId !== categoryId ||
+    (remote.description !== undefined &&
+      normalizedDescription(remote.description) !==
+        normalizedDescription(item.description))
+  )
+    return true;
+  const photoChanged = (
+    desired: string | null | undefined,
+    existing: string | null | undefined,
+  ) =>
+    Boolean(
+      desired && desired !== existing && !existing?.endsWith(`/${desired}`),
+    );
+  if (photoChanged(imagePath, remote.imagePath)) return true;
+  if (!remote.optionGroups) return item.optionGroups.length > 0;
+  if (remote.optionGroups.length !== item.optionGroups.length) return true;
+  return item.optionGroups.some((group) => {
+    const prior = remote.optionGroups!.find(
+      (entry) => entry.id === group.localGroupId,
+    );
+    return (
+      !prior ||
+      prior.name !== group.name ||
+      prior.min !== group.min ||
+      prior.max !== group.max ||
+      !prior.options ||
+      prior.options.length !== group.options.length ||
+      group.options.some((option) => {
+        const old = prior.options!.find(
+          (entry) => entry.id === option.localModifierId,
+        );
+        return (
+          !old ||
+          old.name !== option.name ||
+          photoChanged(
+            optionImagePaths.get(option.localModifierId),
+            old.imagePath,
+          )
+        );
+      })
+    );
+  });
 }
 
 /**

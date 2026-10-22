@@ -51,6 +51,38 @@ O comando, a ocorrência de reconciliação e a auditoria são atualizados junto
 com proteção contra decisões concorrentes ou baseadas em uma tela desatualizada.
 Esse fluxo está disponível também quando apenas a gestão iFood está habilitada.
 
+A publicação estrutural por `PUT /items` também tem um comando persistido,
+`PUBLISH_CATALOG_ITEM`, introduzido pela migração
+`20261022190000_catalog_publication_receipt`. A reserva do produto e dos
+complementos compartilhados, junto com seus comandos PATCH dependentes, ocorre
+antes da chamada externa. A fila usa a sequência de inserção e bloqueio da
+conexão para ordenar operações concorrentes; o instante de início de uma
+transação não determina qual alteração é anterior.
+
+O PUT mantém preço e disponibilidade observados dos recursos já existentes;
+os PATCH dedicados aplicam as mudanças comerciais previstas. Pausas existentes
+de grupos e complementos são preservadas na publicação geral. A ação explícita
+de sincronizar disponibilidade de um complemento reaplica o estado local sem
+alterar seu cadastro, com as mesmas permissões, fila e autorizações produtivas.
+Ela não transforma uma atualização local sem mudanças em escrita automática.
+
+O recibo da publicação é preservado antes de consultar o lote. Se o parceiro
+não enumerar todos os subrecursos, somente um lote explicitamente concluído,
+sem falha, pode ser confirmado por uma leitura nova que corresponda à projeção
+enviada. Campos ausentes ou inválidos não viram prova por normalização. A
+listagem do parceiro pode reindexar a sequência, portanto essa leitura não
+certifica a ordenação visual. Enquanto o resultado for incerto, não se repete
+o PUT nem se liberam seus dependentes. Uma recusa definitiva cancela somente
+os dependentes ainda não enviados; uma resolução manual exige as evidências
+descritas acima. A interface diferencia publicação concluída, comandos realmente
+na fila, publicação parcial e resultado desconhecido.
+
+A migração adiciona um valor de enum, sem reescrever os comandos antigos. O
+ensaio de recuperação verifica os recibos e bloqueios com o código atual; um
+smoke de leitura da API anterior não certifica que um worker anterior consegue
+consumir os novos recibos. A atualização e eventual rollback dos workers devem
+respeitar essa diferença antes de liberar publicações produtivas.
+
 ## Autorização de produção
 
 A migração `20261021170000_ifood_module_production_grants` atribui `ORDERS` aos

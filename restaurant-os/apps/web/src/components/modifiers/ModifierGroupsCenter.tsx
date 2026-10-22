@@ -10,6 +10,7 @@ import {
   Settings2,
   SlidersHorizontal,
   Check,
+  RefreshCw,
 } from "lucide-react";
 import {
   useDeferredValue,
@@ -17,6 +18,7 @@ import {
   useImperativeHandle,
   useMemo,
   useState,
+  useRef,
   type Ref,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -72,6 +74,8 @@ export function ModifierGroupsCenter({
   // que o operador nao dispare a mesma virada duas vezes enquanto a resposta
   // nao volta — e para que os outros continuem clicaveis.
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
+  const syncing = useRef(false);
   const [message, setMessage] = useState<string | null>(null);
   const modifierFormId = useId();
   const [selection, setSelection] = useState<Set<string>>(new Set());
@@ -274,6 +278,43 @@ export function ModifierGroupsCenter({
       setMessage(getMenuErrorMessage(error));
     } finally {
       setTogglingId(null);
+    }
+  }
+
+  async function syncAvailability(group: ModifierGroup, modifier: Modifier) {
+    const signal = formRequests.current.signal;
+    if (
+      !canManage ||
+      bulkRunning ||
+      syncing.current ||
+      signal.aborted ||
+      authenticationTransitionPending()
+    )
+      return;
+    syncing.current = true;
+    setSyncingId(modifier.id);
+    setMessage(null);
+    try {
+      const result = await api.syncModifierAvailability(
+        token,
+        group.id,
+        modifier.id,
+        { signal },
+      );
+      if (signal.aborted) return;
+      setMessage(
+        result.enqueued > 0
+          ? t("modifiers.center.toasts.availabilitySyncQueued", {
+              count: result.enqueued,
+              skipped: result.skipped,
+            })
+          : t("modifiers.center.toasts.availabilitySyncEmpty"),
+      );
+    } catch (error) {
+      if (!signal.aborted) setMessage(getMenuErrorMessage(error));
+    } finally {
+      syncing.current = false;
+      if (!signal.aborted) setSyncingId(null);
     }
   }
 
@@ -491,7 +532,11 @@ export function ModifierGroupsCenter({
                         type="button"
                         className="modifier-option-pause"
                         aria-pressed={!modifier.isActive}
-                        disabled={bulkRunning || togglingId === modifier.id}
+                        disabled={
+                          bulkRunning ||
+                          togglingId === modifier.id ||
+                          syncingId === modifier.id
+                        }
                         title={t(
                           modifier.isActive
                             ? "modifiers.center.pauseOption"
@@ -512,6 +557,28 @@ export function ModifierGroupsCenter({
                               : "modifiers.center.resumeOption",
                             { name: modifier.name },
                           )}
+                        </span>
+                      </button>
+                    )}
+                    {canManage && (
+                      <button
+                        type="button"
+                        className="modifier-option-pause"
+                        disabled={
+                          bulkRunning ||
+                          syncingId !== null ||
+                          togglingId === modifier.id
+                        }
+                        title={t("modifiers.center.syncAvailability", {
+                          name: modifier.name,
+                        })}
+                        onClick={() => void syncAvailability(group, modifier)}
+                      >
+                        <RefreshCw size={14} aria-hidden="true" />
+                        <span className="ros-sr-only">
+                          {t("modifiers.center.syncAvailability", {
+                            name: modifier.name,
+                          })}
                         </span>
                       </button>
                     )}

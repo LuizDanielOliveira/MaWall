@@ -962,6 +962,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /kitchen-stations | product.manage',
   'POST /modifier-groups | product.manage',
   'POST /modifier-groups/:id/modifiers | product.manage',
+  'POST /modifier-groups/:id/modifiers/:modifierId/sync-availability | product.manage',
   'POST /onboarding/:runId/complete | settings.manage',
   'POST /onboarding/:runId/steps/:key | settings.manage',
   'POST /onboarding/:runId/steps/:key/verify | settings.manage',

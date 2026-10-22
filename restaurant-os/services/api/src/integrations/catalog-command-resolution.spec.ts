@@ -38,6 +38,9 @@ const body: ResolveCatalogCommandDto = {
 function setup(overrides: Record<string, unknown> = {}) {
   const command = {
     id: 'command',
+    tenantId: 'tenant',
+    branchId: 'branch',
+    connectionId: 'connection',
     type: 'UPDATE_CATALOG_ITEM_PRICE',
     status: 'FAILED',
     merchantRef: 'merchant',
@@ -91,6 +94,67 @@ function setup(overrides: Record<string, unknown> = {}) {
 }
 
 describe('catalog command operator resolution', () => {
+  it('cancels only unsent dependent PATCH commands atomically for a publication confirmed NOT_APPLIED', async () => {
+    const s = setup({ type: 'PUBLISH_CATALOG_ITEM' });
+    s.tx.providerCommandJournal.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 2 });
+    await s.service.resolve(user, 'public', 'command', body);
+    expect(s.tx.providerCommandJournal.updateMany).toHaveBeenCalledTimes(2);
+    expect(
+      s.tx.providerCommandJournal.updateMany.mock.calls[1]?.[0],
+    ).toMatchObject({
+      where: {
+        tenantId: 'tenant',
+        branchId: 'branch',
+        connectionId: 'connection',
+        merchantRef: 'merchant',
+        executionRevision: 1,
+        status: 'PENDING',
+        attempts: 0,
+        payload: { path: ['publicationCommandId'], equals: 'command' },
+      },
+      data: {
+        status: 'ABANDONED',
+        abandonReason: 'PUBLICATION_NOT_APPLIED_BY_OPERATOR',
+      },
+    });
+    expect(s.tx.auditLog.create.mock.calls[0]?.[0]).toMatchObject({
+      data: {
+        metadata: { cancelledUnsentChildren: 2, providerRequestSent: false },
+      },
+    });
+    expect(
+      s.tx.providerCommandJournal.updateMany.mock.invocationCallOrder[1],
+    ).toBeLessThan(s.tx.auditLog.create.mock.invocationCallOrder[0]);
+  });
+  it('records APPLIED without cancelling or replaying the dependent publication intents', async () => {
+    const s = setup({ type: 'PUBLISH_CATALOG_ITEM' });
+    await s.service.resolve(user, 'public', 'command', {
+      ...body,
+      outcome: 'APPLIED',
+    });
+    expect(s.tx.providerCommandJournal.updateMany).toHaveBeenCalledTimes(1);
+    expect(s.tx.auditLog.create.mock.calls[0]?.[0]).toMatchObject({
+      data: {
+        after: { outcome: 'APPLIED' },
+        metadata: { cancelledUnsentChildren: 0 },
+      },
+    });
+  });
+  it('propagates cancellation errors from the transaction without recording a successful decision', async () => {
+    const s = setup({ type: 'PUBLISH_CATALOG_ITEM' });
+    s.tx.providerCommandJournal.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockRejectedValueOnce(new Error('cancel failed'));
+    await expect(
+      s.service.resolve(user, 'public', 'command', body),
+    ).rejects.toThrow('cancel failed');
+    expect(s.tx.auditLog.create).not.toHaveBeenCalled();
+    expect(
+      s.tx.integrationReconciliationIssue.updateMany,
+    ).not.toHaveBeenCalled();
+  });
   it('uses management scope, both permissions, recent MFA and an atomic HTTP receipt', () => {
     const controller = CatalogCommandResolutionController;
     const handler = Object.getOwnPropertyDescriptor(

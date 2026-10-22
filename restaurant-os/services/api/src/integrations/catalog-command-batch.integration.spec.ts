@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
-import { ProviderCommandStatus, ProviderCommandType } from '@prisma/client';
+import {
+  Prisma,
+  ProviderCommandStatus,
+  ProviderCommandType,
+} from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { TenantIntegrationHarness } from '../testing/tenant-integration-harness';
 import { claimCatalogCommands } from './catalog-command-claim';
@@ -13,8 +17,12 @@ import { dispatchCatalogCommandBatch } from './provider-command-dispatch';
 import {
   expireCatalogClaims,
   reconcileCatalogCommands,
+  recordCatalogAcceptance,
   writeCatalogOutcome,
 } from './catalog-command-settlement';
+import { findCatalogResourceBlocker } from './catalog-publication-journal-state';
+import { reserveCatalogPublication } from './catalog-publication-command';
+import type { ItemPlan, PartnerCatalogSnapshot } from './catalog-publication';
 import type {
   AdapterContext,
   AdapterCommand,
@@ -154,6 +162,391 @@ describe('catalog batch claims in PostgreSQL', () => {
       config: { merchantId: 'merchant' },
     };
   }
+
+  it('keeps a publication barrier over its item and shared options, but not unrelated resources', async () => {
+    const s = await setup();
+    const parent = await s.add('meal', {
+      type: 'PUBLISH_CATALOG_ITEM',
+      status: 'IN_FLIGHT',
+    });
+    await s.run(() =>
+      prisma.providerCommandJournal.update({
+        where: { tenantId: s.tenantId, id: parent.id },
+        data: { payload: { resourceKeys: ['ITEM:meal', 'OPTION:shared'] } },
+      }),
+    );
+    const item = await s.add('meal');
+    const option = await s.add('shared', { type: 'PAUSE_CATALOG_OPTION' });
+    const independent = await s.add('shared');
+    await s.run(async () => {
+      expect(
+        await claimCatalogCommands(prisma, s.tenantId, [item], s.now),
+      ).toBe(false);
+      expect(
+        await claimCatalogCommands(prisma, s.tenantId, [option], s.now),
+      ).toBe(false);
+      expect(
+        await claimCatalogCommands(prisma, s.tenantId, [independent], s.now),
+      ).toBe(true);
+    });
+  });
+
+  it.each(['snapshot', 'confirmed-chain'] as const)(
+    'reserves a real publication and its %s option children atomically before a competing publisher',
+    async (optionSource) => {
+      const s = await setup();
+      const item: ItemPlan = {
+        action: optionSource === 'snapshot' ? 'UPDATE' : 'CREATE',
+        localProductId: 'meal',
+        externalCode: 'meal',
+        partnerItemId: optionSource === 'snapshot' ? 'partner-meal' : null,
+        name: 'Updated meal',
+        description: null,
+        priceCents: 2500,
+        priceSource: 'HOUSE',
+        status: 'UNAVAILABLE',
+        localCategoryId: 'category',
+        categoryName: 'Meals',
+        priceDeltaCents: 500,
+        imageUrl: null,
+        optionGroups: [
+          {
+            localGroupId: 'group',
+            name: 'Extras',
+            min: 0,
+            max: 1,
+            sequence: 0,
+            options: [
+              {
+                localModifierId: 'shared',
+                name: 'Extra',
+                priceCents: 300,
+                sequence: 0,
+              },
+            ],
+          },
+        ],
+      };
+      const partner: PartnerCatalogSnapshot = {
+        categories: [],
+        items: [
+          {
+            id: 'partner-meal',
+            externalCode: 'meal',
+            name: 'Meal',
+            priceCents: 2000,
+            status: 'AVAILABLE',
+            categoryId: 'category',
+            optionGroups: [
+              {
+                id: 'group',
+                name: 'Extras',
+                min: 0,
+                max: 1,
+                options: [
+                  {
+                    id: 'shared',
+                    name: 'Extra',
+                    priceCents: 200,
+                    status: 'UNAVAILABLE',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      const results = await Promise.allSettled(
+        [0, 1].map(() =>
+          s.run(() =>
+            reserveCatalogPublication(
+              prisma,
+              contextFor(s),
+              item,
+              optionSource === 'snapshot'
+                ? partner
+                : { categories: [], items: [] },
+              'operator',
+              'Confirmed publication',
+              true,
+              optionSource === 'confirmed-chain'
+                ? new Set(['shared'])
+                : new Set(),
+            ),
+          ),
+        ),
+      );
+      const succeeded = results.filter(
+        (result) => result.status === 'fulfilled',
+      );
+      expect(succeeded).toHaveLength(1);
+      expect(
+        results.filter((result) => result.status === 'rejected'),
+      ).toHaveLength(1);
+      const reservation = succeeded[0].value;
+      expect(reservation.children).toHaveLength(
+        optionSource === 'snapshot' ? 3 : 1,
+      );
+      expect(reservation.children.at(-1)).toMatchObject({
+        type: 'UPDATE_CATALOG_OPTION_PRICE',
+        externalId: 'shared',
+        payload: {
+          priceCents: 300,
+          publicationCommandId: reservation.parent.id,
+        },
+      });
+      expect(
+        reservation.children.every(
+          (child) => child.sequence > reservation.parent.sequence,
+        ),
+      ).toBe(true);
+      expect((await s.rows()).map((row) => row.status)).toEqual([
+        'IN_FLIGHT',
+        ...reservation.children.map(() => 'PENDING'),
+      ]);
+      for (const child of reservation.children)
+        await s.run(async () =>
+          expect(
+            await claimCatalogCommands(prisma, s.tenantId, [child], s.now),
+          ).toBe(false),
+        );
+    },
+  );
+
+  it('does not let an earlier transaction timestamp overtake an in-flight publication or an older sequence', async () => {
+    const s = await setup();
+    const parent = await s.add('meal', {
+      type: 'PUBLISH_CATALOG_ITEM',
+      status: 'IN_FLIGHT',
+    });
+    await s.run(() =>
+      prisma.providerCommandJournal.update({
+        where: { tenantId: s.tenantId, id: parent.id },
+        data: { payload: { resourceKeys: ['ITEM:meal'] } },
+      }),
+    );
+    const first = await s.add('meal');
+    const later = await s.add('meal', {
+      createdAt: new Date(s.now.getTime() - 10_000),
+    });
+    await s.run(async () => {
+      expect(
+        await claimCatalogCommands(prisma, s.tenantId, [later], s.now),
+      ).toBe(false);
+      await prisma.providerCommandJournal.update({
+        where: { tenantId: s.tenantId, id: parent.id },
+        data: { status: 'SUCCEEDED' },
+      });
+      expect(
+        await claimCatalogCommands(prisma, s.tenantId, [later], s.now),
+      ).toBe(false);
+      expect(
+        await claimCatalogCommands(prisma, s.tenantId, [first], s.now),
+      ).toBe(true);
+      await prisma.providerCommandJournal.update({
+        where: { tenantId: s.tenantId, id: first.id },
+        data: { status: 'SUCCEEDED' },
+      });
+      expect(
+        await claimCatalogCommands(prisma, s.tenantId, [later], s.now),
+      ).toBe(true);
+    });
+  });
+
+  it('publication reservation sees an uncertain old-revision option before a new PUT', async () => {
+    const s = await setup();
+    const predecessor = await s.add('shared', {
+      type: 'UPDATE_CATALOG_OPTION_PRICE',
+      status: 'FAILED',
+    });
+    await s.run(() =>
+      prisma.providerCommandJournal.update({
+        where: { tenantId: s.tenantId, id: predecessor.id },
+        data: { attempts: 1, payload: { catalogUncertainty: true } },
+      }),
+    );
+    await s.run(() =>
+      prisma.$transaction(async (tx) => {
+        await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "IntegrationConnection"
+        WHERE "tenantId"=${s.tenantId} AND "id"=${s.connectionId} FOR UPDATE`);
+        const scope = { ...predecessor, executionRevision: 2 };
+        expect(
+          await findCatalogResourceBlocker(tx, scope, [
+            'ITEM:meal',
+            'OPTION:shared',
+          ]),
+        ).toEqual({ id: predecessor.id });
+        expect(
+          await findCatalogResourceBlocker(
+            tx,
+            { ...scope, merchantRef: 'different-store' },
+            ['OPTION:shared'],
+          ),
+        ).toBeNull();
+      }),
+    );
+  });
+
+  it('holds publication children until GET confirms the complete accepted PUT, without resending it', async () => {
+    const s = await setup();
+    const parent = await s.add('meal', {
+      type: 'PUBLISH_CATALOG_ITEM',
+      status: 'IN_FLIGHT',
+    });
+    await s.run(() =>
+      prisma.providerCommandJournal.update({
+        where: { tenantId: s.tenantId, id: parent.id },
+        data: { payload: { resourceKeys: ['ITEM:meal'] } },
+      }),
+    );
+    const child = await s.add('meal');
+    await s.run(() =>
+      prisma.providerCommandJournal.update({
+        where: { tenantId: s.tenantId, id: child.id },
+        data: {
+          payload: { priceCents: 2500, publicationCommandId: parent.id },
+        },
+      }),
+    );
+    const receipt = {
+      batchId: 'publication-batch',
+      resourceId: null,
+      wholeBatch: true as const,
+      expectedResourceIds: ['partner-meal'],
+      expectedPublication: {
+        itemId: 'partner-meal',
+        productId: 'meal',
+        externalCode: 'meal',
+        categoryId: 'category',
+        name: 'Meal',
+        description: null,
+        imagePath: null,
+        priceCents: 2000,
+        status: 'AVAILABLE',
+        groups: [],
+      },
+    };
+    await s.run(async () => {
+      await recordCatalogAcceptance(
+        prisma,
+        s.tenantId,
+        [parent],
+        [{ idempotencyKey: parent.idempotencyKey, receipt }],
+      );
+      await writeCatalogOutcome(
+        prisma,
+        s.tenantId,
+        parent,
+        {
+          status: 'FAILED',
+          attempts: 1,
+          nextAttemptAt: null,
+          lastError: 'Publication still processing',
+          requiresReconciliation: true,
+        },
+        s.now,
+        receipt,
+      );
+      expect(
+        await claimCatalogCommands(prisma, s.tenantId, [child], s.now),
+      ).toBe(false);
+    });
+    const sendCommand = jest.fn();
+    const reconcileCatalogBatch = jest
+      .fn<
+        ReturnType<NonNullable<IntegrationAdapter['reconcileCatalogBatch']>>,
+        Parameters<NonNullable<IntegrationAdapter['reconcileCatalogBatch']>>
+      >()
+      .mockResolvedValue([
+        {
+          idempotencyKey: parent.idempotencyKey,
+          outcome: { kind: 'SUCCESS', providerRef: 'publication-batch' },
+        },
+      ]);
+    await s.run(() =>
+      reconcileCatalogCommands(
+        prisma,
+        {
+          provider: 'ifood',
+          sendCommand,
+          reconcileCatalogBatch,
+        } as unknown as IntegrationAdapter,
+        contextFor(s),
+        new Date(s.now.getTime() + 31_000),
+      ),
+    );
+    expect(reconcileCatalogBatch.mock.calls[0][1][0].receipt).toEqual(receipt);
+    expect(sendCommand).not.toHaveBeenCalled();
+    expect((await s.rows()).find((row) => row.id === parent.id)?.status).toBe(
+      'SUCCEEDED',
+    );
+    await s.run(async () =>
+      expect(
+        await claimCatalogCommands(prisma, s.tenantId, [child], s.now),
+      ).toBe(true),
+    );
+  });
+
+  it('cancels only never-sent children atomically when a complete publication is refused', async () => {
+    const s = await setup();
+    const parent = await s.add('meal', {
+      type: 'PUBLISH_CATALOG_ITEM',
+      status: 'IN_FLIGHT',
+    });
+    const child = await s.add('meal'),
+      independent = await s.add('unrelated');
+    await s.run(() =>
+      prisma.providerCommandJournal.update({
+        where: { tenantId: s.tenantId, id: child.id },
+        data: {
+          payload: { publicationCommandId: parent.id, priceCents: 9000 },
+        },
+      }),
+    );
+    await s.run(() =>
+      writeCatalogOutcome(
+        prisma,
+        s.tenantId,
+        parent,
+        {
+          status: 'REJECTED',
+          attempts: 1,
+          nextAttemptAt: null,
+          lastError: 'Definitive publication validation failure',
+          requiresReconciliation: false,
+        },
+        s.now,
+      ),
+    );
+    const rows = await s.rows();
+    expect(rows.find((row) => row.id === child.id)).toMatchObject({
+      status: 'ABANDONED',
+      attempts: 0,
+    });
+    expect(rows.find((row) => row.id === independent.id)?.status).toBe(
+      'PENDING',
+    );
+  });
+
+  it('does not automatically claim publication receipts and fails closed on missing child parents', async () => {
+    const s = await setup();
+    const parent = await s.add('meal', { type: 'PUBLISH_CATALOG_ITEM' });
+    const child = await s.add('unrelated');
+    await s.run(() =>
+      prisma.providerCommandJournal.update({
+        where: { tenantId: s.tenantId, id: child.id },
+        data: { payload: { publicationCommandId: randomUUID() } },
+      }),
+    );
+    await s.run(async () => {
+      expect(
+        await claimCatalogCommands(prisma, s.tenantId, [parent], s.now),
+      ).toBe(false);
+      expect(
+        await claimCatalogCommands(prisma, s.tenantId, [child], s.now),
+      ).toBe(false);
+    });
+  });
 
   it('holds an accepted batch across restart and rotation, then releases only GET-confirmed resources', async () => {
     const s = await setup(),

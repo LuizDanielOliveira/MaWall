@@ -149,6 +149,12 @@ const EMPTY_OPTION_RESULT: ChannelOptionAvailabilityResult = {
 };
 
 type AvailabilityDb = PrismaService | Prisma.TransactionClient;
+type CatalogPropagationContext = {
+  reason: string;
+  actorId?: string | null;
+  requestedBy: string;
+  catalogBatchId?: string;
+};
 
 /** Uma virada anterior do mesmo item, do diario (mais recente primeiro). */
 export type CatalogAvailabilityHistoryEntry = {
@@ -188,9 +194,10 @@ export type CatalogAvailabilityDecision =
  *    mesmo item — semana que vem, depois de um resume — teria a chave da
  *    primeira e o `upsert` a engoliria em silencio: o item ficaria vendendo
  *    esgotado para sempre. A epoca e a CONTAGEM de comandos daquele tipo ja
- *    emitidos para aquele item, entao dois processos decidindo a mesma virada
- *    calculam a MESMA epoca — corrida vira conflito silencioso no upsert, que e
- *    exatamente o desejado.
+ *    emitidos para aquele item. O lock da conexao serializa a leitura do
+ *    historico e a alocacao da epoca: a segunda virada normal ve o estado
+ *    atualizado e nao duplica o comando. Uma sincronizacao explicitamente
+ *    solicitada pode gerar nova epoca, sem contornar o limite de oscilacao.
  */
 export function decideCatalogAvailabilityCommand(input: {
   /** Do mais recente para o mais antigo. */
@@ -208,12 +215,14 @@ export function decideCatalogAvailabilityCommand(input: {
    * salvamento de complemento ja disponivel.
    */
   resumedType?: ProviderCommandType;
+  /** An explicit operator sync may reapply current state; never bypass rate limiting. */
+  reapplyCurrentState?: boolean;
 }): CatalogAvailabilityDecision {
   const current =
     input.history[0]?.type ??
     input.resumedType ??
     ProviderCommandType.RESUME_CATALOG_ITEM;
-  if (current === input.desired) {
+  if (current === input.desired && !input.reapplyCurrentState) {
     return { action: 'SKIP', reason: 'ALREADY_IN_STATE' };
   }
 
@@ -269,6 +278,38 @@ export class ChannelAvailabilityService {
       ? resolveReleaseCapabilitiesFrom((key) => this.config?.get(key))
           .INTEGRATION_WRITES_ENABLED
       : process.env.INTEGRATION_WRITES_ENABLED !== 'false';
+  }
+
+  /**
+   * All catalog writers take the connection lock before allocating journal
+   * sequence/epoch. Lock the branch's connections in one order, including
+   * repeated calls inside a product bulk transaction with different mappings.
+   * The INSERT trigger's FOR SHARE is too late: defaults already allocated
+   * sequence before that trigger can wait for a publication reservation.
+   */
+  private async lockCatalogConnections(
+    db: Prisma.TransactionClient,
+    scope: ChannelAvailabilityScope,
+  ): Promise<string[]> {
+    const rows = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT "id" FROM "IntegrationConnection"
+      WHERE "tenantId"=${scope.tenantId} AND "branchId"=${scope.branchId}
+      ORDER BY "id" FOR UPDATE
+    `);
+    return rows.map((row) => row.id);
+  }
+
+  private inCatalogTransaction<T>(
+    db: AvailabilityDb,
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    // Prisma 7 can expose $transaction on tx clients as a savepoint. Execute
+    // the callback exactly once; recursively calling the public entry would
+    // keep opening savepoints. PrismaService reuses an ambient HTTP tx.
+    const client = db as PrismaService;
+    return typeof client.$transaction === 'function'
+      ? client.$transaction(operation)
+      : operation(db);
   }
 
   /** Queue precondition only. The HTTP boundary rechecks credential HMAC and
@@ -337,6 +378,18 @@ export class ChannelAvailabilityService {
     scope: ChannelAvailabilityScope,
     productIds: string[],
     available: boolean,
+    context: CatalogPropagationContext,
+  ): Promise<ChannelAvailabilityResult> {
+    return this.inCatalogTransaction(db, (tx) =>
+      this.propagateWithin(tx, scope, productIds, available, context),
+    );
+  }
+
+  private async propagateWithin(
+    db: AvailabilityDb,
+    scope: ChannelAvailabilityScope,
+    productIds: string[],
+    available: boolean,
     context: {
       /** Por que a disponibilidade mudou (vai integro para a auditoria). */
       reason: string;
@@ -350,6 +403,8 @@ export class ChannelAvailabilityService {
     if (!this.catalogWritesEnabled()) return EMPTY_RESULT;
     const uniqueIds = [...new Set(productIds.filter((id) => Boolean(id)))];
     if (uniqueIds.length === 0) return EMPTY_RESULT;
+    const connectionIds = await this.lockCatalogConnections(db, scope);
+    if (!connectionIds.length) return EMPTY_RESULT;
 
     const desired = available
       ? ProviderCommandType.RESUME_CATALOG_ITEM
@@ -362,6 +417,7 @@ export class ChannelAvailabilityService {
       where: {
         tenantId: scope.tenantId,
         branchId: scope.branchId,
+        connectionId: { in: connectionIds },
         externalEntityType: IntegrationEntityType.PRODUCT,
         localEntityType: 'Product',
         localEntityId: { in: uniqueIds },
@@ -427,10 +483,9 @@ export class ChannelAvailabilityService {
               ],
             },
           },
-          // `sequence` desempata o mesmo milissegundo: o historico e lido do
-          // mais recente para o mais antigo e nao pode embaralhar PAUSE/RESUME
-          // que nasceram no mesmo instante. Fora do `select` (e `bigint`).
-          orderBy: [{ createdAt: 'desc' }, { sequence: 'desc' }],
+          // Transaction start times can precede lock acquisition. Sequence
+          // records the serialized enqueue order; timestamps only rate-limit.
+          orderBy: { sequence: 'desc' },
           take: AVAILABILITY_HISTORY_TAKE,
           select: { type: true, createdAt: true },
         }),
@@ -528,6 +583,18 @@ export class ChannelAvailabilityService {
     scope: ChannelAvailabilityScope,
     productId: string,
     priceCents: number,
+    context: CatalogPropagationContext,
+  ): Promise<ChannelAvailabilityResult> {
+    return this.inCatalogTransaction(db, (tx) =>
+      this.propagatePriceWithin(tx, scope, productId, priceCents, context),
+    );
+  }
+
+  private async propagatePriceWithin(
+    db: AvailabilityDb,
+    scope: ChannelAvailabilityScope,
+    productId: string,
+    priceCents: number,
     context: {
       reason: string;
       actorId?: string | null;
@@ -539,11 +606,14 @@ export class ChannelAvailabilityService {
     if (!productId || !Number.isSafeInteger(priceCents) || priceCents < 0) {
       return EMPTY_RESULT;
     }
+    const connectionIds = await this.lockCatalogConnections(db, scope);
+    if (!connectionIds.length) return EMPTY_RESULT;
     const type = 'UPDATE_CATALOG_ITEM_PRICE' as ProviderCommandType;
     const mappings = await db.integrationMapping.findMany({
       where: {
         tenantId: scope.tenantId,
         branchId: scope.branchId,
+        connectionId: { in: connectionIds },
         externalEntityType: IntegrationEntityType.PRODUCT,
         localEntityType: 'Product',
         localEntityId: productId,
@@ -697,11 +767,37 @@ export class ChannelAvailabilityService {
     scope: ChannelAvailabilityScope,
     input: { optionId: string; modifierGroupId: string },
     available: boolean,
+    context: CatalogPropagationContext,
+  ): Promise<ChannelOptionAvailabilityResult> {
+    return this.inCatalogTransaction(db, (tx) =>
+      this.propagateOptionWithin(tx, scope, input, available, context),
+    );
+  }
+
+  /** Explicit operator action; normal product edits retain their no-op semantics. */
+  async reapplyOption(
+    db: AvailabilityDb,
+    scope: ChannelAvailabilityScope,
+    input: { optionId: string; modifierGroupId: string },
+    available: boolean,
+    context: CatalogPropagationContext,
+  ): Promise<ChannelOptionAvailabilityResult> {
+    return this.inCatalogTransaction(db, (tx) =>
+      this.propagateOptionWithin(tx, scope, input, available, context, true),
+    );
+  }
+
+  private async propagateOptionWithin(
+    db: AvailabilityDb,
+    scope: ChannelAvailabilityScope,
+    input: { optionId: string; modifierGroupId: string },
+    available: boolean,
     context: {
       reason: string;
       actorId?: string | null;
       requestedBy: string;
     },
+    reapplyCurrentState = false,
   ): Promise<ChannelOptionAvailabilityResult> {
     if (!this.catalogWritesEnabled()) return EMPTY_OPTION_RESULT;
     const optionId = input.optionId?.trim();
@@ -742,10 +838,7 @@ export class ChannelAvailabilityService {
               ],
             },
           },
-          // `sequence` desempata o mesmo milissegundo: o historico e lido do
-          // mais recente para o mais antigo e nao pode embaralhar PAUSE/RESUME
-          // que nasceram no mesmo instante. Fora do `select` (e `bigint`).
-          orderBy: [{ createdAt: 'desc' }, { sequence: 'desc' }],
+          orderBy: { sequence: 'desc' },
           take: AVAILABILITY_HISTORY_TAKE,
           select: { type: true, createdAt: true },
         }),
@@ -768,6 +861,7 @@ export class ChannelAvailabilityService {
         // Sem historico o complemento esta DISPONIVEL: foi assim que ele subiu
         // no PUT do item (`options[].status = 'AVAILABLE'`).
         resumedType: ProviderCommandType.RESUME_CATALOG_OPTION,
+        reapplyCurrentState,
       });
       if (decision.action === 'SKIP') {
         outcomes.push({ ...base, decision: decision.reason });
@@ -810,7 +904,10 @@ export class ChannelAvailabilityService {
       action: available
         ? 'channel_catalog.option_resumed'
         : 'channel_catalog.option_paused',
-      after: { available },
+      after: {
+        available,
+        ...(reapplyCurrentState ? { explicitReapply: true } : {}),
+      },
       ...context,
     });
     return { enqueued, outcomes };
@@ -827,6 +924,18 @@ export class ChannelAvailabilityService {
    * PATCH e absoluto.
    */
   async propagateOptionPrice(
+    db: AvailabilityDb,
+    scope: ChannelAvailabilityScope,
+    input: { optionId: string; modifierGroupId: string },
+    priceCents: number,
+    context: CatalogPropagationContext,
+  ): Promise<ChannelOptionAvailabilityResult> {
+    return this.inCatalogTransaction(db, (tx) =>
+      this.propagateOptionPriceWithin(tx, scope, input, priceCents, context),
+    );
+  }
+
+  private async propagateOptionPriceWithin(
     db: AvailabilityDb,
     scope: ChannelAvailabilityScope,
     input: { optionId: string; modifierGroupId: string },
@@ -942,11 +1051,14 @@ export class ChannelAvailabilityService {
     });
     const productIds = [...new Set(links.map((link) => link.productId))];
     if (productIds.length === 0) return [];
+    const connectionIds = await this.lockCatalogConnections(db, scope);
+    if (!connectionIds.length) return [];
 
     const mappings = await db.integrationMapping.findMany({
       where: {
         tenantId: scope.tenantId,
         branchId: scope.branchId,
+        connectionId: { in: connectionIds },
         externalEntityType: IntegrationEntityType.PRODUCT,
         localEntityType: 'Product',
         localEntityId: { in: productIds },

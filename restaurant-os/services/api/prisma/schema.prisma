@@ -7996,6 +7996,10 @@ enum ProviderCommandType {
   /// guarda o `catalogId` e `externalId` o nome normalizado da secao — o mesmo
   /// trio (merchantRef, externalId, type) que o indice de alvo ja usa.
   CREATE_CATALOG_CATEGORY
+  /// Durable receipt for one complete item publication. Never automatically
+  /// resent: an accepted PUT is reconciled by GET, and owns every item/option
+  /// resource touched until its final outcome is known.
+  PUBLISH_CATALOG_ITEM
   /// Resposta da LOJA ao pedido de cancelamento do CLIENTE
   /// (CONSUMER_CANCELLATION_REQUESTED no polling): POST
   /// /orders/{id}/acceptCancellation ou /denyCancellation. Enfileirados como

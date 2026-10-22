@@ -2472,9 +2472,16 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         '/items': [{ status: 202, body: { batchId: 'lote-pub' } }],
       });
 
-      expect(await adapter.publishPartnerItem(context, { item: {} })).toEqual({
+      expect(
+        await adapter.publishPartnerItem(context, {
+          item: { id: 'i1' },
+          products: [],
+          optionGroups: [],
+          options: [],
+        }),
+      ).toEqual({
         kind: 'SUCCESS',
-        providerRef: 'item:202:lote-pub',
+        providerRef: 'lote-pub',
       });
       expect(calls.some((call) => call.url.includes('/batch/'))).toBe(true);
     });
@@ -2501,7 +2508,12 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         '/items': [{ status: 202, body: { batchId: 'lote-pub' } }],
       });
 
-      const outcome = await adapter.publishPartnerItem(context, { item: {} });
+      const outcome = await adapter.publishPartnerItem(context, {
+        item: { id: 'i1' },
+        products: [],
+        optionGroups: [],
+        options: [],
+      });
 
       // PERMANENT, e nao SUCCESS: o item subiu, o complemento nao, e um
       // cardapio com complemento faltando nao e um cardapio publicado.
@@ -2927,16 +2939,26 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
           name: 'Ponto da carne',
           min: 1,
           max: 1,
+          sequence: 0,
           status: 'AVAILABLE',
           options: [
             {
               id: 'o1',
               name: 'Ao ponto',
+              productId: 'o1',
+              sequence: 0,
               priceCents: 0,
               status: 'AVAILABLE',
               imagePath: 'https://cdn.ifood.com.br/merchant-1/opcao.png',
             },
-            { id: 'o2', name: 'Bacon', priceCents: 550, status: 'UNAVAILABLE' },
+            {
+              id: 'o2',
+              productId: 'o2',
+              sequence: 1,
+              name: 'Bacon',
+              priceCents: 550,
+              status: 'UNAVAILABLE',
+            },
           ],
         },
       ]);

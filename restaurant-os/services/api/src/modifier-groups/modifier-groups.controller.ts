@@ -1,5 +1,6 @@
 import {
   Body,
+  BadRequestException,
   Controller,
   Get,
   Param,
@@ -77,5 +78,30 @@ export class ModifierGroupsController {
     @Body() dto: UpdateModifierDto,
   ) {
     return this.modifierGroupsService.updateModifier(user, id, modifierId, dto);
+  }
+
+  @RequirePermissions('product.manage')
+  @Post(':id/modifiers/:modifierId/sync-availability')
+  syncModifierAvailability(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('modifierId') modifierId: string,
+    @Body() body: unknown,
+  ) {
+    // The stored state is authoritative; the body cannot override state or target.
+    if (
+      body != null &&
+      (typeof body !== 'object' ||
+        Array.isArray(body) ||
+        Object.keys(body).length)
+    )
+      throw new BadRequestException(
+        'Esta ação não aceita alterações no cadastro.',
+      );
+    return this.modifierGroupsService.syncModifierAvailability(
+      user,
+      id,
+      modifierId,
+    );
   }
 }

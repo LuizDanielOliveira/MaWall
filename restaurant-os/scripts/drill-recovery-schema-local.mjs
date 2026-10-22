@@ -92,6 +92,14 @@ import {
   manifestFinancialCatalogVersion,
 } from "../services/db-backup/src/financial-fingerprint.mjs";
 import { createProcessAdapter } from "../services/db-backup/src/process-adapter.mjs";
+import {
+  assertCatalogPublicationFixtureAbsent,
+  assertCatalogRecoverySnapshot,
+  catalogRecoveryFingerprint,
+  proveCatalogPublicationRecoveryBarriers,
+  readCatalogPublicationRecoverySnapshot,
+  seedCatalogPublicationRecoveryFixture,
+} from "./lib/catalog-publication-recovery-fixture.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = resolve(ROOT, "..");
@@ -896,6 +904,33 @@ async function main() {
       )
     )[0].n;
 
+    // A new enum value must survive an actual dump/restore with journal rows,
+    // not merely be present in an otherwise empty schema. Never seed it into
+    // the previous backup, whose Prisma enum deliberately does not know it.
+    stage("catalog-publication-recovery-fixture");
+    const catalogFixture = await seedCatalogPublicationRecoveryFixture(
+      (sql, params) => scalar(sourceUrl, sql, params),
+    );
+    const catalogSnapshot = await readCatalogPublicationRecoverySnapshot(
+      (sql, params) => scalar(sourceUrl, sql, params),
+    );
+    summary.catalogPublicationRecovery = {
+      ...catalogFixture,
+      sourceSnapshotSha256: catalogRecoveryFingerprint(catalogSnapshot),
+      snapshotRows: catalogSnapshot.commands.length,
+      notProven: [
+        "PROVIDER_BATCH_FINALITY",
+        "WORKER_DISPATCH_OR_REPLAY",
+        "OLD_WORKER_NEW_ENUM_COMPATIBILITY",
+      ],
+    };
+    if (catalogFixture.status === "SEEDED")
+      summary.catalogPublicationRecovery.sourceBarriers =
+        await proveCatalogPublicationRecoveryBarriers({
+          source: artifacts.current.source,
+          databaseUrl: sourceUrl,
+        });
+
     // 6. Backup no schema atual + watchdog + verify raso e profundo.
     stage("backup-current-schema");
     const after = await backup("current", "current");
@@ -1140,6 +1175,31 @@ async function main() {
       seconds: summary.timings["restored-current-migrate-deploy"],
     };
 
+    stage("catalog-publication-restored-receipt-and-barriers");
+    const restoredCatalogSnapshot =
+      await readCatalogPublicationRecoverySnapshot((sql, params) =>
+        scalar(current.url, sql, params),
+      );
+    assertCatalogRecoverySnapshot(catalogSnapshot, restoredCatalogSnapshot);
+    summary.catalogPublicationRecovery.restoredSnapshotSha256 =
+      catalogRecoveryFingerprint(restoredCatalogSnapshot);
+    summary.catalogPublicationRecovery.snapshotMatch = true;
+    if (catalogFixture.status === "SEEDED") {
+      summary.catalogPublicationRecovery.restoredBarriers =
+        await proveCatalogPublicationRecoveryBarriers({
+          source: artifacts.current.source,
+          databaseUrl: current.url,
+        });
+      // Predicates are required to be read-only, including every journal field.
+      assertCatalogRecoverySnapshot(
+        catalogSnapshot,
+        await readCatalogPublicationRecoverySnapshot((sql, params) =>
+          scalar(current.url, sql, params),
+        ),
+      );
+      summary.catalogPublicationRecovery.status = "VERIFIED";
+    }
+
     // 7b. O CATALOGO v2 VE O QUE O v1 NAO VIA. Numa copia do restaurado,
     // um ponto a mais numa conta do clube: a fingerprint v1 continua igual
     // (era o buraco), a v2 acusa a tabela.
@@ -1213,6 +1273,11 @@ async function main() {
       restore("previous", before.result.manifestKey),
     );
     await writeEvidence(stem, "-restore-previous", previous.report);
+    assertCatalogPublicationFixtureAbsent(
+      await readCatalogPublicationRecoverySnapshot((sql, params) =>
+        scalar(previous.url, sql, params),
+      ),
+    );
     stage("smoke-previous-code-over-previous-restore");
     await smoke("previous-restore-previous-code", "previous", previous.url);
     stage("forward-migrate-previous-restore");
@@ -1288,6 +1353,12 @@ async function main() {
         summary.sourceRowCounts.scheduleEnabledBranches,
       scheduleEnabledBranchesAfterForward: scheduleAfterForward,
     };
+    assertCatalogPublicationFixtureAbsent(
+      await readCatalogPublicationRecoverySnapshot((sql, params) =>
+        scalar(previous.url, sql, params),
+      ),
+    );
+    summary.catalogPublicationRecovery.previousBackupAndForwardContainNoFutureCommands = true;
     stage("smoke-current-code-over-forwarded-restore");
     await smoke("forwarded-restore-current-code", "current", previous.url);
 

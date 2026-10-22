@@ -18,6 +18,23 @@ import {
 import { IntegrationAdapterError } from './contracts/integration-adapter';
 import type { CommandOutcome } from './provider-command-journal';
 import type { buildItemUpsertPayload } from './catalog-publication';
+import * as publicationCommands from './catalog-publication-command';
+
+// This suite exercises orchestration and images. Real reservation/claims and
+// transaction rollback are covered by the PostgreSQL catalog command suite.
+jest.mock('./catalog-publication-command', () => ({
+  ...jest.requireActual<typeof import('./catalog-publication-command')>(
+    './catalog-publication-command',
+  ),
+  reserveCatalogPublication: jest.fn(() =>
+    Promise.resolve({
+      parent: { id: 'publication', idempotencyKey: 'publication-key' },
+      children: [],
+    }),
+  ),
+  settleCatalogPublication: jest.fn(() => Promise.resolve(true)),
+  dispatchPublicationChildren: jest.fn(() => Promise.resolve('PUBLISHED')),
+}));
 
 type AnyRecord = Record<string, any>;
 
@@ -241,6 +258,7 @@ function buildHarness(
    * so acrescentaria ruido ao orcamento de lint.
    */
   const journalMock = {
+    findFirst: jest.fn(() => Promise.resolve(null)),
     findUnique: jest.fn(({ where }: { where: ReceiptWhere }) => {
       const row = findReceipt(journal, where);
       return Promise.resolve(row ? { ...row } : null);
@@ -465,7 +483,8 @@ function buildHarness(
       branchId: connection.branchId,
       connectionId: connection.id,
       secretRef: null,
-      config: {},
+      config: { merchantId: 'merchant-1' },
+      executionRevision: connection.executionRevision,
     })),
   };
   const registry: AnyRecord = { get: jest.fn(() => adapter) };
@@ -1896,6 +1915,63 @@ describe('CatalogPublicationService', () => {
       ]);
     });
 
+    it('continues a shared chain when the fresh GET already lists the first confirmed CREATE', async () => {
+      const empty = catalog({
+        categories: [{ id: 'if-cat-1', name: 'Pizzas' }],
+      });
+      const afterFirst = catalog({
+        categories: empty.categories,
+        items: [
+          partnerItem({
+            optionGroups: [
+              {
+                id: 'group-1',
+                name: 'Ponto da carne',
+                min: 1,
+                max: 1,
+                status: 'AVAILABLE',
+                options: [
+                  {
+                    id: 'mod-1',
+                    name: 'Ao ponto',
+                    priceCents: 0,
+                    status: 'AVAILABLE',
+                  },
+                ],
+              },
+            ],
+          }),
+        ],
+      });
+      const h = buildHarness({
+        products: [
+          product(),
+          product({ id: 'prod-2', name: 'Pizza Calabresa' }),
+        ],
+        partner: [empty, empty, empty, afterFirst],
+        modifierLinks: [
+          { productId: 'prod-1', modifierGroupId: 'group-1' },
+          { productId: 'prod-2', modifierGroupId: 'group-1' },
+        ],
+        modifierGroups: [modifierGroupRow()],
+        modifiers: [modifierRow()],
+      });
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      const result = await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+      expect(result.summary.published).toBe(2);
+      expect(h.publishItem).toHaveBeenCalledTimes(2);
+      expect(sentPayload(h.publishItem, 1).options).toEqual([]);
+      const reservations = jest.mocked(
+        publicationCommands.reserveCatalogPublication,
+      ).mock.calls.slice(-2);
+      expect(reservations[0][7]).toEqual(new Set());
+      expect(reservations[1][7]).toEqual(new Set(['mod-1']));
+    });
+
     it('se o primeiro PUT da cadeia e recusado, o segundo leva o grupo inteiro', async () => {
       // Lote recusado nao cria nada: o grupo continua nao existindo, e o
       // segundo item precisa cria-lo.
@@ -2314,9 +2390,10 @@ describe('CatalogPublicationService', () => {
         outcome: 'PUBLISHED',
         photoWarning: 'Ao ponto: CDN indisponivel',
       });
+      expect(h.adapter.publishPartnerItem).not.toHaveBeenCalled();
       expect(
-        sentPayload(h.adapter.publishPartnerItem, 0).products[1].imagePath,
-      ).toBe(optionCache.partnerPath);
+        publicationCommands.dispatchPublicationChildren,
+      ).toHaveBeenCalled();
       expect(h.updates).toHaveLength(0);
     });
 
@@ -2349,7 +2426,7 @@ describe('CatalogPublicationService', () => {
         ],
       });
       const h = optionPhotoHarness({
-        partner: [existing, existing, afterCreation],
+        partner: [existing, existing, existing, afterCreation],
       });
       spyDownload(h);
       const preview = await h.service.preview(USER, PUBLIC_ID);
@@ -2376,6 +2453,109 @@ describe('CatalogPublicationService', () => {
       });
     });
 
+    it.each(['UNKNOWN', 'QUEUED'] as const)(
+      'PATCH filho %s impede segundo PUT de foto e conserva a pendencia',
+      async (pending) => {
+        const existing = catalog({
+          categories: [{ id: 'if-cat-1', name: 'Pizzas' }],
+          items: [{ ...optionPartner(), externalCode: 'outro-produto' }],
+        });
+        const h = optionPhotoHarness({ partner: [existing] });
+        spyDownload(h);
+        jest
+          .mocked(publicationCommands.dispatchPublicationChildren)
+          .mockResolvedValueOnce(pending);
+        const preview = await h.service.preview(USER, PUBLIC_ID);
+        const result = await h.service.publish(
+          USER,
+          PUBLIC_ID,
+          publishInput(preview.planFingerprint),
+        );
+        expect(h.adapter.publishPartnerItem).toHaveBeenCalledTimes(1);
+        expect(result.items[0]).toMatchObject({
+          outcome: pending,
+          mappingWritten: false,
+          photoWarning: expect.stringContaining(
+            'Primeiro conclua ou resolva',
+          ) as unknown,
+        });
+        expect(h.creates).toHaveLength(0);
+      },
+    );
+
+    it('segundo PUT incerto preserva UNKNOWN e nao grava mapping nem cache', async () => {
+      const existing = catalog({
+        categories: [{ id: 'if-cat-1', name: 'Pizzas' }],
+        items: [{ ...optionPartner(), externalCode: 'outro-produto' }],
+      });
+      const afterCreation = catalog({
+        ...existing,
+        items: [
+          ...existing.items,
+          { ...optionPartner(), id: 'new-partner-item' },
+        ],
+      });
+      const h = optionPhotoHarness({
+        partner: [existing, existing, existing, afterCreation],
+        outcomes: [
+          SUCCESS,
+          { kind: 'UNKNOWN', error: 'batch still processing' },
+        ],
+      });
+      spyDownload(h);
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      const result = await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+      expect(h.adapter.publishPartnerItem).toHaveBeenCalledTimes(2);
+      expect(result.items[0]).toMatchObject({
+        outcome: 'UNKNOWN',
+        mappingWritten: false,
+      });
+      expect(result.summary.unknown).toBe(1);
+      expect(h.creates).toHaveLength(0);
+    });
+
+    it('opcao surgida apos a reserva aborta sem PUT nem PATCH filho', async () => {
+      const original = catalog({
+        categories: [{ id: 'if-cat-1', name: 'Pizzas' }],
+        items: [],
+      });
+      const fresh = catalog({
+        ...original,
+        items: [{ ...optionPartner(), externalCode: 'outro-produto' }],
+      });
+      const h = optionPhotoHarness({ partner: [original, original, fresh] });
+      spyDownload(h);
+      const preview = await h.service.preview(USER, PUBLIC_ID);
+      const before = jest.mocked(
+        publicationCommands.dispatchPublicationChildren,
+      ).mock.calls.length;
+      const result = await h.service.publish(
+        USER,
+        PUBLIC_ID,
+        publishInput(preview.planFingerprint),
+      );
+      expect(h.adapter.publishPartnerItem).not.toHaveBeenCalled();
+      expect(result.items[0]).toMatchObject({
+        outcome: 'RETRYABLE',
+        error: expect.stringContaining('PLAN_STALE') as unknown,
+      });
+      expect(
+        jest.mocked(publicationCommands.dispatchPublicationChildren).mock.calls,
+      ).toHaveLength(before);
+      expect(
+        publicationCommands.settleCatalogPublication,
+      ).toHaveBeenLastCalledWith(
+        h.prisma,
+        expect.anything(),
+        expect.objectContaining({ kind: 'TRANSIENT' }),
+        undefined,
+      );
+    });
+
     it('identidade ainda ausente apos criacao informa foto pendente e nao cacheia sucesso inexistente', async () => {
       const existing = catalog({
         categories: [{ id: 'if-cat-1', name: 'Pizzas' }],
@@ -2390,11 +2570,11 @@ describe('CatalogPublicationService', () => {
         publishInput(preview.planFingerprint),
       );
       expect(h.adapter.publishPartnerItem).toHaveBeenCalledTimes(1);
-      expect(result.items[0].outcome).toBe('PUBLISHED');
+      expect(result.items[0].outcome).toBe('PARTIAL');
       expect(result.items[0].photoWarning).toContain(
         'republique para concluir',
       );
-      expect(h.creates[0].metadata).not.toHaveProperty('optionImages');
+      expect(h.creates).toHaveLength(0);
     });
 
     it('trocar URL da foto do complemento muda a assinatura mesmo com UPDATE por preco', async () => {
@@ -3109,6 +3289,91 @@ describe('CatalogPublicationService', () => {
  * alguem publicava preco e disponibilidade do cardapio inteiro pela mesma
  * conexao.
  */
+describe('CatalogPublicationService ordered publication', () => {
+  it('does not overwrite metadata using invented price or status from the display normalizer', async () => {
+    const h = buildHarness({
+      products: [product({ name: 'Renamed' })],
+      partner: [
+        catalog({
+          categories: [{ id: 'if-cat-1', name: 'Pizzas' }],
+          items: [
+            partnerItem({ optionGroups: [], publicationStateVerified: false }),
+          ],
+        }),
+      ],
+    });
+    const preview = await h.service.preview(USER, PUBLIC_ID);
+    const result = await h.service.publish(
+      USER,
+      PUBLIC_ID,
+      publishInput(preview.planFingerprint),
+    );
+    expect(h.adapter.publishPartnerItem).not.toHaveBeenCalled();
+    expect(result.items[0]).toMatchObject({
+      outcome: 'RETRYABLE',
+      error: expect.stringContaining('nao comprovados') as unknown,
+    });
+  });
+  it('preco isolado usa filhos PATCH e nao publica PUT, sem declarar sucesso enquanto pendentes', async () => {
+    const h = buildHarness({
+      products: [product({ priceCents: 5000 })],
+      partner: [
+        catalog({
+          categories: [{ id: 'if-cat-1', name: 'Pizzas' }],
+          items: [partnerItem({ optionGroups: [] })],
+        }),
+      ],
+    });
+    jest
+      .mocked(publicationCommands.dispatchPublicationChildren)
+      .mockResolvedValueOnce('QUEUED');
+    const preview = await h.service.preview(USER, PUBLIC_ID);
+    const result = await h.service.publish(
+      USER,
+      PUBLIC_ID,
+      publishInput(preview.planFingerprint),
+    );
+    expect(h.adapter.publishPartnerItem).not.toHaveBeenCalled();
+    expect(
+      publicationCommands.reserveCatalogPublication,
+    ).toHaveBeenLastCalledWith(
+      h.prisma,
+      expect.objectContaining({ executionRevision: 3 }),
+      expect.objectContaining({ priceCents: 5000 }),
+      expect.anything(),
+      USER.sub,
+      REASON,
+      undefined,
+      new Set(),
+    );
+    expect(result.items[0]).toMatchObject({
+      outcome: 'QUEUED',
+      mappingWritten: false,
+    });
+    expect(result.summary).toMatchObject({ published: 0, queued: 1 });
+  });
+
+  it('pendencia anterior devolve 409 especifico antes de criar categoria ou PUT', async () => {
+    const h = buildHarness({ products: [product()] });
+    (
+      h.prisma.providerCommandJournal as { findFirst: jest.Mock }
+    ).findFirst.mockResolvedValueOnce({
+      id: 'unknown-command',
+    });
+    const preview = await h.service.preview(USER, PUBLIC_ID);
+    await expect(
+      h.service.publish(USER, PUBLIC_ID, publishInput(preview.planFingerprint)),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'CATALOG_COMMAND_OUTCOME_UNKNOWN',
+        commandId: 'unknown-command',
+      },
+    });
+    expect(h.adapter.publishPartnerItem).not.toHaveBeenCalled();
+    expect(h.adapter.createPartnerCategory).not.toHaveBeenCalled();
+  });
+});
+
 describe('CatalogPublicationService kill switch', () => {
   // `USER` ja e `JwtPayload` desde 11/09/2026; o alias fica pelos testes
   // que o usam.

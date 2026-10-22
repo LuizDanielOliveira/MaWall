@@ -26,7 +26,7 @@ const ptBRIntegrations = {
           "A resolução exige permissão para gerenciar produtos e configurações.",
         decision: "Registrar conclusão informada pelo operador",
         warning:
-          "Use apenas uma confirmação definitiva do iFood para esta solicitação ou lote. O preço ou a disponibilidade atual do produto não comprovam que uma solicitação atrasada terminou. Esta ação encerra a tentativa no MaWall e permite o processamento das próximas alterações; não envia nem repete o comando.",
+          "Use apenas uma confirmação definitiva do iFood para esta solicitação ou lote. O preço ou a disponibilidade atual do produto não comprovam que uma solicitação atrasada terminou. Esta ação encerra a tentativa no MaWall sem reenviar o comando. Em uma publicação, marcar aplicada permite que as alterações dependentes de preço e disponibilidade prossigam; marcar não aplicada cancela as dependentes ainda não enviadas.",
         outcome: "Conclusão definitiva no parceiro",
         choose: "Selecione a conclusão",
         applied: "Solicitação concluída e aplicada",
@@ -46,6 +46,7 @@ const ptBRIntegrations = {
           "Não foi possível registrar a decisão. Atualize a pendência se o comando mudou.",
         incomplete: "Preencha a evidência, o motivo e todas as confirmações.",
         types: {
+          PUBLISH_CATALOG_ITEM: "Publicação de produto e complementos",
           UPDATE_CATALOG_ITEM_PRICE: "Alteração de preço",
           PAUSE_CATALOG_ITEM: "Pausa de produto",
           RESUME_CATALOG_ITEM: "Retomada de produto",
@@ -1864,7 +1865,7 @@ const ptBRIntegrations = {
           "O valor digitado não confere com o ID acima — use o botão Copiar em vez de digitar.",
         title: "Publicar cardápio no parceiro",
         subtitle:
-          "Revisão obrigatória: é a única operação daqui que escreve na loja",
+          "Confira cada alteração antes de enviar para a loja do parceiro",
         brandLabel: "iFood",
         intro:
           "Nada é enviado antes de você conferir o plano item por item. Ler o catálogo do parceiro é uma chamada ao vivo e só acontece quando você pede.",
@@ -1879,17 +1880,22 @@ const ptBRIntegrations = {
         emptyPlan:
           "Nenhum produto ativo para publicar. Ative os produtos no cardápio primeiro.",
         readAt: "Plano lido às {{time}}",
+        preservedPauses:
+          "As pausas de grupos e complementos existentes serão mantidas.",
         expiredTitle: "Este plano venceu",
         expiredBody:
           "A leitura tem mais de {{minutes}} minutos e o catálogo do parceiro pode ter mudado. Leia de novo antes de publicar: os números da tela deixam de valer.",
         staleTitle: "O catálogo mudou durante a revisão",
         staleBody:
           "O catálogo do parceiro mudou depois da leitura: o plano confirmado não descreve mais a loja. Leia de novo e revise os números.",
-        nothingTitle: "O cardápio do parceiro já está igual ao seu",
+        uncertainTitle: "Uma alteração anterior ainda está sem confirmação",
+        uncertainBody:
+          "O parceiro pode ainda estar processando uma alteração deste catálogo. Confira a pendência em “{{panel}}” e obtenha a conclusão da mesma operação antes de publicar de novo. O preço atual, sozinho, não comprova que ela terminou. Depois da resolução, leia o plano novamente.",
+        nothingTitle: "Nenhuma alteração pendente neste plano",
         nothingBody_one:
-          "{{count}} item publicado confere com o cardápio daqui. Não há nada para enviar.",
+          "{{count}} item sem mudanças de publicação. As pausas de grupos e complementos existentes continuam como estão.",
         nothingBody_other:
-          "{{count}} itens publicados conferem com o cardápio daqui. Não há nada para enviar.",
+          "{{count}} itens sem mudanças de publicação. As pausas de grupos e complementos existentes continuam como estão.",
         preview: {
           aria: "Resumo do que seria publicado",
           categoriesToCreate_one: "categoria a criar",
@@ -2005,14 +2011,31 @@ const ptBRIntegrations = {
           published_other: "{{count}} itens publicados",
           failed_one: "{{count}} falha",
           failed_other: "{{count}} falhas",
-          allOk: "Todos os itens do plano subiram para a loja.",
+          unconfirmed_one: "{{count}} item sem confirmação",
+          unconfirmed_other: "{{count}} itens sem confirmação",
+          queued_one: "{{count}} item aguardando alterações dependentes",
+          queued_other: "{{count}} itens aguardando alterações dependentes",
+          partial_one: "{{count}} item com publicação incompleta",
+          partial_other: "{{count}} itens com publicação incompleta",
+          unconfirmedCategories_one: "{{count}} categoria sem confirmação",
+          unconfirmedCategories_other: "{{count}} categorias sem confirmação",
+          allOk:
+            "Os itens do plano foram publicados ou já estavam iguais na loja.",
           hasFailures:
-            "Os itens com falha continuam com o valor antigo na loja. Ler o plano de novo e publicar reenvia só o que ainda difere.",
+            "Confira o resultado de cada item e corrija o motivo informado. Uma recusa ou um item não enviado não comprova o estado atual da loja.",
+          hasUnconfirmed:
+            "O parceiro pode ter aplicado parte das alterações ou ainda estar processando. Não repita uma operação sem confirmação: obtenha sua conclusão pelo recibo ou pelo suporte do parceiro. Conferir o preço ou reler o catálogo não encerra essa pendência.",
+          hasQueued:
+            "Os dados do produto foram confirmados, mas as alterações dependentes de preço ou disponibilidade ainda estão na fila. Os novos valores ainda não estão confirmados no parceiro. Aguarde a conclusão; não publique novamente para tentar acelerar.",
+          hasPartial:
+            "Parte das alterações foi confirmada, mas há etapas que não foram enviadas e não serão retomadas automaticamente. Confira o detalhe de cada item e leia novamente o catálogo para revisar o que falta.",
           requiresReview:
-            "Houve item sem confirmação ou não enviado: leia o plano de novo antes de concluir qualquer coisa sobre a loja.",
+            "Há resultados que exigem conferência. Aguarde as alterações na fila e resolva as operações sem confirmação; depois, leia um novo plano antes de decidir sobre outro envio.",
           outcome: {
             published: "Publicado",
             unchanged: "Sem mudança",
+            queued: "Dados confirmados; alterações dependentes na fila",
+            partial: "Publicação incompleta; revisão necessária",
             rejected: "Recusado pelo parceiro",
             retryable: "Falha temporária",
             unknown: "Sem confirmação",
@@ -2028,13 +2051,13 @@ const ptBRIntegrations = {
               "O parceiro recusou um campo do item. Veja o detalhe, corrija no cardápio e leia o plano de novo.",
             rejected: "O parceiro recusou o item.",
           },
-          imageWarning: "O item subiu, mas a foto não: {{reason}}",
+          imageWarning: "Atenção à foto: {{reason}}",
         },
         notices: {
           published_one:
-            "Publicação concluída: {{count}} item enviado, {{failed}} com falha.",
+            "Resultado da publicação: {{count}} item publicado, {{failed}} com pendência.",
           published_other:
-            "Publicação concluída: {{count}} itens enviados, {{failed}} com falha.",
+            "Resultado da publicação: {{count}} itens publicados, {{failed}} com pendência.",
         },
       },
       streams: {

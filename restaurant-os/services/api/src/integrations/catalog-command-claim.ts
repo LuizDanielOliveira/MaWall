@@ -4,14 +4,17 @@ import {
   catalogCommandBatchId,
   isCatalogBatchCommand,
   isCatalogMutationCommand,
-  CATALOG_BATCH_COMMAND_TYPES,
-  CATALOG_OPTION_COMMAND_TYPES,
 } from './catalog-command-batch';
 import {
   loadKillSwitchInput,
   resolveKillSwitch,
 } from './integration-kill-switch';
 import type { ProviderCommandRow } from './provider-command-dispatch';
+import {
+  catalogCommandResourceKeys,
+  findCatalogResourceBlocker,
+  publicationDependencySatisfied,
+} from './catalog-publication-journal-state';
 
 /** Short database-only claim; no network call runs while the lock is held. */
 export async function claimCatalogCommands(
@@ -29,7 +32,12 @@ export async function claimCatalogCommands(
       const first = await tx.providerCommandJournal.findFirst({
         where: { tenantId, id: commands[0].id },
       });
-      if (!first || !isCatalogMutationCommand(first.type)) return false;
+      if (
+        !first ||
+        !isCatalogMutationCommand(first.type) ||
+        first.type === 'PUBLISH_CATALOG_ITEM'
+      )
+        return false;
       const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         SELECT "id" FROM "IntegrationConnection"
         WHERE "tenantId"=${tenantId} AND "branchId"=${first.branchId}
@@ -118,69 +126,16 @@ export async function claimCatalogCommands(
         });
         if (unselected) return false;
       }
-      const predecessor = await tx.providerCommandJournal.findFirst({
-        where: {
-          tenantId,
-          branchId: first.branchId,
-          connectionId: first.connectionId,
-          merchantRef: first.merchantRef,
-          // Remote effects outlive credential rotations. Only never-sent
-          // PENDING commands are scoped to the current execution revision.
-          AND: [
-            {
-              OR: [
-                {
-                  status: ProviderCommandStatus.PENDING,
-                  executionRevision: first.executionRevision,
-                },
-                {
-                  status: ProviderCommandStatus.PENDING,
-                  attempts: { gt: 0 },
-                  OR: [
-                    { payload: { path: ['catalogUncertainty'], equals: true } },
-                    {
-                      payload: {
-                        path: ['catalogUncertainty'],
-                        equals: Prisma.AnyNull,
-                      },
-                    },
-                  ],
-                },
-                { status: ProviderCommandStatus.IN_FLIGHT },
-                {
-                  status: ProviderCommandStatus.FAILED,
-                  OR: [
-                    { payload: { path: ['catalogUncertainty'], equals: true } },
-                    {
-                      payload: {
-                        path: ['catalogUncertainty'],
-                        equals: Prisma.AnyNull,
-                      },
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-          type: {
-            in: [
-              ...(isCatalogBatchCommand(first.type)
-                ? CATALOG_BATCH_COMMAND_TYPES
-                : CATALOG_OPTION_COMMAND_TYPES),
-            ],
-          },
-          id: { notIn: selected.map((row) => row.id) },
-          OR: selected.map((row) => ({
-            externalId: row.externalId,
-            OR: [
-              { createdAt: { lt: row.createdAt } },
-              { createdAt: row.createdAt, sequence: { lt: row.sequence } },
-            ],
-          })),
-        },
-        select: { id: true },
-      });
-      if (predecessor) return false;
+      for (const row of selected) {
+        if (!(await publicationDependencySatisfied(tx, row))) return false;
+        const predecessor = await findCatalogResourceBlocker(
+          tx,
+          first,
+          catalogCommandResourceKeys(row),
+          { excludeIds: selected.map((entry) => entry.id), before: row },
+        );
+        if (predecessor) return false;
+      }
       const claimed = await tx.providerCommandJournal.updateMany({
         where: {
           tenantId,

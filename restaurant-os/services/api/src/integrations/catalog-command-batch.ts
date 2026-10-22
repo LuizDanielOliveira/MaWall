@@ -15,6 +15,7 @@ export const CATALOG_OPTION_COMMAND_TYPES = [
 export const CATALOG_MUTATION_COMMAND_TYPES = [
   ...CATALOG_BATCH_COMMAND_TYPES,
   ...CATALOG_OPTION_COMMAND_TYPES,
+  'PUBLISH_CATALOG_ITEM',
 ] as const;
 export function isCatalogMutationCommand(type: string): boolean {
   return (CATALOG_MUTATION_COMMAND_TYPES as readonly string[]).includes(type);

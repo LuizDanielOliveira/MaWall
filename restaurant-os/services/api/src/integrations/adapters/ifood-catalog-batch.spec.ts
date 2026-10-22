@@ -105,6 +105,65 @@ function harness(
 }
 
 describe('iFood catalog real bulk contract', () => {
+  it('refreshes mappings for children of a PUT confirmed by another worker', async () => {
+    const h = harness();
+    await h.adapter.sendCatalogBatch(context, commands());
+    h.items[0].externalCode = 'imported-local-code';
+    h.items[0].productId = 'new-product-id';
+    await h.adapter.sendCatalogBatch(context, [
+      {
+        ...commands()[0],
+        externalId: 'imported-local-code',
+        payload: {
+          ...commands()[0].payload,
+          priceCents: 2650,
+          publicationCommandId: 'parent-put',
+        },
+      },
+    ]);
+    const patches = h.calls.filter((call) => call.method === 'PATCH');
+    expect(patches).toHaveLength(2);
+    expect(JSON.parse(patches[1].body!)).toEqual({
+      prices: [{ productId: 'new-product-id', price: 26.5 }],
+    });
+    expect(
+      h.calls.filter((call) => call.url.endsWith('/catalogs')),
+    ).toHaveLength(2);
+  });
+  it('refreshes option identities created by a parent on another worker', async () => {
+    const h = harness();
+    await h.adapter.sendCatalogBatch(context, commands());
+    h.items[0].optionGroups = [
+      {
+        id: 'group',
+        name: 'Extras',
+        options: [
+          {
+            id: 'new-option',
+            productId: 'new-option-product',
+            name: 'Extra',
+            price: { value: 10 },
+            status: 'AVAILABLE',
+          },
+        ],
+      },
+    ];
+    await h.adapter.sendCommand(context, {
+      type: 'UPDATE_CATALOG_OPTION_PRICE',
+      externalId: 'new-option',
+      idempotencyKey: 'option-child',
+      payload: { priceCents: 1500, publicationCommandId: 'parent-put' },
+    });
+    const patches = h.calls.filter((call) => call.method === 'PATCH');
+    expect(patches).toHaveLength(2);
+    expect(JSON.parse(patches[1].body!)).toEqual({
+      optionId: 'new-option',
+      price: { value: 15 },
+    });
+    expect(
+      h.calls.filter((call) => call.url.endsWith('/catalogs')),
+    ).toHaveLength(2);
+  });
   it.each(['merchant', 'revision'] as const)(
     'never reuses cached partner identities across a %s change',
     async (change) => {

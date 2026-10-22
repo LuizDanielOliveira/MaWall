@@ -2232,7 +2232,7 @@ export type CatalogPublicationPreview = {
  * parceiro NAO processou; desconhecido significa que pode ter processado.
  */
 export type CatalogPublicationOutcome =
-  "PUBLISHED" | "UNCHANGED" | "REJECTED" | "RETRYABLE" | "UNKNOWN" | "SKIPPED";
+  "PUBLISHED" | "UNCHANGED" | "QUEUED" | "PARTIAL" | "REJECTED" | "RETRYABLE" | "UNKNOWN" | "SKIPPED";
 
 export type CatalogPublicationCategoryResult = {
   name: string;
@@ -2300,6 +2300,8 @@ export type CatalogPublicationResult = {
   summary: {
     published: number;
     unchanged: number;
+    queued: number;
+    partial: number;
     rejected: number;
     retryable: number;
     unknown: number;
@@ -9922,6 +9924,23 @@ export const api = {
         token,
         body,
       },
+    );
+  },
+
+  syncModifierAvailability(
+    token: string,
+    groupId: string,
+    modifierId: string,
+    options?: { signal?: AbortSignal },
+  ) {
+    return apiFetch<{
+      optionId: string;
+      isActive: boolean;
+      enqueued: number;
+      skipped: number;
+    }>(
+      `/modifier-groups/${encodeURIComponent(groupId)}/modifiers/${encodeURIComponent(modifierId)}/sync-availability`,
+      { method: "POST", token, body: {}, signal: options?.signal },
     );
   },
 

@@ -42,7 +42,15 @@ import {
   type IntegrationSecretResolver,
   type PullRequest,
 } from '../contracts/integration-adapter';
-import { validCatalogCommandBatch } from '../catalog-command-batch';
+import {
+  isCatalogMutationCommand,
+  validCatalogCommandBatch,
+} from '../catalog-command-batch';
+import {
+  catalogPublicationExpectation,
+  catalogPublicationEvidence,
+  matchesCatalogPublication,
+} from '../catalog-publication-verification';
 import {
   IFOOD_ORDER_DETAIL_READ_BUDGET,
   IfoodOrderReadLedger,
@@ -988,6 +996,25 @@ type CatalogBatchView = {
   failureCount: number;
   results: CatalogBatchResult[];
 };
+
+function catalogPublicationResourceIds(payload: unknown): string[] {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload))
+    return [];
+  const value = payload as Record<string, unknown>;
+  const resources: unknown[] = [value.item];
+  for (const key of ['products', 'optionGroups', 'options']) {
+    if (!Array.isArray(value[key])) return [];
+    resources.push(...(value[key] as unknown[]));
+  }
+  const ids = resources.map((resource) =>
+    resource && typeof resource === 'object' && !Array.isArray(resource)
+      ? (resource as Record<string, unknown>).id
+      : null,
+  );
+  return ids.some((id) => typeof id !== 'string' || !id)
+    ? []
+    : [...new Set(ids as string[])];
+}
 
 /**
  * O primeiro campo que veio como TEXTO, ou string vazia.
@@ -2607,6 +2634,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         ? (category.items as Array<Record<string, unknown>>)
         : [];
       return list.map((item) => ({
+        ...catalogPublicationEvidence(item, category.id),
         id: String(item.id ?? ''),
         productId:
           typeof item.productId === 'string' && item.productId.trim()
@@ -2665,6 +2693,9 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
                 // conservador em vez de fingir que comparou.
                 min: Number(group.min),
                 max: Number(group.max),
+                ...(typeof group.sequence === 'number'
+                  ? { sequence: group.sequence }
+                  : {}),
                 status:
                   group.status === 'UNAVAILABLE'
                     ? ('UNAVAILABLE' as const)
@@ -2675,6 +2706,13 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
                         group.options as Array<Record<string, unknown>>
                       ).map((option) => ({
                         id: String(option.id ?? ''),
+                        productId:
+                          typeof option.productId === 'string'
+                            ? option.productId
+                            : null,
+                        ...(typeof option.sequence === 'number'
+                          ? { sequence: option.sequence }
+                          : {}),
                         name: String(option.name ?? ''),
                         ...(option.imagePath !== undefined
                           ? {
@@ -2820,6 +2858,10 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
   async publishPartnerItem(
     context: AdapterContext,
     payload: unknown,
+    hooks?: {
+      idempotencyKey: string;
+      onAccepted: CatalogBatchHooks['onAccepted'];
+    },
   ): Promise<CommandOutcome> {
     // Escrita no catalogo: o instantaneo dos comandos de item ja nao vale
     // (antes do PUT, para um PUT que falha no meio tambem derrubar o cache).
@@ -2844,29 +2886,29 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         // cardapio estava no ar com base num "recebi". Lote nao confirmado
         // vira UNKNOWN, o item fica com desfecho UNKNOWN no relatorio e
         // NENHUM vinculo e gravado: nao ha `publishedAt` sem prova.
-        const settlement = await this.settleCatalogBatch(
-          context,
-          merchantId,
-          response.body,
-          // O lote inteiro e nosso: um PUT por item, com os grupos e as opcoes
-          // dele dentro. Ver o parametro `resourceId` de `settleCatalogBatch`.
-          null,
-        );
-        if (settlement.kind === 'REFUSED') {
-          return { kind: 'PERMANENT', error: settlement.error };
-        }
-        if (settlement.kind === 'UNCONFIRMED') {
-          return { kind: 'UNKNOWN', error: settlement.error };
-        }
-        return {
-          kind: 'SUCCESS',
-          providerRef:
-            settlement.kind === 'CONFIRMED'
-              ? `item:${response.status}:${settlement.batchId}`
-              : `item:${response.status}`,
+        const body = response.body as Record<string, unknown> | null;
+        const receipt: CatalogRemoteReceipt = {
+          batchId:
+            typeof body?.batchId === 'string' && body.batchId
+              ? body.batchId
+              : null,
+          resourceId: null,
+          wholeBatch: true,
+          expectedResourceIds: catalogPublicationResourceIds(payload),
+          expectedPublication: catalogPublicationExpectation(payload),
         };
+        const entry = {
+          idempotencyKey: hooks?.idempotencyKey ?? 'publication',
+          receipt,
+        };
+        await hooks?.onAccepted([entry]);
+        const [result] = await this.reconcileCatalogBatch(context, [entry]);
+        return result.outcome;
       }
-      if (response.status >= 500 || response.status === 429) {
+      if (response.status >= 500) {
+        return { kind: 'UNKNOWN', error: `HTTP ${response.status}` };
+      }
+      if (response.status === 429) {
         return { kind: 'TRANSIENT', error: `HTTP ${response.status}` };
       }
       // O MOTIVO entra no erro, nao so o status — e a CLASSE da recusa
@@ -3047,6 +3089,14 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
 
     try {
       const merchantId = this.merchantId(context);
+      // The parent PUT may have run on another worker and changed mappings.
+      if (
+        commands.some(
+          (command) =>
+            typeof command.payload?.publicationCommandId === 'string',
+        )
+      )
+        this.forgetCatalogSnapshot(context);
       const partner = await this.cachedPartnerCatalog(context);
       const isPrice = commands[0].type === 'UPDATE_CATALOG_ITEM_PRICE';
       const status =
@@ -3241,7 +3291,10 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       !batchId ||
       receipts.some(
         (entry) =>
-          entry.receipt.batchId !== batchId || !entry.receipt.resourceId,
+          entry.receipt.batchId !== batchId ||
+          (!entry.receipt.resourceId && entry.receipt.wholeBatch !== true) ||
+          (entry.receipt.wholeBatch === true &&
+            entry.receipt.resourceId !== null),
       )
     )
       return unknown('IFOOD_CATALOG_BATCH_RECEIPT_INVALID');
@@ -3261,25 +3314,75 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       const view = readCatalogBatchView(result.body);
       // A prior cached price/status predates the late remote confirmation.
       if (!preserveSnapshot) this.forgetCatalogSnapshot(context);
-      return receipts.map((entry) => {
-        const matches = view.results.filter(
-          (result) => result.resourceId === entry.receipt.resourceId,
-        );
-        let outcome: CommandOutcome = {
-          kind: 'UNKNOWN',
-          error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId}:${entry.receipt.resourceId}`,
-        };
-        if (view.state === 'COMPLETED' && matches.length === 1) {
-          if (matches[0].ok)
-            outcome = { kind: 'SUCCESS', providerRef: batchId };
-          else if (matches[0].refused)
-            outcome = {
-              kind: 'PERMANENT',
-              error: `${IFOOD_CATALOG_BATCH_FAILED_CODE}:${batchId} ${matches[0].detail}`,
+      let snapshot: ReturnType<IfoodAdapter['fetchPartnerCatalog']> | undefined;
+      return await Promise.all(
+        receipts.map(async (entry) => {
+          if (entry.receipt.wholeBatch === true) {
+            const identities = view.results.map((result) => result.resourceId);
+            const expected = entry.receipt.expectedResourceIds;
+            const explicit =
+              view.results.length > 0 &&
+              identities.every(Boolean) &&
+              new Set(identities).size === identities.length &&
+              view.results.every((result) => result.ok || result.refused);
+            let outcome: CommandOutcome = {
+              kind: 'UNKNOWN',
+              error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId}:whole batch`,
             };
-        }
-        return { ...entry, outcome };
-      });
+            if (view.state === 'COMPLETED' && explicit) {
+              if (
+                view.results.every((result) => result.ok) &&
+                view.failureCount === 0
+              ) {
+                const complete =
+                  Array.isArray(expected) &&
+                  expected.length > 0 &&
+                  expected.every(
+                    (id) =>
+                      typeof id === 'string' && id && identities.includes(id),
+                  );
+                // The official batch reference does not promise a row for every
+                // nested PUT object. A completed batch plus a full fresh projection
+                // can prove that case without making up a response contract.
+                if (
+                  complete ||
+                  (entry.receipt.expectedPublication &&
+                    matchesCatalogPublication(
+                      entry.receipt.expectedPublication,
+                      await (snapshot ??= this.fetchPartnerCatalog(context)),
+                    ))
+                )
+                  outcome = { kind: 'SUCCESS', providerRef: batchId };
+              } else if (view.results.some((result) => result.refused))
+                outcome = {
+                  kind: 'PERMANENT',
+                  error: `${IFOOD_CATALOG_BATCH_FAILED_CODE}:${batchId} ${view.results
+                    .filter((result) => result.refused)
+                    .map((result) => `${result.resourceId}: ${result.detail}`)
+                    .join('; ')}`,
+                };
+            }
+            return { ...entry, outcome };
+          }
+          const matches = view.results.filter(
+            (result) => result.resourceId === entry.receipt.resourceId,
+          );
+          let outcome: CommandOutcome = {
+            kind: 'UNKNOWN',
+            error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId}:${entry.receipt.resourceId}`,
+          };
+          if (view.state === 'COMPLETED' && matches.length === 1) {
+            if (matches[0].ok)
+              outcome = { kind: 'SUCCESS', providerRef: batchId };
+            else if (matches[0].refused)
+              outcome = {
+                kind: 'PERMANENT',
+                error: `${IFOOD_CATALOG_BATCH_FAILED_CODE}:${batchId} ${matches[0].detail}`,
+              };
+          }
+          return { ...entry, outcome };
+        }),
+      );
     } catch {
       return unknown(
         `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId}:confirmation unavailable`,
@@ -3902,6 +4005,11 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     },
     hooks?: CatalogBatchHooks,
   ): Promise<CommandOutcome> {
+    if (
+      isCatalogMutationCommand(command.type) &&
+      typeof command.payload?.publicationCommandId === 'string'
+    )
+      this.forgetCatalogSnapshot(context);
     // ===== CORTE DE 8 HORAS, LADO DA ESCRITA (29/08/2026) =====
     //
     // "Nao consulte nem ATUALIZE pedidos apos 8 horas do horario de entrega."
