@@ -14,7 +14,8 @@
     "Flags de capacidade lidas em 10/10/2026 nos cinco serviços de backend (docs/releases/evidence/capacidades-publicas-alinhadas-2026-10-10.md).",
     "Perfil beta versionado (BETA_PROFILE em scripts/lib/release-candidate.mjs) e paredes de produção (services/api/src/config/release-capabilities.ts e production-deploy-preflight.ts).",
     "Decisões do dono de 11/10/2026 sobre o achado de 10/10: mesa pelo QR e conta do cliente por senha \"Incluir no GO\"; IA com o Claude \"Só leitura no GO\".",
-    "Decisão do dono de 12/10/2026, \"tudo ativado\": AI_MODE=confirm nos cinco serviços de backend (a IA prepara ações e uma pessoa com a permissão da ação confirma cada uma); shadow e autonomous continuam na parede de código (AI_01_AI_02_NOT_CERTIFIED)."
+    "Decisão do dono de 12/10/2026, \"tudo ativado\": AI_MODE=confirm nos cinco serviços de backend (a IA prepara ações e uma pessoa com a permissão da ação confirma cada uma); shadow e autonomous continuam na parede de código (AI_01_AI_02_NOT_CERTIFIED).",
+    "Decisão do dono de 22/10/2026, \"Gestao do ifood precisa estar ligado em tudo\": IFOOD_MANAGEMENT_ENABLED=true no perfil beta e nos cinco serviços de backend, sem deploy. Merchant, Review e Catalog entram como superfície de gestão; homologação externa e grants produtivos por módulo continuam obrigatórios, independentes de Orders."
   ],
   "capabilities": {
     "PUBLIC_STOREFRONT": {
@@ -96,7 +97,20 @@
       "resolved": [true, false],
       "enforcement": ["PRODUCTION_GRANT:IntegrationProductionGrant"],
       "walls": ["BLK-IFOOD-001"],
-      "reason": "A flag está true em produção (perfil de 25/09/2026), mas pedido real do iFood só corre com grant de produção por loja, emitido por super-admin, e não há loja autorizada. O W1 exige zero grant ativo."
+      "reason": "A flag está true em produção (perfil de 25/09/2026), mas pedido real do iFood só corre com grant de produção por loja, emitido por super-admin, e não há loja autorizada. O W1 exige zero grant ORDERS ativo; concessões de gestão são contadas separadamente."
+    },
+    "IFOOD_MANAGEMENT_ENABLED": {
+      "scope": "IN",
+      "resolved": [true],
+      "surface": "gestão iFood de lojas (Merchant), avaliações (Review) e cardápio (Catalog)",
+      "reason": "Decisão do dono de 22/10/2026: gestão ligada em todos os serviços. A flag habilita a superfície, sem criar certificação ou conceder autoridade produtiva. Cada escrita real exige homologação externa e IntegrationProductionGrant vigente do módulo MERCHANT, REVIEW ou CATALOG, da conexão e da loja; Orders não autoriza gestão. Pedidos e integração genérica mantêm seus controles próprios. Configuração sem deploy não prova execução em produção.",
+      "proofs": ["escopo-producao"],
+      "promotion": ["gate-attestation"],
+      "gateSuites": [
+        "restaurant-os/services/api/src/integrations/ifood-production-grants-overview.spec.ts",
+        "restaurant-os/services/api/src/integrations/integration-authority-policy.service.spec.ts",
+        "restaurant-os/services/api/src/config/release-capabilities.spec.ts"
+      ]
     },
     "INTEGRATION_WRITES_ENABLED": {
       "scope": "OUT",
@@ -204,6 +218,7 @@
     { "id": "desktop-windows", "scope": "OUT", "title": "MaWall Desktop Windows (piloto 0.1.0-beta.1, instalador sem assinatura)" },
     { "id": "conta-do-cliente-codigo", "scope": "OUT", "title": "conta do cliente por código no WhatsApp ou SMS (PUBLIC_CUSTOMER_LOGIN)" },
     { "id": "ifood-pedidos", "scope": "OUT", "title": "pedidos reais do iFood" },
+    { "id": "ifood-gestao", "scope": "IN", "title": "gestão Merchant, Review e Catalog; operações produtivas dependem de homologação e concessão por módulo, conexão e loja" },
     { "id": "tef", "scope": "OUT", "title": "maquininha integrada (TEF)" },
     { "id": "nfce", "scope": "OUT", "title": "NFC-e e fiscal" },
     { "id": "whatsapp", "scope": "OUT", "title": "WhatsApp oficial" },
@@ -229,8 +244,9 @@
   "productionGrants": {
     "IntegrationProductionGrant": {
       "maxActive": 0,
+      "module": "ORDERS",
       "walls": ["BLK-IFOOD-001"],
-      "reason": "Sem grant ativo, nenhum pedido real do iFood é processado, mesmo com IFOOD_ORDERS_ENABLED=true."
+      "reason": "Sem grant ORDERS ativo, nenhum pedido real do iFood é processado, mesmo com IFOOD_ORDERS_ENABLED=true. A leitura exige contagem completa de ORDERS, MERCHANT, REVIEW e CATALOG e reconciliação com o total. Concessões de gestão não entram no teto de Orders; continuam exigindo homologação e autorização por módulo no runtime. Evidência antiga sem distinção por módulo reprova."
     }
   },
   "environmentFlags": {
@@ -249,6 +265,7 @@
       "SELF_SIGNUP_ENABLED": { "allowed": ["false", null], "walls": ["BLK-SELF-SERVICE-001"] },
       "IFOOD_WEBHOOK_ENABLED": { "allowed": ["false", null], "walls": ["BLK-IFOOD-001"] },
       "WEBHOOKS_ENABLED": { "allowed": ["false", null], "walls": ["BLK-IFOOD-001"] },
+      "IFOOD_MANAGEMENT_ENABLED": { "allowed": ["true"], "walls": ["BLK-IFOOD-001"] },
       "INTEGRATION_WRITES_ENABLED": { "allowed": ["false", null], "walls": ["BLK-IFOOD-001"] },
       "IMPERSONATION_ENABLED": { "allowed": ["false", null], "walls": ["BLK-SUPPORT-ACCESS-001"] },
       "AI_MODE": { "allowed": ["confirm"], "walls": ["BLK-AI-MODES-001"] },
@@ -322,13 +339,13 @@
     },
     "BLK-IFOOD-001": {
       "classification": "OUT_OF_SCOPE",
-      "reason": "Sem loja autorizada e sem grant de produção; integração genérica atrás de INT-01.",
+      "reason": "Pedidos reais continuam fora do W1 e a integração genérica permanece atrás de INT-01. A superfície de gestão Merchant/Review/Catalog está incluída por decisão do dono, mas a flag ligada não constitui homologação externa nem autoriza escrita produtiva sem grant do módulo.",
       "enforcement": [
         "WALL_CODE:INT_01_NOT_CERTIFIED",
         "PRODUCTION_GRANT:IntegrationProductionGrant",
         "READING:escopo-producao"
       ],
-      "ownerCheck": "IFOOD_ORDERS_ENABLED continua true. Durante o W1 não emita grant de produção; se quiser a parede por variável, desligue a flag (o freio está em BETA_PROFILE_CANARY_REVERSIBLE e não custa evidência)."
+      "ownerCheck": "IFOOD_ORDERS_ENABLED continua true, sem concessão ORDERS no W1. Merchant, Review e Catalog exigem evidência de aprovação do aplicativo e autorização da loja antes de conceder cada módulo. Não reutilize grant ORDERS nem habilite integração genérica. A flag de gestão true é a decisão de disponibilidade, não evidência de homologação ou execução publicada."
     },
     "BLK-MAPBOX-001": {
       "classification": "IN_SCOPE",

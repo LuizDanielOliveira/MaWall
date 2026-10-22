@@ -9,6 +9,7 @@ import {
   GO_PROOF_KIND,
   GO_PROOF_PREFIX,
   GO_PROOF_SCHEMA_VERSION,
+  INTEGRATION_PRODUCTION_GRANT_MODULES,
 } from "../../lib/release-scope.mjs";
 
 export const SCOPE = JSON.parse(
@@ -80,6 +81,11 @@ export function scopeReading(scope = SCOPE) {
     productionGrants: Object.fromEntries(
       Object.keys(scope.productionGrants).map((key) => [key, 0]),
     ),
+    productionGrantModules: {
+      IntegrationProductionGrant: Object.fromEntries(
+        INTEGRATION_PRODUCTION_GRANT_MODULES.map((module) => [module, 0]),
+      ),
+    },
     environment: Object.fromEntries(
       scope.environmentFlags.services.map((service) => [
         service,

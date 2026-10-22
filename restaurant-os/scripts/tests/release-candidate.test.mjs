@@ -1249,6 +1249,7 @@ test("manifesto v2 separa policy de migration e rollback observado por servico",
   assert.equal(manifest.betaProfile.PUBLIC_VOUCHER_ON_DELIVERY, "true");
   assert.equal(manifest.betaProfile.PUBLIC_COUPON, "true");
   assert.equal(manifest.betaProfile.IFOOD_ORDERS_ENABLED, "true");
+  assert.equal(manifest.betaProfile.IFOOD_MANAGEMENT_ENABLED, "true");
   assert.equal(manifest.betaProfile.IFOOD_ENABLED, "false");
   assert.equal(manifest.betaProfile.INTEGRATION_WRITES_ENABLED, "false");
 
@@ -1693,7 +1694,7 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   );
 });
 
-test("os cinco enums pos-base so passam com os bytes exatos e hard-offs revisados", async () => {
+test("os cinco enums pos-base so passam com os bytes exatos e guardas revisadas", async () => {
   const cases = [
     [
       "services/api/prisma/migrations/20260816120000_recibo_da_secao_do_catalogo/migration.sql",
@@ -1738,7 +1739,7 @@ test("os cinco enums pos-base so passam com os bytes exatos e hard-offs revisado
   const guardContracts = [
     [
       "services/api/src/integrations/catalog-publication.controller.ts",
-      "@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')",
+      "@RequireReleaseCapability('IFOOD_MANAGEMENT_ENABLED')",
     ],
     [
       "services/api/src/public-store/public-store.controller.ts",

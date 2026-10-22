@@ -117,6 +117,160 @@ test("Smart/Pro manual implementada continua fora do W1, com certificacao e gran
   );
 });
 
+test("gestao iFood entra no W1 ligada sem declarar homologacao nem conceder modulos", () => {
+  const management = SCOPE.capabilities.IFOOD_MANAGEMENT_ENABLED;
+  assert.equal(BETA_PROFILE.IFOOD_MANAGEMENT_ENABLED, "true");
+  assert.equal(management.scope, "IN");
+  assert.deepEqual(management.resolved, [true]);
+  assert.match(
+    management.reason,
+    /IntegrationProductionGrant vigente do módulo MERCHANT, REVIEW ou CATALOG/u,
+  );
+  assert.match(management.reason, /homologação externa/u);
+  assert.deepEqual(management.proofs, ["escopo-producao"]);
+  assert.ok(management.promotion.includes("gate-attestation"));
+  assert.deepEqual(
+    SCOPE.environmentFlags.flags.IFOOD_MANAGEMENT_ENABLED.allowed,
+    ["true"],
+  );
+  assert.equal(SCOPE.capabilities.IFOOD_ENABLED.scope, "OUT");
+  assert.equal(SCOPE.capabilities.IFOOD_ORDERS_ENABLED.scope, "OUT");
+  assert.equal(SCOPE.capabilities.INTEGRATION_WRITES_ENABLED.scope, "OUT");
+  assert.equal(
+    SCOPE.surfaces.find((entry) => entry.id === "ifood-gestao").scope,
+    "IN",
+  );
+  assert.deepEqual(problemsOf(SCOPE), []);
+
+  const disabled = scopeReading();
+  disabled.version.featureFlags.IFOOD_MANAGEMENT_ENABLED = false;
+  assert.match(
+    scopeProductionReadingProblems(SCOPE, disabled, CONTEXT).join("\n"),
+    /IFOOD_MANAGEMENT_ENABLED resolve false .*\(IN\)/u,
+  );
+});
+
+test("o teto de grants Orders nao bloqueia gestao e exige censo completo reconciliado", () => {
+  assert.equal(
+    SCOPE.productionGrants.IntegrationProductionGrant.module,
+    "ORDERS",
+  );
+  assert.equal(SCOPE.productionGrants.IntegrationProductionGrant.maxActive, 0);
+  const reading = scopeReading();
+  reading.productionGrants.IntegrationProductionGrant = 6;
+  reading.productionGrantModules.IntegrationProductionGrant = {
+    ORDERS: 0,
+    MERCHANT: 1,
+    REVIEW: 2,
+    CATALOG: 3,
+  };
+  assert.deepEqual(scopeProductionReadingProblems(SCOPE, reading, CONTEXT), []);
+  const orders = clone(reading);
+  orders.productionGrants.IntegrationProductionGrant = 7;
+  orders.productionGrantModules.IntegrationProductionGrant.ORDERS = 1;
+  assert.match(
+    scopeProductionReadingProblems(SCOPE, orders, CONTEXT).join("\n"),
+    /1 grant\(s\) ativo\(s\) em IntegrationProductionGrant\.ORDERS/u,
+  );
+
+  for (const mutate of [
+    (value) => {
+      delete value.productionGrantModules;
+    },
+    (value) => {
+      delete value.productionGrantModules.IntegrationProductionGrant.CATALOG;
+    },
+    (value) => {
+      value.productionGrantModules.IntegrationProductionGrant.ORDERS = "0";
+    },
+    (value) => {
+      value.productionGrantModules.IntegrationProductionGrant.REVIEW = -1;
+    },
+    (value) => {
+      value.productionGrantModules.IntegrationProductionGrant.UNKNOWN = 0;
+    },
+    (value) => {
+      value.productionGrantModules.IntegrationProductionGrant.CATALOG = 0;
+    },
+    (value) => {
+      value.productionGrants.IntegrationProductionGrant = -1;
+    },
+    (value) => {
+      value.productionGrants.IntegrationProductionGrant =
+        Number.MAX_SAFE_INTEGER + 1;
+    },
+  ]) {
+    const invalid = clone(reading);
+    mutate(invalid);
+    assert.ok(
+      scopeProductionReadingProblems(SCOPE, invalid, CONTEXT).length > 0,
+    );
+  }
+});
+
+test("filtro por modulo e tipado e nao relaxa outros grants ou regras historicas", () => {
+  for (const module of [
+    "UNKNOWN",
+    "orders",
+    null,
+    ["ORDERS"],
+    { equals: "ORDERS" },
+  ]) {
+    const invalid = clone(SCOPE);
+    invalid.productionGrants.IntegrationProductionGrant.module = module;
+    assert.match(
+      problemsOf(invalid).join("\n"),
+      /module exige IntegrationProductionGrant e modulo conhecido/u,
+    );
+    assert.match(
+      scopeProductionReadingProblems(invalid, scopeReading(), CONTEXT).join(
+        "\n",
+      ),
+      /filtro de modulo invalido/u,
+    );
+  }
+  const invalidModel = clone(SCOPE);
+  invalidModel.productionGrants.TerminalOrdersGrant = {
+    maxActive: 0,
+    module: "ORDERS",
+    reason: "teste",
+    walls: ["BLK-TEF-001"],
+  };
+  assert.match(
+    problemsOf(invalidModel).join("\n"),
+    /module exige IntegrationProductionGrant e modulo conhecido/u,
+  );
+
+  const legacy = clone(SCOPE);
+  delete legacy.productionGrants.IntegrationProductionGrant.module;
+  const legacyReading = scopeReading(legacy);
+  delete legacyReading.productionGrantModules;
+  assert.deepEqual(
+    scopeProductionReadingProblems(legacy, legacyReading, CONTEXT),
+    [],
+  );
+  legacyReading.productionGrants.IntegrationProductionGrant = 1;
+  assert.match(
+    scopeProductionReadingProblems(legacy, legacyReading, CONTEXT).join("\n"),
+    /1 grant\(s\) ativo\(s\) em IntegrationProductionGrant;/u,
+  );
+
+  const otherModel = clone(SCOPE);
+  otherModel.productionGrants.TerminalOrdersGrant = {
+    maxActive: 0,
+    reason: "teste",
+    walls: ["BLK-TEF-001"],
+  };
+  const otherReading = scopeReading(otherModel);
+  otherReading.productionGrants.TerminalOrdersGrant = 1;
+  assert.match(
+    scopeProductionReadingProblems(otherModel, otherReading, CONTEXT).join(
+      "\n",
+    ),
+    /1 grant\(s\) ativo\(s\) em TerminalOrdersGrant/u,
+  );
+});
+
 /*
  * DECISAO DO DONO DE 12/10/2026 ("tudo ativado"). Ate 11/10 o W1 exigia
  * `AI_MODE=read-only` ("So leitura no GO"); agora exige `confirm`: a IA
@@ -540,6 +694,7 @@ test("a leitura de producao reprova capacidade fora do escopo ligada", () => {
 
   const grant = scopeReading();
   grant.productionGrants.IntegrationProductionGrant = 1;
+  grant.productionGrantModules.IntegrationProductionGrant.ORDERS = 1;
   assert.match(
     scopeProductionReadingProblems(SCOPE, grant, CONTEXT).join("\n"),
     /1 grant\(s\) ativo/u,

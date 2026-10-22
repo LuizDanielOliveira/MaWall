@@ -21,9 +21,12 @@ desse escopo. Esta entrega não constitui aprovação pelo iFood.
   incerto não provocam repetição cega. A seleção é limitada à filial autenticada.
 - **Catalog:** imagens de complementos percorrem upload, identidade, cache,
   comparação e publicação. Opções compartilhadas reutilizam o upload válido.
-  Alterações em massa de preço de produtos e preço/status de complementos
-  mantêm resultado individual e concorrência limitada. Os quatro PATCH
-  dedicados continuam responsáveis por preço/status no parceiro.
+  A edição em massa de produtos usa uma transação por lote de até 100 IDs,
+  com preço/status local e fila confirmados juntos. Os comandos carregam uma
+  identidade de lote gerada no servidor. O envio agrupa somente itens da mesma
+  conexão, loja, revisão e operação em um PATCH, e acompanha o resultado de cada
+  recurso. Complementos mantêm resultado individual e concorrência limitada.
+  Os quatro PATCH dedicados continuam responsáveis por preço/status no parceiro.
 - **Cadastro e fila:** preço/status local e comando de propagação são gravados
   na mesma transação. Se a fila falhar, o cadastro também volta ao estado
   anterior; o envio ao parceiro acontece depois do commit.
@@ -41,11 +44,21 @@ histórico de Orders permanece idêntico. Assim, um worker da versão anterior,
 cuja consulta ainda não filtra o módulo, não aceita um grant de gestão como
 autorização de pedidos durante atualização gradual ou rollback.
 
-`IFOOD_MANAGEMENT_ENABLED` nasce desligado. Acesso produtivo combina a liberação
+`IFOOD_MANAGEMENT_ENABLED` permanece desligado quando ausente. Acesso produtivo combina a liberação
 de execução, o grant válido do módulo e as permissões do operador. A allowlist
 confere método, caminho e loja antes de enviar. `IFOOD_ORDERS_ENABLED` mantém
 sua função anterior; financeiro, logística e webhook não são liberados pelo
 novo gate. O console permite preparar evidências antes de ligar o tráfego.
+
+Em 22/10, o dono autorizou ligar a gestão em todos os serviços que a utilizam.
+`IFOOD_MANAGEMENT_ENABLED=true` foi configurada e relida nos cinco serviços de
+produção que executam preflight, usando `--skip-deploys`. O inventário e os perfis
+de release exigem esse valor. A leitura confirmou cinco valores verdadeiros e
+nenhuma operação de deploy. Essa configuração será consumida na publicação
+posterior; não comprova que o runtime antigo já usa o novo código. Os grants
+de Merchant, Review e Catalog continuam independentes e não são emitidos por
+essa alteração. Orders e as integrações genéricas conservam seus bloqueios.
+O perfil de sandbox integral permanece bloqueado até concluir suas outras provas.
 
 A central exibe somente os módulos de gestão quando o pacote amplo está
 fechado. Não monta os painéis nem dispara leituras de financeiro, webhooks ou
@@ -68,8 +81,18 @@ módulo, incluindo concorrência, revogação isolada e a consulta da versão
 anterior. As contagens são de execuções específicas e não devem ser somadas ao
 gate geral como se fossem casos distintos.
 
-Nenhuma chamada de escrita foi feita em loja real, nenhuma flag produtiva foi
-ativada e nenhum deploy foi executado nesta entrega. Ainda é necessário executar
+O fechamento de 22/10 também verificou o lote real de catálogo: 13 cenários
+de PostgreSQL, 192 testes unitários e 435 de regressão; os casos incluem claim
+atômico entre workers, preservação de ordem, envio após commit, resultado por
+recurso e avanço além de comandos bloqueados na primeira página. A edição local
+de produtos e a prontidão fiscal passaram em 45 testes unitários e 12 cenários
+de PostgreSQL; a interface de lote, em 9 testes. Os perfis e a leitura de grants
+por módulo passaram em 153 testes de contrato. Esses números descrevem rodadas
+específicas, com sobreposição, e não substituem o gate integral do candidato.
+
+Nenhuma chamada de escrita foi feita em loja real e nenhum deploy foi executado
+nesta entrega. A configuração produtiva de gestão foi habilitada por autorização
+do dono, preservando os grants por módulo. Ainda é necessário executar
 os cenários com aplicativo/merchant autorizados em homologação, conferir o
 reflexo no Portal do Parceiro e produzir os vídeos e logs solicitados pelo iFood.
 Credenciais, evidências da aprovação e autorização da loja não são dados que o
@@ -82,8 +105,16 @@ Referências conferidas para os contratos:
 - [Merchant — endpoints oficiais](https://developer.ifood.com.br/en-US/docs/food/guides/modules/merchant/endpoints)
 - [Review — homologação](https://developer.ifood.com.br/en-US/docs/guides/modules/review/homologation/)
 - [Review — erros](https://developer.ifood.com.br/es-CO/docs/guides/modules/review/errors)
+- [Catalog — cenários e formato de lote](https://developer.ifood.com.br/en-US/docs/food/guides/modules/catalog/guides/common-patterns)
+- [Catalog — homologação](https://developer.ifood.com.br/en-US/docs/food/guides/modules/catalog/homologation)
 
 As páginas de Review descrevem códigos diferentes para algumas recusas; o
 sistema preserva o resultado do parceiro, sem tratar todo 409/422 como resposta
 já enviada. O teste com limite 100 é um cenário negativo, pois o limite normal
 documentado é 50.
+
+O lote de itens segue os exemplos oficiais de `PATCH /items/price` (`prices`
+com `productId`) e `PATCH /items/status` (`items` com `id`). A referência também
+descreve outro contrato em `/products/price` e `/products/status`; não há troca
+automática entre os dois após uma resposta incerta. A confirmação no ambiente
+do parceiro permanece necessária antes da liberação produtiva.

@@ -73,9 +73,12 @@ import {
   GO_PROOF_DIR,
   GO_PROOF_KIND,
   GO_PROOF_SCHEMA_VERSION,
+  INTEGRATION_PRODUCTION_GRANT_MODULES,
   PROOF_VALIDATORS,
+  integrationProductionGrantModuleCountsProblems,
   scopeProductionReadingProblems,
 } from "./lib/release-scope.mjs";
+import { parseStrictJson } from "./lib/strict-json.mjs";
 import {
   GO_SIGNATURE_NAMESPACE,
   parseAllowedSigners,
@@ -109,6 +112,37 @@ export const TOOLCHAIN = Object.freeze({ node: "v22.23.3", pnpm: "11.26.0" });
 
 /** A mesma imagem do servico `postgres` do docker-compose.yml. */
 const IMAGEM_PSQL = "postgres:16-alpine";
+
+// Names come only from the versioned enum, never from scope input or a caller.
+// The total includes every active row so an unknown module cannot disappear.
+export const INTEGRATION_GRANT_CENSUS_SQL = `SELECT json_build_object(
+  'total', count(*), 'modules', json_build_object(
+    ${INTEGRATION_PRODUCTION_GRANT_MODULES.map(
+      (module) => `'${module}', count(*) FILTER (WHERE "module" = '${module}')`,
+    ).join(",\n    ")}
+  ))::text FROM "IntegrationProductionGrant"
+  WHERE "revokedAt" IS NULL AND "expiresAt" > now();`;
+
+export function parseIntegrationGrantCensus(stdout) {
+  if (typeof stdout !== "string" || stdout.length > 4096) return null;
+  try {
+    const result = parseStrictJson(stdout.trim());
+    if (
+      !result ||
+      Array.isArray(result) ||
+      typeof result !== "object" ||
+      Object.keys(result).sort().join(",") !== "modules,total" ||
+      integrationProductionGrantModuleCountsProblems(
+        result.total,
+        result.modules,
+      ).length
+    )
+      return null;
+    return result;
+  } catch {
+    return null;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Validadores puros (testados em scripts/tests/sessao-local-go.test.mjs)
@@ -2405,12 +2439,18 @@ const ETAPAS = [
       const flags = consultar(
         'SELECT s.key::text || \'=\' || count(*) FILTER (WHERE s."afterEnabled") FROM (SELECT DISTINCT ON ("tenantId", key) "tenantId", key, "afterEnabled" FROM "TenantFeatureFlagEvent" ORDER BY "tenantId", key, revision DESC) s GROUP BY s.key;',
       );
-      const grants = consultar(
-        'SELECT count(*) FROM "IntegrationProductionGrant" WHERE "revokedAt" IS NULL AND "expiresAt" > now();',
-      );
+      const grants = consultar(INTEGRATION_GRANT_CENSUS_SQL);
       if (flags.status !== 0 || grants.status !== 0) {
         return { ok: false, detalhe: ["psql falhou; veja o log da etapa"] };
       }
+      const grantCensus = parseIntegrationGrantCensus(grants.stdout);
+      if (!grantCensus)
+        return {
+          ok: false,
+          detalhe: [
+            "contagem de grants por modulo ausente ou inconsistente; nenhuma leitura historica sera presumida",
+          ],
+        };
       // Railway: a saida do `--kv` tem segredos; so a allowlist sai daqui.
       const nomes = Object.keys(escopo.environmentFlags.flags);
       const ambiente = {};
@@ -2438,7 +2478,10 @@ const ETAPAS = [
         },
         tenantFlags: contarFlagsPorConta(flags.stdout, chavesPorConta),
         productionGrants: {
-          IntegrationProductionGrant: Number(grants.stdout.trim()),
+          IntegrationProductionGrant: grantCensus.total,
+        },
+        productionGrantModules: {
+          IntegrationProductionGrant: grantCensus.modules,
         },
         environment: ambiente,
       };
