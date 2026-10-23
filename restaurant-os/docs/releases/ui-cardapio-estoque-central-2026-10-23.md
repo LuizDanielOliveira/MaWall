@@ -40,6 +40,18 @@ No cenário de teste com 250 paradas e 60 entregadores, uma troca de tema passou
 
 Os 144 testes focados e de regressão cobrem aparência, troca de tema durante movimento, câmera, ciclo de vida, recuperação de contexto, GPS, arraste, busca, foco e paleta. Typecheck e lint passaram antes da atestação consolidada.
 
+### Localização pelo link do entregador
+
+O link continua sendo a interface do entregador. Compartilhar localização permanece uma escolha explícita, separada do histórico de trajeto. Com o link visível e conectado, a leitura solicita alta precisão e uma posição nova; a cadência é de dez segundos em rota/retorno e trinta segundos nas demais etapas. Há somente uma leitura/envio em andamento. Ao ocultar a página ou perder conexão, o compartilhamento pausa; ao voltar, busca uma posição nova sem depender de recarregar. Respostas atrasadas não reativam consentimento ou uma sessão encerrada.
+
+O servidor valida idade, precisão e ordem das amostras antes de atualizar o mapa. Uma escrita condicional impede que um envio antigo sobrescreva um novo, inclusive entre réplicas. A atualização ao vivo não depende do sucesso do histórico opcional. Links válidos têm cota própria, com um limite adicional por IP antes de consultar o banco; vários entregadores na mesma rede deixam de disputar a mesma cota de telemetria.
+
+O painel expira uma posição após três minutos mesmo se polling/SSE falharem. Um único temporizador acompanha o próximo vencimento da frota; os dados e a geometria sem mudanças mantêm suas referências. Mapbox e Leaflet retomam a estimativa identificada como tal e aceitam o próximo GPS na mesma instância, preservando câmera e seleção. O horário mostrado corresponde à captura aceita, não à hora da resposta HTTP.
+
+Os 79 testes focados do painel passaram, incluindo despacho, geometria recebida depois, dois pontos GPS sucessivos, expiração sem refetch e retomada em Mapbox e Leaflet montados. A prova com 500 entregadores verifica ausência de renderizações periódicas antes do próximo vencimento. Typecheck, lint, i18n, tokens e contratos de design passaram. São testes locais; não comprovam recepção de satélite, suspensão do navegador ou desempenho em aparelhos físicos.
+
+Um link web não garante GPS com Maps/Waze em primeiro plano, navegador encerrado ou tela bloqueada. A interface informa pausa/retomada e idade da última observação; o veículo estimado não representa localização medida. Não foi acrescentado aplicativo nativo nem mecanismo para contornar as permissões do aparelho.
+
 ## Verificação
 
 Verificações locais antes da atestação:
