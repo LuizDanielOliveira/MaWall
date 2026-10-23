@@ -1539,7 +1539,7 @@ export function IntegrationManagementCenter({
               {(!hubExperience || activeTab === "catalog") &&
                 selected.provider === "ifood" && (
                   <CatalogCommandResolutionPanel
-                    key={selected.publicId}
+                    key={`catalog-resolution-${selected.publicId}`}
                     token={token as string}
                     publicId={selected.publicId}
                   />

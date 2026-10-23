@@ -10,6 +10,7 @@ import {
 
 const require = createRequire(import.meta.url);
 const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
+const authModule = loadComponent("auth/use-auth.ts");
 const allCapabilities = [
   "orders",
   "store",
@@ -37,13 +38,24 @@ test("management manifest restricts both server and legacy capabilities without 
   assert.equal(catalog[0].capabilities, allCapabilities);
 });
 
-test("management workspace mounts reviews and catalog without fetching Orders, finance, webhooks or broad health", async () => {
+async function assertManagementWorkspace(
+  t,
+  permissions,
+  { canRead, canResolve },
+) {
   const calls = [];
+  const catalogRequests = [];
+  const consoleErrors = [];
+  const originalError = console.error;
+  t.mock.method(console, "error", (...args) => {
+    consoleErrors.push(args.map(String).join(" "));
+    originalError(...args);
+  });
   const api = new Proxy(
     {},
     {
       get(_target, name) {
-        return async () => {
+        return async (...args) => {
           calls.push(name);
           if (name === "integrationProviders")
             return [{ provider: "ifood", capabilities: allCapabilities }];
@@ -58,6 +70,27 @@ test("management workspace mounts reviews and catalog without fetching Orders, f
                 sourceRef: null,
               },
             ];
+          if (name === "catalogUncertainCommands") {
+            catalogRequests.push(args);
+            return {
+              executionRevision: 1,
+              page: 1,
+              hasMore: false,
+              items: [
+                {
+                  id: "publication-uncertain-1",
+                  type: "PUBLISH_CATALOG_ITEM",
+                  externalId: "product-1",
+                  merchantRef: "merchant-1",
+                  executionRevision: 1,
+                  updatedAt: "2026-10-22T12:00:00.000Z",
+                  createdAt: "2026-10-22T12:00:00.000Z",
+                  lastError: "catalog batch confirmation unavailable",
+                  providerRef: "batch-1",
+                },
+              ],
+            };
+          }
           if (
             [
               "fetchMerchantStatus",
@@ -95,6 +128,7 @@ test("management workspace mounts reviews and catalog without fetching Orders, f
     "components/integrations/IntegrationManagementCenter.tsx",
     {
       ...stubs,
+      "../../auth/use-auth": authModule,
       "../../lib/api": { api },
       "../../lib/config": { config: {} },
       "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
@@ -120,7 +154,16 @@ test("management workspace mounts reviews and catalog without fetching Orders, f
       ifoodManagementOnly: true,
       initialIntegrationPublicId: "store-1",
     },
-    (child) => React.createElement(QueryClientProvider, { client }, child),
+    (child) =>
+      React.createElement(
+        QueryClientProvider,
+        { client },
+        React.createElement(
+          authModule.AuthContext.Provider,
+          { value: { user: { permissions } } },
+          child,
+        ),
+      ),
   );
   try {
     await waitFor(() =>
@@ -129,6 +172,25 @@ test("management workspace mounts reviews and catalog without fetching Orders, f
     assert.ok(
       view.element.querySelector('[data-panel="CatalogPublicationPanel"]'),
     );
+    if (canRead) {
+      await waitFor(() =>
+        view.element.querySelector(".catalog-command-resolution-list li"),
+      );
+      assert.deepEqual(catalogRequests, [["test-session", "store-1", 1]]);
+      const panel = view.element.querySelector(".catalog-command-resolution");
+      assert.ok(panel.textContent.includes("publication-uncertain-1"));
+      const reviewButton = [...panel.querySelectorAll("button")].find(
+        (button) =>
+          button.textContent === "integrations.center.commandResolution.review",
+      );
+      assert.equal(Boolean(reviewButton), canResolve);
+    } else {
+      assert.equal(
+        view.element.querySelector(".catalog-command-resolution"),
+        null,
+      );
+      assert.deepEqual(catalogRequests, []);
+    }
     for (const name of [
       "ChannelFinancePanel",
       "ChannelWidgetSlot",
@@ -149,6 +211,7 @@ test("management workspace mounts reviews and catalog without fetching Orders, f
           "fetchMerchantProfile",
           "listMerchantInterruptions",
           "fetchMerchantOpeningHours",
+          ...(canRead ? ["catalogUncertainCommands"] : []),
         ].includes(name),
       ),
       calls.join(","),
@@ -157,8 +220,42 @@ test("management workspace mounts reviews and catalog without fetching Orders, f
       Boolean(view.element.querySelector(".integration-kpis")),
       false,
     );
+    assert.equal(
+      consoleErrors.some((message) => message.includes("same key")),
+      false,
+      "panels mounted together must retain distinct React identities",
+    );
   } finally {
     await view.unmount();
     client.clear();
   }
+}
+
+test("management workspace mounts reviews and catalog without fetching Orders, finance, webhooks or broad health", async (t) => {
+  await assertManagementWorkspace(
+    t,
+    ["settings.manage", "product.view", "product.manage"],
+    { canRead: true, canResolve: true },
+  );
+});
+
+test("management workspace reads unresolved catalog commands without offering resolution to a product viewer", async (t) => {
+  await assertManagementWorkspace(t, ["settings.manage", "product.view"], {
+    canRead: true,
+    canResolve: false,
+  });
+});
+
+test("management workspace does not read catalog commands without product.view even when management props allow it", async (t) => {
+  await assertManagementWorkspace(t, ["settings.manage", "product.manage"], {
+    canRead: false,
+    canResolve: false,
+  });
+});
+
+test("management workspace does not read catalog commands without settings.manage even when management props allow it", async (t) => {
+  await assertManagementWorkspace(t, ["product.view", "product.manage"], {
+    canRead: false,
+    canResolve: false,
+  });
 });

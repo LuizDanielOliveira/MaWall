@@ -40,8 +40,9 @@
   display: grid;
   gap: 6px;
 }
-.catalog-command-resolution
-  :is(textarea, select, input:not([type="checkbox"])) {
+.catalog-command-resolution textarea,
+.catalog-command-resolution select,
+.catalog-command-resolution input:not([type="checkbox"]) {
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
