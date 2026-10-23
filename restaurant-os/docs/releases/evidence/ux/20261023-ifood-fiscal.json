@@ -1,0 +1,382 @@
+{
+  "schema": 1,
+  "status": "passed",
+  "scope": "Local compiled UI and synthetic browser contracts; no production or partner approval",
+  "observedAt": "2026-10-23T06:34:45.415Z",
+  "sourceSha": "355e7cedf20aa7c8a49df474d9e774c816ec9048",
+  "directedSourceSha": "e777b2da9fe8867198898290fedf6d04454c1f27",
+  "distSha256": "7ac23d8d38d61f46692e9f5f42d73e0659f5fe36d845f6e2abb649c5cf3f7a9f",
+  "compiledWebSourceSha": "cd2653acd8612f7d662a5eac399582646453d04a",
+  "sourceIdentity": "The compiled application, directed proof candidate and full verification candidate have identical app/package blobs. Changes after compilation are a catalog probe text matcher and 12 reviewed structural baseline entries.",
+  "proofs": [
+    {
+      "name": "ifood",
+      "status": "passed",
+      "checks": 6,
+      "screenshots": 62,
+      "syntheticWrites": 0,
+      "externalRequests": 0,
+      "javascriptErrors": 0,
+      "report": {
+        "path": "artifacts/fiscal-completion-20261021/ifood-browser-ux-proof-20261023/evidence/run/report.json",
+        "sha256": "c13cba02a764ff8fcddf21860cc5b7fdebdef01afec0ef00c1049949f1577d5c"
+      },
+      "execution": {
+        "path": "artifacts/fiscal-completion-20261021/ifood-browser-ux-proof-20261023/execution.json",
+        "sha256": "1419cb61358889517eac133db7aa23eaf7eaf511a0899a7d8839de84976d62c1"
+      },
+      "cases": [
+        {
+          "variant": "desktop-light-legacy",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark-legacy",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light-legacy",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark-legacy",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-light-hub",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark-hub",
+          "status": "passed"
+        }
+      ],
+      "limits": [
+        "Synthetic API responses exercise the compiled interface; no backend permission or provider certification is implied.",
+        "All API writes are refused. No production, billing, fiscal or partner mutation is performed.",
+        "Chromium on Linux does not certify Safari or physical Apple hardware."
+      ]
+    },
+    {
+      "name": "catalog",
+      "status": "passed",
+      "checks": 6,
+      "screenshots": 26,
+      "syntheticWrites": 28,
+      "externalRequests": 0,
+      "javascriptErrors": 0,
+      "report": {
+        "path": "artifacts/fiscal-completion-20261021/catalog-browser-ux-proof-20261023/evidence/run/report.json",
+        "sha256": "a0dae9ccf771a01b6e113047ad6ee30d8ad3b25762e0ff24bd802847d91cdd1d"
+      },
+      "execution": {
+        "path": "artifacts/fiscal-completion-20261021/catalog-browser-ux-proof-20261023/execution.json",
+        "sha256": "6e1c5461b00117259728dd5c71b97a05efee7e8cf6fb9b8e4781a402782a1973"
+      },
+      "cases": [
+        {
+          "variant": "desktop-light",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark",
+          "status": "passed"
+        },
+        {
+          "variant": "mobile-light",
+          "status": "passed",
+          "scope": "Existing mobile restriction only; catalog operations require at least 768 CSS pixels."
+        },
+        {
+          "variant": "mobile-dark",
+          "status": "passed",
+          "scope": "Existing mobile restriction only; catalog operations require at least 768 CSS pixels."
+        }
+      ],
+      "limits": [
+        "The production build runs against synthetic local API responses, including MFA and CAS failures.",
+        "Backend permissions, transaction isolation and audit writes require separate server/PostgreSQL tests.",
+        "No real login, partner request, fiscal emission, deployment or physical Apple device is exercised.",
+        "Screenshots and geometry establish only the inspected browser layouts; no visual baseline is changed."
+      ]
+    },
+    {
+      "name": "fiscal",
+      "status": "passed",
+      "checks": 24,
+      "screenshots": 84,
+      "syntheticWrites": 0,
+      "externalRequests": 0,
+      "javascriptErrors": 0,
+      "report": {
+        "path": "artifacts/fiscal-completion-20261021/fiscal-browser-ux-proof-20261023/evidence/run/report.json",
+        "sha256": "53d20b11f760792214c0599ee156b1f48527c1af00a897e78d81279cd72167dd"
+      },
+      "execution": {
+        "path": "artifacts/fiscal-completion-20261021/fiscal-browser-ux-proof-20261023/execution.json",
+        "sha256": "199b4ddc1344dbf2493c088d92a5a88be6505e50c9ad825a28c772a9977a30f6"
+      },
+      "cases": [
+        {
+          "variant": "desktop-light",
+          "scenario": "blocked",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-light",
+          "scenario": "ready",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-light",
+          "scenario": "homologation",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-light",
+          "scenario": "readonly",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-light",
+          "scenario": "noaccess",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-light",
+          "scenario": "unsupported-year",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark",
+          "scenario": "blocked",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark",
+          "scenario": "ready",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark",
+          "scenario": "homologation",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark",
+          "scenario": "readonly",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark",
+          "scenario": "noaccess",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark",
+          "scenario": "unsupported-year",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light",
+          "scenario": "blocked",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light",
+          "scenario": "ready",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light",
+          "scenario": "homologation",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light",
+          "scenario": "readonly",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light",
+          "scenario": "noaccess",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light",
+          "scenario": "unsupported-year",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark",
+          "scenario": "blocked",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark",
+          "scenario": "ready",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark",
+          "scenario": "homologation",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark",
+          "scenario": "readonly",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark",
+          "scenario": "noaccess",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark",
+          "scenario": "unsupported-year",
+          "status": "passed"
+        }
+      ],
+      "limits": [
+        "Interface compilada real com API simulada, dados sintéticos e rede Docker desativada; não prova autenticação nem autorização no backend.",
+        "Nenhum cadastro no emissor, certificado real, emissão, inutilização, consulta a provedor ou ativação fiscal foi executado.",
+        "Chromium Linux em desktop/tablet; não comprova Safari, hardware Apple, impressão física, SEFAZ ou produção.",
+        "Configuração e leitura do formulário foram verificadas. Persistência real, MFA e idempotência fiscal permanecem cobertas por testes separados, fora deste ensaio."
+      ]
+    }
+  ],
+  "scoped": [
+    {
+      "theme": "light",
+      "cases": 6,
+      "status": "passed",
+      "baselineMode": "skipped-for-scoped-route-audit",
+      "baselinesUnchanged": true,
+      "path": "artifacts/fiscal-completion-20261021/scoped-verify-light-ux-proof-20261023/execution.json",
+      "sha256": "1c3dd1f58193f3c1e240ad59af66900702b9f51beb26de4fb64eb7b73f5851f5"
+    },
+    {
+      "theme": "dark",
+      "cases": 6,
+      "status": "passed",
+      "baselineMode": "skipped-for-scoped-route-audit",
+      "baselinesUnchanged": true,
+      "path": "artifacts/fiscal-completion-20261021/scoped-verify-dark-ux-proof-20261023/execution.json",
+      "sha256": "1ca578f32f92d6121a50083340825fc76bf6d6e025feba1064382d0d800a9724"
+    }
+  ],
+  "browser": {
+    "path": "artifacts/fiscal-completion-20261021/browser-linux/ux-baseline-verified-20261023/evidence/ux-baseline-verified-20261023/final.json",
+    "sha256": "2cffaf927a89b4ae3659c577d5cfa05dc362aea5c6363e1868bb50f222808257",
+    "status": "passed",
+    "totalCases": 370,
+    "fingerprints": {
+      "sourceSha": "355e7cedf20aa7c8a49df474d9e774c816ec9048",
+      "distSha256": "7ac23d8d38d61f46692e9f5f42d73e0659f5fe36d845f6e2abb649c5cf3f7a9f",
+      "baselineSetSha256": "e60d40f95ed09c9bbc50f8182bd6982fc07174895a678c444ec636fe977e0c5a",
+      "policySha256": "0e8184f3c3d741575e80209696514f5708f05a39dd48c4519a69ddac7f642769",
+      "chrome": {
+        "browser": "Chrome/154.0.8037.97",
+        "protocolVersion": "1.3",
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36",
+        "v8Version": "15.4.80.20",
+        "webKitVersion": "537.36 (@b510e9d7cd3a2fbd78d0ddc42234103206c5f78d)"
+      },
+      "chromeSha256": "cb31e5d4093235d2dcb77206c12f9b95cd8c9d3341a0e48b1c06a02005c36eba",
+      "baselines": {
+        "light": {
+          "path": "scripts/baselines/web-browser-quality.json",
+          "sha256": "b4c602281c8ccec51412530c1f8628045c02bfb8041d7a220e2985a9244f5206"
+        },
+        "dark": {
+          "path": "scripts/baselines/web-browser-quality.dark.json",
+          "sha256": "57265d846e023f715c348a05b0d3811ed99a63f7400e14dae89c286617249fb1"
+        }
+      }
+    },
+    "themes": {
+      "light": {
+        "cases": 185,
+        "baselineMode": "verified"
+      },
+      "dark": {
+        "cases": 185,
+        "baselineMode": "verified"
+      }
+    }
+  },
+  "reviewedBaselineUpdate": {
+    "path": "artifacts/fiscal-completion-20261021/ux-baseline-update-e777b2da.json",
+    "sha256": "8ac442dc9c18001f70803e77bd74ff7ddfaf7dc718f4aaabdcf474d3a82266bd",
+    "detail": {
+      "source": "artifacts/fiscal-completion-20261021/browser-linux/ux-proof-20261023/evidence/ux-proof-20261023/final.json",
+      "sourceSha256": "58acfcb3f7aeef1cffdeb08f0dbac15f2f91aeb9deceaeab558ae50d5532eb0e",
+      "review": "artifacts/fiscal-completion-20261021/ux-baseline-review-e777b2da.md",
+      "reviewSha256": "483aeaf9e9bebb74a4250dcc548cb934b975c8410fd2caf6878cd5ca6edcf684",
+      "updates": [
+        {
+          "theme": "light",
+          "path": "C:\\Users\\Luiz\\.codex\\worktrees\\fiscal-confiabilidade-20261020\\MaWall\\restaurant-os\\scripts\\baselines\\web-browser-quality.json",
+          "changed": [
+            "compact:/app/integrations",
+            "desktop:/app/integrations",
+            "short:/app/integrations",
+            "tablet-landscape:/app/integrations",
+            "tablet-portrait:/app/integrations",
+            "wide:/app/integrations"
+          ],
+          "beforeSha256": "e788aa1d6a7e73fdade742dab80b86a4e91d2e97bf3caade8410dd2546d48f2a",
+          "afterSha256": "b4c602281c8ccec51412530c1f8628045c02bfb8041d7a220e2985a9244f5206"
+        },
+        {
+          "theme": "dark",
+          "path": "C:\\Users\\Luiz\\.codex\\worktrees\\fiscal-confiabilidade-20261020\\MaWall\\restaurant-os\\scripts\\baselines\\web-browser-quality.dark.json",
+          "changed": [
+            "compact:/app/integrations",
+            "desktop:/app/integrations",
+            "short:/app/integrations",
+            "tablet-landscape:/app/integrations",
+            "tablet-portrait:/app/integrations",
+            "wide:/app/integrations"
+          ],
+          "beforeSha256": "acedadde4dde4d57961ef024c8c74626b66cdf23a2c4255208e826ed22029dd0",
+          "afterSha256": "57265d846e023f715c348a05b0d3811ed99a63f7400e14dae89c286617249fb1"
+        }
+      ],
+      "reason": "Reviewed intentional integration catalog copy and task list; no application, policy or threshold changes. Fresh full verification required."
+    }
+  },
+  "preservedInitialMatrix": {
+    "path": "artifacts/fiscal-completion-20261021/browser-linux/ux-proof-20261023/evidence/ux-proof-20261023/final.json",
+    "sha256": "58acfcb3f7aeef1cffdeb08f0dbac15f2f91aeb9deceaeab558ae50d5532eb0e",
+    "status": "failed",
+    "reason": "12 intentional integration catalog structural differences; independently reviewed before selective baseline update and fresh 370-case verification"
+  },
+  "independentReview": {
+    "path": "artifacts/fiscal-completion-20261021/ux-finish-review-e777b2da.md",
+    "sha256": "a8069906adbff5862e38e614704450f0706b62ec61770edd9f6a2c2626c725e3",
+    "verdict": "PASS in the directed UI scope; limitations recorded in the report"
+  },
+  "functionalCodeReview": {
+    "path": "artifacts/fiscal-completion-20261021/ux-code-safety-review-e777b2da.md",
+    "sha256": "f43609a00e4bf37f6b2fc4a0c01c1cb502612e5471ac2eafd8f83bf75964aa0e",
+    "verdict": "No additional material regression found in the reviewed UI diff",
+    "limitation": "Selection fix reviewed by its author; other UI components reviewed by a non-author. Does not replace full attestation."
+  },
+  "deploymentMutations": 0,
+  "providerRequests": 0,
+  "limits": [
+    "The full repository attestation is recorded separately by gate:attest.",
+    "Synthetic catalog MFA/CAS writes are local test responses, not provider or production mutations.",
+    "No SEFAZ/iFood homologation, production operation, physical Safari/Apple hardware or printer certification is claimed."
+  ]
+}
