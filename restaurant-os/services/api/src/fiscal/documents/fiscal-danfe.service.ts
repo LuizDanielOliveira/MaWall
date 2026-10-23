@@ -8,17 +8,8 @@ import {
 import type { JwtPayload } from '../../auth/auth.types';
 import { PrismaService } from '../../database/prisma.service';
 import type { DocumentEnvelope } from '../../documents/documents.types';
-import {
-  emitterOf,
-  FISCAL_XML_STORE,
-} from '../emission/fiscal-emission.service';
-import { decideFiscalSale, loadFiscalBillFacts } from '../emission/fiscal-sale';
-import {
-  buildNfceBody,
-  NfceBuildError,
-  type FocusNfceItem,
-  type FocusNfcePayment,
-} from '../emission/nfce-payload';
+import { FISCAL_XML_STORE } from '../emission/fiscal-emission.service';
+import { validateStoredAuthorization } from './fiscal-xml-recovery';
 import { activeBranchRequired } from '../fiscal-errors';
 import type { FiscalXmlStore } from './fiscal-xml-storage';
 
@@ -26,12 +17,11 @@ import type { FiscalXmlStore } from './fiscal-xml-storage';
  * O DANFE NFC-e (nota fiscal, passo F5): o documento que o cliente recebe,
  * impresso na termica do caixa ou mostrado na tela.
  *
- * O CONTEUDO E O QUE FOI PARA A SEFAZ, nao a conta interna: a conta fechada
- * nao muda, entao a mesma montagem da emissao (`decideFiscalSale` +
- * `buildNfceBody`) devolve as mesmas linhas, com o desconto rateado, as
- * outras despesas e as formas de pagamento como sairam. Se o total remontado
- * nao bater com o da nota autorizada, o DANFE NAO sai (um documento fiscal
- * errado e pior que nenhum) e a tela manda abrir a nota pela pagina da Focus.
+ * Conteudo historico extraido exclusivamente do XML autorizado, com hash e
+ * identidade conferidos. Mudancas no perfil, catalogo ou tributacao nao
+ * remontam uma venda antiga. Sem XML valido, a pagina da Focus continua
+ * disponivel enquanto a recuperacao automatica tenta arquivar o documento.
+ * A contingencia ainda sem autorizacao usa o DANFE original do provedor.
  *
  * O que o leiaute pede (Manual do DANFE NFC-e) e o que ele mostra:
  *  - emitente (razao social, CNPJ, IE, endereco);
@@ -110,21 +100,7 @@ export const NFCE_PAYMENT_LABELS: Readonly<Record<string, string>> = {
   '99': 'Outros',
 };
 
-/**
- * O portal de consulta pela chave, por estado e ambiente. So o que foi
- * conferido entra; estado fora da lista imprime o QR e a chave, e o leiaute
- * aceita a consulta pelo QR.
- */
-const CONSULT_URLS: Readonly<
-  Record<string, { PRODUCAO: string; HOMOLOGACAO: string }>
-> = {
-  SP: {
-    PRODUCAO: 'https://www.nfce.fazenda.sp.gov.br/consulta',
-    HOMOLOGACAO: 'https://www.homologacao.nfce.fazenda.sp.gov.br/consulta',
-  },
-};
-
-const PRINTABLE = new Set(['AUTHORIZED', 'CONTINGENCY']);
+const PRINTABLE = new Set(['AUTHORIZED']);
 
 export class NfceDanfeUnavailable extends ConflictException {}
 
@@ -152,18 +128,6 @@ export function formatCpf(cpf: string): string {
   return /^[0-9]{11}$/u.test(cpf)
     ? `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`
     : cpf;
-}
-
-/** O `vTotTrib` do total do XML autorizado (Lei 12.741/2012). */
-export function approximateTaxesFromXml(
-  xml: Buffer | Uint8Array,
-): number | null {
-  const text = Buffer.from(xml).toString('utf8');
-  const total =
-    /<ICMSTot>[\s\S]*?<vTotTrib>([0-9]+(?:\.[0-9]{1,2})?)<\/vTotTrib>/u.exec(
-      text,
-    );
-  return total ? decimalToCents(total[1]) : null;
 }
 
 @Injectable()
@@ -197,143 +161,74 @@ export class FiscalDanfeService {
     if (!PRINTABLE.has(document.status)) {
       throw new NfceDanfeUnavailable({
         code: 'FISCAL_DANFE_NOT_PRINTABLE',
-        message: 'So a nota autorizada (ou em contingencia) tem DANFE.',
+        message:
+          'O DANFE local exige a nota autorizada. Na contingencia, use o documento original da Focus.',
         status: document.status,
       });
     }
-    const [profile, branch, facts] = await Promise.all([
-      this.prisma.branchFiscalProfile.findUnique({
-        where: { tenantId_branchId: scope },
-      }),
-      this.prisma.branch.findFirst({
-        where: { id: scope.branchId, tenantId: scope.tenantId },
-        select: { name: true, timezone: true, currency: true, locale: true },
-      }),
-      loadFiscalBillFacts(this.prisma, scope, document.billId),
-    ]);
-    if (!profile || !branch || !facts) throw this.mismatch();
-    const decision = decideFiscalSale(
-      facts,
-      emitterOf(profile),
-      document.recipientTaxId,
-    );
-    if (decision.kind !== 'DUE') throw this.mismatch();
-    const issuedAt = document.authorizedAt ?? document.createdAt;
-    let built;
-    try {
-      built = buildNfceBody({
-        ...decision.sale,
-        ref: document.providerRef,
-        issuedAt,
-      });
-    } catch (error) {
-      if (error instanceof NfceBuildError) throw this.mismatch();
-      throw error;
+    if (!this.xmlStore || !document.xmlStorageKey || !document.xmlSha256) {
+      throw this.mismatch();
     }
-    if (built.totalCents !== document.totalCents) throw this.mismatch();
-
-    const body = built.body;
-    const lines = (body.items as FocusNfceItem[] | undefined) ?? [];
-    const items: NfceDanfeItem[] = lines.map((line) => {
-      const quantity = String(line.quantidade_comercial ?? '1');
-      return {
-        code: String(line.codigo_produto ?? ''),
-        description: String(line.descricao ?? ''),
-        quantity: quantity.replace(/\.?0+$/u, '') || '0',
-        unit: String(line.unidade_comercial ?? 'UN'),
-        unitPriceCents: decimalToCents(line.valor_unitario_comercial),
-        totalCents: decimalToCents(line.valor_bruto),
-      };
-    });
-    const sum = (field: string) =>
-      lines.reduce((total, line) => total + decimalToCents(line[field]), 0);
-    const payments = (
-      (body.formas_pagamento as FocusNfcePayment[] | undefined) ?? []
-    ).map((payment) => ({
-      code: payment.forma_pagamento,
-      label: NFCE_PAYMENT_LABELS[payment.forma_pagamento] ?? 'Outros',
-      amountCents: decimalToCents(payment.valor_pagamento),
-    }));
-    const recipient =
-      typeof body.cpf_destinatario === 'string'
-        ? { kind: 'CPF' as const, value: formatCpf(body.cpf_destinatario) }
-        : typeof body.cnpj_destinatario === 'string'
-          ? {
-              kind: 'CNPJ' as const,
-              value: formatCnpj(body.cnpj_destinatario),
-            }
-          : null;
-    const environment =
-      document.sefazEnvironment === 'PRODUCAO' ? 'PRODUCAO' : 'HOMOLOGACAO';
-
+    let authorized;
+    try {
+      authorized = await validateStoredAuthorization(
+        this.prisma,
+        this.xmlStore,
+        scope,
+        document,
+      );
+      if (!authorized) throw this.mismatch();
+    } catch {
+      throw this.mismatch();
+    }
+    const { items, consumer, ...historical } = authorized;
     const data: NfceDanfeData = {
+      ...historical,
       emitter: {
-        legalName: profile.legalName ?? branch.name,
-        tradeName: profile.tradeName,
-        cnpj: formatCnpj(profile.cnpj),
-        stateRegistration: profile.stateRegistration,
-        address: [
-          profile.addressStreet,
-          profile.addressNumber,
-          profile.addressComplement,
-          profile.addressDistrict,
-        ]
-          .filter(Boolean)
-          .join(', '),
-        city: [profile.cityName, profile.state].filter(Boolean).join(' - '),
+        ...historical.emitter,
+        cnpj: formatCnpj(historical.emitter.cnpj),
       },
-      items,
+      items: items.map(({ unitPrice, ...item }) => ({
+        ...item,
+        unitPriceCents: decimalToCents(unitPrice),
+      })),
       itemCount: items.length,
-      grossCents: sum('valor_bruto'),
-      discountCents: sum('valor_desconto'),
-      otherCents: sum('valor_outras_despesas'),
-      totalCents: document.totalCents,
-      payments,
-      changeCents: decimalToCents(body.valor_troco as string | undefined),
-      consumer: recipient,
-      number: document.number,
-      series: document.series,
-      issuedAt: issuedAt.toISOString(),
-      accessKey: document.accessKey,
-      accessKeyGroups: groupAccessKey(document.accessKey),
-      protocol: document.authorizationProtocol,
-      authorizedAt: document.authorizedAt?.toISOString() ?? null,
-      consultUrl: profile.state
-        ? (CONSULT_URLS[profile.state]?.[environment] ?? null)
+      payments: authorized.payments.map((payment) => ({
+        ...payment,
+        label: NFCE_PAYMENT_LABELS[payment.code] ?? 'Outros',
+      })),
+      consumer: consumer
+        ? {
+            ...consumer,
+            value:
+              consumer.kind === 'CPF'
+                ? formatCpf(consumer.value)
+                : formatCnpj(consumer.value),
+          }
         : null,
-      qrCodeUrl: document.qrCodeUrl,
-      environment,
-      contingency: document.status === 'CONTINGENCY',
-      approximateTaxesCents: await this.approximateTaxes(scope, document),
+      accessKeyGroups: groupAccessKey(authorized.accessKey),
+      contingency: false,
     };
+    // NFC-e is denominated in BRL. Preserve the offset printed in the original
+    // XML; even the branch's current timezone must not change old receipts.
+    const offset = /([+-])(\d\d):00$/.exec(authorized.issuedAt);
+    const timezone = offset
+      ? `Etc/GMT${offset[1] === '-' ? '+' : '-'}${Number(offset[2])}`
+      : 'UTC';
     return {
       type: 'NFCE_DANFE',
       title: 'DANFE NFC-e',
       issuedAt: new Date().toISOString(),
       layout: 'thermal-80mm',
-      branch: branch,
+      branch: {
+        name: authorized.emitter.legalName,
+        timezone,
+        currency: 'BRL',
+        locale: 'pt-BR',
+      },
       data,
       footer: [],
     };
-  }
-
-  private async approximateTaxes(
-    scope: { tenantId: string; branchId: string },
-    document: { xmlStorageKey: string | null; xmlSha256: string | null },
-  ): Promise<number | null> {
-    if (!this.xmlStore || !document.xmlStorageKey || !document.xmlSha256) {
-      return null;
-    }
-    try {
-      const xml = await this.xmlStore.get(
-        scope,
-        document.xmlStorageKey,
-        document.xmlSha256,
-      );
-      return approximateTaxesFromXml(xml);
-    } catch {
-      return null;
-    }
   }
 
   private mismatch() {

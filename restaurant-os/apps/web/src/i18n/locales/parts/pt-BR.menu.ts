@@ -282,6 +282,20 @@ const menu = {
         },
       },
       bulk: {
+        price: "Alterar preço",
+        newPrice: "Novo preço por item (R$)",
+        priceInvalid: "Informe um valor válido, com até duas casas decimais.",
+        priceImpact: "Cada item selecionado passará a custar {{value}}.",
+        channelPricePreserved:
+          "Preços específicos por canal serão preservados.",
+        channelPending:
+          "O resultado confirma o cadastro local. O envio aos canais autorizados é acompanhado no diário de comandos.",
+        optionsSelected_one: "{{count}} complemento selecionado",
+        optionsSelected_other: "{{count}} complementos selecionados",
+        impactOptions_one: "{{count}} complemento",
+        impactOptions_other: "{{count}} complementos",
+        selectOption: "Selecionar {{name}} de {{group}}",
+
         selected_one: "{{count}} produto selecionado",
         selected_other: "{{count}} produtos selecionados",
         clear: "Limpar seleção",

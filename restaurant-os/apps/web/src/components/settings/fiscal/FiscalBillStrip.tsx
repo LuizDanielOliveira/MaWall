@@ -21,12 +21,14 @@ import { PrintButton } from "../../documents/PrintButton";
 import { useStoreQr } from "../storefront/store-qr";
 import { fiscalErrorMessage } from "./fiscal-view";
 import { FiscalDocumentEmail } from "./FiscalDocumentEmail";
+import { FiscalProviderDanfe } from "./FiscalProviderDanfe";
 import {
   alreadyPrintedHere,
   autoPrintEnabled,
   isValidTaxId,
   normalizeTaxId,
   rememberPrinted,
+  originalDanfeUrl,
   setAutoPrintEnabled,
   whatsappShareUrl,
 } from "./nfce-device";
@@ -104,7 +106,13 @@ export function FiscalBillStrip({
       if (!data?.enabled || !closed) return false;
       if (Date.now() - closedAt > POLL_WINDOW_MS) return false;
       const current = data.current;
-      return !current || WAITING.has(current.status) ? POLL_MS : false;
+      return !current ||
+        WAITING.has(current.status) ||
+        (current.status === "AUTHORIZED" && !current.xmlStored) ||
+        (current.status === "CONTINGENCY" &&
+          !originalDanfeUrl(current.danfeUrl))
+        ? POLL_MS
+        : false;
     },
   });
   const current = query.data?.current ?? null;
@@ -112,12 +120,16 @@ export function FiscalBillStrip({
   // A impressao automatica: uma vez por nota neste aparelho; a contingencia
   // abre sempre (o papel e obrigatorio), mesmo com o automatico desligado.
   useEffect(() => {
-    if (!current || !closed || !PRINTABLE.has(current.status)) return;
+    if (
+      !current ||
+      !closed ||
+      current.status !== "AUTHORIZED" ||
+      !current.xmlStored
+    )
+      return;
     if (autoHandled.current === current.id) return;
     autoHandled.current = current.id;
-    const forced = current.status === "CONTINGENCY";
-    if ((autoPrint || forced) && !alreadyPrintedHere(current.id)) {
-      rememberPrinted(current.id);
+    if (autoPrint && !alreadyPrintedHere(current.id)) {
       setAutoOpenId(current.id);
     }
   }, [current, closed, autoPrint]);
@@ -371,16 +383,27 @@ function FiscalBillOutcome({
             <p className="fbs__hint">{t("fiscal.bill.contingencyHint")}</p>
           ) : null}
           <div className="fbs__actions">
-            <PrintButton
-              load={(token) => readNfceDanfe(token, document.id)}
-              escposPath={`nfce/${document.id}`}
-              reference={{ type: "fiscal-document", id: document.id }}
-              permission="document.print_bill"
-              autoOpen={autoOpenId === document.id}
-              label={t("fiscal.bill.print")}
-              icon={<Printer size={16} aria-hidden="true" />}
-              className="fbs__btn is-primary"
-            />
+            {document.status === "AUTHORIZED" && document.xmlStored ? (
+              <PrintButton
+                load={(token) => readNfceDanfe(token, document.id)}
+                escposPath={`nfce/${document.id}`}
+                reference={{ type: "fiscal-document", id: document.id }}
+                permission="document.print_bill"
+                autoOpen={autoOpenId === document.id}
+                label={t("fiscal.bill.print")}
+                icon={<Printer size={16} aria-hidden="true" />}
+                className="fbs__btn is-primary"
+                onClosed={({ impresso }) => {
+                  if (impresso) rememberPrinted(document.id);
+                }}
+              />
+            ) : (
+              <FiscalProviderDanfe
+                key={document.id}
+                documentId={document.id}
+                url={document.danfeUrl}
+              />
+            )}
             {link ? (
               <a
                 className="fbs__btn"

@@ -717,24 +717,37 @@ test("o TTL da prosa e o TTL do gate sao a MESMA constante", () => {
   );
 });
 
-test("plano velho e 409 do parceiro valem como plano inutilizavel", () => {
+test("plano velho e conflitos impedem repetir sem confundir incerteza com plano obsoleto", () => {
   // A leitura e AO VIVO: depois dela o preco pode ter mudado pelo portal do
   // parceiro. Reoferecer o mesmo botao sobre os mesmos numeros faz o operador
   // confirmar duas vezes a mesma ficcao.
   assert.match(
     panel,
-    /const staleConflict =\s*publish\.error instanceof ApiError && publish\.error\.status === 409;/,
+    /const uncertainConflict =\s*publish\.error instanceof ApiError &&\s*publish\.error\.status === 409 &&\s*publish\.error\.code === "CATALOG_COMMAND_OUTCOME_UNKNOWN";/,
   );
-  assert.match(panel, /const planUnusable = planExpired \|\| staleConflict;/);
+  assert.match(
+    panel,
+    /const staleConflict =\s*publish\.error instanceof ApiError &&\s*publish\.error\.status === 409 &&\s*!uncertainConflict;/,
+  );
+  assert.match(
+    panel,
+    /const planUnusable = planExpired \|\| staleConflict \|\| uncertainConflict;/,
+  );
   assert.match(panel, /isCatalogPlanExpired\(readAt, now\)/);
   // Faixa propria com a saida: reler. Um erro sem saida vira clique repetido.
-  for (const key of ["expiredTitle", "staleTitle", "staleBody"]) {
+  for (const key of [
+    "expiredTitle",
+    "staleTitle",
+    "staleBody",
+    "uncertainTitle",
+    "uncertainBody",
+  ]) {
     assert.match(panel, new RegExp(`publication\\.${key}`));
   }
   assert.equal(
     occurrences(panel, /onClick=\{readPlan\}/g),
-    3,
-    "abrir, plano vencido e conflito precisam todos oferecer reler",
+    4,
+    "abrir, plano vencido, conflito e incerteza resolvida precisam oferecer nova leitura",
   );
 });
 
@@ -837,7 +850,7 @@ test("o resultado pos-publicacao nao colapsa falha em sucesso", () => {
   // que o cardapio esta no ar, e descobrir pelo cliente que nao esta.
   assert.match(
     panel,
-    /const failed = result\.items\.filter\(\(entry\) =>\s*isFailedPublicationOutcome\(entry\.outcome\),\s*\);/,
+    /const failed = result\.items\.filter\(\s*\(entry\) =>\s*isFailedPublicationOutcome\(entry\.outcome\) &&\s*entry\.outcome !== "UNKNOWN" &&\s*entry\.outcome !== "QUEUED" &&\s*entry\.outcome !== "PARTIAL",\s*\);/,
     "a nocao de falha vem do modulo testado, sobre result.items do servidor",
   );
   // O veredito vem da lista contada aqui, nao do numero que o servidor mandou:
@@ -847,7 +860,27 @@ test("o resultado pos-publicacao nao colapsa falha em sucesso", () => {
     panel,
     /failed\.length === 0\s*\?\s*t\("integrations\.center\.publication\.result\.allOk"\)\s*:\s*t\("integrations\.center\.publication\.result\.hasFailures"\)/,
   );
-  assert.match(panel, /failed\.length > 0 \? "is-partial" : "is-ok"/);
+  assert.match(
+    panel,
+    /failed\.length > 0 \|\| hasUnconfirmed \|\| queued\.length > 0 \|\| partial\.length > 0\s*\? "is-partial"\s*: "is-ok"/,
+  );
+  assert.match(panel, /entry\.outcome !== "UNKNOWN"/);
+  assert.match(panel, /entry\.outcome === "UNKNOWN"/);
+  assert.match(panel, /entry\.outcome === "QUEUED"/);
+  assert.match(panel, /entry\.outcome === "PARTIAL"/);
+  assert.match(panel, /publication\.result\.hasQueued/);
+  assert.match(panel, /entry\.outcome === "UNCONFIRMED"/);
+  assert.match(panel, /publication\.result\.hasUnconfirmed/);
+  for (const source of [ptBr, enUs]) {
+    assert.doesNotMatch(
+      source,
+      /Os itens com falha continuam com o valor antigo|Failed items keep their old value/,
+    );
+    assert.doesNotMatch(
+      source,
+      /O item subiu, mas a foto não|The item went up, but the photo did not/,
+    );
+  }
   // Item por item, com o motivo do parceiro — que e a unica pista acionavel.
   assert.match(panel, /\{result\.items\.map\(\(entry\) => \(/);
   // A recusa definitiva chega CLASSIFICADA (outcomeKey) e e traduzida; sem
@@ -855,7 +888,7 @@ test("o resultado pos-publicacao nao colapsa falha em sucesso", () => {
   // uma falha muda.
   assert.match(
     panel,
-    /isFailedPublicationOutcome\(entry\.outcome\) && \(\s*<small>[\s\S]*?\{entry\.outcomeKey\s*\? t\(rejectionKey\(entry\.outcomeKey\)\)\s*: \(entry\.detail \?\?\s*entry\.error \?\?/,
+    /isFailedPublicationOutcome\(entry\.outcome\) &&\s*entry\.outcome !== "QUEUED" && \(\s*<small>[\s\S]*?\{entry\.outcomeKey\s*\? t\(rejectionKey\(entry\.outcomeKey\)\)\s*: \(entry\.detail \?\?\s*entry\.error \?\?/,
     "falha sem motivo visivel e falha que ninguem conserta",
   );
   assert.match(
@@ -879,6 +912,8 @@ test("o resultado pos-publicacao nao colapsa falha em sucesso", () => {
   for (const outcome of [
     "PUBLISHED",
     "UNCHANGED",
+    "QUEUED",
+    "PARTIAL",
     "REJECTED",
     "RETRYABLE",
     "UNKNOWN",

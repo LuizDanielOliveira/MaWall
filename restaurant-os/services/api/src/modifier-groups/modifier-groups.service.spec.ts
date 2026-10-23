@@ -165,12 +165,28 @@ describe('ModifierGroupsService.updateModifier — propagacao ao canal', () => {
   };
 
   function build() {
-    const prisma = {
+    let saved = { ...current };
+    let committed = false;
+    const tx = {
       modifier: {
-        findFirst: jest.fn().mockResolvedValue(current),
-        update: jest.fn((args: { data: Partial<typeof current> }) =>
-          Promise.resolve({ ...current, ...args.data }),
-        ),
+        updateMany: jest.fn((args: { data: Partial<typeof current> }) => {
+          saved = { ...saved, ...args.data };
+          return Promise.resolve({ count: 1 });
+        }),
+        findFirstOrThrow: jest.fn(() => Promise.resolve(saved)),
+      },
+    };
+    const prisma = {
+      modifier: { findFirst: jest.fn().mockResolvedValue(current) },
+      $transaction: async (run: (db: typeof tx) => Promise<unknown>) => {
+        try {
+          const result = await run(tx);
+          committed = true;
+          return result;
+        } catch (error) {
+          saved = { ...current };
+          throw error;
+        }
       },
     };
     const channelAvailability = {
@@ -186,12 +202,45 @@ describe('ModifierGroupsService.updateModifier — propagacao ao canal', () => {
     };
     const service = new ModifierGroupsService(
       prisma as never,
-      { create: jest.fn() } as never,
+      { create: jest.fn(), createWithin: jest.fn() } as never,
       { emitToBranch: jest.fn() } as never,
       channelAvailability as never,
     );
-    return { service, prisma, channelAvailability };
+    return {
+      service,
+      prisma,
+      tx,
+      channelAvailability,
+      state: () => ({ saved, committed }),
+    };
   }
+
+  it('failure in option price enqueue rolls back state and does not drain status early', async () => {
+    const h = build();
+    h.channelAvailability.propagateOptionPrice.mockRejectedValueOnce(
+      new Error('enqueue failed'),
+    );
+    await expect(
+      h.service.updateModifier(user as never, 'grupo-1', 'mod-1', {
+        priceCents: 450,
+        isActive: false,
+      }),
+    ).rejects.toThrow('enqueue failed');
+    expect(h.state()).toEqual({ saved: current, committed: false });
+    expect(h.channelAvailability.drainNow).not.toHaveBeenCalled();
+  });
+
+  it('optimistic conflict stops option command creation', async () => {
+    const h = build();
+    h.tx.modifier.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(
+      h.service.updateModifier(user as never, 'grupo-1', 'mod-1', {
+        priceCents: 450,
+      }),
+    ).rejects.toThrow('complemento mudou');
+    expect(h.channelAvailability.propagateOptionPrice).not.toHaveBeenCalled();
+    expect(h.channelAvailability.drainNow).not.toHaveBeenCalled();
+  });
 
   it('pausar a opcao propaga a indisponibilidade e escoa na hora', async () => {
     const h = build();
@@ -201,7 +250,7 @@ describe('ModifierGroupsService.updateModifier — propagacao ao canal', () => {
     });
 
     expect(h.channelAvailability.propagateOption).toHaveBeenCalledWith(
-      h.prisma,
+      h.tx,
       { tenantId: 'tenant-1', branchId: 'branch-1' },
       { optionId: 'mod-1', modifierGroupId: 'grupo-1' },
       false,
@@ -210,6 +259,7 @@ describe('ModifierGroupsService.updateModifier — propagacao ao canal', () => {
     // Sem o escoamento imediato a virada esperaria a varredura de 5 s — a
     // homologacao do catalogo cobra reflexo em ate 2 s.
     expect(h.channelAvailability.drainNow).toHaveBeenCalled();
+    expect(h.state().committed).toBe(true);
   });
 
   it('preco novo do complemento propaga o preco', async () => {
@@ -220,7 +270,7 @@ describe('ModifierGroupsService.updateModifier — propagacao ao canal', () => {
     });
 
     expect(h.channelAvailability.propagateOptionPrice).toHaveBeenCalledWith(
-      h.prisma,
+      h.tx,
       { tenantId: 'tenant-1', branchId: 'branch-1' },
       { optionId: 'mod-1', modifierGroupId: 'grupo-1' },
       450,

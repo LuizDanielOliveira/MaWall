@@ -220,6 +220,28 @@ test("pedidos do iFood com terceiro valor, ou a parede INT-01 ligada, continuam 
   }
 });
 
+test("gestao iFood exige true no release sem abrir a integracao generica", () => {
+  assert.equal(BETA_PROFILE.IFOOD_MANAGEMENT_ENABLED, "true");
+  assert.equal(BETA_PROFILE.IFOOD_ENABLED, "false");
+  assert.equal(BETA_PROFILE.INTEGRATION_WRITES_ENABLED, "false");
+  const report = releaseReport();
+  report.featureFlags = { ...BETA_PROFILE };
+  assert.deepEqual(releaseProblems(report), []);
+  for (const value of ["false", "on", "TRUE", ""]) {
+    const disabled = releaseReport();
+    disabled.featureFlags = {
+      ...BETA_PROFILE,
+      IFOOD_MANAGEMENT_ENABLED: value,
+    };
+    assert.ok(
+      releaseProblems(disabled).includes(
+        "RELEASE_FEATURE_FLAG_MISMATCH:IFOOD_MANAGEMENT_ENABLED",
+      ),
+      `IFOOD_MANAGEMENT_ENABLED=${JSON.stringify(value)}`,
+    );
+  }
+});
+
 /*
  * A SMART PELA API DE ORDERS FOI ADIADA EM 17/10/2026. Producao e manifesto
  * exigem "false": a parede do catalogo nao aceita canario enquanto faltam

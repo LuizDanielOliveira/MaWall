@@ -7,10 +7,12 @@ import { fileURLToPath } from "node:url";
 
 import {
   PRODUCAO,
+  INTEGRATION_GRANT_CENSUS_SQL,
   ambientePsql,
   comandoPsql,
   idsAusentesNaDeclaracao,
   nomeDoBanco,
+  parseIntegrationGrantCensus,
   resumirDisposicao,
   validarFrota,
   validarIdentidadeApi,
@@ -23,6 +25,48 @@ const SCRIPT = join(
   "..",
   "sessao-local-go.mjs",
 );
+
+test("censo de grants conta todos os modulos ativos e nao presume Orders no historico", () => {
+  const census = {
+    total: 6,
+    modules: { ORDERS: 0, MERCHANT: 1, REVIEW: 2, CATALOG: 3 },
+  };
+  assert.deepEqual(parseIntegrationGrantCensus(JSON.stringify(census)), census);
+  assert.match(INTEGRATION_GRANT_CENSUS_SQL, /'total', count\(\*\)/u);
+  for (const module of ["ORDERS", "MERCHANT", "REVIEW", "CATALOG"])
+    assert.ok(
+      INTEGRATION_GRANT_CENSUS_SQL.includes(
+        `'${module}', count(*) FILTER (WHERE "module" = '${module}')`,
+      ),
+    );
+  assert.match(
+    INTEGRATION_GRANT_CENSUS_SQL,
+    /WHERE "revokedAt" IS NULL AND "expiresAt" > now\(\)/u,
+  );
+  assert.doesNotMatch(
+    INTEGRATION_GRANT_CENSUS_SQL,
+    /\b(?:INSERT|UPDATE|DELETE)\b/u,
+  );
+  for (const invalid of [
+    "0",
+    "",
+    "null",
+    "[]",
+    "not JSON",
+    '{"total":0,"total":6,"modules":{}}',
+    JSON.stringify({ total: 0 }),
+    JSON.stringify({
+      total: 6,
+      modules: { ORDERS: 0, MERCHANT: 1, REVIEW: 2 },
+    }),
+    JSON.stringify({ ...census, total: 7 }),
+    JSON.stringify({ ...census, modules: { ...census.modules, ORDERS: -1 } }),
+    JSON.stringify({ ...census, modules: { ...census.modules, REVIEW: "2" } }),
+    JSON.stringify({ ...census, modules: { ...census.modules, UNKNOWN: 0 } }),
+    JSON.stringify({ ...census, unknown: true }),
+  ])
+    assert.equal(parseIntegrationGrantCensus(invalid), null, invalid);
+});
 
 test("identidade da API: so passa no SHA, head e fingerprint da producao", () => {
   const certo = {

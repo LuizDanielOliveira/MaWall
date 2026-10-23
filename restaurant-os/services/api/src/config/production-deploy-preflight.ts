@@ -77,11 +77,16 @@ export function checkProductionDeploy(
   // remocao revisada do stop-ship nao libera comando sem recibo e desfecho
   // classificado para cada tipo de escrita externa.
   checkConditionalExternalProviders(environment, issues);
-  if (environment.IFOOD_ORDERS_ENABLED === 'true') {
+  if (
+    environment.IFOOD_ORDERS_ENABLED === 'true' ||
+    environment.IFOOD_MANAGEMENT_ENABLED === 'true'
+  ) {
     if (environment.INTEGRATION_SYNC_ENABLED !== 'true')
       addIssue(
         issues,
-        'IFOOD_ORDERS_SYNC_REQUIRED',
+        environment.IFOOD_ORDERS_ENABLED === 'true'
+          ? 'IFOOD_ORDERS_SYNC_REQUIRED'
+          : 'IFOOD_MANAGEMENT_SYNC_REQUIRED',
         'INTEGRATION_SYNC_ENABLED',
       );
     if (
@@ -513,7 +518,8 @@ function checkProviderWriteDurability(
 ) {
   if (
     environment.INTEGRATION_WRITES_ENABLED !== 'true' &&
-    environment.IFOOD_ORDERS_ENABLED !== 'true'
+    environment.IFOOD_ORDERS_ENABLED !== 'true' &&
+    environment.IFOOD_MANAGEMENT_ENABLED !== 'true'
   )
     return;
   if (unclassifiedProviderCommandTypes().length > 0) {

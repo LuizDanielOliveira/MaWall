@@ -8,7 +8,15 @@ import {
   ReceiptText,
   RefreshCw,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { usePermissions } from "../../auth/permissions";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -80,6 +88,29 @@ export function ChannelFinancePanel({
   canManage: boolean;
 }) {
   const { t } = useTranslation();
+  const { canAll } = usePermissions();
+  const canExport = canAll(["report.view", "report.export"]);
+  // A pending download must not outlive the displayed permission/session.
+  // The endpoint independently reloads and enforces the authoritative user.
+  const exportAuthority = useRef({
+    canExport,
+    token,
+    connectionId: connection.publicId,
+  });
+  useLayoutEffect(() => {
+    exportAuthority.current = {
+      canExport,
+      token,
+      connectionId: connection.publicId,
+    };
+    return () => {
+      exportAuthority.current = {
+        canExport: false,
+        token,
+        connectionId: connection.publicId,
+      };
+    };
+  }, [canExport, token, connection.publicId]);
   const queryClient = useQueryClient();
   const today = currentBranchDateKey();
   const [range, setRange] = useState<Range>({
@@ -106,7 +137,10 @@ export function ChannelFinancePanel({
   );
   const settlementsRange = useMemo(
     () => ({
-      beginDate: addCalendarDays(range.endDate, -(FINANCE_SETTLEMENTS_MAX_DAYS - 1)),
+      beginDate: addCalendarDays(
+        range.endDate,
+        -(FINANCE_SETTLEMENTS_MAX_DAYS - 1),
+      ),
       endDate: range.endDate,
     }),
     [range.endDate],
@@ -116,44 +150,93 @@ export function ChannelFinancePanel({
   // cada acao (testar, sincronizar, pausar) e refazer cinco leituras do
   // Financial por causa de um clique em outro botao gastaria cota a toa.
   const sales = useQuery({
-    queryKey: ["channel-finance", connection.publicId, "sales", salesRange.range],
-    queryFn: () => api.channelFinanceSales(token, connection.publicId, salesRange.range),
+    queryKey: [
+      "channel-finance",
+      connection.publicId,
+      "sales",
+      salesRange.range,
+    ],
+    queryFn: () =>
+      api.channelFinanceSales(token, connection.publicId, salesRange.range),
     enabled: rangeValid,
     staleTime: 60_000,
     retry: false,
   });
   const events = useQuery({
-    queryKey: ["channel-finance", connection.publicId, "events", eventsRange.range],
-    queryFn: () => api.channelFinanceEvents(token, connection.publicId, eventsRange.range),
+    queryKey: [
+      "channel-finance",
+      connection.publicId,
+      "events",
+      eventsRange.range,
+    ],
+    queryFn: () =>
+      api.channelFinanceEvents(token, connection.publicId, eventsRange.range),
     enabled: rangeValid,
     staleTime: 60_000,
     retry: false,
   });
   const settlements = useQuery({
-    queryKey: ["channel-finance", connection.publicId, "settlements", settlementsRange],
-    queryFn: () => api.channelFinanceSettlements(token, connection.publicId, settlementsRange),
+    queryKey: [
+      "channel-finance",
+      connection.publicId,
+      "settlements",
+      settlementsRange,
+    ],
+    queryFn: () =>
+      api.channelFinanceSettlements(
+        token,
+        connection.publicId,
+        settlementsRange,
+      ),
     enabled: rangeValid,
     staleTime: 60_000,
     retry: false,
   });
   const anticipations = useQuery({
-    queryKey: ["channel-finance", connection.publicId, "anticipations", settlementsRange],
-    queryFn: () => api.channelFinanceAnticipations(token, connection.publicId, settlementsRange),
+    queryKey: [
+      "channel-finance",
+      connection.publicId,
+      "anticipations",
+      settlementsRange,
+    ],
+    queryFn: () =>
+      api.channelFinanceAnticipations(
+        token,
+        connection.publicId,
+        settlementsRange,
+      ),
     enabled: rangeValid,
     staleTime: 60_000,
     retry: false,
   });
   const reconciliation = useQuery({
-    queryKey: ["channel-finance", connection.publicId, "reconciliation", competence],
-    queryFn: () => api.channelFinanceReconciliation(token, connection.publicId, competence),
+    queryKey: [
+      "channel-finance",
+      connection.publicId,
+      "reconciliation",
+      competence,
+      canExport,
+    ],
+    queryFn: () =>
+      api.channelFinanceReconciliation(token, connection.publicId, competence),
     enabled: /^\d{4}-(0[1-9]|1[0-2])$/.test(competence),
     staleTime: 60_000,
     retry: false,
   });
   const onDemand = useQuery({
-    queryKey: ["channel-finance", connection.publicId, "on-demand", onDemandId],
+    queryKey: [
+      "channel-finance",
+      connection.publicId,
+      "on-demand",
+      onDemandId,
+      canExport,
+    ],
     queryFn: () =>
-      api.channelFinanceOnDemandStatus(token, connection.publicId, onDemandId as string),
+      api.channelFinanceOnDemandStatus(
+        token,
+        connection.publicId,
+        onDemandId as string,
+      ),
     enabled: onDemandId !== null,
     staleTime: 10_000,
     retry: false,
@@ -161,17 +244,31 @@ export function ChannelFinancePanel({
   // Lista PERSISTIDA dos pedidos sob demanda. Enquanto houver pedido sem
   // arquivo, a propria leitura sonda o status no parceiro (o backend grava o
   // resultado na linha) e rele a lista; o intervalo cresce com backoff.
-  const onDemandListKey = ["channel-finance", connection.publicId, "on-demand-list"];
+  const onDemandListKey = [
+    "channel-finance",
+    connection.publicId,
+    "on-demand-list",
+    canExport,
+  ];
   const onDemandList = useQuery({
     queryKey: onDemandListKey,
     queryFn: async () => {
-      const list = await api.channelFinanceOnDemandList(token, connection.publicId);
-      const pending = list.items.filter((item) => !item.downloadPath).slice(0, 5);
+      const list = await api.channelFinanceOnDemandList(
+        token,
+        connection.publicId,
+      );
+      const pending = list.items
+        .filter((item) => hasPendingOnDemand([item]))
+        .slice(0, 5);
       if (pending.length === 0) return list;
       await Promise.all(
         pending.map((item) =>
           api
-            .channelFinanceOnDemandStatus(token, connection.publicId, item.requestId)
+            .channelFinanceOnDemandStatus(
+              token,
+              connection.publicId,
+              item.requestId,
+            )
             .catch(() => null),
         ),
       );
@@ -194,7 +291,11 @@ export function ChannelFinancePanel({
   }, [onDemandList.dataUpdatedAt, onDemandPending]);
   const requestOnDemand = useMutation({
     mutationFn: () =>
-      api.channelFinanceRequestOnDemand(token, connection.publicId, eventsRange.range),
+      api.channelFinanceRequestOnDemand(
+        token,
+        connection.publicId,
+        eventsRange.range,
+      ),
     onSuccess: (result) => {
       if (!isUnavailable(result)) setOnDemandId(result.requestId);
       setPollAttempt(0);
@@ -203,7 +304,14 @@ export function ChannelFinancePanel({
   });
   const exportCsv = useMutation({
     mutationFn: async () => {
-      const csv = await api.channelFinanceSalesCsv(token, connection.publicId, salesRange.range);
+      const authority = exportAuthority.current;
+      if (!authority.canExport) return;
+      const csv = await api.channelFinanceSalesCsv(
+        token,
+        connection.publicId,
+        salesRange.range,
+      );
+      if (exportAuthority.current !== authority) return;
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
@@ -216,8 +324,14 @@ export function ChannelFinancePanel({
 
   function refreshAll() {
     void Promise.all([
-      api.channelFinanceSales(token, connection.publicId, { ...salesRange.range, refresh: true }),
-      api.channelFinanceEvents(token, connection.publicId, { ...eventsRange.range, refresh: true }),
+      api.channelFinanceSales(token, connection.publicId, {
+        ...salesRange.range,
+        refresh: true,
+      }),
+      api.channelFinanceEvents(token, connection.publicId, {
+        ...eventsRange.range,
+        refresh: true,
+      }),
     ]).finally(() => {
       void sales.refetch();
       void events.refetch();
@@ -226,8 +340,10 @@ export function ChannelFinancePanel({
     });
   }
 
-  const salesReport = sales.data && !isUnavailable(sales.data) ? sales.data : null;
-  const eventsReport = events.data && !isUnavailable(events.data) ? events.data : null;
+  const salesReport =
+    sales.data && !isUnavailable(sales.data) ? sales.data : null;
+  const eventsReport =
+    events.data && !isUnavailable(events.data) ? events.data : null;
 
   return (
     <section
@@ -260,7 +376,10 @@ export function ChannelFinancePanel({
             value={range.beginDate}
             max={range.endDate}
             onChange={(event) =>
-              setRange((current) => ({ ...current, beginDate: event.target.value }))
+              setRange((current) => ({
+                ...current,
+                beginDate: event.target.value,
+              }))
             }
           />
         </label>
@@ -272,7 +391,10 @@ export function ChannelFinancePanel({
             min={range.beginDate}
             max={today}
             onChange={(event) =>
-              setRange((current) => ({ ...current, endDate: event.target.value }))
+              setRange((current) => ({
+                ...current,
+                endDate: event.target.value,
+              }))
             }
           />
         </label>
@@ -288,7 +410,10 @@ export function ChannelFinancePanel({
             type="button"
             className="cust-ghost"
             onClick={() =>
-              setRange({ beginDate: addCalendarDays(today, -6), endDate: today })
+              setRange({
+                beginDate: addCalendarDays(today, -6),
+                endDate: today,
+              })
             }
           >
             {t("integrations.center.finance.range.last7")}
@@ -297,7 +422,10 @@ export function ChannelFinancePanel({
             type="button"
             className="cust-ghost"
             onClick={() =>
-              setRange({ beginDate: addCalendarDays(today, -29), endDate: today })
+              setRange({
+                beginDate: addCalendarDays(today, -29),
+                endDate: today,
+              })
             }
           >
             {t("integrations.center.finance.range.last30")}
@@ -326,18 +454,30 @@ export function ChannelFinancePanel({
             : null
         }
         actions={
-          salesReport && salesReport.rows.length > 0 ? (
+          canExport && salesReport && salesReport.rows.length > 0 ? (
             <button
               type="button"
               className="cust-ghost"
-              onClick={() => exportCsv.mutate()}
+              onClick={() => {
+                if (exportAuthority.current.canExport) exportCsv.mutate();
+              }}
               disabled={exportCsv.isPending}
             >
-              <Download size={13} /> {t("integrations.center.finance.sales.exportCsv")}
+              <Download size={13} />{" "}
+              {t("integrations.center.finance.sales.exportCsv")}
             </button>
           ) : null
         }
       >
+        {exportCsv.isError && (
+          <p role="alert" className="channel-finance__alert">
+            {operatorErrorMessage(
+              exportCsv.error,
+              t,
+              t("reports.explorer.exportDenied"),
+            )}
+          </p>
+        )}
         <QueryState
           query={sales}
           t={t}
@@ -387,14 +527,40 @@ export function ChannelFinancePanel({
                   <table className="catalog-publication__table channel-finance__table">
                     <thead>
                       <tr>
-                        <th>{t("integrations.center.finance.sales.columns.order")}</th>
-                        <th>{t("integrations.center.finance.sales.columns.createdAt")}</th>
-                        <th>{t("integrations.center.finance.sales.columns.status")}</th>
-                        <th>{t("integrations.center.finance.sales.columns.gross")}</th>
-                        <th>{t("integrations.center.finance.sales.columns.commission")}</th>
-                        <th>{t("integrations.center.finance.sales.columns.paymentFee")}</th>
-                        <th>{t("integrations.center.finance.sales.columns.balance")}</th>
-                        <th>{t("integrations.center.finance.sales.columns.ours")}</th>
+                        <th>
+                          {t("integrations.center.finance.sales.columns.order")}
+                        </th>
+                        <th>
+                          {t(
+                            "integrations.center.finance.sales.columns.createdAt",
+                          )}
+                        </th>
+                        <th>
+                          {t(
+                            "integrations.center.finance.sales.columns.status",
+                          )}
+                        </th>
+                        <th>
+                          {t("integrations.center.finance.sales.columns.gross")}
+                        </th>
+                        <th>
+                          {t(
+                            "integrations.center.finance.sales.columns.commission",
+                          )}
+                        </th>
+                        <th>
+                          {t(
+                            "integrations.center.finance.sales.columns.paymentFee",
+                          )}
+                        </th>
+                        <th>
+                          {t(
+                            "integrations.center.finance.sales.columns.balance",
+                          )}
+                        </th>
+                        <th>
+                          {t("integrations.center.finance.sales.columns.ours")}
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -444,7 +610,9 @@ export function ChannelFinancePanel({
                 </span>
                 <span className="is-total">
                   <strong>{signed(report.summary.transferImpactCents)}</strong>
-                  {t("integrations.center.finance.events.summary.transferImpact")}
+                  {t(
+                    "integrations.center.finance.events.summary.transferImpact",
+                  )}
                 </span>
                 <span>
                   <strong>
@@ -455,7 +623,9 @@ export function ChannelFinancePanel({
                           .map((date) => formatDate(date))
                           .join(", ")}
                   </strong>
-                  {t("integrations.center.finance.events.summary.expectedDates")}
+                  {t(
+                    "integrations.center.finance.events.summary.expectedDates",
+                  )}
                 </span>
               </div>
               {report.pages.truncated && (
@@ -471,7 +641,9 @@ export function ChannelFinancePanel({
                       <em>{entry.count}x</em>
                       <strong>{signed(entry.valueCents)}</strong>
                       {!entry.transferImpact && (
-                        <small>{t("integrations.center.finance.events.noImpact")}</small>
+                        <small>
+                          {t("integrations.center.finance.events.noImpact")}
+                        </small>
                       )}
                     </li>
                   ))}
@@ -490,18 +662,48 @@ export function ChannelFinancePanel({
                     <table className="catalog-publication__table channel-finance__table">
                       <thead>
                         <tr>
-                          <th>{t("integrations.center.finance.events.columns.date")}</th>
-                          <th>{t("integrations.center.finance.events.columns.name")}</th>
-                          <th>{t("integrations.center.finance.events.columns.reference")}</th>
-                          <th>{t("integrations.center.finance.events.columns.amount")}</th>
-                          <th>{t("integrations.center.finance.events.columns.expectedDate")}</th>
-                          <th>{t("integrations.center.finance.events.columns.liability")}</th>
-                          <th>{t("integrations.center.finance.events.columns.impact")}</th>
+                          <th>
+                            {t(
+                              "integrations.center.finance.events.columns.date",
+                            )}
+                          </th>
+                          <th>
+                            {t(
+                              "integrations.center.finance.events.columns.name",
+                            )}
+                          </th>
+                          <th>
+                            {t(
+                              "integrations.center.finance.events.columns.reference",
+                            )}
+                          </th>
+                          <th>
+                            {t(
+                              "integrations.center.finance.events.columns.amount",
+                            )}
+                          </th>
+                          <th>
+                            {t(
+                              "integrations.center.finance.events.columns.expectedDate",
+                            )}
+                          </th>
+                          <th>
+                            {t(
+                              "integrations.center.finance.events.columns.liability",
+                            )}
+                          </th>
+                          <th>
+                            {t(
+                              "integrations.center.finance.events.columns.impact",
+                            )}
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
                         {report.events.map((event, index) => (
-                          <tr key={`${event.reference.id ?? "x"}:${event.name ?? "x"}:${index}`}>
+                          <tr
+                            key={`${event.reference.id ?? "x"}:${event.name ?? "x"}:${index}`}
+                          >
                             {/* Data do EVENTO (reference.date no evento de pedido,
                                 competencia/periodo no lancamento avulso): sem ela o
                                 operador nao sabia a que dia o lancamento pertencia. */}
@@ -529,7 +731,11 @@ export function ChannelFinancePanel({
                             <td className="is-money">
                               {event.amount.value === null
                                 ? "—"
-                                : signed(Math.round(Number(event.amount.value) * 100))}
+                                : signed(
+                                    Math.round(
+                                      Number(event.amount.value) * 100,
+                                    ),
+                                  )}
                             </td>
                             <td>
                               {event.settlement.expectedDate
@@ -541,8 +747,12 @@ export function ChannelFinancePanel({
                               {event.hasTransferImpact === null
                                 ? "—"
                                 : event.hasTransferImpact
-                                  ? t("integrations.center.finance.events.impactYes")
-                                  : t("integrations.center.finance.events.impactNo")}
+                                  ? t(
+                                      "integrations.center.finance.events.impactYes",
+                                    )
+                                  : t(
+                                      "integrations.center.finance.events.impactNo",
+                                    )}
                             </td>
                           </tr>
                         ))}
@@ -628,7 +838,9 @@ export function ChannelFinancePanel({
         }
         actions={
           <label className="channel-finance__month">
-            <span>{t("integrations.center.finance.reconciliation.competence")}</span>
+            <span>
+              {t("integrations.center.finance.reconciliation.competence")}
+            </span>
             <input
               type="month"
               value={competence}
@@ -645,13 +857,24 @@ export function ChannelFinancePanel({
             <>
               <p className="channel-finance__muted">
                 {report.file.createdAt
-                  ? t("integrations.center.finance.reconciliation.generatedAt", {
-                      at: formatDateTime(report.file.createdAt),
-                    })
-                  : t("integrations.center.finance.reconciliation.generated")}{" "}
-                <a href={report.file.downloadPath} target="_blank" rel="noreferrer">
-                  {t("integrations.center.finance.reconciliation.download")}
-                </a>
+                  ? t(
+                      "integrations.center.finance.reconciliation.generatedAt",
+                      {
+                        at: formatDateTime(report.file.createdAt),
+                      },
+                    )
+                  : t(
+                      "integrations.center.finance.reconciliation.generated",
+                    )}{" "}
+                {canExport && report.file.downloadPath && (
+                  <a
+                    href={report.file.downloadPath}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t("integrations.center.finance.reconciliation.download")}
+                  </a>
+                )}
               </p>
               <ReconciliationSummaryView
                 summary={report.summary}
@@ -686,7 +909,8 @@ export function ChannelFinancePanel({
                 onClick={() => onDemand.refetch()}
                 disabled={onDemand.isFetching}
               >
-                <RefreshCw size={13} /> {t("integrations.center.finance.onDemand.check")}
+                <RefreshCw size={13} />{" "}
+                {t("integrations.center.finance.onDemand.check")}
               </button>
             )}
           </div>
@@ -705,11 +929,10 @@ export function ChannelFinancePanel({
             </p>
           )}
           {requestOnDemand.data && isUnavailable(requestOnDemand.data) && (
-            <p role="alert">
-              {unavailableLabel(t, requestOnDemand.data)}
-            </p>
+            <p role="alert">{unavailableLabel(t, requestOnDemand.data)}</p>
           )}
           <OnDemandRequestList
+            canExport={canExport}
             items={onDemandList.data?.items ?? []}
             loading={onDemandList.isPending}
             pending={onDemandPending}
@@ -730,16 +953,22 @@ export function ChannelFinancePanel({
                       status: status.status ?? "—",
                       competence: status.competence ?? "—",
                     })}
-                    {status.downloadPath && (
+                    {canExport && status.downloadPath && (
                       <>
                         {" "}
-                        <a href={status.downloadPath} target="_blank" rel="noreferrer">
-                          {t("integrations.center.finance.reconciliation.download")}
+                        <a
+                          href={status.downloadPath}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {t(
+                            "integrations.center.finance.reconciliation.download",
+                          )}
                         </a>
                       </>
                     )}
                   </p>
-                  {status.downloadPath ? (
+                  {status.downloadAvailable || status.downloadPath ? (
                     <ReconciliationSummaryView
                       summary={status.summary}
                       reason={status.summaryReason}
@@ -768,6 +997,7 @@ type Translator = (key: string, options?: Record<string, unknown>) => string;
  * chega, o link aparece aqui sem clique.
  */
 function OnDemandRequestList({
+  canExport,
   items,
   loading,
   pending,
@@ -776,6 +1006,7 @@ function OnDemandRequestList({
   onSelect,
   t,
 }: {
+  canExport: boolean;
   items: ChannelFinanceOnDemandRequestRow[];
   loading: boolean;
   pending: boolean;
@@ -799,12 +1030,19 @@ function OnDemandRequestList({
         <>
           {pending && (
             <p role="status" className="channel-finance__muted">
-              {t("integrations.center.finance.onDemand.polling", { seconds: pollSeconds })}
+              {t("integrations.center.finance.onDemand.polling", {
+                seconds: pollSeconds,
+              })}
             </p>
           )}
           <ul className="channel-finance__byName">
             {items.map((item) => (
-              <li key={item.id} className={item.requestId === selectedId ? "is-active" : undefined}>
+              <li
+                key={item.id}
+                className={
+                  item.requestId === selectedId ? "is-active" : undefined
+                }
+              >
                 <span>
                   {t("integrations.center.finance.onDemand.rowPeriod", {
                     begin: formatDate(item.beginDate),
@@ -817,11 +1055,19 @@ function OnDemandRequestList({
                   </small>
                 </span>
                 <em>{item.status ?? "—"}</em>
-                {item.downloadPath ? (
+                {item.downloadAvailable || item.downloadPath ? (
                   <>
-                    <a href={item.downloadPath} target="_blank" rel="noreferrer">
-                      {t("integrations.center.finance.reconciliation.download")}
-                    </a>
+                    {canExport && item.downloadPath && (
+                      <a
+                        href={item.downloadPath}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {t(
+                          "integrations.center.finance.reconciliation.download",
+                        )}
+                      </a>
+                    )}
                     <button
                       type="button"
                       className="cust-ghost"
@@ -831,7 +1077,9 @@ function OnDemandRequestList({
                     </button>
                   </>
                 ) : (
-                  <small>{t("integrations.center.finance.onDemand.rowPending")}</small>
+                  <small>
+                    {t("integrations.center.finance.onDemand.rowPending")}
+                  </small>
                 )}
               </li>
             ))}
@@ -844,8 +1092,10 @@ function OnDemandRequestList({
 
 function unavailableLabel(t: Translator, value: ChannelFinanceUnavailable) {
   const known: Record<string, string> = {
-    FINANCIAL_UNAVAILABLE: "integrations.center.finance.unavailable.financialUnavailable",
-    ADAPTER_UNSUPPORTED: "integrations.center.finance.unavailable.adapterUnsupported",
+    FINANCIAL_UNAVAILABLE:
+      "integrations.center.finance.unavailable.financialUnavailable",
+    ADAPTER_UNSUPPORTED:
+      "integrations.center.finance.unavailable.adapterUnsupported",
     IFOOD_RECONCILIATION_FILE_NOT_FOUND:
       "integrations.center.finance.unavailable.fileNotFound",
   };
@@ -882,7 +1132,9 @@ function FinanceBlock({
             de QUANDO e o numero que esta olhando. */}
         <span className="channel-finance__readAt">
           {fetchedAt
-            ? t("integrations.center.finance.readAt", { time: formatTime(fetchedAt) })
+            ? t("integrations.center.finance.readAt", {
+                time: formatTime(fetchedAt),
+              })
             : t("integrations.center.finance.notRead")}
         </span>
         {actions}
@@ -935,12 +1187,16 @@ function QueryState<T>({
 function SaleRow({ row, t }: { row: ChannelFinanceSaleRow; t: Translator }) {
   const divergence = row.local?.commissionDivergenceCents ?? null;
   return (
-    <tr className={row.sale.currentStatus === "CANCELLED" ? "is-cancelled" : ""}>
+    <tr
+      className={row.sale.currentStatus === "CANCELLED" ? "is-cancelled" : ""}
+    >
       <td>
         <strong>#{row.sale.shortId ?? row.sale.id.slice(0, 8)}</strong>
         <small>
           {row.local?.orderCode
-            ? t("integrations.center.finance.sales.ourOrder", { code: row.local.orderCode })
+            ? t("integrations.center.finance.sales.ourOrder", {
+                code: row.local.orderCode,
+              })
             : t("integrations.center.finance.sales.notOurs")}
         </small>
       </td>
@@ -958,7 +1214,11 @@ function SaleRow({ row, t }: { row: ChannelFinanceSaleRow; t: Translator }) {
       <td className="is-money">
         {row.local ? (
           <>
-            {signed(row.local.commissionCents === null ? null : -row.local.commissionCents)}
+            {signed(
+              row.local.commissionCents === null
+                ? null
+                : -row.local.commissionCents,
+            )}
             <small
               className={
                 divergence === 0
@@ -1093,30 +1353,56 @@ function SettlementTable({
           <table className="catalog-publication__table channel-finance__table">
             <thead>
               <tr>
-                <th>{t("integrations.center.finance.settlements.columns.date")}</th>
-                <th>{t("integrations.center.finance.settlements.columns.type")}</th>
-                <th>{t("integrations.center.finance.settlements.columns.status")}</th>
-                <th>{t("integrations.center.finance.settlements.columns.amount")}</th>
+                <th>
+                  {t("integrations.center.finance.settlements.columns.date")}
+                </th>
+                <th>
+                  {t("integrations.center.finance.settlements.columns.type")}
+                </th>
+                <th>
+                  {t("integrations.center.finance.settlements.columns.status")}
+                </th>
+                <th>
+                  {t("integrations.center.finance.settlements.columns.amount")}
+                </th>
                 {showAnticipation && (
                   <>
-                    <th>{t("integrations.center.finance.anticipations.columns.original")}</th>
-                    <th>{t("integrations.center.finance.anticipations.columns.fee")}</th>
-                    <th>{t("integrations.center.finance.anticipations.columns.originalDate")}</th>
+                    <th>
+                      {t(
+                        "integrations.center.finance.anticipations.columns.original",
+                      )}
+                    </th>
+                    <th>
+                      {t(
+                        "integrations.center.finance.anticipations.columns.fee",
+                      )}
+                    </th>
+                    <th>
+                      {t(
+                        "integrations.center.finance.anticipations.columns.originalDate",
+                      )}
+                    </th>
                   </>
                 )}
-                <th>{t("integrations.center.finance.settlements.columns.account")}</th>
+                <th>
+                  {t("integrations.center.finance.settlements.columns.account")}
+                </th>
               </tr>
             </thead>
             <tbody>
               {items.map((item, index) => (
                 <tr key={item.id ?? `${index}`}>
-                  <td>{item.paymentDate ? formatDate(item.paymentDate) : "—"}</td>
+                  <td>
+                    {item.paymentDate ? formatDate(item.paymentDate) : "—"}
+                  </td>
                   <td>{item.type ?? "—"}</td>
                   <td>{item.status ?? "—"}</td>
                   <td className="is-money">{signed(item.amountCents)}</td>
                   {showAnticipation && (
                     <>
-                      <td className="is-money">{signed(item.originalAmountCents ?? null)}</td>
+                      <td className="is-money">
+                        {signed(item.originalAmountCents ?? null)}
+                      </td>
                       {/* Valor E percentual juntos ("R$ 115,93 (1,49%)"): diz
                           quanto a antecipacao custou e a que taxa. Campo que o
                           parceiro nao mandou fica "—", nunca R$ 0,00. */}
@@ -1130,7 +1416,9 @@ function SettlementTable({
                           : ""}
                       </td>
                       <td>
-                        {item.originalPaymentDate ? formatDate(item.originalPaymentDate) : "—"}
+                        {item.originalPaymentDate
+                          ? formatDate(item.originalPaymentDate)
+                          : "—"}
                       </td>
                     </>
                   )}

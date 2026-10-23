@@ -87,6 +87,29 @@ describe('production deploy preflight', () => {
     });
   });
 
+  it('requires sync and the grant key when scoped management is enabled, leaving legacy deployment compatible', () => {
+    const enabled = { ...base, IFOOD_MANAGEMENT_ENABLED: 'true' };
+    expect(checkProductionDeploy(enabled, 'api').issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'IFOOD_MANAGEMENT_SYNC_REQUIRED' }),
+        expect.objectContaining({
+          code: 'IFOOD_PRODUCTION_GRANT_KEY_REQUIRED',
+        }),
+      ]),
+    );
+    const valid = checkProductionDeploy(
+      {
+        ...enabled,
+        INTEGRATION_SYNC_ENABLED: 'true',
+        IFOOD_PRODUCTION_GRANT_KEY: Buffer.alloc(32, 7).toString('base64'),
+      },
+      'api',
+    );
+    expect(
+      valid.issues.filter((issue) => issue.code.startsWith('IFOOD_')),
+    ).toEqual([]);
+  });
+
   /*
    * A ADMISSAO DO CANARIO (D6, 02/10/2026) e tudo-ou-nada, e o preflight
    * nomeia o erro com um codigo proprio ANTES de a Railway subir um processo

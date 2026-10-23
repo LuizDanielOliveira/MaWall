@@ -15,6 +15,8 @@ import { requestNeverDispatched } from '../../integrations/contracts/integration
 import { safeErrorDescriptor } from '../../observability/safe-log';
 import { FiscalDocumentRepository } from '../documents/fiscal-document.repository';
 import { validateCancellationXml } from '../documents/fiscal-cancellation-xml';
+import { validateAuthorizationXml } from '../documents/fiscal-authorization-xml';
+import { validateStoredAuthorization } from '../documents/fiscal-xml-recovery';
 import {
   isOpenFiscalDocumentStatus,
   NFCE_CANCELLATION_WINDOW_MINUTES,
@@ -23,13 +25,13 @@ import {
 } from '../documents/fiscal-document.vocabulary';
 import {
   buildFiscalXmlKey,
+  fiscalXmlSha256,
   type FiscalXmlStore,
 } from '../documents/fiscal-xml-storage';
 import { readFiscalIssuanceCeiling } from '../fiscal-issuance-ceiling';
 import { fiscalDeliveryDueStates } from './fiscal-delivery-queries';
 import type { FiscalProfileFields } from '../fiscal-profile-rules';
 import {
-  authorizationTimeFromXml,
   fiscalResumeDue,
   FISCAL_RESUME_MIN_MS,
 } from './fiscal-emission-timing';
@@ -1949,18 +1951,64 @@ export class FiscalEmissionService {
   ): Promise<XmlOutcome> {
     if (this.xmlStore.driver === 'disabled' || !source.xmlUrl) return 'SKIPPED';
     try {
-      const key = buildFiscalXmlKey({
-        scope,
-        accessKey,
-        kind: 'AUTHORIZATION',
+      const document = await this.prisma.fiscalDocument.findFirst({
+        where: {
+          id: documentId,
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          accessKey,
+          sefazEnvironment: source.environment,
+          status: { in: ['AUTHORIZED', 'CANCELLED'] },
+        },
       });
+      if (!document) return 'FAILED';
+      if (document.xmlStorageKey) return 'ALREADY_STORED';
       const bytes = await this.issuer.downloadXml(
         source.credential,
         source.environment,
         source.xmlUrl,
       );
+      const authorization = validateAuthorizationXml(bytes, document);
+      const recovery = await this.prisma.fiscalDocumentEvent.findFirst({
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          documentId,
+          type: 'RECONCILED',
+          detail: { path: ['reason'], equals: 'XML_IDENTITY_INVALID' },
+        },
+        orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+        select: { detail: true },
+      });
+      const previous = recovery?.detail as
+        { previousKey?: unknown; previousSha256?: unknown } | undefined;
+      if (previous) {
+        if (
+          typeof previous.previousKey !== 'string' ||
+          typeof previous.previousSha256 !== 'string'
+        )
+          return 'FAILED';
+        const old = await this.xmlStore.get(
+          scope,
+          previous.previousKey,
+          previous.previousSha256,
+        );
+        let invalidOld = false;
+        try {
+          validateAuthorizationXml(old, document);
+        } catch {
+          invalidOld = true;
+        }
+        if (!invalidOld) return 'FAILED';
+      }
+      const key = buildFiscalXmlKey({
+        scope,
+        accessKey,
+        kind: 'AUTHORIZATION',
+        ...(previous ? { revisionSha256: fiscalXmlSha256(bytes) } : {}),
+      });
       const stored = await this.xmlStore.put(scope, key, bytes);
-      const receivedAt = authorizationTimeFromXml(bytes);
+      const receivedAt = new Date(authorization.authorizedAt);
       return await this.prisma.$transaction(async (tx) => {
         const written = await tx.fiscalDocument.updateMany({
           where: {
@@ -1968,6 +2016,13 @@ export class FiscalEmissionService {
             tenantId: scope.tenantId,
             branchId: scope.branchId,
             accessKey,
+            sefazEnvironment: document.sefazEnvironment,
+            authorizationProtocol: document.authorizationProtocol,
+            number: document.number,
+            series: document.series,
+            totalCents: document.totalCents,
+            recipientTaxId: document.recipientTaxId,
+            status: { in: ['AUTHORIZED', 'CANCELLED'] },
             xmlStorageKey: null,
           },
           data: { xmlStorageKey: stored.key, xmlSha256: stored.sha256 },
@@ -1989,6 +2044,10 @@ export class FiscalEmissionService {
             detail: {
               byteSize: stored.byteSize,
               kind: 'AUTHORIZATION',
+              xmlIdentityValidated: true,
+              ...(previous
+                ? { recoveredFromSha256: previous.previousSha256 as string }
+                : {}),
               ...(corrected ? { authorizedAtFrom: 'XML_PROTOCOL' } : {}),
             },
           },
@@ -1999,6 +2058,60 @@ export class FiscalEmissionService {
     } catch (error) {
       this.logFailure('xml', error);
       return 'FAILED';
+    }
+  }
+
+  /** Bounded one-time validation of legacy STORED objects; no provider call. */
+  private async validateLegacyXml(
+    scope: FiscalScope,
+    now: Date,
+    outOfTime: () => boolean,
+  ): Promise<void> {
+    if (this.xmlStore.driver === 'disabled') return;
+    const candidates = await this.prisma.fiscalDocument.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        status: { in: ['AUTHORIZED', 'CANCELLED'] },
+        xmlStorageKey: { not: null },
+        updatedAt: { lte: new Date(now.getTime() - FISCAL_RESUME_MIN_MS) },
+        events: {
+          none: {
+            type: { in: ['XML_STORED', 'RECONCILED'] },
+            detail: { path: ['xmlIdentityValidated'], equals: true },
+          },
+        },
+      },
+      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+      take: FISCAL_XML_BATCH,
+    });
+    for (const document of candidates) {
+      if (outOfTime()) break;
+      try {
+        const validated = await validateStoredAuthorization(
+          this.prisma,
+          this.xmlStore,
+          scope,
+          document,
+        );
+        if (validated)
+          await this.documents.appendEvent(scope, {
+            documentId: document.id,
+            type: 'RECONCILED',
+            detail: { xmlIdentityValidated: true, sha256: document.xmlSha256! },
+          });
+      } catch (error) {
+        this.logFailure('xml-legacy-validation', error);
+        await this.prisma.fiscalDocument.updateMany({
+          where: {
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            id: document.id,
+            updatedAt: document.updatedAt,
+          },
+          data: { updatedAt: new Date() },
+        });
+      }
     }
   }
 
@@ -2468,6 +2581,12 @@ export class FiscalEmissionService {
             scope,
             gate.profile.issuanceEnabledAt as Date,
             options.now ?? new Date(),
+          );
+          if (outOfTime()) return;
+          await this.validateLegacyXml(
+            scope,
+            options.now ?? new Date(),
+            outOfTime,
           );
           if (outOfTime()) return;
           result.xml += await this.storeMissingXml(

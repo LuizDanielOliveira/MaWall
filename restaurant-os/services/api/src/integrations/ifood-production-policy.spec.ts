@@ -8,7 +8,10 @@ import type {
 import {
   assertIfoodOrdersRequest,
   ifoodCredentialFingerprint,
+  ifoodModuleCredentialFingerprint,
   readIfoodCredentials,
+  ifoodRequestModule,
+  ifoodProductionModule,
 } from './ifood-production-policy';
 import { IfoodProductionGrantsService } from './ifood-production-grants.service';
 import { ChannelAvailabilityService } from './channel-availability.service';
@@ -60,10 +63,16 @@ function setup() {
   const values: Record<string, unknown> = {
     NODE_ENV: 'production',
     IFOOD_ORDERS_ENABLED: 'true',
+    IFOOD_MANAGEMENT_ENABLED: 'false',
     INTEGRATION_SYNC_ENABLED: 'true',
     IFOOD_PRODUCTION_GRANT_KEY: key,
   };
   const config = new ConfigService(values);
+  // Nest's ConfigService.set also writes process.env. Keep this fixture local
+  // so one module-switch test cannot enable production management in the next.
+  jest.spyOn(config, 'set').mockImplementation((name, value) => {
+    values[String(name)] = value;
+  });
   const connection = {
     id: context.connectionId,
     tenantId: context.tenantId,
@@ -102,6 +111,176 @@ function setup() {
 }
 
 describe('iFood production Orders/Events boundary', () => {
+  it('keeps the historical Orders HMAC and isolates every management module from old workers', () => {
+    const original = ifoodCredentialFingerprint(credentials, key);
+    expect(ifoodModuleCredentialFingerprint(original, key, 'ORDERS')).toBe(
+      original,
+    );
+    const management = ['MERCHANT', 'REVIEW', 'CATALOG'].map((module) =>
+      ifoodModuleCredentialFingerprint(
+        original,
+        key,
+        ifoodProductionModule(module),
+      ),
+    );
+    expect(new Set([original, ...management]).size).toBe(4);
+    expect(
+      management.every((fingerprint) => /^[a-f0-9]{64}$/.test(fingerprint)),
+    ).toBe(true);
+  });
+  it.each([
+    ['MERCHANT', 'GET', '/merchant/v1.0/merchants?page=1&size=50'],
+    ['MERCHANT', 'GET', '/merchant/v1.0/merchants/merchant/status'],
+    ['MERCHANT', 'PUT', '/merchant/v1.0/merchants/merchant/opening-hours'],
+    ['MERCHANT', 'POST', '/merchant/v1.0/merchants/merchant/interruptions'],
+    [
+      'MERCHANT',
+      'DELETE',
+      '/merchant/v1.0/merchants/merchant/interruptions/pause',
+    ],
+    [
+      'REVIEW',
+      'GET',
+      '/review/v2.0/merchants/merchant/reviews?page=1&pageSize=100&addCount=true&dateFrom=2026-10-01&dateTo=2026-10-21',
+    ],
+    ['REVIEW', 'GET', '/review/v2.0/merchants/merchant/reviews/review'],
+    ['REVIEW', 'GET', '/review/v2.0/merchants/merchant/summary'],
+    [
+      'REVIEW',
+      'POST',
+      '/review/v2.0/merchants/merchant/reviews/review/answers',
+    ],
+    ['CATALOG', 'GET', '/catalog/v2.0/merchants/merchant/catalogs'],
+    [
+      'CATALOG',
+      'GET',
+      '/catalog/v2.0/merchants/merchant/catalogs/catalog/categories?includeItems=true',
+    ],
+    ['CATALOG', 'GET', '/catalog/v2.0/merchants/merchant/items/item'],
+    ['CATALOG', 'GET', '/catalog/v2.0/merchants/merchant/batch/batch'],
+    [
+      'CATALOG',
+      'POST',
+      '/catalog/v2.0/merchants/merchant/catalogs/catalog/categories',
+    ],
+    ['CATALOG', 'POST', '/catalog/v2.0/merchants/merchant/image/upload'],
+    ['CATALOG', 'PUT', '/catalog/v2.0/merchants/merchant/items'],
+    ...['items', 'options'].flatMap((target) =>
+      ['price', 'status'].map((field) => [
+        'CATALOG',
+        'PATCH',
+        `/catalog/v2.0/merchants/merchant/${target}/${field}`,
+      ]),
+    ),
+  ])('classifies exact %s transport %s %s', (module, method, path) => {
+    expect(
+      ifoodRequestModule(
+        { method, url: origin + path } as HttpRequest,
+        'merchant',
+      ),
+    ).toBe(module);
+  });
+
+  it.each([
+    ['GET', '/review/v2.0/merchants/foreign/reviews'],
+    ['GET', '/catalog/v2.0/merchants/merchant/catalogs?unknown=1'],
+    ['PATCH', '/catalog/v2.0/merchants/merchant/items/price/extra'],
+    ['DELETE', '/catalog/v2.0/merchants/merchant/items'],
+    ['GET', '/merchant/v1.0/merchants?page=1&page=2'],
+    [
+      'POST',
+      '/review/v2.0/merchants/merchant/reviews/id/answers?redirect=https://example.com',
+    ],
+    ['GET', '/financial/v3.0/merchants/merchant/settlements'],
+    ['POST', '/shipping/v1.0/merchants/merchant/orders'],
+  ])('denies paths outside exact module allowlists: %s %s', (method, path) => {
+    expect(() =>
+      ifoodRequestModule(
+        { method, url: origin + path } as HttpRequest,
+        'merchant',
+      ),
+    ).toThrow();
+  });
+
+  it('defaults old grants to Orders and rejects unknown or multi-module scope', () => {
+    expect(ifoodProductionModule(undefined)).toBe('ORDERS');
+    expect(() => ifoodProductionModule('ALL')).toThrow();
+    expect(() => ifoodProductionModule(['ORDERS', 'CATALOG'])).toThrow();
+  });
+
+  it.each([
+    ['MERCHANT', '/merchant/v1.0/merchants/merchant/status'],
+    ['REVIEW', '/review/v2.0/merchants/merchant/reviews'],
+    ['CATALOG', '/catalog/v2.0/merchants/merchant/catalogs'],
+  ] as const)(
+    'requires explicit %s grant and fresh scope at every request',
+    async (module, path) => {
+      const { service, prisma, config } = setup();
+      const request: HttpRequest = { method: 'GET', url: origin + path };
+      await expect(
+        service.assertRequest(context, credentials, request),
+      ).rejects.toThrow('IFOOD_PRODUCTION_DISABLED');
+      expect(
+        prisma.integrationProductionGrant.findFirst,
+      ).not.toHaveBeenCalled();
+      config.set('IFOOD_MANAGEMENT_ENABLED', 'true');
+      config.set('IFOOD_ORDERS_ENABLED', 'false');
+      prisma.integrationProductionGrant.findFirst.mockResolvedValue(null);
+      await expect(
+        service.assertRequest(context, credentials, request),
+      ).rejects.toThrow('IFOOD_PRODUCTION_GRANT_REQUIRED');
+      expect(
+        mockArgument(prisma.integrationProductionGrant.findFirst),
+      ).toMatchObject({
+        where: {
+          module,
+          tenantId: 'tenant',
+          branchId: 'branch',
+          connectionId: 'connection',
+          adapterVersion: 1,
+          executionRevision: 3,
+          merchantId: 'merchant',
+          clientId: credentials.clientId,
+          credentialFingerprint: ifoodModuleCredentialFingerprint(
+            ifoodCredentialFingerprint(credentials, key),
+            key,
+            module,
+          ),
+          revokedAt: null,
+          expiresAt: { gt: expect.any(Date) as unknown },
+        },
+      });
+      prisma.integrationProductionGrant.findFirst.mockResolvedValue({
+        id: 'module-grant',
+        grantedAt: new Date(),
+      });
+      await service.assertRequest(context, credentials, request);
+      // An enabled management grant never enables polling or acknowledgments.
+      await expect(
+        service.assertRequest(context, credentials, poll),
+      ).rejects.toThrow('IFOOD_PRODUCTION_DISABLED');
+      prisma.integrationProductionGrant.findFirst.mockResolvedValue(null);
+      await expect(
+        service.assertRequest(context, credentials, request),
+      ).rejects.toThrow('IFOOD_PRODUCTION_GRANT_REQUIRED');
+    },
+  );
+
+  it('can obtain a token for approved management without granting Orders', async () => {
+    const { service, config, prisma } = setup();
+    config.set('IFOOD_ORDERS_ENABLED', 'false');
+    config.set('IFOOD_MANAGEMENT_ENABLED', 'true');
+    await service.assertRequest(context, credentials, {
+      method: 'POST',
+      url: `${origin}/authentication/v1.0/oauth/token`,
+    });
+    expect(
+      mockArgument(prisma.integrationProductionGrant.findFirst),
+    ).toMatchObject({
+      where: { module: { in: ['MERCHANT', 'REVIEW', 'CATALOG'] } },
+    });
+  });
+
   it('keeps local configuration under RBAC/step-up and reserves grant issuance for platform operations', () => {
     expect(
       Reflect.getMetadata('__guards__', IntegrationsController) as unknown,
@@ -211,6 +390,81 @@ describe('iFood production Orders/Events boundary', () => {
       entityId: 'stable-grant',
     });
   });
+
+  it.each(['MERCHANT', 'REVIEW', 'CATALOG'] as const)(
+    'issues %s separately without revoking or broadening an Orders grant',
+    async (module) => {
+      const { connection, config } = setup();
+      const tx = {
+        $queryRaw: jest.fn().mockResolvedValue([connection]),
+        integrationProductionGrant: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          updateMany: jest.fn(),
+          create: jest
+            .fn()
+            .mockImplementation(({ data }: { data: Record<string, unknown> }) =>
+              Promise.resolve({ id: 'new-module-grant', ...data }),
+            ),
+        },
+        integrationConnection: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        },
+      };
+      const audit = { createWithin: jest.fn() };
+      const service = new IfoodProductionGrantsService(
+        {
+          $transaction: (fn: (value: typeof tx) => Promise<unknown>) => fn(tx),
+        } as never,
+        config,
+        {
+          resolve: () => Promise.resolve(JSON.stringify(credentials)),
+        } as never,
+        audit as never,
+      );
+      const input = {
+        module,
+        tenantId: 'tenant',
+        branchId: 'branch',
+        publicId: 'public',
+        actorId: 'ops',
+        expectedExecutionRevision: 3,
+        clientId: credentials.clientId,
+        merchantId: 'merchant',
+        expiresAt: new Date(Date.now() + 86400000).toISOString(),
+        applicationApprovalEvidence: 'official-module-approval',
+        merchantAuthorizationEvidence: 'official-merchant-authorization',
+        reason: 'Approve one specific module',
+      };
+      await expect(service.issue(input)).resolves.toMatchObject({
+        module,
+        modules: [module],
+      });
+      expect(
+        mockArgument(tx.integrationProductionGrant.findFirst),
+      ).toMatchObject({ where: { module, executionRevision: 3 } });
+      expect(
+        mockArgument(tx.integrationProductionGrant.updateMany),
+      ).toMatchObject({
+        where: {
+          module,
+          tenantId: 'tenant',
+          branchId: 'branch',
+          connectionId: 'connection',
+        },
+      });
+      expect(mockArgument(tx.integrationProductionGrant.create)).toMatchObject({
+        data: { module, adapterVersion: 1, executionRevision: 3 },
+      });
+      await expect(
+        service.issue({
+          ...input,
+          merchantProbeWaiver: {
+            reason: 'Orders exception cannot authorize management',
+          },
+        }),
+      ).rejects.toThrow();
+    },
+  );
 
   it('does not enqueue any catalog propagation in the Orders production pilot', async () => {
     const { config } = setup();

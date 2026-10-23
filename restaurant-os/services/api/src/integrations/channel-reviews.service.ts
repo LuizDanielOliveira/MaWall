@@ -1,9 +1,12 @@
 import {
+  BadGatewayException,
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   IntegrationConnectionStatus,
@@ -22,8 +25,12 @@ import {
   IFOOD_REVIEW_MAX_WINDOW_DAYS as REVIEW_MAX_WINDOW_DAYS,
   IFOOD_REVIEW_WINDOW_SAFETY_MS as REVIEW_WINDOW_SAFETY_MS,
 } from './adapters/ifood.adapter';
-import type { AdapterContext } from './contracts/integration-adapter';
+import {
+  IntegrationAdapterError,
+  type AdapterContext,
+} from './contracts/integration-adapter';
 import { IntegrationConnectionsService } from './integration-connections.service';
+import { IntegrationKillSwitchService } from './integration-kill-switch.service';
 import { deriveCommandIdempotencyKey } from './provider-command-journal';
 
 /**
@@ -63,7 +70,18 @@ import { deriveCommandIdempotencyKey } from './provider-command-journal';
 export type IfoodReviewCapable = {
   fetchReviews?: (
     context: AdapterContext,
-    query: { page?: number; size?: number; dateFrom?: string; dateTo?: string },
+    query: {
+      page?: number;
+      size?: number;
+      dateFrom?: string;
+      dateTo?: string;
+      partnerValidatesWindow?: boolean;
+      /**
+       * true = o `size` sai CRU (sem o teto de 50 da varredura): o teste de
+       * limite da homologacao pede 100 e precisa ver o 400 DO iFood.
+       */
+      partnerValidatesPageSize?: boolean;
+    },
   ) => Promise<PartnerReviewPage>;
   fetchReviewSummary?: (
     context: AdapterContext,
@@ -73,6 +91,7 @@ export type IfoodReviewCapable = {
     reviewId: string,
     text: string,
     extra?: Record<string, unknown>,
+    options?: { partnerValidatesLength?: boolean },
   ) => Promise<{ ok: boolean }>;
   /** Uma avaliacao lida AO VIVO no parceiro (fora do espelho). */
   fetchReview?: (
@@ -84,6 +103,34 @@ export type IfoodReviewCapable = {
 
 export type PartnerUnavailable = { unavailable: true; reason: string };
 
+/** Uma resposta da conversa da avaliacao (`replies[]` do Review v2). */
+export type ChannelReviewReply = {
+  text: string;
+  /** MERCHANT | CUSTOMER, cru do parceiro. */
+  from: string | null;
+  createdAt: string | null;
+};
+
+/** O pedido da avaliacao NO PARCEIRO (`order` do Review v2). */
+export type ChannelReviewOrderRef = {
+  id: string | null;
+  shortId: string | null;
+  createdAt: string | null;
+};
+
+/** Pergunta da pesquisa (`questions[]` do Review v2). */
+export type ChannelReviewQuestion = {
+  id: string | null;
+  type: string | null;
+  title: string | null;
+  answers: { id: string | null; title: string | null }[];
+};
+
+/**
+ * Os campos novos sao OPCIONAIS de proposito: o adapter evolui em paralelo, e
+ * um adapter que ainda nao os le continua compilando e devolve null/[] na
+ * tela — nunca um valor inventado.
+ */
 export type PartnerReviewItem = {
   id: string;
   rating: number | null;
@@ -95,6 +142,13 @@ export type PartnerReviewItem = {
   answered: boolean;
   answer: { text: string; createdAt?: string | null } | null;
   surveyId?: string | null;
+  /** Estado cru do parceiro (NOT_REPLIED, REPLIED, PUBLISHED...). */
+  status?: string | null;
+  visibility?: string | null;
+  version?: string | null;
+  replies?: ChannelReviewReply[];
+  order?: ChannelReviewOrderRef | null;
+  questions?: ChannelReviewQuestion[];
 };
 
 export type PartnerReviewPage = {
@@ -102,12 +156,86 @@ export type PartnerReviewPage = {
   page: number;
   size: number;
   hasNextPage: boolean;
+  total?: number | null;
+  pageCount?: number | null;
+  /** O `pageSize` que o adapter MANDOU (pode diferir do que o parceiro ecoou). */
+  requestedSize?: number;
 };
+
+/**
+ * Uma avaliacao como o parceiro a devolveu AGORA na consulta ao vivo, com o
+ * id da linha do nosso espelho quando ela ja existe.
+ */
+export type ChannelReviewLiveItem = {
+  externalId: string;
+  mirrorId: string | null;
+  rating: number | null;
+  comment: string | null;
+  customerName: string | null;
+  orderId: string | null;
+  createdAt: string | null;
+  answered: boolean;
+  answer: { text: string; createdAt: string | null } | null;
+  /** Estado cru do parceiro; null = o parceiro nao mandou. */
+  status: string | null;
+  visibility: string | null;
+  version: string | null;
+  replies: ChannelReviewReply[];
+  order: ChannelReviewOrderRef | null;
+  questions: ChannelReviewQuestion[];
+  surveyId: string | null;
+};
+
+export type ChannelReviewLivePage = {
+  connectionId: string;
+  fetchedAt: string;
+  dateFrom: string | null;
+  dateTo: string | null;
+  page: number;
+  /** O tamanho que o PARCEIRO ecoou. */
+  pageSize: number;
+  /** O tamanho que NOS pedimos (o teste de limite pede 100). */
+  requestedPageSize: number;
+  /** Quantas avaliacoes vieram nesta pagina. */
+  returnedCount: number;
+  total: number | null;
+  pageCount: number | null;
+  hasNextPage: boolean;
+  items: ChannelReviewLiveItem[];
+};
+
+export type ChannelReviewLiveDetail = {
+  connectionId: string;
+  fetchedAt: string;
+  item: ChannelReviewLiveItem;
+};
+
+export type ChannelReviewLiveAnswerResult = {
+  ok: true;
+  connectionId: string;
+  externalId: string;
+  answeredAt: string;
+  /** Quantos caracteres foram enviados (depois do trim). */
+  length: number;
+};
+
+/**
+ * Teto do `pageSize` da consulta ao vivo. O iFood aceita no maximo 50 e
+ * responde 400 acima disso; o teto daqui e 100 DE PROPOSITO, porque o cenario
+ * "teste de limite (100)" da homologacao pede 100 e precisa mostrar o 400 do
+ * parceiro na tela. Capar em 50 aqui escondia exatamente essa recusa.
+ */
+export const REVIEW_LIVE_PAGE_SIZE_MAX = 100;
+export const REVIEW_LIVE_PAGE_SIZE_DEFAULT = 10;
+/** Teto de seguranca do texto ENVIADO ao parceiro na tela ao vivo. */
+export const REVIEW_LIVE_ANSWER_HARD_MAX = 2_000;
 
 export type PartnerReviewSummary = {
   average: number | null;
   count: number | null;
   distribution: Record<string, number> | null;
+  /** `validReviewsCount` do parceiro; ausente quando ele nao mandou. */
+  validCount?: number | null;
 };
 
 /** O resumo devolvido pela rota: nunca inventado, nunca calculado do espelho. */
@@ -127,6 +255,14 @@ export type ChannelReviewAnswerDelivery =
   | 'FAILED'
   | 'ABANDONED'
   /**
+   * O parceiro recusou o envio com 409/422 porque o ESTADO da avaliacao nao
+   * aceita resposta (so NOT_REPLIED aceita; PUBLISHED, DISCARDED... nao). E
+   * final e NAO recuperavel: reenviar so repetiria a recusa. Diferente de
+   * ALREADY_ANSWERED, a tela mostra o motivo do parceiro. Deriva de REJECTED
+   * + `IFOOD_REVIEW_STATUS_NOT_ANSWERABLE` no diario.
+   */
+  | 'NOT_ANSWERABLE'
+  /**
    * O parceiro recusou o envio com 409/422 porque JA EXISTE resposta
    * publicada la. E um estado FINAL de "respondida", nao de falha: repetir o
    * POST nunca vai mudar o resultado, e oferecer "envie de novo" aqui
@@ -138,6 +274,10 @@ export type ChannelReviewAnswerDelivery =
 /** Prefixo do `lastError` do diario quando o parceiro disse "ja respondida". */
 export const REVIEW_ALREADY_ANSWERED_ERROR_PREFIX =
   'IFOOD_REVIEW_ALREADY_ANSWERED';
+
+/** Prefixo do `lastError` quando o estado da avaliacao nao aceita resposta. */
+export const REVIEW_STATUS_NOT_ANSWERABLE_ERROR_PREFIX =
+  'IFOOD_REVIEW_STATUS_NOT_ANSWERABLE';
 
 export type ChannelReviewListItem = {
   id: string;
@@ -178,6 +318,7 @@ export type ChannelReviewMirrorState = {
 };
 
 export type ChannelReviewListResult = {
+  connections: { publicId: string; displayName: string }[];
   items: ChannelReviewListItem[];
   page: number;
   size: number;
@@ -258,6 +399,7 @@ type SyncableConnection = {
   branchId: string;
   provider: string;
   adapterVersion: number;
+  executionRevision?: number;
   mode: 'SHADOW_READ_ONLY' | 'READ_ONLY';
   secretRef: string | null;
   config: Prisma.JsonValue | null;
@@ -298,6 +440,7 @@ export class ChannelReviewsService {
     private readonly registry: AdapterRegistryService,
     private readonly realtime: RealtimeService,
     private readonly audit: AuditLogService,
+    private readonly killSwitch: IntegrationKillSwitchService,
   ) {}
 
   private intervalMs(): number {
@@ -326,7 +469,7 @@ export class ChannelReviewsService {
     };
     const connections = await this.prisma.$queryRaw<SyncableConnection[]>(
       Prisma.sql`
-        SELECT "id", "tenantId", "branchId", "provider", "adapterVersion",
+        SELECT "id", "tenantId", "branchId", "provider", "adapterVersion", "executionRevision",
                "mode"::text AS "mode", "secretRef", "config"
         FROM "IntegrationConnection"
         WHERE "provider" = 'ifood'
@@ -721,6 +864,18 @@ export class ChannelReviewsService {
     );
 
     return {
+      connections: (
+        await this.prisma.integrationConnection.findMany({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            provider: 'ifood',
+            status: { in: ['ACTIVE', 'DEGRADED'] },
+          },
+          select: { publicId: true, displayName: true },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        })
+      ).map(({ publicId, displayName }) => ({ publicId, displayName })),
       items: rows.map((row) => {
         const state = delivery.get(`${row.connectionId}:${row.externalId}`);
         return {
@@ -835,7 +990,8 @@ export class ChannelReviewsService {
       result.set(`${command.connectionId}:${command.externalId}`, {
         delivery: state,
         // A mensagem do parceiro pode citar o texto da avaliacao; so o
-        // prefixo tecnico e util para a tela. "Ja respondida" nao e erro.
+        // prefixo tecnico e util para a tela. "Ja respondida" nao e erro;
+        // NOT_ANSWERABLE mantem o texto (e o motivo do parceiro).
         error:
           command.lastError && state !== 'ALREADY_ANSWERED'
             ? command.lastError.slice(0, 200)
@@ -897,6 +1053,7 @@ export class ChannelReviewsService {
         branchId: true,
         provider: true,
         adapterVersion: true,
+        executionRevision: true,
         mode: true,
         secretRef: true,
         config: true,
@@ -1137,6 +1294,16 @@ export class ChannelReviewsService {
         )
       : null;
     const retrying = review.answered && isRecoverableDelivery(previousDelivery);
+    // O estado da avaliacao no iFood nao aceita resposta (ex.: PUBLISHED):
+    // final como "ja respondida" (409, sem reenvio), mas com codigo proprio —
+    // a tela precisa dizer "o iFood nao aceita resposta aqui", nao "ja
+    // respondida", que seria falso.
+    if (previousDelivery === 'NOT_ANSWERABLE') {
+      throw new ConflictException({
+        code: 'CHANNEL_REVIEW_STATUS_NOT_ANSWERABLE',
+        message: 'O iFood nao aceita resposta nesta avaliacao.',
+      });
+    }
     if (review.answered && !retrying) {
       throw new ConflictException({
         code: 'CHANNEL_REVIEW_ALREADY_ANSWERED',
@@ -1150,7 +1317,7 @@ export class ChannelReviewsService {
         tenantId: user.tenantId,
         branchId,
       },
-      select: { id: true, config: true },
+      select: { id: true, config: true, executionRevision: true },
     });
     if (!connection) {
       throw new NotFoundException({
@@ -1168,6 +1335,30 @@ export class ChannelReviewsService {
 
     const answeredAt = new Date();
     const applied = await this.prisma.$transaction(async (tx) => {
+      // Serialize the queue and live paths for the same connection before
+      // claiming a review. A live request must never be replaced by a queued one.
+      await tx.$queryRaw(Prisma.sql`
+        SELECT "id" FROM "IntegrationConnection"
+        WHERE "id" = ${connection.id} AND "tenantId" = ${user.tenantId}
+          AND "branchId" = ${branchId} FOR UPDATE
+      `);
+      const liveCommand = await tx.providerCommandJournal.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          connectionId: connection.id,
+          idempotencyKey,
+        },
+      });
+      if (
+        liveCommand &&
+        isLiveReviewCommand(liveCommand.payload) &&
+        liveCommand.status !== ProviderCommandStatus.REJECTED
+      ) {
+        throw new ConflictException({
+          code: 'CHANNEL_REVIEW_CONFIRM_BEFORE_RETRY',
+          message: 'Confira a resposta no iFood antes de tentar novamente.',
+        });
+      }
       // Guarda de corrida: dois cliques simultaneos passam os dois pelo
       // `review.answered` lido acima; so um vence a condicao daqui.
       //
@@ -1203,6 +1394,7 @@ export class ChannelReviewsService {
           tenantId: user.tenantId,
           branchId,
           connectionId: connection.id,
+          executionRevision: connection.executionRevision,
           merchantRef,
           externalId: review.externalId,
           type: ProviderCommandType.ANSWER_REVIEW,
@@ -1217,6 +1409,7 @@ export class ChannelReviewsService {
         // PENDING com o texto novo em vez de ficar presa num estado morto.
         update: {
           status: ProviderCommandStatus.PENDING,
+          executionRevision: connection.executionRevision,
           attempts: 0,
           nextAttemptAt: null,
           lastError: null,
@@ -1258,6 +1451,555 @@ export class ChannelReviewsService {
       answerDelivery: 'PENDING',
     };
   }
+
+  /* ------------------------------------------------------------------ *
+   * CONSULTA AO VIVO (homologacao do modulo Review).                    *
+   *                                                                     *
+   * O checklist do iFood pede que cada cenario rode de ponta a ponta:   *
+   * tela -> nossa API -> iFood, com os filtros e a resposta chegando ao *
+   * parceiro e a recusa DELE aparecendo na tela. O espelho acima nao    *
+   * serve para isso: le o banco, sem filtro de data, e so conhece o que *
+   * a varredura ja trouxe. Estas rotas falam com o parceiro a cada      *
+   * clique e, de quebra, atualizam o espelho com o que leram.           *
+   * ------------------------------------------------------------------ */
+
+  /** Lista de avaliacoes lida AGORA no parceiro, com os filtros da tela. */
+  async liveList(
+    user: JwtPayload,
+    query: {
+      connectionId?: string;
+      connectionPublicId?: string;
+      dateFrom?: string;
+      dateTo?: string;
+      page?: number;
+      pageSize?: number;
+    } = {},
+  ): Promise<ChannelReviewLivePage> {
+    const { connection, adapter, context } = await this.liveConnection(
+      user,
+      query.connectionId,
+      query.connectionPublicId,
+    );
+    if (typeof adapter.fetchReviews !== 'function') {
+      throw new BadGatewayException({
+        code: 'ADAPTER_WITHOUT_REVIEWS',
+        message: 'O adaptador desta conexao nao expoe o modulo de avaliacoes.',
+      });
+    }
+    const page = Math.max(1, Math.trunc(query.page ?? 1) || 1);
+    // Teto de 100, nao de 50: o teto do iFood e cobrado POR ELE, e o 400 dele
+    // e o que o cenario "teste de limite (100)" precisa mostrar.
+    const pageSize = Math.min(
+      REVIEW_LIVE_PAGE_SIZE_MAX,
+      Math.max(
+        1,
+        Math.trunc(query.pageSize ?? REVIEW_LIVE_PAGE_SIZE_DEFAULT) ||
+          REVIEW_LIVE_PAGE_SIZE_DEFAULT,
+      ),
+    );
+    const dateFrom = query.dateFrom?.trim() || null;
+    const dateTo = query.dateTo?.trim() || null;
+
+    let response: PartnerReviewPage;
+    try {
+      response = await adapter.fetchReviews(context, {
+        page,
+        size: pageSize,
+        ...(dateFrom ? { dateFrom } : {}),
+        ...(dateTo ? { dateTo } : {}),
+        partnerValidatesWindow: true,
+        partnerValidatesPageSize: true,
+      });
+    } catch (error) {
+      throw liveHttpError(error);
+    }
+    const items = Array.isArray(response?.items) ? response.items : [];
+    const mirrorIds = await this.mirrorLiveItems(connection, items);
+    const requestedPageSize =
+      typeof response.requestedSize === 'number' &&
+      Number.isFinite(response.requestedSize)
+        ? response.requestedSize
+        : pageSize;
+    return {
+      connectionId: connection.id,
+      fetchedAt: new Date().toISOString(),
+      dateFrom,
+      dateTo,
+      page: response.page ?? page,
+      pageSize: response.size ?? pageSize,
+      requestedPageSize,
+      returnedCount: items.length,
+      total: response.total ?? null,
+      pageCount: response.pageCount ?? null,
+      hasNextPage: response.hasNextPage === true,
+      items: items.map((item) => liveItemOf(item, mirrorIds)),
+    };
+  }
+
+  /** Uma avaliacao lida AGORA no parceiro, pelo id DELE (sem exigir espelho). */
+  async liveDetail(
+    user: JwtPayload,
+    externalId: string,
+    connectionId?: string,
+    connectionPublicId?: string,
+  ): Promise<ChannelReviewLiveDetail> {
+    const id = typeof externalId === 'string' ? externalId.trim() : '';
+    if (!id || id.length > 191) {
+      throw new BadRequestException({
+        code: 'CHANNEL_REVIEW_ID_REQUIRED',
+        message: 'Informe o id da avaliacao no iFood.',
+      });
+    }
+    const { connection, adapter, context } = await this.liveConnection(
+      user,
+      connectionId,
+      connectionPublicId,
+    );
+    if (typeof adapter.fetchReview !== 'function') {
+      throw new BadGatewayException({
+        code: 'ADAPTER_WITHOUT_REVIEW_DETAIL',
+        message: 'O adaptador desta conexao nao le avaliacao por id.',
+      });
+    }
+    let item: PartnerReviewItem;
+    try {
+      item = await adapter.fetchReview(context, id);
+    } catch (error) {
+      throw liveHttpError(error);
+    }
+    const mirrorIds = await this.mirrorLiveItems(connection, [item]);
+    await this.reconcileLiveReceipt(connection, item);
+    return {
+      connectionId: connection.id,
+      fetchedAt: new Date().toISOString(),
+      item: liveItemOf(item, mirrorIds),
+    };
+  }
+
+  /**
+   * Responde AGORA no parceiro, de forma sincrona, pelo id DELE.
+   *
+   * Diferente de `answer()` (grava e enfileira): aqui o operador ve na hora o
+   * que o iFood respondeu — 2xx publicado, 400 com a regra do texto, 409/422
+   * do estado da avaliacao (so NOT_REPLIED aceita resposta), 404 avaliacao
+   * inexistente. O tamanho 10..300 e cobrado PELO PARCEIRO (a tela avisa, mas
+   * deixa enviar): e essa recusa que o avaliador confere na tela e no Portal
+   * do Desenvolvedor. Texto vazio e texto absurdo (> 2000) param aqui.
+   *
+   * O sucesso deixa os mesmos rastros do caminho enfileirado: linha do
+   * espelho respondida (quando existe), diario ANSWER_REVIEW SUCCEEDED (a aba
+   * "Comandos enviados" mostra) e auditoria.
+   */
+  async liveAnswer(
+    user: JwtPayload,
+    externalId: string,
+    text: string,
+    connectionId?: string,
+    connectionPublicId?: string,
+  ): Promise<ChannelReviewLiveAnswerResult> {
+    const id = typeof externalId === 'string' ? externalId.trim() : '';
+    const answerText = typeof text === 'string' ? text.trim() : '';
+    if (!id || id.length > 191) {
+      throw new BadRequestException({
+        code: 'CHANNEL_REVIEW_ID_REQUIRED',
+        message: 'Informe o id da avaliacao no iFood.',
+      });
+    }
+    if (!answerText) {
+      throw new BadRequestException({
+        code: 'CHANNEL_REVIEW_ANSWER_EMPTY',
+        message: 'Escreva a resposta antes de enviar.',
+      });
+    }
+    if (answerText.length > REVIEW_LIVE_ANSWER_HARD_MAX) {
+      throw new BadRequestException({
+        code: 'CHANNEL_REVIEW_ANSWER_TOO_LONG',
+        message: `Resposta com mais de ${REVIEW_LIVE_ANSWER_HARD_MAX} caracteres nao e enviada.`,
+      });
+    }
+    const { connection, adapter, context } = await this.liveConnection(
+      user,
+      connectionId,
+      connectionPublicId,
+    );
+    if (typeof adapter.answerReview !== 'function') {
+      throw new BadGatewayException({
+        code: 'ADAPTER_WITHOUT_REVIEWS',
+        message: 'O adaptador desta conexao nao responde avaliacoes.',
+      });
+    }
+    const branchId = connection.branchId;
+    const merchantRef = merchantRefFromConfig(connection.config, connection.id);
+    const idempotencyKey = deriveCommandIdempotencyKey({
+      connectionId: connection.id,
+      merchantRef,
+      externalId: id,
+      type: ProviderCommandType.ANSWER_REVIEW,
+    });
+    const claimedAt = new Date();
+    const claim = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(Prisma.sql`
+        SELECT "id" FROM "IntegrationConnection"
+        WHERE "id" = ${connection.id} AND "tenantId" = ${user.tenantId}
+          AND "branchId" = ${branchId} FOR UPDATE
+      `);
+      await this.killSwitch.assert(
+        { tenantId: user.tenantId, connectionId: connection.id },
+        'COMMAND_PROVIDER',
+        tx,
+      );
+      const previous = await tx.providerCommandJournal.findFirst({
+        where: {
+          tenantId: user.tenantId,
+          connectionId: connection.id,
+          idempotencyKey,
+        },
+      });
+      if (previous) {
+        const payload = isLiveReviewCommand(previous.payload)
+          ? previous.payload
+          : null;
+        if (
+          previous.status === ProviderCommandStatus.SUCCEEDED &&
+          payload?.text === answerText &&
+          previous.respondedAt
+        ) {
+          return { completedAt: previous.respondedAt, commandId: previous.id };
+        }
+        // Pending/in-flight commands belong to another request. FAILED means
+        // the outcome is unknown: never publish again just because HTTP timed out.
+        if (previous.status !== ProviderCommandStatus.REJECTED) {
+          throw new ConflictException({
+            code: 'CHANNEL_REVIEW_CONFIRM_BEFORE_RETRY',
+            message:
+              'Ja existe um envio desta avaliacao. Consulte o detalhe no iFood antes de tentar novamente.',
+          });
+        }
+      }
+      const command = await tx.providerCommandJournal.upsert({
+        where: {
+          connectionId_idempotencyKey: {
+            connectionId: connection.id,
+            idempotencyKey,
+          },
+        },
+        create: {
+          tenantId: user.tenantId,
+          branchId,
+          connectionId: connection.id,
+          executionRevision: connection.executionRevision,
+          merchantRef,
+          externalId: id,
+          type: ProviderCommandType.ANSWER_REVIEW,
+          idempotencyKey,
+          status: ProviderCommandStatus.IN_FLIGHT,
+          attempts: 1,
+          maxAttempts: 1,
+          payload: { text: answerText, reviewId: id, via: 'live' },
+          requestedBy: user.sub,
+          updatedAt: claimedAt,
+        },
+        update: {
+          status: ProviderCommandStatus.IN_FLIGHT,
+          attempts: { increment: 1 },
+          maxAttempts: 1,
+          executionRevision: connection.executionRevision,
+          lastError: null,
+          lastErrorAt: null,
+          nextAttemptAt: null,
+          respondedAt: null,
+          payload: { text: answerText, reviewId: id, via: 'live' },
+          requestedBy: user.sub,
+          updatedAt: claimedAt,
+        },
+      });
+      return { completedAt: null, commandId: command.id };
+    });
+    if (claim.completedAt) {
+      return {
+        ok: true,
+        connectionId: connection.id,
+        externalId: id,
+        answeredAt: claim.completedAt.toISOString(),
+        length: answerText.length,
+      };
+    }
+    try {
+      // Recheck immediately before dispatch; the production transport also
+      // checks the current revision, credential and module grant.
+      await this.killSwitch.assert(
+        { tenantId: user.tenantId, connectionId: connection.id },
+        'COMMAND_PROVIDER',
+      );
+      const result = await adapter.answerReview(
+        context,
+        id,
+        answerText,
+        undefined,
+        {
+          partnerValidatesLength: true,
+        },
+      );
+      if (result?.ok !== true) {
+        throw new IntegrationAdapterError(
+          'IFOOD_REVIEW_LIVE_OUTCOME_UNKNOWN',
+          'O iFood nao confirmou a publicacao. Consulte o detalhe antes de tentar novamente.',
+        );
+      }
+    } catch (error: unknown) {
+      const status =
+        error instanceof IntegrationAdapterError ? error.httpStatus : undefined;
+      const refused =
+        (typeof status === 'number' &&
+          status >= 400 &&
+          status < 500 &&
+          status !== 408) ||
+        error instanceof ConflictException ||
+        (error &&
+          typeof error === 'object' &&
+          'neverDispatched' in error &&
+          error.neverDispatched === true);
+      try {
+        await this.prisma.providerCommandJournal.updateMany({
+          where: {
+            tenantId: user.tenantId,
+            id: claim.commandId,
+            status: ProviderCommandStatus.IN_FLIGHT,
+            updatedAt: claimedAt,
+          },
+          data: {
+            status: refused
+              ? ProviderCommandStatus.REJECTED
+              : ProviderCommandStatus.FAILED,
+            lastError: refused
+              ? reviewErrorCode(error)
+              : 'IFOOD_REVIEW_LIVE_OUTCOME_UNKNOWN',
+            lastErrorAt: new Date(),
+            nextAttemptAt: null,
+          },
+        });
+      } catch {
+        this.logger.warn(
+          'Falha ao registrar o resultado de uma resposta ao vivo.',
+        );
+      }
+      if (!refused) {
+        throw new BadGatewayException({
+          code: 'CHANNEL_REVIEW_OUTCOME_UNKNOWN',
+          message:
+            'Nao foi possivel confirmar a publicacao. Consulte a avaliacao no iFood antes de tentar novamente.',
+        });
+      }
+      throw liveHttpError(error);
+    }
+
+    const answeredAt = new Date();
+    // The receipt existed before the request. Local recording failure cannot
+    // undo a confirmed publication and must never cause an automatic resend.
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const saved = await tx.providerCommandJournal.updateMany({
+          where: {
+            tenantId: user.tenantId,
+            id: claim.commandId,
+            status: ProviderCommandStatus.IN_FLIGHT,
+            updatedAt: claimedAt,
+          },
+          data: {
+            status: ProviderCommandStatus.SUCCEEDED,
+            lastError: null,
+            nextAttemptAt: null,
+            respondedAt: answeredAt,
+          },
+        });
+        if (saved.count !== 1) return;
+        await tx.channelReview.updateMany({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            connectionId: connection.id,
+            externalId: id,
+          },
+          data: {
+            answered: true,
+            answerText,
+            answeredAt,
+            answeredByUserId: user.sub,
+          },
+        });
+      });
+      await this.audit.create({
+        tenantId: user.tenantId,
+        branchId,
+        userId: user.sub,
+        action: 'channel.review.answered',
+        entity: 'ChannelReview',
+        entityId: id,
+        after: { answerText, externalId: id },
+        metadata: { connectionId: connection.id, via: 'live' },
+      });
+    } catch {
+      this.logger.warn(
+        'Resposta publicada no iFood; registro local requer conciliacao.',
+      );
+    }
+    return {
+      ok: true,
+      connectionId: connection.id,
+      externalId: id,
+      answeredAt: answeredAt.toISOString(),
+      length: answerText.length,
+    };
+  }
+
+  /** Confirma somente o recibo cujo texto foi comprovado pelo parceiro. */
+  private async reconcileLiveReceipt(
+    connection: SyncableConnection,
+    item: PartnerReviewItem,
+  ): Promise<void> {
+    const confirmedText = item.answer?.text?.trim();
+    if (!confirmedText) return;
+    try {
+      const receipt = await this.prisma.providerCommandJournal.findFirst({
+        where: {
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          connectionId: connection.id,
+          merchantRef: merchantRefFromConfig(connection.config, connection.id),
+          externalId: item.id,
+          type: ProviderCommandType.ANSWER_REVIEW,
+          status: {
+            in: [ProviderCommandStatus.IN_FLIGHT, ProviderCommandStatus.FAILED],
+          },
+        },
+        select: { id: true, payload: true, status: true, updatedAt: true },
+      });
+      if (
+        !receipt ||
+        !isLiveReviewCommand(receipt.payload) ||
+        receipt.payload.text !== confirmedText
+      )
+        return;
+      // A positive partner read proves this exact publication. A missing or
+      // different answer proves nothing about the uncertain POST: never requeue.
+      await this.prisma.providerCommandJournal.updateMany({
+        where: {
+          tenantId: connection.tenantId,
+          id: receipt.id,
+          status: receipt.status,
+          updatedAt: receipt.updatedAt,
+        },
+        data: {
+          status: ProviderCommandStatus.SUCCEEDED,
+          lastError: null,
+          lastErrorAt: null,
+          nextAttemptAt: null,
+          respondedAt: new Date(),
+        },
+      });
+    } catch {
+      this.logger.warn(
+        'Resposta confirmada no iFood; recibo local ainda requer conciliacao.',
+      );
+    }
+  }
+
+  /** A conexao iFood viva da filial (ou a pedida) e o adaptador dela. */
+  private async liveConnection(
+    user: JwtPayload,
+    connectionId?: string,
+    connectionPublicId?: string,
+  ) {
+    const branchId = requireBranch(user);
+    const connection = await this.prisma.integrationConnection.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        provider: 'ifood',
+        status: {
+          in: [
+            IntegrationConnectionStatus.ACTIVE,
+            IntegrationConnectionStatus.DEGRADED,
+          ],
+        },
+        ...(connectionId ? { id: connectionId } : {}),
+        ...(connectionPublicId ? { publicId: connectionPublicId } : {}),
+      },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        tenantId: true,
+        branchId: true,
+        provider: true,
+        adapterVersion: true,
+        executionRevision: true,
+        mode: true,
+        secretRef: true,
+        config: true,
+      },
+    });
+    if (!connection) {
+      throw new NotFoundException({
+        code: 'CHANNEL_REVIEW_NO_CONNECTION',
+        message: 'Nenhuma conexao iFood ativa nesta filial.',
+      });
+    }
+    let adapter: IfoodReviewCapable;
+    try {
+      adapter = this.registry.get(
+        connection.provider,
+        connection.adapterVersion,
+      );
+    } catch {
+      throw new BadGatewayException({
+        code: 'ADAPTER_UNAVAILABLE',
+        message: 'O adaptador desta conexao nao esta disponivel.',
+      });
+    }
+    return {
+      connection,
+      adapter,
+      context: this.connections.context(connection),
+    };
+  }
+
+  /**
+   * Espelha o que a consulta ao vivo leu e devolve `externalId -> id local`.
+   * Falha por item e engolida: o espelho e efeito colateral, a resposta da
+   * tela e o que o parceiro devolveu.
+   */
+  private async mirrorLiveItems(
+    connection: SyncableConnection,
+    items: readonly PartnerReviewItem[],
+  ): Promise<Map<string, string>> {
+    const externalIds: string[] = [];
+    for (const item of items) {
+      const normalized = normalizePartnerReview(item);
+      if (!normalized) continue;
+      externalIds.push(normalized.externalId);
+      try {
+        await this.upsertReview(connection, normalized);
+      } catch (error) {
+        this.noteSkip(connection.id, reviewErrorCode(error));
+      }
+    }
+    const result = new Map<string, string>();
+    if (externalIds.length === 0) return result;
+    try {
+      const rows = await this.prisma.channelReview.findMany({
+        where: {
+          tenantId: connection.tenantId,
+          connectionId: connection.id,
+          externalId: { in: externalIds },
+        },
+        select: { id: true, externalId: true },
+      });
+      for (const row of rows) result.set(row.externalId, row.id);
+    } catch {
+      /* sem id local a tela so nao oferece o atalho para o espelho */
+    }
+    return result;
+  }
 }
 
 type NormalizedReview = {
@@ -1293,9 +2035,17 @@ export function normalizePartnerReview(raw: unknown): NormalizedReview | null {
     ? text(answer.text, IFOOD_REVIEW_ANSWER_MAX_LENGTH)
     : null;
 
+  // `order.id` do Review v2 cobre o adapter que ainda nao achata `orderId`.
+  const order =
+    entry.order &&
+    typeof entry.order === 'object' &&
+    !Array.isArray(entry.order)
+      ? (entry.order as Record<string, unknown>)
+      : null;
+
   return {
     externalId,
-    orderId: text(entry.orderId, 191),
+    orderId: text(entry.orderId, 191) ?? (order ? text(order.id, 191) : null),
     rating: rating(entry.rating),
     comment: text(entry.comment, 4_000),
     customerName: text(entry.customerName, 191),
@@ -1336,10 +2086,24 @@ export function normalizePartnerSummary(
   const average = finiteNumber(entry.average);
   const count = safeCount(entry.count);
   const distribution = normalizeDistribution(entry.distribution);
-  if (average === null && count === null && distribution === null) {
+  // `validReviewsCount` do parceiro: o adapter entrega como `validCount`; o
+  // nome cru fica de reserva para um adapter que ainda nao normaliza.
+  const validCount = safeCount(entry.validCount ?? entry.validReviewsCount);
+  if (
+    average === null &&
+    count === null &&
+    distribution === null &&
+    validCount === null
+  ) {
     return { unavailable: true, reason: 'REVIEW_SUMMARY_EMPTY' };
   }
-  return { average, count, distribution };
+  // So entra quando o parceiro falou dele: ausente nao e zero.
+  return {
+    average,
+    count,
+    distribution,
+    ...(validCount !== null ? { validCount } : {}),
+  };
 }
 
 function normalizeDistribution(raw: unknown): Record<string, number> | null {
@@ -1400,14 +2164,26 @@ export function mergeSummaries(
     average = Math.round((weighted / count) * 100) / 100;
   }
 
-  return { average, count, distribution };
+  // Validas so somam quando TODAS as partes trazem o numero: somar so as que
+  // trazem apresentaria uma parte como o total da filial.
+  const validCount = parts.every((part) => typeof part.validCount === 'number')
+    ? parts.reduce((total, part) => total + (part.validCount ?? 0), 0)
+    : null;
+
+  return {
+    average,
+    count,
+    distribution,
+    ...(validCount !== null ? { validCount } : {}),
+  };
 }
 
 /**
  * O envio terminou de um jeito que deixa a avaliacao SEM resposta publicada?
  *
- * Sao os tres estados finais de fracasso do diario. `null` (nunca houve
- * comando) NAO entra: uma avaliacao marcada como respondida sem comando e a
+ * Sao os tres estados finais de fracasso do diario. NOT_ANSWERABLE e
+ * ALREADY_ANSWERED nao entram: o parceiro ja disse que reenviar nao muda nada.
+ * `null` (nunca houve comando) NAO entra: uma avaliacao marcada como respondida sem comando e a
  * que ja veio respondida do parceiro, e mandar uma segunda resposta seria
  * recusada por ele — 409 continua sendo a resposta certa.
  */
@@ -1427,6 +2203,10 @@ export function isRecoverableDelivery(
  * voltaria 409. Vira `ALREADY_ANSWERED` — estado final de "respondida" que a
  * tela mostra sem formulario e que `answer()` recusa com 409 em vez de
  * aceitar um reenvio. O diario em si nao muda (a prova do 409 fica la).
+ *
+ * REJECTED com `IFOOD_REVIEW_STATUS_NOT_ANSWERABLE` vira `NOT_ANSWERABLE`:
+ * tambem final (o estado da avaliacao no iFood nao aceita resposta), mas NAO
+ * e "respondida" — sao respostas diferentes para o dono.
  */
 export function deliveryFromCommand(command: {
   status: ProviderCommandStatus;
@@ -1434,10 +2214,16 @@ export function deliveryFromCommand(command: {
 }): ChannelReviewAnswerDelivery {
   if (
     command.status === ProviderCommandStatus.REJECTED &&
-    typeof command.lastError === 'string' &&
-    command.lastError.startsWith(REVIEW_ALREADY_ANSWERED_ERROR_PREFIX)
+    typeof command.lastError === 'string'
   ) {
-    return 'ALREADY_ANSWERED';
+    if (
+      command.lastError.startsWith(REVIEW_STATUS_NOT_ANSWERABLE_ERROR_PREFIX)
+    ) {
+      return 'NOT_ANSWERABLE';
+    }
+    if (command.lastError.startsWith(REVIEW_ALREADY_ANSWERED_ERROR_PREFIX)) {
+      return 'ALREADY_ANSWERED';
+    }
   }
   return deliveryFromCommandStatus(command.status);
 }
@@ -1565,4 +2351,199 @@ function mirrorOf(review: {
     answeredAt: review.answeredAt?.toISOString() ?? null,
     answeredByUserId: review.answeredByUserId,
   };
+}
+
+/**
+ * Item do parceiro -> item da consulta ao vivo.
+ *
+ * Os campos do Review v2 (status, replies, version...) vem do adapter; quando
+ * ele ainda nao os le, a tela recebe null/[] — "o parceiro nao mandou", nunca
+ * um valor plausivel inventado aqui.
+ */
+function liveItemOf(
+  item: PartnerReviewItem,
+  mirrorIds: ReadonlyMap<string, string>,
+): ChannelReviewLiveItem {
+  const replies = liveReplies(item.replies);
+  const order = liveOrder(item.order);
+  // A resposta da loja: a do adapter, ou a ULTIMA resposta MERCHANT da
+  // conversa (a edicao dentro dos 10 minutos vira uma resposta nova).
+  const merchantReply = [...replies]
+    .reverse()
+    .find((reply) => reply.from?.toUpperCase() === 'MERCHANT');
+  const adapterAnswerText = item.answer?.text?.trim() || null;
+  const answerText = adapterAnswerText ?? (merchantReply?.text.trim() || null);
+  const answerCreatedAt = adapterAnswerText
+    ? (item.answer?.createdAt ?? null)
+    : (merchantReply?.createdAt ?? null);
+  const status = liveString(item.status);
+  return {
+    externalId: item.id,
+    mirrorId: mirrorIds.get(item.id) ?? null,
+    rating: typeof item.rating === 'number' ? item.rating : null,
+    comment: item.comment ?? null,
+    customerName: item.customerName ?? null,
+    orderId: item.orderId ?? order?.id ?? null,
+    createdAt: item.createdAt ?? null,
+    answered:
+      item.answered === true || answerText !== null || status === 'REPLIED',
+    answer: answerText
+      ? { text: answerText, createdAt: answerCreatedAt }
+      : null,
+    status,
+    visibility: liveString(item.visibility),
+    version: liveString(item.version),
+    replies,
+    order,
+    questions: liveQuestions(item.questions),
+    surveyId: liveString(item.surveyId),
+  };
+}
+
+/** Texto curto do parceiro: string nao vazia ou numero; o resto vira null. */
+function liveString(value: unknown): string | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : null;
+  }
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, 191) : null;
+}
+
+function liveRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/** `replies[]` -> so as entradas com texto; `from`/`createdAt` crus. */
+function liveReplies(raw: unknown): ChannelReviewReply[] {
+  if (!Array.isArray(raw)) return [];
+  const replies: ChannelReviewReply[] = [];
+  for (const entry of raw) {
+    const reply = liveRecord(entry);
+    if (!reply || typeof reply.text !== 'string') continue;
+    replies.push({
+      text: reply.text.slice(0, REVIEW_LIVE_ANSWER_HARD_MAX),
+      from: liveString(reply.from),
+      createdAt: liveString(reply.createdAt),
+    });
+  }
+  return replies;
+}
+
+function liveOrder(raw: unknown): ChannelReviewOrderRef | null {
+  const order = liveRecord(raw);
+  if (!order) return null;
+  const ref = {
+    id: liveString(order.id),
+    shortId: liveString(order.shortId),
+    createdAt: liveString(order.createdAt),
+  };
+  return ref.id === null && ref.shortId === null && ref.createdAt === null
+    ? null
+    : ref;
+}
+
+function liveQuestions(raw: unknown): ChannelReviewQuestion[] {
+  if (!Array.isArray(raw)) return [];
+  const questions: ChannelReviewQuestion[] = [];
+  for (const entry of raw) {
+    const question = liveRecord(entry);
+    if (!question) continue;
+    const answers = Array.isArray(question.answers) ? question.answers : [];
+    questions.push({
+      id: liveString(question.id),
+      type: liveString(question.type),
+      title: liveString(question.title),
+      answers: answers
+        .map((answer) => liveRecord(answer))
+        .filter((answer): answer is Record<string, unknown> => answer !== null)
+        .map((answer) => ({
+          id: liveString(answer.id),
+          title: liveString(answer.title),
+        })),
+    });
+  }
+  return questions;
+}
+
+/**
+ * Erro do adaptador -> erro HTTP da consulta ao vivo.
+ *
+ * Corpo: `{ code, partnerCode, message, partnerStatus }`. `code` e o NOSSO
+ * (estavel, a tela traduz), `partnerCode` e o codigo do adaptador e `message`
+ * carrega o texto DO PARCEIRO. Na homologacao a recusa do iFood e a resposta
+ * que o avaliador quer ver — "pageSize must be <= 50", o 409 do estado, o 400
+ * do texto —, nunca um "erro generico".
+ *
+ * O 409 do ESTADO (so NOT_REPLIED aceita resposta) tem codigo proprio,
+ * separado do "ja respondida": sao recusas diferentes para o dono.
+ */
+export function liveHttpError(error: unknown): HttpException {
+  if (error instanceof HttpException) return error;
+  const partnerCode = reviewErrorCode(error);
+  const partnerStatus =
+    error instanceof IntegrationAdapterError
+      ? (error.httpStatus ?? null)
+      : null;
+  const message =
+    error instanceof Error && error.message
+      ? error.message.slice(0, 500)
+      : 'Falha ao falar com o iFood.';
+  const body = (code: string) => ({
+    code,
+    partnerCode,
+    message,
+    partnerStatus,
+  });
+  switch (partnerCode) {
+    case 'IFOOD_REVIEW_NOT_FOUND':
+      return new NotFoundException(body('CHANNEL_REVIEW_PARTNER_NOT_FOUND'));
+    case 'IFOOD_REVIEW_STATUS_NOT_ANSWERABLE':
+      return new HttpException(
+        body('CHANNEL_REVIEW_STATUS_NOT_ANSWERABLE'),
+        partnerStatus === 422 ? 422 : 409,
+      );
+    case 'IFOOD_REVIEW_ALREADY_ANSWERED':
+      return new ConflictException(body('CHANNEL_REVIEW_ALREADY_ANSWERED'));
+    case 'IFOOD_REVIEW_ANSWER_UNPROCESSABLE':
+      return new UnprocessableEntityException(
+        body('CHANNEL_REVIEW_ANSWER_UNPROCESSABLE'),
+      );
+  }
+  if (partnerStatus === 400) {
+    // O teto de pagina do parceiro e um cenario proprio da homologacao.
+    return new BadRequestException(
+      body(
+        /pageSize/i.test(message)
+          ? 'CHANNEL_REVIEW_PAGE_SIZE_REJECTED'
+          : 'CHANNEL_REVIEW_PARTNER_REJECTED',
+      ),
+    );
+  }
+  // Validacao local do adaptador (nada saiu para o parceiro).
+  if (
+    partnerCode.endsWith('_INVALID') ||
+    partnerCode.endsWith('_TOO_SHORT') ||
+    partnerCode.endsWith('_TOO_LONG') ||
+    partnerCode === 'IFOOD_REVIEW_WINDOW_TOO_OLD'
+  ) {
+    return new BadRequestException(body(partnerCode));
+  }
+  return new BadGatewayException(body(partnerCode));
+}
+
+function isLiveReviewCommand(
+  payload: unknown,
+): payload is { via: 'live'; text: string } {
+  return Boolean(
+    payload &&
+    typeof payload === 'object' &&
+    !Array.isArray(payload) &&
+    'via' in payload &&
+    payload.via === 'live' &&
+    'text' in payload &&
+    typeof payload.text === 'string',
+  );
 }

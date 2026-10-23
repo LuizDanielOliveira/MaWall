@@ -38,6 +38,30 @@ test("o ensaio exige os dois commits completos e diferentes", () => {
     B,
   ]);
   assert.equal(parsed.databaseAdminUrl, null);
+  assert.equal(parsed.previousBackupEngine, "previous");
+});
+
+test("motor corrigido para backup previo exige escolha explicita, sem fallback", () => {
+  const args = [
+    "--postgres-bin",
+    "/pg",
+    "--evidence-dir",
+    "/ev",
+    "--current-sha",
+    A,
+    "--previous-sha",
+    B,
+  ];
+  assert.equal(
+    parseOptions([...args, "--previous-backup-engine", "current"])
+      .previousBackupEngine,
+    "current",
+  );
+  for (const value of ["auto", "fallback", "skip", "CURRENT"])
+    assert.throws(
+      () => parseOptions([...args, "--previous-backup-engine", value]),
+      /PREVIOUS_BACKUP_ENGINE_INVALID/u,
+    );
 });
 
 test("servidor compartilhado: so loopback, sempre com URL e prefixo juntos", () => {

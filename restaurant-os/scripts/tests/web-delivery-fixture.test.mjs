@@ -13,6 +13,11 @@ function fixtureClient({
   const context = createContext({
     URL,
     Response,
+    navigator: Object.create({
+      get onLine() {
+        return false;
+      },
+    }),
     location: {
       pathname,
       href: `http://quality.invalid${pathname}`,
@@ -47,6 +52,21 @@ function fixtureClient({
     context,
   };
 }
+
+test("successful API fixture declares online independently of the isolated runner", async () => {
+  const client = fixtureClient();
+  assert.equal(client.context.navigator.onLine, true);
+  assert.equal((await client.get("/api/products")).status, 200);
+  Object.defineProperty(client.context.navigator, "onLine", {
+    configurable: true,
+    value: false,
+  });
+  assert.equal(
+    client.context.navigator.onLine,
+    false,
+    "dedicated offline scenarios can still override the fixture signal",
+  );
+});
 
 test("map snapshot preserves the current visual fixture for default, false and true query values", async () => {
   const client = fixtureClient();

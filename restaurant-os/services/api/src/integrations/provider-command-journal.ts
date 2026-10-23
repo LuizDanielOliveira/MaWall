@@ -109,6 +109,9 @@ export const PROVIDER_COMMAND_REPLAY_SAFETY: Readonly<
   // secao por nome)". Reenviar depois de um silencio poe "Bebidas" duas vezes
   // na vitrine do cliente, e a segunda so sai na mao, pelo Portal.
   CREATE_CATALOG_CATEGORY: 'REQUIRES_CONFIRMATION',
+  // PUT estrutural assincrono: um lote aceito ainda pode aplicar seus efeitos.
+  // Confirme pelo recibo/GET ou reconciliacao; nunca repita a publicacao na duvida.
+  PUBLISH_CATALOG_ITEM: 'REQUIRES_CONFIRMATION',
 
   // Transicoes do ciclo do pedido. Sao as tres duplicatas que o dono nomeou:
   // confirmar duas vezes, despachar duas vezes, cancelar duas vezes.

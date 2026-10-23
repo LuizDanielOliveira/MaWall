@@ -13,6 +13,9 @@ import {
   ORDER_DETAIL_UNAVAILABLE_CODE,
   assignDriverBody,
   buildShippingExternalOrderPayload,
+  describeReviewError,
+  parseReview,
+  parseReviewSummary,
   IFOOD_IMMEDIATE_DELIVERY_ASSUMED_MS,
   IFOOD_ORDER_READ_BUDGET_CODE,
   IFOOD_ORDER_STALE_AFTER_DELIVERY_MS,
@@ -1951,14 +1954,23 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
     it('pausa o complemento por PATCH /options/status com o nosso id', async () => {
       const { adapter, calls } = buildAdapter({
         ...catalogStubs(),
-        '/options/status': [{ status: 200 }],
+        '/options/status': [{ status: 202, body: { batchId: 'option-batch' } }],
+        '/batch/': [
+          {
+            status: 200,
+            body: {
+              status: 'COMPLETED',
+              results: [{ resourceId: 'mod-1', result: 'SUCCESS' }],
+            },
+          },
+        ],
       });
 
       const outcome = await adapter.sendCommand(context, pauseOption);
 
       expect(outcome).toEqual({
         kind: 'SUCCESS',
-        providerRef: 'OPTION:UNAVAILABLE:mod-1',
+        providerRef: 'option-batch',
       });
       const patch = calls.find((call) => call.url.endsWith('/options/status'));
       expect(patch?.method).toBe('PATCH');
@@ -1977,7 +1989,16 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       // complemento ficaria pausado na loja.
       const { adapter, calls } = buildAdapter({
         ...catalogStubs(),
-        '/options/status': [{ status: 200 }],
+        '/options/status': [{ status: 202, body: { batchId: 'option-batch' } }],
+        '/batch/': [
+          {
+            status: 200,
+            body: {
+              status: 'COMPLETED',
+              results: [{ resourceId: 'mod-1', result: 'SUCCESS' }],
+            },
+          },
+        ],
       });
 
       await adapter.sendCommand(context, pauseOption);
@@ -1989,24 +2010,33 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
 
       expect(outcome).toEqual({
         kind: 'SUCCESS',
-        providerRef: 'OPTION:AVAILABLE:mod-1',
+        providerRef: 'option-batch',
       });
       expect(
         calls.filter((call) => call.url.endsWith('/options/status')).length,
       ).toBe(2);
     });
 
-    it('complemento ja no estado pedido e sucesso SEM PATCH', async () => {
-      const { adapter, calls } = buildAdapter(
-        catalogStubs({ status: 'UNAVAILABLE' }),
+    it('does not infer an option no-op from a cached value', async () => {
+      const { adapter, calls } = buildAdapter({
+        ...catalogStubs({ status: 'UNAVAILABLE' }),
+        '/options/status': [{ status: 202, body: { batchId: 'option-batch' } }],
+        '/batch/': [
+          {
+            status: 200,
+            body: {
+              status: 'COMPLETED',
+              results: [{ resourceId: 'mod-1', result: 'SUCCESS' }],
+            },
+          },
+        ],
+      });
+      expect((await adapter.sendCommand(context, pauseOption)).kind).toBe(
+        'SUCCESS',
       );
-
-      const outcome = await adapter.sendCommand(context, pauseOption);
-
-      expect(outcome.kind).toBe('SUCCESS');
-      expect(calls.some((call) => call.url.endsWith('/options/status'))).toBe(
-        false,
-      );
+      expect(
+        calls.filter((call) => call.url.endsWith('/options/status')),
+      ).toHaveLength(1);
     });
 
     it('complemento fora do catalogo do parceiro e recusa definitiva', async () => {
@@ -2026,7 +2056,16 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
     it('preco do complemento vai em reais no PATCH /options/price', async () => {
       const { adapter, calls } = buildAdapter({
         ...catalogStubs(),
-        '/options/price': [{ status: 200 }],
+        '/options/price': [{ status: 202, body: { batchId: 'option-batch' } }],
+        '/batch/': [
+          {
+            status: 200,
+            body: {
+              status: 'COMPLETED',
+              results: [{ resourceId: 'mod-1', result: 'SUCCESS' }],
+            },
+          },
+        ],
       });
 
       const outcome = await adapter.sendCommand(context, {
@@ -2038,7 +2077,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
 
       expect(outcome).toEqual({
         kind: 'SUCCESS',
-        providerRef: 'OPTION_PRICE:450:mod-1',
+        providerRef: 'option-batch',
       });
       const patch = calls.find((call) => call.url.endsWith('/options/price'));
       expect(patch?.method).toBe('PATCH');
@@ -2064,7 +2103,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       expect(calls).toHaveLength(0);
     });
 
-    it('4xx e recusa classificada; 5xx e transitorio', async () => {
+    it('4xx e recusa classificada; 5xx preserva efeito incerto', async () => {
       const rejected = buildAdapter({
         ...catalogStubs(),
         '/options/status': [
@@ -2086,7 +2125,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       });
       expect(
         (await unavailable.adapter.sendCommand(context, pauseOption)).kind,
-      ).toBe('TRANSIENT');
+      ).toBe('UNKNOWN');
     });
   });
 
@@ -2373,9 +2412,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       });
 
       expect(outcome.kind).toBe('UNKNOWN');
-      expect(outcome.kind === 'UNKNOWN' && outcome.error).toContain(
-        'GET do lote respondeu HTTP 404',
-      );
+      expect(outcome.kind === 'UNKNOWN' && outcome.error).toContain('HTTP 404');
     });
 
     it('o complemento confirmado pelo lote carrega o batchId no recibo', async () => {
@@ -2387,7 +2424,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
 
       expect(await adapter.sendCommand(context, pauseOption)).toEqual({
         kind: 'SUCCESS',
-        providerRef: 'OPTION:UNAVAILABLE:mod-1:lote-9',
+        providerRef: 'lote-9',
       });
     });
 
@@ -2435,9 +2472,16 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         '/items': [{ status: 202, body: { batchId: 'lote-pub' } }],
       });
 
-      expect(await adapter.publishPartnerItem(context, { item: {} })).toEqual({
+      expect(
+        await adapter.publishPartnerItem(context, {
+          item: { id: 'i1' },
+          products: [],
+          optionGroups: [],
+          options: [],
+        }),
+      ).toEqual({
         kind: 'SUCCESS',
-        providerRef: 'item:202:lote-pub',
+        providerRef: 'lote-pub',
       });
       expect(calls.some((call) => call.url.includes('/batch/'))).toBe(true);
     });
@@ -2464,7 +2508,12 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         '/items': [{ status: 202, body: { batchId: 'lote-pub' } }],
       });
 
-      const outcome = await adapter.publishPartnerItem(context, { item: {} });
+      const outcome = await adapter.publishPartnerItem(context, {
+        item: { id: 'i1' },
+        products: [],
+        optionGroups: [],
+        options: [],
+      });
 
       // PERMANENT, e nao SUCCESS: o item subiu, o complemento nao, e um
       // cardapio com complemento faltando nao e um cardapio publicado.
@@ -2851,6 +2900,8 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
                           {
                             id: 'o1',
                             name: 'Ao ponto',
+                            imagePath:
+                              'https://cdn.ifood.com.br/merchant-1/opcao.png',
                             externalCode: 'o1',
                             productId: 'o1',
                             status: 'AVAILABLE',
@@ -2888,10 +2939,26 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
           name: 'Ponto da carne',
           min: 1,
           max: 1,
+          sequence: 0,
           status: 'AVAILABLE',
           options: [
-            { id: 'o1', name: 'Ao ponto', priceCents: 0, status: 'AVAILABLE' },
-            { id: 'o2', name: 'Bacon', priceCents: 550, status: 'UNAVAILABLE' },
+            {
+              id: 'o1',
+              name: 'Ao ponto',
+              productId: 'o1',
+              sequence: 0,
+              priceCents: 0,
+              status: 'AVAILABLE',
+              imagePath: 'https://cdn.ifood.com.br/merchant-1/opcao.png',
+            },
+            {
+              id: 'o2',
+              productId: 'o2',
+              sequence: 1,
+              name: 'Bacon',
+              priceCents: 550,
+              status: 'UNAVAILABLE',
+            },
           ],
         },
       ]);
@@ -4922,11 +4989,17 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
               corporateName: 'Loja Teste LTDA',
               type: 'RESTAURANT',
               status: 'AVAILABLE',
-              averageTicket: 42, // extra da doc: fica de fora
+              averageTicket: 42,
+              exclusive: false,
+              createdAt: '2026-01-15T10:30:00Z',
               operations: [
                 { name: 'DELIVERY', salesChannels: ['IFOOD', 'WHITELABEL'] },
                 // Dialeto antigo: type + salesChannel singular.
                 { type: 'TAKEOUT', salesChannel: 'IFOOD' },
+                {
+                  name: 'DELIVERY_OBJECT',
+                  salesChannels: [{ name: 'MARKETPLACE', enabled: false }],
+                },
                 'INDOOR',
                 { salesChannels: ['IFOOD'] }, // sem nome: descartada
               ],
@@ -4953,9 +5026,17 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         description: null,
         type: 'RESTAURANT',
         status: 'AVAILABLE',
+        averageTicketCents: 4200,
+        exclusive: false,
+        createdAt: '2026-01-15T10:30:00Z',
         operations: [
           { name: 'DELIVERY', salesChannels: ['IFOOD', 'WHITELABEL'] },
           { name: 'TAKEOUT', salesChannels: ['IFOOD'] },
+          {
+            name: 'DELIVERY_OBJECT',
+            salesChannels: ['MARKETPLACE'],
+            salesChannelAvailability: [{ name: 'MARKETPLACE', enabled: false }],
+          },
           { name: 'INDOOR', salesChannels: [] },
         ],
         address: {
@@ -5599,6 +5680,93 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       );
       expect(calls[calls.length - 1].url).not.toContain('pageSize=500');
       expect(page.size).toBe(50);
+      expect(page.requestedSize).toBe(50);
+    });
+
+    it('sem partnerValidatesPageSize, pedir 100 ainda sai como 50 (varredura do espelho)', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [
+          {
+            status: 200,
+            body: { page: 1, size: 50, reviews: [], total: 0, pageCount: 0 },
+          },
+        ],
+      });
+      const page = await adapter.fetchReviews(context, { page: 1, size: 100 });
+      expect(calls[calls.length - 1].url).toContain('pageSize=50');
+      expect(calls[calls.length - 1].url).not.toContain('pageSize=100');
+      expect(page.requestedSize).toBe(50);
+    });
+
+    it('teste de limite (100): com partnerValidatesPageSize o 100 vai CRU e o 400 do parceiro chega legivel', async () => {
+      const ok = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [
+          {
+            status: 200,
+            body: { page: 1, size: 100, reviews: [], total: 0, pageCount: 0 },
+          },
+        ],
+      });
+      const page = await ok.adapter.fetchReviews(context, {
+        page: 1,
+        size: 100,
+        partnerValidatesPageSize: true,
+      });
+      expect(ok.calls[ok.calls.length - 1].url).toContain('pageSize=100');
+      // O que FOI ENVIADO fica registrado, separado do que o parceiro ecoou.
+      expect(page.requestedSize).toBe(100);
+      expect(page.size).toBe(100);
+
+      const rejected = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [
+          { status: 400, body: { error: 'pageSize must be <= 50' } },
+        ],
+      });
+      const error: unknown = await rejected.adapter
+        .fetchReviews(context, {
+          page: 1,
+          size: 100,
+          partnerValidatesPageSize: true,
+        })
+        .catch((caught: unknown) => caught);
+      expect(rejected.calls[rejected.calls.length - 1].url).toContain(
+        'pageSize=100',
+      );
+      expect(error).toBeInstanceOf(IntegrationAdapterError);
+      expect(error).toMatchObject({
+        code: 'IFOOD_REVIEWS_FAILED',
+        httpStatus: 400,
+        retryable: false,
+      });
+      // O texto do parceiro chega inteiro — nada de "erro sem mensagem".
+      expect((error as IntegrationAdapterError).message).toContain(
+        'pageSize must be <= 50',
+      );
+    });
+
+    it('partnerValidatesPageSize ainda barra lixo: inteiro >= 1 com teto de sanidade', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/reviews?': [
+          {
+            status: 200,
+            body: { page: 1, size: 10, reviews: [], total: 0, pageCount: 0 },
+          },
+        ],
+      });
+      await adapter.fetchReviews(context, {
+        size: 100_000,
+        partnerValidatesPageSize: true,
+      });
+      expect(calls[calls.length - 1].url).toContain('pageSize=1000&');
+      await adapter.fetchReviews(context, {
+        size: 0,
+        partnerValidatesPageSize: true,
+      });
+      expect(calls[calls.length - 1].url).toContain('pageSize=10&');
     });
 
     it('fetchReview le UMA avaliacao ao vivo; 404 e IFOOD_REVIEW_NOT_FOUND, 403 e o mesmo tipado da lista', async () => {
@@ -5639,6 +5807,8 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         adapter.fetchReview(context, 'rev-404'),
       ).rejects.toMatchObject({
         code: 'IFOOD_REVIEW_NOT_FOUND',
+        // O status do parceiro segue junto: a tela mostra o 404 dele.
+        httpStatus: 404,
       });
       await expect(
         adapter.fetchReview(context, 'rev-403'),
@@ -5648,6 +5818,24 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       await expect(adapter.fetchReview(context, '  ')).rejects.toMatchObject({
         code: 'IFOOD_REVIEW_ID_INVALID',
       });
+    });
+
+    it('roteiro R2: id 00000000-0000-0000-0000-000000000000 vira o 404 do parceiro, com status', async () => {
+      const zero = '00000000-0000-0000-0000-000000000000';
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        [`/reviews/${zero}`]: [
+          { status: 404, body: { error: 'Review not found' } },
+        ],
+      });
+      await expect(adapter.fetchReview(context, zero)).rejects.toMatchObject({
+        code: 'IFOOD_REVIEW_NOT_FOUND',
+        httpStatus: 404,
+        retryable: false,
+      });
+      expect(calls[calls.length - 1].url).toBe(
+        `https://merchant-api.ifood.com.br/review/v2.0/merchants/merchant-1/reviews/${zero}`,
+      );
     });
 
     it('le a avaliacao e diz que ha proxima pagina pelo pageCount', async () => {
@@ -5691,6 +5879,166 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       });
       // O objeto cru segue inteiro: o espelho grava `payload` sem refazer a chamada.
       expect(page.items[0].raw).toMatchObject({ id: 'rev-1', score: 4 });
+    });
+
+    it('le os campos do CONTRATO: status, visibility, version, replies(from), order.shortId e questions', () => {
+      // Item no formato da doc oficial do Review v2 (lida em 06/10/2026).
+      const review = parseReview({
+        id: 'b6f2c1d0-0000-4000-8000-000000000001',
+        status: 'REPLIED',
+        visibility: 'PUBLIC',
+        version: 3,
+        score: 2,
+        comment: 'Chegou frio',
+        createdAt: '2026-10-01T12:00:00Z',
+        customerName: 'Ana',
+        surveyId: 'survey-1',
+        order: {
+          id: 'order-9',
+          shortId: '4321',
+          createdAt: '2026-10-01T11:00:00Z',
+        },
+        questions: [
+          {
+            id: 'q-1',
+            type: 'MULTIPLE_CHOICE',
+            title: 'O que pode melhorar?',
+            answers: [{ id: 'a-1', title: 'Temperatura' }],
+          },
+        ],
+        replies: [
+          {
+            text: 'Primeira versao da resposta.',
+            from: 'MERCHANT',
+            createdAt: '2026-10-01T13:00:00Z',
+          },
+          {
+            text: 'Ainda estava frio.',
+            from: 'CUSTOMER',
+            createdAt: '2026-10-01T13:30:00Z',
+          },
+          {
+            text: 'Sentimos muito, vamos melhorar.',
+            from: 'merchant',
+            createdAt: '2026-10-01T14:00:00Z',
+          },
+          { from: 'MERCHANT' },
+        ],
+      });
+      expect(review).toMatchObject({
+        id: 'b6f2c1d0-0000-4000-8000-000000000001',
+        status: 'REPLIED',
+        visibility: 'PUBLIC',
+        // Numero vira texto: e versao, nao quantidade.
+        version: '3',
+        rating: 2,
+        comment: 'Chegou frio',
+        customerName: 'Ana',
+        surveyId: 'survey-1',
+        orderId: 'order-9',
+        order: {
+          id: 'order-9',
+          shortId: '4321',
+          createdAt: '2026-10-01T11:00:00Z',
+        },
+        questions: [
+          {
+            id: 'q-1',
+            type: 'MULTIPLE_CHOICE',
+            title: 'O que pode melhorar?',
+            answers: [{ id: 'a-1', title: 'Temperatura' }],
+          },
+        ],
+        answered: true,
+        // A resposta da loja e a ULTIMA mensagem MERCHANT (caixa ignorada).
+        answer: {
+          text: 'Sentimos muito, vamos melhorar.',
+          createdAt: '2026-10-01T14:00:00Z',
+        },
+      });
+      // Mensagem sem texto e descartada; `from` segue cru.
+      expect(review?.replies).toEqual([
+        {
+          text: 'Primeira versao da resposta.',
+          from: 'MERCHANT',
+          createdAt: '2026-10-01T13:00:00Z',
+        },
+        {
+          text: 'Ainda estava frio.',
+          from: 'CUSTOMER',
+          createdAt: '2026-10-01T13:30:00Z',
+        },
+        {
+          text: 'Sentimos muito, vamos melhorar.',
+          from: 'merchant',
+          createdAt: '2026-10-01T14:00:00Z',
+        },
+      ]);
+    });
+
+    it('answered sem flag: mensagem MERCHANT ou status REPLIED respondem; so CUSTOMER nao', () => {
+      expect(
+        parseReview({
+          id: 'r-1',
+          status: 'NOT_REPLIED',
+          replies: [{ text: 'Cadê meu pedido?', from: 'CUSTOMER' }],
+        }),
+      ).toMatchObject({
+        status: 'NOT_REPLIED',
+        answered: false,
+        answer: null,
+      });
+      expect(
+        parseReview({
+          id: 'r-2',
+          status: 'NOT_REPLIED',
+          replies: [{ text: 'Obrigado pelo retorno!', from: 'MERCHANT' }],
+        }),
+      ).toMatchObject({
+        answered: true,
+        answer: { text: 'Obrigado pelo retorno!', createdAt: null },
+      });
+      // REPLIED sem a mensagem na lista: o estado ja e evidencia suficiente.
+      expect(parseReview({ id: 'r-3', status: 'REPLIED' })).toMatchObject({
+        answered: true,
+        answer: null,
+      });
+      // PUBLISHED sem resposta nao e "respondida" — so nao aceita resposta.
+      expect(parseReview({ id: 'r-4', status: 'PUBLISHED' })).toMatchObject({
+        status: 'PUBLISHED',
+        answered: false,
+      });
+      // Flag explicita continua mandando.
+      expect(
+        parseReview({
+          id: 'r-5',
+          answered: false,
+          replies: [{ text: 'Obrigado pelo retorno!', from: 'MERCHANT' }],
+        }),
+      ).toMatchObject({ answered: false });
+    });
+
+    it('campos do contrato ausentes viram null ou lista vazia, nunca invencao', () => {
+      expect(parseReview({ id: 'r-1' })).toMatchObject({
+        status: null,
+        visibility: null,
+        version: null,
+        replies: [],
+        order: null,
+        questions: [],
+        orderId: null,
+        answered: false,
+        answer: null,
+      });
+      // `order` sem nenhum dos tres campos nao vira um pedido vazio.
+      expect(parseReview({ id: 'r-2', order: {} })?.order).toBeNull();
+      // Lixo no lugar das listas nao derruba o item.
+      expect(
+        parseReview({ id: 'r-3', replies: 'x', questions: [null, 1] }),
+      ).toMatchObject({
+        replies: [],
+        questions: [],
+      });
     });
 
     it('ultima pagina nao promete proxima', async () => {
@@ -5842,9 +6190,19 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
           },
         ],
       });
-      await adapter.fetchReviews(context, { dateFrom: '2026-07-25T00:00:00' });
-      const url = decodeURIComponent(calls[calls.length - 1].url);
-      expect(url).toMatch(/dateFrom=\d{4}-\d{2}-\d{2}T[\d:.]+Z/);
+      // A prova e da normalizacao, nao do envelhecimento desta fixture.
+      const clock = jest
+        .spyOn(Date, 'now')
+        .mockReturnValue(Date.parse('2026-07-31T12:00:00.000Z'));
+      try {
+        await adapter.fetchReviews(context, {
+          dateFrom: '2026-07-25T00:00:00',
+        });
+        const url = decodeURIComponent(calls[calls.length - 1].url);
+        expect(url).toMatch(/dateFrom=\d{4}-\d{2}-\d{2}T[\d:.]+Z/);
+      } finally {
+        clock.mockRestore();
+      }
     });
 
     it('data ilegivel e recusada em vez de virar filtro silencioso', async () => {
@@ -5889,6 +6247,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       await expect(adapter.fetchReviewSummary(context)).resolves.toEqual({
         average: 4.7,
         count: 31,
+        validCount: null,
         distribution: { '5': 20, '4': 8 },
       });
     });
@@ -5913,6 +6272,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       await expect(adapter.fetchReviewSummary(context)).resolves.toEqual({
         average: 3.5,
         count: 4,
+        validCount: null,
         distribution: { '5': 2, '1': 2 },
       });
     });
@@ -5926,6 +6286,35 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       await expect(adapter.fetchReviewSummary(context)).resolves.toEqual({
         average: null,
         count: null,
+        validCount: null,
+        distribution: null,
+      });
+    });
+
+    it('le o shape do CONTRATO: {totalReviewsCount, validReviewsCount, score}', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        '/summary': [
+          {
+            status: 200,
+            body: { totalReviewsCount: 42, validReviewsCount: 39, score: 4.6 },
+          },
+        ],
+      });
+      await expect(adapter.fetchReviewSummary(context)).resolves.toEqual({
+        average: 4.6,
+        count: 42,
+        validCount: 39,
+        distribution: null,
+      });
+      expect(calls[calls.length - 1].url).toBe(
+        'https://merchant-api.ifood.com.br/review/v2.0/merchants/merchant-1/summary',
+      );
+      // Funcao pura: corpo que nao e objeto vira "nao sei" em todos os campos.
+      expect(parseReviewSummary(null)).toEqual({
+        average: null,
+        count: null,
+        validCount: null,
         distribution: null,
       });
     });
@@ -5989,20 +6378,112 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       });
     });
 
-    it('409/422 = ja respondida: erro proprio, NAO repetivel — o comando nao pode virar "envie de novo"', async () => {
+    it('409 sem a regra de status = ja respondida: erro proprio, NAO repetivel — o comando nao pode virar "envie de novo"', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        answers: [
+          { status: 409, body: { errorMessage: 'Review already answered' } },
+        ],
+      });
+      const error: unknown = await adapter
+        .answerReview(context, 'rev-1', 'Obrigado pelo retorno!')
+        .catch((caught: unknown) => caught);
+      expect(error).toMatchObject({
+        code: 'IFOOD_REVIEW_ALREADY_ANSWERED',
+        retryable: false,
+        httpStatus: 409,
+      });
+      // A mensagem do parceiro vai junto.
+      expect((error as IntegrationAdapterError).message).toContain(
+        'Review already answered',
+      );
+    });
+
+    it('409 OU 422 "must have status NOT_REPLIED" = estado que nao aceita resposta, distinto de "ja respondida"', async () => {
       for (const status of [409, 422]) {
         const { adapter } = buildAdapter({
           '/oauth/token': [TOKEN_OK],
           answers: [
-            { status, body: { errorMessage: 'Review already answered' } },
+            {
+              status,
+              body: {
+                error:
+                  'Review must have status NOT_REPLIED to receive an answer',
+              },
+            },
           ],
+        });
+        const error: unknown = await adapter
+          .answerReview(context, 'rev-1', 'Obrigado pelo retorno!')
+          .catch((caught: unknown) => caught);
+        expect(error).toMatchObject({
+          code: 'IFOOD_REVIEW_STATUS_NOT_ANSWERABLE',
+          retryable: false,
+          httpStatus: status,
+        });
+        expect((error as IntegrationAdapterError).message).toBe(
+          `O iFood nao aceita resposta nesta avaliacao (HTTP ${status}): Review must have status NOT_REPLIED to receive an answer`,
+        );
+      }
+    });
+
+    it('422 sem a regra de status = conteudo recusado (texto improprio), NAO repetivel', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        answers: [
+          { status: 422, body: { error: 'text contains improper content' } },
+        ],
+      });
+      const error: unknown = await adapter
+        .answerReview(context, 'rev-1', 'Obrigado pelo retorno!')
+        .catch((caught: unknown) => caught);
+      expect(error).toMatchObject({
+        code: 'IFOOD_REVIEW_ANSWER_UNPROCESSABLE',
+        retryable: false,
+        httpStatus: 422,
+      });
+      expect((error as IntegrationAdapterError).message).toContain(
+        'text contains improper content',
+      );
+    });
+
+    it('400 `{"error": "..."}` do contrato chega com o texto do parceiro e o status', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        answers: [
+          {
+            status: 400,
+            body: { error: 'text must be between 10 and 300 characters' },
+          },
+        ],
+      });
+      const error: unknown = await adapter
+        .answerReview(context, 'rev-1', 'Obrigado', undefined, {
+          partnerValidatesLength: true,
+        })
+        .catch((caught: unknown) => caught);
+      expect(error).toMatchObject({
+        code: 'IFOOD_REVIEW_ANSWER_FAILED',
+        retryable: false,
+        httpStatus: 400,
+      });
+      expect((error as IntegrationAdapterError).message).toContain(
+        'text must be between 10 and 300 characters',
+      );
+      expect((error as IntegrationAdapterError).message).not.toContain(
+        'erro sem mensagem',
+      );
+    });
+
+    it('403 e 404 da resposta tambem levam o status do parceiro', async () => {
+      for (const status of [403, 404]) {
+        const { adapter } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          answers: [{ status, body: {} }],
         });
         await expect(
           adapter.answerReview(context, 'rev-1', 'Obrigado pelo retorno!'),
-        ).rejects.toMatchObject({
-          code: 'IFOOD_REVIEW_ALREADY_ANSWERED',
-          retryable: false,
-        });
+        ).rejects.toMatchObject({ httpStatus: status });
       }
     });
 
@@ -6047,6 +6528,100 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         adapter.answerReview(context, '  ', 'Obrigado pelo retorno!'),
       ).rejects.toMatchObject({ code: 'IFOOD_REVIEW_ANSWER_INVALID' });
       expect(request).not.toHaveBeenCalled();
+    });
+
+    it('caminho ao vivo: texto curto VAI ao parceiro e a recusa dele volta com o status HTTP', async () => {
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        answers: [
+          {
+            status: 400,
+            body: {
+              errorMessage:
+                'reply should have a minimum of 10 and a max of 300 characters',
+            },
+          },
+        ],
+      });
+      await expect(
+        adapter.answerReview(context, 'rev-1', 'valeu', undefined, {
+          partnerValidatesLength: true,
+        }),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_REVIEW_ANSWER_FAILED',
+        httpStatus: 400,
+      });
+      expect(JSON.parse(String(calls[calls.length - 1].body))).toEqual({
+        text: 'valeu',
+      });
+      // Texto vazio continua sem virar chamada, mesmo no caminho ao vivo.
+      const empty = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        empty.adapter.answerReview(context, 'rev-1', '   ', undefined, {
+          partnerValidatesLength: true,
+        }),
+      ).rejects.toMatchObject({ code: 'IFOOD_REVIEW_ANSWER_TOO_SHORT' });
+      expect(empty.request).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Homologacao Review — o parceiro recusa e a recusa dele chega inteira', () => {
+    it('nao ha diario proprio de requisicoes: os logs vem do Portal do Desenvolvedor do iFood', () => {
+      const adapter = new IfoodAdapter(undefined, undefined);
+      expect('reviewRequestLog' in adapter).toBe(false);
+    });
+
+    it('describeReviewError le `{"error": "<texto>"}` do Review v2 sem mudar as outras formas', () => {
+      expect(describeReviewError({ error: 'x' })).toBe('x');
+      expect(describeReviewError({ error: 'pageSize must be <= 50' })).toBe(
+        'pageSize must be <= 50',
+      );
+      // Corpo vazio continua honesto.
+      expect(describeReviewError({})).toBe('erro sem mensagem');
+      expect(describeReviewError({ error: '   ' })).toBe('erro sem mensagem');
+      // Spring: `error` e so a frase do status; `message` continua mandando.
+      expect(
+        describeReviewError({
+          error: 'Bad Request',
+          message: 'page number must be at least 1',
+        }),
+      ).toBe('page number must be at least 1');
+      // A outra forma do Review v2 segue lida.
+      expect(
+        describeReviewError({
+          errorType: 'Not Found',
+          errorMessage: 'Review not found',
+        }),
+      ).toBe('Review not found');
+    });
+
+    it('janela alem de 90 dias: o caminho ao vivo deixa o PARCEIRO recusar', async () => {
+      const old = new Date(
+        Date.now() - 120 * 24 * 60 * 60 * 1000,
+      ).toISOString();
+      const local = buildAdapter({ '/oauth/token': [TOKEN_OK] });
+      await expect(
+        local.adapter.fetchReviews(context, { dateFrom: old }),
+      ).rejects.toMatchObject({ code: 'IFOOD_REVIEW_WINDOW_TOO_OLD' });
+
+      const live = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'reviews?': [
+          {
+            status: 400,
+            body: { errorMessage: "date filters can't exceed 90 days ago" },
+          },
+        ],
+      });
+      await expect(
+        live.adapter.fetchReviews(context, {
+          dateFrom: old,
+          partnerValidatesWindow: true,
+        }),
+      ).rejects.toMatchObject({
+        code: 'IFOOD_REVIEWS_FAILED',
+        httpStatus: 400,
+      });
     });
   });
 

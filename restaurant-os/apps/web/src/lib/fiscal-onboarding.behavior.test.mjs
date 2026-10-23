@@ -67,6 +67,7 @@ for (const locale of ["pt-BR", "en-US"]) {
       "components/settings/fiscal/FiscalStatusCard.tsx",
       {
         "react-i18next": stub,
+        "../../../ui/formatters": { formatDate: (value) => String(value) },
         "../../../lib/fiscal-api": { FISCAL_CODE_FIELDS: [] },
         "../../../ui/components/RollingNumber": {
           RollingNumber: ({ value }) => h("span", null, value),
@@ -232,6 +233,7 @@ for (const environment of ["HOMOLOGACAO", "PRODUCAO"]) {
       "components/settings/fiscal/FiscalStatusCard.tsx",
       {
         "react-i18next": stub,
+        "../../../ui/formatters": { formatDate: (value) => String(value) },
         "../../../lib/fiscal-api": { FISCAL_CODE_FIELDS: [] },
         "../../../ui/components/RollingNumber": {
           RollingNumber: ({ value }) => h("span", null, value),

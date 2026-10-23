@@ -85,6 +85,7 @@ describe('Onda 3 database invariants', () => {
   });
 
   afterEach(async () => {
+    jest.restoreAllMocks();
     await client.query('ROLLBACK');
   });
 
@@ -1158,6 +1159,19 @@ describe('Onda 3 database invariants', () => {
         registry as never,
         entitlements as never,
       );
+      // Esta prova e da execucao duravel de uma conexao. A frota global inclui
+      // fixtures alheias no banco compartilhado; somente sua eleicao e dublada.
+      const scopedDrain = jest.spyOn(service, 'drainConnectionNow');
+      const scopedSweep = jest
+        .spyOn(service, 'drainDueConnections')
+        .mockImplementation(async (nowValue = new Date()) => {
+          const drained = await service.drainConnectionNow(
+            connection.id,
+            syncTenantId,
+            nowValue,
+          );
+          return { drained: drained ? 1 : 0, connections: 1 };
+        });
       const queued = await service.start({
         tenantId: syncTenantId,
         branchId: syncBranchId,
@@ -1179,6 +1193,14 @@ describe('Onda 3 database invariants', () => {
       ).resolves.toEqual([
         expect.objectContaining({ id: queued.id, status: 'SUCCEEDED' }),
       ]);
+      expect(scopedSweep).toHaveBeenCalledTimes(1);
+      expect(scopedDrain.mock.calls).toEqual([
+        [connection.id, syncTenantId, expect.any(Date)],
+      ]);
+      await expect(scopedSweep.mock.results[0].value).resolves.toEqual({
+        drained: 1,
+        connections: 1,
+      });
       const persistedRun = await prisma.integrationSyncRun.findUnique({
         where: { id: queued.id },
       });

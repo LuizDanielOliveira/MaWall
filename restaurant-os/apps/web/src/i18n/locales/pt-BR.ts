@@ -3096,6 +3096,9 @@ const ptBR = {
         groupCreated: "Grupo criado.",
         optionUpdated: "Opção atualizada.",
         optionCreated: "Opção criada.",
+        availabilitySyncQueued_one: "Sincronização enfileirada para {{count}} canal; {{skipped}} não enfileirados. Aguarde a confirmação do parceiro.",
+        availabilitySyncQueued_other: "Sincronização enfileirada para {{count}} canais; {{skipped}} não enfileirados. Aguarde a confirmação do parceiro.",
+        availabilitySyncEmpty: "Nenhuma solicitação foi enfileirada. Confira os vínculos, as autorizações e as pendências dos canais.",
         optionPaused: "Complemento pausado aqui e nos canais publicados.",
         optionResumed:
           "Complemento voltou a ser oferecido aqui e nos canais publicados.",
@@ -3126,6 +3129,7 @@ const ptBR = {
       optionAvailable: "Disponível",
       optionInactive: "Inativa",
       pauseOption: "Pausar {{name}} aqui e nos canais",
+      syncAvailability: "Sincronizar a disponibilidade atual de {{name}} nos canais",
       resumeOption: "Voltar a oferecer {{name}} aqui e nos canais",
       noSurcharge: "Sem acréscimo",
       choicesExact_one: "{{count}} escolha",

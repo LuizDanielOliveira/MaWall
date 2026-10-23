@@ -259,35 +259,108 @@ describe('drainProviderCommands x kill switch — a fault matrix do funil', () =
     heldPending?: number;
   }) {
     const reader = readerDouble(options);
-    const prisma = {
-      integrationConnection: reader.integrationConnection,
+    const command = {
+      id: 'cmd-1',
+      tenantId: CONN.tenantId,
+      branchId: 'branch-1',
+      connectionId: CONN.id,
+      merchantRef: 'merchant-1',
+      executionRevision: 1,
+      status: 'PENDING',
+      attempts: 0,
+      maxAttempts: 8,
+      type: 'ACCEPT_ORDER',
+      externalId: 'ext-1',
+      idempotencyKey: 'key-1',
+      payload: null,
+      providerRef: null,
+      lastErrorAt: null,
+      respondedAt: null,
+      nextAttemptAt: null,
+      createdAt: new Date('2026-08-06T11:00:00.000Z'),
+      sequence: 1n,
+    };
+    const matchesCommand = (where: FindArgs) =>
+      (
+        [
+          'id',
+          'tenantId',
+          'branchId',
+          'connectionId',
+          'merchantRef',
+          'executionRevision',
+          'type',
+          'externalId',
+          'idempotencyKey',
+          'status',
+          'attempts',
+        ] as const
+      ).every(
+        (field) =>
+          where[field] === undefined || where[field] === command[field],
+      );
+    const client = {
+      $queryRaw: jest.fn((query: { strings: readonly string[] }) =>
+        Promise.resolve([
+          {
+            id: query.strings.join('').includes('SELECT cmd."id"')
+              ? command.id
+              : CONN.id,
+          },
+        ]),
+      ),
+      integrationConnection: {
+        ...reader.integrationConnection,
+        findFirst: jest.fn((args: { where: FindArgs }) =>
+          Promise.resolve(
+            options.status !== null &&
+              args.where.id === CONN.id &&
+              args.where.tenantId === CONN.tenantId &&
+              args.where.branchId === command.branchId
+              ? {
+                  ...CONN,
+                  branchId: command.branchId,
+                  provider: 'ifood',
+                  status: options.status,
+                  executionRevision: command.executionRevision,
+                  config: { merchantId: command.merchantRef },
+                }
+              : null,
+          ),
+        ),
+      },
       integrationAuthorityPolicy: reader.integrationAuthorityPolicy,
       providerCommandJournal: {
-        // count 1 serve ao claim (PENDING -> IN_FLIGHT); o reaper ignora.
-        updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
+        // O mesmo estado sustenta a releitura, o claim e o CAS do desfecho.
+        updateMany: jest.fn((args: { where: FindArgs; data: FindArgs }) => {
+          const matched = matchesCommand(args.where);
+          if (matched) Object.assign(command, args.data);
+          return Promise.resolve({ count: matched ? 1 : 0 });
+        }),
         // O `count` (agregacao) do sinal de represamento — leitura, nao
         // escrita: nao viola o "diario intacto" do gate bloqueado. Zero por
         // padrao para os cenarios de congelamento nao poluirem o console.
         count: jest.fn(() => Promise.resolve(options.heldPending ?? 0)),
-        findMany: jest.fn(() =>
+        findFirst: jest.fn((args: { where: FindArgs }) =>
+          // Uma unica linha na fixture: a consulta de predecessor distinto
+          // nao encontra nada. O candidato precisa passar pelo escopo/CAS.
+          Promise.resolve(matchesCommand(args.where) ? { ...command } : null),
+        ),
+        findMany: jest.fn((args: { where: FindArgs }) =>
           Promise.resolve([
-            {
-              id: 'cmd-1',
-              status: 'PENDING',
-              attempts: 0,
-              maxAttempts: 8,
-              type: 'ACCEPT_ORDER',
-              externalId: 'ext-1',
-              idempotencyKey: 'key-1',
-              payload: null,
-              providerRef: null,
-              lastErrorAt: null,
-              respondedAt: null,
-            },
+            ...(args.where.status === 'PENDING' && command.status === 'PENDING'
+              ? [{ ...command }]
+              : []),
           ]),
         ),
         update: jest.fn(() => Promise.resolve({})),
       },
+    };
+    const prisma = {
+      ...client,
+      $transaction: jest.fn(
+        (callback: (tx: typeof client) => Promise<unknown>) => callback(client),
+      ),
     };
     const adapter = {
       supportedCommands: ['ACCEPT_ORDER'],
@@ -415,12 +488,17 @@ describe('drainProviderCommands x kill switch — a fault matrix do funil', () =
       );
 
       expect(h.adapter.sendCommand).toHaveBeenCalledTimes(1);
-      expect(h.adapter.sendCommand).toHaveBeenCalledWith(expect.anything(), {
-        type: 'ACCEPT_ORDER',
-        externalId: 'ext-1',
-        idempotencyKey: 'key-1',
-        payload: undefined,
-      });
+      // Orders usa a assinatura compartilhada sem receber hooks de catalogo.
+      expect(h.adapter.sendCommand).toHaveBeenCalledWith(
+        expect.anything(),
+        {
+          type: 'ACCEPT_ORDER',
+          externalId: 'ext-1',
+          idempotencyKey: 'key-1',
+          payload: undefined,
+        },
+        undefined,
+      );
     },
   );
 

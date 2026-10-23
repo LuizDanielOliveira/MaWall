@@ -39,6 +39,13 @@ const featureFlagCapability = (key) =>
     allowed: Object.freeze([true]),
   });
 
+const integrationManagementCapability = Object.freeze({
+  anyOf: Object.freeze([
+    releaseCapability("INTEGRATION_WRITES_ENABLED", [true]),
+    releaseCapability("IFOOD_MANAGEMENT_ENABLED", [true]),
+  ]),
+});
+
 const section = ({
   id,
   allOf = [],
@@ -346,14 +353,14 @@ export const SECTION_ACCESS = Object.freeze({
       query("integration-configuration", { allOf: ["settings.manage"] }),
       query("integrations", {
         allOf: ["settings.manage"],
-        capability: releaseCapability("INTEGRATION_WRITES_ENABLED", [true]),
+        capability: integrationManagementCapability,
       }),
     ],
     actions: [
       action("integration-configure", { allOf: ["settings.manage"] }),
       action("integration-manage", {
         allOf: ["settings.manage"],
-        capability: releaseCapability("INTEGRATION_WRITES_ENABLED", [true]),
+        capability: integrationManagementCapability,
       }),
       // Piloto de pedidos do iFood (25/09/2026): quem manda no pedido e o
       // vinculo item do iFood -> produto daqui, sem abrir o pacote amplo.
@@ -364,7 +371,7 @@ export const SECTION_ACCESS = Object.freeze({
       }),
       action("catalog-publish", {
         allOf: ["settings.manage", "menu.manage", "product.view"],
-        capability: releaseCapability("INTEGRATION_WRITES_ENABLED", [true]),
+        capability: integrationManagementCapability,
       }),
     ],
   }),
@@ -531,6 +538,11 @@ function requirementsAllow(requirements, permissionSet) {
 
 function capabilityAllows(capability, context) {
   if (!capability) return true;
+  if (Array.isArray(capability.anyOf)) {
+    return capability.anyOf.some((candidate) =>
+      capabilityAllows(candidate, context),
+    );
+  }
   const source =
     capability.source === "feature-flag"
       ? context.featureFlags

@@ -2604,6 +2604,7 @@ describe('drainProviderCommands: lease do claim IN_FLIGHT', () => {
   function drainHarness() {
     const requeues: UpdateArgs[] = [];
     const prisma = {
+      $queryRaw: jest.fn(() => Promise.resolve([])),
       // O kill switch le status + politica ANTES de qualquer envio: o
       // harness responde "viva e com autoridade" para os cenarios de lease.
       integrationConnection: {
@@ -2636,7 +2637,7 @@ describe('drainProviderCommands: lease do claim IN_FLIGHT', () => {
     return { prisma, adapter, requeues };
   }
 
-  it('devolve a PENDING o IN_FLIGHT mais velho que o lease ANTES de drenar', async () => {
+  it('retém como FAILED o aceite com claim expirado e efeito desconhecido, ANTES de drenar', async () => {
     const h = drainHarness();
     const now = new Date('2026-07-31T12:00:00.000Z');
 
@@ -2664,10 +2665,15 @@ describe('drainProviderCommands: lease do claim IN_FLIGHT', () => {
           lt: new Date(now.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
         },
       },
-      data: { status: 'PENDING' },
+      data: {
+        status: 'FAILED',
+        lastError: 'PROVIDER_COMMAND_OUTCOME_UNKNOWN_AFTER_CLAIM_EXPIRY',
+        lastErrorAt: now,
+        nextAttemptAt: null,
+      },
     });
-    // E roda antes da eleicao dos devidos: o comando requeuado ja e elegivel
-    // NESTE drain, nao so no proximo.
+    // A duvida fica preservada ANTES da eleicao: lease expirado nao prova
+    // que o parceiro deixou de receber o aceite.
     const requeueOrder =
       h.prisma.providerCommandJournal.updateMany.mock.invocationCallOrder[0];
     const electionOrder =
@@ -2689,6 +2695,65 @@ describe('drainProviderCommands: lease do claim IN_FLIGHT', () => {
     );
     expect(h.prisma.providerCommandJournal.updateMany).not.toHaveBeenCalled();
   });
+
+  it('limits production queue election to approved modules and never replays a live Review response', async () => {
+    const h = drainHarness();
+    const now = new Date();
+    const adapter = {
+      ...h.adapter,
+      provider: 'ifood',
+      supportedCommands: [
+        'ACCEPT_ORDER',
+        'ANSWER_REVIEW',
+        'PAUSE_CATALOG_ITEM',
+      ],
+    };
+    await drainProviderCommands(
+      h.prisma as never,
+      adapter as never,
+      {
+        ifoodProductionExecution: true,
+        executionRevision: 3,
+        config: { merchantId: 'merchant' },
+      } as never,
+      CONN,
+      now,
+      ['REVIEW'],
+    );
+    expect(h.requeues[0]).toMatchObject({
+      where: {
+        tenantId: 'tenant-1',
+        connectionId: 'conn-1',
+        type: 'ANSWER_REVIEW',
+        status: 'IN_FLIGHT',
+        payload: { path: ['via'], equals: 'live' },
+      },
+      data: {
+        status: 'FAILED',
+        lastError: 'IFOOD_REVIEW_LIVE_OUTCOME_UNKNOWN',
+      },
+    });
+    expect(h.requeues[1]).toMatchObject({
+      where: {
+        type: { in: ['ANSWER_REVIEW'] },
+        executionRevision: 3,
+        merchantRef: 'merchant',
+        AND: [expect.any(Object)],
+      },
+      data: { status: 'PENDING' },
+    });
+    expect(
+      h.prisma.providerCommandJournal.findMany.mock.calls[0]?.[0],
+    ).toMatchObject({
+      where: {
+        type: { in: ['ANSWER_REVIEW'] },
+        executionRevision: 3,
+        merchantRef: 'merchant',
+        AND: [expect.any(Object)],
+      },
+    });
+    expect(adapter.sendCommand).not.toHaveBeenCalled();
+  });
 });
 
 /**
@@ -2707,7 +2772,10 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
   type JournalRow = {
     id: string;
     tenantId: string;
+    branchId: string;
     connectionId: string;
+    merchantRef: string;
+    executionRevision: number | null;
     status: string;
     type: string;
     externalId: string;
@@ -2720,6 +2788,8 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
     lastErrorAt: Date | null;
     nextAttemptAt: Date | null;
     respondedAt: Date | null;
+    createdAt: Date;
+    sequence: bigint;
     updatedAt: Date;
   };
 
@@ -2727,7 +2797,10 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
     return {
       id: 'cmd-1',
       tenantId: CONN.tenantId,
+      branchId: 'branch-1',
       connectionId: CONN.id,
+      merchantRef: 'merchant-1',
+      executionRevision: null,
       status: 'PENDING',
       type: 'DISPATCH_ORDER',
       externalId: 'order-1',
@@ -2740,6 +2813,8 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
       lastErrorAt: null,
       nextAttemptAt: null,
       respondedAt: null,
+      createdAt: new Date('2026-07-31T11:00:00.000Z'),
+      sequence: 1n,
       updatedAt: new Date('2026-07-31T11:00:00.000Z'),
       ...overrides,
     };
@@ -2751,15 +2826,78 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
    */
   function journalHarness(seed: JournalRow) {
     const rows = [seed];
-    const prisma = {
+    const client = {
+      $queryRaw: jest.fn((query: { strings: readonly string[] }) =>
+        Promise.resolve(
+          query.strings.join('').includes('SELECT cmd."id"')
+            ? rows.map(({ id }) => ({ id }))
+            : [{ id: CONN.id }],
+        ),
+      ),
       integrationConnection: {
         findUnique: jest.fn(() => Promise.resolve({ status: 'ACTIVE' })),
+        findFirst: jest.fn((args: FindArgs) =>
+          Promise.resolve(
+            args.where?.id === CONN.id &&
+              args.where.tenantId === CONN.tenantId &&
+              args.where.branchId === seed.branchId
+              ? {
+                  ...CONN,
+                  branchId: seed.branchId,
+                  provider: 'ifood',
+                  status: 'ACTIVE',
+                  executionRevision: 1,
+                  config: { merchantId: seed.merchantRef },
+                }
+              : null,
+          ),
+        ),
       },
       integrationAuthorityPolicy: {
         findUnique: jest.fn(() => Promise.resolve(SOR_POLICY_ROW)),
       },
       providerCommandJournal: {
         count: jest.fn(() => Promise.resolve(0)),
+        findFirst: jest.fn((args: FindArgs) => {
+          const where = args.where ?? {};
+          // Este harness tem UMA linha; nao existe predecessor distinto.
+          // A concorrencia entre linhas e provada pela suite PostgreSQL.
+          if (typeof where.id !== 'string') return Promise.resolve(null);
+          return Promise.resolve(
+            rows.find((item) => {
+              const matchesIdentity = (
+                [
+                  'id',
+                  'tenantId',
+                  'branchId',
+                  'connectionId',
+                  'merchantRef',
+                  'executionRevision',
+                  'type',
+                  'externalId',
+                  'idempotencyKey',
+                  'status',
+                  'attempts',
+                ] as const
+              ).every(
+                (field) =>
+                  where[field] === undefined || item[field] === where[field],
+              );
+              const due = where.OR as
+                Array<{ nextAttemptAt: null | { lte: Date } }> | undefined;
+              return (
+                matchesIdentity &&
+                (!due ||
+                  due.some(({ nextAttemptAt }) =>
+                    nextAttemptAt === null
+                      ? item.nextAttemptAt === null
+                      : item.nextAttemptAt !== null &&
+                        item.nextAttemptAt <= nextAttemptAt.lte,
+                  ))
+              );
+            }) ?? null,
+          );
+        }),
         updateMany: jest.fn((args: UpdateArgs) => {
           // O reaper (status IN_FLIGHT + updatedAt antigo) e o claim (id +
           // status PENDING) entram pelo mesmo metodo; o filtro os separa.
@@ -2767,6 +2905,14 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
           const target = rows.filter((item) => {
             if (where.id && item.id !== where.id) return false;
             if (where.status && item.status !== where.status) return false;
+            const type = where.type as string | { in: string[] } | undefined;
+            if (
+              type &&
+              (typeof type === 'string'
+                ? item.type !== type
+                : !type.in.includes(item.type))
+            )
+              return false;
             if (where.updatedAt) {
               const bound = (where.updatedAt as { lt: Date }).lt;
               if (item.updatedAt.getTime() >= bound.getTime()) return false;
@@ -2780,14 +2926,19 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
         }),
         findMany: jest.fn((args: FindArgs) => {
           const where = (args.where ?? {}) as Args & {
-            type?: { in: string[] };
+            type?: string | { in: string[] };
             OR?: Array<{ nextAttemptAt: null | { lte: Date } }>;
           };
           const now = where.OR?.[1]?.nextAttemptAt as { lte: Date } | undefined;
           return Promise.resolve(
             rows.filter((item) => {
               if (item.status !== where.status) return false;
-              if (where.type && !where.type.in.includes(item.type)) {
+              if (
+                where.type &&
+                (typeof where.type === 'string'
+                  ? item.type !== where.type
+                  : !where.type.in.includes(item.type))
+              ) {
                 return false;
               }
               if (!item.nextAttemptAt) return true;
@@ -2802,12 +2953,86 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
         }),
       },
     };
+    const prisma = {
+      ...client,
+      $transaction: jest.fn(
+        (callback: (tx: typeof client) => Promise<unknown>) => callback(client),
+      ),
+    };
     return { prisma, rows };
   }
 
   const first = new Date('2026-07-31T12:00:00.000Z');
   /** Bem depois de qualquer backoff: nada aqui falha por espera. */
   const later = new Date('2026-07-31T13:00:00.000Z');
+
+  it('claim orfao de despacho vira UNKNOWN sem novo envio, mesmo depois de outro ciclo', async () => {
+    const h = journalHarness(row({ status: 'IN_FLIGHT' }));
+    const adapter = {
+      supportedCommands: ['DISPATCH_ORDER'],
+      sendCommand: jest.fn(() => Promise.resolve({ kind: 'SUCCESS' })),
+    };
+    await drainProviderCommands(
+      h.prisma as never,
+      adapter as never,
+      {} as never,
+      CONN,
+      first,
+    );
+    await drainProviderCommands(
+      h.prisma as never,
+      adapter as never,
+      {} as never,
+      CONN,
+      later,
+    );
+    expect(adapter.sendCommand).not.toHaveBeenCalled();
+    expect(h.rows[0]).toMatchObject({
+      status: 'FAILED',
+      lastError: 'PROVIDER_COMMAND_OUTCOME_UNKNOWN_AFTER_CLAIM_EXPIRY',
+      lastErrorAt: first,
+      nextAttemptAt: null,
+      respondedAt: null,
+      idempotencyKey: 'chave-estavel-1',
+    });
+  });
+
+  it('claim orfao de ACK replay-safe volta a PENDING e pode concluir no mesmo ciclo', async () => {
+    const h = journalHarness(
+      row({ status: 'IN_FLIGHT', type: 'ACKNOWLEDGE_EVENTS' }),
+    );
+    const adapter = {
+      supportedCommands: ['ACKNOWLEDGE_EVENTS'],
+      sendCommand: jest.fn(() =>
+        Promise.resolve({ kind: 'SUCCESS', providerRef: 'ack-events' }),
+      ),
+    };
+    await drainProviderCommands(
+      h.prisma as never,
+      adapter as never,
+      {} as never,
+      CONN,
+      first,
+    );
+    expect(adapter.sendCommand).toHaveBeenCalledTimes(1);
+    expect(h.rows[0]).toMatchObject({
+      status: 'SUCCEEDED',
+      providerRef: 'ack-events',
+      lastError: null,
+    });
+    expect(h.prisma.providerCommandJournal.updateMany).toHaveBeenCalledWith({
+      where: {
+        tenantId: CONN.tenantId,
+        connectionId: CONN.id,
+        status: 'IN_FLIGHT',
+        type: { in: ['ACKNOWLEDGE_EVENTS'] },
+        updatedAt: {
+          lt: new Date(first.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
+        },
+      },
+      data: { status: 'PENDING' },
+    });
+  });
 
   it('nao reexecuta no parceiro o comando cuja resposta se perdeu', async () => {
     const h = journalHarness(row());
@@ -2900,42 +3125,8 @@ describe('drainProviderCommands: timeout depois do parceiro aceitar', () => {
     expect(h.rows[0].providerRef).toBe('ack-1');
   });
 
-  /**
-   * Comando que CONVERGE por reenvio nao paga o preco da parada: reaplicar um
-   * status absoluto de catalogo leva ao mesmo lugar, e segurar isso deixaria
-   * item esgotado a venda por medo de um efeito que nao duplica.
-   */
-  it('reenvia efeito desconhecido quando o reenvio converge', async () => {
-    const h = journalHarness(row({ type: 'PAUSE_CATALOG_ITEM' }));
-    const adapter = {
-      supportedCommands: ['PAUSE_CATALOG_ITEM'],
-      sendCommand: jest.fn(() => {
-        if (adapter.sendCommand.mock.calls.length === 1) {
-          return Promise.reject(new Error('socket hang up'));
-        }
-        return Promise.resolve({ kind: 'SUCCESS', providerRef: 'ack-2' });
-      }),
-    };
-
-    await drainProviderCommands(
-      h.prisma as never,
-      adapter as never,
-      {} as never,
-      CONN,
-      first,
-    );
-    expect(h.rows[0].status).toBe('PENDING');
-
-    await drainProviderCommands(
-      h.prisma as never,
-      adapter as never,
-      {} as never,
-      CONN,
-      later,
-    );
-    expect(adapter.sendCommand).toHaveBeenCalledTimes(2);
-    expect(h.rows[0].status).toBe('SUCCEEDED');
-  });
+  // All six catalog mutations now stop at the first unknown async effect;
+  // catalog-command-batch.spec and its PG suite prove settlement and ordering.
 
   /*
    * REQUEST_CANCELLATION recusado pelo parceiro nao pode ser mudo: o pedido
@@ -3050,6 +3241,7 @@ describe('drainDueConnections: escoamento desacoplado do sucesso do sync', () =>
   };
 
   type DrainPrisma = {
+    $queryRaw: jest.Mock<Promise<never[]>, unknown[]>;
     integrationConnection: {
       findMany: jest.Mock<Promise<ConnectionRow[]>, [FindArgs]>;
       findUnique: jest.Mock<Promise<{ status: string }>, [FindArgs]>;
@@ -3091,10 +3283,11 @@ describe('drainDueConnections: escoamento desacoplado do sucesso do sync', () =>
   }
 
   function harness(connections: ConnectionRow[]) {
-    // O reaper de IN_FLIGHT e a PRIMEIRA escrita de `drainProviderCommands`:
-    // contar as chamadas dele conta as conexoes efetivamente drenadas.
+    // Os ramos do reaper separam efeitos incertos de comandos replay-safe.
+    // O ramo FAILED do ACCEPT_ORDER conta as conexoes efetivamente drenadas.
     const reaped: UpdateArgs[] = [];
     const prisma: DrainPrisma = {
+      $queryRaw: jest.fn(() => Promise.resolve([])),
       integrationConnection: {
         findMany: jest.fn<Promise<ConnectionRow[]>, [FindArgs]>(() =>
           Promise.resolve(connections),
@@ -3158,9 +3351,25 @@ describe('drainDueConnections: escoamento desacoplado do sucesso do sync', () =>
     });
     // A terceira so e drenada porque a segunda ficou contida no proprio
     // try/catch: parceiro de uma filial fora do ar nao pode travar as outras.
-    expect(h.reaped.map((call) => call.where.connectionId)).toEqual([
-      'conn-1',
-      'conn-3',
+    expect(
+      h.reaped
+        .filter((call) => call.data.status === 'FAILED')
+        .map((call) => ({
+          connectionId: call.where.connectionId,
+          type: call.where.type,
+          lastError: call.data.lastError,
+        })),
+    ).toEqual([
+      {
+        connectionId: 'conn-1',
+        type: { in: ['ACCEPT_ORDER'] },
+        lastError: 'PROVIDER_COMMAND_OUTCOME_UNKNOWN_AFTER_CLAIM_EXPIRY',
+      },
+      {
+        connectionId: 'conn-3',
+        type: { in: ['ACCEPT_ORDER'] },
+        lastError: 'PROVIDER_COMMAND_OUTCOME_UNKNOWN_AFTER_CLAIM_EXPIRY',
+      },
     ]);
   });
 
@@ -4000,9 +4209,34 @@ describe('RTP do parceiro no diario (A-12)', () => {
     expect(partnerLine?.update).toEqual({});
     // E fecha a linha nossa pendente/falhada/rejeitada do mesmo comando.
     const closed = h.journalUpdates.find(
-      (entry) => entry.data?.status === 'SUCCEEDED',
+      (entry) =>
+        entry.data?.status === 'SUCCEEDED' &&
+        entry.where.type === 'READY_TO_PICKUP',
     );
     expect(closed?.where).toMatchObject({ type: 'READY_TO_PICKUP' });
+    // A prova do parceiro tambem fecha preparo incerto, inclusive o envio
+    // ainda em voo, cujo desfecho tardio nao pode vencer a prova recebida.
+    const preparation = h.journalUpdates.find(
+      (entry) => entry.where.type === 'START_PREPARATION',
+    );
+    expect(preparation?.where).toEqual({
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      connectionId: 'conn-1',
+      merchantRef: 'merchant-1',
+      externalId: 'ext-1',
+      type: 'START_PREPARATION',
+      status: { in: ['PENDING', 'IN_FLIGHT', 'FAILED', 'REJECTED'] },
+    });
+    const respondedAt = preparation?.data.respondedAt;
+    expect(respondedAt).toBeInstanceOf(Date);
+    expect(preparation?.data).toEqual({
+      status: 'SUCCEEDED',
+      providerRef: 'partner-event:READY',
+      respondedAt,
+      nextAttemptAt: null,
+      lastError: null,
+    });
   });
 });
 

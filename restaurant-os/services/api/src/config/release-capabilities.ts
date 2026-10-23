@@ -50,6 +50,11 @@ export const RELEASE_CAPABILITY_DEFINITIONS = {
   },
   AI_MODE: { kind: 'ai-mode', scope: 'global', safeDefault: 'off' },
   IFOOD_ENABLED: { kind: 'boolean', scope: 'global', safeDefault: false },
+  IFOOD_MANAGEMENT_ENABLED: {
+    kind: 'boolean',
+    scope: 'global',
+    safeDefault: false,
+  },
   IFOOD_ORDERS_ENABLED: {
     kind: 'boolean',
     scope: 'global',
@@ -150,6 +155,7 @@ export type ReleaseCapabilities = {
   PUBLIC_VOUCHER_ON_DELIVERY: boolean;
   AI_MODE: AiMode;
   IFOOD_ENABLED: boolean;
+  IFOOD_MANAGEMENT_ENABLED: boolean;
   IFOOD_ORDERS_ENABLED: boolean;
   INTEGRATION_WRITES_ENABLED: boolean;
   IMPERSONATION_ENABLED: boolean;
@@ -727,6 +733,9 @@ export function resolveReleaseCapabilities(
     AI_MODE: effectiveAiMode,
     IFOOD_ENABLED:
       configuredBoolean(values.IFOOD_ENABLED, false) && integrationWrites,
+    IFOOD_MANAGEMENT_ENABLED:
+      configuredBoolean(values.IFOOD_MANAGEMENT_ENABLED, false) &&
+      values.INTEGRATION_SYNC_ENABLED === 'true',
     IFOOD_ORDERS_ENABLED:
       configuredBoolean(values.IFOOD_ORDERS_ENABLED, false) &&
       values.INTEGRATION_SYNC_ENABLED === 'true',
@@ -864,6 +873,9 @@ export function releaseCapabilityIssues(
   const issues: ReleaseCapabilityIssue[] = [];
   for (const key of RELEASE_CAPABILITY_KEYS) {
     const value = values[key];
+    // Additive opt-in: older deployments do not need an environment edit to
+    // keep management disabled. Invalid explicit values still fail closed.
+    if (key === 'IFOOD_MANAGEMENT_ENABLED' && value === undefined) continue;
     if (typeof value !== 'string' || value.trim() === '') {
       addIssue(issues, 'RELEASE_CAPABILITY_REQUIRED', key);
     } else if (
@@ -1053,6 +1065,10 @@ function requestedReleaseCapabilities(
     ),
     AI_MODE: aiMode(values.AI_MODE),
     IFOOD_ENABLED: configuredBoolean(values.IFOOD_ENABLED, false),
+    IFOOD_MANAGEMENT_ENABLED: configuredBoolean(
+      values.IFOOD_MANAGEMENT_ENABLED,
+      false,
+    ),
     IFOOD_ORDERS_ENABLED: configuredBoolean(values.IFOOD_ORDERS_ENABLED, false),
     INTEGRATION_WRITES_ENABLED: configuredBoolean(
       values.INTEGRATION_WRITES_ENABLED,

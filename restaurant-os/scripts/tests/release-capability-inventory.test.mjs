@@ -67,9 +67,11 @@ test("a arvore de verdade passa — senao os casos vermelhos nao valem nada", as
   t.after(() => rm(destino, { recursive: true, force: true }));
   const { code, saida } = rodar(destino);
   assert.equal(code, 0, saida);
+  // 22: IFOOD_MANAGEMENT_ENABLED (Merchant/Review/Catalog), ligada por decisao
+  // do dono em 22/10/2026, com concessoes por modulo preservadas;
   // 21: TERMINAL_ORDERS (cobranca Orders na Smart, 15/10/2026) entra desligada;
   // 20: password account access is independently gated while SMS stays off.
-  assert.match(saida, /21 capacidades declaradas nos 5 servicos/);
+  assert.match(saida, /22 capacidades declaradas nos 5 servicos/);
 });
 
 test("O INCIDENTE DE 18/09: capacidade na API e ausente nos quatro workers", async (t) => {

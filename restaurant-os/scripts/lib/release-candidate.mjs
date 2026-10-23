@@ -330,6 +330,10 @@ export const BETA_PROFILE = Object.freeze({
   // "false" ate a primeira loja autorizada. Decisao e reversao em
   // docs/releases/ifood-pedidos-decisao-do-dono-2026-09-25.md.
   IFOOD_ORDERS_ENABLED: "true",
+  // Decisao do dono de 22/10/2026: gestao iFood ligada em todos os servicos.
+  // Merchant, Review e Catalog continuam exigindo grant por modulo, loja e
+  // conexao; habilitar a superficie nao certifica nem autoriza o provedor.
+  IFOOD_MANAGEMENT_ENABLED: "true",
   INTEGRATION_WRITES_ENABLED: "false",
   IMPERSONATION_ENABLED: "false",
   SELF_SERVICE_ONBOARDING: "false",
@@ -383,6 +387,7 @@ export const FULL_CAPABILITY_SANDBOX_CAPABILITIES = Object.freeze({
   AI_MODE: "autonomous",
   IFOOD_ENABLED: "true",
   IFOOD_ORDERS_ENABLED: "true",
+  IFOOD_MANAGEMENT_ENABLED: "true",
   INTEGRATION_WRITES_ENABLED: "true",
   IMPERSONATION_ENABLED: "true",
   SELF_SERVICE_ONBOARDING: "true",
@@ -921,7 +926,7 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     statementSha256:
       "e18b593c1d6cb1f921dcf29fa7da70f6c84e9758aa6bb628b8019eebe3fae417",
     rationale:
-      "adiciona somente CREATE_CATALOG_CATEGORY ao diario, sem default ou backfill; o writer sincrono existe, mas a porta CatalogPublicationController permanece atras de INTEGRATION_WRITES_ENABLED hard-off durante N-1",
+      "adiciona somente CREATE_CATALOG_CATEGORY ao diario, sem default ou backfill; a porta CatalogPublicationController exige IFOOD_MANAGEMENT_ENABLED e grant Catalog por conexao/loja. A flag esta true por decisao do dono de 22/10/2026; nao se presume hard-off para rollback: o ensaio N-1 e a concessao do modulo continuam sendo evidencias separadas",
   },
   {
     path: "services/api/prisma/migrations/20260817230000_pix_online_metodo_proprio/migration.sql",

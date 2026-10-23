@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { readCatalogSource } from "./locale-catalog.mjs";
 import { loadComponent } from "./test-support/component-harness.mjs";
 import { GRANT_WARNING_DAYS } from "./ifood-production-grant-ui.js";
@@ -104,12 +105,108 @@ test("identidade mudada tambem acende: o motor emite reason STALE com a funcao d
     motor,
     /'Emita uma nova autorização em Pedidos do iFood no console da plataforma\.'/,
   );
-  // O quadro do console: a mesma identidade e as mesmas cinco comparacoes.
+  // O motor monitora Orders; um grant de gestao nunca substitui o de polling.
+  assert.match(motor, /module: 'ORDERS',/);
+  // O quadro usa as mesmas cinco comparacoes, mas deriva a identidade de
+  // cada modulo antes de comparar. Orders preserva a identidade historica.
   assert.match(quadro, /resolveIfoodConnectionIdentity\(/);
   assert.match(
     quadro,
-    /ifoodGrantSourceMismatch\(grant, identity, connection\)/,
+    /ifoodGrantSourceMismatch\(grant, moduleIdentity, connection\)/,
   );
+  const overview = quadro.slice(
+    quadro.indexOf("async overview("),
+    quadro.indexOf("async issue("),
+  );
+  assert.match(overview, /for \(const module of IFOOD_PRODUCTION_MODULES\)/);
+  assert.match(
+    overview,
+    /credentialFingerprint:\s*ifoodModuleCredentialFingerprint\(\s*identity\.credentialFingerprint,\s*this\.grantKey\(\),\s*module,?\s*\)/,
+  );
+  assert.match(
+    overview,
+    /integrationProductionGrant\.findFirst\(\{\s*where:\s*\{\s*tenantId,\s*branchId: connection\.branchId,\s*connectionId: connection\.id,\s*provider: 'ifood',\s*module,\s*revokedAt: null,/,
+  );
+});
+
+test("a identidade real preserva Orders e rejeita grants de outro modulo como STALE", () => {
+  const server = (path) =>
+    loadComponent(
+      fileURLToPath(
+        new URL(`../../../../services/api/src/${path}`, import.meta.url),
+      ),
+    );
+  const {
+    IFOOD_PRODUCTION_MODULES,
+    ifoodCredentialFingerprint,
+    ifoodModuleCredentialFingerprint,
+  } = server("integrations/ifood-production-policy.ts");
+  const { ifoodGrantRowState } = server(
+    "integrations/ifood-production-grant-expiry.ts",
+  );
+  assert.deepEqual(IFOOD_PRODUCTION_MODULES, [
+    "ORDERS",
+    "MERCHANT",
+    "REVIEW",
+    "CATALOG",
+  ]);
+  const key = Buffer.alloc(32, 7).toString("base64");
+  const base = ifoodCredentialFingerprint(
+    {
+      clientId: "test-app",
+      clientSecret: "synthetic-test-secret",
+    },
+    key,
+  );
+  const identities = IFOOD_PRODUCTION_MODULES.map((module) => ({
+    clientId: "test-app",
+    merchantId: "test-store",
+    credentialFingerprint: ifoodModuleCredentialFingerprint(base, key, module),
+  }));
+  assert.equal(identities[0].credentialFingerprint, base);
+  assert.equal(
+    new Set(identities.map((identity) => identity.credentialFingerprint)).size,
+    4,
+  );
+  const connection = { adapterVersion: 1, executionRevision: 2 };
+  for (const [index, module] of IFOOD_PRODUCTION_MODULES.entries()) {
+    const identity = identities[index];
+    const input = {
+      identityError: null,
+      identity,
+      connection,
+      now: new Date("2026-10-22T12:00:00Z"),
+      grant: {
+        ...identity,
+        ...connection,
+        expiresAt: new Date("2026-11-01T12:00:00Z"),
+      },
+    };
+    assert.equal(
+      ifoodGrantRowState(input),
+      "VALID",
+      `${module}: identidade propria`,
+    );
+    assert.equal(
+      ifoodGrantRowState({
+        ...input,
+        connection: { ...connection, executionRevision: 3 },
+      }),
+      "STALE",
+      `${module}: revisao alterada`,
+    );
+    assert.equal(
+      ifoodGrantRowState({
+        ...input,
+        grant: {
+          ...input.grant,
+          ...identities[(index + 1) % identities.length],
+        },
+      }),
+      "STALE",
+      `${module}: grant de outro modulo`,
+    );
+  }
 });
 
 test("a tela diz onde renovar, nos dois idiomas, sem botao morto", async () => {

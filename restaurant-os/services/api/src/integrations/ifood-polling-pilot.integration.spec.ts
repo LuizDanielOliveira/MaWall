@@ -62,7 +62,9 @@ import {
  *   `assertConnectionExecutionPolicy` sao no-op — a politica de execucao
  *   (modo, escopo do segredo) NAO esta em prova aqui;
  * - entitlements (sempre habilitado), realtime (`emitToBranch` capturado),
- *   baixa de estoque e geocodificador (ambos vazios).
+ *   baixa de estoque e geocodificador (ambos vazios);
+ * - somente a eleicao global de `drainDueConnections`: a fixture a troca
+ *   pelo `drainConnectionNow` REAL da conexao capturada neste piloto.
  *
  * O que fica FORA, dito por inteiro:
  * - o ack do polling NAO passa pelo diario fora de producao (o registro
@@ -389,6 +391,20 @@ describe('piloto do iFood por polling (banco real)', () => {
       // O satelite que enfileira START_PREPARATION e DISPATCH_ORDER no tick.
       progress,
     );
+    // O scheduler continua drenando de verdade, mas nao pode consumir os
+    // comandos de fixtures alheias quando sua janela de 5 s vencer.
+    const scopedConnectionId = connectionId;
+    const scopedTenantId = tenantId;
+    const scopedSweep = jest
+      .spyOn(sync, 'drainDueConnections')
+      .mockImplementation(async (nowValue) => {
+        const drained = await sync.drainConnectionNow(
+          scopedConnectionId,
+          scopedTenantId,
+          nowValue,
+        );
+        return { drained: drained ? 1 : 0, connections: 1 };
+      });
     // StockService e geocodificador dublados pelo MESMO motivo do spec de
     // revisao: a baixa de estoque exige ficha tecnica e tem suite propria;
     // rede nao entra em teste de banco. O endereco vem do espelho.
@@ -410,6 +426,7 @@ describe('piloto do iFood por polling (banco real)', () => {
     return {
       transport,
       sync,
+      scopedSweep,
       review,
       progress,
       productLinks,
@@ -519,6 +536,7 @@ describe('piloto do iFood por polling (banco real)', () => {
         persisted: 1,
         executionRevision: EXECUTION_REVISION,
       });
+      expect(pilot.scopedSweep).toHaveBeenCalledTimes(1);
 
       // O fio: token, polling com o merchant no header dedicado, UMA leitura
       // do detalhe e o ack do evento DEPOIS do commit.
@@ -699,15 +717,16 @@ describe('piloto do iFood por polling (banco real)', () => {
         }),
       ]);
 
-      // ===== 4. Saiu para entrega: o tick elege preparo e despacho =====
+      // ===== 4. Saiu para entrega: os satelites enfileiram os comandos =====
       // A transicao da Central de Rotas tem suite propria; aqui o carimbo e
       // escrito a mao e o que esta em prova e a varredura que o le.
       await prisma.deliveryOrder.update({
         where: { orderId },
         data: { status: 'DISPATCHED', dispatchedAt: new Date() },
       });
-      // Nenhuma execucao pendente: o tick so roda os satelites. A ordem entre
-      // os dois upserts e a do ciclo de vida — preparo antes de despacho.
+      // Chama os mesmos satelites reais na ordem do scheduler, sem o dreno.
+      // PENDING so e um contrato antes do escoamento: processPending pode
+      // drenar no mesmo tick quando a janela de 5 s vencer.
       // As varreduras sao cross-tenant e o banco e partilhado: ate 27/09/2026
       // a eleicao era "os 50 vinculos mais velhos da plataforma", e as 300
       // entregas do caso C10 da logistica reversa, quando aquela suite rodava
@@ -715,9 +734,11 @@ describe('piloto do iFood por polling (banco real)', () => {
       // conexao (`channel-order-progress.service.ts`), o vinculo desta
       // conexao e o primeiro dela e entra na rodada, qualquer que seja o
       // acumulo das outras.
-      await expect(
-        scheduler(() => pilot.sync.processPending(1)),
-      ).resolves.toEqual([]);
+      await scheduler(async () => {
+        await pilot.progress.startPreparationForProducingOrders();
+        await pilot.progress.dispatchDepartedOrders();
+      });
+      expect(orderActions(pilot.transport)).toEqual(['confirm']);
       expect(await commands()).toEqual([
         expect.objectContaining({ type: ProviderCommandType.ACCEPT_ORDER }),
         expect.objectContaining({
@@ -742,6 +763,12 @@ describe('piloto do iFood por polling (banco real)', () => {
       ).resolves.toBe(1);
 
       // ===== 5. Escoamento: startPreparation e dispatch, nesta ordem =====
+      // O ciclo completo pode escoar agora; o dreno explicito cobre tambem
+      // o caminho em que a janela ainda nao venceu. Nenhuma afirmacao abaixo
+      // depende de qual deles enviou os comandos.
+      await expect(
+        scheduler(() => pilot.sync.processPending(1)),
+      ).resolves.toEqual([]);
       await expect(
         scheduler(() => pilot.sync.drainConnectionNow(connectionId, tenantId)),
       ).resolves.toBe(true);
@@ -995,14 +1022,28 @@ describe('piloto do iFood por polling (banco real)', () => {
       where: { orderId: link.orderId },
       data: { status: 'DISPATCHED', dispatchedAt: new Date() },
     });
-    await expect(
-      scheduler(() => pilot.sync.processPending(1)),
-    ).resolves.toEqual([]);
+    // Nao roda processPending aqui: seu dreno poderia enviar o par antes
+    // de a fixture impor a colisao de timestamps e trocar as sequencias.
+    await scheduler(async () => {
+      await pilot.progress.startPreparationForProducingOrders();
+      await pilot.progress.dispatchDepartedOrders();
+    });
 
     const rows = await prisma.providerCommandJournal.findMany({
       where: { connectionId, type: { in: lifecyclePair } },
-      select: { id: true, type: true, createdAt: true, sequence: true },
+      select: {
+        id: true,
+        type: true,
+        status: true,
+        createdAt: true,
+        sequence: true,
+      },
     });
+    expect(rows.map(({ status }) => status)).toEqual([
+      ProviderCommandStatus.PENDING,
+      ProviderCommandStatus.PENDING,
+    ]);
+    expect(orderActions(pilot.transport)).toEqual(['confirm']);
     const byType = (type: ProviderCommandType) => {
       const row = rows.find((candidate) => candidate.type === type);
       if (!row) throw new Error(`${type} nao foi enfileirado pelo tick`);

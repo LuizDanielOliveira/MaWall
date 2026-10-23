@@ -451,8 +451,18 @@ export function salesReportToCsv(report: FinanceSalesReport): string {
   const money = (cents: number | null) =>
     cents === null ? '' : (cents / 100).toFixed(2);
   const cell = (value: string | null | undefined) => {
-    const text = value ?? '';
-    return /[;"\n]/u.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    let text = value ?? '';
+    // Text from the partner must stay text when opened in a spreadsheet.
+    // Monetary columns bypass this helper: negative debits remain numbers.
+    let start = 0;
+    while (
+      start < text.length &&
+      (text.charCodeAt(start) <= 0x1f || /\s/u.test(text[start]))
+    ) {
+      start += 1;
+    }
+    if (/^[=+\-@]/u.test(text.slice(start))) text = `'${text}`;
+    return /[;"\r\n]/u.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const lines = [SALES_CSV_SIGN_NOTE, header.join(';')];
   for (const row of report.rows) {

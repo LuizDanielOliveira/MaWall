@@ -52,6 +52,7 @@ export type ReleaseCapabilities = Readonly<{
   AI_MODE: "off" | "shadow" | "read-only" | "confirm" | "autonomous";
   IFOOD_ENABLED: boolean;
   IFOOD_ORDERS_ENABLED: boolean;
+  IFOOD_MANAGEMENT_ENABLED: boolean;
   INTEGRATION_WRITES_ENABLED: boolean;
   IMPERSONATION_ENABLED: boolean;
   SELF_SERVICE_ONBOARDING: boolean;

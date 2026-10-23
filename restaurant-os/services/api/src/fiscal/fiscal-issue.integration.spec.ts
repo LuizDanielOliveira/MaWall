@@ -33,6 +33,7 @@ import {
 } from './documents/fiscal-xml-storage';
 import { FiscalBillClosedEffect } from './emission/fiscal-bill-closed.effect';
 import { FiscalCancellationService } from './emission/fiscal-cancellation.service';
+import { authorizedXmlFixture } from './emission/testing/authorized-xml.fixture';
 import { FiscalDanfeService } from './documents/fiscal-danfe.service';
 import { toFiscalDocumentView } from './documents/fiscal-document.view';
 import { fiscalDocumentsCsv } from './fiscal-documents.service';
@@ -204,23 +205,22 @@ const naoEncontrada: FocusScriptEntry = {
 
 const xmlOk: FocusScriptEntry = { status: 200, body: XML };
 
-/** O XML autorizado com o protocolo da SEFAZ (`dhRecbto` em -03:00). */
+/** XML from the synthetic provider, bound to the requested fiscal identity. */
 function xmlComProtocolo(
   recebidoEm: Date,
   protocol = '135260000000001',
   environment: 'HOMOLOGACAO' | 'PRODUCAO' = 'HOMOLOGACAO',
+  accessKey?: string,
 ): FocusScriptEntry {
-  const local = new Date(recebidoEm.getTime() - 3 * 60 * 60_000)
-    .toISOString()
-    .slice(0, 19);
   return {
     status: 200,
-    body:
-      '<?xml version="1.0" encoding="UTF-8"?><nfeProc versao="4.00">' +
-      `<protNFe versao="4.00"><infProt><tpAmb>${environment === 'PRODUCAO' ? 1 : 2}</tpAmb>` +
-      `<dhRecbto>${local}-03:00</dhRecbto>` +
-      `<nProt>${protocol}</nProt><cStat>100</cStat></infProt></protNFe>` +
-      '</nfeProc>',
+    body: {
+      fiscalFixture: true,
+      authorizedAt: recebidoEm,
+      protocol,
+      environment,
+      accessKey,
+    },
   };
 }
 
@@ -302,6 +302,45 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
 
   function kit(env: Record<string, string> = OPEN_CEILING): Kit {
     const transport = new FakeFocusNfeTransport();
+    const request = transport.request.bind(transport);
+    // Old scenarios only scripted an empty <nfeProc/>. The provider fixture
+    // now returns a complete identity-bound document instead of weakening
+    // production validation to accept these placeholder bytes.
+    transport.request = async (input) => {
+      const response = await request(input);
+      const descriptor = response.body as {
+        fiscalFixture?: boolean;
+        authorizedAt?: Date;
+        protocol?: string;
+        environment?: 'HOMOLOGACAO' | 'PRODUCAO';
+        accessKey?: string;
+      } | null;
+      if (response.body !== XML && !descriptor?.fiscalFixture) return response;
+      const accessKey = /([0-9A-Z]{44})-nfe\.xml$/u.exec(
+        new URL(input.url).pathname,
+      )?.[1];
+      const document = accessKey
+        ? await prisma.fiscalDocument.findFirst({ where: { accessKey } })
+        : null;
+      if (!document)
+        throw new Error(
+          'Synthetic authorization XML requires a stored fiscal identity',
+        );
+      return {
+        ...response,
+        body: authorizedXmlFixture({
+          accessKey: descriptor?.accessKey ?? accessKey!,
+          environment:
+            descriptor?.environment ??
+            (document.sefazEnvironment as 'HOMOLOGACAO' | 'PRODUCAO'),
+          protocol: descriptor?.protocol ?? document.authorizationProtocol!,
+          totalCents: document.totalCents,
+          recipientTaxId: document.recipientTaxId,
+          authorizedAt:
+            descriptor?.authorizedAt ?? document.authorizedAt ?? undefined,
+        }),
+      };
+    };
     const store = new InMemoryFiscalXmlStore();
     const repository = new FiscalDocumentRepository(prisma);
     const enqueued: Kit['enqueued'] = [];
@@ -1105,7 +1144,9 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
         xmlKey,
         document.xmlSha256 as string,
       );
-      expect(stored.toString('utf8')).toBe(XML);
+      expect(stored.toString('utf8')).toContain(
+        `<chNFe>${chave(numero)}</chNFe>`,
+      );
 
       // O pedido a Focus: o `ref` da nota, o token da empresa no Basic e o
       // dinheiro com troco.
@@ -1999,12 +2040,145 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
       });
       expect(comXml.xmlStorageKey).toBe(key);
       const bytes = await k.store.get(branch, key, comXml.xmlSha256 as string);
-      expect(bytes.toString('utf8')).toBe(XML);
+      expect(bytes.toString('utf8')).toContain('<cStat>100</cStat>');
       const guardados = (await eventsOf(branch, comXml.id)).filter(
         ({ type }) => type === 'XML_STORED',
       );
       expect(guardados).toHaveLength(1);
       expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'HTML 200, XML de outra identidade e XML malformado nunca ocupam a chave imutavel; recupera o correto',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const numero = nextNumber++;
+      const k = kit();
+      k.transport.push('issueNfce', autorizada(numero));
+      k.transport.push('getNfce', autorizada(numero, 200));
+      k.transport.push(
+        'downloadXml',
+        {
+          status: 200,
+          body: '<html><body>Temporary gateway failure</body></html>',
+        },
+        {
+          status: 200,
+          body: authorizedXmlFixture({ accessKey: chave(numero + 1) }),
+        },
+        { status: 200, body: '<nfeProc><NFe>' },
+        xmlOk,
+      );
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'AUTHORIZED',
+        xml: 'FAILED',
+      });
+      for (let retry = 0; retry < 2; retry += 1) {
+        const [pending] = await documentsOf(branch, billId);
+        expect(pending.xmlStorageKey).toBeNull();
+        expect(
+          (await eventsOf(branch, pending.id)).filter(
+            (event) => event.type === 'XML_STORED',
+          ),
+        ).toHaveLength(0);
+        await lookedAgo(pending.id, 2 * 60_000);
+        expect(await sweep(k.service)).toMatchObject({ xml: 0 });
+      }
+      const [pending] = await documentsOf(branch, billId);
+      await lookedAgo(pending.id, 2 * 60_000);
+      expect(await sweep(k.service)).toMatchObject({ xml: 1 });
+      const [recovered] = await documentsOf(branch, billId);
+      expect(recovered.xmlStorageKey).toBe(
+        buildFiscalXmlKey({
+          scope: branch,
+          accessKey: chave(numero),
+          kind: 'AUTHORIZATION',
+        }),
+      );
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+      k.transport.assertEveryCallScripted();
+    },
+  );
+
+  ti(
+    'XML legado invalido e preservado, validacao concorrente registra uma quarentena e reparo usa hash imutavel',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const numero = nextNumber++;
+      const k = kit();
+      k.transport.push('issueNfce', autorizada(numero));
+      k.transport.push('downloadXml', { status: 503 }, xmlOk);
+      k.transport.push('getNfce', autorizada(numero, 200));
+      await issue(k, branch, billId);
+      const [document] = await documentsOf(branch, billId);
+      const legacyKey = buildFiscalXmlKey({
+        scope: branch,
+        accessKey: chave(numero),
+        kind: 'AUTHORIZATION',
+      });
+      const invalidXml = Buffer.from(
+        '<html><body>Old provider gateway response</body></html>',
+      );
+      const legacy = await k.store.put(branch, legacyKey, invalidXml);
+      await harness.runInTenant(branch.tenantId, () =>
+        prisma.fiscalDocument.update({
+          where: { id: document.id },
+          data: { xmlStorageKey: legacy.key, xmlSha256: legacy.sha256 },
+        }),
+      );
+      const danfe = new FiscalDanfeService(prisma, k.store);
+      const reads = await Promise.allSettled(
+        [1, 2].map(() =>
+          harness.runInTenant(branch.tenantId, () =>
+            danfe.danfe({ sub: 'cashier', ...branch } as never, document.id),
+          ),
+        ),
+      );
+      expect(reads.every((result) => result.status === 'rejected')).toBe(true);
+      const quarantines = (await eventsOf(branch, document.id)).filter(
+        (event) =>
+          (event.detail as { reason?: string } | null)?.reason ===
+          'XML_IDENTITY_INVALID',
+      );
+      expect(quarantines).toHaveLength(1);
+      expect(await k.store.get(branch, legacy.key, legacy.sha256)).toEqual(
+        invalidXml,
+      );
+      await lookedAgo(document.id, 2 * 60_000);
+      expect(await sweep(k.service)).toMatchObject({ xml: 1 });
+      const [repaired] = await documentsOf(branch, billId);
+      expect(repaired.xmlStorageKey).toBe(
+        legacyKey.replace('-nfce.xml', `-nfce-${repaired.xmlSha256}.xml`),
+      );
+      expect(await k.store.get(branch, legacy.key, legacy.sha256)).toEqual(
+        invalidXml,
+      );
+      const printed = await harness.runInTenant(branch.tenantId, () =>
+        danfe.danfe({ sub: 'cashier', ...branch } as never, document.id),
+      );
+      expect(printed.data.totalCents).toBe(2500);
+      expect(
+        (await eventsOf(branch, document.id)).filter(
+          (event) => event.type === 'XML_STORED',
+        ),
+      ).toHaveLength(1);
+      // The expanded database CHECK still binds the revision to its actual hash.
+      await expect(
+        harness.runInTenant(branch.tenantId, () =>
+          prisma.fiscalDocument.update({
+            where: { id: document.id },
+            data: {
+              xmlStorageKey: repaired.xmlStorageKey!.replace(
+                repaired.xmlSha256!,
+                '0'.repeat(64),
+              ),
+            },
+          }),
+        ),
+      ).rejects.toThrow();
     },
   );
 
@@ -3577,10 +3751,10 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
       k.transport.push('issueNfce', autorizada(numero));
       k.transport.push('downloadXml', {
         status: 200,
-        body:
-          '<?xml version="1.0" encoding="UTF-8"?><nfeProc versao="4.00"><NFe><infNFe>' +
-          '<total><ICMSTot><vNF>25.00</vNF><vTotTrib>3.45</vTotTrib></ICMSTot></total>' +
-          '</infNFe></NFe></nfeProc>',
+        body: authorizedXmlFixture({
+          accessKey: chave(numero),
+          changeCents: 2500,
+        }),
       });
       expect(await issue(k, branch, billId)).toMatchObject({
         outcome: 'AUTHORIZED',
@@ -3642,6 +3816,96 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
           Buffer.from([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]),
         ),
       ).toBe(true);
+    },
+  );
+
+  ti(
+    'DANFE historico permanece identico depois de alterar ou remover perfil e tributos; outro tenant nao le',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        payments: [{ method: 'CASH', amountCents: 25000 }],
+        quantity: 10,
+      });
+      const numero = nextNumber++;
+      const k = kit();
+      k.transport.push('issueNfce', autorizada(numero));
+      k.transport.push('downloadXml', {
+        status: 200,
+        body: authorizedXmlFixture({
+          accessKey: chave(numero),
+          quantity: '10',
+          totalCents: 25000,
+        }),
+      });
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'AUTHORIZED',
+        xml: 'STORED',
+      });
+      const [document] = await documentsOf(branch, billId);
+      const service = new FiscalDanfeService(prisma, k.store);
+      const user = { sub: 'cashier', ...branch } as never;
+      const before = await harness.runInTenant(branch.tenantId, () =>
+        service.danfe(user, document.id),
+      );
+      await harness.runInTenant(branch.tenantId, async () => {
+        await prisma.branchFiscalProfile.update({
+          where: {
+            tenantId_branchId: {
+              tenantId: branch.tenantId,
+              branchId: branch.branchId,
+            },
+          },
+          data: {
+            legalName: 'Nome alterado',
+            addressStreet: 'Rua alterada',
+            sefazEnvironment: 'PRODUCAO',
+            issuanceEnabledAt: null,
+          },
+        });
+        await prisma.product.update({
+          where: { id: branch.productId },
+          data: { sku: 'OUTRO', name: 'Outro produto' },
+        });
+        await prisma.categoryFiscalCode.deleteMany({
+          where: { tenantId: branch.tenantId, branchId: branch.branchId },
+        });
+      });
+      const after = await harness.runInTenant(branch.tenantId, () =>
+        service.danfe(user, document.id),
+      );
+      expect(after.data).toEqual(before.data);
+      expect(after.branch).toEqual(before.branch);
+      expect(Buffer.from(renderEnvelopeToEscPos(after))).toEqual(
+        Buffer.from(renderEnvelopeToEscPos(before)),
+      );
+      expect(after.data.items[0].quantity).toBe('10');
+      await harness.runInTenant(branch.tenantId, () =>
+        prisma.branchFiscalProfile.deleteMany({
+          where: { tenantId: branch.tenantId, branchId: branch.branchId },
+        }),
+      );
+      expect(
+        (
+          await harness.runInTenant(branch.tenantId, () =>
+            service.danfe(user, document.id),
+          )
+        ).data,
+      ).toEqual(before.data);
+      await expect(
+        harness.runInTenant(otherTenantId, () =>
+          service.danfe(
+            {
+              sub: 'cashier',
+              tenantId: otherTenantId,
+              branchId: branch.branchId,
+            } as never,
+            document.id,
+          ),
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'FISCAL_DOCUMENT_NOT_FOUND' },
+      });
     },
   );
 

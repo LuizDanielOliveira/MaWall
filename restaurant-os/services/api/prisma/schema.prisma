@@ -7571,7 +7571,7 @@ model IntegrationConnection {
   @@index([tenantId, branchId, provider, status])
 }
 
-/// Explicit platform approval for one iFood Orders/Events source generation.
+/// Explicit platform approval for one iFood module and source generation.
 /// Config, health, authority policy and ACTIVE status never substitute this grant.
 model IntegrationProductionGrant {
   id                            String   @id @default(uuid())
@@ -7579,6 +7579,8 @@ model IntegrationProductionGrant {
   branchId                      String
   connectionId                  String
   provider                      String
+  /// Existing grants remain ORDERS; management always needs its own evidence.
+  module                        String   @default("ORDERS")
   clientId                      String
   merchantId                    String
   adapterVersion                Int
@@ -7604,6 +7606,7 @@ model IntegrationProductionGrant {
   connection IntegrationConnection @relation(fields: [tenantId, branchId, connectionId], references: [tenantId, branchId, id], onDelete: Restrict, map: "IntegrationProductionGrant_scope_fkey")
 
   @@index([tenantId, branchId, connectionId, revokedAt])
+  @@index([tenantId, branchId, connectionId, module, revokedAt], map: "IntegrationProductionGrant_scope_module_idx")
 }
 
 model IntegrationSyncCursor {
@@ -7993,6 +7996,10 @@ enum ProviderCommandType {
   /// guarda o `catalogId` e `externalId` o nome normalizado da secao — o mesmo
   /// trio (merchantRef, externalId, type) que o indice de alvo ja usa.
   CREATE_CATALOG_CATEGORY
+  /// Durable receipt for one complete item publication. Never automatically
+  /// resent: an accepted PUT is reconciled by GET, and owns every item/option
+  /// resource touched until its final outcome is known.
+  PUBLISH_CATALOG_ITEM
   /// Resposta da LOJA ao pedido de cancelamento do CLIENTE
   /// (CONSUMER_CANCELLATION_REQUESTED no polling): POST
   /// /orders/{id}/acceptCancellation ou /denyCancellation. Enfileirados como

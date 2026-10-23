@@ -1,9 +1,19 @@
+import { randomUUID } from 'node:crypto';
 import { ProviderCommandStatus, ProviderCommandType } from '@prisma/client';
 import {
   commandOutcomeFromError,
   type AdapterContext,
   type IntegrationAdapter,
+  type AdapterCommand,
+  type CatalogCommandOutcome,
+  type CatalogCommandReceipt,
+  type CatalogRemoteReceipt,
 } from './contracts/integration-adapter';
+import {
+  isCatalogBatchCommand,
+  isCatalogMutationCommand,
+  validCatalogCommandBatch,
+} from './catalog-command-batch';
 import {
   ProviderCommandUnsupportedError,
   assertCommandSupported,
@@ -62,6 +72,13 @@ export interface ProviderCommandRow {
   respondedAt?: Date | null;
 }
 
+export interface CatalogProviderCommandRow extends ProviderCommandRow {
+  tenantId: string;
+  branchId: string;
+  connectionId: string;
+  merchantRef: string;
+}
+
 /**
  * As DUAS escritas condicionais do passo, e so elas.
  *
@@ -74,12 +91,125 @@ export interface ProviderCommandRow {
 export interface ProviderCommandStore {
   /** PENDING -> IN_FLIGHT. `false` quando outro drenador chegou antes. */
   claim(command: ProviderCommandRow): Promise<boolean>;
+  /** Atomic all-or-none claim; a partial claim must roll back. */
+  claimBatch?(commands: readonly CatalogProviderCommandRow[]): Promise<boolean>;
+  recordCatalogAcceptance?(
+    commands: readonly ProviderCommandRow[],
+    receipts: readonly CatalogCommandReceipt[],
+  ): Promise<void>;
   /** Grava o desfecho SOMENTE se a linha ainda estiver IN_FLIGHT. */
   writeOutcome(
     command: ProviderCommandRow,
     transition: CommandTransition,
     now: Date,
+    receipt?: CatalogRemoteReceipt,
   ): Promise<boolean>;
+}
+
+/** Absolute values cannot safely be replayed while an older async batch lives. */
+function dispatchedCommandTransition(
+  command: ProviderCommandRow,
+  outcome: CommandOutcome,
+  now: Date,
+): CommandTransition {
+  const transition = nextCommandState(
+    {
+      status: command.status,
+      attempts: command.attempts,
+      maxAttempts: command.maxAttempts,
+      type: command.type,
+      seed: command.idempotencyKey,
+    },
+    outcome,
+    now,
+  );
+  if (isCatalogMutationCommand(command.type) && outcome.kind === 'UNKNOWN')
+    return {
+      ...transition,
+      status: ProviderCommandStatus.FAILED,
+      requiresReconciliation: true,
+      nextAttemptAt: new Date(now.getTime() + 30_000),
+    };
+  return transition;
+}
+
+/** Same journal semantics as single dispatch, with one remote catalog batch. */
+export async function dispatchCatalogCommandBatch(input: {
+  adapter: IntegrationAdapter;
+  context: AdapterContext;
+  commands: readonly CatalogProviderCommandRow[];
+  store: ProviderCommandStore;
+  now: Date;
+}): Promise<'DISPATCHED' | 'NOT_CLAIMED' | 'INVALID'> {
+  const { adapter, context, commands, store, now } = input;
+  const send = adapter.sendCatalogBatch?.bind(adapter);
+  const first = commands[0];
+  const wireCommands: AdapterCommand[] = commands.map((command) => ({
+    type: command.type as ProviderCommandType,
+    externalId: command.externalId,
+    idempotencyKey: command.idempotencyKey,
+    payload: command.payload as Record<string, unknown> | undefined,
+  }));
+  if (
+    !send ||
+    !store.claimBatch ||
+    !validCatalogCommandBatch(wireCommands) ||
+    commands.some(
+      (command) =>
+        command.tenantId !== context.tenantId ||
+        command.branchId !== context.branchId ||
+        command.connectionId !== context.connectionId ||
+        command.merchantRef !== context.config.merchantId ||
+        command.executionRevision !== first.executionRevision ||
+        command.status !== ProviderCommandStatus.PENDING ||
+        !(adapter.supportedCommands ?? []).includes(
+          command.type as ProviderCommandType,
+        ),
+    ) ||
+    (adapter.provider === 'ifood' &&
+      (process.env.NODE_ENV === 'production' ||
+        context.ifoodProductionExecution === true) &&
+      first.executionRevision !== context.executionRevision)
+  )
+    return 'INVALID';
+  if (!(await store.claimBatch(commands))) return 'NOT_CLAIMED';
+
+  let results: CatalogCommandOutcome[];
+  try {
+    results = await send(
+      context,
+      wireCommands,
+      store.recordCatalogAcceptance
+        ? {
+            onAccepted: (receipts) =>
+              store.recordCatalogAcceptance!(commands, receipts),
+          }
+        : undefined,
+    );
+  } catch (error) {
+    const outcome = commandOutcomeFromError(error, 'catalog batch falhou');
+    results = commands.map((command) => ({
+      idempotencyKey: command.idempotencyKey,
+      outcome,
+    }));
+  }
+  for (const command of commands) {
+    const matches = results.filter(
+      (result) => result.idempotencyKey === command.idempotencyKey,
+    );
+    const outcome: CommandOutcome =
+      matches.length === 1
+        ? matches[0].outcome
+        : { kind: 'UNKNOWN', error: 'CATALOG_BATCH_OUTCOME_UNCONFIRMED' };
+    const transition = dispatchedCommandTransition(command, outcome, now);
+    await store.writeOutcome(
+      command,
+      transition,
+      now,
+      matches.length === 1 ? matches[0].receipt : undefined,
+    );
+  }
+  return 'DISPATCHED';
 }
 
 export type ProviderCommandDispatchResult =
@@ -274,14 +404,54 @@ export async function dispatchProviderCommand(input: {
   if (!claimed) return { kind: 'NOT_CLAIMED' };
 
   let outcome: CommandOutcome;
+  let receipt: CatalogRemoteReceipt | undefined;
   try {
-    outcome = await send(context, {
+    const wire = {
       type,
       externalId: command.externalId,
       idempotencyKey: command.idempotencyKey,
       payload: (command.payload ?? undefined) as
         Record<string, unknown> | undefined,
-    });
+    };
+    if (isCatalogBatchCommand(type) && adapter.sendCatalogBatch) {
+      const results = await adapter.sendCatalogBatch(
+        context,
+        [
+          {
+            ...wire,
+            payload: { ...wire.payload, catalogBatchId: randomUUID() },
+          },
+        ],
+        store.recordCatalogAcceptance
+          ? {
+              onAccepted: (receipts) =>
+                store.recordCatalogAcceptance!([command], receipts),
+            }
+          : undefined,
+      );
+      const matches = results.filter(
+        (result) => result.idempotencyKey === command.idempotencyKey,
+      );
+      outcome =
+        matches.length === 1
+          ? matches[0].outcome
+          : { kind: 'UNKNOWN', error: 'CATALOG_BATCH_OUTCOME_UNCONFIRMED' };
+      receipt = matches.length === 1 ? matches[0].receipt : undefined;
+    } else
+      outcome = await send(
+        context,
+        wire,
+        isCatalogMutationCommand(type) && store.recordCatalogAcceptance
+          ? {
+              onAccepted: async (receipts) => {
+                receipt = receipts.find(
+                  (entry) => entry.idempotencyKey === command.idempotencyKey,
+                )?.receipt;
+                await store.recordCatalogAcceptance!([command], receipts);
+              },
+            }
+          : undefined,
+      );
   } catch (error) {
     // Excecao do transporte nao diz se o provedor aplicou: `UNKNOWN` preserva
     // a duvida ate a reconciliacao. A excecao PRE-FLIGHT (`neverDispatched` —
@@ -290,24 +460,7 @@ export async function dispatchProviderCommand(input: {
     outcome = commandOutcomeFromError(error, 'comando falhou');
   }
 
-  const transition = nextCommandState(
-    {
-      status: command.status,
-      attempts: command.attempts,
-      maxAttempts: command.maxAttempts,
-      // Decide se um efeito DESCONHECIDO pode ser reenviado: sem o tipo, um
-      // timeout de `dispatch` voltaria a ser um segundo `dispatch`.
-      type: command.type,
-      // 29/08/2026 — semente do JITTER do backoff (criterio Shipping do
-      // iFood: "multiplicador 2x COM jitter"). A chave de idempotencia e o
-      // unico identificador da linha que e estavel entre tentativas E
-      // distinto entre comandos: e ela que faz um lote reprovado em bloco
-      // pelo mesmo 5xx voltar espalhado em vez de bater junto de novo.
-      seed: command.idempotencyKey,
-    },
-    outcome,
-    now,
-  );
-  const persisted = await store.writeOutcome(command, transition, now);
+  const transition = dispatchedCommandTransition(command, outcome, now);
+  const persisted = await store.writeOutcome(command, transition, now, receipt);
   return { kind: 'DISPATCHED', outcome, transition, persisted };
 }

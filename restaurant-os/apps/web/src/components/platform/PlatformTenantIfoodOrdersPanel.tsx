@@ -7,7 +7,11 @@ import {
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type PlatformIfoodProductionOverview } from "../../lib/api";
+import {
+  api,
+  type PlatformIfoodProductionOverview,
+  type PlatformIfoodProductionModule,
+} from "../../lib/api";
 import {
   formatDateTime as formatCanonicalDateTime,
   parseExplicitInstant,
@@ -28,6 +32,7 @@ import "./platform-tenant-panels.css";
 type Connection = PlatformIfoodProductionOverview["connections"][number];
 
 type Draft = {
+  module: PlatformIfoodProductionModule;
   date: string;
   applicationApprovalEvidence: string;
   merchantAuthorizationEvidence: string;
@@ -72,6 +77,7 @@ export function PlatformTenantIfoodOrdersPanel({
     staleTime: 30_000,
   });
   const [issuing, setIssuing] = useState<string | null>(null);
+  const [module, setModule] = useState<PlatformIfoodProductionModule>("ORDERS");
   const [revoking, setRevoking] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [revokeReason, setRevokeReason] = useState("");
@@ -98,6 +104,7 @@ export function PlatformTenantIfoodOrdersPanel({
         input.connection.branchId,
         input.connection.publicId,
         {
+          module: input.draft.module,
           expectedExecutionRevision: input.connection.executionRevision,
           clientId: input.connection.clientId ?? "",
           merchantId: input.connection.merchantId ?? "",
@@ -109,7 +116,8 @@ export function PlatformTenantIfoodOrdersPanel({
           reason: input.draft.reason.trim(),
           // Fora do estado certo o servidor recusa o waiver (400): so vai
           // quando a consulta de lojas foi recusada.
-          ...(grantNeedsWaiver(input.connection)
+          ...(input.draft.module === "ORDERS" &&
+          grantNeedsWaiver(input.connection)
             ? {
                 merchantProbeWaiver: {
                   reason: input.draft.waiverReason.trim(),
@@ -160,6 +168,7 @@ export function PlatformTenantIfoodOrdersPanel({
     setError(null);
     // Renovar repete a evidencia do grant vivo; o dono ajusta o que mudou.
     setDraft({
+      module,
       date: grantDefaultExpiryDate(new Date()),
       applicationApprovalEvidence:
         connection.grant?.applicationApprovalEvidence ?? "",
@@ -190,7 +199,14 @@ export function PlatformTenantIfoodOrdersPanel({
     );
 
   const now = new Date();
-  const connections = query.data.connections;
+  const connections = query.data.connections.map((connection) => ({
+    ...connection,
+    grant:
+      module === "ORDERS"
+        ? connection.grant
+        : (connection.moduleGrants?.find((entry) => entry.module === module)
+            ?.grant ?? null),
+  }));
   const textReady = (value: string) =>
     value.trim().length >= GRANT_EVIDENCE_MIN &&
     value.length <= GRANT_EVIDENCE_MAX;
@@ -220,6 +236,30 @@ export function PlatformTenantIfoodOrdersPanel({
       <p className="pt-form-note">
         {t("platformPage.tenant.ifoodOrders.intro", { days: GRANT_MAX_DAYS })}
       </p>
+      <label className="pt-field">
+        {t("platformPage.tenant.ifoodOrders.module")}
+        <select
+          value={module}
+          disabled={busy}
+          onChange={(event) => {
+            setModule(event.target.value as PlatformIfoodProductionModule);
+            setIssuing(null);
+            setDraft(null);
+            setRevoking(null);
+            setRevokeReason("");
+            setNotice(null);
+            setError(null);
+          }}
+        >
+          {(["ORDERS", "MERCHANT", "REVIEW", "CATALOG"] as const).map(
+            (value) => (
+              <option key={value} value={value}>
+                {t(`platformPage.tenant.ifoodOrders.modules.${value}`)}
+              </option>
+            ),
+          )}
+        </select>
+      </label>
 
       {notice && (
         <p className="pt-inline-note" role="status">
@@ -253,9 +293,11 @@ export function PlatformTenantIfoodOrdersPanel({
               !closed &&
               !connection.identityError &&
               Boolean(connection.clientId && connection.merchantId);
-            const formOpen = issuing === connection.publicId && draft;
+            const formOpen =
+              issuing === connection.publicId && draft?.module === module;
             const probeRefused = connection.merchantProbe === "MODULE_REFUSED";
-            const needsWaiver = grantNeedsWaiver(connection);
+            const needsWaiver =
+              module === "ORDERS" && grantNeedsWaiver(connection);
             const waiverReady =
               !needsWaiver ||
               Boolean(
@@ -467,7 +509,7 @@ export function PlatformTenantIfoodOrdersPanel({
                     ) : (
                       <p className="pt-form-note">
                         {t(
-                          probeRefused
+                          probeRefused && module === "ORDERS"
                             ? "platformPage.tenant.ifoodOrders.form.waiverKept"
                             : "platformPage.tenant.ifoodOrders.form.checkNote",
                         )}

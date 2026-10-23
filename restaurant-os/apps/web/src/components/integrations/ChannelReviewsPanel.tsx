@@ -17,6 +17,7 @@ import {
   type ChannelReviewSummary,
 } from "../../lib/api";
 import { usePermissions } from "../../auth/permissions";
+import { operatorErrorMessage } from "../../lib/operator-error";
 import {
   IFOOD_REVIEW_POLICY_URL,
   REVIEW_ANSWER_EDIT_WINDOW_MINUTES,
@@ -24,6 +25,7 @@ import {
   reviewAnswerDaysLeft,
   reviewAnswerDeadline,
 } from "../../lib/channel-reviews-ui";
+import { ChannelReviewsLivePanel } from "./ChannelReviewsLivePanel";
 import { formatDateTime } from "../../ui/formatters";
 
 /**
@@ -82,6 +84,7 @@ function deliveryTone(delivery: ChannelReviewAnswerDelivery | null) {
   if (delivery === null) return "partner";
   // ALREADY_ANSWERED: o parceiro ja tinha resposta — e "publicada", nao falha.
   if (delivery === "SENT" || delivery === "ALREADY_ANSWERED") return "sent";
+  if (delivery === "NOT_ANSWERABLE") return "failed";
   if (RETRYABLE_DELIVERY.has(delivery)) return "failed";
   return "pending";
 }
@@ -158,6 +161,13 @@ function SummaryCard({
               })
             : t("integrations.center.reviews.countUnknown")}
         </span>
+        {typeof summary.validCount === "number" ? (
+          <span>
+            {t("integrations.center.reviews.validCountLabel", {
+              total: summary.validCount,
+            })}
+          </span>
+        ) : null}
       </div>
       {distribution && distributionTotal > 0 ? (
         <ul className="channel-review-distribution">
@@ -211,7 +221,9 @@ function AnswerDeadline({ publishedAt }: { publishedAt: string | null }) {
     );
   }
   return (
-    <small className={`channel-review-deadline${daysLeft <= 1 ? " is-urgent" : ""}`}>
+    <small
+      className={`channel-review-deadline${daysLeft <= 1 ? " is-urgent" : ""}`}
+    >
       <Clock size={11} aria-hidden="true" />{" "}
       {t("integrations.center.reviews.deadline", {
         at: formatDateTime(deadline.toISOString()),
@@ -286,7 +298,9 @@ function ReviewRow({
           </small>
         )}
         {/* O prazo do parceiro so importa enquanto a avaliacao esta ABERTA. */}
-        {!review.answered && <AnswerDeadline publishedAt={review.publishedAt} />}
+        {!review.answered && (
+          <AnswerDeadline publishedAt={review.publishedAt} />
+        )}
       </div>
 
       {review.comment ? (
@@ -314,7 +328,9 @@ function ReviewRow({
             {/* GRAVADO AQUI != PUBLICADO LA. Sem esta linha, uma resposta que
                 o parceiro recusou aparecia identica a uma publicada, e o dono
                 acreditava que o cliente tinha lido. */}
-            <small className={`channel-review-delivery is-${deliveryTone(review.answerDelivery)}`}>
+            <small
+              className={`channel-review-delivery is-${deliveryTone(review.answerDelivery)}`}
+            >
               {t(
                 `integrations.center.reviews.delivery.${review.answerDelivery ?? "PARTNER"}`,
               )}
@@ -422,7 +438,10 @@ function ReviewRow({
             : t("integrations.center.reviews.partnerCheck")}
         </button>
         {partner.isError && (
-          <small className="channel-review-partner-state is-failed" role="alert">
+          <small
+            className="channel-review-partner-state is-failed"
+            role="alert"
+          >
             {partner.error instanceof ApiError && partner.error.status === 404
               ? t("integrations.center.reviews.partnerGone")
               : t("integrations.center.reviews.partnerError")}
@@ -430,13 +449,19 @@ function ReviewRow({
         )}
         {partner.data &&
           (partner.data.unavailable || !partner.data.partner ? (
-            <small className="channel-review-partner-state is-failed" role="status">
+            <small
+              className="channel-review-partner-state is-failed"
+              role="status"
+            >
               {t("integrations.center.reviews.partnerUnavailable", {
                 reason: partner.data.reason ?? "—",
               })}
             </small>
           ) : partner.data.partner.answered ? (
-            <small className="channel-review-partner-state is-answered" role="status">
+            <small
+              className="channel-review-partner-state is-answered"
+              role="status"
+            >
               {t("integrations.center.reviews.partnerAnswered", {
                 at: formatDateTime(partner.data.fetchedAt),
               })}
@@ -445,7 +470,10 @@ function ReviewRow({
                 : ""}
             </small>
           ) : (
-            <small className="channel-review-partner-state is-open" role="status">
+            <small
+              className="channel-review-partner-state is-open"
+              role="status"
+            >
               {t("integrations.center.reviews.partnerUnanswered", {
                 at: formatDateTime(partner.data.fetchedAt),
               })}
@@ -456,7 +484,13 @@ function ReviewRow({
   );
 }
 
-export function ChannelReviewsPanel({ token }: { token: string }) {
+export function ChannelReviewsPanel({
+  token,
+  connectionPublicId,
+}: {
+  token: string;
+  connectionPublicId?: string;
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { can } = usePermissions();
@@ -472,7 +506,7 @@ export function ChannelReviewsPanel({ token }: { token: string }) {
   const canAnswer = canView && can("settings.manage");
 
   const reviewsQuery = useQuery({
-    queryKey: ["channel-reviews", filter, minRating, page],
+    queryKey: ["channel-reviews", token, filter, minRating, page],
     queryFn: () =>
       api.channelReviews(token, {
         answered:
@@ -497,10 +531,14 @@ export function ChannelReviewsPanel({ token }: { token: string }) {
 
   function answerErrorFor(reviewId: string): string | null {
     if (answer.variables?.id !== reviewId || !answer.isError) return null;
-    // 409 = o parceiro ja tem uma resposta gravada. Nao e falha de rede nem
-    // texto invalido: e estado, e o operador precisa recarregar para ver.
     if (answer.error instanceof ApiError && answer.error.status === 409) {
-      return t("integrations.center.reviews.alreadyAnswered");
+      return answer.error.code === "CHANNEL_REVIEW_ALREADY_ANSWERED"
+        ? t("integrations.center.reviews.alreadyAnswered")
+        : operatorErrorMessage(
+            answer.error,
+            t,
+            t("integrations.center.reviews.answerError"),
+          );
     }
     // 400 = o texto nao cabe na regra do parceiro. Mostrar o generico aqui
     // ("nao foi possivel gravar") esconderia a UNICA informacao que resolve o
@@ -530,159 +568,169 @@ export function ChannelReviewsPanel({ token }: { token: string }) {
   const lastPage = Math.max(1, Math.ceil(total / Math.max(1, size)));
 
   return (
-    <section
-      className="integration-subpanel channel-reviews"
-      aria-labelledby="channel-reviews-title"
-    >
-      <header>
-        <Star size={16} aria-hidden="true" />
-        <div>
-          <strong id="channel-reviews-title">
-            {t("integrations.center.reviews.title")}
-          </strong>
-          <span>{t("integrations.center.reviews.subtitle")}</span>
-        </div>
-        {/* Regras do parceiro, SEMPRE visiveis: a politica e o prazo de
-            resposta. Sem isto o operador descobria a regra pela recusa. */}
-        <a
-          className="channel-review-policy"
-          href={IFOOD_REVIEW_POLICY_URL}
-          target="_blank"
-          rel="noreferrer"
-        >
-          <ExternalLink size={12} aria-hidden="true" />{" "}
-          {t("integrations.center.reviews.policyLink")}
-        </a>
-      </header>
-      <p className="channel-review-rules">
-        {t("integrations.center.reviews.rules", {
-          days: REVIEW_ANSWER_WINDOW_DAYS,
-          minutes: REVIEW_ANSWER_EDIT_WINDOW_MINUTES,
-        })}
-      </p>
-
-      <SummaryCard summary={data?.summary ?? null} mirrorOk={mirrorOk} />
-
-      <div
-        className="channel-review-filters"
-        role="group"
-        aria-label={t("integrations.center.reviews.filtersAria")}
+    <>
+      <ChannelReviewsLivePanel
+        key={`${token}:${connectionPublicId ?? "default"}`}
+        token={token}
+        connectionPublicId={connectionPublicId}
+        connections={data?.connections}
+      />
+      <section
+        className="integration-subpanel channel-reviews"
+        aria-labelledby="channel-reviews-title"
       >
-        {(["unanswered", "answered", "all"] as const).map((option) => (
-          <button
-            key={option}
-            type="button"
-            className={`channel-review-filter${filter === option ? " is-active" : ""}${option === "unanswered" ? " is-primary" : ""}`}
-            aria-pressed={filter === option}
-            onClick={() => {
-              setFilter(option);
-              setPage(1);
-            }}
+        <header>
+          <Star size={16} aria-hidden="true" />
+          <div>
+            <strong id="channel-reviews-title">
+              {t("integrations.center.reviews.title")}
+            </strong>
+            <span>{t("integrations.center.reviews.subtitle")}</span>
+          </div>
+          {/* Regras do parceiro, SEMPRE visiveis: a politica e o prazo de
+            resposta. Sem isto o operador descobria a regra pela recusa. */}
+          <a
+            className="channel-review-policy"
+            href={IFOOD_REVIEW_POLICY_URL}
+            target="_blank"
+            rel="noreferrer"
           >
-            {t(`integrations.center.reviews.filter.${option}`)}
-          </button>
-        ))}
-        <label className="channel-review-minrating">
-          {t("integrations.center.reviews.minRatingLabel")}
-          <select
-            value={minRating}
-            onChange={(event) => {
-              setMinRating(Number(event.target.value));
-              setPage(1);
-            }}
-          >
-            <option value={0}>
-              {t("integrations.center.reviews.minRatingAny")}
-            </option>
-            {RATING_SCALE.map((step) => (
-              <option key={step} value={step}>
-                {t("integrations.center.reviews.minRatingOption", {
-                  rating: step,
-                })}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+            <ExternalLink size={12} aria-hidden="true" />{" "}
+            {t("integrations.center.reviews.policyLink")}
+          </a>
+        </header>
+        <p className="channel-review-rules">
+          {t("integrations.center.reviews.rules", {
+            days: REVIEW_ANSWER_WINDOW_DAYS,
+            minutes: REVIEW_ANSWER_EDIT_WINDOW_MINUTES,
+          })}
+        </p>
 
-      {reviewsQuery.isLoading ? (
-        <p role="status">{t("integrations.center.reviews.loading")}</p>
-      ) : reviewsQuery.isError ? (
-        <div className="channel-review-error" role="alert">
-          <AlertTriangle size={14} aria-hidden="true" />
-          <span>{t("integrations.center.reviews.loadError")}</span>
-          <button
-            type="button"
-            className="cust-ghost"
-            onClick={() => void reviewsQuery.refetch()}
-          >
-            {t("integrations.center.retry")}
-          </button>
+        <SummaryCard summary={data?.summary ?? null} mirrorOk={mirrorOk} />
+
+        <div
+          className="channel-review-filters"
+          role="group"
+          aria-label={t("integrations.center.reviews.filtersAria")}
+        >
+          {(["unanswered", "answered", "all"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              className={`channel-review-filter${filter === option ? " is-active" : ""}${option === "unanswered" ? " is-primary" : ""}`}
+              aria-pressed={filter === option}
+              onClick={() => {
+                setFilter(option);
+                setPage(1);
+              }}
+            >
+              {t(`integrations.center.reviews.filter.${option}`)}
+            </button>
+          ))}
+          <label className="channel-review-minrating">
+            {t("integrations.center.reviews.minRatingLabel")}
+            <select
+              value={minRating}
+              onChange={(event) => {
+                setMinRating(Number(event.target.value));
+                setPage(1);
+              }}
+            >
+              <option value={0}>
+                {t("integrations.center.reviews.minRatingAny")}
+              </option>
+              {RATING_SCALE.map((step) => (
+                <option key={step} value={step}>
+                  {t("integrations.center.reviews.minRatingOption", {
+                    rating: step,
+                  })}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-      ) : items.length === 0 && !mirrorOk ? (
-        /* Lista vazia COM o espelho parado nao e "nada pendente": e "nao
+
+        {reviewsQuery.isLoading ? (
+          <p role="status">{t("integrations.center.reviews.loading")}</p>
+        ) : reviewsQuery.isError ? (
+          <div className="channel-review-error" role="alert">
+            <AlertTriangle size={14} aria-hidden="true" />
+            <span>{t("integrations.center.reviews.loadError")}</span>
+            <button
+              type="button"
+              className="cust-ghost"
+              onClick={() => void reviewsQuery.refetch()}
+            >
+              {t("integrations.center.retry")}
+            </button>
+          </div>
+        ) : items.length === 0 && !mirrorOk ? (
+          /* Lista vazia COM o espelho parado nao e "nada pendente": e "nao
            sabemos". A frase positiva aqui fazia o dono deixar de responder
            por semanas, acreditando na tela — o oposto exato do que o painel
            existe para entregar. */
-        <div className="channel-review-error" role="status">
-          <AlertTriangle size={14} aria-hidden="true" />
-          <span>
-            {t("integrations.center.reviews.mirrorDown", {
-              reason: mirror?.reason ?? "UNKNOWN",
-            })}
-          </span>
-        </div>
-      ) : items.length === 0 ? (
-        <p className="channel-review-empty">
-          {t(
-            filter === "unanswered"
-              ? "integrations.center.reviews.emptyUnanswered"
-              : "integrations.center.reviews.empty",
-          )}
-        </p>
-      ) : (
-        <>
-          <ul className="channel-review-list">
-            {items.map((review) => (
-              <ReviewRow
-                key={review.id}
-                review={review}
-                canAnswer={canAnswer}
-                pending={answer.isPending && answer.variables?.id === review.id}
-                errorMessage={answerErrorFor(review.id)}
-                answeredNow={answeredIds.includes(review.id)}
-                onAnswer={(text) => answer.mutate({ id: review.id, text })}
-                token={token}
-              />
-            ))}
-          </ul>
-          <div className="channel-review-pager">
-            <button
-              type="button"
-              className="cust-ghost"
-              disabled={page <= 1 || reviewsQuery.isFetching}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-            >
-              {t("integrations.center.reviews.previous")}
-            </button>
+          <div className="channel-review-error" role="status">
+            <AlertTriangle size={14} aria-hidden="true" />
             <span>
-              {t("integrations.center.reviews.pageOf", {
-                page,
-                pages: lastPage,
-                total,
+              {t("integrations.center.reviews.mirrorDown", {
+                reason: mirror?.reason ?? "UNKNOWN",
               })}
             </span>
-            <button
-              type="button"
-              className="cust-ghost"
-              disabled={page >= lastPage || reviewsQuery.isFetching}
-              onClick={() => setPage((current) => current + 1)}
-            >
-              {t("integrations.center.reviews.next")}
-            </button>
           </div>
-        </>
-      )}
-    </section>
+        ) : items.length === 0 ? (
+          <p className="channel-review-empty">
+            {t(
+              filter === "unanswered"
+                ? "integrations.center.reviews.emptyUnanswered"
+                : "integrations.center.reviews.empty",
+            )}
+          </p>
+        ) : (
+          <>
+            <ul className="channel-review-list">
+              {items.map((review) => (
+                <ReviewRow
+                  key={review.id}
+                  review={review}
+                  canAnswer={canAnswer}
+                  pending={
+                    answer.isPending && answer.variables?.id === review.id
+                  }
+                  errorMessage={answerErrorFor(review.id)}
+                  answeredNow={answeredIds.includes(review.id)}
+                  onAnswer={(text) => answer.mutate({ id: review.id, text })}
+                  token={token}
+                />
+              ))}
+            </ul>
+            <div className="channel-review-pager">
+              <button
+                type="button"
+                className="cust-ghost"
+                disabled={page <= 1 || reviewsQuery.isFetching}
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+              >
+                {t("integrations.center.reviews.previous")}
+              </button>
+              <span>
+                {t("integrations.center.reviews.pageOf", {
+                  page,
+                  pages: lastPage,
+                  total,
+                })}
+              </span>
+              <button
+                type="button"
+                className="cust-ghost"
+                disabled={page >= lastPage || reviewsQuery.isFetching}
+                onClick={() => setPage((current) => current + 1)}
+              >
+                {t("integrations.center.reviews.next")}
+              </button>
+            </div>
+          </>
+        )}
+      </section>
+    </>
   );
 }

@@ -65,6 +65,8 @@ const ptBRFiscal = {
       },
       homologationWarning:
         "Homologação: as notas são apenas testes, sem valor fiscal. Ligar este ambiente não ativa notas oficiais de produção.",
+      taxRulesUpdateDue:
+        "As regras de cálculo desta versão cobrem emissões até {{supportedThrough}}. A partir de {{changesFrom}}, a reforma tributária exige uma atualização do MaWall. A equipe MaWall precisa concluir essa atualização antes da virada; alterar apenas os dados do cadastro não resolve. Este aviso não bloqueia notas do período atual.",
       steps: {
         label: "Etapas da nota fiscal",
         cadastro: "Cadastro",
@@ -89,7 +91,7 @@ const ptBRFiscal = {
       TAX_RULES_YEAR_UNSUPPORTED: {
         title: "Atualizar as regras fiscais do MaWall",
         detail:
-          "A emissão está bloqueada porque as regras implementadas não cobrem esta data. A equipe MaWall precisa atualizar o cálculo antes de liberar novas notas.",
+          "A emissão está bloqueada porque as regras implementadas não cobrem esta data. A equipe MaWall precisa atualizar o cálculo, os totais e as regras por regime antes de liberar novas notas. Alterar apenas os dados do cadastro não resolve.",
       },
       TAX_CONFIGURATION_INVALID: {
         title: "Conferir a tributação dos itens",
@@ -813,6 +815,13 @@ const ptBRFiscal = {
         CANCELLED: "Nota cancelada",
         DISCARDED: "Esta conta não gerou nota",
       },
+      providerPrintHint:
+        "Abra o DANFE original da Focus, imprima e confira o papel antes de confirmar.",
+      providerPrintWaiting:
+        "O DANFE original ainda não está disponível. Aguardando o provedor; tente novamente pela nota se a espera continuar.",
+      providerPrint: "Abrir DANFE original para imprimir",
+      paperConfirmed: "Confirmei que o papel saiu",
+      paperRecorded: "Impressão confirmada neste caixa.",
       contingencyHint:
         "A SEFAZ estava fora do ar. Imprima e entregue: a confirmação chega sozinha.",
       print: "Imprimir nota",

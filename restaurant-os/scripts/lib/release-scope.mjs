@@ -40,6 +40,12 @@ import { parseStrictJson } from "./strict-json.mjs";
 
 export const RELEASE_SCOPE_KIND = "mawall.release-scope";
 export const RELEASE_SCOPE_SCHEMA_VERSION = 1;
+export const INTEGRATION_PRODUCTION_GRANT_MODULES = Object.freeze([
+  "ORDERS",
+  "MERCHANT",
+  "REVIEW",
+  "CATALOG",
+]);
 export const RELEASE_SCOPE_REPO_PATH =
   "restaurant-os/docs/releases/release-scope-w1.json";
 export const PROGRAM_TRUTH_SOURCE_REPO_PATH =
@@ -213,6 +219,36 @@ function plainObject(value) {
     !Array.isArray(value) &&
     Object.getPrototypeOf(value) === Object.prototype
   );
+}
+
+/** The complete module census must reconcile with the unfiltered total. */
+export function integrationProductionGrantModuleCountsProblems(total, modules) {
+  const problems = [];
+  if (!Number.isSafeInteger(total) || total < 0)
+    problems.push("total de grants IntegrationProductionGrant invalido");
+  if (
+    !exactKeys(
+      modules,
+      INTEGRATION_PRODUCTION_GRANT_MODULES,
+      "grants IntegrationProductionGrant por modulo",
+      problems,
+    )
+  )
+    return problems;
+  let sum = 0;
+  for (const module of INTEGRATION_PRODUCTION_GRANT_MODULES) {
+    const count = modules[module];
+    if (!Number.isSafeInteger(count) || count < 0)
+      problems.push(
+        `grants IntegrationProductionGrant.${module} nao lidos ou invalidos`,
+      );
+    else sum += count;
+  }
+  if (!Number.isSafeInteger(sum) || sum !== total)
+    problems.push(
+      "soma dos grants por modulo diverge do total IntegrationProductionGrant",
+    );
+  return problems;
 }
 
 function exactKeys(value, keys, where, problems) {
@@ -591,8 +627,28 @@ export function releaseScopeProblems(
   if (plainObject(scope.productionGrants)) {
     for (const [model, entry] of Object.entries(scope.productionGrants)) {
       const where = `escopo productionGrants.${model}`;
-      if (!exactKeys(entry, ["maxActive", "reason", "walls"], where, problems))
+      if (
+        !exactKeys(
+          entry,
+          [
+            "maxActive",
+            "reason",
+            "walls",
+            ...(entry?.module === undefined ? [] : ["module"]),
+          ],
+          where,
+          problems,
+        )
+      )
         continue;
+      if (
+        entry.module !== undefined &&
+        (model !== "IntegrationProductionGrant" ||
+          !INTEGRATION_PRODUCTION_GRANT_MODULES.includes(entry.module))
+      )
+        problems.push(
+          `${where}.module exige IntegrationProductionGrant e modulo conhecido`,
+        );
       if (!Number.isInteger(entry.maxActive) || entry.maxActive < 0) {
         problems.push(`${where}.maxActive deve ser inteiro >= 0`);
       }
@@ -1801,12 +1857,33 @@ export function scopeProductionReadingProblems(scope, payload, context = {}) {
     }
   }
   for (const [model, rule] of Object.entries(scope?.productionGrants ?? {})) {
-    const count = payload.productionGrants?.[model];
-    if (!Number.isInteger(count)) {
+    let count = payload.productionGrants?.[model];
+    let label = model;
+    if (rule.module !== undefined) {
+      if (
+        model !== "IntegrationProductionGrant" ||
+        !INTEGRATION_PRODUCTION_GRANT_MODULES.includes(rule.module)
+      ) {
+        problems.push(`grants ${model}: filtro de modulo invalido`);
+        continue;
+      }
+      const modules = payload.productionGrantModules?.[model];
+      const moduleProblems = integrationProductionGrantModuleCountsProblems(
+        count,
+        modules,
+      );
+      if (moduleProblems.length) {
+        problems.push(...moduleProblems);
+        continue;
+      }
+      count = modules[rule.module];
+      label = `${model}.${rule.module}`;
+    }
+    if (!Number.isSafeInteger(count) || count < 0) {
       problems.push(`grants ${model} nao lidos`);
     } else if (count > rule.maxActive) {
       problems.push(
-        `${count} grant(s) ativo(s) em ${model}; o escopo aceita ${rule.maxActive}`,
+        `${count} grant(s) ativo(s) em ${label}; o escopo aceita ${rule.maxActive}`,
       );
     }
   }

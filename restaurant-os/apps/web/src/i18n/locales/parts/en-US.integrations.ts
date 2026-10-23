@@ -4,6 +4,54 @@ import type { IntegrationsResource } from "./pt-BR.integrations";
 const enUSIntegrations: IntegrationsResource = {
   integrations: {
     center: {
+      commandResolution: {
+        title: "Catalog attempts awaiting confirmation",
+        description:
+          "These requests have no final outcome. Further changes to the same product wait for the earlier attempt to finish.",
+        saved:
+          "Decision recorded with the supplied evidence. The attempt was closed locally; subsequent changes remain subject to normal authorization. No command was resent.",
+        loading: "Loading pending attempts…",
+        loadError: "Unable to load pending attempts.",
+        empty:
+          "No catalog attempts with an uncertain outcome for this merchant.",
+        product: "Product: {{id}}",
+        option: "Option: {{id}}",
+        merchant: "iFood merchant: {{id}}",
+        receipt: "Batch receipt: {{id}}",
+        review: "Review final outcome",
+        permission:
+          "Resolution requires product and settings management permissions.",
+        decision: "Record the operator-reported final outcome",
+        warning:
+          "Use only a definitive iFood confirmation for this request or batch. Current product price or availability does not prove that a delayed request has finished. This action closes the attempt in MaWall without resending it. For a publication, applied allows dependent price and availability changes to proceed; not applied cancels dependents that have not been sent.",
+        outcome: "Final outcome at the partner",
+        choose: "Select the final outcome",
+        applied: "Request completed and applied",
+        notApplied: "Request terminated without applying",
+        evidence:
+          "Evidence of this change request's final outcome (receipt, record or support confirmation, with date and time)",
+        reason: "Reason for the decision",
+        confirm: "Enter the command identifier shown above",
+        finality:
+          "I confirm the evidence refers to this request or batch and establishes its final completion at the partner; I am not relying only on the product's current state.",
+        save: "Record decision and release subsequent changes",
+        cancel: "Cancel",
+        reload: "Refresh pending attempts",
+        previous: "Previous",
+        next: "Next page",
+        saveError:
+          "Unable to record the decision. Refresh the pending attempt if the command changed.",
+        incomplete: "Provide evidence, a reason and all confirmations.",
+        types: {
+          PUBLISH_CATALOG_ITEM: "Product and option publication",
+          UPDATE_CATALOG_ITEM_PRICE: "Price change",
+          PAUSE_CATALOG_ITEM: "Pause product",
+          RESUME_CATALOG_ITEM: "Resume product",
+          UPDATE_CATALOG_OPTION_PRICE: "Option price change",
+          PAUSE_CATALOG_OPTION: "Pause option",
+          RESUME_CATALOG_OPTION: "Resume option",
+        },
+      },
       catalog: {
         title: "Connect your store's services",
         subtitle: "Choose an integration to set up or review.",
@@ -551,6 +599,7 @@ const enUSIntegrations: IntegrationsResource = {
         mirrorDown:
           "Reviews are not being mirrored ({{reason}}), so this list does not prove there is nothing pending. Check the iFood app until the review module is enabled in the portal.",
         averageUnknown: "No average",
+        validCountLabel: "{{total}} valid reviews",
         countLabel: "{{total}} reviews",
         countUnknown: "Total not reported",
         distributionUnavailable:
@@ -581,6 +630,7 @@ const enUSIntegrations: IntegrationsResource = {
           REJECTED: "iFood refused this answer — send it again",
           FAILED: "Sending to iFood failed — send it again",
           ABANDONED: "Sending gave up after several attempts — send it again",
+          NOT_ANSWERABLE: "This review status does not allow an answer",
           ALREADY_ANSWERED:
             "iFood already had a published answer for this review — recorded as answered",
           PARTNER: "Answered in the iFood app",
@@ -613,6 +663,47 @@ const enUSIntegrations: IntegrationsResource = {
         previous: "Previous",
         next: "Next",
         pageOf: "Page {{page}} of {{pages}} · {{total}} reviews",
+      },
+      reviewsLive: {
+        connection: "iFood store",
+        title: "Live iFood lookup",
+        subtitle:
+          "Every search, detail and answer goes straight to iFood. This is the path used for the review module homologation.",
+        from: "From",
+        to: "To",
+        pageSize: "Per page",
+        search: "Search iFood",
+        searching: "Querying iFood…",
+        windowRule:
+          "iFood accepts periods up to 90 days back. Beyond that, its refusal shows here.",
+        lookupLabel: "Review ID on iFood",
+        lookupPlaceholder: "Paste the review id",
+        lookup: "Open review",
+        idle: "Pick the period and click Search iFood.",
+        empty: "iFood returned no reviews for this period (queried at {{at}}).",
+        meta: "Page {{page}} of {{pages}} · {{total}} reviews in the period · {{returned}} on this page · requested {{requested}} / returned {{size}} · read from iFood at {{at}}",
+        order: "Order {{order}}",
+        publishedAnswer: "Answer published on iFood",
+        detail: "Read detail on iFood",
+        detailRead: "Detail read on iFood at {{at}}",
+        sendNow: "Publish on iFood",
+        outOfRange:
+          "iFood accepts {{min}} to {{max}} characters. If you send it like this, iFood will refuse it and the refusal shows here.",
+        answered: "Answer published on iFood at {{at}}.",
+        failure: "HTTP {{status}} · {{code}} · iFood status: {{partner}} —",
+        failureGeneric: "Could not reach iFood right now.",
+        status: "iFood status",
+        visibility: "Visibility",
+        version: "Version",
+        survey: "Survey",
+        orderDetails: "Order details",
+        conversation: "Review conversation",
+        limitTest: "100 — test iFood limit",
+        checkRefusal: "Check iFood rejection",
+        testRefusal:
+          "I confirm submission to verify the iFood rejection in this homologation scenario.",
+        portalEvidence:
+          "The regular limit is 50 per page. Selecting 100 tests the provider rejection. Obtain homologation request logs from the Developer Portal.",
       },
       readiness: {
         title: "Production readiness",
@@ -925,7 +1016,20 @@ const enUSIntegrations: IntegrationsResource = {
           listed: "Stores visible to this credential",
           listedHint:
             "Page {{page}}, up to {{size}} per page — {{count}} found.",
-          listedEmpty: "No store listed for this credential.",
+          listedEmpty: "No stores on this page.",
+          previousPage: "Previous page",
+          nextPage: "Next page",
+          paginationLabel: "Linked store pages",
+          pageLabel: "Page {{page}}",
+          description: "Description",
+          averageTicket: "Average ticket reported by iFood",
+          exclusive: "Exclusive to iFood",
+          createdAt: "Registered with iFood",
+          coordinates: "Coordinates",
+          enabled: "enabled",
+          disabled: "disabled",
+          yes: "Yes",
+          no: "No",
           listedFailed: "Could not list the stores: {{reason}}",
           // iFood Merchant checklist (29/08/2026): `?page=1&size=10` must
           // return at most 10 stores.
@@ -1708,8 +1812,7 @@ const enUSIntegrations: IntegrationsResource = {
         confirmMismatch:
           "The typed value does not match the id above — use the Copy button instead of typing.",
         title: "Publish the menu to the partner",
-        subtitle:
-          "Mandatory review: this is the only operation here that writes to the store",
+        subtitle: "Review each change before sending it to the partner store",
         brandLabel: "iFood",
         intro:
           "Nothing is sent before you review the plan item by item. Reading the partner catalog is a live call and only happens when you ask for it.",
@@ -1724,17 +1827,22 @@ const enUSIntegrations: IntegrationsResource = {
         emptyPlan:
           "No active product to publish. Activate the products in the menu first.",
         readAt: "Plan read at {{time}}",
+        preservedPauses:
+          "Existing group and option pauses will be preserved.",
         expiredTitle: "This plan expired",
         expiredBody:
           "The reading is over {{minutes}} minutes old and the partner catalog may have changed since. Read it again before publishing: the numbers on screen no longer hold.",
         staleTitle: "The catalog changed during the review",
         staleBody:
           "The partner catalog changed after your reading, so the plan you confirmed no longer describes the store. Read it again and review the numbers.",
-        nothingTitle: "The partner menu already matches yours",
+        uncertainTitle: "An earlier change is still unconfirmed",
+        uncertainBody:
+          "The partner may still be processing a change to this catalog. Check the pending case in “{{panel}}” and establish the final outcome of that same operation before publishing again. The current price alone does not prove it finished. After resolution, read a new plan.",
+        nothingTitle: "No pending changes in this plan",
         nothingBody_one:
-          "{{count}} published item matches the menu here. There is nothing to send.",
+          "{{count}} item has no publication changes. Existing group and option pauses remain unchanged.",
         nothingBody_other:
-          "{{count}} published items match the menu here. There is nothing to send.",
+          "{{count}} items have no publication changes. Existing group and option pauses remain unchanged.",
         preview: {
           aria: "Summary of what would be published",
           categoriesToCreate_one: "category to create",
@@ -1850,14 +1958,31 @@ const enUSIntegrations: IntegrationsResource = {
           published_other: "{{count}} items published",
           failed_one: "{{count}} failure",
           failed_other: "{{count}} failures",
-          allOk: "Every item in the plan went up to the store.",
+          unconfirmed_one: "{{count}} unconfirmed item",
+          unconfirmed_other: "{{count}} unconfirmed items",
+          queued_one: "{{count}} item awaiting dependent changes",
+          queued_other: "{{count}} items awaiting dependent changes",
+          partial_one: "{{count}} item partially published",
+          partial_other: "{{count}} items partially published",
+          unconfirmedCategories_one: "{{count}} unconfirmed category",
+          unconfirmedCategories_other: "{{count}} unconfirmed categories",
+          allOk:
+            "The plan's items were published or already matched the store.",
           hasFailures:
-            "Failed items keep their old value in the store. Reading the plan again and publishing resends only what still differs.",
+            "Check each item's outcome and address the reported reason. A rejection or an item not sent does not establish the store's current state.",
+          hasUnconfirmed:
+            "The partner may have applied some changes or may still be processing them. Do not repeat an unconfirmed operation: establish its final outcome from the receipt or partner support. Checking the current price or reading the catalog again does not resolve it.",
+          hasQueued:
+            "Product details were confirmed, but dependent price or availability changes are still queued. The new values are not yet confirmed at the partner. Wait for completion; do not publish again to try to speed it up.",
+          hasPartial:
+            "Some changes were confirmed, but other steps were not sent and will not resume automatically. Check each item's details and read the catalog again to review what remains.",
           requiresReview:
-            "Some items lack confirmation or were not sent: read the plan again before concluding anything about the store.",
+            "Some outcomes need review. Wait for queued changes and resolve unconfirmed operations first, then read a new plan before deciding on another submission.",
           outcome: {
             published: "Published",
             unchanged: "Unchanged",
+            queued: "Details confirmed; dependent changes queued",
+            partial: "Partially published; review required",
             rejected: "Refused by the partner",
             retryable: "Temporary failure",
             unknown: "Not confirmed",
@@ -1873,13 +1998,13 @@ const enUSIntegrations: IntegrationsResource = {
               "The partner rejected one of the item fields. Check the detail, fix it in the menu and read the plan again.",
             rejected: "The partner rejected the item.",
           },
-          imageWarning: "The item went up, but the photo did not: {{reason}}",
+          imageWarning: "Photo needs attention: {{reason}}",
         },
         notices: {
           published_one:
-            "Publication finished: {{count}} item sent, {{failed}} failed.",
+            "Publication result: {{count}} item published, {{failed}} pending review.",
           published_other:
-            "Publication finished: {{count}} items sent, {{failed}} failed.",
+            "Publication result: {{count}} items published, {{failed}} pending review.",
         },
       },
       streams: {

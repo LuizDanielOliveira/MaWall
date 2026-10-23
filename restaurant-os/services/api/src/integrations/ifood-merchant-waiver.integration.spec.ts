@@ -16,6 +16,8 @@ import {
 import { AdapterRegistryService } from './adapter-registry.service';
 import { IfoodAdapter } from './adapters/ifood.adapter';
 import { IfoodProductionGrantsService } from './ifood-production-grants.service';
+import type { AdapterContext } from './contracts/integration-adapter';
+import { ifoodCredentialFingerprint } from './ifood-production-policy';
 import { InMemoryIfoodOrderReadStore } from './ifood-order-read-ledger';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import { IntegrationSyncService } from './integration-sync.service';
@@ -52,7 +54,10 @@ import {
  * DUBLES, ditos por inteiro: o fio (`ScriptedTransport`), o resolvedor de
  * segredo (`ScriptedSecretResolver`: nada e selado), entitlements (sempre
  * habilitados), escopo do segredo (`isScopedFor` sempre verdadeiro) e o
- * realtime. O servico de grants roda como em producao (NODE_ENV) porque
+ * realtime. Apenas a eleicao global de conexoes do sweep e restrita a esta
+ * fixture; `drainConnectionNow` continua real. A frota cross-tenant nao e
+ * objeto desta prova e o banco e compartilhado com outras suites.
+ * O servico de grants roda como em producao (NODE_ENV) porque
  * `issue()` so existe la; o de conexoes e o sync rodam em `test`, entao o
  * grant NAO e exigido no polling — o que este spec prova e a confirmacao e
  * a degradacao, nao a politica de producao (ifood-production-policy.spec).
@@ -104,6 +109,7 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
   });
 
   afterEach(async () => {
+    jest.restoreAllMocks();
     // O banco descartavel e compartilhado pela suite: uma conexao viva
     // deixada aqui entraria no `drainDueConnections()` global de outro spec
     // (ifood-polling-pilot). Pausar e o que o dono faria ao encerrar.
@@ -224,7 +230,27 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
       entitlements as never,
       { emitToBranch: jest.fn() } as never,
     );
-    return { transport, connections, grants, sync };
+    const scope = { tenantId, connectionId };
+    const scopedDrain = jest.spyOn(sync, 'drainConnectionNow');
+    const scopedSweep = jest
+      .spyOn(sync, 'drainDueConnections')
+      .mockImplementation(async (nowValue = new Date()) => {
+        const drained = await sync.drainConnectionNow(
+          scope.connectionId,
+          scope.tenantId,
+          nowValue,
+        );
+        return { drained: drained ? 1 : 0, connections: 1 };
+      });
+    return {
+      transport,
+      connections,
+      grants,
+      sync,
+      scope,
+      scopedDrain,
+      scopedSweep,
+    };
   }
 
   function scheduler<T>(callback: () => Promise<T>) {
@@ -239,7 +265,8 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
     );
   }
 
-  async function poll(sync: IntegrationSyncService) {
+  async function poll(pilot: ReturnType<typeof build>) {
+    const { sync } = pilot;
     const pending = await sync.start({
       tenantId,
       branchId,
@@ -254,6 +281,21 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
       data: { availableAt: new Date() },
     });
     const [run] = await scheduler(() => sync.processPending(1));
+    expect(pilot.scopedSweep).toHaveBeenCalled();
+    expect(pilot.scopedDrain).toHaveBeenCalledTimes(
+      pilot.scopedSweep.mock.calls.length,
+    );
+    for (const call of pilot.scopedDrain.mock.calls) {
+      expect(call).toEqual([
+        pilot.scope.connectionId,
+        pilot.scope.tenantId,
+        expect.any(Date),
+      ]);
+    }
+    await expect(pilot.scopedSweep.mock.results[0].value).resolves.toEqual({
+      drained: 1,
+      connections: 1,
+    });
     expect(run.id).toBe(pending.id);
     return run;
   }
@@ -271,6 +313,213 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
       },
     });
   }
+
+  function managementGrants() {
+    const baseConfig = configService('unused', 'production', GRANT_KEY);
+    return new IfoodProductionGrantsService(
+      prisma,
+      {
+        get: <T>(key: string, fallback?: T) =>
+          key === 'IFOOD_MANAGEMENT_ENABLED' ||
+          key === 'INTEGRATION_SYNC_ENABLED'
+            ? ('true' as T)
+            : key === 'IFOOD_ORDERS_ENABLED'
+              ? ('false' as T)
+              : baseConfig.get<T>(key, fallback as T),
+      } as ConfigService,
+      new ScriptedSecretResolver(JSON.stringify(CREDENTIALS)) as never,
+      new AuditLogService(prisma),
+    );
+  }
+
+  async function ownedSource() {
+    return prisma.integrationConnection.update({
+      where: { id: connectionId, tenantId },
+      data: {
+        status: IntegrationConnectionStatus.ACTIVE,
+        ifoodMerchantProbe: 'OWNED',
+        ifoodMerchantProbeAt: new Date(),
+      },
+    });
+  }
+
+  function managementContext(): AdapterContext {
+    return {
+      tenantId,
+      branchId,
+      connectionId,
+      executionRevision: EXECUTION_REVISION,
+      adapterVersion: 1,
+      secretRef: SECRET_REF,
+      config: { merchantId: MERCHANT_REF },
+      ifoodProductionExecution: true,
+    };
+  }
+
+  ti(
+    'grants por modulo renovam e revogam isoladamente sem ampliar Orders',
+    async () => {
+      const source = await ownedSource();
+      const grants = managementGrants();
+      const orders = await grants.issue(grantInput());
+      const [firstReview, secondReview] = await Promise.all([
+        grants.issue({ ...grantInput(), module: 'REVIEW' }),
+        grants.issue({ ...grantInput(), module: 'REVIEW' }),
+      ]);
+      expect(firstReview.id).toBe(secondReview.id);
+      expect([firstReview.renewed, secondReview.renewed].sort()).toEqual([
+        false,
+        true,
+      ]);
+      const catalog = await grants.issue({
+        ...grantInput(),
+        module: 'CATALOG',
+      });
+      const merchant = await grants.issue({
+        ...grantInput(),
+        module: 'MERCHANT',
+      });
+      expect(
+        await prisma.integrationProductionGrant.count({
+          where: { tenantId, branchId, connectionId, revokedAt: null },
+        }),
+      ).toBe(4);
+
+      await grants.revoke({
+        tenantId,
+        branchId,
+        grantId: firstReview.id,
+        actorId: userId,
+        reason: 'Revogar somente o modulo de avaliacoes deste teste.',
+      });
+      expect(await grants.hasGrant(source, undefined, 'REVIEW')).toBe(false);
+      for (const module of ['ORDERS', 'CATALOG', 'MERCHANT'] as const)
+        expect(await grants.hasGrant(source, undefined, module)).toBe(true);
+      for (const id of [orders.id, catalog.id, merchant.id]) {
+        expect(
+          await prisma.integrationProductionGrant.findFirst({
+            where: { tenantId, branchId, id },
+          }),
+        ).toMatchObject({ revokedAt: null });
+      }
+      expect(
+        await prisma.auditLog.findFirst({
+          where: {
+            tenantId,
+            entityId: firstReview.id,
+            action: 'ifood.production.revoked',
+          },
+        }),
+      ).toMatchObject({ metadata: { module: 'REVIEW', connectionId } });
+      expect(await row()).toMatchObject({
+        executionRevision: EXECUTION_REVISION,
+        status: 'ACTIVE',
+      });
+    },
+  );
+
+  ti(
+    'transporte relê grant, expiração, filial e revisão com token já disponível',
+    async () => {
+      const source = await ownedSource();
+      const grants = managementGrants();
+      const review = await grants.issue({ ...grantInput(), module: 'REVIEW' });
+      // The legacy worker does not filter `module`; its original HMAC still
+      // must not find this management grant on the upgraded schema.
+      expect(
+        await prisma.integrationProductionGrant.findFirst({
+          where: {
+            tenantId,
+            branchId,
+            connectionId,
+            provider: 'ifood',
+            clientId: CREDENTIALS.clientId,
+            merchantId: MERCHANT_REF,
+            adapterVersion: 1,
+            executionRevision: EXECUTION_REVISION,
+            credentialFingerprint: ifoodCredentialFingerprint(
+              CREDENTIALS,
+              GRANT_KEY,
+            ),
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
+          },
+        }),
+      ).toBeNull();
+      const request = {
+        method: 'GET' as const,
+        url: `https://merchant-api.ifood.com.br/review/v2.0/merchants/${MERCHANT_REF}/reviews`,
+      };
+      const context = managementContext();
+      const authentication = {
+        method: 'POST' as const,
+        url: 'https://merchant-api.ifood.com.br/authentication/v1.0/oauth/token',
+      };
+      await expect(
+        grants.assertRequest(context, CREDENTIALS, authentication),
+      ).resolves.toBeUndefined();
+      await expect(
+        grants.assertRequest(context, CREDENTIALS, request),
+      ).resolves.toBeUndefined();
+      for (const stale of [
+        { ...context, branchId: randomUUID() },
+        { ...context, executionRevision: EXECUTION_REVISION + 1 },
+      ])
+        await expect(
+          grants.assertRequest(stale, CREDENTIALS, request),
+        ).rejects.toThrow('IFOOD_PRODUCTION_SOURCE_CHANGED');
+      // TenantContext rejects a forged tenant before the grant lookup.
+      await expect(
+        grants.assertRequest(
+          { ...context, tenantId: randomUUID() },
+          CREDENTIALS,
+          request,
+        ),
+      ).rejects.toThrow();
+      await expect(
+        grants.assertRequest(context, CREDENTIALS, {
+          method: 'GET',
+          url: `https://merchant-api.ifood.com.br/catalog/v2.0/merchants/${MERCHANT_REF}/catalogs`,
+        }),
+      ).rejects.toThrow('IFOOD_PRODUCTION_GRANT_REQUIRED');
+      await expect(
+        grants.assertRequest(context, CREDENTIALS, {
+          method: 'GET',
+          url: 'https://merchant-api.ifood.com.br/events/v1.0/events:polling',
+          headers: { 'x-polling-merchants': MERCHANT_REF },
+        }),
+      ).rejects.toThrow('IFOOD_PRODUCTION_DISABLED');
+
+      await prisma.integrationProductionGrant.update({
+        where: { tenantId, branchId, id: review.id },
+        data: {
+          grantedAt: new Date(Date.now() - 2_000),
+          expiresAt: new Date(Date.now() - 1_000),
+        },
+      });
+      expect(await grants.hasGrant(source, undefined, 'REVIEW')).toBe(false);
+      await expect(
+        grants.assertRequest(context, CREDENTIALS, request),
+      ).rejects.toThrow('IFOOD_PRODUCTION_GRANT_REQUIRED');
+      const renewed = await grants.issue({ ...grantInput(), module: 'REVIEW' });
+      await expect(
+        grants.assertRequest(context, CREDENTIALS, request),
+      ).resolves.toBeUndefined();
+      await grants.revoke({
+        tenantId,
+        branchId,
+        grantId: renewed.id,
+        actorId: userId,
+        reason: 'Revogar a autorizacao e impedir reutilizacao do token.',
+      });
+      await expect(
+        grants.assertRequest(context, CREDENTIALS, authentication),
+      ).rejects.toThrow('IFOOD_PRODUCTION_GRANT_REQUIRED');
+      await expect(
+        grants.assertRequest(context, CREDENTIALS, request),
+      ).rejects.toThrow('IFOOD_PRODUCTION_GRANT_REQUIRED');
+    },
+  );
 
   function grantInput(extra: Record<string, unknown> = {}) {
     return {
@@ -400,7 +649,7 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
       expect((await row()).status).toBe(IntegrationConnectionStatus.ACTIVE);
 
       // ===== 4. Primeira leitura (204): a autorizacao fica confirmada, uma vez =====
-      const first = await poll(pilot.sync);
+      const first = await poll(pilot);
       expect(first).toMatchObject({
         status: IntegrationSyncRunStatus.SUCCEEDED,
         received: 0,
@@ -419,14 +668,14 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
           confirmed.merchantAuthorizationConfirmedAt,
       });
 
-      const second = await poll(pilot.sync);
+      const second = await poll(pilot);
       expect(second.status).toBe(IntegrationSyncRunStatus.SUCCEEDED);
       expect((await row()).merchantAuthorizationConfirmedAt?.getTime()).toBe(
         confirmed.merchantAuthorizationConfirmedAt?.getTime(),
       );
 
       // ===== 5. 403 no polling: a loja nao autorizou o app → DEGRADED =====
-      const third = await poll(pilot.sync);
+      const third = await poll(pilot);
       expect(third).toMatchObject({
         status: IntegrationSyncRunStatus.FAILED,
         errorCode: 'IFOOD_MERCHANT_NOT_AUTHORIZED',
@@ -529,7 +778,7 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
       });
 
       // E a linha legada tambem e confirmada pela primeira leitura.
-      const run = await poll(pilot.sync);
+      const run = await poll(pilot);
       expect(run.status).toBe(IntegrationSyncRunStatus.SUCCEEDED);
       expect((await row()).merchantAuthorizationConfirmedAt).toBeInstanceOf(
         Date,
@@ -551,7 +800,7 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
         },
       });
       await pilot.grants.issue(grantInput());
-      const run = await poll(pilot.sync);
+      const run = await poll(pilot);
       expect(run.status).toBe(IntegrationSyncRunStatus.SUCCEEDED);
       expect(await row()).toMatchObject({
         status: IntegrationConnectionStatus.ACTIVE,

@@ -160,7 +160,9 @@ const testedPages = [
     consultation: true,
   },
   { path: "/app/onboarding", readySelector: "#onboarding-title" },
-  { path: "/app/settings", readySelector: ".set-page", consultation: true },
+  // The outer .set-page exists while its lazy editor still shows the fallback.
+  // Capture only after the actual settings shell has mounted.
+  { path: "/app/settings", readySelector: ".set-page .skit-shell", consultation: true },
   {
     path: "/app/settings/subscription",
     readySelector: "#subscription-title",
@@ -4872,6 +4874,17 @@ function authenticatedQualityFixtureScript() {
   const serializedWaiter = JSON.stringify(waiterFixtures);
   return `
     (() => {
+      // These successful API fixtures model an online restaurant. A runner
+      // isolated with Docker --network none otherwise reports onLine=false,
+      // correctly making the real app inert and preventing sale confirmation.
+      // This changes only the fixture signal, not the runner's network access.
+      // Configurable so a dedicated offline scenario can still replace it.
+      if (typeof navigator !== "undefined") {
+        Object.defineProperty(navigator, "onLine", {
+          configurable: true,
+          value: true,
+        });
+      }
       const fixtures = ${serialized};
       // A LOJA PUBLICA DA ABA DE CONFIGURACOES (caso settings-storefront,
       // SPEC §11). Inerte por padrao: so responde quando a passada da aba
@@ -10441,36 +10454,44 @@ async function browserInteractionAudit(pathname) {
   }
 
   if (pathname === "/app/settings") {
-    const settingsNavigation = document.querySelector(".set-nav");
-    /*
-     * EM CELULAR E TABLET A LISTA DE SECOES MORA ATRAS DE UM INTERRUPTOR.
-     *
-     * Desde 736d2c87 (SettingsSectionNavigation) a lista vem recolhida abaixo
-     * do corte de settings.css e so abre pelo `.set-nav-switch` — de proposito,
-     * para a tarefa nao vir depois de um diretorio inteiro. O gate procurava o
-     * botao "Usuarios" sem abrir a lista, nao achava nada visivel e reprovava
-     * mobile e tablet-portrait na main limpa (6a7196bd, medido em 01/10/2026).
-     *
-     * O gate agora faz o que a pessoa faz: abre a lista e so entao procura. A
-     * exigencia nao muda — sem o botao visivel depois de abrir, reprova igual.
-     */
-    const navigationSwitch = settingsNavigation?.querySelector(
-      ".set-nav-switch[aria-expanded='false']",
-    );
-    if (
-      settingsNavigation &&
-      !findButtonByText("usu", settingsNavigation) &&
-      isVisible(navigationSwitch)
-    ) {
-      navigationSwitch.click();
-      await waitFor(() => findButtonByText("usu", settingsNavigation));
+    // A completed exit must stay hidden. An exit animation selector must not
+    // override [hidden] and leave the closed mobile preview over the editors.
+    const hiddenPreviews = [...document.querySelectorAll(".skit-preview[hidden]")];
+    const hiddenPreviewVisible = hiddenPreviews.some(isVisible);
+    result.checks.push({
+      name: "settings-hidden-preview",
+      hiddenPreviews: hiddenPreviews.length,
+      hiddenPreviewVisible,
+    });
+    if (hiddenPreviewVisible)
+      failures.push("settings closed preview remains visibly over the page");
+    // Settings and Storefront now share a section menu in their breadcrumb.
+    // Open the visible control and use its aria-controls target, just as an
+    // operator does; the removed .set-nav sidebar proves nothing about access.
+    const sectionTrigger = [...document.querySelectorAll(
+      ".skit-crumb__button, .sfx-crumb__button",
+    )].find(isVisible);
+    let settingsNavigation = null;
+    if (sectionTrigger instanceof HTMLElement) {
+      sectionTrigger.focus();
+      if (sectionTrigger.getAttribute("aria-expanded") !== "true") {
+        sectionTrigger.click();
+      }
+      const menuId = sectionTrigger.getAttribute("aria-controls");
+      settingsNavigation = await waitFor(() => {
+        const menu = menuId ? document.getElementById(menuId) : null;
+        return isVisible(menu) ? menu : null;
+      });
     }
     const usersNavigation = settingsNavigation
       ? findButtonByText("usu", settingsNavigation)
       : null;
     if (usersNavigation instanceof HTMLElement) {
       usersNavigation.click();
-      await waitFor(() => document.querySelector(".adm-page"));
+      const usersPage = await waitFor(() => document.querySelector(".adm-page"));
+      if (!usersPage) {
+        failures.push("settings users navigation does not open the users panel");
+      }
       const usersPanel = document.querySelector(".adm-list-head");
       await auditDialogLifecycle({
         name: "access-user",

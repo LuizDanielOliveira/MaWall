@@ -2979,6 +2979,9 @@ const enUS: TranslationResource = {
         groupCreated: "Group created.",
         optionUpdated: "Option updated.",
         optionCreated: "Option created.",
+        availabilitySyncQueued_one: "Availability sync queued for {{count}} channel; {{skipped}} not queued. Wait for the partner's confirmation.",
+        availabilitySyncQueued_other: "Availability sync queued for {{count}} channels; {{skipped}} not queued. Wait for the partner's confirmation.",
+        availabilitySyncEmpty: "No request was queued. Check channel links, authorization and pending operations.",
         optionPaused: "Add-on paused here and on the published channels.",
         optionResumed:
           "Add-on is being offered again here and on the published channels.",
@@ -3009,6 +3012,7 @@ const enUS: TranslationResource = {
       optionAvailable: "Available",
       optionInactive: "Inactive",
       pauseOption: "Pause {{name}} here and on the channels",
+      syncAvailability: "Sync the current availability of {{name}} to the channels",
       resumeOption: "Offer {{name}} again here and on the channels",
       noSurcharge: "No surcharge",
       choicesExact_one: "{{count}} choice",

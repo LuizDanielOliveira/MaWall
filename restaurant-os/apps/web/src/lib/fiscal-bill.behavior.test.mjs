@@ -37,6 +37,7 @@ function documentView(overrides = {}) {
     number: 12,
     environment: "HOMOLOGACAO",
     recipient: null,
+    xmlStored: true,
     danfeUrl: "https://example.test/danfe/1",
     qrCodeUrl: "https://example.test/qr/1",
     ...overrides,
@@ -237,7 +238,7 @@ test("nota autorizada mostra QR, link e WhatsApp; a previa automatica so e ofere
     `fiscal.bill.whatsappText ${current.danfeUrl}`,
   );
   assert.equal(button(view, "fiscal.bill.print").dataset.autoOpen, "true");
-  assert.equal(device.alreadyPrintedHere(current.id), true);
+  assert.equal(device.alreadyPrintedHere(current.id), false);
   await act(async () =>
     view.client.setQueryData(
       ["fiscal", "bill", "bill-1"],
@@ -403,13 +404,36 @@ for (const status of ["AUTHORIZED", "CONTINGENCY"]) {
   test(`vigia com automatico desligado: ${status}`, async (context) => {
     const view = await watcher(context, {
       autoPrint: false,
-      api: async () => bill(documentView({ status })),
+      api: async () =>
+        bill(
+          documentView({
+            status,
+            xmlStored: status === "AUTHORIZED",
+            danfeUrl:
+              "https://homologacao.focusnfe.com.br/notas_fiscais_consumidor/NFe123.html",
+          }),
+        ),
     });
+    assert.equal(Boolean(button(view, "fiscal.bill.print")), false);
     assert.equal(
-      Boolean(button(view, "fiscal.bill.print")),
+      Boolean(
+        view.element.querySelector(
+          'a[href^="https://homologacao.focusnfe.com.br/"]',
+        ),
+      ),
       status === "CONTINGENCY",
     );
-    assert.deepEqual(device.readWatchedBills(), []);
+    assert.equal(device.alreadyPrintedHere("note-1"), false);
+    if (status === "AUTHORIZED")
+      assert.deepEqual(device.readWatchedBills(), []);
+    else {
+      assert.equal(device.readWatchedBills().length, 1);
+      await click(view.element.querySelector("a"));
+      assert.equal(device.alreadyPrintedHere("note-1"), false);
+      await click(button(view, "fiscal.bill.paperConfirmed"));
+      assert.equal(device.alreadyPrintedHere("note-1"), true);
+      assert.deepEqual(device.readWatchedBills(), []);
+    }
   });
 }
 
@@ -498,4 +522,101 @@ test("fechamento em andamento bloqueia alteracao tardia de CPF", async (context)
   assert.equal(view.element.querySelector(".fbs__cpf input").disabled, true);
   assert.equal(button(view, "fiscal.bill.recipientSave").disabled, true);
   assert.deepEqual(view.calls, []);
+});
+
+test("DANFE autorizado so registra papel apos confirmacao, nunca ao abrir ou fechar sem imprimir", async (context) => {
+  let print;
+  const view = await strip(context, {
+    status: "CLOSED",
+    current: documentView(),
+    extra: {
+      "../../documents/PrintButton": {
+        PrintButton: (props) => {
+          print = props;
+          return printStub(props);
+        },
+      },
+    },
+  });
+  assert.equal(device.alreadyPrintedHere("note-1"), false);
+  await act(async () => print.onClosed({ impresso: false }));
+  assert.equal(device.alreadyPrintedHere("note-1"), false);
+  await act(async () => print.onClosed({ impresso: true }));
+  assert.equal(device.alreadyPrintedHere("note-1"), true);
+});
+
+test("XML autorizado ainda pendente nao abre previa local nem marca impressao; retoma quando armazenado", async (context) => {
+  let stored = false;
+  const view = await watcher(context, {
+    api: async () => bill(documentView({ xmlStored: stored })),
+  });
+  assert.equal(button(view, "fiscal.bill.print"), undefined);
+  assert.equal(device.readWatchedBills().length, 1);
+  assert.equal(device.alreadyPrintedHere("note-1"), false);
+  stored = true;
+  await view.tick();
+  assert.ok(button(view, "fiscal.bill.print"));
+  assert.equal(device.alreadyPrintedHere("note-1"), false);
+});
+
+test("contingencia sem URL aguarda e retoma com documento original sem modal local", async (context) => {
+  let url = null;
+  const view = await watcher(context, {
+    autoPrint: false,
+    api: async () =>
+      bill(
+        documentView({
+          status: "CONTINGENCY",
+          xmlStored: false,
+          danfeUrl: url,
+        }),
+      ),
+  });
+  assert.ok(
+    view.element.textContent.includes("fiscal.bill.providerPrintWaiting"),
+  );
+  assert.equal(button(view, "fiscal.bill.print"), undefined);
+  assert.equal(device.alreadyPrintedHere("note-1"), false);
+  url =
+    "https://homologacao.focusnfe.com.br/notas_fiscais_consumidor/NFe123.html";
+  await view.tick();
+  assert.equal(view.element.querySelector("a").href, url);
+  assert.equal(device.alreadyPrintedHere("note-1"), false);
+});
+
+test("link original do provedor recusa host alheio, credenciais, HTTP e script", () => {
+  for (const value of [
+    "https://focusnfe.com.br.attacker.test/note",
+    "https://attacker.test/note",
+    "http://homologacao.focusnfe.com.br/note",
+    "javascript:alert(1)",
+    "https://user:pass@api.focusnfe.com.br/note",
+  ])
+    assert.equal(device.originalDanfeUrl(value), null);
+  assert.equal(
+    device.originalDanfeUrl("https://api.focusnfe.com.br/note"),
+    "https://api.focusnfe.com.br/note",
+  );
+});
+
+test("troca de sessao oculta imediatamente o documento externo da sessao anterior", async (context) => {
+  const pending = deferred();
+  const view = await watcher(context, {
+    autoPrint: false,
+    api: async (token) =>
+      token === "session"
+        ? bill(
+            documentView({
+              status: "CONTINGENCY",
+              xmlStored: false,
+              danfeUrl: "https://homologacao.focusnfe.com.br/note",
+            }),
+          )
+        : pending.promise,
+  });
+  assert.ok(view.element.querySelector("a"));
+  await view.render({ token: "another-session" });
+  assert.equal(view.element.querySelector("a"), null);
+  await view.unmount();
+  await act(async () => pending.resolve(bill()));
 });

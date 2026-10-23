@@ -17,6 +17,7 @@
     "AI_MODE": "autonomous",
     "IFOOD_ENABLED": "true",
     "IFOOD_ORDERS_ENABLED": "true",
+    "IFOOD_MANAGEMENT_ENABLED": "true",
     "INTEGRATION_WRITES_ENABLED": "true",
     "IMPERSONATION_ENABLED": "true",
     "SELF_SERVICE_ONBOARDING": "true",

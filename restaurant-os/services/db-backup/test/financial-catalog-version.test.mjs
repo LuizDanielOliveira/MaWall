@@ -5,6 +5,7 @@ import test from "node:test";
 import { executeBackup, executeRestore } from "../src/core.mjs";
 import {
   buildFinancialCatalogSql,
+  buildFinancialFingerprintSql,
   FINANCIAL_EQUIVALENT_COLUMNS,
   financialCatalogSha256,
   LATEST_FINANCIAL_CATALOG_VERSION,
@@ -12,6 +13,7 @@ import {
 } from "../src/financial-fingerprint.mjs";
 import { validateManifest } from "../src/manifest.mjs";
 import { backupConfig, FakeAdapter, restoreConfig } from "./fake-adapter.mjs";
+import { largeFinancialFixture } from "./large-financial-fixture.mjs";
 
 /**
  * CATALOGO FINANCEIRO VERSIONADO (09/10/2026).
@@ -33,6 +35,41 @@ const V1_SQL_SHA256 =
   "e5fae1278edc21993faf7c27b208195f8a6c81b049bee2e0d7a095a86f4ccb9f";
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
+
+test("large catalogs and wide metrics stay within PostgreSQL's 100 argument limit", () => {
+  const { catalog } = largeFinancialFixture();
+  assert.ok(catalog.length > 50);
+  assert.ok(catalog.filter((entry) => entry.group).length > 50);
+  assert.ok(catalog.at(-1).money.length > 50);
+  const sql = buildFinancialFingerprintSql(catalog);
+  // Count top-level arguments of every constructor, ignoring nested calls
+  // and quoted SQL strings/identifiers. This checks the database's limit,
+  // independent of how object chunks are assembled.
+  for (const match of sql.matchAll(/\bjson_build_object\s*\(/gu)) {
+    let depth = 1;
+    let quote = null;
+    let commas = 0;
+    const start = match.index + match[0].length;
+    let index = start;
+    for (; index < sql.length && depth > 0; index += 1) {
+      const character = sql[index];
+      if (quote) {
+        if (character === quote) {
+          if (sql[index + 1] === quote) index += 1;
+          else quote = null;
+        }
+      } else if (character === "'" || character === '"') quote = character;
+      else if (character === "(") depth += 1;
+      else if (character === ")") depth -= 1;
+      else if (character === "," && depth === 1) commas += 1;
+    }
+    const argumentsCount = sql.slice(start, index - 1).trim() ? commas + 1 : 0;
+    assert.ok(
+      argumentsCount <= 100,
+      `constructor has ${argumentsCount} arguments`,
+    );
+  }
+});
 
 test("v1 e o SQL antigo byte a byte; v2 acrescenta a lista fechada nos tres predicados", () => {
   assert.equal(sha256(buildFinancialCatalogSql(1)), V1_SQL_SHA256);

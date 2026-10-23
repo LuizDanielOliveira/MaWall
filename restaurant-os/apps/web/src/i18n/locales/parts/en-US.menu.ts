@@ -277,6 +277,19 @@ const menu = {
         },
       },
       bulk: {
+        price: "Change price",
+        newPrice: "New price per item (R$)",
+        priceInvalid: "Enter a valid amount with at most two decimal places.",
+        priceImpact: "Each selected item will cost {{value}}.",
+        channelPricePreserved: "Channel-specific prices will be preserved.",
+        channelPending:
+          "The result confirms the local menu. Authorized channel updates are tracked in the command journal.",
+        optionsSelected_one: "{{count}} option selected",
+        optionsSelected_other: "{{count}} options selected",
+        impactOptions_one: "{{count}} option",
+        impactOptions_other: "{{count}} options",
+        selectOption: "Select {{name}} in {{group}}",
+
         selected_one: "{{count}} product selected",
         selected_other: "{{count}} products selected",
         clear: "Clear selection",

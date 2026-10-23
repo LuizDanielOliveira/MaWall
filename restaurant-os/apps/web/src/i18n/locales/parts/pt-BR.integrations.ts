@@ -7,6 +7,54 @@
 const ptBRIntegrations = {
   integrations: {
     center: {
+      commandResolution: {
+        title: "Tentativas de catálogo aguardando confirmação",
+        description:
+          "Estas solicitações ficaram sem resultado definitivo. Novas alterações do mesmo produto aguardam a conclusão da tentativa anterior.",
+        saved:
+          "Decisão registrada com a evidência informada. A tentativa foi encerrada localmente; as próximas alterações seguem as autorizações normais. Nenhum comando foi reenviado.",
+        loading: "Carregando pendências…",
+        loadError: "Não foi possível carregar as pendências.",
+        empty:
+          "Nenhuma tentativa de catálogo com resultado incerto nesta loja.",
+        product: "Produto: {{id}}",
+        option: "Complemento: {{id}}",
+        merchant: "Loja iFood: {{id}}",
+        receipt: "Protocolo do lote: {{id}}",
+        review: "Revisar conclusão",
+        permission:
+          "A resolução exige permissão para gerenciar produtos e configurações.",
+        decision: "Registrar conclusão informada pelo operador",
+        warning:
+          "Use apenas uma confirmação definitiva do iFood para esta solicitação ou lote. O preço ou a disponibilidade atual do produto não comprovam que uma solicitação atrasada terminou. Esta ação encerra a tentativa no MaWall sem reenviar o comando. Em uma publicação, marcar aplicada permite que as alterações dependentes de preço e disponibilidade prossigam; marcar não aplicada cancela as dependentes ainda não enviadas.",
+        outcome: "Conclusão definitiva no parceiro",
+        choose: "Selecione a conclusão",
+        applied: "Solicitação concluída e aplicada",
+        notApplied: "Solicitação encerrada sem aplicação",
+        evidence:
+          "Evidência de conclusão deste pedido de alteração (protocolo, registro ou confirmação do suporte, com data e hora)",
+        reason: "Motivo da decisão",
+        confirm: "Digite o identificador do comando exibido acima",
+        finality:
+          "Confirmo que a evidência se refere a esta solicitação ou lote e comprova seu encerramento definitivo no parceiro; não estou me baseando apenas no estado atual do produto.",
+        save: "Registrar decisão e liberar próximas alterações",
+        cancel: "Cancelar",
+        reload: "Atualizar pendências",
+        previous: "Anterior",
+        next: "Próxima página",
+        saveError:
+          "Não foi possível registrar a decisão. Atualize a pendência se o comando mudou.",
+        incomplete: "Preencha a evidência, o motivo e todas as confirmações.",
+        types: {
+          PUBLISH_CATALOG_ITEM: "Publicação de produto e complementos",
+          UPDATE_CATALOG_ITEM_PRICE: "Alteração de preço",
+          PAUSE_CATALOG_ITEM: "Pausa de produto",
+          RESUME_CATALOG_ITEM: "Retomada de produto",
+          UPDATE_CATALOG_OPTION_PRICE: "Alteração de preço do complemento",
+          PAUSE_CATALOG_OPTION: "Pausa de complemento",
+          RESUME_CATALOG_OPTION: "Retomada de complemento",
+        },
+      },
       catalog: {
         title: "Conecte os serviços da sua loja",
         subtitle: "Escolha uma integração para configurar ou acompanhar.",
@@ -569,6 +617,7 @@ const ptBRIntegrations = {
         mirrorDown:
           "As avaliações não estão sendo espelhadas ({{reason}}): esta lista não prova que não há pendência. Confira no app do iFood até o módulo de avaliações ser liberado no Portal.",
         averageUnknown: "Sem média",
+        validCountLabel: "{{total}} avaliações válidas",
         countLabel: "{{total}} avaliações",
         countUnknown: "Total não informado",
         distributionUnavailable:
@@ -600,6 +649,7 @@ const ptBRIntegrations = {
           FAILED: "Falha ao enviar ao iFood — envie de novo",
           ABANDONED:
             "Envio desistiu depois de várias tentativas — envie de novo",
+          NOT_ANSWERABLE: "O estado desta avaliação não permite responder",
           ALREADY_ANSWERED:
             "O iFood já tinha uma resposta publicada para esta avaliação — registrada como respondida",
           PARTNER: "Respondida no aplicativo do iFood",
@@ -632,6 +682,48 @@ const ptBRIntegrations = {
         previous: "Anteriores",
         next: "Próximas",
         pageOf: "Página {{page}} de {{pages}} · {{total}} avaliações",
+      },
+      reviewsLive: {
+        connection: "Loja do iFood",
+        title: "Consulta ao vivo no iFood",
+        subtitle:
+          "Cada busca, detalhe e resposta vai direto ao iFood. É o caminho usado na homologação do módulo de avaliações.",
+        from: "De",
+        to: "Até",
+        pageSize: "Por página",
+        search: "Buscar no iFood",
+        searching: "Consultando o iFood…",
+        windowRule:
+          "O iFood aceita períodos de até 90 dias atrás. Fora disso, a recusa dele aparece aqui.",
+        lookupLabel: "ID da avaliação no iFood",
+        lookupPlaceholder: "Cole o id da avaliação",
+        lookup: "Abrir avaliação",
+        idle: "Escolha o período e clique em Buscar no iFood.",
+        empty:
+          "O iFood não devolveu avaliações neste período (consulta às {{at}}).",
+        meta: "Página {{page}} de {{pages}} · {{total}} avaliações no período · {{returned}} nesta página · solicitado {{requested}} / retornado {{size}} · lido no iFood às {{at}}",
+        order: "Pedido {{order}}",
+        publishedAnswer: "Resposta publicada no iFood",
+        detail: "Ler detalhe no iFood",
+        detailRead: "Detalhe lido no iFood às {{at}}",
+        sendNow: "Publicar no iFood",
+        outOfRange:
+          "O iFood aceita de {{min}} a {{max}} caracteres. Se enviar assim, ele vai recusar e a recusa aparece aqui.",
+        answered: "Resposta publicada no iFood às {{at}}.",
+        failure: "HTTP {{status}} · {{code}} · status do iFood: {{partner}} —",
+        failureGeneric: "Não foi possível falar com o iFood agora.",
+        status: "Status no iFood",
+        visibility: "Visibilidade",
+        version: "Versão",
+        survey: "Pesquisa",
+        orderDetails: "Detalhes do pedido",
+        conversation: "Conversa da avaliação",
+        limitTest: "100 — testar limite do iFood",
+        checkRefusal: "Verificar recusa do iFood",
+        testRefusal:
+          "Confirmo o envio para validar a recusa do iFood neste cenário de homologação.",
+        portalEvidence:
+          "O máximo normal é 50 por página. A opção 100 testa a recusa do parceiro. Os logs para a homologação devem ser obtidos no Developer Portal.",
       },
       readiness: {
         title: "Prontidão para produção",
@@ -945,7 +1037,20 @@ const ptBRIntegrations = {
           listed: "Lojas visíveis para esta credencial",
           listedHint:
             "Página {{page}}, até {{size}} por página — {{count}} encontrada(s).",
-          listedEmpty: "Nenhuma loja listada para esta credencial.",
+          listedEmpty: "Nenhuma loja nesta página.",
+          previousPage: "Página anterior",
+          nextPage: "Próxima página",
+          paginationLabel: "Páginas das lojas vinculadas",
+          pageLabel: "Página {{page}}",
+          description: "Descrição",
+          averageTicket: "Ticket médio informado pelo iFood",
+          exclusive: "Exclusividade no iFood",
+          createdAt: "Cadastro no iFood",
+          coordinates: "Coordenadas",
+          enabled: "habilitado",
+          disabled: "desabilitado",
+          yes: "Sim",
+          no: "Não",
           listedFailed: "Não foi possível listar as lojas: {{reason}}",
           // Checklist Merchant do iFood (29/08/2026): `?page=1&size=10` tem
           // que devolver no máximo 10 lojas — o número escolhido aqui viaja
@@ -1760,7 +1865,7 @@ const ptBRIntegrations = {
           "O valor digitado não confere com o ID acima — use o botão Copiar em vez de digitar.",
         title: "Publicar cardápio no parceiro",
         subtitle:
-          "Revisão obrigatória: é a única operação daqui que escreve na loja",
+          "Confira cada alteração antes de enviar para a loja do parceiro",
         brandLabel: "iFood",
         intro:
           "Nada é enviado antes de você conferir o plano item por item. Ler o catálogo do parceiro é uma chamada ao vivo e só acontece quando você pede.",
@@ -1775,17 +1880,22 @@ const ptBRIntegrations = {
         emptyPlan:
           "Nenhum produto ativo para publicar. Ative os produtos no cardápio primeiro.",
         readAt: "Plano lido às {{time}}",
+        preservedPauses:
+          "As pausas de grupos e complementos existentes serão mantidas.",
         expiredTitle: "Este plano venceu",
         expiredBody:
           "A leitura tem mais de {{minutes}} minutos e o catálogo do parceiro pode ter mudado. Leia de novo antes de publicar: os números da tela deixam de valer.",
         staleTitle: "O catálogo mudou durante a revisão",
         staleBody:
           "O catálogo do parceiro mudou depois da leitura: o plano confirmado não descreve mais a loja. Leia de novo e revise os números.",
-        nothingTitle: "O cardápio do parceiro já está igual ao seu",
+        uncertainTitle: "Uma alteração anterior ainda está sem confirmação",
+        uncertainBody:
+          "O parceiro pode ainda estar processando uma alteração deste catálogo. Confira a pendência em “{{panel}}” e obtenha a conclusão da mesma operação antes de publicar de novo. O preço atual, sozinho, não comprova que ela terminou. Depois da resolução, leia o plano novamente.",
+        nothingTitle: "Nenhuma alteração pendente neste plano",
         nothingBody_one:
-          "{{count}} item publicado confere com o cardápio daqui. Não há nada para enviar.",
+          "{{count}} item sem mudanças de publicação. As pausas de grupos e complementos existentes continuam como estão.",
         nothingBody_other:
-          "{{count}} itens publicados conferem com o cardápio daqui. Não há nada para enviar.",
+          "{{count}} itens sem mudanças de publicação. As pausas de grupos e complementos existentes continuam como estão.",
         preview: {
           aria: "Resumo do que seria publicado",
           categoriesToCreate_one: "categoria a criar",
@@ -1901,14 +2011,31 @@ const ptBRIntegrations = {
           published_other: "{{count}} itens publicados",
           failed_one: "{{count}} falha",
           failed_other: "{{count}} falhas",
-          allOk: "Todos os itens do plano subiram para a loja.",
+          unconfirmed_one: "{{count}} item sem confirmação",
+          unconfirmed_other: "{{count}} itens sem confirmação",
+          queued_one: "{{count}} item aguardando alterações dependentes",
+          queued_other: "{{count}} itens aguardando alterações dependentes",
+          partial_one: "{{count}} item com publicação incompleta",
+          partial_other: "{{count}} itens com publicação incompleta",
+          unconfirmedCategories_one: "{{count}} categoria sem confirmação",
+          unconfirmedCategories_other: "{{count}} categorias sem confirmação",
+          allOk:
+            "Os itens do plano foram publicados ou já estavam iguais na loja.",
           hasFailures:
-            "Os itens com falha continuam com o valor antigo na loja. Ler o plano de novo e publicar reenvia só o que ainda difere.",
+            "Confira o resultado de cada item e corrija o motivo informado. Uma recusa ou um item não enviado não comprova o estado atual da loja.",
+          hasUnconfirmed:
+            "O parceiro pode ter aplicado parte das alterações ou ainda estar processando. Não repita uma operação sem confirmação: obtenha sua conclusão pelo recibo ou pelo suporte do parceiro. Conferir o preço ou reler o catálogo não encerra essa pendência.",
+          hasQueued:
+            "Os dados do produto foram confirmados, mas as alterações dependentes de preço ou disponibilidade ainda estão na fila. Os novos valores ainda não estão confirmados no parceiro. Aguarde a conclusão; não publique novamente para tentar acelerar.",
+          hasPartial:
+            "Parte das alterações foi confirmada, mas há etapas que não foram enviadas e não serão retomadas automaticamente. Confira o detalhe de cada item e leia novamente o catálogo para revisar o que falta.",
           requiresReview:
-            "Houve item sem confirmação ou não enviado: leia o plano de novo antes de concluir qualquer coisa sobre a loja.",
+            "Há resultados que exigem conferência. Aguarde as alterações na fila e resolva as operações sem confirmação; depois, leia um novo plano antes de decidir sobre outro envio.",
           outcome: {
             published: "Publicado",
             unchanged: "Sem mudança",
+            queued: "Dados confirmados; alterações dependentes na fila",
+            partial: "Publicação incompleta; revisão necessária",
             rejected: "Recusado pelo parceiro",
             retryable: "Falha temporária",
             unknown: "Sem confirmação",
@@ -1924,13 +2051,13 @@ const ptBRIntegrations = {
               "O parceiro recusou um campo do item. Veja o detalhe, corrija no cardápio e leia o plano de novo.",
             rejected: "O parceiro recusou o item.",
           },
-          imageWarning: "O item subiu, mas a foto não: {{reason}}",
+          imageWarning: "Atenção à foto: {{reason}}",
         },
         notices: {
           published_one:
-            "Publicação concluída: {{count}} item enviado, {{failed}} com falha.",
+            "Resultado da publicação: {{count}} item publicado, {{failed}} com pendência.",
           published_other:
-            "Publicação concluída: {{count}} itens enviados, {{failed}} com falha.",
+            "Resultado da publicação: {{count}} itens publicados, {{failed}} com pendência.",
         },
       },
       streams: {

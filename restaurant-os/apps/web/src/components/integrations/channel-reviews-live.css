@@ -1,0 +1,23 @@
+.channel-reviews-live .channel-review-fields {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) minmax(0, 1fr);
+  gap: 0.35rem 1rem;
+  margin: 1rem 0;
+  font-size: 0.875rem;
+}
+.channel-reviews-live .channel-review-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.channel-reviews-live .channel-review-conversation blockquote {
+  margin: 0.75rem 0;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid currentColor;
+  overflow-wrap: anywhere;
+}
+.channel-reviews-live .channel-review-questions {
+  overflow-wrap: anywhere;
+}
+.channel-reviews-live .channel-review-rules input[type="checkbox"] {
+  margin-inline-end: 0.5rem;
+}

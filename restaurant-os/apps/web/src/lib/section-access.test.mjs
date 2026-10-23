@@ -31,6 +31,44 @@ const context = (permissions, overrides = {}) => ({
   ...overrides,
 });
 
+test("iFood management opens its workspace without granting Orders or missing menu authority", () => {
+  for (const flag of [undefined, false, "true", true]) {
+    const admin = context(
+      ["settings.view", "settings.manage", "menu.manage", "product.view"],
+      {
+        releaseCapabilities: {
+          IFOOD_MANAGEMENT_ENABLED: flag,
+          IFOOD_ORDERS_ENABLED: false,
+          INTEGRATION_WRITES_ENABLED: false,
+        },
+      },
+    );
+    assert.equal(
+      sectionAllowsQuery("integrations", "integrations", admin),
+      flag === true,
+    );
+    assert.equal(
+      sectionAllowsAction("integrations", "integration-manage", admin),
+      flag === true,
+    );
+    assert.equal(
+      sectionAllowsAction("integrations", "catalog-publish", admin),
+      flag === true,
+    );
+    assert.equal(
+      sectionAllowsAction("integrations", "integration-orders-prepare", admin),
+      false,
+    );
+    assert.equal(
+      sectionAllowsAction("integrations", "catalog-publish", {
+        ...admin,
+        permissions: ["settings.view", "settings.manage"],
+      }),
+      false,
+    );
+  }
+});
+
 test("integration readiness loads with settings.view while writes fail closed", async () => {
   for (const flag of [undefined, false, "true", true]) {
     const reader = context(["settings.view", "menu.manage", "product.view"], {

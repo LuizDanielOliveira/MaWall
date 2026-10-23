@@ -3456,7 +3456,9 @@ return 0
           (resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
             .INTEGRATION_WRITES_ENABLED ||
             resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
-              .IFOOD_ORDERS_ENABLED) &&
+              .IFOOD_ORDERS_ENABLED ||
+            resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
+              .IFOOD_MANAGEMENT_ENABLED) &&
           this.config.get<string>('INTEGRATION_SYNC_ENABLED', 'false') ===
             'true'
         );

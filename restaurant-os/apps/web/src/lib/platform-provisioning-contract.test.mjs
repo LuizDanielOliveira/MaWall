@@ -174,7 +174,10 @@ test("o console manda o onboardingRunId e trata activation nulo", () => {
   );
   assert.ok(has(apiClient, "replayed: boolean;"));
   assert.ok(
-    has(apiClient, "platformProvisionRun(token: string, onboardingRunId: string)"),
+    has(
+      apiClient,
+      "platformProvisionRun(token: string, onboardingRunId: string)",
+    ),
     "sem a leitura do run nao existe saida do estado 'nao sei se criou'",
   );
 
@@ -190,7 +193,9 @@ test("o console manda o onboardingRunId e trata activation nulo", () => {
   );
   assert.ok(has(platformPage, "result.activation?.actionUrl ?? null"));
   assert.ok(has(platformPage, "created.actionUrl && created.expiresAt ?"));
-  assert.ok(has(platformPage, "platformPage.accounts.provision.noInviteNeeded"));
+  assert.ok(
+    has(platformPage, "platformPage.accounts.provision.noInviteNeeded"),
+  );
 
   // Erro de provisionamento NAO e prova de que nada foi criado: a lista tem de
   // ser reconsultada tambem no ramo de falha, e o run precisa ser enderecavel.
@@ -201,10 +206,15 @@ test("o console manda o onboardingRunId e trata activation nulo", () => {
   assert.ok(ramoDeErro.length > 0, "o ramo catch do provisionamento sumiu");
   assert.ok(has(ramoDeErro, "setPendingRunId(run.onboardingRunId);"));
   assert.ok(
-    has(ramoDeErro, 'queryClient.invalidateQueries({ queryKey: ["platform-tenants"] })'),
+    has(
+      ramoDeErro,
+      'queryClient.invalidateQueries({ queryKey: ["platform-tenants"] })',
+    ),
     "sem invalidar a lista, a conta recem-criada nao aparece e a tela sustenta a mentira",
   );
-  assert.ok(has(platformPage, "api.platformProvisionRun(token ?? \"\", pendingRunId)"));
+  assert.ok(
+    has(platformPage, 'api.platformProvisionRun(token ?? "", pendingRunId)'),
+  );
   assert.ok(has(platformPage, "err.status === 404"));
 
   assert.ok(has(ptBR, "Verificar o que foi criado"));
@@ -268,7 +278,10 @@ test("falha de leitura nunca vira 'nenhuma conta ainda' nem contagem zero", () =
    * ordem dos degraus e o que este contrato segura: carregando, falhou, vazio.
    */
   assert.ok(
-    has(platformPage, "const tenantsRead = platformReadPresentation(tenantsQuery);"),
+    has(
+      platformPage,
+      "const tenantsRead = platformReadPresentation(tenantsQuery);",
+    ),
   );
   const carregando = lista.indexOf("tenantsRead.loading ?");
   const erro = lista.indexOf("tenantsRead.failed ?");
@@ -286,9 +299,17 @@ test("falha de leitura nunca vira 'nenhuma conta ainda' nem contagem zero", () =
   // A mentira quantitativa do cabecalho: "Clientes — 0 contas" sobrevivia ao
   // degrau de erro porque o contador esta FORA do ternario.
   assert.ok(
-    has(platformPage, "const tenantsUnknown = tenantsRead.failed || tenantsRead.loading;"),
+    has(
+      platformPage,
+      "const tenantsUnknown = tenantsRead.failed || tenantsRead.loading;",
+    ),
   );
-  assert.ok(has(platformPage, "tenantsUnknown\n                    ? PLATFORM_KPI_UNKNOWN"));
+  assert.ok(
+    has(
+      platformPage,
+      "tenantsUnknown\n                    ? PLATFORM_KPI_UNKNOWN",
+    ),
+  );
 
   assert.ok(has(ptBR, "Não foi possível ler a carteira de clientes."));
   assert.ok(has(enUS, "The customer portfolio could not be read."));
@@ -298,10 +319,16 @@ test("os KPIs separam carregando de falhou, e a falha tem saida", () => {
   // Mesma apresentacao da carteira (#420): a falha conhecida nao vira
   // "carregando" enquanto o intervalo tenta de novo.
   assert.ok(
-    has(platformPage, "const overviewRead = platformReadPresentation(overviewQuery);"),
+    has(
+      platformPage,
+      "const overviewRead = platformReadPresentation(overviewQuery);",
+    ),
   );
   assert.ok(
-    has(platformPage, '<section className="pc-kpis" aria-busy={overviewRead.loading}>'),
+    has(
+      platformPage,
+      '<section className="pc-kpis" aria-busy={overviewRead.loading}>',
+    ),
     "carregando precisa ser anunciavel; travessao sozinho nao diz nada",
   );
   const faixa = platformPage.slice(
@@ -358,27 +385,18 @@ test("capability de release desligada nao se disfarca de falha de carregamento",
   // quem valida o deep link, e mexer nela faria o bookmark cair em /platform
   // sem explicacao.
   assert.ok(has(platformPage, "visibleTenantTabs.map((tab) => ("));
-  // 25/09/2026: o filtro passou a esconder tambem "ifood-orders" (grant de
-  // pedidos do iFood), pelo gate do PILOTO. As duas abas de integracao seguem
-  // saindo pelo gate do pacote amplo, exatamente como antes.
+  // Grants por modulo podem ser preparados antes da ativacao do trafego.
+  // As abas amplas continuam condicionadas a sua capability.
   assert.ok(
     has(
       platformPage,
       `          !(
             integrationsPolicy === "unavailable" &&
             (tab === "integrations" || tab === "data-health")
-          ) && !(ifoodOrdersPolicy === "unavailable" && tab === "ifood-orders"),`,
+          ),`,
     ),
   );
-  assert.ok(
-    has(
-      platformPage,
-      `releaseCapabilityQueryPolicy(
-    effectiveFlags,
-    "IFOOD_ORDERS_ENABLED",
-  );`,
-    ),
-  );
+  assert.ok(!has(platformPage, "ifoodOrdersPolicy"));
   const rota = read("./platform-tenant-route.js");
   assert.ok(
     has(rota, '"integrations",') &&

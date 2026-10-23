@@ -36,7 +36,7 @@ test("feature entitlements show included status instead of meaningless consumpti
     entitlement: { capability: "feature.delivery", enabled: false, limit: null }, consumed: 0, reserved: 0,
   });
   context.after(() => panel.unmount());
-  assert.ok(panel.element.querySelector("article > strong").textContent.includes("settings.businessWorkspace.plan.unavailable"));
+  assert.ok(panel.element.querySelector("article > strong").textContent.includes("commercial.subscription.notIncluded"));
   assert.equal(panel.element.querySelector("footer"), null);
   assert.equal(panel.element.querySelector('[role="progressbar"]'), null);
 });
@@ -46,7 +46,7 @@ test("daily AI budget names the server's integer cents unit without inventing a 
     entitlement: { capability: "ai.cost.daily.cents", enabled: true, limit: 5000 }, consumed: 1963, reserved: 37,
   });
   context.after(() => panel.unmount());
-  assert.equal(panel.element.querySelector("article > strong").textContent, 'settings.businessWorkspace.plan.cents {"value":"2000"} / settings.businessWorkspace.plan.cents {"value":"5000"}');
+  assert.equal(panel.element.querySelector("article > strong").textContent, 'commercial.subscription.cents {"value":"2000"} / commercial.subscription.cents {"value":"5000"}');
 });
 
 test("team directory searches actual role names and combines status filters without changing a user's access", async (context) => {

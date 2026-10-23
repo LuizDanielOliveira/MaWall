@@ -1,5 +1,9 @@
 import { KitchenTicketStatus } from '@prisma/client';
-import { ChannelScheduledOrdersService } from './channel-scheduled-orders.service';
+import {
+  ChannelScheduledOrdersService,
+  SCHEDULED_MAX_PAGES,
+  SCHEDULED_PAGE_SIZE,
+} from './channel-scheduled-orders.service';
 
 type AnyRecord = Record<string, any>;
 
@@ -11,6 +15,10 @@ const DUE_LINK = {
   orderId: 'order-1',
   externalId: 'ext-1',
   preparationStartAt: new Date('2026-08-01T18:20:00.000Z'),
+};
+type LinkUpdate = {
+  where: { id: string };
+  data: Record<string, unknown>;
 };
 
 /** Politica que concede comanda: o caso em que o tick produz efeito. */
@@ -25,26 +33,33 @@ const SOR_POLICY = {
 
 function buildHarness(
   options: {
-    due?: AnyRecord[];
+    due?: Array<typeof DUE_LINK>;
     policy?: AnyRecord | null;
     existingTickets?: number;
     order?: AnyRecord | null;
     /** Status devolvido pelo SELECT ... FOR UPDATE; null = pedido sumiu. */
     lockedStatus?: string | null;
+    mayProcessOrder?: (link: typeof DUE_LINK) => Promise<boolean>;
   } = {},
 ) {
   const ticketCreates: AnyRecord[] = [];
   const ticketItemCreates: AnyRecord[] = [];
-  const linkUpdates: AnyRecord[] = [];
+  const linkUpdates: LinkUpdate[] = [];
   const emitted: AnyRecord[] = [];
   /** Ordem real das operacoes da transacao — e ela que prova o lock-primeiro. */
   const sequence: string[] = [];
   const tx: AnyRecord = {
     // SELECT ... FOR UPDATE na linha do pedido: e o unico $queryRaw da tx.
-    $queryRaw: jest.fn(async () => {
+    $queryRaw: jest.fn((query: { strings: readonly string[] }) => {
+      if (query.strings.join('').includes('"IntegrationConnection"')) {
+        sequence.push('connection-lock');
+        return Promise.resolve([{ id: DUE_LINK.connectionId }]);
+      }
       sequence.push('lock');
-      if (options.lockedStatus === null) return [];
-      return [{ id: DUE_LINK.orderId, status: options.lockedStatus ?? 'SENT' }];
+      if (options.lockedStatus === null) return Promise.resolve([]);
+      return Promise.resolve([
+        { id: DUE_LINK.orderId, status: options.lockedStatus ?? 'SENT' },
+      ]);
     }),
     kitchenTicket: {
       count: jest.fn(async () => {
@@ -77,23 +92,32 @@ function buildHarness(
       ),
     },
     channelOrderLink: {
-      updateMany: jest.fn(async (args: AnyRecord) => {
+      updateMany: jest.fn((args: LinkUpdate) => {
         linkUpdates.push(args);
-        return { count: 1 };
+        return Promise.resolve({ count: 1 });
       }),
     },
   };
   const prisma: AnyRecord = {
-    $queryRaw: jest.fn(async () => options.due ?? [DUE_LINK]),
+    $queryRaw: jest.fn((query: { values: readonly unknown[] }) => {
+      const rows = options.due ?? [DUE_LINK];
+      const cursorId =
+        typeof query.values[3] === 'string' ? query.values[3] : null;
+      return Promise.resolve(
+        rows
+          .filter((row) => !cursorId || row.id > cursorId)
+          .slice(0, SCHEDULED_PAGE_SIZE),
+      );
+    }),
     integrationAuthorityPolicy: {
       findUnique: jest.fn(async () =>
         options.policy === undefined ? SOR_POLICY : options.policy,
       ),
     },
     channelOrderLink: {
-      updateMany: jest.fn(async (args: AnyRecord) => {
+      updateMany: jest.fn((args: LinkUpdate) => {
         linkUpdates.push(args);
-        return { count: 1 };
+        return Promise.resolve({ count: 1 });
       }),
     },
     $transaction: jest.fn(async (fn: (client: AnyRecord) => Promise<unknown>) =>
@@ -108,6 +132,9 @@ function buildHarness(
   const service = new ChannelScheduledOrdersService(
     prisma as never,
     realtime as never,
+    {
+      mayProcessOrder: options.mayProcessOrder ?? (() => Promise.resolve(true)),
+    } as never,
   );
   return {
     service,
@@ -281,5 +308,91 @@ describe('ChannelScheduledOrdersService.openDuePreparations', () => {
     const h = buildHarness({ due: [] });
     const outcome = await h.service.openDuePreparations();
     expect(outcome).toEqual({ scanned: 0, opened: 0 });
+  });
+});
+
+describe('scheduled authorization and bounded fairness', () => {
+  const previousEnvironment = process.env.NODE_ENV;
+  beforeEach(() => {
+    process.env.NODE_ENV = 'production';
+  });
+  afterEach(() => {
+    process.env.NODE_ENV = previousEnvironment;
+  });
+  const links = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...DUE_LINK,
+      id: `link-${String(index).padStart(4, '0')}`,
+      orderId: `order-${index}`,
+    }));
+
+  it('passes 50 temporarily denied orders and revisits them after grant renewal', async () => {
+    let renewed = false;
+    const due = links(51);
+    const mayProcessOrder = jest.fn((link: typeof DUE_LINK) =>
+      Promise.resolve(renewed || link.id === due[50].id),
+    );
+    const h = buildHarness({ due, mayProcessOrder });
+    expect(await h.service.openDuePreparations()).toEqual({
+      scanned: 51,
+      opened: 1,
+    });
+    expect(h.linkUpdates.map((entry) => entry.where.id)).toEqual([due[50].id]);
+    renewed = true;
+    expect(await h.service.openDuePreparations()).toEqual({
+      scanned: 50,
+      opened: 50,
+    });
+    expect(h.linkUpdates.some((entry) => entry.where.id === due[0].id)).toBe(
+      true,
+    );
+  });
+
+  it('retains progress beyond the per-tick budget, including equal timestamps', async () => {
+    const bound = SCHEDULED_MAX_PAGES * SCHEDULED_PAGE_SIZE;
+    const due = links(bound + 1);
+    const h = buildHarness({
+      due,
+      mayProcessOrder: (link) => Promise.resolve(link.id === due[bound].id),
+    });
+    expect(await h.service.openDuePreparations()).toEqual({
+      scanned: bound,
+      opened: 0,
+    });
+    expect(h.prisma.$queryRaw).toHaveBeenCalledTimes(SCHEDULED_MAX_PAGES);
+    expect(await h.service.openDuePreparations()).toEqual({
+      scanned: 1,
+      opened: 1,
+    });
+    expect(h.linkUpdates.map((entry) => entry.where.id)).toEqual([
+      due[bound].id,
+    ]);
+  });
+
+  it('rechecks a paused/revoked grant after locking and leaves the order retryable', async () => {
+    const mayProcessOrder = jest
+      .fn()
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    const h = buildHarness({ mayProcessOrder });
+    expect(await h.service.openDuePreparations()).toEqual({
+      scanned: 1,
+      opened: 0,
+    });
+    expect(h.sequence).toEqual(['connection-lock', 'lock']);
+    expect(h.linkUpdates).toHaveLength(0);
+    expect(h.ticketCreates).toHaveLength(0);
+    mayProcessOrder.mockResolvedValue(true);
+    expect((await h.service.openDuePreparations()).opened).toBe(1);
+  });
+
+  it('coalesces overlapping local ticks instead of racing the fairness cursor', async () => {
+    const h = buildHarness();
+    const first = h.service.openDuePreparations();
+    const second = h.service.openDuePreparations();
+    expect(first).toBe(second);
+    await Promise.all([first, second]);
+    expect(h.prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(h.ticketCreates).toHaveLength(2);
   });
 });

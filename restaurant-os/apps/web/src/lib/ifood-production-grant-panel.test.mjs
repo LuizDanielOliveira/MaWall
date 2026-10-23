@@ -196,6 +196,97 @@ const overview = () => ({
   ],
 });
 
+test("module selection isolates evidence, resets drafts and revokes only the selected grant", async () => {
+  const data = overview();
+  const connection = data.connections[1];
+  connection.moduleGrants = [
+    {
+      module: "REVIEW",
+      grant: {
+        ...connection.grant,
+        id: "grant-review",
+        module: "REVIEW",
+        applicationApprovalEvidence: "Review approved separately.",
+        reason: "Review module authorization.",
+      },
+    },
+    { module: "CATALOG", grant: null },
+  ];
+  const subject = await panel({ platformIfoodProductionGrants: () => data });
+  try {
+    const select = subject.view.element.querySelector("select");
+    await click(subject.button(subject.row("Loja com grant"), "renew"));
+    await input(select, "REVIEW");
+    assert.equal(subject.row("Loja com grant").querySelector("form"), null);
+    await click(subject.button(subject.row("Loja com grant"), "renew"));
+    assert.equal(
+      subject.row("Loja com grant").querySelector("textarea").value,
+      "Review approved separately.",
+    );
+    await input(select, "CATALOG");
+    await click(subject.button(subject.row("Loja com grant"), "issue"));
+    assert.equal(
+      subject.row("Loja com grant").querySelector("textarea").value,
+      "",
+    );
+    await input(select, "REVIEW");
+    await click(subject.button(subject.row("Loja com grant"), "revoke"));
+    const form = subject.row("Loja com grant").querySelector("form");
+    await input(
+      form.querySelector("textarea"),
+      "Revoking only the Review module.",
+    );
+    await click(subject.button(form, "revokeConfirm"));
+    await waitFor(() =>
+      subject.calls.some(
+        ({ method }) => method === "platformRevokeIfoodProductionGrant",
+      ),
+    );
+    assert.equal(
+      subject.calls.find(
+        ({ method }) => method === "platformRevokeIfoodProductionGrant",
+      ).args[3],
+      "grant-review",
+    );
+    assert.equal(
+      subject.calls.filter(
+        ({ method }) => method === "platformIssueIfoodProductionGrant",
+      ).length,
+      0,
+    );
+  } finally {
+    await subject.cleanup();
+  }
+});
+
+test("management grants send only the selected module and never an Orders waiver", async () => {
+  for (const module of ["MERCHANT", "REVIEW", "CATALOG"]) {
+    const subject = await panel();
+    try {
+      await input(subject.view.element.querySelector("select"), module);
+      await click(subject.button(subject.row("Loja sem modulo"), "issue"));
+      const form = subject.row("Loja sem modulo").querySelector("form");
+      assert.equal(form.querySelector('input[type="checkbox"]'), null);
+      const fields = form.querySelectorAll("textarea");
+      for (const field of fields)
+        await input(field, `Evidence for ${module} at the selected store.`);
+      await click(form.querySelector('button[type="submit"]'));
+      await waitFor(() =>
+        subject.calls.some(
+          ({ method }) => method === "platformIssueIfoodProductionGrant",
+        ),
+      );
+      const body = subject.calls.find(
+        ({ method }) => method === "platformIssueIfoodProductionGrant",
+      ).args[4];
+      assert.equal(body.module, module);
+      assert.equal("merchantProbeWaiver" in body, false);
+    } finally {
+      await subject.cleanup();
+    }
+  }
+});
+
 async function panel(handlers = {}) {
   const calls = [];
   const api = new Proxy(
@@ -324,6 +415,7 @@ test("issuing sends the tested revision, the effective identity and the evidence
       ["fixture-token", "tenant-1", "branch-1", "pub-1"],
     );
     assert.equal(body.expectedExecutionRevision, 4);
+    assert.equal(body.module, "ORDERS");
     assert.equal(body.clientId, "client-aprovado");
     assert.equal(body.merchantId, "merchant-1");
     assert.equal(

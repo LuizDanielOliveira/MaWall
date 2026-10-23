@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   BadGatewayException,
   BadRequestException,
@@ -22,6 +22,7 @@ import { AdapterRegistryService } from './adapter-registry.service';
 import type { IfoodAdapter } from './adapters/ifood.adapter';
 import {
   buildItemUpsertPayload,
+  needsCatalogStructurePut,
   categoryKey,
   collectPartnerSharedIds,
   parsePartnerRejection,
@@ -34,6 +35,7 @@ import {
   type PartnerRejectionKey,
   type PublicationBlocker,
   type PublicationPlan,
+  type PartnerSharedIds,
 } from './catalog-publication';
 import { productNameKey } from './channel-order-materializer';
 import {
@@ -42,6 +44,8 @@ import {
   requestNeverDispatched,
   type AdapterContext,
   type IntegrationAdapter,
+  type CatalogBatchHooks,
+  type CatalogRemoteReceipt,
 } from './contracts/integration-adapter';
 import { canonicalChecksum } from './fiscal-projection';
 import { IntegrationConnectionsService } from './integration-connections.service';
@@ -57,6 +61,15 @@ import {
   nextCommandState,
   type CommandOutcome,
 } from './provider-command-journal';
+import {
+  dispatchPublicationChildren,
+  publicationResourceKeys,
+  publicationScope,
+  reserveCatalogPublication,
+  settleCatalogPublication,
+} from './catalog-publication-command';
+import { findCatalogResourceBlocker } from './catalog-publication-journal-state';
+import { recordCatalogAcceptance } from './catalog-command-settlement';
 
 /**
  * Publicacao do nosso cardapio no catalogo do parceiro.
@@ -189,6 +202,10 @@ export interface CatalogPublishingAdapter {
   publishPartnerItem(
     context: AdapterContext,
     payload: unknown,
+    hooks?: {
+      idempotencyKey: string;
+      onAccepted: CatalogBatchHooks['onAccepted'];
+    },
   ): Promise<CommandOutcome>;
   /**
    * OPCIONAL de proposito, e fora do type guard: foto e acessorio. Um provider
@@ -287,6 +304,8 @@ export type PublishedItemResult = {
     | 'REJECTED'
     | 'RETRYABLE'
     | 'UNKNOWN'
+    | 'QUEUED'
+    | 'PARTIAL'
     | 'SKIPPED';
   skipReason: 'CATEGORY_FAILED' | 'DEADLINE' | 'CAP' | 'LEASE_LOST' | null;
   priceCents: number;
@@ -335,6 +354,8 @@ export type CatalogPublicationResult = {
     rejected: number;
     retryable: number;
     unknown: number;
+    queued: number;
+    partial: number;
     skipped: number;
     categoriesCreated: number;
     categoriesFailed: number;
@@ -435,6 +456,8 @@ export class CatalogPublicationService {
     publicId: string,
     input: PublishCatalogInput,
   ): Promise<CatalogPublicationResult> {
+    if (this.prisma.hasAmbientTransaction?.())
+      throw new Error('CATALOG_PUBLICATION_AMBIENT_TRANSACTION');
     // Validacoes baratas ANTES de qualquer rede: recusar depois de ter lido o
     // catalogo do parceiro gasta cota de API para dizer o que se sabia no
     // primeiro caractere.
@@ -580,6 +603,30 @@ export class CatalogPublicationService {
       });
     }
 
+    // Read-only preflight improves the error before any category creation.
+    // The durable per-item reservation below repeats this under the connection lock.
+    const keys = [
+      ...new Set(
+        derived.plan.items
+          .filter((item) => item.action !== 'UNCHANGED')
+          .flatMap(publicationResourceKeys),
+      ),
+    ];
+    if (keys.length) {
+      const blocker = await findCatalogResourceBlocker(
+        this.prisma,
+        publicationScope(params.context),
+        keys,
+      );
+      if (blocker)
+        throw new ConflictException({
+          code: 'CATALOG_COMMAND_OUTCOME_UNKNOWN',
+          message:
+            'Aguarde ou resolva os comandos anteriores destes itens antes de publicar.',
+          commandId: blocker.id,
+        });
+    }
+
     const { categories, categoryIdByLocal } = await this.publishCategories(
       params.adapter,
       params.context,
@@ -591,16 +638,19 @@ export class CatalogPublicationService {
         actorId: params.user.sub,
       },
     );
-    const { items, uploadedImages } = await this.publishItems({
-      adapter: params.adapter,
-      context: params.context,
-      plan: derived.plan,
-      partner: derived.partner,
-      categoryIdByLocal,
-      imageCacheByProduct: derived.imageCacheByProduct,
-      deadlineAt: params.deadlineAt,
-      leaseContext: params.leaseContext,
-    });
+    const { items, uploadedImages, uploadedOptionImages } =
+      await this.publishItems({
+        adapter: params.adapter,
+        context: params.context,
+        plan: derived.plan,
+        partner: derived.partner,
+        categoryIdByLocal,
+        imageCacheByProduct: derived.imageCacheByProduct,
+        deadlineAt: params.deadlineAt,
+        leaseContext: params.leaseContext,
+        actorId: params.user.sub,
+        reason: params.reason,
+      });
 
     await this.linkPublishedItems({
       ...scope,
@@ -609,6 +659,7 @@ export class CatalogPublicationService {
       actorId: params.user.sub,
       items,
       uploadedImages,
+      uploadedOptionImages,
     });
 
     const summary = {
@@ -617,6 +668,8 @@ export class CatalogPublicationService {
       rejected: items.filter((item) => item.outcome === 'REJECTED').length,
       retryable: items.filter((item) => item.outcome === 'RETRYABLE').length,
       unknown: items.filter((item) => item.outcome === 'UNKNOWN').length,
+      queued: items.filter((item) => item.outcome === 'QUEUED').length,
+      partial: items.filter((item) => item.outcome === 'PARTIAL').length,
       skipped: items.filter((item) => item.outcome === 'SKIPPED').length,
       categoriesCreated: categories.filter((c) => c.outcome === 'CREATED')
         .length,
@@ -655,6 +708,8 @@ export class CatalogPublicationService {
       summary,
       requiresReview:
         summary.unknown > 0 ||
+        summary.queued > 0 ||
+        summary.partial > 0 ||
         summary.retryable > 0 ||
         summary.skipped > 0 ||
         // Secao que talvez exista no parceiro e o caso que MAIS precisa de
@@ -1095,7 +1150,7 @@ export class CatalogPublicationService {
    * `externalCode` do PUT nao depende de quem chegou primeiro.
    */
   private async publishItems(params: {
-    adapter: CatalogPublishingAdapter;
+    adapter: IntegrationAdapter & CatalogPublishingAdapter;
     context: AdapterContext;
     plan: PublicationPlan;
     /** O instantaneo que gerou o plano: e dele que saem os grupos ja de la. */
@@ -1104,12 +1159,20 @@ export class CatalogPublicationService {
     imageCacheByProduct: Map<string, LocalImageCache>;
     deadlineAt: number;
     leaseContext: BackgroundJobLeaseExecutionContext;
+    actorId: string;
+    reason: string;
   }): Promise<{
     items: PublishedItemResult[];
     /** Uploads confirmados nesta execucao, para gravar no cache do vinculo. */
     uploadedImages: Map<string, LocalImageCache>;
+    uploadedOptionImages: Map<string, Record<string, LocalImageCache>>;
   }> {
     const uploadedImages = new Map<string, LocalImageCache>();
+    const uploadedOptionImages = new Map<
+      string,
+      Record<string, LocalImageCache>
+    >();
+    const publishedOptionPaths = new Map<string, string>();
     const items = params.plan.items;
     // Um resultado por posicao do plano; preenchido fora de ordem, lido em ordem.
     const results: Array<PublishedItemResult | null> = items.map(() => null);
@@ -1141,26 +1204,44 @@ export class CatalogPublicationService {
     //    porque foto e acessorio e o preco do item nao pode ficar refem do CDN.
     //    So os candidatos com foto E com secao pagam o download.
     const images = new Map<
-      number,
+      string,
       Awaited<ReturnType<CatalogPublicationService['resolveItemImage']>>
     >();
+    // Shared options have one upload per execution, even across many products.
+    const imageSources = new Map<string, { imageUrl: string; name: string }>();
+    for (const { index, partnerCategoryId } of candidates) {
+      if (!partnerCategoryId) continue;
+      const item = items[index];
+      if (item.imageUrl)
+        imageSources.set(item.localProductId, {
+          ...item,
+          imageUrl: item.imageUrl,
+        });
+      for (const group of item.optionGroups)
+        for (const option of group.options) {
+          if (option.imageUrl)
+            imageSources.set(`modifier:${option.localModifierId}`, {
+              ...option,
+              imageUrl: option.imageUrl,
+            });
+        }
+    }
     await mapWithConcurrency(
-      candidates.filter(
-        ({ index, partnerCategoryId }) =>
-          Boolean(items[index].imageUrl) && partnerCategoryId !== null,
-      ),
+      [...imageSources],
       ITEM_IMAGE_CONCURRENCY,
-      async ({ index }) => {
-        if (params.leaseContext.signal.aborted) return;
-        if (Date.now() > params.deadlineAt) return;
-        const item = items[index];
+      async ([key, source]) => {
+        if (
+          params.leaseContext.signal.aborted ||
+          Date.now() > params.deadlineAt
+        )
+          return;
         images.set(
-          index,
+          key,
           await this.resolveItemImage({
             adapter: params.adapter,
             context: params.context,
-            item,
-            cache: params.imageCacheByProduct.get(item.localProductId) ?? null,
+            item: source,
+            cache: params.imageCacheByProduct.get(key) ?? null,
           }),
         );
       },
@@ -1197,7 +1278,7 @@ export class CatalogPublicationService {
       // resolve aqui, tarde mas pelo mesmo caminho. Sem URL nao ha o que
       // resolver — e nao se cede o laco (nenhum `await`), para que os cortes
       // abaixo sejam conferidos no MESMO instante em que o PUT e iniciado.
-      let image = images.get(index) ?? null;
+      let image = images.get(item.localProductId) ?? null;
       if (!image && item.imageUrl && partnerCategoryId !== null) {
         image = await this.resolveItemImage({
           adapter: params.adapter,
@@ -1245,17 +1326,44 @@ export class CatalogPublicationService {
         return;
       }
 
+      const optionImagePaths = new Map<string, string>();
+      const optionCaches: Record<string, LocalImageCache> = {};
+      const photoWarnings = image.warning ? [image.warning] : [];
+      for (const group of item.optionGroups)
+        for (const option of group.options) {
+          const resolved = images.get(`modifier:${option.localModifierId}`);
+          if (resolved?.imagePath)
+            optionImagePaths.set(option.localModifierId, resolved.imagePath);
+          if (resolved?.warning)
+            photoWarnings.push(`${option.name}: ${resolved.warning}`);
+          if (resolved?.imagePath && resolved.warning === null) {
+            // A shared option's newest cache may come from another product.
+            // Persist that validated cache on this accepted mapping too: a
+            // name-only publication must not refresh an older cached photo's
+            // timestamp and make it win the next publication's cache lookup.
+            const validatedCache =
+              resolved.freshCache ??
+              params.imageCacheByProduct.get(
+                `modifier:${option.localModifierId}`,
+              );
+            if (validatedCache)
+              optionCaches[option.localModifierId] = validatedCache;
+          }
+        }
       calls += 1;
-      const outcome = await params.adapter.publishPartnerItem(
-        params.context,
-        buildItemUpsertPayload(
-          item,
-          partnerCategoryId,
-          image.imagePath,
-          shared,
-        ),
-      );
-      if (outcome.kind === 'SUCCESS') {
+      const operation = await this.publishReservedItem({
+        ...params,
+        item,
+        partnerCategoryId,
+        imagePath: image.imagePath,
+        optionImagePaths,
+        shared,
+      });
+      let outcome = operation.outcome;
+      let childState: typeof operation.childState | 'PARTIAL' =
+        operation.childState;
+      const payload = operation.payload;
+      if (outcome.kind === 'SUCCESS' && payload) {
         // O que este PUT criou passa a existir para o resto da cadeia: o
         // proximo item com o mesmo grupo so o referencia.
         for (const group of item.optionGroups) {
@@ -1265,6 +1373,92 @@ export class CatalogPublicationService {
           }
         }
       }
+      if (outcome.kind === 'SUCCESS' && payload) {
+        const sentIds = new Set(payload.products.map((product) => product.id));
+        const omittedPhotos = [...optionImagePaths].filter(
+          ([id, path]) =>
+            !sentIds.has(id) &&
+            publishedOptionPaths.get(id) !== path &&
+            !params.partner.items.some((entry) =>
+              entry.optionGroups?.some((group) =>
+                group.options?.some(
+                  (option) =>
+                    option.id === id &&
+                    (option.imagePath === path ||
+                      option.imagePath?.endsWith(`/${path}`)),
+                ),
+              ),
+            ),
+        );
+        // Creating an item must reference existing shared option products, not
+        // recreate them. Once the item exists, a full UPDATE may safely change
+        // those products. Resolve its partner ID from a fresh, scoped snapshot.
+        if (omittedPhotos.length && childState !== 'PUBLISHED') {
+          photoWarnings.push(
+            'Fotos compartilhadas ainda nao foram enviadas. Primeiro conclua ou resolva os comandos pendentes; depois releia o catalogo para publicar as fotos.',
+          );
+        }
+        if (omittedPhotos.length && childState === 'PUBLISHED') {
+          try {
+            if (
+              params.leaseContext.signal.aborted ||
+              Date.now() > params.deadlineAt ||
+              calls >= MAX_ITEMS_PER_PUBLICATION
+            )
+              throw new Error(
+                'Prazo de publicacao encerrado; republique para concluir as fotos compartilhadas.',
+              );
+            const refreshed = await params.adapter.fetchPartnerCatalog(
+              params.context,
+            );
+            const matches = refreshed.items.filter(
+              (entry) => entry.externalCode === item.externalCode,
+            );
+            if (matches.length !== 1)
+              throw new Error(
+                'O parceiro ainda nao confirmou a identidade do item; republique para concluir as fotos compartilhadas.',
+              );
+            if (
+              params.leaseContext.signal.aborted ||
+              Date.now() > params.deadlineAt ||
+              calls >= MAX_ITEMS_PER_PUBLICATION
+            )
+              throw new Error(
+                'Prazo de publicacao encerrado; republique para concluir as fotos compartilhadas.',
+              );
+            calls += 1;
+            const updated = await this.publishReservedItem({
+              ...params,
+              item: { ...item, partnerItemId: matches[0].id, action: 'UPDATE' },
+              partner: refreshed,
+              partnerCategoryId,
+              imagePath: image.imagePath,
+              optionImagePaths,
+              includePatches: false,
+            });
+            if (updated.outcome.kind !== 'SUCCESS') {
+              outcome = updated.outcome;
+              throw new Error(updated.outcome.error);
+            }
+            if (updated.childState !== 'PUBLISHED')
+              childState = updated.childState;
+            for (const [id] of omittedPhotos) sentIds.add(id);
+          } catch (error) {
+            if (outcome.kind === 'SUCCESS' && childState === 'PUBLISHED')
+              childState = 'PARTIAL';
+            photoWarnings.push(
+              `Fotos de complementos compartilhados: ${describeError(error)}`,
+            );
+          }
+        }
+        for (const [id, path] of optionImagePaths)
+          if (sentIds.has(id)) publishedOptionPaths.set(id, path);
+        const accepted = Object.fromEntries(
+          Object.entries(optionCaches).filter(([id]) => sentIds.has(id)),
+        );
+        if (Object.keys(accepted).length)
+          uploadedOptionImages.set(item.localProductId, accepted);
+      }
       if (outcome.kind === 'SUCCESS' && image.freshCache) {
         // So cacheia foto de item ACEITO: um PUT recusado nao provou nada
         // sobre o que a loja mostra.
@@ -1272,15 +1466,26 @@ export class CatalogPublicationService {
       }
       results[index] = {
         ...base,
-        outcome: publishedOutcome(outcome),
+        outcome: operation.skipReason
+          ? 'SKIPPED'
+          : outcome.kind === 'SUCCESS'
+            ? childState
+            : publishedOutcome(outcome),
+        skipReason: operation.skipReason ?? null,
         providerRef:
           outcome.kind === 'SUCCESS' ? (outcome.providerRef ?? null) : null,
         error:
           outcome.kind === 'SUCCESS'
-            ? null
+            ? childState === 'PUBLISHED'
+              ? null
+              : childState === 'PARTIAL'
+                ? 'Parte do item foi confirmada. Releia o catalogo e revise a foto pendente.'
+                : 'A publicacao estrutural foi confirmada; consulte os comandos de preco e disponibilidade pendentes.'
             : outcome.error.slice(0, PROVIDER_ERROR_MAX_CHARS),
         ...describeItemFailure(outcome),
-        photoWarning: image.warning,
+        photoWarning: photoWarnings.length
+          ? photoWarnings.join('; ').slice(0, PROVIDER_ERROR_MAX_CHARS)
+          : null,
       };
     };
     await mapWithConcurrency(
@@ -1300,7 +1505,207 @@ export class CatalogPublicationService {
         (entry): entry is PublishedItemResult => entry !== null,
       ),
       uploadedImages,
+      uploadedOptionImages,
     };
+  }
+
+  /** One durable remote operation. A fresh snapshot is read only after reservation. */
+  private async publishReservedItem(params: {
+    adapter: IntegrationAdapter & CatalogPublishingAdapter;
+    context: AdapterContext;
+    item: ItemPlan;
+    partner: PartnerCatalogSnapshot;
+    partnerCategoryId: string;
+    imagePath: string | null;
+    optionImagePaths: ReadonlyMap<string, string>;
+    actorId: string;
+    reason: string;
+    includePatches?: boolean;
+    shared?: PartnerSharedIds;
+    deadlineAt: number;
+    leaseContext: BackgroundJobLeaseExecutionContext;
+  }): Promise<{
+    outcome: CommandOutcome;
+    childState: 'PUBLISHED' | 'QUEUED' | 'UNKNOWN' | 'REJECTED';
+    payload: ReturnType<typeof buildItemUpsertPayload> | null;
+    skipReason?: 'DEADLINE' | 'LEASE_LOST';
+  }> {
+    let reservation: Awaited<ReturnType<typeof reserveCatalogPublication>>;
+    try {
+      reservation = await reserveCatalogPublication(
+        this.prisma,
+        params.context,
+        params.item,
+        params.partner,
+        params.actorId,
+        params.reason,
+        params.includePatches,
+        new Set(params.shared?.optionIds),
+      );
+    } catch (error) {
+      // Another writer may have reserved after the read-only preflight. Nothing
+      // from this item was sent; report it without discarding earlier results.
+      return {
+        outcome: { kind: 'TRANSIENT', error: describeError(error) },
+        childState: 'QUEUED',
+        payload: null,
+      };
+    }
+    const { parent, children } = reservation;
+    let receipt: CatalogRemoteReceipt | undefined;
+    let payload: ReturnType<typeof buildItemUpsertPayload> | null = null;
+    let outcome: CommandOutcome;
+    let writeStarted = false;
+    let skipReason: 'DEADLINE' | 'LEASE_LOST' | undefined;
+    try {
+      const fresh = await params.adapter.fetchPartnerCatalog(params.context);
+      if (
+        params.item.partnerItemId &&
+        !fresh.items.some((item) => item.id === params.item.partnerItemId)
+      )
+        throw new Error(
+          'CATALOG_PUBLICATION_PLAN_STALE: o item deixou de existir no parceiro.',
+        );
+      if (
+        !params.item.partnerItemId &&
+        fresh.items.some(
+          (item) => item.externalCode === params.item.externalCode,
+        )
+      )
+        throw new Error(
+          'CATALOG_PUBLICATION_PLAN_STALE: o parceiro ja criou este item.',
+        );
+      const oldOptions = new Set(
+        params.partner.items.flatMap((item) =>
+          (item.optionGroups ?? []).flatMap((group) =>
+            (group.options ?? []).map((option) => option.id),
+          ),
+        ),
+      );
+      const newOptions = new Set(
+        fresh.items.flatMap((item) =>
+          (item.optionGroups ?? []).flatMap((group) =>
+            (group.options ?? []).map((option) => option.id),
+          ),
+        ),
+      );
+      for (const id of params.shared?.optionIds ?? []) {
+        if (oldOptions.has(id)) continue;
+        oldOptions.add(id);
+        // CREATE only references these confirmed shared options. UPDATE must
+        // actually read them, because its PUT includes their preserved values.
+        if (!params.item.partnerItemId) newOptions.add(id);
+      }
+      if (
+        params.item.optionGroups.some((group) =>
+          group.options.some(
+            (option) =>
+              oldOptions.has(option.localModifierId) !==
+              newOptions.has(option.localModifierId),
+          ),
+        )
+      )
+        throw new Error(
+          'CATALOG_PUBLICATION_PLAN_STALE: os complementos do parceiro mudaram.',
+        );
+      const shared = collectPartnerSharedIds(fresh);
+      // A prior confirmed create in this same chain may not be listed yet.
+      for (const id of params.shared?.groupIds ?? []) shared.groupIds.add(id);
+      for (const id of params.shared?.optionIds ?? []) shared.optionIds.add(id);
+      payload = buildItemUpsertPayload(
+        params.item,
+        params.partnerCategoryId,
+        params.imagePath,
+        shared,
+        params.optionImagePaths,
+        fresh,
+      );
+      if (
+        needsCatalogStructurePut(
+          params.item,
+          params.partnerCategoryId,
+          fresh,
+          params.imagePath,
+          params.optionImagePaths,
+        )
+      ) {
+        const optionIds = new Set(
+          params.item.optionGroups.flatMap((group) =>
+            group.options.map((option) => option.localModifierId),
+          ),
+        );
+        if (
+          fresh.items.some(
+            (item) =>
+              (item.id === params.item.partnerItemId ||
+                item.optionGroups?.some((group) =>
+                  group.options?.some((option) => optionIds.has(option.id)),
+                )) &&
+              item.publicationStateVerified === false,
+          )
+        )
+          throw new Error(
+            'CATALOG_PUBLICATION_PLAN_STALE: preco ou disponibilidade nao comprovados no parceiro.',
+          );
+        if (params.leaseContext.signal.aborted) skipReason = 'LEASE_LOST';
+        else if (Date.now() > params.deadlineAt) skipReason = 'DEADLINE';
+        if (skipReason) throw new Error(`CATALOG_PUBLICATION_${skipReason}`);
+        if (!payload.item.id) payload.item.id = randomUUID();
+        writeStarted = true;
+        outcome = await params.adapter.publishPartnerItem(
+          params.context,
+          payload,
+          {
+            idempotencyKey: parent.idempotencyKey,
+            onAccepted: async (entries) => {
+              receipt = entries.find(
+                (entry) => entry.idempotencyKey === parent.idempotencyKey,
+              )?.receipt;
+              await recordCatalogAcceptance(
+                this.prisma,
+                params.context.tenantId,
+                [parent],
+                entries,
+              );
+            },
+          },
+        );
+      } else
+        outcome = {
+          kind: 'SUCCESS',
+          providerRef: 'CATALOG_STRUCTURE_UNCHANGED',
+        };
+    } catch (error) {
+      outcome = {
+        kind: writeStarted ? 'UNKNOWN' : 'TRANSIENT',
+        error: describeError(error),
+      };
+    }
+    const persisted = await settleCatalogPublication(
+      this.prisma,
+      parent,
+      outcome,
+      receipt,
+    );
+    if (!persisted)
+      return {
+        outcome: {
+          kind: 'UNKNOWN',
+          error: 'CATALOG_PUBLICATION_SETTLEMENT_CONFLICT',
+        },
+        childState: 'UNKNOWN',
+        payload,
+      };
+    const childState =
+      outcome.kind === 'SUCCESS'
+        ? await dispatchPublicationChildren(
+            this.prisma,
+            params.adapter,
+            params.context,
+            children,
+          )
+        : 'UNKNOWN';
+    return { outcome, childState, payload, skipReason };
   }
 
   /**
@@ -1321,7 +1726,7 @@ export class CatalogPublicationService {
   private async resolveItemImage(params: {
     adapter: CatalogPublishingAdapter;
     context: AdapterContext;
-    item: ItemPlan;
+    item: Pick<ItemPlan, 'imageUrl' | 'name'>;
     cache: LocalImageCache | null;
   }): Promise<{
     imagePath: string | null;
@@ -1453,6 +1858,7 @@ export class CatalogPublicationService {
     items: PublishedItemResult[];
     /** Fotos que subiram nesta execucao — o cache delas mora no vinculo. */
     uploadedImages: Map<string, LocalImageCache>;
+    uploadedOptionImages: Map<string, Record<string, LocalImageCache>>;
   }) {
     const linkable = params.items.filter(
       (item) => item.outcome === 'PUBLISHED' || item.outcome === 'UNCHANGED',
@@ -1503,6 +1909,7 @@ export class CatalogPublicationService {
       const nameKey = productNameKey(item.name);
       const current = liveByProduct.get(item.localProductId);
       const uploadedImage = params.uploadedImages.get(item.localProductId);
+      const optionImages = params.uploadedOptionImages.get(item.localProductId);
       if (
         current &&
         current.externalId === item.localProductId &&
@@ -1510,7 +1917,8 @@ export class CatalogPublicationService {
         // Foto nova exige a escrita mesmo com o vinculo ja certo: e no
         // metadata dele que o cache de hash vive, e pular a gravacao faria a
         // proxima publicacao subir os mesmos bytes de novo.
-        !uploadedImage
+        !uploadedImage &&
+        !optionImages
       ) {
         item.mappingWritten = true;
         continue;
@@ -1524,6 +1932,7 @@ export class CatalogPublicationService {
           productId: item.localProductId,
           nameKey,
           image: uploadedImage ?? null,
+          optionImages,
         });
         item.mappingWritten = true;
       } catch (error) {
@@ -1544,6 +1953,7 @@ export class CatalogPublicationService {
     productId: string;
     nameKey: string;
     image: LocalImageCache | null;
+    optionImages?: Record<string, LocalImageCache>;
   }) {
     return this.prisma.$transaction(async (tx) => {
       // `executionRevision` lido AGORA e cercado por FOR UPDATE: mapping
@@ -1583,7 +1993,12 @@ export class CatalogPublicationService {
       // seguinte reenviaria os mesmos bytes por ter "esquecido" que ja subiu.
       const preservedImage = readImageCache(existing?.metadata);
       const image = params.image ?? preservedImage;
+      const optionImages = {
+        ...readOptionImageCaches(existing?.metadata),
+        ...params.optionImages,
+      };
       const metadata = {
+        ...(Object.keys(optionImages).length ? { optionImages } : {}),
         strategy: 'CATALOG_PUBLICATION',
         publishedAt: new Date().toISOString(),
         ...(image ? { image } : {}),
@@ -1648,6 +2063,7 @@ export class CatalogPublicationService {
       branchId,
       publicId,
     );
+    this.connections.assertManagementScope(connection);
     const adapter = this.registry.get(
       connection.provider,
       connection.adapterVersion,
@@ -1715,7 +2131,17 @@ export class CatalogPublicationService {
     if (staleImageProducts.size > 0) {
       const products = menu.products.map((product) =>
         staleImageProducts.has(product.id)
-          ? { ...product, imageCache: null }
+          ? {
+              ...product,
+              imageCache: null,
+              modifierGroups: product.modifierGroups?.map((group) => ({
+                ...group,
+                options: group.options.map((option) => ({
+                  ...option,
+                  imageCache: null,
+                })),
+              })),
+            }
           : product,
       );
       pure = planCatalogPublication({
@@ -1756,28 +2182,48 @@ export class CatalogPublicationService {
     imageCacheByProduct: Map<string, LocalImageCache>,
   ): Promise<Set<string>> {
     const stale = new Set<string>();
-    const suspects = plan.items.filter(
-      (item) =>
-        item.action === 'UNCHANGED' &&
-        item.imageUrl !== null &&
-        imageCacheByProduct.has(item.localProductId),
-    );
-    await Promise.all(
-      suspects.map(async (item) => {
-        const cache = imageCacheByProduct.get(item.localProductId);
+    const suspects = new Map<
+      string,
+      { imageUrl: string; productIds: Set<string> }
+    >();
+    for (const item of plan.items) {
+      if (item.action !== 'UNCHANGED') continue;
+      const sources = [
+        { key: item.localProductId, imageUrl: item.imageUrl },
+        ...item.optionGroups.flatMap((group) =>
+          group.options.map((option) => ({
+            key: `modifier:${option.localModifierId}`,
+            imageUrl: option.imageUrl,
+          })),
+        ),
+      ];
+      for (const source of sources) {
+        if (!source.imageUrl || !imageCacheByProduct.has(source.key)) continue;
+        const suspect = suspects.get(source.key) ?? {
+          imageUrl: source.imageUrl,
+          productIds: new Set<string>(),
+        };
+        suspect.productIds.add(item.localProductId);
+        suspects.set(source.key, suspect);
+      }
+    }
+    await mapWithConcurrency(
+      [...suspects],
+      ITEM_IMAGE_CONCURRENCY,
+      async ([key, source]) => {
+        const cache = imageCacheByProduct.get(key);
         if (!cache) return;
         try {
-          const downloaded = await this.downloadImage(item.imageUrl as string);
+          const downloaded = await this.downloadImage(source.imageUrl);
           const sha256 = createHash('sha256')
             .update(downloaded.bytes)
             .digest('hex');
-          if (sha256 !== cache.sha256) stale.add(item.localProductId);
+          if (sha256 !== cache.sha256)
+            for (const productId of source.productIds) stale.add(productId);
         } catch {
-          // Download que falha nao PROVA mudanca. Marcar UPDATE aqui faria um
-          // solucco de CDN transformar um cardapio intacto em publicacao
-          // pendente; manter o UNCHANGED e o comportamento de sempre.
+          // A transient CDN failure does not prove that the published photo changed.
         }
-      }),
+      },
     );
     return stale;
   }
@@ -1862,6 +2308,7 @@ export class CatalogPublicationService {
           select: {
             id: true,
             modifierGroupId: true,
+            imageUrl: true,
             name: true,
             priceCents: true,
             isActive: true,
@@ -1869,6 +2316,16 @@ export class CatalogPublicationService {
           },
         })
       : [];
+    const imageCacheByProduct = await this.loadImageCaches(
+      scope,
+      connection,
+      rows
+        .filter(
+          (row) =>
+            row.imageUrl || modifiers.some((modifier) => modifier.imageUrl),
+        )
+        .map((row) => row.id),
+    );
     const optionsByGroup = new Map<string, typeof modifiers>();
     for (const modifier of modifiers) {
       const bucket = optionsByGroup.get(modifier.modifierGroupId) ?? [];
@@ -1895,6 +2352,9 @@ export class CatalogPublicationService {
         sortOrder: link.sortOrder,
         options: (optionsByGroup.get(group.id) ?? []).map((modifier) => ({
           id: modifier.id,
+          imageUrl: modifier.imageUrl ?? null,
+          imageCache:
+            imageCacheByProduct.get(`modifier:${modifier.id}`) ?? null,
           name: modifier.name,
           priceCents: modifier.priceCents,
           isActive: modifier.isActive,
@@ -1903,12 +2363,6 @@ export class CatalogPublicationService {
       });
       groupsByProduct.set(link.productId, bucket);
     }
-
-    const imageCacheByProduct = await this.loadImageCaches(
-      scope,
-      connection,
-      rows.filter((row) => row.imageUrl).map((row) => row.id),
-    );
 
     const products: LocalMenuProduct[] = [];
     const blockers: PublicationBlocker[] = [];
@@ -2006,9 +2460,28 @@ export class CatalogPublicationService {
       },
       select: { localEntityId: true, metadata: true },
     });
-    for (const mapping of mappings) {
+    // Shared option caches can exist in several product mappings. The latest
+    // confirmed publication wins; DB row order must not revive an older image.
+    const publicationTime = (metadata: unknown) =>
+      metadata &&
+      typeof metadata === 'object' &&
+      typeof (metadata as Record<string, unknown>).publishedAt === 'string'
+        ? String((metadata as Record<string, unknown>).publishedAt)
+        : '';
+    const ordered = [...mappings].sort((left, right) =>
+      publicationTime(right.metadata).localeCompare(
+        publicationTime(left.metadata),
+      ),
+    );
+    for (const mapping of ordered) {
       const image = readImageCache(mapping.metadata);
       if (image) caches.set(mapping.localEntityId, image);
+      for (const [id, cache] of Object.entries(
+        readOptionImageCaches(mapping.metadata),
+      )) {
+        const key = `modifier:${id}`;
+        if (!caches.has(key)) caches.set(key, cache);
+      }
     }
     return caches;
   }
@@ -2069,6 +2542,20 @@ type DerivedPublication = {
  * livre e um formato inesperado nao pode virar cache mentiroso — cache
  * ilegivel e cache ausente, que so custa um upload idempotente a mais.
  */
+function readOptionImageCaches(
+  metadata: unknown,
+): Record<string, LocalImageCache> {
+  if (!metadata || typeof metadata !== 'object') return {};
+  const values = (metadata as Record<string, unknown>).optionImages;
+  if (!values || typeof values !== 'object' || Array.isArray(values)) return {};
+  const entries: Array<[string, LocalImageCache]> = [];
+  for (const [id, value] of Object.entries(values as Record<string, unknown>)) {
+    const cache = readImageCache({ image: value });
+    if (cache) entries.push([id, cache]);
+  }
+  return Object.fromEntries(entries);
+}
+
 function readImageCache(metadata: unknown): LocalImageCache | null {
   if (!metadata || typeof metadata !== 'object') return null;
   const image = (metadata as Record<string, unknown>).image;
@@ -2176,6 +2663,7 @@ export function publicationFingerprint(
         s: group.sequence,
         o: group.options.map((option) => ({
           l: option.localModifierId,
+          f: option.imageUrl ?? null,
           n: option.name,
           c: option.priceCents,
           s: option.sequence,
@@ -2242,6 +2730,7 @@ function partnerOptionState(
         ? null
         : sortedBy(group.options, (option) => option.id).map((option) => ({
             i: option.id,
+            f: option.imagePath ?? null,
             n: option.name,
             c: option.priceCents,
             s: option.status ?? null,

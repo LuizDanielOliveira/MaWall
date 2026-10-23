@@ -2,6 +2,7 @@ import { GUARDS_METADATA, MODULE_METADATA } from '@nestjs/common/constants';
 import { BrainController } from '../brain/brain.controller';
 import { AiController } from '../core-ai/ai.controller';
 import { DeliveryController } from '../delivery/delivery.controller';
+import { CatalogCommandResolutionController } from '../integrations/catalog-command-resolution.controller';
 import { CatalogPublicationController } from '../integrations/catalog-publication.controller';
 import { ChannelMerchantController } from '../integrations/channel-merchant.controller';
 import { ChannelOrdersController } from '../integrations/channel-orders.controller';
@@ -28,11 +29,11 @@ import {
   type ReleaseCapabilityRequirement,
 } from './release-capability.guard';
 
-const integrationControllers = [
+const ifoodManagementControllers = [
+  CatalogCommandResolutionController,
   CatalogPublicationController,
   ChannelMerchantController,
   ChannelReviewsController,
-  ChannelShippingController,
 ] as const;
 
 describe('conditional package route boundary', () => {
@@ -47,22 +48,34 @@ describe('conditional package route boundary', () => {
       ),
     ).toEqual(['settings.view']);
   });
-  it.each(integrationControllers)(
-    '%p desaparece junto com INTEGRATION_WRITES_ENABLED',
+  it.each(ifoodManagementControllers)(
+    '%p exige gestao iFood sem depender do pacote amplo de integracoes',
     (controller) => {
       expect(requirementOf(controller)).toEqual({
-        capability: 'INTEGRATION_WRITES_ENABLED',
+        capability: 'IFOOD_MANAGEMENT_ENABLED',
         aiModes: undefined,
       });
-      expect(guardsOf(controller)).toContain(ReleaseCapabilityGuard);
+      expect(guardsOf(controller)).toEqual([
+        JwtAuthGuard,
+        PermissionGuard,
+        ReleaseCapabilityGuard,
+      ]);
     },
   );
 
-  it.each([
-    ChannelOrdersController,
-    IntegrationAuthorityController,
-    IntegrationProductLinksController,
-  ])(
+  it('mantem Shipping no pacote amplo bloqueado por INTEGRATION_WRITES_ENABLED', () => {
+    expect(requirementOf(ChannelShippingController)).toEqual({
+      capability: 'INTEGRATION_WRITES_ENABLED',
+      aiModes: undefined,
+    });
+    expect(guardsOf(ChannelShippingController)).toEqual([
+      JwtAuthGuard,
+      PermissionGuard,
+      ReleaseCapabilityGuard,
+    ]);
+  });
+
+  it.each([ChannelOrdersController, IntegrationProductLinksController])(
     '%p exige o gate do piloto Orders sem liberar o pacote amplo',
     (controller) => {
       expect(requirementOf(controller)).toEqual({
@@ -79,6 +92,55 @@ describe('conditional package route boundary', () => {
       ]);
     },
   );
+
+  it('permite a matriz da conexao em Orders ou gestao mantendo autenticacao e permissoes', () => {
+    expect(requirementOf(IntegrationAuthorityController)).toEqual({
+      capability: 'IFOOD_CONNECTION_MANAGEMENT',
+      aiModes: undefined,
+    });
+    expect(guardsOf(IntegrationAuthorityController)).toEqual([
+      JwtAuthGuard,
+      PermissionGuard,
+      ReleaseCapabilityGuard,
+    ]);
+    for (const [method, permission] of [
+      ['find', 'settings.view'],
+      ['save', 'settings.manage'],
+    ] as const) {
+      const handler = handlerOf(
+        IntegrationAuthorityController.prototype,
+        method,
+      );
+      expect(requirementOf(handler)).toBeUndefined();
+      expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, handler)).toEqual([
+        permission,
+      ]);
+    }
+  });
+
+  it('resolve incerteza de Catalog somente com permissao de produto, configuracao e MFA recente', () => {
+    const list = handlerOf(
+      CatalogCommandResolutionController.prototype,
+      'list',
+    );
+    expect(requirementOf(list)).toBeUndefined();
+    expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, list)).toEqual([
+      'settings.manage',
+      'product.view',
+    ]);
+    expect(guardsOf(list)).toEqual([]);
+
+    const resolve = handlerOf(
+      CatalogCommandResolutionController.prototype,
+      'resolve',
+    );
+    expect(requirementOf(resolve)).toBeUndefined();
+    expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, resolve)).toEqual([
+      'settings.manage',
+      'product.manage',
+    ]);
+    expect(guardsOf(resolve)).toEqual([StepUpGuard]);
+  });
 
   it('permite preparar a conexao com autenticacao, permissao e MFA sem abrir a operacao', () => {
     expect(requirementOf(IntegrationsController)).toBeUndefined();

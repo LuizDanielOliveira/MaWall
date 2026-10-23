@@ -238,7 +238,8 @@ const enUSPlatform: PlatformResource = {
           "{{capability}} goes back to whatever the customer's plan allows.",
         consequenceRevokeNow:
           "The effect is immediate: if the customer uses it today, they lose it now.",
-        footnoteAudited: "The operation is recorded in the audit trail under your name.",
+        footnoteAudited:
+          "The operation is recorded in the audit trail under your name.",
         footnoteRegrant:
           "It can be granted again later, but the window without it does not come back.",
         footer:
@@ -257,12 +258,19 @@ const enUSPlatform: PlatformResource = {
         progressAria: "Onboarding progress",
       },
       ifoodOrders: {
-        kicker: "iFood orders",
-        title: "Per-store authorization (grant)",
+        kicker: "iFood authorizations",
+        title: "Authorization per store and module",
+        module: "Authorized module",
+        modules: {
+          ORDERS: "Orders and events",
+          MERCHANT: "Merchant",
+          REVIEW: "Review",
+          CATALOG: "Catalog",
+        },
         intro:
-          "The grant lets MaWall process orders and events for one iFood store. It lasts at most {{days}} days: once expired, the store stops receiving orders. Issuing and renewing re-run the iFood check first.",
+          "Each authorization covers only the selected store and module for up to {{days}} days. Record iFood approval for that module and the store authorization. Issuing a grant does not enable traffic: the module release must also be enabled.",
         loading: "Loading stores and grants…",
-        loadError: "Could not load the iFood order grants.",
+        loadError: "Could not load iFood authorizations.",
         emptyTitle: "No iFood connection in this account.",
         emptyBody:
           " The store adds the connection in Integrations › iFood › New connection.",
@@ -274,10 +282,10 @@ const enUSPlatform: PlatformResource = {
         state: {
           valid: "Valid until {{date}}",
           expiring: "Expires soon: {{date}}. Renew before then.",
-          expired: "Expired on {{date}}. The store stopped receiving orders.",
+          expired: "Expired on {{date}}. This module is no longer authorized.",
           stale:
             "No longer valid: the application, store, credential or revision changed. Issue it again.",
-          none: "No grant. The store does not receive orders.",
+          none: "No authorization for this module.",
           blocked: "Cannot be issued yet.",
         },
         identity: {
@@ -296,24 +304,24 @@ const enUSPlatform: PlatformResource = {
         confirmedAt:
           "Store authorization confirmed by the iFood read on {{date}}.",
         waiver: "Issued with the owner's confirmation on {{date}}: {{reason}}",
-        issue: "Authorize real orders",
+        issue: "Authorize module",
         renew: "Renew",
         revoke: "Revoke",
         revokeWarning:
-          "Revoking stops polling for this store on the next read. Orders already in progress may need checking in the Partner Portal.",
+          "Revoking prevents new operations for this store and module. Other module authorizations remain. Check already started operations in the Partner Portal.",
         revokeConfirm: "Revoke now",
         form: {
           expires: "Valid until (end of day, Brasília time)",
           expiresHint:
-            "At most {{days}} days. Note the date: once expired, the store stops receiving orders.",
+            "At most {{days}} days. Renew before expiry to keep this module authorized.",
           applicationApprovalEvidence: "Evidence of the application approval",
           applicationApprovalEvidencePlaceholder:
-            "E.g.: iFood email of 2026-09-25 approving the application; Portal: Partially homologated (Order and Events).",
+            "E.g.: dated iFood email or Portal record approving the application for the selected module.",
           merchantAuthorizationEvidence: "Evidence of the store authorization",
           merchantAuthorizationEvidencePlaceholder:
             "E.g.: the store authorized the application in the Partner Portal on MM/DD; Check access confirmed the merchant.",
           reason: "Reason",
-          reasonPlaceholder: "E.g.: real-order pilot at store X.",
+          reasonPlaceholder: "E.g.: activating the approved module at store X.",
           checkNote:
             "Before issuing, the server checks iFood access again. If the store listing fails, nothing is issued.",
           waiverNote:
@@ -338,7 +346,7 @@ const enUSPlatform: PlatformResource = {
           generic: "Could not complete. Try again.",
         },
         footer:
-          "Orders and events only. Catalog, financial, logistics and webhook stay closed.",
+          "One authorization does not enable other modules. Financial, logistics and webhook are not authorized by this panel.",
       },
       integrations: {
         loading: "Loading integrations…",
@@ -382,7 +390,8 @@ const enUSPlatform: PlatformResource = {
         withheldSub:
           "Below the floor of {{floor}} bills in the month the band is not published.",
         trendLabel: "Direction",
-        trendSub: "Against the account's own history, never against other customers.",
+        trendSub:
+          "Against the account's own history, never against other customers.",
         billsLabel: "Closed bills",
         billsSub: "Floor to classify: {{floor}}.",
         churnSignal:
@@ -464,7 +473,7 @@ const enUSPlatform: PlatformResource = {
         onboarding: "Onboarding",
         integrations: "Integrations",
         dataHealth: "Quality",
-        ifoodOrders: "iFood orders",
+        ifoodOrders: "iFood authorizations",
         impact: "Impact",
       },
       errors: {
@@ -677,11 +686,14 @@ const enUSPlatform: PlatformResource = {
         calmSub:
           "No customer in a critical commercial state and no pending cases in the inspected queue.",
         partial: "The queue inventory is still partial",
-        partialSub: "The full history has not been classified. The absence of pending cases cannot be confirmed yet.",
+        partialSub:
+          "The full history has not been classified. The absence of pending cases cannot be confirmed yet.",
         historyDisabled: "History awaiting review",
-        historyDisabledSub: "Cleanup is disabled. These past failure records do not, by themselves, mean current work is stalled.",
+        historyDisabledSub:
+          "Cleanup is disabled. These past failure records do not, by themselves, mean current work is stalled.",
         history: "History awaiting cleanup",
-        historySub: "No manual case was found in the complete inventory. Historical records remain; this does not establish a current processing failure.",
+        historySub:
+          "No manual case was found in the complete inventory. Historical records remain; this does not establish a current processing failure.",
         needsYou: "Some things are waiting for you",
         needsYouSub: "Each fact opens the block that deals with it.",
         reading: "Reading the platform state…",

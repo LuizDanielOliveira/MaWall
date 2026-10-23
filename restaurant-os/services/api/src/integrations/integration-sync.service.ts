@@ -32,7 +32,11 @@ import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { IfoodProductionGrantsService } from './ifood-production-grants.service';
-import { IFOOD_ORDERS_COMMANDS } from './ifood-production-policy';
+import {
+  IFOOD_ORDERS_COMMANDS,
+  IFOOD_MANAGEMENT_COMMANDS,
+  type IfoodProductionModule,
+} from './ifood-production-policy';
 import { formatMoney, type Regionalization } from '@restaurant-os/money-core';
 import { PrismaService } from '../database/prisma.service';
 import { cancelDeliveryWithin } from '../delivery/cancel-delivery-within';
@@ -73,14 +77,33 @@ import {
   type AdapterContext,
   type IntegrationAdapter,
 } from './contracts/integration-adapter';
-import { deriveCommandIdempotencyKey } from './provider-command-journal';
+import {
+  deriveCommandIdempotencyKey,
+  isReplaySafe,
+} from './provider-command-journal';
+import { claimCatalogCommands } from './catalog-command-claim';
+import {
+  expireCatalogClaims,
+  reconcileCatalogCommands,
+  recordCatalogAcceptance,
+  writeCatalogOutcome,
+} from './catalog-command-settlement';
+import { electCatalogCommands } from './catalog-command-election';
 import {
   dispatchProviderCommand,
+  dispatchCatalogCommandBatch,
   dueProviderCommandsWhere,
   expiredProviderCommandClaimWhere,
   providerCommandOutcomeFields,
+  type ProviderCommandRow,
   type ProviderCommandStore,
 } from './provider-command-dispatch';
+import {
+  CATALOG_COMMAND_BATCH_LIMIT,
+  catalogCommandBatchId,
+  isCatalogBatchCommand,
+  isCatalogMutationCommand,
+} from './catalog-command-batch';
 import {
   resolveAuthority,
   type AuthorityDecision,
@@ -1171,6 +1194,12 @@ export class IntegrationSyncService {
     tenantId: string,
     nowValue = new Date(),
   ): Promise<boolean> {
+    if (
+      this.prisma.deferAfterCommitIfActive?.(async () => {
+        await this.drainConnectionNow(connectionId, tenantId);
+      })
+    )
+      return false;
     const connection = await this.prisma.integrationConnection.findFirst({
       where: { id: connectionId, tenantId, ...DRAINABLE_CONNECTION_WHERE },
       select: DRAINABLE_CONNECTION_SELECT,
@@ -1189,7 +1218,23 @@ export class IntegrationSyncService {
     connection: DrainableConnection,
     nowValue: Date,
   ) {
-    await this.assertProductionOrders(connection, 'orders');
+    const productionModules: IfoodProductionModule[] = [];
+    if (this.isProduction()) {
+      if (connection.provider !== 'ifood') return;
+      const release = resolveReleaseCapabilitiesFrom(
+        (key) => this.config?.get(key) ?? process.env[key],
+      );
+      for (const module of ['ORDERS', 'REVIEW', 'CATALOG'] as const) {
+        if (
+          (module === 'ORDERS'
+            ? release.IFOOD_ORDERS_ENABLED
+            : release.IFOOD_MANAGEMENT_ENABLED) &&
+          (await this.productionGrants?.hasGrant(connection, undefined, module))
+        )
+          productionModules.push(module);
+      }
+      if (productionModules.length === 0) return;
+    }
     await this.assertEntitled(connection.tenantId, connection.provider);
     this.connections.assertConnectionSecretScope(connection);
     const adapter = this.registry.get(
@@ -1202,14 +1247,24 @@ export class IntegrationSyncService {
       this.connections.context(connection),
       connection,
       nowValue,
+      productionModules,
     );
   }
 
   async processPending(limit = 10) {
-    if (this.isProduction() && !this.productionEnabled()) return [];
+    if (
+      this.isProduction() &&
+      !this.productionEnabled() &&
+      !this.managementEnabled()
+    )
+      return [];
     const take = Math.min(50, Math.max(1, limit));
     const processed: IntegrationSyncRun[] = [];
-    for (let index = 0; index < take; index += 1) {
+    for (
+      let index = 0;
+      index < take && (!this.isProduction() || this.productionEnabled());
+      index += 1
+    ) {
       const claim = await this.claimNextRun();
       if (!claim) break;
       processed.push(await this.executeClaimed(claim));
@@ -1251,7 +1306,8 @@ export class IntegrationSyncService {
       // escrita aqui. 403 (modulo Review nao habilitado no Portal) e 404
       // (caminho REST nao confirmado) sao paredes conhecidas — o servico
       // pula com motivo e loga uma vez, sem barulho a cada ciclo.
-      if (!this.isProduction()) await this.channelReviews?.syncDueConnections();
+      if (!this.isProduction() || this.managementEnabled())
+        await this.channelReviews?.syncDueConnections();
     } catch {
       /* a proxima varredura tenta de novo; nada do pedido depende disto */
     }
@@ -1333,7 +1389,7 @@ export class IntegrationSyncService {
         WHERE source."id" = "IntegrationSyncRun"."connectionId" AND source."provider" = 'ifood'
           AND source."status" IN ('ACTIVE', 'DEGRADED') AND source."executionRevision" = "IntegrationSyncRun"."executionRevision"
           AND grant_row."executionRevision" = source."executionRevision" AND grant_row."adapterVersion" = source."adapterVersion"
-          AND grant_row."revokedAt" IS NULL AND grant_row."expiresAt" > ${now} AND grant_row."grantedAt" <= "IntegrationSyncRun"."createdAt"
+          AND grant_row."module" = 'ORDERS' AND grant_row."revokedAt" IS NULL AND grant_row."expiresAt" > ${now} AND grant_row."grantedAt" <= "IntegrationSyncRun"."createdAt"
       )`
         : Prisma.empty;
       const exhaustedCandidates = await tx.integrationSyncRun.findMany({
@@ -1344,7 +1400,11 @@ export class IntegrationSyncService {
                 connection: {
                   provider: 'ifood',
                   productionGrants: {
-                    some: { revokedAt: null, expiresAt: { gt: now } },
+                    some: {
+                      module: 'ORDERS',
+                      revokedAt: null,
+                      expiresAt: { gt: now },
+                    },
                   },
                 },
               }
@@ -1694,6 +1754,7 @@ export class IntegrationSyncService {
               branchId: connection.branchId,
               connectionId: connection.id,
               executionRevision: run.executionRevision,
+              module: 'ORDERS',
               revokedAt: null,
               expiresAt: { gt: new Date() },
             },
@@ -2491,6 +2552,12 @@ export class IntegrationSyncService {
     return resolveReleaseCapabilitiesFrom(
       (key) => this.config?.get(key) ?? process.env[key],
     ).IFOOD_ORDERS_ENABLED;
+  }
+
+  private managementEnabled() {
+    return resolveReleaseCapabilitiesFrom(
+      (key) => this.config?.get(key) ?? process.env[key],
+    ).IFOOD_MANAGEMENT_ENABLED;
   }
 
   private async assertProductionOrders(
@@ -3623,12 +3690,142 @@ const providerCommandDrainLogger = new Logger('ProviderCommandDrain');
  * durante o POST vence o nosso desfecho). `count === 1` e o que transporta as
  * duas condicoes para quem chama.
  */
-function prismaProviderCommandStore(
+const ORDER_PROGRESS_COMMAND_TYPES: ProviderCommandType[] = [
+  ProviderCommandType.ACCEPT_ORDER,
+  ProviderCommandType.START_PREPARATION,
+  ProviderCommandType.READY_TO_PICKUP,
+  ProviderCommandType.DISPATCH_ORDER,
+];
+
+/**
+ * Serialize the database claim, not the HTTP request. A row-level CAS prevents
+ * duplicate sends of one command but does not stop another drainer claiming its
+ * successor while the first request is in flight or waiting for retry.
+ *
+ * Keep the journal's existing createdAt/sequence order (including legacy rows),
+ * and only couple progress commands for the same remote order. Cancellation,
+ * acknowledgments, reviews and catalog commands retain their own policies.
+ */
+async function claimOrderProgressCommand(
   prisma: PrismaService,
   tenantId: string,
+  command: ProviderCommandRow,
+  now: Date,
+): Promise<boolean> {
+  if (prisma.hasAmbientTransaction?.()) return false;
+  return prisma.$transaction(async (tx) => {
+    const first = await tx.providerCommandJournal.findFirst({
+      where: { tenantId, id: command.id },
+    });
+    if (!first || !ORDER_PROGRESS_COMMAND_TYPES.includes(first.type))
+      return false;
+    const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT "id" FROM "IntegrationConnection"
+      WHERE "tenantId"=${tenantId} AND "branchId"=${first.branchId}
+        AND "id"=${first.connectionId} FOR UPDATE
+    `);
+    if (!locked.length) return false;
+    const connection = await tx.integrationConnection.findFirst({
+      where: { tenantId, branchId: first.branchId, id: first.connectionId },
+    });
+    if (
+      !connection ||
+      (first.executionRevision !== null &&
+        first.executionRevision !== connection.executionRevision)
+    )
+      return false;
+    const config = connection.config;
+    if (
+      connection.provider === 'ifood' &&
+      (!config ||
+        typeof config !== 'object' ||
+        Array.isArray(config) ||
+        config.merchantId !== first.merchantRef)
+    )
+      return false;
+    const gate = resolveKillSwitch(
+      await loadKillSwitchInput(tx, {
+        tenantId,
+        connectionId: first.connectionId,
+      }),
+      'COMMAND_PROVIDER',
+    );
+    if (!gate.allowed) return false;
+    const selected = await tx.providerCommandJournal.findFirst({
+      where: {
+        tenantId,
+        branchId: first.branchId,
+        connectionId: first.connectionId,
+        merchantRef: first.merchantRef,
+        id: command.id,
+        type: command.type as ProviderCommandType,
+        externalId: command.externalId,
+        idempotencyKey: command.idempotencyKey,
+        executionRevision: command.executionRevision,
+        status: ProviderCommandStatus.PENDING,
+        attempts: command.attempts,
+        OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
+      },
+    });
+    if (!selected) return false;
+    const predecessor = await tx.providerCommandJournal.findFirst({
+      where: {
+        tenantId,
+        branchId: selected.branchId,
+        connectionId: selected.connectionId,
+        merchantRef: selected.merchantRef,
+        externalId: selected.externalId,
+        id: { not: selected.id },
+        type: { in: ORDER_PROGRESS_COMMAND_TYPES },
+        status: { not: ProviderCommandStatus.SUCCEEDED },
+        OR: [
+          { createdAt: { lt: selected.createdAt } },
+          {
+            createdAt: selected.createdAt,
+            sequence: { lt: selected.sequence },
+          },
+        ],
+      },
+      select: { id: true },
+    });
+    if (predecessor) return false;
+    const claimed = await tx.providerCommandJournal.updateMany({
+      where: {
+        tenantId,
+        branchId: selected.branchId,
+        connectionId: selected.connectionId,
+        id: selected.id,
+        executionRevision: selected.executionRevision,
+        status: ProviderCommandStatus.PENDING,
+        attempts: selected.attempts,
+      },
+      data: { status: ProviderCommandStatus.IN_FLIGHT },
+    });
+    return claimed.count === 1;
+  });
+}
+
+export function prismaProviderCommandStore(
+  prisma: PrismaService,
+  tenantId: string,
+  now = new Date(),
 ): ProviderCommandStore {
   return {
+    async recordCatalogAcceptance(commands, receipts) {
+      await recordCatalogAcceptance(prisma, tenantId, commands, receipts);
+    },
+    async claimBatch(commands) {
+      return claimCatalogCommands(prisma, tenantId, commands, now);
+    },
     async claim(command) {
+      if (isCatalogMutationCommand(command.type))
+        return claimCatalogCommands(prisma, tenantId, [command], now);
+      if (
+        ORDER_PROGRESS_COMMAND_TYPES.includes(
+          command.type as ProviderCommandType,
+        )
+      )
+        return claimOrderProgressCommand(prisma, tenantId, command, now);
       const claimed = await prisma.providerCommandJournal.updateMany({
         where: {
           id: command.id,
@@ -3640,7 +3837,16 @@ function prismaProviderCommandStore(
       });
       return claimed.count === 1;
     },
-    async writeOutcome(command, transition, now) {
+    async writeOutcome(command, transition, now, receipt) {
+      if (isCatalogMutationCommand(command.type))
+        return writeCatalogOutcome(
+          prisma,
+          tenantId,
+          command,
+          transition,
+          now,
+          receipt,
+        );
       // O tenant literal custa nada e impede o update de alcancar diario de
       // outro cliente.
       const written = await prisma.providerCommandJournal.updateMany({
@@ -3761,13 +3967,37 @@ export function webhookReceiptRetryDelayMs(
  * o mesmo comando duas vezes. O claim tem LEASE: IN_FLIGHT antigo demais
  * (processo morto no meio do envio) volta a PENDING no inicio de cada drain.
  */
+// Missing `via` is a legacy queued response; SQL NULL must not accidentally
+// remove it from election. Live responses have their own synchronous CAS.
+const queuedReviewCommandWhere: Prisma.ProviderCommandJournalWhereInput = {
+  OR: [
+    { type: { not: ProviderCommandType.ANSWER_REVIEW } },
+    { payload: { path: ['via'], equals: Prisma.AnyNull } },
+    { payload: { path: ['via'], not: 'live' } },
+  ],
+};
+
 export async function drainProviderCommands(
   prisma: PrismaService,
   adapter: IntegrationAdapter,
   context: AdapterContext,
   connection: { id: string; tenantId: string },
   now: Date,
+  productionModules: readonly IfoodProductionModule[] = ['ORDERS'],
 ): Promise<void> {
+  if (
+    prisma.deferAfterCommitIfActive?.(() =>
+      drainProviderCommands(
+        prisma,
+        adapter,
+        context,
+        connection,
+        new Date(),
+        productionModules,
+      ),
+    )
+  )
+    return;
   if (!adapter.sendCommand) return;
   const productionExecution =
     process.env.NODE_ENV === 'production' ||
@@ -3776,7 +4006,14 @@ export async function drainProviderCommands(
   if (productionExecution && !Number.isSafeInteger(context.executionRevision))
     return;
   const supported = (adapter.supportedCommands ?? []).filter(
-    (command) => !productionExecution || IFOOD_ORDERS_COMMANDS.has(command),
+    (command) =>
+      !productionExecution ||
+      (productionModules.includes('ORDERS') &&
+        IFOOD_ORDERS_COMMANDS.has(command)) ||
+      (IFOOD_MANAGEMENT_COMMANDS.has(command) &&
+        productionModules.includes(
+          command === 'ANSWER_REVIEW' ? 'REVIEW' : 'CATALOG',
+        )),
   );
   if (supported.length === 0) return;
   // KILL SWITCH (INT-KERNEL-001), ANTES de qualquer envio — e com leitura
@@ -3823,10 +4060,11 @@ export async function drainProviderCommands(
     return;
   }
 
-  // REAPER do claim orfao: devolve a PENDING todo IN_FLIGHT cujo claim
-  // envelheceu alem do lease. `updatedAt` e o relogio do claim (o updateMany
-  // do claim o toca); condicionado a IN_FLIGHT, e idempotente e nunca alcanca
-  // um comando cujo desfecho ja foi gravado.
+  // An expired claim proves loss of ownership, not absence of a remote effect.
+  // Only replay-safe commands return to PENDING. Other orphaned sends keep an
+  // explicit unknown outcome until a partner event proves their result.
+  // `updatedAt` is the claim clock; the conditional writes never reopen a
+  // command whose result has already been committed.
   //
   // FILTRADO PELOS TIPOS QUE ESTE ADAPTER ENVIA, exatamente como a eleicao logo
   // abaixo: o reaper existe para recuperar os claims DELE, e uma linha de tipo
@@ -3836,33 +4074,186 @@ export async function drainProviderCommands(
   // seria rebaixado a PENDING depois de 5 minutos — e PENDING e justamente o
   // estado que a publicacao seguinte le como "nada foi criado la", criando a
   // mesma secao de novo. O recibo perderia a duvida que ele existe para guardar.
+  if (supported.includes(ProviderCommandType.ANSWER_REVIEW))
+    await prisma.providerCommandJournal.updateMany({
+      where: {
+        tenantId: connection.tenantId,
+        connectionId: connection.id,
+        status: ProviderCommandStatus.IN_FLIGHT,
+        type: ProviderCommandType.ANSWER_REVIEW,
+        payload: { path: ['via'], equals: 'live' },
+        updatedAt: {
+          lt: new Date(now.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
+        },
+      },
+      data: {
+        status: ProviderCommandStatus.FAILED,
+        lastError: 'IFOOD_REVIEW_LIVE_OUTCOME_UNKNOWN',
+        lastErrorAt: now,
+      },
+    });
+  const confirmationRequired = supported.filter(
+    (type) => !isCatalogMutationCommand(type) && !isReplaySafe(type),
+  );
+  if (confirmationRequired.length) {
+    await prisma.providerCommandJournal.updateMany({
+      where: {
+        ...expiredProviderCommandClaimWhere(
+          {
+            tenantId: connection.tenantId,
+            connectionId: connection.id,
+            ...(productionExecution && adapter.provider === 'ifood'
+              ? {
+                  executionRevision: context.executionRevision,
+                  merchantRef:
+                    typeof context.config.merchantId === 'string'
+                      ? context.config.merchantId
+                      : '',
+                }
+              : {}),
+          },
+          confirmationRequired,
+          new Date(now.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
+        ),
+      },
+      data: {
+        status: ProviderCommandStatus.FAILED,
+        lastError: 'PROVIDER_COMMAND_OUTCOME_UNKNOWN_AFTER_CLAIM_EXPIRY',
+        lastErrorAt: now,
+        nextAttemptAt: null,
+      },
+    });
+  }
   await prisma.providerCommandJournal.updateMany({
     // O escopo vai LITERAL no argumento, e nao pela variavel `scope`: a catraca
     // `check-tenant-query-scoping` le o texto do argumento, e where montado por
     // construtor esconderia dela o `tenantId` que o construtor de fato aplica.
     // Query tenant-scoped tem de PARECER tenant-scoped para quem audita.
-    where: expiredProviderCommandClaimWhere(
-      {
-        tenantId: connection.tenantId,
-        connectionId: connection.id,
-        ...(productionExecution && adapter.provider === 'ifood'
-          ? {
-              executionRevision: context.executionRevision,
-              merchantRef:
-                typeof context.config.merchantId === 'string'
-                  ? context.config.merchantId
-                  : '',
-            }
-          : {}),
-      },
-      supported,
-      new Date(now.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
-    ),
+    where: {
+      ...expiredProviderCommandClaimWhere(
+        {
+          tenantId: connection.tenantId,
+          connectionId: connection.id,
+          ...(productionExecution && adapter.provider === 'ifood'
+            ? {
+                executionRevision: context.executionRevision,
+                merchantRef:
+                  typeof context.config.merchantId === 'string'
+                    ? context.config.merchantId
+                    : '',
+              }
+            : {}),
+        },
+        supported.filter(
+          (type) => !isCatalogMutationCommand(type) && isReplaySafe(type),
+        ),
+        new Date(now.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
+      ),
+      ...(supported.includes(ProviderCommandType.ANSWER_REVIEW)
+        ? { AND: [queuedReviewCommandWhere] }
+        : {}),
+    },
     data: { status: ProviderCommandStatus.PENDING },
   });
 
+  if (supported.some(isCatalogMutationCommand)) {
+    await expireCatalogClaims(
+      prisma,
+      context,
+      now,
+      new Date(now.getTime() - PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS),
+    );
+    await reconcileCatalogCommands(prisma, adapter, context, now);
+  }
+
+  const progressTypes = supported.filter((type) =>
+    ORDER_PROGRESS_COMMAND_TYPES.includes(type),
+  );
+  // Exclude held successors before LIMIT. Otherwise twenty old held orders
+  // can occupy the entire page forever and starve unrelated new orders.
+  const eligibleProgress = progressTypes.length
+    ? await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT cmd."id" FROM "ProviderCommandJournal" cmd
+        WHERE cmd."tenantId"=${connection.tenantId}
+          AND cmd."connectionId"=${connection.id}
+          AND cmd."status"='PENDING'::"ProviderCommandStatus"
+          AND cmd."type"::text IN (${Prisma.join(progressTypes)})
+          AND COALESCE(cmd."nextAttemptAt", ${now})<=${now}
+          ${
+            productionExecution && adapter.provider === 'ifood'
+              ? Prisma.sql`AND cmd."executionRevision"=${context.executionRevision}
+                AND cmd."merchantRef"=${typeof context.config.merchantId === 'string' ? context.config.merchantId : ''}`
+              : Prisma.empty
+          }
+          AND NOT EXISTS (
+            SELECT 1 FROM "ProviderCommandJournal" predecessor
+            WHERE predecessor."tenantId"=cmd."tenantId"
+              AND predecessor."branchId"=cmd."branchId"
+              AND predecessor."connectionId"=cmd."connectionId"
+              AND predecessor."merchantRef"=cmd."merchantRef"
+              AND predecessor."externalId"=cmd."externalId"
+              AND predecessor."type"::text IN (${Prisma.join(ORDER_PROGRESS_COMMAND_TYPES)})
+              AND predecessor."status"<>'SUCCEEDED'::"ProviderCommandStatus"
+              AND NOT (predecessor."status"='PENDING'::"ProviderCommandStatus"
+                AND COALESCE(predecessor."nextAttemptAt", ${now})<=${now}
+                AND predecessor."type"::text IN (${Prisma.join(progressTypes)})
+                ${
+                  productionExecution && adapter.provider === 'ifood'
+                    ? Prisma.sql`AND predecessor."executionRevision" IS NOT DISTINCT FROM ${context.executionRevision}`
+                    : Prisma.empty
+                })
+              AND (predecessor."createdAt", predecessor."sequence") < (cmd."createdAt", cmd."sequence")
+          )
+        ORDER BY cmd."createdAt" ASC, cmd."sequence" ASC
+        LIMIT 20
+      `)
+    : [];
   const due = await prisma.providerCommandJournal.findMany({
-    where: dueProviderCommandsWhere(
+    where: {
+      ...dueProviderCommandsWhere(
+        {
+          tenantId: connection.tenantId,
+          connectionId: connection.id,
+          ...(productionExecution && adapter.provider === 'ifood'
+            ? {
+                executionRevision: context.executionRevision,
+                merchantRef:
+                  typeof context.config.merchantId === 'string'
+                    ? context.config.merchantId
+                    : '',
+              }
+            : {}),
+        },
+        supported.filter((type) => !isCatalogMutationCommand(type)),
+        now,
+      ),
+      AND: [
+        ...(supported.includes(ProviderCommandType.ANSWER_REVIEW)
+          ? [queuedReviewCommandWhere]
+          : []),
+        ...(progressTypes.length
+          ? [
+              {
+                OR: [
+                  { type: { notIn: ORDER_PROGRESS_COMMAND_TYPES } },
+                  { id: { in: eligibleProgress.map((row) => row.id) } },
+                ],
+              },
+            ]
+          : []),
+      ],
+    },
+    // `createdAt` tem precisao de milissegundo: preparo e despacho do mesmo
+    // pedido nascem em transacoes separadas no mesmo tick e podem colidir no
+    // mesmo instante. `sequence` (BIGSERIAL) e a ordem de chegada no banco e
+    // desempata; `createdAt` continua primeiro porque as linhas anteriores a
+    // coluna receberam numero na varredura do rewrite, nao por data.
+    orderBy: [{ createdAt: 'asc' }, { sequence: 'asc' }],
+    take: 20,
+  });
+  due.push(
+    ...(await electCatalogCommands(
+      prisma,
       {
         tenantId: connection.tenantId,
         connectionId: connection.id,
@@ -3878,21 +4269,23 @@ export async function drainProviderCommands(
       },
       supported,
       now,
-    ),
-    // `createdAt` tem precisao de milissegundo: preparo e despacho do mesmo
-    // pedido nascem em transacoes separadas no mesmo tick e podem colidir no
-    // mesmo instante. `sequence` (BIGSERIAL) e a ordem de chegada no banco e
-    // desempata; `createdAt` continua primeiro porque as linhas anteriores a
-    // coluna receberam numero na varredura do rewrite, nao por data.
-    orderBy: [{ createdAt: 'asc' }, { sequence: 'asc' }],
-    take: 20,
-  });
+    )),
+  );
 
   // O passo por comando (claim -> envio -> escrita condicional) mora em
   // `provider-command-dispatch.ts` sobre uma PORTA de persistencia. Aqui fica
   // so o laco do lote e o que exige o banco: a pendencia de cancelamento.
-  const store = prismaProviderCommandStore(prisma, connection.tenantId);
+  const store = prismaProviderCommandStore(prisma, connection.tenantId, now);
+  const visitedCatalogBatches = new Set<string>();
   for (const command of due) {
+    if (
+      command.type === ProviderCommandType.ANSWER_REVIEW &&
+      command.payload &&
+      typeof command.payload === 'object' &&
+      !Array.isArray(command.payload) &&
+      command.payload.via === 'live'
+    )
+      continue;
     if (
       adapter.provider === 'ifood' &&
       productionExecution &&
@@ -3900,6 +4293,73 @@ export async function drainProviderCommands(
         command.merchantRef !== context.config.merchantId)
     )
       continue;
+    const catalogBatchId = catalogCommandBatchId(command.payload);
+    if (catalogBatchId && isCatalogBatchCommand(command.type)) {
+      // Never degrade a requested batch into N single calls, even when an
+      // old adapter is temporarily running alongside the new producer.
+      if (!adapter.sendCatalogBatch) continue;
+      const groupKey = JSON.stringify([
+        catalogBatchId,
+        command.type,
+        command.branchId,
+        command.merchantRef,
+        command.executionRevision,
+      ]);
+      if (visitedCatalogBatches.has(groupKey)) continue;
+      visitedCatalogBatches.add(groupKey);
+      // The ordinary drain page has 20 rows. Fetch the entire committed
+      // batch independently, rather than silently splitting a 100-item edit.
+      const batch = await prisma.providerCommandJournal.findMany({
+        where: {
+          tenantId: connection.tenantId,
+          branchId: command.branchId,
+          connectionId: connection.id,
+          merchantRef: command.merchantRef,
+          executionRevision: command.executionRevision,
+          type: command.type,
+          status: {
+            in: [
+              ProviderCommandStatus.PENDING,
+              ProviderCommandStatus.IN_FLIGHT,
+            ],
+          },
+          payload: { path: ['catalogBatchId'], equals: catalogBatchId },
+        },
+        orderBy: [{ createdAt: 'asc' }, { sequence: 'asc' }],
+        take: CATALOG_COMMAND_BATCH_LIMIT + 1,
+      });
+      if (!batch.length) continue;
+      if (
+        batch.some(
+          (row) =>
+            row.status !== ProviderCommandStatus.PENDING ||
+            (row.nextAttemptAt && row.nextAttemptAt > now),
+        )
+      )
+        continue;
+      if (batch.length > CATALOG_COMMAND_BATCH_LIMIT) {
+        providerCommandDrainLogger.error(
+          `Catalog batch ${catalogBatchId} exceeds the internal limit; held without dispatch.`,
+        );
+        continue;
+      }
+      const freshGate = resolveKillSwitch(
+        await loadKillSwitchInput(prisma, {
+          tenantId: connection.tenantId,
+          connectionId: connection.id,
+        }),
+        'COMMAND_PROVIDER',
+      );
+      if (!freshGate.allowed) return;
+      await dispatchCatalogCommandBatch({
+        adapter,
+        context,
+        commands: batch,
+        store,
+        now,
+      });
+      continue;
+    }
     const result = await dispatchProviderCommand({
       adapter,
       context,
@@ -5791,6 +6251,38 @@ async function reconcileJournalFromPartnerStatus(
   };
   const proves = PARTNER_STATUS_PROVES_COMMAND[externalStatus];
   if (proves) {
+    if (
+      proves === ProviderCommandType.READY_TO_PICKUP ||
+      proves === ProviderCommandType.DISPATCH_ORDER
+    ) {
+      // A committed partner event proves the order has already passed
+      // preparation. It does not claim our POST caused that state. Include
+      // IN_FLIGHT so a late timeout/409 cannot overwrite this evidence: the
+      // dispatch outcome CAS only writes while its row remains IN_FLIGHT.
+      await tx.providerCommandJournal.updateMany({
+        where: {
+          ...target,
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          type: ProviderCommandType.START_PREPARATION,
+          status: {
+            in: [
+              ProviderCommandStatus.PENDING,
+              ProviderCommandStatus.IN_FLIGHT,
+              ProviderCommandStatus.FAILED,
+              ProviderCommandStatus.REJECTED,
+            ],
+          },
+        },
+        data: {
+          status: ProviderCommandStatus.SUCCEEDED,
+          providerRef: `partner-event:${externalStatus}`,
+          respondedAt: now,
+          nextAttemptAt: null,
+          lastError: null,
+        },
+      });
+    }
     await tx.providerCommandJournal.updateMany({
       where: {
         ...target,
@@ -7108,6 +7600,7 @@ async function confirmMerchantAuthorizationWithin(
       connectionId: connection.id,
       provider: 'ifood',
       executionRevision: run.executionRevision,
+      module: 'ORDERS',
       revokedAt: null,
       expiresAt: { gt: now },
       merchantProbeWaiverAt: { not: null },

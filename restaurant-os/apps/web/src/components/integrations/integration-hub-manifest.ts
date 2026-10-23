@@ -72,6 +72,7 @@ function normalizeCapabilities(values: readonly string[]) {
 export function resolveIntegrationProviderManifest(
   provider: string,
   catalog: readonly IntegrationProvider[],
+  managementOnly = false,
 ): IntegrationProviderUiManifest {
   const server = catalog.find((item) => item.provider === provider) as
     ProviderManifestInput | undefined;
@@ -82,6 +83,14 @@ export function resolveIntegrationProviderManifest(
       ? (server?.capabilities ?? [])
       : (legacy ?? GENERIC_CAPABILITIES),
   );
+  if (managementOnly) {
+    const allowed = new Set<IntegrationCapability>(
+      provider === "ifood" ? ["store", "catalog", "reviews", "settings"] : [],
+    );
+    for (const capability of capabilities) {
+      if (!allowed.has(capability)) capabilities.delete(capability);
+    }
+  }
 
   return {
     provider,

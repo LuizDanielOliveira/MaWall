@@ -1,4 +1,5 @@
-import { ProviderCommandType } from '@prisma/client';
+import { Prisma, ProviderCommandType } from '@prisma/client';
+import { ConfigService } from '@nestjs/config';
 import {
   AVAILABILITY_OSCILLATION_LIMIT,
   AVAILABILITY_OSCILLATION_WINDOW_MS,
@@ -134,7 +135,27 @@ function buildHarness(
       (options.groupProducts ?? []).map((productId) => ({ productId })),
     ),
   );
+  const lockConnections = jest.fn<Promise<Array<{ id: string }>>, [Prisma.Sql]>(
+    () =>
+      Promise.resolve(
+        [
+          ...new Set(
+            (options.mappings ?? []).map((mapping) =>
+              String(mapping.connectionId),
+            ),
+          ),
+        ]
+          .sort()
+          .map((id) => ({ id })),
+      ),
+  );
+  const commandCount = jest.fn(() => Promise.resolve(options.emitted ?? 0));
+  const commandUpsert = jest.fn((args: AnyRecord) => {
+    upserts.push(args);
+    return Promise.resolve(args.create as AnyRecord);
+  });
   const db: AnyRecord = {
+    $queryRaw: lockConnections,
     integrationMapping: {
       findMany: jest.fn(async () => options.mappings ?? []),
     },
@@ -150,11 +171,8 @@ function buildHarness(
     },
     providerCommandJournal: {
       findMany: jest.fn(async () => options.history ?? []),
-      count: jest.fn(async () => options.emitted ?? 0),
-      upsert: jest.fn(async (args: AnyRecord) => {
-        upserts.push(args);
-        return args.create;
-      }),
+      count: commandCount,
+      upsert: commandUpsert,
     },
   };
   const audit: AnyRecord = {
@@ -164,7 +182,17 @@ function buildHarness(
     }),
   };
   const service = new ChannelAvailabilityService(db as never, audit as never);
-  return { service, db, audit, upserts, audits, groupLinksFindMany };
+  return {
+    service,
+    db,
+    audit,
+    upserts,
+    audits,
+    groupLinksFindMany,
+    lockConnections,
+    commandCount,
+    commandUpsert,
+  };
 }
 
 const SCOPE = { tenantId: 'tenant-1', branchId: 'branch-1' };
@@ -183,6 +211,258 @@ function publishedMapping(overrides: AnyRecord = {}): AnyRecord {
     ...overrides,
   };
 }
+
+describe('catalog enqueue transaction and ordering', () => {
+  it('reapplies option availability only for an explicit operator action and records the new epoch', async () => {
+    const h = buildHarness({
+      mappings: [publishedMapping()],
+      groupProducts: ['produto-1'],
+      emitted: 3,
+      history: [
+        {
+          type: ProviderCommandType.RESUME_CATALOG_OPTION,
+          createdAt: new Date(),
+        },
+      ],
+    });
+    const target = { optionId: 'option-1', modifierGroupId: 'group-1' };
+    const regular = await h.service.propagateOption(
+      h.db as never,
+      SCOPE,
+      target,
+      true,
+      CONTEXT,
+    );
+    expect(regular.enqueued).toBe(0);
+    const explicit = await h.service.reapplyOption(
+      h.db as never,
+      SCOPE,
+      target,
+      true,
+      CONTEXT,
+    );
+    expect(explicit.enqueued).toBe(1);
+    expect(h.upserts[0]).toMatchObject({
+      create: {
+        type: ProviderCommandType.RESUME_CATALOG_OPTION,
+        idempotencyKey: deriveCommandIdempotencyKey({
+          connectionId: 'conn-1',
+          merchantRef: 'merchant-1',
+          externalId: 'option-1',
+          type: ProviderCommandType.RESUME_CATALOG_OPTION,
+          attemptEpoch: 3,
+        }),
+      },
+    });
+    expect(h.audits.at(-1)).toMatchObject({
+      after: { available: true, explicitReapply: true },
+    });
+  });
+
+  it('explicit option sync preserves the oscillation guard', async () => {
+    const h = buildHarness({
+      mappings: [publishedMapping()],
+      groupProducts: ['produto-1'],
+      history: Array.from({ length: AVAILABILITY_OSCILLATION_LIMIT }, () => ({
+        type: ProviderCommandType.RESUME_CATALOG_OPTION,
+        createdAt: new Date(),
+      })),
+    });
+    const result = await h.service.reapplyOption(
+      h.db as never,
+      SCOPE,
+      { optionId: 'option-1', modifierGroupId: 'group-1' },
+      true,
+      CONTEXT,
+    );
+    expect(result.enqueued).toBe(0);
+    expect(result.outcomes[0].decision).toBe('OSCILLATION_GUARD');
+    expect(h.commandUpsert).not.toHaveBeenCalled();
+  });
+
+  it.each(['item', 'item-price', 'option', 'option-price'] as const)(
+    '%s locks connections before counting or allocating journal rows, including a root client',
+    async (operation) => {
+      const h = buildHarness({
+        mappings: [publishedMapping()],
+        groupProducts: ['produto-1'],
+      });
+      const transaction = jest.fn(
+        async (callback: (db: unknown) => Promise<unknown>) => callback(h.db),
+      );
+      const rootClient = { $transaction: transaction };
+      if (operation === 'item')
+        await h.service.propagate(
+          rootClient as never,
+          SCOPE,
+          ['produto-1'],
+          false,
+          CONTEXT,
+        );
+      else if (operation === 'item-price')
+        await h.service.propagatePrice(
+          rootClient as never,
+          SCOPE,
+          'produto-1',
+          1500,
+          CONTEXT,
+        );
+      else if (operation === 'option')
+        await h.service.propagateOption(
+          rootClient as never,
+          SCOPE,
+          { optionId: 'option-1', modifierGroupId: 'group-1' },
+          false,
+          CONTEXT,
+        );
+      else
+        await h.service.propagateOptionPrice(
+          rootClient as never,
+          SCOPE,
+          { optionId: 'option-1', modifierGroupId: 'group-1' },
+          500,
+          CONTEXT,
+        );
+      expect(transaction).toHaveBeenCalledTimes(1);
+      const lock = h.lockConnections;
+      expect(lock).toHaveBeenCalledTimes(1);
+      expect(lock.mock.calls[0][0].strings.join('?')).toMatch(
+        /ORDER BY "id" FOR UPDATE/,
+      );
+      expect(lock.mock.calls[0][0].values).toEqual([
+        SCOPE.tenantId,
+        SCOPE.branchId,
+      ]);
+      expect(lock.mock.invocationCallOrder[0]).toBeLessThan(
+        h.commandCount.mock.invocationCallOrder[0],
+      );
+      expect(lock.mock.invocationCallOrder[0]).toBeLessThan(
+        h.commandUpsert.mock.invocationCallOrder[0],
+      );
+      expect(h.upserts).toHaveLength(1);
+    },
+  );
+
+  it('refuses a failed connection lock before allocating an epoch or journal row', async () => {
+    const h = buildHarness({ mappings: [publishedMapping()] });
+    h.lockConnections.mockRejectedValue(new Error('lock cancelled'));
+    await expect(
+      h.service.propagatePrice(
+        h.db as never,
+        SCOPE,
+        'produto-1',
+        1800,
+        CONTEXT,
+      ),
+    ).rejects.toThrow('lock cancelled');
+    expect(h.commandCount).not.toHaveBeenCalled();
+    expect(h.commandUpsert).not.toHaveBeenCalled();
+  });
+
+  it('executes exactly once when a Prisma 7 transaction client exposes nested savepoints', async () => {
+    const h = buildHarness({ mappings: [publishedMapping()] });
+    h.db.$transaction = jest.fn(
+      async (callback: (tx: unknown) => Promise<unknown>) => callback(h.db),
+    );
+    await h.service.propagatePrice(
+      h.db as never,
+      SCOPE,
+      'produto-1',
+      1800,
+      CONTEXT,
+    );
+    expect(h.db.$transaction).toHaveBeenCalledTimes(1);
+    expect(h.upserts).toHaveLength(1);
+  });
+});
+
+describe('ChannelAvailabilityService production Catalog scope', () => {
+  it.each(['item', 'item-price', 'option', 'option-price'] as const)(
+    'queues %s only for current mapping + explicit Catalog grant',
+    async (operation) => {
+      const mapping = publishedMapping({
+        executionRevision: 4,
+        connection: {
+          config: { merchantId: 'merchant-1' },
+          provider: 'ifood',
+          adapterVersion: 1,
+          executionRevision: 4,
+        },
+      });
+      const h = buildHarness({
+        mappings: [mapping],
+        groupProducts: ['produto-1'],
+      });
+      const findGrant = jest
+        .fn<Promise<{ id: string } | null>, [unknown]>()
+        .mockResolvedValue(null);
+      h.db.integrationProductionGrant = { findFirst: findGrant };
+      const service = new ChannelAvailabilityService(
+        h.db as never,
+        undefined,
+        new ConfigService({
+          NODE_ENV: 'production',
+          IFOOD_MANAGEMENT_ENABLED: 'true',
+          INTEGRATION_SYNC_ENABLED: 'true',
+        }),
+      );
+      const invoke = () =>
+        operation === 'item'
+          ? service.propagate(
+              h.db as never,
+              SCOPE,
+              ['produto-1'],
+              false,
+              CONTEXT,
+            )
+          : operation === 'item-price'
+            ? service.propagatePrice(
+                h.db as never,
+                SCOPE,
+                'produto-1',
+                1500,
+                CONTEXT,
+              )
+            : operation === 'option'
+              ? service.propagateOption(
+                  h.db as never,
+                  SCOPE,
+                  { optionId: 'option', modifierGroupId: 'group' },
+                  false,
+                  CONTEXT,
+                )
+              : service.propagateOptionPrice(
+                  h.db as never,
+                  SCOPE,
+                  { optionId: 'option', modifierGroupId: 'group' },
+                  250,
+                  CONTEXT,
+                );
+      expect((await invoke()).enqueued).toBe(0);
+      expect(findGrant.mock.calls[0]?.[0]).toMatchObject({
+        where: {
+          module: 'CATALOG',
+          tenantId: SCOPE.tenantId,
+          branchId: SCOPE.branchId,
+          connectionId: 'conn-1',
+          executionRevision: 4,
+          adapterVersion: 1,
+          merchantId: 'merchant-1',
+          revokedAt: null,
+          expiresAt: { gt: expect.any(Date) as unknown },
+        },
+      });
+      findGrant.mockResolvedValue({ id: 'catalog-grant' });
+      expect((await invoke()).enqueued).toBe(1);
+      expect(h.upserts[0]).toMatchObject({
+        create: { executionRevision: 4, merchantRef: 'merchant-1' },
+      });
+      mapping.executionRevision = 3;
+      expect((await invoke()).enqueued).toBe(0);
+      expect(h.upserts).toHaveLength(1);
+    },
+  );
+});
 
 describe('ChannelAvailabilityService.propagatePrice', () => {
   const PRICE_CONTEXT = {
@@ -299,6 +579,43 @@ describe('ChannelAvailabilityService.propagatePrice', () => {
 });
 
 describe('ChannelAvailabilityService.propagate', () => {
+  it('preserves the server batch identity on price and status commands in the same transaction', async () => {
+    const h = buildHarness({ mappings: [publishedMapping()] });
+    const catalogBatchId = '00000000-0000-4000-8000-000000000001';
+    const context = { ...CONTEXT, catalogBatchId };
+    await h.service.propagate(
+      h.db as never,
+      SCOPE,
+      ['produto-1'],
+      false,
+      context,
+    );
+    await h.service.propagatePrice(
+      h.db as never,
+      SCOPE,
+      'produto-1',
+      1290,
+      context,
+    );
+    expect(h.upserts).toHaveLength(2);
+    expect(h.upserts[0]).toMatchObject({
+      create: {
+        tenantId: SCOPE.tenantId,
+        branchId: SCOPE.branchId,
+        type: PAUSE,
+        payload: { catalogBatchId, reason: CONTEXT.reason },
+      },
+    });
+    expect(h.upserts[1]).toMatchObject({
+      create: {
+        tenantId: SCOPE.tenantId,
+        branchId: SCOPE.branchId,
+        type: 'UPDATE_CATALOG_ITEM_PRICE',
+        payload: { catalogBatchId, priceCents: 1290, reason: CONTEXT.reason },
+      },
+    });
+  });
+
   it('produto sem vinculo de canal nao faz NADA', async () => {
     const h = buildHarness({ mappings: [] });
     const result = await h.service.propagate(

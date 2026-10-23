@@ -23,6 +23,8 @@ export type IntegrationCenterProps = {
   canPrepareOrders?: boolean;
   /** `IFOOD_ORDERS_ENABLED` neste ambiente, para o passo a passo da conexao. */
   ordersPilot?: boolean;
+  /** Restringe a central aos modulos de gestao iFood quando o pacote amplo esta fechado. */
+  ifoodManagementOnly?: boolean;
   /** Default is the proven legacy surface; Hub V2 is an explicit canary. */
   experience?: "legacy" | "hub-v2";
   /**
@@ -116,6 +118,7 @@ export function IntegrationCenter(props: IntegrationCenterProps) {
       <IntegrationCatalog
         token={props.token}
         canManage={props.canManage}
+        ifoodManagementOnly={props.ifoodManagementOnly}
         onSelect={setSelectedProvider}
       />
     );

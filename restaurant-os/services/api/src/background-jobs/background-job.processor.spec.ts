@@ -822,6 +822,23 @@ describe('BackgroundJobProcessor', () => {
     ).toBeLessThan(integrationSync.processPending.mock.invocationCallOrder[0]);
   });
 
+  it('executes management queue independently of Orders, without enabling webhooks', async () => {
+    const { processor, integrationSync, webhookDelivery } = build(true, {
+      NODE_ENV: 'production',
+      IFOOD_MANAGEMENT_ENABLED: 'true',
+      IFOOD_ORDERS_ENABLED: 'false',
+      INTEGRATION_WRITES_ENABLED: 'false',
+      INTEGRATION_SYNC_ENABLED: 'true',
+      WEBHOOKS_ENABLED: 'true',
+    });
+    await expect(
+      processor.process(job(BackgroundJobName.IntegrationSync) as never),
+    ).resolves.toMatchObject({ executed: true });
+    expect(integrationSync.processPending).toHaveBeenCalled();
+    await processor.process(job(BackgroundJobName.WebhookDelivery));
+    expect(webhookDelivery.processDue).not.toHaveBeenCalled();
+  });
+
   /**
    * Execucao ja pendente precisa rodar mesmo que a varredura de conexoes
    * tropece: sao duas responsabilidades, e acoplar as duas faria uma conexao

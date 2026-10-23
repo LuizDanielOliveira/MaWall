@@ -68,29 +68,66 @@ test("fails closed for absent and malformed responses", () => {
   }
 });
 
+test("management release remains independent and accepts only boolean true", () => {
+  for (const value of [undefined, false, "true", 1, true]) {
+    const response = normalizeEffectiveFeatureFlagsResponse({
+      releaseCapabilities: { IFOOD_MANAGEMENT_ENABLED: value },
+    });
+    assert.equal(
+      response.releaseCapabilities.IFOOD_MANAGEMENT_ENABLED,
+      value === true,
+    );
+    assert.equal(response.releaseCapabilities.IFOOD_ORDERS_ENABLED, false);
+    assert.equal(
+      response.releaseCapabilities.INTEGRATION_WRITES_ENABLED,
+      false,
+    );
+  }
+});
+
 test("password customer accounts survive normalization independently from SMS and fail closed", () => {
   const key = "PUBLIC_CUSTOMER_PASSWORD_LOGIN";
-  assert.equal(CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE.releaseCapabilities[key], false);
+  assert.equal(
+    CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE.releaseCapabilities[key],
+    false,
+  );
   for (const value of [undefined, null, false, "true", 1, true]) {
     const state = resolveEffectiveFeatureFlagsState({
       authenticated: true,
       queryStatus: "success",
-      response: { releaseCapabilities: { [key]: value, PUBLIC_CUSTOMER_LOGIN: false } },
+      response: {
+        releaseCapabilities: { [key]: value, PUBLIC_CUSTOMER_LOGIN: false },
+      },
     });
     assert.equal(state.releaseCapabilities[key], value === true);
     assert.equal(state.releaseCapabilities.PUBLIC_CUSTOMER_LOGIN, false);
-    assert.equal(releaseCapabilityQueryPolicy(state, key), value === true ? "mount" : "unavailable");
-    assert.equal(normalizeEffectiveFeatureFlagsResponse(state).releaseCapabilities[key], value === true);
+    assert.equal(
+      releaseCapabilityQueryPolicy(state, key),
+      value === true ? "mount" : "unavailable",
+    );
+    assert.equal(
+      normalizeEffectiveFeatureFlagsResponse(state).releaseCapabilities[key],
+      value === true,
+    );
   }
 });
 
 test("the Smart Orders capability opens only on literal true and never drags the legacy terminal along", () => {
   const key = "TERMINAL_ORDERS";
-  assert.equal(CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE.releaseCapabilities[key], false);
-  assert.equal(CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE.releaseCapabilities.TERMINAL_PAYMENTS, false);
+  assert.equal(
+    CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE.releaseCapabilities[key],
+    false,
+  );
+  assert.equal(
+    CLOSED_EFFECTIVE_FEATURE_FLAGS_RESPONSE.releaseCapabilities
+      .TERMINAL_PAYMENTS,
+    false,
+  );
   for (const value of [undefined, null, false, "true", 1, true]) {
     const releaseCapabilities = value === undefined ? {} : { [key]: value };
-    const normalized = normalizeEffectiveFeatureFlagsResponse({ releaseCapabilities });
+    const normalized = normalizeEffectiveFeatureFlagsResponse({
+      releaseCapabilities,
+    });
     assert.equal(Object.hasOwn(normalized.releaseCapabilities, key), true);
     assert.equal(normalized.releaseCapabilities[key], value === true);
     assert.equal(normalized.releaseCapabilities.TERMINAL_PAYMENTS, false);
@@ -101,8 +138,18 @@ test("the Smart Orders capability opens only on literal true and never drags the
   });
   assert.equal(legacyOnly.releaseCapabilities.TERMINAL_PAYMENTS, true);
   assert.equal(legacyOnly.releaseCapabilities[key], false);
-  for (const value of [undefined, null, true, [], {}, { releaseCapabilities: null }]) {
-    assert.equal(normalizeEffectiveFeatureFlagsResponse(value).releaseCapabilities[key], false);
+  for (const value of [
+    undefined,
+    null,
+    true,
+    [],
+    {},
+    { releaseCapabilities: null },
+  ]) {
+    assert.equal(
+      normalizeEffectiveFeatureFlagsResponse(value).releaseCapabilities[key],
+      false,
+    );
   }
 });
 
@@ -393,7 +440,10 @@ test("capability query policy only unmounts when the server said off", () => {
     response: { releaseCapabilities: { AI_MODE: "shadow" } },
   });
   assert.equal(
-    releaseCapabilityQueryPolicy(shadow, "AI_MODE", ["read-only", "autonomous"]),
+    releaseCapabilityQueryPolicy(shadow, "AI_MODE", [
+      "read-only",
+      "autonomous",
+    ]),
     "unavailable",
   );
 

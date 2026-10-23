@@ -1,5 +1,7 @@
 # Homologação iFood — runbook para passar de primeira
 
+> Atualização de 21/10/2026: [Merchant, Review e Catalog — entrega de código e limites de homologação](releases/ifood-modulos-entrega-2026-10-21.md).
+
 > Escrito em 22/08/2026 a partir da doc oficial (developer.ifood.com.br, lida
 > por trechos indexados — o portal bloqueia fetch direto) e de uma auditoria
 > de 6 dimensões do código no HEAD `ff20c0ef`. Tudo que está aqui como "nosso

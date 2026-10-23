@@ -22,11 +22,13 @@ export type SectionRequirement = Readonly<{
 export type SectionResourceRequirement = SectionRequirement &
   Readonly<{ id: string; capability: SectionCapability | null }>;
 
-export type SectionCapability = Readonly<{
-  source: "release" | "feature-flag";
-  key: string;
-  allowed: readonly unknown[];
-}>;
+export type SectionCapability =
+  | Readonly<{ anyOf: readonly SectionCapability[] }>
+  | Readonly<{
+      source: "release" | "feature-flag";
+      key: string;
+      allowed: readonly unknown[];
+    }>;
 
 export type SectionAccessDefinition = SectionRequirement &
   Readonly<{

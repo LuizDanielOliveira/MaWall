@@ -127,6 +127,69 @@ export interface AdapterWebhookResult {
   channelEvents?: unknown;
 }
 
+export interface AdapterCommand {
+  type: ProviderCommandType;
+  externalId: string;
+  idempotencyKey: string;
+  payload?: Record<string, unknown>;
+}
+
+export interface CatalogCommandOutcome {
+  idempotencyKey: string;
+  outcome: CommandOutcome;
+  receipt?: CatalogRemoteReceipt;
+}
+
+export interface CatalogRemoteReceipt {
+  batchId: string | null;
+  resourceId: string | null;
+  /** PUT /items owns the complete batch, including its groups and options. */
+  wholeBatch?: true;
+  /** Complete PUT resource set, fixed before dispatch; missing coverage is UNKNOWN. */
+  expectedResourceIds?: string[];
+  /** JSON projection of the actual PUT, never of its later PATCH children. */
+  expectedPublication?: CatalogPublicationExpectation;
+}
+
+export type CatalogPublicationExpectation = {
+  itemId: string;
+  productId: string;
+  externalCode: string;
+  categoryId: string;
+  name: string;
+  description: string | null;
+  imagePath: string | null;
+  priceCents: number;
+  status: string;
+  groups: Array<{
+    id: string;
+    min: number;
+    max: number;
+    sequence: number;
+    name?: string;
+    status?: string;
+    options?: Array<{
+      id: string;
+      productId: string;
+      name: string;
+      imagePath: string | null;
+      priceCents: number;
+      status: string;
+      sequence: number;
+    }>;
+  }>;
+};
+
+export interface CatalogCommandReceipt {
+  idempotencyKey: string;
+  receipt: CatalogRemoteReceipt;
+}
+
+export interface CatalogBatchHooks {
+  /** Durable receipt before confirmation polling; never a remote write. */
+  onAccepted(receipts: readonly CatalogCommandReceipt[]): Promise<void>;
+}
+
 export interface IntegrationAdapter {
   readonly provider: string;
   readonly contractVersion: number;
@@ -186,7 +249,19 @@ export interface IntegrationAdapter {
       idempotencyKey: string;
       payload?: Record<string, unknown>;
     },
+    hooks?: CatalogBatchHooks,
   ): Promise<CommandOutcome>;
+  /** One remote catalog PATCH; every command retains its own journal outcome. */
+  sendCatalogBatch?(
+    context: AdapterContext,
+    commands: readonly AdapterCommand[],
+    hooks?: CatalogBatchHooks,
+  ): Promise<CatalogCommandOutcome[]>;
+  /** Read an already accepted batch, without resending its mutations. */
+  reconcileCatalogBatch?(
+    context: AdapterContext,
+    receipts: readonly CatalogCommandReceipt[],
+  ): Promise<CatalogCommandOutcome[]>;
 }
 
 export class IntegrationAdapterError extends Error {

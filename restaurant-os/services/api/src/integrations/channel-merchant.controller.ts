@@ -148,7 +148,7 @@ export class SaveOpeningHoursDto {
  * dono ve o status da loja sem precisar da permissao de reconfigurar
  * integracoes. Escrita (pausar, reabrir, horarios) segue `settings.manage`.
  */
-@RequireReleaseCapability('INTEGRATION_WRITES_ENABLED')
+@RequireReleaseCapability('IFOOD_MANAGEMENT_ENABLED')
 @UseGuards(JwtAuthGuard, PermissionGuard, ReleaseCapabilityGuard)
 @Controller('integrations')
 @RequireTransactionalMutations('channel-merchant')

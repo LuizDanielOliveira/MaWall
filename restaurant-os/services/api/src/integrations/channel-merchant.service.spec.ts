@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
 import { IntegrationAdapterError } from './contracts/integration-adapter';
 import type { IntegrationKillSwitchService } from './integration-kill-switch.service';
@@ -56,6 +60,7 @@ function buildHarness(
 ) {
   const audits: AnyRecord[] = [];
   const connections: AnyRecord = {
+    assertManagementScope: jest.fn(),
     findScoped: jest.fn(async () => CONNECTION),
     context: jest.fn(() => ({
       tenantId: 'tenant-1',
@@ -103,6 +108,22 @@ function buildHarness(
 }
 
 describe('ChannelMerchantService', () => {
+  it('rejects a provider outside the release scope before resolving its adapter', async () => {
+    const h = buildHarness({});
+    const connections = h.connections as {
+      assertManagementScope: jest.Mock;
+      context: jest.Mock;
+    };
+    const registry = h.registry as { get: jest.Mock };
+    connections.assertManagementScope.mockImplementation(() => {
+      throw new ForbiddenException('Gestao deste provider indisponivel');
+    });
+    await expect(h.service.status(USER, 'public-1')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(registry.get).not.toHaveBeenCalled();
+    expect(connections.context).not.toHaveBeenCalled();
+  });
   // Os testes de cache congelam o relogio; um `mockRestore` perdido numa
   // falha contaminaria os testes seguintes com um Date.now() de mentira.
   afterEach(() => {
@@ -455,6 +476,45 @@ describe('ChannelMerchantService', () => {
       });
       // Leitura pura: nenhuma linha de auditoria.
       expect(h.audits).toHaveLength(0);
+    });
+
+    it('preserva extras e disponibilidade dos canais recebidos do adapter', async () => {
+      const h = buildHarness({
+        fetchMerchantDetails: respondeCom({
+          ...RAW_DETAILS,
+          averageTicketCents: 8550,
+          exclusive: false,
+          createdAt: '2026-10-21T10:00:00Z',
+          operations: [
+            {
+              name: 'DELIVERY',
+              salesChannels: ['MARKETPLACE'],
+              salesChannelAvailability: [
+                { name: 'MARKETPLACE', enabled: false },
+              ],
+            },
+          ],
+        }),
+        listMerchants: respondeCom(RAW_LIST),
+      });
+      await expect(
+        h.service.merchantProfile(USER, 'public-1'),
+      ).resolves.toMatchObject({
+        merchant: {
+          averageTicketCents: 8550,
+          exclusive: false,
+          createdAt: '2026-10-21T10:00:00Z',
+          operations: [
+            {
+              name: 'DELIVERY',
+              salesChannels: ['MARKETPLACE'],
+              salesChannelAvailability: [
+                { name: 'MARKETPLACE', enabled: false },
+              ],
+            },
+          ],
+        },
+      });
     });
 
     /**

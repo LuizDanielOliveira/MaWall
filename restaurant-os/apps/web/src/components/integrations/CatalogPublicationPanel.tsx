@@ -43,8 +43,7 @@ import { formatCurrency, formatTime } from "../../ui/formatters";
 /**
  * Publicacao de cardapio no parceiro.
  *
- * Esta e a unica tela do Centro de Integracoes que ESCREVE na loja do cliente.
- * Ela existe para impedir erro, nao para agilizar: o impacto vem inteiro antes
+ * O impacto da publicacao vem inteiro antes
  * do botao, item por item, com a variacao de preco visivel e assinada. O que a
  * tela esconder, o cliente descobre vendendo pelo preco errado.
  */
@@ -127,7 +126,15 @@ export function CatalogPublicationPanel({
       setReason("");
       setHouseAck(false);
       setSwingAck(false);
+      void queryClient.invalidateQueries({
+        queryKey: ["catalog-command-resolutions", connection.publicId],
+      });
       onPublished(result);
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ["catalog-command-resolutions", connection.publicId],
+      });
     },
   });
 
@@ -176,8 +183,7 @@ export function CatalogPublicationPanel({
   const connectionBlockers = data?.connectionBlockers ?? [];
 
   const rows = useMemo(
-    () =>
-      catalogReviewRows(detail?.items, { includeUnchanged: showUnchanged }),
+    () => catalogReviewRows(detail?.items, { includeUnchanged: showUnchanged }),
     [detail, showUnchanged],
   );
   const newCategories = useMemo(
@@ -197,9 +203,15 @@ export function CatalogPublicationPanel({
    * conta como vencido — reoferecer o mesmo botao com os mesmos numeros faria o
    * operador confirmar duas vezes a mesma ficcao.
    */
+  const uncertainConflict =
+    publish.error instanceof ApiError &&
+    publish.error.status === 409 &&
+    publish.error.code === "CATALOG_COMMAND_OUTCOME_UNKNOWN";
   const staleConflict =
-    publish.error instanceof ApiError && publish.error.status === 409;
-  const planUnusable = planExpired || staleConflict;
+    publish.error instanceof ApiError &&
+    publish.error.status === 409 &&
+    !uncertainConflict;
+  const planUnusable = planExpired || staleConflict || uncertainConflict;
   /**
    * O ritual de confirmacao so e OFERECIDO quando ele pode terminar em
    * publicacao. Oferece-lo sabendo que o servidor vai recusar ensina que
@@ -265,17 +277,13 @@ export function CatalogPublicationPanel({
         <div className="catalog-publication__band is-locked">
           <Lock size={15} />
           <div>
-            <strong>
-              {t("integrations.center.publication.lockedTitle")}
-            </strong>
+            <strong>{t("integrations.center.publication.lockedTitle")}</strong>
             <span>{t("integrations.center.publication.lockedBody")}</span>
           </div>
         </div>
       ) : !opened ? (
         <>
-          {!publish.data && (
-            <p>{t("integrations.center.publication.intro")}</p>
-          )}
+          {!publish.data && <p>{t("integrations.center.publication.intro")}</p>}
           <div className="catalog-publication__actions">
             <button className="cust-primary" type="button" onClick={readPlan}>
               <ClipboardList size={14} />{" "}
@@ -367,6 +375,8 @@ export function CatalogPublicationPanel({
             </span>
           </div>
 
+          <p>{t("integrations.center.publication.preservedPauses")}</p>
+
           <p className="catalog-publication__stamp">
             {t("integrations.center.publication.readAt", {
               time: formatTime(new Date(readAt).toISOString()),
@@ -403,6 +413,25 @@ export function CatalogPublicationPanel({
                   {t("integrations.center.publication.staleTitle")}
                 </strong>
                 <span>{t("integrations.center.publication.staleBody")}</span>
+                <button className="cust-ghost" type="button" onClick={readPlan}>
+                  {t("integrations.center.publication.reviewAgain")}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {uncertainConflict && (
+            <div className="catalog-publication__band is-blocker" role="alert">
+              <AlertTriangle size={15} />
+              <div>
+                <strong>
+                  {t("integrations.center.publication.uncertainTitle")}
+                </strong>
+                <span>
+                  {t("integrations.center.publication.uncertainBody", {
+                    panel: t("integrations.center.commandResolution.title"),
+                  })}
+                </span>
                 <button className="cust-ghost" type="button" onClick={readPlan}>
                   {t("integrations.center.publication.reviewAgain")}
                 </button>
@@ -748,7 +777,9 @@ export function CatalogPublicationPanel({
                           </td>
                           <td>
                             <span className="catalog-publication__cellLabel">
-                              {t("integrations.center.publication.items.colNew")}
+                              {t(
+                                "integrations.center.publication.items.colNew",
+                              )}
                             </span>
                             <strong>{formatCurrency(item.priceCents)}</strong>
                           </td>
@@ -911,7 +942,10 @@ export function CatalogPublicationPanel({
                   que (aconteceu em campo no primeiro uso). */}
               {confirm.trim().length > 0 &&
                 confirm.trim() !== connection.publicId && (
-                  <p className="catalog-publication__confirm-mismatch" role="status">
+                  <p
+                    className="catalog-publication__confirm-mismatch"
+                    role="status"
+                  >
                     {t("integrations.center.publication.confirmMismatch")}
                   </p>
                 )}
@@ -927,7 +961,7 @@ export function CatalogPublicationPanel({
               </label>
               {/* O 409 tem faixa propria com a saida (reler o plano); repetir a
                   mensagem aqui so somaria ruido ao aviso que importa. */}
-              {publish.isError && !staleConflict && (
+              {publish.isError && !staleConflict && !uncertainConflict && (
                 <p role="alert">
                   {operatorErrorMessage(
                     publish.error,
@@ -969,12 +1003,26 @@ function PublicationResult({ result }: { result: CatalogPublicationResult }) {
   // O veredito vem da lista contada AQUI (`result.items`), nao de um numero do
   // payload: um resumo dessincronizado da lista nao pode virar "tudo certo".
   // `UNCHANGED` nao e falha — o item ja esta na loja como o plano queria.
-  const failed = result.items.filter((entry) =>
-    isFailedPublicationOutcome(entry.outcome),
+  const failed = result.items.filter(
+    (entry) =>
+      isFailedPublicationOutcome(entry.outcome) &&
+      entry.outcome !== "UNKNOWN" &&
+      entry.outcome !== "QUEUED" &&
+      entry.outcome !== "PARTIAL",
   );
+  const unconfirmed = result.items.filter(
+    (entry) => entry.outcome === "UNKNOWN",
+  );
+  const queued = result.items.filter((entry) => entry.outcome === "QUEUED");
+  const partial = result.items.filter((entry) => entry.outcome === "PARTIAL");
+  const unconfirmedCategories = result.categories.filter(
+    (entry) => entry.outcome === "UNCONFIRMED",
+  );
+  const hasUnconfirmed =
+    unconfirmed.length > 0 || unconfirmedCategories.length > 0;
   return (
     <div
-      className={`catalog-publication__result ${failed.length > 0 ? "is-partial" : "is-ok"}`}
+      className={`catalog-publication__result ${failed.length > 0 || hasUnconfirmed || queued.length > 0 || partial.length > 0 ? "is-partial" : "is-ok"}`}
       role="status"
     >
       <strong>{t("integrations.center.publication.result.title")}</strong>
@@ -986,11 +1034,49 @@ function PublicationResult({ result }: { result: CatalogPublicationResult }) {
         {t("integrations.center.publication.result.failed", {
           count: failed.length,
         })}
+        {unconfirmed.length > 0 && (
+          <>
+            {" · "}
+            {t("integrations.center.publication.result.unconfirmed", {
+              count: unconfirmed.length,
+            })}
+          </>
+        )}
+        {queued.length > 0 && (
+          <>
+            {" · "}
+            {t("integrations.center.publication.result.queued", {
+              count: queued.length,
+            })}
+          </>
+        )}
+        {partial.length > 0 && (
+          <>
+            {" · "}
+            {t("integrations.center.publication.result.partial", {
+              count: partial.length,
+            })}
+          </>
+        )}
+        {unconfirmedCategories.length > 0 && (
+          <>
+            {" · "}
+            {t("integrations.center.publication.result.unconfirmedCategories", {
+              count: unconfirmedCategories.length,
+            })}
+          </>
+        )}
       </span>
       <p>
-        {failed.length === 0
-          ? t("integrations.center.publication.result.allOk")
-          : t("integrations.center.publication.result.hasFailures")}
+        {hasUnconfirmed
+          ? t("integrations.center.publication.result.hasUnconfirmed")
+          : queued.length > 0
+            ? t("integrations.center.publication.result.hasQueued")
+            : partial.length > 0
+              ? t("integrations.center.publication.result.hasPartial")
+              : failed.length === 0
+                ? t("integrations.center.publication.result.allOk")
+                : t("integrations.center.publication.result.hasFailures")}
       </p>
       {result.requiresReview && (
         <p>{t("integrations.center.publication.result.requiresReview")}</p>
@@ -1003,27 +1089,31 @@ function PublicationResult({ result }: { result: CatalogPublicationResult }) {
           >
             <strong>{entry.name}</strong>
             <em>{t(outcomeKey(entry.outcome))}</em>
-            {isFailedPublicationOutcome(entry.outcome) && (
-              <small>
-                {/* Recusa definitiva chega CLASSIFICADA: a frase traduzida
+            {isFailedPublicationOutcome(entry.outcome) &&
+              entry.outcome !== "QUEUED" && (
+                <small>
+                  {/* Recusa definitiva chega CLASSIFICADA: a frase traduzida
                     (conflito, item sumido, campo invalido) vem na frente e o
                     texto cru do parceiro fica como detalhe. */}
-                {entry.outcomeKey
-                  ? t(rejectionKey(entry.outcomeKey))
-                  : (entry.detail ??
-                    entry.error ??
-                    t("integrations.center.publication.result.noReason"))}
-                {entry.outcomeKey && entry.detail && (
-                  <span className="catalog-publication__detail">
-                    {" — "}
-                    {entry.detail}
-                  </span>
-                )}
-              </small>
-            )}
-            {/* Foto que falhou num item que SUBIU e AVISO, nunca falha: preco
-                e disponibilidade estao na loja. Pintar de vermelho mandaria o
-                operador reler um plano que ja esta correto. */}
+                  {entry.outcomeKey
+                    ? t(rejectionKey(entry.outcomeKey))
+                    : (entry.detail ??
+                      entry.error ??
+                      t(
+                        entry.outcome === "PARTIAL"
+                          ? "integrations.center.publication.result.hasPartial"
+                          : "integrations.center.publication.result.noReason",
+                      ))}
+                  {entry.outcomeKey && entry.detail && (
+                    <span className="catalog-publication__detail">
+                      {" — "}
+                      {entry.detail}
+                    </span>
+                  )}
+                </small>
+              )}
+            {/* O detalhe da foto nao substitui o resultado do item: efeitos
+                incertos continuam UNKNOWN e dependentes na fila, QUEUED. */}
             {hasImageWarning(entry) && (
               <small className="catalog-publication__imageWarning">
                 {t("integrations.center.publication.result.imageWarning", {
@@ -1079,6 +1169,8 @@ function outcomeKey(outcome: CatalogPublicationOutcome) {
     {
       PUBLISHED: "integrations.center.publication.result.outcome.published",
       UNCHANGED: "integrations.center.publication.result.outcome.unchanged",
+      QUEUED: "integrations.center.publication.result.outcome.queued",
+      PARTIAL: "integrations.center.publication.result.outcome.partial",
       REJECTED: "integrations.center.publication.result.outcome.rejected",
       RETRYABLE: "integrations.center.publication.result.outcome.retryable",
       UNKNOWN: "integrations.center.publication.result.outcome.unknown",

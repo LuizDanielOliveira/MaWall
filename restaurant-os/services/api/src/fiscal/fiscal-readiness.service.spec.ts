@@ -3,7 +3,10 @@ import { FiscalReadinessService } from './fiscal-readiness.service';
 import {
   DisabledFiscalXmlStore,
   InMemoryFiscalXmlStore,
+  buildFiscalXmlKey,
+  fiscalXmlSha256,
 } from './documents/fiscal-xml-storage';
+import { authorizedXmlFixture } from './emission/testing/authorized-xml.fixture';
 
 const USER = {
   sub: 'owner',
@@ -11,6 +14,24 @@ const USER = {
   branchId: 'branch-1',
 } as JwtPayload;
 const NOW = new Date('2026-10-17T12:00:00Z');
+const SCOPE = { tenantId: USER.tenantId, branchId: USER.branchId! };
+const PROOF_KEY = '35261011222333000181650010000001231123456789';
+const PROOF_XML = Buffer.from(authorizedXmlFixture({ accessKey: PROOF_KEY }));
+const PROOF = {
+  accessKey: PROOF_KEY,
+  sefazEnvironment: 'HOMOLOGACAO',
+  authorizationProtocol: '135260000000001',
+  number: 123,
+  series: 1,
+  totalCents: 2500,
+  recipientTaxId: null,
+  xmlStorageKey: buildFiscalXmlKey({
+    scope: SCOPE,
+    accessKey: PROOF_KEY,
+    kind: 'AUTHORIZATION',
+  }),
+  xmlSha256: fiscalXmlSha256(PROOF_XML),
+};
 
 function setup(environment = 'HOMOLOGACAO', storage = true, proof = false) {
   const profile = {
@@ -35,7 +56,11 @@ function setup(environment = 'HOMOLOGACAO', storage = true, proof = false) {
     residualLineMode: 'BLOCK',
   };
   const prisma = {
-    branchFiscalProfile: { findUnique: jest.fn().mockResolvedValue(profile) },
+    branchFiscalProfile: {
+      findUnique: jest
+        .fn<Promise<typeof profile>, []>()
+        .mockResolvedValue(profile),
+    },
     category: { findMany: jest.fn().mockResolvedValue([]) },
     product: {
       findMany: jest
@@ -61,13 +86,7 @@ function setup(environment = 'HOMOLOGACAO', storage = true, proof = false) {
       ]),
     },
     fiscalDocument: {
-      findMany: jest
-        .fn()
-        .mockResolvedValue(
-          proof
-            ? [{ accessKey: '35261011222333000181650010000010001112345678' }]
-            : [],
-        ),
+      findMany: jest.fn().mockResolvedValue(proof ? [PROOF] : []),
     },
   };
   const env: Record<string, string> = {
@@ -75,16 +94,32 @@ function setup(environment = 'HOMOLOGACAO', storage = true, proof = false) {
     NFCE_ISSUANCE_ENV: 'production',
     NFCE_CERTIFICATION_STATE: 'PRODUCTION_CERTIFIED',
   };
+  const store = new InMemoryFiscalXmlStore();
   const service = new FiscalReadinessService(
     prisma as never,
     { get: (key: string) => env[key] } as never,
     { tokenFor: () => 'test-only-issuer-token' },
-    storage ? new InMemoryFiscalXmlStore() : new DisabledFiscalXmlStore(),
+    storage ? store : new DisabledFiscalXmlStore(),
   );
-  return { prisma, service };
+  return { prisma, service, store };
 }
 
 describe('prontidao fiscal exige guarda e ensaio antes de producao', () => {
+  it('antecipa a atualizacao sem bloquear a ativacao no periodo implementado', async () => {
+    const { service } = setup();
+    const result = await service.readiness(USER, NOW);
+    expect(result.state).toBe('READY_TO_ENABLE');
+    expect(result.blockers).toEqual([]);
+    expect(result.taxRules).toEqual({
+      version: 'nfce-rtc-2026-v1',
+      supportedThrough: '2026-12-31',
+      changesFrom: '2027-01-01',
+      emissionDate: '2026-10-17',
+      status: 'UPDATE_DUE',
+      owner: 'MAWALL',
+    });
+  });
+
   it('regras fiscais de outro ano sao pendencia MaWall, nao um pedido de trocar aliquota ao contador', async () => {
     const { service } = setup();
     const result = await service.readiness(
@@ -95,11 +130,39 @@ describe('prontidao fiscal exige guarda e ensaio antes de producao', () => {
       code: 'TAX_RULES_YEAR_UNSUPPORTED',
       owner: 'MAWALL',
     });
+    expect(result.state).toBe('NOT_ENABLED');
+    expect(result.taxRules.status).toBe('UNSUPPORTED');
+    expect(result.taxRules.emissionDate).toBe('2027-01-01');
     expect(
       result.blockers.some(
         (blocker) => blocker.code === 'TAX_CONFIGURATION_INVALID',
       ),
     ).toBe(false);
+  });
+
+  it('filial ja habilitada deixa de estar ENABLED ao vencer a matriz, sem desabilitar o cadastro', async () => {
+    const { service, prisma } = setup();
+    const profile = await prisma.branchFiscalProfile.findUnique();
+    prisma.branchFiscalProfile.findUnique.mockResolvedValue({
+      ...profile,
+      state: 'AC',
+      issuanceEnabledAt: NOW,
+    } as never);
+    const before = await service.readiness(
+      USER,
+      new Date('2027-01-01T04:59:59Z'),
+    );
+    const after = await service.readiness(
+      USER,
+      new Date('2027-01-01T05:00:00Z'),
+    );
+    expect(before.state).toBe('ENABLED');
+    expect(after.state).toBe('NOT_ENABLED');
+    expect(after.cadastroComplete).toBe(true);
+    expect(after.profile.issuanceEnabledAt).toEqual(NOW);
+    expect(after.blockers).toEqual([
+      { code: 'TAX_RULES_YEAR_UNSUPPORTED', owner: 'MAWALL' },
+    ]);
   });
   it('cadastro de codigos sem parametros de calculo bloqueia prontidao e reduz cobertura', async () => {
     const { service, prisma } = setup();
@@ -125,20 +188,18 @@ describe('prontidao fiscal exige guarda e ensaio antes de producao', () => {
       },
     ] as never);
     const result = await service.readiness(USER, NOW);
-    expect(result.blockers).toContainEqual(
-      expect.objectContaining({
-        code: 'TAX_CONFIGURATION_INVALID',
-        count: 1,
-        products: [
-          expect.objectContaining({
-            productId: 'product-1',
-            issues: expect.arrayContaining([
-              { field: 'icmsRate', reason: 'TAX_PARAMETER_REQUIRED' },
-            ]),
-          }),
-        ],
-      }),
+    const taxBlocker = result.blockers.find(
+      (blocker) => blocker.code === 'TAX_CONFIGURATION_INVALID',
     );
+    expect(taxBlocker).toMatchObject({
+      code: 'TAX_CONFIGURATION_INVALID',
+      count: 1,
+      products: [{ productId: 'product-1' }],
+    });
+    expect(taxBlocker?.products[0].issues).toContainEqual({
+      field: 'icmsRate',
+      reason: 'TAX_PARAMETER_REQUIRED',
+    });
     expect(result.state).not.toBe('ENABLED');
     expect(result.products.covered).toBe(0);
   });
@@ -201,15 +262,102 @@ describe('prontidao fiscal exige guarda e ensaio antes de producao', () => {
         xmlStorageKey: { not: null },
         xmlSha256: { not: null },
       },
-      select: { accessKey: true },
+      select: {
+        accessKey: true,
+        sefazEnvironment: true,
+        authorizationProtocol: true,
+        number: true,
+        series: true,
+        totalCents: true,
+        recipientTaxId: true,
+        xmlStorageKey: true,
+        xmlSha256: true,
+      },
+      orderBy: [{ authorizedAt: 'desc' }, { id: 'desc' }],
+      take: 5,
     });
   });
 
   it('aceita a prova guardada da mesma filial e CNPJ', async () => {
-    const { service } = setup('PRODUCAO', true, true);
+    const { service, store } = setup('PRODUCAO', true, true);
+    await store.put(SCOPE, PROOF.xmlStorageKey, PROOF_XML);
     expect((await service.readiness(USER, NOW)).blockers).not.toContainEqual({
       code: 'HOMOLOGATION_REQUIRED',
       owner: 'BRANCH',
     });
+  });
+
+  it.each([
+    ['HTML legado', Buffer.from('<html>gateway error</html>')],
+    [
+      'XML de outra nota',
+      Buffer.from(
+        authorizedXmlFixture({
+          accessKey: PROOF_KEY.replace('00000123', '00000124'),
+        }),
+      ),
+    ],
+  ])(
+    'nao libera producao por uma referencia a %s, mesmo com hash correto',
+    async (_, bytes) => {
+      const { service, prisma, store } = setup('PRODUCAO', true, true);
+      const saved = await store.put(SCOPE, PROOF.xmlStorageKey, bytes);
+      prisma.fiscalDocument.findMany.mockResolvedValue([
+        { ...PROOF, xmlSha256: saved.sha256 },
+      ]);
+      const result = await service.readiness(USER, NOW);
+      expect(result.state).toBe('NOT_ENABLED');
+      expect(result.blockers).toContainEqual({
+        code: 'HOMOLOGATION_REQUIRED',
+        owner: 'BRANCH',
+      });
+      expect(await store.get(SCOPE, saved.key, saved.sha256)).toEqual(bytes);
+    },
+  );
+
+  it('nao libera producao quando a referencia existe mas os bytes nao estao disponiveis', async () => {
+    const { service } = setup('PRODUCAO', true, true);
+    expect((await service.readiness(USER, NOW)).blockers).toContainEqual({
+      code: 'HOMOLOGATION_REQUIRED',
+      owner: 'BRANCH',
+    });
+  });
+
+  it('uma prova valida posterior a uma invalida continua liberando producao', async () => {
+    const { service, prisma, store } = setup('PRODUCAO', true, true);
+    await store.put(SCOPE, PROOF.xmlStorageKey, PROOF_XML);
+    prisma.fiscalDocument.findMany.mockResolvedValue([
+      { ...PROOF, xmlSha256: '0'.repeat(64) },
+      PROOF,
+    ]);
+    const result = await service.readiness(USER, NOW);
+    expect(result.state).toBe('READY_TO_ENABLE');
+    expect(result.blockers).toEqual([]);
+  });
+
+  it('uma prova valida nao espera o timeout de outro objeto indisponivel', async () => {
+    const { service, prisma, store } = setup('PRODUCAO', true, true);
+    await store.put(SCOPE, PROOF.xmlStorageKey, PROOF_XML);
+    prisma.fiscalDocument.findMany.mockResolvedValue([
+      { ...PROOF, xmlSha256: '0'.repeat(64) },
+      PROOF,
+    ]);
+    let failPending!: (reason: Error) => void;
+    const pending = new Promise<Buffer>((_, reject) => {
+      failPending = reject;
+    });
+    const get = store.get.bind(store);
+    jest
+      .spyOn(store, 'get')
+      .mockImplementation((scope, key, hash) =>
+        hash === '0'.repeat(64) ? pending : get(scope, key, hash),
+      );
+    try {
+      expect((await service.readiness(USER, NOW)).state).toBe(
+        'READY_TO_ENABLE',
+      );
+    } finally {
+      failPending(new Error('FISCAL_XML_UNAVAILABLE'));
+    }
   });
 });

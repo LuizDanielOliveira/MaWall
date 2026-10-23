@@ -25,6 +25,44 @@ const context = {
 } as ExecutionContext;
 
 describe('ReleaseCapabilityGuard', () => {
+  it('opens scoped management only on explicit opt-in and sync, without reopening generic writes', () => {
+    const values = {
+      NODE_ENV: 'production',
+      IFOOD_MANAGEMENT_ENABLED: 'true',
+      INTEGRATION_SYNC_ENABLED: 'true',
+    };
+    expect(
+      guard({ capability: 'IFOOD_MANAGEMENT_ENABLED' }, values).canActivate(
+        context,
+      ),
+    ).toBe(true);
+    expect(
+      guard({ capability: 'IFOOD_CONNECTION_MANAGEMENT' }, values).canActivate(
+        context,
+      ),
+    ).toBe(true);
+    expect(() =>
+      guard({ capability: 'IFOOD_ORDERS_ENABLED' }, values).canActivate(
+        context,
+      ),
+    ).toThrow();
+    expect(() =>
+      guard({ capability: 'INTEGRATION_WRITES_ENABLED' }, values).canActivate(
+        context,
+      ),
+    ).toThrow();
+    for (const overrides of [
+      { IFOOD_MANAGEMENT_ENABLED: undefined },
+      { INTEGRATION_SYNC_ENABLED: 'false' },
+    ]) {
+      expect(() =>
+        guard(
+          { capability: 'IFOOD_MANAGEMENT_ENABLED' },
+          { ...values, ...overrides },
+        ).canActivate(context),
+      ).toThrow();
+    }
+  });
   it('a parede stop-ship de escrita externa prevalece sobre opt-in cru', () => {
     expect(() =>
       guard(

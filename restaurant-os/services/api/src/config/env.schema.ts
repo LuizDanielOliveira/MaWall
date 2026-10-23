@@ -210,6 +210,7 @@ export const envSchema = z
       .optional(),
     IFOOD_ENABLED: z.enum(['true', 'false']).optional(),
     IFOOD_ORDERS_ENABLED: z.enum(['true', 'false']).optional(),
+    IFOOD_MANAGEMENT_ENABLED: z.enum(['true', 'false']).optional(),
     IFOOD_PRODUCTION_GRANT_KEY: z.string().optional(),
     INTEGRATION_WRITES_ENABLED: z.enum(['true', 'false']).optional(),
     IMPERSONATION_ENABLED: z.enum(['true', 'false']).optional(),

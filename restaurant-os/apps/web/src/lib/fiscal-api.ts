@@ -186,6 +186,15 @@ export type FiscalReadiness = {
   state: FiscalReadinessState;
   cadastroComplete: boolean;
   blockers: FiscalBlocker[];
+  /** Optional while an older API is still serving this frontend. */
+  taxRules?: {
+    version: string;
+    supportedThrough: string;
+    changesFrom: string;
+    emissionDate: string | null;
+    status: "SUPPORTED" | "UPDATE_DUE" | "UNSUPPORTED";
+    owner: "MAWALL";
+  };
   profile: {
     exists: boolean;
     missingFields: string[];

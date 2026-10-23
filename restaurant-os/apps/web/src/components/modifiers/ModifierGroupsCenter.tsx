@@ -10,6 +10,7 @@ import {
   Settings2,
   SlidersHorizontal,
   Check,
+  RefreshCw,
 } from "lucide-react";
 import {
   useDeferredValue,
@@ -17,6 +18,7 @@ import {
   useImperativeHandle,
   useMemo,
   useState,
+  useRef,
   type Ref,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -35,6 +37,8 @@ import {
   useCatalogFormRequests,
 } from "../menu/catalog-form-request";
 import { authenticationTransitionPending } from "../../lib/authorization-session";
+import { BulkBar, type BulkAction, type BulkOutcome } from "../menu/BulkBar";
+import { runCatalogBulk } from "../menu/catalog-bulk";
 import { Modal } from "../../ui/components";
 import "./modifier-dialog.css";
 
@@ -70,8 +74,13 @@ export function ModifierGroupsCenter({
   // que o operador nao dispare a mesma virada duas vezes enquanto a resposta
   // nao volta — e para que os outros continuem clicaveis.
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
+  const syncing = useRef(false);
   const [message, setMessage] = useState<string | null>(null);
   const modifierFormId = useId();
+  const [selection, setSelection] = useState<Set<string>>(new Set());
+  const [bulkRunning, setBulkRunning] = useState(false);
+  const [bulkFailures, setBulkFailures] = useState<BulkOutcome[] | null>(null);
   useImperativeHandle(
     createActionRef,
     () => ({
@@ -115,6 +124,62 @@ export function ModifierGroupsCenter({
     }),
     [groups],
   );
+
+  const selectedOptions = groups.flatMap((group) =>
+    group.modifiers
+      .filter((modifier) => selection.has(modifier.id))
+      .map((modifier) => ({
+        ...modifier,
+        groupId: group.id,
+        name: `${group.name} / ${modifier.name}`,
+      })),
+  );
+
+  async function runBulk(action: BulkAction, priceCents?: number) {
+    const signal = formRequests.current.signal;
+    if (
+      !canManage ||
+      bulkRunning ||
+      signal.aborted ||
+      authenticationTransitionPending()
+    )
+      return;
+    const targets = selectedOptions;
+    setBulkRunning(true);
+    setBulkFailures(null);
+    try {
+      const results = await runCatalogBulk(
+        token,
+        targets,
+        action,
+        signal,
+        priceCents,
+      );
+      if (signal.aborted) return;
+      const failed: BulkOutcome[] = [];
+      results.forEach((result, index) => {
+        if (result.status === "rejected")
+          failed.push({
+            productId: targets[index].id,
+            name: targets[index].name,
+            reason: getMenuErrorMessage(result.reason),
+          });
+      });
+      setBulkFailures(failed.length ? failed : null);
+      setSelection(new Set(failed.map((failure) => failure.productId)));
+      setMessage(
+        t("menu.workspace.bulk.partial", {
+          done: targets.length - failed.length,
+          total: targets.length,
+        }),
+      );
+      await refresh();
+    } catch (error) {
+      if (!signal.aborted) setMessage(getMenuErrorMessage(error));
+    } finally {
+      if (!signal.aborted) setBulkRunning(false);
+    }
+  }
 
   async function refresh() {
     await Promise.all([
@@ -216,12 +281,61 @@ export function ModifierGroupsCenter({
     }
   }
 
+  async function syncAvailability(group: ModifierGroup, modifier: Modifier) {
+    const signal = formRequests.current.signal;
+    if (
+      !canManage ||
+      bulkRunning ||
+      syncing.current ||
+      signal.aborted ||
+      authenticationTransitionPending()
+    )
+      return;
+    syncing.current = true;
+    setSyncingId(modifier.id);
+    setMessage(null);
+    try {
+      const result = await api.syncModifierAvailability(
+        token,
+        group.id,
+        modifier.id,
+        { signal },
+      );
+      if (signal.aborted) return;
+      setMessage(
+        result.enqueued > 0
+          ? t("modifiers.center.toasts.availabilitySyncQueued", {
+              count: result.enqueued,
+              skipped: result.skipped,
+            })
+          : t("modifiers.center.toasts.availabilitySyncEmpty"),
+      );
+    } catch (error) {
+      if (!signal.aborted) setMessage(getMenuErrorMessage(error));
+    } finally {
+      syncing.current = false;
+      if (!signal.aborted) setSyncingId(null);
+    }
+  }
+
   return (
     <section className="modifier-center">
+      {canManage && selectedOptions.length > 0 && (
+        <BulkBar
+          kind="options"
+          selected={selectedOptions}
+          running={bulkRunning}
+          failures={bulkFailures}
+          onRun={(action, priceCents) => void runBulk(action, priceCents)}
+          onClear={() => setSelection(new Set())}
+          onDismissFailures={() => setBulkFailures(null)}
+        />
+      )}
       <div className="modifier-toolbar">
         <label className="modifier-search">
           <Search size={16} />
           <input
+            disabled={bulkRunning}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={t("modifiers.center.searchPlaceholder")}
@@ -229,6 +343,7 @@ export function ModifierGroupsCenter({
         </label>
 
         <select
+          disabled={bulkRunning}
           value={activeFilter}
           onChange={(event) =>
             setActiveFilter(event.target.value as typeof activeFilter)
@@ -370,10 +485,29 @@ export function ModifierGroupsCenter({
                         : "modifier-option-cell is-inactive"
                     }
                   >
+                    {canManage && (
+                      <input
+                        type="checkbox"
+                        checked={selection.has(modifier.id)}
+                        disabled={bulkRunning}
+                        aria-label={t("menu.workspace.bulk.selectOption", {
+                          name: modifier.name,
+                          group: group.name,
+                        })}
+                        onChange={(event) =>
+                          setSelection((current) => {
+                            const next = new Set(current);
+                            if (event.target.checked) next.add(modifier.id);
+                            else next.delete(modifier.id);
+                            return next;
+                          })
+                        }
+                      />
+                    )}
                     <button
                       type="button"
                       className="modifier-option-open"
-                      disabled={!canManage}
+                      disabled={!canManage || bulkRunning}
                       onClick={() => setEditingModifier({ group, modifier })}
                     >
                       <span>
@@ -398,7 +532,11 @@ export function ModifierGroupsCenter({
                         type="button"
                         className="modifier-option-pause"
                         aria-pressed={!modifier.isActive}
-                        disabled={togglingId === modifier.id}
+                        disabled={
+                          bulkRunning ||
+                          togglingId === modifier.id ||
+                          syncingId === modifier.id
+                        }
                         title={t(
                           modifier.isActive
                             ? "modifiers.center.pauseOption"
@@ -419,6 +557,28 @@ export function ModifierGroupsCenter({
                               : "modifiers.center.resumeOption",
                             { name: modifier.name },
                           )}
+                        </span>
+                      </button>
+                    )}
+                    {canManage && (
+                      <button
+                        type="button"
+                        className="modifier-option-pause"
+                        disabled={
+                          bulkRunning ||
+                          syncingId !== null ||
+                          togglingId === modifier.id
+                        }
+                        title={t("modifiers.center.syncAvailability", {
+                          name: modifier.name,
+                        })}
+                        onClick={() => void syncAvailability(group, modifier)}
+                      >
+                        <RefreshCw size={14} aria-hidden="true" />
+                        <span className="ros-sr-only">
+                          {t("modifiers.center.syncAvailability", {
+                            name: modifier.name,
+                          })}
                         </span>
                       </button>
                     )}
@@ -458,51 +618,53 @@ export function ModifierGroupsCenter({
         )}
       </div>
 
-      <DialogPresence>{editingModifier && (
-        <Modal
-          title={
-            editingModifier.modifier
-              ? t("modifiers.optionForm.editTitle")
-              : t("modifiers.optionForm.newTitle")
-          }
-          subtitle={t("modifiers.center.dialogGroup", {
-            name: editingModifier.group.name,
-          })}
-          size="lg"
-          onClose={() => setEditingModifier(null)}
-          className="modifier-dialog-v2"
-          bodyClassName="modifier-dialog-v2-body"
-          footerClassName="modifier-dialog-v2-foot"
-          footer={
-            <>
-              <button type="button" onClick={() => setEditingModifier(null)}>
-                {t("modifiers.common.cancel")}
-              </button>
-              <button
-                type="submit"
-                form={modifierFormId}
-                className="is-primary"
-                disabled={saving}
-              >
-                <Check size={15} />
-                {saving
-                  ? t("modifiers.common.saving")
-                  : t("modifiers.optionForm.save")}
-              </button>
-            </>
-          }
-        >
-          <ModifierForm
-            modifier={editingModifier.modifier}
-            builderRole={editingModifier.group.builderRole}
-            saving={saving}
-            onSave={saveModifier}
-            onCancel={() => setEditingModifier(null)}
-            formId={modifierFormId}
-            chromeless
-          />
-        </Modal>
-      )}</DialogPresence>
+      <DialogPresence>
+        {editingModifier && (
+          <Modal
+            title={
+              editingModifier.modifier
+                ? t("modifiers.optionForm.editTitle")
+                : t("modifiers.optionForm.newTitle")
+            }
+            subtitle={t("modifiers.center.dialogGroup", {
+              name: editingModifier.group.name,
+            })}
+            size="lg"
+            onClose={() => setEditingModifier(null)}
+            className="modifier-dialog-v2"
+            bodyClassName="modifier-dialog-v2-body"
+            footerClassName="modifier-dialog-v2-foot"
+            footer={
+              <>
+                <button type="button" onClick={() => setEditingModifier(null)}>
+                  {t("modifiers.common.cancel")}
+                </button>
+                <button
+                  type="submit"
+                  form={modifierFormId}
+                  className="is-primary"
+                  disabled={saving}
+                >
+                  <Check size={15} />
+                  {saving
+                    ? t("modifiers.common.saving")
+                    : t("modifiers.optionForm.save")}
+                </button>
+              </>
+            }
+          >
+            <ModifierForm
+              modifier={editingModifier.modifier}
+              builderRole={editingModifier.group.builderRole}
+              saving={saving}
+              onSave={saveModifier}
+              onCancel={() => setEditingModifier(null)}
+              formId={modifierFormId}
+              chromeless
+            />
+          </Modal>
+        )}
+      </DialogPresence>
 
       {message && <div className="menu-message">{message}</div>}
     </section>
