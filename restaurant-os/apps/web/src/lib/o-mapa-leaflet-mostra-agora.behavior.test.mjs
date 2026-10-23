@@ -375,8 +375,19 @@ test("M08 (roteiro, Leaflet): 5 selecoes em rajada — UMA animacao de camera po
 });
 
 test("M10 (roteiro, Leaflet): aba oculta por 5 min — nenhum quadro escondido; ao voltar UM quadro no agora; a chegada escondida nao toca, a vista ao vivo toca", async (t) => {
+  const timers = new Map();
+  let timerId = 0;
+  t.mock.method(window, "setTimeout", (run) => {
+    timers.set(++timerId, run);
+    return timerId;
+  });
+  t.mock.method(window, "clearTimeout", (id) => timers.delete(id));
+  const pumpTimers = () => React.act(async () => {
+    for (const [id, run] of [...timers]) { timers.delete(id); run(); }
+  });
   const at = Date.now();
   await mountMap(t, React.createElement(LeafletDeliveryMap, props(at)));
+  await pumpTimers();
   await pumpFrame();
   const ana = vehicleIcon("AP");
   const bruno = vehicleIcon("BL");
@@ -425,6 +436,7 @@ test("M10 (roteiro, Leaflet): aba oculta por 5 min — nenhum quadro escondido; 
 
   // Controle: a chegada de Bruno acontece com a aba visivel e e anunciada.
   skewMs += 15 * 60_000;
+  await pumpTimers();
   await pumpFrame();
   assert.equal(bruno.classList.contains("is-arrived-burst"), true);
   skewMs = 0;
