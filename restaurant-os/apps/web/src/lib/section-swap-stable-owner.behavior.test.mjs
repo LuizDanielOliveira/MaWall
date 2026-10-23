@@ -24,16 +24,18 @@ function collect(rules, media = [], result = []) {
 const rules = collect(style.sheet.cssRules);
 style.remove();
 const desktop = "(min-width: 900px)";
+const tablet = "(min-width: 768px) and (max-width: 899px)";
 const flex = { display: "flex", flex: "1", "flex-direction": "column", "min-block-size": "0" };
 const declarations = declaration => Object.fromEntries(Array.from({ length: declaration.length }, (_, i) => {
   const property = declaration[i];
   return [property, declaration.getPropertyValue(property).trim()];
 }));
 
-// As sete regras de origem tinham 19 alternativas de seletor. Os valores e
-// breakpoints abaixo sao o contrato de geometria ja existente, sem tolerancia.
+// Keep the original operational screens and the three bounded workspaces
+// explicit: every rule retains its owner, values and responsive breakpoint.
 const groups = [
-  { owners: ["kitchen", "bar", "floor", "tables", "delivery"], targets: ["app-section-swap"], media: [desktop], values: flex },
+  { owners: ["kitchen", "bar", "floor", "tables", "delivery", "menu", "inventory", "alerts"], targets: ["app-section-swap"], media: [desktop], values: flex },
+  { owners: ["menu", "inventory", "alerts"], targets: ["app-section-swap"], media: [tablet], values: flex },
   { owners: ["kitchen", "bar"], targets: ["kds-page-stack", "production-page-stack"], media: [desktop], values: flex },
   { owners: ["kitchen", "bar"], targets: ["kds-board", "production-board-kds"], media: [desktop], values: { flex: "1", "min-block-size": "0" } },
   { owners: ["kitchen", "bar"], targets: ["production-stage"], media: [desktop], values: { "min-block-size": "0" } },
@@ -51,9 +53,14 @@ function stableRule(owner, target, media) {
   return found[0];
 }
 
-test("as 19 alternativas internas preservam declaracoes, prioridade e breakpoints da tela ativa", () => {
-  const migrated = rules.filter(rule => rule.selector.includes("[data-section-key="));
-  assert.equal(migrated.length, 19);
+test("as alternativas internas preservam declaracoes, prioridade e breakpoints por dono", () => {
+  const overlay = rules.filter(rule => rule.selector.includes('[data-section-key="menu"]:has('));
+  assert.equal(overlay.length, 1, "only an open menu dialog raises its section");
+  assert.equal(overlay[0].selector, '.app-main .app-section-swap[data-section-key="menu"]:has(.mw-workspace > [role="dialog"])');
+  assert.deepEqual(declarations(overlay[0].style), { "z-index": "var(--ros-z-overlay, 80)" });
+  assert.deepEqual(overlay[0].media, []);
+  const migrated = rules.filter(rule => rule.selector.includes("[data-section-key=") && !overlay.includes(rule));
+  assert.equal(migrated.length, groups.reduce((total, group) => total + group.owners.length * group.targets.length, 0));
   for (const group of groups) for (const owner of group.owners) for (const target of group.targets) {
     const rule = stableRule(owner, target, group.media);
     assert.deepEqual(declarations(rule.style), group.values, rule.selector);
@@ -104,7 +111,11 @@ test("o seletor da tela ativa equivale ao anterior e a retida conserva o proprio
 test("main e app-content continuam respondendo a ativa sem regras mutaveis nas telas retidas", () => {
   const dynamic = rules.filter(rule => rule.selector.includes("[data-active-section="));
   const expected = [];
-  for (const [owners, media] of [[ ["kitchen", "bar", "floor", "tables", "delivery"], [desktop] ], [ ["floor", "tables"], [] ]]) {
+  for (const [owners, media] of [
+    [["kitchen", "bar", "floor", "tables", "delivery", "menu", "inventory", "alerts"], [desktop]],
+    [["menu", "inventory", "alerts"], [tablet]],
+    [["floor", "tables"], []],
+  ]) {
     for (const owner of owners) for (const child of ["", " .app-content"]) {
       const selector = `.ros-operations-shell .app-main[data-active-section="${owner}"]${child}`;
       expected.push({ selector, media });

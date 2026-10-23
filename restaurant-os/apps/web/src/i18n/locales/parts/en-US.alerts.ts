@@ -2,6 +2,7 @@
 const alerts = {
   alerts: {
     workspace: {
+      refundContextInvalid: "Refund authorization or context is no longer valid.",
       summary: "Operational summary",
       search: "Search incident, message or module",
       clearFilters: "Clear filters",

@@ -141,6 +141,7 @@ function CategoryFormEditor({
         <label className="menu-category-active">
           <input
             type="checkbox"
+            name="isActive"
             checked={isActive}
             onChange={(event) => setIsActive(event.target.checked)}
           />
@@ -163,6 +164,7 @@ function CategoryFormEditor({
         <label className="menu-category-active">
           <input
             type="checkbox"
+            name="isFeatured"
             checked={isFeatured}
             disabled={saving}
             onChange={(event) => setIsFeatured(event.target.checked)}

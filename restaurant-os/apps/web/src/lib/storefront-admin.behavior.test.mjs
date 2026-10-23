@@ -613,10 +613,11 @@ test("category public note and featured flag reach the original compound save", 
     const note = app.element.querySelector("textarea");
     assert.equal(note.maxLength, 160);
     await input(note, "Porções para compartilhar");
-    await click(app.element.querySelector('input[type="checkbox"]'));
+    await click(app.element.querySelector('input[name="isFeatured"]'));
     await submit(app.element.querySelector("form"));
     assert.equal(saved.publicNote, "Porções para compartilhar");
     assert.equal(saved.isFeatured, true);
+    assert.equal(saved.isActive, true, "featuring a category does not disable its sales");
     assert.equal(saved.name, "Peixes");
   } finally {
     await app.unmount();
@@ -714,7 +715,7 @@ test("the real catalog boundary clears A3 drafts across cookie replacement and s
       "Categoria anterior",
     );
     await input(app.element.querySelector("textarea"), "Rascunho da filial A");
-    await click(app.element.querySelector('input[type="checkbox"]'));
+    await click(app.element.querySelector('input[name="isFeatured"]'));
     let generation;
     await act(async () => {
       generation = transition.beginAuthenticationTransition();
@@ -732,7 +733,7 @@ test("the real catalog boundary clears A3 drafts across cookie replacement and s
     await app.render({ actor: user("B") });
     assert.equal(app.element.querySelector("textarea").value, "");
     assert.equal(
-      app.element.querySelector('input[type="checkbox"]').checked,
+      app.element.querySelector('input[name="isFeatured"]').checked,
       false,
     );
     await input(app.element.querySelector("input:not([type])"), "Categoria B");

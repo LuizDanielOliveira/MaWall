@@ -1042,7 +1042,8 @@
   font: inherit;
   font-size: 0.875rem;
 }
-.atw-toolbar > :is(select, button) {
+.atw-toolbar > select,
+.atw-toolbar > button {
   min-height: 44px;
   border: 1px solid var(--ros-border);
   border-radius: 10px;
@@ -1174,7 +1175,8 @@
   gap: 6px;
   box-shadow: 0 -4px 14px color-mix(in srgb, var(--ros-text) 4%, transparent);
 }
-.atw-ctx-actions :is(button, select) {
+.atw-ctx-actions button,
+.atw-ctx-actions select {
   min-height: 44px;
 }
 .atw-ctx-actions .atw-assign {

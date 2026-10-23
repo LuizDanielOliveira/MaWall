@@ -76,7 +76,7 @@ export function CategoryRail({
 
       {!collapsed && <label className="mw-search mw-rail__search"><Search size={14} aria-hidden="true" /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={t("menu.editor.searchCategories")} aria-label={t("menu.editor.searchCategories")} /></label>}
 
-      <ul id={listId} className="mw-rail__list">
+      <ul id={listId} className="mw-rail__list" hidden={collapsed}>
         <li>
           <button
             type="button"

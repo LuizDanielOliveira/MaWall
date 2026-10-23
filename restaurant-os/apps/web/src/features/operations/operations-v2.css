@@ -8,20 +8,26 @@
 
 /* These three workspaces support the smallest operational tablet too. */
 @media (min-width: 768px) and (max-width: 899px) {
-  .ros-operations-shell .app-main:is([data-active-section="menu"], [data-active-section="inventory"], [data-active-section="alerts"]) {
+  .ros-operations-shell .app-main[data-active-section="menu"],
+  .ros-operations-shell .app-main[data-active-section="inventory"],
+  .ros-operations-shell .app-main[data-active-section="alerts"] {
     display: flex;
     flex-direction: column;
     max-block-size: 100dvh;
     overflow: hidden;
   }
-  .ros-operations-shell .app-main:is([data-active-section="menu"], [data-active-section="inventory"], [data-active-section="alerts"]) .app-content {
+  .ros-operations-shell .app-main[data-active-section="menu"] .app-content,
+  .ros-operations-shell .app-main[data-active-section="inventory"] .app-content,
+  .ros-operations-shell .app-main[data-active-section="alerts"] .app-content {
     display: flex;
     flex: 1;
     flex-direction: column;
     min-block-size: 0;
     overflow: hidden;
   }
-  .app-main .app-section-swap:is([data-section-key="menu"], [data-section-key="inventory"], [data-section-key="alerts"]) {
+  .app-main .app-section-swap[data-section-key="menu"],
+  .app-main .app-section-swap[data-section-key="inventory"],
+  .app-main .app-section-swap[data-section-key="alerts"] {
     display: flex;
     flex: 1;
     flex-direction: column;

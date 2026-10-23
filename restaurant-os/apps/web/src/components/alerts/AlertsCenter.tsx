@@ -666,7 +666,7 @@ export function AlertsCenter({
             refundAction?.id !== input.id ||
             selected?.entityId !== refundIntentId
           )
-            throw new Error("Estorno sem autorização ou contexto válido.");
+            throw new Error(t("alerts.workspace.refundContextInvalid"));
           return input.kind === "refundRedrive"
             ? api.payments.redriveRefundDeadLetter(token, refundIntentId, {
                 reason: input.reason ?? "",
@@ -833,7 +833,7 @@ export function AlertsCenter({
   const contextPanel = (
     <section
       className="atw-context"
-      aria-label={t("alerts.context.aria", "Contexto e ação")}
+      aria-label={t("alerts.context.aria")}
     >
       {!selected ? (
         <div className="atw-context-empty">

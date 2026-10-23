@@ -800,7 +800,7 @@ function DialogShell({
     description ?? t("inventory.dialogs.shell.description");
 
   return createPortal(
-    <>
+    <div data-ui-version="2" data-ui-scope="portal">
       <div
         className="inventory-dialog-backdrop"
         data-ui-version="2"
@@ -876,7 +876,7 @@ function DialogShell({
           </div>
         </InventoryLayer>
       )}
-    </>,
+    </div>,
     document.body,
   );
 }

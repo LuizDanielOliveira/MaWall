@@ -511,7 +511,7 @@ function ProductFormEditor({
           <small>{t("menu.storefrontFields.builderHint")}</small>
         </label>
         </fieldset>
-        <fieldset className="mw-editor-fields" disabled={saving || mediaBusy} hidden={section !== "media"}>
+        <fieldset className="mw-editor-fields" disabled={saving} hidden={section !== "media"}>
         <div className="product-media-section is-wide">
           <ProductMediaUpload
             kind="PRODUCT_PHOTO"

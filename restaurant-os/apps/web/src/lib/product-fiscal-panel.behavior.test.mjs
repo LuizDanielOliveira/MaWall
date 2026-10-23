@@ -537,12 +537,12 @@ async function inspector(permissions) {
     "components/menu/ProductInspector.tsx",
     {
       "react-i18next": { useTranslation: () => ({ t: keyT }) },
-      "../../auth/use-auth": { useAuth: () => React.useContext(AuthContext) },
-      "../../lib/retryable-lazy": {
-        retryableLazyComponent: () => (props) => {
+      "../../auth/use-auth": { AuthContext, useAuth: () => React.useContext(AuthContext) },
+      "../settings/fiscal/product-fiscal-entry": {
+        loadProductFiscalPanel: async () => ({ default: (props) => {
           seen.push(props);
           return h("div", { "data-fiscal-panel": props.productId });
-        },
+        } }),
       },
       "../../ui/formatters": { formatCurrency: String, formatDateTime: String },
       "./ProductRecipePanel": { ProductRecipePanel: () => null },
@@ -596,6 +596,13 @@ async function inspector(permissions) {
     },
     (child) => h(AuthContext.Provider, { value: { user } }, child),
   );
+  const fiscalTab = [...view.element.querySelectorAll('[role="tab"]')].find(tab => tab.textContent === "menu.editor.tabs.fiscal");
+  assert.equal(Boolean(fiscalTab), permissions.includes("settings.view"));
+  assert.equal(view.element.querySelector("[data-fiscal-panel]"), null, "fiscal data loads only when its tab is opened");
+  if (fiscalTab) {
+    await click(fiscalTab);
+    await waitFor(() => Boolean(view.element.querySelector("[data-fiscal-panel]")));
+  }
   return { view, seen };
 }
 

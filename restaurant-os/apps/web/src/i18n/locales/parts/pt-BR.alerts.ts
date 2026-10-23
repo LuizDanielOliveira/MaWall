@@ -2,6 +2,7 @@
 const alerts = {
   alerts: {
     workspace: {
+      refundContextInvalid: "Estorno sem autorização ou contexto válido.",
       summary: "Resumo operacional",
       search: "Buscar ocorrência, mensagem ou módulo",
       clearFilters: "Limpar filtros",

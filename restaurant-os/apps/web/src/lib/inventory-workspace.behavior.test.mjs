@@ -201,7 +201,7 @@ test("263 ingredient catalog is searchable beyond the former limit and renders a
       view.element.querySelector('[aria-label="inventory.workspace.next"]'),
     );
     assert.equal(
-      view.element.querySelector(".inventory-row-open").textContent,
+      view.element.querySelector(".inventory-row-open strong").textContent,
       "Ingredient 025",
     );
     await input(
@@ -386,6 +386,8 @@ test("failed ingredient save preserves draft; closing opens discard layer and ke
   });
   try {
     const form = document.querySelector(".inventory-form");
+    const portal = document.body.querySelector(':scope > [data-ui-scope="portal"]');
+    assert.ok(portal?.contains(form), "inventory dialog has a direct, scoped portal root");
     await input(form.querySelector("input"), "Fresh draft");
     await act(async () =>
       form.dispatchEvent(

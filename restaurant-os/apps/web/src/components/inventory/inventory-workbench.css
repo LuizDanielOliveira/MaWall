@@ -44,15 +44,15 @@
 }
 .inventory-workbench button.is-primary,
 .inventory-receive-review button.is-primary {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
+  background: var(--ros-brand-strong);
+  border-color: var(--ros-brand-strong);
   color: var(--ros-on-brand, #fff);
 }
 .inventory-workbench .inventory-tabs {
   flex-wrap: nowrap;
   overflow-x: auto;
   border: 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--ros-border);
   border-radius: 0;
   padding: 0 0 5px;
   background: transparent;
@@ -67,10 +67,10 @@
 }
 .inventory-workbench .inventory-metric {
   border: 0;
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--ros-border);
   border-radius: 0;
-  background: var(--surface);
-  color: var(--text);
+  background: var(--ros-surface);
+  color: var(--ros-text);
   text-align: left;
   padding: 10px 12px;
   min-height: 62px;
@@ -79,7 +79,7 @@
   border-left: 0;
 }
 .inventory-workbench button.inventory-metric:hover {
-  background: var(--bg-soft);
+  background: var(--ros-canvas-soft);
 }
 .inventory-workbench .inventory-metric > span {
   width: 28px;
@@ -132,7 +132,7 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--bg-soft);
+  background: var(--ros-canvas-soft);
 }
 .inventory-workbench .inventory-table th {
   height: 36px;
@@ -161,7 +161,7 @@
   align-items: flex-start;
   border: 0;
   background: transparent;
-  color: var(--text);
+  color: var(--ros-text);
   text-align: left;
   width: 100%;
   min-height: 44px;
@@ -194,7 +194,7 @@
   position: sticky;
   top: -14px;
   z-index: 2;
-  background: var(--surface);
+  background: var(--ros-surface);
   padding-block: 8px;
 }
 .inventory-detail .inventory-quick-actions button {
@@ -207,10 +207,10 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ros-border);
   padding: 6px 12px;
-  background: var(--surface);
-  color: var(--muted);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
   font-size: 0.75rem;
 }
 .inventory-pagination > div {
@@ -224,10 +224,10 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 8px;
-  color: var(--text);
-  background: var(--surface);
+  color: var(--ros-text);
+  background: var(--ros-surface);
 }
 .inventory-workbench button:disabled,
 .inventory-dialog button:disabled {
@@ -236,7 +236,7 @@
 }
 .inventory-workbench :is(button, input, select):focus-visible,
 .inventory-dialog :is(button, input, select, textarea):focus-visible {
-  outline: 2px solid var(--accent-strong);
+  outline: 2px solid var(--ros-brand-strong);
   outline-offset: 2px;
 }
 .inventory-workbench .inventory-section-view {
@@ -270,20 +270,21 @@
   display: grid;
   gap: 5px;
   font-size: 0.75rem;
-  color: var(--muted);
+  color: var(--ros-text-muted);
 }
 .inventory-record-filters > .inventory-search {
   display: flex;
 }
-.inventory-record-filters :is(select, input),
+.inventory-record-filters select,
+.inventory-record-filters input,
 .inventory-record-search input {
   min-width: 0;
   width: 100%;
   min-height: 44px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 8px;
-  background: var(--bg-soft);
-  color: var(--text);
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text);
   padding: 0 10px;
   font-size: 0.8125rem;
 }
@@ -302,7 +303,8 @@
   margin: 0 12px 10px;
   flex: 0 0 auto;
 }
-.inventory-workbench :is(.supplier-list, .purchase-list) {
+.inventory-workbench .supplier-list,
+.inventory-workbench .purchase-list {
   min-height: 0;
   flex: 1;
   overflow: auto;
@@ -329,7 +331,7 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--surface);
+  background: var(--ros-surface);
 }
 .inventory-dialog-backdrop .inventory-dialog {
   border-radius: 16px;
@@ -351,10 +353,13 @@
   font-weight: 650;
   text-transform: none;
 }
-.inventory-dialog .inventory-form :is(input, select, textarea) {
+.inventory-dialog .inventory-form input,
+.inventory-dialog .inventory-form select,
+.inventory-dialog .inventory-form textarea {
   font-size: 0.9375rem;
 }
-.inventory-dialog .inventory-form :is(input, select) {
+.inventory-dialog .inventory-form input,
+.inventory-dialog .inventory-form select {
   height: 44px;
 }
 .inventory-dialog .inventory-check input {
@@ -368,23 +373,20 @@
   font-size: 0.75rem;
   line-height: 1.4;
 }
-.inventory-dialog
-  :is(
-    .inventory-form-error,
-    .inventory-current-balance span,
-    .purchase-total span
-  ) {
+.inventory-dialog .inventory-form-error,
+.inventory-dialog .inventory-current-balance span,
+.inventory-dialog .purchase-total span {
   font-size: 0.8125rem;
 }
-.inventory-dialog
-  :is(.inventory-current-balance strong, .purchase-total strong) {
+.inventory-dialog .inventory-current-balance strong,
+.inventory-dialog .purchase-total strong {
   font-size: 0.9375rem;
 }
 .inventory-dialog .inventory-form footer {
   bottom: -18px;
   margin: 0 -18px -18px;
   padding: 12px 18px;
-  box-shadow: 0 -6px 14px color-mix(in srgb, var(--text) 4%, transparent);
+  box-shadow: 0 -6px 14px color-mix(in srgb, var(--ros-text) 4%, transparent);
 }
 .inventory-dialog .inventory-form footer button {
   font-size: 0.875rem;
@@ -437,7 +439,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--ros-border);
 }
 :is(.inventory-receive-review, .inventory-discard-content) footer {
   position: sticky;
@@ -447,25 +449,25 @@
   gap: 8px;
   margin: 16px -18px -18px;
   padding: 12px 18px;
-  border-top: 1px solid var(--border);
-  background: var(--surface);
+  border-top: 1px solid var(--ros-border);
+  background: var(--ros-surface);
 }
 :is(.inventory-receive-review, .inventory-discard-content) button {
   min-height: 44px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ros-border);
   border-radius: 8px;
   padding: 0 14px;
-  background: var(--surface);
-  color: var(--text);
+  background: var(--ros-surface);
+  color: var(--ros-text);
   font-weight: 650;
 }
 .inventory-discard-content button.is-danger {
-  background: var(--danger-soft);
+  background: var(--ros-danger-soft);
   color: var(--ros-danger-strong);
   border-color: var(--ros-danger-strong);
 }
 .inventory-message.is-error {
-  background: var(--danger-soft);
+  background: var(--ros-danger-soft);
   color: var(--ros-danger-strong);
   border-color: var(--ros-danger-strong);
 }
@@ -616,7 +618,8 @@
   }
 }
 @media (min-width: 768px) {
-  .inventory-workbench .inventory-toolbar > :is(.inventory-search, button) {
+  .inventory-workbench .inventory-toolbar > .inventory-search,
+  .inventory-workbench .inventory-toolbar > button {
     grid-column: auto;
   }
   .inventory-workbench .inventory-toolbar > button {
@@ -629,19 +632,15 @@
     min-height: 0;
     overflow: hidden;
   }
-  .app-section-swap[data-section-key="inventory"]
-    .inventory-workbench
-    > :is(
-      .inventory-header,
-      .inventory-tabs,
-      .inventory-metrics,
-      .inventory-toolbar
-    ) {
+  .app-section-swap[data-section-key="inventory"] .inventory-workbench > .inventory-header,
+  .app-section-swap[data-section-key="inventory"] .inventory-workbench > .inventory-tabs,
+  .app-section-swap[data-section-key="inventory"] .inventory-workbench > .inventory-metrics,
+  .app-section-swap[data-section-key="inventory"] .inventory-workbench > .inventory-toolbar {
     flex-shrink: 0;
   }
-  .app-section-swap[data-section-key="inventory"]
-    .inventory-workbench
-    :is(.inventory-workspace, .inventory-section-view, .msd) {
+  .app-section-swap[data-section-key="inventory"] .inventory-workbench .inventory-workspace,
+  .app-section-swap[data-section-key="inventory"] .inventory-workbench .inventory-section-view,
+  .app-section-swap[data-section-key="inventory"] .inventory-workbench .msd {
     height: auto;
     max-height: none;
     min-height: 0;
