@@ -50,6 +50,8 @@ O painel expira uma posição após três minutos mesmo se polling/SSE falharem.
 
 Os 79 testes focados do painel passaram, incluindo despacho, geometria recebida depois, dois pontos GPS sucessivos, expiração sem refetch e retomada em Mapbox e Leaflet montados. A prova com 500 entregadores verifica ausência de renderizações periódicas antes do próximo vencimento. Typecheck, lint, i18n, tokens e contratos de design passaram. São testes locais; não comprovam recepção de satélite, suspensão do navegador ou desempenho em aparelhos físicos.
 
+No backend, 101 testes unitários distintos em nove suítes e dois cenários selecionados de integração PostgreSQL passaram. A integração exercita concorrência, amostra antiga/repetida, revogação e expiração, sem alterar estados financeiros. O banco de teste foi criado e removido pelo runner oficial. Typecheck API e lint dos dez arquivos alterados passaram. No portal, 241 testes focados passaram, incluindo visibilidade/bfcache, POST pendente, offline/online, revogação do consentimento e descarte de amostras; typecheck também passou. Contagens repetidas em rodadas posteriores não são somadas.
+
 Um link web não garante GPS com Maps/Waze em primeiro plano, navegador encerrado ou tela bloqueada. A interface informa pausa/retomada e idade da última observação; o veículo estimado não representa localização medida. Não foi acrescentado aplicativo nativo nem mecanismo para contornar as permissões do aparelho.
 
 ## Verificação
