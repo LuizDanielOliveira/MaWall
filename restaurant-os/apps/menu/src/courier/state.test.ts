@@ -1473,3 +1473,34 @@ test("incerto -> conferindo -> confirmado pela resposta, ou por observacao, ou r
     "applied",
   );
 });
+
+test("GPS pauses and discards cannot refresh the actual observation; revocation clears it", () => {
+  let state = reduce(initialState({ consent: true }), {
+    type: "position-status",
+    status: "sent",
+    at: 15_000,
+    observedAt: 2_000,
+  });
+  for (const status of [
+    "paused",
+    "resuming",
+    "offline",
+    "discarded",
+    "failed",
+  ] as const) {
+    state = reduce(state, { type: "position-status", status });
+    assert.equal(state.position.lastObservedAt, 2_000);
+  }
+  const legacy = reduce(state, {
+    type: "position-status",
+    status: "sent",
+    at: 20_000,
+  });
+  assert.equal(
+    legacy.position.lastObservedAt,
+    null,
+    "a timestamp is never invented for a legacy fix",
+  );
+  state = reduce(state, { type: "position-consent", consent: false });
+  assert.equal(state.position.lastObservedAt, null);
+});

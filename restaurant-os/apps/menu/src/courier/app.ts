@@ -54,6 +54,8 @@ import {
 } from "./api.ts";
 import {
   createPositionSharer,
+  POSITION_INTERVAL_MS,
+  POSITION_ROUTE_INTERVAL_MS,
   type GeolocationLike,
   type PositionOutcome,
 } from "./position.ts";
@@ -198,6 +200,8 @@ export function mountCourierApp(
     deps.wait ??
     ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const visible = () => document.visibilityState !== "hidden";
+  const online = () => navigator.onLine !== false;
+  let pageSuspended = false;
 
   let state = initialState({
     tab: tabFromHash(location.hash),
@@ -604,7 +608,12 @@ export function mountCourierApp(
   const sharer = createPositionSharer({
     geolocation,
     now,
-    precise: () => state.view?.tracking?.enabled === true,
+    intervalMs: () => {
+      const phase = state.view ? agoraPhase(state.view, state.departed) : "idle";
+      return phase === "route" || phase === "return"
+        ? POSITION_ROUTE_INTERVAL_MS
+        : POSITION_INTERVAL_MS;
+    },
     setInterval: (handler, ms) => setInterval(handler, ms),
     clearInterval: (handle) =>
       clearInterval(handle as ReturnType<typeof setInterval>),
@@ -626,33 +635,33 @@ export function mountCourierApp(
               gone();
               throw error;
             }
-            // Coordenada que o servidor nao usa: some sem alarde. O ritmo
-            // continua, e a proxima leitura pode ser boa.
+            // Keep the last accepted observation; this reading did not move
+            // the restaurant's pin (poor/stale/duplicate sample).
             if (error.kind === "unusable") return "discarded" as const;
           }
           throw error;
         },
       );
     },
-    onStatus: (status, at) => {
+    onStatus: (status, at, observedAt) => {
       if (status === "denied" || status === "unsupported") {
         // Sem como compartilhar, o interruptor volta a desligado — a frase
         // do estado diz por que.
         writeConsent(store, false);
         dispatch({ type: "position-consent", consent: false });
       }
-      dispatch({ type: "position-status", status, at });
+      dispatch({ type: "position-status", status, at, observedAt });
     },
   });
 
   const syncPosition = () => {
-    const shouldRun =
-      state.position.consent &&
-      state.phase === "ready" &&
-      visible() &&
-      !destroyed;
-    if (shouldRun && !sharer.running()) sharer.start();
-    else if (!shouldRun && sharer.running()) sharer.stop();
+    if (!state.position.consent || state.phase !== "ready" || destroyed) {
+      if (sharer.running()) sharer.stop();
+      return;
+    }
+    if (!online()) sharer.stop("offline");
+    else if (!visible() || pageSuspended) sharer.stop("paused");
+    else sharer.start();
   };
 
   /* ── rede ───────────────────────────────────────────────────────────── */
@@ -1653,6 +1662,7 @@ export function mountCourierApp(
         if (!view || !key) return;
         dispatch({ type: "depart", key });
         writeDeparted(store, state.departed);
+        syncPosition();
         window.scrollTo({ top: 0, behavior: "instant" });
         const zone = timeZoneFor(view, deps.timeZone);
         const out = formatTime(
@@ -2182,7 +2192,12 @@ export function mountCourierApp(
   };
 
   const onFocus = () => {
+    syncPosition();
     if (visible()) void readSnapshot().then(reconcileAll);
+  };
+
+  const onConnectivity = () => {
+    syncPosition();
   };
 
   /*
@@ -2191,13 +2206,16 @@ export function mountCourierApp(
    * rele e religa, e o `start` guardado garante UM laco so (V3-SYN12).
    */
   const onPageHide = () => {
+    pageSuspended = true;
     cancelCompletion();
-    sharer.stop();
+    syncPosition();
     channel.stop();
   };
   const onPageShow = (event: PageTransitionEvent) => {
-    if (!event.persisted || !visible()) return;
+    if (!event.persisted) return;
+    pageSuspended = false;
     syncPosition();
+    if (!visible()) return;
     void readSnapshot().then(reconcileAll);
     listen();
   };
@@ -2215,7 +2233,7 @@ export function mountCourierApp(
     const since = Number(node.getAttribute("data-live-seconds"));
     if (!Number.isFinite(since)) return;
     const seconds = Math.max(0, Math.floor((now() - since) / 1000));
-    const text = ct.position.sending(seconds);
+    const text = ct.position.observed(seconds);
     if (node.textContent !== text) node.textContent = text;
   };
 
@@ -2286,6 +2304,8 @@ export function mountCourierApp(
   window.addEventListener("popstate", onPopState);
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("focus", onFocus);
+  window.addEventListener("online", onConnectivity);
+  window.addEventListener("offline", onConnectivity);
   window.addEventListener("pagehide", onPageHide);
   window.addEventListener("pageshow", onPageShow);
   /*
@@ -2339,6 +2359,8 @@ export function mountCourierApp(
       window.removeEventListener("popstate", onPopState);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onConnectivity);
+      window.removeEventListener("offline", onConnectivity);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
       if (refreshTimer !== null) clearInterval(refreshTimer);

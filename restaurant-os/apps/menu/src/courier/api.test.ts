@@ -1133,3 +1133,35 @@ test("envelope v2: o corpo leva a tentativa junto do toque; o legado e o de ante
   assert.equal(calls[1]?.init.body, undefined);
   assert.equal(headerOf(calls[1]!, "content-type"), null);
 });
+
+test("a 2xx position receipt marked accepted:false is discarded, while legacy receipts stay compatible", async () => {
+  const fix = { lat: -23.556, lng: -46.69 };
+  const discarded = await failureOf(
+    sendPosition(
+      TOKEN,
+      fix,
+      fetcherOf(() =>
+        ok({
+          ok: true,
+          accepted: false,
+          serverNow: "2026-10-23T12:00:00.000Z",
+        }),
+      ),
+    ),
+  );
+  assert.equal(discarded.kind, "unusable");
+  assert.equal(discarded.status, 200);
+  assert.equal(discarded.code, POSITION_UNUSABLE_CODE);
+  for (const receipt of [
+    { ok: true, serverNow: "2026-10-23T12:00:00.000Z" },
+    { ok: true, accepted: true, serverNow: "2026-10-23T12:00:00.000Z" },
+  ])
+    assert.equal(
+      await sendPosition(
+        TOKEN,
+        fix,
+        fetcherOf(() => ok(receipt)),
+      ),
+      null,
+    );
+});

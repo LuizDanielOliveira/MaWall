@@ -7,7 +7,7 @@ import {
   REFRESH_INTERVAL_MS,
   type CourierAppDeps,
 } from "./app.ts";
-import { CourierRunError, parseRunView, type CourierRunView } from "./api.ts";
+import { CourierRunError, parseRunView, sendPosition as sendPositionClient, type CourierRunView } from "./api.ts";
 import {
   TRACKING_CONSENT_VERSION,
   type CourierJourney,
@@ -148,6 +148,8 @@ type HarnessOptions = {
   geolocation?: GeolocationLike | null;
   hash?: string;
   savedPositionConsent?: boolean;
+    hidden?: boolean;
+    online?: boolean;
   /** O link aberto (padrao: TOKEN). D02 abre o link REEMITIDO no mesmo aparelho. */
   token?: string;
   /** O armazenamento do aparelho, compartilhado entre duas aberturas (D02). */
@@ -167,6 +169,12 @@ async function mount(options: HarnessOptions = {}) {
     pretendToBeVisual: true,
   });
   const { window } = dom;
+  if (options.hidden !== undefined) Object.defineProperty(window.document, "visibilityState", {
+    configurable: true, value: options.hidden ? "hidden" : "visible",
+  });
+  if (options.online !== undefined) Object.defineProperty(window.navigator, "onLine", {
+    configurable: true, value: options.online,
+  });
   const root = window.document.getElementById("root") as HTMLElement;
   const previous = new Map<string, PropertyDescriptor | undefined>();
   const install = (name: string, value: unknown) => {
@@ -280,6 +288,9 @@ async function mount(options: HarnessOptions = {}) {
     interval(ms: number) {
       for (const timer of [...timers.values()])
         if (timer.ms === ms) timer.handler();
+    },
+    intervalCount(ms: number) {
+      return [...timers.values()].filter((timer) => timer.ms === ms).length;
     },
     close() {
       app.destroy();
@@ -2034,7 +2045,7 @@ test("V3-UX04 / V3-SYN09: so a posicao mudou — so a pilula do GPS e tocada", a
       gps,
       "a regiao e a mesma",
     );
-    assert.match(gps?.textContent ?? "", /Enviando · última posição há 0 s/);
+    assert.match(gps?.textContent ?? "", /Última leitura aceita há 0 s/);
     assert.ok(records.length > 0, "a pilula mudou");
     for (const record of records) {
       const target =
@@ -3425,6 +3436,314 @@ test("5.7: Entendi que falhou rele assim mesmo e o botao continua", async () => 
     await tick();
     assert.equal(reads, readsBefore + 1);
     assert.ok(h.root.querySelector('[data-action="plan-ack"]'));
+  } finally {
+    h.close();
+  }
+});
+
+function gpsVisibility(h: Awaited<ReturnType<typeof mount>>, visible: boolean) {
+  Object.defineProperty(h.window.document, "visibilityState", {
+    configurable: true,
+    value: visible ? "visible" : "hidden",
+  });
+  h.window.document.dispatchEvent(new h.window.Event("visibilitychange"));
+}
+function gpsOnline(h: Awaited<ReturnType<typeof mount>>, online: boolean) {
+  Object.defineProperty(h.window.navigator, "onLine", {
+    configurable: true,
+    value: online,
+  });
+  h.window.dispatchEvent(new h.window.Event(online ? "online" : "offline"));
+}
+
+test("GPS visible/online resume is immediate, singleflight and does not create route-history consent", async () => {
+  const reads: Parameters<GeolocationLike["getCurrentPosition"]>[0][] = [];
+  let writes = 0;
+  let historyChoices = 0;
+  let perf = 10_000;
+  const h = await mount({
+    hash: "#posicao",
+    savedPositionConsent: true,
+    hidden: true,
+    now: () => perf,
+    geolocation: {
+      getCurrentPosition(fix, _fail, options) {
+        assert.equal(options?.enableHighAccuracy, true);
+        assert.equal(options?.maximumAge, 0);
+        reads.push(fix);
+      },
+    },
+    api: {
+      sendPosition: async () => {
+        writes++;
+        return null;
+      },
+      setTracking: async () => {
+        historyChoices++;
+        return TRACKING_ON;
+      },
+    },
+  });
+  try {
+    assert.equal(
+      reads.length,
+      0,
+      "hidden mount must not start GPS even with saved consent",
+    );
+    assert.equal(h.app.state().position.status, "paused");
+    gpsOnline(h, true);
+    assert.equal(reads.length, 0);
+    gpsVisibility(h, true);
+    assert.equal(reads.length, 1);
+    assert.equal(h.app.state().position.status, "resuming");
+    for (let i = 0; i < 5; i++) {
+      h.window.dispatchEvent(new h.window.Event("focus"));
+      h.window.dispatchEvent(pageshow(h.window, true));
+      gpsVisibility(h, true);
+      gpsOnline(h, true);
+    }
+    assert.equal(reads.length, 1);
+    assert.equal(h.intervalCount(10_000), 1);
+    reads[0]!({
+      coords: { latitude: -23.5, longitude: -47.45, accuracy: 10 },
+      timestamp: Date.now() - 8_000,
+    });
+    await tick();
+    assert.equal(writes, 1);
+    const observedAt = h.app.state().position.lastObservedAt;
+    assert.ok(observedAt !== null && observedAt <= 2000);
+    assert.match(
+      h.root.querySelector('[data-key="gps"]')?.textContent ?? "",
+      /Última leitura aceita há 8 s/,
+    );
+    gpsOnline(h, false);
+    assert.equal(h.app.state().position.status, "offline");
+    assert.equal(h.intervalCount(10_000), 0);
+    assert.equal(h.app.state().position.lastObservedAt, observedAt);
+    gpsVisibility(h, false);
+    gpsOnline(h, true);
+    assert.equal(reads.length, 1);
+    assert.equal(h.app.state().position.status, "paused");
+    perf += 12_000;
+    gpsVisibility(h, true);
+    assert.equal(reads.length, 2);
+    assert.equal(h.app.state().position.status, "resuming");
+    assert.match(
+      h.root.querySelector('[data-key="gps"]')?.textContent ?? "",
+      /Última leitura aceita há 20 s/,
+    );
+    reads[0]!({ coords: { latitude: 0, longitude: 0 } });
+    h.click('[data-action="toggle-position"]');
+    reads[1]!({ coords: { latitude: 0, longitude: 0 } });
+    await tick();
+    gpsOnline(h, false);
+    gpsOnline(h, true);
+    gpsVisibility(h, false);
+    gpsVisibility(h, true);
+    assert.equal(
+      reads.length,
+      2,
+      "network/visibility cannot restore revoked consent",
+    );
+    assert.equal(writes, 1);
+    assert.equal(historyChoices, 0);
+    assert.equal(h.app.state().view?.tracking?.enabled, false);
+    assert.equal(h.app.state().position.lastObservedAt, null);
+  } finally {
+    h.close();
+  }
+});
+
+test("GPS bfcache resume waits only for an existing HTTP request and ignores its old outcome", async () => {
+  const reads: Parameters<GeolocationLike["getCurrentPosition"]>[0][] = [];
+  const pending = deferred<CourierRunView | null>();
+  const h = await mount({
+    hash: "#posicao",
+    savedPositionConsent: true,
+    geolocation: {
+      getCurrentPosition(fix) {
+        reads.push(fix);
+      },
+    },
+    api: { sendPosition: () => pending.promise },
+  });
+  try {
+    reads[0]!({
+      coords: { latitude: -23.5, longitude: -47.45, accuracy: 10 },
+      timestamp: Date.now(),
+    });
+    h.window.dispatchEvent(new h.window.Event("pagehide"));
+    assert.equal(h.app.state().position.status, "paused");
+    h.window.dispatchEvent(new h.window.Event("focus"));
+    assert.equal(
+      h.intervalCount(10_000),
+      0,
+      "focus cannot resume a suspended page",
+    );
+    h.window.dispatchEvent(pageshow(h.window, true));
+    assert.equal(reads.length, 1);
+    assert.equal(h.app.state().position.status, "resuming");
+    pending.resolve(null);
+    await tick();
+    assert.equal(reads.length, 2);
+    assert.equal(h.app.state().position.lastObservedAt, null);
+    assert.equal(h.app.state().position.status, "resuming");
+    assert.equal(h.intervalCount(10_000), 1);
+  } finally {
+    h.close();
+  }
+});
+
+test("GPS 2xx accepted:false and unusable fixes preserve the last real observation in the mounted portal", async () => {
+  const reads: Parameters<GeolocationLike["getCurrentPosition"]>[0][] = [];
+  let response = 0;
+  let perf = 1000;
+  const h = await mount({
+    hash: "#posicao",
+    savedPositionConsent: true,
+    now: () => perf,
+    geolocation: {
+      getCurrentPosition(fix) {
+        reads.push(fix);
+      },
+    },
+    api: {
+      sendPosition: (token, fix, deps) =>
+        sendPositionClient(token, fix, {
+          ...deps,
+          fetcher: async () => {
+            response++;
+            const body =
+              response === 3
+                ? { code: "COURIER_POSITION_UNUSABLE" }
+                : {
+                    ok: true,
+                    serverNow: "2026-10-23T12:00:00.000Z",
+                    ...(response === 2 ? { accepted: false } : {}),
+                  };
+            return new Response(JSON.stringify(body), {
+              status: response === 3 ? 400 : 200,
+              headers: { "content-type": "application/json" },
+            });
+          },
+        }),
+    },
+  });
+  try {
+    reads[0]!({
+      coords: { latitude: -23.5, longitude: -47.45, accuracy: 10 },
+      timestamp: Date.now(),
+    });
+    await tick();
+    assert.equal(h.app.state().position.status, "sent");
+    const observation = h.app.state().position.lastObservedAt;
+    for (let i = 1; i <= 2; i++) {
+      perf += 10_000;
+      h.interval(10_000);
+      reads[i]!({
+        coords: { latitude: -23.5, longitude: -47.45, accuracy: 200 },
+        timestamp: Date.now(),
+      });
+      await tick();
+      assert.equal(h.app.state().position.status, "discarded");
+      assert.equal(h.app.state().position.lastObservedAt, observation);
+      assert.match(
+        h.root.querySelector('[data-key="gps"]')?.textContent ?? "",
+        /Leitura descartada/,
+      );
+    }
+    assert.match(
+      h.root.querySelector('[data-key="gps"]')?.textContent ?? "",
+      /Última leitura aceita há 20 s/,
+    );
+  } finally {
+    h.close();
+  }
+});
+
+test("depart only changes cadence for existing sharing and never opts into GPS or route history", async () => {
+  for (const consent of [false, true]) {
+    const base = makeView();
+    const view = {
+      ...base,
+      run: {
+        ...base.run,
+        stops: base.run.stops.map((stop) => ({
+          ...stop,
+          arrivedAt: null,
+          courierReportedDeliveredAt: null,
+          deliveredAt: null,
+          incidents: [],
+        })),
+      },
+    };
+    let geoReads = 0;
+    let historyChoices = 0;
+    const h = await mount({
+      view,
+      savedPositionConsent: consent,
+      geolocation: {
+        getCurrentPosition() {
+          geoReads++;
+        },
+      },
+      api: {
+        setTracking: async () => {
+          historyChoices++;
+          return TRACKING_ON;
+        },
+      },
+    });
+    try {
+      assert.equal(h.intervalCount(30_000), consent ? 1 : 0);
+      for (const stop of view.run.stops)
+        h.click(`[data-action="bag"][data-id="${stop.deliveryId}"]`);
+      h.click('[data-action="depart"]');
+      assert.equal(h.app.state().position.consent, consent);
+      assert.equal(h.intervalCount(30_000), 0);
+      assert.equal(h.intervalCount(10_000), consent ? 1 : 0);
+      assert.equal(geoReads, consent ? 1 : 0);
+      assert.equal(historyChoices, 0);
+      assert.equal(h.app.state().view?.tracking?.enabled, false);
+    } finally {
+      h.close();
+    }
+  }
+});
+
+test("GPS token expiry and destruction cannot be undone by connectivity or visibility events", async () => {
+  const reads: Parameters<GeolocationLike["getCurrentPosition"]>[0][] = [];
+  const h = await mount({
+    hash: "#posicao",
+    savedPositionConsent: true,
+    geolocation: {
+      getCurrentPosition(fix) {
+        reads.push(fix);
+      },
+    },
+    api: {
+      sendPosition: async () => {
+        throw new CourierRunError("gone", 404);
+      },
+    },
+  });
+  try {
+    reads[0]!({ coords: { latitude: -23.5, longitude: -47.45 } });
+    await tick();
+    assert.equal(h.app.state().phase, "gone");
+    gpsOnline(h, false);
+    gpsOnline(h, true);
+    gpsVisibility(h, false);
+    gpsVisibility(h, true);
+    h.window.dispatchEvent(pageshow(h.window, true));
+    assert.equal(reads.length, 1);
+    assert.equal(h.intervalCount(10_000), 0);
+    h.app.destroy();
+    gpsOnline(h, false);
+    gpsOnline(h, true);
+    h.window.dispatchEvent(new h.window.Event("focus"));
+    assert.equal(reads.length, 1);
+    assert.equal(h.root.children.length, 0);
   } finally {
     h.close();
   }

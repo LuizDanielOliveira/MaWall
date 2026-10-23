@@ -413,15 +413,21 @@ export const ct = {
   },
 
   position: {
-    sending: (seconds: number) => `Enviando · última posição há ${seconds} s`,
+    sharing: "Compartilhamento ligado",
+    observed: (seconds: number) => `Última leitura aceita há ${seconds} s`,
+    noTimestamp: "Posição aceita · horário da leitura indisponível",
     locating: "Localizando o aparelho…",
+    resuming: "Retomando · buscando uma leitura nova…",
+    paused: "Pausado enquanto esta página está oculta. Retoma ao voltar para ela.",
+    offline: "Pausado sem conexão. Retoma quando a rede voltar e esta página estiver visível.",
+    discarded: "Leitura descartada: antiga, repetida ou sem precisão suficiente. Aguardando uma nova.",
     waiting: "Ligado · aguardando a primeira posição",
     denied:
       "O aparelho não deu permissão de localização. Libere nas configurações do navegador.",
     unsupported: "Este navegador não compartilha localização.",
-    failed: "Não deu para enviar a última posição. Tentando de novo em 30 s.",
+    failed: "Não foi possível obter ou enviar a posição. Uma nova tentativa será feita com esta página visível e conectada.",
     whatTitle: "O que vai",
-    what: "Localização, precisão e hora da leitura do aparelho, a cada 30 s.",
+    what: "Localização, precisão e hora da leitura do aparelho. Tentativas a cada 10 s em rota ou na volta, e 30 s enquanto aguarda. O aparelho e a rede podem demorar mais.",
     whoTitle: "Quem vê",
     who: (branch: string, minutes: number) =>
       `${branch}, no mapa de entregas — e só enquanto a posição tiver menos de ${minutes} min.`,
@@ -429,7 +435,7 @@ export const ct = {
     kept: "A última posição e a hora dela. Para guardar o trajeto, ative separadamente o registro abaixo.",
     stopsTitle: "Quando para",
     stops:
-      "Ao ocultar ou fechar esta página, ao desligar aqui ou quando o link vencer. Outro app ou tela bloqueada podem interromper a localização.",
+      "Ao ocultar ou fechar esta página, ao desligar aqui ou quando o link vencer. Ao usar Maps/Waze ou bloquear a tela, o link não garante GPS em segundo plano. Se o compartilhamento continuar ligado, ele retoma ao voltar para esta página com conexão.",
     fine: "O restaurante também vê a hora em que você abriu este link pela última vez — com a posição ligada ou não.",
   },
 

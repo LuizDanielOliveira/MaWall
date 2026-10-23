@@ -676,11 +676,21 @@ function renderShareRow(state: AppState): string {
         : on
           ? status === "failed"
             ? ct.position.failed
-            : ct.idle.shareOnSub
+            : status === "paused"
+              ? ct.position.paused
+              : status === "offline"
+                ? ct.position.offline
+                : status === "discarded"
+                  ? ct.position.discarded
+                  : status === "resuming"
+                    ? ct.position.resuming
+                    : status === "locating"
+                      ? ct.position.locating
+                      : ct.idle.shareOnSub
           : ct.idle.shareOffSub;
   return (
     `<a class="crun-share" href="#ajustes" data-tab="posicao" data-key="share">` +
-    `<i class="crun-share__dot" data-on="${on}" aria-hidden="true"></i>` +
+    `<i class="crun-share__dot" data-on="${on && status === "sent"}" aria-hidden="true"></i>` +
     `<span class="crun-share__txt"><b>${on ? ct.idle.shareOn : ct.idle.shareOff}</b><span>${esc(sub)}</span></span>` +
     `<i class="crun-chev" aria-hidden="true"></i></a>`
   );
@@ -2285,12 +2295,12 @@ function renderRuns(
 
 /**
  * A LINHA DO GPS E UMA REGIAO SO DELA (`data-key="gps"`, Entregas V3.5): a
- * posicao muda a cada 30 s e so ela muda. Permissao negada e navegador sem
- * geolocalizacao desligam o interruptor — e a frase que explica POR QUE ele
- * desligou sobrevive a isso.
+ * posicao muda em sua propria cadencia e so ela muda. Permissao negada e
+ * navegador sem geolocalizacao desligam o interruptor — e a frase que
+ * explica POR QUE ele desligou sobrevive a isso.
  */
 function positionPill(state: AppState, env: RenderEnv): string {
-  const { consent, status, lastSentAt } = state.position;
+  const { consent, status, lastObservedAt } = state.position;
   const pill = (tone: string, inner: string) =>
     `<p class="crun-gps" data-tone="${tone}" data-key="gps">${inner}</p>`;
   if (status === "denied") return pill("late", esc(ct.position.denied));
@@ -2299,19 +2309,30 @@ function positionPill(state: AppState, env: RenderEnv): string {
   // Desligada, a frase do interruptor ja diz tudo: a linha fica vazia (a
   // regiao continua de pe, para a proxima mudanca ser dita).
   if (!consent) return pill("off", "");
+  const observation = lastObservedAt === null
+    ? ""
+    : `<span data-live-seconds="${lastObservedAt}">${esc(ct.position.observed(secondsSince(lastObservedAt, env.nowPerf)))}</span>`;
+  const detail = (text: string) =>
+    `<span>${esc(text)}${observation ? `<br>${observation}` : ""}</span>`;
   switch (status) {
     case "sent": {
-      const seconds =
-        lastSentAt === null ? 0 : secondsSince(lastSentAt, env.nowPerf);
       return pill(
         "ok",
-        `<i class="crun-gps__dot" aria-hidden="true"></i><span data-live-seconds="${lastSentAt ?? ""}">${esc(ct.position.sending(seconds))}</span>`,
+        `<i class="crun-gps__dot" aria-hidden="true"></i>${detail(observation ? ct.position.sharing : ct.position.noTimestamp)}`,
       );
     }
     case "locating":
-      return pill("wait", esc(ct.position.locating));
+      return pill("wait", detail(ct.position.locating));
+    case "resuming":
+      return pill("wait", detail(ct.position.resuming));
+    case "paused":
+      return pill("wait", detail(ct.position.paused));
+    case "offline":
+      return pill("warn", detail(ct.position.offline));
+    case "discarded":
+      return pill("warn", detail(ct.position.discarded));
     case "failed":
-      return pill("warn", esc(ct.position.failed));
+      return pill("warn", detail(ct.position.failed));
     default:
       return pill("wait", esc(ct.position.waiting));
   }

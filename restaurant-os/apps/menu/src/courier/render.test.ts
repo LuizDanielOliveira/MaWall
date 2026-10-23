@@ -1045,7 +1045,7 @@ test("Ajustes: interruptor opt-in, fatos do desenho e o frescor vindo do servido
   assert.ok(off.includes("Desligado · a loja não vê onde você está."));
   assert.ok(
     off.includes(
-      "Localização, precisão e hora da leitura do aparelho, a cada 30 s.",
+      "Tentativas a cada 10 s em rota ou na volta, e 30 s enquanto aguarda.",
     ),
   );
   assert.ok(
@@ -1072,12 +1072,12 @@ test("Ajustes: interruptor opt-in, fatos do desenho e o frescor vindo do servido
   const on = renderApp(
     ready(view, {
       tab: "posicao",
-      position: { consent: true, status: "sent", lastSentAt: 1000 },
+      position: { consent: true, status: "sent", lastSentAt: 9000, lastObservedAt: 1000 },
     }),
     env(13_000),
   );
   assert.ok(on.includes('role="switch" aria-checked="true"'));
-  assert.ok(on.includes("Enviando · última posição há 12 s"));
+  assert.ok(on.includes("Última leitura aceita há 12 s"));
   assert.ok(on.includes('<i class="crun-gps__dot" aria-hidden="true"></i>'));
 });
 
@@ -1086,11 +1086,17 @@ test("Posicao: cada situacao tem a frase honesta", () => {
     renderApp(
       ready(view, {
         tab: "posicao",
-        position: { consent, status, lastSentAt: null },
+        position: { consent, status, lastSentAt: null, lastObservedAt: null },
       }),
       env(),
     );
-  assert.ok(at("failed").includes("Tentando de novo em 30 s."));
+  assert.ok(at("failed").includes("Uma nova tentativa será feita"));
+  assert.ok(at("paused").includes("Pausado enquanto esta página está oculta"));
+  assert.ok(at("offline").includes("Pausado sem conexão"));
+  assert.ok(at("resuming").includes("Retomando · buscando uma leitura nova"));
+  assert.ok(at("discarded").includes("Leitura descartada"));
+  assert.ok(at("sent").includes("horário da leitura indisponível"));
+  assert.ok(!at("sent").includes("data-live-seconds"), "missing timestamps cannot become fresh GPS");
   assert.ok(at("locating").includes("Localizando o aparelho…"));
   // Negada e sem suporte DESLIGAM o interruptor (app.ts): a frase que explica
   // por que ele desligou tem de aparecer com o interruptor desligado.
@@ -2548,13 +2554,17 @@ test("a pilula do GPS e uma regiao so dela, em todos os estados", () => {
     renderApp(
       ready(view, {
         tab: "posicao",
-        position: { consent, status, lastSentAt: 500 },
+        position: { consent, status, lastSentAt: 500, lastObservedAt: 100 },
       }),
       env(),
     );
   for (const status of [
     "off",
     "locating",
+    "resuming",
+    "paused",
+    "offline",
+    "discarded",
     "waiting",
     "sent",
     "denied",

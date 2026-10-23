@@ -7,7 +7,7 @@ import { mountCourierApp, type CourierAppDeps } from "./app.ts";
 import { parseRunView, type CourierRunView } from "./api.ts";
 import fixture from "./fixtures/run.json" with { type: "json" };
 import type { GeolocationLike } from "./position.ts";
-import { POSITION_INTERVAL_MS } from "./position.ts";
+import { POSITION_ROUTE_INTERVAL_MS } from "./position.ts";
 import { renderApp, type RenderEnv } from "./render.ts";
 import { initialState, reduce, type AppState } from "./state.ts";
 import { CONSENT_KEY } from "./storage.ts";
@@ -330,7 +330,7 @@ test("V3-UX07 / V2-U14 no portal: o relogio anda sem ser narrado — o atraso da
   let perf = 1_000;
   const geolocation: GeolocationLike = {
     getCurrentPosition(fix) {
-      fix({ coords: { latitude: -23.56, longitude: -46.69, accuracy: 12 } });
+      fix({ coords: { latitude: -23.56, longitude: -46.69, accuracy: 12 }, timestamp: Date.now() });
     },
   };
   const h = await mount({
@@ -345,7 +345,7 @@ test("V3-UX07 / V2-U14 no portal: o relogio anda sem ser narrado — o atraso da
     const heard = listen(h);
     // Dois minutos depois, a batida do GPS redesenha a tela: o atraso anda.
     perf += 2 * 60_000;
-    h.interval(POSITION_INTERVAL_MS);
+    h.interval(POSITION_ROUTE_INTERVAL_MS);
     await tick();
     await tick();
     assert.match(late(), /14 min atrasado/, "o atraso anda na tela");

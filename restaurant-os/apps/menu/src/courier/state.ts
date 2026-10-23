@@ -56,7 +56,17 @@ export const TABS: readonly Tab[] = ["agora", "hoje", "posicao"];
 export type Notice = Readonly<{ tone: "error" | "info"; text: string }> | null;
 
 export type PositionStatus =
-  "off" | "locating" | "waiting" | "sent" | "denied" | "unsupported" | "failed";
+  | "off"
+  | "locating"
+  | "resuming"
+  | "paused"
+  | "offline"
+  | "discarded"
+  | "waiting"
+  | "sent"
+  | "denied"
+  | "unsupported"
+  | "failed";
 
 export type BranchCache = Readonly<{ name: string; phone: string | null }>;
 
@@ -271,6 +281,8 @@ export type AppState = Readonly<{
     status: PositionStatus;
     /** `performance.now()` do ultimo envio bem-sucedido. */
     lastSentAt: number | null;
+    /** Actual GPS timestamp bridged to performance.now(), never the HTTP ACK. */
+    lastObservedAt: number | null;
   }>;
   /** A filial da ultima abertura valida — o unico dado da tela "Vencido". */
   goneBranch: BranchCache | null;
@@ -447,7 +459,12 @@ export type Action =
     }>
   | Readonly<{ type: "notice"; notice: Notice }>
   | Readonly<{ type: "position-consent"; consent: boolean }>
-  | Readonly<{ type: "position-status"; status: PositionStatus; at?: number }>
+  | Readonly<{
+      type: "position-status";
+      status: PositionStatus;
+      at?: number;
+      observedAt?: number;
+    }>
   /* ── PORTAL v2: estado de tela ── */
   | Readonly<{ type: "screen"; screen: AppState["screen"] }>
   | Readonly<{ type: "sheet"; sheet: AppState["sheet"] }>
@@ -505,6 +522,7 @@ export function initialState(
       consent: input.consent ?? false,
       status: "off",
       lastSentAt: null,
+      lastObservedAt: null,
     },
     goneBranch: input.goneBranch ?? null,
     codeDraft: null,
@@ -1219,6 +1237,7 @@ export function reduce(state: AppState, action: Action): AppState {
           consent: action.consent,
           status: action.consent ? state.position.status : "off",
           lastSentAt: action.consent ? state.position.lastSentAt : null,
+          lastObservedAt: action.consent ? state.position.lastObservedAt : null,
         },
       };
     case "position-status":
@@ -1227,6 +1246,12 @@ export function reduce(state: AppState, action: Action): AppState {
         position: {
           ...state.position,
           status: action.status,
+          lastObservedAt:
+            action.status === "sent"
+              ? (action.observedAt ?? null)
+              : action.status === "off"
+                ? null
+                : state.position.lastObservedAt,
           lastSentAt:
             action.status === "sent"
               ? (action.at ?? state.position.lastSentAt)
