@@ -604,7 +604,8 @@ test("H2.3 — no maximo 12 pinos ricos; os outros sao camada leve com lista tex
     assert.ok(map.getLayer("rd-pins-light-circle") && map.getLayer("rd-pins-light-label"));
     const feature = light.data.features[0];
     assert.equal(feature.geometry.type, "Point");
-    assert.equal(typeof feature.properties.color, "string");
+    assert.equal(feature.properties.status, "PENDING");
+    assert.deepEqual(map.getLayer("rd-pins-light-circle").paint["circle-color"].slice(0, 2), ["match", ["get", "status"]]);
     assert.equal(feature.properties.id.startsWith("d-"), true);
     // Fechada nao cria botoes ocultos; abrir expoe todos os pinos leves.
     const disclosure = app.element.querySelector(".rd-map-destinations");

@@ -7,6 +7,7 @@ import {
 } from "./testing/delivery-fixtures.mjs";
 import { ownerElementOf, spyDomWrites } from "./testing/dom-writes.mjs";
 import { createFakeMapboxGl } from "./testing/fake-mapbox-gl.mjs";
+import { materializeDeliveryThemeTokens } from "./testing/delivery-theme-tokens.mjs";
 
 /*
  * V3-PER07 — HOVER, TEMA, CONTADOR E DINHEIRO: ZERO RECRIACAO DO MAPA, E A
@@ -67,6 +68,7 @@ function regionOf(node, win) {
 test("V3-PER07: hover, tema, contador novo e dinheiro — um Map, zero rota reescrita, e o DOM escrito e o do que mudou", async (t) => {
   const snapshot = baseSnapshot();
   const session = await openSession(t, { snapshot });
+  t.after(materializeDeliveryThemeTokens(session.window));
   const stage = session.document.createElement("div");
   stage.className = "fake-map-stage";
   session.document.body.append(stage);
@@ -153,12 +155,20 @@ test("V3-PER07: hover, tema, contador novo e dinheiro — um Map, zero rota rees
     map.fire("mousemove", { type: "mousemove", point: { x: 10, y: 10 } });
   });
 
-  // 2) TEMA escuro.
+  // 2) TEMA escuro, com tokens materializados: cores realmente diferentes.
+  const visualNodes = fake.markers.map((marker) => [
+    marker, marker.element.querySelector(".rd-mbx-content")?.firstElementChild,
+  ]);
+  const themeConfigAt = map.configWrites.length;
   const theme = await measure("tema", async () => {
     await session.React.act(async () => {
       session.document.documentElement.dataset.theme = "dark";
     });
   });
+  assert.deepEqual(map.configWrites.slice(themeConfigAt), [["basemap", "lightPreset", "night"]]);
+  for (const [marker, visual] of visualNodes) {
+    assert.equal(marker.element.querySelector(".rd-mbx-content")?.firstElementChild, visual, "o tema preserva os nos visuais, nao so o Marker");
+  }
 
   // 3) CONTADOR: chega um pedido pendente novo (a aba e o total mudam).
   const withNew = structuredClone(snapshot);
@@ -220,8 +230,9 @@ test("V3-PER07: hover, tema, contador novo e dinheiro — um Map, zero rota rees
   assert.deepEqual(hover.setData, {}, "hover escreveu fonte do mapa");
   assert.deepEqual(theme.requests, [], "o tema saiu para a rede");
   assert.equal(map.config.get("lightPreset"), "night", "o tema chegou ao mapa");
-  // O tema troca o preset do GL; nenhum marcador e reescrito por ele.
-  assert.equal(theme.regions.mapa ?? 0, 0, "o tema reescreveu marcadores");
+  // A cor real muda no mesmo no por --rd; a geometria fica no worker.
+  assert.deepEqual(theme.setData, {}, "o tema reescreveu geometria");
+  assert.ok((theme.regions.mapa ?? 0) > 0, "o fixture deve exercitar cores diferentes");
   assert.deepEqual(counter.requests, ["GET /delivery/map-snapshot"]);
   assert.deepEqual(money.requests, ["GET /delivery/map-snapshot"]);
   // Localizado: o dinheiro nao toca o mapa, e so a corrida que recebeu (o

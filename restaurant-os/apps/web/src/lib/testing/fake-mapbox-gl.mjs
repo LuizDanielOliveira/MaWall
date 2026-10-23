@@ -33,6 +33,7 @@ export function createFakeMapboxGl({ stage = null, failOn = null } = {}) {
       this.sources = new Map();
       this.layers = new Map();
       this.config = new Map();
+      this.configWrites = [];
       this.paints = [];
       this.camera = [];
       this.setDataCalls = new Map();
@@ -110,6 +111,8 @@ export function createFakeMapboxGl({ stage = null, failOn = null } = {}) {
     }
     setPaintProperty(id, name, value) {
       this.paints.push([id, name, value]);
+      const layer = this.layers.get(id);
+      if (layer) layer.paint = { ...layer.paint, [name]: value };
     }
     setLayoutProperty() {}
     setStyle(style) {
@@ -119,7 +122,11 @@ export function createFakeMapboxGl({ stage = null, failOn = null } = {}) {
       return { layers: [...this.layers.values()] };
     }
     setConfigProperty(_importId, name, value) {
+      this.configWrites.push([_importId, name, value]);
       this.config.set(name, value);
+    }
+    getConfigProperty(_importId, name) {
+      return this.config.get(name);
     }
     fitBounds(_bounds, options) {
       this.camera.push(["fitBounds", options]);

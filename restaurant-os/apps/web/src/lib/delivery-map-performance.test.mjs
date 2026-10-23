@@ -1036,7 +1036,7 @@ test("a pausa da camera nao e passo lento: os motores avisam o medidor (markGap)
   );
 });
 
-test("GPS tem um scheduler finito adicional; simulacao e paint mantem seu orcamento", () => {
+test("GPS tem um scheduler finito adicional; simulacao e paint mantem seu orcamento", async () => {
   // One new scheduler is shared by every real courier, bounded to 900 ms per
   // confirmed movement. courier-gps-motion.test exercises idle/hidden/cleanup
   // and a forty-courier burst; no per-courier or perpetual loop is permitted.
@@ -1074,34 +1074,15 @@ test("GPS tem um scheduler finito adicional; simulacao e paint mantem seu orcame
     );
   }
   assert.equal((mapboxSource.match(/createMapAnimationLoop/g) ?? []).length, 3);
-  /*
-   * Fora do laco, TRES — e o terceiro esta justificado por escrito, que e a
-   * unica forma de um orcamento subir nesta casa.
-   *
-   *   1. a cor do percorrido no reconcile;
-   *   2. o esmaecer na troca de selecao;
-   *   3. (19/09/2026) a cor do ARREMATE da rota quando o TEMA muda.
-   *
-   * O que este orcamento existe para impedir e escrita de paint POR QUADRO
-   * fora do laco. O terceiro nao e isso: ele mora no effect de tema/tipo de
-   * mapa e dispara quando `data-theme` muda no documento — dezenas de vezes
-   * por turno, no maximo. Ele existe porque `ensureRouteLayers` roda UMA vez
-   * por Map e pinta o arremate com o tema do nascimento; sem esta escrita a
-   * rota ficaria com arremate escuro sobre mapa escuro depois de trocar o
-   * tema, que e o proprio defeito que o arremate conserta, ao contrario.
-   *
-   * Continua EXATO: um quarto `setPaintProperty` fora do laco reprova aqui.
-   */
-  assert.equal(
-    (mapboxOutsideLoop.match(/map\.setPaintProperty\(/g) ?? []).length,
-    3,
+  // The appearance writer only runs in reconciliation, never the frame loop.
+  // Behaviour tests measure theme-only writes with real distinct token values;
+  // counting call sites alone cannot detect redundant writes or stale colours.
+  assert.doesNotMatch(mapboxLoop, /paintWriter|applyOverlayPalette/);
+  assert.match(mapboxOutsideLoop, /applyOverlayPalette\(map, paintWriter/);
+  const appearance = await readFile(
+    new URL("../components/delivery/map-appearance.ts", import.meta.url), "utf8",
   );
-  // E o terceiro e mesmo o do tema: sem esta ancora, qualquer escrita nova
-  // poderia ocupar a vaga que a justificativa acima abriu.
-  assert.match(
-    mapboxOutsideLoop,
-    /map\.setPaintProperty\(layerId, "line-color", casingColor\)/,
-  );
+  assert.doesNotMatch(appearance, /requestAnimationFrame|setInterval\(|setTimeout\(/);
   // Dentro: trim, o trim de volta ao inteiro quando a posicao REAL entra no
   // ar, fase, repouso e repouso na limpeza — cada um guardado.
   assert.equal((mapboxLoop.match(/map\.setPaintProperty\(/g) ?? []).length, 5);
