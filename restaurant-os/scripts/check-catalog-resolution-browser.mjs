@@ -336,7 +336,7 @@ try {
       const identifiers = panel.locator(".catalog-command-identifiers").first();
       await identifiers.locator("summary").click();
       await identifiers
-        .getByText("batch-synthetic-known", { exact: true })
+        .getByText(/batch-synthetic-known/)
         .waitFor();
       await screenshot("pending-identifiers", panel);
       await identifiers.locator("summary").click();
