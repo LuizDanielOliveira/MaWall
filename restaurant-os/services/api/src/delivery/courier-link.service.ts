@@ -19,7 +19,7 @@ import {
   lockBillForUpdate,
   lockDeliveryForUpdate,
 } from '../database/transaction-locks';
-import { internalError } from '../observability/safe-log';
+import { internalError, safeErrorDescriptor } from '../observability/safe-log';
 import { publicStoreTokenKeyring } from '../public-store/public-store-token-keyring';
 import { RealtimeService } from '../realtime/realtime.service';
 import type { CourierRunContext } from './courier-link.guard';
@@ -45,7 +45,7 @@ import {
   type CourierDeclaredPaymentMethod,
   type CourierReturnState,
   type DeliveryRow,
-  usableCourierPosition,
+  usableCourierPositionSample,
 } from './courier-run';
 import {
   stopPayment,
@@ -633,6 +633,8 @@ export type CourierPortalCommandView = CourierPortalView & {
 export type CourierPositionReceipt = {
   ok: true;
   serverNow: string;
+  /** Present when a valid but older/repeated fix did not update the live pin. */
+  accepted?: boolean;
 };
 
 /*
@@ -1930,29 +1932,64 @@ export class CourierLinkService {
     },
     now: Date = new Date(),
   ): Promise<CourierPositionReceipt> {
-    const position = usableCourierPosition(input.lat, input.lng);
+    const position = usableCourierPositionSample(input, now);
     if (!position) {
       throw new BadRequestException({
         code: 'COURIER_POSITION_UNUSABLE',
         message: 'Posição inválida.',
       });
     }
-    await this.prisma.courierRunToken.updateMany({
-      where: { id: run.linkId, tenantId: run.tenantId, branchId: run.branchId },
+    const liveLink = {
+      id: run.linkId,
+      tenantId: run.tenantId,
+      branchId: run.branchId,
+      courierId: run.courierId,
+      revokedAt: null,
+      expiresAt: { gt: now },
+      courier: { isActive: true },
+    } satisfies Prisma.CourierRunTokenWhereInput;
+    // Compare-and-set in the database: network completion order cannot move
+    // the courier back to an older fix, even across concurrent API replicas.
+    const updated = await this.prisma.courierRunToken.updateMany({
+      where: {
+        ...liveLink,
+        OR: [{ lastPositionAt: null }, { lastPositionAt: { lt: position.at } }],
+      },
       data: {
         lastLatitude: position.latitude,
         lastLongitude: position.longitude,
-        lastPositionAt: now,
+        lastPositionAt: position.at,
         lastSeenAt: now,
       },
     });
-    await this.journeys.record(run, input, now);
+    if (updated.count !== 1) {
+      // An old/repeated sample is harmless, but a revoked or expired link is
+      // still unauthorized if it changed after the public guard ran.
+      const active = await this.prisma.courierRunToken.findFirst({
+        where: liveLink,
+        select: { id: true },
+      });
+      if (!active) throw new NotFoundException('Link não encontrado');
+      return { ok: true, serverNow: now.toISOString(), accepted: false };
+    }
     this.emit(run, 'courier.position', {
       courierId: run.courierId,
       lat: position.latitude,
       lng: position.longitude,
-      at: now.toISOString(),
+      at: position.at.toISOString(),
     });
+    // The live pin is already persisted and announced. Optional history must
+    // not turn that success into an error or suppress the realtime update.
+    try {
+      await this.journeys.record(run, input, now);
+    } catch (error) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'courier_position_trace_failed',
+          ...safeErrorDescriptor(error),
+        }),
+      );
+    }
     return { ok: true, serverNow: now.toISOString() };
   }
 

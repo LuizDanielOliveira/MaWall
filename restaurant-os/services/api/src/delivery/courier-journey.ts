@@ -1,3 +1,9 @@
+import {
+  COURIER_POSITION_MAX_ACCURACY_METERS,
+  COURIER_POSITION_MAX_CLOCK_SKEW_MS,
+  COURIER_POSITION_MAX_SAMPLE_AGE_MS,
+} from './courier-run';
+
 /** GPS samples describe observed segments, never chargeable or payable distance. */
 export const COURIER_TRACKING_CONSENT_VERSION = '2026-09-22';
 export const COURIER_TRACE_RETENTION_DAYS = 30;
@@ -153,12 +159,12 @@ export function usableTraceSample(
   if (
     !point ||
     !Number.isFinite(at) ||
-    now.getTime() - at > 60_000 ||
-    at - now.getTime() > 15_000 ||
+    now.getTime() - at > COURIER_POSITION_MAX_SAMPLE_AGE_MS ||
+    at - now.getTime() > COURIER_POSITION_MAX_CLOCK_SKEW_MS ||
     typeof accuracy !== 'number' ||
     !Number.isFinite(accuracy) ||
     accuracy <= 0 ||
-    accuracy > 100
+    accuracy > COURIER_POSITION_MAX_ACCURACY_METERS
   )
     return null;
   return { ...point, at: new Date(at).toISOString(), accuracyMeters: accuracy };
