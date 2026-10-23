@@ -101,6 +101,7 @@ describe('integration replay and reconciliation gate', () => {
   });
 
   afterEach(async () => {
+    jest.restoreAllMocks();
     await tenantFixture.runInTenant(async () => {
       await prisma.auditLog.deleteMany({ where: { tenantId } });
       await prisma.integrationConnection.deleteMany({ where: { tenantId } });
@@ -1454,6 +1455,20 @@ describe('integration replay and reconciliation gate', () => {
   }
 
   async function processPendingAsScheduler(service: IntegrationSyncService) {
+    // Replay/checkpoint de uma conexao: a eleicao global de outras fixtures
+    // nao faz parte desta prova. O drain da conexao capturada continua real.
+    const scope = { tenantId, connectionId };
+    const scopedDrain = jest.spyOn(service, 'drainConnectionNow');
+    const scopedSweep = jest
+      .spyOn(service, 'drainDueConnections')
+      .mockImplementation(async (nowValue = new Date()) => {
+        const drained = await service.drainConnectionNow(
+          scope.connectionId,
+          scope.tenantId,
+          nowValue,
+        );
+        return { drained: drained ? 1 : 0, connections: 1 };
+      });
     resetSystemScopeAudits();
     const result = await fixture.tenantContext.runWithSystemScope(
       {
@@ -1465,6 +1480,14 @@ describe('integration replay and reconciliation gate', () => {
       },
       () => service.processPending(1),
     );
+    expect(scopedSweep).toHaveBeenCalledTimes(1);
+    expect(scopedDrain.mock.calls).toEqual([
+      [scope.connectionId, scope.tenantId, expect.any(Date)],
+    ]);
+    await expect(scopedSweep.mock.results[0].value).resolves.toEqual({
+      drained: 1,
+      connections: 1,
+    });
     expect(readSystemScopeAudits()).toContainEqual({
       name: 'background-job-execution',
       owner: 'BackgroundJobProcessor.process',

@@ -54,7 +54,10 @@ import {
  * DUBLES, ditos por inteiro: o fio (`ScriptedTransport`), o resolvedor de
  * segredo (`ScriptedSecretResolver`: nada e selado), entitlements (sempre
  * habilitados), escopo do segredo (`isScopedFor` sempre verdadeiro) e o
- * realtime. O servico de grants roda como em producao (NODE_ENV) porque
+ * realtime. Apenas a eleicao global de conexoes do sweep e restrita a esta
+ * fixture; `drainConnectionNow` continua real. A frota cross-tenant nao e
+ * objeto desta prova e o banco e compartilhado com outras suites.
+ * O servico de grants roda como em producao (NODE_ENV) porque
  * `issue()` so existe la; o de conexoes e o sync rodam em `test`, entao o
  * grant NAO e exigido no polling — o que este spec prova e a confirmacao e
  * a degradacao, nao a politica de producao (ifood-production-policy.spec).
@@ -106,6 +109,7 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
   });
 
   afterEach(async () => {
+    jest.restoreAllMocks();
     // O banco descartavel e compartilhado pela suite: uma conexao viva
     // deixada aqui entraria no `drainDueConnections()` global de outro spec
     // (ifood-polling-pilot). Pausar e o que o dono faria ao encerrar.
@@ -226,7 +230,27 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
       entitlements as never,
       { emitToBranch: jest.fn() } as never,
     );
-    return { transport, connections, grants, sync };
+    const scope = { tenantId, connectionId };
+    const scopedDrain = jest.spyOn(sync, 'drainConnectionNow');
+    const scopedSweep = jest
+      .spyOn(sync, 'drainDueConnections')
+      .mockImplementation(async (nowValue = new Date()) => {
+        const drained = await sync.drainConnectionNow(
+          scope.connectionId,
+          scope.tenantId,
+          nowValue,
+        );
+        return { drained: drained ? 1 : 0, connections: 1 };
+      });
+    return {
+      transport,
+      connections,
+      grants,
+      sync,
+      scope,
+      scopedDrain,
+      scopedSweep,
+    };
   }
 
   function scheduler<T>(callback: () => Promise<T>) {
@@ -241,7 +265,8 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
     );
   }
 
-  async function poll(sync: IntegrationSyncService) {
+  async function poll(pilot: ReturnType<typeof build>) {
+    const { sync } = pilot;
     const pending = await sync.start({
       tenantId,
       branchId,
@@ -256,6 +281,21 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
       data: { availableAt: new Date() },
     });
     const [run] = await scheduler(() => sync.processPending(1));
+    expect(pilot.scopedSweep).toHaveBeenCalled();
+    expect(pilot.scopedDrain).toHaveBeenCalledTimes(
+      pilot.scopedSweep.mock.calls.length,
+    );
+    for (const call of pilot.scopedDrain.mock.calls) {
+      expect(call).toEqual([
+        pilot.scope.connectionId,
+        pilot.scope.tenantId,
+        expect.any(Date),
+      ]);
+    }
+    await expect(pilot.scopedSweep.mock.results[0].value).resolves.toEqual({
+      drained: 1,
+      connections: 1,
+    });
     expect(run.id).toBe(pending.id);
     return run;
   }
@@ -609,7 +649,7 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
       expect((await row()).status).toBe(IntegrationConnectionStatus.ACTIVE);
 
       // ===== 4. Primeira leitura (204): a autorizacao fica confirmada, uma vez =====
-      const first = await poll(pilot.sync);
+      const first = await poll(pilot);
       expect(first).toMatchObject({
         status: IntegrationSyncRunStatus.SUCCEEDED,
         received: 0,
@@ -628,14 +668,14 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
           confirmed.merchantAuthorizationConfirmedAt,
       });
 
-      const second = await poll(pilot.sync);
+      const second = await poll(pilot);
       expect(second.status).toBe(IntegrationSyncRunStatus.SUCCEEDED);
       expect((await row()).merchantAuthorizationConfirmedAt?.getTime()).toBe(
         confirmed.merchantAuthorizationConfirmedAt?.getTime(),
       );
 
       // ===== 5. 403 no polling: a loja nao autorizou o app → DEGRADED =====
-      const third = await poll(pilot.sync);
+      const third = await poll(pilot);
       expect(third).toMatchObject({
         status: IntegrationSyncRunStatus.FAILED,
         errorCode: 'IFOOD_MERCHANT_NOT_AUTHORIZED',
@@ -738,7 +778,7 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
       });
 
       // E a linha legada tambem e confirmada pela primeira leitura.
-      const run = await poll(pilot.sync);
+      const run = await poll(pilot);
       expect(run.status).toBe(IntegrationSyncRunStatus.SUCCEEDED);
       expect((await row()).merchantAuthorizationConfirmedAt).toBeInstanceOf(
         Date,
@@ -760,7 +800,7 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
         },
       });
       await pilot.grants.issue(grantInput());
-      const run = await poll(pilot.sync);
+      const run = await poll(pilot);
       expect(run.status).toBe(IntegrationSyncRunStatus.SUCCEEDED);
       expect(await row()).toMatchObject({
         status: IntegrationConnectionStatus.ACTIVE,
