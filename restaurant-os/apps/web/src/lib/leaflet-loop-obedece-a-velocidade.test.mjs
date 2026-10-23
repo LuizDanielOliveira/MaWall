@@ -10,17 +10,17 @@ registerTsxHooks();
  * O LACO DO LEAFLET OBEDECE A VELOCIDADE DA SIMULACAO (26/09/2026 — B7).
  *
  * Com `simSpeed` 0 o relogio simulado nao anda: a moto nao sai do lugar, e
- * um laco acordado para nao mover nada e rAF a 8 Hz por nada — e o vidro sem
+ * um laco acordado para nao mover nada e trabalho a 8 Hz por nada — e o vidro sem
  * blur (`data-map-busy="routes"`) por nada. O Mapbox ja exigia `simSpeed > 0`
  * para manter o laco vivo; o Leaflet mantinha (`moving ||= fraction < 1`).
  *
  * Montado de verdade em jsdom, como o teste de ciclo de vida: com uma moto a
- * um minuto de uma perna de quinze, `simSpeed` 1 mantem o laco vivo (rAF
- * pedido, razao `routes` no vidro); trocar para 0 solta o vidro e para de
- * pedir quadros; voltar a 1 reacorda.
+ * um minuto de uma perna de quinze, `simSpeed` 1 mantem o laco vivo (timer
+ * util, razao `routes` no vidro); trocar para 0 solta o vidro e cancela todo
+ * trabalho pendente; voltar a 1 reacorda. Relogio e scheduler deterministas.
  */
 
-test("simSpeed 0 para o laco do Leaflet (sem rAF, sem razao routes); 1 o mantem vivo", async (t) => {
+test("simSpeed 0 cancela o laco do Leaflet (sem timer/RAF nem razao routes); 1 o reacorda", async (t) => {
   const dom = new JSDOM('<!doctype html><div id="root"></div>', {
     url: "https://mawall.test/app/delivery",
     pretendToBeVisual: true,
@@ -38,14 +38,28 @@ test("simSpeed 0 para o laco do Leaflet (sem rAF, sem razao routes); 1 o mantem 
     get: () => 500,
     configurable: true,
   });
-  // Os quadros pedidos pelo motor: o unico `requestAnimationFrame` do
-  // Leaflet e o do laco de rotas (pinado em delivery-map-performance).
-  const frames = { requested: 0 };
-  const realRaf = dom.window.requestAnimationFrame.bind(dom.window);
-  dom.window.requestAnimationFrame = (callback) => {
-    frames.requested += 1;
-    return realRaf(callback);
+  // Contar apenas rAF deixaria passar um laco incorreto rodando por timer.
+  // Os dois meios de agendamento ficam presos ao mesmo relogio controlado.
+  const start = Date.parse("2026-10-23T12:00:00Z");
+  let elapsed = 0;
+  let sequence = 0;
+  t.mock.method(Date, "now", () => start + elapsed);
+  t.mock.method(performance, "now", () => elapsed);
+  const scheduled = new Map();
+  const requested = { frame: 0, timer: 0 };
+  const callbacks = { frame: 0, timer: 0 };
+  const schedule = (kind, callback, delay, args = []) => {
+    requested[kind]++;
+    const id = ++sequence;
+    scheduled.set(id, { kind, callback, at: elapsed + delay, args });
+    return id;
   };
+  dom.window.requestAnimationFrame = (callback) =>
+    schedule("frame", callback, 1000 / 60);
+  dom.window.cancelAnimationFrame = (id) => scheduled.delete(id);
+  dom.window.setTimeout = (callback, delay, ...args) =>
+    schedule("timer", callback, delay, args);
+  dom.window.clearTimeout = (id) => scheduled.delete(id);
   const doc = dom.window.document;
   const globals = {
     window: dom.window,
@@ -94,8 +108,7 @@ test("simSpeed 0 para o laco do Leaflet (sem rAF, sem razao routes); 1 o mantem 
     }
   });
 
-  // A moto saiu ha um minuto para uma perna de quinze: ESTA andando agora
-  // (o relogio do motor e o real).
+  // A moto saiu ha um minuto para uma perna de quinze: esta andando agora.
   const T0 = Date.now() - 60_000;
   const ORIGIN = { lat: -23.55, lng: -46.63 };
   const delivery = {
@@ -190,49 +203,89 @@ test("simSpeed 0 para o laco do Leaflet (sem rAF, sem razao routes); 1 o mantem 
   });
   const rootEl = doc.getElementById("root");
   const root = createRoot(rootEl);
+  const initialProps = props(1);
   const render = (simSpeed) =>
     React.act(async () =>
-      root.render(React.createElement(LeafletDeliveryMap, props(simSpeed))),
+      root.render(
+        React.createElement(LeafletDeliveryMap, { ...initialProps, simSpeed }),
+      ),
     );
-  const espera = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const advance = async (ms) => {
+    const end = elapsed + ms;
+    while (true) {
+      const next = [...scheduled].sort((a, b) => a[1].at - b[1].at)[0];
+      if (!next || next[1].at > end) break;
+      const [id, entry] = next;
+      elapsed = Math.max(elapsed, entry.at);
+      scheduled.delete(id);
+      callbacks[entry.kind]++;
+      await React.act(async () => entry.callback(...entry.args));
+    }
+    elapsed = end;
+  };
   const busy = () =>
     rootEl.querySelector(".rd-leaflet-map")?.getAttribute("data-map-busy") ??
     "";
 
-  // 1x: a moto anda, o laco vive — pediu quadro e marcou o vidro.
+  // 1x: termina a medicao inicial e resta um timer util de 125 ms.
   await render(1);
+  await advance(250);
   assert.ok(rootEl.querySelector(".rd-vehicle-marker"), "a moto nao montou");
-  assert.ok(frames.requested >= 1, "o laco vivo pede rAF");
+  assert.equal(scheduled.size, 1, "um unico passo pendente");
+  assert.deepEqual(
+    [...scheduled.values()].map(({ kind, at }) => [kind, at - elapsed]),
+    [["timer", 125]],
+    "o laco usa a cadencia util, sem sondar todo quadro",
+  );
+  const beforeMoving = { ...callbacks };
+  await advance(1_000);
+  assert.equal(callbacks.timer - beforeMoving.timer, 8);
+  assert.equal(callbacks.frame - beforeMoving.frame, 0);
   assert.match(busy(), /\broutes\b/, "o laco vivo marca data-map-busy=routes");
 
-  // 0x: o relogio simulado para. O laco NAO fica vivo: nenhum quadro novo,
+  // 0x: o relogio simulado para. O laco NAO fica vivo: nenhum trabalho novo,
   // e a razao `routes` sai do vidro. Antes, `moving ||= fraction < 1` mantinha
   // o rAF a 8 Hz para uma moto que nao ia a lugar nenhum.
   await render(0);
-  await espera(60);
-  const pedidosAoParar = frames.requested;
+  assert.equal(scheduled.size, 0, "simSpeed 0 cancela o passo ja pendente");
+  const pedidosAoParar = { ...requested };
+  const callbacksAoParar = { ...callbacks };
   assert.doesNotMatch(
     busy(),
     /\broutes\b/,
     "simSpeed 0 nao pode manter o vidro sem blur",
   );
-  await espera(120);
-  assert.equal(
-    frames.requested,
+  await advance(5_000);
+  assert.deepEqual(
+    requested,
     pedidosAoParar,
-    "com simSpeed 0 o Leaflet continuou pedindo quadros",
+    "com simSpeed 0 o Leaflet continuou agendando trabalho",
   );
+  assert.deepEqual(
+    callbacks,
+    callbacksAoParar,
+    "nenhum callback durante a pausa",
+  );
+  assert.equal(scheduled.size, 0);
   // A moto continua desenhada (dado, nao decoracao): so o laco dormiu.
   assert.ok(rootEl.querySelector(".rd-vehicle-marker"));
 
   // De volta a 1x: reacorda.
   await render(1);
   assert.ok(
-    frames.requested > pedidosAoParar,
+    requested.timer > pedidosAoParar.timer,
     "voltar a 1x tem de reacordar o laco",
   );
+  assert.equal(scheduled.size, 1);
+  await advance(1_000);
+  assert.equal(callbacks.timer - callbacksAoParar.timer, 8);
+  assert.equal(callbacks.frame, callbacksAoParar.frame);
   assert.match(busy(), /\broutes\b/);
 
   await React.act(async () => root.unmount());
   assert.equal(rootEl.childElementCount, 0);
+  assert.equal(scheduled.size, 0, "unmount cancela o ultimo passo");
+  const callbacksAoSair = { ...callbacks };
+  await advance(5_000);
+  assert.deepEqual(callbacks, callbacksAoSair);
 });

@@ -149,6 +149,108 @@ test("future GPS has bounded skew and cannot schedule an overflowing timer", asy
   assert.equal(h.timers.size, 0);
 });
 
+test("hidden fleet cancels its deadline; resume expires GPS without renewing rejected timestamps", async (t) => {
+  const h = clock(t),
+    offset = 3_600_000;
+  let hidden = false;
+  const originalHidden = Object.getOwnPropertyDescriptor(document, "hidden");
+  Object.defineProperty(document, "hidden", {
+    configurable: true,
+    get: () => hidden,
+  });
+  t.after(() => {
+    if (originalHidden) Object.defineProperty(document, "hidden", originalHidden);
+    else delete document.hidden;
+  });
+  const visibility = async (value) => {
+    await act(async () => {
+      hidden = value;
+      document.dispatchEvent(new window.Event("visibilitychange"));
+    });
+  };
+  const couriers = [
+    {
+      id: "accepted",
+      position: { lat: -23.55, lng: -46.63 },
+      lastPositionAt: new Date(h.time.now + offset).toISOString(),
+    },
+    {
+      id: "rejected-future",
+      position: { lat: -23.56, lng: -46.64 },
+      lastPositionAt: new Date(h.time.now + offset + 60_000).toISOString(),
+    },
+  ];
+  const original = JSON.stringify(couriers);
+  let renders = 0;
+  function Fleet({ couriers }) {
+    renders++;
+    const projected = useFreshCourierPositions(couriers, offset);
+    return React.createElement(
+      "output",
+      null,
+      projected
+        .filter((courier) => courier.position)
+        .map((courier) => courier.id)
+        .join(","),
+    );
+  }
+  const app = await mount(Fleet, { couriers });
+  t.after(() => app.unmount());
+  assert.equal(app.element.textContent, "accepted");
+  assert.equal(h.timers.size, 1);
+  const queuedDeadline = [...h.timers.values()][0].callback;
+  await visibility(true);
+  assert.equal(h.timers.size, 0, "hidden tab cancels its timer immediately");
+  await act(async () => queuedDeadline());
+  await h.advance(COURIER_POSITION_FRESH_MS + 1);
+  assert.equal(
+    renders,
+    1,
+    "even an already queued deadline cannot render while hidden",
+  );
+  assert.equal(h.timers.size, 0);
+  assert.equal(app.element.textContent, "accepted", "no hidden DOM rewrite");
+  await visibility(false);
+  assert.equal(
+    renders,
+    2,
+    "resume revalidates once, without replaying elapsed ticks",
+  );
+  assert.equal(
+    app.element.textContent,
+    "",
+    "expired and initially rejected GPS both stay offline",
+  );
+  assert.equal(h.timers.size, 0);
+  assert.equal(JSON.stringify(couriers), original, "cached evidence stays intact");
+
+  const fresh = [
+    {
+      ...couriers[0],
+      lastPositionAt: new Date(h.time.now + offset).toISOString(),
+    },
+  ];
+  await app.render({ couriers: fresh });
+  assert.equal(app.element.textContent, "accepted");
+  assert.equal(h.timers.size, 1, "new GPS arms one deadline");
+  await visibility(true);
+  assert.equal(h.timers.size, 0);
+  await h.advance(30_000);
+  await visibility(false);
+  assert.equal(app.element.textContent, "accepted");
+  assert.equal(h.timers.size, 1);
+  await h.advance(COURIER_POSITION_FRESH_MS - 30_000);
+  assert.equal(
+    app.element.textContent,
+    "accepted",
+    "original TTL endpoint remains inclusive",
+  );
+  await h.advance(1);
+  assert.equal(app.element.textContent, "", "time hidden never extends the TTL");
+  await app.unmount();
+  assert.equal(h.timers.size, 0);
+});
+
 for (const depotGps of [false, true])
   test(`same mounted map${depotGps ? " with store GPS near expiry" : ""}: dispatch, late geometry, simulation, GPS1/GPS2, expiry without refetch, new GPS`, async (t) => {
     const h = clock(t),

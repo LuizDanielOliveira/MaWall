@@ -4449,7 +4449,13 @@ const CourierFiche = memo(function CourierFiche({
   const live = Boolean(courier.position);
   const aging = !live && Boolean(courier.lastPositionAt);
   const nowMs = useDeliveryClock(clock, aging);
-  const position = courierPositionState(courier, nowMs);
+  // `courier` vem de useFreshCourierPositions: o pai valida coordenadas,
+  // carimbo e offset do servidor, expira no TTL e revalida na volta da aba.
+  // Com GPS fresco, a ficha usa essa mesma projecao do mapa sem assinar 1 Hz.
+  // O relogio inativo retorna zero; ele nunca pode revalidar um GPS atual.
+  const position = live
+    ? { live: true, minutes: null }
+    : courierPositionState(courier, nowMs);
   const report = courierReportRollup(deliveries, courier.id);
   const reportText = report ? courierReportText(report, t) : null;
   const positionText =

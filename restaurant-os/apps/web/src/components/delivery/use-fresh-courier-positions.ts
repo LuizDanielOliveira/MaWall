@@ -42,20 +42,28 @@ export function useFreshCourierPositions(
   }, [snapshot, clockOffsetMs, revision]);
 
   useEffect(() => {
-    if (!Number.isFinite(projection.deadline)) return;
-    const timer = window.setTimeout(
-      refresh,
-      Math.max(1, projection.deadline - (Date.now() + clockOffsetMs)),
-    );
-    return () => window.clearTimeout(timer);
-  }, [projection.deadline, clockOffsetMs, revision]);
-
-  useEffect(() => {
+    let timer: number | null = null;
+    const cancel = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = null;
+    };
     const resume = () => {
+      cancel();
       if (!document.hidden) refresh();
     };
+    // Hidden tabs do not reconcile expired markers. Resume revalidates against
+    // actual server time and the original eligibility, never extends the TTL.
+    if (!document.hidden && Number.isFinite(projection.deadline)) {
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (!document.hidden) refresh();
+      }, Math.max(1, projection.deadline - (Date.now() + clockOffsetMs)));
+    }
     document.addEventListener("visibilitychange", resume);
-    return () => document.removeEventListener("visibilitychange", resume);
-  }, []);
+    return () => {
+      cancel();
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [projection.deadline, clockOffsetMs, revision]);
   return projection.couriers;
 }

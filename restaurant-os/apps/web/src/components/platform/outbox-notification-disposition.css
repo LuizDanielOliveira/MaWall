@@ -81,7 +81,8 @@
 .pc-outbox-proof > p {
   margin: 12px 0;
 }
-.pc-outbox-proof:not([open]) > :not(summary) {
+.pc-outbox-proof:not([open]) > p,
+.pc-outbox-proof:not([open]) > .pc-outbox-facts {
   display: none;
 }
 .pc-outbox-proof summary:focus-visible {

@@ -1125,6 +1125,60 @@ test("M09 (roteiro, ficha): GPS fresco e 'ao vivo'; velho (> 3 min, o servidor t
   assert.deepEqual(mapCouriers()[0].position, { lat: -23.52, lng: -47.42 });
 });
 
+test("M09 (ficha): usa a mesma validade do mapa com relogio local adiantado, TTL, futuro limitado e epoch", async (t) => {
+  // Tempo deterministico: os limites de 1 ms nao dependem da duracao do teste.
+  t.mock.method(Date, "now", () => X);
+  const server = { data: snapshot() };
+  const view = await mount(t, { server, skewMs: 60 * 60_000 });
+  const dock = view.dock;
+  const coordinates = { lat: -23.52, lng: -47.42 };
+  for (const [label, lastPositionAt, position, expectedLive] of [
+    ["GPS atual", new Date(X).toISOString(), coordinates, true],
+    ["TTL inclusivo", new Date(X - 180_000).toISOString(), coordinates, true],
+    ["TTL vencido", new Date(X - 180_001).toISOString(), coordinates, false],
+    ["futuro permitido", new Date(X + 15_000).toISOString(), coordinates, true],
+    ["futuro rejeitado", new Date(X + 15_001).toISOString(), coordinates, false],
+    ["epoch nao e agora", new Date(0).toISOString(), coordinates, false],
+    ["carimbo invalido", "invalido", coordinates, false],
+    ["coordenada invalida", new Date(X).toISOString(), { lat: 91, lng: 0 }, false],
+    ["nova amostra valida", new Date(X).toISOString(), coordinates, true],
+  ]) {
+    const data = snapshot();
+    data.couriers = data.couriers.map((courier) =>
+      courier.id === "courier-a"
+        ? { ...courier, position, lastPositionAt }
+        : courier,
+    );
+    server.data = data;
+    await React.act(async () =>
+      dock.client.setQueriesData({ queryKey: ["delivery", "map-snapshot"] }, data),
+    );
+    await view.flush();
+    const fiches = dock.$$(".rd-fiches .rd-courier").filter(
+      (fiche) => text(fiche.querySelector(".rd-courier-nm")) === "Ana",
+    );
+    assert.equal(fiches.length, 1, label);
+    assert.equal(
+      fiches[0].hasAttribute("data-live"),
+      expectedLive,
+      `${label}: ficha`,
+    );
+    assert.equal(
+      Boolean(fiches[0].querySelector(".rd-courier-live")),
+      expectedLive,
+      `${label}: rotulo ao vivo`,
+    );
+    assert.equal(
+      Boolean(
+        dock.mapProps().couriers.find((courier) => courier.id === "courier-a")
+          ?.position,
+      ),
+      expectedLive,
+      `${label}: mapa e ficha concordam`,
+    );
+  }
+});
+
 /* ------------------------------------------------------------------------ */
 /* M11 — o cartao sai debaixo do dedo                                        */
 /* ------------------------------------------------------------------------ */

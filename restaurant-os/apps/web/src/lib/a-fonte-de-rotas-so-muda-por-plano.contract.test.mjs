@@ -23,7 +23,8 @@ import { serverRunsOf } from "./testing/server-runs.mjs";
  *     cheio para a corrida selecionada e o nivel do zoom para as outras, e a
  *     linha vem do cache — pedir de novo nao refaz geometria;
  *  3. no motor, a escrita de ROUTES_SOURCE e guardada pela assinatura do
- *     plano + cor; a assinatura do laco (`movingSignature`) tambem nao le
+ *     identidade + plano; cor muda pela pintura, sem reenviar geometria.
+ *     A assinatura do laco (`movingSignature`) tambem nao le
  *     dinheiro; e o laco nao escreve fonte nenhuma (ja pinado em
  *     delivery-map-performance).
  */
@@ -233,10 +234,38 @@ test("routesCollection (real): selecionada em detalhe cheio, as outras no nivel 
   assert.equal(ROUTE_DETAIL_FULL, -1);
 });
 
-test("no motor, a fonte de rotas e escrita so por plano+cor, selecao ou nivel; o laco nao le dinheiro", () => {
-  // A assinatura escrita e a do plano mais a cor do entregador, e nada mais.
-  assert.match(mapbox, /routeSignature \+= `\$\{run\.pathSignature\}#\$\{color\}\|`;/);
+test("no motor, a fonte de rotas muda por identidade+plano, selecao ou nivel; cor muda so na pintura e o laco nao le dinheiro", () => {
+  // Uma corrida nova precisa de uma feature nova mesmo com caminho igual.
+  // Tema/cor nao fazem parte da assinatura: nao podem retesselar a linha.
+  assert.match(
+    mapbox,
+    /routeSignature \+= `\$\{run\.id\}#\$\{run\.pathSignature\}\|`;/,
+  );
   assert.match(mapbox, /if \(routesChanged \|\| routesWritten\.current !== routeSignature\) \{/);
+  const geometryWrite = trecho(
+    mapbox,
+    "if (routesChanged || routesWritten.current !== routeSignature) {",
+    '\n          diag.count("setDataCalls");\n        }',
+  );
+  assert.match(
+    geometryWrite,
+    /\.getSource\(ROUTES_SOURCE\)\s*\?\.setData\(routesCollection\(runLines\.current, focusRunId\)\)/,
+  );
+  assert.doesNotMatch(geometryWrite, /applyOverlayPalette/);
+  assert.match(
+    mapbox.slice(mapbox.indexOf(geometryWrite) + geometryWrite.length),
+    /applyOverlayPalette\(map, paintWriter, runLines\.current, palette, theme\);/,
+  );
+  const paletteWrite = trecho(
+    mapbox,
+    "function applyOverlayPalette(",
+    "\n}\n",
+  );
+  assert.match(
+    paletteWrite,
+    /writer\.set\(\s*map,\s*ROUTES_REMAINING,\s*"line-color",\s*mapColorExpression\(\s*"runId",\s*\[\.\.\.runs\]\.map\(\(\[id, run\]\) => \[id, run\.color\]\),/,
+  );
+  assert.doesNotMatch(paletteWrite, /setData|getSource|routesCollection/);
   // A troca de selecao/nivel reescreve UMA vez, guardada pelas duas marcas.
   assert.match(
     mapbox,
