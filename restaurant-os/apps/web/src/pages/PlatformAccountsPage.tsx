@@ -119,6 +119,9 @@ import "../features/platform/platform-v2.css";
 const PlatformUniverse = retryableLazyComponent(
   () => import("./PlatformUniverse"),
 );
+const OutboxNotificationDispositionPanel = retryableLazyComponent(
+  () => import("../components/platform/OutboxNotificationDispositionPanel"),
+);
 
 const tenantTabKeys: Record<PlatformTenantTab, string> = {
   summary: "platformPage.accounts.tabs.summary",
@@ -443,6 +446,8 @@ export function PlatformAccountsPage() {
   const [peak, setPeak] = useState(0);
   const [avg, setAvg] = useState(0);
   const [universe, setUniverse] = useState(false);
+  const [outboxOpen, setOutboxOpen] = useState(false);
+  const [outboxLoaded, setOutboxLoaded] = useState(false);
 
   // Portao unico do console cross-tenant, extraido para `section-access.js`
   // (`isPlatformConsoleAllowed`) e testado la. Era `Boolean(user?.isSuperAdmin)`
@@ -2195,6 +2200,27 @@ export function PlatformAccountsPage() {
               )}
             </div>
           )}
+        </section>
+
+        <section className="ds-card" aria-label={t("platformPage.outbox.title")}>
+          <Button
+            aria-expanded={outboxOpen}
+            aria-controls="pc-outbox-disposition"
+            onClick={() => {
+              setOutboxLoaded(true);
+              setOutboxOpen((open) => !open);
+            }}
+          >
+            {t("platformPage.outbox.title")}
+          </Button>
+          {/* Keep a sent intent alive when collapsed; initial opening only loads code. */}
+          <div id="pc-outbox-disposition" hidden={!outboxOpen}>
+            {outboxLoaded && (
+              <Suspense fallback={<p role="status">{t("platformPage.outbox.loading")}</p>}>
+                <OutboxNotificationDispositionPanel />
+              </Suspense>
+            )}
+          </div>
         </section>
 
         {/* ATIVIDADE AO VIVO — rebaixada, inteira */}

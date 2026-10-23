@@ -65,6 +65,7 @@ const visualCssFiles = [
   // conserto so veio depois que uma auditoria apontou a ausencia.
   "apps/web/src/components/billing/billing-v2.css",
   "apps/web/src/features/platform/platform-v2.css",
+  "apps/web/src/components/platform/outbox-notification-disposition.css",
   "apps/web/src/components/alerts/alerts-bell.css",
   "apps/web/src/components/table-action/table-operation-v2.css",
   "apps/web/src/components/delivery/delivery-v2.css",
