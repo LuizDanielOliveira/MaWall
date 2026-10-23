@@ -10067,7 +10067,9 @@ async function browserInteractionAudit(pathname) {
             request.path === "/api/orders/summary",
         );
       const missingActiveConnection = Boolean(
-        document.querySelector(".integration-list > button.is-active"),
+        document.querySelector(
+          ".integration-workspace.has-selected-connection .integration-detail #integration-detail-title",
+        ),
       );
       result.checks.push({
         name: "integration-missing-connection-canonicalization",
@@ -10374,7 +10376,7 @@ async function browserInteractionAudit(pathname) {
           pendingIntegrationRequestCount: prematureIntegrationRequests.length,
           activeConnection: Boolean(
             legacyDocument.querySelector(
-              ".integration-list > button.is-active",
+              ".integration-workspace.has-selected-connection .integration-detail #integration-detail-title",
             ),
           ),
           continuousActions: Boolean(

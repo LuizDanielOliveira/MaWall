@@ -333,6 +333,13 @@ try {
       assert.match(await panel.innerText(), /produto/i);
       assert.match(await panel.innerText(), /complemento/i);
       await screenshot("pending", panel);
+      const identifiers = panel.locator(".catalog-command-identifiers").first();
+      await identifiers.locator("summary").click();
+      await identifiers
+        .getByText("batch-synthetic-known", { exact: true })
+        .waitFor();
+      await screenshot("pending-identifiers", panel);
+      await identifiers.locator("summary").click();
       const review = () =>
         panel
           .getByRole("button", { name: "Revisar conclusão", exact: true })

@@ -170,6 +170,78 @@ function fixture(theme, hub) {
         hasMore: false,
         items: [],
       });
+    if (url.pathname === "/api/channel-prices/connections/quality-ifood")
+      return respond({
+        connection: {
+          publicId: "quality-ifood",
+          provider: "ifood",
+          displayName: "iFood Matriz",
+          status: "ACTIVE",
+        },
+        products: [
+          {
+            productId: "quality-brasa",
+            name: "Prato da Brasa",
+            categoryId: "quality-main",
+            categoryName: "Pratos principais",
+            isActive: true,
+            isAvailable: true,
+            housePriceCents: 8550,
+            channelPriceCents: 8990,
+            publishedPriceCents: 8990,
+            priceSource: "CHANNEL_PRICE",
+            decidedBy: "quality-user",
+            decidedAt: at,
+          },
+          {
+            productId: "quality-guarana",
+            name: "Guaraná da casa",
+            categoryId: "quality-drinks",
+            categoryName: "Bebidas",
+            isActive: true,
+            isAvailable: true,
+            housePriceCents: 900,
+            channelPriceCents: null,
+            publishedPriceCents: 900,
+            priceSource: "HOUSE_PRICE",
+            decidedBy: null,
+            decidedAt: null,
+          },
+        ],
+        summary: { products: 2, withChannelPrice: 1, usingHousePrice: 1 },
+      });
+    if (url.pathname === "/api/channel-reviews")
+      return respond({
+        connections: [
+          { publicId: "quality-ifood", displayName: "iFood Matriz" },
+        ],
+        items: [
+          {
+            id: "mirror-review-quality-1",
+            externalId: "review-quality-1",
+            orderId: "order-quality-1",
+            rating: 5,
+            comment: "A equipe cuidou de cada detalhe. Vamos pedir de novo!",
+            customerName: "Cliente do espelho",
+            publishedAt: at,
+            answered: false,
+            answerText: null,
+            answeredAt: null,
+            answerDelivery: null,
+            answerError: null,
+          },
+        ],
+        page: 1,
+        size: 20,
+        total: 1,
+        summary: {
+          average: 5,
+          count: 1,
+          validCount: 1,
+          distribution: { 5: 1 },
+        },
+        mirror: { ok: true, reason: null, syncedAt: at },
+      });
     if (url.pathname === "/api/channel-reviews/live") {
       const size = Number(url.searchParams.get("pageSize") || 50);
       if (size > 50)
@@ -200,7 +272,15 @@ function fixture(theme, hub) {
         fetchedAt: at,
         item: review,
       });
-    return base(input, init);
+    const response = await base(input, init);
+    if (url.pathname.startsWith("/api/"))
+      requests.push({
+        path: url.pathname,
+        search: url.search,
+        method: request.method,
+        status: response.status,
+      });
+    return response;
   };
 }
 
@@ -371,10 +451,37 @@ try {
       }
       await area("catalog");
       await page.locator(".catalog-command-resolution").waitFor();
+      const prices = page.locator(".channel-price");
+      await prices.locator(".channel-price__summary").waitFor();
+      await prices.getByText("Prato da Brasa", { exact: true }).waitFor();
+      await prices.getByText("Guaraná da casa", { exact: true }).waitFor();
+      assert.equal(
+        await prices.locator(".channel-price__table tbody tr").count(),
+        2,
+      );
+      assert.equal(
+        await prices.locator(".channel-price__table tbody tr.is-house").count(),
+        1,
+      );
       await capture("catalog");
       await area("reviews");
       const live = page.locator(".channel-reviews-live");
       await live.waitFor();
+      const mirror = page.locator(
+        ".channel-reviews:not(.channel-reviews-live)",
+      );
+      await mirror
+        .getByText("A equipe cuidou de cada detalhe. Vamos pedir de novo!", {
+          exact: true,
+        })
+        .waitFor();
+      await mirror
+        .locator(".channel-review-summary:not(.is-unavailable)")
+        .waitFor();
+      assert.equal(
+        await mirror.locator(".channel-review-list > li").count(),
+        1,
+      );
       await live
         .locator("form")
         .first()
@@ -404,6 +511,10 @@ try {
         .waitFor();
       await capture("review-lookup");
       await lookup.locator("summary").click();
+      await mirror.evaluate((node) =>
+        node.scrollIntoView({ block: "start", behavior: "auto" }),
+      );
+      await capture("review-mirror");
       await area("store");
       if (savedDraft) assert.equal(await hours.inputValue(), "10:30");
       entry.assertions.push(
@@ -415,6 +526,16 @@ try {
           "Legacy area navigation preserves the unsaved opening-hours draft.",
         );
       entry.requests = await page.evaluate(() => window.__ifoodUxRequests);
+      assert.deepEqual(
+        entry.requests.filter(
+          (request) =>
+            /^\/api\/(?:integrations|channel-prices|channel-reviews)(?:\/|$)/.test(
+              request.path,
+            ) && request.status >= 400,
+        ),
+        [],
+        "MRC read fixtures must not hide failed requests behind loading states",
+      );
       assert.equal(
         entry.requests.filter((r) => !["GET", "HEAD"].includes(r.method))
           .length,

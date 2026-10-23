@@ -885,11 +885,7 @@ a.ifood-journey-owner {
     var(--ros-brand-strong) 30%,
     var(--ros-border)
   );
-  background: linear-gradient(
-    135deg,
-    var(--ros-brand-soft),
-    var(--ros-surface) 75%
-  );
+  background: var(--ros-brand-soft);
 }
 .integration-service-capabilities {
   display: flex;
