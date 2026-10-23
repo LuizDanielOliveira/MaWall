@@ -307,6 +307,7 @@ test("o que falta e separado por dono e cada falta da filial aponta onde se reso
     { code: "CERTIFICATE_MISSING", owner: "BRANCH" },
     { code: "PROVIDER_COMPANY_MISSING", owner: "BRANCH" },
     { code: "PROVIDER_TOKEN_MISSING", owner: "MAWALL" },
+    { code: "CBS_REFERENCE_RATE_PENDING", owner: "REGULATOR" },
   ];
   const groups = view.blockerGroups(blockers);
   assert.deepEqual(
@@ -323,6 +324,11 @@ test("o que falta e separado por dono e cada falta da filial aponta onde se reso
     groups.mawall.map((b) => b.code),
     ["PROVIDER_TOKEN_MISSING"],
   );
+  assert.deepEqual(
+    groups.regulator.map((b) => b.code),
+    ["CBS_REFERENCE_RATE_PENDING"],
+  );
+  assert.equal(view.blockerTarget(groups.regulator[0]), null);
   assert.deepEqual(groups.branch.map(view.blockerTarget), [
     "profile",
     "codes",

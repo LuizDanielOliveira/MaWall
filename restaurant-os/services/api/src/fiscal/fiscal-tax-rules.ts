@@ -7,8 +7,15 @@ import {
   type FiscalRateField,
 } from './fiscal-codes';
 import { IBS_CBS_NFCE_CLASSIFICATIONS } from './fiscal-ibs-cbs-classification';
-import { isBrazilianState } from './fiscal-profile-rules';
-import { issuedAtForState } from './emission/nfce-format';
+import {
+  fiscalTaxPeriod,
+  fiscalTaxRuleDay,
+  type FiscalTaxContext,
+  type FiscalTaxPeriod,
+  type FiscalTaxPeriodIssue,
+} from './fiscal-tax-period';
+export { isFiscalTaxPeriodIssue } from './fiscal-tax-period';
+export type { FiscalTaxContext } from './fiscal-tax-period';
 
 export type FiscalTaxIssueReason =
   | 'NFCE_ICMS_NOT_ALLOWED'
@@ -21,45 +28,34 @@ export type FiscalTaxIssueReason =
   | 'IBS_CBS_CLASSIFICATION_EXPIRED'
   | 'IBS_CBS_REDUCTION_MISMATCH'
   | 'IBS_CBS_RATE_MISMATCH'
-  | 'TAX_RULES_YEAR_UNSUPPORTED';
+  | FiscalTaxPeriodIssue;
 
 export type FiscalTaxIssue = {
   field: FiscalCodeField;
   reason: FiscalTaxIssueReason;
 };
-export type FiscalTaxContext = { state?: string | null; date?: Date };
 
 // Version the implemented matrix, not the accountant's configuration. Updating
 // this boundary requires new tax/payload rules and their regression evidence.
-export const NFCE_TAX_RULES_VERSION = 'nfce-rtc-2026-v1';
+export const NFCE_TAX_RULES_VERSION = 'nfce-rtc-periods-20261023-v2';
 export const NFCE_TAX_RULES_SUPPORTED_THROUGH = '2026-12-31';
 export const NFCE_TAX_RULES_CHANGES_FROM = '2027-01-01';
 const NFCE_TAX_RULES_REVIEW_FROM = '2026-10-01';
 
-export type FiscalTaxRulesValidity = {
+export type FiscalTaxRulesValidity = FiscalTaxPeriod & {
   version: string;
   supportedThrough: string;
   changesFrom: string;
   emissionDate: string | null;
-  status: 'SUPPORTED' | 'UPDATE_DUE' | 'UNSUPPORTED';
+  status: 'SUPPORTED' | 'UPDATE_DUE' | 'BLOCKED';
   owner: 'MAWALL';
 };
 
-function fiscalTaxRuleDay(context: FiscalTaxContext): string | undefined {
-  const state = context.state ?? '';
-  return context.date
-    ? (isBrazilianState(state)
-        ? issuedAtForState(context.date, state)
-        : context.date.toISOString()
-      ).slice(0, 10)
-    : undefined;
-}
-
+/** @deprecated Use validity.blockers; a calendar year is not a release gate. */
 export function fiscalTaxRulesYearSupported(
   context: FiscalTaxContext,
 ): boolean {
-  const day = fiscalTaxRuleDay(context);
-  return !day || day < NFCE_TAX_RULES_CHANGES_FROM;
+  return fiscalTaxPeriod(context).blockers.length === 0;
 }
 
 /** Civil date of the issuer, shared by readiness and final emission. */
@@ -67,14 +63,16 @@ export function fiscalTaxRulesValidity(
   context: FiscalTaxContext,
 ): FiscalTaxRulesValidity {
   const day = fiscalTaxRuleDay(context);
+  const period = fiscalTaxPeriod(context);
   return {
+    ...period,
     version: NFCE_TAX_RULES_VERSION,
     supportedThrough: NFCE_TAX_RULES_SUPPORTED_THROUGH,
     changesFrom: NFCE_TAX_RULES_CHANGES_FROM,
     emissionDate: day ?? null,
     status:
-      day && day >= NFCE_TAX_RULES_CHANGES_FROM
-        ? 'UNSUPPORTED'
+      period.blockers.length > 0
+        ? 'BLOCKED'
         : day && day >= NFCE_TAX_RULES_REVIEW_FROM
           ? 'UPDATE_DUE'
           : 'SUPPORTED',
@@ -97,10 +95,39 @@ export function fiscalTaxIssues(
   regime: number | null | undefined,
   context: FiscalTaxContext = {},
 ): FiscalTaxIssue[] {
-  // Do not tell the accountant to fix a 2027 record using a 2026 matrix.
-  // The implementation must first support the actual issuance period.
-  if (!fiscalTaxRulesYearSupported(context))
-    return [{ field: 'cstIbsCbs', reason: 'TAX_RULES_YEAR_UNSUPPORTED' }];
+  const period = fiscalTaxPeriod({ ...context, taxRegime: regime });
+  // Never validate a future record using legacy PIS/COFINS or inferred CBS.
+  // Published IBS rates can be checked without pretending emission is ready.
+  if (period.blockers.length > 0) {
+    const pending: FiscalTaxIssue[] = period.blockers
+      .filter(
+        ({ reason }) =>
+          reason !== 'CBS_REFERENCE_RATE_PENDING' || codes.cstIbsCbs !== '410',
+      )
+      .map(({ reason }) => ({
+        field:
+          reason === 'CBS_REFERENCE_RATE_PENDING' ? 'cbsRate' : 'cstIbsCbs',
+        reason,
+      }));
+    if (
+      period.periodId === 'RTC_2027_2028' &&
+      regime === 3 &&
+      ['000', '200'].includes(codes.cstIbsCbs ?? '')
+    ) {
+      for (const [field, expected] of [
+        ['ibsUfRate', period.rates.ibsUf],
+        ['ibsMunRate', period.rates.ibsMun],
+      ] as const) {
+        if (codes[field] == null) continue;
+        const parsed = readFiscalRate(codes[field]);
+        if ('error' in parsed)
+          pending.push({ field, reason: 'TAX_PARAMETER_INVALID' });
+        else if (parsed.value !== expected)
+          pending.push({ field, reason: 'IBS_CBS_RATE_MISMATCH' });
+      }
+    }
+    return pending;
+  }
   const issues: FiscalTaxIssue[] = [];
   const add = (field: FiscalCodeField, reason: FiscalTaxIssueReason) => {
     if (
@@ -222,15 +249,17 @@ export function fiscalTaxIssues(
         need(field);
       // Source: NT2025.002 v1.52 UB18-10, UB37-10, UB56-10. Validate input,
       // not a default: missing accountant configuration is still a blocker.
-      if (!day || day < NFCE_TAX_RULES_CHANGES_FROM) {
-        for (const [field, expected] of [
-          ['ibsUfRate', 1000n],
-          ['ibsMunRate', 0n],
-          ['cbsRate', 9000n],
-        ] as const) {
-          if (rate(field) !== null && rate(field) !== expected)
-            add(field, 'IBS_CBS_RATE_MISMATCH');
-        }
+      for (const [field, expected] of [
+        ['ibsUfRate', period.rates.ibsUf],
+        ['ibsMunRate', period.rates.ibsMun],
+        ['cbsRate', period.rates.cbs],
+      ] as const) {
+        if (
+          expected !== null &&
+          rate(field) !== null &&
+          rate(field) !== BigInt(expected.replace('.', ''))
+        )
+          add(field, 'IBS_CBS_RATE_MISMATCH');
       }
       if (cst === '200') {
         need('ibsReduction');

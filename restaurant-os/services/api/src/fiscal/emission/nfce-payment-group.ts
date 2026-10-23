@@ -1,4 +1,96 @@
 import type { PaymentMethod } from '@prisma/client';
+import { isValidCnpj, normalizeCnpj } from '../fiscal-profile-rules';
+
+/** Fiscal detail from the scoped iFood order snapshot, never a ledger method. */
+export type NfceIfoodPaymentEvidence = {
+  type: 'ONLINE' | 'OFFLINE' | 'SUBSIDY';
+  method:
+    | 'CASH'
+    | 'CREDIT'
+    | 'DEBIT'
+    | 'MEAL_VOUCHER'
+    | 'FOOD_VOUCHER'
+    | 'GIFT_CARD'
+    | 'DIGITAL_WALLET'
+    | 'PIX'
+    | 'OTHER';
+  brand: string | null;
+  authorizationCode: string | null;
+  acquirerDocument: string | null;
+  walletName: string | null;
+};
+
+export class NfceIfoodPaymentError extends Error {
+  constructor(readonly reason: 'UNSUPPORTED' | 'EVIDENCE_REQUIRED') {
+    super(reason);
+    this.name = 'NfceIfoodPaymentError';
+  }
+}
+
+/** iFood payment facts have their own tPag, not CHANNEL_PREPAID's ledger label. */
+export function ifoodPaymentGroup(
+  evidence: NfceIfoodPaymentEvidence | null | undefined,
+): {
+  rule: Extract<PaymentRule, { kind: 'MONEY' }>;
+  group: CardGroup | null;
+  description?: string;
+} {
+  if (!evidence || !['ONLINE', 'OFFLINE', 'SUBSIDY'].includes(evidence.type))
+    throw new NfceIfoodPaymentError('UNSUPPORTED');
+  const plain = (tPag: string) => ({
+    rule: { kind: 'MONEY', tPag, group: 'NONE', integration: null } as const,
+    group: null,
+  });
+  if (evidence.type === 'SUBSIDY') {
+    if (evidence.method !== 'OTHER')
+      throw new NfceIfoodPaymentError('UNSUPPORTED');
+    return { ...plain('99'), description: 'Subsidio iFood' };
+  }
+  const simple = new Map<string, string>([
+    ['CASH', '01'],
+    ['FOOD_VOUCHER', '10'],
+    ['MEAL_VOUCHER', '11'],
+    ['GIFT_CARD', '12'],
+    ['DIGITAL_WALLET', '18'],
+  ]);
+  if (evidence.method === 'CASH' && evidence.type !== 'OFFLINE')
+    throw new NfceIfoodPaymentError('UNSUPPORTED');
+  const tPag = simple.get(evidence.method);
+  if (tPag) return plain(tPag);
+  if (!['CREDIT', 'DEBIT', 'PIX'].includes(evidence.method))
+    throw new NfceIfoodPaymentError('UNSUPPORTED');
+  const integrated = evidence.type === 'ONLINE';
+  const document =
+    typeof evidence.acquirerDocument === 'string'
+      ? normalizeCnpj(evidence.acquirerDocument)
+      : '';
+  const cnpj = isValidCnpj(document) ? document : null;
+  const code = authorization(evidence.authorizationCode);
+  // ONLINE is not a POS payment: missing facts must not silently become type 2.
+  if (integrated && (!cnpj || !code))
+    throw new NfceIfoodPaymentError('EVIDENCE_REQUIRED');
+  const brand =
+    evidence.method === 'PIX' ? null : cardBrandCode(evidence.brand);
+  return {
+    rule: {
+      kind: 'MONEY',
+      tPag:
+        evidence.method === 'CREDIT'
+          ? '03'
+          : evidence.method === 'DEBIT'
+            ? '04'
+            : '17',
+      group: evidence.method === 'PIX' ? 'PIX_DYNAMIC' : 'CARD',
+      integration: integrated ? 1 : 2,
+    },
+    group: {
+      tipo_integracao: integrated ? '1' : '2',
+      ...(cnpj ? { cnpj_credenciadora: cnpj } : {}),
+      ...(code ? { numero_autorizacao: code } : {}),
+      ...(brand ? { bandeira_operadora: brand } : {}),
+    },
+  };
+}
 
 /**
  * AS FORMAS DE PAGAMENTO DA NFC-e E O GRUPO DE CARTAO (nota fiscal, F3).
@@ -101,8 +193,8 @@ export function cardBrandCode(brand: string | null | undefined) {
  *  - `MONEY`: vira forma de pagamento com o tPag;
  *  - `DISCOUNT`: cortesia, que nao e pagamento, e desconto concedido;
  *  - `IGNORED`: o registro pendente, que nao e dinheiro (`bills.service`);
- *  - `OUT_OF_SCOPE`: o repasse do marketplace (nota de pedido do iFood esta
- *    fora deste plano, secao 7 da decisao do dono).
+ *  - `OUT_OF_SCOPE`: o repasse contabil sem detalhamento fiscal. O iFood
+ *    usa ifoodPaymentGroup com as evidencias do pedido original.
  */
 export type PaymentRule =
   | {

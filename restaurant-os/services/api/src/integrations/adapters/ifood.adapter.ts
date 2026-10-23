@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { captureIfoodFiscalSnapshot } from './ifood-fiscal-snapshot';
 import {
   merchantDetailExtras,
   merchantSalesChannels,
@@ -6718,7 +6719,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
           'IFOOD_PRODUCTION_ORDER_MERCHANT_MISMATCH',
         );
     }
-    const record = this.toCanonical(orderId, response.body, eventCode);
+    const record = this.toCanonical(orderId, response.body, context, eventCode);
     // Aprende o horario de entrega da UNICA leitura que a politica autoriza.
     // Sem isto o corte de 8 h nunca teria referencia — e a referencia e a
     // ENTREGA, nao a criacao (um agendado nasce dias antes).
@@ -6733,6 +6734,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
   private toCanonical(
     orderId: string,
     body: unknown,
+    context: AdapterContext,
     eventCode?: string,
   ): CanonicalRecord {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -6798,6 +6800,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         // nao era lido e a cozinha nunca via o pedido do cliente.
         orderObservations: nullableText(order.extraInfo),
         benefits: this.benefitEntries(order),
+        fiscalContext: captureIfoodFiscalSnapshot(order, context),
         items: items.slice(0, 100).map((entry) => {
           const item = (entry ?? {}) as Record<string, unknown>;
           return {

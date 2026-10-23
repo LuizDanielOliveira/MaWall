@@ -66,7 +66,7 @@ const enUSFiscal = {
       homologationWarning:
         "Test environment: receipts are for testing only and have no fiscal validity. Enabling this environment does not activate official production receipts.",
       taxRulesUpdateDue:
-        "This version's calculation rules cover receipts issued through {{supportedThrough}}. Tax reform requires a MaWall update from {{changesFrom}}. The MaWall team must complete this update before the new period; changing account details alone does not resolve it. This notice does not block receipts for the current period.",
+        "This version's calculation rules cover receipts issued through {{supportedThrough}}. Issuance from {{changesFrom}} still requires official rules and a MaWall update and validation. Changing account details alone does not release the new period. This notice does not block receipts for the current period.",
       steps: {
         label: "Tax receipt stages",
         cadastro: "Setup",
@@ -88,6 +88,31 @@ const enUSFiscal = {
       coverage: "{{percent}}% of active products with codes",
     },
     blockers: {
+      CBS_REFERENCE_RATE_PENDING: {
+        title: "Await the official CBS rate",
+        detail:
+          "The official source checked does not define a CBS rate for this period yet. Entering a percentage in the setup does not release issuance. MaWall must incorporate and validate the published rule.",
+      },
+      RTC_2027_REGIME_RULES_PENDING: {
+        title: "Await official rules for this tax regime",
+        detail:
+          "Issuance for this period depends on official guidance for Simples Nacional and MEI. Regular tax regime rules cannot be applied automatically.",
+      },
+      RTC_2027_CALCULATION_PENDING: {
+        title: "Complete tax calculations for the new period",
+        detail:
+          "The MaWall team must implement and validate tax bases, totals and regime rules. Issuance remains blocked; the customer's charge will not be increased to accommodate taxes.",
+      },
+      RTC_PERIOD_NOT_IMPLEMENTED: {
+        title: "Implement the rules for this period",
+        detail:
+          "The MaWall team must review legislation and implement this period before issuance. Transitional rates from earlier years will not be reused automatically.",
+      },
+      TAX_ISSUANCE_CONTEXT_INVALID: {
+        title: "Check the issue date and state",
+        detail:
+          "The tax period could not be determined safely. Check the branch details and contact support if this remains unresolved.",
+      },
       TAX_RULES_YEAR_UNSUPPORTED: {
         title: "Update MaWall tax rules",
         detail:
@@ -104,6 +129,9 @@ const enUSFiscal = {
       mawallTitle: "With the MaWall team",
       mawallHint:
         "These items need the MaWall team. Contact support if they remain here.",
+      regulatorTitle: "Awaiting official publication",
+      regulatorHint:
+        "These definitions depend on the tax authorities. After publication, the MaWall team must incorporate and validate them before releasing issuance.",
       none: "Nothing is missing in the setup.",
       go: "Solve",
       more_one: "{{names}} and {{count}} more",
@@ -261,6 +289,16 @@ const enUSFiscal = {
     },
     choose: "Choose",
     reasons: {
+      CBS_REFERENCE_RATE_PENDING:
+        "The CBS rate for this period awaits official publication; entering a percentage does not release issuance.",
+      RTC_2027_REGIME_RULES_PENDING:
+        "Official guidance for this regime in the new period still needs to be incorporated and validated.",
+      RTC_2027_CALCULATION_PENDING:
+        "MaWall must complete and validate tax calculations for this period before issuance.",
+      RTC_PERIOD_NOT_IMPLEMENTED:
+        "MaWall still needs to implement the rules for this period.",
+      TAX_ISSUANCE_CONTEXT_INVALID:
+        "The issue date and state could not be determined. Check the branch with support.",
       NFCE_ICMS_NOT_ALLOWED:
         "This ICMS tax treatment is not allowed on NFC-e. Check with your accountant.",
       NFCE_CFOP_INCOMPATIBLE:

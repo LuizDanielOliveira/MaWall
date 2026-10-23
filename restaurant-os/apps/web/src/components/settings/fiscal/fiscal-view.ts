@@ -162,6 +162,7 @@ export function blockerGroups(blockers: readonly FiscalBlocker[]) {
   return {
     branch: blockers.filter((blocker) => blocker.owner === "BRANCH"),
     mawall: blockers.filter((blocker) => blocker.owner === "MAWALL"),
+    regulator: blockers.filter((blocker) => blocker.owner === "REGULATOR"),
   };
 }
 

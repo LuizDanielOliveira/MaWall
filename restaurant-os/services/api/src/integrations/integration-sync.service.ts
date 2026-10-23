@@ -5674,6 +5674,7 @@ export async function linkChannelOrders(
         if (outcome.kind === 'PLANNED') {
           orderId = await writeChannelOrder(tx, connection, {
             plan: outcome.plan,
+            fiscalSnapshot: record.payload.fiscalContext,
             decision,
             externalId: record.externalId,
             merchantRef,
@@ -6010,6 +6011,7 @@ async function materializePendingLinks(
     );
     const orderId = await writeChannelOrder(tx, connection, {
       plan: outcome.plan,
+      fiscalSnapshot: (mirror.payload as Record<string, unknown>).fiscalContext,
       decision: input.decision,
       externalId: link.externalId,
       merchantRef: input.merchantRef,
@@ -7081,6 +7083,7 @@ async function writeChannelOrder(
   input: {
     plan: MaterializationPlan;
     decision: AuthorityDecision;
+    fiscalSnapshot?: unknown;
     externalId: string;
     merchantRef: string;
     /** Revisao de execucao do run — a chave da pendencia de reconciliacao. */
@@ -7236,6 +7239,12 @@ async function writeChannelOrder(
       orderId: order.id,
       channel: plan.order.channel,
       prepaid: channelOrderPrepaid(plan.delivery.pendingCents),
+      ifoodSource: {
+        connectionId: connection.id,
+        externalId: input.externalId,
+        merchantRef: input.merchantRef,
+        snapshot: input.fiscalSnapshot,
+      },
       plan: planChannelBill({
         items: billLines,
         deliveryFeeCents: plan.delivery.feeCents,

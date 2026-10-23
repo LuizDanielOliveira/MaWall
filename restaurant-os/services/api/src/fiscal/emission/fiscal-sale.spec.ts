@@ -9,7 +9,7 @@ import {
 
 /**
  * A VENDA QUE VIRA NOTA (nota fiscal F3), sem banco: QUANDO a nota sai (mesa e
- * balcao no fechamento, delivery no despacho, iFood nunca) e COM QUE
+ * balcao no fechamento, delivery no despacho, iFood com prova) e COM QUE
  * pagamentos (a prova do cartao e do Pix pareada com a cobranca certa).
  */
 
@@ -161,10 +161,10 @@ describe('a venda que vira nota (decideFiscalSale)', () => {
     }
   });
 
-  it('iFood e repasse do marketplace nunca viram nota por aqui; conta cancelada tambem nao', () => {
+  it('iFood sem snapshot bloqueia; repasse sem origem e conta cancelada ficam fora', () => {
     expect(
       decideFiscalSale(facts({ order: { origin: 'IFOOD' } }), EMITTER, null),
-    ).toEqual({ kind: 'OUT_OF_SCOPE', reason: 'MARKETPLACE' });
+    ).toEqual({ kind: 'BLOCKED', reason: 'IFOOD_FISCAL_SNAPSHOT_MISSING' });
     expect(
       decideFiscalSale(
         facts({ payments: [payment('CHANNEL_PREPAID', 2_500)] }),

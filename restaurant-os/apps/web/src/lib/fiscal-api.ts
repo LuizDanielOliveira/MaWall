@@ -128,6 +128,17 @@ export type NonProductLineGap = {
   missingFields: FiscalCodeField[];
 };
 
+export type FiscalTaxPeriodIssue =
+  | "CBS_REFERENCE_RATE_PENDING"
+  | "RTC_2027_REGIME_RULES_PENDING"
+  | "RTC_2027_CALCULATION_PENDING"
+  | "RTC_PERIOD_NOT_IMPLEMENTED"
+  | "TAX_ISSUANCE_CONTEXT_INVALID";
+export type FiscalTaxPeriodBlocker = {
+  reason: FiscalTaxPeriodIssue;
+  owner: "REGULATOR" | "MAWALL";
+};
+
 /**
  * O QUE FALTA, e de quem: `BRANCH` o restaurante resolve; `MAWALL` a equipe
  * do MaWall resolve. A tela nunca pede ao restaurante o que nao e dele.
@@ -161,6 +172,7 @@ export type FiscalBlocker =
   | { code: "HOMOLOGATION_REQUIRED"; owner: "BRANCH" }
   | { code: "XML_STORAGE_UNAVAILABLE"; owner: "MAWALL" }
   | { code: "TAX_RULES_YEAR_UNSUPPORTED"; owner: "MAWALL" }
+  | { code: FiscalTaxPeriodIssue; owner: "REGULATOR" | "MAWALL" }
   | { code: "PROVIDER_COMPANY_MISSING"; owner: "MAWALL" }
   /** A empresa existe na Focus, mas o token dela ainda nao esta no servidor. */
   | { code: "PROVIDER_TOKEN_MISSING"; owner: "MAWALL"; variable: string }
@@ -192,8 +204,17 @@ export type FiscalReadiness = {
     supportedThrough: string;
     changesFrom: string;
     emissionDate: string | null;
-    status: "SUPPORTED" | "UPDATE_DUE" | "UNSUPPORTED";
+    status: "SUPPORTED" | "UPDATE_DUE" | "BLOCKED" | "UNSUPPORTED";
     owner: "MAWALL";
+    /** Optional during rollout from the previous annual-validity contract. */
+    periodId?: "RTC_2026" | "RTC_2027_2028" | "NOT_IMPLEMENTED";
+    effectiveFrom?: string | null;
+    effectiveThrough?: string | null;
+    rates?: { ibsUf: string | null; ibsMun: string | null; cbs: string | null };
+    contributions?: "PIS_COFINS_2026" | "ENDED_2027" | "NOT_IMPLEMENTED";
+    totalComposition?:
+      "RTC_INFORMATIONAL_2026" | "RTC_INCLUDED_IN_PRODUCT" | "NOT_IMPLEMENTED";
+    blockers?: FiscalTaxPeriodBlocker[];
   };
   profile: {
     exists: boolean;
