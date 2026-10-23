@@ -572,15 +572,22 @@ describe('ChannelReviewsService.syncDueConnections', () => {
     );
     const h = buildService(prisma, { fetchReviews });
 
-    await h.service.syncDueConnections(new Date());
+    // Mantem a avaliacao recente: o clamp real de 90 dias usa Date.now().
+    const now = Date.parse('2026-07-31T12:00:00.000Z');
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      await h.service.syncDueConnections(new Date(now));
 
-    const query = fetchReviews.mock.calls[0][1] as Record<string, unknown>;
-    expect(typeof query.dateFrom).toBe('string');
-    // Com folga para tras: `publishedAt` e a hora do PARCEIRO, e pedir a
-    // partir da mais nova conhecida perderia o que chegou com carimbo anterior.
-    expect(Date.parse(query.dateFrom as string)).toBeLessThan(
-      publishedAt.getTime(),
-    );
+      const query = fetchReviews.mock.calls[0][1] as Record<string, unknown>;
+      expect(typeof query.dateFrom).toBe('string');
+      // Com folga para tras: `publishedAt` e a hora do PARCEIRO, e pedir a
+      // partir da mais nova conhecida perderia o que chegou com carimbo anterior.
+      expect(Date.parse(query.dateFrom as string)).toBeLessThan(
+        publishedAt.getTime(),
+      );
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('a janela elege a mais nova COM data: publishedAt e nullable e no Postgres DESC e NULLS FIRST', async () => {

@@ -6190,9 +6190,19 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
           },
         ],
       });
-      await adapter.fetchReviews(context, { dateFrom: '2026-07-25T00:00:00' });
-      const url = decodeURIComponent(calls[calls.length - 1].url);
-      expect(url).toMatch(/dateFrom=\d{4}-\d{2}-\d{2}T[\d:.]+Z/);
+      // A prova e da normalizacao, nao do envelhecimento desta fixture.
+      const clock = jest
+        .spyOn(Date, 'now')
+        .mockReturnValue(Date.parse('2026-07-31T12:00:00.000Z'));
+      try {
+        await adapter.fetchReviews(context, {
+          dateFrom: '2026-07-25T00:00:00',
+        });
+        const url = decodeURIComponent(calls[calls.length - 1].url);
+        expect(url).toMatch(/dateFrom=\d{4}-\d{2}-\d{2}T[\d:.]+Z/);
+      } finally {
+        clock.mockRestore();
+      }
     });
 
     it('data ilegivel e recusada em vez de virar filtro silencioso', async () => {
