@@ -5927,7 +5927,7 @@
       }
     },
     "compact:/app/integrations": {
-      "signatureSha256": "9d0f698f7e25cd3af0c5166bd49c5cb63a429e8f759b4e947faf4de936d5ea3f",
+      "signatureSha256": "56b708ef4ea266a0a966065c777095b6feab0073e0d1ab546efc1cfa29794463",
       "contract": {
         "path": "/app/integrations",
         "viewport": "compact",
@@ -5940,7 +5940,7 @@
         },
         "mainVisible": true,
         "h1Text": "Integrações",
-        "stableVisibleTextLengthBand": 768,
+        "stableVisibleTextLengthBand": 864,
         "visibleInteractiveCount": 18,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
@@ -6054,7 +6054,7 @@
               "x": 116,
               "y": 104,
               "width": 1204,
-              "height": 372
+              "height": 444
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -6346,7 +6346,7 @@
             ],
             "rect4": {
               "x": 144,
-              "y": 368,
+              "y": 440,
               "width": 536,
               "height": 48
             },
@@ -6363,7 +6363,7 @@
             ],
             "rect4": {
               "x": 756,
-              "y": 368,
+              "y": 440,
               "width": 536,
               "height": 48
             },
@@ -23615,7 +23615,7 @@
       }
     },
     "desktop:/app/integrations": {
-      "signatureSha256": "7aea441247a2193a6a269d1aedd26280f0b1633027adb5aa31818d2500347da3",
+      "signatureSha256": "b356523f7f7813adae43dacc91ce471c42930292c1f327b2d855d53d6c86865a",
       "contract": {
         "path": "/app/integrations",
         "viewport": "desktop",
@@ -23628,7 +23628,7 @@
         },
         "mainVisible": true,
         "h1Text": "Integrações",
-        "stableVisibleTextLengthBand": 768,
+        "stableVisibleTextLengthBand": 864,
         "visibleInteractiveCount": 18,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
@@ -23742,7 +23742,7 @@
               "x": 116,
               "y": 108,
               "width": 1276,
-              "height": 372
+              "height": 444
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -24034,7 +24034,7 @@
             ],
             "rect4": {
               "x": 144,
-              "y": 372,
+              "y": 440,
               "width": 572,
               "height": 48
             },
@@ -24051,7 +24051,7 @@
             ],
             "rect4": {
               "x": 792,
-              "y": 372,
+              "y": 440,
               "width": 572,
               "height": 48
             },
@@ -46570,7 +46570,7 @@
       }
     },
     "short:/app/integrations": {
-      "signatureSha256": "84982ee632ff26caeb406b48f555789a527667b09c878ce94f70ccaa33bc8b61",
+      "signatureSha256": "c9fe54395334e936fe7ef18314fcd958a737ba42417b87d623b73ef87a337aac",
       "contract": {
         "path": "/app/integrations",
         "viewport": "short",
@@ -46583,7 +46583,7 @@
         },
         "mainVisible": true,
         "h1Text": "Integrações",
-        "stableVisibleTextLengthBand": 768,
+        "stableVisibleTextLengthBand": 864,
         "visibleInteractiveCount": 18,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
@@ -46697,7 +46697,7 @@
               "x": 112,
               "y": 104,
               "width": 1124,
-              "height": 372
+              "height": 444
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -46989,7 +46989,7 @@
             ],
             "rect4": {
               "x": 140,
-              "y": 368,
+              "y": 436,
               "width": 496,
               "height": 48
             },
@@ -47006,7 +47006,7 @@
             ],
             "rect4": {
               "x": 712,
-              "y": 368,
+              "y": 436,
               "width": 496,
               "height": 48
             },
@@ -64241,7 +64241,7 @@
       }
     },
     "tablet-landscape:/app/integrations": {
-      "signatureSha256": "274f359daa323b3b3e776046138c2b9431b2129698d645b9faa80e6f40944e96",
+      "signatureSha256": "90286e62ecc9ef2c1c95f8263d6ee46841f5e0eb5d1a3d47da2475c49f8182dd",
       "contract": {
         "path": "/app/integrations",
         "viewport": "tablet-landscape",
@@ -64254,7 +64254,7 @@
         },
         "mainVisible": true,
         "h1Text": "Integrações",
-        "stableVisibleTextLengthBand": 768,
+        "stableVisibleTextLengthBand": 864,
         "visibleInteractiveCount": 18,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
@@ -64368,7 +64368,7 @@
               "x": 96,
               "y": 96,
               "width": 888,
-              "height": 396
+              "height": 464
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -64660,7 +64660,7 @@
             ],
             "rect4": {
               "x": 128,
-              "y": 384,
+              "y": 452,
               "width": 376,
               "height": 48
             },
@@ -64677,7 +64677,7 @@
             ],
             "rect4": {
               "x": 580,
-              "y": 384,
+              "y": 452,
               "width": 376,
               "height": 48
             },
@@ -81860,7 +81860,7 @@
       }
     },
     "tablet-portrait:/app/integrations": {
-      "signatureSha256": "5fc6569e7b7741aad0e582e4ccddc480c5499a7db75cdf2fd97a331603853208",
+      "signatureSha256": "d6bd35c4922dc1ac86ea87e4d3dcb853c5eecce0fe332cbd5a688cf48f288a4b",
       "contract": {
         "path": "/app/integrations",
         "viewport": "tablet-portrait",
@@ -81873,7 +81873,7 @@
         },
         "mainVisible": true,
         "h1Text": "Integrações",
-        "stableVisibleTextLengthBand": 704,
+        "stableVisibleTextLengthBand": 800,
         "visibleInteractiveCount": 18,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
@@ -81987,7 +81987,7 @@
               "x": 92,
               "y": 88,
               "width": 648,
-              "height": 388
+              "height": 480
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -82279,7 +82279,7 @@
             ],
             "rect4": {
               "x": 120,
-              "y": 368,
+              "y": 460,
               "width": 256,
               "height": 48
             },
@@ -82296,7 +82296,7 @@
             ],
             "rect4": {
               "x": 452,
-              "y": 368,
+              "y": 460,
               "width": 256,
               "height": 48
             },
@@ -103996,7 +103996,7 @@
       }
     },
     "wide:/app/integrations": {
-      "signatureSha256": "b94389a65cbb46c17042810ff1d67d6a9c4876a7bf596b208cc9140df8844ea1",
+      "signatureSha256": "ac32b6aa416b8c8ea67435fe27074f9387d6dc224854cac8be7a8354a31929dd",
       "contract": {
         "path": "/app/integrations",
         "viewport": "wide",
@@ -104009,7 +104009,7 @@
         },
         "mainVisible": true,
         "h1Text": "Integrações",
-        "stableVisibleTextLengthBand": 768,
+        "stableVisibleTextLengthBand": 864,
         "visibleInteractiveCount": 18,
         "visibleSectionCount": 1,
         "visibleDialogCount": 0,
@@ -104123,7 +104123,7 @@
               "x": 120,
               "y": 108,
               "width": 1752,
-              "height": 372
+              "height": 420
             },
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "color": "rgb(32, 28, 24)",
@@ -104415,7 +104415,7 @@
             ],
             "rect4": {
               "x": 148,
-              "y": 372,
+              "y": 420,
               "width": 808,
               "height": 48
             },
@@ -104432,7 +104432,7 @@
             ],
             "rect4": {
               "x": 1032,
-              "y": 372,
+              "y": 420,
               "width": 808,
               "height": 48
             },
