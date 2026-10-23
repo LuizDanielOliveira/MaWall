@@ -1941,8 +1941,6 @@ export class CourierLinkService {
     }
     const liveLink = {
       id: run.linkId,
-      tenantId: run.tenantId,
-      branchId: run.branchId,
       courierId: run.courierId,
       revokedAt: null,
       expiresAt: { gt: now },
@@ -1953,6 +1951,8 @@ export class CourierLinkService {
     const updated = await this.prisma.courierRunToken.updateMany({
       where: {
         ...liveLink,
+        tenantId: run.tenantId,
+        branchId: run.branchId,
         OR: [{ lastPositionAt: null }, { lastPositionAt: { lt: position.at } }],
       },
       data: {
@@ -1966,7 +1966,11 @@ export class CourierLinkService {
       // An old/repeated sample is harmless, but a revoked or expired link is
       // still unauthorized if it changed after the public guard ran.
       const active = await this.prisma.courierRunToken.findFirst({
-        where: liveLink,
+        where: {
+          ...liveLink,
+          tenantId: run.tenantId,
+          branchId: run.branchId,
+        },
         select: { id: true },
       });
       if (!active) throw new NotFoundException('Link não encontrado');
