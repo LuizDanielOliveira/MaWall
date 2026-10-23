@@ -1,337 +1,131 @@
 import "./substrate.css";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ChevronDown,
-  ChevronUp,
-  FlaskConical,
-  Plus,
-  Save,
-  Trash2,
-} from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, ChevronUp, FlaskConical, Plus, Save, Search, Trash2 } from "lucide-react";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type Product } from "../../lib/api";
-import {
-  formatInventoryMoney,
-  getInventoryErrorMessage,
-  unitLabel,
-} from "../inventory/inventory.utils";
+import { apiFetch, type Ingredient, type IngredientsPage, type Product, type ProductRecipe } from "../../lib/api";
+import { authenticationTransitionPending } from "../../lib/authorization-session";
+import { formatInventoryMoney, getInventoryErrorMessage, unitLabel } from "../inventory/inventory.utils";
+import { useCatalogFormRequests } from "./catalog-form-request";
+import { useMenuEditorGuard, useMenuNavigation } from "./menu-navigation";
 
-type RecipeRow = {
-  ingredientId: string;
-  quantity: string;
-};
+type RecipeRow = { ingredientId: string; quantity: string; ingredient?: Ingredient };
+type RecipeDraft = { rows: RecipeRow[]; instructions: string; version: string | null };
+function fromRecipe(recipe: ProductRecipe | undefined): RecipeDraft {
+  return { rows: recipe?.recipe?.items.map(item => ({ ingredientId: item.ingredientId, quantity: String(item.quantity), ingredient: item.ingredient })) ?? [], instructions: recipe?.recipe?.instructions ?? "", version: recipe?.recipe?.updatedAt ?? null };
+}
+function content(draft: RecipeDraft) {
+  return JSON.stringify([draft.rows.map(({ ingredientId, quantity }) => [ingredientId, quantity]), draft.instructions]);
+}
 
-export function ProductRecipePanel({
-  token,
-  product,
-  canView,
-  canManage,
-}: {
-  token: string;
-  product: Product;
-  canView: boolean;
-  canManage: boolean;
+export function ProductRecipePanel({ token, product, canView, canManage, expanded = false }: {
+  token: string; product: Product; canView: boolean; canManage: boolean; expanded?: boolean;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [rows, setRows] = useState<RecipeRow[]>([]);
-  const [instructions, setInstructions] = useState("");
+  const navigate = useMenuNavigation();
+  const requests = useCatalogFormRequests();
+  const [open, setOpen] = useState(expanded);
+  const [draft, setDraft] = useState<RecipeDraft | null>(null);
+  const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search.trim());
   const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
   const [message, setMessage] = useState<string | null>(null);
-
+  const [failed, setFailed] = useState(false);
   const recipeQuery = useQuery({
     queryKey: ["product-recipe", product.id],
-    queryFn: () => api.productRecipe(token, product.id),
+    queryFn: ({ signal }) => apiFetch<ProductRecipe>(`/products/${product.id}/recipe`, { token, signal }),
     enabled: canView,
   });
-  const ingredientsQuery = useQuery({
-    queryKey: ["ingredients", "recipe-editor"],
-    queryFn: () => api.ingredients(token, { limit: 200 }),
-    enabled: canView && open,
+  const ingredientsQuery = useInfiniteQuery({
+    queryKey: ["ingredients", "recipe-editor", deferredSearch],
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) => apiFetch<IngredientsPage>("/ingredients", { token, signal, query: { search: deferredSearch || undefined, page: pageParam, limit: 50, sort: "name" } }),
+    getNextPageParam: last => last.page * last.limit < last.total ? last.page + 1 : undefined,
+    enabled: canView && (open || expanded) && Boolean(draft),
   });
-  const ingredients = ingredientsQuery.data?.data ?? [];
   const recipe = recipeQuery.data;
-
-  useEffect(() => {
-    setRows(
-      recipe?.recipe?.items.map((item) => ({
-        ingredientId: item.ingredientId,
-        quantity: String(item.quantity),
-      })) ?? [],
-    );
-    setInstructions(recipe?.recipe?.instructions ?? "");
-    setEditing(false);
-  }, [recipe, product.id]);
-
-  const previewCost = useMemo(
-    () =>
-      rows.reduce((total, row) => {
-        const ingredient = ingredients.find(
-          (item) => item.id === row.ingredientId,
-        );
-        const quantity = Number(row.quantity.replace(",", "."));
-        return (
-          total +
-          (ingredient && Number.isFinite(quantity)
-            ? Math.round(quantity * ingredient.averageCostCents)
-            : 0)
-        );
-      }, 0),
-    [ingredients, rows],
-  );
-
+  const current = fromRecipe(recipe);
+  const dirty = draft !== null && content(draft) !== content(current);
+  useMenuEditorGuard(dirty, saving);
+  const conflict = draft !== null && draft.version !== (recipe?.recipe?.updatedAt ?? null);
+  const ingredients = useMemo(() => {
+    const items = new Map<string, Ingredient>();
+    for (const row of draft?.rows ?? []) if (row.ingredient) items.set(row.ingredient.id, row.ingredient);
+    for (const page of ingredientsQuery.data?.pages ?? []) for (const item of page.data) items.set(item.id, item);
+    return [...items.values()];
+  }, [draft, ingredientsQuery.data]);
+  const previewCost = draft?.rows.reduce((total, row) => {
+    const ingredient = ingredients.find(item => item.id === row.ingredientId);
+    const quantity = Number(row.quantity.replace(",", "."));
+    return total + (ingredient && Number.isFinite(quantity) ? Math.round(quantity * ingredient.averageCostCents) : 0);
+  }, 0) ?? 0;
   function updateRow(index: number, patch: Partial<RecipeRow>) {
-    setRows((current) =>
-      current.map((row, rowIndex) =>
-        rowIndex === index ? { ...row, ...patch } : row,
-      ),
-    );
+    setDraft(current => current && ({ ...current, rows: current.rows.map((row, rowIndex) => rowIndex === index ? { ...row, ...patch } : row) }));
   }
-
   async function save() {
-    const items = rows.map((row) => ({
-      ingredientId: row.ingredientId,
-      quantity: Number(row.quantity.replace(",", ".")),
-    }));
-    if (
-      items.some(
-        (item) =>
-          !item.ingredientId ||
-          !Number.isFinite(item.quantity) ||
-          item.quantity <= 0,
-      )
-    ) {
-      setMessage(t("menu.recipe.errors.reviewItems"));
-      return;
-    }
-    if (new Set(items.map((item) => item.ingredientId)).size !== items.length) {
-      setMessage(t("menu.recipe.errors.duplicateIngredient"));
-      return;
-    }
-
+    if (!draft || !canManage || busy.current || conflict || !recipeQuery.isSuccess || recipeQuery.isError || authenticationTransitionPending() || requests.current.signal.aborted) return;
+    const items = draft.rows.map(row => ({ ingredientId: row.ingredientId, quantity: Number(row.quantity.replace(",", ".")) }));
+    setFailed(true);
+    if (items.some(item => !item.ingredientId || !Number.isFinite(item.quantity) || item.quantity <= 0)) { setMessage(t("menu.recipe.errors.reviewItems")); return; }
+    if (new Set(items.map(item => item.ingredientId)).size !== items.length) { setMessage(t("menu.recipe.errors.duplicateIngredient")); return; }
+    busy.current = true;
     setSaving(true);
     setMessage(null);
+    const signal = requests.current.signal;
     try {
-      await api.updateProductRecipe(token, product.id, {
-        instructions: instructions.trim() || null,
-        items,
-      });
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["product-recipe", product.id],
-        }),
-        queryClient.invalidateQueries({ queryKey: ["products"] }),
-        queryClient.invalidateQueries({ queryKey: ["ingredients"] }),
-        queryClient.invalidateQueries({ queryKey: ["stock-movements"] }),
-        queryClient.invalidateQueries({ queryKey: ["report"] }),
-        queryClient.invalidateQueries({ queryKey: ["operational-alerts"] }),
-        queryClient.invalidateQueries({
-          queryKey: ["operational-alerts-summary"],
-        }),
-      ]);
-      setEditing(false);
+      const saved = await apiFetch<ProductRecipe>(`/products/${product.id}/recipe`, { token, method: "PUT", body: { instructions: draft.instructions.trim() || null, items }, signal });
+      if (signal.aborted) return;
+      queryClient.setQueryData(["product-recipe", product.id], saved);
+      setDraft(null);
+      setFailed(false);
       setMessage(t("menu.recipe.updated"));
-    } catch (error) {
-      setMessage(getInventoryErrorMessage(error));
-    } finally {
-      setSaving(false);
-    }
+      await Promise.all(["products", "ingredients", "stock-movements", "report", "operational-alerts", "operational-alerts-summary"].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
+    } catch (error) { if (!signal.aborted) { setFailed(true); setMessage(getInventoryErrorMessage(error)); } }
+    finally { busy.current = false; if (!signal.aborted) setSaving(false); }
   }
-
   if (!canView) return null;
-
-  return (
-    <section className="product-recipe-panel">
-      <button
-        type="button"
-        className="product-recipe-summary"
-        onClick={() => setOpen((current) => !current)}
-      >
-        <span className="product-recipe-icon">
-          <FlaskConical size={16} />
-        </span>
-        <span>
-          <strong>{t("menu.recipe.title")}</strong>
-          <small>
-            {recipeQuery.isLoading
-              ? t("menu.recipe.calculating")
-              : recipe?.recipe
-                ? t("menu.recipe.ingredientCount", {
-                    count: recipe.recipe.items.length,
-                  })
-                : t("menu.recipe.noComposition")}
-          </small>
-        </span>
-        <span className="product-recipe-cost">
-          <strong>
-            {formatInventoryMoney(
-              recipe?.effectiveCostCents ?? product.costCents,
-            )}
-          </strong>
-          <small>
-            {recipe?.marginPercent == null
-              ? t("menu.recipe.marginUnavailable")
-              : t("menu.recipe.marginPercent", {
-                  percent: recipe.marginPercent,
-                })}
-          </small>
-        </span>
-        {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-      </button>
-
-      {open && (
-        <div className="product-recipe-content">
-          {editing ? (
-            <>
-              <div className="recipe-editor-head">
-                <span>{t("menu.recipe.compositionHead")}</span>
-                <strong>{formatInventoryMoney(previewCost)}</strong>
-              </div>
-              <div className="recipe-editor-rows">
-                {rows.map((row, index) => {
-                  const ingredient = ingredients.find(
-                    (item) => item.id === row.ingredientId,
-                  );
-                  return (
-                    <div className="recipe-editor-row" key={index}>
-                      <select
-                        value={row.ingredientId}
-                        onChange={(event) =>
-                          updateRow(index, {
-                            ingredientId: event.target.value,
-                          })
-                        }
-                      >
-                        <option value="">
-                          {t("menu.recipe.ingredientOption")}
-                        </option>
-                        {ingredients
-                          .filter((item) => item.isActive)
-                          .map((item) => (
-                            <option key={item.id} value={item.id}>
-                              {item.name}
-                            </option>
-                          ))}
-                      </select>
-                      <input
-                        type="number"
-                        min="0.001"
-                        step="0.001"
-                        value={row.quantity}
-                        onChange={(event) =>
-                          updateRow(index, { quantity: event.target.value })
-                        }
-                        aria-label={t("menu.recipe.quantityAria")}
-                      />
-                      <span>
-                        {ingredient ? unitLabel[ingredient.unit] : "un"}
-                      </span>
-                      <button
-                        type="button"
-                        title={t("menu.recipe.removeIngredient")}
-                        aria-label={t("menu.recipe.removeIngredient")}
-                        onClick={() =>
-                          setRows((current) =>
-                            current.filter((_, rowIndex) => rowIndex !== index),
-                          )
-                        }
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-              <button
-                type="button"
-                className="recipe-add-row"
-                onClick={() =>
-                  setRows((current) => [
-                    ...current,
-                    { ingredientId: "", quantity: "1" },
-                  ])
-                }
-              >
-                <Plus size={14} />
-                {t("menu.recipe.addIngredient")}
-              </button>
-              <label className="recipe-instructions">
-                {t("menu.recipe.instructions")}
-                <textarea
-                  rows={3}
-                  value={instructions}
-                  onChange={(event) => setInstructions(event.target.value)}
-                  placeholder={t("menu.recipe.instructionsPlaceholder")}
-                />
-              </label>
-              <div className="recipe-editor-actions">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRows(
-                      recipe?.recipe?.items.map((item) => ({
-                        ingredientId: item.ingredientId,
-                        quantity: String(item.quantity),
-                      })) ?? [],
-                    );
-                    setInstructions(recipe?.recipe?.instructions ?? "");
-                    setEditing(false);
-                  }}
-                >
-                  {t("menu.common.cancel")}
-                </button>
-                <button
-                  type="button"
-                  className="is-primary"
-                  disabled={saving}
-                  onClick={() => void save()}
-                >
-                  <Save size={14} />
-                  {saving ? t("menu.common.saving") : t("menu.recipe.save")}
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              {recipe?.recipe?.items.length ? (
-                <ul className="recipe-items">
-                  {recipe.recipe.items.map((item) => (
-                    <li key={item.id}>
-                      <span>
-                        <strong>{item.ingredient.name}</strong>
-                        <small>
-                          {item.quantity} {unitLabel[item.ingredient.unit]}
-                        </small>
-                      </span>
-                      <strong>
-                        {formatInventoryMoney(item.lineCostCents)}
-                      </strong>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="recipe-empty">{t("menu.recipe.emptyHint")}</p>
-              )}
-              {recipe?.recipe?.instructions && (
-                <p className="recipe-notes">{recipe.recipe.instructions}</p>
-              )}
-              {canManage && (
-                <button
-                  type="button"
-                  className="recipe-edit-button"
-                  onClick={() => setEditing(true)}
-                >
-                  {t("menu.recipe.edit")}
-                </button>
-              )}
-            </>
-          )}
-          {message && <div className="recipe-message">{message}</div>}
+  return <section className={`product-recipe-panel ${expanded ? "is-expanded" : ""} ${draft ? "is-editing" : ""}`}>
+    <button type="button" className="product-recipe-summary" aria-expanded={open || expanded} onClick={() => { if (!expanded) setOpen(current => !current); }}>
+      <span className="product-recipe-icon"><FlaskConical size={16} /></span>
+      <span><strong>{t("menu.recipe.title")}</strong><small>{recipeQuery.isLoading ? t("menu.recipe.calculating") : recipe?.recipe ? t("menu.recipe.ingredientCount", { count: recipe.recipe.items.length }) : t("menu.recipe.noComposition")}</small></span>
+      <span className="product-recipe-cost"><strong>{formatInventoryMoney(recipe?.effectiveCostCents ?? product.costCents)}</strong><small>{recipe?.marginPercent == null ? t("menu.recipe.marginUnavailable") : t("menu.recipe.marginPercent", { percent: recipe.marginPercent })}</small></span>
+      {!expanded && (open ? <ChevronUp size={15} /> : <ChevronDown size={15} />)}
+    </button>
+    {(open || expanded) && <div className="product-recipe-content">
+      {recipeQuery.isError && <div className="menu-form-error" role="alert">{t("menu.editor.recipeLoadFailed")}<button type="button" className="mw-btn" onClick={() => void recipeQuery.refetch()}>{t("menu.editor.retry")}</button></div>}
+      {draft ? <>
+        <div className="recipe-editor-fields">
+        <div className="recipe-editor-head"><span>{t("menu.recipe.compositionHead")}</span><strong>{formatInventoryMoney(previewCost)}</strong></div>
+        <label className="mw-search"><Search size={15} aria-hidden="true" /><input type="search" aria-label={t("menu.editor.searchIngredients")} placeholder={t("menu.editor.searchIngredients")} value={search} onChange={event => setSearch(event.target.value)} /></label>
+        {ingredientsQuery.isError && <div className="menu-form-error" role="alert">{t("menu.editor.ingredientsLoadFailed")}<button type="button" className="mw-btn" onClick={() => void ingredientsQuery.refetch()}>{t("menu.editor.retry")}</button></div>}
+        {ingredientsQuery.isFetching && <p role="status" className="mw-muted">{t("menu.editor.loading")}</p>}
+        <div className="recipe-editor-rows">{draft.rows.map((row, index) => {
+          const ingredient = ingredients.find(item => item.id === row.ingredientId);
+          return <div className="recipe-editor-row" key={index}>
+            <select value={row.ingredientId} disabled={saving || !canManage} aria-label={t("menu.editor.ingredientRow", { row: index + 1 })} onChange={event => updateRow(index, { ingredientId: event.target.value, ingredient: ingredients.find(item => item.id === event.target.value) })}>
+              <option value="">{t("menu.recipe.ingredientOption")}</option>
+              {ingredients.filter(item => item.isActive || item.id === row.ingredientId).map(item => <option key={item.id} value={item.id}>{item.name}{!item.isActive ? t("menu.productForm.inactiveSuffix") : ""}</option>)}
+            </select>
+            <input type="text" inputMode="decimal" value={row.quantity} disabled={saving || !canManage} onChange={event => updateRow(index, { quantity: event.target.value })} aria-label={t("menu.recipe.quantityAria")} />
+            <span>{ingredient ? unitLabel[ingredient.unit] : "—"}</span>
+            <button type="button" disabled={saving || !canManage} aria-label={t("menu.recipe.removeIngredient")} onClick={() => setDraft(current => current && ({ ...current, rows: current.rows.filter((_, rowIndex) => rowIndex !== index) }))}><Trash2 size={15} /></button>
+          </div>;
+        })}</div>
+        {ingredientsQuery.hasNextPage && <button type="button" className="mw-btn" disabled={ingredientsQuery.isFetchingNextPage} onClick={() => void ingredientsQuery.fetchNextPage()}>{t("menu.editor.moreIngredients")}</button>}
+        {!ingredientsQuery.isPending && !ingredientsQuery.isError && ingredientsQuery.data?.pages.every(page => page.data.length === 0) && <p role="status" className="mw-muted">{t("menu.editor.noIngredients")}</p>}
+        <button type="button" className="recipe-add-row" disabled={saving || !canManage} onClick={() => setDraft(current => current && ({ ...current, rows: [...current.rows, { ingredientId: "", quantity: "1" }] }))}><Plus size={14} />{t("menu.recipe.addIngredient")}</button>
+        <label className="recipe-instructions">{t("menu.recipe.instructions")}<textarea rows={3} value={draft.instructions} disabled={saving || !canManage} onChange={event => setDraft(current => current && ({ ...current, instructions: event.target.value }))} placeholder={t("menu.recipe.instructionsPlaceholder")} /></label>
+        {conflict && <p role="alert" className="menu-form-warning">{t("menu.editor.recipeChanged")}</p>}
         </div>
-      )}
-    </section>
-  );
+        <div className="recipe-editor-actions"><button type="button" disabled={saving} onClick={() => navigate(() => { setDraft(null); setMessage(null); })}>{t("menu.common.cancel")}</button><button type="button" className="is-primary" disabled={saving || !canManage || conflict || !recipeQuery.isSuccess || recipeQuery.isError} onClick={() => void save()}><Save size={14} />{saving ? t("menu.common.saving") : t("menu.recipe.save")}</button></div>
+      </> : <>
+        {recipe?.recipe?.items.length ? <ul className="recipe-items">{recipe.recipe.items.map(item => <li key={item.id}><span><strong>{item.ingredient.name}</strong><small>{item.quantity} {unitLabel[item.ingredient.unit]}</small></span><strong>{formatInventoryMoney(item.lineCostCents)}</strong></li>)}</ul> : !recipeQuery.isLoading && !recipeQuery.isError && <p className="recipe-empty">{t("menu.recipe.emptyHint")}</p>}
+        {recipe?.recipe?.instructions && <p className="recipe-notes">{recipe.recipe.instructions}</p>}
+        {canManage && <button type="button" className="recipe-edit-button" disabled={!recipeQuery.isSuccess || recipeQuery.isError} onClick={() => { setDraft(fromRecipe(recipe)); setMessage(null); }}>{t("menu.recipe.edit")}</button>}
+      </>}
+      {message && <div className="recipe-message" role={failed ? "alert" : "status"}>{message}</div>}
+    </div>}
+  </section>;
 }

@@ -39,6 +39,7 @@ import {
   type FiscalGesture,
 } from "./fiscal-view";
 import "./fiscal.css";
+import { useMenuEditorGuard, useMenuNavigation } from "../../menu/menu-navigation";
 
 const PRODUCT_FIELDS = [...FISCAL_CODE_FIELDS, "gtin"] as const;
 const HOLD_MS = rosMotion.duration.hold * 1000;
@@ -49,6 +50,7 @@ type Props = {
   token: string;
   productId: string;
   canManage: boolean;
+  expanded?: boolean;
 };
 
 /**
@@ -64,11 +66,11 @@ type Props = {
  * tecnica). Chega por `import()` com o texto fiscal junto
  * (`fiscal-locale.ts`), so para quem pode ver configuracoes.
  */
-export function ProductFiscalPanel({ token, productId, canManage }: Props) {
+export function ProductFiscalPanel({ token, productId, canManage, expanded = false }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const baseId = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(expanded);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<CodesDraft>(() => codesDraft(null));
   const [errors, setErrors] = useState<Map<string, FieldIssue>>(new Map());
@@ -162,6 +164,9 @@ export function ProductFiscalPanel({ token, productId, canManage }: Props) {
       ),
     onError: fail,
   });
+
+  const navigate = useMenuNavigation();
+  useMenuEditorGuard(editing && changedCodeFields(detail?.own ?? null, draft, PRODUCT_FIELDS).length > 0, save.isPending || clear.isPending);
 
   const shown: ProductFiscalField[] = detail
     ? [...visibleFiscalFields(detail.taxRegime), "gtin"]
@@ -316,11 +321,11 @@ export function ProductFiscalPanel({ token, productId, canManage }: Props) {
                   type="button"
                   variant="ghost"
                   className="fsc-cta"
-                  onClick={() => {
+                  onClick={() => navigate(() => {
                     setEditing(false);
                     setErrors(new Map());
                     setNotice(null);
-                  }}
+                  })}
                 >
                   {t("fiscal.product.cancel")}
                 </Button>

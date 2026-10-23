@@ -1,6 +1,6 @@
 import "./substrate.css";
 import { Save, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { authenticationTransitionPending } from "../../lib/authorization-session";
 import type { Category } from "../../lib/api";
@@ -8,7 +8,14 @@ import { useMenuDraftFields, type CategoryDraftFields } from "./menu-draft-field
 import { menuFormShellRef } from "./menu-form-shell";
 import { useMenuPanelDialog } from "./use-menu-panel-dialog";
 
-export function CategoryForm({
+import { MenuNavigationGuard } from "./MenuNavigationGuard";
+import { useMenuEditorGuard, useMenuNavigation } from "./menu-navigation";
+
+export function CategoryForm(props: ComponentProps<typeof CategoryFormEditor>) {
+  return <MenuNavigationGuard><CategoryFormEditor {...props} /></MenuNavigationGuard>;
+}
+
+function CategoryFormEditor({
   category,
   saving,
   onSave,
@@ -34,14 +41,17 @@ export function CategoryForm({
   saveBlockedReason?: string;
 }) {
   const { t } = useTranslation();
-  const dialog = useMenuPanelDialog(onCancel, responsiveDialog, false, menuFormShellRef);
-  const { fields, setter } = useMenuDraftFields<CategoryDraftFields>(category, () => ({
+  const navigate = useMenuNavigation();
+  const close = () => navigate(onCancel);
+  const dialog = useMenuPanelDialog(close, responsiveDialog, true, menuFormShellRef);
+  const { fields, setter, dirty } = useMenuDraftFields<CategoryDraftFields>(category, () => ({
     name: category?.name ?? "",
     sortOrder: String(category?.sortOrder ?? 0),
     isActive: category?.isActive ?? true,
     publicNote: category?.publicNote ?? "",
     isFeatured: category?.isFeatured ?? false,
   }), draft, onDraftChange);
+  useMenuEditorGuard(dirty, saving);
   const { name, sortOrder, isActive, publicNote, isFeatured } = fields;
   const setName = setter("name");
   const setSortOrder = setter("sortOrder");
@@ -53,7 +63,7 @@ export function CategoryForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (authenticationTransitionPending() || saveBlockedReason) return;
+    if (saving || authenticationTransitionPending() || saveBlockedReason) return;
     setError(null);
     const order = Number(sortOrder);
 
@@ -97,7 +107,8 @@ export function CategoryForm({
         </div>
         <button
           type="button"
-          onClick={onCancel}
+          onClick={close}
+          disabled={saving}
           aria-label={t("menu.common.closeForm")}
         >
           <X size={17} />
@@ -105,28 +116,7 @@ export function CategoryForm({
       </header>
 
       <form onSubmit={submit} className="menu-category-form">
-        <label>
-          {t("menu.storefrontFields.publicNote")}
-          <textarea
-            rows={3}
-            maxLength={160}
-            value={publicNote}
-            disabled={saving}
-            onChange={(event) => setPublicNote(event.target.value)}
-          />
-        </label>
-        <label className="menu-category-active">
-          <input
-            type="checkbox"
-            checked={isFeatured}
-            disabled={saving}
-            onChange={(event) => setIsFeatured(event.target.checked)}
-          />
-          <span>
-            <strong>{t("menu.storefrontFields.isFeatured")}</strong>
-            <small>{t("menu.storefrontFields.featuredHint")}</small>
-          </span>
-        </label>
+        <fieldset className="mw-category-fields" disabled={saving}>
         <label>
           {t("menu.categoryForm.name")}
           <input
@@ -160,17 +150,40 @@ export function CategoryForm({
           </span>
         </label>
 
+        <label>
+          {t("menu.storefrontFields.publicNote")}
+          <textarea
+            rows={3}
+            maxLength={160}
+            value={publicNote}
+            disabled={saving}
+            onChange={(event) => setPublicNote(event.target.value)}
+          />
+        </label>
+        <label className="menu-category-active">
+          <input
+            type="checkbox"
+            checked={isFeatured}
+            disabled={saving}
+            onChange={(event) => setIsFeatured(event.target.checked)}
+          />
+          <span>
+            <strong>{t("menu.storefrontFields.isFeatured")}</strong>
+            <small>{t("menu.storefrontFields.featuredHint")}</small>
+          </span>
+        </label>
         {!isActive && (
           <div className="menu-form-warning">
             {t("menu.categoryForm.inactiveWarning")}
           </div>
         )}
 
-        {error && <div className="menu-form-error">{error}</div>}
+        </fieldset>
+        {error && <div role="alert" className="menu-form-error">{error}</div>}
         {saveBlockedReason && <p role="status" className="menu-form-warning">{saveBlockedReason}</p>}
 
         <footer>
-          <button type="button" onClick={onCancel}>
+          <button type="button" onClick={close}>
             {t("menu.common.cancel")}
           </button>
           <button type="submit" className="is-primary" disabled={saving || Boolean(saveBlockedReason)}>

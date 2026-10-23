@@ -1,0 +1,50 @@
+# Cardápio, Estoque e Central operacional
+
+Esta entrega reorganiza as três telas para operar com listas grandes e manter as ações principais próximas do conteúdo. Não altera permissões, regras fiscais ou o protocolo de estorno.
+
+## Cardápio
+
+- Criar categoria e produto pelo topo; buscar categorias e navegar o catálogo em páginas de 40 produtos.
+- Editar dados, mídia, composição, complementos e fiscal em abas. Painéis já visitados preservam o rascunho.
+- Rodapé de gravação acessível; painel lateral em telas largas e camada nas menores, com foco e Escape.
+- Buscar insumos em todas as páginas do servidor. Atualização remota da composição não substitui a edição local; conflito impede sobrescrever uma versão nova.
+- Se a gravação falhar, manter os valores digitados e apresentar o erro.
+
+## Estoque
+
+- Listas compactas, busca, filtros, paginação e detalhe do insumo. Catálogo carregado integralmente por páginas, com recusa explícita de resultados inconsistentes.
+- Movimentações paginadas no servidor; fornecedores e compras pesquisáveis.
+- Conferência antes de receber compra; motivos, valores e rascunhos mantidos diante de erro.
+- Operações indisponíveis quando faltam permissão, conexão ou informação confiável do servidor.
+
+## Central operacional
+
+- Fila paginada, busca, indicadores acionáveis, filtros em camada e detalhe com ações acessíveis.
+- Detalhe disponível em larguras menores, sem ocultar filtros ou informações essenciais.
+- Notas e motivos preservados durante atualização dos alertas, erro e mudança de largura.
+- Destinos de cobrança, iFood e fiscal preservados; ações de estorno mantêm autorização e confirmação.
+
+## Navegação e renderização
+
+As mudanças de seção, travessias do histórico criadas no painel e recarregar protegem edições pendentes. A confirmação de descarte considera todos os editores abertos, incluindo abas ocultas. Comandos em andamento impedem duplicação e saída prematura. Voltar/Avançar preservam a sequência de entradas, inclusive ao atravessar mais de uma página. Entradas desconhecidas anteriores à sessão do painel mantêm o comportamento nativo do navegador.
+
+A regra existente de largura mínima do shell continua válida. A comparação de telas usa dados simulados locais; a validação visual não representa homologação com dados de produção.
+
+O salão 3D compartilha apenas vértices cujos atributos completos são idênticos em bits. Ordem dos triângulos, UVs, normais, cores, acabamentos e seleção permanecem preservados. Na mesa de referência com quatro cadeiras e quatro pessoas, os buffers passaram de 3.008.616 para 1.353.680 bytes (55% menos). É uma medição de armazenamento dos buffers desse cenário, não uma promessa de FPS ou redução equivalente na memória total.
+
+## Verificação
+
+Verificações locais antes da atestação:
+
+- Typecheck e build de produção do web aprovados; carregamento diferido dos painéis de composição/complementos/fiscal preservado.
+- 37 cenários de edição do Cardápio aprovados, incluindo refetch, erro, conflito e mudança de largura. A execução separada de navegação, Estoque e fluxo do editor aprovou 16 testes; há sobreposição entre essas execuções, portanto os números não devem ser somados.
+- Central operacional: oito cenários de comportamento aprovados; contratos de estorno e destinos de cobrança também verificados. O atalho do sino respeita o descarte da observação atual.
+- Revisão independente corrigiu seleção em massa invisível após refetch e duplicação de entradas ao confirmar Voltar. Três testes de paginação e três de navegação aprovados; a travessia usa histórico real do JSDOM, além das fixtures de componentes.
+- O smoke adicional em Chromium aprovou 12 checkpoints de histórico com rascunho em cada tema, incluindo Manter/Descartar, Back/Forward e travessia de duas entradas. A confirmação de descarte foi inspecionada em claro/escuro. Não houve `pageerror`. Houve um erro de console de CSP por tema causado pela reescrita do HTML pelo Kaspersky local: o arquivo distribuído e a resposta HTTP direta preservam a política correta; a resposta recebida pelo navegador contém fontes injetadas e um separador removido. A comparação foi preservada em `history-report.json`, e as rodadas finais em `history-light-report.json` e `history-dark-report.json`. Esses relatórios mantêm a falha do assert estrito de console vazio; aprovam o comportamento e não demonstram console limpo através do antivírus.
+- Matriz de navegador com três telas, cinco tamanhos (390, 768, 900, 1366 e 1920 px) e dois temas: 30 casos aprovados. Em 390 px, o teste verifica a restrição existente do shell, não uma nova versão móvel da operação. Nos tamanhos operacionais, verifica ações, filtros, camadas, falha de gravação e preservação de rascunho. A revisão de pixels identificou e corrigiu cabeçalhos de editor encobertos e rolagem da página em tablet.
+- Salão: 18 testes de indexação e renderização aprovados, incluindo atributos exatos, seleção e buffers da geometria real. A verificação do runtime encontrou 12 raízes de engine/addons isoladas; o smoke WebGL por software manteve o contexto e não apresentou erro de shader.
+- Orçamentos de bundle aprovados; a atestação reexecuta os limites sobre o commit final.
+
+A matriz pode ser repetida, após o build, com `node scripts/check-workspace-ui.mjs` na pasta `restaurant-os`. Instale Playwright no ambiente de teste ou indique seu pacote em `WORKSPACE_PLAYWRIGHT_PATH`. As capturas e o relatório ficam em `artifacts/menu-browser-quality/workspaces/`; usam fixtures locais, sem acessar uma loja real.
+
+A atestação integral identifica a árvore exata aprovada e acompanha a PR. Testes locais e WebGL por software não certificam GPU física de Mac Intel, Apple Silicon ou iPhone. A entrega não publica o sistema nem ativa emissão fiscal.

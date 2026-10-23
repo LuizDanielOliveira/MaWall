@@ -1,6 +1,40 @@
 // Loaded with the route that uses this namespace.
 const menu = {
   menu: {
+    editor: {
+      "sections": "Product sections",
+      "tabs": {
+            "data": "Details",
+            "media": "Media",
+            "composition": "Recipe",
+            "modifiers": "Modifiers",
+            "fiscal": "Tax"
+      },
+      "discardTitle": "Discard changes?",
+      "discardDescription": "Some changes have not been saved. Keep editing or discard them to leave.",
+      "keepEditing": "Keep editing",
+      "discard": "Discard and leave",
+      "saveFirst": "Save the product details before configuring this section.",
+      "loading": "Loading…",
+      "noMedia": "This product has no photos or video yet.",
+      "searchCategories": "Find a category",
+      "noCategories": "No categories found.",
+      "editProduct": "Edit {{name}}",
+      "pagination": "Catalog pages",
+      "page": "{{page}} of {{pages}} · {{total}} products",
+      "previous": "Previous",
+      "next": "Next",
+      "recipeLoadFailed": "The recipe could not be loaded. Try again before editing.",
+      "ingredientsLoadFailed": "Ingredients could not be loaded. Your draft was kept.",
+      "retry": "Try again",
+      "searchIngredients": "Find an ingredient by name",
+      "ingredientRow": "Ingredient {{row}}",
+      "moreIngredients": "Load more ingredients",
+      "noIngredients": "No ingredients found. Change the search or create it in Inventory.",
+      "recipeChanged": "The recipe changed while you were editing. Your draft was kept. Copy what you need and cancel to review the current version.",
+      "saveOtherSections": "Save or cancel Recipe, Modifiers or Tax changes before saving product details.",
+      "pendingChanges": "Unsaved changes"
+},
     draftResume: {
       confirming: "Draft restored. Reconnect and wait for the current record to be confirmed before saving.",
       changed: "The record changed or was removed while this screen was closed. Your text is still available; copy what you need, cancel and reopen the record to review before saving.",

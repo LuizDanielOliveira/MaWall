@@ -14,6 +14,7 @@ import { useCatalogFormRequests } from "../menu/catalog-form-request";
 import { getMenuErrorMessage } from "../menu/menu.utils";
 import { explicitBuilderGroupsReady } from "./product-builder-groups";
 import "./product-modifier-groups.css";
+import { useMenuEditorGuard, useMenuNavigation } from "../menu/menu-navigation";
 
 type PanelProps = {
   token: string;
@@ -86,6 +87,8 @@ function ProductGroupsEditor({
 
   const groups = groupsQuery.data ?? [];
   const associations = associationsQuery.data ?? [];
+  const navigate = useMenuNavigation();
+  useMenuEditorGuard(editing && JSON.stringify(selectedIds) !== JSON.stringify(associations.map(link => link.modifierGroupId)), saving);
 
   useEffect(() => {
     if (!editing && associationsQuery.data) {
@@ -121,6 +124,7 @@ function ProductGroupsEditor({
 
   function configure() {
     if (!editable()) return;
+    if (editing) { navigate(() => setEditing(false)); return; }
     setSelectedIds(associations.map((link) => link.modifierGroupId));
     setMessage(null);
     setEditing((current) => !current);

@@ -143,6 +143,7 @@ for (const kind of ["product", "category"]) test(`${kind}: real App unmounts at 
     assert.deepEqual([...form(view).querySelectorAll("input,textarea,select")].map(element => ({ value: element.value, checked: element.checked })), before);
     assert.deepEqual(view.writes, []);
     await click(form(view).querySelector('footer button[type="button"]'));
+    await click(document.querySelector(".mw-discard .is-danger"));
     await cycle(view);
     assert.equal(form(view), null, "cancel consumes the draft");
   } finally { await view.unmount(); }

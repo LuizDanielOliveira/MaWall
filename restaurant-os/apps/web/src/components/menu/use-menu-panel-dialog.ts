@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { acquireMenuPanelShellLock } from "../../lib/menu-panel-shell-lock";
 
@@ -60,6 +60,13 @@ export function useMenuPanelDialog(
   }, [mount]);
   return {
     ref,
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      if (!active && enabled && closeOnEscape && event.key === "Escape" && event.currentTarget.contains(event.target as Node)) {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    },
     role: active ? "dialog" as const : undefined,
     "aria-modal": active ? true as const : undefined,
     tabIndex: active ? -1 : undefined,
