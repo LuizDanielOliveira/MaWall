@@ -13,6 +13,8 @@ const enUSIntegrations: IntegrationsResource = {
         navAria: "Go to an area of this connection",
         areasAria: "iFood management areas",
         scopeDetails: "Understand limits and authorizations",
+        scopeShort:
+          "Each module needs its own authorization. An active connection does not mean certification.",
         connectionTools: "Your store connections",
         connectionDetails: "Technical connection details",
         adapter: "Connector version",
@@ -745,6 +747,8 @@ const enUSIntegrations: IntegrationsResource = {
         windowRule:
           "iFood accepts periods up to 90 days back. Beyond that, its refusal shows here.",
         lookupLabel: "Review ID on iFood",
+        lookupTitle: "Find a review by its identifier",
+        homologationDetails: "Guidance for recording certification scenarios",
         lookupPlaceholder: "Paste the review id",
         lookup: "Open review",
         idle: "Pick the period and click Search iFood.",

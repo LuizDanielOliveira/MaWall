@@ -499,16 +499,16 @@ function LivePanelContent({ token, connectionPublicId }: LivePanelProps) {
     >
       <header>
         <Search size={16} aria-hidden="true" />
-        <div>
-          <strong id="channel-reviews-live-title">
+        <div className="channel-review-heading-copy">
+          <h3 id="channel-reviews-live-title">
             {t("integrations.center.reviewsLive.title")}
-          </strong>
-          <span>{t("integrations.center.reviewsLive.subtitle")}</span>
+          </h3>
+          <p>{t("integrations.center.reviewsLive.subtitle")}</p>
         </div>
       </header>
 
       <form
-        className="channel-review-filters"
+        className="channel-review-filters channel-review-live-search"
         onSubmit={(event) => {
           event.preventDefault();
           search(1);
@@ -558,52 +558,62 @@ function LivePanelContent({ token, connectionPublicId }: LivePanelProps) {
       </form>
       <p className="channel-review-rules">
         {t("integrations.center.reviewsLive.windowRule")}{" "}
-        {t("integrations.center.reviewsLive.portalEvidence")}{" "}
         <a href={IFOOD_REVIEW_POLICY_URL} target="_blank" rel="noreferrer">
           <ExternalLink size={12} aria-hidden="true" />{" "}
           {t("integrations.center.reviews.policyLink")}
         </a>
       </p>
+      <details className="channel-review-homologation">
+        <summary>
+          {t("integrations.center.reviewsLive.homologationDetails")}
+        </summary>
+        <p>{t("integrations.center.reviewsLive.portalEvidence")}</p>
+      </details>
 
-      <form
-        className="channel-review-filters"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const id = lookupId.trim();
-          if (id === lookupTarget) void lookup.refetch();
-          else if (id) setLookupTarget(id);
-        }}
-      >
-        <label className="channel-review-minrating">
-          {t("integrations.center.reviewsLive.lookupLabel")}
-          <input
-            type="text"
-            value={lookupId}
-            onChange={(event) => setLookupId(event.target.value)}
-            placeholder={t("integrations.center.reviewsLive.lookupPlaceholder")}
-          />
-        </label>
-        <button
-          type="submit"
-          className="cust-ghost"
-          disabled={!lookupId.trim() || lookup.isFetching}
+      <details className="channel-review-lookup-disclosure">
+        <summary>{t("integrations.center.reviewsLive.lookupTitle")}</summary>
+        <form
+          className="channel-review-filters channel-review-live-lookup"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const id = lookupId.trim();
+            if (id === lookupTarget) void lookup.refetch();
+            else if (id) setLookupTarget(id);
+          }}
         >
-          {t("integrations.center.reviewsLive.lookup")}
-        </button>
-      </form>
-      {lookup.isError && <FailureBox error={lookup.error} />}
-      {lookup.data && (
-        <ul className="channel-review-list">
-          <LiveReviewRow
-            key={`lookup-${lookup.data.item.externalId}`}
-            item={lookup.data.item}
-            token={token}
-            canAnswer={canAnswer}
-            connectionId={lookup.data.connectionId}
-            onChanged={refreshAfterWrite}
-          />
-        </ul>
-      )}
+          <label className="channel-review-minrating">
+            {t("integrations.center.reviewsLive.lookupLabel")}
+            <input
+              type="text"
+              value={lookupId}
+              onChange={(event) => setLookupId(event.target.value)}
+              placeholder={t(
+                "integrations.center.reviewsLive.lookupPlaceholder",
+              )}
+            />
+          </label>
+          <button
+            type="submit"
+            className="cust-ghost"
+            disabled={!lookupId.trim() || lookup.isFetching}
+          >
+            {t("integrations.center.reviewsLive.lookup")}
+          </button>
+        </form>
+        {lookup.isError && <FailureBox error={lookup.error} />}
+        {lookup.data && (
+          <ul className="channel-review-list">
+            <LiveReviewRow
+              key={`lookup-${lookup.data.item.externalId}`}
+              item={lookup.data.item}
+              token={token}
+              canAnswer={canAnswer}
+              connectionId={lookup.data.connectionId}
+              onChanged={refreshAfterWrite}
+            />
+          </ul>
+        )}
+      </details>
 
       {data && !list.isError && (
         <p className="channel-review-rules" role="status">

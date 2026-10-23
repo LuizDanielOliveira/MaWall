@@ -905,39 +905,24 @@ export function IntegrationManagementCenter({
       className={`integration-page integration-workspace${selected ? " has-selected-connection" : ""}`}
       aria-labelledby="integrations-title"
     >
-      <div className="integration-workspace-heading">
-        <span className="ifood-eyebrow">
-          {t("integrations.center.workspace.eyebrow")}
-        </span>
-        <h2 id="integrations-title">{t("integrations.center.title")}</h2>
-        <p>{t("integrations.center.workspace.subtitle")}</p>
-      </div>
+      {selected ? (
+        <h2 id="integrations-title" className="ros-sr-only">
+          {t("integrations.center.title")}
+        </h2>
+      ) : (
+        <div className="integration-workspace-heading">
+          <span className="ifood-eyebrow">
+            {t("integrations.center.workspace.eyebrow")}
+          </span>
+          <h2 id="integrations-title">{t("integrations.center.title")}</h2>
+          <p>{t("integrations.center.workspace.subtitle")}</p>
+        </div>
+      )}
 
       {/* Evidence belongs to an application/module and is distinct from store
           authorization or runtime activation. Never assert that every provider
           lacks homologation or credentials from a static banner. */}
-      <section
-        className="integration-uncertified"
-        role="note"
-        aria-labelledby="integration-uncertified-title"
-      >
-        <AlertTriangle size={16} aria-hidden="true" />
-        <div>
-          <strong id="integration-uncertified-title">
-            {t("integrations.center.uncertified.title")}
-          </strong>
-          <p>{t("integrations.center.uncertified.decision")}</p>
-          <details className="integration-scope-details">
-            <summary>{t("integrations.center.workspace.scopeDetails")}</summary>
-            <ul>
-              <li>{t("integrations.center.uncertified.notHomologated")}</li>
-              <li>{t("integrations.center.uncertified.noCredential")}</li>
-              <li>{t("integrations.center.uncertified.cost")}</li>
-            </ul>
-            <code>{t("integrations.center.uncertified.docLink")}</code>
-          </details>
-        </div>
-      </section>
+      {!selected && <IntegrationScopeNote />}
 
       {/* The read-only diagnosis remains useful when the write-gated connection
           list is unavailable. It never offers actions without a selected row. */}
@@ -948,10 +933,21 @@ export function IntegrationManagementCenter({
         role="group"
         aria-label={t("integrations.center.headActionsAria")}
       >
-        <span className="cc-kicker">
-          <PlugZap size={15} aria-hidden="true" />{" "}
-          {t("integrations.center.workspace.connectionTools")}
-        </span>
+        {selected && hubExperience ? (
+          <button
+            type="button"
+            className="integration-back-link"
+            onClick={openHub}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            {t("integrations.center.hub.backToHub")}
+          </button>
+        ) : (
+          <span className="cc-kicker">
+            <PlugZap size={15} aria-hidden="true" />{" "}
+            {t("integrations.center.workspace.connectionTools")}
+          </span>
+        )}
         <div className="integration-head-actions">
           <button
             className="cust-ghost"
@@ -1046,56 +1042,57 @@ export function IntegrationManagementCenter({
               : "is-detail is-legacy"
           }`}
         >
-          {(!hubExperience || !selected) && (
-            <nav
-              className="integration-list"
-              aria-label={t("integrations.center.connectionsNavAria")}
-            >
-              {connections.data?.map((connection) => {
-                const manifest = resolveIntegrationProviderManifest(
-                  connection.provider,
-                  providers.data ?? [],
-                  ifoodManagementOnly,
-                );
-                return (
-                  <button
-                    key={connection.publicId}
-                    className={
-                      !hubExperience && selectedId === connection.publicId
-                        ? "is-active"
-                        : undefined
-                    }
-                    aria-current={
-                      !hubExperience && selectedId === connection.publicId
-                        ? "true"
-                        : undefined
-                    }
-                    onClick={() =>
-                      openConnection(connection.publicId, "overview")
-                    }
-                  >
-                    <span
-                      className={`integration-dot is-${connection.status.toLowerCase()}`}
-                    />
-                    <span>
-                      <strong>{connection.displayName}</strong>
-                      <small>
-                        {manifest.displayName ??
-                          providerTitle(t, connection.provider)}
-                      </small>
-                    </span>
-                    <em>{connectionStatus(t, connection.status)}</em>
-                    {hubExperience && (
-                      <span className="integration-list-open">
-                        {t("integrations.center.hub.openConnection")}
-                        <ArrowRight size={14} aria-hidden="true" />
+          {(!hubExperience || !selected) &&
+            (!selected || (connections.data?.length ?? 0) > 1) && (
+              <nav
+                className="integration-list"
+                aria-label={t("integrations.center.connectionsNavAria")}
+              >
+                {connections.data?.map((connection) => {
+                  const manifest = resolveIntegrationProviderManifest(
+                    connection.provider,
+                    providers.data ?? [],
+                    ifoodManagementOnly,
+                  );
+                  return (
+                    <button
+                      key={connection.publicId}
+                      className={
+                        !hubExperience && selectedId === connection.publicId
+                          ? "is-active"
+                          : undefined
+                      }
+                      aria-current={
+                        !hubExperience && selectedId === connection.publicId
+                          ? "true"
+                          : undefined
+                      }
+                      onClick={() =>
+                        openConnection(connection.publicId, "overview")
+                      }
+                    >
+                      <span
+                        className={`integration-dot is-${connection.status.toLowerCase()}`}
+                      />
+                      <span>
+                        <strong>{connection.displayName}</strong>
+                        <small>
+                          {manifest.displayName ??
+                            providerTitle(t, connection.provider)}
+                        </small>
                       </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-          )}
+                      <em>{connectionStatus(t, connection.status)}</em>
+                      {hubExperience && (
+                        <span className="integration-list-open">
+                          {t("integrations.center.hub.openConnection")}
+                          <ArrowRight size={14} aria-hidden="true" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
 
           {selected && selectedManifest && (
             <section
@@ -1104,29 +1101,11 @@ export function IntegrationManagementCenter({
             >
               <header>
                 <div>
-                  {hubExperience && (
-                    <button
-                      type="button"
-                      className="integration-back-link"
-                      onClick={openHub}
-                    >
-                      <ArrowLeft size={14} aria-hidden="true" />
-                      {t("integrations.center.hub.backToHub")}
-                    </button>
-                  )}
                   <span className="ifood-eyebrow">
                     {selectedManifest.displayName ??
                       providerTitle(t, selected.provider)}
                   </span>
                   <h2 id="integration-detail-title">{selected.displayName}</h2>
-                  <p>
-                    {providerPresentationKeys[selected.provider]
-                      ? t(
-                          providerPresentationKeys[selected.provider]!
-                            .readinessKey,
-                        )
-                      : t("integrations.center.detail.defaultReadiness")}
-                  </p>
                 </div>
                 {(() => {
                   const stalled = Boolean(
@@ -1151,6 +1130,8 @@ export function IntegrationManagementCenter({
                   );
                 })()}
               </header>
+
+              <IntegrationScopeNote compact />
 
               {(!hubExperience || activeTab === "overview") && (
                 <IntegrationWorkspaceGuide
@@ -1470,6 +1451,14 @@ export function IntegrationManagementCenter({
                     </div>
                   </dl>
                   <p>{t("integrations.center.workspace.modulePermissions")}</p>
+                  <p>
+                    {providerPresentationKeys[selected.provider]
+                      ? t(
+                          providerPresentationKeys[selected.provider]!
+                            .readinessKey,
+                        )
+                      : t("integrations.center.detail.defaultReadiness")}
+                  </p>
                 </details>
               )}
               {(!hubExperience || activeTab === "settings") && (
@@ -1921,6 +1910,39 @@ export function IntegrationManagementCenter({
         (connections.data?.length ?? 0) > 0 && (
           <WebhookDeliveryPortal token={token as string} experience="legacy" />
         )}
+    </section>
+  );
+}
+
+function IntegrationScopeNote({ compact = false }: { compact?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <section
+      className={`integration-uncertified${compact ? " is-compact" : ""}`}
+      role="note"
+      aria-labelledby="integration-uncertified-title"
+    >
+      <AlertTriangle size={16} aria-hidden="true" />
+      <div>
+        <strong id="integration-uncertified-title">
+          {t(
+            compact
+              ? "integrations.center.workspace.scopeShort"
+              : "integrations.center.uncertified.title",
+          )}
+        </strong>
+        {!compact && <p>{t("integrations.center.uncertified.decision")}</p>}
+        <details className="integration-scope-details">
+          <summary>{t("integrations.center.workspace.scopeDetails")}</summary>
+          {compact && <p>{t("integrations.center.uncertified.decision")}</p>}
+          <ul>
+            <li>{t("integrations.center.uncertified.notHomologated")}</li>
+            <li>{t("integrations.center.uncertified.noCredential")}</li>
+            <li>{t("integrations.center.uncertified.cost")}</li>
+          </ul>
+          <code>{t("integrations.center.uncertified.docLink")}</code>
+        </details>
+      </div>
     </section>
   );
 }
@@ -3398,7 +3420,7 @@ export function ChannelMerchantPanel({
                     </dt>
                     <dd>
                       <time dateTime={merchantDetails.createdAt}>
-                        {merchantDetails.createdAt}
+                        {formatDateTime(merchantDetails.createdAt)}
                       </time>
                     </dd>
                   </div>

@@ -333,9 +333,26 @@ try {
       }
     };
     try {
-      await page.goto(`${origin}/app/integrations/quality-ifood/overview`, {
-        waitUntil: "domcontentloaded",
-      });
+      await page.goto(
+        `${origin}${variant.hub ? "/app/integrations/quality-ifood/overview" : "/app/integrations"}`,
+        {
+          waitUntil: "domcontentloaded",
+        },
+      );
+      if (!variant.hub) {
+        await page.locator("#integration-catalog-title").waitFor();
+        await capture("catalog-entry");
+        await page
+          .getByRole("button", { name: "Configurar iFood", exact: true })
+          .click();
+        await page
+          .getByRole("button", { name: "Abrir operação", exact: true })
+          .waitFor();
+        await capture("connection-setup");
+        await page
+          .getByRole("button", { name: "Abrir operação", exact: true })
+          .click();
+      }
       await page.locator(".integration-workspace-guide").waitFor();
       await capture("overview");
       await area("store");
@@ -375,10 +392,23 @@ try {
         .click();
       await live.getByText("Qualidade da comida", { exact: true }).waitFor();
       await capture("review-detail");
+      const lookup = live.locator(".channel-review-lookup-disclosure");
+      await lookup.locator("summary").click();
+      await lookup.locator('input[type="text"]').fill("review-quality-1");
+      await lookup.locator('button[type="submit"]').click();
+      await lookup
+        .getByText(
+          "A comida chegou quentinha e o atendimento foi muito atencioso.",
+          { exact: true },
+        )
+        .waitFor();
+      await capture("review-lookup");
+      await lookup.locator("summary").click();
       await area("store");
       if (savedDraft) assert.equal(await hours.inputValue(), "10:30");
       entry.assertions.push(
         "Keyboard navigation reaches each MRC area; synthetic merchant and live review data remain readable.",
+        "The review ID disclosure opens, performs a read-only lookup and can be closed again.",
       );
       if (savedDraft)
         entry.assertions.push(

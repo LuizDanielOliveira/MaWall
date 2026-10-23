@@ -1,9 +1,134 @@
+.channel-reviews.channel-reviews-live > header {
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 12px;
+}
+.channel-reviews-live .channel-review-heading-copy {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.channel-reviews-live .channel-review-heading-copy h3 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+.channel-reviews-live .channel-review-heading-copy p {
+  margin: 0;
+  max-inline-size: 72ch;
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.channel-reviews-live .channel-review-live-search {
+  display: grid;
+  grid-template-columns:
+    minmax(140px, 1fr) minmax(140px, 1fr) minmax(160px, 1fr)
+    auto;
+  align-items: end;
+  gap: 16px;
+  padding-block: 8px;
+}
+.channel-reviews-live .channel-review-minrating {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.channel-reviews-live .channel-review-minrating input,
+.channel-reviews-live .channel-review-minrating select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.channel-reviews-live .channel-review-minrating input:focus-visible,
+.channel-reviews-live .channel-review-minrating select:focus-visible,
+.channel-review-lookup-disclosure summary:focus-visible,
+.channel-review-homologation summary:focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 3px;
+}
+.channel-reviews-live .channel-review-live-search button,
+.channel-reviews-live .channel-review-live-lookup button {
+  min-height: 44px;
+}
+.channel-reviews-live .channel-review-rules {
+  margin: 0;
+  max-inline-size: none;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+.channel-reviews-live .channel-review-rules a {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin-inline-start: 6px;
+}
+.channel-review-lookup-disclosure {
+  padding: 10px 14px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+.channel-review-lookup-disclosure summary,
+.channel-review-homologation summary {
+  width: fit-content;
+  padding-block: 6px;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.channel-reviews-live .channel-review-live-lookup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 14px;
+  padding-block: 12px 6px;
+}
+.channel-review-homologation p {
+  margin-block: 8px;
+}
 .channel-reviews-live .channel-review-fields {
   display: grid;
   grid-template-columns: minmax(7rem, auto) minmax(0, 1fr);
   gap: 0.35rem 1rem;
   margin: 1rem 0;
   font-size: 0.875rem;
+}
+@media (max-width: 1100px) {
+  .channel-reviews-live .channel-review-live-search {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .channel-reviews-live .channel-review-live-search,
+  .channel-reviews-live .channel-review-live-lookup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .channel-reviews-live .channel-review-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .channel-reviews-live .channel-review-fields dd {
+    margin-block-end: 12px;
+  }
 }
 .channel-reviews-live .channel-review-fields dd {
   margin: 0;

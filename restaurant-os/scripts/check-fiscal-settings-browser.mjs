@@ -327,7 +327,9 @@ try {
           await steps.getByRole("button", { name: /Empresa/ }).click();
           const company = fiscal.locator('[data-fiscal-step="company"]');
           assert.equal(await company.isVisible(), true);
-          await company.scrollIntoViewIfNeeded();
+          await company.evaluate((node) =>
+            node.scrollIntoView({ block: "start", behavior: "auto" }),
+          );
           await capture("company");
           if (scenario === "readonly") {
             assert.equal(

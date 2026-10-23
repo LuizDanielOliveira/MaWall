@@ -16,6 +16,8 @@ const ptBRIntegrations = {
         navAria: "Ir para uma área desta conexão",
         areasAria: "Áreas de gestão do iFood",
         scopeDetails: "Entender os limites e as autorizações",
+        scopeShort:
+          "Cada módulo precisa de autorização própria. Conexão ativa não significa homologação.",
         connectionTools: "Conexões da sua loja",
         connectionDetails: "Detalhes técnicos da conexão",
         adapter: "Versão do conector",
@@ -764,6 +766,8 @@ const ptBRIntegrations = {
         windowRule:
           "O iFood aceita períodos de até 90 dias atrás. Fora disso, a recusa dele aparece aqui.",
         lookupLabel: "ID da avaliação no iFood",
+        lookupTitle: "Buscar uma avaliação pelo identificador",
+        homologationDetails: "Orientações para gravar a homologação",
         lookupPlaceholder: "Cole o id da avaliação",
         lookup: "Abrir avaliação",
         idle: "Escolha o período e clique em Buscar no iFood.",

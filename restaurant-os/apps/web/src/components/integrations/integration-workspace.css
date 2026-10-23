@@ -30,6 +30,32 @@
 .integration-workspace .integration-uncertified strong {
   font-size: 0.875rem;
 }
+.integration-workspace .integration-uncertified.is-compact {
+  padding: 11px 14px;
+  margin-block: 0 18px;
+  align-items: center;
+}
+.integration-uncertified.is-compact > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  flex: 1;
+}
+.integration-workspace .integration-uncertified.is-compact strong {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+.integration-uncertified.is-compact .integration-scope-details {
+  margin: 0;
+}
+.integration-uncertified.is-compact .integration-scope-details[open] {
+  flex-basis: 100%;
+}
+.integration-workspace.has-selected-connection .integration-back-link {
+  margin: 0;
+}
 .integration-scope-details {
   margin-block-start: 8px;
 }
@@ -124,10 +150,10 @@
 }
 .integration-task-grid > a {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-content: start;
-  gap: 14px 10px;
-  padding: 20px;
+  gap: 10px;
+  padding: 16px;
   border: 1px solid var(--ros-border);
   border-radius: 16px;
   background: var(--ros-surface);
@@ -142,7 +168,7 @@
   background: var(--ros-brand-soft);
 }
 .integration-task-grid > a > svg {
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 1;
   align-self: center;
   color: var(--ros-text-muted);
@@ -158,7 +184,8 @@
   background: var(--ros-brand-soft);
 }
 .integration-task-copy {
-  grid-column: 1 / -1;
+  grid-column: 2;
+  grid-row: 1;
   display: grid;
   gap: 7px;
   line-height: 1.5;
@@ -310,7 +337,95 @@
   font-size: 0.875rem;
   line-height: 1.6;
 }
+.integration-workspace .channel-reviews > header {
+  align-items: flex-start;
+  gap: 12px;
+}
+.integration-workspace .channel-reviews > header > div {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.integration-workspace .channel-reviews > header strong {
+  font-size: 1rem;
+  line-height: 1.4;
+}
+.integration-workspace .channel-review-form label,
+.integration-workspace .channel-review-formfoot > span,
+.integration-workspace .channel-review-minrating {
+  font-size: 0.8125rem;
+}
+.integration-workspace .channel-review-minrating select {
+  min-height: 44px;
+  font-size: 0.875rem;
+}
+.integration-workspace .integration-merchant-profile-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 24px;
+  padding-block: 6px;
+}
+.integration-workspace .integration-merchant-profile-fields > div {
+  gap: 7px;
+}
+.integration-workspace .integration-merchant-profile-fields > div:first-child {
+  padding-block-end: 16px;
+  border-block-end: 1px solid var(--ros-border);
+}
+.integration-workspace
+  .integration-merchant-profile-fields
+  > div:first-child
+  dd {
+  font-size: 1.125rem;
+}
+.integration-workspace .integration-merchant-profile-fields dt {
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+  line-height: 1.4;
+}
+.integration-workspace .integration-merchant-profile-fields dd {
+  font-size: 0.875rem;
+  font-weight: 550;
+  line-height: 1.6;
+}
+.integration-workspace .integration-merchant-profile-fields dd code,
+.integration-workspace .integration-merchant-profile-addressline,
+.integration-workspace .integration-merchant-profile-operations small {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.integration-workspace .integration-merchant-profile-operations > li {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.integration-workspace .integration-merchant-profile-listing {
+  padding: 16px;
+  gap: 12px;
+}
+.integration-workspace .integration-merchant-profile-listing > strong,
+.integration-workspace .integration-merchant-profile-listing > ul > li > span {
+  font-size: 0.875rem;
+}
+.integration-workspace .integration-merchant-profile-listing > small,
+.integration-workspace .integration-merchant-pause-form > label,
+.integration-workspace .integration-merchant-shift > label {
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.integration-workspace .integration-merchant-pause-form input,
+.integration-workspace .integration-merchant-shift input {
+  min-height: 44px;
+  font-size: 0.875rem;
+}
 @media (max-width: 900px) {
+  .integration-workspace .integration-merchant-profile-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
   .integration-task-grid {
     gap: 8px;
   }
@@ -326,6 +441,9 @@
   }
 }
 @media (max-width: 600px) {
+  .integration-workspace .integration-merchant-profile-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .integration-task-grid {
     grid-template-columns: minmax(0, 1fr);
   }
