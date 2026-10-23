@@ -417,19 +417,16 @@
 }
 
 /* Nenhum conteudo espera uma animacao para ficar disponivel. */
-.fsc-workspace
-  :is(
-    .fsc-todo__list > li,
-    .fsc-missing__list > li,
-    .fsc-tally__item,
-    .fsc-csv-line,
-    .fsc-preview__file,
-    .fsc-line-codes,
-    .fsc-editor,
-    .fsc-bar__fill,
-    .fsc-track__dot,
-    .fsc-lamp__core
-  ),
+.fsc-workspace .fsc-todo__list > li,
+.fsc-workspace .fsc-missing__list > li,
+.fsc-workspace .fsc-tally__item,
+.fsc-workspace .fsc-csv-line,
+.fsc-workspace .fsc-preview__file,
+.fsc-workspace .fsc-line-codes,
+.fsc-workspace .fsc-editor,
+.fsc-workspace .fsc-bar__fill,
+.fsc-workspace .fsc-track__dot,
+.fsc-workspace .fsc-lamp__core,
 .fsc-workspace .fsc-track__step::after,
 .fsc-workspace .fsc-lamp::after {
   animation: none;

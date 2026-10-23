@@ -34,11 +34,12 @@ const report = {
   limits: [
     "Synthetic API responses exercise the compiled interface; no backend permission or provider certification is implied.",
     "All API writes are refused. No production, billing, fiscal or partner mutation is performed.",
+    "Full-management notice cases enable the broad capability only in the isolated browser fixture; mobile cases verify the existing administrative-width restriction.",
     "Chromium on Linux does not certify Safari or physical Apple hardware.",
   ],
 };
 
-function fixture(theme, hub) {
+function fixture(theme, hub, fullManagement = false) {
   localStorage.setItem("ros-theme", theme);
   const base = window.fetch;
   const requests = (window.__ifoodUxRequests = []);
@@ -94,7 +95,7 @@ function fixture(theme, hub) {
       Object.assign(data.releaseCapabilities, {
         IFOOD_MANAGEMENT_ENABLED: true,
         IFOOD_ORDERS_ENABLED: true,
-        INTEGRATION_WRITES_ENABLED: false,
+        INTEGRATION_WRITES_ENABLED: fullManagement,
       });
       return respond(data);
     }
@@ -380,6 +381,25 @@ const variants = [
     theme: "dark",
     hub: true,
   },
+  ...["light", "dark"].flatMap((theme) => [
+    {
+      name: `desktop-${theme}-full-management-notice`,
+      width: 1440,
+      height: 900,
+      theme,
+      hub: true,
+      fullManagement: true,
+    },
+    {
+      name: `mobile-${theme}-full-management-restriction`,
+      width: 390,
+      height: 844,
+      theme,
+      hub: true,
+      fullManagement: true,
+      mobileRestricted: true,
+    },
+  ]),
 ];
 const port = await availablePort(),
   origin = `http://127.0.0.1:${port}`;
@@ -418,7 +438,7 @@ try {
     await context.addInitScript({
       content:
         authenticatedQualityFixtureScript() +
-        `\n(${fixture.toString()})(${JSON.stringify(variant.theme)},${variant.hub});`,
+        `\n(${fixture.toString()})(${JSON.stringify(variant.theme)},${variant.hub},${variant.fullManagement === true});`,
     });
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
@@ -465,6 +485,26 @@ try {
         );
       }
     };
+    const assertRuntime = async () => {
+      entry.requests = await page.evaluate(() => window.__ifoodUxRequests);
+      assert.deepEqual(
+        entry.requests.filter(
+          (request) =>
+            /^\/api\/(?:integrations|channel-prices|channel-reviews)(?:\/|$)/.test(
+              request.path,
+            ) && request.status >= 400,
+        ),
+        [],
+        "Integration read fixtures must not hide failed requests behind loading states",
+      );
+      assert.equal(
+        entry.requests.filter((r) => !["GET", "HEAD"].includes(r.method))
+          .length,
+        0,
+      );
+      assert.deepEqual(entry.errors, []);
+      assert.deepEqual(entry.externalRequests, []);
+    };
     try {
       await page.goto(
         `${origin}${variant.hub ? "/app/integrations/quality-ifood/overview" : "/app/integrations"}`,
@@ -472,6 +512,124 @@ try {
           waitUntil: "domcontentloaded",
         },
       );
+      if (variant.fullManagement) {
+        if (variant.mobileRestricted) {
+          await page
+            .getByRole("heading", {
+              name: "A operação abre no tablet ou no computador",
+              exact: true,
+            })
+            .waitFor();
+          assert.equal(await page.locator(".integration-workspace").count(), 0);
+          assert.equal(await page.locator(".integration-kpis").count(), 0);
+          await capture("supported-width-message");
+          entry.assertions.push(
+            "At 390 CSS pixels the existing terminal restriction is shown; the administrative workspace and its KPIs are not mounted.",
+          );
+        } else {
+          const workspace = page.locator(
+            ".integration-workspace.has-selected-connection",
+          );
+          await workspace.locator("#integration-detail-title").waitFor();
+          assert.equal(
+            await workspace.locator("#integration-detail-title").innerText(),
+            "iFood Matriz",
+          );
+          const notice = workspace.locator(".integration-uncertified");
+          const kpis = workspace.locator(".integration-kpis");
+          await kpis.waitFor();
+          await workspace.locator(".integration-readiness-next").waitFor();
+          assert.equal(
+            await page.locator(".integration-uncertified").count(),
+            1,
+          );
+          assert.equal(await kpis.count(), 1);
+          assert.equal(await notice.getAttribute("role"), "note");
+          assert.equal(
+            await notice.locator("#integration-uncertified-title").innerText(),
+            "Cada módulo precisa de autorização própria. Conexão ativa não significa homologação.",
+          );
+          assert.equal(
+            await notice.evaluate((node) =>
+              node.classList.contains("is-compact"),
+            ),
+            true,
+          );
+          const order = await workspace.evaluate((node) => {
+            const notice = node.querySelector(".integration-uncertified");
+            const targets = [
+              ".integration-head",
+              ".integration-kpis",
+              ".integration-actions",
+            ];
+            return targets.map((selector) => {
+              const target = node.querySelector(selector);
+              const noticeRect = notice?.getBoundingClientRect();
+              const targetRect = target?.getBoundingClientRect();
+              return {
+                selector,
+                beforeInDom: Boolean(
+                  notice &&
+                  target &&
+                  notice.compareDocumentPosition(target) &
+                    Node.DOCUMENT_POSITION_FOLLOWING,
+                ),
+                noticeBottom: noticeRect?.bottom ?? null,
+                targetTop: targetRect?.top ?? null,
+              };
+            });
+          });
+          assert.ok(
+            order.every((item) => item.beforeInDom),
+            "The single notice must precede the toolbar, KPIs and selected-connection actions in the DOM",
+          );
+          assert.ok(
+            order.every(
+              (item) =>
+                item.noticeBottom !== null &&
+                item.targetTop !== null &&
+                item.noticeBottom <= item.targetTop + 1,
+            ),
+            "The single notice must visually precede the toolbar, KPIs and connection actions",
+          );
+          entry.scopeNoticeOrder = order;
+          await capture("full-management-overview");
+          const details = notice.locator("details");
+          const summary = details.locator("summary");
+          assert.equal(await details.getAttribute("open"), null);
+          await summary.focus();
+          await page.keyboard.press("Enter");
+          assert.equal(await details.evaluate((node) => node.open), true);
+          assert.equal(await details.locator("li").count(), 3);
+          for (const text of [
+            "O checklist separa o ensaio de homologação, a revisão do aplicativo, o acesso à loja e a ativação no MaWall.",
+            "Uma aprovação de Order/Events vale para esse escopo; os demais módulos precisam de suas próprias permissões e provas.",
+            "A credencial precisa corresponder ao aplicativo e à loja autorizada. Uma conexão marcada como ativa não confirma essas etapas sozinha.",
+            "Consultar a prontidão não ativa a integração. As operações continuam sujeitas às permissões e às regras de cada ambiente.",
+            "As evidências documentadas mostram a data e o aplicativo a que pertencem.",
+          ]) {
+            assert.equal(
+              await details.getByText(text, { exact: true }).isVisible(),
+              true,
+            );
+          }
+          assert.equal(
+            await details.evaluate(
+              (node) => node.scrollHeight <= node.clientHeight + 1,
+            ),
+            true,
+            "The complete release scope cannot be vertically clipped",
+          );
+          await capture("full-management-scope-details");
+          entry.assertions.push(
+            "A selected connection in full management has exactly one compact, translated release notice before the global toolbar, KPIs and operation actions in both DOM and visual order.",
+            "Keyboard activation expands the complete release scope without clipping or losing its three limitations and evidence note.",
+          );
+        }
+        await assertRuntime();
+        entry.status = "passed";
+        continue;
+      }
       if (!variant.hub) {
         await page.locator("#integration-catalog-title").waitFor();
         await capture("catalog-entry");
@@ -647,24 +805,7 @@ try {
         entry.assertions.push(
           "Legacy area navigation preserves the unsaved opening-hours draft.",
         );
-      entry.requests = await page.evaluate(() => window.__ifoodUxRequests);
-      assert.deepEqual(
-        entry.requests.filter(
-          (request) =>
-            /^\/api\/(?:integrations|channel-prices|channel-reviews)(?:\/|$)/.test(
-              request.path,
-            ) && request.status >= 400,
-        ),
-        [],
-        "MRC read fixtures must not hide failed requests behind loading states",
-      );
-      assert.equal(
-        entry.requests.filter((r) => !["GET", "HEAD"].includes(r.method))
-          .length,
-        0,
-      );
-      assert.deepEqual(entry.errors, []);
-      assert.deepEqual(entry.externalRequests, []);
+      await assertRuntime();
       entry.status = "passed";
     } catch (error) {
       entry.status = "failed";
@@ -675,14 +816,14 @@ try {
         .catch(() => []);
     } finally {
       await context.close();
+      console.log(
+        JSON.stringify({
+          variant: variant.name,
+          status: entry.status,
+          failure: entry.failure,
+        }),
+      );
     }
-    console.log(
-      JSON.stringify({
-        variant: variant.name,
-        status: entry.status,
-        failure: entry.failure,
-      }),
-    );
   }
 } finally {
   await browser?.close();

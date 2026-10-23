@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { readCatalogSource } from "./locale-catalog.mjs";
+import { catalogValue, loadCatalogWithParts } from "./locale-catalog.mjs";
+import { registerTsxHooks } from "./testing/mount-tsx.mjs";
+
+registerTsxHooks();
 
 /**
  * Contrato das AVALIACOES DE CANAL na interface (modulo Review do iFood).
@@ -35,8 +38,20 @@ const center = read(
 );
 const css = read("../components/integrations/integrations.css");
 const realtimeRouter = read("../realtime/realtime-query-router.ts");
-const ptBR = readCatalogSource("pt-BR");
-const enUS = readCatalogSource("en-US");
+const catalogues = await Promise.all(
+  ["pt-BR", "en-US"].map(async (locale) => [
+    locale,
+    await loadCatalogWithParts(locale, ["integrations"]),
+  ]),
+);
+
+function reviewText(catalogue, name, key) {
+  const path = `integrations.center.reviews.${key}`;
+  const value = catalogValue(catalogue, path);
+  assert.equal(typeof value, "string", `${name} sem texto em ${path}`);
+  assert.ok(value.trim().length > 0, `${name} com texto vazio em ${path}`);
+  return value;
+}
 
 test("api.ts declares the three review routes exactly as the backend serves them", () => {
   assert.match(
@@ -186,12 +201,17 @@ test("the answer flow is honest: queued != published, 409 has its own text", () 
   // Sucesso do POST fala em FILA, nao em publicacao no iFood.
   assert.match(panel, /channel-review-queued/);
   assert.match(panel, /reviews\.queued/);
-  for (const [name, catalogue] of [
-    ["pt-BR", ptBR],
-    ["en-US", enUS],
-  ]) {
-    const block = catalogue.slice(catalogue.indexOf("      reviews: {"));
-    assert.match(block.slice(0, 4000), /queued:/, `${name} sem a chave queued`);
+  for (const [name, catalogue] of catalogues) {
+    assert.notEqual(
+      reviewText(catalogue, name, "queued"),
+      reviewText(catalogue, name, "delivery.SENT"),
+      `${name}: enfileirada e publicada precisam de mensagens distintas`,
+    );
+    assert.notEqual(
+      reviewText(catalogue, name, "alreadyAnswered"),
+      reviewText(catalogue, name, "answerError"),
+      `${name}: 409 precisa de texto proprio, nao o erro generico`,
+    );
   }
   // 409 = ja respondida: ramo dedicado, nao o texto generico de erro.
   assert.match(
@@ -265,14 +285,21 @@ test("`count` is never the interpolation variable (i18next reserves it)", () => 
   // Passar `count` ativaria pluralizacao e exigiria as variantes _one/_other
   // nos dois catalogos; a chave sem variante renderiza a chave crua.
   assert.match(panel, /countLabel", \{\s*total: summary\.count,\s*\}/);
-  for (const catalogue of [ptBR, enUS]) {
-    const block = catalogue.slice(
-      catalogue.indexOf("      reviews: {"),
-      catalogue.indexOf("      readiness: {"),
+  for (const [name, catalogue] of catalogues) {
+    // Resolve o objeto usado pela tela, incluindo mensagens aninhadas. Buscar
+    // o primeiro "reviews: {" tambem encontra workspace.tasks.reviews e acaba
+    // incluindo textos de outras areas que podem usar plurais legitimamente.
+    const reviews = catalogValue(catalogue, "integrations.center.reviews");
+    assert.ok(reviews && typeof reviews === "object", `${name} sem reviews`);
+    assert.doesNotMatch(
+      JSON.stringify(reviews),
+      /\{\{\s*count(?:\s*,[^}]*)?\s*\}\}/,
+      `${name}: nenhuma string de avaliacoes pode interpolar {{count}}`,
     );
-    assert.ok(
-      !block.includes("{{count}}"),
-      "nenhuma string de avaliacoes pode interpolar {{count}}",
+    assert.match(
+      reviewText(catalogue, name, "countLabel"),
+      /\{\{\s*total\s*\}\}/,
+      `${name}: a contagem deve interpolar total sem ativar pluralizacao`,
     );
   }
 });
@@ -299,71 +326,62 @@ test("the realtime router invalidates the review key on channel.review", () => {
 
 test("every review string exists in BOTH catalogues", () => {
   const keys = [
-    "title:",
-    "subtitle:",
-    "filtersAria:",
-    "unanswered:",
-    "answered:",
-    "all:",
-    "minRatingLabel:",
-    "minRatingAny:",
-    "minRatingOption:",
-    "summaryUnavailable:",
-    "averageUnknown:",
-    "countLabel:",
-    "countUnknown:",
-    "distributionUnavailable:",
-    "ratingAria:",
-    "ratingMissing:",
-    "anonymous:",
-    "noOrder:",
-    "noComment:",
-    "answerLabel:",
-    "answerTextMissing:",
-    "answerCta:",
-    "answerFieldLabel:",
-    "answerPlaceholder:",
-    "counter:",
-    "send:",
-    "sending:",
-    "queued:",
-    "answerError:",
-    "alreadyAnswered:",
-    "answerLocked:",
-    "loading:",
-    "loadError:",
-    "empty:",
-    "emptyUnanswered:",
-    "previous:",
-    "next:",
-    "pageOf:",
-    "ALREADY_ANSWERED:",
-    "policyLink:",
-    "rules:",
-    "deadline:",
-    "deadlineOver:",
-    "deadlineUnknown:",
-    "editWindow:",
-    "partnerCheck:",
-    "partnerChecking:",
-    "partnerAnswered:",
-    "partnerUnanswered:",
-    "partnerUnavailable:",
-    "partnerGone:",
-    "partnerError:",
+    "title",
+    "subtitle",
+    "filtersAria",
+    "filter.unanswered",
+    "filter.answered",
+    "filter.all",
+    "minRatingLabel",
+    "minRatingAny",
+    "minRatingOption",
+    "summaryUnavailable",
+    "averageUnknown",
+    "countLabel",
+    "countUnknown",
+    "distributionUnavailable",
+    "ratingAria",
+    "ratingMissing",
+    "anonymous",
+    "noOrder",
+    "noComment",
+    "answerLabel",
+    "answerTextMissing",
+    "answerCta",
+    "answerFieldLabel",
+    "answerPlaceholder",
+    "counter",
+    "send",
+    "sending",
+    "queued",
+    "answerError",
+    "alreadyAnswered",
+    "answerLocked",
+    "loading",
+    "loadError",
+    "empty",
+    "emptyUnanswered",
+    "previous",
+    "next",
+    "pageOf",
+    "delivery.ALREADY_ANSWERED",
+    "policyLink",
+    "rules",
+    "deadline",
+    "deadlineOver",
+    "deadlineUnknown",
+    "editWindow",
+    "partnerCheck",
+    "partnerChecking",
+    "partnerAnswered",
+    "partnerUnanswered",
+    "partnerUnavailable",
+    "partnerGone",
+    "partnerError",
   ];
-  for (const [name, catalogue] of [
-    ["pt-BR", ptBR],
-    ["en-US", enUS],
-  ]) {
-    const start = catalogue.indexOf("      reviews: {");
-    assert.ok(start > -1, `${name} sem o bloco reviews`);
-    const block = catalogue.slice(
-      start,
-      catalogue.indexOf("      readiness: {"),
-    );
+  for (const [name, catalogue] of catalogues) {
     for (const key of keys) {
-      assert.ok(block.includes(key), `${name} sem a chave ${key} em reviews`);
+      reviewText(catalogue, name, key);
     }
   }
 });

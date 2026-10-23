@@ -922,7 +922,9 @@ export function IntegrationManagementCenter({
       {/* Evidence belongs to an application/module and is distinct from store
           authorization or runtime activation. Never assert that every provider
           lacks homologation or credentials from a static banner. */}
-      {!selected && <IntegrationScopeNote />}
+      {(!selected || !ifoodManagementOnly) && (
+        <IntegrationScopeNote compact={Boolean(selected)} />
+      )}
 
       {/* The read-only diagnosis remains useful when the write-gated connection
           list is unavailable. It never offers actions without a selected row. */}
@@ -1131,7 +1133,7 @@ export function IntegrationManagementCenter({
                 })()}
               </header>
 
-              <IntegrationScopeNote compact />
+              {ifoodManagementOnly && <IntegrationScopeNote compact />}
 
               {(!hubExperience || activeTab === "overview") && (
                 <IntegrationWorkspaceGuide
