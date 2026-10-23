@@ -1,0 +1,365 @@
+{
+  "schema": 1,
+  "status": "passed",
+  "observedAt": "2026-10-23T07:43:31.167Z",
+  "sourceSha": "fcdcaef6892b422ce5254c611c678f6a365442b3",
+  "scope": "Fresh compiled browser validation after the four failures in the 17ebf13c full gate; full repository attestation remains separate.",
+  "distSha256": "ff895f3e515e7865e75a8aa152c822fe44cad1cf298d0a79c618a502ddca8c47",
+  "scriptsSha256": "bd6472716f9ddbecac260834fa1f716b5c97f85c9c1e0931c40b522a268e3cb1",
+  "manifest": {
+    "path": "artifacts/fiscal-completion-20261021/browser-linux/ux-final-fcdcaef6-20261023/manifest.json",
+    "sha256": "5ef32c8ab81494a86adb5b3d84d5821b128685ce69dfb1116e3f2b634058f861"
+  },
+  "proofs": [
+    {
+      "name": "ifood",
+      "status": "passed",
+      "checks": 10,
+      "screenshots": 68,
+      "syntheticWrites": 0,
+      "externalRequests": 0,
+      "javascriptErrors": 0,
+      "report": {
+        "path": "artifacts/fiscal-completion-20261021/ifood-browser-ux-final-fcdcaef6-20261023/evidence/run/report.json",
+        "sha256": "e8648459e54a394d5e6a8761d10688d101d483ea64657ffa2acbbefaec425b76"
+      },
+      "execution": {
+        "path": "artifacts/fiscal-completion-20261021/ifood-browser-ux-final-fcdcaef6-20261023/execution.json",
+        "sha256": "785c83aede041be545622231ccf8d52109be88bf06aaf387b6e0248bae35f3b6"
+      },
+      "cases": [
+        {
+          "variant": "desktop-light-legacy",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark-legacy",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light-legacy",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark-legacy",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-light-hub",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark-hub",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-light-full-management-notice",
+          "status": "passed"
+        },
+        {
+          "variant": "mobile-light-full-management-restriction",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark-full-management-notice",
+          "status": "passed"
+        },
+        {
+          "variant": "mobile-dark-full-management-restriction",
+          "status": "passed"
+        }
+      ],
+      "limits": [
+        "Synthetic API responses exercise the compiled interface; no backend permission or provider certification is implied.",
+        "All API writes are refused. No production, billing, fiscal or partner mutation is performed.",
+        "Full-management notice cases enable the broad capability only in the isolated browser fixture; mobile cases verify the existing administrative-width restriction.",
+        "Chromium on Linux does not certify Safari or physical Apple hardware."
+      ]
+    },
+    {
+      "name": "catalog",
+      "status": "passed",
+      "checks": 6,
+      "screenshots": 26,
+      "syntheticWrites": 28,
+      "externalRequests": 0,
+      "javascriptErrors": 0,
+      "report": {
+        "path": "artifacts/fiscal-completion-20261021/catalog-browser-ux-final-fcdcaef6-20261023/evidence/run/report.json",
+        "sha256": "67a22010e0573b39b28b7b8a1dfeabf6d85917dbcbd5bcfbe1a728e951e6ccec"
+      },
+      "execution": {
+        "path": "artifacts/fiscal-completion-20261021/catalog-browser-ux-final-fcdcaef6-20261023/execution.json",
+        "sha256": "80e1f1e0a159a0b2341d317dba1e6a3dab70ceb4da55e9254e49136755ab5f5e"
+      },
+      "cases": [
+        {
+          "variant": "desktop-light",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark",
+          "status": "passed"
+        },
+        {
+          "variant": "mobile-light",
+          "status": "passed",
+          "scope": "Existing mobile restriction only; catalog operations require at least 768 CSS pixels."
+        },
+        {
+          "variant": "mobile-dark",
+          "status": "passed",
+          "scope": "Existing mobile restriction only; catalog operations require at least 768 CSS pixels."
+        }
+      ],
+      "limits": [
+        "The production build runs against synthetic local API responses, including MFA and CAS failures.",
+        "Backend permissions, transaction isolation and audit writes require separate server/PostgreSQL tests.",
+        "No real login, partner request, fiscal emission, deployment or physical Apple device is exercised.",
+        "Screenshots and geometry establish only the inspected browser layouts; no visual baseline is changed."
+      ]
+    },
+    {
+      "name": "fiscal",
+      "status": "passed",
+      "checks": 24,
+      "screenshots": 84,
+      "syntheticWrites": 0,
+      "externalRequests": 0,
+      "javascriptErrors": 0,
+      "report": {
+        "path": "artifacts/fiscal-completion-20261021/fiscal-browser-ux-final-fcdcaef6-20261023/evidence/run/report.json",
+        "sha256": "157f57cf6b600de784228c2b662bd76e64a303aef10c95b1d808984a48237884"
+      },
+      "execution": {
+        "path": "artifacts/fiscal-completion-20261021/fiscal-browser-ux-final-fcdcaef6-20261023/execution.json",
+        "sha256": "a31f2d425660e96fdf9f2cfbb3318e9fc270684a99e29bb582933c39e161025e"
+      },
+      "cases": [
+        {
+          "variant": "desktop-light",
+          "scenario": "blocked",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-light",
+          "scenario": "ready",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-light",
+          "scenario": "homologation",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-light",
+          "scenario": "readonly",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-light",
+          "scenario": "noaccess",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-light",
+          "scenario": "unsupported-year",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark",
+          "scenario": "blocked",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark",
+          "scenario": "ready",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark",
+          "scenario": "homologation",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark",
+          "scenario": "readonly",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark",
+          "scenario": "noaccess",
+          "status": "passed"
+        },
+        {
+          "variant": "desktop-dark",
+          "scenario": "unsupported-year",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light",
+          "scenario": "blocked",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light",
+          "scenario": "ready",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light",
+          "scenario": "homologation",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light",
+          "scenario": "readonly",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light",
+          "scenario": "noaccess",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-light",
+          "scenario": "unsupported-year",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark",
+          "scenario": "blocked",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark",
+          "scenario": "ready",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark",
+          "scenario": "homologation",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark",
+          "scenario": "readonly",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark",
+          "scenario": "noaccess",
+          "status": "passed"
+        },
+        {
+          "variant": "tablet-dark",
+          "scenario": "unsupported-year",
+          "status": "passed"
+        }
+      ],
+      "limits": [
+        "Interface compilada real com API simulada, dados sintéticos e rede Docker desativada; não prova autenticação nem autorização no backend.",
+        "Nenhum cadastro no emissor, certificado real, emissão, inutilização, consulta a provedor ou ativação fiscal foi executado.",
+        "Chromium Linux em desktop/tablet; não comprova Safari, hardware Apple, impressão física, SEFAZ ou produção.",
+        "Configuração e leitura do formulário foram verificadas. Persistência real, MFA e idempotência fiscal permanecem cobertas por testes separados, fora deste ensaio."
+      ]
+    }
+  ],
+  "browser": {
+    "path": "artifacts/fiscal-completion-20261021/browser-linux/ux-final-fcdcaef6-20261023/evidence/ux-final-fcdcaef6-20261023/final.json",
+    "sha256": "035b9cedd557e6c7691ed5b3520f946dbdd3b2817ab1ea9c3f9a7a301783e7f4",
+    "status": "passed",
+    "totalCases": 370,
+    "fingerprints": {
+      "sourceSha": "fcdcaef6892b422ce5254c611c678f6a365442b3",
+      "distSha256": "ff895f3e515e7865e75a8aa152c822fe44cad1cf298d0a79c618a502ddca8c47",
+      "baselineSetSha256": "e60d40f95ed09c9bbc50f8182bd6982fc07174895a678c444ec636fe977e0c5a",
+      "policySha256": "0e8184f3c3d741575e80209696514f5708f05a39dd48c4519a69ddac7f642769",
+      "chrome": {
+        "browser": "Chrome/154.0.8037.97",
+        "protocolVersion": "1.3",
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/154.0.0.0 Safari/537.36",
+        "v8Version": "15.4.80.20",
+        "webKitVersion": "537.36 (@b510e9d7cd3a2fbd78d0ddc42234103206c5f78d)"
+      },
+      "chromeSha256": "cb31e5d4093235d2dcb77206c12f9b95cd8c9d3341a0e48b1c06a02005c36eba",
+      "baselines": {
+        "light": {
+          "path": "scripts/baselines/web-browser-quality.json",
+          "sha256": "b4c602281c8ccec51412530c1f8628045c02bfb8041d7a220e2985a9244f5206"
+        },
+        "dark": {
+          "path": "scripts/baselines/web-browser-quality.dark.json",
+          "sha256": "57265d846e023f715c348a05b0d3811ed99a63f7400e14dae89c286617249fb1"
+        }
+      }
+    },
+    "themes": {
+      "light": {
+        "cases": 185,
+        "baselineMode": "verified"
+      },
+      "dark": {
+        "cases": 185,
+        "baselineMode": "verified"
+      }
+    }
+  },
+  "corrections": [
+    "Review contract tests now load exact real translation objects instead of ambiguous source slices; product translations unchanged.",
+    "Fiscal animation selectors use explicit scoped classes, restoring the original CSS budget; computed styles match in eight scenarios.",
+    "The release notice precedes KPIs in the full selected-connection workspace; real React render regression covers both locales and all four selection/mode combinations.",
+    "New compiled browser coverage exercises the full selected-connection workspace and preserves the existing mobile restriction."
+  ],
+  "correctionLogs": [
+    {
+      "path": "artifacts/fiscal-completion-20261021/ux-reviews-contract-after-fix.log",
+      "sha256": "2095c5fc0ba8af0566ae153d8df0698ab2a0eb30627f3ead69d4082d1fb75e5c"
+    },
+    {
+      "path": "artifacts/fiscal-completion-20261021/fiscal-css-indexed-selectors-focused.log",
+      "sha256": "f29896d144fd7dae249247ce93c4d1ac20a8a3fb5e7e87f2049199c9e91e2e73"
+    },
+    {
+      "path": "artifacts/fiscal-completion-20261021/fiscal-css-indexed-selectors-proof/report.json",
+      "sha256": "d94c11165d47f31eb97ab2f1e0ea109c2ee651830fb9d80789bb6b50879a545c"
+    },
+    {
+      "path": "artifacts/fiscal-completion-20261021/integration-scope-notice-red-render-17ebf13c.log",
+      "sha256": "229ede02ead29b7ee5126cfc3881f2693178a42a73dad49023655204d6c6da30"
+    },
+    {
+      "path": "artifacts/fiscal-completion-20261021/integration-scope-notice-green-17ebf13c.log",
+      "sha256": "0081099b29cc7a4ac31192b1c905babf23ceb024a70601ae45b2039a141c3943"
+    }
+  ],
+  "preservedPreviousUiEvidence": {
+    "path": "docs/releases/evidence/ux/20261023-ifood-fiscal.json",
+    "sha256": "1cf0d411434e3f77788bbb8f564b40304abda9c5323feaf7df5baa4904db9a06",
+    "sourceSha": "355e7cedf20aa7c8a49df474d9e774c816ec9048",
+    "limitation": "This earlier UI PASS does not cover the later warning-order fix."
+  },
+  "preservedFailedGate": {
+    "path": "artifacts/fiscal-completion-20261021/gate-ux-17ebf13c-interruption.json",
+    "sha256": "ceb3ac64998ae231c6a5b5d21ef017af573c66e2078f9909fd9367fde2a9ddf1",
+    "status": "INTERRUPTED_AFTER_CONFIRMED_FRONTEND_FAILURE",
+    "sourceSha": "17ebf13c0e9c10122aea9665bef38b42e5daf0de",
+    "reason": "Preserve failing evidence and correct tests/CSS before a fresh full attestation. No PASS attestation issued."
+  },
+  "deploymentMutations": 0,
+  "providerRequests": 0,
+  "limits": [
+    "Full repository gate and security attestations are recorded separately by exact SHA.",
+    "Synthetic API fixtures are not production or partner persistence proof.",
+    "No SEFAZ/iFood homologation, physical Safari or printer certification is claimed.",
+    "Fiscal tax rules for 2027 remain unimplemented; the validity block is preserved."
+  ]
+}
