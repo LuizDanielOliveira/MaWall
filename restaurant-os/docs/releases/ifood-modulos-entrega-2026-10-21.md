@@ -117,6 +117,36 @@ fechado. Não monta os painéis nem dispara leituras de financeiro, webhooks ou
 saúde ampla nesse modo. Publicar catálogo continua exigindo as permissões de
 cardápio, além da autorização da integração.
 
+## Ordem dos comandos de pedido entre processadores
+
+O claim do ciclo de vida do pedido verifica o predecessor do mesmo pedido,
+loja e conexão em uma transação curta. O bloqueio termina antes da chamada
+HTTP. Um preparo ainda em andamento, com nova tentativa adiada ou resultado
+não confirmado impede que outro processador envie o despacho seguinte. A
+ordenação continua sendo a do diário (`createdAt`, com desempate por
+`sequence`); não são criadas etapas que nunca foram solicitadas.
+
+A eleição retira os sucessores bloqueados antes de limitar o lote, incluindo
+predecessores de revisões antigas da conexão. Assim, pedidos independentes
+continuam avançando. Cancelamento e confirmação de recebimento de eventos
+mantêm seus fluxos próprios; as barreiras de publicação de catálogo não são
+substituídas por esse controle.
+
+Uma tentativa interrompida durante o envio não volta automaticamente para a
+fila quando a política do comando exige confirmação. O claim vencido passa a
+falha com resultado desconhecido, preservando o bloqueio do sucessor até a
+reconciliação. Somente os tipos declarados seguros para repetição, como o ACK
+dos eventos, podem ser reenfileirados automaticamente por esse mecanismo.
+
+Um evento confirmado de pedido pronto ou despachado pode satisfazer a intenção
+de preparo que já foi ultrapassada no parceiro. O recibo registra a origem
+`partner-event`, sem alegar que o POST local provocou o resultado. Essa prova
+também prevalece sobre uma resposta tardia da tentativa em andamento. Falha,
+timeout ou rejeição, isoladamente, não são confirmação e não autorizam um
+novo envio cego. A interpretação se apoia nos [eventos oficiais do
+iFood](https://developer.ifood.com.br/en-US/docs/food/guides/modules/order/events)
+e no [fluxo de pedidos](https://developer.ifood.com.br/en-US/docs/food/guides/modules/order/workflow).
+
 ## Evidência e limites
 
 Foram executados testes de serviço, adaptador, controller e comportamento React
@@ -152,6 +182,17 @@ passou em 5 testes de comportamento. A rodada conjunta dos dois fluxos de
 PostgreSQL terminou com 32 cenários aprovados.
 O cache de catálogo não decide que um comando já enfileirado foi aplicado: uma
 resolução feita em outro worker não pode ser ignorada por um snapshot antigo.
+
+A revisão da progressão dos pedidos reproduziu, antes da correção, a
+ultrapassagem entre processadores, a ultrapassagem durante o intervalo de nova
+tentativa e o reenvio de uma tentativa interrompida. Depois do ajuste, passaram
+292 testes em seis suítes unitárias e 49 testes em quatro suítes PostgreSQL.
+Estas incluem 13 cenários novos, o piloto completo por polling, o lote de
+catálogo e a recuperação do diário. Há provas de fila cheia, revisão antiga,
+cancelamento independente, rollback, confirmação do parceiro durante o envio,
+resposta tardia e recuperação segura de ACK. O transporte externo continua
+simulado; essas provas não substituem a homologação do iFood nem a atestação
+integral do commit.
 
 O [ensaio local do schema 336](evidence/recovery-schema336-local-2026-10-22T22-44-41-077Z-summary.json)
 terminou `VERIFIED` sobre o código `92b5771b`, comparado a `66a5e170` (schema 335).
