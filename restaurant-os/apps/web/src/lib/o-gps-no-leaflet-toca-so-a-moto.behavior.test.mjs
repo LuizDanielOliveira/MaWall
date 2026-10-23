@@ -20,13 +20,13 @@ registerTsxHooks();
  * do marcador ao vivo de um entregador que andou.
  */
 
-test("V3-PER02 (Leaflet): 3 rodadas de GPS — zero vertice lido, um mapa, e o DOM escrito e so o das motos ao vivo", async (t) => {
+test("V3-PER02 (Leaflet): 10 GPS updates preserve active simulation, colour identity, geometry and scheduler", async (t) => {
   const dom = new JSDOM('<!doctype html><div id="root"></div>', {
     url: "https://mawall.test/app/delivery",
     pretendToBeVisual: true,
   });
   dom.window.matchMedia = () => ({
-    matches: true, // movimento reduzido: sem laco de animacao no meio da conta
+    matches: false,
     addEventListener() {},
     removeEventListener() {},
   });
@@ -56,6 +56,11 @@ test("V3-PER02 (Leaflet): 3 rodadas de GPS — zero vertice lido, um mapa, e o D
   // Os timers da janela (o laco das motos simuladas) so andam quando o teste
   // manda: a conta de cada rodada nao pode pegar um passo do laco por acaso.
   const queued = new Map();
+  const frames = new Map();
+  let wallNow = Math.floor(Date.now() / 1000) * 1000;
+  let elapsed = 0;
+  t.mock.method(Date, "now", () => wallNow);
+  t.mock.method(performance, "now", () => elapsed);
   let timerSeq = 0;
   dom.window.setTimeout = (callback, _delay, ...args) => {
     timerSeq += 1;
@@ -65,10 +70,20 @@ test("V3-PER02 (Leaflet): 3 rodadas de GPS — zero vertice lido, um mapa, e o D
   dom.window.clearTimeout = (id) => {
     queued.delete(id);
   };
+  dom.window.requestAnimationFrame = (callback) => {
+    const id = ++timerSeq;
+    frames.set(id, callback);
+    return id;
+  };
+  dom.window.cancelAnimationFrame = (id) => frames.delete(id);
   const runQueuedTimers = () => {
     const due = [...queued.values()];
     queued.clear();
     for (const run of due) run();
+    for (const [id, callback] of [...frames]) {
+      frames.delete(id);
+      callback(elapsed);
+    }
   };
   const globals = {
     window: dom.window,
@@ -101,9 +116,18 @@ test("V3-PER02 (Leaflet): 3 rodadas de GPS — zero vertice lido, um mapa, e o D
   const React = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { default: L } = await import("leaflet");
-  const { LeafletDeliveryMap } = await import(
-    "../components/delivery/LeafletDeliveryMap.tsx"
-  );
+  const { LeafletDeliveryMap } =
+    await import("../components/delivery/LeafletDeliveryMap.tsx");
+  const { useCourierColors } =
+    await import("../components/delivery/use-courier-colors.ts");
+  let courierColors;
+  function MapHarness(props) {
+    courierColors = useCourierColors(props.data.couriers, "light");
+    return React.createElement(LeafletDeliveryMap, {
+      ...props,
+      courierColor: courierColors,
+    });
+  }
   const { configureFormatting } = await import("../ui/formatters.ts");
   configureFormatting({
     locale: "pt-BR",
@@ -152,24 +176,21 @@ test("V3-PER02 (Leaflet): 3 rodadas de GPS — zero vertice lido, um mapa, e o D
     returnGeometry: vertices.line(delivery.returnGeometry),
   }));
   const withGps = snapshot.couriers.filter((courier) => courier.position);
-  assert.ok(withGps.length >= 3, `a fixture precisa de GPS (${withGps.length})`);
-  const courierColor = new Map(
-    snapshot.couriers.map((courier, index) => [
-      courier.id,
-      `hsl(${(index * 37) % 360} 60% 45%)`,
-    ]),
+  assert.ok(
+    withGps.length >= 3,
+    `a fixture precisa de GPS (${withGps.length})`,
   );
   const FRAME = Object.freeze({ top: 80, right: 16, bottom: 120, left: 16 });
   const onSelect = () => {};
   const round = (n) => {
-    const at = new Date(Date.parse(NOW) + n * 5_000).toISOString();
+    const at = new Date(wallNow - 1_000 + n).toISOString();
     return snapshot.couriers.map((courier) =>
       courier.position
         ? {
             ...courier,
             position: {
-              lat: courier.position.lat + n * 0.0002,
-              lng: courier.position.lng + n * 0.0002,
+              lat: courier.position.lat + n * 0.000001,
+              lng: courier.position.lng + n * 0.000001,
             },
             lastPositionAt: at,
             lastSeenAt: at,
@@ -189,9 +210,8 @@ test("V3-PER02 (Leaflet): 3 rodadas de GPS — zero vertice lido, um mapa, e o D
   const render = (couriers) =>
     React.act(async () =>
       root.render(
-        React.createElement(LeafletDeliveryMap, {
+        React.createElement(MapHarness, {
           data: dataWith(couriers),
-          courierColor,
           selectedId: null,
           onSelect,
           showDelivered: false,
@@ -220,18 +240,44 @@ test("V3-PER02 (Leaflet): 3 rodadas de GPS — zero vertice lido, um mapa, e o D
   await settle();
   assert.equal(mapsCreated, 1);
   assert.ok(vertices.reads > 0, "a primeira escrita le a geometria (controle)");
+  wallNow += 2_000;
+  elapsed += 2_000;
+  await settle();
+  const simulated = [
+    ...dom.window.document.querySelectorAll(".rd-vehicle-marker"),
+  ].filter((node) => !node.querySelector(".is-live"));
+  assert.ok(
+    simulated.some((node) => node.classList.contains("is-moving")),
+    "simulation is active",
+  );
+  const pose = () =>
+    simulated.map((node) => ({
+      node,
+      transform: node.style.transform,
+      left: node.style.left,
+      top: node.style.top,
+      bearing: node.querySelector(".rd-vehicle-art")?.style.transform,
+    }));
+  const initialPose = pose();
+  const initialColors = courierColors;
 
   const counters = [];
-  for (let n = 1; n <= 3; n += 1) {
-    // A janela da conta e o render da batida e os efeitos dele (o `act`
-    // descarrega os dois). O laco das motos simuladas anda por timer de
-    // 1 s no movimento reduzido — isso nao e da batida, e fica de fora.
+  for (let n = 1; n <= 10; n += 1) {
+    // A janela da conta e o render da batida e os efeitos dele. O relogio
+    // fica fixo e nenhum callback agendado roda no meio da conta: movimento
+    // ativo deve continuar no MESMO agendamento depois de cada batida.
     vertices.reset();
     spy.reset();
     spy.resume();
     loopStarts = 0;
+    const timerIds = [...queued.keys()],
+      frameIds = [...frames.keys()];
     await render(round(n));
     spy.pause();
+    assert.deepEqual([...queued.keys()], timerIds, `GPS ${n}: same timers`);
+    assert.deepEqual([...frames.keys()], frameIds, `GPS ${n}: same RAF`);
+    assert.equal(courierColors, initialColors, `GPS ${n}: same colours`);
+    assert.deepEqual(pose(), initialPose, `GPS ${n}: pose and nodes intact`);
     const liveRoots = [
       ...dom.window.document.querySelectorAll(".leaflet-marker-icon"),
     ].filter((icon) => icon.querySelector(".rd-veh.is-live"));
@@ -262,11 +308,14 @@ test("V3-PER02 (Leaflet): 3 rodadas de GPS — zero vertice lido, um mapa, e o D
       loopRestarts: loopStarts,
       live: liveRoots.length,
     });
-    await settle();
   }
   console.log(`[V3-PER02 Leaflet] ${JSON.stringify(counters)}`);
   for (const entry of counters) {
-    assert.equal(entry.vertexReads, 0, `rodada ${entry.round}: ${entry.vertexReads} vertices lidos`);
+    assert.equal(
+      entry.vertexReads,
+      0,
+      `rodada ${entry.round}: ${entry.vertexReads} vertices lidos`,
+    );
     assert.equal(
       entry.outsideLive,
       0,
@@ -277,7 +326,22 @@ test("V3-PER02 (Leaflet): 3 rodadas de GPS — zero vertice lido, um mapa, e o D
       0,
       `rodada ${entry.round}: a batida derrubou e reergueu o laco das motos simuladas`,
     );
-    assert.ok(entry.live >= withGps.length, "cada entregador com GPS tem a moto ao vivo");
+    assert.ok(
+      entry.live >= withGps.length,
+      "cada entregador com GPS tem a moto ao vivo",
+    );
   }
   assert.equal(mapsCreated, 1, "o GPS criou outro mapa");
+  wallNow += 5_000;
+  elapsed += 5_000;
+  await settle();
+  assert.ok(
+    pose().some(
+      (after, index) =>
+        after.transform !== initialPose[index].transform ||
+        after.left !== initialPose[index].left ||
+        after.top !== initialPose[index].top,
+    ),
+    "the same simulated markers keep moving",
+  );
 });

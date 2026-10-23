@@ -5,6 +5,7 @@ import {
   flush,
   loadComponent,
   mount,
+  React,
 } from "./test-support/component-harness.mjs";
 import { createFakeMapboxGl } from "./testing/fake-mapbox-gl.mjs";
 import {
@@ -47,7 +48,7 @@ const ZONES = [
   "--ros-danger",
 ];
 
-async function fixture(t, { motionClock = null } = {}) {
+async function fixture(t, { motionClock = null, mixedGps = false } = {}) {
   document.documentElement.dataset.theme = "light";
   const restoreTokens = materializeDeliveryThemeTokens(window);
   t.after(restoreTokens);
@@ -71,7 +72,7 @@ async function fixture(t, { motionClock = null } = {}) {
     }),
     false,
   );
-  if (motionClock)
+  if (motionClock && !mixedGps)
     snapshot.couriers = snapshot.couriers.map((courier) => ({
       ...courier,
       position: null,
@@ -86,13 +87,17 @@ async function fixture(t, { motionClock = null } = {}) {
       "../../lib/mapbox-gl-loader": { loadMapboxGl: async () => fake.gl },
     },
   );
-  const colors = (theme) =>
-    new Map(
-      snapshot.couriers.map((courier, index) => [
-        courier.id,
-        deliveryThemeToken(theme, COURIERS[index % COURIERS.length]),
-      ]),
-    );
+  const { useCourierColors } = loadComponent(
+    "components/delivery/use-courier-colors.ts",
+  );
+  let currentColors;
+  function MapHarness({ themeName, ...mapProps }) {
+    currentColors = useCourierColors(mapProps.couriers, themeName);
+    return React.createElement(MapboxDeliveryMap, {
+      ...mapProps,
+      courierColor: currentColors,
+    });
+  }
   const location = [snapshot.origin.lng, snapshot.origin.lat];
   const line = [location, [location[0] + 0.01, location[1] + 0.01]];
   const selected = [];
@@ -104,7 +109,7 @@ async function fixture(t, { motionClock = null } = {}) {
     deliveries: snapshot.deliveries,
     runs: snapshot.runs,
     couriers: snapshot.couriers,
-    courierColor: colors("light"),
+    themeName: "light",
     selectedId: null,
     onSelect: (id) => selected.push(id),
     showDelivered: false,
@@ -138,7 +143,7 @@ async function fixture(t, { motionClock = null } = {}) {
       },
     ],
   };
-  const app = await mount(MapboxDeliveryMap, props);
+  const app = await mount(MapHarness, props);
   await flush();
   const map = fake.created[0];
   assert.ok(map);
@@ -158,7 +163,7 @@ async function fixture(t, { motionClock = null } = {}) {
     await act(async () => {
       document.documentElement.dataset.theme = value;
     });
-    await render({ courierColor: colors(value) });
+    await render({ themeName: value });
   }
   function assertPalette(value) {
     const pins = map.getSource("rd-pins-light").data.features;
@@ -220,7 +225,17 @@ async function fixture(t, { motionClock = null } = {}) {
         value === "dark" ? "rgb(246, 243, 238)" : "rgb(24, 21, 19)",
       );
   }
-  return { app, map, fake, snapshot, render, theme, selected, assertPalette };
+  return {
+    app,
+    map,
+    fake,
+    snapshot,
+    render,
+    theme,
+    selected,
+    assertPalette,
+    colors: () => currentColors,
+  };
 }
 
 test("distinct warm themes change one SDK config and appearance, never GeoJSON, camera, marker nodes or motion pose", async (t) => {
@@ -318,7 +333,7 @@ test("distinct warm themes change one SDK config and appearance, never GeoJSON, 
   assert.equal(f.selected.length, 1, "the same marker remains interactive");
 });
 
-test("active motion keeps pose, bearing, progress and its timer through a distinct theme change", async (t) => {
+test("active motion preserves its scheduler, pose and phase through ten GPS updates and a distinct theme change", async (t) => {
   const clock = { now: Date.now(), elapsed: 0 };
   let nextId = 0;
   const frames = new Map(),
@@ -351,7 +366,7 @@ test("active motion keeps pose, bearing, progress and its timer through a distin
       }
     });
   };
-  const f = await fixture(t, { motionClock: clock });
+  const f = await fixture(t, { motionClock: clock, mixedGps: true });
   for (let step = 0; step < 8; step++) await advance(125);
   const initialPaintsAt = f.map.paints.length;
   for (let step = 0; step < 8; step++) await advance(125);
@@ -392,8 +407,50 @@ test("active motion keeps pose, bearing, progress and its timer through a distin
     "exercise an in-progress route, not an arrived vehicle",
   );
   const timerIds = [...timers.keys()],
+    frameIds = [...frames.keys()],
     dataWrites = new Map(f.map.setDataCalls),
     cameraAt = f.map.camera.length;
+  const initialColors = f.colors();
+  const flowPhase = f.map.getLayer("rd-routes-flow").paint["line-dasharray"];
+  const liveCouriers = f.snapshot.couriers.filter(
+    (courier) => courier.position,
+  );
+  assert.ok(
+    liveCouriers.length > 0,
+    "exercise GPS alongside simulated vehicles",
+  );
+  for (let round = 1; round <= 10; round++) {
+    await f.render({
+      couriers: f.snapshot.couriers.map((courier) =>
+        courier.position
+          ? {
+              ...courier,
+              position: {
+                lat: courier.position.lat + round * 0.000001,
+                lng: courier.position.lng + round * 0.000001,
+              },
+              lastPositionAt: new Date(clock.now - 1_000 + round).toISOString(),
+            }
+          : courier,
+      ),
+    });
+    assert.equal(f.colors(), initialColors, `GPS ${round}: colour identity`);
+    assert.deepEqual([...timers.keys()], timerIds, `GPS ${round}: same timer`);
+    assert.deepEqual([...frames.keys()], frameIds, `GPS ${round}: same RAF`);
+    assert.deepEqual(pose(), beforePose, `GPS ${round}: simulated pose intact`);
+    assert.deepEqual(trim(), beforeTrim, `GPS ${round}: progress intact`);
+    assert.deepEqual(
+      f.map.getLayer("rd-routes-flow").paint["line-dasharray"],
+      flowPhase,
+      `GPS ${round}: flow phase intact`,
+    );
+    assert.deepEqual(
+      f.map.setDataCalls,
+      dataWrites,
+      `GPS ${round}: no geometry`,
+    );
+    assert.equal(f.map.camera.length, cameraAt, `GPS ${round}: camera intact`);
+  }
   await f.theme("dark");
   assert.deepEqual(
     pose(),
@@ -440,6 +497,83 @@ test("active motion keeps pose, bearing, progress and its timer through a distin
   );
   t.diagnostic(
     `8 motion steps before/after theme: ${initialFramePaints}/${framePaints.length} paints; appearance paints per frame: 0`,
+  );
+  const live = liveCouriers[0];
+  const liveMarker = f.fake
+    .aliveMarkers()
+    .find((marker) => marker.element.querySelector(".rd-veh.is-live"));
+  const darkColors = f.colors();
+  await f.render({
+    couriers: f.snapshot.couriers.map((courier) => ({
+      ...courier,
+      ...(courier.id === live.id
+        ? { name: "Nome Corrigido", vehicle: "CAR" }
+        : {}),
+    })),
+  });
+  assert.equal(
+    f.colors(),
+    darkColors,
+    "profile changes do not recolour the fleet",
+  );
+  assert.ok(liveMarker.onMap, "the live marker is retained");
+  assert.ok(
+    liveMarker.element.querySelector(".rd-veh-glass"),
+    "the new vehicle is rendered",
+  );
+  assert.equal(
+    liveMarker.element.querySelector(".rd-veh-tag b").textContent,
+    "NC",
+  );
+  assert.deepEqual(
+    f.map.setDataCalls,
+    dataWrites,
+    "profile updates do not resend geometry",
+  );
+  const run = f.snapshot.runs.find((run) => {
+    const progress = f.map.getLayer(`rd-veh-${run.id}-traveled`)?.paint[
+      "line-trim-offset"
+    ]?.[0];
+    return (
+      progress > 0 &&
+      progress < 1 &&
+      f.snapshot.couriers.some(
+        (courier) => courier.id === run.courierId && !courier.position,
+      )
+    );
+  });
+  assert.ok(run, "exercise a simulated courier profile change");
+  const vehicle = f.snapshot.couriers.find(
+    (courier) => courier.id === run.courierId,
+  );
+  const nextVehicle = vehicle.vehicle === "CAR" ? "BIKE" : "CAR";
+  const beforeVehicleTimers = [...timers.keys()];
+  await f.render({
+    couriers: f.snapshot.couriers.map((courier) =>
+      courier.id === vehicle.id
+        ? { ...courier, vehicle: nextVehicle }
+        : courier,
+    ),
+  });
+  assert.notDeepEqual(
+    [...timers.keys()],
+    beforeVehicleTimers,
+    "a real vehicle change is reconciled and rearms simulation",
+  );
+  assert.equal(f.colors(), darkColors);
+  assert.deepEqual(
+    f.map.setDataCalls,
+    dataWrites,
+    "vehicle changes reuse route geometry",
+  );
+  const progressBefore = f.map.getLayer(`rd-veh-${run.id}-traveled`).paint[
+    "line-trim-offset"
+  ][0];
+  for (let step = 0; step < 80; step++) await advance(125);
+  assert.ok(
+    f.map.getLayer(`rd-veh-${run.id}-traveled`).paint["line-trim-offset"][0] >
+      progressBefore,
+    "changed vehicle continues along the same route",
   );
 });
 

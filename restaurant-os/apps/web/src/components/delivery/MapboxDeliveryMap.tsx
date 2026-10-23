@@ -3592,7 +3592,6 @@ export const MapboxDeliveryMap = memo(
         surfaceVisible,
         clockOffsetMs,
         simSpeed,
-        courierById,
         showDelivered,
         t,
         diag,

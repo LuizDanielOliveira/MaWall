@@ -545,7 +545,12 @@ test("o rotulo do dinheiro parado nao diz que ele esta na rua", () => {
 
 test("a cor do entregador acompanha o tema", () => {
   assert.match(tela, /const themeName = useThemeName\(\);/);
-  assert.match(tela, /\}, \[data\?\.couriers, themeName\]\);/);
+  // Identity/colour behaviour is exercised with real React in
+  // courier-colors.behavior.test.mjs; here pin the page's actual wiring.
+  assert.match(
+    tela,
+    /const courierColor = useCourierColors\(\s*data\?\.couriers \?\? EMPTY_COURIERS,\s*themeName,/,
+  );
   assert.match(tela, /attributeFilter: \["data-theme"\]/);
 });
 
@@ -1913,8 +1918,8 @@ test("o Leaflet emite os mesmos sinais de movimento que o Mapbox, pelos mesmos c
     leaflet,
     /if \(!currentVehicle && settled\) \{\s*flashMarkerClass\(\s*originShape\.current\?\.marker\.getElement\(\),\s*"is-dispatch-ping",\s*"rd-dispatch-ping",/,
   );
-  /* Sai no animationend/animationcancel do keyframe nomeado; sem timer; e
-     nenhum laco novo por quadro: os dois rAF de sempre (agendar e reagendar). */
+  /* Sai no animationend/animationcancel do keyframe nomeado; sem timer;
+     a unica porta rAF pertence ao scheduler compartilhado, sem laco extra. */
   assert.match(
     leaflet,
     /if \(\(event as AnimationEvent\)\.animationName !== animationName\) return;/,
@@ -1924,8 +1929,9 @@ test("o Leaflet emite os mesmos sinais de movimento que o Mapbox, pelos mesmos c
   assert.doesNotMatch(leaflet, /setTimeout\([^)]*classList/);
   assert.equal(
     (leaflet.match(/window\.requestAnimationFrame\(tick\)/g) ?? []).length,
-    2,
+    1,
   );
+  assert.match(leaflet, /const loop = createMapAnimationLoop\(/);
   /* O sinal rapido pausa parado nos dois motores. */
   assert.match(
     folha,
