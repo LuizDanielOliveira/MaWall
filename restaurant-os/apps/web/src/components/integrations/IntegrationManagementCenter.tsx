@@ -99,6 +99,11 @@ import { IntegrationReadinessPanel } from "./IntegrationReadinessPanel";
 import type { ReadinessAction } from "../../lib/integration-readiness";
 import { WebhookDeliveryPortal } from "./WebhookDeliveryPortal";
 import { IntegrationTabNav } from "./IntegrationTabNav";
+import {
+  IntegrationAreaHeading,
+  IntegrationLegacyNav,
+  IntegrationWorkspaceGuide,
+} from "./IntegrationWorkspaceGuide";
 import { CursorPager } from "./CursorPager";
 import {
   advanceCursor,
@@ -116,6 +121,7 @@ import { normalizeLegacyCursorPage } from "./legacy-cursor-page.js";
 import "../commercial/commercial.css";
 import "./integrations.css";
 import "./ifood-onboarding.css";
+import "./integration-workspace.css";
 
 import type { IntegrationCenterProps as Props } from "./IntegrationCenter";
 type ActivityView = "summary" | "receipts" | "commands" | "webhooks";
@@ -895,33 +901,30 @@ export function IntegrationManagementCenter({
   ).length;
 
   return (
-    <section className="integration-page" aria-labelledby="integrations-title">
-      <h2 id="integrations-title" className="ros-sr-only">
-        {t("integrations.center.title")}
-      </h2>
+    <section
+      className={`integration-page integration-workspace${selected ? " has-selected-connection" : ""}`}
+      aria-labelledby="integrations-title"
+    >
+      {selected ? (
+        <h2 id="integrations-title" className="ros-sr-only">
+          {t("integrations.center.title")}
+        </h2>
+      ) : (
+        <div className="integration-workspace-heading">
+          <span className="ifood-eyebrow">
+            {t("integrations.center.workspace.eyebrow")}
+          </span>
+          <h2 id="integrations-title">{t("integrations.center.title")}</h2>
+          <p>{t("integrations.center.workspace.subtitle")}</p>
+        </div>
+      )}
 
       {/* Evidence belongs to an application/module and is distinct from store
           authorization or runtime activation. Never assert that every provider
           lacks homologation or credentials from a static banner. */}
-      <section
-        className="integration-uncertified"
-        role="note"
-        aria-labelledby="integration-uncertified-title"
-      >
-        <AlertTriangle size={16} aria-hidden="true" />
-        <div>
-          <strong id="integration-uncertified-title">
-            {t("integrations.center.uncertified.title")}
-          </strong>
-          <p>{t("integrations.center.uncertified.decision")}</p>
-          <ul>
-            <li>{t("integrations.center.uncertified.notHomologated")}</li>
-            <li>{t("integrations.center.uncertified.noCredential")}</li>
-            <li>{t("integrations.center.uncertified.cost")}</li>
-          </ul>
-          <code>{t("integrations.center.uncertified.docLink")}</code>
-        </div>
-      </section>
+      {(!selected || !ifoodManagementOnly) && (
+        <IntegrationScopeNote compact={Boolean(selected)} />
+      )}
 
       {/* The read-only diagnosis remains useful when the write-gated connection
           list is unavailable. It never offers actions without a selected row. */}
@@ -932,9 +935,21 @@ export function IntegrationManagementCenter({
         role="group"
         aria-label={t("integrations.center.headActionsAria")}
       >
-        <span className="cc-kicker">
-          <PlugZap size={13} /> {t("integrations.center.shadowMode")}
-        </span>
+        {selected && hubExperience ? (
+          <button
+            type="button"
+            className="integration-back-link"
+            onClick={openHub}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            {t("integrations.center.hub.backToHub")}
+          </button>
+        ) : (
+          <span className="cc-kicker">
+            <PlugZap size={15} aria-hidden="true" />{" "}
+            {t("integrations.center.workspace.connectionTools")}
+          </span>
+        )}
         <div className="integration-head-actions">
           <button
             className="cust-ghost"
@@ -1029,56 +1044,57 @@ export function IntegrationManagementCenter({
               : "is-detail is-legacy"
           }`}
         >
-          {(!hubExperience || !selected) && (
-            <nav
-              className="integration-list"
-              aria-label={t("integrations.center.connectionsNavAria")}
-            >
-              {connections.data?.map((connection) => {
-                const manifest = resolveIntegrationProviderManifest(
-                  connection.provider,
-                  providers.data ?? [],
-                  ifoodManagementOnly,
-                );
-                return (
-                  <button
-                    key={connection.publicId}
-                    className={
-                      !hubExperience && selectedId === connection.publicId
-                        ? "is-active"
-                        : undefined
-                    }
-                    aria-current={
-                      !hubExperience && selectedId === connection.publicId
-                        ? "true"
-                        : undefined
-                    }
-                    onClick={() =>
-                      openConnection(connection.publicId, "overview")
-                    }
-                  >
-                    <span
-                      className={`integration-dot is-${connection.status.toLowerCase()}`}
-                    />
-                    <span>
-                      <strong>{connection.displayName}</strong>
-                      <small>
-                        {manifest.displayName ??
-                          providerTitle(t, connection.provider)}
-                      </small>
-                    </span>
-                    <em>{connectionStatus(t, connection.status)}</em>
-                    {hubExperience && (
-                      <span className="integration-list-open">
-                        {t("integrations.center.hub.openConnection")}
-                        <ArrowRight size={14} aria-hidden="true" />
+          {(!hubExperience || !selected) &&
+            (!selected || (connections.data?.length ?? 0) > 1) && (
+              <nav
+                className="integration-list"
+                aria-label={t("integrations.center.connectionsNavAria")}
+              >
+                {connections.data?.map((connection) => {
+                  const manifest = resolveIntegrationProviderManifest(
+                    connection.provider,
+                    providers.data ?? [],
+                    ifoodManagementOnly,
+                  );
+                  return (
+                    <button
+                      key={connection.publicId}
+                      className={
+                        !hubExperience && selectedId === connection.publicId
+                          ? "is-active"
+                          : undefined
+                      }
+                      aria-current={
+                        !hubExperience && selectedId === connection.publicId
+                          ? "true"
+                          : undefined
+                      }
+                      onClick={() =>
+                        openConnection(connection.publicId, "overview")
+                      }
+                    >
+                      <span
+                        className={`integration-dot is-${connection.status.toLowerCase()}`}
+                      />
+                      <span>
+                        <strong>{connection.displayName}</strong>
+                        <small>
+                          {manifest.displayName ??
+                            providerTitle(t, connection.provider)}
+                        </small>
                       </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-          )}
+                      <em>{connectionStatus(t, connection.status)}</em>
+                      {hubExperience && (
+                        <span className="integration-list-open">
+                          {t("integrations.center.hub.openConnection")}
+                          <ArrowRight size={14} aria-hidden="true" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
 
           {selected && selectedManifest && (
             <section
@@ -1087,33 +1103,11 @@ export function IntegrationManagementCenter({
             >
               <header>
                 <div>
-                  {hubExperience && (
-                    <button
-                      type="button"
-                      className="integration-back-link"
-                      onClick={openHub}
-                    >
-                      <ArrowLeft size={14} aria-hidden="true" />
-                      {t("integrations.center.hub.backToHub")}
-                    </button>
-                  )}
-                  <span>
+                  <span className="ifood-eyebrow">
                     {selectedManifest.displayName ??
-                      providerTitle(t, selected.provider)}{" "}
-                    · adapter v{selected.adapterVersion} ·{" "}
-                    {selected.mode === "SHADOW_READ_ONLY"
-                      ? t("integrations.center.detail.shadowReadOnly")
-                      : t("integrations.center.detail.readOnly")}
+                      providerTitle(t, selected.provider)}
                   </span>
                   <h2 id="integration-detail-title">{selected.displayName}</h2>
-                  <p>
-                    {providerPresentationKeys[selected.provider]
-                      ? t(
-                          providerPresentationKeys[selected.provider]!
-                            .readinessKey,
-                        )
-                      : t("integrations.center.detail.defaultReadiness")}
-                  </p>
                 </div>
                 {(() => {
                   const stalled = Boolean(
@@ -1139,6 +1133,29 @@ export function IntegrationManagementCenter({
                 })()}
               </header>
 
+              {ifoodManagementOnly && <IntegrationScopeNote compact />}
+
+              {(!hubExperience || activeTab === "overview") && (
+                <IntegrationWorkspaceGuide
+                  tabs={selectedManifest.tabs}
+                  onSelect={
+                    hubExperience
+                      ? (tab) => openConnection(selected.publicId, tab)
+                      : undefined
+                  }
+                  hrefFor={
+                    hubExperience
+                      ? (tab) =>
+                          `/app/integrations/${encodeURIComponent(selected.publicId)}/${tab}`
+                      : undefined
+                  }
+                />
+              )}
+
+              {!hubExperience && (
+                <IntegrationLegacyNav tabs={selectedManifest.tabs} />
+              )}
+
               {hubExperience && (
                 <IntegrationTabNav
                   activeTab={activeTab}
@@ -1150,6 +1167,10 @@ export function IntegrationManagementCenter({
                   }
                   onSelect={(tab) => openConnection(selected.publicId, tab)}
                 />
+              )}
+
+              {hubExperience && activeTab !== "overview" && (
+                <IntegrationAreaHeading tab={activeTab} />
               )}
 
               {/* PRONTIDAO PRIMEIRO, AGORA LITERALMENTE PRIMEIRO.
@@ -1188,6 +1209,7 @@ export function IntegrationManagementCenter({
                   />
                 )}
 
+              {!hubExperience && <IntegrationAreaHeading tab="settings" />}
               {(!hubExperience ||
                 activeTab === "overview" ||
                 activeTab === "settings") && (
@@ -1412,6 +1434,36 @@ export function IntegrationManagementCenter({
                   (linkChannelOrders), que serve qualquer provedor. `key` zera
                   o rascunho ao trocar de conexao, como nos outros paineis. */}
               {(!hubExperience || activeTab === "settings") && (
+                <details className="integration-connection-details">
+                  <summary>
+                    {t("integrations.center.workspace.connectionDetails")}
+                  </summary>
+                  <dl>
+                    <div>
+                      <dt>{t("integrations.center.workspace.adapter")}</dt>
+                      <dd>v{selected.adapterVersion}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("integrations.center.workspace.mirrorMode")}</dt>
+                      <dd>
+                        {selected.mode === "SHADOW_READ_ONLY"
+                          ? t("integrations.center.detail.shadowReadOnly")
+                          : t("integrations.center.detail.readOnly")}
+                      </dd>
+                    </div>
+                  </dl>
+                  <p>{t("integrations.center.workspace.modulePermissions")}</p>
+                  <p>
+                    {providerPresentationKeys[selected.provider]
+                      ? t(
+                          providerPresentationKeys[selected.provider]!
+                            .readinessKey,
+                        )
+                      : t("integrations.center.detail.defaultReadiness")}
+                  </p>
+                </details>
+              )}
+              {(!hubExperience || activeTab === "settings") && (
                 <IntegrationAuthorityPanel
                   key={`authority-${selected.publicId}`}
                   token={token as string}
@@ -1447,6 +1499,9 @@ export function IntegrationManagementCenter({
                   parceiro — leitura ao vivo por conexao. `key` zera rascunho
                   de pausa/horarios ao trocar de conexao, pelo mesmo motivo do
                   painel de taxas. */}
+              {!hubExperience && selectedManifest.capabilities.has("store") && (
+                <IntegrationAreaHeading tab="store" />
+              )}
               {(!hubExperience || activeTab === "store") &&
                 selectedManifest.capabilities.has("store") && (
                   <ChannelMerchantPanel
@@ -1461,6 +1516,9 @@ export function IntegrationManagementCenter({
                   />
                 )}
 
+              {!hubExperience && !ifoodManagementOnly && (
+                <IntegrationAreaHeading tab="health" />
+              )}
               {!ifoodManagementOnly &&
                 (!hubExperience ||
                   activeTab === "overview" ||
@@ -1503,6 +1561,10 @@ export function IntegrationManagementCenter({
 
               {/* Avaliacoes da loja no parceiro: ler e responder sem abrir o
                   app do iFood. Tambem e leitura do branch, nao da conexao. */}
+              {!hubExperience &&
+                selectedManifest.capabilities.has("reviews") && (
+                  <IntegrationAreaHeading tab="reviews" />
+                )}
               {(!hubExperience || activeTab === "reviews") &&
                 selectedManifest.capabilities.has("reviews") && (
                   <ChannelReviewsPanel
@@ -1514,6 +1576,10 @@ export function IntegrationManagementCenter({
               {/* Financeiro do canal lido do parceiro (Financial v3): vendas,
                   eventos, liquidacoes, antecipacoes e conciliacao, por conexao.
                   Leitura; o unico POST (sob demanda) exige canManage. */}
+              {!hubExperience &&
+                selectedManifest.capabilities.has("finance") && (
+                  <IntegrationAreaHeading tab="finance" />
+                )}
               {(!hubExperience || activeTab === "finance") &&
                 selectedManifest.capabilities.has("finance") && (
                   <ChannelFinancePanel
@@ -1536,6 +1602,10 @@ export function IntegrationManagementCenter({
                   />
                 )}
 
+              {!hubExperience &&
+                selectedManifest.capabilities.has("catalog") && (
+                  <IntegrationAreaHeading tab="catalog" />
+                )}
               {(!hubExperience || activeTab === "catalog") &&
                 selected.provider === "ifood" && (
                   <CatalogCommandResolutionPanel
@@ -1570,12 +1640,21 @@ export function IntegrationManagementCenter({
                   />
                 )}
 
-              {/* Publicar cardapio e a unica operacao desta tela que ESCREVE na
-                  loja do cliente. Fica depois do diagnostico — que e a leitura
-                  que decide se vale publicar — e FORA do grid de duas colunas
-                  de proposito: em meia largura a tabela de revisao esconderia a
-                  coluna de variacao de preco, que e justamente o campo que
-                  impede publicar preco errado. */}
+              {/* Prepare o preco do canal antes de revisar a publicacao.
+                  A decisao e local; as permissoes de envio continuam no painel
+                  de publicacao e no servidor. */}
+              {(!hubExperience || activeTab === "catalog") &&
+                selectedManifest.capabilities.has("catalog") && (
+                  <ChannelPricePanel
+                    token={token as string}
+                    connection={selected}
+                    canManageMenu={canPublishMenu}
+                  />
+                )}
+
+              {/* Publicar altera o cardapio no parceiro e exige sua propria
+                  autorizacao e revisao. A largura inteira mantem visivel a
+                  variacao de preco antes da confirmacao. */}
               {(!hubExperience || activeTab === "catalog") &&
                 selectedManifest.capabilities.has("catalog") &&
                 providerSupportsCatalogPublication(selected.provider) && (
@@ -1596,26 +1675,6 @@ export function IntegrationManagementCenter({
                       setError(null);
                       invalidate();
                     }}
-                  />
-                )}
-
-              {/* PRECO POR CANAL — a decisao que os dois paineis acima
-                  CONSOMEM mas nenhum deles cria. A importacao era o unico
-                  escritor da tabela, entao quem nao importou do iFood publicava
-                  o preco do salao num canal com comissao e nao tinha onde
-                  corrigir. Fica DEPOIS da importacao (que traz o cardapio) e
-                  ANTES da publicacao (que leva o preco ao ar): e a ordem real
-                  do trabalho.
-
-                  Nao pede `providerSupportsCatalogPublication`: decidir preco
-                  de canal nao manda um byte para o parceiro — grava uma linha
-                  nossa. Basta o adapter ter catalogo. */}
-              {(!hubExperience || activeTab === "catalog") &&
-                selectedManifest.capabilities.has("catalog") && (
-                  <ChannelPricePanel
-                    token={token as string}
-                    connection={selected}
-                    canManageMenu={canPublishMenu}
                   />
                 )}
 
@@ -1674,6 +1733,9 @@ export function IntegrationManagementCenter({
                   />
                 )}
 
+              {!hubExperience && !ifoodManagementOnly && (
+                <IntegrationAreaHeading tab="activity" />
+              )}
               {!hubExperience && !ifoodManagementOnly && (
                 <div className="integration-columns">
                   <SyncTimeline
@@ -1850,6 +1912,39 @@ export function IntegrationManagementCenter({
         (connections.data?.length ?? 0) > 0 && (
           <WebhookDeliveryPortal token={token as string} experience="legacy" />
         )}
+    </section>
+  );
+}
+
+function IntegrationScopeNote({ compact = false }: { compact?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <section
+      className={`integration-uncertified${compact ? " is-compact" : ""}`}
+      role="note"
+      aria-labelledby="integration-uncertified-title"
+    >
+      <AlertTriangle size={16} aria-hidden="true" />
+      <div>
+        <strong id="integration-uncertified-title">
+          {t(
+            compact
+              ? "integrations.center.workspace.scopeShort"
+              : "integrations.center.uncertified.title",
+          )}
+        </strong>
+        {!compact && <p>{t("integrations.center.uncertified.decision")}</p>}
+        <details className="integration-scope-details">
+          <summary>{t("integrations.center.workspace.scopeDetails")}</summary>
+          {compact && <p>{t("integrations.center.uncertified.decision")}</p>}
+          <ul>
+            <li>{t("integrations.center.uncertified.notHomologated")}</li>
+            <li>{t("integrations.center.uncertified.noCredential")}</li>
+            <li>{t("integrations.center.uncertified.cost")}</li>
+          </ul>
+          <code>{t("integrations.center.uncertified.docLink")}</code>
+        </details>
+      </div>
     </section>
   );
 }
@@ -3327,7 +3422,7 @@ export function ChannelMerchantPanel({
                     </dt>
                     <dd>
                       <time dateTime={merchantDetails.createdAt}>
-                        {merchantDetails.createdAt}
+                        {formatDateTime(merchantDetails.createdAt)}
                       </time>
                     </dd>
                   </div>

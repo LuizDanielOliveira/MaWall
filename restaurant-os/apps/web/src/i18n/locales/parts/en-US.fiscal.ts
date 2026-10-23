@@ -23,6 +23,12 @@ const enUSFiscal = {
       next: "Next step",
       resolve: "Resolve this requirement",
       review: "Review requirements",
+      reviewAndTest: "Review and test",
+      testEnvironment:
+        "Tests have no fiscal validity · production is enabled separately.",
+      everyday: "Day to day",
+      documentsHint:
+        "Check authorizations, download XML files and prepare your accountant's exports.",
       waitingServer: "Server preparation still needs to be completed",
       reviewActivation: "Review the conditions before enabling issuance",
       followDocuments: "Track receipts issued by this branch",
@@ -51,7 +57,7 @@ const enUSFiscal = {
       },
       READY_TO_ENABLE: {
         title: "Ready to turn on",
-        body: "Nothing is missing in the setup. Turn the receipt on in the box below.",
+        body: "Your setup is ready. Issuance stays off until you review the conditions and enable it.",
       },
       ENABLED: {
         title: "Tax receipt on",
@@ -531,7 +537,15 @@ const enUSFiscal = {
     setup: {
       title: "Fiscal receipts in three steps",
       intro:
-        "Prepare the details with your accountant, review the setup and rehearse in the test environment before enabling production.",
+        "Prepare with your accountant, review the details and test before issuing production receipts.",
+      position: "Step {{current}} of {{total}}",
+      unsaved:
+        "You have unsaved changes. Save them in their step before leaving.",
+      stepHints: {
+        company: "Branch details and accountant codes",
+        credentials: "A1 certificate and SEFAZ security codes",
+        activate: "Review requirements and run a test",
+      },
       beforeStart: {
         title: "Before you start",
         intro:

@@ -30,6 +30,12 @@ const ptBRFiscal = {
       next: "Próximo passo",
       resolve: "Resolver esta pendência",
       review: "Conferir as pendências",
+      reviewAndTest: "Revisar e testar",
+      testEnvironment:
+        "Teste sem valor fiscal · a produção é ativada separadamente.",
+      everyday: "No dia a dia",
+      documentsHint:
+        "Consulte autorizações, baixe os XML e prepare os arquivos para o contador.",
       waitingServer: "A preparação do servidor ainda precisa ser concluída",
       reviewActivation: "Revise as condições antes de ligar a emissão",
       followDocuments: "Acompanhe as notas emitidas nesta filial",
@@ -57,7 +63,7 @@ const ptBRFiscal = {
       },
       READY_TO_ENABLE: {
         title: "Pronta para ligar",
-        body: "Nada falta no cadastro. Ligue a nota no quadro abaixo.",
+        body: "O cadastro está pronto. A emissão continua desligada até você revisar as condições e ativá-la.",
       },
       ENABLED: {
         title: "Nota ligada",
@@ -535,7 +541,15 @@ const ptBRFiscal = {
     setup: {
       title: "Nota fiscal em três etapas",
       intro:
-        "Separe os dados com o contador, confira o cadastro e faça o ensaio em homologação antes de ativar a produção.",
+        "Prepare com o contador, confira os dados e teste antes de emitir em produção.",
+      position: "Etapa {{current}} de {{total}}",
+      unsaved:
+        "Você tem alterações não salvas. Salve na própria etapa antes de sair.",
+      stepHints: {
+        company: "Dados da filial e códigos do contador",
+        credentials: "A1 e códigos de segurança da SEFAZ",
+        activate: "Conferir pendências e fazer o teste",
+      },
       beforeStart: {
         title: "Antes de começar",
         intro:

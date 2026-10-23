@@ -4,6 +4,10 @@
   padding-block-end: 32px;
 }
 .integration-setup-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 32px;
+  align-items: center;
   padding: clamp(24px, 4vw, 48px);
   border: 1px solid var(--ros-border);
   border-radius: 26px;
@@ -33,6 +37,42 @@
 .integration-setup-header p {
   max-inline-size: 49ch;
   margin: 0;
+  color: var(--ros-text-soft);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+.ifood-setup-compass {
+  display: grid;
+  gap: 20px;
+  padding-inline-start: 28px;
+  border-inline-start: 1px solid var(--ros-border);
+}
+.ifood-setup-compass > div {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.ifood-setup-compass > div > span {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 10px;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-size: 0.75rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.ifood-setup-compass strong {
+  color: var(--ros-text);
+  font-size: 0.875rem;
+}
+.ifood-setup-compass p {
+  margin-block-start: 4px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
 }
 .ifood-connection-art {
   display: flex;
@@ -839,6 +879,34 @@ a.ifood-journey-owner {
   background: var(--ros-surface);
   min-inline-size: 0;
 }
+.integration-service-card.is-ifood-featured {
+  border-color: color-mix(
+    in srgb,
+    var(--ros-brand-strong) 30%,
+    var(--ros-border)
+  );
+  background: var(--ros-brand-soft);
+}
+.integration-service-card.is-ifood-featured .ifood-eyebrow,
+.integration-service-card.is-ifood-featured > p {
+  color: var(--ros-text-soft);
+}
+.integration-service-capabilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: -10px 0 24px;
+  padding: 0;
+}
+.integration-service-capabilities li {
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  padding: 6px 10px;
+  color: var(--ros-text-soft);
+  background: var(--ros-surface);
+  font-size: 0.75rem;
+}
 .integration-service-heading {
   display: flex;
   align-items: center;
@@ -903,6 +971,18 @@ a.ifood-journey-owner {
   gap: 9px;
   min-block-size: 44px;
   margin-block-end: 16px;
+}
+@media (max-width: 800px) {
+  .integration-setup-header {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .ifood-setup-compass {
+    padding-inline-start: 0;
+    padding-block-start: 24px;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--ros-border);
+  }
 }
 .integration-provider-page .integration-setup-header {
   border: 0;

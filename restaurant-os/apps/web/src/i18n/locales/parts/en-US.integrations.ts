@@ -4,8 +4,74 @@ import type { IntegrationsResource } from "./pt-BR.integrations";
 const enUSIntegrations: IntegrationsResource = {
   integrations: {
     center: {
+      workspace: {
+        eyebrow: "PART OF YOUR EVERYDAY OPERATION",
+        subtitle:
+          "Your store, your menu and your customer conversations. Everything in its place.",
+        title: "What would you like to take care of?",
+        hint: "Choose an area. Each panel shows its own permissions and module status.",
+        navAria: "Go to an area of this connection",
+        areasAria: "iFood management areas",
+        scopeDetails: "Understand limits and authorizations",
+        scopeShort:
+          "Each module needs its own authorization. An active connection does not mean certification.",
+        connectionTools: "Your store connections",
+        connectionDetails: "Technical connection details",
+        adapter: "Connector version",
+        mirrorMode: "Mirror mode",
+        modulePermissions:
+          "Mirror mode does not authorize changes on iFood. Store, menu and reviews use their own permissions and release controls.",
+        tasks: {
+          store: {
+            title: "Look after your store",
+            body: "Check availability, organize opening hours and manage pauses.",
+          },
+          catalog: {
+            title: "Prepare your menu",
+            body: "Bring in your products, review prices and track publication.",
+          },
+          reviews: {
+            title: "Hear from your customers",
+            body: "Read reviews and take care of replies waiting for you.",
+          },
+        },
+        areas: {
+          overview:
+            "Start with the connection status and choose your next step.",
+          orders: "Follow incoming orders and open their details when needed.",
+          store:
+            "From opening time to the last order: your store availability, pauses and hours.",
+          catalog:
+            "Check what comes from iFood, prepare prices and review before publishing.",
+          reviews:
+            "Every review is a conversation. Check deadlines and track reply delivery.",
+          finance:
+            "View the amounts reported by the channel and follow reconciliation.",
+          activity:
+            "See what arrived, what was processed and what needs attention.",
+          health:
+            "Check the latest reading and investigate synchronization issues.",
+          settings:
+            "Choose what MaWall may do and review this connection's configuration.",
+        },
+        setupPath: "How to connect your store to iFood",
+        setup: {
+          connect: {
+            title: "Register your store",
+            body: "Enter the store you want to connect.",
+          },
+          authorize: {
+            title: "Check access",
+            body: "Authorize on iFood and review each module's permissions.",
+          },
+          operate: {
+            title: "Take care of operations",
+            body: "Open the released features and follow everything here.",
+          },
+        },
+      },
       commandResolution: {
-        title: "Catalog attempts awaiting confirmation",
+        title: "Changes awaiting confirmation",
         description:
           "These requests have no final outcome. Further changes to the same product wait for the earlier attempt to finish.",
         saved:
@@ -18,6 +84,7 @@ const enUSIntegrations: IntegrationsResource = {
         option: "Option: {{id}}",
         merchant: "iFood merchant: {{id}}",
         receipt: "Batch receipt: {{id}}",
+        identifiers: "View identifiers and receipt",
         review: "Review final outcome",
         permission:
           "Resolution requires product and settings management permissions.",
@@ -60,7 +127,8 @@ const enUSIntegrations: IntegrationsResource = {
         mercadoPagoName: "Mercado Pago",
         fiscal: "Tax",
         data: "Data",
-        ifood: "Connect your restaurant to receive and follow iFood orders.",
+        ifood:
+          "Orders, store, menu and reviews closer to you. Set up the connection and check the features released for your restaurant.",
         mercadoPago: "Link the account that receives Pix and card payments.",
         fiscalBody:
           "Review the tax integration and features available to your store.",
@@ -73,7 +141,8 @@ const enUSIntegrations: IntegrationsResource = {
       },
       onboarding: {
         operationTitle: "Follow operations",
-        operationHint: "Open orders and check synchronization for this store.",
+        operationHint:
+          "Open the workspace to take care of your store, menu and reviews with the features released for you.",
         managedTitle: "Connect through MaWall",
         managedReady:
           "The server prepares application access. You only need to authorize your store on iFood.",
@@ -88,8 +157,9 @@ const enUSIntegrations: IntegrationsResource = {
         credentialsPendingHint:
           "MaWall's integration administrator handles this step. Once the application is prepared, you can check store authorization.",
         eyebrow: "IFOOD + MAWALL",
-        title: "iFood",
-        subtitle: "Set up your store and follow its connection.",
+        title: "Your iFood. In good company.",
+        subtitle:
+          "Connect your store once. Then take care of operations in MaWall, with clarity at every step.",
         connectionsTitle: "Your restaurant on iFood",
         connectionsHint:
           "Add the store, check access and follow each step here.",
@@ -370,7 +440,7 @@ const enUSIntegrations: IntegrationsResource = {
       },
       hub: {
         openConnection: "Open connection",
-        backToHub: "Back to Hub",
+        backToHub: "All connections",
         tabNavAria: "Connection areas",
         asOf: "Consistent snapshot at {{value}}",
         asOfUnavailable: "Snapshot not available yet",
@@ -382,8 +452,8 @@ const enUSIntegrations: IntegrationsResource = {
           reviews: "Reviews",
           finance: "Finance",
           activity: "Activity",
-          health: "Health",
-          settings: "Settings",
+          health: "Diagnostics",
+          settings: "Connection and permissions",
         },
       },
       catalogUnavailable: {
@@ -677,6 +747,8 @@ const enUSIntegrations: IntegrationsResource = {
         windowRule:
           "iFood accepts periods up to 90 days back. Beyond that, its refusal shows here.",
         lookupLabel: "Review ID on iFood",
+        lookupTitle: "Find a review by its identifier",
+        homologationDetails: "Guidance for recording certification scenarios",
         lookupPlaceholder: "Paste the review id",
         lookup: "Open review",
         idle: "Pick the period and click Search iFood.",
@@ -1150,7 +1222,7 @@ const enUSIntegrations: IntegrationsResource = {
           disabled: "Automatic acceptance off.",
         },
       },
-      title: "Integrations and data quality",
+      title: "Your integrations workspace",
       headActionsAria: "Integration actions",
       connectionsNavAria: "Configured connections",
       shadowMode: "Shadow mode · read only",
@@ -1170,9 +1242,10 @@ const enUSIntegrations: IntegrationsResource = {
       newConnection: "New connection",
       backgroundRefresh:
         "Refreshing in the background; the last reading remains visible.",
-      requiresPermission: "Integrations require settings.manage.",
-      loading: "Loading integrations and data quality…",
-      loadError: "Could not load the integration gateway.",
+      requiresPermission:
+        "Ask your store administrator for permission to manage integrations.",
+      loading: "Loading your connections…",
+      loadError: "Could not load your connections.",
       retry: "Try again",
       cancel: "Cancel",
       auditReason: "Auditable justification",
@@ -1827,8 +1900,7 @@ const enUSIntegrations: IntegrationsResource = {
         emptyPlan:
           "No active product to publish. Activate the products in the menu first.",
         readAt: "Plan read at {{time}}",
-        preservedPauses:
-          "Existing group and option pauses will be preserved.",
+        preservedPauses: "Existing group and option pauses will be preserved.",
         expiredTitle: "This plan expired",
         expiredBody:
           "The reading is over {{minutes}} minutes old and the partner catalog may have changed since. Read it again before publishing: the numbers on screen no longer hold.",

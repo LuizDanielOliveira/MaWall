@@ -19,11 +19,54 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--ros-border);
+  border-inline-start: 3px solid var(--ros-warning);
+  border-radius: 12px;
+  background: var(--ros-surface);
 }
 .catalog-command-resolution-list li > div {
   display: grid;
-  gap: 4px;
+  gap: 7px;
   min-width: 0;
+  flex: 1 1 240px;
+  overflow-wrap: anywhere;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.catalog-command-resolution-list strong {
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+}
+.catalog-command-resolution-list small {
+  font-size: 0.75rem;
+}
+.catalog-command-identifiers summary {
+  cursor: pointer;
+  padding-block: 6px;
+  color: var(--ros-text-soft);
+  font-size: 0.8125rem;
+}
+.catalog-command-identifiers summary:focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 3px;
+}
+.catalog-command-identifiers[open] {
+  display: grid;
+  gap: 6px;
+}
+.catalog-command-identifiers small,
+.catalog-command-identifiers code {
+  display: block;
+  margin-block-start: 6px;
+}
+.catalog-command-resolution fieldset > p {
+  padding: 12px 14px;
+  border-inline-start: 3px solid var(--ros-warning);
+  border-radius: 8px;
+  background: var(--ros-warning-soft);
+  color: var(--ros-text-soft);
 }
 .catalog-command-resolution code {
   overflow-wrap: anywhere;
@@ -39,6 +82,9 @@
 .catalog-command-resolution label {
   display: grid;
   gap: 6px;
+  color: var(--ros-text);
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 .catalog-command-resolution textarea,
 .catalog-command-resolution select,
@@ -46,6 +92,13 @@
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 9px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
 }
 .catalog-command-resolution textarea {
   min-height: 80px;
@@ -55,6 +108,13 @@
   display: flex;
   gap: 8px;
   align-items: flex-start;
+  padding-block: 8px;
+}
+.catalog-command-finality input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-block-start: 2px;
 }
 .catalog-command-actions {
   display: flex;

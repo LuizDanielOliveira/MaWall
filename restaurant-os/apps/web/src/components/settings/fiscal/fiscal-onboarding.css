@@ -1,6 +1,20 @@
+.fsc-before-start {
+  gap: var(--ros-space-1);
+  padding: var(--ros-space-3) var(--ros-space-4);
+  background: var(--ros-surface-soft);
+  box-shadow: none;
+}
 .fsc-before-start h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-2);
   margin: 0;
-  font-size: 1rem;
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+}
+.fsc-before-start h3 > svg {
+  color: var(--ros-brand-strong);
+  flex: none;
 }
 .fsc-before-start > p {
   margin: 0.5rem 0;
@@ -10,7 +24,12 @@
 }
 .fsc-before-start dl {
   display: grid;
-  gap: 1rem;
+  gap: var(--ros-space-4);
+  padding-block: var(--ros-space-3);
+}
+.fsc-before-start dl > div {
+  padding-left: var(--ros-space-3);
+  border-left: 2px solid var(--ros-border-strong);
 }
 .fsc-before-start dt {
   font-weight: 650;

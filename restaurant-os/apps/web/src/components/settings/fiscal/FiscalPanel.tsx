@@ -1,7 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowRight, FileText, ReceiptText, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  Building2,
+  FileText,
+  KeyRound,
+  ReceiptText,
+  ShieldCheck,
+} from "lucide-react";
 import {
   listFiscalCodes,
   readFiscalProfile,
@@ -25,6 +32,7 @@ import {
   type FiscalTarget,
 } from "./fiscal-view";
 import "./fiscal.css";
+import "./fiscal-workspace.css";
 
 type Props = {
   token: string;
@@ -57,6 +65,7 @@ const HOLD_MS = rosMotion.duration.hold * 1000;
  */
 export function FiscalPanel({ token, canManage, onLocalDraftChange }: Props) {
   const { t } = useTranslation();
+  const panelId = useId();
   const [drafts, setDrafts] = useState<Record<string, boolean>>({});
   const reportDraft = useCallback((part: string, dirty: boolean) => {
     setDrafts((current) =>
@@ -188,9 +197,25 @@ export function FiscalPanel({ token, canManage, onLocalDraftChange }: Props) {
     );
   }
 
-  const nextBlocker = readiness.data.blockers.find((blocker) => blocker.owner === "BRANCH" && blockerTarget(blocker));
-  const serverBlockers = readiness.data.blockers.filter((blocker) => blocker.owner === "MAWALL");
-  const documentsAvailable = readiness.data.state === "ENABLED" || Boolean(readiness.data.profile.issuanceEnabledAt);
+  const nextBlocker = readiness.data.blockers.find(
+    (blocker) => blocker.owner === "BRANCH" && blockerTarget(blocker),
+  );
+  const serverBlockers = readiness.data.blockers.filter(
+    (blocker) => blocker.owner === "MAWALL",
+  );
+  const documentsAvailable =
+    readiness.data.state === "ENABLED" ||
+    Boolean(readiness.data.profile.issuanceEnabledAt);
+  const nextIsDocuments =
+    readiness.data.state === "ENABLED" && readiness.data.blockers.length === 0;
+  const nextLabel = nextBlocker
+    ? "fiscal.workspace.resolve"
+    : readiness.data.blockers.length > 0
+      ? "fiscal.workspace.review"
+      : nextIsDocuments
+        ? "fiscal.workspace.seeDocuments"
+        : "fiscal.workspace.reviewAndTest";
+  const stepIcons = [Building2, KeyRound, ShieldCheck];
   function goTo(element: HTMLElement | null) {
     element?.scrollIntoView?.({ block: "start", behavior: "auto" });
     element?.focus({ preventScroll: true });
@@ -198,184 +223,342 @@ export function FiscalPanel({ token, canManage, onLocalDraftChange }: Props) {
 
   return (
     <FiscalLocalDraftContext.Provider value={reportDraft}>
-      <div className="fsc ros-cascade" data-fiscal-called={called ?? undefined}>
+      <div
+        className="fsc fsc-workspace"
+        data-fiscal-called={called ?? undefined}
+      >
         <header className="fsc-workspace-overview">
           <div className="fsc-workspace-lead">
-            <span className="fsc-kicker"><ReceiptText size={16} aria-hidden="true" />{t("fiscal.panel.kicker")}</span>
-            <span className="fsc-chip is-env">{t(`fiscal.state.environment.${readiness.data.profile.sefazEnvironment}`)}</span>
+            <div className="fsc-workspace-eyebrow">
+              <span className="fsc-kicker">
+                <ReceiptText size={16} aria-hidden="true" />
+                {t("fiscal.panel.kicker")}
+              </span>
+              <span className="fsc-chip is-env">
+                {t(
+                  `fiscal.state.environment.${readiness.data.profile.sefazEnvironment}`,
+                )}
+              </span>
+            </div>
             <h2>{t(`fiscal.state.${readiness.data.state}.title`)}</h2>
             <p>{t(`fiscal.state.${readiness.data.state}.body`)}</p>
+            {readiness.data.profile.sefazEnvironment === "HOMOLOGACAO" && (
+              <p className="fsc-workspace-environment">
+                {t("fiscal.workspace.testEnvironment")}
+              </p>
+            )}
           </div>
           <div className="fsc-workspace-next">
-            <span className="fsc-kicker"><ShieldCheck size={16} aria-hidden="true" />{t("fiscal.workspace.next")}</span>
-            <strong>{nextBlocker ? t(`fiscal.blockers.${nextBlocker.code}.title`) : serverBlockers.length > 0 ? t("fiscal.workspace.waitingServer") : readiness.data.state === "ENABLED" ? t("fiscal.workspace.followDocuments") : t("fiscal.workspace.reviewActivation")}</strong>
-            <button type="button" className="fsc-btn" onClick={() => {
-              if (nextBlocker) { const target = blockerTarget(nextBlocker); if (target) resolve(target); }
-              else if (documentsAvailable) goTo(documentsArea.current);
-              else { setStage(2); goTo(setupArea.current); }
-            }}>{t(nextBlocker ? "fiscal.workspace.resolve" : documentsAvailable ? "fiscal.workspace.seeDocuments" : "fiscal.workspace.review")}<ArrowRight size={16} aria-hidden="true" /></button>
-          </div>
-          <dl className="fsc-workspace-metrics">
-            <div><dt>{t("fiscal.counters.products")}</dt><dd>{t("fiscal.counters.of", {covered: readiness.data.products.covered, total: readiness.data.products.active})}</dd></div>
-            <div><dt>{t("fiscal.workspace.branchPending")}</dt><dd>{readiness.data.blockers.filter((blocker) => blocker.owner === "BRANCH").length}</dd></div>
-            <div><dt>{t("fiscal.workspace.serverPending")}</dt><dd>{serverBlockers.length}</dd></div>
-          </dl>
-          {serverBlockers.length > 0 && <p className="fsc-workspace-server" role="status">{t("fiscal.workspace.serverHint")} {serverBlockers.map((blocker) => t(`fiscal.blockers.${blocker.code}.title`)).join(" · ")}</p>}
-        </header>
-        <nav className="fsc-workspace-shortcuts" aria-label={t("fiscal.workspace.navigation")}>
-          <button type="button" onClick={() => goTo(setupArea.current)}><ShieldCheck size={16} aria-hidden="true" />{t("fiscal.setup.title")}</button>
-          <button type="button" onClick={() => goTo(documentsArea.current)}><FileText size={16} aria-hidden="true" />{t("fiscal.workspace.seeDocuments")}</button>
-          <button type="button" onClick={() => {goTo(numbersArea.current); const detail = numbersArea.current?.querySelector("details"); if (detail) detail.open = true;}}><ReceiptText size={16} aria-hidden="true" />{t("fiscal.workspace.numbering")}</button>
-        </nav>
-        <div ref={setupArea} tabIndex={-1} className="fsc-workspace-setup">
-        <header className="fsc-setup-intro"><h3>{t("fiscal.setup.title")}</h3><p>{t("fiscal.setup.intro")}</p></header>
-        <nav
-          className="fsc-setup-nav"
-          aria-label={t("fiscal.setup.stepsLabel")}
-        >
-          {["company", "credentials", "activate"].map((name, index) => (
-            <button
-              key={name}
-              type="button"
-              aria-current={selectedStage === index ? "step" : undefined}
-              onClick={() => setStage(index)}
-            >
-              <span aria-hidden="true">{index + 1}</span>
-              {t(`fiscal.setup.steps.${name}`)}
-            </button>
-          ))}
-        </nav>
-        <div
-          hidden={selectedStage !== 0}
-          data-fiscal-step="company"
-          className="fsc-setup-step"
-        >
-          <FiscalBeforeStart />
-          <div
-            className={`fsc-slot ${called === "profile" ? "is-called" : ""}`}
-          >
-            <FiscalProfileForm
-              token={token}
-              profile={profile.data}
-              canManage={canManage}
-              headingRef={profileHeading}
-              linesRef={linesGroup}
-            />
-          </div>
-          <details
-            className="fsc-accountant"
-            open={codesExpanded}
-            onToggle={(event) => setCodesExpanded(event.currentTarget.open)}
-          >
-            <summary>{t("fiscal.setup.accountantTitle")}</summary>
-            <p className="fsc-muted">{t("fiscal.setup.accountantHint")}</p>
-            <div
-              className={`fsc-slot ${called === "codes" ? "is-called" : ""}`}
-            >
-              {codes.data ? (
-                <FiscalCodesTable
-                  token={token}
-                  list={codes.data}
-                  canManage={canManage}
-                  openRequest={openCategory}
-                  headingRef={codesHeading}
-                />
-              ) : (
-                <section
-                  className="fsc-card fsc-state is-loading"
-                  aria-busy="true"
-                >
-                  <span className="fsc-skeleton" aria-hidden="true" />
-                  <p>{t("fiscal.panel.loading")}</p>
-                </section>
-              )}
-            </div>
-            <FiscalCsvImport
-              token={token}
-              list={codes.data ?? null}
-              canManage={canManage}
-            />
-          </details>
-        </div>
-        <div
-          hidden={selectedStage !== 1}
-          data-fiscal-step="credentials"
-          className="fsc-setup-step"
-        >
-          <div
-            className={`fsc-slot ${called === "activation" ? "is-called" : ""}`}
-          >
-            <FiscalActivationCard
-              token={token}
-              readiness={readiness.data}
-              canManage={canManage}
-              headingRef={activationHeading}
-              mode="credentials"
-              active={selectedStage === 1}
-            />
-          </div>
-        </div>
-        <div
-          hidden={selectedStage !== 2}
-          data-fiscal-step="activate"
-          className="fsc-setup-step"
-        >
-          <FiscalStatusCard
-            readiness={readiness.data}
-            onResolve={resolve}
-            onOpenCategory={(categoryId) => {
-              setStage(0);
-              setCodesExpanded(true);
-              setOpenCategory((current) => ({
-                categoryId,
-                nonce: (current?.nonce ?? 0) + 1,
-              }));
-              setCalled("codes");
-            }}
-          />
-          <FiscalActivationCard
-            token={token}
-            readiness={readiness.data}
-            canManage={canManage}
-            mode="activate"
-          />
-        </div>
-        <div className="fsc-setup-controls">
-          {selectedStage > 0 ? (
-            <button
-              type="button"
-              className="fsc-btn is-quiet"
-              onClick={() => setStage(selectedStage - 1)}
-            >
-              {t("fiscal.setup.back")}
-            </button>
-          ) : null}
-          {selectedStage < 2 ? (
+            <span className="fsc-kicker">
+              <ShieldCheck size={16} aria-hidden="true" />
+              {t("fiscal.workspace.next")}
+            </span>
+            <strong>
+              {nextBlocker
+                ? t(`fiscal.blockers.${nextBlocker.code}.title`)
+                : serverBlockers.length > 0
+                  ? t("fiscal.workspace.waitingServer")
+                  : nextIsDocuments
+                    ? t("fiscal.workspace.followDocuments")
+                    : t("fiscal.workspace.reviewActivation")}
+            </strong>
             <button
               type="button"
               className="fsc-btn"
-              onClick={() => setStage(selectedStage + 1)}
+              onClick={() => {
+                if (nextBlocker) {
+                  const target = blockerTarget(nextBlocker);
+                  if (target) resolve(target);
+                } else if (nextIsDocuments) goTo(documentsArea.current);
+                else {
+                  setStage(2);
+                  goTo(setupArea.current);
+                }
+              }}
             >
-              {t("fiscal.setup.next")}
+              {t(nextLabel)}
+              <ArrowRight size={16} aria-hidden="true" />
             </button>
-          ) : null}
-          <small className="fsc-muted">{t("fiscal.setup.saveReminder")}</small>
-        </div>
+          </div>
+          <dl className="fsc-workspace-metrics">
+            <div>
+              <dt>{t("fiscal.counters.products")}</dt>
+              <dd>
+                {t("fiscal.counters.of", {
+                  covered: readiness.data.products.covered,
+                  total: readiness.data.products.active,
+                })}
+              </dd>
+            </div>
+            <div>
+              <dt>{t("fiscal.workspace.branchPending")}</dt>
+              <dd>
+                {
+                  readiness.data.blockers.filter(
+                    (blocker) => blocker.owner === "BRANCH",
+                  ).length
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>{t("fiscal.workspace.serverPending")}</dt>
+              <dd>{serverBlockers.length}</dd>
+            </div>
+          </dl>
+          {serverBlockers.length > 0 && (
+            <p className="fsc-workspace-server" role="status">
+              {t("fiscal.workspace.serverHint")}{" "}
+              {serverBlockers
+                .map((blocker) => t(`fiscal.blockers.${blocker.code}.title`))
+                .join(" · ")}
+            </p>
+          )}
+        </header>
+        <nav
+          className="fsc-workspace-shortcuts"
+          aria-label={t("fiscal.workspace.navigation")}
+        >
+          <button type="button" onClick={() => goTo(setupArea.current)}>
+            <ShieldCheck size={16} aria-hidden="true" />
+            {t("fiscal.setup.title")}
+          </button>
+          <button type="button" onClick={() => goTo(documentsArea.current)}>
+            <FileText size={16} aria-hidden="true" />
+            {t("fiscal.workspace.seeDocuments")}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              goTo(numbersArea.current);
+              const detail = numbersArea.current?.querySelector("details");
+              if (detail) detail.open = true;
+            }}
+          >
+            <ReceiptText size={16} aria-hidden="true" />
+            {t("fiscal.workspace.numbering")}
+          </button>
+        </nav>
+        <div ref={setupArea} tabIndex={-1} className="fsc-workspace-setup">
+          <header className="fsc-setup-intro">
+            <div>
+              <h3>{t("fiscal.setup.title")}</h3>
+              <p>{t("fiscal.setup.intro")}</p>
+            </div>
+            <span className="fsc-setup-position">
+              {t("fiscal.setup.position", {
+                current: selectedStage + 1,
+                total: 3,
+              })}
+            </span>
+          </header>
+          <div className="fsc-setup-layout">
+            <nav
+              className="fsc-setup-nav"
+              aria-label={t("fiscal.setup.stepsLabel")}
+            >
+              {["company", "credentials", "activate"].map((name, index) => {
+                const StepIcon = stepIcons[index];
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-current={selectedStage === index ? "step" : undefined}
+                    aria-controls={`${panelId}-${name}`}
+                    onClick={() => setStage(index)}
+                  >
+                    <span className="fsc-setup-number" aria-hidden="true">
+                      {index + 1}
+                    </span>
+                    <span className="fsc-setup-copy">
+                      <strong>{t(`fiscal.setup.steps.${name}`)}</strong>
+                      <small>{t(`fiscal.setup.stepHints.${name}`)}</small>
+                    </span>
+                    <StepIcon
+                      className="fsc-setup-icon"
+                      size={18}
+                      aria-hidden="true"
+                    />
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="fsc-setup-content">
+              <div
+                id={`${panelId}-company`}
+                hidden={selectedStage !== 0}
+                data-fiscal-step="company"
+                className="fsc-setup-step"
+              >
+                <FiscalBeforeStart />
+                <div
+                  className={`fsc-slot ${called === "profile" ? "is-called" : ""}`}
+                >
+                  <FiscalProfileForm
+                    token={token}
+                    profile={profile.data}
+                    canManage={canManage}
+                    headingRef={profileHeading}
+                    linesRef={linesGroup}
+                  />
+                </div>
+                <details
+                  className="fsc-accountant"
+                  open={codesExpanded}
+                  onToggle={(event) =>
+                    setCodesExpanded(event.currentTarget.open)
+                  }
+                >
+                  <summary>{t("fiscal.setup.accountantTitle")}</summary>
+                  <p className="fsc-muted">
+                    {t("fiscal.setup.accountantHint")}
+                  </p>
+                  <div
+                    className={`fsc-slot ${called === "codes" ? "is-called" : ""}`}
+                  >
+                    {codes.data ? (
+                      <FiscalCodesTable
+                        token={token}
+                        list={codes.data}
+                        canManage={canManage}
+                        openRequest={openCategory}
+                        headingRef={codesHeading}
+                      />
+                    ) : (
+                      <section
+                        className="fsc-card fsc-state is-loading"
+                        aria-busy="true"
+                      >
+                        <span className="fsc-skeleton" aria-hidden="true" />
+                        <p>{t("fiscal.panel.loading")}</p>
+                      </section>
+                    )}
+                  </div>
+                  <FiscalCsvImport
+                    token={token}
+                    list={codes.data ?? null}
+                    canManage={canManage}
+                  />
+                </details>
+              </div>
+              <div
+                id={`${panelId}-credentials`}
+                hidden={selectedStage !== 1}
+                data-fiscal-step="credentials"
+                className="fsc-setup-step"
+              >
+                <div
+                  className={`fsc-slot ${called === "activation" ? "is-called" : ""}`}
+                >
+                  <FiscalActivationCard
+                    token={token}
+                    readiness={readiness.data}
+                    canManage={canManage}
+                    headingRef={activationHeading}
+                    mode="credentials"
+                    active={selectedStage === 1}
+                  />
+                </div>
+              </div>
+              <div
+                id={`${panelId}-activate`}
+                hidden={selectedStage !== 2}
+                data-fiscal-step="activate"
+                className="fsc-setup-step"
+              >
+                <FiscalStatusCard
+                  readiness={readiness.data}
+                  onResolve={resolve}
+                  onOpenCategory={(categoryId) => {
+                    setStage(0);
+                    setCodesExpanded(true);
+                    setOpenCategory((current) => ({
+                      categoryId,
+                      nonce: (current?.nonce ?? 0) + 1,
+                    }));
+                    setCalled("codes");
+                  }}
+                />
+                <FiscalActivationCard
+                  token={token}
+                  readiness={readiness.data}
+                  canManage={canManage}
+                  mode="activate"
+                />
+              </div>
+              <div className="fsc-setup-controls">
+                <small className="fsc-muted">
+                  {dirty
+                    ? t("fiscal.setup.unsaved")
+                    : t("fiscal.setup.saveReminder")}
+                </small>
+                {selectedStage > 0 ? (
+                  <button
+                    type="button"
+                    className="fsc-btn is-quiet"
+                    onClick={() => setStage(selectedStage - 1)}
+                  >
+                    {t("fiscal.setup.back")}
+                  </button>
+                ) : null}
+                {selectedStage < 2 ? (
+                  <button
+                    type="button"
+                    className="fsc-btn"
+                    onClick={() => setStage(selectedStage + 1)}
+                  >
+                    {t("fiscal.setup.next")}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
         </div>
         <FiscalAlertsCard
           token={token}
           onRenewCertificate={() => resolve("activation")}
         />
-        <div ref={numbersArea} tabIndex={-1} className="fsc-workspace-numbering"><FiscalNumberVoids
-          token={token}
-          canManage={canManage}
-          initialSeries={profile.data.nfceSeries ?? 1}
-        /></div>
-        <section ref={documentsArea} tabIndex={-1} className="fsc-workspace-documents" aria-label={t("fiscal.workspace.seeDocuments")}>
-        {documentsAvailable ? (
-          <FiscalDocumentsDay token={token} />
-        ) : <div className="fsc-card fsc-workspace-documents-empty"><FileText size={24} aria-hidden="true" /><h3>{t("fiscal.workspace.seeDocuments")}</h3><p>{t("fiscal.workspace.documentsPending")}</p><button type="button" className="fsc-btn is-quiet" onClick={() => {setStage(2); goTo(setupArea.current);}}>{t("fiscal.workspace.review")}</button></div>}
+        <section
+          ref={documentsArea}
+          tabIndex={-1}
+          className="fsc-workspace-documents"
+          aria-label={t("fiscal.workspace.seeDocuments")}
+        >
+          <header className="fsc-workspace-section-title">
+            <span className="fsc-kicker">{t("fiscal.workspace.everyday")}</span>
+            <h3>{t("fiscal.workspace.seeDocuments")}</h3>
+            <p>{t("fiscal.workspace.documentsHint")}</p>
+          </header>
+          {documentsAvailable ? (
+            <FiscalDocumentsDay token={token} />
+          ) : (
+            <div className="fsc-card fsc-workspace-documents-empty">
+              <FileText size={24} aria-hidden="true" />
+              <h3>{t("fiscal.workspace.seeDocuments")}</h3>
+              <p>{t("fiscal.workspace.documentsPending")}</p>
+              <button
+                type="button"
+                className="fsc-btn is-quiet"
+                onClick={() => {
+                  setStage(2);
+                  goTo(setupArea.current);
+                }}
+              >
+                {t("fiscal.workspace.review")}
+              </button>
+            </div>
+          )}
         </section>
+        <div
+          ref={numbersArea}
+          tabIndex={-1}
+          className="fsc-workspace-numbering"
+        >
+          <FiscalNumberVoids
+            token={token}
+            canManage={canManage}
+            initialSeries={profile.data.nfceSeries ?? 1}
+          />
+        </div>
       </div>
     </FiscalLocalDraftContext.Provider>
   );

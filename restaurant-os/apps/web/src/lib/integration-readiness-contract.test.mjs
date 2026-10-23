@@ -463,15 +463,22 @@ test("readiness comes before every other panel of the connection", () => {
  *     credencial nada sai, e a tentativa de homologacao tem custo;
  *  4. nada disso pode ser hardcode — as duas linguas ou nenhuma.
  */
-test("the uncertified release notice opens the page, before any KPI", () => {
-  const noticeAt = center.indexOf('className="integration-uncertified"');
-  const headAt = center.indexOf('className="integration-head"');
-  const kpisAt = center.indexOf('className="integration-kpis"');
-  assert.ok(noticeAt > 0, "a pagina precisa carregar o aviso de liberacao");
-  assert.ok(
-    noticeAt < headAt && noticeAt < kpisAt,
-    "o aviso vem antes das acoes e dos KPIs: o badge verde ja enganou uma vez",
+test("the extracted release notice keeps its accessible bilingual content", () => {
+  // A ordem depende da selecao e do modo de gestao. O teste de render real
+  // integration-scope-notice.behavior cobre os quatro estados nos dois idiomas;
+  // a posicao da definicao de um componente extraido nao e sua posicao no DOM.
+  const noticeAt = center.indexOf("function IntegrationScopeNote(");
+  assert.ok(noticeAt > 0, "a pagina precisa definir o aviso de liberacao");
+  const notice = center.slice(
+    noticeAt,
+    center.indexOf("\nfunction ", noticeAt + 1),
   );
+  assert.match(notice, /className=\{`integration-uncertified/);
+  assert.match(notice, /role="note"/);
+  assert.match(notice, /aria-labelledby="integration-uncertified-title"/);
+  assert.match(notice, /id="integration-uncertified-title"/);
+  assert.match(notice, /<details className="integration-scope-details">/);
+  assert.match(notice, /integrations\.center\.workspace\.scopeDetails/);
   for (const key of [
     "integrations.center.uncertified.title",
     "integrations.center.uncertified.decision",
@@ -480,7 +487,7 @@ test("the uncertified release notice opens the page, before any KPI", () => {
     "integrations.center.uncertified.cost",
     "integrations.center.uncertified.docLink",
   ]) {
-    assert.ok(center.includes(key), `o aviso perdeu a chave ${key}`);
+    assert.ok(notice.includes(key), `o aviso perdeu a chave ${key}`);
   }
   // Estilo por token, como o resto da tela: o aviso tem de sobreviver ao dark.
   assert.match(css, /\.integration-uncertified \{/);
