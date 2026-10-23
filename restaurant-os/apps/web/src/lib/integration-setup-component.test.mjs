@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import {
   React,
+  act,
   click,
   input,
   loadComponent,
@@ -36,6 +37,7 @@ async function setup({
   props: extraProps = {},
   allowOperations = false,
   catalogProvider = "ifood",
+  routeControlled = false,
   handlers: extraHandlers = {},
   stubs: extraStubs = {},
   user = { id: "user-fixture", tenantId: "tenant-1" },
@@ -173,8 +175,52 @@ async function setup({
     canPublishMenu: false,
     ...extraProps,
   };
-  const view = await mount(IntegrationCenter, props, (child) =>
-    React.createElement(QueryClientProvider, { client }, child),
+  const previousPath = window.location.pathname;
+  const popStateDescriptor = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "PopStateEvent",
+  );
+  const routeFromLocation = () => {
+    const match = window.location.pathname.match(
+      /^\/app\/integrations\/([^/]+)\/([^/]+)$/,
+    );
+    return {
+      initialIntegrationPublicId: match ? decodeURIComponent(match[1]) : null,
+      initialIntegrationTab: match?.[2] ?? null,
+    };
+  };
+  if (routeControlled) {
+    window.history.replaceState({}, "", "/app/integrations");
+    Object.defineProperty(globalThis, "PopStateEvent", {
+      configurable: true,
+      value: window.PopStateEvent,
+    });
+  }
+  function RoutedIntegrationCenter(nextProps) {
+    const [route, setRoute] = React.useState(routeFromLocation);
+    React.useEffect(() => {
+      const updateRoute = () => setRoute(routeFromLocation());
+      window.addEventListener("popstate", updateRoute);
+      return () => window.removeEventListener("popstate", updateRoute);
+    }, []);
+    return React.createElement(IntegrationCenter, {
+      ...nextProps,
+      ...route,
+      onRouteChange: (publicId, tab) => {
+        window.history.pushState(
+          {},
+          "",
+          `/app/integrations/${encodeURIComponent(publicId)}/${tab}`,
+        );
+        setRoute(routeFromLocation());
+        nextProps.onRouteChange?.(publicId, tab);
+      },
+    });
+  }
+  const view = await mount(
+    routeControlled ? RoutedIntegrationCenter : IntegrationCenter,
+    props,
+    (child) => React.createElement(QueryClientProvider, { client }, child),
   );
   await waitFor(() => view.element.querySelector(".integration-catalog"));
   await click(
@@ -205,6 +251,18 @@ async function setup({
     async cleanup() {
       await view.unmount();
       client.clear();
+      if (routeControlled) {
+        window.history.replaceState({}, "", previousPath);
+        if (popStateDescriptor) {
+          Object.defineProperty(
+            globalThis,
+            "PopStateEvent",
+            popStateDescriptor,
+          );
+        } else {
+          delete globalThis.PopStateEvent;
+        }
+      }
     },
   };
 }
@@ -560,6 +618,7 @@ test("enabled operations keep the short iFood setup until the explicit connectio
   const view = await setup({
     rows: [connection],
     allowOperations: true,
+    routeControlled: true,
     props: {
       canManage: true,
       experience: "hub-v2",
@@ -601,6 +660,109 @@ test("enabled operations keep the short iFood setup until the explicit connectio
     await waitFor(() => view.element.querySelector(".integration-setup"));
     assert.equal(button(view, "setup.openOperation"), undefined);
     assert.equal(view.element.querySelector(".integration-detail"), null);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("hub navigation clears the opened connection after an invalid deep link and browser Back to the root", async () => {
+  const view = await setup({
+    rows: [connection],
+    allowOperations: true,
+    routeControlled: true,
+    props: { canManage: true, experience: "hub-v2" },
+  });
+  const detail = () => view.element.querySelector(".integration-detail");
+  const atHub = () =>
+    view.element.querySelector(".integration-shell.is-hub") && !detail();
+  try {
+    await click(button(view, "setup.openOperation"));
+    await waitFor(detail);
+    assert.equal(
+      window.location.pathname,
+      `/app/integrations/${connection.publicId}/overview`,
+    );
+
+    await act(async () => {
+      window.history.pushState({}, "", "/app/integrations/missing/overview");
+      window.dispatchEvent(new window.PopStateEvent("popstate"));
+    });
+    await waitFor(
+      atHub,
+      "an invalid deep link must not restore the old connection",
+    );
+    assert.equal(window.location.pathname, "/app/integrations");
+    assert.ok(view.element.querySelector(".integration-list button"));
+    assert.equal(view.element.querySelector(".integration-setup"), null);
+
+    await click(view.element.querySelector(".integration-list button"));
+    await waitFor(detail);
+    assert.equal(
+      view.element.querySelector("#integration-detail-title").textContent,
+      connection.displayName,
+    );
+    assert.equal(
+      window.location.pathname,
+      `/app/integrations/${connection.publicId}/overview`,
+    );
+
+    await act(async () => window.history.back());
+    await waitFor(
+      atHub,
+      "browser Back must clear the selection at the hub root",
+    );
+    assert.equal(window.location.pathname, "/app/integrations");
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test("legacy operations retain their selected connection when route props are empty", async () => {
+  const routes = [];
+  const secondConnection = {
+    ...connection,
+    publicId: "second-connection",
+    displayName: "Outra loja de teste",
+  };
+  const view = await setup({
+    rows: [connection, secondConnection],
+    allowOperations: true,
+    props: {
+      canManage: true,
+      experience: "legacy",
+      ifoodManagementOnly: true,
+      onRouteChange: (...args) => routes.push(args),
+    },
+    handlers: {
+      integrationProviders: () => [
+        { provider: "ifood", mode: "READ_ONLY", capabilities: ["settings"] },
+      ],
+    },
+    stubs: {
+      "./IntegrationAuthorityPanel": { IntegrationAuthorityPanel: () => null },
+      "./CatalogCommandResolutionPanel": {
+        CatalogCommandResolutionPanel: () => null,
+      },
+    },
+  });
+  try {
+    await click(
+      [...view.element.querySelectorAll("button")].filter((node) =>
+        node.textContent.includes(prefix + "setup.openOperation"),
+      )[1],
+    );
+    await waitFor(() => view.element.querySelector(".integration-detail"));
+    await view.render({
+      ...view.props,
+      initialIntegrationPublicId: null,
+      initialIntegrationTab: null,
+    });
+    assert.equal(
+      view.element.querySelector("#integration-detail-title").textContent,
+      secondConnection.displayName,
+    );
+    assert.ok(view.element.querySelector(".integration-shell.is-legacy"));
+    assert.deepEqual(routes, []);
   } finally {
     await view.cleanup();
   }

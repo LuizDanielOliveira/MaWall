@@ -194,7 +194,10 @@ export function IntegrationCenter(props: IntegrationCenterProps) {
         <IntegrationManagementCenter
           {...props}
           initialIntegrationPublicId={
-            props.initialIntegrationPublicId ?? operationId
+            // A cleared Hub route must not restore the last setup selection.
+            props.experience === "hub-v2" && props.onRouteChange
+              ? props.initialIntegrationPublicId
+              : (props.initialIntegrationPublicId ?? operationId)
           }
           providerFilter={
             directlySelected ? undefined : (selectedProvider ?? undefined)

@@ -887,6 +887,10 @@ a.ifood-journey-owner {
   );
   background: var(--ros-brand-soft);
 }
+.integration-service-card.is-ifood-featured .ifood-eyebrow,
+.integration-service-card.is-ifood-featured > p {
+  color: var(--ros-text-soft);
+}
 .integration-service-capabilities {
   display: flex;
   flex-wrap: wrap;

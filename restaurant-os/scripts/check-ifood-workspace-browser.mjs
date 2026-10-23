@@ -170,6 +170,59 @@ function fixture(theme, hub) {
         hasMore: false,
         items: [],
       });
+    if (
+      url.pathname === "/api/integrations/connections/quality-ifood/authority"
+    )
+      return respond({
+        entityType: "ORDER",
+        isDefault: true,
+        authorityMode: "CONTROL_PLANE_READ",
+        ownsOrderLifecycle: false,
+        ownsStockEffects: false,
+        ownsKitchenTickets: false,
+        ownsBilling: false,
+        ownsFiscal: false,
+        reason: null,
+        decidedBy: null,
+        decidedByName: null,
+        decidedAt: null,
+        updatedAt: null,
+        effects: {
+          mayMirror: true,
+          mayMaterializeOrder: false,
+          mayApplyStockEffects: false,
+          mayCreateKitchenTickets: false,
+          mayCreateBilling: false,
+          mayIssueFiscal: false,
+          mayCommandProvider: false,
+          decisionReason: "authority_policy_absent",
+        },
+      });
+    if (
+      url.pathname ===
+      "/api/integrations/connections/quality-ifood/product-links"
+    )
+      return respond({
+        connection: {
+          publicId: "quality-ifood",
+          status: "ACTIVE",
+          executionRevision: 7,
+        },
+        products: [
+          {
+            id: "quality-brasa",
+            name: "Prato da Brasa",
+            sku: null,
+            isActive: true,
+            hasKitchenStation: false,
+            link: null,
+          },
+        ],
+        truncated: false,
+        otherLinks: [],
+        held: [],
+        summary: { linked: 0, held: 0 },
+      });
     if (url.pathname === "/api/channel-prices/connections/quality-ifood")
       return respond({
         connection: {
@@ -463,7 +516,43 @@ try {
         await prices.locator(".channel-price__table tbody tr.is-house").count(),
         1,
       );
+      const priceInputs = await prices.locator("input").evaluateAll((inputs) =>
+        inputs.map((input) => ({
+          height: input.getBoundingClientRect().height,
+          fontSize: parseFloat(getComputedStyle(input).fontSize),
+        })),
+      );
+      assert.ok(priceInputs.length >= 3);
+      assert.ok(
+        priceInputs.every(
+          (input) => input.height >= 44 && input.fontSize >= 13,
+        ),
+        "Price inputs must remain readable and usable on desktop/tablet",
+      );
+      const priceSearch = prices.locator('input[type="search"]');
+      await priceSearch.focus();
+      await page.keyboard.press("Tab");
+      assert.equal(
+        await page.evaluate(() =>
+          Boolean(document.activeElement?.closest(".channel-price__tabs")),
+        ),
+        true,
+      );
+      await priceSearch.fill("Guaraná");
+      await prices
+        .getByText("Prato da Brasa", { exact: true })
+        .waitFor({ state: "hidden" });
+      assert.equal(
+        await prices.locator(".channel-price__table tbody tr").count(),
+        1,
+      );
+      await priceSearch.fill("");
+      await prices.getByText("Prato da Brasa", { exact: true }).waitFor();
       await capture("catalog");
+      await prices.evaluate((node) =>
+        node.scrollIntoView({ block: "start", behavior: "auto" }),
+      );
+      await capture("catalog-prices");
       await area("reviews");
       const live = page.locator(".channel-reviews-live");
       await live.waitFor();
@@ -515,6 +604,39 @@ try {
         node.scrollIntoView({ block: "start", behavior: "auto" }),
       );
       await capture("review-mirror");
+      await area("settings");
+      const authority = page.locator(".integration-authority");
+      await authority
+        .getByText("Padrão: modo espelho", { exact: true })
+        .waitFor();
+      assert.equal(
+        await authority
+          .locator('input[type="radio"][value="CONTROL_PLANE_READ"]')
+          .isChecked(),
+        true,
+      );
+      assert.equal(
+        await authority
+          .locator(".integration-authority-effects li.is-off")
+          .count(),
+        6,
+      );
+      assert.equal(
+        await authority
+          .locator(".integration-authority-effects li.is-on")
+          .count(),
+        0,
+      );
+      assert.equal(
+        await authority
+          .locator(".integration-authority-actions button")
+          .isDisabled(),
+        true,
+      );
+      await authority.evaluate((node) =>
+        node.scrollIntoView({ block: "start", behavior: "auto" }),
+      );
+      await capture("connection-authority");
       await area("store");
       if (savedDraft) assert.equal(await hours.inputValue(), "10:30");
       entry.assertions.push(

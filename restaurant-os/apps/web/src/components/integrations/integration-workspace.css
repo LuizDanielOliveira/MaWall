@@ -421,6 +421,158 @@
   min-height: 44px;
   font-size: 0.875rem;
 }
+/* Channel prices keep the value, its source and the decision legible together. */
+.integration-workspace .channel-price > .channel-price__head {
+  display: grid;
+  gap: 6px;
+}
+.integration-workspace .channel-price__head h3,
+.integration-workspace .channel-price__head p {
+  margin: 0;
+}
+.integration-workspace .channel-price__head h3 > svg {
+  flex: 0 0 auto;
+}
+.integration-workspace .channel-price__summary,
+.integration-workspace .channel-price__caption,
+.integration-workspace .channel-price__filters label,
+.integration-workspace .channel-price__tabs button,
+.integration-workspace .channel-price__table th,
+.integration-workspace .channel-price__table td small {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.integration-workspace .channel-price__filters {
+  gap: 12px 16px;
+  margin-block-start: 16px;
+}
+.integration-workspace .channel-price__filters > label {
+  flex: 1 1 240px;
+  gap: 7px;
+  min-inline-size: 0;
+  max-inline-size: 28rem;
+  color: var(--ros-text-soft);
+}
+.integration-workspace .channel-price__filters input,
+.integration-workspace .channel-price__input input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 8px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.integration-workspace .channel-price__input {
+  display: grid;
+  gap: 6px;
+}
+.integration-workspace .channel-price__input input {
+  max-inline-size: 14rem;
+}
+.integration-workspace .channel-price__filters input::placeholder,
+.integration-workspace .channel-price__input input::placeholder {
+  color: var(--ros-text-muted);
+  opacity: 1;
+}
+.integration-workspace .channel-price__filters input:focus-visible,
+.integration-workspace .channel-price__input input:focus-visible,
+.integration-workspace .channel-price__tabs button:focus-visible,
+.integration-workspace .channel-price__actions button:focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 3px;
+}
+.integration-workspace .channel-price__tabs {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.integration-workspace .channel-price__tabs button,
+.integration-workspace .channel-price__actions button {
+  min-block-size: 44px;
+  padding-inline: 12px;
+}
+.integration-workspace .channel-price__table {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.integration-workspace .channel-price__table th {
+  white-space: normal;
+  padding-block: 10px;
+}
+.integration-workspace .channel-price__table td {
+  padding-block: 14px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.integration-workspace .channel-price__table td:nth-child(4) {
+  min-inline-size: 11rem;
+}
+.integration-workspace .channel-price__table td small {
+  margin-block-start: 4px;
+}
+.integration-workspace .channel-price__actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 1100px) {
+  .integration-workspace .channel-price__table,
+  .integration-workspace .channel-price__table tbody {
+    display: block;
+  }
+  .integration-workspace .channel-price__caption {
+    display: block;
+    margin-block-end: 8px;
+  }
+  .integration-workspace .channel-price__table thead {
+    position: absolute;
+    display: block;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .integration-workspace .channel-price__table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 24px;
+    padding: 18px 12px;
+    border-block-start: 1px solid var(--ros-border);
+    border-block-end: 0;
+  }
+  .integration-workspace .channel-price__table td {
+    display: block;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+  .integration-workspace .channel-price__table td:first-child {
+    grid-column: 1 / -1;
+  }
+  .integration-workspace .channel-price__table tr.is-house td:first-child {
+    padding-inline-start: 12px;
+  }
+  .integration-workspace .channel-price__table td:nth-child(4) {
+    min-inline-size: 0;
+  }
+  .integration-workspace .channel-price__cellLabel {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-block-end: 5px;
+    color: var(--ros-text-soft);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+  .integration-workspace .channel-price__table td.channel-price__actions {
+    display: flex;
+    align-items: flex-end;
+  }
+}
 @media (max-width: 900px) {
   .integration-workspace .integration-merchant-profile-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -441,6 +593,10 @@
   }
 }
 @media (max-width: 600px) {
+  .integration-workspace .channel-price__table td:nth-child(4),
+  .integration-workspace .channel-price__table td.channel-price__actions {
+    grid-column: 1 / -1;
+  }
   .integration-workspace .integration-merchant-profile-fields {
     grid-template-columns: minmax(0, 1fr);
   }
