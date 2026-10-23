@@ -32,6 +32,14 @@ A regra existente de largura mínima do shell continua válida. A comparação d
 
 O salão 3D compartilha apenas vértices cujos atributos completos são idênticos em bits. Ordem dos triângulos, UVs, normais, cores, acabamentos e seleção permanecem preservados. Na mesa de referência com quatro cadeiras e quatro pessoas, os buffers passaram de 3.008.616 para 1.353.680 bytes (55% menos). É uma medição de armazenamento dos buffers desse cenário, não uma promessa de FPS ou redução equivalente na memória total.
 
+## Mapa de Entregas
+
+A troca entre claro e escuro atualiza cores no mapa existente, sem reenviar a geometria das rotas, zonas ou pinos leves. As configurações do SDK só são escritas quando mudam. Os marcadores preservam seus nós, foco, seleção, posição e rumo; o temporizador da animação continua no mesmo ciclo. As cores de preview, ensaio e pinos leves também acompanham o tema. A restauração do estilo ou contexto WebGL invalida o cache de pintura e reaplica a aparência.
+
+No cenário de teste com 250 paradas e 60 entregadores, uma troca de tema passou de cinco para uma escrita de configuração, de 300 para 83 escritas DOM, de 66 para 56 pinturas e de 57.780 para zero bytes de geometria reenviados. Com 60 paradas e 15 entregadores, as pinturas passaram de 24 para 28 porque camadas antes desatualizadas agora recebem as cores corretas. Esses contadores medem trabalho solicitado ao SDK; não são medidas de FPS em hardware físico. Leaflet, resolução, nível de detalhe e cadência de movimento não foram reduzidos.
+
+Os 144 testes focados e de regressão cobrem aparência, troca de tema durante movimento, câmera, ciclo de vida, recuperação de contexto, GPS, arraste, busca, foco e paleta. Typecheck e lint passaram antes da atestação consolidada.
+
 ## Verificação
 
 Verificações locais antes da atestação:
