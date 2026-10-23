@@ -155,6 +155,7 @@ import {
   shareRouteGeometry,
 } from "./snapshot-monotonic";
 import { mapSnapshotReader } from "./snapshot-geometry";
+import { useFreshCourierPositions } from "./use-fresh-courier-positions";
 import {
   createDockDraftStore,
   dockDraftKey,
@@ -1771,7 +1772,10 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
 
   const stats = data?.stats;
   const allDeliveries = data?.deliveries ?? EMPTY_DELIVERIES;
-  const couriers = data?.couriers ?? EMPTY_COURIERS;
+  const couriers = useFreshCourierPositions(
+    data?.couriers ?? EMPTY_COURIERS,
+    clockOffsetMs,
+  );
   /*
    * AS CORRIDAS DA DOCA, UMA PROJECAO SO (26/09/2026). `runs[]` do servidor
    * manda; um servidor anterior a esta frente nao o manda (`?? EMPTY_RUNS`) e
@@ -2505,7 +2509,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                   maxKm={data.deliveryConfig?.maxKm ?? null}
                   deliveries={data.deliveries}
                   runs={serverRuns}
-                  couriers={data.couriers}
+                  couriers={couriers}
                   courierColor={courierColor}
                   selectedId={selectedId}
                   onSelect={focusDelivery}

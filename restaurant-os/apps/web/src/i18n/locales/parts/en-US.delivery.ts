@@ -50,8 +50,8 @@ const enUSDelivery = {
       lightPinsList: "Other stops",
       zoneTooltip: "Up to {{km}} km · {{fee}}",
       courierFallback: "Courier",
-      tagDelivery: "delivery",
-      tagReturn: "return",
+      tagDelivery: "estimated delivery",
+      tagReturn: "estimated return",
       /*
        * The bike halted by the courier's own report, and why it halted.
        *
@@ -64,8 +64,10 @@ const enUSDelivery = {
       tagArrived: "arrived",
       tagReportedDelivered: "delivered by courier",
       tagReportedReturn: "back · collect",
-      vehicleEnRouteAria: "{{courier}}, on route to {{customer}}",
-      vehicleReturningAria: "{{courier}}, returning to the restaurant",
+      vehicleEnRouteAria:
+        "{{courier}}, estimated position on route to {{customer}}",
+      vehicleReturningAria:
+        "{{courier}}, estimated position returning to the restaurant",
       /*
        * The real position, when the server sends a fresh one. No arrow: a
        * position is a point, not a heading — and that courier's simulated

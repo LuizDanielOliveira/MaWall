@@ -653,8 +653,15 @@ export const LeafletDeliveryMap = memo(
      */
     const liveCouriersKey = useMemo(
       () =>
-        [...couriersWithLivePosition(data?.couriers ?? [])].sort().join("|"),
-      [data?.couriers],
+        [
+          ...couriersWithLivePosition(
+            data?.couriers ?? [],
+            Date.now() + clockOffsetMs,
+          ),
+        ]
+          .sort()
+          .join("|"),
+      [data?.couriers, clockOffsetMs],
     );
 
     /*
@@ -1236,10 +1243,13 @@ export const LeafletDeliveryMap = memo(
 
       // Entregadores com posicao REAL fresca: o servidor so a manda quando e
       // fresca, e com ela o veiculo simulado daquela pessoa nao e desenhado.
-      const liveCourierIds = couriersWithLivePosition(data.couriers);
+      const liveCourierIds = couriersWithLivePosition(
+        data.couriers,
+        Date.now() + clockOffsetMs,
+      );
       for (const courier of data.couriers) {
         const position = courier.position;
-        if (!position) continue;
+        if (!position || !liveCourierIds.has(courier.id)) continue;
         const color =
           courierColor.get(courier.id) ?? STATUS_META.DISPATCHED.color;
         const liveLabel = t("delivery.map.tagLive");

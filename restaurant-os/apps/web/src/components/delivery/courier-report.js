@@ -130,21 +130,29 @@ export function courierReportRollup(deliveries, courierId) {
  * `minutes` nasce de `nowMs`, que e o relogio JA sincronizado com o servidor
  * (`clockOffsetMs` do snapshot), o mesmo de "saiu ha N min".
  */
+// Same freshness window as API delivery/courier-run.ts. The server can revoke a
+// position sooner; the client only expires an already accepted snapshot.
+export const COURIER_POSITION_FRESH_MS = 3 * 60 * 1000;
+
 export function courierPositionState(courier, nowMs) {
   if (courier === null || typeof courier !== "object") return null;
+  const at = Date.parse(courier.lastPositionAt ?? "");
+  if (!Number.isFinite(at) || !Number.isFinite(nowMs)) return null;
   const position = courier.position;
   if (
     position &&
     typeof position.lat === "number" &&
     typeof position.lng === "number" &&
     Number.isFinite(position.lat) &&
-    Number.isFinite(position.lng)
+    Number.isFinite(position.lng) &&
+    Math.abs(position.lat) <= 90 &&
+    Math.abs(position.lng) <= 180 &&
+    // Allow only the API's bounded clock skew, never an unbounded expiry timer.
+    at - nowMs <= 15_000 &&
+    nowMs - at <= COURIER_POSITION_FRESH_MS
   ) {
     return { live: true, lat: position.lat, lng: position.lng, minutes: null };
   }
-  if (!isStamp(courier.lastPositionAt)) return null;
-  const at = Date.parse(courier.lastPositionAt);
-  if (!Number.isFinite(at)) return null;
   return {
     live: false,
     lat: null,
@@ -159,11 +167,11 @@ export function courierPositionState(courier, nowMs) {
  * O veiculo simulado daquela pessoa NAO e desenhado: duas motos suas na tela,
  * uma no tempo prometido e outra onde ela esta, seriam duas historias.
  */
-export function couriersWithLivePosition(couriers) {
+export function couriersWithLivePosition(couriers, nowMs) {
   const ids = new Set();
   if (!Array.isArray(couriers)) return ids;
   for (const courier of couriers) {
-    const state = courierPositionState(courier, 0);
+    const state = courierPositionState(courier, nowMs);
     if (state?.live) ids.add(courier.id);
   }
   return ids;

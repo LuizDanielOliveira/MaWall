@@ -2364,7 +2364,10 @@ export const MapboxDeliveryMap = memo(
         // marcador vai para onde a pessoa esta e o veiculo SIMULADO dela nao
         // e desenhado (abaixo): duas motos suas no mapa, uma no tempo
         // prometido e outra no ponto real, contariam duas historias.
-        const liveCourierIds = couriersWithLivePosition(couriers);
+        const liveCourierIds = couriersWithLivePosition(
+          couriers,
+          Date.now() + clockOffsetRef.current,
+        );
         for (const courier of couriers) {
           const position = courier.position;
           if (

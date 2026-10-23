@@ -50,6 +50,8 @@ export type CourierPositionState = {
   minutes: number | null;
 };
 
+export const COURIER_POSITION_FRESH_MS: number;
+
 /** O que a ficha pode dizer sobre onde o entregador esta, ou `null`. */
 export function courierPositionState(
   courier: Pick<DeliveryCourier, "position" | "lastPositionAt"> | null,
@@ -59,4 +61,5 @@ export function courierPositionState(
 /** Ids com posicao REAL fresca — o mapa nao simula veiculo para eles. */
 export function couriersWithLivePosition(
   couriers: readonly DeliveryCourier[],
+  nowMs: number,
 ): Set<string>;
