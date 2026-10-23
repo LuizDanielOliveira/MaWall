@@ -693,17 +693,27 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
     async () => {
       const { codes, profiles, readiness } = services();
       const owner = actor(tenantId, f.branchId);
+      // O cadastro deste cenario usa a matriz de 2026, inclusive ao testar
+      // o vencimento do certificado; nao depende do dia em que o gate roda.
+      const now = new Date('2026-10-23T12:00:00Z');
 
-      const inicio = await readiness.readiness(owner);
+      const inicio = await readiness.readiness(owner, now);
       expect(inicio.state).toBe('NOT_ENABLED');
       expect(inicio.cadastroComplete).toBe(false);
       expect(inicio.blockers.map((blocker) => blocker.code)).toEqual([
         'PROFILE_INCOMPLETE',
         'PRODUCTS_WITHOUT_CODES',
+        'TAX_ISSUANCE_CONTEXT_INVALID',
         'CERTIFICATE_MISSING',
         'PROVIDER_COMPANY_MISSING',
         'GLOBAL_CEILING_CLOSED',
       ]);
+      expect(inicio.profile.missingFields).toContain('state');
+      expect(inicio.taxRules).toMatchObject({
+        emissionDate: null,
+        status: 'BLOCKED',
+        blockers: [{ reason: 'TAX_ISSUANCE_CONTEXT_INVALID', owner: 'MAWALL' }],
+      });
       // Cinco ativos: o inativo nunca entra na conta.
       expect(inicio.products).toMatchObject({
         active: 5,
@@ -721,16 +731,44 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
         inicio.products.missing.some((item) => item.productId === f.inativoId),
       ).toBe(false);
 
+      // Sem UF nao se presume data civil nem matriz tributaria. Preencher
+      // so a UF resolve o contexto, mas preserva as pendencias do emitente.
+      await profiles.updateProfile(owner, { state: 'SP' });
+      const perfilParcial = await readiness.readiness(owner, now);
+      expect(perfilParcial.state).toBe('NOT_ENABLED');
+      expect(perfilParcial.cadastroComplete).toBe(false);
+      const camposRestantes = inicio.profile.missingFields.filter(
+        (field) => field !== 'state',
+      );
+      expect(perfilParcial.profile.missingFields).toEqual(camposRestantes);
+      expect(perfilParcial.blockers).toEqual([
+        {
+          code: 'PROFILE_INCOMPLETE',
+          owner: 'BRANCH',
+          fields: camposRestantes,
+        },
+        { code: 'PRODUCTS_WITHOUT_CODES', owner: 'BRANCH', count: 5 },
+        { code: 'CERTIFICATE_MISSING', owner: 'BRANCH' },
+        { code: 'PROVIDER_COMPANY_MISSING', owner: 'BRANCH' },
+        { code: 'GLOBAL_CEILING_CLOSED', owner: 'MAWALL' },
+      ]);
+      expect(perfilParcial.taxRules).toMatchObject({
+        periodId: 'RTC_2026',
+        emissionDate: '2026-10-23',
+        status: 'UPDATE_DUE',
+        blockers: [],
+      });
+
       await codes.putCategoryCodes(owner, f.bebidasId, BEBIDAS);
       await codes.putCategoryCodes(owner, f.pratosId, PRATOS);
-      const meio = await readiness.readiness(owner);
+      const meio = await readiness.readiness(owner, now);
       expect(meio.products.missing.map((item) => item.productId)).toEqual([
         f.semCategoriaId,
       ]);
 
       await codes.putProductCodes(owner, f.semCategoriaId, PRATOS);
       await profiles.updateProfile(owner, EMITENTE_PUT);
-      const cadastro = await readiness.readiness(owner);
+      const cadastro = await readiness.readiness(owner, now);
       expect(cadastro.cadastroComplete).toBe(true);
       expect(cadastro.blockers).toEqual([
         { code: 'CERTIFICATE_MISSING', owner: 'BRANCH' },
@@ -740,7 +778,7 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
 
       // Regime normal: o mesmo cardapio passa a precisar de CST e de IBS/CBS.
       await profiles.updateProfile(owner, { taxRegime: 3 });
-      const normal = await readiness.readiness(owner);
+      const normal = await readiness.readiness(owner, now);
       expect(normal.cadastroComplete).toBe(false);
       expect(normal.products.missing[0]?.missingFields).toEqual([
         'cstIcms',
@@ -751,7 +789,7 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
       // Simples com excesso de sublimite (CRT 2): ICMS pelo regime normal, com
       // CST no lugar do CSOSN; IBS/CBS so em 2027, como no Simples.
       await profiles.updateProfile(owner, { taxRegime: 2 });
-      const sublimite = await readiness.readiness(owner);
+      const sublimite = await readiness.readiness(owner, now);
       expect(sublimite.cadastroComplete).toBe(false);
       expect(sublimite.products.missingCount).toBe(5);
       expect(
@@ -768,7 +806,7 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
         serviceFeeMode: 'ITEM',
         nonProductLineCodes: { SERVICE_FEE: { cfop: '5102' } },
       });
-      const taxa = await readiness.readiness(owner);
+      const taxa = await readiness.readiness(owner, now);
       expect(taxa.cadastroComplete).toBe(false);
       expect(taxa.blockers).toContainEqual({
         code: 'NON_PRODUCT_LINE_CODES_MISSING',
@@ -783,7 +821,7 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
       await profiles.updateProfile(owner, {
         nonProductLineCodes: { SERVICE_FEE: PRATOS },
       });
-      await expect(readiness.readiness(owner)).resolves.toMatchObject({
+      await expect(readiness.readiness(owner, now)).resolves.toMatchObject({
         cadastroComplete: true,
       });
 
@@ -820,7 +858,7 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
           ...sugerida,
         },
       });
-      const aConfirmar = await readiness.readiness(owner);
+      const aConfirmar = await readiness.readiness(owner, now);
       expect(aConfirmar.blockers).toContainEqual({
         code: 'CODES_TO_CONFIRM',
         owner: 'BRANCH',
@@ -834,7 +872,7 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
       // Gravar pela tela confirma a sugestao e tira o bloqueio.
       await codes.putCategoryCodes(owner, f.bebidasId, BEBIDAS);
       await codes.putProductCodes(owner, f.semCategoriaId, PRATOS);
-      await expect(readiness.readiness(owner)).resolves.toMatchObject({
+      await expect(readiness.readiness(owner, now)).resolves.toMatchObject({
         cadastroComplete: true,
         categories: { toConfirm: 0 },
       });
@@ -844,7 +882,7 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
         where: { tenantId_branchId: { tenantId, branchId: f.branchId } },
         data: {
           issuerCompanyRef: '424242',
-          certificateValidUntil: new Date(Date.now() + 86_400_000),
+          certificateValidUntil: new Date(now.getTime() + 86_400_000),
           certificateFingerprint: 'a'.repeat(64),
         },
       });
@@ -856,7 +894,7 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
       // A empresa existe na Focus, mas sem o token dela nas variaveis nada
       // sairia: a pendencia e da equipe do MaWall, com o nome da variavel.
       await expect(
-        services(teto).readiness.readiness(owner),
+        services(teto).readiness.readiness(owner, now),
       ).resolves.toMatchObject({
         state: 'NOT_ENABLED',
         blockers: [
@@ -871,7 +909,9 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
         ...teto,
         FOCUS_NFE_TOKEN_HOMOLOGACAO_424242: 'tokendeteste0000emissao',
       });
-      await expect(aberto.readiness.readiness(owner)).resolves.toMatchObject({
+      await expect(
+        aberto.readiness.readiness(owner, now),
+      ).resolves.toMatchObject({
         state: 'READY_TO_ENABLE',
         blockers: [],
       });
@@ -879,7 +919,7 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
       await expect(
         aberto.readiness.readiness(
           owner,
-          new Date(Date.now() + 2 * 86_400_000),
+          new Date(now.getTime() + 2 * 86_400_000),
         ),
       ).resolves.toMatchObject({
         state: 'NOT_ENABLED',
