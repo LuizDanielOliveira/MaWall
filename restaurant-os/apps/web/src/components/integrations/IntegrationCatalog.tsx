@@ -68,7 +68,10 @@ export function IntegrationCatalog({
       <div className="integration-catalog-grid">
         {integrations.map(
           ({ id, label, icon: Icon, category, body, action }) => (
-            <article key={id} className="integration-service-card">
+            <article
+              key={id}
+              className={`integration-service-card${id === "ifood" ? " is-ifood-featured" : ""}`}
+            >
               <div className="integration-service-heading">
                 <span className="integration-service-icon">
                   <Icon size={26} aria-hidden="true" />
@@ -79,6 +82,18 @@ export function IntegrationCatalog({
                 </div>
               </div>
               <p>{t(k + body)}</p>
+              {id === "ifood" && (
+                <ul
+                  className="integration-service-capabilities"
+                  aria-label={t("integrations.center.workspace.areasAria")}
+                >
+                  {["store", "catalog", "reviews"].map((area) => (
+                    <li key={area}>
+                      {t(`integrations.center.hub.tabs.${area}`)}
+                    </li>
+                  ))}
+                </ul>
+              )}
               <button className="cust-ghost" onClick={() => onSelect(id)}>
                 {t(k + action)}
                 <ArrowRight size={17} aria-hidden="true" />

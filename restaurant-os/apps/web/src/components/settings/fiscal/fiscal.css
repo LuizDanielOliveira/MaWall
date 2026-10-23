@@ -874,20 +874,17 @@ button.fsc-todo__item:focus-visible .fsc-todo__go {
   gap: var(--ros-space-3);
 }
 
-/* O aviso mora no lugar da acao: no maximo duas linhas a 360-390px. */
+/* Avisos fiscais permanecem completos, inclusive vigencias e bloqueios. */
 .fsc-notice {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  display: block;
+  overflow-wrap: anywhere;
   flex: 1 1 14rem;
   margin: 0;
-  max-width: 34rem;
+  max-width: 70ch;
   color: var(--ros-text-soft);
   font-size: var(--ros-text-sm);
   font-weight: 600;
   line-height: 1.4;
-  animation: fsc-rise var(--ros-duration-spring) var(--ros-ease-spring) both;
 }
 
 .fsc-notice.is-ok {
@@ -1795,42 +1792,6 @@ button.fsc-todo__item:focus-visible .fsc-todo__go {
 
 .fsc-documents__export legend { padding: 0 var(--ros-space-2); font-weight: 600; }
 .fsc-documents__export > p { margin-top: 0; }
-.fsc-setup-intro h2 { margin: 0; font-size: var(--ros-text-xl); }
-.fsc-setup-intro h3 { margin: 0; font-size: var(--ros-text-lg); }
-.fsc-workspace-overview { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--ros-space-5); padding: var(--ros-space-5); border: 1px solid var(--ros-border); border-radius: var(--ros-radius-lg); background: var(--ros-surface); }
-.fsc-workspace-lead .fsc-chip { margin-left: var(--ros-space-2); }
-.fsc-workspace-lead h2 { margin: var(--ros-space-3) 0 var(--ros-space-2); font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -0.03em; }
-.fsc-workspace-lead p { margin: 0; max-width: 55ch; color: var(--ros-text-muted); line-height: 1.6; font-size: var(--ros-text-sm); }
-.fsc-workspace-next { display: grid; align-content: center; gap: var(--ros-space-3); padding: var(--ros-space-4); border-radius: var(--ros-radius-md); background: var(--ros-brand-soft); }
-.fsc-workspace-next > strong { font-size: var(--ros-text-lg); line-height: 1.4; }
-.fsc-workspace-next > button { justify-self: start; }
-.fsc-workspace-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-column: 1 / -1; gap: var(--ros-space-3); margin: 0; padding-top: var(--ros-space-4); border-top: 1px solid var(--ros-border); }
-.fsc-workspace-metrics dt { color: var(--ros-text-muted); font-size: var(--ros-text-xs); }
-.fsc-workspace-metrics dd { margin: var(--ros-space-2) 0 0; color: var(--ros-text); font-size: var(--ros-text-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
-.fsc-workspace-server { grid-column: 1 / -1; margin: 0; padding: var(--ros-space-3); border-radius: var(--ros-radius-sm); background: var(--ros-warning-soft); color: var(--ros-warning-strong); font-size: var(--ros-text-xs); line-height: 1.6; }
-.fsc-workspace-shortcuts { display: flex; flex-wrap: wrap; gap: var(--ros-space-2); }
-.fsc-workspace-shortcuts button { display: inline-flex; align-items: center; gap: var(--ros-space-2); min-height: 2.75rem; padding: var(--ros-space-2) var(--ros-space-3); border: 1px solid var(--ros-border); border-radius: var(--ros-radius-sm); color: var(--ros-text); background: var(--ros-surface); font: inherit; font-size: var(--ros-text-sm); cursor: pointer; }
-.fsc-workspace-setup { display: grid; gap: var(--ros-space-4); scroll-margin-top: var(--ros-space-4); }
-.fsc-workspace-numbering, .fsc-workspace-documents { scroll-margin-top: var(--ros-space-4); min-width: 0; }
-.fsc-workspace-documents-empty { display: grid; gap: var(--ros-space-3); justify-items: start; }
-.fsc-workspace-documents-empty > svg { color: var(--ros-brand-action); }
-.fsc-workspace-documents-empty h3, .fsc-workspace-documents-empty p { margin: 0; }
-.fsc-workspace-documents-empty p { max-width: 65ch; font-size: var(--ros-text-sm); color: var(--ros-text-muted); line-height: 1.6; }
-@media (max-width: 56rem) {
-  .fsc-workspace-overview { grid-template-columns: minmax(0, 1fr); padding: var(--ros-space-4); gap: var(--ros-space-4); }
-  .fsc-workspace-next { padding: var(--ros-space-3); }
-  .fsc-workspace-metrics { gap: var(--ros-space-2); }
-  .fsc-workspace-metrics dd { font-size: var(--ros-text-lg); }
-}
-.fsc-setup-intro p { margin: var(--ros-space-2) 0; color: var(--ros-text-muted); max-width: 64ch; }
-.fsc-setup-nav { display: flex; flex-wrap: wrap; gap: var(--ros-space-2); }
-.fsc-setup-nav button { display: flex; flex: 1 1 170px; align-items: center; gap: var(--ros-space-2); min-height: 48px; padding: var(--ros-space-3); color: var(--ros-text-muted); background: var(--ros-surface-soft); border: 1px solid var(--ros-border); border-radius: var(--ros-radius-sm); text-align: left; cursor: pointer; }
-.fsc-setup-nav button[aria-current="step"] { color: var(--ros-text); border-color: var(--ros-accent); font-weight: 600; }
-.fsc-setup-nav button > span { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid currentColor; border-radius: 50%; font-size: var(--ros-text-sm); }
-.fsc-setup-step:not([hidden]) { display: grid; gap: var(--ros-space-4); }
-.fsc-setup-step[hidden] { display: none; }
-.fsc-setup-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ros-space-2); }
-.fsc-setup-controls > small { flex-basis: 100%; }
 .fsc-accountant { padding: var(--ros-space-3); border: 1px solid var(--ros-border); border-radius: var(--ros-radius-sm); }
 .fsc-accountant > summary, .fsc-csc-help > summary { min-height: 44px; align-content: center; cursor: pointer; font-weight: 600; }
 .fsc-accountant > .fsc-slot { margin-bottom: var(--ros-space-3); }

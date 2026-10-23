@@ -7,8 +7,73 @@
 const ptBRIntegrations = {
   integrations: {
     center: {
+      workspace: {
+        eyebrow: "CONECTADO AO SEU DIA A DIA",
+        subtitle:
+          "Sua loja, seu cardápio e as conversas com os clientes. Cada coisa no seu lugar.",
+        title: "O que vamos cuidar agora?",
+        hint: "Escolha uma área. As permissões e o estado de cada módulo aparecem no próprio painel.",
+        navAria: "Ir para uma área desta conexão",
+        areasAria: "Áreas de gestão do iFood",
+        scopeDetails: "Entender os limites e as autorizações",
+        connectionTools: "Conexões da sua loja",
+        connectionDetails: "Detalhes técnicos da conexão",
+        adapter: "Versão do conector",
+        mirrorMode: "Modo do espelhamento",
+        modulePermissions:
+          "O modo do espelhamento não autoriza alterações no iFood. Loja, cardápio e avaliações usam suas próprias permissões e liberações.",
+        tasks: {
+          store: {
+            title: "Cuidar da loja",
+            body: "Confira a disponibilidade, organize horários e gerencie pausas.",
+          },
+          catalog: {
+            title: "Preparar o cardápio",
+            body: "Traga seus produtos, revise preços e acompanhe a publicação.",
+          },
+          reviews: {
+            title: "Ouvir os clientes",
+            body: "Leia as avaliações e cuide das respostas que ainda esperam por você.",
+          },
+        },
+        areas: {
+          overview:
+            "Comece pela situação da conexão e escolha o próximo passo.",
+          orders:
+            "Acompanhe os pedidos recebidos e abra os detalhes quando precisar.",
+          store:
+            "Da porta aberta ao último pedido: disponibilidade, pausas e horários da sua loja.",
+          catalog:
+            "Confira o que vem do iFood, prepare os preços e revise antes de publicar.",
+          reviews:
+            "Cada avaliação é uma conversa. Confira os prazos e acompanhe o envio das respostas.",
+          finance:
+            "Consulte os valores informados pelo canal e acompanhe a conciliação.",
+          activity:
+            "Veja o que chegou, o que foi processado e o que precisa de atenção.",
+          health:
+            "Confira a última leitura e investigue possíveis pendências de sincronização.",
+          settings:
+            "Defina o que o MaWall pode fazer e confira as configurações desta conexão.",
+        },
+        setupPath: "Como conectar sua loja ao iFood",
+        setup: {
+          connect: {
+            title: "Cadastre sua loja",
+            body: "Informe a loja que você quer conectar.",
+          },
+          authorize: {
+            title: "Confira o acesso",
+            body: "Autorize no iFood e revise as permissões de cada módulo.",
+          },
+          operate: {
+            title: "Cuide da operação",
+            body: "Abra os recursos liberados e acompanhe tudo por aqui.",
+          },
+        },
+      },
       commandResolution: {
-        title: "Tentativas de catálogo aguardando confirmação",
+        title: "Alterações aguardando confirmação",
         description:
           "Estas solicitações ficaram sem resultado definitivo. Novas alterações do mesmo produto aguardam a conclusão da tentativa anterior.",
         saved:
@@ -21,6 +86,7 @@ const ptBRIntegrations = {
         option: "Complemento: {{id}}",
         merchant: "Loja iFood: {{id}}",
         receipt: "Protocolo do lote: {{id}}",
+        identifiers: "Ver identificadores e protocolo",
         review: "Revisar conclusão",
         permission:
           "A resolução exige permissão para gerenciar produtos e configurações.",
@@ -64,7 +130,7 @@ const ptBRIntegrations = {
         fiscal: "Fiscal",
         data: "Dados",
         ifood:
-          "Conecte seu restaurante para receber e acompanhar pedidos do iFood.",
+          "Pedidos, loja, cardápio e avaliações mais perto de você. Configure a conexão e confira os recursos liberados para o seu restaurante.",
         mercadoPago:
           "Vincule a conta que recebe os pagamentos por Pix e cartão.",
         fiscalBody:
@@ -78,7 +144,8 @@ const ptBRIntegrations = {
       },
       onboarding: {
         operationTitle: "Acompanhe a operação",
-        operationHint: "Abra os pedidos e confira a sincronização desta loja.",
+        operationHint:
+          "Abra a central para cuidar da loja, do cardápio e das avaliações conforme os recursos liberados.",
         managedTitle: "Conexão pelo MaWall",
         managedReady:
           "O acesso do aplicativo é preparado pelo servidor. Você só precisa autorizar a sua loja no iFood.",
@@ -93,8 +160,9 @@ const ptBRIntegrations = {
         credentialsPendingHint:
           "Esta etapa é do responsável pela integração no MaWall. Com o aplicativo preparado, dá para conferir a autorização da loja.",
         eyebrow: "IFOOD + MAWALL",
-        title: "iFood",
-        subtitle: "Configure sua loja e acompanhe a conexão.",
+        title: "Seu iFood. Bem acompanhado.",
+        subtitle:
+          "Conecte sua loja uma vez. Depois, cuide da operação no MaWall, com clareza sobre cada etapa.",
         connectionsTitle: "Seu restaurante no iFood",
         connectionsHint:
           "Cadastre a loja, confira o acesso e acompanhe cada etapa por aqui.",
@@ -386,7 +454,7 @@ const ptBRIntegrations = {
       },
       hub: {
         openConnection: "Abrir conexão",
-        backToHub: "Voltar ao Hub",
+        backToHub: "Todas as conexões",
         tabNavAria: "Áreas da conexão",
         asOf: "Leitura consistente em {{value}}",
         asOfUnavailable: "Snapshot ainda não disponível",
@@ -398,8 +466,8 @@ const ptBRIntegrations = {
           reviews: "Avaliações",
           finance: "Financeiro",
           activity: "Atividade",
-          health: "Saúde",
-          settings: "Configurações",
+          health: "Diagnóstico",
+          settings: "Conexão e permissões",
         },
       },
       catalogUnavailable: {
@@ -1173,7 +1241,7 @@ const ptBRIntegrations = {
           disabled: "Aceite automático desligado.",
         },
       },
-      title: "Integrações e qualidade de dados",
+      title: "Sua central de integrações",
       headActionsAria: "Ações de integração",
       connectionsNavAria: "Conexões configuradas",
       shadowMode: "Modo sombra · somente leitura",
@@ -1199,9 +1267,10 @@ const ptBRIntegrations = {
       newConnection: "Nova conexão",
       backgroundRefresh:
         "Atualizando em segundo plano; a última leitura permanece visível.",
-      requiresPermission: "Integrações exigem settings.manage.",
-      loading: "Carregando integrações e qualidade de dados…",
-      loadError: "Não foi possível carregar o gateway de integrações.",
+      requiresPermission:
+        "Peça a quem administra a loja a permissão para gerenciar integrações.",
+      loading: "Carregando suas conexões…",
+      loadError: "Não foi possível carregar as suas conexões.",
       retry: "Tentar novamente",
       cancel: "Cancelar",
       auditReason: "Justificativa auditável",

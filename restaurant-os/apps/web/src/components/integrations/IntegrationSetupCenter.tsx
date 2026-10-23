@@ -345,6 +345,22 @@ export function IntegrationSetupCenter({
           </h2>
           <p>{t("integrations.center.onboarding.subtitle")}</p>
         </div>
+        <div
+          className="ifood-setup-compass"
+          aria-label={t("integrations.center.workspace.setupPath")}
+        >
+          {["connect", "authorize", "operate"].map((step, index) => (
+            <div key={step}>
+              <span aria-hidden="true">0{index + 1}</span>
+              <div>
+                <strong>
+                  {t(`integrations.center.workspace.setup.${step}.title`)}
+                </strong>
+                <p>{t(`integrations.center.workspace.setup.${step}.body`)}</p>
+              </div>
+            </div>
+          ))}
+        </div>
       </header>
 
       {!open && (

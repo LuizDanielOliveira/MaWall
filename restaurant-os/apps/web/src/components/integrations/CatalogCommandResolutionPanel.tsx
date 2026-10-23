@@ -85,7 +85,7 @@ export function CatalogCommandResolutionPanel({
       aria-label={t(key + "title")}
     >
       <header>
-        <strong>{t(key + "title")}</strong>
+        <h3>{t(key + "title")}</h3>
       </header>
       <p>{t(key + "description")}</p>
       {notice && <p role="status">{t(key + "saved")}</p>}
@@ -103,15 +103,24 @@ export function CatalogCommandResolutionPanel({
             <li key={item.id}>
               <div>
                 <strong>{t(key + "types." + item.type)}</strong>
-                <span>{t(key + (item.type.includes("_OPTION") ? "option" : "product"), { id: item.externalId })}</span>
-                <small>
-                  {formatDateTime(item.createdAt)} ·{" "}
-                  {t(key + "merchant", { id: item.merchantRef })}
-                </small>
-                <code>{item.id}</code>
-                {item.providerRef && (
-                  <small>{t(key + "receipt", { id: item.providerRef })}</small>
-                )}
+                <span>
+                  {t(
+                    key +
+                      (item.type.includes("_OPTION") ? "option" : "product"),
+                    { id: item.externalId },
+                  )}
+                </span>
+                <small>{formatDateTime(item.createdAt)}</small>
+                <details className="catalog-command-identifiers">
+                  <summary>{t(key + "identifiers")}</summary>
+                  <small>{t(key + "merchant", { id: item.merchantRef })}</small>
+                  <code>{item.id}</code>
+                  {item.providerRef && (
+                    <small>
+                      {t(key + "receipt", { id: item.providerRef })}
+                    </small>
+                  )}
+                </details>
               </div>
               {canResolve && (
                 <button
@@ -231,7 +240,7 @@ export function CatalogCommandResolutionPanel({
           </fieldset>
           {resolve.isError && (
             <p role="alert">
-            {operatorErrorMessage(resolve.error, t, t(key + "saveError"))}
+              {operatorErrorMessage(resolve.error, t, t(key + "saveError"))}
             </p>
           )}
         </form>

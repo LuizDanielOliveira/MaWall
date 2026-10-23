@@ -2201,6 +2201,61 @@ test("workspace fiscal apresenta estado real, separa responsaveis e leva a proxi
   );
 });
 
+test("proxima acao prioriza bloqueios atuais mesmo quando ha notas historicas", async (context) => {
+  const fiscal = baseReadiness({
+    blockers: [{ code: "GLOBAL_CEILING_CLOSED", owner: "MAWALL" }],
+  });
+  fiscal.profile.issuanceEnabledAt = "2026-10-01T12:00:00Z";
+  const panel = await openPanel({ readiness: fiscal });
+  context.after(() => panel.cleanup());
+  assert.ok(panel.q(".fsc-workspace-documents .fsc-documents"));
+  assert.ok(
+    panel
+      .q(".fsc-workspace-next button")
+      .textContent.includes("fiscal.workspace.review"),
+  );
+  await click(panel.q(".fsc-workspace-next button"));
+  assert.equal(panel.q('[data-fiscal-step="activate"]').hidden, false);
+  assert.equal(document.activeElement, panel.q(".fsc-workspace-setup"));
+  assert.equal(panel.of("profile").length, 0);
+  assert.equal(panel.of("register").length, 0);
+});
+
+test("cadastro pronto oferece revisao e teste sem afirmar que a emissao esta ligada", async (context) => {
+  const panel = await openPanel({
+    readiness: baseReadiness({ state: "READY_TO_ENABLE", blockers: [] }),
+  });
+  context.after(() => panel.cleanup());
+  assert.ok(
+    panel
+      .q(".fsc-workspace-next button")
+      .textContent.includes("fiscal.workspace.reviewAndTest"),
+  );
+  assert.ok(
+    panel
+      .q(".fsc-workspace-environment")
+      .textContent.includes("fiscal.workspace.testEnvironment"),
+  );
+  for (const button of panel.all(".fsc-setup-nav button")) {
+    assert.ok(document.getElementById(button.getAttribute("aria-controls")));
+  }
+  await click(panel.q(".fsc-workspace-next button"));
+  assert.equal(panel.q('[data-fiscal-step="activate"]').hidden, false);
+  assert.equal(panel.of("register").length, 0);
+});
+
+test("emissao ligada sem bloqueios leva aos documentos sem mudar a configuracao", async (context) => {
+  const panel = await openPanel({
+    readiness: baseReadiness({ state: "ENABLED", blockers: [] }),
+  });
+  context.after(() => panel.cleanup());
+  await click(panel.q(".fsc-workspace-next button"));
+  assert.equal(document.activeElement, panel.q(".fsc-workspace-documents"));
+  assert.ok(panel.q(".fsc-workspace-environment"));
+  assert.equal(panel.of("profile").length, 0);
+  assert.equal(panel.of("register").length, 0);
+});
+
 test("cadastro em tres etapas preserva o rascunho e leva ao portal oficial do CSC", async (context) => {
   const panel = await openPanel();
   context.after(() => panel.cleanup());

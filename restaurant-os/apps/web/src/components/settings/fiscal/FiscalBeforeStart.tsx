@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { BookOpen } from "lucide-react";
 import "./fiscal-onboarding.css";
 
 /** A static preparation guide: copying this request sends no customer data. */
@@ -35,10 +36,13 @@ export function FiscalBeforeStart() {
       className="fsc-card fsc-before-start"
       aria-labelledby={`${id}-title`}
     >
-      <h3 id={`${id}-title`}>{t("fiscal.setup.beforeStart.title")}</h3>
-      <p>{t("fiscal.setup.beforeStart.intro")}</p>
+      <h3 id={`${id}-title`}>
+        <BookOpen size={18} aria-hidden="true" />
+        {t("fiscal.setup.beforeStart.title")}
+      </h3>
       <details className="fsc-csc-help">
         <summary>{t("fiscal.setup.beforeStart.open")}</summary>
+        <p>{t("fiscal.setup.beforeStart.intro")}</p>
         <dl>
           {["company", "certificate", "csc", "rules"].map((item) => (
             <div key={item}>
