@@ -480,7 +480,7 @@ test("a payment choice rides on Entreguei, survives a failed tap and is re-sent 
     // the warning toast drops from the top.
     assert.equal(
       h.root.querySelector(".crun-door .crun-unsettled span")?.textContent,
-      "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.",
+      "Envio sem confirmação: não sabemos se a loja recebeu.",
     );
     assert.equal(h.app.state().toast?.kind, "warn");
     assert.equal(h.app.state().toast?.title, "Sem confirmação do envio");
@@ -565,7 +565,7 @@ test("D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link f
     assert.equal(deliveredCalls.length, 1);
     assert.equal(
       h.root.querySelector(".crun-door .crun-unsettled span")?.textContent,
-      "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.",
+      "Envio sem confirmação: não sabemos se a loja recebeu.",
     );
     assert.deepEqual(h.app.state().declarationDraft, {
       stopId: "del-1042",
@@ -595,7 +595,7 @@ test("D02 (roteiro): 'Entreguei' pendente de offline enviado depois que o link f
     assert.equal(state.view, null, "nada da rota fica na tela");
     const screen = h.root.textContent ?? "";
     assert.match(screen, /Este link não vale mais/);
-    assert.match(screen, /Ele venceu ou o restaurante gerou outro/);
+    assert.match(screen, /Link vencido ou substituído pela loja/);
     assert.equal(
       h.root.querySelector(deliver),
       null,
@@ -868,7 +868,7 @@ test("a failed delivery keeps its controls and does not advance to a new destina
     assert.equal(h.root.querySelector(".crun-ret"), null);
     assert.equal(
       h.root.querySelector('[role="status"][data-key="announce"]')?.textContent,
-      "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.",
+      "Envio sem confirmação: não sabemos se a loja recebeu.",
     );
     assert.doesNotMatch(h.root.textContent ?? "", /Não foi registrado/);
     // Back on the route the same stop is still the one of the turn, and its
@@ -1819,7 +1819,7 @@ test("V3-CMD02: toque duplo no Entreguei e Enter repetido no codigo fazem UMA ch
     assert.deepEqual(codes, ["482915"], "o segundo Enter nao sai");
     assert.equal(
       c.root.querySelector(".crun-code__err")?.textContent,
-      "Ainda estou enviando o toque anterior. Espere antes de concluir a entrega.",
+      "Enviando o toque anterior. Aguarde para concluir a entrega.",
       "e ele nao e mudo",
     );
     check.resolve(structuredClone(view));
@@ -2204,11 +2204,11 @@ test("V3-SYN05: a leitura de 60 s passa com o dedo no campo do codigo, sem perde
 const RUN_A = "5d7b3c2a-1f4e-4c8b-9a6d-2e1f0c9b8a71";
 const RUN_B = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b";
 const UNCERTAIN =
-  "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.";
+  "Envio sem confirmação: não sabemos se a loja recebeu.";
 const DELIVERED_NEXT =
   "Entrega #D-1042 registrada. Próxima: #D-1045 · Pinheiros";
 const STALE =
-  "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.";
+  "Entrega mudou de tentativa ou corrida. Tela atualizada.";
 
 function v3(
   view: CourierRunView,

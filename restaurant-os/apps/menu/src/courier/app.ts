@@ -103,6 +103,7 @@ import {
   nextOpenStop,
   payChoice,
   PERIODS,
+  secondsSince,
   timeZoneFor,
   type Period,
 } from "./model.ts";
@@ -2196,10 +2197,6 @@ export function mountCourierApp(
     if (visible()) void readSnapshot().then(reconcileAll);
   };
 
-  const onConnectivity = () => {
-    syncPosition();
-  };
-
   /*
    * `pagehide` (outro app por cima, bfcache): nada fica pendurado — o pedido
    * segurado e abortado e os relogios param. O `pageshow` da volta do cache
@@ -2232,7 +2229,7 @@ export function mountCourierApp(
     if (!node) return;
     const since = Number(node.getAttribute("data-live-seconds"));
     if (!Number.isFinite(since)) return;
-    const seconds = Math.max(0, Math.floor((now() - since) / 1000));
+    const seconds = secondsSince(since, now());
     const text = ct.position.observed(seconds);
     if (node.textContent !== text) node.textContent = text;
   };
@@ -2290,24 +2287,36 @@ export function mountCourierApp(
     interactionEpoch++;
   };
 
-  root.addEventListener("click", onClick);
-  root.addEventListener("pointerdown", onPointerDown);
-  root.addEventListener("keydown", onKeyDown);
-  document.addEventListener("focusin", onFocusIn);
-  root.addEventListener("input", onInput);
-  root.addEventListener("compositionstart", onCompositionStart);
-  root.addEventListener("compositionend", onCompositionEnd);
-  root.addEventListener("submit", onSubmit);
-  root.addEventListener("error", onImageError, true);
-  darkQuery?.addEventListener("change", render);
-  window.addEventListener("hashchange", onHashChange);
-  window.addEventListener("popstate", onPopState);
-  document.addEventListener("visibilitychange", onVisibility);
-  window.addEventListener("focus", onFocus);
-  window.addEventListener("online", onConnectivity);
-  window.addEventListener("offline", onConnectivity);
-  window.addEventListener("pagehide", onPageHide);
-  window.addEventListener("pageshow", onPageShow);
+  // One binding list owns registration and teardown, including capture flags.
+  const listeners = [
+    [root, "click", onClick],
+    [root, "pointerdown", onPointerDown],
+    [root, "keydown", onKeyDown],
+    [document, "focusin", onFocusIn],
+    [root, "input", onInput],
+    [root, "compositionstart", onCompositionStart],
+    [root, "compositionend", onCompositionEnd],
+    [root, "submit", onSubmit],
+    [root, "error", onImageError, true],
+    [darkQuery, "change", render],
+    [window, "hashchange", onHashChange],
+    [window, "popstate", onPopState],
+    [document, "visibilitychange", onVisibility],
+    [window, "focus", onFocus],
+    [window, "online", syncPosition],
+    [window, "offline", syncPosition],
+    [window, "pagehide", onPageHide],
+    [window, "pageshow", onPageShow],
+  ] as const;
+  const bind = (attach: boolean) => {
+    for (const [target, type, listener, capture] of listeners)
+      target?.[attach ? "addEventListener" : "removeEventListener"](
+        type,
+        listener as EventListener,
+        capture,
+      );
+  };
+  bind(true);
   /*
    * A LEITURA DE 60 S NAO ESPERA ELE SAIR DO CAMPO (Entregas V3.5, V3-SYN05).
    * Ate o redesenho localizado ela era suspensa com o dedo no codigo ou na
@@ -2345,24 +2354,7 @@ export function mountCourierApp(
       sharer.stop();
       channel.stop();
       requests.abort();
-      root.removeEventListener("click", onClick);
-      root.removeEventListener("pointerdown", onPointerDown);
-      root.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("focusin", onFocusIn);
-      root.removeEventListener("input", onInput);
-      root.removeEventListener("compositionstart", onCompositionStart);
-      root.removeEventListener("compositionend", onCompositionEnd);
-      root.removeEventListener("submit", onSubmit);
-      root.removeEventListener("error", onImageError, true);
-      darkQuery?.removeEventListener("change", render);
-      window.removeEventListener("hashchange", onHashChange);
-      window.removeEventListener("popstate", onPopState);
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("focus", onFocus);
-      window.removeEventListener("online", onConnectivity);
-      window.removeEventListener("offline", onConnectivity);
-      window.removeEventListener("pagehide", onPageHide);
-      window.removeEventListener("pageshow", onPageShow);
+      bind(false);
       if (refreshTimer !== null) clearInterval(refreshTimer);
       if (liveTimer !== null) clearInterval(liveTimer);
       if (toastTimer !== null) clearTimeout(toastTimer);

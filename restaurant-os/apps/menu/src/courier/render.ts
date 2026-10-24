@@ -38,7 +38,7 @@ import {
   historyFor,
   isReported,
   lateMinutes,
-  payBlock,
+  paySummary,
   PAY_REASONS,
   periodRangeLabel,
   returnLegend,
@@ -76,7 +76,7 @@ import {
   type DoorStep,
   type PayKind,
 } from "./portal-model.ts";
-import type { AppState, Tab } from "./state.ts";
+import type { AppState, PositionStatus, Tab } from "./state.ts";
 import {
   canStart,
   CODE_DIGITS,
@@ -647,7 +647,7 @@ function renderSheet(app: AppState): string {
 
 function renderToday(view: CourierRunView): string {
   const totals = view.today;
-  const block = payBlock(totals.pay);
+  const block = paySummary(totals.pay);
   const pending = totals.pay.pendentes;
   return (
     `<a class="crun-today" href="#corridas" data-tab="hoje" data-key="today">` +
@@ -665,29 +665,29 @@ function renderToday(view: CourierRunView): string {
  * A POSICAO NUM TOQUE (desenho v2): o ponto verde quando ela sai, o motivo
  * quando o aparelho nao deixa. Leva para Ajustes, onde fica o interruptor.
  */
+const POSITION_FEEDBACK: Partial<
+  Record<PositionStatus, readonly [string, string]>
+> = {
+  denied: ["late", ct.position.denied],
+  unsupported: ["late", ct.position.unsupported],
+  failed: ["warn", ct.position.failed],
+  offline: ["warn", ct.position.offline],
+  discarded: ["warn", ct.position.discarded],
+  paused: ["wait", ct.position.paused],
+  resuming: ["wait", ct.position.resuming],
+  locating: ["wait", ct.position.locating],
+};
+
 function renderShareRow(state: AppState): string {
   const { consent, status } = state.position;
   const on = consent && status !== "denied" && status !== "unsupported";
+  const feedback = POSITION_FEEDBACK[status];
   const sub =
-    status === "denied"
-      ? ct.position.denied
-      : status === "unsupported"
-        ? ct.position.unsupported
-        : on
-          ? status === "failed"
-            ? ct.position.failed
-            : status === "paused"
-              ? ct.position.paused
-              : status === "offline"
-                ? ct.position.offline
-                : status === "discarded"
-                  ? ct.position.discarded
-                  : status === "resuming"
-                    ? ct.position.resuming
-                    : status === "locating"
-                      ? ct.position.locating
-                      : ct.idle.shareOnSub
-          : ct.idle.shareOffSub;
+    feedback?.[0] === "late"
+      ? feedback[1]
+      : on
+        ? (feedback?.[1] ?? ct.idle.shareOnSub)
+        : ct.idle.shareOffSub;
   return (
     `<a class="crun-share" href="#ajustes" data-tab="posicao" data-key="share">` +
     `<i class="crun-share__dot" data-on="${on && status === "sent"}" aria-hidden="true"></i>` +
@@ -2161,7 +2161,7 @@ function renderTotals(
   options: FormatOptions,
 ): string {
   const totals = totalsFor(view, state.period);
-  const block = payBlock(totals.pay);
+  const block = paySummary(totals.pay);
   const serverMs = serverNowMs(view, state.receivedAt, env.nowPerf);
   // Quantas do total ainda esperam a volta registrada (6.7) e, no dia, quantas
   // ainda nao tem acerto com a loja (V3-UX08): o servidor conta, a tela diz.
@@ -2303,9 +2303,8 @@ function positionPill(state: AppState, env: RenderEnv): string {
   const { consent, status, lastObservedAt } = state.position;
   const pill = (tone: string, inner: string) =>
     `<p class="crun-gps" data-tone="${tone}" data-key="gps">${inner}</p>`;
-  if (status === "denied") return pill("late", esc(ct.position.denied));
-  if (status === "unsupported")
-    return pill("late", esc(ct.position.unsupported));
+  const feedback = POSITION_FEEDBACK[status];
+  if (feedback?.[0] === "late") return pill("late", esc(feedback[1]));
   // Desligada, a frase do interruptor ja diz tudo: a linha fica vazia (a
   // regiao continua de pe, para a proxima mudanca ser dita).
   if (!consent) return pill("off", "");
@@ -2314,28 +2313,14 @@ function positionPill(state: AppState, env: RenderEnv): string {
     : `<span data-live-seconds="${lastObservedAt}">${esc(ct.position.observed(secondsSince(lastObservedAt, env.nowPerf)))}</span>`;
   const detail = (text: string) =>
     `<span>${esc(text)}${observation ? `<br>${observation}` : ""}</span>`;
-  switch (status) {
-    case "sent": {
-      return pill(
-        "ok",
-        `<i class="crun-gps__dot" aria-hidden="true"></i>${detail(observation ? ct.position.sharing : ct.position.noTimestamp)}`,
-      );
-    }
-    case "locating":
-      return pill("wait", detail(ct.position.locating));
-    case "resuming":
-      return pill("wait", detail(ct.position.resuming));
-    case "paused":
-      return pill("wait", detail(ct.position.paused));
-    case "offline":
-      return pill("warn", detail(ct.position.offline));
-    case "discarded":
-      return pill("warn", detail(ct.position.discarded));
-    case "failed":
-      return pill("warn", detail(ct.position.failed));
-    default:
-      return pill("wait", esc(ct.position.waiting));
-  }
+  if (status === "sent")
+    return pill(
+      "ok",
+      `<i class="crun-gps__dot" aria-hidden="true"></i>${detail(observation ? ct.position.sharing : ct.position.noTimestamp)}`,
+    );
+  return feedback
+    ? pill(feedback[0], detail(feedback[1]))
+    : pill("wait", esc(ct.position.waiting));
 }
 
 function toggle(

@@ -41,7 +41,7 @@ const PAY_OK = `[data-action="pay-ok"][data-id="${STOP}"]`;
 const DELIVER = `[data-action="deliver"][data-id="${STOP}"]`;
 const CHANGED = "O valor mudou — confira.";
 const STALE =
-  "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.";
+  "Entrega mudou de tentativa ou corrida. Tela atualizada.";
 
 function view(): CourierRunView {
   const base = parseRunView(structuredClone(fixture));
@@ -478,7 +478,7 @@ test("V4: retorno incerto não é confirmado pela corrida seguinte já retornada
       "error",
       "descarta como obsoleto, nunca anuncia sucesso de A",
     );
-    assert.match(h.app.state().announce, /outra tentativa ou corrida/);
+    assert.match(h.app.state().announce, /mudou de tentativa ou corrida/);
     assert.equal(h.app.state().view?.run.id, "run-B");
   } finally {
     h.close();
@@ -548,7 +548,7 @@ test("V4-CMD04 (porta v2): DELIVERY_CODE_RETRY nao gasta tentativa — os digito
     assert.equal(h.app.state().codeError?.locked, false);
     assert.match(
       h.root.querySelector("#crun-code-erro")?.textContent ?? "",
-      /Não deu para registrar a tentativa/,
+      /Tentativa não registrada/,
     );
     assert.equal(
       h.root.querySelector<HTMLInputElement>(codeField)?.value,
@@ -968,7 +968,7 @@ test("V4-CMD04 (porta v2): codigo travado fica recusado sem nova tentativa — a
     assert.equal(h.app.state().codeError?.locked, true);
     assert.equal(
       h.root.querySelector("#crun-code-erro")?.textContent,
-      "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
+      "Tentativas esgotadas. Ligue para a loja liberar a entrega.",
     );
     assert.equal(
       h.root.querySelector<HTMLInputElement>(codeField)?.disabled,

@@ -60,6 +60,18 @@ O build do portal passou. Quatro capturas locais de Ajustes (320/390 px, prefer�
 
 Um link web não garante GPS com Maps/Waze em primeiro plano, navegador encerrado ou tela bloqueada. A interface informa pausa/retomada e idade da última observação; o veículo estimado não representa localização medida. Não foi acrescentado aplicativo nativo nem mecanismo para contornar as permissões do aparelho.
 
+Em 23/10/2026, o usuário autorizou manter somente o link e ajustar o teto de JavaScript do portal exatamente para 41.233 bytes Brotli, sem folga adicional. O candidato foi reduzido de 41.558 para 41.233 bytes; o incremento autorizado sobre o teto anterior de 41.039 é de 194 bytes (0,47%). É uma exceção limitada a esta entrega de GPS. Os limites da loja, entrada, CSS e fontes, o algoritmo de medição e a configuração de build permanecem inalterados.
+
+Ainda exige validação em aparelhos físicos, com uma entrega de teste autorizada:
+
+- iPhone/Safari e Android/Chrome: permitir localização precisa, ativar o compartilhamento e conferir no painel a posição e o horário de captura, sem sair da tela de Entregas.
+- Com o link visível e conectado, deslocar o aparelho e confirmar novas posições; dar saída pelo fluxo normal e verificar que o mapa acompanha a mudança sem recarregar.
+- Abrir Maps/Waze e voltar ao link: confirmar pausa e retomada de uma leitura nova. Não exigir continuidade enquanto o navegador estiver suspenso.
+- Retirar a conexão, recuperá-la e revogar o compartilhamento: conferir estados, retomada apenas com consentimento ainda ativo e ausência de novos envios iniciados pelo link depois de desligar. Um envio que já estava em andamento pode terminar.
+- Deixar a posição envelhecer por mais de três minutos: o mapa deve identificar a estimativa, sem apresentar o ponto antigo como GPS atual.
+
+Este roteiro não foi executado em dispositivos físicos; os cenários automatizados não substituem essa evidência.
+
 ## Verificação
 
 Verificações locais antes da atestação:
@@ -71,7 +83,8 @@ Verificações locais antes da atestação:
 - O smoke adicional em Chromium aprovou 12 checkpoints de histórico com rascunho em cada tema, incluindo Manter/Descartar, Back/Forward e travessia de duas entradas. A confirmação de descarte foi inspecionada em claro/escuro. Não houve `pageerror`. Houve um erro de console de CSP por tema causado pela reescrita do HTML pelo Kaspersky local: o arquivo distribuído e a resposta HTTP direta preservam a política correta; a resposta recebida pelo navegador contém fontes injetadas e um separador removido. A comparação foi preservada em `history-report.json`, e as rodadas finais em `history-light-report.json` e `history-dark-report.json`. Esses relatórios mantêm a falha do assert estrito de console vazio; aprovam o comportamento e não demonstram console limpo através do antivírus.
 - Matriz de navegador com três telas, cinco tamanhos (390, 768, 900, 1366 e 1920 px) e dois temas: 30 casos aprovados. Em 390 px, o teste verifica a restrição existente do shell, não uma nova versão móvel da operação. Nos tamanhos operacionais, verifica ações, filtros, camadas, falha de gravação e preservação de rascunho. A revisão de pixels identificou e corrigiu cabeçalhos de editor encobertos e rolagem da página em tablet.
 - Salão: 18 testes de indexação e renderização aprovados, incluindo atributos exatos, seleção e buffers da geometria real. A verificação do runtime encontrou 12 raízes de engine/addons isoladas; o smoke WebGL por software manteve o contexto e não apresentou erro de shader.
-- Orçamentos de bundle aprovados; a atestação reexecuta os limites sobre o commit final.
+- Build e 1.571 contratos completos do menu aprovados, sem falhas ou testes pulados, com portal em 41.233 bytes Brotli e teto exatamente igual. A atestação reexecuta os limites sobre o commit final.
+- Portal compilado: duas jornadas em Chromium, claro/escuro a 390 px, com 16 passos e dois campos digitados por jornada. Sem falhas de interação ou regressões do ratchet existente. O diálogo atual de navegação preserva Google Maps/Waze, nome acessível, foco e retorno do foco; painel/scrim concluem suas animações em 250/200 ms e não animam com movimento reduzido. O SHA256 do JavaScript permaneceu idêntico entre o smoke e o build final. Não é prova de GPS físico ou Safari.
 
 A matriz pode ser repetida, após o build, com `node scripts/check-workspace-ui.mjs` na pasta `restaurant-os`. Instale Playwright no ambiente de teste ou indique seu pacote em `WORKSPACE_PLAYWRIGHT_PATH`. As capturas e o relatório ficam em `artifacts/menu-browser-quality/workspaces/`; usam fixtures locais, sem acessar uma loja real.
 

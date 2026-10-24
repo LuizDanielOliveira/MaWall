@@ -82,11 +82,10 @@ export function createPositionSharer(deps: PositionSharerDeps): PositionSharer {
     const request = { phase: "reading" as "reading" | "sending" };
     inFlight = request;
     const requestGeneration = generation;
-    let released = false;
     let answered = false;
+    const current = () => active && requestGeneration === generation;
     const release = () => {
-      if (released) return;
-      released = true;
+      // Request identity also makes repeated releases harmless.
       if (inFlight !== request) return;
       inFlight = null;
       // Returning from another app while an old POST settles should obtain
@@ -96,30 +95,42 @@ export function createPositionSharer(deps: PositionSharerDeps): PositionSharer {
         tick();
       }
     };
+    const fail = (error?: { code: number }) => {
+      if (answered) return;
+      answered = true;
+      release();
+      if (!current()) return;
+      if (error?.code === PERMISSION_DENIED) {
+        active = false;
+        idleStatus = "off";
+        clearTimer();
+        deps.onStatus("denied");
+      } else deps.onStatus("failed");
+    };
     try {
       deps.geolocation.getCurrentPosition(
-        (position) => {
+        async (position) => {
           if (answered) return;
           answered = true;
-          if (!active || requestGeneration !== generation) {
-            release();
-            return;
-          }
-          const recorded =
-            typeof position.timestamp === "number"
-              ? new Date(position.timestamp)
-              : null;
-          const hasTimestamp =
-            recorded !== null && Number.isFinite(recorded.getTime());
-          // Bridge the actual device timestamp to the monotonic UI clock.
-          // Network latency is included in its age, never reset by the ACK.
-          const observedAt = hasTimestamp
-            ? deps.now() -
-              Math.max(0, (deps.wallNow?.() ?? Date.now()) - recorded.getTime())
-            : undefined;
-          request.phase = "sending";
-          const send = async () =>
-            deps.send({
+          try {
+            if (!current()) return;
+            const recorded =
+              typeof position.timestamp === "number"
+                ? new Date(position.timestamp)
+                : null;
+            const hasTimestamp =
+              recorded !== null && Number.isFinite(recorded.getTime());
+            // Bridge the actual device timestamp to the monotonic UI clock.
+            // Network latency is included in its age, never reset by the ACK.
+            const observedAt = hasTimestamp
+              ? deps.now() -
+                Math.max(
+                  0,
+                  (deps.wallNow?.() ?? Date.now()) - recorded.getTime(),
+                )
+              : undefined;
+            request.phase = "sending";
+            const outcome = await deps.send({
               lat: position.coords.latitude,
               lng: position.coords.longitude,
               ...(typeof position.coords.accuracy === "number" &&
@@ -129,37 +140,20 @@ export function createPositionSharer(deps: PositionSharerDeps): PositionSharer {
                 : {}),
               ...(hasTimestamp ? { recordedAt: recorded.toISOString() } : {}),
             });
-          void send()
-            .then((outcome) => {
-              if (!active || requestGeneration !== generation) return;
-              if (outcome === "discarded") deps.onStatus("discarded");
-              else deps.onStatus("sent", deps.now(), observedAt);
-            })
-            .catch(() => {
-              if (active && requestGeneration === generation)
-                deps.onStatus("failed");
-            })
-            .finally(release);
+            if (!current()) return;
+            if (outcome === "discarded") deps.onStatus("discarded");
+            else deps.onStatus("sent", deps.now(), observedAt);
+          } catch {
+            if (current()) deps.onStatus("failed");
+          } finally {
+            release();
+          }
         },
-        (error) => {
-          if (answered) return;
-          answered = true;
-          release();
-          if (!active || requestGeneration !== generation) return;
-          if (error.code === PERMISSION_DENIED) {
-            active = false;
-            idleStatus = "off";
-            clearTimer();
-            deps.onStatus("denied");
-          } else deps.onStatus("failed");
-        },
+        fail,
         { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },
       );
     } catch {
-      if (answered) return;
-      answered = true;
-      release();
-      if (active && requestGeneration === generation) deps.onStatus("failed");
+      fail();
     }
   };
 

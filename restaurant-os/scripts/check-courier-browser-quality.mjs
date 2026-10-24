@@ -100,55 +100,90 @@ async function auditNavigationMotion(browserHttpUrl, dist) {
       (n) => n > 0,
       20_000,
     );
-    const selector = ".crun-navigation-choice > summary";
+    const selector = '[data-action="nav-sheet"]';
+    const sheet = '.crun-sheet[data-sheet="nav"]';
+    await waitCount(page, selector, (n) => n > 0, 5_000);
     const read = async () =>
       JSON.parse(
         await evaluate(
           page,
-          `JSON.stringify([...document.querySelectorAll('.crun-navigation-choice')].map(d=>{const s=getComputedStyle(d.querySelector('.crun-navigation-options'));return {open:d.open,name:s.animationName,duration:s.animationDuration}}))`,
+          `JSON.stringify([...document.querySelectorAll('${sheet}')].map(d=>{const panel=d.querySelector('[role="dialog"]');return {modal:panel?.getAttribute('aria-modal'),label:document.getElementById(panel?.getAttribute('aria-labelledby'))?.textContent,providers:[...d.querySelectorAll('[data-action="navigate"]')].map(a=>a.dataset.provider),focusInside:panel?.contains(document.activeElement),animations:[...d.querySelectorAll('.crun-sheet__panel,.crun-sheet__scrim')].map(el=>{const s=getComputedStyle(el);return {part:el.className,name:s.animationName,duration:s.animationDuration}})}}))`,
         ),
       );
+    const open = async () => {
+      await clickSelector(page, selector);
+      await waitCount(page, sheet, (n) => n === 1, 5_000);
+      return read();
+    };
+    const close = async () => {
+      // Escape exercises the dialog's keyboard dismissal; the panel can cover
+      // the full-screen scrim's geometric center on short viewports.
+      for (const type of ["keyDown", "keyUp"])
+        await page.send("Input.dispatchKeyEvent", {
+          type,
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        });
+      await waitCount(page, sheet, (n) => n === 0, 5_000);
+      return read();
+    };
     const closed = await read();
-    await clickSelector(page, selector);
-    const opened = await read();
-    await delay(250);
+    const opened = await open();
+    await delay(300);
     const activeAfterDuration = await evaluate(
       page,
-      "document.getAnimations().filter(a=>a.animationName==='crun-reveal'&&a.effect?.target?.classList.contains('crun-navigation-options')).length",
+      `document.getAnimations().filter(a=>a.effect?.target?.closest('${sheet}')).length`,
     );
-    await clickSelector(page, selector);
-    const closedAgain = await read();
+    const closedAgain = await close();
+    const focusRestored = await evaluate(
+      page,
+      `document.activeElement?.matches('${selector}')`,
+    );
     await media("reduce");
-    await clickSelector(page, selector);
-    const reducedOpened = await read();
-    await clickSelector(page, selector);
-    const reducedClosed = await read();
+    const reducedOpened = await open();
+    const reducedClosed = await close();
     const failures = [];
     for (const [label, values] of Object.entries({
       closed,
       closedAgain,
-      reducedOpened,
       reducedClosed,
     })) {
+      if (values.length)
+        failures.push(`${label}: closed navigation sheet must be removed`);
+    }
+    for (const [label, values] of Object.entries({ opened, reducedOpened })) {
       if (
-        !values.length ||
-        values.some((value) => value.name !== "none" || value.duration !== "0s")
+        values.length !== 1 ||
+        values[0].modal !== "true" ||
+        !values[0].label ||
+        !values[0].focusInside ||
+        values[0].providers.join(",") !== "google,waze"
       )
-        failures.push(
-          `${label}: hidden/reduced options must have no animation`,
-        );
+        failures.push(`${label}: navigation dialog, providers and focus required`);
     }
     if (
-      !opened.some(
-        (value) =>
-          value.open &&
-          value.name === "crun-reveal" &&
-          value.duration === "0.18s",
+      !opened[0]?.animations.some(
+        (value) => value.name === "crun-up" && value.duration === "0.25s",
+      ) ||
+      !opened[0]?.animations.some(
+        (value) => value.name === "crun-fade" && value.duration === "0.2s",
       )
     )
-      failures.push("opened: navigation must preserve its 180ms reveal");
+      failures.push(
+        "opened: navigation must preserve its 250ms panel/200ms scrim reveal",
+      );
+    if (
+      reducedOpened[0]?.animations.length !== 2 ||
+      reducedOpened[0].animations.some(
+        (value) => value.name !== "none" || value.duration !== "0s",
+      )
+    )
+      failures.push("reducedOpened: navigation sheet must have no animation");
     if (activeAfterDuration !== 0)
       failures.push("navigation reveal must finish after its duration");
+    if (!focusRestored)
+      failures.push("closedAgain: focus must return to the navigation trigger");
     return {
       closed,
       opened,
@@ -156,6 +191,7 @@ async function auditNavigationMotion(browserHttpUrl, dist) {
       reducedOpened,
       reducedClosed,
       activeAfterDuration,
+      focusRestored,
       failures,
       limits:
         "Compiled CSS motion behavior in Chromium; not a long-duration memory acceptance.",

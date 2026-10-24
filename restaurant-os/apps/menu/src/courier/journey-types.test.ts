@@ -1,18 +1,43 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import test from "node:test";
 
-import {
-  appendTracePoint,
-  COURIER_TRACKING_CONSENT_VERSION,
-  COURIER_TRACE_RETENTION_DAYS,
-  emptyTraceLeg,
-  traceLegView,
-} from "../../../../services/api/src/delivery/courier-journey.ts";
 import {
   parseJourney,
   parseTracking,
   TRACKING_CONSENT_VERSION,
 } from "./journey-types.ts";
+
+// The API is compiled by Nest, which supports extensionless relative imports.
+// This contract runs with Node's native TS loader: resolve only this backend
+// dependency, keep both real modules, and remove the hook after loading them.
+const backendJourneyUrl = new URL(
+  "../../../../services/api/src/delivery/courier-journey.ts",
+  import.meta.url,
+);
+const backendImport = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (
+      context.parentURL === backendJourneyUrl.href &&
+      specifier === "./courier-run"
+    ) {
+      return nextResolve(
+        new URL("./courier-run.ts", backendJourneyUrl).href,
+        context,
+      );
+    }
+    return nextResolve(specifier, context);
+  },
+});
+const {
+  appendTracePoint,
+  COURIER_TRACKING_CONSENT_VERSION,
+  COURIER_TRACE_RETENTION_DAYS,
+  emptyTraceLeg,
+  traceLegView,
+} = await import(
+  "../../../../services/api/src/delivery/courier-journey.ts"
+).finally(() => backendImport.deregister());
 
 function journeyFixture() {
   const at = "2026-09-22T12:00:00.000Z";

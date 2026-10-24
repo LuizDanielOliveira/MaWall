@@ -46,7 +46,7 @@ import {
   type DeclarationDraft,
   type Period,
 } from "./model.ts";
-import { ct } from "./strings.ts";
+import { ct, legacyConnectionText } from "./strings.ts";
 import type { CourierJourney, CourierTracking } from "./journey-types.ts";
 
 export type Tab = "agora" | "hoje" | "posicao";
@@ -1344,11 +1344,12 @@ export function reduce(state: AppState, action: Action): AppState {
  */
 export function connectionLabel(state: AppState, nowPerf: number): string {
   const { connection, revision, lastSyncedAt } = state.sync;
-  if (connection === "live") return revision === null ? "" : ct.conn.live;
-  if (connection === "reconnecting") return ct.conn.reconnecting;
-  if (connection === "offline") return ct.conn.offline;
+  if (connection === "live")
+    return revision === null ? "" : legacyConnectionText.live;
+  if (connection === "reconnecting") return legacyConnectionText.reconnecting;
+  if (connection === "offline") return legacyConnectionText.offline;
   return connection === "polling" && lastSyncedAt !== null
-    ? ct.conn.updated(Math.floor((nowPerf - lastSyncedAt) / 60_000))
+    ? legacyConnectionText.updated(Math.floor((nowPerf - lastSyncedAt) / 60_000))
     : "";
 }
 

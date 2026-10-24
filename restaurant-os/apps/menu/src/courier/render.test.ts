@@ -306,7 +306,7 @@ test("baixada pelo operador, a parada vira historico: sem endereco e sem telefon
   );
   assert.ok(
     detalhe.includes(
-      "A loja deu baixa nesta entrega. Os dados do cliente não aparecem mais.",
+      "A loja deu baixa na entrega. Dados do cliente ocultos.",
     ),
   );
   assert.equal(detalhe.includes('data-action="nav-sheet"'), false);
@@ -1045,29 +1045,32 @@ test("Ajustes: interruptor opt-in, fatos do desenho e o frescor vindo do servido
   assert.ok(off.includes("Desligado · a loja não vê onde você está."));
   assert.ok(
     off.includes(
-      "Tentativas a cada 10 s em rota ou na volta, e 30 s enquanto aguarda.",
+      "Tentativas: 10 s em rota/retorno; 30 s na espera. Aparelho e rede podem demorar mais.",
     ),
   );
   assert.ok(
     off.includes(
-      "Cantina da Vila · Pinheiros, no mapa de entregas — e só enquanto a posição tiver menos de 3 min.",
+      "Cantina da Vila · Pinheiros, no mapa, enquanto a leitura tiver menos de 3 min.",
     ),
   );
   assert.ok(
     off.includes(
-      "A última posição e a hora dela. Para guardar o trajeto, ative separadamente o registro abaixo.",
+      "Última posição e hora. Para guardar o trajeto, ative separadamente o registro abaixo.",
     ),
   );
   assert.ok(
     off.includes(
-      "Ao ocultar ou fechar esta página, ao desligar aqui ou quando o link vencer.",
+      "Para ao ocultar/fechar a página, desligar aqui ou vencer o link.",
     ),
   );
   assert.ok(
     off.includes(
-      "O restaurante também vê a hora em que você abriu este link pela última vez",
+      "A loja vê também a última abertura do link, mesmo com o GPS desligado.",
     ),
   );
+  assert.ok(off.includes("Posição, precisão e hora."));
+  assert.ok(off.includes("Maps/Waze ou tela bloqueada: GPS em segundo plano sem garantia."));
+  assert.ok(off.includes("Se ligado, retoma ao voltar com conexão."));
 
   const on = renderApp(
     ready(view, {
@@ -1090,19 +1093,19 @@ test("Posicao: cada situacao tem a frase honesta", () => {
       }),
       env(),
     );
-  assert.ok(at("failed").includes("Uma nova tentativa será feita"));
-  assert.ok(at("paused").includes("Pausado enquanto esta página está oculta"));
+  assert.ok(at("failed").includes("Nova tentativa com a página visível e conectada."));
+  assert.ok(at("paused").includes("Pausado com a página oculta. Retoma ao voltar."));
   assert.ok(at("offline").includes("Pausado sem conexão"));
-  assert.ok(at("resuming").includes("Retomando · buscando uma leitura nova"));
+  assert.ok(at("resuming").includes("Retomando · buscando nova leitura"));
   assert.ok(at("discarded").includes("Leitura descartada"));
-  assert.ok(at("sent").includes("horário da leitura indisponível"));
+  assert.ok(at("sent").includes("leitura sem horário"));
   assert.ok(!at("sent").includes("data-live-seconds"), "missing timestamps cannot become fresh GPS");
   assert.ok(at("locating").includes("Localizando o aparelho…"));
   // Negada e sem suporte DESLIGAM o interruptor (app.ts): a frase que explica
   // por que ele desligou tem de aparecer com o interruptor desligado.
   const denied = at("denied", false);
   assert.ok(denied.includes('role="switch" aria-checked="false"'));
-  assert.ok(denied.includes("não deu permissão de localização"));
+  assert.ok(denied.includes("Localização sem permissão. Libere nas configurações do navegador."));
   assert.ok(
     at("unsupported", false).includes(
       "Este navegador não compartilha localização.",
@@ -1117,7 +1120,7 @@ test("Vencido: pede outro link e liga para a filial do cache local — sem cache
   assert.ok(html.includes("Este link não vale mais"));
   assert.ok(
     html.includes(
-      "Ele venceu ou o restaurante gerou outro. Peça um link novo — ele chega pelo WhatsApp, como este.",
+      "Link vencido ou substituído pela loja. Peça outro pelo WhatsApp.",
     ),
   );
   assert.ok(html.includes('href="tel:+551138152040"'));
@@ -1125,7 +1128,7 @@ test("Vencido: pede outro link e liga para a filial do cache local — sem cache
   assert.ok(html.includes("(11) 3815-2040"));
   assert.ok(
     html.includes(
-      "Telefone guardado neste aparelho da última vez que o link abriu.",
+      "Telefone salvo neste aparelho na última abertura do link.",
     ),
   );
   for (const secret of PII) assert.equal(html.includes(secret), false);
@@ -1736,7 +1739,7 @@ test("travado: o botao de ligar para a LOJA nasce dentro do bloco do codigo", ()
       ...naPorta(),
       codeError: {
         stopId: "del-1042",
-        text: "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
+        text: "Tentativas esgotadas. Ligue para a loja liberar a entrega.",
         locked: true,
       },
     }),
@@ -1781,7 +1784,7 @@ test("travado sem telefone da filial: a tela DIZ que nao sabe, em vez de mandar 
     ...naPorta(),
     codeError: {
       stopId: "del-1042",
-      text: "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
+      text: "Tentativas esgotadas. Ligue para a loja liberar a entrega.",
       locked: true,
     },
   });
@@ -1803,7 +1806,7 @@ test("travado: o campo e o 'Conferir' param de aceitar dedo", () => {
   const travado = {
     codeError: {
       stopId: "del-1042",
-      text: "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
+      text: "Tentativas esgotadas. Ligue para a loja liberar a entrega.",
       locked: true,
     },
   } satisfies Partial<AppState>;
@@ -2451,7 +2454,7 @@ test("envio sem desfecho: a faixa e o 'Conferir envio' moram no contexto do alvo
   assert.ok(card.includes(faixa));
   assert.ok(
     card.includes(
-      "<span>Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.</span>",
+      "<span>Envio sem confirmação: não sabemos se a loja recebeu.</span>",
     ),
   );
   assert.ok(card.includes(conferir));
