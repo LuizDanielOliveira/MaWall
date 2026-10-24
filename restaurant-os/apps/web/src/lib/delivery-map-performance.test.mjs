@@ -82,10 +82,13 @@ test("the clock subscribes only time-dependent leaves and never renders the map 
   assert.match(source, /onAssign=\{onAssign\}/);
 });
 
-test("fallback animation stops completed movement and cleans map registries", () => {
+test("fallback animation stops completed movement and cleans map registries", async () => {
   assert.match(leafletSource, /window\.requestAnimationFrame\(tick\)/);
   assert.match(leafletSource, /window\.cancelAnimationFrame\(frame\)/);
-  assert.match(leafletSource, /if \(!renderVehicles\(\)\) return;/);
+  assert.match(leafletSource, /render: renderVehicles,/);
+  const scheduler = await readFile(new URL("./map-animation.ts", import.meta.url), "utf8");
+  assert.match(scheduler, /if \(!moving \|\| disposed \|\| suspended\) return;/);
+  assert.match(leafletSource, /loop\.dispose\(\);/);
   assert.match(leafletSource, /fraction === vehicle\.lastFraction/);
   assert.match(
     leafletSource,
@@ -858,12 +861,13 @@ test("a cadencia do laco e de 8 passos por segundo, por timer; a posicao a 4 Hz;
   assert.equal(frames.size, 0);
   loop.dispose();
   assert.equal(timers.size, 0);
-  // Leaflet: a mesma cadencia no rAF de sempre (gated), e a posicao a 4 Hz —
-  // e o mesmo modo leve, lido por quadro do rAF.
+  // Leaflet uses the same demand-driven timer and keeps the position budget.
+  // The mounted cadence test measures callbacks, useful work and actual poses.
   assert.match(
     leafletSource,
-    /const loopStepMs = liteRef\.current\s*\? MAP_LOOP_STEP_LITE_MS\s*: MAP_LOOP_STEP_MS;\s*if \(timestamp - lastFrameAt >= loopStepMs\)/,
+    /getDelayMs: \(\) =>\s*liteRef\.current\s*\? MAP_LOOP_STEP_LITE_MS\s*: MAP_LOOP_STEP_MS/,
   );
+  assert.match(leafletLoop, /const loop = createMapAnimationLoop\(/);
   assert.match(
     leafletLoop,
     /const positionStepMs = lite\s*\? MAP_POSITION_STEP_LITE_MS\s*: MAP_POSITION_STEP_MS;/,
@@ -943,12 +947,14 @@ test("o laco para sem rota visivel, pausa com a aba oculta e enquanto a camera s
   // Leaflet: oculto ou camera em transicao = nenhum render; moveend retoma.
   assert.match(
     leafletSource,
-    /if \(document\.hidden \|\| cameraMoving\.current\) return;/,
+    /if \(document\.hidden \|\| cameraMoving\.current\) return false;/,
   );
   assert.match(
     leafletSource,
-    /if \(document\.hidden \|\| cameraMoving\.current \|\| !renderVehicles\(\)\)\s*return;/,
+    /if \(document\.hidden \|\| cameraMoving\.current\) \{\s*loop\.suspend\(\);\s*return;/,
   );
+  assert.match(leafletLoop, /loop\.wake\(\);/);
+  assert.match(leafletLoop, /loop\.dispose\(\);/);
   assert.match(leafletSource, /resumeMotion\.current = syncMotion;/);
   assert.match(
     leafletSource,
@@ -962,7 +968,7 @@ test("a pausa da camera nao e passo lento: os motores avisam o medidor (markGap)
    * o primeiro passo depois do arraste media a duracao do arraste. O
    * medidor ganhou `markGap()`; quem sabe que pausou avisa. No Mapbox todo
    * despertar passa por `wake()` do laco (moveend, superficie de volta, laco
-   * recriado): um unico ponto, `onWake`. No Leaflet o laco e proprio (rAF):
+   * recriado): um unico ponto, `onWake`. O Leaflet usa o mesmo scheduler:
    * avisa ao suspender (`cameraStart`) e ao acordar (`syncMotion`, que e o
    * `resumeMotion` do moveend, a volta da aba e o nascimento do laco).
    */
@@ -986,12 +992,8 @@ test("a pausa da camera nao e passo lento: os motores avisam o medidor (markGap)
     "\n      };",
   );
   assert.match(cameraStart, /qualityMeter\.current\?\.markGap\(\);/);
-  const syncMotion = recorte(
-    leafletSource,
-    "const syncMotion = () => {",
-    "if (document.hidden || cameraMoving.current || !renderVehicles())",
-  );
-  assert.match(syncMotion, /qualityMeter\.current\?\.markGap\(\);/);
+  assert.match(cameraStart, /resumeMotion\.current\?\.\(\);/);
+  assert.match(leafletLoop, /onWake: \(\) => \{\s*life \+= 1;\s*qualityMeter\.current\?\.markGap\(\);\s*\},/);
   // O laco de verdade: `onWake` dispara a cada wake, ANTES do render daquela
   // vida, e nunca depois de dispose.
   const wakes = [];
@@ -1036,7 +1038,7 @@ test("a pausa da camera nao e passo lento: os motores avisam o medidor (markGap)
   );
 });
 
-test("GPS tem um scheduler finito adicional; simulacao e paint mantem seu orcamento", () => {
+test("GPS tem um scheduler finito adicional; simulacao e paint mantem seu orcamento", async () => {
   // One new scheduler is shared by every real courier, bounded to 900 ms per
   // confirmed movement. courier-gps-motion.test exercises idle/hidden/cleanup
   // and a forty-courier burst; no per-courier or perpetual loop is permitted.
@@ -1055,12 +1057,12 @@ test("GPS tem um scheduler finito adicional; simulacao e paint mantem seu orcame
   assert.match(mapboxSource, /mountedGpsMotion\.dispose\(\)/);
   assert.equal(
     (leafletSource.match(/requestAnimationFrame\(/g) ?? []).length,
-    2,
+    1,
   );
   assert.equal(
     (leafletSource.match(/window\.requestAnimationFrame\(tick\)/g) ?? [])
       .length,
-    2,
+    1,
   );
   for (const [name, text] of [
     ["map-busy.ts", busySource],
@@ -1074,34 +1076,15 @@ test("GPS tem um scheduler finito adicional; simulacao e paint mantem seu orcame
     );
   }
   assert.equal((mapboxSource.match(/createMapAnimationLoop/g) ?? []).length, 3);
-  /*
-   * Fora do laco, TRES — e o terceiro esta justificado por escrito, que e a
-   * unica forma de um orcamento subir nesta casa.
-   *
-   *   1. a cor do percorrido no reconcile;
-   *   2. o esmaecer na troca de selecao;
-   *   3. (19/09/2026) a cor do ARREMATE da rota quando o TEMA muda.
-   *
-   * O que este orcamento existe para impedir e escrita de paint POR QUADRO
-   * fora do laco. O terceiro nao e isso: ele mora no effect de tema/tipo de
-   * mapa e dispara quando `data-theme` muda no documento — dezenas de vezes
-   * por turno, no maximo. Ele existe porque `ensureRouteLayers` roda UMA vez
-   * por Map e pinta o arremate com o tema do nascimento; sem esta escrita a
-   * rota ficaria com arremate escuro sobre mapa escuro depois de trocar o
-   * tema, que e o proprio defeito que o arremate conserta, ao contrario.
-   *
-   * Continua EXATO: um quarto `setPaintProperty` fora do laco reprova aqui.
-   */
-  assert.equal(
-    (mapboxOutsideLoop.match(/map\.setPaintProperty\(/g) ?? []).length,
-    3,
+  // The appearance writer only runs in reconciliation, never the frame loop.
+  // Behaviour tests measure theme-only writes with real distinct token values;
+  // counting call sites alone cannot detect redundant writes or stale colours.
+  assert.doesNotMatch(mapboxLoop, /paintWriter|applyOverlayPalette/);
+  assert.match(mapboxOutsideLoop, /applyOverlayPalette\(map, paintWriter/);
+  const appearance = await readFile(
+    new URL("../components/delivery/map-appearance.ts", import.meta.url), "utf8",
   );
-  // E o terceiro e mesmo o do tema: sem esta ancora, qualquer escrita nova
-  // poderia ocupar a vaga que a justificativa acima abriu.
-  assert.match(
-    mapboxOutsideLoop,
-    /map\.setPaintProperty\(layerId, "line-color", casingColor\)/,
-  );
+  assert.doesNotMatch(appearance, /requestAnimationFrame|setInterval\(|setTimeout\(/);
   // Dentro: trim, o trim de volta ao inteiro quando a posicao REAL entra no
   // ar, fase, repouso e repouso na limpeza — cada um guardado.
   assert.equal((mapboxLoop.match(/map\.setPaintProperty\(/g) ?? []).length, 5);

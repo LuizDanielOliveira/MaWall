@@ -2036,13 +2036,70 @@ for (const locale of ["pt-BR", "en-US"]) {
     await panel.cleanup();
   });
 
-  test(`${locale}: vigencia vencida e bloqueio do MaWall, sem aviso de emissao ainda permitida`, async () => {
+  test(`${locale}: periodo bloqueado separa publicacao oficial de trabalho MaWall sem acao de cadastro`, async () => {
     const t = await translator(locale);
     const panel = await openPanel({
       t,
       readiness: baseReadiness({
         state: "NOT_ENABLED",
         cadastroComplete: true,
+        blockers: [
+          { code: "CBS_REFERENCE_RATE_PENDING", owner: "REGULATOR" },
+          { code: "RTC_2027_CALCULATION_PENDING", owner: "MAWALL" },
+        ],
+        taxRules: {
+          version: "nfce-rtc-periods-20261023-v2",
+          supportedThrough: "2026-12-31",
+          changesFrom: "2027-01-01",
+          emissionDate: "2027-01-01",
+          status: "BLOCKED",
+          owner: "MAWALL",
+          periodId: "RTC_2027_2028",
+          rates: { ibsUf: "0.0500", ibsMun: "0.0500", cbs: null },
+          contributions: "ENDED_2027",
+          totalComposition: "RTC_INCLUDED_IN_PRODUCT",
+        },
+      }),
+    });
+    assert.equal(panel.q("[data-fiscal-rules-update]"), null);
+    const blocker = panel
+      .all(".fsc-todo__item.is-static")
+      .find((node) =>
+        node.textContent.includes(
+          t("fiscal.blockers.RTC_2027_CALCULATION_PENDING.title"),
+        ),
+      );
+    assert.ok(blocker);
+    assert.equal(blocker.querySelector("button"), null);
+    assert.equal(/\bfiscal\.[a-z]+\.[A-Za-z]/.test(blocker.textContent), false);
+    const regulatory = panel.q("[data-fiscal-regulatory-pending]");
+    assert.ok(regulatory);
+    assert.ok(
+      regulatory.textContent.includes(
+        t("fiscal.blockers.CBS_REFERENCE_RATE_PENDING.title"),
+      ),
+    );
+    assert.ok(
+      regulatory.textContent.includes(t("fiscal.blockers.regulatorTitle")),
+    );
+    assert.equal(regulatory.querySelector("button"), null);
+    assert.equal(
+      /\bfiscal\.[a-z]+\.[A-Za-z]/.test(regulatory.textContent),
+      false,
+    );
+    assert.equal(
+      panel.q("[data-fiscal-state]").getAttribute("data-fiscal-state"),
+      "NOT_ENABLED",
+    );
+    await panel.cleanup();
+  });
+
+  test(`${locale}: contrato anterior de vigencia continua legivel durante atualizacao`, async () => {
+    const t = await translator(locale);
+    const panel = await openPanel({
+      t,
+      readiness: baseReadiness({
+        state: "NOT_ENABLED",
         blockers: [{ code: "TAX_RULES_YEAR_UNSUPPORTED", owner: "MAWALL" }],
         taxRules: {
           version: "nfce-rtc-2026-v1",
@@ -2054,17 +2111,12 @@ for (const locale of ["pt-BR", "en-US"]) {
         },
       }),
     });
+    assert.ok(
+      panel.element.textContent.includes(
+        t("fiscal.blockers.TAX_RULES_YEAR_UNSUPPORTED.title"),
+      ),
+    );
     assert.equal(panel.q("[data-fiscal-rules-update]"), null);
-    const blocker = panel
-      .all(".fsc-todo__item.is-static")
-      .find((node) =>
-        node.textContent.includes(
-          t("fiscal.blockers.TAX_RULES_YEAR_UNSUPPORTED.title"),
-        ),
-      );
-    assert.ok(blocker);
-    assert.equal(blocker.querySelector("button"), null);
-    assert.equal(/\bfiscal\.[a-z]+\.[A-Za-z]/.test(blocker.textContent), false);
     await panel.cleanup();
   });
 

@@ -47,7 +47,10 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
    * traz so as chaves de escopo e o estado do link; tudo o que vem depois
    * roda vinculado ao tenant da linha (`bindCourierRunTenant`).
    */
-  'courier-link-resolution': ['CourierLinkGuard.canActivate'],
+  'courier-link-resolution': [
+    'CourierLinkGuard.canActivate',
+    'RedisThrottlerOptionsFactory.courierPositionSubject',
+  ],
   'identity-action': [
     'IdentityActionService.requestPasswordReset',
     'IdentityActionService.complete',

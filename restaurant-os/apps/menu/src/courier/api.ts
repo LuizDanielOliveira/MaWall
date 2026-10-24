@@ -1324,7 +1324,7 @@ function toCourierError(error: unknown): CourierRunError {
     );
   }
   // A posicao que o servidor nao consegue usar nao e falha da pagina nem da
-  // rede: e um descarte. Ela tem tipo proprio para a tela poder ficar calada.
+  // rede: e um descarte. Ela tem tipo proprio para nao renovar a observacao.
   if (error.status === 400 && code === POSITION_UNUSABLE_CODE) {
     return new CourierRunError("unusable", 400, null, code);
   }
@@ -1756,7 +1756,9 @@ export function postCommand(
  * A UNICA ROTA QUE PODE RESPONDER DE DUAS FORMAS. Devolver a view inteira aqui
  * custava ~3 000 calculos de pagamento por batida, duas vezes por minuto por
  * entregador, e a API esta trocando isso por uma resposta barata
- * (`{ ok: true, serverNow }` ou 204). As duas servem: view valida, a tela usa;
+ * (`{ ok: true, serverNow, accepted?: boolean }` ou 204). accepted:false
+ * identifica uma amostra descartada, sem renovar a idade exibida.
+ * As duas formas legadas servem: view valida, a tela usa;
  * qualquer outro corpo, `null` — e a pagina apenas segue, porque a recarga de
  * 60 s traz o estado. Nada disso vira erro na tela: uma posicao gravada nao e
  * uma leitura de rota falhada.
@@ -1789,6 +1791,9 @@ export async function sendPosition(
     ENDPOINT_TIMEOUT_MS.command,
     deps,
   );
+  if (isRecord(payload) && payload.ok === true && payload.accepted === false) {
+    throw new CourierRunError("unusable", 200, null, POSITION_UNUSABLE_CODE);
+  }
   return runViewOrNull(payload);
 }
 

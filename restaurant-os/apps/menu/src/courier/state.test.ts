@@ -292,7 +292,7 @@ test("acao que falha: a tela fica como estava, com o aviso certo", () => {
   assert.equal(network.view, view);
   assert.equal(
     network.announce,
-    "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.",
+    "Envio sem confirmação: não sabemos se a loja recebeu.",
   );
   assert.equal(network.notice, null, "nenhuma faixa afirma o que nao se sabe");
   const rate = reduce(busy, falhou("arrive", "del-1042", { kind: "rate" }));
@@ -423,7 +423,7 @@ test("codigo errado: a frase conta as tentativas que o SERVIDOR mandou, e limpa 
 
 test("travado: a frase manda ligar para a loja e NAO promete outra tentativa", () => {
   const paraLoja =
-    "As tentativas acabaram. Ligue para a loja liberar esta entrega.";
+    "Tentativas esgotadas. Ligue para a loja liberar a entrega.";
   const travado = comCodigo(
     recusaDoCodigo({ kind: "conflict", code: DELIVERY_CODE_LOCKED }),
   );
@@ -450,7 +450,7 @@ test("tentativa nao cobrada e falha de rede PRESERVAM o que ele digitou", () => 
   ]);
   assert.equal(
     naoCobrada.codeError?.text,
-    "Não deu para registrar a tentativa. Toque em Conferir código de novo.",
+    "Tentativa não registrada. Toque em Conferir código de novo.",
   );
   assert.equal(naoCobrada.codeError?.locked, false);
   assert.deepEqual(naoCobrada.codeDraft, {
@@ -518,7 +518,7 @@ test("Enter com o portal ocupado responde: o caminho ocupado nao e mudo", () => 
   ]);
   assert.deepEqual(ocupado.codeError, {
     stopId: "del-1042",
-    text: "Ainda estou enviando o toque anterior. Espere antes de concluir a entrega.",
+    text: "Enviando o toque anterior. Aguarde para concluir a entrega.",
     locked: false,
   });
   // O aviso nao trava nada e nao come o que ele digitou: o envio anterior
@@ -723,7 +723,7 @@ test("o 409 do 'Entreguei' sem codigo diz o que falta, e nao 'isso mudou'", () =
    */
   assert.equal(
     failureMessage("conflict", { code: DELIVERY_CODE_REQUIRED }),
-    "Esta entrega pede o código do cliente para concluir a entrega.",
+    "Conclua esta entrega com o código do cliente.",
   );
   const barrado = comCodigo([
     toque(baseCodigo, "deliver", "del-1042"),
@@ -734,7 +734,7 @@ test("o 409 do 'Entreguei' sem codigo diz o que falta, e nao 'isso mudou'", () =
   ]);
   assert.equal(
     barrado.notice?.text,
-    "Esta entrega pede o código do cliente para concluir a entrega.",
+    "Conclua esta entrega com o código do cliente.",
   );
 });
 
@@ -1322,11 +1322,11 @@ test("o que e incerto e o que e recusa: so a resposta do servidor recusa", () =>
     );
   assert.equal(
     failureMessage("conflict", { code: "COURIER_STOP_ATTEMPT_STALE" }),
-    "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.",
+    "Entrega mudou de tentativa ou corrida. Tela atualizada.",
   );
   assert.equal(
     failureMessage("conflict", { code: "COURIER_CLIENT_OUTDATED" }),
-    "Esta tela está desatualizada. Recarregue a página.",
+    "Tela desatualizada. Recarregue a página.",
   );
 });
 
@@ -1448,7 +1448,7 @@ test("incerto -> conferindo -> confirmado pela resposta, ou por observacao, ou r
   assert.deepEqual(velho.cardError, {
     kind: "deliver",
     stopId: "del-1042",
-    text: "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.",
+    text: "Entrega mudou de tentativa ou corrida. Tela atualizada.",
   });
   // O codigo velho cai na faixa do codigo, nao no cartao.
   const r = reduce(initialState(), lida(comTentativa(pedeCodigo), 1));
@@ -1465,11 +1465,42 @@ test("incerto -> conferindo -> confirmado pela resposta, ou por observacao, ou r
   );
   assert.equal(
     reduce(codigo, { type: "command-stale", intentId: HEX }).codeError?.text,
-    "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.",
+    "Entrega mudou de tentativa ou corrida. Tela atualizada.",
   );
   // O codigo cuja parada nao pede mais codigo: conferido por observacao.
   assert.equal(
     observeCommand(comTentativa(view), codigo.commands[0]!.envelope),
     "applied",
   );
+});
+
+test("GPS pauses and discards cannot refresh the actual observation; revocation clears it", () => {
+  let state = reduce(initialState({ consent: true }), {
+    type: "position-status",
+    status: "sent",
+    at: 15_000,
+    observedAt: 2_000,
+  });
+  for (const status of [
+    "paused",
+    "resuming",
+    "offline",
+    "discarded",
+    "failed",
+  ] as const) {
+    state = reduce(state, { type: "position-status", status });
+    assert.equal(state.position.lastObservedAt, 2_000);
+  }
+  const legacy = reduce(state, {
+    type: "position-status",
+    status: "sent",
+    at: 20_000,
+  });
+  assert.equal(
+    legacy.position.lastObservedAt,
+    null,
+    "a timestamp is never invented for a legacy fix",
+  );
+  state = reduce(state, { type: "position-consent", consent: false });
+  assert.equal(state.position.lastObservedAt, null);
 });

@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import type { ModuleRef } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -34,6 +34,10 @@ import {
 import { FiscalBillClosedEffect } from './emission/fiscal-bill-closed.effect';
 import { FiscalCancellationService } from './emission/fiscal-cancellation.service';
 import { authorizedXmlFixture } from './emission/testing/authorized-xml.fixture';
+import { ifoodOrderFixture } from './emission/testing/ifood-order.fixture';
+import { captureIfoodFiscalSnapshot } from '../integrations/adapters/ifood-fiscal-snapshot';
+import { planChannelBill } from '../integrations/channel-bill';
+import { deliveriesAwaitingRecipient } from './emission/fiscal-delivery-queries';
 import { FiscalDanfeService } from './documents/fiscal-danfe.service';
 import { toFiscalDocumentView } from './documents/fiscal-document.view';
 import { fiscalDocumentsCsv } from './fiscal-documents.service';
@@ -534,6 +538,148 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
       });
       await seedPayments(scope, bill.id, input.payments);
       return bill.id;
+    });
+  }
+
+  async function ifoodBill(
+    branch: Branch,
+    raw = ifoodOrderFixture(),
+    options: {
+      dispatch?: boolean;
+      ownsFiscal?: boolean;
+      closed?: boolean;
+    } = {},
+  ) {
+    const scope = { tenantId: branch.tenantId, branchId: branch.branchId };
+    const billId = await counterBill(branch, {
+      payments: [],
+      status: options.closed === false ? 'OPEN' : 'CLOSED',
+    });
+    return harness.runInTenant(branch.tenantId, async () => {
+      const bill = await prisma.bill.findFirstOrThrow({
+        where: { ...scope, id: billId },
+        include: { items: true },
+      });
+      const orderId = bill.orderId!;
+      const itemId = bill.items[0].orderItemId!;
+      const connection = await prisma.integrationConnection.create({
+        data: {
+          ...scope,
+          provider: 'ifood',
+          displayName: 'iFood fiscal fixture',
+          status: 'ACTIVE',
+        },
+      });
+      const binding = { ...scope, connectionId: connection.id };
+      const externalId = randomUUID();
+      raw.id = externalId;
+      const snapshot = captureIfoodFiscalSnapshot(raw, binding);
+      const checksum = createHash('sha256')
+        .update(JSON.stringify(snapshot))
+        .digest('hex');
+      const channel = raw.orderType === 'TAKEOUT' ? 'TAKEAWAY' : 'DELIVERY';
+      const plan = planChannelBill({
+        items: [
+          {
+            orderItemId: itemId,
+            nameSnapshot: 'X-Burger',
+            quantity: 1,
+            unitPriceCents: 2500,
+          },
+        ],
+        deliveryFeeCents: Math.round(raw.total.deliveryFee * 100),
+        orderTotalCents: Math.round(raw.total.orderAmount * 100),
+      });
+      await prisma.order.updateMany({
+        where: { ...scope, id: orderId },
+        data: { origin: 'IFOOD', originRef: externalId, channel },
+      });
+      await prisma.bill.updateMany({
+        where: { ...scope, id: billId },
+        data: {
+          channel,
+          subtotalCents: plan.subtotalCents,
+          discountCents: plan.discountCents,
+          totalCents: plan.totalCents,
+          paidCents: Math.round(raw.payments.prepaid * 100),
+        },
+      });
+      await prisma.billItem.deleteMany({ where: { ...scope, billId } });
+      await prisma.billItem.createMany({
+        data: plan.lines.map((line) => ({
+          ...scope,
+          billId,
+          orderItemId: line.orderItemId,
+          nameSnapshot: line.nameSnapshot,
+          quantity: line.quantity,
+          unitPriceCents: line.unitPriceCents,
+          totalCents: line.quantity * line.unitPriceCents,
+        })),
+      });
+      if (raw.payments.prepaid > 0)
+        await seedPayments(scope, billId, [
+          {
+            method: 'CHANNEL_PREPAID',
+            amountCents: Math.round(raw.payments.prepaid * 100),
+          },
+        ]);
+      await prisma.integrationAuthorityPolicy.create({
+        data: {
+          ...binding,
+          entityType: 'ORDER',
+          authorityMode: 'RESTAURANT_OS_SOR',
+          ownsOrderLifecycle: true,
+          ownsBilling: true,
+          ownsFiscal: options.ownsFiscal !== false,
+          reason: 'Fiscal integration test',
+          decidedAt: new Date(bill.createdAt.getTime() - 60_000),
+        },
+      });
+      await prisma.channelOrderLink.create({
+        data: {
+          ...binding,
+          orderId,
+          merchantRef: raw.merchant.id,
+          externalId,
+          sourceChecksum: checksum,
+          materializedAt: bill.createdAt,
+          externalStatus: 'DISPATCHED',
+          authorityMode: 'RESTAURANT_OS_SOR',
+          customerDocument: raw.customer.documentNumber || null,
+        },
+      });
+      await prisma.integrationExternalRecord.create({
+        data: {
+          ...binding,
+          entityType: 'ORDER',
+          externalId,
+          checksum,
+          payload: { fiscalContext: snapshot },
+          committedAt: new Date(),
+        },
+      });
+      await prisma.integrationMapping.create({
+        data: {
+          ...binding,
+          externalEntityType: 'PRODUCT',
+          externalId: raw.items[0].externalCode,
+          localEntityType: 'Product',
+          localEntityId: branch.productId,
+        },
+      });
+      if (options.dispatch)
+        await prisma.providerCommandJournal.create({
+          data: {
+            ...binding,
+            merchantRef: raw.merchant.id,
+            externalId,
+            type: 'DISPATCH_ORDER',
+            status: 'SUCCEEDED',
+            idempotencyKey: randomUUID(),
+            respondedAt: new Date(),
+          },
+        });
+      return { billId, orderId, connectionId: connection.id, externalId };
     });
   }
 
@@ -2527,7 +2673,7 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
   );
 
   ti(
-    'o CPF na nota passa pela triagem da emissao: venda de aplicativo ou de antes de ligar nao abre nota; a nota criada antes disso e descartada uma vez',
+    'o CPF na nota passa pela triagem: venda anterior a ativacao nao abre nota; uma nota criada antes e descartada uma vez',
     async () => {
       const branch = await seedBranch(tenantId);
       const k = kit();
@@ -2535,27 +2681,16 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
         payments: dinheiro,
         closedAt: new Date(Date.now() - 2 * 60 * 60_000),
       });
-      const doIfood = await counterBill(branch, { payments: dinheiro });
-      await db.query(
-        `UPDATE "Order" SET "origin" = 'IFOOD'
-          WHERE "id" = (SELECT "orderId" FROM "Bill" WHERE "id" = $1)`,
-        [doIfood],
-      );
 
       expect(await recordCpf(k, branch, antiga)).toEqual({
         outcome: 'SKIPPED',
         reason: 'BEFORE_ENABLED',
       });
-      expect(await recordCpf(k, branch, doIfood)).toEqual({
-        outcome: 'SKIPPED',
-        reason: 'OUT_OF_SCOPE',
-      });
       expect(await documentsOf(branch, antiga)).toHaveLength(0);
-      expect(await documentsOf(branch, doIfood)).toHaveLength(0);
 
       // A nota criada sem a triagem (o caminho de antes): a passada a acha
       // uma vez, descarta, e nunca mais volta a ela.
-      for (const billId of [antiga, doIfood]) {
+      for (const billId of [antiga]) {
         await harness.runInTenant(tenantId, () =>
           k.repository.openDocument(branch, {
             billId,
@@ -2567,10 +2702,9 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
           }),
         );
       }
-      expect((await sweep(k.service)).outcomes).toEqual({ DISCARDED: 2 });
+      expect((await sweep(k.service)).outcomes).toEqual({ DISCARDED: 1 });
       for (const [billId, code] of [
         [antiga, 'FISCAL_NFCE_SALE_BEFORE_ENABLED'],
-        [doIfood, 'FISCAL_NFCE_SALE_MARKETPLACE'],
       ] as const) {
         const [nota] = await documentsOf(branch, billId);
         expect(nota).toMatchObject({ status: 'DISCARDED', statusCode: code });
@@ -2588,6 +2722,228 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
         ]);
       }
       expect(await sweep(k.service)).toMatchObject({ bills: 0, outcomes: {} });
+      expect(k.transport.calls).toHaveLength(0);
+    },
+  );
+
+  ti(
+    'iFood despachado pelo parceiro emite uma vez sem DeliveryOrder local',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const raw = ifoodOrderFixture();
+      raw.delivery.deliveredBy = 'IFOOD';
+      const sale = await ifoodBill(branch, raw, {
+        dispatch: true,
+        closed: false,
+      });
+      const k = kit();
+      k.transport.push('issueNfce', autorizada());
+      k.transport.push('downloadXml', xmlOk);
+      expect(await sweep(k.service)).toMatchObject({
+        bills: 1,
+        outcomes: { AUTHORIZED: 1 },
+      });
+      const [doc] = await documentsOf(branch, sale.billId);
+      expect(doc).toMatchObject({
+        status: 'AUTHORIZED',
+        totalCents: 2500,
+        recipientTaxId: raw.customer.documentNumber,
+      });
+      expect(sentBody(k)).toMatchObject({
+        indicador_intermediario: '1',
+        cnpj_intermediario: '14380200000121',
+        id_intermediario: raw.merchant.id,
+        formas_pagamento: [
+          expect.objectContaining({
+            forma_pagamento: '03',
+            valor_pagamento: '25.00',
+            cnpj_credenciadora: '10573521000191',
+          }),
+        ],
+      });
+      expect(await issue(k, branch, sale.billId)).toMatchObject({
+        outcome: 'ALREADY_DONE',
+      });
+      expect((await sweep(k.service)).bills).toBe(0);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'iFood subsidiado integralmente conserva nota positiva e saldo consumidor zero',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const raw = ifoodOrderFixture();
+      raw.orderType = 'TAKEOUT';
+      raw.total = {
+        subTotal: 25,
+        deliveryFee: 0,
+        additionalFees: 0,
+        benefits: 25,
+        orderAmount: 0,
+      };
+      raw.benefits = [
+        {
+          value: 25,
+          target: 'CART',
+          sponsorshipValues: [{ name: 'IFOOD', value: 25 }],
+        },
+      ];
+      raw.payments = { prepaid: 0, pending: 0, methods: [] };
+      const sale = await ifoodBill(branch, raw);
+      const k = kit();
+      k.transport.push('issueNfce', autorizada());
+      k.transport.push('downloadXml', xmlOk);
+      expect(await sweep(k.service)).toMatchObject({
+        outcomes: { AUTHORIZED: 1 },
+      });
+      expect(sentBody(k).formas_pagamento).toEqual([
+        {
+          forma_pagamento: '99',
+          valor_pagamento: '25.00',
+          descricao_pagamento: 'Subsidio iFood',
+        },
+      ]);
+      const [doc] = await documentsOf(branch, sale.billId);
+      expect(doc.totalCents).toBe(2500);
+      await harness.runInTenant(tenantId, async () => {
+        expect(
+          await prisma.bill.findFirst({
+            where: { tenantId, branchId: branch.branchId, id: sale.billId },
+          }),
+        ).toMatchObject({ totalCents: 0, paidCents: 0 });
+        expect(
+          await prisma.externalPaymentRecord.count({
+            where: { tenantId, branchId: branch.branchId, billId: sale.billId },
+          }),
+        ).toBe(0);
+      });
+    },
+  );
+
+  ti(
+    'iFood sem CPF aparece no alerta e nao bloqueia outros pedidos; CPF libera a mesma venda',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const raw = ifoodOrderFixture();
+      raw.customer.documentNumber = '';
+      const waiting = await ifoodBill(branch, raw, { dispatch: true });
+      const ready = await ifoodBill(branch, ifoodOrderFixture(), {
+        dispatch: true,
+      });
+      const k = kit();
+      k.transport.push('issueNfce', autorizada(), autorizada());
+      k.transport.push('downloadXml', xmlOk);
+      expect(await sweep(k.service)).toMatchObject({
+        bills: 1,
+        outcomes: { AUTHORIZED: 1 },
+      });
+      expect((await documentsOf(branch, ready.billId))[0].status).toBe(
+        'AUTHORIZED',
+      );
+      const pending = await harness.runInTenant(tenantId, () =>
+        deliveriesAwaitingRecipient(
+          prisma,
+          branch,
+          new Date(Date.now() - 3600000),
+          new Date(),
+          20,
+        ),
+      );
+      expect(pending).toEqual({ count: 1, billIds: [waiting.billId] });
+      expect(await recordCpf(k, branch, waiting.billId)).toMatchObject({
+        outcome: 'RECORDED',
+      });
+      expect(await sweep(k.service)).toMatchObject({
+        bills: 1,
+        outcomes: { AUTHORIZED: 1 },
+      });
+    },
+  );
+
+  ti(
+    'iFood respeita autoridade e escopo, e dados incompletos geram recusa explicada sem envio',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const other = await seedBranch(otherTenantId);
+      const sale = await ifoodBill(branch, ifoodOrderFixture(), {
+        ownsFiscal: false,
+      });
+      const k = kit();
+      expect((await sweep(k.service)).bills).toBe(0);
+      expect(await issue(k, other, sale.billId)).toMatchObject({
+        outcome: 'SKIPPED',
+        reason: 'BILL_NOT_FOUND',
+      });
+      expect(await issue(k, branch, sale.billId)).toMatchObject({
+        outcome: 'REJECTED',
+        rejection: { code: 'IFOOD_FISCAL_POLICY_NOT_GRANTED' },
+      });
+      expect(k.transport.calls).toHaveLength(0);
+      expect(await attemptsOf(branch, sale.billId)).toHaveLength(0);
+    },
+  );
+
+  ti(
+    'iFood sem snapshot espera despacho e depois mostra recusa local, nunca descarte silencioso',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const sale = await ifoodBill(branch, ifoodOrderFixture(), {
+        closed: false,
+      });
+      const k = kit();
+      await harness.runInTenant(tenantId, () =>
+        prisma.integrationExternalRecord.deleteMany({
+          where: {
+            tenantId,
+            branchId: branch.branchId,
+            connectionId: sale.connectionId,
+          },
+        }),
+      );
+      expect(await issue(k, branch, sale.billId)).toMatchObject({
+        outcome: 'SKIPPED',
+        reason: 'NOT_DUE',
+      });
+      expect(await documentsOf(branch, sale.billId)).toHaveLength(0);
+      await harness.runInTenant(tenantId, () =>
+        prisma.bill.updateMany({
+          where: { tenantId, branchId: branch.branchId, id: sale.billId },
+          data: { status: 'CLOSED', closedAt: new Date() },
+        }),
+      );
+      expect(await issue(k, branch, sale.billId)).toMatchObject({
+        outcome: 'REJECTED',
+        rejection: { code: 'IFOOD_FISCAL_SNAPSHOT_MISSING' },
+      });
+      expect(k.transport.calls).toHaveLength(0);
+    },
+  );
+
+  ti(
+    'ativar autoridade depois da venda iFood nao emite notas retroativas',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const sale = await ifoodBill(branch, ifoodOrderFixture(), {
+        dispatch: true,
+      });
+      await harness.runInTenant(tenantId, () =>
+        prisma.integrationAuthorityPolicy.updateMany({
+          where: {
+            tenantId,
+            branchId: branch.branchId,
+            connectionId: sale.connectionId,
+            entityType: 'ORDER',
+          },
+          data: { decidedAt: new Date(Date.now() + 1000) },
+        }),
+      );
+      const k = kit();
+      expect((await sweep(k.service)).bills).toBe(0);
+      expect(await issue(k, branch, sale.billId)).toMatchObject({
+        outcome: 'REJECTED',
+        rejection: { code: 'IFOOD_FISCAL_OWNERSHIP_CHANGED' },
+      });
       expect(k.transport.calls).toHaveLength(0);
     },
   );

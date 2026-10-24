@@ -28,6 +28,7 @@ import { runCriticalPublicCommand } from '../domain-events/critical-command';
 import { IdempotencyService } from '../domain-events/idempotency.service';
 import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { CourierPositionRateLimit } from '../rate-limit/courier-position-rate-limit.decorator';
 import {
   CourierArrivedDto,
   CourierDeliveredDeclarationDto,
@@ -682,6 +683,7 @@ export class CourierLinkPublicController {
    * decide o atraso.
    */
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @CourierPositionRateLimit()
   @SkipHttpIdempotency({
     reason: 'BOUNDED_TELEMETRY',
     justification:

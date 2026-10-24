@@ -110,8 +110,8 @@ describe('prontidao fiscal exige guarda e ensaio antes de producao', () => {
     const result = await service.readiness(USER, NOW);
     expect(result.state).toBe('READY_TO_ENABLE');
     expect(result.blockers).toEqual([]);
-    expect(result.taxRules).toEqual({
-      version: 'nfce-rtc-2026-v1',
+    expect(result.taxRules).toMatchObject({
+      version: 'nfce-rtc-periods-20261023-v2',
       supportedThrough: '2026-12-31',
       changesFrom: '2027-01-01',
       emissionDate: '2026-10-17',
@@ -120,19 +120,28 @@ describe('prontidao fiscal exige guarda e ensaio antes de producao', () => {
     });
   });
 
-  it('regras fiscais de outro ano sao pendencia MaWall, nao um pedido de trocar aliquota ao contador', async () => {
+  it('distingue publicacao normativa e implementacao sem pedir ao contador parametros de2026', async () => {
     const { service } = setup();
     const result = await service.readiness(
       USER,
       new Date('2027-01-01T12:00:00Z'),
     );
     expect(result.blockers).toContainEqual({
-      code: 'TAX_RULES_YEAR_UNSUPPORTED',
+      code: 'RTC_2027_CALCULATION_PENDING',
       owner: 'MAWALL',
     });
     expect(result.state).toBe('NOT_ENABLED');
-    expect(result.taxRules.status).toBe('UNSUPPORTED');
+    expect(result.blockers).toContainEqual({
+      code: 'RTC_2027_REGIME_RULES_PENDING',
+      owner: 'REGULATOR',
+    });
+    expect(result.taxRules.status).toBe('BLOCKED');
     expect(result.taxRules.emissionDate).toBe('2027-01-01');
+    expect(result.taxRules.rates).toEqual({
+      ibsUf: '0.0500',
+      ibsMun: '0.0500',
+      cbs: null,
+    });
     expect(
       result.blockers.some(
         (blocker) => blocker.code === 'TAX_CONFIGURATION_INVALID',
@@ -161,8 +170,34 @@ describe('prontidao fiscal exige guarda e ensaio antes de producao', () => {
     expect(after.cadastroComplete).toBe(true);
     expect(after.profile.issuanceEnabledAt).toEqual(NOW);
     expect(after.blockers).toEqual([
-      { code: 'TAX_RULES_YEAR_UNSUPPORTED', owner: 'MAWALL' },
+      { code: 'RTC_2027_REGIME_RULES_PENDING', owner: 'REGULATOR' },
+      { code: 'RTC_2027_CALCULATION_PENDING', owner: 'MAWALL' },
     ]);
+  });
+
+  it('CRT3 identifica CBS sem fonte oficial e conserva metadata sem liberar emissao', async () => {
+    const { service, prisma } = setup();
+    const profile = await prisma.branchFiscalProfile.findUnique();
+    prisma.branchFiscalProfile.findUnique.mockResolvedValue({
+      ...profile,
+      taxRegime: 3,
+    });
+    const result = await service.readiness(
+      USER,
+      new Date('2027-01-01T12:00:00Z'),
+    );
+    expect(result.blockers).toContainEqual({
+      code: 'CBS_REFERENCE_RATE_PENDING',
+      owner: 'REGULATOR',
+    });
+    expect(result.taxRules).toMatchObject({
+      periodId: 'RTC_2027_2028',
+      contributions: 'ENDED_2027',
+      totalComposition: 'RTC_INCLUDED_IN_PRODUCT',
+      rates: { ibsUf: '0.0500', ibsMun: '0.0500', cbs: null },
+      status: 'BLOCKED',
+    });
+    expect(result.state).toBe('NOT_ENABLED');
   });
   it('cadastro de codigos sem parametros de calculo bloqueia prontidao e reduz cobertura', async () => {
     const { service, prisma } = setup();

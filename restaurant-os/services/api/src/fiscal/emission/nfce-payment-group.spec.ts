@@ -6,6 +6,9 @@ import {
   cardBrandCode,
   cardGroupFor,
   onlineCardTPag,
+  ifoodPaymentGroup,
+  NfceIfoodPaymentError,
+  type NfceIfoodPaymentEvidence,
   type PaymentRule,
 } from './nfce-payment-group';
 
@@ -19,6 +22,78 @@ function money(method: keyof typeof PAYMENT_RULES): MoneyRule {
 
 const MP = '10573521000191';
 const E2E = 'E18236120202610161915s0123456789';
+
+describe('iFood fiscal payment evidence', () => {
+  const evidence: NfceIfoodPaymentEvidence = {
+    type: 'OFFLINE',
+    method: 'CASH',
+    brand: null,
+    authorizationCode: null,
+    acquirerDocument: null,
+    walletName: null,
+  };
+  it.each([
+    ['CASH', '01'],
+    ['FOOD_VOUCHER', '10'],
+    ['MEAL_VOUCHER', '11'],
+    ['GIFT_CARD', '12'],
+    ['DIGITAL_WALLET', '18'],
+  ])('maps %s independently of the ledger', (method, tPag) => {
+    expect(
+      ifoodPaymentGroup({
+        ...evidence,
+        method: method as NfceIfoodPaymentEvidence['method'],
+      }),
+    ).toMatchObject({ rule: { tPag }, group: null });
+  });
+  it.each(['__proto__', 'constructor', 'OTHER', 'UNKNOWN'])(
+    'rejects unknown payment %s',
+    (method) => {
+      expect(() =>
+        ifoodPaymentGroup({
+          ...evidence,
+          method: method as NfceIfoodPaymentEvidence['method'],
+        }),
+      ).toThrow(NfceIfoodPaymentError);
+    },
+  );
+  it('does not claim online cash or missing card authorization', () => {
+    expect(() => ifoodPaymentGroup({ ...evidence, type: 'ONLINE' })).toThrow(
+      'UNSUPPORTED',
+    );
+    expect(() =>
+      ifoodPaymentGroup({
+        ...evidence,
+        type: 'ONLINE',
+        method: 'CREDIT',
+        acquirerDocument: MP,
+      }),
+    ).toThrow('EVIDENCE_REQUIRED');
+  });
+  it('keeps integrated PIX and explicit acquisition evidence', () => {
+    expect(
+      ifoodPaymentGroup({
+        ...evidence,
+        type: 'ONLINE',
+        method: 'PIX',
+        acquirerDocument: MP,
+        authorizationCode: E2E,
+      }),
+    ).toMatchObject({
+      rule: { tPag: '17' },
+      group: {
+        tipo_integracao: '1',
+        cnpj_credenciadora: MP,
+        numero_autorizacao: E2E,
+      },
+    });
+  });
+  it('marks subsidy separately from customer payment', () => {
+    expect(
+      ifoodPaymentGroup({ ...evidence, type: 'SUBSIDY', method: 'OTHER' }),
+    ).toMatchObject({ rule: { tPag: '99' }, description: 'Subsidio iFood' });
+  });
+});
 
 describe('formas de pagamento da NFC-e e grupo de cartao', () => {
   it('os CNPJs das credenciadoras passam no digito verificador', () => {

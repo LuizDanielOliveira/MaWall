@@ -158,7 +158,7 @@ test("posicao descartada pelo servidor nao vira 'enviada' nem alarme — o ritmo
   h.sharer.start();
   await h.settle();
   assert.deepEqual(h.sent, [{ lat: -23.556, lng: -46.69 }], "a tentativa acontece");
-  assert.deepEqual(h.statuses, ["locating"], "nenhum 'sent' e nenhum 'failed'");
+  assert.deepEqual(h.statuses, ["locating", "discarded"], "descarte explicito, sem 'sent' ou falha de rede");
   assert.equal(h.sharer.running(), true);
 });
 

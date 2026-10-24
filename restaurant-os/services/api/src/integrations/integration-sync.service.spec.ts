@@ -1,4 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
+import { captureIfoodFiscalSnapshot } from './adapters/ifood-fiscal-snapshot';
+import { ifoodOrderFixture } from '../fiscal/emission/testing/ifood-order.fixture';
 import {
   BillStatus,
   IntegrationAuthorityMode,
@@ -803,6 +805,69 @@ describe('applyChannelLogisticsEvents', () => {
 });
 
 describe('persistPage liga page.channelEvents ao vinculo (antes do ack)', () => {
+  it('persists fiscal source evidence unchanged and includes it in the canonical checksum', async () => {
+    const h = channelTx({ link: null, policy: null });
+    const rows: Args[] = [];
+    const tx = {
+      ...h.tx,
+      $queryRaw: jest.fn(() =>
+        Promise.resolve([
+          {
+            status: 'ACTIVE',
+            adapterVersion: 1,
+            executionRevision: 1,
+            webhookSecretRevision: 1,
+          },
+        ]),
+      ),
+      integrationExternalRecord: {
+        createMany: jest.fn((args: { data: Args[] }) => {
+          rows.push(...args.data);
+          return Promise.resolve({ count: args.data.length });
+        }),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn((fn: (client: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+    };
+    const service = new IntegrationSyncService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      realtimeDouble().realtime as never,
+    );
+    const raw = ifoodOrderFixture();
+    const binding = { ...CONNECTION, connectionId: CONNECTION.id };
+    const firstSnapshot = captureIfoodFiscalSnapshot(raw, binding);
+    const persist = (snapshot: unknown) =>
+      privates(service).persistPage({
+        connection: CONNECTION,
+        adapterVersion: 1,
+        executionRevision: 1,
+        syncRunId: null,
+        stream: 'orders',
+        records: [orderRecord({ fiscalContext: snapshot }).record],
+        nextCursor: null,
+      });
+    await persist(firstSnapshot);
+    expect(rows[0]).toMatchObject({
+      tenantId: CONNECTION.tenantId,
+      branchId: CONNECTION.branchId,
+      connectionId: CONNECTION.id,
+      payload: { fiscalContext: firstSnapshot },
+    });
+    // Poll pages are staged first; the final sync commit promotes them. Fiscal
+    // loading deliberately excludes this uncommitted evidence.
+    expect(rows[0].committedAt).toBeNull();
+    expect(rows[0].checksum).toMatch(/^[a-f0-9]{64}$/u);
+    raw.payments.methods[0].transaction.authorizationCode = 'CHANGED-EVIDENCE';
+    await persist(captureIfoodFiscalSnapshot(raw, binding));
+    expect(rows[1].checksum).not.toBe(rows[0].checksum);
+  });
+
   it('os eventos DELIVERY da pagina chegam ao ChannelOrderLink e emitem order.updated', async () => {
     const h = channelTx();
     const tx = {
@@ -2311,6 +2376,63 @@ describe('linkChannelOrders — conta do pedido de canal', () => {
     expect(h.billCreates).toHaveLength(0);
   });
 
+  it('materializes a fully subsidized order with an empty consumer receivable, never a fake payment', async () => {
+    const h = channelTx({
+      link: null,
+      policy: BILLING_POLICY_ROW,
+      productMappings: MAPPINGS,
+    });
+    const raw = ifoodOrderFixture();
+    raw.id = 'ext-1';
+    raw.items[0].unitPrice = 30;
+    raw.items[0].totalPrice = 30;
+    raw.total = {
+      subTotal: 30,
+      deliveryFee: 10,
+      additionalFees: 0,
+      benefits: 40,
+      orderAmount: 0,
+    };
+    raw.benefits = [
+      {
+        target: 'CART',
+        value: 30,
+        sponsorshipValues: [{ name: 'IFOOD', value: 30 }],
+      },
+      {
+        target: 'DELIVERY_FEE',
+        value: 10,
+        sponsorshipValues: [{ name: 'IFOOD', value: 10 }],
+      },
+    ];
+    raw.payments.prepaid = 0;
+    raw.payments.methods = [];
+    const payload = {
+      ...RECEBIVEL,
+      totalCents: 0,
+      pendingCents: 0,
+      fiscalContext: captureIfoodFiscalSnapshot(raw, {
+        ...CONNECTION,
+        connectionId: CONNECTION.id,
+      }),
+    };
+    await linkChannelOrders(
+      h.tx as never,
+      CONNECTION,
+      [orderRecord(payload)] as never,
+      1,
+    );
+    expect(h.billCreates).toHaveLength(1);
+    expect(h.billCreates[0].data).toMatchObject({
+      status: BillStatus.PAID,
+      subtotalCents: 3000,
+      discountCents: 3000,
+      totalCents: 0,
+      paidCents: 0,
+    });
+    expect(h.channelPaymentCreates).toHaveLength(0);
+  });
+
   it('pedido AGUARDANDO ACEITE (PLC) nao ganha conta: a venda ainda pode ser recusada', async () => {
     const h = channelTx({
       link: null,
@@ -2343,6 +2465,9 @@ describe('linkChannelOrders — conta do pedido de canal', () => {
 
     expect(h.orderCreates).toHaveLength(0);
     expect(h.billCreates).toHaveLength(0);
+    expect(h.upserts[0].update.materializedAt).toEqual(
+      existingLink().materializedAt,
+    );
   });
 });
 

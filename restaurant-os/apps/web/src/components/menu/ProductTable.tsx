@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import { ImageOff, MoreHorizontal } from "lucide-react";
+import { ImageOff, Pencil } from "lucide-react";
 import type { Product } from "../../lib/api";
 import type { ProductState, SaleState } from "../../lib/menu-product-state";
 import { formatCurrency } from "../../ui/formatters";
@@ -134,11 +134,11 @@ export const ProductRow = memo(function ProductRow({
         )}
       </span>
 
-      <span className="mw-row__actions" role="cell">
+      {canManage && <span className="mw-row__actions" role="cell">
         <button
           type="button"
           className="mw-icon-btn"
-          aria-label={t("menu.workspace.list.actionsAria", {
+          aria-label={t("menu.editor.editProduct", {
             name: product.name,
           })}
           onClick={(event) => {
@@ -147,9 +147,9 @@ export const ProductRow = memo(function ProductRow({
             onOpenActions();
           }}
         >
-          <MoreHorizontal size={16} />
+          <Pencil size={16} />
         </button>
-      </span>
+      </span>}
     </div>
   );
 });

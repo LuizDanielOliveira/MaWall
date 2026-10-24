@@ -1,4 +1,6 @@
 import { BillStatus, OrderChannel, PaymentMethod } from '@prisma/client';
+import { captureIfoodFiscalSnapshot } from './adapters/ifood-fiscal-snapshot';
+import { ifoodOrderFixture } from '../fiscal/emission/testing/ifood-order.fixture';
 import {
   openChannelBillWithin,
   planChannelBill,
@@ -297,5 +299,153 @@ describe('openChannelBillWithin', () => {
 
     expect(billId).toBeNull();
     expect(h.billCreates).toHaveLength(0);
+  });
+
+  const zeroConsumerOrder = () => {
+    const raw = ifoodOrderFixture();
+    raw.total.benefits = 30;
+    raw.total.orderAmount = 0;
+    raw.payments.prepaid = 0;
+    raw.payments.methods = [];
+    raw.benefits = [
+      {
+        value: 25,
+        target: 'CART',
+        sponsorshipValues: [{ name: 'IFOOD', value: 25 }],
+      },
+      {
+        value: 5,
+        target: 'DELIVERY_FEE',
+        sponsorshipValues: [{ name: 'IFOOD', value: 5 }],
+      },
+    ];
+    const binding = { ...SCOPE, connectionId: 'connection-1' };
+    return {
+      plan: planChannelBill({
+        items: [
+          {
+            orderItemId: 'item-1',
+            nameSnapshot: 'Produto',
+            quantity: 1,
+            unitPriceCents: 2500,
+          },
+        ],
+        deliveryFeeCents: 500,
+        orderTotalCents: 0,
+      }),
+      source: {
+        connectionId: binding.connectionId,
+        externalId: raw.id,
+        merchantRef: raw.merchant.id,
+        snapshot: captureIfoodFiscalSnapshot(raw, binding),
+      },
+    };
+  };
+
+  it('creates a fully subsidized bill with zero consumer balance and no fabricated payment', async () => {
+    const h = billTx();
+    const value = zeroConsumerOrder();
+    expectInvariants(value.plan);
+    expect(
+      await openChannelBillWithin(h.tx as never, SCOPE, {
+        orderId: 'order-1',
+        channel: OrderChannel.DELIVERY,
+        prepaid: true,
+        plan: value.plan,
+        ifoodSource: value.source,
+      }),
+    ).toBe('bill-1');
+    expect(h.billCreates[0].data).toMatchObject({
+      status: BillStatus.PAID,
+      subtotalCents: 2500,
+      discountCents: 2500,
+      serviceFeeCents: 0,
+      totalCents: 0,
+      paidCents: 0,
+    });
+    expect(h.billItemRows).toHaveLength(1);
+    expect(h.paymentCreates).toHaveLength(0);
+  });
+
+  it('fails closed for old snapshots, other branches, malformed totals and merchant-only courtesy', async () => {
+    const changes = [
+      (source: ReturnType<typeof zeroConsumerOrder>['source']) => {
+        source.snapshot.version = 0;
+      },
+      (source: ReturnType<typeof zeroConsumerOrder>['source']) => {
+        source.snapshot.scope.branchId = 'other-branch';
+      },
+      (source: ReturnType<typeof zeroConsumerOrder>['source']) => {
+        source.snapshot.total.orderAmount = 1;
+      },
+      (source: ReturnType<typeof zeroConsumerOrder>['source']) => {
+        source.snapshot.payments.pending = 1;
+      },
+      (source: ReturnType<typeof zeroConsumerOrder>['source']) => {
+        for (const benefit of source.snapshot.benefits!) {
+          for (const sponsor of benefit.sponsorshipValues! as Array<
+            Record<string, unknown>
+          >)
+            sponsor.name = 'MERCHANT';
+        }
+      },
+    ];
+    for (const change of changes) {
+      const h = billTx();
+      const value = zeroConsumerOrder();
+      change(value.source);
+      expect(
+        await openChannelBillWithin(h.tx as never, SCOPE, {
+          orderId: 'order-1',
+          channel: OrderChannel.DELIVERY,
+          prepaid: true,
+          plan: value.plan,
+          ifoodSource: value.source,
+        }),
+      ).toBeNull();
+      expect(h.billCreates).toHaveLength(0);
+      expect(h.paymentCreates).toHaveLength(0);
+    }
+  });
+
+  it('uses the exact committed source checksum at later acceptance', async () => {
+    const h = billTx();
+    const value = zeroConsumerOrder();
+    const sourceChecksum = 'a'.repeat(64);
+    const tx = {
+      ...h.tx,
+      channelOrderLink: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ ...value.source, sourceChecksum }),
+      },
+      integrationExternalRecord: {
+        findFirst: jest.fn().mockResolvedValue({
+          payload: { fiscalContext: value.source.snapshot },
+        }),
+      },
+    };
+    expect(
+      await openChannelBillWithin(tx as never, SCOPE, {
+        orderId: 'order-1',
+        channel: OrderChannel.DELIVERY,
+        prepaid: true,
+        plan: value.plan,
+      }),
+    ).toBe('bill-1');
+    expect(tx.integrationExternalRecord.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          ...SCOPE,
+          connectionId: value.source.connectionId,
+          externalId: value.source.externalId,
+          checksum: sourceChecksum,
+          entityType: 'ORDER',
+          operation: 'UPSERT',
+          committedAt: { not: null },
+        },
+      }),
+    );
+    expect(h.paymentCreates).toHaveLength(0);
   });
 });

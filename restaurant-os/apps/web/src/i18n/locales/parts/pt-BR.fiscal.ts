@@ -72,7 +72,7 @@ const ptBRFiscal = {
       homologationWarning:
         "Homologação: as notas são apenas testes, sem valor fiscal. Ligar este ambiente não ativa notas oficiais de produção.",
       taxRulesUpdateDue:
-        "As regras de cálculo desta versão cobrem emissões até {{supportedThrough}}. A partir de {{changesFrom}}, a reforma tributária exige uma atualização do MaWall. A equipe MaWall precisa concluir essa atualização antes da virada; alterar apenas os dados do cadastro não resolve. Este aviso não bloqueia notas do período atual.",
+        "As regras de cálculo desta versão cobrem emissões até {{supportedThrough}}. Para emitir a partir de {{changesFrom}}, ainda são necessárias publicações oficiais e atualização e validação do MaWall. Alterar apenas o cadastro não libera o novo período. Este aviso não bloqueia notas do período atual.",
       steps: {
         label: "Etapas da nota fiscal",
         cadastro: "Cadastro",
@@ -94,6 +94,31 @@ const ptBRFiscal = {
       coverage: "{{percent}}% dos produtos ativos com código",
     },
     blockers: {
+      CBS_REFERENCE_RATE_PENDING: {
+        title: "Aguardar a publicação oficial da CBS",
+        detail:
+          "A fonte oficial consultada ainda não define a alíquota CBS deste período. Informar um percentual no cadastro não libera a emissão. O MaWall precisa incorporar e validar a regra publicada.",
+      },
+      RTC_2027_REGIME_RULES_PENDING: {
+        title: "Aguardar as regras oficiais deste regime",
+        detail:
+          "A emissão deste período depende das orientações oficiais aplicáveis ao Simples Nacional e MEI. Não é possível usar automaticamente as regras do regime normal.",
+      },
+      RTC_2027_CALCULATION_PENDING: {
+        title: "Concluir o cálculo fiscal do novo período",
+        detail:
+          "A equipe MaWall precisa implementar e validar bases, totais e regras por regime. A emissão permanece bloqueada; o valor cobrado do cliente não será aumentado para acomodar tributos.",
+      },
+      RTC_PERIOD_NOT_IMPLEMENTED: {
+        title: "Implementar as regras deste período",
+        detail:
+          "A equipe MaWall precisa revisar a legislação e implementar o período antes da emissão. Alíquotas transitórias de anos anteriores não serão reutilizadas automaticamente.",
+      },
+      TAX_ISSUANCE_CONTEXT_INVALID: {
+        title: "Conferir a data e a UF da emissão",
+        detail:
+          "Não foi possível determinar o período fiscal com segurança. Confira os dados da filial e procure o suporte se a pendência continuar.",
+      },
       TAX_RULES_YEAR_UNSUPPORTED: {
         title: "Atualizar as regras fiscais do MaWall",
         detail:
@@ -110,6 +135,9 @@ const ptBRFiscal = {
       mawallTitle: "Com a equipe do MaWall",
       mawallHint:
         "Estas pendências precisam da equipe MaWall. Procure o suporte se continuarem aqui.",
+      regulatorTitle: "Aguardando publicação oficial",
+      regulatorHint:
+        "Estas definições dependem das autoridades fiscais. Depois da publicação, a equipe MaWall precisa incorporá-las e validá-las antes de liberar a emissão.",
       none: "Nada falta no cadastro.",
       go: "Resolver",
       more_one: "{{names}} e mais {{count}}",
@@ -265,6 +293,16 @@ const ptBRFiscal = {
     },
     choose: "Escolha",
     reasons: {
+      CBS_REFERENCE_RATE_PENDING:
+        "A alíquota CBS deste período aguarda publicação oficial; preencher um percentual não libera a emissão.",
+      RTC_2027_REGIME_RULES_PENDING:
+        "As orientações oficiais para este regime no novo período ainda precisam ser incorporadas e validadas.",
+      RTC_2027_CALCULATION_PENDING:
+        "O MaWall precisa concluir e validar o cálculo fiscal deste período antes da emissão.",
+      RTC_PERIOD_NOT_IMPLEMENTED:
+        "O MaWall ainda precisa implementar as regras deste período.",
+      TAX_ISSUANCE_CONTEXT_INVALID:
+        "Não foi possível determinar a data civil e a UF da emissão. Confira a filial com o suporte.",
       NFCE_ICMS_NOT_ALLOWED:
         "Este enquadramento de ICMS não é permitido na NFC-e. Confira com o contador.",
       NFCE_CFOP_INCOMPATIBLE:

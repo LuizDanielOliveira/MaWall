@@ -15,6 +15,7 @@ import "./leaflet-map-theme.css";
 import { MapLightDestinations } from "./MapLightDestinations";
 import type { DeliveryOverview, DeliveryRouteOption } from "../../lib/api";
 import {
+  createMapAnimationLoop,
   MAP_LOOP_STEP_LITE_MS,
   MAP_LOOP_STEP_MS,
   MAP_POSITION_STEP_LITE_MS,
@@ -653,8 +654,15 @@ export const LeafletDeliveryMap = memo(
      */
     const liveCouriersKey = useMemo(
       () =>
-        [...couriersWithLivePosition(data?.couriers ?? [])].sort().join("|"),
-      [data?.couriers],
+        [
+          ...couriersWithLivePosition(
+            data?.couriers ?? [],
+            Date.now() + clockOffsetMs,
+          ),
+        ]
+          .sort()
+          .join("|"),
+      [data?.couriers, clockOffsetMs],
     );
 
     /*
@@ -960,6 +968,7 @@ export const LeafletDeliveryMap = memo(
         // A pausa da camera nao e passo lento: o medidor de qualidade nao
         // pode ler a duracao do arraste como engasgo (26/09/2026).
         qualityMeter.current?.markGap();
+        resumeMotion.current?.();
       };
       const cameraEnd = () => {
         if (!cameraMoving.current) return;
@@ -1236,10 +1245,13 @@ export const LeafletDeliveryMap = memo(
 
       // Entregadores com posicao REAL fresca: o servidor so a manda quando e
       // fresca, e com ela o veiculo simulado daquela pessoa nao e desenhado.
-      const liveCourierIds = couriersWithLivePosition(data.couriers);
+      const liveCourierIds = couriersWithLivePosition(
+        data.couriers,
+        Date.now() + clockOffsetMs,
+      );
       for (const courier of data.couriers) {
         const position = courier.position;
-        if (!position) continue;
+        if (!position || !liveCourierIds.has(courier.id)) continue;
         const color =
           courierColor.get(courier.id) ?? STATUS_META.DISPATCHED.color;
         const liveLabel = t("delivery.map.tagLive");
@@ -1905,14 +1917,11 @@ export const LeafletDeliveryMap = memo(
 
     // Atualiza movimento a 8 fps no fallback (MAP_LOOP_STEP_MS, a mesma
     // cadencia do Mapbox; a posicao do marcador a 4 Hz). Ao terminar, nenhum
-    // rAF continua acordando; voltar a aba, sincronizar relogio ou trocar
+    // timer continua acordando; voltar a aba, sincronizar relogio ou trocar
     // velocidade recalcula; entre `movestart` e `moveend` nada e renderizado.
     useEffect(() => {
       if (!movingSignature) return;
       const loopVehicles = vehicles.current;
-      let frame = 0;
-      let reducedTimer = 0;
-      let lastFrameAt = 0;
       const motionPreference = window.matchMedia(
         "(prefers-reduced-motion: reduce)",
       );
@@ -1925,6 +1934,7 @@ export const LeafletDeliveryMap = memo(
       let life = 0;
       const seenInLife = new WeakMap<Vehicle, number>();
       const renderVehicles = () => {
+        if (document.hidden || cameraMoving.current) return false;
         const now = Date.now() + clockOffsetMs;
         const reduceMotion = motionPreference.matches;
         // O MODO LEVE, lido por passo: alonga o passo e o intervalo da
@@ -1935,7 +1945,11 @@ export const LeafletDeliveryMap = memo(
           : MAP_POSITION_STEP_MS;
         qualityMeter.current?.recordStep(
           performance.now(),
-          lite ? MAP_LOOP_STEP_LITE_MS : MAP_LOOP_STEP_MS,
+          reduceMotion
+            ? 1_000
+            : lite
+              ? MAP_LOOP_STEP_LITE_MS
+              : MAP_LOOP_STEP_MS,
         );
         let moving = false;
         for (const vehicle of loopVehicles.values()) {
@@ -2039,45 +2053,31 @@ export const LeafletDeliveryMap = memo(
         busyFlag.current?.set("routes", moving && !reduceMotion);
         return moving;
       };
-      const tick = (timestamp: number) => {
-        frame = 0;
-        // Aba oculta ou camera em transicao: o laco dorme; `visibilitychange`
-        // e `moveend` (resumeMotion) o acordam.
-        if (document.hidden || cameraMoving.current) return;
-        // A cadencia: 125 ms; no modo leve, 250 ms. Lida por quadro do rAF —
-        // o modo troca sem rearmar o laco.
-        const loopStepMs = liteRef.current
-          ? MAP_LOOP_STEP_LITE_MS
-          : MAP_LOOP_STEP_MS;
-        if (timestamp - lastFrameAt >= loopStepMs) {
-          if (!renderVehicles()) return;
-          lastFrameAt = timestamp;
-        }
-        frame = window.requestAnimationFrame(tick);
-      };
-      const reducedTick = () => {
-        reducedTimer = 0;
-        if (!document.hidden && renderVehicles()) {
-          reducedTimer = window.setTimeout(reducedTick, 1_000);
-        }
-      };
+      const loop = createMapAnimationLoop({
+        render: renderVehicles,
+        requestFrame: (tick) => window.requestAnimationFrame(tick),
+        cancelFrame: (frame) => window.cancelAnimationFrame(frame),
+        setTimer: (tick, delay) => window.setTimeout(tick, delay),
+        clearTimer: (timer) => window.clearTimeout(timer),
+        get reducedMotion() {
+          return motionPreference.matches;
+        },
+        getDelayMs: () =>
+          liteRef.current ? MAP_LOOP_STEP_LITE_MS : MAP_LOOP_STEP_MS,
+        onWake: () => {
+          life += 1;
+          qualityMeter.current?.markGap();
+        },
+      });
       const syncMotion = () => {
-        if (frame) window.cancelAnimationFrame(frame);
-        if (reducedTimer) window.clearTimeout(reducedTimer);
-        frame = 0;
-        reducedTimer = 0;
         // O laco (re)acorda: aba voltou, camera parou, laco renasceu. O que
         // se passou desde o ultimo passo foi pausa, nao passo lento — e nao
         // se reproduz: uma vida nova do laco (M10).
-        life += 1;
-        qualityMeter.current?.markGap();
-        if (document.hidden || cameraMoving.current || !renderVehicles())
+        if (document.hidden || cameraMoving.current) {
+          loop.suspend();
           return;
-        if (motionPreference.matches) {
-          reducedTimer = window.setTimeout(reducedTick, 1_000);
-        } else {
-          frame = window.requestAnimationFrame(tick);
         }
+        loop.wake();
       };
       syncMotion();
       resumeMotion.current = syncMotion;
@@ -2091,8 +2091,7 @@ export const LeafletDeliveryMap = memo(
         document.removeEventListener("visibilitychange", syncMotion);
         diag.count("listeners", -1);
         diag.count("loopsAlive", -1);
-        if (frame) window.cancelAnimationFrame(frame);
-        if (reducedTimer) window.clearTimeout(reducedTimer);
+        loop.dispose();
         busyFlag.current?.set("routes", false);
         // O laco morre: nenhum halo fica aceso num veiculo que ninguem move.
         for (const vehicle of loopVehicles.values())

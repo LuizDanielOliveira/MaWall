@@ -126,7 +126,6 @@ import {
   STATUS_META,
   type MapFrame,
   brl,
-  deliveryPalette,
   indexRunStops,
   km,
   promisedFromStoreSec,
@@ -155,6 +154,8 @@ import {
   shareRouteGeometry,
 } from "./snapshot-monotonic";
 import { mapSnapshotReader } from "./snapshot-geometry";
+import { useFreshCourierPositions } from "./use-fresh-courier-positions";
+import { useCourierColors } from "./use-courier-colors";
 import {
   createDockDraftStore,
   dockDraftKey,
@@ -1746,32 +1747,25 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     optimizeMut.isPending;
 
   /*
-   * A COR DO ENTREGADOR SEGUIA O TEMA DA PRIMEIRA PINTURA, E SO ELE.
-   *
-   * `deliveryPalette()` tem cache por tema e o invalida sozinho — mas este memo
-   * dependia so de `data?.couriers`. Trocar claro/escuro nao muda a lista de
-   * entregadores, entao o memo nao recalculava: as cores ficavam congeladas no
-   * tema anterior, e todo veiculo CRIADO depois da troca nascia na paleta
-   * velha. Num tablet que vira para o modo escuro as 18h, o mapa passava a
-   * noite com as cores do dia.
-   *
-   * `themeName` entra nas dependencias como o gatilho que faltava.
+   * Cores dependem da ordem dos entregadores e do tema. Uma batida de GPS
+   * troca `couriers`, mas conserva o mesmo Map de cores: recria-lo reiniciava
+   * o laco de simulacao do Leaflet. Tema e alteracoes na lista continuam
+   * recalculando a paleta; nome, veiculo e posicao chegam pelos dados da frota.
    */
   const themeName = useThemeName();
-  const courierColor = useMemo(() => {
-    const m = new Map<string, string>();
-    const courierPalette = deliveryPalette().couriers;
-    (data?.couriers ?? []).forEach((c, i) =>
-      m.set(c.id, courierPalette[i % courierPalette.length]),
-    );
-    return m;
-  }, [data?.couriers, themeName]);
+  const courierColor = useCourierColors(
+    data?.couriers ?? EMPTY_COURIERS,
+    themeName,
+  );
 
   useEffect(() => clock.setOffset(clockOffsetMs), [clock, clockOffsetMs]);
 
   const stats = data?.stats;
   const allDeliveries = data?.deliveries ?? EMPTY_DELIVERIES;
-  const couriers = data?.couriers ?? EMPTY_COURIERS;
+  const couriers = useFreshCourierPositions(
+    data?.couriers ?? EMPTY_COURIERS,
+    clockOffsetMs,
+  );
   /*
    * AS CORRIDAS DA DOCA, UMA PROJECAO SO (26/09/2026). `runs[]` do servidor
    * manda; um servidor anterior a esta frente nao o manda (`?? EMPTY_RUNS`) e
@@ -2505,7 +2499,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
                   maxKm={data.deliveryConfig?.maxKm ?? null}
                   deliveries={data.deliveries}
                   runs={serverRuns}
-                  couriers={data.couriers}
+                  couriers={couriers}
                   courierColor={courierColor}
                   selectedId={selectedId}
                   onSelect={focusDelivery}
@@ -4455,7 +4449,13 @@ const CourierFiche = memo(function CourierFiche({
   const live = Boolean(courier.position);
   const aging = !live && Boolean(courier.lastPositionAt);
   const nowMs = useDeliveryClock(clock, aging);
-  const position = courierPositionState(courier, nowMs);
+  // `courier` vem de useFreshCourierPositions: o pai valida coordenadas,
+  // carimbo e offset do servidor, expira no TTL e revalida na volta da aba.
+  // Com GPS fresco, a ficha usa essa mesma projecao do mapa sem assinar 1 Hz.
+  // O relogio inativo retorna zero; ele nunca pode revalidar um GPS atual.
+  const position = live
+    ? { live: true, minutes: null }
+    : courierPositionState(courier, nowMs);
   const report = courierReportRollup(deliveries, courier.id);
   const reportText = report ? courierReportText(report, t) : null;
   const positionText =

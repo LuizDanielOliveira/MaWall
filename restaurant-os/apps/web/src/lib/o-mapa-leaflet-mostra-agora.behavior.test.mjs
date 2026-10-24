@@ -102,6 +102,8 @@ const { createRoot } = await import("react-dom/client");
 const { default: L } = await import("leaflet");
 const { LeafletDeliveryMap } =
   await import("../components/delivery/LeafletDeliveryMap.tsx");
+const { useFreshCourierPositions } =
+  await import("../components/delivery/use-fresh-courier-positions.ts");
 const { configureFormatting } = await import("../ui/formatters.ts");
 configureFormatting({
   locale: "pt-BR",
@@ -373,8 +375,19 @@ test("M08 (roteiro, Leaflet): 5 selecoes em rajada — UMA animacao de camera po
 });
 
 test("M10 (roteiro, Leaflet): aba oculta por 5 min — nenhum quadro escondido; ao voltar UM quadro no agora; a chegada escondida nao toca, a vista ao vivo toca", async (t) => {
+  const timers = new Map();
+  let timerId = 0;
+  t.mock.method(window, "setTimeout", (run) => {
+    timers.set(++timerId, run);
+    return timerId;
+  });
+  t.mock.method(window, "clearTimeout", (id) => timers.delete(id));
+  const pumpTimers = () => React.act(async () => {
+    for (const [id, run] of [...timers]) { timers.delete(id); run(); }
+  });
   const at = Date.now();
   await mountMap(t, React.createElement(LeafletDeliveryMap, props(at)));
+  await pumpTimers();
   await pumpFrame();
   const ana = vehicleIcon("AP");
   const bruno = vehicleIcon("BL");
@@ -423,6 +436,7 @@ test("M10 (roteiro, Leaflet): aba oculta por 5 min — nenhum quadro escondido; 
 
   // Controle: a chegada de Bruno acontece com a aba visivel e e anunciada.
   skewMs += 15 * 60_000;
+  await pumpTimers();
   await pumpFrame();
   assert.equal(bruno.classList.contains("is-arrived-burst"), true);
   skewMs = 0;
@@ -548,4 +562,63 @@ test("M09 (roteiro, Leaflet): GPS fresco -> velho -> novo — sempre UM veiculo 
   );
   // Nenhum percurso desenhado passando pelas observacoes.
   assert.deepEqual(drawnThrough(map), [], "percurso inventado entre observacoes");
+});
+
+test("Leaflet mounted: server-clock deadline resumes estimation without refetch; new GPS reuses the map", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const offset = 3_600_000, at = now + offset;
+  const queued = new Map();
+  let seq = 0;
+  t.mock.method(window, "setTimeout", (run, delay) => {
+    const id = ++seq;
+    queued.set(id, { run, at: now + delay });
+    return id;
+  });
+  t.mock.method(window, "clearTimeout", (id) => queued.delete(id));
+  const snapshot = data(at);
+  snapshot.couriers = snapshot.couriers.map((courier) => ({
+    ...courier,
+    position: courier.id === "c-1" ? { lat: -23.5531, lng: -46.6317 } : null,
+    lastPositionAt: new Date(at - 179_000).toISOString(),
+  }));
+  function Surface(mapProps) {
+    const couriers = useFreshCourierPositions(mapProps.data.couriers, mapProps.clockOffsetMs);
+    const projected = React.useMemo(() => ({ ...mapProps.data, couriers }), [mapProps.data, couriers]);
+    return React.createElement(LeafletDeliveryMap, { ...mapProps, data: projected });
+  }
+  const before = maps.length;
+  const { root, map } = await mountMap(t, React.createElement(Surface, props(at, { data: snapshot, clockOffsetMs: offset })));
+  await React.act(async () => {
+    now += 120; // Finish Leaflet's initial size measurement before observing camera stability.
+    for (const [id, timer] of [...queued]) if (timer.at <= now) {
+      queued.delete(id);
+      timer.run();
+    }
+  });
+  await pumpFrame();
+  const center = map.getCenter(), zoom = map.getZoom();
+  const isLive = () => !!vehicleIcon("AP")?.querySelector(".rd-veh.is-live");
+  assert.equal(isLive(), true);
+  await React.act(async () => {
+    now += 1_001;
+    for (const [id, timer] of [...queued]) if (timer.at <= now) {
+      queued.delete(id);
+      timer.run();
+    }
+  });
+  await pumpFrame();
+  assert.equal(isLive(), false);
+  assert.ok(vehicleIcon("AP"), "the simulated marker resumes on the existing route");
+  assert.match(vehicleIcon("AP").textContent, /estimad/);
+  const fresh = { ...snapshot, couriers: snapshot.couriers.map((courier) => ({
+    ...courier,
+    position: courier.id === "c-1" ? { lat: -23.5579, lng: -46.6263 } : null,
+    lastPositionAt: new Date(now + offset).toISOString(),
+  })) };
+  await React.act(async () => root.render(React.createElement(Surface, props(at, { data: fresh, clockOffsetMs: offset }))));
+  assert.equal(isLive(), true);
+  assert.equal(maps.length, before + 1);
+  assert.deepEqual(map.getCenter(), center);
+  assert.equal(map.getZoom(), zoom);
 });

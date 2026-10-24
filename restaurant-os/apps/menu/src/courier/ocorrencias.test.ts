@@ -348,7 +348,10 @@ test("V3-INC05 no portal: relato sem resposta fica incerto no cartao, com o pain
     h.click(REPORT);
     await tick();
     await tick();
-    assert.match(text(h.card()), /Sem confirmação do envio/);
+    assert.match(
+      text(h.card()),
+      /Envio sem confirmação: não sabemos se a loja recebeu/,
+    );
     // Sem desfecho, a folha fica aberta e travada no que saiu: outro tipo
     // agora seria outra intencao por cima.
     assert.ok(h.root.querySelector(SHEET));
@@ -369,7 +372,10 @@ test("V3-INC05 no portal: relato sem resposta fica incerto no cartao, com o pain
     assert.equal(h.calls.length, 2);
     assert.equal(h.calls[1]!.key, h.calls[0]!.key, "a mesma chave");
     assert.deepEqual(h.calls[1]!.body, h.calls[0]!.body, "o mesmo corpo");
-    assert.doesNotMatch(text(h.card()), /Sem confirmação do envio/);
+    assert.doesNotMatch(
+      text(h.card()),
+      /Envio sem confirmação: não sabemos se a loja recebeu/,
+    );
     assert.match(
       text(h.card()?.querySelector('[data-key="i:inc-1"]')),
       /Endereço errado · Enviado à loja/,
@@ -392,7 +398,10 @@ test("V3-INC05 no portal: a leitura que ja mostra a intencao confirma o relato i
     h.click(REPORT);
     await tick();
     await tick();
-    assert.match(text(h.card()), /Sem confirmação do envio/);
+    assert.match(
+      text(h.card()),
+      /Envio sem confirmação: não sabemos se a loja recebeu/,
+    );
     h.set(
       v3(
         (raw) => {
@@ -409,7 +418,10 @@ test("V3-INC05 no portal: a leitura que ja mostra a intencao confirma o relato i
     );
     await h.app.refresh();
     assert.equal(h.calls.length, 1, "nada foi reenviado");
-    assert.doesNotMatch(text(h.card()), /Sem confirmação do envio/);
+    assert.doesNotMatch(
+      text(h.card()),
+      /Envio sem confirmação: não sabemos se a loja recebeu/,
+    );
     assert.match(text(h.card()), /Não consigo entrar · Loja avisada/);
   } finally {
     h.close();

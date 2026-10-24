@@ -303,6 +303,7 @@ async function form() {
     onCancel() {},
   };
   const app = await mount(ProductForm, props);
+  await click([...app.element.querySelectorAll('[role="tab"]')].find(tab => tab.textContent === "menu.editor.tabs.media"));
   return { ...app, props, requests, saved };
 }
 
@@ -359,7 +360,13 @@ test("gallery cancel stays available while controls are locked and releases the 
       photo(),
     ]);
     const cancel = app.element.querySelector(".product-media-upload__cancel");
+    assert.equal(cancel.closest("fieldset").hidden, false, "the real media tab is visible");
     assert.equal(cancel.matches(":disabled"), false);
+    for (const control of cancel.closest("fieldset").querySelectorAll("input, button")) {
+      if (control !== cancel) assert.equal(control.matches(":disabled"), true, "competing media changes stay locked while an upload runs");
+    }
+    cancel.focus();
+    assert.equal(document.activeElement, cancel, "upload cancellation is keyboard accessible");
     await click(cancel);
     assert.equal(app.requests[0].options.signal.aborted, true);
     assert.equal(

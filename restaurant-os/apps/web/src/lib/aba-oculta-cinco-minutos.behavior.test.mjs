@@ -196,7 +196,21 @@ test("V3-PER10: aba oculta 5 min — nenhuma releitura nem quadro escondido; na 
     ownerElementOf(node, session.window)?.closest?.(".fake-map-stage, .rd-mbx-host"),
   ).length;
   assert.equal(snapshotReads(), readsBefore, "a aba oculta releu o instantaneo");
-  assert.equal(mapWritesHidden, 0, "quadros escritos no mapa com a aba oculta");
+  assert.equal(
+    mapWritesHidden,
+    0,
+    `quadros escritos no mapa com a aba oculta: ${spy.log
+      .filter(([node]) =>
+        ownerElementOf(node, session.window)?.closest?.(
+          ".fake-map-stage, .rd-mbx-host",
+        ),
+      )
+      .map(
+        ([node, operation]) =>
+          `${operation}:${ownerElementOf(node, session.window)?.className}`,
+      )
+      .join(", ")}`,
+  );
   assert.equal(session.pendingFrames(), 0, "quadros pedidos com a aba oculta");
 
   // A VOLTA: uma releitura, na hora, e o agora na tela.

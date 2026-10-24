@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   createPositionSharer,
+  POSITION_ROUTE_INTERVAL_MS,
   type GeolocationLike,
   type GeoFix,
   type PositionOutcome,
@@ -13,7 +14,9 @@ type OnFix = Parameters<GeolocationLike["getCurrentPosition"]>[0];
 type OnError = Parameters<GeolocationLike["getCurrentPosition"]>[1];
 function harness(
   options: {
-    precise?: () => boolean;
+    intervalMs?: () => number;
+    now?: () => number;
+    wallNow?: () => number;
     send?: (fix: GeoFix) => Promise<PositionOutcome>;
   } = {},
 ) {
@@ -21,6 +24,8 @@ function harness(
   const timers = new Map<number, () => void>();
   const sent: GeoFix[] = [];
   const statuses: PositionStatus[] = [];
+  const observations: (number | undefined)[] = [];
+  const intervals: number[] = [];
   let timerId = 0;
   const sharer = createPositionSharer({
     geolocation: {
@@ -32,12 +37,15 @@ function harness(
       sent.push(fix);
       return options.send?.(fix) ?? Promise.resolve("sent");
     },
-    precise: options.precise,
-    onStatus(status) {
+    intervalMs: options.intervalMs,
+    wallNow: options.wallNow,
+    onStatus(status, _at, observedAt) {
       statuses.push(status);
+      if (status === "sent") observations.push(observedAt);
     },
-    now: () => 1000,
-    setInterval(handler) {
+    now: options.now ?? (() => 1000),
+    setInterval(handler, ms) {
+      intervals.push(ms);
       const id = ++timerId;
       timers.set(id, handler);
       return id;
@@ -51,6 +59,9 @@ function harness(
     reads,
     sent,
     statuses,
+    observations,
+    intervals,
+    timers,
     fire() {
       for (const timer of timers.values()) timer();
     },
@@ -154,15 +165,13 @@ test("finite timestamps outside JavaScript date range cannot crash or stall GPS 
   h.sharer.stop();
 });
 
-test("precise GPS is requested only when the current tracking choice needs it", async () => {
-  let precise = false;
-  const h = harness({ precise: () => precise });
+test("simple sharing requests fresh high-accuracy GPS without enabling route history", async () => {
+  const h = harness();
   h.sharer.start();
-  assert.equal(h.reads[0]!.options?.enableHighAccuracy, false);
-  assert.equal(h.reads[0]!.options?.maximumAge, 15000);
+  assert.equal(h.reads[0]!.options?.enableHighAccuracy, true);
+  assert.equal(h.reads[0]!.options?.maximumAge, 0);
   h.reads[0]!.fix(fix);
   await settle();
-  precise = true;
   h.fire();
   assert.equal(h.reads[1]!.options?.enableHighAccuracy, true);
   assert.equal(h.reads[1]!.options?.maximumAge, 0);
@@ -179,6 +188,11 @@ test("a GPS fix arriving after stop and restart cannot cross into renewed consen
   await settle();
   assert.deepEqual(h.sent, []);
   assert.deepEqual(h.statuses, ["locating", "off", "locating"]);
+  assert.equal(
+    h.reads.length,
+    2,
+    "resume starts a fresh read without waiting for the old GPS callback",
+  );
   h.fire();
   h.reads.at(-1)!.fix({ ...fix, timestamp: fix.timestamp + 30000 });
   await settle();
@@ -238,5 +252,112 @@ test("an old HTTP rejection cannot replace the restarted session status", async 
   rejectSend(new Error("old network failure"));
   await settle();
   assert.deepEqual(h.statuses, ["locating", "off", "locating"]);
+  h.sharer.stop();
+});
+
+test("observation age includes old GPS cache and HTTP latency, without inventing missing timestamps", async () => {
+  let perf = 10_000;
+  let resolveSend!: (value: PositionOutcome) => void;
+  const h = harness({
+    now: () => perf,
+    wallNow: () => fix.timestamp + 8_000,
+    send: () =>
+      new Promise((resolve) => {
+        resolveSend = resolve;
+      }),
+  });
+  h.sharer.start();
+  h.reads[0]!.fix(fix);
+  perf += 12_000;
+  resolveSend("sent");
+  await settle();
+  assert.deepEqual(h.observations, [2_000]);
+  assert.equal(perf - h.observations[0]!, 20_000);
+  h.fire();
+  h.reads[1]!.fix({ coords: fix.coords });
+  resolveSend("sent");
+  await settle();
+  assert.equal(h.observations[1], undefined);
+  h.sharer.stop();
+});
+
+test("future device time is clamped to now and a discarded fix cannot renew an observation", async () => {
+  let outcome: PositionOutcome = "sent";
+  const h = harness({
+    wallNow: () => fix.timestamp - 5_000,
+    send: async () => outcome,
+  });
+  h.sharer.start();
+  h.reads[0]!.fix(fix);
+  await settle();
+  assert.deepEqual(h.observations, [1000]);
+  outcome = "discarded";
+  h.fire();
+  h.reads[1]!.fix(fix);
+  await settle();
+  assert.deepEqual(h.observations, [1000]);
+  assert.equal(h.statuses.at(-1), "discarded");
+  h.sharer.stop();
+});
+
+test("cadence updates keep one timer and no extra reads when route phase changes", async () => {
+  let interval = 30_000;
+  const h = harness({ intervalMs: () => interval });
+  h.sharer.start();
+  h.reads[0]!.fix(fix);
+  await settle();
+  interval = POSITION_ROUTE_INTERVAL_MS;
+  h.sharer.start();
+  h.sharer.start();
+  assert.deepEqual(h.intervals, [30_000, 10_000]);
+  assert.equal(h.timers.size, 1);
+  assert.equal(h.reads.length, 1);
+  h.fire();
+  assert.equal(h.reads.length, 2);
+  h.sharer.stop("paused");
+  assert.equal(h.timers.size, 0);
+  h.sharer.start();
+  assert.equal(h.statuses.at(-1), "resuming");
+  assert.equal(h.reads.length, 3);
+  assert.equal(h.timers.size, 1);
+  h.sharer.stop();
+});
+
+test("duplicate GPS callbacks cannot send twice or revoke an in-flight successful read", async () => {
+  const h = harness();
+  h.sharer.start();
+  h.reads[0]!.fix(fix);
+  h.reads[0]!.fix(fix);
+  h.reads[0]!.fail({ code: 1 });
+  await settle();
+  assert.equal(h.sent.length, 1);
+  assert.equal(h.statuses.at(-1), "sent");
+  assert.equal(h.sharer.running(), true);
+  h.sharer.stop();
+});
+
+test("offline pause while an old POST settles retains singleflight and resumes immediately", async () => {
+  let resolveSend!: (value: PositionOutcome) => void;
+  const h = harness({
+    send: () =>
+      new Promise((resolve) => {
+        resolveSend = resolve;
+      }),
+  });
+  h.sharer.start();
+  h.reads[0]!.fix(fix);
+  h.sharer.stop("offline");
+  h.sharer.start();
+  h.sharer.start();
+  assert.equal(h.reads.length, 1);
+  resolveSend("sent");
+  await settle();
+  assert.equal(
+    h.reads.length,
+    2,
+    "fresh reading begins as soon as the old POST finishes",
+  );
+  assert.deepEqual(h.statuses, ["locating", "offline", "resuming"]);
+  assert.equal(h.timers.size, 1);
   h.sharer.stop();
 });

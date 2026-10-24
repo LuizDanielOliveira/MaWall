@@ -50,8 +50,8 @@ const ptBRDelivery = {
       lightPinsList: "Outras paradas",
       zoneTooltip: "Até {{km}} km · {{fee}}",
       courierFallback: "Entregador",
-      tagDelivery: "entrega",
-      tagReturn: "retorno",
+      tagDelivery: "entrega estimada",
+      tagReturn: "retorno estimado",
       /*
        * A MOTO PARADA POR RELATO DO MOTOBOY, e o motivo de ela estar parada.
        *
@@ -68,8 +68,10 @@ const ptBRDelivery = {
        */
       tagReportedDelivered: "entregue pelo motoboy",
       tagReportedReturn: "voltou · recolher",
-      vehicleEnRouteAria: "{{courier}}, em rota para {{customer}}",
-      vehicleReturningAria: "{{courier}}, retornando ao restaurante",
+      vehicleEnRouteAria:
+        "{{courier}}, posição estimada na rota para {{customer}}",
+      vehicleReturningAria:
+        "{{courier}}, posição estimada no retorno ao restaurante",
       /*
        * A POSIÇÃO REAL, quando ela chega fresca do servidor. O marcador não
        * tem seta: posição é um ponto, não um rumo — e o veículo simulado

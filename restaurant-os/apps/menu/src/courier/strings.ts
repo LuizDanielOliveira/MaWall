@@ -25,6 +25,61 @@ function delivered(target: string): string {
   return target ? `Entrega ${target} registrada.` : "Entrega registrada.";
 }
 
+// Helpers do primeiro desenho continuam disponiveis em model.ts, mas o
+// portal atual nao os chama. Seus textos seguem dependencias independentes:
+// o tree-shaking elimina ambos juntos, sem carregar rotulos fora da tela.
+export const legacyHeaderText = {
+  /**
+   * `Cantina da Vila · Pinheiros`: nome da filial como a API o manda.
+   *
+   * O PILL CONTA AS DUAS COISAS, porque so uma delas se mexe quando o
+   * motoboy trabalha: "a entregar" cai a cada "Entreguei", e a parada
+   * relatada passa para "aguardando o restaurante" ate a baixa. Contar so
+   * paradas deixava o elemento mais alto da tela imovel a rota inteira.
+   */
+  /*
+   * V3-UX08 (4.7): a relatada JA E ENTREGUE — o toque dele marca a entrega
+   * desde 19/09/2026. "Aguardando o restaurante" ressuscitava uma
+   * confirmacao de entrega que nao existe; o que espera a loja e o dinheiro
+   * (recolhimento), e isso e dito no cartao dela.
+   */
+  onRoute: (toDeliver: number, awaiting: number) =>
+    awaiting > 0
+      ? `Em rota · ${toDeliver} a entregar · ${awaiting} ${awaiting === 1 ? "entregue" : "entregues"}`
+      : `Em rota · ${toDeliver} a entregar`,
+  returning: "Voltando",
+  returnReported: "Retorno informado · aguardando recolhimento",
+  returnLate: "Retorno atrasado",
+  available: "Na loja · disponível",
+  offline: "Fora de turno",
+} as const;
+
+export const legacyPaymentText = {
+  /** Valor que o cliente vai entregar, nao o troco em si. */
+  changeFor: (value: string) => `troco para ${value}`,
+  paymentMethod: (method: string) =>
+    PAYMENT_METHOD[method] ?? method.toLowerCase().replace(/_/g, " "),
+} as const;
+
+// O helper legado connectionLabel conserva sua frase completa. A tela atual
+// usa connShort; importar ct nao deve carregar os dois vocabularios.
+export const legacyConnectionText = {
+  live: "Conectado",
+  updated: (minutes: number) =>
+    minutes < 1 ? "Atualizado agora" : `Atualizado há ${minutes} min`,
+  reconnecting: "Reconectando…",
+  offline: "Sem conexão — mostrando a última leitura",
+} as const;
+
+/**
+ * Titulo do bloco legado; a tela atual usa runs2.earn/earnPartial.
+ * "Ate agora" fica junto do numero: parcial nunca anuncia total do periodo.
+ */
+export const legacyPayKicker = (model: string, partial: boolean) => {
+  const title = partial ? "Seu pagamento até agora" : "Seu pagamento";
+  return model ? `${title} · ${model}` : title;
+};
+
 export const ct = {
   nav: {
     label: "Seções do portal",
@@ -33,39 +88,11 @@ export const ct = {
     position: "Ajustes",
   },
 
-  header: {
-    /**
-     * `Cantina da Vila · Pinheiros`: nome da filial como a API o manda.
-     *
-     * O PILL CONTA AS DUAS COISAS, porque so uma delas se mexe quando o
-     * motoboy trabalha: "a entregar" cai a cada "Entreguei", e a parada
-     * relatada passa para "aguardando o restaurante" ate a baixa. Contar so
-     * paradas deixava o elemento mais alto da tela imovel a rota inteira.
-     */
-    /*
-     * V3-UX08 (4.7): a relatada JA E ENTREGUE — o toque dele marca a entrega
-     * desde 19/09/2026. "Aguardando o restaurante" ressuscitava uma
-     * confirmacao de entrega que nao existe; o que espera a loja e o dinheiro
-     * (recolhimento), e isso e dito no cartao dela.
-     */
-    onRoute: (toDeliver: number, awaiting: number) =>
-      awaiting > 0
-        ? `Em rota · ${toDeliver} a entregar · ${awaiting} ${awaiting === 1 ? "entregue" : "entregues"}`
-        : `Em rota · ${toDeliver} a entregar`,
-    returning: "Voltando",
-    returnReported: "Retorno informado · aguardando recolhimento",
-    returnLate: "Retorno atrasado",
-    available: "Na loja · disponível",
-    offline: "Fora de turno",
-  },
-
   stop: {
     next: "Próxima",
     closed: "Encerrada",
     reported: (time: string) => `Entrega registrada ${time}`,
     callTo: (name: string) => `Ligar para ${name}`,
-    /** `changeFor` e o valor que o cliente vai entregar, nao o troco em si. */
-    changeFor: (value: string) => `troco para ${value}`,
     paid: "Já pago",
     /** A porta pelo estado do servidor (4.2): "Já pago" so com prova. */
     door: {
@@ -75,8 +102,6 @@ export const ct = {
       PARTNER: "Pagamento com o app parceiro",
       UNKNOWN: "Forma não informada",
     },
-    paymentMethod: (method: string) =>
-      PAYMENT_METHOD[method] ?? method.toLowerCase().replace(/_/g, " "),
     ariaOpen: (position: number, state: string) =>
       `Parada ${position}, ${state}`,
     /** A loja encerrou a tentativa (4.5): a comida volta com ele. */
@@ -201,8 +226,8 @@ export const ct = {
     title: "Rota atualizada",
     changed: (time: string) =>
       time
-        ? `A loja mudou sua saída às ${time}. A próxima parada já está aberta abaixo.`
-        : "A loja mudou sua saída. A próxima parada já está aberta abaixo.",
+        ? `Saída alterada pela loja às ${time}. Próxima parada já aberta abaixo.`
+        : "Saída alterada pela loja. Próxima parada já aberta abaixo.",
     ok: "Ok",
   },
 
@@ -232,7 +257,7 @@ export const ct = {
      * mesmo jeito — e ate 19/09/2026 esse caminho voltava calado. A frase diz
      * o que esta acontecendo e o que fazer; nao acusa ninguem de nada.
      */
-    busy: "Ainda estou enviando o toque anterior. Espere antes de concluir a entrega.",
+    busy: "Enviando o toque anterior. Aguarde para concluir a entrega.",
     /** 400 DELIVERY_CODE_WRONG sem contagem: o servidor nao disse quantas faltam. */
     wrong: "Código errado. Confira com o cliente.",
     /**
@@ -246,12 +271,12 @@ export const ct = {
         : `Código errado. Restam ${restantes} tentativas.`,
     /** 409 DELIVERY_CODE_RETRY: nada foi gasto, e tocar de novo resolve. */
     retry:
-      "Não deu para registrar a tentativa. Toque em Conferir código de novo.",
+      "Tentativa não registrada. Toque em Conferir código de novo.",
     /**
      * 409 DELIVERY_CODE_LOCKED. NAO diz "tente de novo" — seria mentira, e ele
      * ficaria tentando na calcada. A saida e a loja, e a frase e so isso.
      */
-    locked: "As tentativas acabaram. Ligue para a loja liberar esta entrega.",
+    locked: "Tentativas esgotadas. Ligue para a loja liberar a entrega.",
     /**
      * TRAVADO E SEM O TELEFONE DA FILIAL NA VIEW.
      *
@@ -263,7 +288,7 @@ export const ct = {
     lockedNoPhone:
       "Não tenho o telefone da loja aqui. Peça pelo WhatsApp que mandou o link.",
     /** 409 DELIVERY_CODE_REQUIRED no "Entreguei": a guarda do servidor. */
-    required: "Esta entrega pede o código do cliente para concluir a entrega.",
+    required: "Conclua esta entrega com o código do cliente.",
     /** A view voltou sem `requiresCode`: o botao nasceu, e ele precisa ve-lo. */
     ok: "Código conferido.",
   },
@@ -374,16 +399,6 @@ export const ct = {
      * NENHUMA tem, nao existe moeda a imprimir — o heroi vira frase, porque
      * "R$ 0,00" em fonte gigante e uma afirmacao que o servidor nunca fez.
      */
-    payKicker: (model: string) =>
-      model ? `Seu pagamento · ${model}` : "Seu pagamento",
-    /**
-     * "ate agora" vive no KICKER, colado no numero. A legenda de baixo ja diz
-     * quantas faltam, mas quem le um heroi de 2,5rem no sol le o heroi e a
-     * linha grudada nele — e um total parcial anunciado como total do periodo
-     * e a mesma mentira do zero, so que maior.
-     */
-    payKickerPartial: (model: string) =>
-      model ? `Seu pagamento até agora · ${model}` : "Seu pagamento até agora",
     /** O heroi quando NADA foi calculado: frase, nunca moeda. */
     payNone: "Ainda sem valor",
     payNoneLegend: (pendentes: number) =>
@@ -413,56 +428,51 @@ export const ct = {
   },
 
   position: {
-    sending: (seconds: number) => `Enviando · última posição há ${seconds} s`,
+    sharing: "Compartilhamento ligado",
+    observed: (seconds: number) => `Última leitura aceita há ${seconds} s`,
+    noTimestamp: "Posição aceita · leitura sem horário",
     locating: "Localizando o aparelho…",
+    resuming: "Retomando · buscando nova leitura…",
+    paused: "Pausado com a página oculta. Retoma ao voltar.",
+    offline: "Pausado sem conexão. Retoma com a página visível e a rede de volta.",
+    discarded:
+      "Leitura descartada: antiga, repetida ou imprecisa. Aguardando outra.",
     waiting: "Ligado · aguardando a primeira posição",
-    denied:
-      "O aparelho não deu permissão de localização. Libere nas configurações do navegador.",
+    denied: "Localização sem permissão. Libere nas configurações do navegador.",
     unsupported: "Este navegador não compartilha localização.",
-    failed: "Não deu para enviar a última posição. Tentando de novo em 30 s.",
+    failed:
+      "Falha ao obter/enviar a posição. Nova tentativa com a página visível e conectada.",
     whatTitle: "O que vai",
-    what: "Localização, precisão e hora da leitura do aparelho, a cada 30 s.",
+    what: "Posição, precisão e hora. Tentativas: 10 s em rota/retorno; 30 s na espera. Aparelho e rede podem demorar mais.",
     whoTitle: "Quem vê",
     who: (branch: string, minutes: number) =>
-      `${branch}, no mapa de entregas — e só enquanto a posição tiver menos de ${minutes} min.`,
+      `${branch}, no mapa, enquanto a leitura tiver menos de ${minutes} min.`,
     keptTitle: "O que fica guardado",
-    kept: "A última posição e a hora dela. Para guardar o trajeto, ative separadamente o registro abaixo.",
+    kept:
+      "Última posição e hora. Para guardar o trajeto, ative separadamente o registro abaixo.",
     stopsTitle: "Quando para",
     stops:
-      "Ao ocultar ou fechar esta página, ao desligar aqui ou quando o link vencer. Outro app ou tela bloqueada podem interromper a localização.",
-    fine: "O restaurante também vê a hora em que você abriu este link pela última vez — com a posição ligada ou não.",
+      "Para ao ocultar/fechar a página, desligar aqui ou vencer o link. Maps/Waze ou tela bloqueada: GPS em segundo plano sem garantia. Se ligado, retoma ao voltar com conexão.",
+    fine: "A loja vê também a última abertura do link, mesmo com o GPS desligado.",
   },
 
   gone: {
     title: "Este link não vale mais",
-    body: "Ele venceu ou o restaurante gerou outro. Peça um link novo — ele chega pelo WhatsApp, como este.",
+    body: "Link vencido ou substituído pela loja. Peça outro pelo WhatsApp.",
     call: (branch: string) => `Ligar para ${branch}`,
     cached:
-      "Telefone guardado neste aparelho da última vez que o link abriu. Nada da rota fica visível por aqui.",
+      "Telefone salvo neste aparelho na última abertura do link. A rota não fica visível aqui.",
     noPhone: "Peça outro link pelo WhatsApp que mandou este.",
-  },
-
-  /*
-   * A FAIXA DE CONEXAO (Entregas V3 3.6), separada do aviso da pagina: o
-   * aviso e o desfecho do ultimo toque; a faixa diz de onde vem o que esta na
-   * tela. "Conectado" so com o canal de pe E uma revisao ja observada.
-   */
-  conn: {
-    live: "Conectado",
-    updated: (minutes: number) =>
-      minutes < 1 ? "Atualizado agora" : `Atualizado há ${minutes} min`,
-    reconnecting: "Reconectando…",
-    offline: "Sem conexão — mostrando a última leitura",
   },
 
   status: {
     loading: "Carregando sua rota…",
     retry: "Tentar de novo",
     network:
-      "Sem conexão com o restaurante. Confira a internet e tente de novo.",
+      "Sem conexão com a loja. Confira a internet e tente de novo.",
     rate: "Muitas tentativas. Espere um minuto e tente de novo.",
     unavailable:
-      "O sistema do restaurante está fora do ar. Tente em instantes.",
+      "Sistema da loja fora do ar. Tente em instantes.",
     malformed: "Não consegui ler a rota. Tente de novo em instantes.",
     other: "Não deu para concluir agora. Tente de novo.",
     /*
@@ -523,14 +533,14 @@ export const ct = {
    */
   command: {
     uncertain:
-      "Sem confirmação do envio. Ainda não sabemos se o restaurante recebeu.",
+      "Envio sem confirmação: não sabemos se a loja recebeu.",
     reconcile: "Conferir envio",
     reconciling: "Conferindo com o restaurante…",
     /** A intencao era de outra tentativa ou corrida: nada foi reenviado. */
     stale:
-      "Esta entrega mudou (outra tentativa ou corrida). A tela foi atualizada.",
+      "Entrega mudou de tentativa ou corrida. Tela atualizada.",
     /** A API nova recusou a chave antiga (so numa tela carregada antes). */
-    outdated: "Esta tela está desatualizada. Recarregue a página.",
+    outdated: "Tela desatualizada. Recarregue a página.",
   },
 
   /*
@@ -682,11 +692,11 @@ export const ct = {
     now: "agora",
     doneTitle: (time: string) => (time ? `Entregue às ${time}` : "Entregue"),
     doneSub:
-      "Contato e observações somem depois que a loja der baixa, para proteger os dados do cliente.",
+      "A baixa da loja oculta contato e observações para proteger os dados do cliente.",
     settledSub:
-      "A loja deu baixa nesta entrega. Os dados do cliente não aparecem mais.",
+      "A loja deu baixa na entrega. Dados do cliente ocultos.",
     later: (n: number, before: string) =>
-      `Esta é a parada ${n}. Siga a ordem da rota: antes vem ${before}.`,
+      `Parada ${n}. Siga a ordem: antes vem ${before}.`,
     problem: "Tive um problema nesta entrega",
     journey: "Ver trajeto desta entrega",
   },
@@ -798,7 +808,7 @@ export const ct = {
     cta: "Voltei para a loja",
     waitTitle: "Você avisou que voltou",
     waitBody:
-      "A loja confirma sua chegada. Depois disso você fica disponível para a próxima saída.",
+      "Você fica disponível para outra saída após a loja confirmar sua chegada.",
     waitDeliveries: "Entregas nesta saída",
     waitCash: "Dinheiro para acertar",
     waitCashUnknown: "a loja confere",

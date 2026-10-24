@@ -1,6 +1,29 @@
 // Loaded with the route that uses this namespace.
 const inventory = {
   inventory: {
+    workspace: {
+      catalogCount: "Insumos cadastrados",
+      subtitle: "Saldos, reposição e movimentações no mesmo lugar.",
+      pagination: "Paginação dos registros",
+      range: "{{start}}–{{end}} de {{total}}",
+      previous: "Página anterior",
+      next: "Próxima página",
+      page: "{{page}} / {{pages}}",
+      movementType: "Tipo de movimento",
+      allIngredients: "Todos os insumos",
+      from: "A partir de",
+      searchSuppliers: "Buscar fornecedor, telefone ou documento",
+      searchPurchases: "Buscar fornecedor ou insumo",
+      purchaseFilter: "Situação da compra",
+      receiveTitle: "Conferir recebimento",
+      receiveHint:
+        "Confirme os itens recebidos. Esta ação registra a entrada das quantidades abaixo no estoque.",
+      confirmReceive: "Confirmar recebimento",
+      discardTitle: "Descartar alterações?",
+      discardHint: "As alterações deste formulário ainda não foram salvas.",
+      keepEditing: "Continuar editando",
+      discard: "Descartar alterações",
+    },
     units: {
       unit: "un",
       kg: "kg",

@@ -4,6 +4,8 @@ import {
   type FiscalRateField,
 } from '../fiscal-codes';
 import { centsToDecimal } from './nfce-format';
+import { fiscalTaxPeriod } from '../fiscal-tax-period';
+import { isBrazilianState } from '../fiscal-profile-rules';
 
 export class NfceTaxCalculationError extends Error {}
 
@@ -43,7 +45,22 @@ export function calculateNfceItemTaxes(
   codes: FiscalCodes,
   regime: number,
   netCents: number,
+  context: { date: Date; state: string },
 ): Record<string, string> {
+  if (
+    !context ||
+    !(context.date instanceof Date) ||
+    !Number.isFinite(context.date.getTime()) ||
+    !isBrazilianState(context.state)
+  )
+    throw new NfceTaxCalculationError(
+      'Fiscal issuance date and UF are required',
+    );
+  const period = fiscalTaxPeriod({ ...context, taxRegime: regime });
+  if (period.blockers.length > 0)
+    throw new NfceTaxCalculationError(
+      `Fiscal calculation pending: ${period.blockers.map(({ reason }) => reason).join(', ')}`,
+    );
   if (!Number.isSafeInteger(netCents) || netCents < 0)
     throw new NfceTaxCalculationError('Invalid fiscal tax base');
   const net = BigInt(netCents);
@@ -103,7 +120,8 @@ export function calculateNfceItemTaxes(
     fields.ibs_cbs_situacao_tributaria = String(codes.cstIbsCbs);
     fields.ibs_cbs_classificacao_tributaria = String(codes.cClassTrib);
     if (codes.cstIbsCbs === '000' || codes.cstIbsCbs === '200') {
-      // NT2025.002 v1.52 UB16-10. Old taxes are excluded from the 2026 IBS/CBS base.
+      // Preserved 2026-only calculation. NT2026.008 removes UB16-10;
+      // the 2027 gross-price/base calculation must not reuse this formula.
       const base = net - icmsValue - fcpValue - contributions;
       fields.ibs_cbs_base_calculo = monetary(base);
       let ibsTotal = 0n;

@@ -2,6 +2,7 @@ import studioMaterialTokens from './studio-materials/seating-batch.json';
 import { BufferGeometry, Color, Float32BufferAttribute, Group, Matrix4, Mesh, MeshStandardMaterial } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STUDIO_SURFACE_ATTRIBUTE as SURFACE_ATTRIBUTE, studioVertexSurface, studioVertexSurfaceKey } from './studio-vertex-surface';
+import { indexGeometry } from './index-static-geometry';
 
 // Roughness and metalness are absent on purpose: like colour, they are baked
 // per vertex (see `studio-vertex-surface.ts`). A bistro table with its chairs used to
@@ -117,6 +118,10 @@ export function batchSeatingGeometry(source: Group): Group {
     const geometry = mergeGeometries(geometries, false);
     for (const part of geometries) part.dispose();
     if (!geometry) continue;
+    // The authoring merge expands every triangle. Share only vertices whose
+    // complete attributes match bit for bit, including UV seams and finishes.
+    // Triangle order, surface detail and picking remain unchanged.
+    indexGeometry(geometry);
     geometry.computeBoundingBox(); geometry.computeBoundingSphere();
     const mesh = new Mesh(geometry, borrowMaterial(key, finish)); mesh.castShadow = true; mesh.receiveShadow = true;
     result.add(mesh);

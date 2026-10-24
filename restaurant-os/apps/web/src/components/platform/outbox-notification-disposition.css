@@ -1,0 +1,112 @@
+.pc-outbox {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  color: var(--ros-text);
+}
+.pc-outbox p,
+.pc-outbox h3 {
+  margin: 0;
+}
+.pc-outbox-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  min-width: 0;
+}
+.pc-outbox-fields legend {
+  padding: 0 8px;
+  font-weight: 700;
+}
+.pc-outbox-help {
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+}
+.pc-outbox-notice {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-left: 3px solid var(--ros-warning);
+  background: var(--ros-warning-soft);
+}
+.pc-outbox section,
+.pc-outbox-approval {
+  display: grid;
+  gap: 12px;
+}
+.pc-outbox-facts {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(0, 3fr);
+  gap: 8px 16px;
+  margin: 0;
+}
+.pc-outbox-facts dt {
+  color: var(--ros-text-muted);
+}
+.pc-outbox-facts dd {
+  margin: 0;
+  min-width: 0;
+}
+.pc-outbox code {
+  overflow-wrap: anywhere;
+  font-family: var(--ros-font-mono);
+  font-size: 0.8125rem;
+}
+.pc-outbox-evidence {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.pc-outbox-evidence li {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.pc-outbox-proof {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--ros-border);
+}
+.pc-outbox-proof summary {
+  cursor: pointer;
+  padding: 8px 0;
+}
+.pc-outbox-proof > p {
+  margin: 12px 0;
+}
+.pc-outbox-proof:not([open]) > p,
+.pc-outbox-proof:not([open]) > .pc-outbox-facts {
+  display: none;
+}
+.pc-outbox-proof summary:focus-visible {
+  outline: 2px solid var(--ros-brand);
+  outline-offset: 3px;
+}
+.pc-outbox-confirmation {
+  padding: 12px;
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+}
+.pc-outbox-approval {
+  padding-top: 16px;
+}
+.pc-outbox-receipt {
+  border-left: 3px solid var(--ros-success);
+  padding: 16px;
+}
+@media (max-width: 720px) {
+  .pc-outbox {
+    padding: 12px;
+  }
+  .pc-outbox-fields,
+  .pc-outbox-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

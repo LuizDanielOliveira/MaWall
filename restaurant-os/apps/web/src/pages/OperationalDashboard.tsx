@@ -111,6 +111,8 @@ import {
 import { shouldWarmModules } from "../lib/should-warm-modules";
 import { warmOnFirstGesture } from "../lib/first-gesture-warm";
 import { DASHBOARD_NAVIGATION_EVENT } from "../lib/viewport-gate";
+import { requestWorkspaceNavigation } from "../ui/workspace-navigation";
+import { useWorkspaceHistoryTracking } from "../ui/use-workspace-navigation-guard";
 import { SectionAccessDenied } from "../components/errors/SectionAccessDenied";
 import { RemoteDataBoundary } from "../components/remote-data/RemoteDataBoundary";
 import { getOperationalProfile } from "./operational-shared";
@@ -356,6 +358,7 @@ function RealtimeAppShell(props: ComponentProps<typeof AppShell>) {
 }
 
 export function OperationalDashboard() {
+  useWorkspaceHistoryTracking();
   const { t } = useTranslation();
   const { token, user, logout, sessionVersion, authorizationIdentity } = useAuth();
   // A troca de fuso, moeda ou idioma remonta a arvore regional. O rascunho
@@ -724,6 +727,7 @@ export function OperationalDashboard() {
         : section === "settings" && options.settingsPanel
           ? dashboardSettingsPath(options.settingsPanel)
         : dashboardSectionPath(section);
+      const proceed = () => {
       if (window.location.pathname !== nextPath) {
         const method = options.replace ? "replaceState" : "pushState";
         window.history[method]({ restaurantOsDashboard: true }, "", nextPath);
@@ -753,6 +757,10 @@ export function OperationalDashboard() {
             (activeSection === "floor" || activeSection === "tables"),
         );
       });
+      };
+      if (section !== activeSection && visibleSections.includes(activeSection)) {
+        requestWorkspaceNavigation(proceed);
+      } else proceed();
     },
     [
       activeSection,

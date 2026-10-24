@@ -36,7 +36,10 @@ export function useMenuDraftFields<Fields extends object>(
   restored: Fields | undefined,
   onChange: ((fields: Fields) => void) | undefined,
 ) {
-  const [entry, setEntry] = useState(() => ({ source, fields: restored ?? initialize() }));
+  const [entry, setEntry] = useState(() => {
+    const initial = initialize();
+    return { source, fields: restored ?? initial, baseline: JSON.stringify(initial) };
+  });
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -45,7 +48,8 @@ export function useMenuDraftFields<Fields extends object>(
   const current = useRef(entry);
   current.current = entry;
   if (entry.source !== source) {
-    const next = { source, fields: restored ?? initialize() };
+    const initial = initialize();
+    const next = { source, fields: restored ?? initial, baseline: JSON.stringify(initial) };
     current.current = next;
     setEntry(next);
   }
@@ -56,11 +60,11 @@ export function useMenuDraftFields<Fields extends object>(
       const field = typeof value === "function"
         ? (value as (previous: Fields[Key]) => Fields[Key])(previous.fields[key])
         : value;
-      const next = { source, fields: { ...previous.fields, [key]: field } };
+      const next = { ...previous, fields: { ...previous.fields, [key]: field } };
       current.current = next;
       onChange?.(next.fields);
       setEntry(next);
     };
   }
-  return { fields: current.current.fields, setter };
+  return { fields: current.current.fields, setter, dirty: JSON.stringify(current.current.fields) !== current.current.baseline };
 }

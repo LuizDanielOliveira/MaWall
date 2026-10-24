@@ -314,12 +314,18 @@ describe('montador da NFC-e no formato da Focus NFe', () => {
           emitter: { ...SIMPLES_SP, taxRegime },
           lines: [burger({ categoryCodes: null, productCodes: null })],
         }),
-        NFCE_BUILD_ERROR.TAX_RULES_YEAR_UNSUPPORTED,
+        NFCE_BUILD_ERROR.TAX_PERIOD_BLOCKED,
       );
       expect(error.detail).toEqual({
-        taxRulesVersion: 'nfce-rtc-2026-v1',
+        taxRulesVersion: 'nfce-rtc-periods-20261023-v2',
         supportedThrough: '2026-12-31',
         emissionDate: '2027-01-01',
+        fields: [
+          taxRegime === 3
+            ? 'CBS_REFERENCE_RATE_PENDING'
+            : 'RTC_2027_REGIME_RULES_PENDING',
+          'RTC_2027_CALCULATION_PENDING',
+        ],
       });
     },
   );
@@ -337,7 +343,7 @@ describe('montador da NFC-e no formato da Focus NFe', () => {
       expect(body.body.data_emissao).toContain('2026-12-31T23:59:59');
       expectRefusal(
         mesa({ emitter, issuedAt: new Date(after) }),
-        NFCE_BUILD_ERROR.TAX_RULES_YEAR_UNSUPPORTED,
+        NFCE_BUILD_ERROR.TAX_PERIOD_BLOCKED,
       );
     },
   );
@@ -935,18 +941,173 @@ describe('montador da NFC-e no formato da Focus NFe', () => {
   });
 
   describe('origem do pedido e intermediador', () => {
-    it('entrega do iFood paga em dinheiro na porta e recusada: o iFood e intermediador e a nota dele esta fora do plano', () => {
+    const marketplace = {
+      provider: 'IFOOD' as const,
+      merchantId: 'merchant-1',
+      orderId: 'order-1',
+      intermediaryCnpj: '14380200000121',
+      sourceChecksum: 'a'.repeat(64),
+    };
+    const evidence = {
+      type: 'OFFLINE' as const,
+      method: 'CASH' as const,
+      brand: null,
+      authorizationCode: null,
+      acquirerDocument: null,
+      walletName: null,
+    };
+    const ifoodSale = (overrides: Partial<NfceSale> = {}): NfceSale =>
+      mesa({
+        origin: 'IFOOD',
+        channel: 'TAKEAWAY',
+        marketplace,
+        serviceFeeCents: 0,
+        discountCents: 0,
+        lines: [burger({ totalCents: 5000, discountCents: 1000 })],
+        payments: [{ method: 'IFOOD', amountCents: 4000, ifood: evidence }],
+        ...overrides,
+      });
+
+    it('declara intermediador e preserva desconto do item sem descontar subsidio', () => {
+      const result = buildNfceBody(
+        ifoodSale({
+          payments: [
+            {
+              method: 'IFOOD',
+              amountCents: 3000,
+              changeCents: 2000,
+              ifood: evidence,
+            },
+            {
+              method: 'IFOOD',
+              amountCents: 1000,
+              ifood: { ...evidence, type: 'SUBSIDY', method: 'OTHER' },
+            },
+          ],
+        }),
+      );
+      expect(result.totalCents).toBe(4000);
+      expect(result.body).toMatchObject({
+        indicador_intermediario: '1',
+        cnpj_intermediario: marketplace.intermediaryCnpj,
+        id_intermediario: marketplace.merchantId,
+        valor_troco: '20.00',
+        items: [
+          expect.objectContaining({
+            valor_bruto: '50.00',
+            valor_desconto: '10.00',
+          }),
+        ],
+        formas_pagamento: [
+          { forma_pagamento: '01', valor_pagamento: '50.00' },
+          {
+            forma_pagamento: '99',
+            valor_pagamento: '10.00',
+            descricao_pagamento: 'Subsidio iFood',
+          },
+        ],
+      });
+    });
+
+    it('nao usa o CNPJ comercial como credenciadora nem converte online em POS', () => {
+      const online = {
+        ...evidence,
+        type: 'ONLINE' as const,
+        method: 'CREDIT' as const,
+        brand: 'VISA',
+        authorizationCode: '123456',
+        acquirerDocument: '10573521000191',
+      };
+      const result = buildNfceBody(
+        ifoodSale({
+          payments: [{ method: 'IFOOD', amountCents: 4000, ifood: online }],
+        }),
+      );
+      expect(result.body.formas_pagamento).toEqual([
+        {
+          forma_pagamento: '03',
+          valor_pagamento: '40.00',
+          tipo_integracao: '1',
+          cnpj_credenciadora: '10573521000191',
+          numero_autorizacao: '123456',
+          bandeira_operadora: '01',
+        },
+      ]);
+      expectRefusal(
+        ifoodSale({
+          payments: [
+            {
+              method: 'IFOOD',
+              amountCents: 4000,
+              ifood: { ...online, acquirerDocument: null },
+            },
+          ],
+        }),
+        NFCE_BUILD_ERROR.IFOOD_PAYMENT_EVIDENCE_REQUIRED,
+      );
+    });
+
+    it('combina desconto individual e global sem reaplicar nenhum dos dois', () => {
+      const result = buildNfceBody(
+        ifoodSale({
+          lines: [
+            burger({ totalCents: 5000, discountCents: 1000 }),
+            burger({ productId: 'outro', totalCents: 1000 }),
+          ],
+          discountCents: 500,
+          payments: [{ method: 'IFOOD', amountCents: 4500, ifood: evidence }],
+        }),
+      );
+      expect(result.totalCents).toBe(4500);
+      expect(result.body.items).toMatchObject([
+        { valor_desconto: '14.00' },
+        { valor_desconto: '1.00' },
+      ]);
+    });
+
+    it('rateia frete mesmo quando todos os produtos receberam desconto integral', () => {
+      const result = buildNfceBody(
+        ifoodSale({
+          lines: [
+            burger({ totalCents: 5000, discountCents: 5000 }),
+            {
+              kind: 'DELIVERY_FEE',
+              description: 'Entrega',
+              totalCents: 500,
+              discountCents: 100,
+            },
+          ],
+          payments: [{ method: 'IFOOD', amountCents: 400, ifood: evidence }],
+        }),
+      );
+      expect(result.totalCents).toBe(400);
+      expect(result.body.items).toMatchObject([
+        { valor_desconto: '50.00', valor_outras_despesas: '4.00' },
+      ]);
+    });
+
+    it('recusa desconto individual acima do produto e fato fiscal fora de iFood', () => {
+      expectRefusal(
+        ifoodSale({ lines: [burger({ totalCents: 100, discountCents: 101 })] }),
+        NFCE_BUILD_ERROR.LINE_INVALID,
+      );
+      expectRefusal(
+        ifoodSale({ origin: 'INTERNAL' }),
+        NFCE_BUILD_ERROR.MARKETPLACE_INVALID,
+      );
+    });
+    it('iFood sem identidade e comprovacao fiscal e recusado antes do envio', () => {
       const error = expectRefusal(
         entrega({
           origin: 'IFOOD',
           payments: [{ method: 'CASH', amountCents: 9990 }],
         }),
-        NFCE_BUILD_ERROR.ORIGIN_OUT_OF_SCOPE,
+        NFCE_BUILD_ERROR.MARKETPLACE_INVALID,
       );
       expect(error.detail).toEqual({});
     });
 
-    it('pedido do iFood na maquininha tambem e recusado, em qualquer canal', () => {
+    it('nao usa pagamento local para fingir evidencias fiscais iFood', () => {
       for (const channel of ['DINE_IN', 'TAKEAWAY'] as const) {
         expectRefusal(
           mesa({
@@ -954,7 +1115,7 @@ describe('montador da NFC-e no formato da Focus NFe', () => {
             origin: 'IFOOD',
             payments: [{ method: 'CREDIT_MACHINE', amountCents: 6100 }],
           }),
-          NFCE_BUILD_ERROR.ORIGIN_OUT_OF_SCOPE,
+          NFCE_BUILD_ERROR.MARKETPLACE_INVALID,
         );
       }
     });

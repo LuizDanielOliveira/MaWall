@@ -76,6 +76,7 @@ import { couriersWithLivePosition } from "./courier-report.js";
 import { createCourierGpsMotion } from "./courier-gps-motion";
 import { createDeliveryPreviewHighlight } from "./delivery-preview-highlight";
 import { applyAddressNumberLabels } from "./map-address-labels";
+import { createMapPaintWriter, mapColorExpression } from "./map-appearance";
 import {
   STATUS_META,
   brl,
@@ -266,6 +267,8 @@ interface MarkerHandle {
   readonly root: HTMLDivElement;
   setLngLat(lng: number, lat: number): void;
   setHtml(html: string): void;
+  /** Cor somente: conserva SVG, foco, selecao e animacoes do mesmo no. */
+  setColor(color: string): void;
   setLabel(label: string): void;
   setTip(html: string): void;
   setTipOpen(open: boolean): void;
@@ -297,6 +300,7 @@ interface MarkerHandle {
 
 interface VehicleEntry {
   signature: string;
+  contentSignature: string;
   /** A parada da vez desta corrida (a moto e da corrida, o toque e dela). */
   leadId: string;
   geometrySignature: string;
@@ -732,34 +736,21 @@ function applyMapKindConfig(
   perspective: DeliveryMapPerspective,
   lite = false,
 ): void {
+  // GL JS 3.9 reavalia as dependencias ate quando recebe o mesmo valor.
+  // Ler a configuracao do estilo vigente tambem cobre style.load/context restore
+  // sem um cache local que pudesse esconder uma escrita recusada pelo SDK.
+  const setConfig = (name: string, value: string | boolean) => {
+    if (target.getConfigProperty?.("basemap", name) !== value)
+      target.setConfigProperty("basemap", name, value);
+  };
   try {
-    target.setConfigProperty(
-      "basemap",
-      "lightPreset",
-      lightPresetFor(readThemeAttribute()),
-    );
+    setConfig("lightPreset", lightPresetFor(readThemeAttribute()));
     if (kind !== "satellite") {
-      target.setConfigProperty(
-        "basemap",
-        "theme",
-        kind === "focus" ? "faded" : "default",
-      );
-      target.setConfigProperty(
-        "basemap",
-        "show3dObjects",
-        perspective === "tilted" && !lite,
-      );
+      setConfig("theme", kind === "focus" ? "faded" : "default");
+      setConfig("show3dObjects", perspective === "tilted" && !lite);
     }
-    target.setConfigProperty(
-      "basemap",
-      "showPointOfInterestLabels",
-      kind === "operational" && !lite,
-    );
-    target.setConfigProperty(
-      "basemap",
-      "showTransitLabels",
-      kind === "operational" && !lite,
-    );
+    setConfig("showPointOfInterestLabels", kind === "operational" && !lite);
+    setConfig("showTransitLabels", kind === "operational" && !lite);
   } catch {
     // estilo em transicao; o proximo style.load/effect reaplica.
   }
@@ -812,14 +803,20 @@ function createMarker(
   // Elemento girado pelo bearing, cacheado na criacao/setHtml — o loop de
   // animacao NUNCA consulta o DOM.
   let vehicleEl = content.querySelector<HTMLElement>(".rd-veh");
+  let colorEl = content.firstElementChild as HTMLElement | null;
+  let lastHtml = options.html;
+  let lastLabel = options.label;
+  let lastTip: string | undefined;
   let tip: HTMLSpanElement | null = null;
   const setTip = (html: string) => {
+    if (lastTip === html) return;
     if (!tip) {
       tip = document.createElement("span");
       tip.className = "rd-mbx-tip";
       root.appendChild(tip);
     }
     renderTrustedMarkup(tip, html);
+    lastTip = html;
   };
   if (options.label) {
     root.setAttribute("aria-label", options.label);
@@ -942,12 +939,19 @@ function createMarker(
       root.classList.toggle("is-parked", parked);
     },
     setHtml: (html) => {
+      if (html === lastHtml) return;
       renderTrustedMarkup(content, html);
+      lastHtml = html;
       vehicleEl = content.querySelector<HTMLElement>(".rd-veh");
+      colorEl = content.firstElementChild as HTMLElement | null;
       bearing = "";
       // O markup novo nasce sem a classe: a selecao vigente volta com ele.
       if (selected)
         content.querySelector(".rd-pin-drop")?.classList.add("rd-pin-sel");
+    },
+    setColor: (color) => {
+      if (colorEl?.style.getPropertyValue("--rd") !== color)
+        colorEl?.style.setProperty("--rd", color);
     },
     // So escreve rumo NOVO (V3-PER07, incremento 7): o reconcile de um
     // pagamento ou de um tema reaplica a pose de toda moto ao vivo
@@ -961,8 +965,10 @@ function createMarker(
       vehicleEl?.style.setProperty("--bearing", value);
     },
     setLabel: (label) => {
+      if (lastLabel === label) return;
       root.setAttribute("aria-label", label);
       root.setAttribute("title", label);
+      lastLabel = label;
     },
     setTip,
     setTipOpen: (open) => tip?.classList.toggle("is-open", open),
@@ -1048,7 +1054,7 @@ function routesCollection(
     if (line.length >= 2) {
       features.push(
         lineFeature(line, {
-          color: run.color,
+          runId: id,
           selected: id === focusRunId ? 1 : 0,
           muted: focusRunId !== null && id !== focusRunId ? 1 : 0,
         }),
@@ -1057,7 +1063,7 @@ function routesCollection(
     // O trecho em linha reta vai para a MESMA fonte, marcado: as camadas de
     // rua o filtram fora e a camada pontilhada so desenha ele (D5).
     for (const segment of run.straight) {
-      features.push(lineFeature(segment, { color: run.color, straight: 1 }));
+      features.push(lineFeature(segment, { runId: id, straight: 1 }));
     }
   }
   return { type: "FeatureCollection", features };
@@ -1065,7 +1071,6 @@ function routesCollection(
 
 /** A colecao dos pinos LEVES: um ponto por destino fora do teto de ricos. */
 function lightPinsCollection(records: readonly PinRecord[]): FeatureCollection {
-  const statusColors = deliveryPalette().status;
   return {
     type: "FeatureCollection",
     features: records.map((record) => ({
@@ -1073,7 +1078,7 @@ function lightPinsCollection(records: readonly PinRecord[]): FeatureCollection {
       geometry: { type: "Point", coordinates: [record.lng, record.lat] },
       properties: {
         id: record.id,
-        color: statusColors[record.status],
+        status: record.status,
         label: record.labelText,
         waiting: record.waitingLong ? 1 : 0,
       },
@@ -1133,6 +1138,7 @@ export const MapboxDeliveryMap = memo(
       const [loadFailed, setLoadFailed] = useState(false);
       const [mapAccessDenied, setMapAccessDenied] = useState(false);
       const [theme, setTheme] = useState<"dark" | "light">(readThemeAttribute);
+      const [paintWriter] = useState(createMapPaintWriter);
       // A media query do sistema, observada ao vivo; o prop do pai OU ela.
       const [reducedByMedia, setReducedByMedia] = useState(
         readReducedMotionMedia,
@@ -1193,7 +1199,7 @@ export const MapboxDeliveryMap = memo(
       const routeCache = useRef<RouteGeometryCache<LngLatLike[]>>(
         createRouteGeometryCache(),
       );
-      /** Assinatura do que esta escrito em ROUTES_SOURCE (corridas + cores). */
+      /** Assinatura geometrica de ROUTES_SOURCE; cores pertencem a pintura. */
       const routesWritten = useRef("");
       /** O nivel de detalhe com que ROUTES_SOURCE foi escrito por ultimo. */
       const routeLevelWritten = useRef(ROUTE_DETAIL_MIN_LEVEL);
@@ -1593,6 +1599,9 @@ export const MapboxDeliveryMap = memo(
           window.clearTimeout(contextLoss.timer);
           contextLoss.timer = 0;
           diag.note("webgl:context-restored");
+          paintWriter.clear();
+          applyMapKindConfig(created, mapKindRef.current, perspectiveRef.current, liteRef.current);
+          setStyleEpoch((epoch) => epoch + 1);
         };
         created.on("webglcontextlost", onContextLost);
         created.on("webglcontextrestored", onContextRestored);
@@ -1729,6 +1738,7 @@ export const MapboxDeliveryMap = memo(
         // nome para ter dono: a limpeza o remove como remove os demais.
         const onStyleLoad = () => {
           styleLoaded.done = true;
+          paintWriter.clear();
           window.clearTimeout(deadline.id);
           applyMapKindConfig(
             created,
@@ -1849,10 +1859,11 @@ export const MapboxDeliveryMap = memo(
           viewportBounds.current = null;
           previewDataSignature.current = "";
           created.remove();
+          paintWriter.clear();
           canvas.remove();
           diag.count("mapDestroyed");
         };
-      }, [gl, originLat, originLng, giveUp, mapEpoch, diag]);
+      }, [gl, originLat, originLng, giveUp, mapEpoch, diag, paintWriter]);
 
       // Tema + tipo de mapa: operacional<->foco e so setConfigProperty (nada e
       // recriado); satelite troca o style (setStyle) e o style.load acima purga
@@ -1868,23 +1879,6 @@ export const MapboxDeliveryMap = memo(
           return;
         }
         applyMapKindConfig(map, mapKind, perspective, lite);
-        /*
-         * A ARESTA DA ROTA SEGUE O TEMA, e precisa ser reescrita AQUI.
-         *
-         * `ensureRouteLayers` roda uma vez por Map: ela pinta a aresta com o
-         * tema do nascimento e nunca mais. Trocar o tema nao recria o Map (so
-         * o `lightPreset` muda), entao sem estas duas linhas a rota ficaria
-         * com aresta escura sobre o mapa escuro — invisivel, que e exatamente
-         * o defeito que a aresta existe para consertar, so que ao contrario.
-         *
-         * Duas escritas de paint numa troca de tema. Nao e por quadro.
-         */
-        const casingColor = casingColorFor(theme);
-        for (const layerId of [ROUTES_CASING, ROUTES_FLOW]) {
-          if (map.getLayer(layerId)) {
-            map.setPaintProperty(layerId, "line-color", casingColor);
-          }
-        }
       }, [map, styleReady, theme, mapKind, perspective, lite]);
 
       /*
@@ -2088,6 +2082,7 @@ export const MapboxDeliveryMap = memo(
               marker.setLabel(record.aria);
             }
             pinSignatures.current.set(deliveryId, record.signature);
+            marker.setColor(color);
             marker.setSelected(deliveryId === selectedIdRef.current);
           }
           diag.note(`pins:${reason}:rich=${rich.size}`);
@@ -2272,9 +2267,8 @@ export const MapboxDeliveryMap = memo(
       );
 
       // Reconcilia zonas + origem + pins + veiculos por identidade/assinatura.
-      // As assinaturas incluem a cor da paleta, entao ao trocar o tema (dep theme)
-      // markers/rotas/zonas renascem na cor certa. Refetch com os mesmos dados nao
-      // recria nada. Requer o estilo pronto (sources/layers so apos style.load).
+      // Identidade e geometria nao dependem do tema: cores mudam por paint ou
+      // --rd no mesmo no. Requer o estilo pronto (layers so apos style.load).
       useEffect(() => {
         if (!map || !gl || !styleReady || liveMapRef.current !== map) return;
         diag.count("reconciles");
@@ -2282,20 +2276,16 @@ export const MapboxDeliveryMap = memo(
         const palette = deliveryPalette();
 
         // --- ZONAS (raio + taxa) como um unico source GeoJSON, cor por feature.
-        // A assinatura (raio + taxa + cor da paleta, que muda com o tema) evita
+        // A assinatura (raio + taxa) evita
         // reescrever o source quando um refetch traz as mesmas zonas — e os
         // aneis so sao calculados quando ela muda (V3-PER02: uma batida de GPS
         // reconcilia, e nao ha geometria de zona a refazer por isso).
         const sortedZones = showZones
           ? [...zones].sort((a, b) => b.maxKm - a.maxKm)
           : [];
-        const zoneColor = (index: number) =>
-          palette.zones[
-            (sortedZones.length - 1 - index) % palette.zones.length
-          ];
         let zonesSignature = `${originLng}:${originLat}|`;
-        sortedZones.forEach((zone, index) => {
-          zonesSignature += `${zone.maxKm}:${zone.feeCents}:${zoneColor(index)}|`;
+        sortedZones.forEach((zone) => {
+          zonesSignature += `${zone.maxKm}:${zone.feeCents}|`;
         });
         ensureZoneLayers(map);
         const zonesSource = map.getSource(ZONES_SOURCE);
@@ -2309,7 +2299,7 @@ export const MapboxDeliveryMap = memo(
                 type: "Polygon",
                 coordinates: [circleRing(originLng, originLat, zone.maxKm)],
               },
-              properties: { color: zoneColor(index) },
+              properties: { paletteIndex: (sortedZones.length - 1 - index) % palette.zones.length },
             })),
           });
           diag.count("setDataCalls");
@@ -2332,12 +2322,11 @@ export const MapboxDeliveryMap = memo(
         let reachSignature = "";
         (reachability ?? []).forEach((feature, index) => {
           const minutes = feature.properties?.contour ?? 0;
-          const color = palette.zones[index % palette.zones.length];
-          reachSignature += `${minutes}:${color}:${objectId(feature.geometry)}|`;
+          reachSignature += `${minutes}:${objectId(feature.geometry)}|`;
           reachFeatures.push({
             type: "Feature",
             geometry: feature.geometry,
-            properties: { color, minutes },
+            properties: { paletteIndex: index % palette.zones.length, minutes },
           });
         });
         const reachSource = map.getSource(REACH_SOURCE);
@@ -2375,7 +2364,10 @@ export const MapboxDeliveryMap = memo(
         // marcador vai para onde a pessoa esta e o veiculo SIMULADO dela nao
         // e desenhado (abaixo): duas motos suas no mapa, uma no tempo
         // prometido e outra no ponto real, contariam duas historias.
-        const liveCourierIds = couriersWithLivePosition(couriers);
+        const liveCourierIds = couriersWithLivePosition(
+          couriers,
+          Date.now() + clockOffsetRef.current,
+        );
         for (const courier of couriers) {
           const position = courier.position;
           if (
@@ -2389,7 +2381,6 @@ export const MapboxDeliveryMap = memo(
             courierColor.get(courier.id) ?? palette.status.DISPATCHED;
           const liveLabel = t("delivery.map.tagLive");
           const signature = [
-            color,
             courier.vehicle,
             courier.name,
             liveLabel,
@@ -2424,6 +2415,7 @@ export const MapboxDeliveryMap = memo(
             }
             liveSignatures.current.set(courier.id, signature);
           }
+          marker.setColor(color);
           const currentMarker = marker;
           gpsMotion.current?.update(
             courier.id,
@@ -2495,7 +2487,7 @@ export const MapboxDeliveryMap = memo(
             run.id,
             runLineFor(run, color, routeCache.current, rebuilt),
           );
-          routeSignature += `${run.pathSignature}#${color}|`;
+          routeSignature += `${run.id}#${run.pathSignature}|`;
         }
         // Os destinos deste snapshot, do zero: quem e rico e quem e leve e
         // decisao de `reconcileRichPins`, ao fim.
@@ -2526,7 +2518,6 @@ export const MapboxDeliveryMap = memo(
           ) {
             boundsPoints.push([d.lng, d.lat]);
           }
-          const statusColor = palette.status[d.status];
           const label = d.routeSeq
             ? `<b>${d.routeSeq}</b>`
             : d.status === "DELIVERED"
@@ -2552,7 +2543,6 @@ export const MapboxDeliveryMap = memo(
             d.addressLine,
             d.neighborhood ?? d.addressLine,
             d.totalCents,
-            statusColor,
             markerLabel,
             waitingLong ? "wait" : "",
           ].join(":");
@@ -2631,7 +2621,6 @@ export const MapboxDeliveryMap = memo(
               d.arrivedAt ?? "",
               d.courierReportedDeliveredAt ?? "",
               d.courierReportedReturnAt ?? "",
-              color,
               vehName,
               d.courierName ?? "",
               d.customerName,
@@ -2651,6 +2640,13 @@ export const MapboxDeliveryMap = memo(
               t("delivery.map.tagReturn"),
               t("delivery.map.tagDelivery"),
             ].join(":");
+            const contentSignature = JSON.stringify([
+              vehName,
+              d.courierName ?? "",
+              d.customerName,
+              movement.returning,
+              stateLabel,
+            ]);
             const haltMs = movement.haltAt ? Date.parse(movement.haltAt) : null;
             const currentVehicle = vehicles.current.get(runId);
             // O CICLO DE VIDA DO MARCADOR, separado do da ROTA: trocar de
@@ -2661,6 +2657,15 @@ export const MapboxDeliveryMap = memo(
               currentVehicle.live = live;
               if (live) currentVehicle.marker.hide();
               vehiclesChanged = true;
+            }
+            if (currentVehicle && currentVehicle.color !== color) {
+              map.setPaintProperty(
+                currentVehicle.traveledLayerId,
+                "line-gradient",
+                uniformGradient(color),
+              );
+              currentVehicle.color = color;
+              currentVehicle.marker.setColor(color);
             }
             if (currentVehicle?.signature === vehicleSignature) continue;
 
@@ -2713,7 +2718,6 @@ export const MapboxDeliveryMap = memo(
             // Conserva o Marker (incluindo foco) e o source quando apenas texto,
             // tema, veiculo ou duracao mudou. Geometria so vai ao worker se mudou.
             if (currentVehicle) {
-              const colorChanged = currentVehicle.color !== color;
               if (geometryChanged) {
                 map.getSource(currentVehicle.baseSourceId)?.setData({
                   type: "FeatureCollection",
@@ -2721,13 +2725,6 @@ export const MapboxDeliveryMap = memo(
                 });
                 diag.count("setDataCalls");
                 diag.count("sourceGeometryRebuilds");
-              }
-              if (colorChanged) {
-                map.setPaintProperty(
-                  currentVehicle.traveledLayerId,
-                  "line-gradient",
-                  uniformGradient(color),
-                );
               }
               Object.assign(currentVehicle, {
                 signature: vehicleSignature,
@@ -2749,9 +2746,13 @@ export const MapboxDeliveryMap = memo(
                 lastPositionMs: 0,
               });
               if (live) currentVehicle.marker.hide();
-              currentVehicle.marker.setHtml(vehicleHtml);
+              if (currentVehicle.contentSignature !== contentSignature) {
+                currentVehicle.marker.setHtml(vehicleHtml);
+                currentVehicle.contentSignature = contentSignature;
+              }
+              currentVehicle.marker.setColor(color);
               currentVehicle.marker.setLabel(vehicleLabel);
-              routesChanged ||= geometryChanged || colorChanged;
+              routesChanged ||= geometryChanged;
               continue;
             }
             routesChanged = true;
@@ -2817,6 +2818,7 @@ export const MapboxDeliveryMap = memo(
             });
             vehicles.current.set(runId, {
               signature: vehicleSignature,
+              contentSignature,
               geometrySignature,
               runId,
               leadId: deliveryId,
@@ -2906,6 +2908,8 @@ export const MapboxDeliveryMap = memo(
           }
         }
         refreshMarkerVisibility();
+        applyOverlayPalette(map, paintWriter, runLines.current, palette, theme);
+        simMarker.current?.setColor(palette.routeSimulated);
       }, [
         map,
         gl,
@@ -2929,6 +2933,7 @@ export const MapboxDeliveryMap = memo(
         refreshMarkerVisibility,
         reconcileRichPins,
         diag,
+        paintWriter,
       ]);
 
       // --- PREVIEW da opcao de rota destacada no planner (halo + traco + fluxo).
@@ -3280,7 +3285,7 @@ export const MapboxDeliveryMap = memo(
       /*
        * O LACO DE ROTAS — existe so enquanto ha percurso pendente NA TELA e a
        * superficie esta visivel (aba visivel, host com area). Posicao deriva do
-       * tempo absoluto; velocidade/offset/tema/estilo rearmam o scheduler
+       * tempo absoluto; velocidade/offset/estilo rearmam o scheduler
        * mesmo depois de uma chegada. Reduced motion recebe a posicao atual a
        * cada segundo, sem congelar entregadores em movimento.
        *
@@ -3587,9 +3592,6 @@ export const MapboxDeliveryMap = memo(
         surfaceVisible,
         clockOffsetMs,
         simSpeed,
-        theme,
-        courierById,
-        courierColor,
         showDelivered,
         t,
         diag,
@@ -3668,6 +3670,60 @@ export const MapboxDeliveryMap = memo(
   ),
 );
 
+/** Keep the exact palette while leaving coordinates in the SDK worker. */
+function zoneColorExpression(palette: ReturnType<typeof deliveryPalette>) {
+  return mapColorExpression(
+    "paletteIndex",
+    palette.zones.map((color, index) => [index, color]),
+    palette.zones[0],
+  );
+}
+
+function applyOverlayPalette(
+  map: MapboxMap,
+  writer: ReturnType<typeof createMapPaintWriter>,
+  runs: RunLineRegistry,
+  palette: ReturnType<typeof deliveryPalette>,
+  theme: "dark" | "light",
+) {
+  const zones = zoneColorExpression(palette);
+  for (const layer of [ZONES_FILL, REACH_FILL]) {
+    writer.set(map, layer, "fill-color", zones);
+  }
+  for (const layer of [ZONES_LINE, REACH_LINE]) {
+    writer.set(map, layer, "line-color", zones);
+  }
+  writer.set(
+    map,
+    PINS_LIGHT_CIRCLE,
+    "circle-color",
+    mapColorExpression(
+      "status",
+      Object.entries(palette.status),
+      palette.status.PENDING,
+    ),
+  );
+  writer.set(
+    map,
+    ROUTES_REMAINING,
+    "line-color",
+    mapColorExpression(
+      "runId",
+      [...runs].map(([id, run]) => [id, run.color]),
+      palette.status.DISPATCHED,
+    ),
+  );
+  for (const layer of [ROUTES_CASING, ROUTES_FLOW, ROUTES_STRAIGHT]) {
+    writer.set(map, layer, "line-color", casingColorFor(theme));
+  }
+  for (const layer of [PREVIEW_HALO, PREVIEW_LINE]) {
+    writer.set(map, layer, "line-color", palette.routeSelected);
+  }
+  for (const layer of [SIM_HALO, SIM_LINE]) {
+    writer.set(map, layer, "line-color", palette.routeSimulated);
+  }
+}
+
 /**
  * A camada dos pinos LEVES: circulo na cor do estado (a mesma `--rd` do pino
  * rico), borda branca (a mesma borda) — mais grossa quando a espera e longa,
@@ -3677,6 +3733,7 @@ export const MapboxDeliveryMap = memo(
  */
 function ensureLightPinLayers(map: MapboxMap): void {
   if (map.getSource(PINS_LIGHT_SOURCE)) return;
+  const palette = deliveryPalette();
   map.addSource(PINS_LIGHT_SOURCE, {
     type: "geojson",
     data: emptyCollection(),
@@ -3687,7 +3744,11 @@ function ensureLightPinLayers(map: MapboxMap): void {
     source: PINS_LIGHT_SOURCE,
     slot: "top",
     paint: {
-      "circle-color": ["get", "color"],
+      "circle-color": mapColorExpression(
+        "status",
+        Object.entries(palette.status),
+        palette.status.PENDING,
+      ),
       "circle-radius": [
         "interpolate",
         ["linear"],
@@ -3773,7 +3834,7 @@ function ensureRouteLayers(map: MapboxMap): void {
    */
   remaining.paint = {
     ...remaining.paint,
-    "line-color": ["get", "color"],
+    "line-color": deliveryPalette().status.DISPATCHED,
     "line-opacity": routeCase(TRAVELED_OPACITY, TRAVELED_MUTED_OPACITY, 0.9),
     "line-width": routeCase(6, 4.5, 4.5),
     "line-emissive-strength": 1,
@@ -3798,6 +3859,7 @@ function ensureRouteLayers(map: MapboxMap): void {
 
 function ensureZoneLayers(map: MapboxMap): void {
   if (map.getSource(ZONES_SOURCE)) return;
+  const color = zoneColorExpression(deliveryPalette());
   map.addSource(ZONES_SOURCE, {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
@@ -3807,7 +3869,7 @@ function ensureZoneLayers(map: MapboxMap): void {
     type: "fill",
     source: ZONES_SOURCE,
     slot: "bottom",
-    paint: { "fill-color": ["get", "color"], "fill-opacity": 0.06 },
+    paint: { "fill-color": color, "fill-opacity": 0.06 },
   });
   map.addLayer({
     id: ZONES_LINE,
@@ -3816,7 +3878,7 @@ function ensureZoneLayers(map: MapboxMap): void {
     slot: "bottom",
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
-      "line-color": ["get", "color"],
+      "line-color": color,
       "line-opacity": 0.5,
       "line-width": 1.5,
       "line-dasharray": [2, 2],
@@ -3830,6 +3892,7 @@ function ensureZoneLayers(map: MapboxMap): void {
  */
 function ensureReachLayers(map: MapboxMap): void {
   if (map.getSource(REACH_SOURCE)) return;
+  const color = zoneColorExpression(deliveryPalette());
   map.addSource(REACH_SOURCE, {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
@@ -3839,7 +3902,7 @@ function ensureReachLayers(map: MapboxMap): void {
     type: "fill",
     source: REACH_SOURCE,
     slot: "bottom",
-    paint: { "fill-color": ["get", "color"], "fill-opacity": 0.1 },
+    paint: { "fill-color": color, "fill-opacity": 0.1 },
   });
   map.addLayer({
     id: REACH_LINE,
@@ -3848,7 +3911,7 @@ function ensureReachLayers(map: MapboxMap): void {
     slot: "bottom",
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
-      "line-color": ["get", "color"],
+      "line-color": color,
       "line-opacity": 0.75,
       "line-width": 2,
     },

@@ -5,6 +5,8 @@ import {
 } from './nfce-payload';
 import type { FocusNfeError, FocusNfeErrorKind } from './focus-nfe.port';
 import { FISCAL_CODE_FIELDS } from '../fiscal-codes';
+import { FISCAL_TAX_PERIOD_ISSUES } from '../fiscal-tax-period';
+import type { IfoodFiscalBlocker } from './ifood-fiscal-sale';
 
 /**
  * A REJEICAO EXPLICADA (nota fiscal, passo F3): toda nota que nao sai leva um
@@ -41,7 +43,8 @@ import { FISCAL_CODE_FIELDS } from '../fiscal-codes';
  * Funcao pura. Comentario e frase sem acento (catraca de i18n da API).
  */
 
-export type FiscalProblemOwner = 'BRANCH' | 'ACCOUNTANT' | 'MAWALL' | 'SEFAZ';
+export type FiscalProblemOwner =
+  'BRANCH' | 'ACCOUNTANT' | 'MAWALL' | 'SEFAZ' | 'REGULATOR';
 
 export type FiscalRejection = {
   /** O codigo que vai para `statusCode` (`^[A-Za-z0-9_.-]{1,64}$`). */
@@ -80,7 +83,26 @@ const BUILD: Readonly<Record<NfceBuildErrorCode, Entry>> = {
   [NFCE_BUILD_ERROR.ORIGIN_OUT_OF_SCOPE]: {
     owner: 'MAWALL',
     retry: 'AFTER_FIX',
-    message: 'Pedido de aplicativo de entrega nao sai nota por aqui.',
+    message:
+      'Origem do pedido sem integracao fiscal. Fale com o suporte do MaWall.',
+  },
+  [NFCE_BUILD_ERROR.MARKETPLACE_INVALID]: {
+    owner: 'MAWALL',
+    retry: 'AFTER_FIX',
+    message:
+      'A identidade fiscal do pedido iFood nao confere. Fale com o suporte antes de emitir.',
+  },
+  [NFCE_BUILD_ERROR.IFOOD_PAYMENT_EVIDENCE_REQUIRED]: {
+    owner: 'MAWALL',
+    retry: 'AFTER_FIX',
+    message:
+      'Faltam dados fiscais do pagamento iFood. Fale com o suporte antes de emitir.',
+  },
+  [NFCE_BUILD_ERROR.TAX_PERIOD_BLOCKED]: {
+    owner: 'MAWALL',
+    retry: 'AFTER_FIX',
+    message:
+      'O MaWall precisa concluir e validar as regras deste periodo. Fale com o suporte.',
   },
   [NFCE_BUILD_ERROR.EMITTER_INVALID]: {
     owner: 'BRANCH',
@@ -406,6 +428,7 @@ const MAX_FIELDS = 10;
 // sanitization to arbitrary uppercase/free text just to retain these names.
 const INTERNAL_FIELDS = new Set<string>([
   ...FISCAL_CODE_FIELDS,
+  ...FISCAL_TAX_PERIOD_ISSUES,
   'gtin',
   'taxRegime',
 ]);
@@ -438,7 +461,77 @@ function rejection(
 
 /** A recusa do montador, antes de qualquer envio. */
 export function explainBuildError(error: NfceBuildError): FiscalRejection {
+  if (error.code === NFCE_BUILD_ERROR.TAX_PERIOD_BLOCKED) {
+    const pending = error.detail.fields ?? [];
+    if (pending.includes('CBS_REFERENCE_RATE_PENDING')) {
+      return rejection(
+        error.code,
+        {
+          owner: 'REGULATOR',
+          retry: 'AFTER_FIX',
+          message:
+            'CBS deste periodo aguarda publicacao oficial. Consulte as pendencias em Nota fiscal.',
+        },
+        pending,
+      );
+    }
+    if (pending.includes('RTC_2027_REGIME_RULES_PENDING')) {
+      return rejection(
+        error.code,
+        {
+          owner: 'REGULATOR',
+          retry: 'AFTER_FIX',
+          message:
+            'Regras deste regime aguardam publicacao oficial. Consulte as pendencias em Nota fiscal.',
+        },
+        pending,
+      );
+    }
+  }
   return rejection(error.code, BUILD[error.code], error.detail.fields);
+}
+
+/** No provider call is made when the marketplace facts cannot be reconciled. */
+export function explainIfoodFiscalBlocker(
+  code: IfoodFiscalBlocker,
+): FiscalRejection {
+  const messages: Partial<Record<IfoodFiscalBlocker, string>> = {
+    IFOOD_FISCAL_OWNERSHIP_CHANGED:
+      'A responsabilidade fiscal mudou depois deste pedido iFood. Confira se ja houve nota antes de emitir.',
+    IFOOD_FISCAL_POLICY_NOT_GRANTED:
+      'O MaWall nao esta autorizado a emitir por esta conexao iFood. Confira a matriz de autoridade.',
+    IFOOD_FISCAL_SNAPSHOT_MISSING:
+      'Faltam os dados fiscais originais deste pedido iFood. Fale com o suporte antes de emitir.',
+    IFOOD_FISCAL_IDENTITY_MISMATCH:
+      'Os dados iFood nao pertencem a este pedido e loja. Fale com o suporte antes de emitir.',
+    IFOOD_FISCAL_AMOUNTS_INVALID:
+      'Os valores originais iFood nao fecham. Fale com o suporte antes de emitir.',
+    IFOOD_FISCAL_BENEFITS_UNSUPPORTED:
+      'O desconto ou subsidio iFood precisa de conferencia fiscal. Fale com o suporte.',
+    IFOOD_FISCAL_FEES_UNSUPPORTED:
+      'O responsavel pelas taxas iFood nao esta comprovado. Fale com o suporte antes de emitir.',
+    IFOOD_FISCAL_PAYMENT_UNSUPPORTED:
+      'A forma de pagamento iFood precisa de conferencia fiscal. Fale com o suporte.',
+    IFOOD_FISCAL_PAYMENT_EVIDENCE_REQUIRED:
+      'Falta autorizacao ou credenciadora do pagamento iFood. Fale com o suporte antes de emitir.',
+    IFOOD_FISCAL_ITEMS_MISMATCH:
+      'Os itens da conta diferem do pedido iFood original. Fale com o suporte antes de emitir.',
+    IFOOD_FISCAL_ADJUSTED_ORDER:
+      'O pedido iFood foi ajustado ou estornado. Confira a venda com o suporte antes de emitir.',
+    IFOOD_FISCAL_TEST_ORDER:
+      'Pedido iFood de teste nao pode emitir nota de producao. Confira o ambiente da integracao.',
+  };
+  return rejection(
+    code,
+    {
+      owner: 'MAWALL',
+      retry: 'AFTER_FIX',
+      message:
+        messages[code] ??
+        'A emissao fiscal deste pedido iFood nao esta autorizada. Confira a integracao com o suporte.',
+    },
+    [],
+  );
 }
 
 /** A recusa do provedor (ou da rede ate ele). */

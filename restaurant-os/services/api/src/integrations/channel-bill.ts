@@ -4,6 +4,11 @@ import {
   type OrderChannel,
   type Prisma,
 } from '@prisma/client';
+import {
+  hasIfoodSubsidizedZeroConsumerTotal,
+  loadIfoodZeroConsumerSource,
+  type IfoodZeroConsumerSource,
+} from './ifood-zero-consumer-bill';
 
 /**
  * =====================================================================
@@ -218,6 +223,8 @@ export async function openChannelBillWithin(
      */
     prepaid: boolean | null;
     plan: ChannelBillPlan;
+    /** Source from the current sync transaction, before its order link exists. */
+    ifoodSource?: IfoodZeroConsumerSource;
   },
 ): Promise<string | null> {
   // `null` continua sendo o lado seguro: "o parceiro nao informou se foi pago"
@@ -226,7 +233,23 @@ export async function openChannelBillWithin(
   // cobrado; abrir a receber um que ja foi pago cobraria de novo na porta. As
   // duas escolhas erram caro, entao a ausencia de informacao nao vira nenhuma.
   if (input.prepaid === null) return null;
-  if (input.plan.totalCents <= 0) return null;
+  if (input.plan.totalCents < 0) return null;
+  if (input.plan.totalCents === 0) {
+    if (!input.prepaid || input.plan.subtotalCents <= 0) return null;
+    const source =
+      input.ifoodSource ??
+      (await loadIfoodZeroConsumerSource(tx, scope, input.orderId));
+    if (
+      !source ||
+      input.plan.discountCents !== input.plan.subtotalCents ||
+      !hasIfoodSubsidizedZeroConsumerTotal(
+        source,
+        scope,
+        input.plan.subtotalCents,
+      )
+    )
+      return null;
+  }
 
   const prepaid = input.prepaid;
 
@@ -264,7 +287,9 @@ export async function openChannelBillWithin(
     select: { id: true },
   });
 
-  if (prepaid) {
+  // A fully subsidized order has no consumer payment. Its subsidy stays in
+  // the source evidence and fiscal payment group, never a zero cash record.
+  if (prepaid && input.plan.totalCents > 0) {
     await tx.externalPaymentRecord.create({
       data: {
         tenantId: scope.tenantId,

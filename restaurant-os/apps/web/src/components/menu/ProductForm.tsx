@@ -1,10 +1,11 @@
 import "./substrate.css";
 import { ImageOff, Save, TriangleAlert, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useContext, useEffect, useMemo, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   Category,
   KitchenStation,
+  Product,
   ProductInput,
   ProductType,
 } from "../../lib/api";
@@ -25,6 +26,12 @@ import { ProductGalleryField } from "./ProductGalleryField";
 import { ProductPhotoBrief } from "./ProductPhotoBrief";
 import { ProductMediaUpload } from "./ProductMediaUpload";
 import { formatMenuMoney, moneyInputValue, parseMenuMoney } from "./menu.utils";
+import { AuthContext } from "../../auth/use-auth";
+import { useTabList } from "../../ui/use-tab-list";
+import { MenuNavigationGuard } from "./MenuNavigationGuard";
+import { useMenuEditorGuard, useMenuNavigation } from "./menu-navigation";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
+const ProductLinkedPanels = retryableLazyComponent(() => import("./ProductLinkedPanels").then(module => ({ default: module.ProductLinkedPanels })));
 import { authenticationTransitionPending } from "../../lib/authorization-session";
 
 /**
@@ -36,8 +43,17 @@ import { authenticationTransitionPending } from "../../lib/authorization-session
  * deduzia "existe produto porque tem valores" ou abria em branco ou salvava por
  * cima de um id vazio.
  */
-export function ProductForm({
+export function ProductForm(props: ComponentProps<typeof ProductFormEditor>) {
+  return <MenuNavigationGuard><ProductFormEditor {...props} /></MenuNavigationGuard>;
+}
+
+function ProductFormEditor({
   values,
+  initialCategoryId = "",
+  persistedProduct = null,
+  token = null,
+  canViewInventory = false,
+  canManageInventory = false,
   editing,
   categories,
   stations,
@@ -50,6 +66,11 @@ export function ProductForm({
   saveBlockedReason,
 }: {
   values: ProductFormValues | null;
+  initialCategoryId?: string;
+  persistedProduct?: Product | null;
+  token?: string | null;
+  canViewInventory?: boolean;
+  canManageInventory?: boolean;
   editing: boolean;
   categories: Category[];
   stations: KitchenStation[];
@@ -63,11 +84,18 @@ export function ProductForm({
 }) {
   const product = values;
   const { t } = useTranslation();
-  const dialog = useMenuPanelDialog(onCancel, responsiveDialog, false, menuFormShellRef);
-  const { fields, setter } = useMenuDraftFields<ProductDraftFields>(product, () => ({
+  const navigate = useMenuNavigation();
+  const close = () => navigate(onCancel);
+  const dialog = useMenuPanelDialog(close, responsiveDialog, true, menuFormShellRef);
+  const auth = useContext(AuthContext);
+  const sections = ["data", "media", ...(canViewInventory ? ["composition"] : []), "modifiers", ...(auth?.user?.permissions.includes("settings.view") ? ["fiscal"] : [])];
+  const [section, setSection] = useState("data");
+  const [visited, setVisited] = useState<Set<string>>(() => new Set());
+  const sectionTabs = useTabList({ items: sections, active: section, onChange: (next: string) => { setSection(next); setVisited(current => new Set([...current, next])); } });
+  const { fields, setter, dirty } = useMenuDraftFields<ProductDraftFields>(product, () => ({
     name: product?.name ?? "",
     description: product?.description ?? "",
-    categoryId: product?.categoryId ?? "",
+    categoryId: product?.categoryId ?? initialCategoryId,
     stationId: product?.kitchenStationId ?? "",
     type: product?.type ?? "SIMPLE",
     sku: product?.sku ?? "",
@@ -106,6 +134,7 @@ export function ProductForm({
   const [galleryError, setGalleryError] = useState<string | null>(null);
   const [mediaBusy, setMediaBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const otherChanges = useMenuEditorGuard(dirty, saving || mediaBusy);
   useEffect(() => {
     setGalleryError(null);
     setMediaBusy(false);
@@ -126,9 +155,11 @@ export function ProductForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (authenticationTransitionPending() || saveBlockedReason) return;
+    if (saving || authenticationTransitionPending() || saveBlockedReason) return;
     setError(null);
+    if (otherChanges()) { setError(t("menu.editor.saveOtherSections")); return; }
     if (tagDraft.trim()) {
+      setSection("data");
       setError(t("menu.storefrontFields.pendingTag"));
       return;
     }
@@ -143,16 +174,19 @@ export function ProductForm({
     const preparationTimeMinutes = prepTime.trim() ? Number(prepTime) : null;
 
     if (name.trim().length < 2) {
+      setSection("data");
       setError(t("menu.productForm.errors.nameRequired"));
       return;
     }
 
     if (!parsedPrice.ok) {
+      setSection("data");
       setError(t(moneyInputErrorKey(parsedPrice.code)));
       return;
     }
 
     if (!parsedCost.ok) {
+      setSection("data");
       setError(t(moneyInputErrorKey(parsedCost.code)));
       return;
     }
@@ -164,21 +198,25 @@ export function ProductForm({
       !Number.isInteger(preparationTimeMinutes) ||
       preparationTimeMinutes < 1
     ) {
+      setSection("data");
       setError(t("menu.productForm.errors.prepTimeRequired"));
       return;
     }
 
     if (!isProductVideoUrl(videoUrl)) {
+      setSection("media");
       setError(t("menu.productForm.errors.videoUrlInvalid"));
       return;
     }
 
     if (galleryDraft.trim()) {
+      setSection("media");
       setError(t("menu.productForm.gallery.errors.pending"));
       return;
     }
     const gallery = validateProductGallery(galleryImageUrls, imageUrl);
     if (!gallery.ok) {
+      setSection("media");
       setError(t(`menu.productForm.gallery.errors.${gallery.error}`));
       return;
     }
@@ -217,7 +255,7 @@ export function ProductForm({
   const needsStation = type !== "SERVICE" && !stationId;
 
   return (
-    <aside className="menu-form-panel" {...dialog} aria-label={t("menu.productForm.fallbackTitle")}>
+    <aside className="menu-form-panel mw-product-editor" {...dialog} aria-label={t("menu.productForm.fallbackTitle")}>
       <header>
         <div>
           <span>
@@ -229,86 +267,20 @@ export function ProductForm({
         </div>
         <button
           type="button"
-          onClick={onCancel}
+          onClick={close}
+          disabled={saving || mediaBusy}
           aria-label={t("menu.common.closeForm")}
         >
           <X size={17} />
         </button>
       </header>
 
-      <form onSubmit={submit} className="menu-product-form">
-        <div className="is-wide menu-product-tags">
-          <label>
-            {t("menu.storefrontFields.tags")}
-            <input
-              value={tagDraft}
-              maxLength={18}
-              disabled={saving || tags.length >= 3}
-              onChange={(event) => setTagDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  const value = tagDraft.trim();
-                  if (value && tags.length < 3 && !tags.includes(value)) {
-                    setTags([...tags, value]);
-                    setTagDraft("");
-                  }
-                }
-              }}
-            />
-          </label>
-          <button
-            type="button"
-            className="menu-product-tags__add"
-            disabled={
-              saving ||
-              tags.length >= 3 ||
-              !tagDraft.trim() ||
-              tags.includes(tagDraft.trim())
-            }
-            onClick={() => {
-              setTags([...tags, tagDraft.trim()]);
-              setTagDraft("");
-            }}
-          >
-            {t("menu.storefrontFields.addTag")}
-          </button>
-          <ul className="menu-product-tags__list" role="list">
-            {tags.map((tag) => (
-              <li key={tag}>
-                <span>{tag}</span>
-                <button
-                  type="button"
-                  className="menu-product-tags__remove"
-                  disabled={saving}
-                  aria-label={t("menu.storefrontFields.removeTag", { tag })}
-                  title={t("menu.storefrontFields.removeTag", { tag })}
-                  onClick={() => setTags(tags.filter((value) => value !== tag))}
-                >
-                  <X size={16} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <label className="is-wide">
-          {t("menu.storefrontFields.builderKind")}
-          <select
-            value={builderKind}
-            disabled={saving}
-            onChange={(event) =>
-              setBuilderKind(event.target.value as "NONE" | "HALF_AND_HALF")
-            }
-          >
-            <option value="NONE">
-              {t("menu.storefrontFields.builderNone")}
-            </option>
-            <option value="HALF_AND_HALF">
-              {t("menu.storefrontFields.builderHalf")}
-            </option>
-          </select>
-          <small>{t("menu.storefrontFields.builderHint")}</small>
-        </label>
+      <div className="mw-editor-tabs" {...sectionTabs.listProps} aria-label={t("menu.editor.sections")}>
+        {sections.map(key => <button key={key} type="button" {...sectionTabs.tabProps(key)}>{t(`menu.editor.tabs.${key}`)}</button>)}
+      </div>
+      <div className="mw-editor-body" {...sectionTabs.panelProps}>
+      <form onSubmit={submit} noValidate className="menu-product-form" hidden={section !== "data" && section !== "media"}>
+        <fieldset className="mw-editor-fields" disabled={saving} hidden={section !== "data"}>
         <label className="is-wide">
           {t("menu.productForm.name")}
           <input
@@ -418,6 +390,128 @@ export function ProductForm({
           />
         </label>
 
+        {marginPreview && (
+          <div className="menu-margin-preview is-wide">
+            <span>{t("menu.productForm.marginPreview")}</span>
+            <strong>
+              {formatMenuMoney(marginPreview.value)}
+              {marginPreview.percentage === null
+                ? ""
+                : ` · ${marginPreview.percentage}%`}
+            </strong>
+          </div>
+        )}
+
+        {needsStation && (
+          <div className="menu-form-warning is-wide">
+            <TriangleAlert size={16} />
+            <span>{t("menu.productForm.stationWarning")}</span>
+          </div>
+        )}
+
+        <div className="menu-form-switches is-wide">
+          <label>
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(event) => {
+                setIsActive(event.target.checked);
+                if (!event.target.checked) setIsAvailable(false);
+              }}
+            />
+            <span>
+              <strong>{t("menu.productForm.activeLabel")}</strong>
+              <small>{t("menu.productForm.activeHint")}</small>
+            </span>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={isAvailable}
+              disabled={!isActive}
+              onChange={(event) => setIsAvailable(event.target.checked)}
+            />
+            <span>
+              <strong>{t("menu.productForm.availableLabel")}</strong>
+              <small>{t("menu.productForm.availableHint")}</small>
+            </span>
+          </label>
+        </div>
+
+        <div className="is-wide menu-product-tags">
+          <label>
+            {t("menu.storefrontFields.tags")}
+            <input
+              value={tagDraft}
+              maxLength={18}
+              disabled={saving || tags.length >= 3}
+              onChange={(event) => setTagDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  const value = tagDraft.trim();
+                  if (value && tags.length < 3 && !tags.includes(value)) {
+                    setTags([...tags, value]);
+                    setTagDraft("");
+                  }
+                }
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            className="menu-product-tags__add"
+            disabled={
+              saving ||
+              tags.length >= 3 ||
+              !tagDraft.trim() ||
+              tags.includes(tagDraft.trim())
+            }
+            onClick={() => {
+              setTags([...tags, tagDraft.trim()]);
+              setTagDraft("");
+            }}
+          >
+            {t("menu.storefrontFields.addTag")}
+          </button>
+          <ul className="menu-product-tags__list" role="list">
+            {tags.map((tag) => (
+              <li key={tag}>
+                <span>{tag}</span>
+                <button
+                  type="button"
+                  className="menu-product-tags__remove"
+                  disabled={saving}
+                  aria-label={t("menu.storefrontFields.removeTag", { tag })}
+                  title={t("menu.storefrontFields.removeTag", { tag })}
+                  onClick={() => setTags(tags.filter((value) => value !== tag))}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <label className="is-wide">
+          {t("menu.storefrontFields.builderKind")}
+          <select
+            value={builderKind}
+            disabled={saving}
+            onChange={(event) =>
+              setBuilderKind(event.target.value as "NONE" | "HALF_AND_HALF")
+            }
+          >
+            <option value="NONE">
+              {t("menu.storefrontFields.builderNone")}
+            </option>
+            <option value="HALF_AND_HALF">
+              {t("menu.storefrontFields.builderHalf")}
+            </option>
+          </select>
+          <small>{t("menu.storefrontFields.builderHint")}</small>
+        </label>
+        </fieldset>
+        <fieldset className="mw-editor-fields" disabled={saving} hidden={section !== "media"}>
         <div className="product-media-section is-wide">
           <ProductMediaUpload
             kind="PRODUCT_PHOTO"
@@ -516,59 +610,12 @@ export function ProductForm({
           )}
         </div>
 
-        {marginPreview && (
-          <div className="menu-margin-preview is-wide">
-            <span>{t("menu.productForm.marginPreview")}</span>
-            <strong>
-              {formatMenuMoney(marginPreview.value)}
-              {marginPreview.percentage === null
-                ? ""
-                : ` · ${marginPreview.percentage}%`}
-            </strong>
-          </div>
-        )}
-
-        {needsStation && (
-          <div className="menu-form-warning is-wide">
-            <TriangleAlert size={16} />
-            <span>{t("menu.productForm.stationWarning")}</span>
-          </div>
-        )}
-
-        <div className="menu-form-switches is-wide">
-          <label>
-            <input
-              type="checkbox"
-              checked={isActive}
-              onChange={(event) => {
-                setIsActive(event.target.checked);
-                if (!event.target.checked) setIsAvailable(false);
-              }}
-            />
-            <span>
-              <strong>{t("menu.productForm.activeLabel")}</strong>
-              <small>{t("menu.productForm.activeHint")}</small>
-            </span>
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={isAvailable}
-              disabled={!isActive}
-              onChange={(event) => setIsAvailable(event.target.checked)}
-            />
-            <span>
-              <strong>{t("menu.productForm.availableLabel")}</strong>
-              <small>{t("menu.productForm.availableHint")}</small>
-            </span>
-          </label>
-        </div>
-
-        {error && <div className="menu-form-error is-wide">{error}</div>}
+        </fieldset>
+        {error && <div role="alert" className="menu-form-error is-wide">{error}</div>}
         {saveBlockedReason && <p role="status" className="menu-form-warning is-wide">{saveBlockedReason}</p>}
 
         <footer className="is-wide">
-          <button type="button" onClick={onCancel}>
+          <button type="button" onClick={close}>
             {t("menu.common.cancel")}
           </button>
           <button
@@ -585,6 +632,10 @@ export function ProductForm({
           </button>
         </footer>
       </form>
+      {sections.filter(key => !["data", "media"].includes(key)).map(key => <div key={key} hidden={section !== key} className="mw-linked-panel">
+        {visited.has(key) && <Suspense fallback={<p role="status">{t("menu.editor.loading")}</p>}><ProductLinkedPanels section={key} product={persistedProduct} token={token} canManage canViewInventory={canViewInventory} canManageInventory={canManageInventory} /></Suspense>}
+      </div>)}
+      </div>
     </aside>
   );
 }

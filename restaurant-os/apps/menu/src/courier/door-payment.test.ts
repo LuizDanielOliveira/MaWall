@@ -1048,7 +1048,10 @@ test("V3-CMD04/V4 (porta v2): o codigo sai sozinho e nao conclui; a entrega ince
     await tick();
     assert.equal(calls.length, 1);
     // A conclusao ficou sem resposta: o estado intermediario continua dito.
-    assert.match(text(h.door()), /Sem confirmação do envio/);
+    assert.match(
+      text(h.door()),
+      /Envio sem confirmação: não sabemos se a loja recebeu/,
+    );
     assert.deepEqual(h.done(), ["✓ Código conferido"]);
     assert.equal(h.root.querySelector('input[data-action="code"]'), null);
     h.click('[data-action="reconcile"]');

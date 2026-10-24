@@ -32,18 +32,18 @@ describe('regras tributarias NFC-e compartilhadas entre prontidao e emissao', ()
     ['SP', '2026-10-01T02:59:59Z', '2026-09-30', 'SUPPORTED'],
     ['SP', '2026-10-01T03:00:00Z', '2026-10-01', 'UPDATE_DUE'],
     ['SP', '2027-01-01T02:59:59Z', '2026-12-31', 'UPDATE_DUE'],
-    ['SP', '2027-01-01T03:00:00Z', '2027-01-01', 'UNSUPPORTED'],
+    ['SP', '2027-01-01T03:00:00Z', '2027-01-01', 'BLOCKED'],
     ['AC', '2027-01-01T04:59:59Z', '2026-12-31', 'UPDATE_DUE'],
-    ['AC', '2027-01-01T05:00:00Z', '2027-01-01', 'UNSUPPORTED'],
+    ['AC', '2027-01-01T05:00:00Z', '2027-01-01', 'BLOCKED'],
     ['MT', '2027-01-01T03:59:59Z', '2026-12-31', 'UPDATE_DUE'],
-    ['MT', '2027-01-01T04:00:00Z', '2027-01-01', 'UNSUPPORTED'],
-    ['SP', '2028-01-01T12:00:00Z', '2028-01-01', 'UNSUPPORTED'],
+    ['MT', '2027-01-01T04:00:00Z', '2027-01-01', 'BLOCKED'],
+    ['SP', '2028-01-01T12:00:00Z', '2028-01-01', 'BLOCKED'],
   ])(
     'vigencia em %s no instante %s usa o dia civil %s',
     (state, instant, day, status) => {
       const taxContext = { state, date: new Date(instant) };
-      expect(fiscalTaxRulesValidity(taxContext)).toEqual({
-        version: 'nfce-rtc-2026-v1',
+      expect(fiscalTaxRulesValidity(taxContext)).toMatchObject({
+        version: 'nfce-rtc-periods-20261023-v2',
         supportedThrough: '2026-12-31',
         changesFrom: '2027-01-01',
         emissionDate: day,
@@ -51,7 +51,7 @@ describe('regras tributarias NFC-e compartilhadas entre prontidao e emissao', ()
         owner: 'MAWALL',
       });
       expect(fiscalTaxRulesYearSupported(taxContext)).toBe(
-        status !== 'UNSUPPORTED',
+        status !== 'BLOCKED',
       );
     },
   );
@@ -64,7 +64,12 @@ describe('regras tributarias NFC-e compartilhadas entre prontidao e emissao', ()
           state: 'SP',
           date: new Date('2027-01-01T12:00:00Z'),
         }),
-      ).toEqual([{ field: 'cstIbsCbs', reason: 'TAX_RULES_YEAR_UNSUPPORTED' }]);
+      ).toEqual([
+        regime === 3
+          ? { field: 'cbsRate', reason: 'CBS_REFERENCE_RATE_PENDING' }
+          : { field: 'cstIbsCbs', reason: 'RTC_2027_REGIME_RULES_PENDING' },
+        { field: 'cstIbsCbs', reason: 'RTC_2027_CALCULATION_PENDING' },
+      ]);
     },
   );
 
@@ -326,7 +331,7 @@ describe('regras tributarias NFC-e compartilhadas entre prontidao e emissao', ()
       }),
     ).toContainEqual({
       field: 'cstIbsCbs',
-      reason: 'TAX_RULES_YEAR_UNSUPPORTED',
+      reason: 'RTC_2027_CALCULATION_PENDING',
     });
     // UTC ja virou o ano, mas o XML no Acre ainda tem data civil de 2026.
     expect(
@@ -342,7 +347,46 @@ describe('regras tributarias NFC-e compartilhadas entre prontidao e emissao', ()
       }),
     ).toContainEqual({
       field: 'cstIbsCbs',
-      reason: 'TAX_RULES_YEAR_UNSUPPORTED',
+      reason: 'RTC_2027_CALCULATION_PENDING',
     });
+  });
+
+  it.each(['0.9000', '8.8000', '100.0000', null])(
+    'CBS informada como %s nao substitui publicacao normativa para 2027',
+    (cbsRate) => {
+      const issues = fiscalTaxIssues(
+        { ...normal, ibsUfRate: '0.0500', ibsMunRate: '0.0500', cbsRate },
+        3,
+        { ...context, date: new Date('2027-01-01T12:00:00Z') },
+      );
+      expect(issues).toEqual([
+        { field: 'cbsRate', reason: 'CBS_REFERENCE_RATE_PENDING' },
+        { field: 'cstIbsCbs', reason: 'RTC_2027_CALCULATION_PENDING' },
+      ]);
+    },
+  );
+
+  it('identifica as aliquotas IBS antigas em 2027 sem pedir PIS/COFINS de 2026', () => {
+    const issues = fiscalTaxIssues(
+      { ...normal, pisCst: null, cofinsCst: null },
+      3,
+      { ...context, date: new Date('2027-01-01T12:00:00Z') },
+    );
+    expect(issues).toEqual([
+      { field: 'cbsRate', reason: 'CBS_REFERENCE_RATE_PENDING' },
+      { field: 'cstIbsCbs', reason: 'RTC_2027_CALCULATION_PENDING' },
+      { field: 'ibsUfRate', reason: 'IBS_CBS_RATE_MISMATCH' },
+      { field: 'ibsMunRate', reason: 'IBS_CBS_RATE_MISMATCH' },
+    ]);
+  });
+
+  it('nao pede aliquota CBS para CST410 mas preserva a revisao da emissao2027', () => {
+    expect(
+      fiscalTaxIssues(
+        { ...emptyFiscalCodes(), cstIbsCbs: '410', cClassTrib: '410999' },
+        3,
+        { ...context, date: new Date('2027-01-01T12:00:00Z') },
+      ),
+    ).toEqual([{ field: 'cstIbsCbs', reason: 'RTC_2027_CALCULATION_PENDING' }]);
   });
 });

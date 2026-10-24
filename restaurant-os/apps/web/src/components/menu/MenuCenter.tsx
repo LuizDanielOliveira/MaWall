@@ -47,8 +47,10 @@ import { ProductForm } from "./ProductForm";
 import { CatalogIdentityBoundary } from "./CatalogIdentityBoundary";
 import { catalogFormApi, useCatalogFormRequests } from "./catalog-form-request";
 import { authenticationTransitionPending } from "../../lib/authorization-session";
+import { MenuNavigationGuard } from "./MenuNavigationGuard";
+import { useMenuNavigation } from "./menu-navigation";
 import { ProductInspector } from "./ProductInspector";
-import { ProductRow } from "./ProductTable";
+import { ProductRows } from "./ProductCatalogRows";
 import type { MenuPanelState, WorkspaceFilters } from "./menu.types";
 import {
   duplicateProductPanel,
@@ -81,7 +83,7 @@ type Mode = "catalog" | "now" | "showcase";
 export function MenuCenter(props: ComponentProps<typeof MenuWorkspace>) {
   return (
     <CatalogIdentityBoundary>
-      <MenuWorkspace {...props} />
+      <MenuNavigationGuard><MenuWorkspace {...props} /></MenuNavigationGuard>
     </CatalogIdentityBoundary>
   );
 }
@@ -109,6 +111,7 @@ function MenuWorkspace({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
+  const navigate = useMenuNavigation();
   const formRequests = useCatalogFormRequests();
   const draft = useContext(MenuResizeDraftContext);
   const [restoredDraft] = useState(() => (canManage ? draft?.read() : null));
@@ -118,12 +121,12 @@ function MenuWorkspace({
   const workspaceTabs = useTabList<Tab>({
     items: ["products", "modifiers", "production"],
     active: tab,
-    onChange: setTab,
+    onChange: next => navigate(() => setTab(next)),
   });
   const modeTabs = useTabList<Mode>({
     items: ["catalog", "now", "showcase"],
     active: mode,
-    onChange: setMode,
+    onChange: next => navigate(() => setMode(next)),
   });
   const [filters, setFilters] = useState<WorkspaceFilters>(emptyFilters);
   const [railCollapsed, setRailCollapsed] = useState(false);
@@ -136,9 +139,13 @@ function MenuWorkspace({
         productId: null,
       },
   );
-  function setPanel(next: MenuPanelState) {
-    draft?.panel(next);
-    updatePanel(next);
+  function setPanel(next: MenuPanelState, confirmed = false) {
+    const open = () => {
+      draft?.panel(next);
+      updatePanel(next);
+      if (next.mode !== "detail") { setTab("products"); setMode("catalog"); }
+    };
+    if (confirmed) open(); else navigate(open);
   }
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -371,7 +378,7 @@ function MenuWorkspace({
       if (signal.aborted) return false;
       await refresh();
       if (signal.aborted) return false;
-      setPanel({ mode: "detail", productId: product.id });
+      setPanel({ mode: "detail", productId: product.id }, true);
       setMessage(
         target.action === "update"
           ? t("menu.center.toasts.productUpdated")
@@ -411,7 +418,7 @@ function MenuWorkspace({
       if (signal.aborted) return false;
       await refresh();
       if (signal.aborted) return false;
-      setPanel({ mode: "detail", productId: selectedId });
+      setPanel({ mode: "detail", productId: selectedId }, true);
       setMessage(
         current
           ? t("menu.center.toasts.categoryUpdated")
@@ -427,7 +434,7 @@ function MenuWorkspace({
   }
 
   async function setAvailability(product: Product, available: boolean) {
-    if (!token) return;
+    if (!token || !canManage || busyId || authenticationTransitionPending()) return;
     setBusyId(product.id);
     try {
       await api.updateProductAvailability(token, product.id, available);
@@ -445,7 +452,7 @@ function MenuWorkspace({
   }
 
   async function toggleActive(product: Product) {
-    if (!token) return;
+    if (!token || !canManage || busyId || authenticationTransitionPending()) return;
     setBusyId(product.id);
     try {
       await api.updateProduct(token, product.id, {
@@ -626,11 +633,16 @@ function MenuWorkspace({
                 className={productsQuery.isFetching ? "is-spinning" : ""}
               />
             </button>
+            {canManage && tab === "products" && (
+              <button type="button" className="mw-btn" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setPanel({ mode: "category-form", category: null }); }}>
+                <Plus size={15} />{t("menu.workspace.create.category")}
+              </button>
+            )}
             {canManage && (
               <button
                 type="button"
                 className="mw-btn is-primary"
-                onClick={primaryAction.run}
+                onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); primaryAction.run(); }}
               >
                 <Plus size={15} />
                 {primaryAction.label}
@@ -923,6 +935,8 @@ function MenuWorkspace({
                       )}
 
                       <ProductRows
+                        pageResetKey={JSON.stringify({ ...filters, search })}
+                        onPageChange={() => setSelection(new Set())}
                         products={visible}
                         states={states}
                         stationById={stationById}
@@ -944,13 +958,14 @@ function MenuWorkspace({
                           })
                         }
                         onOpenActions={(product) =>
-                          setPanel(editProductPanel(product))
+                          canManage && setPanel(editProductPanel(product))
                         }
                       />
                     </section>
 
                     {panel.mode === "product-form" ? (
                       <ProductForm
+                        key={panel.productId ?? "new-product"}
                         responsiveDialog
                         draft={
                           restoredDraft?.panel === panel
@@ -962,17 +977,23 @@ function MenuWorkspace({
                         }
                         saveBlockedReason={restoreBlockedReason}
                         values={panel.values}
+                        initialCategoryId={["ALL", "none"].includes(filters.categoryId) ? "" : filters.categoryId}
+                        persistedProduct={products.find(product => product.id === panel.productId) ?? null}
+                        token={token}
+                        canViewInventory={canViewInventory}
+                        canManageInventory={canManageInventory}
                         editing={panel.productId !== null}
                         categories={categories}
                         stations={stations}
                         saving={saving}
                         onSave={saveProduct}
                         onCancel={() =>
-                          setPanel({ mode: "detail", productId: selectedId })
+                          setPanel({ mode: "detail", productId: panel.mode === "product-form" ? panel.productId : null }, true)
                         }
                       />
                     ) : panel.mode === "category-form" ? (
                       <CategoryForm
+                        key={panel.category?.id ?? "new-category"}
                         responsiveDialog
                         draft={
                           restoredDraft?.panel === panel
@@ -987,11 +1008,12 @@ function MenuWorkspace({
                         saving={saving}
                         onSave={saveCategory}
                         onCancel={() =>
-                          setPanel({ mode: "detail", productId: selectedId })
+                          setPanel({ mode: "detail", productId: null }, true)
                         }
                       />
                     ) : (
                       <ProductInspector
+                        key={selected?.id ?? "empty"}
                         token={token}
                         canViewInventory={canViewInventory}
                         canManageInventory={canManageInventory}
@@ -1056,96 +1078,6 @@ function MenuWorkspace({
         )}
       </section>
     </RemoteDataGroup>
-  );
-}
-
-/**
- * Corpo da lista.
- *
- * Separado para que `content-visibility` tenha um contêiner estável: com mil
- * produtos, deixar o navegador pular a renderização do que está fora da tela é
- * o que mantém a rolagem fluida sem uma biblioteca de virtualização — e sem
- * quebrar Ctrl+F, que é como o operador realmente procura.
- */
-function ProductRows({
-  products,
-  states,
-  stationById,
-  loading,
-  hasProducts,
-  filtered,
-  canManage,
-  selectedId,
-  selection,
-  onSelect,
-  onToggleCheck,
-  onOpenActions,
-}: {
-  products: Product[];
-  states: Map<string, ProductState>;
-  stationById: Map<string, { id: string; name: string }>;
-  loading: boolean;
-  hasProducts: boolean;
-  filtered: boolean;
-  canManage: boolean;
-  selectedId: string | null;
-  selection: Set<string>;
-  onSelect: (product: Product) => void;
-  onToggleCheck: (product: Product) => void;
-  onOpenActions: (product: Product) => void;
-}) {
-  const { t } = useTranslation();
-
-  if (loading) {
-    return (
-      <div className="mw-rows is-loading" role="status">
-        <span className="ros-sr-only">{t("menu.workspace.list.loading")}</span>
-        {[0, 1, 2, 3, 4, 5].map((index) => (
-          <div key={index} className="mw-row is-skeleton" />
-        ))}
-      </div>
-    );
-  }
-
-  if (products.length === 0) {
-    const scope = !hasProducts
-      ? "emptyCatalog"
-      : filtered
-        ? "emptyFiltered"
-        : "emptyCategory";
-    return (
-      <div className="mw-empty">
-        <strong>{t(`menu.workspace.list.${scope}.title`)}</strong>
-        <span>{t(`menu.workspace.list.${scope}.body`)}</span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="mw-rows" role="rowgroup">
-      {products.map((product) => {
-        const state = states.get(product.id);
-        if (!state) return null;
-        return (
-          <ProductRow
-            key={product.id}
-            product={product}
-            state={state}
-            stationName={
-              product.kitchenStationId
-                ? (stationById.get(product.kitchenStationId)?.name ?? null)
-                : null
-            }
-            selected={product.id === selectedId}
-            checked={selection.has(product.id)}
-            canManage={canManage}
-            onSelect={() => onSelect(product)}
-            onToggleCheck={() => onToggleCheck(product)}
-            onOpenActions={() => onOpenActions(product)}
-          />
-        );
-      })}
-    </div>
   );
 }
 

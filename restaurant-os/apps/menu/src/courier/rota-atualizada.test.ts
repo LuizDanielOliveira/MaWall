@@ -203,7 +203,7 @@ test("o aviso azul: regiao da corrida e revisao, hora, tiradas e o Ok (Entendi);
   assert.ok(region.startsWith(`<section class="crun-plan" data-key="plan:${RUN}:2">`));
   // O desenho v2: titulo curto e, embaixo, quando a loja mudou.
   assert.ok(region.includes("<h2>Rota atualizada</h2>"));
-  assert.ok(region.includes("A loja mudou sua saída às 20:10."));
+  assert.ok(region.includes("Saída alterada pela loja às 20:10."));
   assert.ok(
     region.includes("<p>#D-1043 foi cancelada — não vá até lá. Traga o pedido de volta.</p>"),
   );

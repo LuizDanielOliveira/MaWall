@@ -308,7 +308,7 @@ test("o alerta de dinheiro preso abre a linha, e nao a propria central", () => {
   // operador clicaria para voltar exatamente para onde ja esta.
   assert.match(
     alertas,
-    /<a className="atw-ctx-primary" href=\{stuckHref\}>/,
+    /<a\s+className="atw-ctx-primary"\s+href=\{stuckHref\}/,
     "a acao principal do alerta nao aponta para a cobranca presa",
   );
 

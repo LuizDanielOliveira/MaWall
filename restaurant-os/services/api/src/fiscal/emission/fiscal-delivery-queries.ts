@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../database/prisma.service';
 import type { FiscalScope } from './fiscal-sale';
+import { fiscalIfoodBillQueries } from './fiscal-ifood-queries';
 
 /** Estados disjuntos usados pela passada fiscal e pelo aviso de CPF pendente. */
 export function fiscalDeliveryDueStates(): Prisma.Sql[] {
@@ -56,6 +57,18 @@ export async function deliveriesAwaitingRecipient(
         ORDER BY COALESCE(d."dispatchedAt", b."closedAt"), b."id" LIMIT ${limit}
       `,
     ),
+  );
+  queues.push(
+    ...(await Promise.all(
+      fiscalIfoodBillQueries(scope, enabledAt, now, {
+        limit,
+        missingRecipient: true,
+      }).map((query) =>
+        prisma.$queryRaw<Array<{ id: string; saleAt: Date; count: number }>>(
+          query,
+        ),
+      ),
+    )),
   );
   return {
     count: queues.reduce((total, rows) => total + (rows[0]?.count ?? 0), 0),

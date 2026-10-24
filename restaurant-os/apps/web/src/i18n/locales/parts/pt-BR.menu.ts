@@ -1,6 +1,40 @@
 // Loaded with the route that uses this namespace.
 const menu = {
   menu: {
+    editor: {
+      "sections": "Seções do produto",
+      "tabs": {
+            "data": "Dados",
+            "media": "Mídia",
+            "composition": "Composição",
+            "modifiers": "Complementos",
+            "fiscal": "Fiscal"
+      },
+      "discardTitle": "Descartar alterações?",
+      "discardDescription": "Há alterações que ainda não foram salvas. Você pode continuar editando ou descartá-las para sair.",
+      "keepEditing": "Continuar editando",
+      "discard": "Descartar e sair",
+      "saveFirst": "Salve os dados do produto para configurar esta seção.",
+      "loading": "Carregando…",
+      "noMedia": "Este produto ainda não tem fotos ou vídeo.",
+      "searchCategories": "Buscar categoria",
+      "noCategories": "Nenhuma categoria encontrada.",
+      "editProduct": "Editar {{name}}",
+      "pagination": "Páginas do catálogo",
+      "page": "{{page}} de {{pages}} · {{total}} produtos",
+      "previous": "Anterior",
+      "next": "Próxima",
+      "recipeLoadFailed": "Não foi possível carregar a composição. Tente novamente antes de editar.",
+      "ingredientsLoadFailed": "Não foi possível carregar os insumos. Seu rascunho foi mantido.",
+      "retry": "Tentar novamente",
+      "searchIngredients": "Buscar insumo por nome",
+      "ingredientRow": "Insumo {{row}}",
+      "moreIngredients": "Carregar mais insumos",
+      "noIngredients": "Nenhum insumo encontrado. Ajuste a busca ou cadastre-o no Estoque.",
+      "recipeChanged": "A composição mudou enquanto você editava. Seu rascunho foi mantido. Copie o necessário e cancele para revisar a versão atual.",
+      "saveOtherSections": "Salve ou cancele as alterações de Composição, Complementos ou Fiscal antes de salvar os dados.",
+      "pendingChanges": "Alterações não salvas"
+},
     draftResume: {
       confirming: "Rascunho recuperado. Reconecte e aguarde a confirmação do cadastro atual antes de salvar.",
       changed: "O cadastro mudou ou foi removido enquanto esta tela estava fechada. Seu texto foi mantido para consulta; copie o necessário, cancele e reabra o cadastro para revisar antes de salvar.",

@@ -49,6 +49,23 @@ consulta PSP, reembolso, redrive ou alteração de RefundIntent/PaymentCharge.
 
 ## Preview e apply
 
+No painel, abra **Plataforma → Encerrar notificações antigas da outbox**. A seção
+começa recolhida e carrega seu código somente ao abrir; nenhuma consulta ou
+disposição é enviada até uma ação do operador. Informe tenant, filial, IDs exatos,
+identificador/hash do change record e motivo. Use **Conferir prévia somente leitura**,
+compare eventos, provas e hashes com o documento aprovado, digite a confirmação
+exata do servidor e marque a confirmação de aprovação humana. O botão **Encerrar
+somente estas notificações** usa o fluxo central de segundo fator do painel.
+
+Alterar os campos invalida a prévia; troca de sessão ou autorização impede usar
+uma revisão antiga. Se o resultado do envio ficar incerto, mantenha a tela aberta:
+**Repetir a mesma tentativa** preserva corpo e `Idempotency-Key` em memória, inclusive
+ao recolher a seção. Não recarregue nem navegue para criar uma nova tentativa; se a
+sessão ou a página for encerrada, investigue o resultado antes de reiniciar o fluxo.
+Recusa por prova alterada exige nova leitura e revisão. Guarde o recibo confirmado
+no change record e siga a conferência operacional abaixo. A tela não aprova o
+documento nem substitui a autorização por lote exigida neste procedimento.
+
 Use a API administrativa autenticada (mesmo protocolo de sessão/CSRF do painel).
 Primeiro `POST /platform/outbox/notifications/preview`:
 

@@ -2,6 +2,7 @@ import type { OrderOrigin, PaymentMethod } from '@prisma/client';
 import {
   fiscalTaxIssues,
   fiscalTaxRulesValidity,
+  isFiscalTaxPeriodIssue,
   type FiscalTaxContext,
 } from '../fiscal-tax-rules';
 import { calculateNfceItemTaxes, NfceTaxCalculationError } from './nfce-tax';
@@ -33,6 +34,9 @@ import {
   PAYMENT_RULES,
   cardGroupFor,
   onlineCardTPag,
+  ifoodPaymentGroup,
+  NfceIfoodPaymentError,
+  type NfceIfoodPaymentEvidence,
   type CardGroup,
   type CardIntegrationDowngrade,
   type NfceCardEvidence,
@@ -78,9 +82,8 @@ export type NfceChannel = 'DINE_IN' | 'COUNTER' | 'TAKEAWAY' | 'DELIVERY';
 /**
  * De onde veio o pedido (`Order.origin`). Decide o intermediador: o salao e
  * o link proprio da loja vendem sem intermediador (indIntermed 0); o iFood e
- * intermediador (indIntermed 1, com CNPJ e cadastro dele), e a nota do pedido
- * do iFood esta fora deste plano (decisao do dono, secao 7): e recusada com
- * codigo proprio, qualquer que seja o pagamento.
+ * intermediador (indIntermed 1, com CNPJ e cadastro dele). A venda iFood exige
+ * snapshot fiscal reconciliado; o repasse contabil nao define a tributacao.
  */
 export type NfceOrigin = OrderOrigin;
 
@@ -106,6 +109,8 @@ export type NfceProductLine = {
   quantity: number;
   /** O total que a conta cobrou; o unitario da nota sai dele. */
   totalCents: number;
+  /** Discount assigned to this line, before any bill-wide discount. */
+  discountCents?: number;
   /** A excecao do produto (nulo herda tudo). */
   productCodes: Partial<ProductFiscalCodes> | null;
   categoryCodes: Partial<FiscalCodes> | null;
@@ -120,6 +125,7 @@ export type NfceFeeLine = {
   kind: 'DELIVERY_FEE' | 'RESIDUAL';
   description: string;
   totalCents: number;
+  discountCents?: number;
 };
 
 export type NfceLine = NfceProductLine | NfceFeeLine;
@@ -143,7 +149,8 @@ export type NfceRecipient = {
 };
 
 export type NfcePayment = {
-  method: PaymentMethod;
+  method: PaymentMethod | 'IFOOD';
+  ifood?: NfceIfoodPaymentEvidence | null;
   /**
    * O valor que entrou na conta, ja liquido de estorno. O pagamento estornado
    * por inteiro (zero, sem troco) sai da nota e fica no ajuste
@@ -163,6 +170,13 @@ export type NfceSale = {
   issuedAt: Date;
   channel: NfceChannel;
   origin: NfceOrigin;
+  marketplace?: {
+    provider: 'IFOOD';
+    merchantId: string;
+    orderId: string;
+    intermediaryCnpj: string;
+    sourceChecksum: string;
+  };
   emitter: NfceEmitter;
   lines: NfceLine[];
   serviceFeeCents: number;
@@ -231,6 +245,10 @@ export type NfceBuildResult = {
 export const NFCE_BUILD_ERROR = {
   REF_INVALID: 'FISCAL_NFCE_REF_INVALID',
   ORIGIN_OUT_OF_SCOPE: 'FISCAL_NFCE_ORIGIN_OUT_OF_SCOPE',
+  MARKETPLACE_INVALID: 'FISCAL_NFCE_MARKETPLACE_INVALID',
+  IFOOD_PAYMENT_EVIDENCE_REQUIRED:
+    'FISCAL_NFCE_IFOOD_PAYMENT_EVIDENCE_REQUIRED',
+  TAX_PERIOD_BLOCKED: 'FISCAL_NFCE_TAX_PERIOD_BLOCKED',
   EMITTER_INVALID: 'FISCAL_NFCE_EMITTER_INVALID',
   AMOUNT_INVALID: 'FISCAL_NFCE_AMOUNT_INVALID',
   LINE_INVALID: 'FISCAL_NFCE_LINE_INVALID',
@@ -319,6 +337,7 @@ type DraftItem = {
   description: string;
   quantity: number;
   totalCents: number;
+  discountCents: number;
   codes: FiscalCodes;
   gtin: string | null;
   where: { lineIndex?: number; line?: NonProductLineKey };
@@ -378,11 +397,14 @@ function checkItemCodes(
     );
   }
   const issues = fiscalTaxIssues(codes, taxRegime, context);
-  if (issues.some((issue) => issue.reason === 'TAX_RULES_YEAR_UNSUPPORTED')) {
-    throw new NfceBuildError(
-      NFCE_BUILD_ERROR.TAX_RULES_YEAR_UNSUPPORTED,
-      where,
-    );
+  const periodIssues = issues.filter((issue) =>
+    isFiscalTaxPeriodIssue(issue.reason),
+  );
+  if (periodIssues.length > 0) {
+    throw new NfceBuildError(NFCE_BUILD_ERROR.TAX_PERIOD_BLOCKED, {
+      ...where,
+      fields: periodIssues.map((issue) => issue.reason),
+    });
   }
   if (issues.length > 0) {
     throw new NfceBuildError(NFCE_BUILD_ERROR.ITEM_TAX_CONFIGURATION_INVALID, {
@@ -503,19 +525,44 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
   if (typeof sale.ref !== 'string' || !isFocusRef(sale.ref)) {
     throw new NfceBuildError(NFCE_BUILD_ERROR.REF_INVALID);
   }
-  if (sale.origin !== 'INTERNAL' && sale.origin !== 'PUBLIC_LINK') {
+  if (!['INTERNAL', 'PUBLIC_LINK', 'IFOOD'].includes(sale.origin)) {
     throw new NfceBuildError(NFCE_BUILD_ERROR.ORIGIN_OUT_OF_SCOPE);
+  }
+  const marketplace = sale.marketplace;
+  if (sale.origin === 'IFOOD') {
+    if (
+      !marketplace ||
+      marketplace.provider !== 'IFOOD' ||
+      typeof marketplace.intermediaryCnpj !== 'string' ||
+      !isValidCnpj(marketplace.intermediaryCnpj) ||
+      typeof marketplace.merchantId !== 'string' ||
+      !/^[A-Za-z0-9_-]{2,60}$/u.test(marketplace.merchantId) ||
+      typeof marketplace.orderId !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,80}$/u.test(marketplace.orderId) ||
+      typeof marketplace.sourceChecksum !== 'string' ||
+      !/^[a-f0-9]{64}$/u.test(marketplace.sourceChecksum) ||
+      sale.payments.some((payment) => payment.method !== 'IFOOD')
+    ) {
+      throw new NfceBuildError(NFCE_BUILD_ERROR.MARKETPLACE_INVALID);
+    }
+  } else if (
+    marketplace ||
+    sale.payments.some((payment) => payment.method === 'IFOOD')
+  ) {
+    throw new NfceBuildError(NFCE_BUILD_ERROR.MARKETPLACE_INVALID);
   }
   const emitter = checkEmitter(sale.emitter);
   const taxRules = fiscalTaxRulesValidity({
     state: emitter.state,
     date: sale.issuedAt,
+    taxRegime: emitter.taxRegime,
   });
-  if (taxRules.status === 'UNSUPPORTED') {
-    throw new NfceBuildError(NFCE_BUILD_ERROR.TAX_RULES_YEAR_UNSUPPORTED, {
+  if (taxRules.status === 'BLOCKED') {
+    throw new NfceBuildError(NFCE_BUILD_ERROR.TAX_PERIOD_BLOCKED, {
       taxRulesVersion: taxRules.version,
       supportedThrough: taxRules.supportedThrough,
-      emissionDate: taxRules.emissionDate!,
+      ...(taxRules.emissionDate ? { emissionDate: taxRules.emissionDate } : {}),
+      fields: taxRules.blockers.map((blocker) => blocker.reason),
     });
   }
   const homologation = sale.emitter.sefazEnvironment === 'HOMOLOGACAO';
@@ -532,10 +579,11 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
     line: NonProductLineKey,
     cents: number,
     description: string | null,
+    lineDiscountCents = 0,
   ) => {
     const mode = lineMode(sale.emitter, line);
     if (mode === 'OTHER_EXPENSES') {
-      otherExpensesCents += cents;
+      otherExpensesCents += cents - lineDiscountCents;
     } else if (mode === 'ITEM') {
       const codes = pickFiscalCodes(sale.emitter.nonProductLineCodes?.[line]);
       checkItemCodes(
@@ -549,18 +597,27 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
         description: description ?? LINE_DESCRIPTION[line],
         quantity: 1,
         totalCents: cents,
+        discountCents: lineDiscountCents,
         codes,
         gtin: null,
         where: { line },
       });
     } else {
-      omittedCents += cents;
-      adjustments.push({ kind: 'LINE_OMITTED', line, cents });
+      omittedCents += cents - lineDiscountCents;
+      adjustments.push({
+        kind: 'LINE_OMITTED',
+        line,
+        cents: cents - lineDiscountCents,
+      });
     }
   };
 
   sale.lines.forEach((line, lineIndex) => {
-    if (!isCents(line.totalCents)) {
+    if (
+      !isCents(line.totalCents) ||
+      !isCents(line.discountCents ?? 0) ||
+      (line.discountCents ?? 0) > line.totalCents
+    ) {
       throw new NfceBuildError(NFCE_BUILD_ERROR.LINE_INVALID, { lineIndex });
     }
     if (line.totalCents === 0) {
@@ -572,6 +629,7 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
         line.kind,
         line.totalCents,
         line.kind === 'RESIDUAL' ? nfceText(line.description, 120) : null,
+        line.discountCents ?? 0,
       );
       return;
     }
@@ -596,6 +654,7 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
       description,
       quantity: line.quantity,
       totalCents: line.totalCents,
+      discountCents: line.discountCents ?? 0,
       codes,
       gtin,
       where: { lineIndex },
@@ -616,9 +675,25 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
     changeCents: number;
     tPag: string;
     group: CardGroup | null;
+    description?: string;
   }> = [];
   sale.payments.forEach((payment, paymentIndex) => {
-    const rule = PAYMENT_RULES[payment.method];
+    let ifood: ReturnType<typeof ifoodPaymentGroup> | null = null;
+    if (payment.method === 'IFOOD') {
+      try {
+        ifood = ifoodPaymentGroup(payment.ifood);
+      } catch (error) {
+        if (!(error instanceof NfceIfoodPaymentError)) throw error;
+        throw new NfceBuildError(
+          error.reason === 'EVIDENCE_REQUIRED'
+            ? NFCE_BUILD_ERROR.IFOOD_PAYMENT_EVIDENCE_REQUIRED
+            : NFCE_BUILD_ERROR.PAYMENT_OUT_OF_SCOPE,
+          { paymentIndex },
+        );
+      }
+    }
+    const rule =
+      payment.method === 'IFOOD' ? ifood!.rule : PAYMENT_RULES[payment.method];
     if (!rule) {
       throw new NfceBuildError(NFCE_BUILD_ERROR.PAYMENT_OUT_OF_SCOPE, {
         paymentIndex,
@@ -636,7 +711,7 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
         paymentIndex,
       });
     }
-    if (changeCents > 0 && payment.method !== 'CASH') {
+    if (changeCents > 0 && !(rule.kind === 'MONEY' && rule.tPag === '01')) {
       throw new NfceBuildError(NFCE_BUILD_ERROR.CHANGE_NOT_CASH, {
         paymentIndex,
       });
@@ -665,10 +740,12 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
       payment.method === 'CARD_ONLINE'
         ? onlineCardTPag(payment.card)
         : rule.tPag;
-    const { group, downgrade } = cardGroupFor(rule, {
-      card: payment.card,
-      pix: payment.pix,
-    });
+    const { group, downgrade } = ifood
+      ? { group: ifood.group, downgrade: null }
+      : cardGroupFor(rule, {
+          card: payment.card,
+          pix: payment.pix,
+        });
     if (downgrade) {
       adjustments.push({
         kind: 'CARD_NOT_INTEGRATED',
@@ -682,6 +759,7 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
       changeCents,
       tPag,
       group,
+      ...(ifood?.description ? { description: ifood.description } : {}),
     });
   });
   if (courtesyCents > 0) {
@@ -696,10 +774,15 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
   // cobriu taxa (a cortesia de uma conta inteira, com o servico): sai das
   // outras despesas e, depois, da taxa fora da nota. Sobra alem disso e
   // desconto maior que a conta, e e recusado.
-  const weights = items.map((item) => item.totalCents);
-  const productsCents = weights.reduce((acc, cents) => acc + cents, 0);
+  const weights = items.map((item) => item.totalCents - item.discountCents);
+  const productsCents = items.reduce((acc, item) => acc + item.totalCents, 0);
+  const assignedDiscountCents = items.reduce(
+    (acc, item) => acc + item.discountCents,
+    0,
+  );
   const discountCents = sale.discountCents + courtesyCents;
-  const itemsDiscountCents = Math.min(discountCents, productsCents);
+  const remainingItemsCents = productsCents - assignedDiscountCents;
+  const itemsDiscountCents = Math.min(discountCents, remainingItemsCents);
   const excessCents = discountCents - itemsDiscountCents;
   const fromOtherCents = Math.min(excessCents, otherExpensesCents);
   const fromOmittedCents = Math.min(excessCents - fromOtherCents, omittedCents);
@@ -715,9 +798,18 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
   }
   otherExpensesCents -= fromOtherCents;
   omittedCents -= fromOmittedCents;
-  const discounts = apportionCents(itemsDiscountCents, weights);
-  const others = apportionCents(otherExpensesCents, weights);
-  const totalCents = productsCents - itemsDiscountCents + otherExpensesCents;
+  const discounts = apportionCents(itemsDiscountCents, weights).map(
+    (cents, index) => cents + items[index].discountCents,
+  );
+  const others = apportionCents(
+    otherExpensesCents,
+    remainingItemsCents > 0 ? weights : items.map((item) => item.totalCents),
+  );
+  const totalCents =
+    productsCents -
+    assignedDiscountCents -
+    itemsDiscountCents +
+    otherExpensesCents;
   if (totalCents <= 0) {
     throw new NfceBuildError(NFCE_BUILD_ERROR.NON_POSITIVE_TOTAL);
   }
@@ -781,6 +873,7 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
         item.codes,
         emitter.taxRegime,
         item.totalCents - discounts[index] + others[index],
+        { date: sale.issuedAt, state: emitter.state },
       );
     } catch (error) {
       if (!(error instanceof NfceTaxCalculationError)) throw error;
@@ -829,6 +922,9 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
     .map((payment) => ({
       forma_pagamento: payment.tPag,
       valor_pagamento: centsToDecimal(payment.cents + payment.changeCents),
+      ...(payment.description
+        ? { descricao_pagamento: payment.description }
+        : {}),
       ...(payment.group ?? {}),
     }));
   const changeCents = money.reduce(
@@ -841,9 +937,15 @@ export function buildNfceBody(sale: NfceSale): NfceBuildResult {
     data_emissao: issuedAtForState(sale.issuedAt, emitter.state),
     natureza_operacao: NATUREZA,
     presenca_comprador: String(presenceIndicator),
-    // So salao e link proprio chegam aqui (o iFood e recusado no comeco):
-    // entrega sem intermediador (indIntermed 0).
-    ...(delivery ? { indicador_intermediario: '0' } : {}),
+    ...(marketplace
+      ? {
+          indicador_intermediario: '1',
+          cnpj_intermediario: normalizeCnpj(marketplace.intermediaryCnpj),
+          id_intermediario: marketplace.merchantId,
+        }
+      : delivery
+        ? { indicador_intermediario: '0' }
+        : {}),
     modalidade_frete: '9',
     local_destino: '1',
     ...recipient,

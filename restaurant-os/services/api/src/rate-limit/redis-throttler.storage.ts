@@ -11,6 +11,7 @@ import { JwtService } from '@nestjs/jwt';
 import {
   type ThrottlerModuleOptions,
   type ThrottlerOptionsFactory,
+  ThrottlerException,
   ThrottlerStorageService,
   type ThrottlerStorage,
 } from '@nestjs/throttler';
@@ -21,6 +22,19 @@ import { MetricsService } from '../observability/metrics.service';
 import { safeErrorDescriptor } from '../observability/safe-log';
 import { ipBucketOf } from '../security/client-ip';
 import { createHash } from 'node:crypto';
+import { PrismaService } from '../database/prisma.service';
+import { TenantContextService } from '../database/tenant-context.service';
+import {
+  checkCourierRun,
+  COURIER_LINK_TOKEN_PATTERN,
+  hashRunToken,
+  runTokenMatches,
+} from '../delivery/courier-run';
+import {
+  COURIER_POSITION_IP_LOOKUP_LIMIT,
+  COURIER_POSITION_RATE_LIMIT_KEY,
+  COURIER_POSITION_RATE_LIMIT_WINDOW_MS,
+} from './courier-position-rate-limit.decorator';
 import {
   RATE_LIMIT_FAILURE_MODE_KEY,
   type RateLimitFailureMode,
@@ -254,6 +268,7 @@ type ThrottledRequest = {
   cookies?: Record<string, unknown>;
   ip?: string;
   socket?: { remoteAddress?: string };
+  params?: Record<string, unknown>;
 };
 
 /** Mesma precedencia do `JwtAuthGuard`: cookie httpOnly, depois Bearer. */
@@ -283,6 +298,8 @@ export class RedisThrottlerOptionsFactory
     metrics: MetricsService,
     private readonly reflector: Reflector,
     private readonly jwtService?: JwtService,
+    private readonly prisma?: PrismaService,
+    private readonly tenantContext?: TenantContextService,
   ) {
     this.storage = new RedisThrottlerStorage(configService, metrics);
   }
@@ -363,6 +380,79 @@ export class RedisThrottlerOptionsFactory
     return typeof reason === 'string' && reason.length > 0;
   }
 
+  private async courierPositionSubject(
+    req: ThrottledRequest,
+    context: ExecutionContext,
+    ipBucket: string,
+  ): Promise<string> {
+    // A malformed/rotating token cannot buy unlimited database lookups. This
+    // separate, bounded IP budget runs BEFORE token resolution. Other public
+    // routes and the global quota retain their existing limits and trackers.
+    const lookupQuota = await this.storage.increment(
+      buildSharedRateLimitKey({
+        controller: context.getClass().name,
+        handler: context.getHandler().name,
+        throttlerName: 'courier-position-ip',
+        tracker: ipBucket,
+        failureMode: 'degraded',
+      }),
+      COURIER_POSITION_RATE_LIMIT_WINDOW_MS,
+      COURIER_POSITION_IP_LOOKUP_LIMIT,
+      COURIER_POSITION_RATE_LIMIT_WINDOW_MS,
+      'courier-position-ip',
+    );
+    if (lookupQuota.isBlocked) {
+      context
+        .switchToHttp()
+        .getResponse<{ header(name: string, value: number): void }>()
+        .header('Retry-After', lookupQuota.timeToBlockExpire);
+      throw new ThrottlerException();
+    }
+    const token = req.params?.token;
+    if (
+      typeof token !== 'string' ||
+      !COURIER_LINK_TOKEN_PATTERN.test(token) ||
+      !this.prisma ||
+      !this.tenantContext
+    )
+      return ipBucket;
+
+    const row = await this.tenantContext.runWithSystemScope(
+      {
+        name: 'courier-link-resolution',
+        owner: 'RedisThrottlerOptionsFactory.courierPositionSubject',
+        reason: 'Resolver somente a identidade da cota da telemetria pública',
+      },
+      () =>
+        this.prisma!.courierRunToken.findUnique({
+          where: { tokenHash: hashRunToken(token) },
+          select: {
+            id: true,
+            tenantId: true,
+            branchId: true,
+            courierId: true,
+            tokenHash: true,
+            expiresAt: true,
+            revokedAt: true,
+            courier: { select: { isActive: true } },
+          },
+        }),
+    );
+    const matches = runTokenMatches(
+      token,
+      row?.tokenHash ?? hashRunToken('courier-link:absent'),
+    );
+    if (!row || !matches || !row.courier.isActive || !checkCourierRun(row).ok)
+      return ipBucket;
+
+    // This selects a quota, never authorizes the request. The normal public
+    // guard still checks revocation/expiry and binds tenant context afterward.
+    // No positive cache: revocation is observed on the next request.
+    return `courier-position:${createHash('sha256')
+      .update([row.tenantId, row.branchId, row.courierId, row.id].join(':'))
+      .digest('hex')}`;
+  }
+
   createThrottlerOptions(): ThrottlerModuleOptions {
     return {
       storage: this.storage,
@@ -374,6 +464,14 @@ export class RedisThrottlerOptionsFactory
          * o que nao se le cai no balde `unknown` de sempre.
          */
         const bucket = ipBucketOf(req.ip ?? req.socket?.remoteAddress);
+        if (
+          context &&
+          this.reflector.getAllAndOverride<boolean>(
+            COURIER_POSITION_RATE_LIMIT_KEY,
+            [context.getHandler(), context.getClass()],
+          ) === true
+        )
+          return this.courierPositionSubject(req, context, bucket);
         // Sem token nao ha o que verificar: o caminho anonimo segue sincrono.
         if (!accessTokenOf(req)) return bucket;
         return this.authenticatedSubject(req, context).then((subject) =>

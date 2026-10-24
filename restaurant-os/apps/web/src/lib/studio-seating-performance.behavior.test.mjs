@@ -99,6 +99,30 @@ test('guest arrival, identity, transfer and departure preserve the existing furn
   assert.equal(furnitureDisposals, originals.length, 'superseded baked buffers are released once');
 });
 
+test('full-detail furniture shares exact vertices without dropping triangles or physical finishes', async t => {
+  const h = await fixture(t);
+  const scene = await h.render({ ...props, occupiedSeats: 4, guestIndices: [0, 1, 2, 3] });
+  let expandedBytes = 0, indexedBytes = 0, vertices = 0, references = 0;
+  for (const mesh of meshes(scene)) {
+    const geometry = mesh.geometry;
+    const position = geometry.getAttribute('position');
+    const count = geometry.index?.count ?? position.count;
+    assert.equal(count % 3, 0, 'the original ordered triangles remain complete');
+    vertices += position.count;
+    references += count;
+    for (const attribute of Object.values(geometry.attributes)) {
+      assert.equal(attribute.count, position.count, 'all surface attributes use the same exact indexing');
+      indexedBytes += attribute.array.byteLength;
+      expandedBytes += count * attribute.itemSize * attribute.array.BYTES_PER_ELEMENT;
+    }
+    indexedBytes += geometry.index?.array.byteLength ?? 0;
+    if (geometry.index) assert.equal(geometry.index.array.some(index => index >= position.count), false);
+  }
+  t.diagnostic(JSON.stringify({ fullDetailVertices: vertices, triangleReferences: references, expandedBytes, indexedBytes, savedPercent: 100 * (1 - indexedBytes / expandedBytes) }));
+  assert.ok(indexedBytes < expandedBytes * .85, 'four-chair full-detail furniture must actually save storage, not add indices to unique vertices');
+  assert.ok(vertices < references, 'shared vertices reduce repeated vertex shader inputs');
+});
+
 test('retained Activity rebuilds released batches on reveal and unmount releases the final buffers', async t => {
   const h = await fixture(t);
   let scene = await h.render({ ...props, occupiedSeats: 2 });

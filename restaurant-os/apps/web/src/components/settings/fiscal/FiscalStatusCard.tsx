@@ -428,6 +428,14 @@ export function FiscalStatusCard({
         ) : null}
       </div>
 
+      {groups.regulator.length > 0 ? (
+        <div className="fsc-todo" data-fiscal-regulatory-pending>
+          <h4>{t("fiscal.blockers.regulatorTitle")}</h4>
+          <p className="fsc-muted">{t("fiscal.blockers.regulatorHint")}</p>
+          <ul className="fsc-todo__list">{groups.regulator.map(item)}</ul>
+        </div>
+      ) : null}
+
       {groups.mawall.length > 0 ? (
         <div className="fsc-todo is-mawall">
           <h4>{t("fiscal.blockers.mawallTitle")}</h4>

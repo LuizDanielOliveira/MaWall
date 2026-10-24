@@ -139,6 +139,7 @@ export interface MapboxMap {
   setStyle(style: string, options?: { diff?: boolean }): void;
   getStyle(): unknown;
   /** Config do estilo flagship (basemap): lightPreset, show3dObjects, etc. */
+  getConfigProperty?(importId: string, configName: string): unknown;
   setConfigProperty(
     importId: string,
     configName: string,

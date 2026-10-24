@@ -231,7 +231,7 @@ test("a idade em minutos trunca o segundo, e a hora cheia troca a unidade", () =
 test("posicao fresca nao produz frase de idade", () => {
   const vivo = {
     position: { lat: -23.56, lng: -46.64 },
-    lastPositionAt: new Date(T0 - 300 * MIN).toISOString(),
+    lastPositionAt: new Date(T0 - MIN).toISOString(),
   };
   const estado = courierPositionState(vivo, T0);
   assert.equal(estado.live, true);

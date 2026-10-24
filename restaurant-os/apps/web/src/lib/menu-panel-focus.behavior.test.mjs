@@ -75,7 +75,7 @@ for (const opening of ["Enter", " "]) test(`responsive inspector: ${opening} mov
 for (const [name, Form, props] of [
   ["product", ProductForm, { values: null, editing: false, categories: [], stations: [] }],
   ["category", CategoryForm, { category: null }],
-]) test(`${name} form: Escape retains draft, resize preserves state, explicit cancel restores its launcher`, async () => {
+]) test(`${name} form: Escape offers discard, resize preserves state, confirmed cancel restores its launcher`, async () => {
   query.matches = true;
   function App() {
     const [open, setOpen] = React.useState(false);
@@ -92,6 +92,9 @@ for (const [name, Form, props] of [
     const field = dialog.querySelector("input:not([type=checkbox])");
     await input(field, "Rascunho preservado"); field.focus(); await key("Escape");
     assert.equal(field.isConnected, true); assert.equal(field.value, "Rascunho preservado");
+    assert.ok(document.querySelector(".mw-discard"));
+    await key("Escape");
+    assert.equal(document.querySelector(".mw-discard"), null);
     const close = dialog.querySelector("header button"); close.focus(); await key("Tab", true);
     assert.equal(dialog.contains(document.activeElement), true);
     const last = document.activeElement; assert.equal(last === close, false);
@@ -103,6 +106,7 @@ for (const [name, Form, props] of [
     field.focus(); await resize(true);
     assert.equal(dialog.getAttribute("role"), "dialog"); assert.equal(field.value, "Rascunho preservado");
     await click(close);
+    await click(document.querySelector(".mw-discard .is-danger"));
     assert.equal(view.element.querySelector(".menu-form-panel"), null);
     assert.equal(document.activeElement === launcher, true, "resize must not replace the original launcher with a removed form field");
     launcher.focus(); await click(launcher);

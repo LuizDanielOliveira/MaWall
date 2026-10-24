@@ -1,4 +1,6 @@
 import "./substrate.css";
+import "./inventory-workbench.css";
+import { InventoryLayer } from "./inventory-workspace";
 import { Minus, PackagePlus, Save, Scale, Trash2, X } from "lucide-react";
 import { formatCurrency } from "../../ui/formatters";
 import {
@@ -25,6 +27,7 @@ import {
   wasteReasonLabel,
 } from "./inventory.utils";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { useWorkspaceNavigationGuard } from "../../ui/use-workspace-navigation-guard";
 
 const units = Object.keys(unitLabel) as UnitOfMeasure[];
 const wasteReasons = Object.keys(wasteReasonLabel) as WasteReason[];
@@ -61,6 +64,8 @@ export function IngredientDialog({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (saving) return;
+    setError(null);
     const stock = Number(currentStock.replace(",", "."));
     const minimum = Number(minimumStock.replace(",", "."));
     const cost = parseInventoryMoney(averageCost);
@@ -69,7 +74,12 @@ export function IngredientDialog({
       setError(t("inventory.dialogs.ingredient.errors.nameRequired"));
       return;
     }
-    if (stock < 0 || minimum < 0 || cost < 0) {
+    if (
+      ![stock, minimum, cost].every(Number.isFinite) ||
+      stock < 0 ||
+      minimum < 0 ||
+      cost < 0
+    ) {
       setError(t("inventory.dialogs.ingredient.errors.valuesPositive"));
       return;
     }
@@ -94,89 +104,96 @@ export function IngredientDialog({
       }
       icon={<PackagePlus size={18} />}
       onClose={onClose}
+      saving={saving}
     >
-      <form className="inventory-form" onSubmit={submit}>
-        <label className="is-wide">
-          {t("inventory.dialogs.ingredient.name")}
-          <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={t("inventory.dialogs.ingredient.namePlaceholder")}
-            autoFocus
-          />
-        </label>
-        <label>
-          {t("inventory.dialogs.ingredient.unit")}
-          <select
-            value={unit}
-            disabled={Boolean(
-              ingredient &&
-              ingredient._count &&
-              (ingredient._count.recipeItems > 0 ||
-                ingredient._count.stockMovements > 0),
-            )}
-            onChange={(event) => setUnit(event.target.value as UnitOfMeasure)}
-          >
-            {units.map((value) => (
-              <option key={value} value={value}>
-                {unitLabel[value]}
-              </option>
-            ))}
-          </select>
-        </label>
-        {!ingredient && (
+      <form className="inventory-form" onSubmit={submit} aria-busy={saving}>
+        <fieldset className="inventory-form-fields" disabled={saving}>
+          <label className="is-wide">
+            {t("inventory.dialogs.ingredient.name")}
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder={t("inventory.dialogs.ingredient.namePlaceholder")}
+              autoFocus
+            />
+          </label>
           <label>
-            {t("inventory.dialogs.ingredient.initialStock")}
+            {t("inventory.dialogs.ingredient.unit")}
+            <select
+              value={unit}
+              disabled={Boolean(
+                ingredient &&
+                ingredient._count &&
+                (ingredient._count.recipeItems > 0 ||
+                  ingredient._count.stockMovements > 0),
+              )}
+              onChange={(event) => setUnit(event.target.value as UnitOfMeasure)}
+            >
+              {units.map((value) => (
+                <option key={value} value={value}>
+                  {unitLabel[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!ingredient && (
+            <label>
+              {t("inventory.dialogs.ingredient.initialStock")}
+              <input
+                type="number"
+                min="0"
+                step="0.001"
+                value={currentStock}
+                onChange={(event) => setCurrentStock(event.target.value)}
+              />
+            </label>
+          )}
+          <label>
+            {t("inventory.dialogs.ingredient.minStock")}
             <input
               type="number"
               min="0"
               step="0.001"
-              value={currentStock}
-              onChange={(event) => setCurrentStock(event.target.value)}
+              value={minimumStock}
+              onChange={(event) => setMinimumStock(event.target.value)}
             />
           </label>
-        )}
-        <label>
-          {t("inventory.dialogs.ingredient.minStock")}
-          <input
-            type="number"
-            min="0"
-            step="0.001"
-            value={minimumStock}
-            onChange={(event) => setMinimumStock(event.target.value)}
-          />
-        </label>
-        <label>
-          {t("inventory.dialogs.ingredient.avgCost")}
-          <input
-            value={averageCost}
-            inputMode="decimal"
-            onChange={(event) => setAverageCost(event.target.value)}
-          />
-        </label>
-        <label className="inventory-check is-wide">
-          <input
-            type="checkbox"
-            checked={isActive}
-            onChange={(event) => setIsActive(event.target.checked)}
-          />
-          <span>
-            <strong>{t("inventory.dialogs.ingredient.activeLabel")}</strong>
-            <small>{t("inventory.dialogs.ingredient.activeHint")}</small>
-          </span>
-        </label>
-        {error && <div className="inventory-form-error is-wide">{error}</div>}
-        <footer className="is-wide">
-          <button type="button" onClick={onClose}>
-            {t("inventory.dialogs.common.cancel")}
-          </button>
-          <button type="submit" className="is-primary" disabled={saving}>
-            <Save size={15} />
-            {saving
-              ? t("inventory.dialogs.common.saving")
-              : t("inventory.dialogs.common.save")}
-          </button>
-        </footer>
+          <label>
+            {t("inventory.dialogs.ingredient.avgCost")}
+            <input
+              value={averageCost}
+              inputMode="decimal"
+              onChange={(event) => setAverageCost(event.target.value)}
+            />
+          </label>
+          <label className="inventory-check is-wide">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(event) => setIsActive(event.target.checked)}
+            />
+            <span>
+              <strong>{t("inventory.dialogs.ingredient.activeLabel")}</strong>
+              <small>{t("inventory.dialogs.ingredient.activeHint")}</small>
+            </span>
+          </label>
+          {error && (
+            <div role="alert" className="inventory-form-error is-wide">
+              {error}
+            </div>
+          )}
+          <footer className="is-wide">
+            <button type="button" data-inventory-close onClick={onClose}>
+              {t("inventory.dialogs.common.cancel")}
+            </button>
+            <button type="submit" className="is-primary" disabled={saving}>
+              <Save size={15} />
+              {saving
+                ? t("inventory.dialogs.common.saving")
+                : t("inventory.dialogs.common.save")}
+            </button>
+          </footer>
+        </fieldset>
       </form>
     </DialogShell>
   );
@@ -233,13 +250,19 @@ export function StockActionDialog({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (saving) return;
+    setError(null);
     const amount = Number(quantity.replace(",", "."));
     const cost = parseInventoryMoney(unitCost);
-    if (!ingredientId) {
+    if (!ingredientId || !selected?.isActive) {
       setError(t("inventory.dialogs.stock.errors.selectIngredient"));
       return;
     }
-    if (!Number.isFinite(amount) || amount < (mode === "adjust" ? 0 : 0.001)) {
+    if (
+      !quantity.trim() ||
+      !Number.isFinite(amount) ||
+      amount < (mode === "adjust" ? 0 : 0.001)
+    ) {
       setError(t("inventory.dialogs.stock.errors.quantityInvalid"));
       return;
     }
@@ -249,7 +272,7 @@ export function StockActionDialog({
       setError(t("inventory.dialogs.stock.errors.reasonRequired"));
       return;
     }
-    if (mode === "in" && cost < 0) {
+    if (mode === "in" && (!Number.isFinite(cost) || cost < 0)) {
       setError(t("inventory.dialogs.stock.errors.costInvalid"));
       return;
     }
@@ -266,104 +289,110 @@ export function StockActionDialog({
   }
 
   return (
-    <DialogShell title={title} icon={icon} onClose={onClose}>
-      <form className="inventory-form" onSubmit={submit}>
-        <label className="is-wide">
-          {t("inventory.dialogs.stock.ingredient")}
-          <select
-            value={ingredientId}
-            onChange={(event) => setIngredientId(event.target.value)}
-            autoFocus
-          >
-            <option value="">{t("inventory.dialogs.stock.select")}</option>
-            {ingredients
-              .filter((item) => item.isActive)
-              .map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} · {item.currentStock} {unitLabel[item.unit]}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label>
-          {mode === "adjust"
-            ? t("inventory.dialogs.stock.newBalance")
-            : t("inventory.dialogs.stock.quantity")}
-          <input
-            type="number"
-            min={mode === "adjust" ? "0" : "0.001"}
-            step="0.001"
-            value={quantity}
-            onChange={(event) => setQuantity(event.target.value)}
-            placeholder={
-              selected
-                ? t("inventory.dialogs.stock.quantityPlaceholder", {
-                    unit: unitLabel[selected.unit],
-                  })
-                : "0"
-            }
-          />
-        </label>
-        {mode === "in" && (
-          <label>
-            {t("inventory.dialogs.stock.unitCost")}
-            <input
-              value={unitCost}
-              inputMode="decimal"
-              onChange={(event) => setUnitCost(event.target.value)}
-            />
-          </label>
-        )}
-        {mode === "waste" && (
-          <label>
-            {t("inventory.dialogs.stock.wasteType")}
+    <DialogShell title={title} icon={icon} onClose={onClose} saving={saving}>
+      <form className="inventory-form" onSubmit={submit} aria-busy={saving}>
+        <fieldset className="inventory-form-fields" disabled={saving}>
+          <label className="is-wide">
+            {t("inventory.dialogs.stock.ingredient")}
             <select
-              value={wasteReason}
-              onChange={(event) =>
-                setWasteReason(event.target.value as WasteReason)
-              }
+              value={ingredientId}
+              onChange={(event) => setIngredientId(event.target.value)}
+              autoFocus
             >
-              {wasteReasons.map((value) => (
-                <option key={value} value={value}>
-                  {wasteReasonLabel[value]}
-                </option>
-              ))}
+              <option value="">{t("inventory.dialogs.stock.select")}</option>
+              {ingredients
+                .filter((item) => item.isActive)
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} · {item.currentStock} {unitLabel[item.unit]}
+                  </option>
+                ))}
             </select>
           </label>
-        )}
-        <label className="is-wide">
-          {t("inventory.dialogs.stock.reason")}
-          <textarea
-            rows={3}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            placeholder={
-              mode === "in"
-                ? t("inventory.dialogs.stock.reasonPlaceholderIn")
-                : t("inventory.dialogs.stock.reasonPlaceholderOther")
-            }
-          />
-        </label>
-        {selected && (
-          <div className="inventory-current-balance is-wide">
-            <span>{t("inventory.dialogs.stock.currentBalance")}</span>
-            <strong>
-              {selected.currentStock} {unitLabel[selected.unit]}
-            </strong>
-          </div>
-        )}
-        {error && <div className="inventory-form-error is-wide">{error}</div>}
-        <footer className="is-wide">
-          <button type="button" onClick={onClose}>
-            {t("inventory.dialogs.common.cancel")}
-          </button>
-          <button type="submit" className="is-primary" disabled={saving}>
-            <Save size={15} />
-            {saving
-              ? t("inventory.dialogs.stock.registering")
-              : t("inventory.dialogs.stock.confirm")}
-          </button>
-        </footer>
+          <label>
+            {mode === "adjust"
+              ? t("inventory.dialogs.stock.newBalance")
+              : t("inventory.dialogs.stock.quantity")}
+            <input
+              type="number"
+              min={mode === "adjust" ? "0" : "0.001"}
+              step="0.001"
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+              placeholder={
+                selected
+                  ? t("inventory.dialogs.stock.quantityPlaceholder", {
+                      unit: unitLabel[selected.unit],
+                    })
+                  : "0"
+              }
+            />
+          </label>
+          {mode === "in" && (
+            <label>
+              {t("inventory.dialogs.stock.unitCost")}
+              <input
+                value={unitCost}
+                inputMode="decimal"
+                onChange={(event) => setUnitCost(event.target.value)}
+              />
+            </label>
+          )}
+          {mode === "waste" && (
+            <label>
+              {t("inventory.dialogs.stock.wasteType")}
+              <select
+                value={wasteReason}
+                onChange={(event) =>
+                  setWasteReason(event.target.value as WasteReason)
+                }
+              >
+                {wasteReasons.map((value) => (
+                  <option key={value} value={value}>
+                    {wasteReasonLabel[value]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="is-wide">
+            {t("inventory.dialogs.stock.reason")}
+            <textarea
+              rows={3}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              placeholder={
+                mode === "in"
+                  ? t("inventory.dialogs.stock.reasonPlaceholderIn")
+                  : t("inventory.dialogs.stock.reasonPlaceholderOther")
+              }
+            />
+          </label>
+          {selected && (
+            <div className="inventory-current-balance is-wide">
+              <span>{t("inventory.dialogs.stock.currentBalance")}</span>
+              <strong>
+                {selected.currentStock} {unitLabel[selected.unit]}
+              </strong>
+            </div>
+          )}
+          {error && (
+            <div role="alert" className="inventory-form-error is-wide">
+              {error}
+            </div>
+          )}
+          <footer className="is-wide">
+            <button type="button" data-inventory-close onClick={onClose}>
+              {t("inventory.dialogs.common.cancel")}
+            </button>
+            <button type="submit" className="is-primary" disabled={saving}>
+              <Save size={15} />
+              {saving
+                ? t("inventory.dialogs.stock.registering")
+                : t("inventory.dialogs.stock.confirm")}
+            </button>
+          </footer>
+        </fieldset>
       </form>
     </DialogShell>
   );
@@ -398,6 +427,8 @@ export function SupplierDialog({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (saving) return;
+    setError(null);
     if (name.trim().length < 2) {
       setError(t("inventory.dialogs.supplier.errors.nameRequired"));
       return;
@@ -422,69 +453,76 @@ export function SupplierDialog({
       }
       icon={<PackagePlus size={18} />}
       onClose={onClose}
+      saving={saving}
     >
-      <form className="inventory-form" onSubmit={submit}>
-        <label className="is-wide">
-          {t("inventory.dialogs.supplier.name")}
-          <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            autoFocus
-          />
-        </label>
-        <label>
-          {t("inventory.dialogs.supplier.phone")}
-          <input
-            value={phone}
-            onChange={(event) => setPhone(event.target.value)}
-          />
-        </label>
-        <label>
-          {t("inventory.dialogs.supplier.email")}
-          <input
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        </label>
-        <label className="is-wide">
-          {t("inventory.dialogs.supplier.document")}
-          <input
-            value={document}
-            onChange={(event) => setDocument(event.target.value)}
-          />
-        </label>
-        <label className="is-wide">
-          {t("inventory.dialogs.supplier.notes")}
-          <textarea
-            rows={3}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-          />
-        </label>
-        <label className="inventory-check is-wide">
-          <input
-            type="checkbox"
-            checked={isActive}
-            onChange={(event) => setIsActive(event.target.checked)}
-          />
-          <span>
-            <strong>{t("inventory.dialogs.supplier.activeLabel")}</strong>
-            <small>{t("inventory.dialogs.supplier.activeHint")}</small>
-          </span>
-        </label>
-        {error && <div className="inventory-form-error is-wide">{error}</div>}
-        <footer className="is-wide">
-          <button type="button" onClick={onClose}>
-            {t("inventory.dialogs.common.cancel")}
-          </button>
-          <button type="submit" className="is-primary" disabled={saving}>
-            <Save size={15} />
-            {saving
-              ? t("inventory.dialogs.common.saving")
-              : t("inventory.dialogs.common.save")}
-          </button>
-        </footer>
+      <form className="inventory-form" onSubmit={submit} aria-busy={saving}>
+        <fieldset className="inventory-form-fields" disabled={saving}>
+          <label className="is-wide">
+            {t("inventory.dialogs.supplier.name")}
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              autoFocus
+            />
+          </label>
+          <label>
+            {t("inventory.dialogs.supplier.phone")}
+            <input
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+            />
+          </label>
+          <label>
+            {t("inventory.dialogs.supplier.email")}
+            <input
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </label>
+          <label className="is-wide">
+            {t("inventory.dialogs.supplier.document")}
+            <input
+              value={document}
+              onChange={(event) => setDocument(event.target.value)}
+            />
+          </label>
+          <label className="is-wide">
+            {t("inventory.dialogs.supplier.notes")}
+            <textarea
+              rows={3}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          </label>
+          <label className="inventory-check is-wide">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(event) => setIsActive(event.target.checked)}
+            />
+            <span>
+              <strong>{t("inventory.dialogs.supplier.activeLabel")}</strong>
+              <small>{t("inventory.dialogs.supplier.activeHint")}</small>
+            </span>
+          </label>
+          {error && (
+            <div role="alert" className="inventory-form-error is-wide">
+              {error}
+            </div>
+          )}
+          <footer className="is-wide">
+            <button type="button" data-inventory-close onClick={onClose}>
+              {t("inventory.dialogs.common.cancel")}
+            </button>
+            <button type="submit" className="is-primary" disabled={saving}>
+              <Save size={15} />
+              {saving
+                ? t("inventory.dialogs.common.saving")
+                : t("inventory.dialogs.common.save")}
+            </button>
+          </footer>
+        </fieldset>
       </form>
     </DialogShell>
   );
@@ -558,6 +596,8 @@ export function PurchaseOrderDialog({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (saving) return;
+    setError(null);
     const items = lines.map((line) => ({
       ingredientId: line.ingredientId,
       quantity: Number(line.quantity.replace(",", ".")),
@@ -569,7 +609,12 @@ export function PurchaseOrderDialog({
           !item.ingredientId ||
           !Number.isFinite(item.quantity) ||
           item.quantity <= 0 ||
-          item.unitCostCents < 0,
+          !Number.isFinite(item.unitCostCents) ||
+          item.unitCostCents < 0 ||
+          !ingredients.some(
+            (ingredient) =>
+              ingredient.id === item.ingredientId && ingredient.isActive,
+          ),
       )
     ) {
       setError(t("inventory.dialogs.purchase.errors.reviewItems"));
@@ -592,118 +637,128 @@ export function PurchaseOrderDialog({
       title={t("inventory.dialogs.purchase.title")}
       icon={<PackagePlus size={18} />}
       onClose={onClose}
+      saving={saving}
       wide
     >
-      <form className="inventory-form" onSubmit={submit}>
-        <label>
-          {t("inventory.dialogs.purchase.supplier")}
-          <select
-            value={supplierId}
-            onChange={(event) => setSupplierId(event.target.value)}
-          >
-            <option value="">
-              {t("inventory.dialogs.purchase.noSupplier")}
-            </option>
-            {suppliers
-              .filter((item) => item.isActive)
-              .map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label>
-          {t("inventory.dialogs.purchase.note")}
-          <input
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-          />
-        </label>
-        <div className="purchase-lines is-wide">
-          <header>
-            <strong>{t("inventory.dialogs.purchase.items")}</strong>
-            <button
-              type="button"
-              onClick={() =>
-                setLines((current) => [
-                  ...current,
-                  { ingredientId: "", quantity: "1", unitCost: "0,00" },
-                ])
-              }
+      <form className="inventory-form" onSubmit={submit} aria-busy={saving}>
+        <fieldset className="inventory-form-fields" disabled={saving}>
+          <label>
+            {t("inventory.dialogs.purchase.supplier")}
+            <select
+              value={supplierId}
+              onChange={(event) => setSupplierId(event.target.value)}
             >
-              <PackagePlus size={14} />
-              {t("inventory.dialogs.purchase.add")}
-            </button>
-          </header>
-          {lines.map((line, index) => (
-            <div className="purchase-line" key={index}>
-              <select
-                value={line.ingredientId}
-                onChange={(event) =>
-                  updateLine(index, { ingredientId: event.target.value })
-                }
-              >
-                <option value="">
-                  {t("inventory.dialogs.purchase.ingredientOption")}
-                </option>
-                {ingredients
-                  .filter((item) => item.isActive)
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-              </select>
-              <input
-                type="number"
-                min="0.001"
-                step="0.001"
-                value={line.quantity}
-                onChange={(event) =>
-                  updateLine(index, { quantity: event.target.value })
-                }
-                aria-label={t("inventory.dialogs.purchase.quantityAria")}
-              />
-              <input
-                value={line.unitCost}
-                onChange={(event) =>
-                  updateLine(index, { unitCost: event.target.value })
-                }
-                aria-label={t("inventory.dialogs.purchase.unitCostAria")}
-              />
+              <option value="">
+                {t("inventory.dialogs.purchase.noSupplier")}
+              </option>
+              {suppliers
+                .filter((item) => item.isActive)
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            {t("inventory.dialogs.purchase.note")}
+            <input
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          </label>
+          <div className="purchase-lines is-wide">
+            <header>
+              <strong>{t("inventory.dialogs.purchase.items")}</strong>
               <button
                 type="button"
-                title={t("inventory.dialogs.purchase.removeItem")}
-                aria-label={t("inventory.dialogs.purchase.removeItem")}
-                disabled={lines.length === 1}
+                data-inventory-dirty
                 onClick={() =>
-                  setLines((current) =>
-                    current.filter((_, lineIndex) => lineIndex !== index),
-                  )
+                  setLines((current) => [
+                    ...current,
+                    { ingredientId: "", quantity: "1", unitCost: "0,00" },
+                  ])
                 }
               >
-                <Trash2 size={14} />
+                <PackagePlus size={14} />
+                {t("inventory.dialogs.purchase.add")}
               </button>
+            </header>
+            {lines.map((line, index) => (
+              <div className="purchase-line" key={index}>
+                <select
+                  aria-label={t("inventory.dialogs.purchase.ingredientOption")}
+                  value={line.ingredientId}
+                  onChange={(event) =>
+                    updateLine(index, { ingredientId: event.target.value })
+                  }
+                >
+                  <option value="">
+                    {t("inventory.dialogs.purchase.ingredientOption")}
+                  </option>
+                  {ingredients
+                    .filter((item) => item.isActive)
+                    .map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name} · {unitLabel[item.unit]}
+                      </option>
+                    ))}
+                </select>
+                <input
+                  type="number"
+                  min="0.001"
+                  step="0.001"
+                  value={line.quantity}
+                  onChange={(event) =>
+                    updateLine(index, { quantity: event.target.value })
+                  }
+                  aria-label={t("inventory.dialogs.purchase.quantityAria")}
+                />
+                <input
+                  value={line.unitCost}
+                  onChange={(event) =>
+                    updateLine(index, { unitCost: event.target.value })
+                  }
+                  aria-label={t("inventory.dialogs.purchase.unitCostAria")}
+                />
+                <button
+                  type="button"
+                  data-inventory-dirty
+                  title={t("inventory.dialogs.purchase.removeItem")}
+                  aria-label={t("inventory.dialogs.purchase.removeItem")}
+                  disabled={lines.length === 1}
+                  onClick={() =>
+                    setLines((current) =>
+                      current.filter((_, lineIndex) => lineIndex !== index),
+                    )
+                  }
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="purchase-total is-wide">
+            <span>{t("inventory.dialogs.purchase.totalEstimate")}</span>
+            <strong>{formatCurrency(total)}</strong>
+          </div>
+          {error && (
+            <div role="alert" className="inventory-form-error is-wide">
+              {error}
             </div>
-          ))}
-        </div>
-        <div className="purchase-total is-wide">
-          <span>{t("inventory.dialogs.purchase.totalEstimate")}</span>
-          <strong>{formatCurrency(total)}</strong>
-        </div>
-        {error && <div className="inventory-form-error is-wide">{error}</div>}
-        <footer className="is-wide">
-          <button type="button" onClick={onClose}>
-            {t("inventory.dialogs.common.cancel")}
-          </button>
-          <button type="submit" className="is-primary" disabled={saving}>
-            <Save size={15} />
-            {saving
-              ? t("inventory.dialogs.purchase.creating")
-              : t("inventory.dialogs.purchase.create")}
-          </button>
-        </footer>
+          )}
+          <footer className="is-wide">
+            <button type="button" data-inventory-close onClick={onClose}>
+              {t("inventory.dialogs.common.cancel")}
+            </button>
+            <button type="submit" className="is-primary" disabled={saving}>
+              <Save size={15} />
+              {saving
+                ? t("inventory.dialogs.purchase.creating")
+                : t("inventory.dialogs.purchase.create")}
+            </button>
+          </footer>
+        </fieldset>
       </form>
     </DialogShell>
   );
@@ -714,6 +769,7 @@ function DialogShell({
   icon,
   onClose,
   wide = false,
+  saving = false,
   description,
   children,
 }: {
@@ -721,6 +777,7 @@ function DialogShell({
   icon: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  saving?: boolean;
   description?: string;
   children: ReactNode;
 }) {
@@ -728,47 +785,97 @@ function DialogShell({
   const dialogRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const descriptionId = useId();
-  useDialogLifecycle(dialogRef, onClose);
+  const [dirty, setDirty] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const pendingExit = useRef<() => void>(onClose);
+  const requestExit = (proceed: () => void) => {
+    if (saving) return;
+    if (dirty) { pendingExit.current = proceed; setConfirmDiscard(true); }
+    else proceed();
+  };
+  const requestClose = () => requestExit(onClose);
+  useWorkspaceNavigationGuard(() => dirty || saving, requestExit);
+  useDialogLifecycle(dialogRef, requestClose);
   const resolvedDescription =
     description ?? t("inventory.dialogs.shell.description");
 
   return createPortal(
-    <div
-      className="inventory-dialog-backdrop"
-      data-ui-version="2"
-      data-ui-scope="portal"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <section
-        ref={dialogRef}
-        className={wide ? "inventory-dialog is-wide" : "inventory-dialog"}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        tabIndex={-1}
+    <div data-ui-version="2" data-ui-scope="portal">
+      <div
+        className="inventory-dialog-backdrop"
+        data-ui-version="2"
+        data-ui-scope="portal"
+        role="presentation"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) requestClose();
+        }}
       >
-        <header>
-          <div className="inventory-dialog-title">
-            <span>{icon}</span>
-            <div>
-              <h3 id={titleId}>{title}</h3>
-              <p id={descriptionId} className="sr-only">{resolvedDescription}</p>
+        <section
+          ref={dialogRef}
+          inert={confirmDiscard || undefined}
+          aria-busy={saving || undefined}
+          className={wide ? "inventory-dialog is-wide" : "inventory-dialog"}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          aria-describedby={descriptionId}
+          tabIndex={-1}
+        >
+          <header>
+            <div className="inventory-dialog-title">
+              <span>{icon}</span>
+              <div>
+                <h3 id={titleId}>{title}</h3>
+                <p id={descriptionId} className="sr-only">
+                  {resolvedDescription}
+                </p>
+              </div>
             </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("inventory.dialogs.shell.close")}
+            <button
+              type="button"
+              onClick={requestClose}
+              disabled={saving}
+              aria-label={t("inventory.dialogs.shell.close")}
+            >
+              <X size={17} />
+            </button>
+          </header>
+          <div
+            className="inventory-dialog-body"
+            onChangeCapture={() => setDirty(true)}
+            onClickCapture={(event) => {
+              const target = event.target as HTMLElement;
+              if (target.closest("[data-inventory-dirty]")) setDirty(true);
+              if (target.closest("[data-inventory-close]")) {
+                event.preventDefault();
+                event.stopPropagation();
+                requestClose();
+              }
+            }}
           >
-            <X size={17} />
-          </button>
-        </header>
-        <div className="inventory-dialog-body">{children}</div>
-      </section>
+            {children}
+          </div>
+        </section>
+      </div>
+      {confirmDiscard && (
+        <InventoryLayer
+          title={t("inventory.workspace.discardTitle")}
+          onClose={() => setConfirmDiscard(false)}
+          className="inventory-discard-layer"
+        >
+          <div className="inventory-discard-content">
+            <p>{t("inventory.workspace.discardHint")}</p>
+            <footer>
+              <button type="button" onClick={() => setConfirmDiscard(false)}>
+                {t("inventory.workspace.keepEditing")}
+              </button>
+              <button type="button" className="is-danger" onClick={() => { if (!saving) { setConfirmDiscard(false); pendingExit.current(); } }}>
+                {t("inventory.workspace.discard")}
+              </button>
+            </footer>
+          </div>
+        </InventoryLayer>
+      )}
     </div>,
     document.body,
   );

@@ -197,9 +197,21 @@ test("as seis rotas: metodo, sufixo e corpo exatos", async () => {
     // chamada de sempre.
     ["POST", "/api/public/v1/run/T/stops/del-1045/code", JSON.stringify({ code: "482915" })],
   ]);
-  // A posicao manda SO latitude e longitude — nada de precisao, altitude ou
-  // velocidade, que o contrato nao pede e o servidor nao guarda.
+  // Sem metadados observados, o corpo legado continua so latitude/longitude.
   assert.deepEqual(Object.keys(JSON.parse(String(calls[4]?.init.body))), ["lat", "lng"]);
+});
+
+test("GPS serializes only observed metadata and omits undefined fields without leaking extra input", async () => {
+  const { fetcher, calls } = fetcherOf(() => ok());
+  const base = { lat: -23.556, lng: -46.69 };
+  const observed = { ...base, accuracyMeters: 12.5, recordedAt: "2026-10-23T12:00:00.000Z" };
+  const withExtra = { ...observed, altitude: 25 };
+  await sendPosition(TOKEN, withExtra, { fetcher });
+  await sendPosition(TOKEN, { ...base, accuracyMeters: undefined, recordedAt: undefined }, { fetcher });
+  assert.deepEqual(calls.map((call) => call.init.body), [
+    JSON.stringify(observed),
+    JSON.stringify(base),
+  ]);
 });
 
 test("os TRES relatos e o CODIGO mandam Idempotency-Key; so a posicao nao manda", async () => {
@@ -1132,4 +1144,36 @@ test("envelope v2: o corpo leva a tentativa junto do toque; o legado e o de ante
   // `null` e "sem corpo", nem a declaracao legada.
   assert.equal(calls[1]?.init.body, undefined);
   assert.equal(headerOf(calls[1]!, "content-type"), null);
+});
+
+test("a 2xx position receipt marked accepted:false is discarded, while legacy receipts stay compatible", async () => {
+  const fix = { lat: -23.556, lng: -46.69 };
+  const discarded = await failureOf(
+    sendPosition(
+      TOKEN,
+      fix,
+      fetcherOf(() =>
+        ok({
+          ok: true,
+          accepted: false,
+          serverNow: "2026-10-23T12:00:00.000Z",
+        }),
+      ),
+    ),
+  );
+  assert.equal(discarded.kind, "unusable");
+  assert.equal(discarded.status, 200);
+  assert.equal(discarded.code, POSITION_UNUSABLE_CODE);
+  for (const receipt of [
+    { ok: true, serverNow: "2026-10-23T12:00:00.000Z" },
+    { ok: true, accepted: true, serverNow: "2026-10-23T12:00:00.000Z" },
+  ])
+    assert.equal(
+      await sendPosition(
+        TOKEN,
+        fix,
+        fetcherOf(() => ok(receipt)),
+      ),
+      null,
+    );
 });

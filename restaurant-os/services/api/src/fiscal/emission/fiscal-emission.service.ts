@@ -30,6 +30,7 @@ import {
 } from '../documents/fiscal-xml-storage';
 import { readFiscalIssuanceCeiling } from '../fiscal-issuance-ceiling';
 import { fiscalDeliveryDueStates } from './fiscal-delivery-queries';
+import { fiscalIfoodBillQueries } from './fiscal-ifood-queries';
 import type { FiscalProfileFields } from '../fiscal-profile-rules';
 import {
   fiscalResumeDue,
@@ -42,6 +43,7 @@ import {
 import {
   explainAttemptsExhausted,
   explainBuildError,
+  explainIfoodFiscalBlocker,
   FISCAL_ATTEMPTS_EXHAUSTED as FISCAL_ATTEMPTS_EXHAUSTED_CODE,
   explainFocusError,
   explainMissingCredential,
@@ -128,10 +130,10 @@ export function uncertainCancellationWhere(
  *      segue para a venda;
  *   4. a VENDA (`decideFiscalSale`): mesa e balcao no fechamento, delivery no
  *      despacho e so com o CPF dado (sem CPF a entrega espera, sem nota
- *      rejeitada); iFood nunca; venda anterior ao dia em que a filial ligou a
+ *      rejeitada); iFood exige evidencia e autoridade fiscal; venda anterior ao dia em que a filial ligou a
  *      nota tambem nao. A nota aberta cuja venda ainda nao e devida ESPERA
  *      (`WAITING`, com o respiro tocado); a que nao deve mais sair (conta
- *      cancelada, iFood, total zero, venda de antes de ligar) e DESCARTADA
+ *      cancelada, sem valor fiscal, venda de antes de ligar) e DESCARTADA
  *      (REJECTED -> DISCARDED, F2), e libera a fila da passada. A recusa do
  *      montador (codigo que falta) vira nota REJEITADA com o codigo e a
  *      frase, sem ir ao provedor. Sem o token da empresa na Focus (falha de
@@ -212,7 +214,7 @@ export type FiscalIssueResult =
    */
   | { outcome: 'WAITING'; documentId: string; reason: FiscalIssueSkipReason }
   /**
-   * A nota aberta da conta nao deve mais sair (conta cancelada, iFood, total
+   * A nota aberta da conta nao deve mais sair (conta cancelada, total fiscal
    * zero, venda de antes de ligar) e nunca existiu na SEFAZ: descartada.
    */
   | { outcome: 'DISCARDED'; documentId: string; reason: FiscalIssueSkipReason }
@@ -507,7 +509,7 @@ export class FiscalEmissionService {
    * "Emitir de novo". O CPF nunca vai para evento nem log.
    *
    * A MESMA TRIAGEM DA EMISSAO antes de abrir a nota: a venda que nunca vira
-   * nota (conta cancelada, iFood ou com repasse do marketplace, conta fechada
+   * nota (conta cancelada, repasse sem origem fiscal, conta fechada
    * sem valor) e a venda de antes de a filial ligar a nota nao ganham nota
    * aberta. Sem isso, a nota criada ficaria na fila da passada para sempre,
    * ou sairia com a data de hoje para uma venda antiga.
@@ -696,6 +698,67 @@ export class FiscalEmissionService {
       emitterOf(profile),
       open?.recipientTaxId ?? facts.ticket?.fiscalRecipientTaxId ?? null,
     );
+    if (decision.kind === 'BLOCKED') {
+      // Preserve an actionable local rejection, without inventing a sale or
+      // sending incomplete marketplace data. PROCESSING was consulted above.
+      const saleAt =
+        facts.delivery?.dispatchedAt ??
+        facts.ifood?.dispatchedAt ??
+        facts.bill.closedAt;
+      if (
+        !saleAt ||
+        (facts.bill.status !== 'CLOSED' && facts.bill.channel !== 'DELIVERY')
+      ) {
+        return this.settleUndue(
+          scope,
+          open,
+          { reason: 'NOT_DUE', withdrawn: null },
+          actorId,
+          clock(),
+        );
+      }
+      if (!reissue && saleAt && soldBeforeEnabled(saleAt, profile)) {
+        return this.settleUndue(
+          scope,
+          open,
+          { reason: 'BEFORE_ENABLED', withdrawn: 'BEFORE_ENABLED' },
+          actorId,
+          clock(),
+        );
+      }
+      if (open && open.sefazEnvironment !== profile.sefazEnvironment) {
+        await this.touch(scope, open.id);
+        return {
+          outcome: 'WAITING',
+          documentId: open.id,
+          reason: 'ENVIRONMENT_CHANGED',
+        };
+      }
+      if (!open) {
+        const opened = await this.documents.openDocument(scope, {
+          billId,
+          environment: profile.sefazEnvironment as FiscalSefazEnvironment,
+          totalCents: Math.max(facts.bill.totalCents, 0),
+          presenceIndicator: facts.bill.channel === 'DELIVERY' ? 4 : 1,
+          recipientTaxId: null,
+          actorId,
+        });
+        if (opened.outcome === 'RETRY') return { outcome: 'BUSY' };
+        open = opened.document;
+        const completed = this.alreadyDone([open], open, reissue);
+        if (completed) return completed;
+        if (open.status === 'PROCESSING') return { outcome: 'BUSY' };
+      }
+      return this.rejectLocally(
+        scope,
+        open,
+        explainIfoodFiscalBlocker(decision.reason),
+        actorId,
+        reissue
+          ? ['PENDING', 'PROCESSING', 'REJECTED']
+          : ['PENDING', 'PROCESSING'],
+      );
+    }
     if (decision.kind !== 'DUE') {
       return this.settleUndue(scope, open, undueOf(decision), actorId, clock());
     }
@@ -2634,7 +2697,7 @@ export class FiscalEmissionService {
    *    ou entrega despachada, nao cancelada, paga ou com o metodo da porta
    *    declarado). A que a emissao olhou e nao saiu (espera, ou sem token) e
    *    tocada e vai para o fim desta fila; a que nao deve mais sair (conta
-   *    cancelada, iFood, total zero) e descartada e sai dela;
+   *    cancelada, total fiscal zero) e descartada e sai dela;
    *  - a nota CRIADA cuja conta foi CANCELADA, ou que espera ha 7 dias (a
    *    conta nunca fechou, a entrega foi cancelada com a conta aberta): a
    *    emissao a descarta uma vez, e o CPF nao fica numa nota que nao sai;
@@ -2654,7 +2717,7 @@ export class FiscalEmissionService {
     const since = new Date(
       Math.max(enabledAt.getTime(), now.getTime() - FISCAL_SWEEP_LOOKBACK_MS),
     );
-    const [stuck, created, closed, deliveries] = await Promise.all([
+    const [stuck, created, closed, deliveries, ifood] = await Promise.all([
       this.prisma.fiscalDocument.findMany({
         where: {
           tenantId: scope.tenantId,
@@ -2733,6 +2796,11 @@ export class FiscalEmissionService {
         take: limit,
       }),
       this.dueDeliveryBills(scope, since, now, limit),
+      Promise.all(
+        fiscalIfoodBillQueries(scope, since, now, { limit }).map((query) =>
+          this.prisma.$queryRaw<Array<{ id: string; saleAt: Date }>>(query),
+        ),
+      ),
     ]);
     const episodes = new Map<string, Date>();
     if (stuck.length > 0) {
@@ -2765,6 +2833,13 @@ export class FiscalEmissionService {
       ...created.map((row) => row.billId),
       ...closed.map((row) => row.id),
       ...deliveries.map((row) => row.id),
+      ...ifood
+        .flat()
+        .sort(
+          (a, b) =>
+            a.saleAt.getTime() - b.saleAt.getTime() || a.id.localeCompare(b.id),
+        )
+        .map((row) => row.id),
     ];
     return [...new Set(ids)].slice(0, limit);
   }
@@ -2851,7 +2926,7 @@ export class FiscalEmissionService {
   ): Promise<number> {
     const since = new Date(now.getTime() - FISCAL_SWEEP_LOOKBACK_MS);
     if (enabledAt.getTime() >= since.getTime()) return 0;
-    const [closed, deliveries] = await Promise.all([
+    const [closed, deliveries, ifood] = await Promise.all([
       this.prisma.bill.count({
         where: {
           tenantId: scope.tenantId,
@@ -2870,9 +2945,15 @@ export class FiscalEmissionService {
           this.prisma.$queryRaw<Array<{ count: number }>>(query),
         ),
       ),
+      Promise.all(
+        fiscalIfoodBillQueries(scope, enabledAt, since, { limit: null }).map(
+          (query) => this.prisma.$queryRaw<Array<{ count: number }>>(query),
+        ),
+      ),
     ]);
     return (
       closed +
+      ifood.reduce((total, rows) => total + (rows[0]?.count ?? 0), 0) +
       deliveries.reduce((total, rows) => total + (rows[0]?.count ?? 0), 0)
     );
   }
@@ -2921,7 +3002,7 @@ export function keyFacts(
 
 /** A decisao que nao e "devida" vira o motivo da espera ou do descarte. */
 function undueOf(
-  decision: Exclude<FiscalSaleDecision, { kind: 'DUE' }>,
+  decision: Exclude<FiscalSaleDecision, { kind: 'DUE' | 'BLOCKED' }>,
 ): Undue {
   if (decision.kind === 'OUT_OF_SCOPE') {
     return {

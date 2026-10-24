@@ -92,7 +92,7 @@ async function fixture(options = {}) {
       "react-i18next": { useTranslation: () => ({ t }) },
       "../../lib/api": { api },
       "../../lib/authorization-session": core,
-      "../../auth/use-auth": { useAuth: () => React.useContext(AuthContext) },
+      "../../auth/use-auth": { AuthContext, useAuth: () => React.useContext(AuthContext) },
       "../../ui/formatters": {
         formatCurrency: (value) => String(value),
         formatDateTime: (value) => value,
@@ -132,6 +132,7 @@ async function fixture(options = {}) {
       ),
     ),
   );
+  await click([...app.element.querySelectorAll('[role="tab"]')].find(tab => tab.textContent === "menu.editor.tabs.modifiers"));
   await waitFor(() => {
     const configure = app.element.querySelector(
       ".product-modifier-panel header button",

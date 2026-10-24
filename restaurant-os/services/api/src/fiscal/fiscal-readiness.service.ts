@@ -4,8 +4,10 @@ import type { Prisma } from '@prisma/client';
 import {
   fiscalTaxIssues,
   fiscalTaxRulesValidity,
+  isFiscalTaxPeriodIssue,
   type FiscalTaxIssue,
 } from './fiscal-tax-rules';
+import type { FiscalTaxPeriodBlocker } from './fiscal-tax-period';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import type { FiscalSefazEnvironment } from './documents/fiscal-document.vocabulary';
@@ -93,7 +95,10 @@ export type FiscalBlocker =
   | { code: 'PROVIDER_TOKEN_MISSING'; owner: 'MAWALL'; variable: string }
   | { code: 'XML_STORAGE_UNAVAILABLE'; owner: 'MAWALL' }
   | { code: 'HOMOLOGATION_REQUIRED'; owner: 'BRANCH' }
-  | { code: 'TAX_RULES_YEAR_UNSUPPORTED'; owner: 'MAWALL' }
+  | {
+      code: FiscalTaxPeriodBlocker['reason'];
+      owner: FiscalTaxPeriodBlocker['owner'];
+    }
   | { code: 'GLOBAL_CEILING_CLOSED'; owner: 'MAWALL' }
   | { code: 'PRODUCTION_NOT_RELEASED'; owner: 'MAWALL' };
 
@@ -240,7 +245,7 @@ export class FiscalReadinessService {
         productId: view.productId,
         name: view.name,
         issues: view.taxIssues.filter(
-          (issue) => issue.reason !== 'TAX_RULES_YEAR_UNSUPPORTED',
+          (issue) => !isFiscalTaxPeriodIssue(issue.reason),
         ),
       }))
       .filter((view) => view.issues.length > 0);
@@ -264,7 +269,7 @@ export class FiscalReadinessService {
           pickFiscalCodes(raw && typeof raw === 'object' ? raw : null),
           profile.taxRegime,
           { state: profile.state, date: now },
-        ).filter((issue) => issue.reason !== 'TAX_RULES_YEAR_UNSUPPORTED');
+        ).filter((issue) => !isFiscalTaxPeriodIssue(issue.reason));
         if (issues.length > 0) taxLines.push({ line, issues });
       }
     }
@@ -281,10 +286,10 @@ export class FiscalReadinessService {
     const taxRules = fiscalTaxRulesValidity({
       state: profile?.state,
       date: now,
+      taxRegime: profile?.taxRegime,
     });
-    if (taxRules.status === 'UNSUPPORTED') {
-      blockers.push({ code: 'TAX_RULES_YEAR_UNSUPPORTED', owner: 'MAWALL' });
-    }
+    for (const blocker of taxRules.blockers)
+      blockers.push({ code: blocker.reason, owner: blocker.owner });
 
     if (!profile?.certificateValidUntil) {
       blockers.push({ code: 'CERTIFICATE_MISSING', owner: 'BRANCH' });

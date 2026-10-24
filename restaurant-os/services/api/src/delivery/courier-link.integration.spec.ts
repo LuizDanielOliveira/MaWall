@@ -1407,6 +1407,108 @@ describe('o link do entregador (integracao)', () => {
       });
     },
   );
+
+  ti(
+    'GPS usa captura e CAS real: chegada fora de ordem não regride o pino nem muda entregas',
+    async () => {
+      const fixture = await seedRun(prisma, tenantId);
+      const { links, realtime } = buildServices(prisma);
+      const issued = await links.issue(actor(fixture), fixture.courierId);
+      const run = await resolve(buildGuard(prisma), tokenOf(issued.href));
+      const now = new Date();
+      const newest = new Date(now.getTime() - 5_000);
+      const before = await prisma.deliveryOrder.findMany({
+        where: { tenantId, branchId: fixture.branchId },
+        select: { id: true, status: true, settledAt: true, returnedAt: true },
+        orderBy: { id: 'asc' },
+      });
+      await Promise.all([
+        links.reportPosition(
+          run,
+          {
+            lat: -23.51,
+            lng: -46.62,
+            accuracyMeters: 10,
+            recordedAt: new Date(now.getTime() - 15_000).toISOString(),
+          },
+          now,
+        ),
+        links.reportPosition(
+          run,
+          {
+            lat: -23.52,
+            lng: -46.63,
+            accuracyMeters: 10,
+            recordedAt: newest.toISOString(),
+          },
+          now,
+        ),
+      ]);
+      const row = await prisma.courierRunToken.findFirstOrThrow({
+        where: { id: run.linkId, tenantId },
+      });
+      expect(row).toMatchObject({
+        lastLatitude: -23.52,
+        lastLongitude: -46.63,
+        lastPositionAt: newest,
+        lastSeenAt: now,
+      });
+      realtime.emitToBranch.mockClear();
+      await expect(
+        links.reportPosition(
+          run,
+          {
+            lat: -23.5,
+            lng: -46.61,
+            accuracyMeters: 10,
+            recordedAt: new Date(now.getTime() - 30_000).toISOString(),
+          },
+          now,
+        ),
+      ).resolves.toEqual({
+        ok: true,
+        serverNow: now.toISOString(),
+        accepted: false,
+      });
+      await expect(
+        links.reportPosition(
+          run,
+          {
+            lat: -23.52,
+            lng: -46.63,
+            accuracyMeters: 10,
+            recordedAt: newest.toISOString(),
+          },
+          now,
+        ),
+      ).resolves.toMatchObject({ accepted: false });
+      expect(realtime.emitToBranch).not.toHaveBeenCalled();
+      expect(
+        await prisma.deliveryOrder.findMany({
+          where: { tenantId, branchId: fixture.branchId },
+          select: { id: true, status: true, settledAt: true, returnedAt: true },
+          orderBy: { id: 'asc' },
+        }),
+      ).toEqual(before);
+
+      // Authorization can change after the guard but before this write.
+      await prisma.courierRunToken.updateMany({
+        where: { id: run.linkId, tenantId },
+        data: { revokedAt: now },
+      });
+      await expect(
+        links.reportPosition(run, { lat: -23.53, lng: -46.64 }, now),
+      ).rejects.toMatchObject({ status: 404 });
+      await prisma.courierRunToken.updateMany({
+        where: { id: run.linkId, tenantId },
+        data: { revokedAt: null, expiresAt: now },
+      });
+      await expect(
+        links.reportPosition(run, { lat: -23.53, lng: -46.64 }, now),
+      ).rejects.toMatchObject({ status: 404 });
+      expect(realtime.emitToBranch).not.toHaveBeenCalled();
+    },
+  );
 });
 
 // ===========================================================================

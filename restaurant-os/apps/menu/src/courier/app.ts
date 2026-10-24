@@ -54,6 +54,8 @@ import {
 } from "./api.ts";
 import {
   createPositionSharer,
+  POSITION_INTERVAL_MS,
+  POSITION_ROUTE_INTERVAL_MS,
   type GeolocationLike,
   type PositionOutcome,
 } from "./position.ts";
@@ -101,6 +103,7 @@ import {
   nextOpenStop,
   payChoice,
   PERIODS,
+  secondsSince,
   timeZoneFor,
   type Period,
 } from "./model.ts";
@@ -198,6 +201,8 @@ export function mountCourierApp(
     deps.wait ??
     ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const visible = () => document.visibilityState !== "hidden";
+  const online = () => navigator.onLine !== false;
+  let pageSuspended = false;
 
   let state = initialState({
     tab: tabFromHash(location.hash),
@@ -604,7 +609,12 @@ export function mountCourierApp(
   const sharer = createPositionSharer({
     geolocation,
     now,
-    precise: () => state.view?.tracking?.enabled === true,
+    intervalMs: () => {
+      const phase = state.view ? agoraPhase(state.view, state.departed) : "idle";
+      return phase === "route" || phase === "return"
+        ? POSITION_ROUTE_INTERVAL_MS
+        : POSITION_INTERVAL_MS;
+    },
     setInterval: (handler, ms) => setInterval(handler, ms),
     clearInterval: (handle) =>
       clearInterval(handle as ReturnType<typeof setInterval>),
@@ -626,33 +636,33 @@ export function mountCourierApp(
               gone();
               throw error;
             }
-            // Coordenada que o servidor nao usa: some sem alarde. O ritmo
-            // continua, e a proxima leitura pode ser boa.
+            // Keep the last accepted observation; this reading did not move
+            // the restaurant's pin (poor/stale/duplicate sample).
             if (error.kind === "unusable") return "discarded" as const;
           }
           throw error;
         },
       );
     },
-    onStatus: (status, at) => {
+    onStatus: (status, at, observedAt) => {
       if (status === "denied" || status === "unsupported") {
         // Sem como compartilhar, o interruptor volta a desligado — a frase
         // do estado diz por que.
         writeConsent(store, false);
         dispatch({ type: "position-consent", consent: false });
       }
-      dispatch({ type: "position-status", status, at });
+      dispatch({ type: "position-status", status, at, observedAt });
     },
   });
 
   const syncPosition = () => {
-    const shouldRun =
-      state.position.consent &&
-      state.phase === "ready" &&
-      visible() &&
-      !destroyed;
-    if (shouldRun && !sharer.running()) sharer.start();
-    else if (!shouldRun && sharer.running()) sharer.stop();
+    if (!state.position.consent || state.phase !== "ready" || destroyed) {
+      if (sharer.running()) sharer.stop();
+      return;
+    }
+    if (!online()) sharer.stop("offline");
+    else if (!visible() || pageSuspended) sharer.stop("paused");
+    else sharer.start();
   };
 
   /* ── rede ───────────────────────────────────────────────────────────── */
@@ -1653,6 +1663,7 @@ export function mountCourierApp(
         if (!view || !key) return;
         dispatch({ type: "depart", key });
         writeDeparted(store, state.departed);
+        syncPosition();
         window.scrollTo({ top: 0, behavior: "instant" });
         const zone = timeZoneFor(view, deps.timeZone);
         const out = formatTime(
@@ -2182,6 +2193,7 @@ export function mountCourierApp(
   };
 
   const onFocus = () => {
+    syncPosition();
     if (visible()) void readSnapshot().then(reconcileAll);
   };
 
@@ -2191,13 +2203,16 @@ export function mountCourierApp(
    * rele e religa, e o `start` guardado garante UM laco so (V3-SYN12).
    */
   const onPageHide = () => {
+    pageSuspended = true;
     cancelCompletion();
-    sharer.stop();
+    syncPosition();
     channel.stop();
   };
   const onPageShow = (event: PageTransitionEvent) => {
-    if (!event.persisted || !visible()) return;
+    if (!event.persisted) return;
+    pageSuspended = false;
     syncPosition();
+    if (!visible()) return;
     void readSnapshot().then(reconcileAll);
     listen();
   };
@@ -2214,8 +2229,8 @@ export function mountCourierApp(
     if (!node) return;
     const since = Number(node.getAttribute("data-live-seconds"));
     if (!Number.isFinite(since)) return;
-    const seconds = Math.max(0, Math.floor((now() - since) / 1000));
-    const text = ct.position.sending(seconds);
+    const seconds = secondsSince(since, now());
+    const text = ct.position.observed(seconds);
     if (node.textContent !== text) node.textContent = text;
   };
 
@@ -2272,22 +2287,36 @@ export function mountCourierApp(
     interactionEpoch++;
   };
 
-  root.addEventListener("click", onClick);
-  root.addEventListener("pointerdown", onPointerDown);
-  root.addEventListener("keydown", onKeyDown);
-  document.addEventListener("focusin", onFocusIn);
-  root.addEventListener("input", onInput);
-  root.addEventListener("compositionstart", onCompositionStart);
-  root.addEventListener("compositionend", onCompositionEnd);
-  root.addEventListener("submit", onSubmit);
-  root.addEventListener("error", onImageError, true);
-  darkQuery?.addEventListener("change", render);
-  window.addEventListener("hashchange", onHashChange);
-  window.addEventListener("popstate", onPopState);
-  document.addEventListener("visibilitychange", onVisibility);
-  window.addEventListener("focus", onFocus);
-  window.addEventListener("pagehide", onPageHide);
-  window.addEventListener("pageshow", onPageShow);
+  // One binding list owns registration and teardown, including capture flags.
+  const listeners = [
+    [root, "click", onClick],
+    [root, "pointerdown", onPointerDown],
+    [root, "keydown", onKeyDown],
+    [document, "focusin", onFocusIn],
+    [root, "input", onInput],
+    [root, "compositionstart", onCompositionStart],
+    [root, "compositionend", onCompositionEnd],
+    [root, "submit", onSubmit],
+    [root, "error", onImageError, true],
+    [darkQuery, "change", render],
+    [window, "hashchange", onHashChange],
+    [window, "popstate", onPopState],
+    [document, "visibilitychange", onVisibility],
+    [window, "focus", onFocus],
+    [window, "online", syncPosition],
+    [window, "offline", syncPosition],
+    [window, "pagehide", onPageHide],
+    [window, "pageshow", onPageShow],
+  ] as const;
+  const bind = (attach: boolean) => {
+    for (const [target, type, listener, capture] of listeners)
+      target?.[attach ? "addEventListener" : "removeEventListener"](
+        type,
+        listener as EventListener,
+        capture,
+      );
+  };
+  bind(true);
   /*
    * A LEITURA DE 60 S NAO ESPERA ELE SAIR DO CAMPO (Entregas V3.5, V3-SYN05).
    * Ate o redesenho localizado ela era suspensa com o dedo no codigo ou na
@@ -2325,22 +2354,7 @@ export function mountCourierApp(
       sharer.stop();
       channel.stop();
       requests.abort();
-      root.removeEventListener("click", onClick);
-      root.removeEventListener("pointerdown", onPointerDown);
-      root.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("focusin", onFocusIn);
-      root.removeEventListener("input", onInput);
-      root.removeEventListener("compositionstart", onCompositionStart);
-      root.removeEventListener("compositionend", onCompositionEnd);
-      root.removeEventListener("submit", onSubmit);
-      root.removeEventListener("error", onImageError, true);
-      darkQuery?.removeEventListener("change", render);
-      window.removeEventListener("hashchange", onHashChange);
-      window.removeEventListener("popstate", onPopState);
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("focus", onFocus);
-      window.removeEventListener("pagehide", onPageHide);
-      window.removeEventListener("pageshow", onPageShow);
+      bind(false);
       if (refreshTimer !== null) clearInterval(refreshTimer);
       if (liveTimer !== null) clearInterval(liveTimer);
       if (toastTimer !== null) clearTimeout(toastTimer);

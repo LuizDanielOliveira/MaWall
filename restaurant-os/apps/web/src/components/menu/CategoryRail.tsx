@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { useId } from "react";
-import { ChevronLeft, ChevronRight, Pencil, Plus } from "lucide-react";
+import { useId, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Pencil, Plus, Search } from "lucide-react";
 import type { Category, Product } from "../../lib/api";
 
 /**
@@ -41,9 +41,15 @@ export function CategoryRail({
   const { t } = useTranslation();
   const listId = useId();
 
-  const countFor = (categoryId: string) =>
-    products.filter((product) => product.categoryId === categoryId).length;
-  const uncategorized = products.filter((product) => !product.categoryId).length;
+  const [search, setSearch] = useState("");
+  const counts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const product of products) { const id = product.categoryId || "none"; counts.set(id, (counts.get(id) ?? 0) + 1); }
+    return counts;
+  }, [products]);
+  const uncategorized = counts.get("none") ?? 0;
+  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
+  const shown = categories.filter(category => normalize(category.name).includes(normalize(search.trim())));
 
   return (
     <nav
@@ -68,11 +74,14 @@ export function CategoryRail({
         </button>
       </div>
 
-      <ul id={listId} className="mw-rail__list">
+      {!collapsed && <label className="mw-search mw-rail__search"><Search size={14} aria-hidden="true" /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder={t("menu.editor.searchCategories")} aria-label={t("menu.editor.searchCategories")} /></label>}
+
+      <ul id={listId} className="mw-rail__list" hidden={collapsed}>
         <li>
           <button
             type="button"
             className={selectedId === "ALL" ? "is-active" : ""}
+            aria-current={selectedId === "ALL" ? "true" : undefined}
             onClick={() => onSelect("ALL")}
           >
             <span>{t("menu.workspace.categories.all")}</span>
@@ -93,11 +102,12 @@ export function CategoryRail({
           </li>
         )}
 
-        {categories.map((category) => (
+        {shown.map((category) => (
           <li key={category.id}>
             <button
               type="button"
               className={selectedId === category.id ? "is-active" : ""}
+              aria-current={selectedId === category.id ? "true" : undefined}
               onClick={() => onSelect(category.id)}
             >
               <span>
@@ -108,7 +118,7 @@ export function CategoryRail({
                   </i>
                 )}
               </span>
-              <em>{countFor(category.id)}</em>
+              <em>{counts.get(category.id) ?? 0}</em>
             </button>
             {canManage && !collapsed && (
               <button
@@ -125,6 +135,7 @@ export function CategoryRail({
             )}
           </li>
         ))}
+        {shown.length === 0 && search.trim() && <li className="mw-rail__empty" role="status">{t("menu.editor.noCategories")}</li>}
       </ul>
 
       {canManage && (

@@ -1,4 +1,4 @@
-import { Suspense, useState } from "react";
+import { Suspense, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -14,52 +14,11 @@ import {
 import type { KitchenStation, Product } from "../../lib/api";
 import type { IssueKind, ProductState } from "../../lib/menu-product-state";
 import { formatCurrency, formatDateTime } from "../../ui/formatters";
-import { ProductRecipePanel } from "./ProductRecipePanel";
-import { ProductModifierGroupsPanel } from "../modifiers/ProductModifierGroupsPanel";
 import { useMenuPanelDialog } from "./use-menu-panel-dialog";
-import { useAuth } from "../../auth/use-auth";
+import { AuthContext } from "../../auth/use-auth";
+import { useTabList } from "../../ui/use-tab-list";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
-
-/*
- * O PAINEL FISCAL DO PRODUTO (nota fiscal, passo F1): os codigos que a nota
- * leva e de onde cada um vem (proprio ou herdado da categoria). Chega por
- * import() — a entrada pede o texto fiscal junto (`fiscal-locale.ts`) — e
- * so para quem pode ver configuracoes (`settings.view`, a mesma permissao da
- * rota do servidor): o cardapio nao paga por ele na abertura.
- */
-const ProductFiscalPanel = retryableLazyComponent(() =>
-  import("../settings/fiscal/product-fiscal-entry").then((module) =>
-    module.loadProductFiscalPanel(),
-  ),
-);
-
-function ProductFiscalSlot({
-  token,
-  product,
-}: {
-  token: string;
-  product: Product;
-}) {
-  const { user } = useAuth();
-  if (
-    !user ||
-    product.tenantId !== user.tenantId ||
-    product.branchId !== user.branchId ||
-    !user.permissions.includes("settings.view")
-  ) {
-    return null;
-  }
-  return (
-    <Suspense fallback={null}>
-      <ProductFiscalPanel
-        key={product.id}
-        token={token}
-        productId={product.id}
-        canManage={user.permissions.includes("settings.manage")}
-      />
-    </Suspense>
-  );
-}
+const ProductLinkedPanels = retryableLazyComponent(() => import("./ProductLinkedPanels").then(module => ({ default: module.ProductLinkedPanels })));
 
 /** Quantas pendências cabem antes de a lista virar um relatório. */
 const MAX_ISSUES = 3;
@@ -118,6 +77,11 @@ export function ProductInspector({
 }) {
   const { t } = useTranslation();
   const [checksOpen, setChecksOpen] = useState(false);
+  const auth = useContext(AuthContext);
+  const sections = ["data", "media", ...(canViewInventory ? ["composition"] : []), "modifiers", ...(auth?.user?.permissions.includes("settings.view") ? ["fiscal"] : [])];
+  const [section, setSection] = useState("data");
+  const [visited, setVisited] = useState<Set<string>>(() => new Set());
+  const sectionTabs = useTabList({ items: sections, active: section, onChange: (next: string) => { setSection(next); setVisited(current => new Set([...current, next])); } });
   const dialog = useMenuPanelDialog(onClose, Boolean(product && state));
 
   if (!product || !state) {
@@ -136,11 +100,10 @@ export function ProductInspector({
   );
   const shown = issues.slice(0, MAX_ISSUES);
   const hidden = issues.length - shown.length;
-  const groups = product.modifierGroups ?? [];
 
   return (
     <aside
-      className="mw-inspector"
+      className="mw-inspector mw-product-inspector"
       {...dialog}
       aria-label={t("menu.workspace.inspector.aria")}
     >
@@ -166,6 +129,11 @@ export function ProductInspector({
         </button>
       </header>
 
+      <div className="mw-editor-tabs" {...sectionTabs.listProps} aria-label={t("menu.editor.sections")}>
+        {sections.map(key => <button key={key} type="button" {...sectionTabs.tabProps(key)}>{t(`menu.editor.tabs.${key}`)}</button>)}
+      </div>
+      <div className="mw-editor-body" {...sectionTabs.panelProps}>
+      <div className="mw-inspector__overview" hidden={section !== "data"}>
       {/* O estado final e a frase que o explica ficam juntos e no topo: é a
           resposta que traz a pessoa até aqui. */}
       <div className={`mw-inspector__state is-${state.state.toLowerCase()}`}>
@@ -218,31 +186,6 @@ export function ProductInspector({
         </div>
       </dl>
 
-      {token ? (
-        <ProductModifierGroupsPanel
-          token={token}
-          product={product}
-          canManage={canManage}
-        />
-      ) : (
-        <section className="mw-inspector__block">
-          <h4>{t("menu.workspace.inspector.modifiers")}</h4>
-          {groups.length === 0 ? (
-            <p className="mw-muted">
-              {t("menu.workspace.inspector.noModifiers")}
-            </p>
-          ) : (
-            <ul className="mw-chips">
-              {groups.map((link) => (
-                <li key={link.modifierGroup?.id ?? link.id}>
-                  {link.modifierGroup?.name}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-
       {/* Tudo certo é UMA linha, não seis caixas verdes repetindo sucesso. */}
       {issues.length === 0 ? (
         <p className="mw-inspector__ready">
@@ -291,20 +234,16 @@ export function ProductInspector({
         </section>
       )}
 
-      {/* Ficha técnica. Ela vivia no painel antigo e não podia sumir com ele —
-          é o que liga o produto ao estoque, e sem ela a blindagem de venda sem
-          insumo fica sem cadastro. Nasce recolhida (estado do próprio painel):
-          o inspetor responde "posso vender", e a receita é outra pergunta. */}
-      {token && canViewInventory && (
-        <ProductRecipePanel
-          token={token}
-          product={product}
-          canView={canViewInventory}
-          canManage={canManageInventory}
-        />
-      )}
-
-      {token ? <ProductFiscalSlot token={token} product={product} /> : null}
+      </div>
+      <div hidden={section !== "media"} className="mw-inspector__media">
+        {product.imageUrl ? <img src={product.imageUrl} alt={product.name} /> : <p className="mw-muted">{t("menu.editor.noMedia")}</p>}
+        <div className="mw-inspector__gallery">{product.galleryImageUrls?.map(url => <img key={url} src={url} alt={product.name} loading="lazy" />)}</div>
+        {product.videoUrl && <video src={product.videoUrl} controls playsInline preload="none" poster={product.imageUrl ?? undefined} />}
+      </div>
+      {sections.filter(key => !["data", "media"].includes(key)).map(key => <div key={key} hidden={section !== key} className="mw-linked-panel">
+        {visited.has(key) && <Suspense fallback={<p role="status">{t("menu.editor.loading")}</p>}><ProductLinkedPanels section={key} product={product} token={token} canManage={canManage} canViewInventory={canViewInventory} canManageInventory={canManageInventory} /></Suspense>}
+      </div>)}
+      </div>
 
       {canManage && (
         <footer className="mw-inspector__actions">

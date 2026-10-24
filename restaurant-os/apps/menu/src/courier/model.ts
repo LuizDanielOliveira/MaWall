@@ -22,7 +22,12 @@ import type {
   CourierTotals,
   DoorDeclaration,
 } from "./api.ts";
-import { ct } from "./strings.ts";
+import {
+  ct,
+  legacyHeaderText,
+  legacyPaymentText,
+  legacyPayKicker,
+} from "./strings.ts";
 
 export type StopState =
   | "reported"
@@ -95,7 +100,7 @@ export function stopStates(stops: readonly CourierStop[]): StopState[] {
  * do "Cheguei", depois do "Cheguei" e depois do "Entreguei", porque relato nao
  * mexe no status: o elemento mais alto e mais legivel da tela ficava imovel a
  * rota inteira. `routeCounts` separa o total nas duas metades que de fato se
- * movem, e o pill diz as duas (`ct.header.onRoute`).
+ * movem, e o pill diz as duas (`legacyHeaderText.onRoute`).
  *
  * A PARADA CUJA COMIDA VOLTA (4.5, `returningGoods`) nao e "a entregar" —
  * o `remaining` do servidor tambem a tira — nem entregue.
@@ -135,19 +140,23 @@ export type HeaderPill = Readonly<{
 
 export function headerPill(view: CourierRunView): HeaderPill {
   if (view.run.courierReportedReturnAt && !view.run.returnedAt)
-    return { tone: "neutral", text: ct.header.returnReported };
-  if (view.run.returnLate) return { tone: "late", text: ct.header.returnLate };
-  if (view.run.canReturn) return { tone: "neutral", text: ct.header.returning };
+    return { tone: "neutral", text: legacyHeaderText.returnReported };
+  if (view.run.returnLate)
+    return { tone: "late", text: legacyHeaderText.returnLate };
+  if (view.run.canReturn)
+    return { tone: "neutral", text: legacyHeaderText.returning };
   const status = view.courier.status;
   if (status === "ON_ROUTE") {
     const counts = routeCounts(view);
     return {
       tone: "neutral",
-      text: ct.header.onRoute(counts.toDeliver, counts.awaiting),
+      text: legacyHeaderText.onRoute(counts.toDeliver, counts.awaiting),
     };
   }
-  if (status === "AVAILABLE") return { tone: "ok", text: ct.header.available };
-  if (status === "OFFLINE") return { tone: "neutral", text: ct.header.offline };
+  if (status === "AVAILABLE")
+    return { tone: "ok", text: legacyHeaderText.available };
+  if (status === "OFFLINE")
+    return { tone: "neutral", text: legacyHeaderText.offline };
   return { tone: "neutral", text: status };
 }
 
@@ -309,10 +318,19 @@ export type PayBlock = Readonly<{
 }>;
 
 export function payBlock(pay: CourierPay): PayBlock {
-  const model = ct.today.payModel(pay.model);
+  return {
+    ...paySummary(pay),
+    kicker: legacyPayKicker(
+      ct.today.payModel(pay.model),
+      pay.estado === "parcial",
+    ),
+  };
+}
+
+/** A tela atual apresenta seu proprio titulo junto do valor/legenda. */
+export function paySummary(pay: CourierPay): Omit<PayBlock, "kicker"> {
   if (pay.estado === "nada") {
     return {
-      kicker: ct.today.payKicker(model),
       kind: "reason",
       hero: ct.today.payNone,
       legend: ct.today.payNoneLegend(pay.pendentes),
@@ -322,7 +340,6 @@ export function payBlock(pay: CourierPay): PayBlock {
     // `centsCalculados` NAO e o total do periodo, e o kicker diz isso junto do
     // numero — apresentar parcial como fechado e o mesmo defeito em escala.
     return {
-      kicker: ct.today.payKickerPartial(model),
       kind: "money",
       hero: formatMoney(pay.centsCalculados),
       legend: ct.today.payLegend(pay.calculadas, pay.pendentes),
@@ -331,7 +348,6 @@ export function payBlock(pay: CourierPay): PayBlock {
   // `completo` e o unico estado com total do periodo. Periodo sem entrega
   // nenhuma cai aqui com zero — e esse zero e verdade, entao ele se imprime.
   return {
-    kicker: ct.today.payKicker(model),
     kind: "money",
     hero: formatMoney(pay.cents),
     legend:
@@ -476,9 +492,9 @@ export function paymentLine(
     payment.changeForCents !== null &&
     payment.changeForCents > payment.totalCents
   ) {
-    details.push(ct.stop.changeFor(formatMoney(payment.changeForCents)));
+    details.push(legacyPaymentText.changeFor(formatMoney(payment.changeForCents)));
   }
-  return { method: ct.stop.paymentMethod(payment.method), details };
+  return { method: legacyPaymentText.paymentMethod(payment.method), details };
 }
 
 /* ── Como o cliente pagou: o seletor que acompanha o "Entreguei" ─────────── */

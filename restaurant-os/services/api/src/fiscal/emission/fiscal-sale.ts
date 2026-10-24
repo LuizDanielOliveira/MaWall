@@ -18,6 +18,12 @@ import type {
   NfceSale,
 } from './nfce-payload';
 import type { NfceCardEvidence, NfcePixEvidence } from './nfce-payment-group';
+import {
+  decideIfoodFiscalSale,
+  loadIfoodFiscalSource,
+  type FiscalIfoodSource,
+  type IfoodFiscalBlocker,
+} from './ifood-fiscal-sale';
 
 /**
  * A VENDA QUE VIRA NOTA (nota fiscal, passo F3): o que o banco sabe da conta,
@@ -39,8 +45,8 @@ import type { NfceCardEvidence, NfcePixEvidence } from './nfce-payment-group';
  *    na emissao. O "CPF na nota" dado pelo atendente tem precedencia (a nota
  *    aberta guarda); a entrega sem ele ESPERA (`AWAITS_RECIPIENT`), sem nota
  *    rejeitada;
- *  - pedido do iFood (e qualquer conta com repasse do marketplace) fica FORA
- *    deste plano (decisao do dono, secao 7): nunca vira nota por aqui.
+ *  - iFood exige o snapshot fiscal versionado, identidade da loja, itens e
+ *    pagamentos conferidos. Repasse liquido nunca determina o valor da nota.
  *
  * COM O QUE: as linhas da conta (produto herda os codigos da categoria, D7;
  * taxa de entrega e "outros valores" pela regra do perfil), os pagamentos
@@ -114,7 +120,8 @@ export type FiscalBillFacts = {
     totalCents: number;
     closedAt: Date | null;
   };
-  order: { origin: OrderOrigin } | null;
+  order: { origin: OrderOrigin; originRef?: string | null } | null;
+  ifood?: FiscalIfoodSource | null;
   delivery: {
     status: DeliveryStatus;
     dispatchedAt: Date | null;
@@ -140,8 +147,9 @@ export type FiscalBillFacts = {
 export type FiscalSaleEmitter = NfceSale['emitter'];
 
 export type FiscalSaleDecision =
-  /** Nunca vira nota por aqui (iFood, conta cancelada). */
+  /** Origem sem contrato fiscal ou conta cancelada. */
   | { kind: 'OUT_OF_SCOPE'; reason: 'MARKETPLACE' | 'CANCELLED' }
+  | { kind: 'BLOCKED'; reason: IfoodFiscalBlocker }
   /** Ainda nao e a hora (conta aberta, entrega na loja). */
   | {
       kind: 'NOT_DUE';
@@ -336,10 +344,15 @@ export function decideFiscalSale(
     return { kind: 'OUT_OF_SCOPE', reason: 'CANCELLED' };
   }
   const origin = facts.order?.origin ?? 'INTERNAL';
-  if (
-    origin === 'IFOOD' ||
-    facts.payments.some((payment) => payment.method === 'CHANNEL_PREPAID')
-  ) {
+  if (origin === 'IFOOD') {
+    return decideIfoodFiscalSale(
+      facts,
+      emitter,
+      recipientTaxId,
+      fiscalLines(facts.items, facts.catalog),
+    );
+  }
+  if (facts.payments.some((payment) => payment.method === 'CHANNEL_PREPAID')) {
     return { kind: 'OUT_OF_SCOPE', reason: 'MARKETPLACE' };
   }
 
@@ -443,7 +456,7 @@ export async function loadFiscalBillFacts(
               tenantId: scope.tenantId,
               branchId: scope.branchId,
             },
-            select: { origin: true },
+            select: { origin: true, originRef: true },
           })
         : null,
       bill.orderId
@@ -550,6 +563,10 @@ export async function loadFiscalBillFacts(
     ),
   ];
   const catalog = await loadFiscalCatalog(db, scope, { productIds });
+  const ifood =
+    order?.origin === 'IFOOD' && bill.orderId
+      ? await loadIfoodFiscalSource(db, scope, bill.orderId)
+      : null;
 
   return {
     bill: {
@@ -561,7 +578,8 @@ export async function loadFiscalBillFacts(
       totalCents: bill.totalCents,
       closedAt: bill.closedAt,
     },
-    order: order ? { origin: order.origin } : null,
+    order: order ? { origin: order.origin, originRef: order.originRef } : null,
+    ifood,
     delivery,
     ticket: ticket
       ? {

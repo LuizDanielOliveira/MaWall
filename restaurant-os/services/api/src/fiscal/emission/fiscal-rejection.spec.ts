@@ -17,7 +17,7 @@ import { NFCE_BUILD_ERROR, NfceBuildError } from './nfce-payload';
  * dono, retry e uma frase curta, sem acento e sem dado da conta.
  */
 const STATUS_CODE = /^[A-Za-z0-9_.-]{1,64}$/u;
-const OWNERS = ['BRANCH', 'ACCOUNTANT', 'MAWALL', 'SEFAZ'];
+const OWNERS = ['BRANCH', 'ACCOUNTANT', 'MAWALL', 'SEFAZ', 'REGULATOR'];
 
 function wellFormed(value: FiscalRejection) {
   expect(value.code).toMatch(STATUS_CODE);
@@ -32,6 +32,33 @@ function wellFormed(value: FiscalRejection) {
 }
 
 describe('rejeicao explicada da nota fiscal', () => {
+  it.each(['CBS_REFERENCE_RATE_PENDING', 'RTC_2027_REGIME_RULES_PENDING'])(
+    'pendencia %s exige publicacao oficial e preserva motivos sem aceitar texto livre',
+    (reason) => {
+      const value = explainBuildError(
+        new NfceBuildError(NFCE_BUILD_ERROR.TAX_PERIOD_BLOCKED, {
+          fields: [reason, 'RTC_2027_CALCULATION_PENDING', 'NomeDoCliente'],
+        }),
+      );
+      wellFormed(value);
+      expect(value.owner).toBe('REGULATOR');
+      expect(value.retry).toBe('AFTER_FIX');
+      expect(value.message).toMatch(/publicacao oficial/u);
+      expect(value.fields).toEqual([reason, 'RTC_2027_CALCULATION_PENDING']);
+    },
+  );
+
+  it('pendencia de implementacao continua com MaWall, sem prometer publicacao normativa', () => {
+    const value = explainBuildError(
+      new NfceBuildError(NFCE_BUILD_ERROR.TAX_PERIOD_BLOCKED, {
+        fields: ['RTC_2027_CALCULATION_PENDING'],
+      }),
+    );
+    wellFormed(value);
+    expect(value.owner).toBe('MAWALL');
+    expect(value.message).toMatch(/Fale com o suporte/u);
+    expect(value.fields).toEqual(['RTC_2027_CALCULATION_PENDING']);
+  });
   it('toda recusa do montador tem codigo proprio, dono e frase curta', () => {
     for (const code of Object.values(NFCE_BUILD_ERROR)) {
       const value = explainBuildError(new NfceBuildError(code));

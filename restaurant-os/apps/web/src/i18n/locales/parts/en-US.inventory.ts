@@ -1,6 +1,29 @@
 // Loaded with the route that uses this namespace.
 const inventory = {
   inventory: {
+    workspace: {
+      catalogCount: "Registered ingredients",
+      subtitle: "Balances, replenishment and movements in one workspace.",
+      pagination: "Record pagination",
+      range: "{{start}}–{{end}} of {{total}}",
+      previous: "Previous page",
+      next: "Next page",
+      page: "{{page}} / {{pages}}",
+      movementType: "Movement type",
+      allIngredients: "All ingredients",
+      from: "From date",
+      searchSuppliers: "Search supplier, phone or document",
+      searchPurchases: "Search supplier or ingredient",
+      purchaseFilter: "Purchase status",
+      receiveTitle: "Review receipt",
+      receiveHint:
+        "Confirm the received items. This action adds the quantities below to inventory.",
+      confirmReceive: "Confirm receipt",
+      discardTitle: "Discard changes?",
+      discardHint: "The changes in this form have not been saved.",
+      keepEditing: "Keep editing",
+      discard: "Discard changes",
+    },
     units: {
       unit: "un",
       kg: "kg",

@@ -68,6 +68,11 @@ export const COURIER_RETURN_GRACE_MS = COURIER_RETURN_GRACE_MINUTES * 60_000;
  */
 export const COURIER_POSITION_FRESH_MS = 3 * 60 * 1_000;
 
+/** Admission bounds shared by the live pin and the optional journey history. */
+export const COURIER_POSITION_MAX_SAMPLE_AGE_MS = 60_000;
+export const COURIER_POSITION_MAX_CLOCK_SKEW_MS = 15_000;
+export const COURIER_POSITION_MAX_ACCURACY_METERS = 100;
+
 /**
  * Caminho do portal no app publico (`apps/menu`, host pedir.mawall.com.br).
  *
@@ -506,13 +511,54 @@ export function usableCourierPosition(
   return { latitude, longitude };
 }
 
+/** Legacy clients omit metadata; supplied metadata must describe a usable fix. */
+export function usableCourierPositionSample(
+  input: {
+    lat: unknown;
+    lng: unknown;
+    accuracyMeters?: unknown;
+    recordedAt?: unknown;
+  },
+  now: Date,
+): { latitude: number; longitude: number; at: Date } | null {
+  const position = usableCourierPosition(input.lat, input.lng);
+  if (!position) return null;
+  const accuracy = input.accuracyMeters;
+  if (
+    accuracy !== undefined &&
+    (typeof accuracy !== 'number' ||
+      !Number.isFinite(accuracy) ||
+      accuracy <= 0 ||
+      accuracy > COURIER_POSITION_MAX_ACCURACY_METERS)
+  )
+    return null;
+
+  const nowMs = now.getTime();
+  const capturedMs =
+    input.recordedAt === undefined
+      ? nowMs
+      : typeof input.recordedAt === 'string'
+        ? Date.parse(input.recordedAt)
+        : Number.NaN;
+  if (
+    !Number.isFinite(capturedMs) ||
+    nowMs - capturedMs > COURIER_POSITION_MAX_SAMPLE_AGE_MS ||
+    capturedMs - nowMs > COURIER_POSITION_MAX_CLOCK_SKEW_MS
+  )
+    return null;
+
+  // A slightly fast device clock must not extend the live pin's lifetime.
+  return { ...position, at: new Date(Math.min(capturedMs, nowMs)) };
+}
+
 /** A posicao ainda descreve onde ele esta, ou virou historia? */
 export function positionIsFresh(
   positionAt: Date | null,
   now: Date = new Date(),
 ) {
   if (!positionAt) return false;
-  return now.getTime() - positionAt.getTime() <= COURIER_POSITION_FRESH_MS;
+  const age = now.getTime() - positionAt.getTime();
+  return age >= 0 && age <= COURIER_POSITION_FRESH_MS;
 }
 
 /**

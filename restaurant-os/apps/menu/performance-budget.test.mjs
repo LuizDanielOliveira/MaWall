@@ -251,10 +251,19 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 // Grotesk, intocadas); a Figtree do Portal v2 ganha teto proprio no medido,
 // 30.436 B (latin 20.156 + latin-ext 10.280 — o celular so baixa a latin-ext
 // quando um nome usa esses caracteres, pelo `unicode-range`).
+//
+// EXCECAO ESTREITA DE 23/10/2026, AUTORIZADA EXPRESSAMENTE PELO DONO:
+// "Ajustar para 41.233 bytes, sem folga extra". O portal com as melhorias
+// de GPS/media de estado mede 41.233 B Brotli Q11 normalizado, depois de
+// cortes que reduziram o candidato de 41.558 B. Somente courierJs passa de
+// 41.039 para o medido EXATO: +194 B (0,47%), com zero margem adicional.
+// A regra historica de pagar crescimento com cortes continua; esta decisao
+// aprova apenas este incremento. Loja 209.744 B, entrada, CSS, fontes da
+// loja/portal e a propria medicao permanecem inalterados.
 const LIMITS = {
   entryJs: 128 * 1024,
   storeJs: 209_744,
-  courierJs: 41_039,
+  courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,
   courierFonts: 30_436,
