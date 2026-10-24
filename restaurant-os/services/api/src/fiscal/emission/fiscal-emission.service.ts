@@ -1527,14 +1527,17 @@ export class FiscalEmissionService {
                   previous.contentHash,
                   previous.profileRevisionId,
                 );
-                if (
-                  original.issuer.companyRef !== liveProfile.issuerCompanyRef ||
-                  original.issuer.cnpj !== liveProfile.cnpj ||
-                  original.issuer.environment !== current.sefazEnvironment
-                )
-                  throw new FiscalSnapshotError(
-                    'FISCAL_SNAPSHOT_ISSUER_CHANGED',
-                  );
+                // Reissue may revise the sale, never the original issuer or
+                // calculation context. Current sale facts were checked above.
+                assertFiscalCalculationCurrent(original, {
+                  now: startedAt,
+                  companyRef: liveProfile.issuerCompanyRef,
+                  cnpj: liveProfile.cnpj,
+                  state: liveProfile.state,
+                  taxRegime: liveProfile.taxRegime,
+                  environment: current.sefazEnvironment,
+                  factsHash: original.factsHash,
+                });
               }
               if (
                 fiscalTaxRulesValidity({

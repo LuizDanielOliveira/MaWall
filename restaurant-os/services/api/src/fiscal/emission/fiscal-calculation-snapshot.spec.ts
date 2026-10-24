@@ -264,27 +264,30 @@ describe('immutable fiscal calculation and dispatch', () => {
       ),
     ).toThrow('FISCAL_SNAPSHOT_PERIOD_CHANGED');
   });
-  it.each(['companyRef', 'cnpj', 'state', 'environment'] as const)(
-    'blocks changed issuer field %s',
-    (field) => {
-      const { content } = calculation();
-      const context = {
-        now,
-        companyRef: '123456',
-        cnpj: '11222333000181',
-        state: 'SP',
-        taxRegime: 1,
-        environment: 'HOMOLOGACAO',
-        factsHash: content.factsHash,
-      };
-      expect(() =>
-        assertFiscalCalculationCurrent(content, {
-          ...context,
-          [field]: 'changed',
-        }),
-      ).toThrow('FISCAL_SNAPSHOT_ISSUER_CHANGED');
-    },
-  );
+  it.each([
+    ['companyRef', 'changed'],
+    ['cnpj', 'changed'],
+    ['state', 'changed'],
+    ['environment', 'changed'],
+    ['taxRegime', 2],
+  ] as const)('blocks changed issuer field %s', (field, changed) => {
+    const { content } = calculation();
+    const context = {
+      now,
+      companyRef: '123456',
+      cnpj: '11222333000181',
+      state: 'SP',
+      taxRegime: 1,
+      environment: 'HOMOLOGACAO',
+      factsHash: content.factsHash,
+    };
+    expect(() =>
+      assertFiscalCalculationCurrent(content, {
+        ...context,
+        [field]: changed,
+      }),
+    ).toThrow('FISCAL_SNAPSHOT_ISSUER_CHANGED');
+  });
   it('does not reuse an old dispatch time or accept a backwards clock', () => {
     expect(() =>
       assertFiscalDispatchFresh(now, new Date(now.getTime() + 60_000)),

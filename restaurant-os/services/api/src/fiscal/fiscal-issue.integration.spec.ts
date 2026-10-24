@@ -42,6 +42,7 @@ import { FiscalDanfeService } from './documents/fiscal-danfe.service';
 import { toFiscalDocumentView } from './documents/fiscal-document.view';
 import { fiscalDocumentsCsv } from './fiscal-documents.service';
 import { FiscalReportsService } from './fiscal-reports.service';
+import { FiscalProfileService } from './fiscal-profile.service';
 import { renderEnvelopeToEscPos } from '../printing/escpos-documents';
 import {
   FiscalEmissionService,
@@ -1651,6 +1652,111 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
       ).toBe(2);
     },
   );
+
+  for (const markedSaleChanged of [false, true]) {
+    ti(
+      `[REISSUE-CONTEXT] mudar UF pelo cadastro depois de timeout ${markedSaleChanged ? 'e SALE_CHANGED' : 'em PROCESSING'} nao cria outro envio`,
+      async () => {
+        const branch = await seedBranch(tenantId);
+        const billId = await counterBill(branch, {
+          payments: [{ method: 'CASH', amountCents: 2500 }],
+        });
+        const k = kit();
+        k.transport.push('issueNfce', { kind: 'timeout' });
+        k.transport.push('getNfce', naoEncontrada);
+        expect(await issue(k, branch, billId)).toMatchObject({
+          outcome: 'PENDING_RETRY',
+          code: 'FOCUS_NFE_UNKNOWN_OUTCOME',
+        });
+        const [originalDocument] = await documentsOf(branch, billId);
+        const where = {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          documentId: originalDocument.id,
+        };
+        const originalRevisions =
+          await prisma.fiscalCalculationRevision.findMany({
+            where,
+          });
+        const originalDispatches = await prisma.fiscalEmissionDispatch.findMany(
+          {
+            where,
+          },
+        );
+        expect(originalRevisions).toHaveLength(1);
+        expect(originalDispatches).toHaveLength(1);
+        if (markedSaleChanged) {
+          const billWhere = {
+            tenantId: branch.tenantId,
+            branchId: branch.branchId,
+            id: billId,
+          };
+          await prisma.bill.updateMany({
+            where: billWhere,
+            data: { discountCents: 1 },
+          });
+          expect(await issue(k, branch, billId)).toMatchObject({
+            outcome: 'REVIEW_REQUIRED',
+            code: 'FISCAL_SNAPSHOT_SALE_CHANGED',
+          });
+          await prisma.bill.updateMany({
+            where: billWhere,
+            data: { discountCents: 0 },
+          });
+        }
+        const profiles = new FiscalProfileService(
+          prisma,
+          new AuditLogService(prisma),
+          new RealtimeService(prisma),
+          configService(OPEN_CEILING),
+        );
+        const actorId = randomUUID();
+        await profiles.updateProfile(
+          { ...branch, sub: actorId, email: 'fiscal@mawall.invalid' },
+          { state: 'RJ', cityIbgeCode: '3304557', cityName: 'Rio de Janeiro' },
+        );
+        const changedProfile =
+          await prisma.branchFiscalProfile.findUniqueOrThrow({
+            where: {
+              tenantId_branchId: {
+                tenantId: branch.tenantId,
+                branchId: branch.branchId,
+              },
+            },
+          });
+        expect(changedProfile.state).toBe('RJ');
+        expect(changedProfile.issuanceEnabledAt).not.toBeNull();
+
+        const result = await k.service.reissueBill(branch, billId, actorId);
+        expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+        expect(result).toMatchObject({
+          outcome: 'REVIEW_REQUIRED',
+          code: 'FISCAL_SNAPSHOT_ISSUER_CHANGED',
+        });
+        const consultations = k.transport.callsTo('getNfce');
+        expect(consultations).toHaveLength(markedSaleChanged ? 2 : 1);
+        for (const call of consultations) {
+          expect(new URL(call.url).pathname).toBe(
+            `/v2/nfce/${originalDocument.providerRef}`,
+          );
+          expect(call.headers?.Authorization).toBe(
+            `Basic ${Buffer.from(`${TOKEN}:`).toString('base64')}`,
+          );
+        }
+        expect(
+          await prisma.fiscalCalculationRevision.findMany({ where }),
+        ).toEqual(originalRevisions);
+        expect(await prisma.fiscalEmissionDispatch.findMany({ where })).toEqual(
+          originalDispatches,
+        );
+        const [after] = await documentsOf(branch, billId);
+        expect(after.id).toBe(originalDocument.id);
+        expect(after.providerRef).toBe(originalDocument.providerRef);
+        expect(after.statusCode).toBe('FISCAL_SNAPSHOT_ISSUER_CHANGED');
+        k.transport.assertEveryCallScripted();
+      },
+    );
+  }
 
   ti(
     'virada 2027 consulta o envio antigo e bloqueia novo POST com calculo de 2026',
