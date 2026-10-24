@@ -252,7 +252,7 @@ jobs:
   # solta-lo. O teto do job continua em 40 min, que e folga larga sobre isso.
   #
   # O QUE CONTINUA MANUAL, E POR QUE. Os 8 shards Chromium (`browser-quality-*`
-  # abaixo) — 370 casos, dois temas, um build dedicado. Eles guardam contraste,
+  # abaixo) — 538 casos, dois temas, um build dedicado. Eles guardam contraste,
   # tokens e a11y, e nao invariante de dinheiro; sao o que de fato pesa na cota.
   # Dentro DESTE job, dois passos seguem presos ao dispatch: `check:program-truth`
   # (gate de ENVELHECIMENTO de documento, que o job `quality` ja roteia pelo
@@ -575,8 +575,8 @@ jobs:
           echo "FIREFOX_BIN=$binary" >> "$GITHUB_ENV"
           "$binary" --version
 
-      # The two 185-case Chromium matrices run in independent fail-closed
-      # shards below. Keeping them here as well would duplicate 370 cases and
+      # The two 269-case Chromium matrices run in independent fail-closed
+      # shards below. Keeping them here as well would duplicate 538 cases and
       # would make the old single process the timeout authority again.
       - name: Enforce non-sharded frontend quality gates
         run: >-
@@ -1003,6 +1003,8 @@ jobs:
           retention-days: 7
 
   browser-quality-aggregate:
+    # Preserve the existing check name used by repository protection. The
+    # matrix/evidence contract verifies the current exact 538-case roster.
     name: Aggregate exact 370-case Chromium evidence
     if: ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- mawall-full-ci -->'))) && needs.browser-quality-build.result == 'success' }}
     needs: [browser-quality-build, browser-quality-shard]

@@ -29,29 +29,16 @@ const has = (source, needle) =>
 
 const storefrontPanel = read("../components/settings/StorefrontPanel.tsx");
 const featureFlagsPanel = read("../components/admin/FeatureFlagsPanel.tsx");
-const platformPage = read("../pages/PlatformAccountsPage.tsx");
+const platformPage = read("../pages/PlatformOperationPage.tsx");
 const ptBR = readCatalogSource("pt-BR");
 const enUS = readCatalogSource("en-US");
 
-test("KPI da plataforma: o esqueleto ocupa a linha do numero", () => {
-  /*
-   * O esqueleto de `KpiValue` mede 28 px; a linha do numero, 1lh (41 px em
-   * 768 de largura). Sem o piso, os subtitulos dos seis cartoes desciam 13 px
-   * no quadro em que a leitura chegava (medido em /platform, 11/10/2026).
-   */
-  assert.ok(has(platformPage, "<Skeleton width={64} height={28} />"));
-  const folha = read("../features/platform/platform-v2.css").replace(
-    /\r\n/g,
-    "\n",
-  );
-  const inicio = folha.indexOf(
-    '[data-ui-version="2"] .pc-kpis .ds-metric-value {',
-  );
-  assert.notEqual(inicio, -1, "a regra do valor do KPI sumiu");
-  assert.match(
-    folha.slice(inicio, folha.indexOf("}", inicio)),
-    /min-block-size: 1lh;/,
-  );
+test("operation read status is explicit and the observed count line has a stable minimum", () => {
+  const shared = read("../pages/platform-page-shared.tsx");
+  assert.match(shared, /aria-busy=\{query.isFetching\}/);
+  assert.match(shared, /loading && <Skeleton/);
+  assert.match(platformPage, /<PlatformReadState\s+query=\{overview\}/);
+  assert.match(read("../pages/platform-accounts.css"), /\.pa-observed/);
 });
 
 test("KPI da plataforma: zero e um fato lido, travessao e ausencia de leitura", () => {
@@ -73,22 +60,9 @@ test("KPI da plataforma: zero e um fato lido, travessao e ausencia de leitura", 
   );
   assert.equal(PLATFORM_KPI_UNKNOWN, "—");
 
-  // E a tela usa a funcao, em vez de recriar a expressao quebrada. A pagina
-  // importa tambem o simbolo do travessao, porque a contagem de clientes passou
-  // a usar o MESMO vocabulario de ausencia de leitura.
-  assert.ok(
-    has(
-      platformPage,
-      'import { PLATFORM_KPI_UNKNOWN, platformKpiValue } from "../lib/platform-kpi";',
-    ),
-  );
-  assert.ok(has(platformPage, "const dash = platformKpiValue;"));
-  assert.ok(
-    !/\(v \?\? v === 0\)/.test(platformPage),
-    "a precedencia quebrada nao pode voltar para a pagina",
-  );
-  // As cinco metricas continuam passando pelo mesmo filtro.
-  assert.equal((platformPage.match(/\{dash\(ov\?\./g) ?? []).length, 5);
+  for (const metric of ["tenants", "branches", "users"])
+    assert.ok(platformPage.includes(`totals?.${metric} ?? "—"`));
+  assert.doesNotMatch(platformPage, /\(v \?\? v === 0\)/);
 });
 
 test("StorefrontPanel separa 'carregando' de 'falhou ao carregar'", () => {
@@ -99,7 +73,10 @@ test("StorefrontPanel separa 'carregando' de 'falhou ao carregar'", () => {
 
   const carregando = storefrontPanel.indexOf("if (isLoading) {");
   const falhou = storefrontPanel.indexOf("if (isError || !data) {");
-  assert.ok(carregando >= 0, "o ramo de carregando precisa continuar existindo");
+  assert.ok(
+    carregando >= 0,
+    "o ramo de carregando precisa continuar existindo",
+  );
   assert.ok(falhou > carregando, "o ramo de falha vem depois do de carregando");
 
   const ramoDeFalha = storefrontPanel.slice(falhou, falhou + 1_400);
@@ -180,7 +157,9 @@ test("FeatureFlagsPanel nao inventa 'tudo desligado' quando a leitura falha", ()
     "o estado de falha nao pode oferecer o PATCH que dependeria do estado nao lido",
   );
 
-  assert.ok(has(ptBR, 'loadFailed: "Não foi possível ler os recursos da conta"'));
+  assert.ok(
+    has(ptBR, 'loadFailed: "Não foi possível ler os recursos da conta"'),
+  );
   assert.ok(has(ptBR, "mostrar tudo desligado seria inventar"));
   assert.ok(has(enUS, "Could not read this account"));
   assert.ok(has(enUS, "showing everything as off would be made up"));

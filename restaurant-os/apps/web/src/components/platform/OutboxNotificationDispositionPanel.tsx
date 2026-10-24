@@ -330,92 +330,117 @@ function DispositionReview({
     }
   }
 
+  const currentStep =
+    receipt || attempt || confirmation || approved ? 3 : preview ? 2 : 1;
+
   return (
     <div className="pc-outbox">
+      <ol
+        className="pc-outbox-steps"
+        aria-label={t("platformPage.outbox.stepsLabel")}
+      >
+        {["scopeStep", "evidenceStep", "confirmationStep"].map((key, index) => (
+          <li
+            key={key}
+            aria-current={currentStep === index + 1 ? "step" : undefined}
+          >
+            <span aria-hidden="true">{index + 1}</span>
+            {t(`platformPage.outbox.${key}`)}
+          </li>
+        ))}
+      </ol>
       <p>{t("platformPage.outbox.description")}</p>
       <p className="pc-outbox-notice">{t("platformPage.outbox.noEffects")}</p>
       {unavailable && (
         <p role="alert">{t("platformPage.outbox.sessionRequired")}</p>
       )}
-      <fieldset
-        disabled={unavailable || Boolean(attempt) || busy === "apply"}
-        className="pc-outbox-fields"
+      <details
+        className="pc-outbox-scope"
+        open={!preview && !attempt && !receipt}
       >
-        <legend>{t("platformPage.outbox.scope")}</legend>
-        <Input
-          id="outbox-tenant"
-          label={t("platformPage.outbox.tenant")}
-          value={draft.tenantId}
-          onChange={(event) => change("tenantId", event.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={36}
-          required
-        />
-        <Input
-          id="outbox-branch"
-          label={t("platformPage.outbox.branch")}
-          value={draft.branchId}
-          onChange={(event) => change("branchId", event.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={36}
-          required
-        />
-        <Textarea
-          id="outbox-ids"
-          label={t("platformPage.outbox.eventIds")}
-          hint={t("platformPage.outbox.eventIdsHint")}
-          value={draft.eventIds}
-          onChange={(event) => change("eventIds", event.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={1000}
-          rows={4}
-          required
-        />
-        <Input
-          id="outbox-change"
-          label={t("platformPage.outbox.changeRecord")}
-          value={draft.changeRecordId}
-          onChange={(event) => change("changeRecordId", event.target.value)}
-          autoComplete="off"
-          minLength={8}
-          maxLength={120}
-          required
-        />
-        <Input
-          id="outbox-hash"
-          label={t("platformPage.outbox.changeHash")}
-          hint={t("platformPage.outbox.changeHashHint")}
-          value={draft.changeRecordSha256}
-          onChange={(event) => change("changeRecordSha256", event.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-          minLength={64}
-          maxLength={64}
-          required
-        />
-        <Textarea
-          id="outbox-reason"
-          label={t("platformPage.outbox.reason")}
-          value={draft.reason}
-          onChange={(event) => change("reason", event.target.value)}
-          minLength={8}
-          maxLength={400}
-          rows={3}
-          required
-        />
-      </fieldset>
-      <Button
-        onClick={() => void loadPreview()}
-        disabled={unavailable || !scope || Boolean(busy) || Boolean(attempt)}
-      >
-        {busy === "preview"
-          ? t("platformPage.outbox.previewing")
-          : t("platformPage.outbox.preview")}
-      </Button>
-      <p className="pc-outbox-help">{t("platformPage.outbox.reviewHint")}</p>
+        <summary>{t("platformPage.outbox.scopeStep")}</summary>
+        <fieldset
+          disabled={unavailable || Boolean(attempt) || busy === "apply"}
+          className="pc-outbox-fields"
+        >
+          <legend>{t("platformPage.outbox.scope")}</legend>
+          <Input
+            id="outbox-tenant"
+            label={t("platformPage.outbox.tenant")}
+            value={draft.tenantId}
+            onChange={(event) => change("tenantId", event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={36}
+            required
+          />
+          <Input
+            id="outbox-branch"
+            label={t("platformPage.outbox.branch")}
+            value={draft.branchId}
+            onChange={(event) => change("branchId", event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={36}
+            required
+          />
+          <Textarea
+            id="outbox-ids"
+            label={t("platformPage.outbox.eventIds")}
+            hint={t("platformPage.outbox.eventIdsHint")}
+            value={draft.eventIds}
+            onChange={(event) => change("eventIds", event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={1000}
+            rows={4}
+            required
+          />
+          <Input
+            id="outbox-change"
+            label={t("platformPage.outbox.changeRecord")}
+            value={draft.changeRecordId}
+            onChange={(event) => change("changeRecordId", event.target.value)}
+            autoComplete="off"
+            minLength={8}
+            maxLength={120}
+            required
+          />
+          <Input
+            id="outbox-hash"
+            label={t("platformPage.outbox.changeHash")}
+            hint={t("platformPage.outbox.changeHashHint")}
+            value={draft.changeRecordSha256}
+            onChange={(event) =>
+              change("changeRecordSha256", event.target.value)
+            }
+            autoComplete="off"
+            spellCheck={false}
+            minLength={64}
+            maxLength={64}
+            required
+          />
+          <Textarea
+            id="outbox-reason"
+            label={t("platformPage.outbox.reason")}
+            value={draft.reason}
+            onChange={(event) => change("reason", event.target.value)}
+            minLength={8}
+            maxLength={400}
+            rows={3}
+            required
+          />
+        </fieldset>
+        <Button
+          onClick={() => void loadPreview()}
+          disabled={unavailable || !scope || Boolean(busy) || Boolean(attempt)}
+        >
+          {busy === "preview"
+            ? t("platformPage.outbox.previewing")
+            : t("platformPage.outbox.preview")}
+        </Button>
+        <p className="pc-outbox-help">{t("platformPage.outbox.reviewHint")}</p>
+      </details>
       {feedback && (
         <div role="alert" className="pc-outbox-notice">
           <p>{feedback.message}</p>
@@ -512,6 +537,7 @@ function DispositionReview({
           ))}
           {!attempt && (
             <div className="pc-outbox-approval">
+              <h3>{t("platformPage.outbox.confirmationStep")}</h3>
               <p>{t("platformPage.outbox.confirmationHint")}</p>
               <code className="pc-outbox-confirmation">
                 {preview.confirmation}

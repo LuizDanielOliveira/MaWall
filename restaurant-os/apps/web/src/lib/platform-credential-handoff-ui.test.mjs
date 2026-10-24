@@ -41,12 +41,12 @@ const read = async (relative) =>
 
 const [page, app, gate, apiClient, ptBR, enUS, ptPlatform, enPlatform] =
   await Promise.all([
-  read("../pages/PlatformAccountsPage.tsx"),
-  read("../app/App.tsx"),
-  read("../auth/MustChangePasswordGate.tsx"),
-  read("./api.ts"),
-  read("../i18n/locales/pt-BR.ts"),
-  read("../i18n/locales/en-US.ts"),
+    read("../pages/PlatformProvisioningPage.tsx"),
+    read("../app/App.tsx"),
+    read("../auth/MustChangePasswordGate.tsx"),
+    read("./api.ts"),
+    read("../i18n/locales/pt-BR.ts"),
+    read("../i18n/locales/en-US.ts"),
     read("../i18n/locales/parts/pt-BR.platform.ts"),
     read("../i18n/locales/parts/en-US.platform.ts"),
   ]);
@@ -84,13 +84,13 @@ test("a senha inicial nao muda a chave do run — senao corrigir a senha duplica
 test("senha vazia vira AUSENCIA no corpo, nunca string vazia", () => {
   assert.match(
     page,
-    /const initialPassword = form\.ownerPassword\.trim\(\);/,
+    /const initialPassword = ownerPasswordOpen \? form\.ownerPassword\.trim\(\) : "";/,
     "o console precisa normalizar antes de decidir",
   );
   assert.match(
     page,
     /\.\.\.\(initialPassword\s*\n?\s*\?\s*\{\s*\n?\s*ownerPassword: initialPassword,/,
-    "o campo so pode existir no corpo quando ha senha: `\"\"` seria recusado pelo @MinLength(8)",
+    'o campo so pode existir no corpo quando ha senha: `""` seria recusado pelo @MinLength(8)',
   );
   assert.ok(
     !/ownerPassword: form\.ownerPassword,/.test(page),
@@ -104,12 +104,12 @@ test("senha vazia vira AUSENCIA no corpo, nunca string vazia", () => {
 test("o recibo so anuncia a senha quando ESTA chamada a gravou", () => {
   assert.match(
     page,
-    /passwordSet: Boolean\(initialPassword\) && !result\.replayed,/,
+    /passwordSet: hadPassword && !result\.replayed,/,
     "num replay a senha enviada e ignorada pelo servidor",
   );
   // E o texto do recibo distingue provisoria de permanente pelo que foi
   // ENVIADO, nao pelo estado atual do formulario (que ja foi limpo).
-  assert.match(page, /passwordProvisional: form\.ownerPasswordRequireChange,/);
+  assert.match(page, /provisional = form\.ownerPasswordRequireChange/);
   assert.match(
     page,
     /created\.passwordProvisional\s*\n?\s*\? "platformPage\.accounts\.provision\.passwordSetProvisional"/,
@@ -123,13 +123,13 @@ test("a senha do dono passa pela MESMA regua da tela de ativacao", () => {
   assert.match(page, /import \{ evaluatePassword \}/);
   assert.match(
     page,
-    /const ownerPasswordEvaluation = evaluatePassword\(form\.ownerPassword, \{\s*\n?\s*privileged: true,/,
+    /const ownerPasswordEvaluation = evaluatePassword\(form\.ownerPassword, \{\s*privileged: true/,
     "o dono e conta privilegiada: a regua tem de ser a privilegiada",
   );
   // Opcional de verdade: vazia nao bloqueia o envio.
   assert.match(
     page,
-    /form\.ownerPassword\.trim\(\)\.length === 0 \|\| ownerPasswordEvaluation\.canSubmit/,
+    /form\.ownerPassword\.trim\(\)\.length\s*===\s*0\s*\|\|\s*ownerPasswordEvaluation\.canSubmit/,
     "exigir senha quebraria o caminho do convite, que continua sendo o padrao",
   );
 });

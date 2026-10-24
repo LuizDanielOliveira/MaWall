@@ -81,20 +81,19 @@ test("loading and commercial attention keep their own precedence", () => {
     { tone: "warning", key: "needsYou" },
   );
 });
-test("the page uses the verdict and includes the dead-letter query error", () => {
+test("operation reports independent read coverage instead of a global healthy verdict", () => {
   const source = readFileSync(
-    new URL("../pages/PlatformAccountsPage.tsx", import.meta.url),
+    new URL("../pages/PlatformOperationPage.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(
-    source,
-    /overviewRead\.failed\s*\|\|\s*tenantsRead\.failed\s*\|\|\s*deadLetterRead\.failed/,
-  );
-  for (const name of ["overview", "tenants", "deadLetter"]) {
-    assert.match(source, new RegExp(`const ${name}Read = platformReadPresentation\\(${name}Query\\);`));
-  }
-  assert.match(source, /const verdict = platformOverviewVerdict\(/);
-  assert.match(source, /verdict\.key === "calm"/);
+  for (const name of ["overview", "tenants", "queue"])
+    assert.match(
+      source,
+      new RegExp(`<PlatformReadState\\s+query=\\{${name}\\}`),
+    );
+  assert.match(source, /noGlobalHealth/);
+  assert.match(source, /scanExhausted/);
+  assert.doesNotMatch(source, /verdict.calm|factNothing/);
 });
 test("all resulting states have separate title and explanation in both languages", async () => {
   for (const locale of ["pt-BR", "en-US"]) {

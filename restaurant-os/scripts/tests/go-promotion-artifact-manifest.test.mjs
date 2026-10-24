@@ -88,7 +88,7 @@ test("producer derives and validates every browser shard payload before PASS", a
   const root = await fixtureRoot(t, "go-shard");
   const runIdentity = `42-3-${SHA}`;
   const caseIds = [];
-  for (let ordinal = 0; ordinal < 185; ordinal += 4) {
+  for (let ordinal = 0; ordinal < 269; ordinal += 4) {
     const id = `case-${ordinal}`;
     caseIds.push(id);
     await jsonFile(root, casePath(runIdentity, "light", ordinal, id), {
@@ -125,16 +125,16 @@ test("producer derives and validates every browser shard payload before PASS", a
       workflowPath: ".github/workflows/ci.yml",
     }),
   );
-  assert.equal(result.document.claims.caseCount, 47);
-  assert.equal(result.document.files.length, 48);
+  assert.equal(result.document.claims.caseCount, 68);
+  assert.equal(result.document.files.length, 69);
 });
 
-test("producer validates the complete 370-case aggregate before adding its sidecar", async (t) => {
+test("producer validates the complete 538-case aggregate before adding its sidecar", async (t) => {
   const root = await fixtureRoot(t, "go-aggregate");
   const runIdentity = `42-3-${SHA}`;
   for (const theme of ["light", "dark"]) {
     const byShard = new Map([1, 2, 3, 4].map((index) => [index, []]));
-    for (let ordinal = 0; ordinal < 185; ordinal += 1) {
+    for (let ordinal = 0; ordinal < 269; ordinal += 1) {
       const shardIndex = (ordinal % 4) + 1;
       const id = `${theme}-case-${ordinal}`;
       byShard.get(shardIndex).push(id);
@@ -170,7 +170,7 @@ test("producer validates the complete 370-case aggregate before adding its sidec
     }
   }
   await jsonFile(root, `${runIdentity}/final.json`, {
-    casesPerTheme: 185,
+    casesPerTheme: 269,
     failures: [],
     fingerprints: { sourceSha: SHA },
     gate: "web-browser-quality",
@@ -178,7 +178,7 @@ test("producer validates the complete 370-case aggregate before adding its sidec
     runId: runIdentity,
     status: "passed",
     themes: { dark: {}, light: {} },
-    totalCases: 370,
+    totalCases: 538,
   });
   const result = await createGoWorkflowArtifactManifest(
     input(root, {
@@ -189,7 +189,7 @@ test("producer validates the complete 370-case aggregate before adding its sidec
     }),
   );
   assert.deepEqual(result.document.claims.themes, ["dark", "light"]);
-  assert.equal(result.document.files.length, 379);
+  assert.equal(result.document.files.length, 547);
 });
 
 test("producer derives SPDX and ZAP claims from the exact staged bytes", async (t) => {

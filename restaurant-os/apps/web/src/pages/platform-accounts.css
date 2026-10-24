@@ -1,1057 +1,648 @@
-/* ==========================================================================
- * Platform Console — centro de comando da plataforma (super-admin).
- * Tema claro do Design System + barra de comando escura (contexto privilegiado).
- * ======================================================================== */
-
-.pc-shell {
+/* Platform pages use the existing product theme and typography. */
+.pa-shell {
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
   background: var(--ros-canvas);
   color: var(--ros-text);
   font-family: var(--ros-font-ui);
 }
-
-/*
- * ----- COMMAND BAR -------------------------------------------------------
- *
- * A BARRA ESCURA E UMA SUPERFICIE INVERTIDA — e ela tem tokens.
- *
- * Ate aqui esta faixa era pintada com valores crus (`#171b25`, `#c7ccd6`,
- * `hsl(233 60% 58% / 0.18)`), sobras de uma paleta azul-cyberpunk que a
- * identidade terracota substituiu ha meses. Como sao literais, eles nao
- * receberam a troca de identidade e nao respondem ao tema: a barra ficou sendo
- * a unica superficie do sistema que envelhece sozinha.
- *
- * Os `--pc-bar-*` abaixo sao aliases LOCAIS de tokens compartilhados — o mesmo
- * padrao de `overview-v2.css`. Eles existem para dizer, num lugar so, o que
- * "tinta sobre a barra escura" significa nesta tela; trocar a identidade nos
- * tokens chega aqui sozinho.
- */
-.pc-cmdbar {
-  --pc-bar-surface: var(--ros-color-forest-950);
-  --pc-bar-hairline: var(--ros-border-inverse);
-  --pc-bar-ink: var(--ros-text-inverse);
-  --pc-bar-ink-soft: color-mix(
-    in srgb,
-    var(--ros-text-inverse) 78%,
-    transparent
-  );
-  --pc-bar-ink-muted: color-mix(
-    in srgb,
-    var(--ros-text-inverse) 60%,
-    transparent
-  );
-  --pc-bar-fill: color-mix(in srgb, var(--ros-text-inverse) 7%, transparent);
-  --pc-bar-fill-hover: color-mix(
-    in srgb,
-    var(--ros-text-inverse) 14%,
-    transparent
-  );
-
+.pa-shell [hidden] {
+  display: none !important;
+}
+/* Semantic foregrounds also outrank nested invoice/record span styling. */
+.pa-shell .ds-badge.ds-badge-success {
+  color: var(--ros-success-strong);
+}
+.pa-shell .ds-badge.ds-badge-warning {
+  color: var(--ros-warning-strong);
+}
+.pa-shell .ds-badge.ds-badge-danger {
+  color: var(--ros-danger-strong);
+}
+.pa-shell .ds-badge.ds-badge-info {
+  color: var(--ros-info-strong);
+}
+.pa-shell a {
+  color: var(--ros-brand-strong);
+  text-underline-offset: 3px;
+}
+.pa-shell :focus-visible {
+  outline: 3px solid var(--ros-focus-color);
+  outline-offset: 3px;
+}
+.pa-skip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1600;
+  padding: 12px 18px;
+  background: var(--ros-surface);
+  transform: translateY(-180%);
+}
+.pa-skip:focus {
+  transform: none;
+}
+.pa-topbar {
+  min-height: 80px;
+  padding: 18px 32px;
+  border-bottom: 1px solid var(--ros-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 0 24px;
-  height: 62px;
-  background: var(--pc-bar-surface);
-  border-bottom: 1px solid var(--pc-bar-hairline);
-  box-shadow: var(--ros-shadow-md);
-  position: sticky;
-  top: 0;
-  z-index: var(--ros-z-sticky);
+  gap: 24px;
+  background: var(--ros-surface);
 }
-.pc-cmdbar-left {
+.pa-brand {
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-.pc-cmdbar-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.pc-icon-btn {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--ros-radius-sm);
-  border: 1px solid var(--pc-bar-hairline);
-  background: var(--pc-bar-fill);
-  color: var(--pc-bar-ink-soft);
-  cursor: pointer;
-  text-decoration: none;
-  transition:
-    background var(--ros-duration-fast) var(--ros-ease-standard),
-    border-color var(--ros-duration-fast) var(--ros-ease-standard),
-    color var(--ros-duration-fast) var(--ros-ease-standard);
-}
-.pc-icon-btn:hover {
-  background: var(--pc-bar-fill-hover);
-  color: var(--pc-bar-ink);
-}
-/*
- * O anel de foco da barra e o INVERSO: `--ros-focus-ring` e calibrado para
- * superficie clara e, sobre a faixa escura, praticamente desaparecia. Quem
- * navega por teclado perdia o rastro exatamente no primeiro controle da tela.
- */
-.pc-icon-btn:focus-visible,
-.pc-cmdbar .ds-btn:focus-visible {
-  outline: none;
-  box-shadow: var(--ros-focus-ring-inverse);
-}
-.pc-shield {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--ros-radius-sm);
-  background: color-mix(in srgb, var(--ros-brand) 22%, transparent);
-  color: var(--ros-color-green-200);
-  flex: 0 0 auto;
-}
-.pc-titles {
-  min-width: 0;
-}
-.pc-kicker {
-  font-size: var(--ros-text-2xs);
-  font-weight: 800;
-  letter-spacing: var(--ros-tracking-label);
-  text-transform: uppercase;
-  color: var(--ros-color-green-200);
-  line-height: 1.2;
-}
-.pc-title {
-  margin: 0;
-  font-size: var(--ros-text-lg);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--pc-bar-ink);
-  line-height: 1.25;
-}
-.pc-region {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 11px;
-  border-radius: var(--ros-radius-pill);
-  font-size: var(--ros-text-xs);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--pc-bar-ink-soft);
-  background: var(--pc-bar-fill);
-  border: 1px solid var(--pc-bar-hairline);
-  white-space: nowrap;
-}
-.pc-region-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ros-success);
-}
-.pc-sa {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-brand-action);
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--ros-brand-strong) 38%, transparent);
-  color: var(--ros-on-brand);
-  font-weight: 800;
-  font-size: var(--ros-text-xs);
-  flex: 0 0 auto;
-}
-
-/* ----- MAIN -------------------------------------------------------------- */
-.pc-main {
-  flex: 1;
-  width: 100%;
-  max-width: 1360px;
-  margin: 0 auto;
-  padding: 22px 24px 44px;
-}
-
-/* ----- KPI STRIP --------------------------------------------------------- */
-.pc-kpis {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
+  text-decoration: none;
+  color: var(--ros-text) !important;
+  font: 600 1.3125rem/1.2 var(--ros-font-display, var(--ros-font-ui));
 }
-@media (max-width: 980px) {
-  .pc-kpis {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@media (max-width: 560px) {
-  .pc-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-.pc-metric-accent {
-  border-color: color-mix(in srgb, var(--ros-focus-color) 30%, transparent);
-  background: var(--ros-brand-soft);
-  box-shadow: inset 0 3px 0
-    color-mix(in srgb, var(--ros-brand-action) 48%, transparent);
-}
-.pc-accent-label {
+.pa-brand svg {
   color: var(--ros-brand-strong);
 }
-.pc-accent-value {
-  color: var(--ros-brand-strong);
-  font-variant-numeric: tabular-nums;
-}
-.pc-unit {
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: var(--ros-text-muted);
-}
-.pc-spark {
-  width: 100%;
-  height: 22px;
+.pa-brand small {
   display: block;
-  margin-top: 2px;
-}
-
-/* ----- GRID PRINCIPAL ---------------------------------------------------- */
-.pc-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
-  gap: 18px;
-  margin-top: 18px;
-}
-@media (max-width: 980px) {
-  .pc-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* ----- MONITOR (esquerda) ------------------------------------------------ */
-.pc-monitor {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.pc-monitor-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 18px 12px;
-}
-.pc-live-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.6875rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font: 500 0.75rem/1.6 var(--ros-font-ui);
   color: var(--ros-text-soft);
 }
-
-/* Tres pulsos e para (rodada 3, 04/10/2026): animacao infinita mantem o compositor desenhando com a tela parada — no Mac Intel do dono, GPU a 93-95%. O estado continua na tela; a animacao recomeca quando ele volta a acontecer. */
-.pc-live-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ros-success);
-  animation: pc-dot 1.8s ease-in-out 3;
-}
-@keyframes pc-dot {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-.pc-monitor-sub {
-  font-size: 0.78125rem;
-  color: var(--ros-text-muted);
-  margin-top: 3px;
-}
-.pc-monitor-head-right {
+.pa-topbar-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
-}
-.pc-universe-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 13px;
-  border-radius: var(--radius-control, 11px);
-  border: 1px solid color-mix(in srgb, var(--ros-focus-color) 30%, transparent);
-  background: var(--ros-brand-soft);
-  color: var(--ros-brand-strong);
-  font: inherit;
-  font-size: 0.78125rem;
-  font-weight: 750;
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    border-color 0.16s ease,
-    box-shadow 0.16s ease,
-    transform 0.12s ease;
-}
-.pc-universe-btn:hover {
-  border-color: var(--ros-brand-action);
-  box-shadow: var(--ros-shadow-brand);
-  transform: translateY(-1px);
-}
-.pc-universe-btn:active {
-  transform: translateY(0);
-}
-.pc-monitor-rate {
-  text-align: right;
-}
-.pc-rate-value {
-  font-family: var(--ros-font-mono);
-  font-size: 1.625rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--ros-text);
-  line-height: 1;
-}
-.pc-rate-unit {
-  font-size: 0.8125rem;
-  color: var(--ros-text-muted);
-  font-weight: 600;
-}
-.pc-rate-meta {
-  font-size: 0.6875rem;
-  color: var(--ros-text-muted);
-  margin-top: 2px;
-  font-variant-numeric: tabular-nums;
-}
-.pc-canvas-wrap {
-  position: relative;
-  margin: 2px 14px 12px;
-  border-radius: 14px;
-  overflow: hidden;
-  /* PALETA-DECLARADA:INICIO */
-  /*
-   * LITERAL DE PROPOSITO, e ele e um CONTRATO.
-   *
-   * `flat-surface-contract.test.mjs` exige este hex DENTRO desta regra — a
-   * assercao dele nao atravessa o fim do bloco, entao trocar o valor por
-   * `var(--pu-canvas-ink)` reprovaria o teste. O token existe e espelha
-   * exatamente este valor; quem mudar um muda os dois.
-   *
-   * E o motivo de este comentario nao citar a expressao do teste: a versao
-   * anterior citava, a expressao tem uma chave de fechamento, e a chave dentro
-   * do comentario encerrava a janela de busca do proprio contrato antes do
-   * valor. O teste reprovava por causa da explicacao, nao do codigo.
-   */
-  background: #0e1320;
-  /* PALETA-DECLARADA:FIM */
-  box-shadow:
-    inset 0 0 0 1px var(--pu-canvas-rim),
-    inset 0 0 86px var(--pu-canvas-depth);
-}
-.pc-canvas {
-  width: 100%;
-  height: 320px;
-  display: block;
-}
-@media (max-width: 560px) {
-  .pc-canvas {
-    height: 260px;
-  }
-}
-.pc-legend {
-  position: absolute;
-  left: 14px;
-  bottom: 12px;
-  display: flex;
-  gap: 14px;
-  font-size: 0.65625rem;
-  font-family: var(--ros-font-mono);
-  color: color-mix(in srgb, var(--ros-text-inverse) 62%, transparent);
-}
-.pc-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.pc-legend-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-.pc-canvas-tag {
-  position: absolute;
-  right: 14px;
-  top: 12px;
-  font-size: 0.625rem;
-  font-family: var(--ros-font-mono);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--ros-text-inverse) 52%, transparent);
-}
-
-/* ----- LOG DE REQUISIÇÕES ------------------------------------------------ */
-.pc-log-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 11px 18px;
-  border-top: 1px solid var(--ros-border);
-  background: var(--ros-color-ivory-100);
-}
-.pc-log-title {
-  font-family: var(--ros-font-mono);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ros-text-muted);
-}
-.pc-log-count {
-  font-size: 0.6875rem;
-  color: var(--ros-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-.pc-log {
-  height: 288px;
-  overflow: hidden;
-  padding: 4px 8px 8px;
-  box-shadow: inset 0 -18px 22px -24px var(--ros-surface);
-}
-.pc-log-empty {
-  padding: 28px 6px;
-  text-align: center;
-  font-size: 0.78125rem;
-  color: var(--ros-text-muted);
-}
-.pc-log-row {
-  display: grid;
-  grid-template-columns: 84px 50px 1fr auto auto;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  font-family: var(--ros-font-mono);
-  font-size: 0.75rem;
-  animation: pc-row-in 0.3s ease both;
-}
-@keyframes pc-row-in {
-  from {
-    opacity: 0;
-    transform: translateX(6px);
-  }
-}
-.pc-log-time {
-  color: var(--ros-color-graphite-300);
-  font-size: 0.6875rem;
-}
-.pc-log-method {
-  justify-self: start;
-  padding: 1px 6px;
-  border-radius: 5px;
-  font-size: 0.625rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-}
-.pc-log-route {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ros-text);
-}
-.pc-log-client {
-  color: var(--ros-text-muted);
-  font-size: 0.6875rem;
-  max-width: 130px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pc-log-end {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  justify-self: end;
-}
-.pc-log-ms {
-  color: var(--ros-color-graphite-300);
-  font-variant-numeric: tabular-nums;
-  width: 50px;
-  text-align: right;
-}
-
-/* ----- CLIENTES (direita) ------------------------------------------------ */
-.pc-clients {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.pc-clients-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--ros-border);
-}
-.pc-clients-title {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 0.875rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  color: var(--ros-text);
-}
-.pc-clients-count {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--ros-text-muted);
-}
-.pc-clients-by {
-  font-size: 0.65625rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ros-text-muted);
-}
-.pc-clients-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 8px;
-  max-height: 760px;
-}
-.pc-client {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 11px 12px;
-  border-radius: 12px;
-  border: none;
-  background: transparent;
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-  transition: background 0.16s ease;
-}
-.pc-client:hover {
-  background: var(--ros-color-ivory-200);
-}
-.pc-avatar {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
-  border-radius: 10px;
-  background: var(--ros-brand-action);
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--ros-brand-strong) 34%, transparent);
-  color: var(--ros-on-brand);
-  font-weight: 800;
-  font-size: 0.75rem;
-}
-.pc-client-main {
-  flex: 1;
-  min-width: 0;
-}
-.pc-client-name {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 0.84375rem;
-  font-weight: 700;
-  color: var(--ros-text);
-}
-.pc-client-name span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pc-client-live {
-  font-size: 0.625rem;
-  font-weight: 800;
-  color: var(--ros-table-available);
-}
-.pc-client-meta {
-  font-size: 0.6875rem;
-  color: var(--ros-text-muted);
-  font-family: var(--ros-font-mono);
-}
-.pc-client-bar {
-  height: 4px;
-  border-radius: 999px;
-  background: var(--ros-color-ivory-300);
-  margin-top: 6px;
-  overflow: hidden;
-}
-.pc-client-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--ros-brand-action);
-  transition: width 0.5s ease;
-}
-.pc-client-count {
-  text-align: right;
-  flex: 0 0 auto;
-}
-.pc-client-count-value {
-  font-family: var(--ros-font-mono);
-  font-size: 0.875rem;
-  font-weight: 800;
-  color: var(--ros-text);
-  font-variant-numeric: tabular-nums;
-}
-.pc-client-count-label {
-  font-size: 0.625rem;
-  color: var(--ros-color-graphite-300);
-  letter-spacing: 0.04em;
-}
-
-/* ----- PROVISIONAMENTO --------------------------------------------------- */
-.pc-provision {
-  margin-top: 18px;
-  overflow: hidden;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-}
-@media (max-width: 760px) {
-  .pc-provision {
-    grid-template-columns: 1fr;
-  }
-}
-.pc-provision-form {
-  padding: 20px 22px;
-}
-.pc-provision-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.pc-provision-icon {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: var(--ros-brand-soft);
-  color: var(--ros-brand-strong);
-  flex: 0 0 auto;
-}
-.pc-provision-title {
-  font-size: 0.9375rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  color: var(--ros-text);
-}
-.pc-provision-sub {
-  font-size: 0.75rem;
-  color: var(--ros-text-muted);
-}
-.pc-fields {
-  margin-top: 18px;
-}
-.pc-fields-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-}
-@media (max-width: 560px) {
-  .pc-fields-grid {
-    grid-template-columns: 1fr;
-  }
-}
-.pc-provision-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 18px;
+  gap: 18px;
   flex-wrap: wrap;
 }
-.pc-provision-note {
-  font-size: 0.71875rem;
-  color: var(--ros-text-muted);
+.pa-topbar-actions .ds-select {
+  width: auto;
+  min-width: 115px;
 }
-.pc-isolation {
-  background: var(--ros-color-ivory-100);
-  border-left: 1px solid var(--ros-border);
-  padding: 20px 22px;
+.pa-back-system,
+.pa-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 0.875rem;
 }
-@media (max-width: 760px) {
-  .pc-isolation {
-    border-left: none;
-    border-top: 1px solid var(--ros-border);
-  }
+.pa-workspace {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
 }
-.pc-isolation-title {
-  font-size: 0.65625rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
+.pa-sidebar {
+  border-right: 1px solid var(--ros-border);
+  padding: 32px 18px;
+}
+.pa-sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: sticky;
+  top: 24px;
+}
+.pa-sidebar nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  text-decoration: none;
+  color: var(--ros-text-soft);
+  font-weight: 600;
+}
+.pa-sidebar nav a[aria-current="page"] {
+  color: var(--ros-brand-strong);
+  background: var(--ros-surface);
+  box-shadow: inset 3px 0 var(--ros-brand-strong);
+}
+.pa-sidebar nav a:hover {
+  background: var(--ros-surface-soft);
+}
+.pa-sidebar nav .pa-new-client {
+  margin-top: 20px;
+  border: 1px solid var(--ros-border);
+  color: var(--ros-brand-strong);
+}
+.pa-sidebar-note {
+  margin: 40px 14px 0;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--ros-text-soft);
+}
+.pa-main {
+  min-width: 0;
+  padding: 32px;
+  max-width: 1600px;
+  width: 100%;
+}
+.pa-page-heading {
+  margin-bottom: 28px;
+}
+.pa-eyebrow {
+  margin: 0 0 8px;
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: var(--ros-text-muted);
 }
-.pc-isolation-list {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.pc-isolation-list li {
-  display: flex;
-  gap: 9px;
-  font-size: 0.78125rem;
-  color: var(--ros-text);
+.pa-page-heading h1 {
+  font-family: var(--ros-font-display, var(--ros-font-ui));
+  margin: 0;
+  font-size: 2rem;
+  line-height: 1.2;
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pa-page-heading h1:focus {
+  outline: none;
+}
+.pa-shell h2 {
+  font-family: var(--ros-font-display, var(--ros-font-ui));
+  font-size: 1.3125rem;
+  line-height: 1.3;
+  font-weight: 600;
+  margin: 0 0 20px;
+}
+.pa-shell h3 {
+  font-size: 1.0625rem;
   line-height: 1.4;
-}
-.pc-check {
-  color: var(--ros-success);
-  margin-top: 1px;
-}
-
-/* ----- mensagens --------------------------------------------------------- */
-.pc-error {
-  margin-top: 14px;
-  padding: 10px 13px;
-  border-radius: 11px;
-  background: var(--ros-danger-soft);
-  color: var(--ros-danger);
-  font-size: 0.8125rem;
+  margin: 0 0 12px;
   font-weight: 600;
 }
-.pc-success {
-  margin-top: 4px;
-  padding: 10px 13px;
-  border-radius: 11px;
-  background: var(--ros-success-soft);
-  color: var(--ros-success);
-  font-size: 0.8125rem;
-  font-weight: 700;
+.pa-intro {
+  font-size: 1rem;
+  line-height: 1.6;
+  max-width: 80ch;
+  margin: 0 0 24px;
+  color: var(--ros-text-soft);
 }
-.pc-hint {
+.pa-meta {
+  color: var(--ros-text-soft);
   font-size: 0.8125rem;
-  color: var(--ros-text-muted);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
-
-/* ----- DENIED ------------------------------------------------------------ */
-.pc-denied {
-  min-height: 100vh;
+.pa-panel {
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  padding: 24px;
+  min-width: 0;
+}
+.pa-panel p {
+  line-height: 1.6;
+}
+.pa-observed {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  padding: 18px 0;
+  border-block: 1px solid var(--ros-border);
+}
+.pa-observed span {
+  color: var(--ros-text-soft);
+  font-size: 0.875rem;
+}
+.pa-observed strong {
+  font-size: 1.375rem;
+  font-weight: 600;
+  color: var(--ros-text);
+  margin-right: 6px;
+}
+.pa-operation-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+  gap: 24px;
+  margin-top: 28px;
+}
+.pa-review-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pa-review-list li {
+  border-top: 1px solid var(--ros-border);
+  padding: 20px 0;
+}
+.pa-review-list li:first-child {
+  padding-top: 0;
+  border: 0;
+}
+.pa-review-list li:last-child {
+  padding-bottom: 0;
+}
+.pa-review-list a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.pa-review-list p {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  color: var(--ros-text-soft);
+}
+.pa-read-state {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+.pa-read-state p {
+  margin: 0;
+  flex: 1 1 180px;
+}
+.pa-read-state time {
+  white-space: normal;
+}
+.pa-read-skeleton {
+  flex-basis: 100%;
+  max-width: 360px;
+}
+.pa-read-state.is-error {
+  color: var(--ros-danger-strong, var(--ros-text));
+}
+.pa-filters {
+  display: grid;
+  grid-template-columns:
+    minmax(180px, 1fr) minmax(170px, 0.7fr) minmax(140px, 0.55fr)
+    auto;
+  gap: 16px;
+  align-items: end;
+  margin: 24px 0;
+}
+.pa-result-count {
+  font-size: 0.8125rem;
+  color: var(--ros-text-soft);
+  margin: 16px 0;
+}
+.pa-table-scroll {
+  overflow: auto;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface);
+  max-width: 100%;
+}
+.pa-client-table,
+.pa-event-table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 870px;
+  text-align: left;
+  font-size: 0.875rem;
+}
+.pa-client-table caption,
+.pa-event-table caption {
+  text-align: left;
+  padding: 14px 18px;
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+}
+.pa-client-table th,
+.pa-event-table th {
+  font-weight: 600;
+}
+.pa-client-table td,
+.pa-client-table th,
+.pa-event-table td,
+.pa-event-table th {
+  border-top: 1px solid var(--ros-border);
+  padding: 16px;
+  vertical-align: top;
+  line-height: 1.5;
+}
+.pa-client-table thead,
+.pa-event-table thead {
+  background: var(--ros-surface-soft);
+}
+.pa-client-table tbody th {
+  min-width: 180px;
+  max-width: 300px;
+}
+.pa-client-table th a {
+  font-weight: 650;
+  display: inline-block;
+  min-height: 28px;
+  overflow-wrap: anywhere;
+}
+.pa-client-table small {
+  display: block;
+  font-weight: 400;
+  font-size: 0.75rem;
+  color: var(--ros-text-soft);
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+}
+.pa-client-table .ds-badge {
+  white-space: normal;
+}
+.pa-open-client {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  text-align: center;
-  padding: 24px;
-  background: var(--ros-canvas);
-  color: var(--ros-text-muted);
-}
-.pc-denied strong {
-  font-size: 1.25rem;
-  color: var(--ros-text);
-}
-.pc-denied p {
-  margin: 0 0 8px;
-}
-
-/* ----- DRILL-DOWN (modal) ------------------------------------------------ */
-.pc-drawer-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1200;
-  display: flex;
-  align-items: stretch;
-  justify-content: flex-end;
-  padding: 12px;
-  background: var(--ros-overlay);
-  backdrop-filter: blur(4px);
-  animation: pc-fade 0.18s ease both;
-}
-
-.pc-drawer-backdrop[data-ui-version="2"] {
-  background: var(--ros-overlay);
-  backdrop-filter: blur(10px);
-}
-@keyframes pc-fade {
-  from {
-    opacity: 0;
-  }
-}
-.pc-drawer {
-  width: 100%;
-  max-width: 920px;
-  height: calc(100dvh - 24px);
-  max-height: calc(100dvh - 24px);
-  min-height: 0;
-  overflow: hidden;
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  gap: 0;
-  padding: 0;
-  border-radius: var(--ros-radius-md);
   border: 1px solid var(--ros-border);
-  background: var(--ros-surface);
-  box-shadow: var(--ros-shadow-md);
-  animation: pc-rise 0.22s ease both;
+  border-radius: 8px;
 }
-@keyframes pc-rise {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
+.pa-client-layout {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 28px;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .pc-drawer-backdrop,
-  .pc-drawer {
-    animation: none;
-  }
+.pa-client-nav {
+  border-right: 1px solid var(--ros-border);
+  padding-right: 18px;
 }
-.pc-drawer-head {
+.pa-client-group {
+  margin-bottom: 20px;
+}
+.pa-client-group > span {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--ros-text-soft);
+  padding: 0 10px;
+  margin-bottom: 6px;
+}
+.pa-client-group a {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 18px 20px;
-  border-bottom: 1px solid var(--ros-border);
-}
-.pc-drawer-head strong {
-  display: block;
-  font-size: 1.25rem;
-  color: var(--ros-text);
-  letter-spacing: -0.02em;
-}
-.pc-drawer-tabs {
-  display: flex;
-  gap: 4px;
-  max-width: 100%;
-  overflow-x: auto;
-  padding: 3px;
-  border: 1px solid var(--ros-border);
-  border-radius: 11px;
-  background: var(--ros-color-ivory-100);
-  scrollbar-width: thin;
-  margin: 14px 20px 10px;
-}
-
-.pc-drawer-scroll {
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 4px 20px 20px;
-}
-.pc-drawer-tabs a {
-  flex: 0 0 auto;
-  padding: 7px 10px;
+  padding: 10px;
+  min-height: 44px;
+  font-size: 0.875rem;
+  text-decoration: none;
   border-radius: 8px;
   color: var(--ros-text-soft);
-  font-size: 0.6875rem;
-  font-weight: 750;
-  text-decoration: none;
 }
-.pc-drawer-tabs a:hover,
-.pc-drawer-tabs a:focus-visible {
-  background: var(--ros-surface);
-  color: var(--ros-text);
-}
-.pc-drawer-tabs a.is-active {
+.pa-client-group a[aria-current="page"] {
   background: var(--ros-surface);
   color: var(--ros-brand-strong);
-  box-shadow: var(--ros-shadow-xs);
+  font-weight: 650;
+  box-shadow: inset 3px 0 var(--ros-brand-strong);
 }
-.pc-drawer-tab-body {
-  min-height: 300px;
-  padding-top: 2px;
+.pa-client-content {
+  min-width: 0;
 }
-.pc-kicker-accent {
-  display: inline-flex;
+.pa-client-state {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
-  color: var(--ros-brand-strong);
-  letter-spacing: 0.1em;
+  gap: 12px;
+  font-size: 0.8125rem;
+  margin: 0 0 18px;
 }
-.pc-icon-btn-light {
-  border-color: var(--ros-border-strong);
-  background: var(--ros-surface);
-  color: var(--ros-text-muted);
+.pa-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
 }
-.pc-icon-btn-light:hover {
-  background: var(--ros-color-ivory-200);
-  color: var(--ros-text);
+.pa-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin: 18px 0;
 }
-.pc-drawer-stats {
+.pa-facts dt {
+  font-size: 0.75rem;
+  color: var(--ros-text-soft);
+  margin-bottom: 6px;
+}
+.pa-facts dd {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.pa-form {
+  display: grid;
+  gap: 20px;
+}
+.pa-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.pa-form form {
+  display: grid;
+  gap: 16px;
+}
+.pa-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.pa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+.pa-people-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+.pa-person {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  justify-content: space-between;
+}
+.pa-person p {
+  margin: 4px 0;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.pa-person .ds-badge {
+  flex-shrink: 0;
+}
+.pa-note {
+  padding: 14px 18px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface-soft);
+  line-height: 1.6;
+}
+.pa-note.is-error {
+  border-color: var(--ros-danger-strong);
+}
+.pa-provision {
+  display: grid;
+  gap: 24px;
+  max-width: 940px;
+}
+.pa-steps {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-@media (max-width: 560px) {
-  .pc-drawer-backdrop {
-    padding: 8px;
-  }
-
-  .pc-drawer {
-    height: calc(100dvh - 16px);
-    max-height: calc(100dvh - 16px);
-    border-radius: 16px;
-  }
-
-  .pc-drawer-head {
-    padding: 14px;
-  }
-
-  .pc-drawer-tabs {
-    margin: 10px 14px 8px;
-  }
-
-  .pc-drawer-scroll {
-    padding: 4px 14px max(14px, env(safe-area-inset-bottom));
-  }
-
-  .pc-drawer-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-.pc-drawer-stat {
-  padding: 12px 14px;
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-color-ivory-100);
-  border: 1px solid var(--ros-border);
-}
-.pc-drawer-stat span {
-  font-size: 0.625rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ros-text-muted);
-}
-.pc-drawer-stat strong {
-  display: block;
-  margin-top: 4px;
-  font-size: 1.375rem;
-  letter-spacing: -0.03em;
-  color: var(--ros-text);
-  font-variant-numeric: tabular-nums;
-}
-.pc-drawer-sub {
-  margin: 4px 0 0;
-  font-size: 0.6875rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ros-brand-strong);
-}
-.pc-user-list {
-  list-style: none;
-  margin: 0;
   padding: 0;
+  list-style: none;
+  margin: 0 0 8px;
+  border-bottom: 1px solid var(--ros-border);
+}
+.pa-steps li {
   display: flex;
-  flex-direction: column;
   gap: 8px;
-}
-.pc-user {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  padding: 12px 13px;
-  border-radius: var(--ros-radius-sm);
-  border: 1px solid var(--ros-border);
-  background: var(--ros-surface);
-}
-.pc-user-top {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  padding: 0 12px 18px 0;
+  font-size: 0.875rem;
+  color: var(--ros-text-soft);
 }
-.pc-user-id strong {
-  display: block;
-  color: var(--ros-text);
+.pa-steps li[aria-current="step"] {
+  color: var(--ros-brand-strong);
+  border-bottom: 3px solid currentColor;
+  font-weight: 650;
+}
+.pa-steps span {
+  width: 25px;
+  height: 25px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.pa-activity-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 24px;
+}
+.pa-activity-status > span {
   font-size: 0.875rem;
 }
-.pc-user-id span {
-  font-size: 0.71875rem;
-  color: var(--ros-text-muted);
+.pa-universe {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  background: var(--ros-canvas);
 }
-.pc-user-actions {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+.pc-action-link {
+  display: grid;
+  gap: 14px;
 }
-.pc-user-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--ros-border-strong);
-  background: var(--ros-surface);
-  color: var(--ros-text-soft);
-  font-size: 0.71875rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition:
-    border-color 0.16s ease,
-    color 0.16s ease,
-    background 0.16s ease;
-}
-.pc-user-actions button:hover:not(:disabled) {
-  border-color: var(--ros-brand-action);
-  color: var(--ros-brand-strong);
-  background: var(--ros-brand-soft);
-}
-.pc-user-actions button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.pc-inline-form {
-  display: flex;
-  gap: 7px;
-}
-.pc-inline-form input {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 11px;
-  border-radius: 9px;
-  border: 1px solid var(--ros-border-strong);
-  background: var(--ros-surface);
-  color: var(--ros-text);
+.pc-action-link code {
+  display: block;
+  user-select: all;
+  overflow-wrap: anywhere;
   font-size: 0.8125rem;
+  padding: 14px;
+  background: var(--ros-surface-soft);
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
 }
-.pc-inline-form input:focus {
-  outline: none;
-  border-color: var(--ros-brand-action);
-  box-shadow: var(--ros-focus-ring);
+.pc-copy-failed,
+.pc-error,
+.pc-password-taken {
+  color: var(--ros-danger-strong);
+  font-size: 0.875rem;
+  line-height: 1.6;
 }
-.pc-inline-form button {
-  flex: 0 0 auto;
-  padding: 0 14px;
-  border-radius: 9px;
-  border: none;
-  background: var(--ros-brand-action);
-  color: var(--ros-on-brand);
-  font-weight: 800;
-  font-size: 0.75rem;
-  cursor: pointer;
+.pc-support-body,
+.pc-password-body {
+  display: grid;
+  gap: 18px;
 }
-.pc-inline-form button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.pc-support-consequences {
+  padding-left: 20px;
+  line-height: 1.7;
+  font-size: 0.875rem;
+}
+.pc-password-meter {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--ros-brand-strong);
+}
+.pc-password-taken {
+  display: flex;
+  gap: 10px;
+}
+.pc-password-pending {
+  color: var(--ros-success-strong);
+}
+@media (max-width: 1199px) {
+  .pa-workspace {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+  .pa-main {
+    padding: 28px 24px;
+  }
+  .pa-client-layout {
+    grid-template-columns: 160px minmax(0, 1fr);
+    gap: 20px;
+  }
+  .pa-operation-grid {
+    grid-template-columns: 1fr;
+  }
+  .pa-filters {
+    grid-template-columns: minmax(200px, 1fr) minmax(160px, 1fr);
+  }
+}
+@media (max-width: 1023px) {
+  .pa-topbar {
+    padding: 18px 24px;
+  }
+  .pa-workspace {
+    display: block;
+  }
+  .pa-sidebar {
+    padding: 10px 24px;
+    border-right: 0;
+    border-bottom: 1px solid var(--ros-border);
+  }
+  .pa-sidebar nav {
+    position: static;
+    flex-direction: row;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pa-sidebar nav a {
+    min-height: 44px;
+  }
+  .pa-sidebar nav .pa-new-client {
+    margin: 0 0 0 auto;
+  }
+  .pa-sidebar-note {
+    display: none;
+  }
+  .pa-main {
+    padding: 24px;
+  }
+  .pa-page-heading h1 {
+    font-size: 1.875rem;
+  }
+  .pa-client-layout {
+    grid-template-columns: 160px minmax(0, 1fr);
+  }
+  .pa-overview-grid {
+    grid-template-columns: 1fr;
+  }
+  .pa-panel {
+    padding: 20px;
+  }
+  .pa-topbar-actions {
+    gap: 12px;
+  }
+  .pa-back-system {
+    font-size: 0.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pa-shell *,
+  .pa-shell *::before,
+  .pa-shell *::after {
+    scroll-behavior: auto !important;
+  }
 }
 
 /* PALETA-DECLARADA:INICIO */
@@ -1223,14 +814,7 @@
 
 /* painel de vidro base */
 .pu-panel {
-  /* PALETA-DECLARADA:INICIO */
-  /*
-   * Mesmo caso do canvas: `flat-surface-contract` exige este rgba literal
-   * dentro da regra `.pu-panel`. `--pu-panel-surface` carrega o mesmo valor
-   * para quem precisar reusar a superficie do vidro.
-   */
-  background: rgba(12, 17, 31, 0.72);
-  /* PALETA-DECLARADA:FIM */
+  background: var(--pu-panel-surface);
   border: 1px solid var(--pu-panel-edge);
   border-radius: 14px;
   box-shadow:
@@ -1501,29 +1085,4 @@
   .pu-live.on::before {
     animation: none;
   }
-}
-.pc-action-link {
-  display: grid;
-  gap: 8px;
-  overflow: hidden;
-}
-.pc-action-link code {
-  display: block;
-  overflow: auto;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--ros-success) 8%, var(--ros-surface));
-  font-size: 0.625rem;
-  white-space: nowrap;
-}
-.pc-action-link button {
-  justify-self: start;
-  border: 1px solid currentColor;
-  border-radius: 8px;
-  padding: 6px 10px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 750;
-  cursor: pointer;
 }

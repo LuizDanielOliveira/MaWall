@@ -1,6 +1,5 @@
 import { DialogPresence } from "../../ui/dialog-presence";
-import { operatorErrorMessage } from "../../lib/operator-error";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   BarChart3,
@@ -21,7 +20,7 @@ import {
   TrendingUp,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   formatDateTime as formatCanonicalDateTime,
@@ -31,15 +30,14 @@ import {
 import {
   Button,
   ConfirmDialog,
+  Input,
   MetricCard,
   Skeleton,
   StatusBadge,
 } from "../../ui/components";
 import type { StatusInfo, Tone } from "../../ui/status";
-import { UsageMeter } from "../commercial/SubscriptionPanel";
-import {
-  useEffectiveFeatureFlags,
-} from "../../app/use-effective-feature-flags";
+import { capabilityLabel } from "../commercial/capability-label";
+import { useEffectiveFeatureFlags } from "../../app/use-effective-feature-flags";
 import { releaseCapabilityQueryPolicy } from "../../lib/effective-feature-flags";
 import {
   api,
@@ -57,6 +55,11 @@ import {
   gateBlockedReasonKey,
   readSubscriptionGate,
 } from "../../lib/subscription-gate";
+import { platformQueryKeys } from "../../lib/platform-query-keys";
+import type { PlatformCommandController } from "./use-platform-command-attempt";
+import { PlatformCommandFeedback } from "./PlatformCommandFeedback";
+import { usePlatformPanelRead } from "./platform-panel-read";
+import { PlatformPanelReadNotice } from "./PlatformPanelReadNotice";
 import "./platform-tenant-panels.css";
 
 /** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
@@ -68,28 +71,21 @@ export function PlatformTenantPlanPanel({
   token,
   tenantId,
   tenantLabel = tenantId,
-}: BaseProps & { tenantLabel?: string }) {
+  commands,
+}: BaseProps & { tenantLabel?: string; commands: PlatformCommandController }) {
   const { t, i18n } = useTranslation();
-  const queryClient = useQueryClient();
+  const surfaceKey = `plan:${tenantId}`;
+  const commandState = commands.getTenantState(tenantId);
+  const busy = Boolean(commandState.conflict);
+  const [search, setSearch] = useState("");
+  const [dismissedReceipt, setDismissedReceipt] = useState<string | null>(null);
+  useLayoutEffect(
+    () => () => commands.invalidateSurface(surfaceKey),
+    [commands, surfaceKey],
+  );
   const [editor, setEditor] = useState<
     "assign" | "status" | "override" | "reactivate" | null
   >(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  /**
-   * UMA confirmacao pendente para as cinco decisoes comerciais desta aba.
-   *
-   * Ate 29/08/2026 as cinco usavam `window.confirm`. A caixa do navegador nao
-   * tem onde escrever CONSEQUENCIA — ela cabe uma frase e duas saidas com
-   * rotulos fixos — e essas cinco decisoes valem dinheiro na conta de um
-   * cliente que paga: atribuir plano CANCELA a assinatura efetiva anterior,
-   * trocar status para suspenso FECHA o PDV de um restaurante que esta
-   * trabalhando agora, revogar isencao TIRA uma capacidade que o cliente usa
-   * hoje. "Tem certeza?" nao da ao operador nada para conferir.
-   *
-   * Um estado so, e nao cinco dialogos: o que muda entre elas e o CONTEUDO,
-   * nao o comportamento. `run` carrega a mutacao a executar, entao o dialogo
-   * nao precisa saber qual das cinco ele esta confirmando.
-   */
   const [pending, setPending] = useState<{
     title: string;
     description: string;
@@ -97,14 +93,10 @@ export function PlatformTenantPlanPanel({
     footnote?: string;
     tone: "primary" | "danger";
     confirmLabel: string;
-    run: () => void;
+    attemptId: string;
   } | null>(null);
   const [reactivateUntil, setReactivateUntil] = useState(daysFromNowInput(30));
   const [reactivateReason, setReactivateReason] = useState("");
-  // Desfecho DECLARADO da ultima reativacao. Sem ele, "reativou" e "ja estava
-  // aberto" ficam indistinguiveis, e uma acao sem resposta nao aconteceu.
-  const [reactivateOutcome, setReactivateOutcome] =
-    useState<CommercialSubscriptionReactivation | null>(null);
   const [planCode, setPlanCode] = useState("");
   const [planVersion, setPlanVersion] = useState("");
   const [assignStatus, setAssignStatus] = useState<"TRIAL" | "ACTIVE">(
@@ -128,137 +120,156 @@ export function PlatformTenantPlanPanel({
   const [overrideLimit, setOverrideLimit] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
   const [overrideExpiry, setOverrideExpiry] = useState("");
-  const [assignOperationKey, setAssignOperationKey] = useState(() =>
-    operationKey("subscription"),
+  const subscription = usePlatformPanelRead(
+    useQuery({
+      queryKey: platformQueryKeys.subscription(tenantId),
+      queryFn: ({ signal }) =>
+        api.platformTenantSubscription(token, tenantId, { signal }),
+      staleTime: 30_000,
+    }),
+    platformQueryKeys.subscription(tenantId),
   );
-  const [overrideOperationKey, setOverrideOperationKey] = useState(() =>
-    operationKey("override"),
+  const usage = usePlatformPanelRead(
+    useQuery({
+      queryKey: platformQueryKeys.usage(tenantId),
+      queryFn: ({ signal }) =>
+        api.platformTenantUsage(token, tenantId, { signal }),
+      staleTime: 30_000,
+    }),
+    platformQueryKeys.usage(tenantId),
   );
-
-  const subscription = useQuery({
-    queryKey: ["platform-tenant", tenantId, "commercial", "subscription"],
-    queryFn: () => api.platformTenantSubscription(token, tenantId),
-    staleTime: 30_000,
-  });
-  const usage = useQuery({
-    queryKey: ["platform-tenant", tenantId, "commercial", "usage"],
-    queryFn: () => api.platformTenantUsage(token, tenantId),
-    staleTime: 30_000,
-  });
-  const plans = useQuery({
-    queryKey: ["platform", "commercial", "plans"],
-    queryFn: () => api.platformCommercialPlans(token),
-    staleTime: 5 * 60_000,
-  });
-  const invalidateCommercial = () => {
-    void queryClient.invalidateQueries({
-      queryKey: ["platform-tenant", tenantId, "commercial"],
-    });
-  };
-  const assign = useMutation({
-    mutationFn: () =>
-      api.platformAssignTenantSubscription(token, tenantId, {
-        planCode,
-        planVersion: Number(planVersion),
-        status: assignStatus,
-        startsAt: inputDateIso(periodStart),
-        currentPeriodStart: inputDateIso(periodStart),
-        currentPeriodEnd: inputDateIso(periodEnd),
-        ...(assignStatus === "TRIAL"
-          ? { trialEndsAt: inputDateIso(trialEnd) }
-          : {}),
-        idempotencyKey: assignOperationKey,
-      }),
-    onSuccess: () => {
+  const plans = usePlatformPanelRead(
+    useQuery({
+      queryKey: platformQueryKeys.plans(),
+      queryFn: ({ signal }) => api.platformCommercialPlans(token, { signal }),
+      staleTime: 5 * 60_000,
+    }),
+    platformQueryKeys.plans(),
+  );
+  const latest = commandState.attempts
+    .filter(
+      (entry) => entry.surfaceKey === surfaceKey && entry.phase !== "review",
+    )
+    .at(-1);
+  const reactivateOutcome =
+    latest?.kind === "subscription.reactivate" &&
+    latest.phase === "succeeded" &&
+    latest.id !== dismissedReceipt
+      ? (latest.result ?? null)
+      : null;
+  const mayCommand =
+    commandState.canReview &&
+    Boolean(subscription.data) &&
+    !subscription.failed &&
+    !subscription.isFetching;
+  useLayoutEffect(() => {
+    if (latest?.phase === "succeeded") {
       setEditor(null);
-      setActionError(null);
-      invalidateCommercial();
-    },
-    onError: showActionError,
-  });
-  const updateStatus = useMutation({
-    mutationFn: () =>
-      api.platformUpdateTenantSubscription(token, tenantId, {
-        status: nextStatus,
-        // A carencia e exigida a partir do primeiro degrau e acompanha a conta
-        // pelos seguintes: e dela que a regua deriva D+15, D+25 e D+30.
-        ...(nextStatus === "PAST_DUE" ||
-        nextStatus === "LIMITED" ||
-        nextStatus === "SUSPENSION_SCHEDULED"
-          ? { graceEndsAt: inputDateIso(graceEnd) }
-          : {}),
-        // O servidor recusa `SUSPENSION_SCHEDULED` sem data. Aqui ela e a
-        // propria carencia: o cliente recebe por escrito a MESMA data que a
-        // rede de seguranca usa, para que promessa e execucao nao divirjam.
-        ...(nextStatus === "SUSPENSION_SCHEDULED"
-          ? { suspensionScheduledFor: inputDateIso(graceEnd) }
-          : {}),
-      }),
-    onSuccess: () => {
+      setPending(null);
+    }
+  }, [latest?.id, latest?.phase]);
+  useLayoutEffect(() => {
+    if (
+      pending &&
+      !commandState.attempts.some((entry) => entry.id === pending.attemptId)
+    ) {
+      setPending(null);
       setEditor(null);
-      setActionError(null);
-      invalidateCommercial();
-    },
-    onError: showActionError,
-  });
-  const reactivate = useMutation({
-    mutationFn: () =>
-      api.platformReactivateTenantSubscription(token, tenantId, {
-        currentPeriodEnd: inputDateIso(reactivateUntil),
-        ...(reactivateReason.trim() ? { reason: reactivateReason.trim() } : {}),
-      }),
-    onSuccess: (result) => {
-      setEditor(null);
-      setActionError(null);
-      setReactivateOutcome(result);
-      invalidateCommercial();
-    },
-    onError: (error: unknown) => {
-      // O motivo do servidor e a resposta. Guardar um desfecho antigo ao lado
-      // de um erro novo faria a tela afirmar duas coisas incompativeis.
-      setReactivateOutcome(null);
-      showActionError(error);
-    },
-  });
-  const grantOverride = useMutation({
-    mutationFn: () =>
-      api.platformGrantTenantOverride(token, tenantId, {
-        operationKey: overrideOperationKey,
-        capability: capability.trim(),
-        ...(overrideEnabled === "unchanged"
-          ? {}
-          : { enabled: overrideEnabled === "true" }),
-        ...(overrideLimit.trim() ? { limit: Number(overrideLimit) } : {}),
-        reason: overrideReason.trim(),
-        ...(overrideExpiry ? { expiresAt: inputDateIso(overrideExpiry) } : {}),
-      }),
-    onSuccess: () => {
-      setEditor(null);
-      setActionError(null);
-      invalidateCommercial();
-    },
-    onError: showActionError,
-  });
-  const revokeOverride = useMutation({
-    mutationFn: (overrideId: string) =>
-      api.platformRevokeTenantOverride(token, tenantId, overrideId),
-    onSuccess: () => {
-      setActionError(null);
-      invalidateCommercial();
-    },
-    onError: showActionError,
-  });
+    }
+  }, [commandState.attempts, pending]);
+  useLayoutEffect(() => {
+    setEditor(null);
+    setPending(null);
+    setSearch("");
+    setOverrideReason("");
+    setReactivateReason("");
+  }, [tenantId]);
+  function review(
+    kind: "assign" | "status" | "reactivate" | "override" | "revoke",
+    overrideId?: string,
+  ) {
+    if (!mayCommand) return null;
+    const target = { tenantId };
+    switch (kind) {
+      case "assign":
+        return commands.review("subscription.assign", {
+          surfaceKey,
+          target,
+          body: {
+            planCode,
+            planVersion: Number(planVersion),
+            status: assignStatus,
+            startsAt: inputDateIso(periodStart),
+            currentPeriodStart: inputDateIso(periodStart),
+            currentPeriodEnd: inputDateIso(periodEnd),
+            ...(assignStatus === "TRIAL"
+              ? { trialEndsAt: inputDateIso(trialEnd) }
+              : {}),
+          },
+        });
+      case "status":
+        return commands.review("subscription.update", {
+          surfaceKey,
+          target,
+          body: {
+            status: nextStatus,
+            ...(["PAST_DUE", "LIMITED", "SUSPENSION_SCHEDULED"].includes(
+              nextStatus,
+            )
+              ? { graceEndsAt: inputDateIso(graceEnd) }
+              : {}),
+            ...(nextStatus === "SUSPENSION_SCHEDULED"
+              ? { suspensionScheduledFor: inputDateIso(graceEnd) }
+              : {}),
+          },
+        });
+      case "reactivate":
+        return commands.review("subscription.reactivate", {
+          surfaceKey,
+          target,
+          body: {
+            currentPeriodEnd: inputDateIso(reactivateUntil),
+            ...(reactivateReason.trim()
+              ? { reason: reactivateReason.trim() }
+              : {}),
+          },
+        });
+      case "override":
+        return commands.review("override.grant", {
+          surfaceKey,
+          target,
+          body: {
+            capability: capability.trim(),
+            ...(overrideEnabled === "unchanged"
+              ? {}
+              : { enabled: overrideEnabled === "true" }),
+            ...(overrideLimit.trim() ? { limit: Number(overrideLimit) } : {}),
+            reason: overrideReason.trim(),
+            ...(overrideExpiry
+              ? { expiresAt: inputDateIso(overrideExpiry) }
+              : {}),
+          },
+        });
+      case "revoke":
+        return overrideId
+          ? commands.review("override.revoke", {
+              surfaceKey,
+              target: { tenantId, overrideId },
+              body: undefined,
+            })
+          : null;
+    }
+  }
+  function closeReview() {
+    if (pending) commands.cancelUnsentReview(pending.attemptId);
+    setPending(null);
+  }
   const refresh = () => {
     void subscription.refetch();
     void usage.refetch();
     void plans.refetch();
   };
 
-  function showActionError(error: unknown) {
-    setActionError(
-      operatorErrorMessage(error, t, t("platformPage.tenant.plan.actionError")),
-    );
-  }
   function openAssign() {
     const plan = plans.data?.find(
       (item) => item.isActive && item.versions.length > 0,
@@ -266,8 +277,6 @@ export function PlatformTenantPlanPanel({
     setPlanCode(plan?.code ?? "");
     setPlanVersion(String(plan?.versions[0]?.version ?? ""));
     setAssignStatus("ACTIVE");
-    setAssignOperationKey(operationKey("subscription"));
-    setActionError(null);
     setEditor("assign");
   }
   function openOverride() {
@@ -276,33 +285,81 @@ export function PlatformTenantPlanPanel({
     setOverrideLimit("");
     setOverrideReason("");
     setOverrideExpiry("");
-    setOverrideOperationKey(operationKey("override"));
-    setActionError(null);
     setEditor("override");
   }
   function openReactivate() {
     setReactivateUntil(daysFromNowInput(30));
     setReactivateReason("");
-    setReactivateOutcome(null);
-    setActionError(null);
+    setDismissedReceipt(latest?.id ?? null);
     setEditor("reactivate");
   }
 
-  if (subscription.isLoading || usage.isLoading)
-    return <PanelState text={t("platformPage.tenant.plan.loading")} />;
-  if (
-    subscription.isError ||
-    usage.isError ||
-    !subscription.data ||
-    !usage.data
-  ) {
+  if (!subscription.data)
     return (
-      <PanelError
-        text={t("platformPage.tenant.plan.loadError")}
-        onRetry={refresh}
-      />
+      <>
+        <PlatformCommandFeedback
+          commands={commands}
+          tenantId={tenantId}
+          surfaceKey={surfaceKey}
+          onRead={refresh}
+        />
+        {subscription.loading ? (
+          <PanelState text={t("platformPage.tenant.plan.loading")} />
+        ) : (
+          <PanelError
+            text={t(
+              subscription.denied
+                ? "platformPage.tenant.read.denied"
+                : "platformPage.tenant.plan.loadError",
+            )}
+            onRetry={refresh}
+          />
+        )}
+        <section
+          className="pt-panel"
+          aria-label={t("platformPage.tenant.plan.resources.usageTitle")}
+        >
+          <h3>{t("platformPage.tenant.plan.resources.usageTitle")}</h3>
+          <PlatformPanelReadNotice query={usage} />
+          {usage.data ? (
+            <>
+              <p>
+                {t("platformPage.tenant.plan.resources.window")}:{" "}
+                {formatPlatformDate(usage.data.periodStart, i18n.language)} —{" "}
+                {formatPlatformDate(usage.data.periodEnd, i18n.language)}
+              </p>
+              <ul className="pt-entitlement-list">
+                {usage.data.metrics.map((metric) => (
+                  <li key={metric.metric}>
+                    <strong>{capabilityLabel(t, metric.metric)}</strong>
+                    <span>
+                      {t("commercial.subscription.consumed", {
+                        value: metric.consumed,
+                      })}{" "}
+                      ·{" "}
+                      {t("commercial.subscription.reserved", {
+                        value: metric.activeReserved,
+                      })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : usage.loading ? (
+            <PanelState text={t("platformPage.tenant.plan.loading")} />
+          ) : (
+            <PanelError
+              text={t(
+                usage.denied
+                  ? "platformPage.tenant.read.denied"
+                  : "platformPage.tenant.plan.resources.usageUnavailable",
+              )}
+              onRetry={() => void usage.refetch()}
+            />
+          )}
+        </section>
+      </>
     );
-  }
 
   // A assinatura ADMINISTRAVEL, nao so a efetiva. Ler `subscription` sozinho
   // apagava o cartao e o botao de status justamente quando o portao fechava —
@@ -312,7 +369,8 @@ export function PlatformTenantPlanPanel({
   // CANCELLED e terminal em SUBSCRIPTION_TRANSITIONS: o editor de status ali so
   // ofereceria CANCELLED->CANCELLED (submit eternamente desabilitado) ou 400.
   // A saida real e reativar (abre assinatura nova) ou atribuir plano.
-  const canChangeStatus = current !== null && allowedStatuses(current.status).length > 1;
+  const canChangeStatus =
+    current !== null && allowedStatuses(current.status).length > 1;
   return (
     <section className="pt-panel" aria-labelledby="pt-plan-title">
       <PanelHead
@@ -322,6 +380,13 @@ export function PlatformTenantPlanPanel({
         onRefresh={refresh}
         fetching={subscription.isFetching || usage.isFetching}
       />
+      <PlatformPanelReadNotice query={subscription} />
+      <PlatformCommandFeedback
+        commands={commands}
+        tenantId={tenantId}
+        surfaceKey={surfaceKey}
+        onRead={refresh}
+      />
       <div
         className="pt-admin-actions"
         aria-label={t("platformPage.tenant.plan.adminActionsAria")}
@@ -329,21 +394,28 @@ export function PlatformTenantPlanPanel({
         <button
           type="button"
           onClick={openAssign}
-          disabled={plans.isLoading || plans.isError}
+          disabled={
+            !mayCommand || !plans.data || plans.failed || plans.isFetching
+          }
         >
           <Plus size={13} /> {t("platformPage.tenant.plan.assign")}
         </button>
         {gate.canReactivate && (
-          <button type="button" className="pt-reactivate" onClick={openReactivate}>
+          <button
+            type="button"
+            className="pt-reactivate"
+            onClick={openReactivate}
+            disabled={!mayCommand}
+          >
             <RotateCcw size={13} /> {t("platformPage.tenant.plan.reactivate")}
           </button>
         )}
         {canChangeStatus && current && (
           <button
             type="button"
+            disabled={!mayCommand}
             onClick={() => {
               setNextStatus(current.status);
-              setActionError(null);
               setEditor("status");
             }}
           >
@@ -351,7 +423,7 @@ export function PlatformTenantPlanPanel({
             {t("platformPage.tenant.plan.changeStatus")}
           </button>
         )}
-        <button type="button" onClick={openOverride}>
+        <button type="button" onClick={openOverride} disabled={!mayCommand}>
           <ShieldAlert size={13} /> {t("platformPage.tenant.plan.newOverride")}
         </button>
         <small>{t("platformPage.tenant.plan.mfaNote")}</small>
@@ -361,22 +433,18 @@ export function PlatformTenantPlanPanel({
           {t("platformPage.tenant.plan.catalogUnavailable")}
         </div>
       )}
-      {actionError && (
-        <div className="pt-inline-error" role="alert">
-          {actionError}
-        </div>
-      )}
       {reactivateOutcome && (
         <ReactivationOutcome
           outcome={reactivateOutcome}
           locale={i18n.resolvedLanguage ?? i18n.language}
-          onDismiss={() => setReactivateOutcome(null)}
+          onDismiss={() => setDismissedReceipt(latest?.id ?? null)}
         />
       )}
 
-      {editor === "assign" && (
+      {editor === "assign" && !busy && (
         <form
           className="pt-admin-form"
+          onChangeCapture={closeReview}
           onSubmit={(event) => {
             event.preventDefault();
             const chosen = plans.data?.find((item) => item.code === planCode);
@@ -396,8 +464,11 @@ export function PlatformTenantPlanPanel({
              * que mais importa e o ultimo: atribuir CANCELA a assinatura
              * efetiva anterior, e isso e o que ele nao ve acontecer.
              */
+            const attempt = review("assign");
+            if (!attempt) return;
             setPending({
               title: t("platformPage.tenant.plan.assign"),
+              attemptId: attempt.id,
               description: t("platformPage.tenant.plan.confirmAssign", {
                 plan: chosen.name,
                 code: planCode,
@@ -418,7 +489,6 @@ export function PlatformTenantPlanPanel({
               footnote: t("platformPage.tenant.plan.footnoteAudited"),
               tone: "primary",
               confirmLabel: t("platformPage.tenant.plan.confirmAssignCta"),
-              run: () => assign.mutate(),
             });
           }}
         >
@@ -524,18 +594,19 @@ export function PlatformTenantPlanPanel({
           <button
             className="pt-sensitive"
             type="submit"
-            disabled={assign.isPending || !planCode || !planVersion}
+            disabled={!mayCommand || busy || !planCode || !planVersion}
           >
-            {assign.isPending
+            {busy
               ? t("platformPage.tenant.plan.assigning")
               : t("platformPage.tenant.plan.confirmAssignCta")}
           </button>
         </form>
       )}
 
-      {editor === "reactivate" && current && (
+      {editor === "reactivate" && current && !busy && (
         <form
           className="pt-admin-form"
+          onChangeCapture={closeReview}
           onSubmit={(event) => {
             event.preventDefault();
             if (reactivateUntil <= todayInput()) return;
@@ -559,8 +630,11 @@ export function PlatformTenantPlanPanel({
                     i18n.resolvedLanguage ?? i18n.language,
                   ),
                 });
+            const attempt = review("reactivate");
+            if (!attempt) return;
             setPending({
               title: t("platformPage.tenant.plan.reactivate"),
+              attemptId: attempt.id,
               description: message,
               /*
                * Reabrir uma CANCELADA nao mexe na antiga: o servidor abre uma
@@ -591,7 +665,6 @@ export function PlatformTenantPlanPanel({
               footnote: t("platformPage.tenant.plan.footnoteAudited"),
               tone: "primary",
               confirmLabel: t("platformPage.tenant.plan.confirmReactivateCta"),
-              run: () => reactivate.mutate(),
             });
           }}
         >
@@ -623,18 +696,19 @@ export function PlatformTenantPlanPanel({
           <button
             className="pt-sensitive"
             type="submit"
-            disabled={reactivate.isPending || reactivateUntil <= todayInput()}
+            disabled={!mayCommand || busy || reactivateUntil <= todayInput()}
           >
-            {reactivate.isPending
+            {busy
               ? t("platformPage.tenant.plan.reactivating")
               : t("platformPage.tenant.plan.confirmReactivateCta")}
           </button>
         </form>
       )}
 
-      {editor === "status" && current && (
+      {editor === "status" && current && !busy && (
         <form
           className="pt-admin-form"
+          onChangeCapture={closeReview}
           onSubmit={(event) => {
             event.preventDefault();
             /*
@@ -647,8 +721,11 @@ export function PlatformTenantPlanPanel({
              */
             const closesTheDoor =
               nextStatus === "SUSPENDED" || nextStatus === "CANCELLED";
+            const attempt = review("status");
+            if (!attempt) return;
             setPending({
               title: t("platformPage.tenant.plan.changeStatus"),
+              attemptId: attempt.id,
               description: t("platformPage.tenant.plan.confirmStatusChange", {
                 plan: current.planCode,
                 tenant: tenantLabel,
@@ -663,7 +740,9 @@ export function PlatformTenantPlanPanel({
                     t("platformPage.tenant.plan.consequenceOpenShiftsStay"),
                     nextStatus === "CANCELLED"
                       ? t("platformPage.tenant.plan.consequenceCancelTerminal")
-                      : t("platformPage.tenant.plan.consequenceSuspendReversible"),
+                      : t(
+                          "platformPage.tenant.plan.consequenceSuspendReversible",
+                        ),
                   ]
                 : [
                     t("platformPage.tenant.plan.consequenceStatusOnly", {
@@ -674,7 +753,6 @@ export function PlatformTenantPlanPanel({
               footnote: t("platformPage.tenant.plan.footnoteAudited"),
               tone: closesTheDoor ? "danger" : "primary",
               confirmLabel: t("platformPage.tenant.plan.confirmChangeCta"),
-              run: () => updateStatus.mutate(),
             });
           }}
         >
@@ -697,7 +775,9 @@ export function PlatformTenantPlanPanel({
               ))}
             </select>
           </label>
-          {nextStatus === "PAST_DUE" && (
+          {["PAST_DUE", "LIMITED", "SUSPENSION_SCHEDULED"].includes(
+            nextStatus,
+          ) && (
             <label>
               {t("platformPage.tenant.plan.graceEndLabel")}
               <input
@@ -712,18 +792,19 @@ export function PlatformTenantPlanPanel({
           <button
             className="pt-sensitive"
             type="submit"
-            disabled={updateStatus.isPending || nextStatus === current.status}
+            disabled={!mayCommand || busy || nextStatus === current.status}
           >
-            {updateStatus.isPending
+            {busy
               ? t("platformPage.tenant.plan.updating")
               : t("platformPage.tenant.plan.confirmChangeCta")}
           </button>
         </form>
       )}
 
-      {editor === "override" && (
+      {editor === "override" && !busy && (
         <form
           className="pt-admin-form"
+          onChangeCapture={closeReview}
           onSubmit={(event) => {
             event.preventDefault();
             if (
@@ -739,8 +820,11 @@ export function PlatformTenantPlanPanel({
             ]
               .filter(Boolean)
               .join(", ");
+            const attempt = review("override");
+            if (!attempt) return;
             setPending({
               title: t("platformPage.tenant.plan.newOverride"),
+              attemptId: attempt.id,
               description: t("platformPage.tenant.plan.confirmGrantOverride", {
                 capability,
                 change,
@@ -760,7 +844,6 @@ export function PlatformTenantPlanPanel({
               footnote: t("platformPage.tenant.plan.footnoteAudited"),
               tone: "primary",
               confirmLabel: t("platformPage.tenant.plan.confirmOverrideCta"),
-              run: () => grantOverride.mutate(),
             });
           }}
         >
@@ -835,13 +918,14 @@ export function PlatformTenantPlanPanel({
             className="pt-sensitive"
             type="submit"
             disabled={
-              grantOverride.isPending ||
+              !mayCommand ||
+              busy ||
               !capability.trim() ||
               overrideReason.trim().length < 3 ||
               (!overrideLimit.trim() && overrideEnabled === "unchanged")
             }
           >
-            {grantOverride.isPending
+            {busy
               ? t("platformPage.tenant.plan.granting")
               : t("platformPage.tenant.plan.confirmOverrideCta")}
           </button>
@@ -900,25 +984,149 @@ export function PlatformTenantPlanPanel({
 
       <TenantScaleCard scale={subscription.data.scale ?? null} />
 
-      <div className="pt-usage-grid">
-        {subscription.data.entitlements.map((entitlement) => (
-          <UsageMeter
-            key={entitlement.capability}
-            entitlement={entitlement}
-            consumed={usageFor(entitlement, usage.data.metrics, "consumed")}
-            reserved={usageFor(
-              entitlement,
-              usage.data.metrics,
-              "activeReserved",
-            )}
+      <section
+        className="pt-entitlements"
+        aria-label={t("platformPage.tenant.plan.resources.title")}
+      >
+        <div className="pt-resource-search">
+          <Input
+            label={t("platformPage.tenant.plan.resources.search")}
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
           />
-        ))}
-        {subscription.data.entitlements.length === 0 && (
-          <div className="pt-empty">
-            {t("platformPage.tenant.plan.noCapabilities")}
-          </div>
+        </div>
+        <PlatformPanelReadNotice query={usage} />
+        {!usage.data &&
+          (usage.loading ? (
+            <PanelState text={t("platformPage.tenant.plan.loading")} />
+          ) : (
+            <PanelError
+              text={t(
+                usage.denied
+                  ? "platformPage.tenant.read.denied"
+                  : "platformPage.tenant.plan.resources.usageUnavailable",
+              )}
+              onRetry={() => void usage.refetch()}
+            />
+          ))}
+        <p>{t("platformPage.tenant.plan.resources.operationUnknown")}</p>
+        <ul className="pt-entitlement-list">
+          {subscription.data.entitlements
+            .filter((entry) =>
+              `${capabilityLabel(t, entry.capability)} ${entry.capability}`
+                .toLocaleLowerCase()
+                .includes(search.toLocaleLowerCase()),
+            )
+            .map((entitlement) => (
+              <li key={entitlement.capability}>
+                <div>
+                  <strong>{capabilityLabel(t, entitlement.capability)}</strong>
+                  <span>
+                    {t(
+                      !entitlement.enabled
+                        ? "commercial.subscription.notIncluded"
+                        : entitlement.source === "OVERRIDE"
+                          ? "platformPage.tenant.plan.resources.overridden"
+                          : entitlement.source === "PLAN"
+                            ? "platformPage.tenant.plan.resources.included"
+                            : "platformPage.tenant.plan.resources.enabled",
+                    )}
+                  </span>
+                </div>
+                <div>
+                  <span>
+                    {entitlement.limit === null
+                      ? t("commercial.subscription.noLimit")
+                      : t("platformPage.tenant.plan.limit", {
+                          value: entitlement.limit,
+                        })}
+                  </span>
+                  {usage.data && (
+                    <span>
+                      {t("commercial.subscription.consumed", {
+                        value: usageFor(
+                          entitlement,
+                          usage.data.metrics,
+                          "consumed",
+                        ),
+                      })}{" "}
+                      ·{" "}
+                      {t("commercial.subscription.reserved", {
+                        value: usageFor(
+                          entitlement,
+                          usage.data.metrics,
+                          "activeReserved",
+                        ),
+                      })}
+                    </span>
+                  )}
+                </div>
+                <details>
+                  <summary>
+                    {t("platformPage.tenant.plan.resources.details")}
+                  </summary>
+                  <dl>
+                    <div>
+                      <dt>{t("platformPage.tenant.plan.resources.source")}</dt>
+                      <dd>
+                        {t(
+                          entitlement.source === "OVERRIDE"
+                            ? "platformPage.tenant.plan.resources.overridden"
+                            : entitlement.source === "PLAN"
+                              ? "platformPage.tenant.plan.resources.planSource"
+                              : "platformPage.tenant.plan.resources.unknownSource",
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{t("platformPage.tenant.plan.capabilityLabel")}</dt>
+                      <dd>{entitlement.capability}</dd>
+                    </div>
+                    {entitlement.periodStart && entitlement.periodEnd && (
+                      <div>
+                        <dt>
+                          {t("platformPage.tenant.plan.resources.window")}
+                        </dt>
+                        <dd>
+                          {formatPlatformDate(
+                            entitlement.periodStart,
+                            i18n.language,
+                          )}{" "}
+                          —{" "}
+                          {formatPlatformDate(
+                            entitlement.periodEnd,
+                            i18n.language,
+                          )}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </details>
+              </li>
+            ))}
+        </ul>
+        {subscription.data.entitlements.length === 0 ? (
+          <p>{t("platformPage.tenant.plan.noCapabilities")}</p>
+        ) : (
+          !subscription.data.entitlements.some((entry) =>
+            `${capabilityLabel(t, entry.capability)} ${entry.capability}`
+              .toLocaleLowerCase()
+              .includes(search.toLocaleLowerCase()),
+          ) && (
+            <p role="status">
+              {t("platformPage.tenant.plan.resources.noMatches")}
+            </p>
+          )
         )}
-      </div>
+        {usage.data && (
+          <p>
+            {t("platformPage.tenant.plan.resources.window")}:{" "}
+            {formatPlatformDate(usage.data.periodStart, i18n.language)} —{" "}
+            {formatPlatformDate(usage.data.periodEnd, i18n.language)}
+          </p>
+        )}
+      </section>
 
       {subscription.data.overrides.length > 0 && (
         <section className="pt-overrides" aria-labelledby="pt-overrides-title">
@@ -929,7 +1137,7 @@ export function PlatformTenantPlanPanel({
             {subscription.data.overrides.map((override) => (
               <li key={override.id}>
                 <span>
-                  <strong>{override.capability}</strong>
+                  <strong>{capabilityLabel(t, override.capability)}</strong>
                   {override.reason} ·{" "}
                   {override.enabled === null
                     ? t("platformPage.tenant.plan.enabledInherited")
@@ -939,6 +1147,21 @@ export function PlatformTenantPlanPanel({
                   {override.limit === null
                     ? ""
                     : ` · ${t("platformPage.tenant.plan.limit", { value: override.limit })}`}
+                  <small>
+                    {override.expiresAt
+                      ? t(
+                          "platformPage.tenant.plan.consequenceOverrideExpires",
+                          {
+                            date: formatPlatformDate(
+                              override.expiresAt,
+                              i18n.language,
+                            ),
+                          },
+                        )
+                      : t(
+                          "platformPage.tenant.plan.consequenceOverrideForever",
+                        )}
+                  </small>
                 </span>
                 {/*
                   TIRAR ALGO QUE O CLIENTE TEM AGORA e destrutivo, e o botao
@@ -948,9 +1171,12 @@ export function PlatformTenantPlanPanel({
                   variant="danger"
                   size="sm"
                   icon={<Trash2 size={13} />}
-                  disabled={revokeOverride.isPending}
-                  onClick={() =>
+                  disabled={!mayCommand || busy}
+                  onClick={() => {
+                    const attempt = review("revoke", override.id);
+                    if (!attempt) return;
                     setPending({
+                      attemptId: attempt.id,
                       title: t("platformPage.tenant.plan.revoke"),
                       description: t("platformPage.tenant.plan.confirmRevoke", {
                         capability: override.capability,
@@ -965,9 +1191,8 @@ export function PlatformTenantPlanPanel({
                       footnote: t("platformPage.tenant.plan.footnoteRegrant"),
                       tone: "danger",
                       confirmLabel: t("platformPage.tenant.plan.revoke"),
-                      run: () => revokeOverride.mutate(override.id),
-                    })
-                  }
+                    });
+                  }}
                 >
                   {t("platformPage.tenant.plan.revoke")}
                 </Button>
@@ -977,36 +1202,33 @@ export function PlatformTenantPlanPanel({
         </section>
       )}
 
-      <DialogPresence>{pending && (
-        <ConfirmDialog
-          tone={pending.tone}
-          icon={
-            pending.tone === "danger" ? (
-              <ShieldAlert size={20} />
-            ) : (
-              <Gauge size={20} />
-            )
-          }
-          title={pending.title}
-          description={pending.description}
-          consequences={pending.consequences}
-          footnote={pending.footnote}
-          confirmLabel={pending.confirmLabel}
-          busy={
-            assign.isPending ||
-            updateStatus.isPending ||
-            grantOverride.isPending ||
-            revokeOverride.isPending ||
-            reactivate.isPending
-          }
-          onClose={() => setPending(null)}
-          onConfirm={() => {
-            const action = pending;
-            setPending(null);
-            action.run();
-          }}
-        />
-      )}</DialogPresence>
+      <DialogPresence>
+        {pending && (
+          <ConfirmDialog
+            tone={pending.tone}
+            icon={
+              pending.tone === "danger" ? (
+                <ShieldAlert size={20} />
+              ) : (
+                <Gauge size={20} />
+              )
+            }
+            title={pending.title}
+            description={pending.description}
+            consequences={pending.consequences}
+            footnote={pending.footnote}
+            confirmLabel={pending.confirmLabel}
+            busy={busy || !mayCommand}
+            onClose={closeReview}
+            onConfirm={() => {
+              const action = pending;
+              setPending(null);
+              setEditor(null);
+              void commands.submitReviewed(action.attemptId);
+            }}
+          />
+        )}
+      </DialogPresence>
 
       <footer className="pt-foot">
         <Gauge size={13} /> {t("platformPage.tenant.plan.footer")}
@@ -1080,9 +1302,7 @@ function TenantScaleCard({ scale }: { scale: TenantScale | null }) {
         />
         <MetricCard
           label={t("platformPage.tenant.scale.trendLabel")}
-          value={
-            <StatusBadge info={scaleTrendInfo(t, scale.trend)} dot />
-          }
+          value={<StatusBadge info={scaleTrendInfo(t, scale.trend)} dot />}
           sub={t("platformPage.tenant.scale.trendSub")}
         />
         <MetricCard
@@ -1133,13 +1353,17 @@ function TenantScaleCard({ scale }: { scale: TenantScale | null }) {
 export function PlatformTenantBillingPanel({ token, tenantId }: BaseProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language;
-  const query = useQuery({
-    queryKey: ["platform-tenant", tenantId, "commercial", "billing"],
-    queryFn: () => api.platformTenantBilling(token, tenantId),
-    staleTime: 30_000,
-  });
+  const query = usePlatformPanelRead(
+    useQuery({
+      queryKey: platformQueryKeys.billing(tenantId),
+      queryFn: ({ signal }) =>
+        api.platformTenantBilling(token, tenantId, { signal }),
+      staleTime: 30_000,
+    }),
+    platformQueryKeys.billing(tenantId),
+  );
 
-  if (query.isLoading) {
+  if (query.loading) {
     return (
       <section className="pt-panel" aria-labelledby="pt-billing-title">
         <PanelHead
@@ -1157,10 +1381,14 @@ export function PlatformTenantBillingPanel({ token, tenantId }: BaseProps) {
       </section>
     );
   }
-  if (query.isError || !query.data) {
+  if (!query.data) {
     return (
       <PanelError
-        text={t("platformPage.tenant.billing.loadError")}
+        text={t(
+          query.denied
+            ? "platformPage.tenant.read.denied"
+            : "platformPage.tenant.billing.loadError",
+        )}
         onRetry={() => void query.refetch()}
       />
     );
@@ -1183,6 +1411,7 @@ export function PlatformTenantBillingPanel({ token, tenantId }: BaseProps) {
         onRefresh={() => void query.refetch()}
         fetching={query.isFetching}
       />
+      <PlatformPanelReadNotice query={query} />
 
       <div className="pt-usage-grid">
         <MetricCard
@@ -1211,7 +1440,10 @@ export function PlatformTenantBillingPanel({ token, tenantId }: BaseProps) {
       ) : (
         <ul className="pt-invoice-list">
           {invoices.map((invoice) => (
-            <li key={invoice.id} className={`is-${invoice.status.toLowerCase()}`}>
+            <li
+              key={invoice.id}
+              className={`is-${invoice.status.toLowerCase()}`}
+            >
               <header>
                 <div>
                   <strong>
@@ -1224,7 +1456,10 @@ export function PlatformTenantBillingPanel({ token, tenantId }: BaseProps) {
                   <span>
                     {invoice.periodStart && invoice.periodEnd
                       ? t("platformPage.tenant.billing.period", {
-                          start: formatPlatformDate(invoice.periodStart, locale),
+                          start: formatPlatformDate(
+                            invoice.periodStart,
+                            locale,
+                          ),
                           end: formatPlatformDate(invoice.periodEnd, locale),
                         })
                       : t("platformPage.tenant.billing.noPeriod")}
@@ -1327,17 +1562,25 @@ export function PlatformTenantBillingPanel({ token, tenantId }: BaseProps) {
 
 export function PlatformTenantOnboardingPanel({ token, tenantId }: BaseProps) {
   const { t } = useTranslation();
-  const query = useQuery({
-    queryKey: ["platform-tenant", tenantId, "onboarding"],
-    queryFn: () => api.platformTenantOnboarding(token, tenantId),
-    staleTime: 30_000,
-  });
-  if (query.isLoading)
+  const query = usePlatformPanelRead(
+    useQuery({
+      queryKey: platformQueryKeys.onboarding(tenantId),
+      queryFn: ({ signal }) =>
+        api.platformTenantOnboarding(token, tenantId, { signal }),
+      staleTime: 30_000,
+    }),
+    platformQueryKeys.onboarding(tenantId),
+  );
+  if (query.loading)
     return <PanelState text={t("platformPage.tenant.onboarding.loading")} />;
-  if (query.isError || !query.data)
+  if (!query.data)
     return (
       <PanelError
-        text={t("platformPage.tenant.onboarding.loadError")}
+        text={t(
+          query.denied
+            ? "platformPage.tenant.read.denied"
+            : "platformPage.tenant.onboarding.loadError",
+        )}
         onRetry={() => void query.refetch()}
       />
     );
@@ -1350,6 +1593,7 @@ export function PlatformTenantOnboardingPanel({ token, tenantId }: BaseProps) {
         onRefresh={() => void query.refetch()}
         fetching={query.isFetching}
       />
+      <PlatformPanelReadNotice query={query} />
       {query.data.length === 0 ? (
         <div className="pt-empty">
           <ListChecks size={20} />
@@ -1395,12 +1639,16 @@ export function PlatformTenantIntegrationPanel({
     useEffectiveFeatureFlags(),
     "INTEGRATION_WRITES_ENABLED",
   );
-  const query = useQuery({
-    queryKey: ["platform-tenant", tenantId, "integrations", "data-health"],
-    queryFn: () => api.platformTenantIntegrationDataHealth(token, tenantId),
-    staleTime: 20_000,
-    enabled: releasePolicy === "mount",
-  });
+  const query = usePlatformPanelRead(
+    useQuery({
+      queryKey: platformQueryKeys.integrations(tenantId),
+      queryFn: ({ signal }) =>
+        api.platformTenantIntegrationDataHealth(token, tenantId, { signal }),
+      staleTime: 20_000,
+      enabled: releasePolicy === "mount",
+    }),
+    platformQueryKeys.integrations(tenantId),
+  );
   if (releasePolicy === "unavailable")
     return (
       <div className="pt-state" role="status">
@@ -1409,12 +1657,16 @@ export function PlatformTenantIntegrationPanel({
         <span>{t("platformPage.tenant.integrations.unavailableBody")}</span>
       </div>
     );
-  if (releasePolicy === "hold" || query.isLoading)
+  if (releasePolicy === "hold" || query.loading)
     return <PanelState text={t("platformPage.tenant.integrations.loading")} />;
-  if (query.isError || !query.data)
+  if (!query.data)
     return (
       <PanelError
-        text={t("platformPage.tenant.integrations.loadError")}
+        text={t(
+          query.denied
+            ? "platformPage.tenant.read.denied"
+            : "platformPage.tenant.integrations.loadError",
+        )}
         onRetry={() => void query.refetch()}
       />
     );
@@ -1436,6 +1688,7 @@ export function PlatformTenantIntegrationPanel({
         onRefresh={() => void query.refetch()}
         fetching={query.isFetching}
       />
+      <PlatformPanelReadNotice query={query} />
       <div
         className="pt-health-kpis"
         aria-label={t("platformPage.tenant.integrations.summaryAria")}
@@ -1518,8 +1771,10 @@ export function PlatformTenantIntegrationPanel({
  */
 export function PlatformTenantImpactPanel({
   supportAccessEnabled = false,
+  peopleHref,
 }: {
   supportAccessEnabled?: boolean;
+  peopleHref?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -1540,6 +1795,9 @@ export function PlatformTenantImpactPanel({
           <ShieldAlert size={15} /> {t("platformPage.tenant.impact.note")}
         </div>
       </div>
+      {supportAccessEnabled && peopleHref && (
+        <a href={peopleHref}>{t("platformPage.tenant.impact.peopleLink")}</a>
+      )}
     </section>
   );
 }
@@ -1849,9 +2107,7 @@ function subscriptionStatus(t: Translator, value: string) {
  * `services/api/src/commercial/commercial.types.ts`, e o servidor recusa o que
  * nao estiver la. Isto aqui existe so para nao OFERECER o invalido.
  */
-function allowedStatuses(
-  value: string,
-): CommercialSubscriptionStatus[] {
+function allowedStatuses(value: string): CommercialSubscriptionStatus[] {
   return (
     (
       {
@@ -1895,18 +2151,6 @@ function daysFromNowInput(days: number) {
 function inputDateIso(value: string) {
   return new Date(`${value}T00:00:00.000Z`).toISOString();
 }
-function operationKey(scope: string) {
-  return `platform-ui:${scope}:${globalThis.crypto.randomUUID()}`;
-}
-/**
- * O MES DA JANELA, e nao um intervalo de datas.
- *
- * `tenant-scale.ts` mede o ultimo mes de calendario FECHADO em UTC, e escreve
- * o intervalo com fim exclusivo. Imprimir "01/07 a 01/08" faria o leitor
- * acreditar que o dia 1o de agosto entrou; imprimir o nome do mes diz
- * exatamente o que a janela e. `timeZone: "UTC"` porque a janela e UTC — sem
- * ele, um super-admin em fuso negativo leria o mes anterior.
- */
 function formatPlatformMonth(value: string, locale: string) {
   const instant = parseExplicitInstant(value);
   return instant === null
@@ -1992,6 +2236,13 @@ function formatPlatformDateTime(value: string, locale: string) {
   return formatCanonicalDateTime(
     parseExplicitInstant(value),
     { locale, timeZone: "UTC" },
-    { dateStyle: "short", timeStyle: "short", timeZoneName: "short" },
+    {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZoneName: "short",
+    },
   );
 }

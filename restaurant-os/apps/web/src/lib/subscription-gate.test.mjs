@@ -31,11 +31,9 @@ import { readCatalogSource } from "./locale-catalog.mjs";
 const read = (relative) =>
   readFileSync(new URL(relative, import.meta.url), "utf8");
 const has = (source, needle) =>
-  source.replace(/\r\n/g, "\n").includes(needle.replace(/\r\n/g, "\n"));
+  source.replace(/\s+/g, " ").includes(needle.replace(/\s+/g, " "));
 
-const platformPanels = read(
-  "../components/platform/PlatformTenantPanels.tsx",
-);
+const platformPanels = read("../components/platform/PlatformTenantPanels.tsx");
 const subscriptionPanel = read(
   "../components/commercial/SubscriptionPanel.tsx",
 );
@@ -71,7 +69,11 @@ test("portao aberto: a leitura nao muda o que ja funcionava", () => {
   assert.equal(gate.open, true);
   assert.equal(gate.line?.planCode, "FOUNDATION");
   assert.equal(gate.hasSubscription, true);
-  assert.equal(gate.canReactivate, false, "nao ha o que reativar com o portao aberto");
+  assert.equal(
+    gate.canReactivate,
+    false,
+    "nao ha o que reativar com o portao aberto",
+  );
   // Sem diagnostico do servidor a tela nao pode INVENTAR um motivo.
   assert.equal(gate.state, null);
 });
@@ -84,7 +86,11 @@ test("suspensa: a conta continua na tela e a reativacao tem alvo", () => {
       cancelledAt: null,
       access: access(),
     },
-    access: { ...access(), hasSubscription: true, now: "2026-08-15T00:00:00.000Z" },
+    access: {
+      ...access(),
+      hasSubscription: true,
+      now: "2026-08-15T00:00:00.000Z",
+    },
     entitlements: [],
     overrides: [],
   });
@@ -128,7 +134,11 @@ test("cancelada: terminal para reparo, mas ainda reativavel (assinatura nova)", 
     entitlements: [],
     overrides: [],
   });
-  assert.equal(gate.repairable, false, "reparar em loco nao existe para CANCELLED");
+  assert.equal(
+    gate.repairable,
+    false,
+    "reparar em loco nao existe para CANCELLED",
+  );
   assert.equal(
     gate.canReactivate,
     true,
@@ -198,9 +208,15 @@ test("chave do motivo: com data, sem data, e sem diagnostico", () => {
     gateBlockedReasonKey("CANCELLED", null),
     "commercial.gate.blocked.cancelled",
   );
-  assert.equal(gateBlockedReasonKey("NONE", null), "commercial.gate.blocked.none");
+  assert.equal(
+    gateBlockedReasonKey("NONE", null),
+    "commercial.gate.blocked.none",
+  );
   // Dizer "suspensa" por eliminacao seria inventar a causa.
-  assert.equal(gateBlockedReasonKey(null, null), "commercial.gate.blocked.unknown");
+  assert.equal(
+    gateBlockedReasonKey(null, null),
+    "commercial.gate.blocked.unknown",
+  );
 });
 
 test("prazo: so aparece quando existe relogio que desliga a conta", () => {
@@ -216,7 +232,10 @@ test("prazo: so aparece quando existe relogio que desliga a conta", () => {
   );
 
   const trial = readSubscriptionGate({
-    subscription: line({ status: "TRIAL", trialEndsAt: "2026-08-20T03:00:00.000Z" }),
+    subscription: line({
+      status: "TRIAL",
+      trialEndsAt: "2026-08-20T03:00:00.000Z",
+    }),
     entitlements: [],
     overrides: [],
   });
@@ -226,7 +245,10 @@ test("prazo: so aparece quando existe relogio que desliga a conta", () => {
   });
 
   const grace = readSubscriptionGate({
-    subscription: line({ status: "PAST_DUE", graceEndsAt: "2026-08-18T03:00:00.000Z" }),
+    subscription: line({
+      status: "PAST_DUE",
+      graceEndsAt: "2026-08-18T03:00:00.000Z",
+    }),
     entitlements: [],
     overrides: [],
   });
@@ -256,7 +278,11 @@ test("prazo: so aparece quando existe relogio que desliga a conta", () => {
   // Portao fechado nao tem prazo: tem motivo.
   const blocked = readSubscriptionGate({
     subscription: null,
-    current: { ...line({ status: "SUSPENDED" }), cancelledAt: null, access: access() },
+    current: {
+      ...line({ status: "SUSPENDED" }),
+      cancelledAt: null,
+      access: access(),
+    },
     entitlements: [],
     overrides: [],
   });
@@ -266,7 +292,11 @@ test("prazo: so aparece quando existe relogio que desliga a conta", () => {
 test("daysUntil arredonda para cima e recusa data invalida", () => {
   const now = Date.parse("2026-08-15T00:00:00.000Z");
   assert.equal(daysUntil("2026-08-18T00:00:00.000Z", now), 3);
-  assert.equal(daysUntil("2026-08-15T01:00:00.000Z", now), 1, "1h ainda e hoje-ish, nunca 0 dias por truncamento");
+  assert.equal(
+    daysUntil("2026-08-15T01:00:00.000Z", now),
+    1,
+    "1h ainda e hoje-ish, nunca 0 dias por truncamento",
+  );
   assert.equal(daysUntil("2026-08-14T00:00:00.000Z", now), -1);
   assert.ok(Number.isNaN(daysUntil("nao-e-data", now)));
 });
@@ -276,7 +306,12 @@ test("painel da plataforma le a assinatura ADMINISTRAVEL, nao so a efetiva", () 
     !has(platformPanels, "const current = subscription.data.subscription;"),
     "ler so a efetiva era o defeito: apagava cartao e botao quando o portao fechava",
   );
-  assert.ok(has(platformPanels, "const gate = readSubscriptionGate(subscription.data);"));
+  assert.ok(
+    has(
+      platformPanels,
+      "const gate = readSubscriptionGate(subscription.data);",
+    ),
+  );
   assert.ok(has(platformPanels, "const current = gate.line;"));
   // CANCELLED nao pode ganhar editor de status: SUBSCRIPTION_TRANSITIONS.CANCELLED
   // e vazio, entao o submit nasceria desabilitado para sempre ou levaria 400.
@@ -292,7 +327,20 @@ test("painel da plataforma le a assinatura ADMINISTRAVEL, nao so a efetiva", () 
 test("reativar chama a rota que devolve acesso, nao o PATCH de status", () => {
   assert.ok(has(platformPanels, "{gate.canReactivate && ("));
   assert.ok(
-    has(platformPanels, "api.platformReactivateTenantSubscription(token, tenantId, {"),
+    has(
+      platformPanels,
+      'commands.review("subscription.reactivate", { surfaceKey, target, body: {',
+    ) &&
+      has(
+        readFileSync(
+          new URL(
+            "../components/platform/use-platform-command-attempt.ts",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+        'case "subscription.reactivate": return api.platformReactivateTenantSubscription(token, tenantId, attempt.body, request);',
+      ),
     "o botao precisa chamar a reativacao; o PATCH de status nao mexe no periodo vencido",
   );
   // A rota exata do servidor.
@@ -306,19 +354,41 @@ test("reativar chama a rota que devolve acesso, nao o PATCH de status", () => {
 
   // Desfecho HONESTO: as quatro respostas sao distintas na tela.
   assert.ok(has(platformPanels, "if (!outcome.access.effective) {"));
-  assert.ok(has(platformPanels, 't("platformPage.tenant.plan.reactivateStillBlocked")'));
+  assert.ok(
+    has(platformPanels, 't("platformPage.tenant.plan.reactivateStillBlocked")'),
+  );
   assert.ok(has(platformPanels, "outcome.created"));
-  assert.ok(has(platformPanels, 't("platformPage.tenant.plan.reactivateNoopBody", { until })'));
-  assert.ok(has(platformPanels, 't("platformPage.tenant.plan.reactivateDoneBody", { until })'));
+  assert.ok(
+    has(
+      platformPanels,
+      't("platformPage.tenant.plan.reactivateNoopBody", { until })',
+    ),
+  );
+  assert.ok(
+    has(
+      platformPanels,
+      't("platformPage.tenant.plan.reactivateDoneBody", { until })',
+    ),
+  );
   // Erro novo nao pode conviver com desfecho velho na mesma tela.
-  assert.ok(has(platformPanels, "setReactivateOutcome(null);\n      showActionError(error);"));
+  assert.ok(
+    has(
+      platformPanels,
+      'latest?.kind === "subscription.reactivate" && latest.phase === "succeeded"',
+    ),
+  );
 });
 
 test("cartao do plano nao pode chamar de efetivo o que nao concede acesso", () => {
-  assert.ok(has(platformPanels, 't("platformPage.tenant.plan.contractedPlan")'));
-  assert.ok(has(platformPanels, "gate.open ? \"\" : \" is-gate-closed\""));
   assert.ok(
-    has(platformPanels, "t(gateBlockedReasonKey(gate.state, gate.blockedAt), {"),
+    has(platformPanels, 't("platformPage.tenant.plan.contractedPlan")'),
+  );
+  assert.ok(has(platformPanels, 'gate.open ? "" : " is-gate-closed"'));
+  assert.ok(
+    has(
+      platformPanels,
+      "t(gateBlockedReasonKey(gate.state, gate.blockedAt), {",
+    ),
   );
 });
 
@@ -326,11 +396,23 @@ test("tela do tenant conta o estado real e o prazo, em vez de 'nenhum plano'", (
   assert.ok(
     !has(subscriptionPanel, "const current = subscription.data.subscription;"),
   );
-  assert.ok(has(subscriptionPanel, "const gate = readSubscriptionGate(subscription.data);"));
-  assert.ok(has(subscriptionPanel, "<SubscriptionDeadlineNotice gate={gate} />"));
-  assert.ok(has(subscriptionPanel, 't("commercial.subscription.blockedNextStep")'));
   assert.ok(
-    has(subscriptionPanel, "t(gateBlockedReasonKey(gate.state, gate.blockedAt), {"),
+    has(
+      subscriptionPanel,
+      "const gate = readSubscriptionGate(subscription.data);",
+    ),
+  );
+  assert.ok(
+    has(subscriptionPanel, "<SubscriptionDeadlineNotice gate={gate} />"),
+  );
+  assert.ok(
+    has(subscriptionPanel, 't("commercial.subscription.blockedNextStep")'),
+  );
+  assert.ok(
+    has(
+      subscriptionPanel,
+      "t(gateBlockedReasonKey(gate.state, gate.blockedAt), {",
+    ),
   );
 });
 
@@ -372,7 +454,10 @@ test("todas as chaves novas existem nos DOIS catalogos", () => {
   assert.ok(has(enUS, 'suspended: "Suspended"'));
   // E o texto tecnico virou linguagem de operador com proximo passo.
   assert.ok(
-    !has(ptBR, "O backend não encontrou assinatura ativa, trial válido ou período de carência."),
+    !has(
+      ptBR,
+      "O backend não encontrou assinatura ativa, trial válido ou período de carência.",
+    ),
     "a frase que descrevia o backend em vez da conta nao pode voltar",
   );
   assert.ok(has(ptBR, "Fale com o responsável pelo plano"));

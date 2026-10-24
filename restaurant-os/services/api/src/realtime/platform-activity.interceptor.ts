@@ -2,6 +2,7 @@ import {
   CallHandler,
   ExecutionContext,
   Injectable,
+  HttpException,
   NestInterceptor,
 } from '@nestjs/common';
 import type { Observable } from 'rxjs';
@@ -37,8 +38,9 @@ export class PlatformActivityInterceptor implements NestInterceptor {
 
     return next.handle().pipe(
       tap({
-        next: () => this.emit(context, req, startedAt, false),
-        error: () => this.emit(context, req, startedAt, true),
+        next: () => this.emit(context, req, startedAt),
+        error: (error: unknown) =>
+          this.emit(context, req, startedAt, { error }),
       }),
     );
   }
@@ -52,7 +54,7 @@ export class PlatformActivityInterceptor implements NestInterceptor {
       user?: JwtPayload;
     },
     startedAt: number,
-    isError: boolean,
+    failure?: { error: unknown },
   ) {
     try {
       const user = req.user;
@@ -75,7 +77,11 @@ export class PlatformActivityInterceptor implements NestInterceptor {
         email: user.email,
         method: (req.method ?? 'GET').toUpperCase(),
         path,
-        status: isError ? 500 : (res?.statusCode ?? 200),
+        status: failure
+          ? failure.error instanceof HttpException
+            ? failure.error.getStatus()
+            : 500
+          : (res?.statusCode ?? 200),
         durationMs: Date.now() - startedAt,
         ts: new Date().toISOString(),
       });

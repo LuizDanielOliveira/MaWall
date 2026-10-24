@@ -4,182 +4,72 @@ import test from "node:test";
 import {
   appliedToken,
   createContrastMeter,
-  flattenOver,
   luminance,
   parseColor,
 } from "./testing/contrast-meter.mjs";
-
-/**
- * CONTRASTE REAL DO CONSOLE DA PLATAFORMA, NOS DOIS TEMAS.
- *
- * Mesma maquina de `catalog-publication-contrast.test.mjs`, apontada para a
- * tela do super-admin: o token nao e conferido pelo NOME, e sim resolvido ate
- * o valor, achatado sobre o fundo e medido. O motivo de existir e concreto —
- * esta tela tem uma superficie que nenhuma outra tem: a barra de comando
- * escura, que nao inverte no tema escuro (ela ja e escura no claro). Todo texto
- * que mora nela e um caso que o resto do sistema nunca exercita, e foi
- * justamente ali que a identidade terracota deixou `--ros-color-green-200`
- * virar um laranja de 24% de alfa no escuro — invisivel sobre a barra. A cura
- * (o pino em `platform-v2.css`) existe; sem esta medicao, ninguem saberia se
- * ela continua valendo depois da proxima troca de identidade.
- *
- * Piso 4,5:1 (WCAG AA para texto normal). Nenhum destes textos alcanca a
- * isencao de texto grande: o kicker tem 10px e os selos, 11px.
- */
-
 const read = (relative) =>
   readFileSync(new URL(relative, import.meta.url), "utf8").replace(
     /\r\n/g,
     "\n",
   );
-
 const tokens = read("../design-system/v2/tokens.css");
-const platformV2 = read("../features/platform/platform-v2.css");
 const platformCss = read("../pages/platform-accounts.css");
-/*
- * A TROCA OBRIGATORIA DE SENHA VESTE O LOGIN V5 (7f3fc8c4). A folha antiga
- * (`auth/must-change-password.css`) deixou de ser importada quando o
- * `MustChangePasswordGate` passou a montar dentro de `AuthLayout`, e foi
- * apagada: medir uma folha que o app nao carrega e o verde mentiroso que
- * `dead-stylesheet-contract.test.mjs` existe para impedir. Os dois casos que
- * moravam nela (o prazo e o corpo) agora medem o que a tela pinta de verdade.
- */
+const panelCss = read("../components/platform/platform-tenant-panels.css");
+const queueCss = read("../components/platform/background-jobs-dead-letter.css");
+const outboxCss = read(
+  "../components/platform/outbox-notification-disposition.css",
+);
 const mustChangeGate = read("../auth/MustChangePasswordGate.tsx");
 const loginCss = read("../login.css");
-
-/**
- * PINOS DA PROPRIA TELA. `platform-v2.css` redefine dois tokens dentro do
- * escopo `.pc-shell` no tema escuro — e essa redefinicao E a cura do defeito
- * descrito acima. Medir sem ela mediria uma tela que nao existe.
- */
-const shellDarkPins = (() => {
-  const at = platformV2.indexOf('[data-theme="dark"] [data-ui-version="2"].pc-shell');
-  assert.ok(at > -1, "o pino escuro do shell da plataforma sumiu de platform-v2.css");
-  const block = platformV2.slice(at, platformV2.indexOf("}", at));
-  const pins = new Map();
-  for (const [, name, value] of block.matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
-    pins.set(name, value.trim());
-  }
-  return pins;
-})();
-
-const { themeSource, tokenValue, contrast } = createContrastMeter({
-  tokens,
-  darkPins: shellDarkPins,
-});
-
-const CASES = [
-  {
-    label: "kicker da barra de comando (.pc-kicker)",
-    token: appliedToken(
-      platformCss,
-      /\.pc-kicker \{[^}]*color: var\((--[\w-]+)\);/,
-      "pc-kicker",
-    ),
-    background: "--ros-color-forest-950",
-  },
-  {
-    label: "titulo da barra de comando (.pc-title)",
-    // `--pc-bar-ink` e alias local de `--ros-text-inverse`; medimos o token
-    // compartilhado, que e quem muda quando a identidade muda.
-    token: "--ros-text-inverse",
-    background: "--ros-color-forest-950",
-  },
-  {
-    label: "escudo do super-admin (.pc-shield)",
-    token: appliedToken(
-      platformCss,
-      /\.pc-shield \{[^}]*color: var\((--[\w-]+)\);/,
-      "pc-shield",
-    ),
-    background: "--ros-color-forest-950",
-  },
-  {
-    label: "prazo de corte vencido na carteira (.pc-client-cut.is-overdue)",
-    token: appliedToken(
-      platformV2,
-      /\.pc-client-cut\.is-overdue \{[^}]*color: var\((--[\w-]+)\);/,
-      "pc-client-cut is-overdue",
-    ),
-    background: "--ros-surface-raised",
-  },
-  {
-    label: "prazo de corte proximo na carteira (.pc-client-cut.is-soon)",
-    token: appliedToken(
-      platformV2,
-      /\.pc-client-cut\.is-soon \{[^}]*color: var\((--[\w-]+)\);/,
-      "pc-client-cut is-soon",
-    ),
-    background: "--ros-surface-raised",
-  },
-  {
-    label: "status 5xx no log de requisicoes (.pc-log-status.is-5xx)",
-    token: appliedToken(
-      platformV2,
-      /\.pc-log-status\.is-5xx \{\s*color: var\((--[\w-]+)\);/,
-      "pc-log-status is-5xx",
-    ),
-    background: "--ros-surface-raised",
-  },
-  {
-    label: "status 4xx no log de requisicoes (.pc-log-status.is-4xx)",
-    token: appliedToken(
-      platformV2,
-      /\.pc-log-status\.is-4xx \{\s*color: var\((--[\w-]+)\);/,
-      "pc-log-status is-4xx",
-    ),
-    background: "--ros-surface-raised",
-  },
-  {
-    label: "status 2xx no log de requisicoes (.pc-log-status.is-2xx)",
-    token: appliedToken(
-      platformV2,
-      /\.pc-log-status\.is-2xx \{\s*color: var\((--[\w-]+)\);/,
-      "pc-log-status is-2xx",
-    ),
-    background: "--ros-surface-raised",
-  },
-  {
-    label: "subtexto da faixa de veredito (.pc-verdict-text span)",
-    token: appliedToken(
-      platformV2,
-      /\.pc-verdict-text span \{\s*color: var\((--[\w-]+)\);/,
-      "pc-verdict-text span",
-    ),
-    background: "--ros-surface-raised",
-  },
-  {
-    label: "automacao desligada na fila (.pc-queue-manual)",
-    token: appliedToken(
-      platformV2,
-      /\.pc-queue-manual \{[^}]*color: var\((--[\w-]+)\);/,
-      "pc-queue-manual",
-    ),
-    background: "--ros-warning-soft",
-    over: "--ros-surface-raised",
-  },
+const { contrast } = createContrastMeter({ tokens });
+// The command bar and drawer no longer exist. Measure the actual page,
+// account surfaces and queue inspection in both themes, at the same AA floor.
+const cases = [
+  [platformCss, ".pa-shell", "--ros-canvas"],
+  [platformCss, ".pa-brand small", "--ros-surface"],
+  [platformCss, ".pa-eyebrow", "--ros-canvas"],
+  [platformCss, ".pa-sidebar nav a", "--ros-canvas"],
+  [platformCss, '.pa-sidebar nav a[aria-current="page"]', "--ros-surface"],
+  [platformCss, ".pa-sidebar-note", "--ros-canvas"],
+  [platformCss, ".pa-client-table small", "--ros-surface"],
+  [platformCss, ".pa-facts dt", "--ros-surface"],
+  [panelCss, ".pt-chip", "--ros-success-soft"],
+  [panelCss, ".pt-plan-card.is-past_due .pt-chip", "--ros-warning-soft"],
+  [panelCss, ".pt-plan-card.is-suspended .pt-chip", "--ros-danger-soft"],
+  [panelCss, ".pt-command-feedback", "--ros-surface-soft"],
+  [panelCss, ".platform-lifecycle", "--ros-canvas"],
+  [queueCss, ".pc-dlq-meta", "--ros-surface"],
+  [queueCss, ".pc-dlq-warning", "--ros-warning-soft"],
+  [outboxCss, ".pc-outbox-help", "--ros-surface"],
 ];
-
-for (const { label, token, background, over } of CASES) {
-  test(`AA nos dois temas: ${label}`, () => {
+function declaration(source, selector) {
+  const escaped = selector.replace(/[.*+?^$\{\}()|[\]\\]/g, "\\$&");
+  return appliedToken(
+    source,
+    new RegExp(
+      escaped +
+        String.raw`[^{}]*\{[^}]*?color:\s*var\((--[\w-]+)(?:,[^)]*)?\);`,
+    ),
+    selector,
+  );
+}
+for (const [source, selector, background] of cases) {
+  test("AA in both themes: " + selector, () => {
+    const token = declaration(source, selector);
     for (const theme of ["light", "dark"]) {
-      const ratio = contrast(theme, token, background, over);
+      const ratio = contrast(theme, token, background, "--ros-canvas");
       assert.ok(
         ratio >= 4.5,
-        `${label}: ${token} sobre ${background} da ${ratio.toFixed(2)}:1 no tema ${theme} — abaixo do piso AA de 4.5:1`,
+        selector + " in " + theme + ": " + ratio.toFixed(2) + ":1",
       );
     }
   });
 }
+test("contrast meter rejects identical foreground and background", () => {
+  for (const theme of ["light", "dark"])
+    assert.equal(contrast(theme, "--ros-canvas", "--ros-canvas"), 1);
+});
 
-/**
- * O PRAZO E O CORPO DA TROCA OBRIGATORIA, NA TELA QUE EXISTE.
- *
- * A paleta do Login V5 e isolada (`.login-shell` declara as proprias cores e
- * `color-scheme: light`; nenhuma regra de login.css depende de `data-theme`),
- * entao os dois temas pintam o mesmo par — e por isso a prova de que nenhum
- * `[data-theme]` entra na folha faz parte da medicao.
- */
 test("AA nos dois temas: prazo e corpo da troca obrigatoria de senha (Login V5)", () => {
   assert.match(
     mustChangeGate,
@@ -235,42 +125,5 @@ test("AA nos dois temas: prazo e corpo da troca obrigatoria de senha (Login V5)"
   assert.ok(
     prazo >= 4.5,
     `prazo da credencial provisoria em ${prazo.toFixed(2)}:1, abaixo do piso AA`,
-  );
-});
-
-/**
- * A PROVA DE QUE A MEDICAO MEDE.
- *
- * Sem este teste, os nove acima poderiam estar verdes por acidente (regex que
- * nao casa, token que resolve para o mesmo valor do fundo). Aqui o defeito
- * HISTORICO e reproduzido: `--ros-color-green-200` no escuro, SEM o pino do
- * shell, e um laranja de 24% de alfa sobre a barra quase preta. Se algum dia
- * alguem apagar o pino achando que e redundante, este teste explica em uma
- * linha o que ele estava segurando.
- */
-test("o pino escuro do shell nao e decoracao: sem ele o kicker some", () => {
-  const semPino = (() => {
-    const find = (source) =>
-      /--ros-color-green-200:\s*([^;]+);/.exec(source);
-    const match = find(themeSource.dark) ?? find(themeSource.light);
-    assert.ok(match, "--ros-color-green-200 sumiu de tokens.css");
-    return parseColor(match[1].trim());
-  })();
-
-  const barra = parseColor(tokenValue("dark", "--ros-color-forest-950"));
-  const achatado = flattenOver(semPino, barra);
-  const lighter = Math.max(luminance(achatado), luminance(barra));
-  const darker = Math.min(luminance(achatado), luminance(barra));
-  const semPinoRatio = (lighter + 0.05) / (darker + 0.05);
-
-  assert.ok(
-    semPinoRatio < 4.5,
-    `o defeito historico nao reproduz mais (${semPinoRatio.toFixed(2)}:1): confira se o token do tema escuro mudou antes de apagar o pino`,
-  );
-
-  const comPino = contrast("dark", "--ros-color-green-200", "--ros-color-forest-950");
-  assert.ok(
-    comPino >= 4.5,
-    `com o pino o kicker deveria passar, e deu ${comPino.toFixed(2)}:1`,
   );
 });

@@ -38,6 +38,7 @@ export type ProvisionRunForm = {
 export type ProvisionRunRecord = {
   onboardingRunId: string;
   fingerprint: string;
+  actorScope?: string;
 };
 
 /** Armazenamento minimo que este modulo consome (facil de simular em teste). */
@@ -103,6 +104,14 @@ function readRecord(
   return null;
 }
 
+export function readProvisionRunKey(
+  storage: ProvisionRunStorage | null | undefined,
+  actorScope: string,
+): ProvisionRunRecord | null {
+  const record = readRecord(storage);
+  return record?.actorScope === actorScope ? record : null;
+}
+
 /**
  * Devolve a chave desta tentativa: a mesma de antes quando o formulario nao
  * mudou (retentativa = replay), uma nova quando mudou (tentativa diferente).
@@ -110,14 +119,20 @@ function readRecord(
 export function resolveProvisionRunKey(
   storage: ProvisionRunStorage | null | undefined,
   form: ProvisionRunForm,
+  options: { actorScope?: string; previous?: ProvisionRunRecord | null } = {},
 ): ProvisionRunRecord {
   const fingerprint = provisionFormFingerprint(form);
+  const matches = (record: ProvisionRunRecord | null | undefined) =>
+    record?.fingerprint === fingerprint &&
+    record.actorScope === options.actorScope;
+  if (matches(options.previous)) return options.previous!;
   const stored = readRecord(storage);
-  if (stored && stored.fingerprint === fingerprint) return stored;
+  if (matches(stored)) return stored!;
 
   const record: ProvisionRunRecord = {
     onboardingRunId: randomRunId(),
     fingerprint,
+    ...(options.actorScope ? { actorScope: options.actorScope } : {}),
   };
   try {
     storage?.setItem(PROVISION_RUN_STORAGE_KEY, JSON.stringify(record));

@@ -4,18 +4,17 @@ import test from "node:test";
 import { loadComponent } from "./test-support/component-harness.mjs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-test("platform exposes a collapsed, lazy review independently of the background-jobs flag", () => {
+test("platform exposes a lazy review route and keeps its mounted attempt across navigation", () => {
   const page = read("../pages/PlatformAccountsPage.tsx");
   assert.match(
     page,
-    /const OutboxNotificationDispositionPanel = retryableLazyComponent\(\s*\(\) => import\("\.\.\/components\/platform\/OutboxNotificationDispositionPanel"\)/,
+    /const OutboxNotificationDispositionPanel\s*=\s*retryableLazyComponent\(\s*\(\)\s*=>\s*import\("\.\.\/components\/platform\/OutboxNotificationDispositionPanel"\)/,
   );
-  assert.match(page, /\[outboxOpen, setOutboxOpen\] = useState\(false\)/);
-  assert.match(page, /\[outboxLoaded, setOutboxLoaded\] = useState\(false\)/);
   assert.match(
     page,
-    /hidden=\{!outboxOpen\}[\s\S]*?\{outboxLoaded && \([\s\S]*?<OutboxNotificationDispositionPanel \/>/,
+    /\(loaded\.outbox \|\| route\.kind === "outbox"\)[\s\S]*?hidden=\{route\.kind !== "outbox"\}[\s\S]*?<OutboxNotificationDispositionPanel\s*\/>/,
   );
+  assert.match(page, /outbox:\s*route\.kind === "outbox"/);
   assert.doesNotMatch(
     read("outbox-notification-disposition-api.ts"),
     /dead-letter\/.*redrive|api\.payments|localStorage|sessionStorage/,

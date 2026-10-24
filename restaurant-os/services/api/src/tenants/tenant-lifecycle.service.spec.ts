@@ -677,7 +677,9 @@ describe('escada de encerramento — o pedido pago do link: avisa, nao recusa', 
     const previa = await service.preview(TENANT.id);
 
     expect(previa.live.paidPublicOrderTickets).toBe(6);
-    for (const degrau of previa.steps) {
+    for (const degrau of previa.steps.filter(
+      (step) => step.action !== 'RESUME',
+    )) {
       expect(degrau.warnedBy).toHaveLength(1);
       const [aviso] = degrau.warnedBy;
       expect(aviso.code).toBe('TENANT_LIFECYCLE_PAID_PUBLIC_ORDER_TICKET');
@@ -792,7 +794,9 @@ describe('escada de encerramento — a entrega paga na rua: avisa, nao recusa', 
 
     const previa = await service.preview(TENANT.id);
 
-    for (const degrau of previa.steps) {
+    for (const degrau of previa.steps.filter(
+      (step) => step.action !== 'RESUME',
+    )) {
       /*
        * DOIS itens, e nao um de contagem 5. Somar esconderia qual metade tem
        * rede automatica (o ticket) e qual depende do dono agir antes do corte
@@ -826,11 +830,64 @@ describe('escada de encerramento — a entrega paga na rua: avisa, nao recusa', 
     const previa = await service.preview(TENANT.id);
 
     expect(previa.live.paidDeliveriesInFlight).toBe(0);
-    for (const degrau of previa.steps) {
+    for (const degrau of previa.steps.filter(
+      (step) => step.action !== 'RESUME',
+    )) {
       expect(degrau.warnedBy.map((aviso) => aviso.code)).toEqual([
         'TENANT_LIFECYCLE_PAID_PUBLIC_ORDER_TICKET',
       ]);
     }
+  });
+});
+
+describe('lifecycle preview resume contract', () => {
+  it.each(Object.values(TenantLifecycleStatus))(
+    'provides the real confirmation and availability for %s',
+    async (lifecycleStatus) => {
+      const { service } = montar({
+        tenant: { ...TENANT, lifecycleStatus },
+        openRegisters: 2,
+        openSessions: 3,
+        paidTickets: 4,
+      });
+      const preview = await service.preview(TENANT.id);
+      const resume = preview.steps.find((step) => step.action === 'RESUME');
+      expect(resume).toMatchObject({
+        action: 'RESUME',
+        available: lifecycleStatus !== TenantLifecycleStatus.ANONYMIZED,
+        confirmation: tenantLifecycleConfirmation('RESUME', TENANT),
+        reversible: true,
+        overridable: false,
+        blockedBy: [],
+        warnedBy: [],
+      });
+      expect(resume?.warning).toContain(
+        'assinatura cancelada continua cancelada',
+      );
+      expect(preview.steps.map((step) => step.action)).toEqual([
+        'SUSPEND',
+        'RESUME',
+        'DEACTIVATE',
+        'ANONYMIZE',
+      ]);
+    },
+  );
+
+  it('states the identifiable retention exceptions without promising total erasure', async () => {
+    const { service } = montar();
+    const preview = await service.preview(TENANT.id);
+    const anonymize = preview.steps.find((step) => step.action === 'ANONYMIZE');
+    expect(anonymize?.warning).toContain(
+      'campos identificaveis sao preservados',
+    );
+    expect(preview.anonymizationRemainders.map((entry) => entry.model)).toEqual(
+      expect.arrayContaining([
+        'FiscalConfigurationRevision',
+        'FiscalConfigurationActivation',
+        'FiscalCalculationRevision',
+        'FiscalEmissionDispatch',
+      ]),
+    );
   });
 });
 

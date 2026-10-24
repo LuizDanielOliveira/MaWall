@@ -30,8 +30,8 @@ const THEMES = Object.freeze(["dark", "light"]);
 // web-browser-quality-evidence.mjs, que a matriz exporta, e scripts/lib/
 // go-promotion-github.mjs, que confere). O PRODUTOR da prova nao pode importar
 // do modulo que produz a prova: seria o mesmo lado dos dois lados da conferencia.
-// 178 -> 185 em 17/09/2026, quando /app/sell entrou na matriz.
-const CASES_PER_THEME = 185;
+// 185 -> 269 on 24/10/2026: fourteen additional Platform routes, six viewports each.
+const CASES_PER_THEME = 269;
 const TOTAL_CASES = CASES_PER_THEME * THEMES.length;
 const ZAP_TARGET = "https://restaurant-os.up.railway.app";
 

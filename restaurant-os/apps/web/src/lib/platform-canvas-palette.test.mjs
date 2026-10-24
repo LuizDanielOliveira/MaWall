@@ -37,7 +37,8 @@ const read = (relative) =>
   );
 
 const css = read("../pages/platform-accounts.css");
-const page = read("../pages/PlatformAccountsPage.tsx");
+const page = read("../pages/PlatformActivityPage.tsx");
+const universe = read("../pages/PlatformUniverse.tsx");
 const module = read("../features/platform/canvas-palette.ts");
 
 test("o parser aceita as tres notacoes que uma custom property pode carregar", () => {
@@ -50,7 +51,10 @@ test("o parser aceita as tres notacoes que uma custom property pode carregar", (
     b: 31,
   });
   // hsl com virgula e sem, que e como as duas geracoes de CSS escrevem.
-  assert.deepEqual(parseColor("hsl(151 58% 48%)"), parseColor("hsl(151,58%,48%)"));
+  assert.deepEqual(
+    parseColor("hsl(151 58% 48%)"),
+    parseColor("hsl(151,58%,48%)"),
+  );
   // Texto vazio e lixo devolvem null para que o chamador caia no fallback em
   // vez de pintar preto.
   assert.equal(parseColor(""), null);
@@ -63,7 +67,8 @@ test("matiz e saturacao sobrevivem ao ida e volta — o grafo depende disso", ()
     const rgb = parseColor(hex);
     const { h, s } = rgbToHs(rgb);
     // Reconstruir com a luminosidade ORIGINAL tem de devolver a mesma cor.
-    const l = (Math.max(rgb.r, rgb.g, rgb.b) + Math.min(rgb.r, rgb.g, rgb.b)) / 510;
+    const l =
+      (Math.max(rgb.r, rgb.g, rgb.b) + Math.min(rgb.r, rgb.g, rgb.b)) / 510;
     const back = hslToRgb(h, s, l);
     for (const channel of ["r", "g", "b"]) {
       assert.ok(
@@ -105,38 +110,16 @@ test("todo token que o resolvedor le existe declarado na folha", () => {
   }
 });
 
-test("a leitura de estilo nao acontece dentro do laco de animacao", () => {
-  /*
-   * `getComputedStyle` forca o navegador a resolver estilo pendente. Uma
-   * chamada por quadro numa cena com centenas de particulas e exatamente o
-   * custo que este desenho existe para evitar — a leitura mora no efeito, e o
-   * laco so consome o ref.
-   */
-  const loopStart = page.indexOf("const draw = (ts: number) => {");
-  const loopEnd = page.indexOf(
-    "      raf = requestAnimationFrame(draw);",
-    loopStart,
+test("the activity page loads the universe lazily without a permanent canvas loop", () => {
+  assert.match(
+    page,
+    /retryableLazyComponent\(\s*\(\)\s*=>\s*import\("\.\/PlatformUniverse"\)/,
   );
-  assert.ok(loopStart > 0 && loopEnd > loopStart, "o laco mudou de forma");
-  /*
-   * COMENTARIO SAI ANTES DA MEDICAO — e esta linha e a cicatriz de ter
-   * esquecido isso. O comentario dentro do laco EXPLICA que `getComputedStyle`
-   * nao e chamado ali; sem remove-lo, o teste reprovava por causa da propria
-   * documentacao do conserto. E o mesmo motivo pelo qual
-   * `check-platform-console-quality.mjs` limpa comentario antes de contar.
-   */
-  const loop = page
-    .slice(loopStart, loopEnd)
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/(^|[^:])\/\/[^\n]*/g, "$1 ");
-  assert.ok(
-    !loop.includes("getComputedStyle") && !loop.includes("readCanvasPalette"),
-    "leitura de estilo computado voltou para dentro do laco de animacao",
+  assert.doesNotMatch(
+    page,
+    /getComputedStyle|requestAnimationFrame|readCanvasPalette/,
   );
-  assert.ok(
-    loop.includes("const palette = paletteRef.current;"),
-    "o quadro precisa amarrar a paleta uma vez, para nao pintar metade de cada cor",
-  );
+  assert.match(universe, /frameloop="demand"/);
 });
 
 test("a releitura cobre os TRES caminhos de troca de tema", () => {
@@ -148,5 +131,5 @@ test("a releitura cobre os TRES caminhos de troca de tema", () => {
   // E os dois assinantes saem juntos: observer pendurado vaza a cada remontagem.
   assert.match(module, /observer\.disconnect\(\)/);
   assert.match(module, /removeEventListener\("change", onChange\)/);
-  assert.match(page, /return observeThemeChanges\(refresh\);/);
+  assert.doesNotMatch(page, /observeThemeChanges/);
 });

@@ -66,14 +66,26 @@ test("waiter takes its identity from shared tokens", () => {
   }
 });
 
-test("platform universe preserves depth with solid color and light", () => {
+test("platform universe preserves depth with solid color and light", async () => {
+  const universe = await readFile(
+    new URL("../pages/PlatformUniverse.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(universe, /className=\{`pu-overlay/);
+  assert.match(universe, /className="pu-vignette"/);
+  assert.match(universe, /className="pu-panel /);
   assert.match(
     platformStyles,
-    /\.pc-canvas-wrap\s*\{[^}]*background:\s*#0e1320/s,
+    /\.pu-overlay\s*\{[^}]*background:\s*var\(--pu-void\)/s,
   );
+  assert.match(platformStyles, /--pu-void:\s*#05060f/);
   assert.match(platformStyles, /\.pu-vignette\s*\{[^}]*box-shadow:\s*inset/s);
   assert.match(
     platformStyles,
-    /\.pu-panel\s*\{[^}]*background:\s*rgba\(12, 17, 31, 0\.72\)/s,
+    /\.pu-panel\s*\{[^}]*background:\s*var\(--pu-panel-surface\)/s,
+  );
+  assert.match(
+    platformStyles,
+    /--pu-panel-surface:\s*rgba\(12, 17, 31, 0\.72\)/,
   );
 });

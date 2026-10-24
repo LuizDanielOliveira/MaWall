@@ -11,11 +11,9 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export const WEB_BROWSER_EVIDENCE_VERSION = 1;
-// 178 -> 185 em 17/09/2026: /app/sell entrou na matriz. Vale 7 casos por tema
-// (os 6 viewports de operacao mais `mobile`, porque a secao e liberada abaixo
-// de ADMIN_MIN_WIDTH) — o mesmo recorte de /app/customers e /app/settings.
-export const WEB_BROWSER_CASES_PER_THEME = 185;
-export const WEB_BROWSER_TOTAL_CASES = 370;
+// Platform now has six global routes and ten tenant routes: 14 additions x 6 viewports.
+export const WEB_BROWSER_CASES_PER_THEME = 269;
+export const WEB_BROWSER_TOTAL_CASES = 538;
 export const WEB_BROWSER_THEMES = Object.freeze(["light", "dark"]);
 
 export const WEB_BROWSER_SCREENSHOT_POLICY =
@@ -45,7 +43,8 @@ export const WEB_BROWSER_ACCESSIBILITY_CHECKS = Object.freeze([
   "sell counter finishes a product that requires a choice, and the line says which",
   "delivery uses vector vehicle markers without emoji",
   "delivery courier action opens its accessible modal",
-  "legacy customer, reservation, access and platform dialogs stay contained, trap focus and restore their trigger",
+  "customer, reservation and access dialogs stay contained, trap focus and restore their trigger",
+  "platform pages preserve tenant target, local navigation, heading focus and return context",
   "short laptop viewport validates sticky actions and internal dialog scrolling",
   "font readiness and image decode before screenshot capture",
   "cross-machine Chromium baseline with geometry, color, border and radius evidence",
@@ -93,6 +92,45 @@ export function isEligibleBrowserQualityCase(page, viewport) {
     return false;
   }
   return true;
+}
+
+export function selectBrowserQualityScope(
+  pages,
+  viewports,
+  { requestedRoutes = [], requestedViewports = [] } = {},
+) {
+  const unknownRoutes = requestedRoutes.filter(
+    (path) => !pages.some((page) => page.path === path),
+  );
+  const unknownViewports = requestedViewports.filter(
+    (name) => !viewports.some((viewport) => viewport.name === name),
+  );
+  assert(
+    !unknownRoutes.length,
+    `WEB_BROWSER_UNKNOWN_ROUTE_FILTER:${unknownRoutes.join(",")}`,
+  );
+  assert(
+    !unknownViewports.length,
+    `WEB_BROWSER_UNKNOWN_VIEWPORT_FILTER:${unknownViewports.join(",")}`,
+  );
+  const selectedPages = requestedRoutes.length
+    ? pages.filter((page) => requestedRoutes.includes(page.path))
+    : pages;
+  const selectedViewports = requestedViewports.length
+    ? viewports.filter((viewport) => requestedViewports.includes(viewport.name))
+    : viewports;
+  const cases = buildBrowserQualityCaseMatrix(selectedPages, selectedViewports);
+  for (const path of requestedRoutes)
+    assert(
+      cases.some((entry) => entry.path === path),
+      `WEB_BROWSER_ROUTE_WITHOUT_ELIGIBLE_VIEWPORT:${path}`,
+    );
+  for (const name of requestedViewports)
+    assert(
+      cases.some((entry) => entry.viewportName === name),
+      `WEB_BROWSER_VIEWPORT_WITHOUT_ELIGIBLE_ROUTE:${name}`,
+    );
+  return { pages: selectedPages, viewports: selectedViewports };
 }
 
 export function parseShardSpec(raw) {

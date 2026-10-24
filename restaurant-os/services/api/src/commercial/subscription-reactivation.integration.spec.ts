@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
-import { SubscriptionStatus } from '@prisma/client';
+import { SubscriptionStatus, TenantLifecycleStatus } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { TenantsService } from '../tenants/tenants.service';
@@ -546,7 +546,16 @@ describe('Reativacao de assinatura pelo painel da plataforma', () => {
       [cancelledTenant, 'Cancelada'],
     ] as const) {
       await fixture.createTenant(prisma, {
-        data: { id, name, slug: `listing-${randomUUID()}` },
+        data: {
+          id,
+          name,
+          slug: `listing-${randomUUID()}`,
+          lifecycleStatus:
+            id === cancelledTenant
+              ? TenantLifecycleStatus.INACTIVE
+              : TenantLifecycleStatus.ACTIVE,
+          lifecycleChangedAt: id === cancelledTenant ? T0 : null,
+        },
       });
     }
     await fixture.runInTenant(suspendedTenant, async () => {
@@ -607,6 +616,30 @@ describe('Reativacao de assinatura pelo painel da plataforma', () => {
       effective: false,
       state: 'CANCELLED',
       repairable: false,
+    });
+    expect(suspended).toMatchObject({
+      lifecycleStatus: TenantLifecycleStatus.ACTIVE,
+      lifecycleChangedAt: null,
+      anonymizedAt: null,
+      account: {
+        state: 'BILLING_BLOCKED',
+        canOperate: false,
+        decidedBy: 'SUBSCRIPTION',
+        terminal: false,
+        subscriptionState: 'SUSPENDED',
+      },
+    });
+    expect(cancelled).toMatchObject({
+      lifecycleStatus: TenantLifecycleStatus.INACTIVE,
+      lifecycleChangedAt: T0,
+      anonymizedAt: null,
+      account: {
+        state: 'INACTIVE',
+        canOperate: false,
+        decidedBy: 'PLATFORM',
+        terminal: false,
+        subscriptionState: 'CANCELLED',
+      },
     });
   });
 

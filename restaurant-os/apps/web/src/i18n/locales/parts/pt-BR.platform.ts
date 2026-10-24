@@ -9,51 +9,266 @@ import commercialSubscription from "./pt-BR.commercial-subscription.ts";
 const ptBRPlatform = {
   ...commercialSubscription,
   platformPage: {
+    lifecycle: {
+      title: "Estado da conta",
+      subtitle:
+        "Acesso administrativo, assinatura e preservação de dados são decisões distintas.",
+      refresh: "Verificar estado",
+      unknown: "Não foi possível confirmar o estado da conta.",
+      previous:
+        "Exibindo a última leitura confirmada. Atualize antes de revisar uma ação.",
+      loading: "Consultando o estado da conta…",
+      policy: "Política de retenção",
+      changed: "Última alteração",
+      reasonCurrent: "Motivo registrado",
+      suspend: "Suspender acesso",
+      resume: "Reativar acesso",
+      deactivate: "Encerrar contrato",
+      anonymize: "Anonimizar dados pessoais",
+      stateActive: "Ativa",
+      stateSuspended: "Suspensa",
+      stateInactive: "Contrato encerrado",
+      stateAnonymized: "Anonimizada",
+      choose: "Revisar esta ação",
+      reason: "Motivo (10–500 caracteres)",
+      confirmation: "Digite a confirmação literal",
+      force: "Autorizar suspensão com caixas ou mesas abertos",
+      forceHelp:
+        "Esta escolha não encerra atendimentos nem cancela a assinatura.",
+      review: "Conferir comando",
+      submit: "Confirmar ação revisada",
+      cancel: "Cancelar revisão",
+      invalid: "Confira o motivo e a confirmação literal.",
+      blocked: "Bloqueios informados pelo servidor",
+      warnings: "Avisos antes da ação",
+      irreversible: "Esta ação é irreversível.",
+      terminal:
+        "Conta anonimizada: não existe reativação nem exclusão definitiva por esta tela.",
+      preserved: "Dados preservados e fora do escopo",
+      preserve: "Preservado",
+      outOfScope: "Fora do escopo",
+      fields: "Campos",
+      legalHolds: "Retenções legais ativas",
+      live: "Operação observada",
+      openRegisters: "Caixas abertos",
+      openSessions: "Mesas em atendimento",
+      paidTickets: "Pedidos públicos pagos em análise",
+      paidDeliveries: "Entregas pagas ainda não acertadas",
+      usersActive: "Pessoas ativas",
+      usersLocked: "Pessoas suspensas pela plataforma",
+      receipt: "Resultado confirmado",
+      unchanged:
+        "A conta já estava nesse estado; nenhum efeito novo foi aplicado.",
+      restoredUsers: "Acessos restaurados",
+      lockedUsers: "Acessos suspensos",
+      revokedSessions: "Sessões revogadas",
+      cancelledSubscriptions: "Assinaturas canceladas",
+      subscriptionNotRestored:
+        "Esta ação não restaura uma assinatura cancelada.",
+      affectedRows: "Registros afetados por modelo",
+      reviewTarget: "Confira conta, ação e motivo antes de confirmar.",
+      unavailable: "Esta ação não está disponível para o estado confirmado.",
+      noReason: "Nenhum motivo registrado",
+      noChange: "Nenhuma alteração registrada",
+      noFields: "Nenhum campo listado",
+      denied: "O acesso a esta leitura não está autorizado.",
+    },
+    redesign: {
+      operation: "Operação",
+      clients: "Clientes",
+      activity: "Atividade",
+      newClient: "Novo cliente",
+      outbox: "Revisar mensagens",
+      queue: "Revisar fila",
+      platform: "Plataforma",
+      skip: "Pular para o conteúdo",
+      navigation: "Navegação da plataforma",
+      theme: "Aparência",
+      light: "Claro",
+      dark: "Escuro",
+      system: "Sistema",
+      overview: "Visão geral",
+      people: "Pessoas e acesso",
+      commercial: "Comercial",
+      onboarding: "Implantação",
+      integrations: "Integrações",
+      account: "Estado da conta",
+      backClients: "Voltar aos clientes",
+      notFound: "Página não encontrada",
+      notFoundBody: "Escolha um destino da plataforma para continuar.",
+      loading: "Carregando",
+      updating: "Atualizando",
+      confirmed: "Leitura confirmada",
+      previousError: "Retrato anterior · falha ao atualizar",
+      readError: "Leitura indisponível",
+      unknown: "Não confirmado",
+      search: "Buscar nome ou identificador",
+      condition: "Condição",
+      sort: "Ordenação",
+      all: "Todos os clientes",
+      review: "Precisa de revisão",
+      blocked: "Acesso comercial bloqueado",
+      unconfirmed: "Leitura sem confirmação atual",
+      az: "Nome A–Z",
+      za: "Nome Z–A",
+      clearFilters: "Limpar filtros",
+      filteredEmpty: "Nenhum cliente com estes filtros",
+      client: "Cliente",
+      plan: "Plano e assinatura",
+      access: "Acesso comercial",
+      expiry: "Fim da vigência",
+      counts: "Filiais / pessoas",
+      readings: "Leituras",
+      open: "Abrir cliente",
+      effective: "Permitido",
+      denied: "Bloqueado",
+      clientCount: "{{count}} clientes nesta leitura",
+      newResults: "Há uma nova leitura disponível.",
+      applyResults: "Incorporar atualização",
+      portfolioScope:
+        "Contas cadastradas nesta plataforma, em todos os estados.",
+      operationIntro: "Confira o contexto antes de agir.",
+      attention: "Assuntos para revisar",
+      coverage: "Cobertura das leituras",
+      commercialReview: "Revisar condições comerciais e estado das contas",
+      queueReview: "Conferir o acervo e os grupos da fila",
+      outboxReview: "Conferir mensagens e disponibilidade de ações",
+      queueScope:
+        "Acervo: {{total}} envelopes. Grupos manuais na amostra: {{groups}}.",
+      partial: "Leitura parcial: a amostra não representa todo o acervo.",
+      queueComplete: "Varredura concluída para este retrato.",
+      noGlobalHealth:
+        "As leituras têm escopos próprios. O stream não confirma a saúde de toda a operação.",
+      notConsulted: "Não consultado neste contexto",
+      activityScope:
+        "Até 40 eventos observados nesta sessão. Sem histórico recuperável; rotas /platform ficam fora. Recusas nos guards e transações revertidas podem não gerar evento.",
+      activityOffline: "Sem cobertura do stream. Tráfego desconhecido.",
+      activityEmpty: "Nenhum evento recebido na janela observada.",
+      observedRate: "{{count}} eventos no último segundo observado",
+      eventTime: "Horário do evento",
+      method: "Método",
+      route: "Rota",
+      status: "Estado HTTP",
+      duration: "Duração",
+      delivery: "Criação e entrega",
+      dataStep: "Dados da conta",
+      accessStep: "Acesso inicial",
+      reviewStep: "Revisão",
+      resultStep: "Resultado",
+      next: "Continuar",
+      previous: "Anterior",
+      uncertain:
+        "Resultado ainda não confirmado. Consulte a tentativa antes de repetir.",
+      runNotFound:
+        "Tentativa ainda não encontrada. Isso não confirma que a criação falhou; consulte novamente.",
+      inspectConflict: "Inspecionar a tentativa indicada pelo servidor",
+      conflictRun:
+        "O servidor indicou outra tentativa para este e-mail: {{id}}. Confira o alvo antes de continuar.",
+      deliverySent: "Convite enviado para {{recipient}}.",
+      deliveryOther: "Conta confirmada. Entrega do convite: {{status}}.",
+      journal: "Consultar tentativa de criação",
+      runId: "Identificador da tentativa",
+      reviewProvision:
+        "Confira os dados. Criar a conta emite um convite e pode solicitar MFA.",
+      retryExact: "Retomar a mesma tentativa",
+      memoryOnly:
+        "A recuperação está disponível nesta sessão; o armazenamento do navegador pode estar indisponível.",
+      resetResult: "Link de {{email}}, válido até {{expires}}.",
+      readOnlyRoles:
+        "Os cargos exibidos são uma leitura das permissões atuais.",
+      accountOperation: "Operação da conta",
+      noPeople: "Nenhuma pessoa nesta leitura.",
+      identityMismatch:
+        "A resposta não corresponde ao alvo da tentativa. Atualize a leitura.",
+    },
+    commands: {
+      review: "Revisar alteração",
+      submitting: "Enviando a tentativa",
+      uncertain: "Resultado ainda não confirmado",
+      pending: "O servidor ainda está processando esta tentativa",
+      retryExact: "Reenviar a mesma tentativa",
+      retryWarning:
+        "O servidor poderá concluir a tentativa se ela ainda não tiver sido aplicada.",
+      readCurrent: "Verificar estado atual",
+      readNotReceipt:
+        "A leitura mostra o estado atual, mas não confirma o resultado desta tentativa.",
+      blocked: "Esta tentativa exige investigação antes de outro comando.",
+      conflict: "Há uma tentativa pendente para esta conta.",
+      contextChanged:
+        "O contexto de acesso mudou. Revise novamente antes de continuar.",
+      confirmedRefreshFailed:
+        "Comando confirmado; atualização do estado indisponível.",
+      succeeded: "Comando confirmado",
+      rejected: "Comando recusado",
+      attempt: "Tentativa",
+      retryAfter: "Aguarde {{seconds}} s antes de reenviar.",
+      reviewRequired: "Revise os dados antes de confirmar.",
+    },
     outbox: {
+      stepsLabel: "Etapas da revisão de notificações",
+      scopeStep: "Definir o lote",
+      evidenceStep: "Conferir as provas",
+      confirmationStep: "Confirmar a decisão",
       title: "Encerrar notificações antigas da outbox",
       loading: "Abrindo revisão de notificações…",
-      description: "Informe o escopo e os IDs exatos do lote aprovado. A prévia é somente leitura; publicar esta tela ou abrir o painel não encerra notificações.",
-      noEffects: "Somente notificações: sem movimentar dinheiro, alterar registros financeiros ou publicar mensagens no broker. Não há reenvio nem desfazer automático.",
-      sessionRequired: "Use uma sessão administrativa direta e confirmada. Após mudança ou expiração da sessão, entre novamente ou aguarde a revalidação e confira uma nova prévia.",
+      description:
+        "Informe o escopo e os IDs exatos do lote aprovado. A prévia é somente leitura; publicar esta tela ou abrir o painel não encerra notificações.",
+      noEffects:
+        "Somente notificações: sem movimentar dinheiro, alterar registros financeiros ou publicar mensagens no broker. Não há reenvio nem desfazer automático.",
+      sessionRequired:
+        "Use uma sessão administrativa direta e confirmada. Após mudança ou expiração da sessão, entre novamente ou aguarde a revalidação e confira uma nova prévia.",
       scope: "Lote e change record",
       tenant: "ID do tenant",
       branch: "ID da filial",
       eventIds: "IDs exatos dos eventos",
-      eventIdsHint: "De 2 a 16 UUIDs únicos, em pares completos. Separe por linha, espaço ou vírgula. Nenhum evento é descoberto ou selecionado automaticamente.",
+      eventIdsHint:
+        "De 2 a 16 UUIDs únicos, em pares completos. Separe por linha, espaço ou vírgula. Nenhum evento é descoberto ou selecionado automaticamente.",
       changeRecord: "Identificador do change record aprovado",
       changeHash: "SHA-256 do arquivo aprovado",
-      changeHashHint: "64 caracteres hexadecimais minúsculos. Guarde o arquivo aprovado em local privado; esta tela não aprova nem envia o documento.",
+      changeHashHint:
+        "64 caracteres hexadecimais minúsculos. Guarde o arquivo aprovado em local privado; esta tela não aprova nem envia o documento.",
       reason: "Motivo aprovado (8 a 400 caracteres)",
       preview: "Conferir prévia somente leitura",
       previewing: "Conferindo lote…",
-      reviewHint: "Compare escopo, eventos e provas com o change record. Alterar qualquer campo do lote ou do documento exige nova prévia. Não execute durante rollout misto.",
-      previewFailed: "Não foi possível conferir o lote. Nenhuma autorização foi obtida; tente a leitura novamente.",
-      refused: "O servidor recusou a operação. Confira o código e faça uma nova prévia antes de decidir.",
-      ambiguous: "Não foi possível confirmar o resultado. A operação pode ter sido concluída. Preserve esta tela e repita somente a mesma tentativa para recuperar o recibo; não crie outro lote.",
+      reviewHint:
+        "Compare escopo, eventos e provas com o change record. Alterar qualquer campo do lote ou do documento exige nova prévia. Não execute durante rollout misto.",
+      previewFailed:
+        "Não foi possível conferir o lote. Nenhuma autorização foi obtida; tente a leitura novamente.",
+      refused:
+        "O servidor recusou a operação. Confira o código e faça uma nova prévia antes de decidir.",
+      ambiguous:
+        "Não foi possível confirmar o resultado. A operação pode ter sido concluída. Preserve esta tela e repita somente a mesma tentativa para recuperar o recibo; não crie outro lote.",
       previewTitle: "Prévia do servidor — confira antes de aprovar",
       batchHash: "Hash do lote",
       eventState: "Estado: {{status}} · Tentativas: {{attempts}}",
       envelopeHash: "SHA-256 do envelope",
       proof: "Provas do estorno",
-      ownerEvidence: "Declaração do dono (OWNER_ATTESTATION). Isto não é confirmação do PSP e não houve consulta ao provedor.",
-      operatorEvidence: "Encerramento sem captura conferido pelo operador (OPERATOR_NO_CAPTURE).",
+      ownerEvidence:
+        "Declaração do dono (OWNER_ATTESTATION). Isto não é confirmação do PSP e não houve consulta ao provedor.",
+      operatorEvidence:
+        "Encerramento sem captura conferido pelo operador (OPERATOR_NO_CAPTURE).",
       pairIds: "Eventos do par",
       closure: "Encerramento publicado / hash",
       audit: "Auditoria de encerramento / hash",
       inbox: "Recibo Inbox / evento / hash / consumer",
       ownerHash: "Hash da declaração do dono",
-      confirmationHint: "Digite exatamente a confirmação fornecida pelo servidor abaixo. Não altere o hash para contornar uma recusa.",
+      confirmationHint:
+        "Digite exatamente a confirmação fornecida pelo servidor abaixo. Não altere o hash para contornar uma recusa.",
       confirmation: "Confirmação exata do lote",
-      approval: "Conferi a prévia e confirmo a aprovação humana deste lote no change record informado.",
-      approvalHint: "A prévia não substitui a aprovação do dono ou Incident Commander. A operação exige segundo fator recente; o painel solicitará a confirmação de segurança quando necessário.",
+      approval:
+        "Conferi a prévia e confirmo a aprovação humana deste lote no change record informado.",
+      approvalHint:
+        "A prévia não substitui a aprovação do dono ou Incident Commander. A operação exige segundo fator recente; o painel solicitará a confirmação de segurança quando necessário.",
       apply: "Encerrar somente estas notificações",
       applying: "Aguardando confirmação de segurança e recibo do servidor…",
-      retryHint: "O corpo e a chave desta tentativa estão preservados. Repita somente para obter o recibo da mesma operação.",
+      retryHint:
+        "O corpo e a chave desta tentativa estão preservados. Repita somente para obter o recibo da mesma operação.",
       attemptKey: "Chave desta tentativa:",
       retryExact: "Repetir a mesma tentativa",
       receipt: "{{count}} notificações encerradas como superadas",
       commandId: "ID do comando",
-      receiptHint: "Guarde o recibo no change record e confira auditoria, Inbox e saúde operacional antes do próximo lote. Este recibo não comprova liquidação nem consulta ao PSP.",
+      receiptHint:
+        "Guarde o recibo no change record e confira auditoria, Inbox e saúde operacional antes do próximo lote. Este recibo não comprova liquidação nem consulta ao PSP.",
     },
     common: {
       cancel: "Cancelar",
@@ -64,11 +279,18 @@ const ptBRPlatform = {
       reqsPerSec: "req/s",
     },
     dlq: {
-      title: "Resolução operacional da DLQ",
+      sample:
+        "{{count}} envelopes nesta consulta, limitada a {{limit}}. Não representa o total da fila.",
+      readUnavailable: "A consulta da fila ainda não foi confirmada.",
+      readAt: "Consulta em {{date}}",
+      previousReading:
+        "A atualização falhou. Exibindo a última leitura confirmada.",
+      backToSample: "Voltar à consulta da fila",
+      title: "Consulta da fila de falhas",
       groups_one: "{{count}} grupo",
       groups_other: "{{count}} grupos",
       description:
-        "Falhas terminais agrupadas por identidade sanitizada. Descartar não reexecuta efeitos e preserva journal e auditoria permanentes.",
+        "Confira os grupos e suas provas. Esta consulta mostra uma amostra; a disponibilidade de cada ação vem do servidor.",
       loading: "Consultando a fila protegida…",
       schemaUnavailable: "schema indisponível",
       timeUnavailable: "Horário indisponível",
@@ -91,8 +313,9 @@ const ptBRPlatform = {
           "{{envelopes}} envelope(s) e {{failures}} falha(s) fonte foram resolvidos com auditoria.",
       },
       empty: {
-        title: "DLQ vazia",
-        description: "Nenhuma falha terminal aguarda decisão do operador.",
+        title: "Nenhum envelope nesta consulta",
+        description:
+          "A consulta concluída não trouxe registros. Consulte também o resumo para conhecer a cobertura da fila.",
       },
       row: {
         invalidEnvelope: "Envelope inválido",
@@ -102,7 +325,7 @@ const ptBRPlatform = {
         attempts_other: "{{count}} tentativas",
         attemptsUnknown: "— tentativas",
         errorSummary: "erro {{type}} · {{fingerprint}}",
-        resolve: "Resolver grupo",
+        resolve: "Inspecionar grupo",
       },
       // Veredito do classificador — as MESMAS 7 regras que a campanha de
       // drenagem usa, calculadas no servidor. A tela só traduz o resultado.
@@ -119,6 +342,10 @@ const ptBRPlatform = {
           "Régua do veredito: slot expira em {{slotHours}}h; tick expira em {{replayDays}} dias.",
       },
       preview: {
+        commandNotReleased:
+          "As ações manuais ainda não foram liberadas pelo MaWall. Você pode conferir o grupo; nenhuma alteração será enviada.",
+        availabilityUnknown:
+          "A disponibilidade desta ação não foi confirmada. Atualize a leitura antes de continuar.",
         killSwitchOff:
           "O kill switch de descarte está desligado. Nenhuma confirmação será enviada enquanto ele permanecer assim.",
         redriveKillSwitchOff:
@@ -133,9 +360,9 @@ const ptBRPlatform = {
         confirmationCode: "Código de confirmação",
       },
       modal: {
-        title: "Resolver grupo da DLQ",
+        title: "Conferência do grupo",
         subtitle:
-          "Ação terminal protegida por superadmin, MFA e escopo congelado",
+          "Consulte o escopo, o motivo e a disponibilidade da ação antes de decidir.",
         confirming: "Registrando resolução…",
         confirm: "Descartar com auditoria",
         confirmRedrive: "Reprocessar com auditoria",
@@ -159,6 +386,12 @@ const ptBRPlatform = {
       },
     },
     tenant: {
+      read: {
+        previous: "Retrato anterior",
+        refreshFailed: "Não foi possível atualizar esta leitura.",
+        updatedAt: "Consulta em {{date}}",
+        denied: "Acesso a esta leitura não autorizado.",
+      },
       closeForm: "Fechar {{title}}",
       // Painel do SUPER-ADMIN: aqui o degrau da régua é informação útil, então
       // ele aparece. Na tela do dono do restaurante, não — lá o que importa é
@@ -181,41 +414,63 @@ const ptBRPlatform = {
         cancelled: "Cancelada",
       },
       plan: {
+        resources: {
+          window: "Janela de consumo",
+          unknownSource: "Origem não informada",
+          planSource: "Plano",
+          usageUnavailable: "Não foi possível ler o consumo.",
+          usageTitle: "Consumo",
+          enabled: "Disponível no contrato",
+          title: "Recursos e limites",
+          search: "Buscar recurso",
+          included: "Incluído no plano",
+          overridden: "Exceção aplicada",
+          operationUnknown:
+            "A operação destes recursos não foi consultada. Inclusão contratual não confirma configuração ou funcionamento.",
+          noMatches: "Nenhum recurso com este filtro",
+          name: "Recurso",
+          contract: "Contrato",
+          usage: "Consumo",
+          limit: "Limite",
+          source: "Origem",
+          details: "Ver detalhes",
+        },
         loading: "Carregando plano e consumo…",
         loadError: "O contrato comercial não pôde ser consultado.",
         kicker: "Comercial",
-        title: "Plano e consumo do tenant",
+        title: "Plano e consumo da conta",
         adminActionsAria: "Administração comercial",
         assign: "Atribuir plano",
         reactivate: "Reativar acesso",
         changeStatus: "Alterar status",
-        newOverride: "Novo override",
-        mfaNote: "Alterações exigem step-up MFA e são auditadas no backend.",
+        newOverride: "Criar exceção de plano",
+        mfaNote:
+          "Alterações sensíveis exigem confirmação de identidade e ficam registradas.",
         catalogUnavailable:
           "Catálogo de planos indisponível; atribuição bloqueada.",
         actionError: "A alteração comercial não pôde ser concluída.",
         confirmAssign:
-          "Atribuir {{plan}} ({{code}} v{{version}}) como {{status}} ao tenant {{tenant}}? A assinatura efetiva anterior será cancelada.",
+          "Atribuir {{plan}} ({{code}} v{{version}}) como {{status}} à conta {{tenant}}? A assinatura efetiva anterior será cancelada.",
         planLabel: "Plano",
         versionLabel: "Versão",
         statusLabel: "Status",
         select: "Selecione",
         statusActive: "Ativo",
-        statusTrial: "Trial",
+        statusTrial: "Teste",
         startLabel: "Início",
         periodEndLabel: "Fim do período",
-        trialEndLabel: "Fim do trial",
+        trialEndLabel: "Fim do período de teste",
         assigning: "Atribuindo…",
         confirmAssignCta: "Confirmar atribuição",
         confirmStatusChange:
-          "Alterar o status do plano {{plan}} do tenant {{tenant}} de {{from}} para {{to}}?",
+          "Alterar o status do plano {{plan}} da conta {{tenant}} de {{from}} para {{to}}?",
         newStatusLabel: "Novo status",
         graceEndLabel: "Fim da carência",
         updating: "Atualizando…",
         confirmChangeCta: "Confirmar alteração",
         confirmGrantOverride:
-          "Conceder override {{capability}} ({{change}}) ao tenant {{tenant}}? Motivo: {{reason}}",
-        capabilityLabel: "Capability",
+          "Aplicar uma exceção para {{capability}} ({{change}}) à conta {{tenant}}? Motivo: {{reason}}",
+        capabilityLabel: "Recurso",
         availabilityLabel: "Disponibilidade",
         unchanged: "Não alterar",
         enable: "Habilitar",
@@ -224,19 +479,20 @@ const ptBRPlatform = {
         optionalExpiryLabel: "Expiração opcional",
         reasonLabel: "Motivo auditável",
         granting: "Concedendo…",
-        confirmOverrideCta: "Confirmar override",
+        confirmOverrideCta: "Confirmar exceção",
         reactivateNote:
-          "Reativar devolve o acesso de verdade: grava status ativo E um período cobrindo agora. Nenhum dado da conta é tocado e nada é recriado quando a assinatura ainda existe.",
+          "Reativar renova o acesso comercial até a data escolhida. Os dados da conta são preservados. Uma conta suspensa também precisa ser retomada em Estado da conta.",
         reactivateUntilLabel: "Acesso liberado até",
         reactivateReasonLabel: "Motivo auditável (opcional)",
         reactivating: "Reativando…",
         confirmReactivateCta: "Confirmar reativação",
         confirmReactivate:
-          "Devolver acesso ao tenant {{tenant}} (plano {{plan}}) até {{until}}?",
+          "Devolver acesso à conta {{tenant}} (plano {{plan}}) até {{until}}?",
         confirmReactivateNew:
           "A assinatura de {{tenant}} está cancelada. Reativar abre uma assinatura NOVA no plano {{plan}}, com acesso até {{until}}; a anterior fica como histórico. Confirmar?",
         reactivateDone: "Acesso devolvido.",
-        reactivateDoneBody: "O tenant voltou a ter acesso até {{until}}.",
+        reactivateDoneBody:
+          "O acesso comercial da conta está liberado até {{until}}.",
         reactivateCreatedBody:
           "Assinatura nova aberta no mesmo plano, com acesso até {{until}}. A anterior ficou como histórico.",
         reactivateNoop: "Nada foi alterado.",
@@ -251,14 +507,15 @@ const ptBRPlatform = {
         noSubscriptionTitle: "Sem assinatura efetiva",
         noSubscriptionBody:
           "Esta conta não tem nenhuma assinatura registrada — nem suspensa, nem cancelada. Use “Atribuir plano” para abrir a primeira.",
-        noCapabilities: "Nenhuma capacidade vinculada ao plano.",
-        overridesTitle: "Overrides ativos",
-        enabledInherited: "enabled herdado",
+        noCapabilities: "Nenhum recurso vinculado ao plano.",
+        overridesTitle: "Exceções de plano ativas",
+        enabledInherited: "disponibilidade definida pelo plano",
         enabled: "habilitado",
         disabled: "desabilitado",
         limit: "limite {{value}}",
         revoke: "Revogar",
-        confirmRevoke: "Revogar override {{capability}} do tenant {{tenant}}?",
+        confirmRevoke:
+          "Encerrar a exceção para {{capability}} da conta {{tenant}}?",
         // As CONSEQUENCIAS de cada decisao comercial — o que o operador confere
         // contra a tela antes de decidir. A caixa do navegador nunca teve onde
         // escrever nenhuma delas.
@@ -287,34 +544,36 @@ const ptBRPlatform = {
         consequenceGateFollows:
           "O portão de acesso acompanha o novo status no próximo carregamento do cliente.",
         consequenceOverrideBeatsPlan:
-          "A isenção de {{capability}} passa a valer ACIMA do que o plano permite.",
+          "A regra específica para {{capability}} terá prioridade sobre o plano da conta.",
         consequenceOverrideExpires: "Ela expira sozinha em {{date}}.",
         consequenceOverrideForever:
           "Sem data de expiração, ela vale até alguém revogar.",
         consequenceBackToPlan:
           "{{capability}} volta a seguir o que o plano do cliente permite.",
         consequenceRevokeNow:
-          "O efeito é imediato: se o cliente usa isso hoje, ele perde agora.",
+          "A regra específica termina agora; passa a valer a regra do plano.",
         footnoteAudited:
           "A operação fica registrada na auditoria com o seu nome.",
         footnoteRegrant:
           "Dá para conceder de novo depois, mas o intervalo sem a isenção não volta atrás.",
         footer:
-          "Uso agregado no tenant, não por filial. Reservas ativas são exibidas separadamente.",
+          "Consumo total da conta, somando as filiais. Reservas ativas são exibidas separadamente.",
       },
       onboarding: {
         loading: "Carregando implantações…",
         loadError: "As implantações não puderam ser consultadas.",
         kicker: "Implantação",
-        title: "Onboarding por escopo",
-        emptyTitle: "Nenhum onboarding iniciado",
-        emptyBody: "O cliente ainda não criou uma jornada persistida.",
+        title: "Implantação da conta e das filiais",
+        emptyTitle: "Nenhuma implantação iniciada",
+        emptyBody: "Esta conta ainda não tem uma implantação registrada.",
         branchScope: "Filial {{id}}",
-        tenantScope: "Escopo do tenant",
+        tenantScope: "Conta inteira",
         stepsCount: "{{complete}}/{{total}} etapas",
-        progressAria: "Progresso do onboarding",
+        progressAria: "Progresso da implantação",
       },
       ifoodOrders: {
+        reviewTarget:
+          "Conta {{tenant}} · Filial {{branch}} · Conexão {{connection}} · Módulo {{module}}",
         kicker: "Autorizações iFood",
         title: "Autorização por loja e módulo",
         module: "Módulo autorizado",
@@ -521,6 +780,7 @@ const ptBRPlatform = {
         },
       },
       impact: {
+        peopleLink: "Abrir Pessoas e acesso",
         kicker: "Impacto",
         title: "Métricas não são agregadas no superadmin",
         body: "O cockpit exige contexto de tenant e filial para preservar isolamento e definição da janela. A leitura operacional desta conta mora dentro dela, não aqui.",

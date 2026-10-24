@@ -3,6 +3,65 @@
   gap: 16px;
   padding: 20px;
   color: var(--ros-text);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  min-inline-size: 0;
+}
+.pc-outbox-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  padding: 0 0 1.25rem;
+  margin: 0;
+  list-style: none;
+  border-block-end: 1px solid var(--ros-border);
+}
+.pc-outbox-steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--ros-text-muted);
+}
+.pc-outbox-steps li span {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2rem;
+  block-size: 2rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 50%;
+}
+.pc-outbox-steps li[aria-current="step"] {
+  color: var(--ros-text);
+  font-weight: 650;
+}
+.pc-outbox-steps li[aria-current="step"] span {
+  color: var(--ros-brand-strong);
+  background: var(--ros-brand-soft);
+  border-color: var(--ros-brand);
+}
+.pc-outbox-scope {
+  min-inline-size: 0;
+  border-block-end: 1px solid var(--ros-border);
+  padding-block-end: 1.25rem;
+}
+.pc-outbox-scope summary {
+  cursor: pointer;
+  min-block-size: 2.75rem;
+  padding-block: 0.5rem;
+  font-weight: 650;
+}
+.pc-outbox-scope[open] summary {
+  margin-block-end: 0.75rem;
+}
+.pc-outbox-scope summary:focus-visible {
+  outline: 2px solid var(--ros-brand);
+  outline-offset: 0.25rem;
+}
+.pc-outbox-scope > .ds-btn {
+  margin-block: 1rem;
+}
+.pc-outbox .ds-btn {
+  min-block-size: 2.75rem;
 }
 .pc-outbox p,
 .pc-outbox h3 {
@@ -53,7 +112,7 @@
 .pc-outbox code {
   overflow-wrap: anywhere;
   font-family: var(--ros-font-mono);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 .pc-outbox-evidence {
   padding: 0;
@@ -106,7 +165,8 @@
     padding: 12px;
   }
   .pc-outbox-fields,
-  .pc-outbox-facts {
+  .pc-outbox-facts,
+  .pc-outbox-steps {
     grid-template-columns: minmax(0, 1fr);
   }
 }

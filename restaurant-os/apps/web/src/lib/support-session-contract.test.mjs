@@ -7,7 +7,7 @@ const source = (path) =>
 
 test("support start requires ticket, reason and recorded consent", async () => {
   const [accounts, api] = await Promise.all([
-    source("pages/PlatformAccountsPage.tsx"),
+    source("pages/PlatformPeoplePage.tsx"),
     source("lib/api.ts"),
   ]);
 

@@ -5,51 +5,263 @@ import commercialSubscription from "./en-US.commercial-subscription.ts";
 const enUSPlatform: PlatformResource = {
   ...commercialSubscription,
   platformPage: {
+    lifecycle: {
+      title: "Account state",
+      subtitle:
+        "Administrative access, subscription and data retention are separate decisions.",
+      refresh: "Check state",
+      unknown: "The account state could not be confirmed.",
+      previous:
+        "Showing the last confirmed reading. Refresh before reviewing an action.",
+      loading: "Reading account state…",
+      policy: "Retention policy",
+      changed: "Last change",
+      reasonCurrent: "Recorded reason",
+      suspend: "Suspend access",
+      resume: "Resume access",
+      deactivate: "End contract",
+      anonymize: "Anonymize personal data",
+      stateActive: "Active",
+      stateSuspended: "Suspended",
+      stateInactive: "Contract ended",
+      stateAnonymized: "Anonymized",
+      choose: "Review this action",
+      reason: "Reason (10–500 characters)",
+      confirmation: "Type the exact confirmation",
+      force: "Allow suspension with open cash registers or table sessions",
+      forceHelp:
+        "This choice does not close service or cancel the subscription.",
+      review: "Review command",
+      submit: "Confirm reviewed action",
+      cancel: "Cancel review",
+      invalid: "Check the reason and exact confirmation.",
+      blocked: "Server-reported blockers",
+      warnings: "Warnings before the action",
+      irreversible: "This action is irreversible.",
+      terminal:
+        "Anonymized account: this page cannot restore or permanently delete it.",
+      preserved: "Retained and out-of-scope data",
+      preserve: "Retained",
+      outOfScope: "Out of scope",
+      fields: "Fields",
+      legalHolds: "Active legal holds",
+      live: "Observed operations",
+      openRegisters: "Open cash registers",
+      openSessions: "Open table sessions",
+      paidTickets: "Paid public orders awaiting review",
+      paidDeliveries: "Paid deliveries awaiting settlement",
+      usersActive: "Active people",
+      usersLocked: "People suspended by the platform",
+      receipt: "Confirmed result",
+      unchanged:
+        "The account was already in this state; no new effect was applied.",
+      restoredUsers: "Accesses restored",
+      lockedUsers: "Accesses suspended",
+      revokedSessions: "Sessions revoked",
+      cancelledSubscriptions: "Subscriptions cancelled",
+      subscriptionNotRestored:
+        "This action does not restore a cancelled subscription.",
+      affectedRows: "Affected records by model",
+      reviewTarget: "Check the account, action and reason before confirming.",
+      unavailable: "This action is unavailable for the confirmed state.",
+      noReason: "No reason recorded",
+      noChange: "No change recorded",
+      noFields: "No fields listed",
+      denied: "Access to this reading is not authorized.",
+    },
+    redesign: {
+      operation: "Operations",
+      clients: "Clients",
+      activity: "Activity",
+      newClient: "New client",
+      outbox: "Review messages",
+      queue: "Review queue",
+      platform: "Platform",
+      skip: "Skip to content",
+      navigation: "Platform navigation",
+      theme: "Appearance",
+      light: "Light",
+      dark: "Dark",
+      system: "System",
+      overview: "Overview",
+      people: "People and access",
+      commercial: "Commercial",
+      onboarding: "Onboarding",
+      integrations: "Integrations",
+      account: "Account state",
+      backClients: "Back to clients",
+      notFound: "Page not found",
+      notFoundBody: "Choose a platform destination to continue.",
+      loading: "Loading",
+      updating: "Refreshing",
+      confirmed: "Reading confirmed",
+      previousError: "Previous snapshot · refresh failed",
+      readError: "Reading unavailable",
+      unknown: "Unconfirmed",
+      search: "Search name or identifier",
+      condition: "Condition",
+      sort: "Sort",
+      all: "All clients",
+      review: "Needs review",
+      blocked: "Commercial access blocked",
+      unconfirmed: "Reading not currently confirmed",
+      az: "Name A–Z",
+      za: "Name Z–A",
+      clearFilters: "Clear filters",
+      filteredEmpty: "No clients match these filters",
+      client: "Client",
+      plan: "Plan and subscription",
+      access: "Commercial access",
+      expiry: "Period end",
+      counts: "Branches / people",
+      readings: "Readings",
+      open: "Open client",
+      effective: "Allowed",
+      denied: "Blocked",
+      clientCount: "{{count}} clients in this reading",
+      newResults: "A new reading is available.",
+      applyResults: "Apply update",
+      portfolioScope: "Registered platform accounts, across all states.",
+      operationIntro: "Review the context before taking action.",
+      attention: "Items to review",
+      coverage: "Reading coverage",
+      commercialReview: "Review commercial conditions and account state",
+      queueReview: "Inspect the backlog and queue groups",
+      outboxReview: "Inspect messages and action availability",
+      queueScope:
+        "Backlog: {{total}} envelopes. Manual groups in the sample: {{groups}}.",
+      partial:
+        "Partial reading: the sample does not represent the entire backlog.",
+      queueComplete: "Scan complete for this snapshot.",
+      noGlobalHealth:
+        "Readings have separate scopes. The stream does not confirm the health of all operations.",
+      notConsulted: "Not queried in this context",
+      activityScope:
+        "Up to 40 events observed in this session. No recoverable history; /platform routes are excluded. Guard refusals and rolled-back transactions may not emit events.",
+      activityOffline: "No stream coverage. Traffic is unknown.",
+      activityEmpty: "No events received in the observed window.",
+      observedRate: "{{count}} events in the last observed second",
+      eventTime: "Event time",
+      method: "Method",
+      route: "Route",
+      status: "HTTP status",
+      duration: "Duration",
+      delivery: "Creation and delivery",
+      dataStep: "Account details",
+      accessStep: "Initial access",
+      reviewStep: "Review",
+      resultStep: "Result",
+      next: "Continue",
+      previous: "Previous",
+      uncertain: "Result not yet confirmed. Check the attempt before retrying.",
+      runNotFound:
+        "Attempt not yet found. This does not confirm creation failed; check again.",
+      inspectConflict: "Inspect the attempt identified by the server",
+      conflictRun:
+        "The server identified another attempt for this email: {{id}}. Verify its target before continuing.",
+      deliverySent: "Invitation sent to {{recipient}}.",
+      deliveryOther: "Account confirmed. Invitation delivery: {{status}}.",
+      journal: "Inspect creation attempt",
+      runId: "Attempt identifier",
+      reviewProvision:
+        "Review the details. Creating the account issues an invitation and may require MFA.",
+      retryExact: "Resume the same attempt",
+      memoryOnly:
+        "Recovery is available in this session; browser storage may be unavailable.",
+      resetResult: "Link for {{email}}, valid until {{expires}}.",
+      readOnlyRoles: "Displayed roles reflect current permissions.",
+      accountOperation: "Account operation",
+      noPeople: "No people in this reading.",
+      identityMismatch:
+        "The response does not match the attempt target. Refresh the reading.",
+    },
+    commands: {
+      review: "Review change",
+      submitting: "Submitting attempt",
+      uncertain: "Result not yet confirmed",
+      pending: "The server is still processing this attempt",
+      retryExact: "Resubmit the same attempt",
+      retryWarning:
+        "The server may complete this attempt if it has not yet been applied.",
+      readCurrent: "Check current state",
+      readNotReceipt:
+        "This read shows current state but does not confirm this attempt’s outcome.",
+      blocked: "This attempt requires investigation before another command.",
+      conflict: "This account has an unresolved attempt.",
+      contextChanged: "Access context changed. Review again before continuing.",
+      confirmedRefreshFailed:
+        "Command confirmed; current state could not be refreshed.",
+      succeeded: "Command confirmed",
+      rejected: "Command refused",
+      attempt: "Attempt",
+      retryAfter: "Wait {{seconds}} s before resubmitting.",
+      reviewRequired: "Review the details before confirming.",
+    },
     outbox: {
+      stepsLabel: "Notification review steps",
+      scopeStep: "Define the batch",
+      evidenceStep: "Review the evidence",
+      confirmationStep: "Confirm the decision",
       title: "Close old outbox notifications",
       loading: "Opening notification review…",
-      description: "Enter the scope and exact IDs from the approved batch. Preview is read-only; deploying this screen or opening the panel does not close notifications.",
-      noEffects: "Notifications only: no money movement, financial record changes or broker publishes. There is no redrive or automatic undo.",
-      sessionRequired: "Use a confirmed, direct administrative session. After a session change or expiry, sign in again or wait for revalidation and review a new preview.",
+      description:
+        "Enter the scope and exact IDs from the approved batch. Preview is read-only; deploying this screen or opening the panel does not close notifications.",
+      noEffects:
+        "Notifications only: no money movement, financial record changes or broker publishes. There is no redrive or automatic undo.",
+      sessionRequired:
+        "Use a confirmed, direct administrative session. After a session change or expiry, sign in again or wait for revalidation and review a new preview.",
       scope: "Batch and change record",
       tenant: "Tenant ID",
       branch: "Branch ID",
       eventIds: "Exact event IDs",
-      eventIdsHint: "2 to 16 unique UUIDs in complete pairs. Separate with lines, spaces or commas. No event is discovered or selected automatically.",
+      eventIdsHint:
+        "2 to 16 unique UUIDs in complete pairs. Separate with lines, spaces or commas. No event is discovered or selected automatically.",
       changeRecord: "Approved change record identifier",
       changeHash: "SHA-256 of the approved file",
-      changeHashHint: "64 lowercase hexadecimal characters. Keep the approved file private; this screen neither approves nor uploads the document.",
+      changeHashHint:
+        "64 lowercase hexadecimal characters. Keep the approved file private; this screen neither approves nor uploads the document.",
       reason: "Approved reason (8 to 400 characters)",
       preview: "Review read-only preview",
       previewing: "Checking batch…",
-      reviewHint: "Compare scope, events and evidence with the change record. Any batch or document field change requires a new preview. Do not apply during a mixed-version rollout.",
-      previewFailed: "The batch could not be checked. No authorization was obtained; retry the read.",
-      refused: "The server refused the operation. Review the code and request a new preview before deciding.",
-      ambiguous: "The result could not be confirmed. The operation may have completed. Keep this screen open and retry only this same attempt to recover its receipt; do not create another batch.",
+      reviewHint:
+        "Compare scope, events and evidence with the change record. Any batch or document field change requires a new preview. Do not apply during a mixed-version rollout.",
+      previewFailed:
+        "The batch could not be checked. No authorization was obtained; retry the read.",
+      refused:
+        "The server refused the operation. Review the code and request a new preview before deciding.",
+      ambiguous:
+        "The result could not be confirmed. The operation may have completed. Keep this screen open and retry only this same attempt to recover its receipt; do not create another batch.",
       previewTitle: "Server preview — review before approving",
       batchHash: "Batch hash",
       eventState: "Status: {{status}} · Attempts: {{attempts}}",
       envelopeHash: "Envelope SHA-256",
       proof: "Refund evidence",
-      ownerEvidence: "Owner statement (OWNER_ATTESTATION). This is not PSP confirmation and the provider was not queried.",
-      operatorEvidence: "Closure without capture checked by the operator (OPERATOR_NO_CAPTURE).",
+      ownerEvidence:
+        "Owner statement (OWNER_ATTESTATION). This is not PSP confirmation and the provider was not queried.",
+      operatorEvidence:
+        "Closure without capture checked by the operator (OPERATOR_NO_CAPTURE).",
       pairIds: "Paired events",
       closure: "Published closure / hash",
       audit: "Closure audit / hash",
       inbox: "Inbox receipt / event / hash / consumer",
       ownerHash: "Owner statement hash",
-      confirmationHint: "Type the exact confirmation supplied by the server below. Do not change the hash to bypass a refusal.",
+      confirmationHint:
+        "Type the exact confirmation supplied by the server below. Do not change the hash to bypass a refusal.",
       confirmation: "Exact batch confirmation",
-      approval: "I reviewed the preview and confirm human approval of this batch in the specified change record.",
-      approvalHint: "Preview does not replace approval by the owner or Incident Commander. A recent second factor is required; the panel will request security confirmation when needed.",
+      approval:
+        "I reviewed the preview and confirm human approval of this batch in the specified change record.",
+      approvalHint:
+        "Preview does not replace approval by the owner or Incident Commander. A recent second factor is required; the panel will request security confirmation when needed.",
       apply: "Close only these notifications",
       applying: "Waiting for security confirmation and the server receipt…",
-      retryHint: "This attempt's body and key have been preserved. Retry only to obtain the receipt for the same operation.",
+      retryHint:
+        "This attempt's body and key have been preserved. Retry only to obtain the receipt for the same operation.",
       attemptKey: "Attempt key:",
       retryExact: "Retry the same attempt",
       receipt: "{{count}} notifications closed as superseded",
       commandId: "Command ID",
-      receiptHint: "Save the receipt with the change record and check audit, Inbox and operational health before the next batch. This receipt does not prove settlement or a PSP query.",
+      receiptHint:
+        "Save the receipt with the change record and check audit, Inbox and operational health before the next batch. This receipt does not prove settlement or a PSP query.",
     },
     common: {
       cancel: "Cancel",
@@ -60,11 +272,17 @@ const enUSPlatform: PlatformResource = {
       reqsPerSec: "req/s",
     },
     dlq: {
-      title: "Operational DLQ resolution",
+      sample:
+        "{{count}} envelopes in this query, limited to {{limit}}. This is not the queue total.",
+      readUnavailable: "The queue reading has not been confirmed.",
+      readAt: "Read at {{date}}",
+      previousReading: "Refresh failed. Showing the last confirmed reading.",
+      backToSample: "Back to the queue reading",
+      title: "Failed queue inspection",
       groups_one: "{{count}} group",
       groups_other: "{{count}} groups",
       description:
-        "Terminal failures grouped by sanitized identity. Discarding does not replay effects and keeps the journal and audit trail permanent.",
+        "Inspect groups and their evidence. This reading shows a sample; action availability comes from the server.",
       loading: "Checking the protected queue…",
       schemaUnavailable: "schema unavailable",
       timeUnavailable: "Time unavailable",
@@ -86,8 +304,9 @@ const enUSPlatform: PlatformResource = {
           "{{envelopes}} envelope(s) and {{failures}} source failure(s) were resolved with an audit trail.",
       },
       empty: {
-        title: "DLQ empty",
-        description: "No terminal failure is waiting for an operator decision.",
+        title: "No envelopes in this reading",
+        description:
+          "The completed query returned no records. Also check the summary for queue coverage.",
       },
       row: {
         invalidEnvelope: "Invalid envelope",
@@ -97,7 +316,7 @@ const enUSPlatform: PlatformResource = {
         attempts_other: "{{count}} attempts",
         attemptsUnknown: "— attempts",
         errorSummary: "error {{type}} · {{fingerprint}}",
-        resolve: "Resolve group",
+        resolve: "Inspect group",
       },
       verdict: {
         replaySafe: "Replay-safe",
@@ -112,6 +331,10 @@ const enUSPlatform: PlatformResource = {
           "Verdict ruler: a slot expires after {{slotHours}}h; a tick expires after {{replayDays}} days.",
       },
       preview: {
+        commandNotReleased:
+          "MaWall has not released manual actions yet. You can inspect the group; no change will be sent.",
+        availabilityUnknown:
+          "Availability of this action has not been confirmed. Refresh the reading before continuing.",
         killSwitchOff:
           "The discard kill switch is off. No confirmation will be sent while it stays that way.",
         redriveKillSwitchOff:
@@ -127,9 +350,8 @@ const enUSPlatform: PlatformResource = {
         confirmationCode: "Confirmation code",
       },
       modal: {
-        title: "Resolve DLQ group",
-        subtitle:
-          "Terminal action protected by superadmin, MFA and a frozen scope",
+        title: "Group inspection",
+        subtitle: "Check the scope, reason and availability before deciding.",
         confirming: "Recording resolution…",
         confirm: "Discard with audit trail",
         confirmRedrive: "Replay with audit trail",
@@ -153,6 +375,12 @@ const enUSPlatform: PlatformResource = {
       },
     },
     tenant: {
+      read: {
+        previous: "Previous snapshot",
+        refreshFailed: "This reading could not be refreshed.",
+        updatedAt: "Read at {{date}}",
+        denied: "Access to this reading is not authorized.",
+      },
       closeForm: "Close {{title}}",
       subscriptionStatus: {
         trial: "Trial",
@@ -172,6 +400,27 @@ const enUSPlatform: PlatformResource = {
         cancelled: "Cancelled",
       },
       plan: {
+        resources: {
+          window: "Usage window",
+          unknownSource: "Source not provided",
+          planSource: "Plan",
+          usageUnavailable: "Usage could not be read.",
+          usageTitle: "Usage",
+          enabled: "Available under the contract",
+          title: "Resources and limits",
+          search: "Search resources",
+          included: "Included in plan",
+          overridden: "Override applied",
+          operationUnknown:
+            "Operation of these resources has not been checked. Contract inclusion does not confirm configuration or operation.",
+          noMatches: "No resources match this filter",
+          name: "Resource",
+          contract: "Contract",
+          usage: "Usage",
+          limit: "Limit",
+          source: "Source",
+          details: "View details",
+        },
         loading: "Loading plan and usage…",
         loadError: "The commercial contract could not be fetched.",
         kicker: "Commercial",
@@ -180,8 +429,9 @@ const enUSPlatform: PlatformResource = {
         assign: "Assign plan",
         reactivate: "Reactivate access",
         changeStatus: "Change status",
-        newOverride: "New override",
-        mfaNote: "Changes require step-up MFA and are audited on the backend.",
+        newOverride: "Create plan exception",
+        mfaNote:
+          "Sensitive changes require identity confirmation and are recorded.",
         catalogUnavailable: "Plan catalog unavailable; assignment blocked.",
         actionError: "The commercial change could not be completed.",
         confirmAssign:
@@ -205,7 +455,7 @@ const enUSPlatform: PlatformResource = {
         confirmChangeCta: "Confirm change",
         confirmGrantOverride:
           "Grant override {{capability}} ({{change}}) to tenant {{tenant}}? Reason: {{reason}}",
-        capabilityLabel: "Capability",
+        capabilityLabel: "Feature",
         availabilityLabel: "Availability",
         unchanged: "Do not change",
         enable: "Enable",
@@ -214,9 +464,9 @@ const enUSPlatform: PlatformResource = {
         optionalExpiryLabel: "Optional expiry",
         reasonLabel: "Auditable reason",
         granting: "Granting…",
-        confirmOverrideCta: "Confirm override",
+        confirmOverrideCta: "Confirm exception",
         reactivateNote:
-          "Reactivating returns real access: it writes an active status AND a period covering now. No account data is touched, and nothing is recreated while the subscription still exists.",
+          "Reactivation renews commercial access until the selected date and preserves account data. A suspended account must also be resumed in Account status.",
         reactivateUntilLabel: "Access granted until",
         reactivateReasonLabel: "Auditable reason (optional)",
         reactivating: "Reactivating…",
@@ -226,7 +476,7 @@ const enUSPlatform: PlatformResource = {
         confirmReactivateNew:
           "The subscription for {{tenant}} is cancelled. Reactivating opens a NEW subscription on plan {{plan}}, with access until {{until}}; the previous one is kept as history. Confirm?",
         reactivateDone: "Access returned.",
-        reactivateDoneBody: "The tenant has access again until {{until}}.",
+        reactivateDoneBody: "Commercial access is available until {{until}}.",
         reactivateCreatedBody:
           "A new subscription was opened on the same plan, with access until {{until}}. The previous one was kept as history.",
         reactivateNoop: "Nothing was changed.",
@@ -241,9 +491,9 @@ const enUSPlatform: PlatformResource = {
         noSubscriptionTitle: "No effective subscription",
         noSubscriptionBody:
           "This account has no subscription on record — not suspended, not cancelled. Use “Assign plan” to open the first one.",
-        noCapabilities: "No capability linked to the plan.",
-        overridesTitle: "Active overrides",
-        enabledInherited: "enabled inherited",
+        noCapabilities: "No feature linked to the plan.",
+        overridesTitle: "Active plan exceptions",
+        enabledInherited: "availability defined by the plan",
         enabled: "enabled",
         disabled: "disabled",
         limit: "limit {{value}}",
@@ -276,14 +526,14 @@ const enUSPlatform: PlatformResource = {
         consequenceGateFollows:
           "The access gate follows the new status on the customer's next load.",
         consequenceOverrideBeatsPlan:
-          "The {{capability}} override takes effect ABOVE what the plan allows.",
+          "The specific {{capability}} rule will take priority over the account plan.",
         consequenceOverrideExpires: "It expires on its own on {{date}}.",
         consequenceOverrideForever:
           "With no expiry date, it stands until someone revokes it.",
         consequenceBackToPlan:
           "{{capability}} goes back to whatever the customer's plan allows.",
         consequenceRevokeNow:
-          "The effect is immediate: if the customer uses it today, they lose it now.",
+          "The specific rule ends now; the plan rule takes effect.",
         footnoteAudited:
           "The operation is recorded in the audit trail under your name.",
         footnoteRegrant:
@@ -304,6 +554,8 @@ const enUSPlatform: PlatformResource = {
         progressAria: "Onboarding progress",
       },
       ifoodOrders: {
+        reviewTarget:
+          "Account {{tenant}} · Branch {{branch}} · Connection {{connection}} · Module {{module}}",
         kicker: "iFood authorizations",
         title: "Authorization per store and module",
         module: "Authorized module",
@@ -498,6 +750,7 @@ const enUSPlatform: PlatformResource = {
         },
       },
       impact: {
+        peopleLink: "Open People and access",
         kicker: "Impact",
         title: "Metrics are not aggregated in the superadmin",
         body: "The cockpit requires tenant and branch context to preserve isolation and the window definition. This account's operational view lives inside the account, not here.",

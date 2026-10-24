@@ -50,7 +50,9 @@ const read = (relative) =>
 const has = (source, needle) => source.includes(needle.replace(/\r\n/g, "\n"));
 
 const apiClient = read("./api.ts");
-const subscriptionPanel = read("../components/commercial/SubscriptionPanel.tsx");
+const subscriptionPanel = read(
+  "../components/commercial/SubscriptionPanel.tsx",
+);
 const selfServiceUi = read(
   "../components/commercial/SubscriptionSelfService.tsx",
 );
@@ -62,7 +64,7 @@ const signupPage = read("../auth/SignupPage.tsx");
 const setPasswordPage = read("../auth/SetPasswordPage.tsx");
 const authLayout = read("../auth/AuthLayout.tsx");
 const signupCss = read("../mfa.css");
-const platformPage = read("../pages/PlatformAccountsPage.tsx");
+const platformPage = read("../pages/PlatformProvisioningPage.tsx");
 const platformCss = read("../features/platform/platform-v2.css");
 const ptBR = readCatalogSource("pt-BR").replace(/\r\n/g, "\n");
 const enUS = readCatalogSource("en-US").replace(/\r\n/g, "\n");
@@ -233,7 +235,10 @@ test("cancelar PARECE cancelar: classe destrutiva, dialogo e consequencias", () 
     has(selfServiceUi, "consequences={CANCELLATION_CONSEQUENCE_KEYS"),
     "o dialogo voltou a perguntar 'tem certeza?' sem dizer a consequencia",
   );
-  assert.ok(has(selfServiceUi, "footnote="), "sumiu a ressalva do irreversivel");
+  assert.ok(
+    has(selfServiceUi, "footnote="),
+    "sumiu a ressalva do irreversivel",
+  );
   assert.equal(CANCELLATION_CONSEQUENCE_KEYS.length, 3);
 });
 
@@ -244,14 +249,20 @@ test("no telefone a acao grave nao e o menor alvo de toque da linha", () => {
     has(commercialCss, ".commerce-self-service-actions > button"),
     "sumiu a regra de alvo de toque das acoes",
   );
-  assert.ok(has(commercialCss, "min-height: 44px"), "alvo de toque abaixo de 44px");
+  assert.ok(
+    has(commercialCss, "min-height: 44px"),
+    "alvo de toque abaixo de 44px",
+  );
   // Margem automatica anula `stretch`: sem zera-la o botao volta a ter a
   // largura do texto, encolhendo justamente o alvo que a regra aumenta. E a
   // anulacao precisa do MESMO seletor de duas classes — medido no telefone: com
   // especificidade menor a margem vencia e o cancelar saia com 162px ao lado de
   // vizinhos de 297px.
   assert.ok(
-    has(commercialCss, ".commerce-self-service-actions .cust-danger { margin-left: 0; }"),
+    has(
+      commercialCss,
+      ".commerce-self-service-actions .cust-danger { margin-left: 0; }",
+    ),
     "a margem automatica voltou a anular o stretch no telefone",
   );
   assert.ok(
@@ -281,7 +292,10 @@ test("nenhum hex literal entra nas folhas novas destas telas", () => {
 // ---------------------------------------------------------------------------
 
 test("a rota /signup existe e nao espera sessao nenhuma", () => {
-  assert.ok(has(appShellRouter, 'path === "/signup"'), "rota de cadastro ausente");
+  assert.ok(
+    has(appShellRouter, 'path === "/signup"'),
+    "rota de cadastro ausente",
+  );
   // Ela precisa ser decidida ANTES do desvio para o login: quem chega para
   // criar conta nao tem token, e cair no LoginPage seria a porta trancada.
   const rotaSignup = appShellRouter.indexOf('path === "/signup"');
@@ -316,7 +330,10 @@ test("a rota /signup existe e nao espera sessao nenhuma", () => {
 });
 
 test("o formulario pede exatamente o que o DTO aceita — nem um campo a mais", () => {
-  assert.ok(has(apiClient, '"/public/v1/signup"'), "cliente HTTP do signup ausente");
+  assert.ok(
+    has(apiClient, '"/public/v1/signup"'),
+    "cliente HTTP do signup ausente",
+  );
   for (const campo of ["restaurantName", "ownerName", "email"]) {
     assert.ok(has(signupPage, `name="${campo}"`), `campo ${campo} ausente`);
   }
@@ -342,7 +359,10 @@ test("o formulario pede exatamente o que o DTO aceita — nem um campo a mais", 
 });
 
 test("a isca contra robo existe no formulario e sai da tela sem display:none", () => {
-  assert.ok(has(signupPage, 'name="website"'), "a isca nunca chega ao servidor");
+  assert.ok(
+    has(signupPage, 'name="website"'),
+    "a isca nunca chega ao servidor",
+  );
   assert.ok(has(signupPage, 'aria-hidden="true"'));
   assert.ok(has(signupPage, "tabIndex={-1}"));
   assert.ok(
@@ -549,18 +569,12 @@ test("os tres desfechos do rollback tem tres frases diferentes", () => {
     alreadyRolledBack: false,
     deleted: { users: 1, onboardingRuns: 1, subscriptions: 1, branches: 1 },
   });
-  assert.equal(
-    real.messageKey,
-    "platformPage.accounts.provision.rollbackDone",
-  );
+  assert.equal(real.messageKey, "platformPage.accounts.provision.rollbackDone");
   assert.equal(real.deleted.users, 1);
 });
 
 test("o console tem o botao que o proprio texto ja prometia", () => {
-  assert.ok(
-    has(apiClient, "/rollback`"),
-    "cliente HTTP do rollback ausente",
-  );
+  assert.ok(has(apiClient, "/rollback`"), "cliente HTTP do rollback ausente");
   assert.ok(
     has(platformPage, "platformRollbackProvisionRun"),
     "o console continua sem chamar o rollback",
@@ -574,7 +588,7 @@ test("o console tem o botao que o proprio texto ja prometia", () => {
     "o motivo obrigatorio sumiu",
   );
   assert.ok(
-    has(platformPage, '<ConfirmDialog'),
+    has(platformPage, "<ConfirmDialog"),
     "o desfazer executa sem confirmacao",
   );
 });
@@ -585,7 +599,9 @@ test("o botao do Design System nao e apagado pela folha do bloco", () => {
   // dali com a cor do texto do erro — a acao mais grave da tela
   // indistinguivel de um link.
   assert.ok(
-    has(platformCss, ".pc-run-recovery button:not(.ds-btn)"),
+    !/(?:\.pc-run-recovery|\.pa-provision)\s+button\s*\{[^}]*(?:background:\s*transparent|color:\s*inherit)/.test(
+      platformCss,
+    ),
     "a folha voltou a apagar o botao destrutivo do Design System",
   );
 });

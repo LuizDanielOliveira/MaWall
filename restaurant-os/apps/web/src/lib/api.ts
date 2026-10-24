@@ -26,6 +26,35 @@ import {
   type RuntimeSchema,
 } from "./http-contract";
 import { apiErrorFromHttpFailure, ApiError } from "./api-error.ts";
+import { platformAdministrativeOptions } from "./platform-request-options";
+import type {
+  PlatformReadOptions,
+  PlatformAdministrativeRequest,
+  TenantLifecycleStatus,
+  TenantLifecycleBody,
+  TenantSuspendBody,
+  TenantLifecyclePreview,
+  TenantLifecycleResult,
+  TenantAnonymizationReport,
+  PlatformProvisionResult,
+  PlatformSubscriptionMutationResult,
+  PlatformIfoodGrantIssueResult,
+} from "./platform-api-contract";
+export type {
+  PlatformReadOptions,
+  PlatformAdministrativeRequest,
+  TenantLifecycleStatus,
+  TenantLifecycleAction,
+  TenantLifecycleBody,
+  TenantSuspendBody,
+  TenantLifecyclePreview,
+  TenantLifecycleResult,
+  TenantAnonymizationReport,
+  TenantAnonymizationRemainder,
+  PlatformProvisionResult,
+  PlatformSubscriptionMutationResult,
+  PlatformIfoodGrantIssueResult,
+} from "./platform-api-contract";
 
 export { ApiError } from "./api-error.ts";
 
@@ -606,6 +635,36 @@ export type PlatformTenant = {
   slug: string;
   createdAt: string;
   _count: { users: number; branches: number };
+  lifecycleStatus: TenantLifecycleStatus;
+  lifecycleChangedAt: string | null;
+  anonymizedAt: string | null;
+  subscription:
+    (CommercialSubscriptionLine & CommercialSubscriptionAccess) | null;
+  account: PlatformTenantAccountSummary;
+};
+
+export type PlatformTenantAccountSummary = {
+  state:
+    | "OPERATING"
+    | "SUSPENDED"
+    | "INACTIVE"
+    | "ANONYMIZED"
+    | "BILLING_BLOCKED"
+    | "NO_SUBSCRIPTION";
+  canOperate: boolean;
+  decidedBy: "PLATFORM" | "SUBSCRIPTION";
+  terminal: boolean;
+  lifecycleStatus: TenantLifecycleStatus;
+  subscriptionState: CommercialSubscriptionAccessState | null;
+};
+export type PlatformBackgroundSourceQueue =
+  | "background-v1"
+  | "background-critical-v1"
+  | "background-outbound-v1"
+  | "background-analytics-v1";
+export type PlatformDeadLetterCommandUnavailable = {
+  available: false;
+  code: "TRANSACTIONAL_ADMIN_CONTRACT_PENDING";
 };
 
 /**
@@ -669,7 +728,7 @@ export type PlatformBackgroundDeadLetter = {
   verdict: BackgroundDeadLetterVerdict;
   data: {
     schemaVersion: 1 | 2;
-    sourceQueue: "background-v1";
+    sourceQueue: PlatformBackgroundSourceQueue;
     sourceJobName: string;
     sourceJobRef: string;
     scheduledAt?: string | null;
@@ -684,7 +743,7 @@ export type BackgroundDeadLetterResolutionPreview = {
   requestedDeadLetterId: string;
   groupKey: string;
   scopeRevision: string;
-  sourceQueue: "background-v1";
+  sourceQueue: PlatformBackgroundSourceQueue;
   sourceJobRef: string;
   sourceJobName: string;
   scheduledAt: string | null;
@@ -707,6 +766,10 @@ export type BackgroundDeadLetterResolutionPreview = {
   classifierHorizon: { maxSlotAgeMs: number; maxReplayAgeMs: number };
   discardEnabled: boolean;
   redriveEnabled: boolean;
+  commandAvailability?: {
+    discard: PlatformDeadLetterCommandUnavailable;
+    redrive: PlatformDeadLetterCommandUnavailable;
+  };
   confirmation: string;
   redriveConfirmation: string;
 };
@@ -2232,7 +2295,14 @@ export type CatalogPublicationPreview = {
  * parceiro NAO processou; desconhecido significa que pode ter processado.
  */
 export type CatalogPublicationOutcome =
-  "PUBLISHED" | "UNCHANGED" | "QUEUED" | "PARTIAL" | "REJECTED" | "RETRYABLE" | "UNKNOWN" | "SKIPPED";
+  | "PUBLISHED"
+  | "UNCHANGED"
+  | "QUEUED"
+  | "PARTIAL"
+  | "REJECTED"
+  | "RETRYABLE"
+  | "UNKNOWN"
+  | "SKIPPED";
 
 export type CatalogPublicationCategoryResult = {
   name: string;
@@ -2806,6 +2876,8 @@ export type CommercialSubscriptionAccessState =
   | "ACTIVE"
   | "TRIAL"
   | "GRACE"
+  | "LIMITED"
+  | "SUSPENSION_SCHEDULED"
   | "NOT_STARTED"
   | "PERIOD_EXPIRED"
   | "TRIAL_EXPIRED"
@@ -9120,6 +9192,13 @@ function channelFinancePath(
   return `/integrations/connections/${encodeURIComponent(publicId)}/finance/${resource}?${query.toString()}`;
 }
 
+async function loadPlatformContracts(signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const contracts = await import("./platform-api-contract");
+  signal?.throwIfAborted();
+  return contracts;
+}
+
 export const api = {
   request: apiFetch,
 
@@ -9333,39 +9412,54 @@ export const api = {
     );
   },
 
-  platformTenants(token: string) {
-    return apiFetch<PlatformTenant[]>("/platform/tenants", { token });
+  platformTenants(token: string, options: PlatformReadOptions = {}) {
+    const transport = { ...options };
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<PlatformTenant[]>("/platform/tenants", {
+        token,
+        ...transport,
+        schema: contracts.platformTenantsSchema,
+      }),
+    );
   },
 
-  platformOverview(token: string) {
+  platformOverview(token: string, options: PlatformReadOptions = {}) {
     return apiFetch<{
       tenants: number;
       users: number;
       branches: number;
       openSessions: number;
       openRegisters: number;
-    }>("/platform/overview", { token });
+    }>("/platform/overview", { token, ...options });
   },
 
-  platformBackgroundDeadLetters(token: string, limit = 100) {
+  platformBackgroundDeadLetters(
+    token: string,
+    limit = 100,
+    signal?: AbortSignal,
+  ) {
     return apiFetch<PlatformBackgroundDeadLetter[]>(
       "/platform/background-jobs/dead-letter",
-      { token, query: { limit } },
+      { token, query: { limit }, signal },
     );
   },
 
   /** Retrato da fila inteira; ver `PlatformDeadLetterSummary`. */
-  platformBackgroundDeadLetterSummary(token: string) {
+  platformBackgroundDeadLetterSummary(token: string, signal?: AbortSignal) {
     return apiFetch<PlatformDeadLetterSummary>(
       "/platform/background-jobs/dead-letter/summary",
-      { token },
+      { token, signal },
     );
   },
 
-  platformBackgroundDeadLetterPreview(token: string, deadLetterId: string) {
+  platformBackgroundDeadLetterPreview(
+    token: string,
+    deadLetterId: string,
+    signal?: AbortSignal,
+  ) {
     return apiFetch<BackgroundDeadLetterResolutionPreview>(
       `/platform/background-jobs/dead-letter/${encodeURIComponent(deadLetterId)}/preview`,
-      { token },
+      { token, signal },
     );
   },
 
@@ -9401,7 +9495,11 @@ export const api = {
     );
   },
 
-  platformTenantDetail(token: string, id: string) {
+  platformTenantDetail(
+    token: string,
+    id: string,
+    options: PlatformReadOptions = {},
+  ) {
     return apiFetch<{
       id: string;
       name: string;
@@ -9422,13 +9520,17 @@ export const api = {
         openSessions: number;
         openRegisters: number;
       };
-    }>(`/platform/tenants/${id}`, { token });
+    }>(`/platform/tenants/${encodeURIComponent(id)}`, { token, ...options });
   },
 
-  platformTenantSubscription(token: string, tenantId: string) {
+  platformTenantSubscription(
+    token: string,
+    tenantId: string,
+    options: PlatformReadOptions = {},
+  ) {
     return apiFetch<CommercialSubscription>(
       `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/subscription`,
-      { token },
+      { token, ...options },
     );
   },
 
@@ -9436,22 +9538,33 @@ export const api = {
    * Extrato de mensalidade do cliente. A rota existe desde sempre e nunca teve
    * tela: e o unico lugar do produto que responde "este cliente pagou?".
    */
-  platformTenantBilling(token: string, tenantId: string) {
+  platformTenantBilling(
+    token: string,
+    tenantId: string,
+    options: PlatformReadOptions = {},
+  ) {
     return apiFetch<PlatformBillingInvoice[]>(
       `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/billing`,
-      { token },
+      { token, ...options },
     );
   },
 
-  platformTenantUsage(token: string, tenantId: string) {
+  platformTenantUsage(
+    token: string,
+    tenantId: string,
+    options: PlatformReadOptions = {},
+  ) {
     return apiFetch<CommercialUsage>(
       `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/usage`,
-      { token },
+      { token, ...options },
     );
   },
 
-  platformCommercialPlans(token: string) {
-    return apiFetch<CommercialPlan[]>("/platform/commercial/plans", { token });
+  platformCommercialPlans(token: string, options: PlatformReadOptions = {}) {
+    return apiFetch<CommercialPlan[]>("/platform/commercial/plans", {
+      token,
+      ...options,
+    });
   },
 
   platformAssignTenantSubscription(
@@ -9467,10 +9580,21 @@ export const api = {
       trialEndsAt?: string | null;
       idempotencyKey: string;
     },
+    request: PlatformAdministrativeRequest,
   ) {
-    return apiFetch<{ id: string; status: string }>(
-      `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/subscription`,
-      { method: "POST", token, body },
+    const transport = platformAdministrativeOptions(request);
+    const bodySnapshot = structuredClone(body);
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<PlatformSubscriptionMutationResult>(
+        `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/subscription`,
+        {
+          method: "POST",
+          token,
+          body: bodySnapshot,
+          ...transport,
+          schema: contracts.platformSubscriptionMutationSchema(tenantId),
+        },
+      ),
     );
   },
 
@@ -9489,10 +9613,21 @@ export const api = {
        */
       suspensionScheduledFor?: string | null;
     },
+    request: PlatformAdministrativeRequest,
   ) {
-    return apiFetch<{ id: string; status: string }>(
-      `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/subscription`,
-      { method: "PATCH", token, body },
+    const transport = platformAdministrativeOptions(request);
+    const bodySnapshot = structuredClone(body);
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<PlatformSubscriptionMutationResult>(
+        `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/subscription`,
+        {
+          method: "PATCH",
+          token,
+          body: bodySnapshot,
+          ...transport,
+          schema: contracts.platformSubscriptionMutationSchema(tenantId),
+        },
+      ),
     );
   },
 
@@ -9508,11 +9643,22 @@ export const api = {
   platformReactivateTenantSubscription(
     token: string,
     tenantId: string,
-    body: { currentPeriodEnd?: string; reason?: string } = {},
+    body: { currentPeriodEnd?: string; reason?: string },
+    request: PlatformAdministrativeRequest,
   ) {
-    return apiFetch<CommercialSubscriptionReactivation>(
-      `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/subscription/reactivate`,
-      { method: "POST", token, body },
+    const transport = platformAdministrativeOptions(request);
+    const bodySnapshot = structuredClone(body);
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<CommercialSubscriptionReactivation>(
+        `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/subscription/reactivate`,
+        {
+          method: "POST",
+          token,
+          body: bodySnapshot,
+          ...transport,
+          schema: contracts.platformSubscriptionReactivationSchema(tenantId),
+        },
+      ),
     );
   },
 
@@ -9527,10 +9673,21 @@ export const api = {
       reason: string;
       expiresAt?: string | null;
     },
+    request: PlatformAdministrativeRequest,
   ) {
-    return apiFetch<{ id: string }>(
-      `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/overrides`,
-      { method: "POST", token, body },
+    const transport = platformAdministrativeOptions(request);
+    const bodySnapshot = structuredClone(body);
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<{ id: string }>(
+        `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/overrides`,
+        {
+          method: "POST",
+          token,
+          body: bodySnapshot,
+          ...transport,
+          schema: contracts.platformOverrideSchema(tenantId),
+        },
+      ),
     );
   },
 
@@ -9538,25 +9695,42 @@ export const api = {
     token: string,
     tenantId: string,
     overrideId: string,
+    request: PlatformAdministrativeRequest,
   ) {
-    return apiFetch<{ id: string; revokedAt: string | null }>(
-      `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/overrides/${encodeURIComponent(overrideId)}/revoke`,
-      { method: "POST", token },
+    const transport = platformAdministrativeOptions(request);
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<{ id: string; revokedAt: string | null }>(
+        `/platform/tenants/${encodeURIComponent(tenantId)}/commercial/overrides/${encodeURIComponent(overrideId)}/revoke`,
+        {
+          method: "POST",
+          token,
+          ...transport,
+          schema: contracts.platformOverrideSchema(tenantId, overrideId),
+        },
+      ),
     );
   },
 
-  platformTenantIntegrationDataHealth(token: string, tenantId: string) {
+  platformTenantIntegrationDataHealth(
+    token: string,
+    tenantId: string,
+    options: PlatformReadOptions = {},
+  ) {
     return apiFetch<PlatformIntegrationDataHealth>(
       `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/data-health`,
-      { token },
+      { token, ...options },
     );
   },
 
   /** Quadro dos grants de pedidos do iFood da conta (so leitura). */
-  platformIfoodProductionGrants(token: string, tenantId: string) {
+  platformIfoodProductionGrants(
+    token: string,
+    tenantId: string,
+    options: PlatformReadOptions = {},
+  ) {
     return apiFetch<PlatformIfoodProductionOverview>(
       `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/ifood-production-grants`,
-      { token },
+      { token, ...options },
     );
   },
   /**
@@ -9569,18 +9743,27 @@ export const api = {
     branchId: string,
     publicId: string,
     body: PlatformIssueIfoodProductionGrantBody,
+    request: PlatformAdministrativeRequest,
   ) {
-    return apiFetch<{
-      renewed: boolean;
-      id: string;
-      executionRevision: number;
-      expiresAt: string;
-      modules: string[];
-    }>(
-      `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/branches/${encodeURIComponent(branchId)}/connections/${encodeURIComponent(publicId)}/ifood-production-grants`,
-      { method: "POST", token, body },
+    const transport = platformAdministrativeOptions(request);
+    const bodySnapshot = structuredClone(body);
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<PlatformIfoodGrantIssueResult>(
+        `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/branches/${encodeURIComponent(branchId)}/connections/${encodeURIComponent(publicId)}/ifood-production-grants`,
+        {
+          method: "POST",
+          token,
+          body: bodySnapshot,
+          ...transport,
+          schema: contracts.platformIfoodIssueSchema(
+            bodySnapshot.module ?? "ORDERS",
+            bodySnapshot.expectedExecutionRevision,
+          ),
+        },
+      ),
     );
   },
+
   /** Revoga o grant (MFA recente): o polling da loja para. */
   platformRevokeIfoodProductionGrant(
     token: string,
@@ -9588,24 +9771,164 @@ export const api = {
     branchId: string,
     grantId: string,
     body: { reason: string },
+    request: PlatformAdministrativeRequest,
   ) {
-    return apiFetch<{ revoked: boolean }>(
-      `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/branches/${encodeURIComponent(branchId)}/ifood-production-grants/${encodeURIComponent(grantId)}/revoke`,
-      { method: "POST", token, body },
+    const transport = platformAdministrativeOptions(request);
+    const bodySnapshot = structuredClone(body);
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<{ revoked: true }>(
+        `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/branches/${encodeURIComponent(branchId)}/ifood-production-grants/${encodeURIComponent(grantId)}/revoke`,
+        {
+          method: "POST",
+          token,
+          body: bodySnapshot,
+          ...transport,
+          schema: contracts.platformIfoodRevokeSchema,
+        },
+      ),
     );
   },
 
-  platformTenantOnboarding(token: string, tenantId: string) {
+  platformTenantOnboarding(
+    token: string,
+    tenantId: string,
+    options: PlatformReadOptions = {},
+  ) {
     return apiFetch<OnboardingRun[]>(
       `/platform/tenants/${encodeURIComponent(tenantId)}/onboarding`,
-      { token },
+      { token, ...options },
     );
   },
 
-  platformPasswordResetLink(token: string, userId: string) {
+  platformTenantLifecycle(
+    token: string,
+    tenantId: string,
+    options: PlatformReadOptions = {},
+  ) {
+    const transport = { ...options };
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<TenantLifecyclePreview>(
+        `/platform/tenants/${encodeURIComponent(tenantId)}/lifecycle`,
+        {
+          token,
+          ...transport,
+          schema: contracts.tenantLifecyclePreviewSchema(tenantId),
+        },
+      ),
+    );
+  },
+
+  platformSuspendTenant(
+    token: string,
+    tenantId: string,
+    body: TenantSuspendBody,
+    request: PlatformAdministrativeRequest,
+  ) {
+    const transport = platformAdministrativeOptions(request);
+    const bodySnapshot = structuredClone(body);
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<TenantLifecycleResult>(
+        `/platform/tenants/${encodeURIComponent(tenantId)}/lifecycle/suspend`,
+        {
+          method: "POST",
+          token,
+          body: {
+            confirmation: bodySnapshot.confirmation,
+            reason: bodySnapshot.reason,
+            ...(bodySnapshot.force === undefined
+              ? {}
+              : { force: bodySnapshot.force }),
+          },
+          ...transport,
+          schema: contracts.tenantLifecycleResultSchema(tenantId, "SUSPEND"),
+        },
+      ),
+    );
+  },
+
+  platformResumeTenant(
+    token: string,
+    tenantId: string,
+    body: TenantLifecycleBody,
+    request: PlatformAdministrativeRequest,
+  ) {
+    const transport = platformAdministrativeOptions(request);
+    const bodySnapshot = structuredClone(body);
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<TenantLifecycleResult>(
+        `/platform/tenants/${encodeURIComponent(tenantId)}/lifecycle/resume`,
+        {
+          method: "POST",
+          token,
+          body: {
+            confirmation: bodySnapshot.confirmation,
+            reason: bodySnapshot.reason,
+          },
+          ...transport,
+          schema: contracts.tenantLifecycleResultSchema(tenantId, "RESUME"),
+        },
+      ),
+    );
+  },
+
+  platformDeactivateTenant(
+    token: string,
+    tenantId: string,
+    body: TenantLifecycleBody,
+    request: PlatformAdministrativeRequest,
+  ) {
+    const transport = platformAdministrativeOptions(request);
+    const bodySnapshot = structuredClone(body);
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<TenantLifecycleResult>(
+        `/platform/tenants/${encodeURIComponent(tenantId)}/lifecycle/deactivate`,
+        {
+          method: "POST",
+          token,
+          body: {
+            confirmation: bodySnapshot.confirmation,
+            reason: bodySnapshot.reason,
+          },
+          ...transport,
+          schema: contracts.tenantLifecycleResultSchema(tenantId, "DEACTIVATE"),
+        },
+      ),
+    );
+  },
+
+  platformAnonymizeTenant(
+    token: string,
+    tenantId: string,
+    body: TenantLifecycleBody,
+    request: PlatformAdministrativeRequest,
+  ) {
+    const transport = platformAdministrativeOptions(request);
+    const bodySnapshot = structuredClone(body);
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<TenantAnonymizationReport>(
+        `/platform/tenants/${encodeURIComponent(tenantId)}/lifecycle/anonymize`,
+        {
+          method: "POST",
+          token,
+          body: {
+            confirmation: bodySnapshot.confirmation,
+            reason: bodySnapshot.reason,
+          },
+          ...transport,
+          schema: contracts.tenantAnonymizationReportSchema(tenantId),
+        },
+      ),
+    );
+  },
+
+  platformPasswordResetLink(
+    token: string,
+    userId: string,
+    options: PlatformReadOptions = {},
+  ) {
     return apiFetch<OneTimeActionLink>(
       `/platform/users/${encodeURIComponent(userId)}/password-reset-link`,
-      { method: "POST", token },
+      { method: "POST", token, signal: options.signal },
     );
   },
 
@@ -9632,17 +9955,32 @@ export const api = {
       confirmation: string;
       requireChange?: boolean;
     },
+    options: PlatformReadOptions = {},
   ) {
     return apiFetch<PlatformPasswordChange>(
       `/platform/users/${encodeURIComponent(userId)}/password`,
-      { method: "POST", token, body },
+      { method: "POST", token, body, signal: options.signal },
     );
   },
 
-  platformUpdateEmail(token: string, userId: string, email: string) {
-    return apiFetch<{ id: string; email: string }>(
-      `/platform/users/${userId}/email`,
-      { method: "PATCH", token, body: { email } },
+  platformUpdateEmail(
+    token: string,
+    userId: string,
+    email: string,
+    request: PlatformAdministrativeRequest,
+  ) {
+    const transport = platformAdministrativeOptions(request);
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<{ id: string; email: string }>(
+        `/platform/users/${encodeURIComponent(userId)}/email`,
+        {
+          method: "PATCH",
+          token,
+          body: { email },
+          ...transport,
+          schema: contracts.platformUserEmailSchema(userId, email),
+        },
+      ),
     );
   },
 
@@ -9655,6 +9993,7 @@ export const api = {
       consentGranted: true;
       consentReference: string;
     },
+    options: PlatformReadOptions = {},
   ) {
     return apiFetch<{
       user: { id: string; name: string; email: string };
@@ -9666,7 +10005,12 @@ export const api = {
         expiresAt: string;
         scope: "READ_ONLY";
       };
-    }>("/auth/impersonate", { method: "POST", token, body });
+    }>("/auth/impersonate", {
+      method: "POST",
+      token,
+      body,
+      signal: options.signal,
+    });
   },
 
   /**
@@ -9697,25 +10041,22 @@ export const api = {
       /** Ausente = true no servidor. */
       ownerPasswordRequireChange?: boolean;
     },
+    options: PlatformReadOptions = {},
   ) {
-    return apiFetch<{
-      id: string;
-      name: string;
-      slug: string;
-      ownerEmail: string;
-      /** Permite encadear criar-conta -> definir-senha sem um segundo GET. */
-      ownerUserId?: string;
-      onboardingRunId: string;
-      replayed: boolean;
-      activation: {
-        expiresAt: string;
-        actionUrl: string;
-      } | null;
-    }>("/platform/tenants", { method: "POST", token, body });
+    return apiFetch<PlatformProvisionResult>("/platform/tenants", {
+      method: "POST",
+      token,
+      body,
+      signal: options.signal,
+    });
   },
 
   /** Journal do run: em que etapa um provisionamento sem resposta parou. */
-  platformProvisionRun(token: string, onboardingRunId: string) {
+  platformProvisionRun(
+    token: string,
+    onboardingRunId: string,
+    options: PlatformReadOptions = {},
+  ) {
     return apiFetch<{
       onboardingRunId: string;
       status: "COMPLETED" | "ROLLED_BACK" | string;
@@ -9726,6 +10067,7 @@ export const api = {
       completedAt: string | null;
     }>(`/platform/provision-runs/${encodeURIComponent(onboardingRunId)}`, {
       token,
+      ...options,
     });
   },
 
@@ -9743,10 +10085,20 @@ export const api = {
     token: string,
     onboardingRunId: string,
     reason: string,
+    request: PlatformAdministrativeRequest,
   ) {
-    return apiFetch<PlatformProvisionRollback>(
-      `/platform/provision-runs/${encodeURIComponent(onboardingRunId)}/rollback`,
-      { method: "POST", token, body: { reason } },
+    const transport = platformAdministrativeOptions(request);
+    return loadPlatformContracts(transport.signal).then((contracts) =>
+      apiFetch<PlatformProvisionRollback>(
+        `/platform/provision-runs/${encodeURIComponent(onboardingRunId)}/rollback`,
+        {
+          method: "POST",
+          token,
+          body: { reason },
+          ...transport,
+          schema: contracts.platformProvisionRollbackSchema(onboardingRunId),
+        },
+      ),
     );
   },
 

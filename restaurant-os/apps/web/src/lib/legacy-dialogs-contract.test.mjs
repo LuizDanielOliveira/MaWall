@@ -56,12 +56,18 @@ test("design-system modal owns the complete dialog lifecycle", () => {
   assert.match(lifecycle, /event\.key === "Escape"/);
   assert.match(lifecycle, /event\.key !== "Tab"/);
   assert.match(lifecycle, /event\.shiftKey && activeElement === first/);
-  assert.match(lifecycle, /previouslyFocused\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(
+    lifecycle,
+    /previouslyFocused\.focus\(\{ preventScroll: true \}\)/,
+  );
   assert.match(modal, /role="dialog"/);
   assert.match(modal, /aria-modal="true"/);
   assert.match(modal, /aria-labelledby=\{titleId\}/);
   assert.match(modalStyles, /grid-template-rows:\s*auto minmax\(0, 1fr\) auto/);
-  assert.match(modalStyles, /max-height:\s*min\(920px, calc\(100dvh - 24px\)\)/);
+  assert.match(
+    modalStyles,
+    /max-height:\s*min\(920px, calc\(100dvh - 24px\)\)/,
+  );
   assert.match(modalStyles, /overscroll-behavior:\s*contain/);
 });
 
@@ -81,14 +87,20 @@ test("customer, reservation and admin forms use the shared modal primitive", () 
   // estilos consomem tokens --ros-* diretos — sem shim local de --accent.
   assert.match(modal, /data-ui-version="2"/);
   assert.doesNotMatch(customerStyles, /--accent:\s*var\(--ros-brand/);
-  assert.match(customerStyles, /\.cust-modal-v2\.ds-modal\s*\{[\s\S]*?width:\s*min\(640px, 100%\)/);
+  assert.match(
+    customerStyles,
+    /\.cust-modal-v2\.ds-modal\s*\{[\s\S]*?width:\s*min\(640px, 100%\)/,
+  );
 });
 
 test("modifier and waiter dialogs keep actions outside their scrollable bodies", () => {
   assert.match(modifiers, /className="modifier-dialog-v2"/);
   assert.match(modifiers, /form=\{modifierFormId\}/);
   assert.match(modifiers, /chromeless/);
-  assert.match(modifierStyles, /max-height:\s*min\(820px, calc\(100dvh - 24px\)\)/);
+  assert.match(
+    modifierStyles,
+    /max-height:\s*min\(820px, calc\(100dvh - 24px\)\)/,
+  );
 
   assert.match(waiterSheet, /<Modal/);
   assert.match(waiterSheet, /footerClassName="wt-sheet-foot"/);
@@ -114,16 +126,20 @@ test("modifier and waiter dialogs keep actions outside their scrollable bodies",
   );
 });
 
-test("platform drill-down is a portal drawer with a contained scroll region", () => {
-  assert.match(platform, /import \{ createPortal \} from "react-dom"/);
-  assert.match(platform, /useDialogLifecycle\(tenantDrawerRef, closeTenant/);
-  assert.match(platform, /ref=\{tenantDrawerRef\}/);
-  assert.match(platform, /role="dialog"/);
-  assert.match(platform, /aria-modal="true"/);
-  assert.match(platform, /aria-labelledby="platform-tenant-title"/);
+test("platform tenant content is a page with browser navigation; secret dialogs keep the shared primitive", async () => {
+  assert.doesNotMatch(
+    platform,
+    /createPortal|tenantDrawerRef|pc-drawer-scroll/,
+  );
+  assert.match(platform, /id="pa-main"/);
+  assert.match(platform, /ref=\{heading\} tabIndex=\{-1\}/);
+  assert.match(platform, /className="pa-client-nav"/);
   assert.match(platform, /data-ui-version="2"/);
-  assert.match(platform, /className="pc-drawer-scroll"/);
-  assert.match(platformStyles, /grid-template-rows:\s*auto auto minmax\(0, 1fr\)/);
-  assert.match(platformStyles, /height:\s*calc\(100dvh - 24px\)/);
-  assert.match(platformStyles, /\.pc-drawer-scroll\s*\{[\s\S]*?overflow:\s*auto/);
+  assert.match(platformStyles, /\.pa-client-layout/);
+  const people = await read("../pages/PlatformPeoplePage.tsx");
+  assert.match(people, /<Modal/);
+  assert.match(people, /<ConfirmDialog/);
+  const activity = await read("../pages/PlatformActivityPage.tsx");
+  assert.match(activity, /useDialogLifecycle\(universeRef/);
+  assert.match(activity, /role="dialog"\s+aria-modal="true"/);
 });

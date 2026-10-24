@@ -30,6 +30,7 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { PLATFORM_BROWSER_PAGES, platformBrowserFixtures } from "./lib/platform-browser-fixture.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import {
   mkdir,
@@ -69,6 +70,7 @@ import {
   createEvidenceFingerprints,
   createShardEvidenceDocument,
   parseBrowserQualityOptions,
+  selectBrowserQualityScope,
   partitionBrowserQualityCases,
   progressLine,
   WEB_BROWSER_ACCESSIBILITY_CHECKS,
@@ -191,14 +193,7 @@ const testedPages = [
     readySelector: ".wt-checkout-page",
     waiterMobileOnly: true,
   },
-  {
-    path: "/platform",
-    readySelector: "h1.pc-title",
-  },
-  {
-    path: "/platform/tenants/quality-tenant/plan",
-    readySelector: "#pt-plan-title",
-  },
+  ...PLATFORM_BROWSER_PAGES,
 ];
 /**
  * `phone: true` marca as larguras abaixo de ADMIN_MIN_WIDTH (768) —
@@ -297,14 +292,8 @@ async function main() {
   requestedTheme = options.theme;
   visualBaselinePath = visualBaselinePaths[requestedTheme];
   updateVisualBaseline = options.updateBaseline;
-  const auditedPages = options.requestedRoutes.length
-    ? testedPages.filter((page) => options.requestedRoutes.includes(page.path))
-    : testedPages;
-  const auditedViewports = options.requestedViewports.length
-    ? viewports.filter((viewport) =>
-        options.requestedViewports.includes(viewport.name),
-      )
-    : viewports;
+  const { pages: auditedPages, viewports: auditedViewports } =
+    selectBrowserQualityScope(testedPages, viewports, options);
   const scopedCaseMatrix = buildBrowserQualityCaseMatrix(
     auditedPages,
     auditedViewports,
@@ -541,6 +530,24 @@ async function main() {
               ? visualArtifactsDirectory
               : null,
         });
+    report.selection = {
+      requestedRoutes: options.requestedRoutes,
+      requestedViewports: options.requestedViewports,
+      assignedCaseIds: auditCases.map((entry) => entry.id),
+      executedCaseIds: results.map(
+        (entry) => `${entry.viewport}:${entry.path}`,
+      ),
+      executedRoutes: [...new Set(results.map((entry) => entry.path))],
+    };
+    assert(
+      results.length === auditCases.length,
+      "WEB_BROWSER_REQUESTED_EXECUTED_MISMATCH",
+    );
+    assert(
+      JSON.stringify(report.selection.assignedCaseIds) ===
+        JSON.stringify(report.selection.executedCaseIds),
+      "WEB_BROWSER_CASE_IDENTITY_MISMATCH",
+    );
     console.log(JSON.stringify(report, null, 2));
 
     void browserOutput;
@@ -659,7 +666,7 @@ async function withCaseDeadline(caseDefinition, work) {
  * do caso /app/settings — e, no desktop, tambem no 1280x800 do desenho.
  *
  * Por que dentro do caso /app/settings e nao uma linha nova da matriz: a
- * matriz canonica (185 por tema) e o contrato do pipeline de promocao GO
+ * matriz canonica (269 por tema) e o contrato do pipeline de promocao GO
  * (manifesto, agregador, testes), e cada linha nova exige baseline estrutural
  * revisada por gente. A passada nao muda a baseline: ela roda depois da
  * captura estrutural da pagina padrao, e cada falha sai com o nome do estado.
@@ -4520,27 +4527,7 @@ function authenticatedQualityFixtureScript() {
       openRegisters: 1,
     },
     "/api/platform/background-jobs/dead-letter": [],
-    // FALTA DE PROPOSITO, E ELA CUSTA COBERTURA — leia antes de "consertar".
-    //
-    // O posto de comando le `/dead-letter/summary` desde 30/08/2026 (faixa de
-    // veredito + bloco de acao). Sem a chave o fixture responde 503, e a tela
-    // tem DUAS verdades: durante ~1,3s (`retry: 1` com recuo de 1s em
-    // providers.tsx) o veredito e `is-neutral` e o bloco de acao e um esqueleto
-    // de 44px; assentada, a MESMA tela e `is-success` com um alerta e um botao
-    // "Tentar novamente". A foto estrutural cai dentro dessa janela, entao
-    // /platform e a gaveta de plano sao medidas CARREGANDO.
-    //
-    // Servir a rota (medido em 30/08/2026 com o retrato calmo:
-    // `awaitingHumanGroups: 0`, `scanExhausted: true`) conserta isso e ACENDE
-    // um defeito que estava escondido atras dela: em tablet-portrait o
-    // /platform pula 0,147 de CLS (teto 0,1) quando o esqueleto da carteira
-    // colapsa — `#pc-wallet` de 370px para 162px, arrastando `pc-grid`,
-    // `pc-kpis` e o bloco de acao para cima. O pulo JA EXISTE hoje (medido
-    // 0,189 sem a chave, 0,176 com ela); o que muda e o instante em que a
-    // sonda amostra. Reprovar por CLS pula a avaliacao de baseline inteira
-    // (ver `main`), o que voltaria a cegar o portao — entao a chave so entra
-    // junto do conserto do esqueleto da carteira e do redimensionamento de
-    // `pc-grid`, e essa dupla e decisao do dono.
+    // The shared Platform fixture below supplies a completed DLQ summary.
     "/api/platform/tenants/quality-tenant": {
       ...qualityTenant,
       branches: [
@@ -4869,6 +4856,7 @@ function authenticatedQualityFixtureScript() {
     expiresAt: "2026-09-26T12:02:00.000Z",
     hints: [],
   };
+  Object.assign(fixtures, platformBrowserFixtures());
   const serialized = JSON.stringify(fixtures);
   const serializedStorefront = JSON.stringify(storefrontQualityFixtureVariants());
   const serializedWaiter = JSON.stringify(waiterFixtures);
@@ -10504,48 +10492,125 @@ async function browserInteractionAudit(pathname) {
     }
   }
 
-  if (pathname === "/platform") {
-    const platformClient = await waitFor(() =>
-      document.querySelector(".pc-client"),
+  if (pathname.startsWith("/platform")) {
+    const heading = document.querySelector(".pa-page-heading h1");
+    const main = document.querySelector("#pa-main");
+    const bounds = rect(main);
+    const tenantRoute = pathname.startsWith("/platform/tenants/");
+    const selected = document.querySelector(
+      '.pa-client-nav a[aria-current="page"]',
     );
-    await auditDialogLifecycle({
-      name: "platform-tenant",
-      opener: platformClient,
-      dialogSelector: '.pc-drawer[role="dialog"][aria-modal="true"]',
-    });
-  }
-
-  if (pathname === "/platform/tenants/quality-tenant/plan") {
-    const drawer = document.querySelector(
-      '.pc-drawer[role="dialog"][aria-modal="true"]',
+    const links = [...document.querySelectorAll(".pa-client-nav a")];
+    const expectedTabs = [
+      "summary",
+      "plan",
+      "billing",
+      "onboarding",
+      "integrations",
+      "data-health",
+      "ifood-orders",
+      "impact",
+      "people",
+      "account",
+    ];
+    const targetCorrect =
+      !tenantRoute ||
+      (selected?.getAttribute("href") === pathname &&
+        links.length === expectedTabs.length &&
+        expectedTabs.every((tab) =>
+          links.some(
+            (link) =>
+              link.getAttribute("href") ===
+              `/platform/tenants/quality-tenant/${tab}`,
+          ),
+        ) &&
+        heading?.textContent.includes("Restaurante Qualidade"));
+    const contentContained = Boolean(
+      bounds && bounds.left >= -1 && bounds.right <= innerWidth + 1,
     );
-    const drawerRect = rect(drawer);
-    const scrollRegion = drawer?.querySelector(".pc-drawer-scroll");
-    const drawerContained = Boolean(
-      drawerRect &&
-      drawerRect.top >= -1 &&
-      drawerRect.left >= -1 &&
-      drawerRect.right <= window.innerWidth + 1 &&
-      drawerRect.bottom <= window.innerHeight + 1,
-    );
-    const drawerScrollable =
-      scrollRegion instanceof HTMLElement &&
-      ["auto", "scroll"].includes(getComputedStyle(scrollRegion).overflowY);
     result.checks.push({
-      name: "platform-tenant-route-drawer",
-      drawerRect,
-      drawerContained,
-      drawerScrollable,
-      focusInside:
-        drawer instanceof HTMLElement &&
-        drawer.contains(document.activeElement),
+      name: "platform-page-target-and-navigation",
+      path: location.pathname,
+      targetCorrect,
+      contentContained,
+      localLinks: links.length,
     });
-    if (!drawerContained)
-      failures.push("platform tenant route drawer escapes the viewport");
-    if (!drawerScrollable)
-      failures.push(
-        "platform tenant route drawer has no internal scroll region",
+    if (!targetCorrect)
+      failures.push("platform tenant target or local navigation is incorrect");
+    if (!contentContained)
+      failures.push("platform page content escapes viewport width");
+    const required = [
+      "/api/platform/tenants",
+      "/api/platform/overview",
+      "/api/platform/background-jobs/dead-letter/summary",
+    ];
+    for (const path of required) {
+      if (
+        !(await waitFor(() =>
+          globalThis.__restaurantOsQuality?.requests.some(
+            (request) => request.path === path && request.status === 200,
+          ),
+        ))
+      )
+        failures.push(`platform required read did not finish: ${path}`);
+    }
+    if (pathname === "/platform/clients") {
+      const trigger = await waitFor(() =>
+        document.querySelector("#pa-client-quality-tenant"),
       );
+      trigger?.focus();
+      trigger?.click();
+      const opened = await waitFor(
+        () =>
+          location.pathname === "/platform/tenants/quality-tenant/summary" &&
+          document.querySelector(".pa-overview-grid"),
+      );
+      const focused =
+        document.activeElement ===
+        document.querySelector(".pa-page-heading h1");
+      document.querySelector(".pa-back")?.click();
+      const restored = await waitFor(
+        () =>
+          location.pathname === pathname &&
+          document.activeElement?.id === "pa-client-quality-tenant",
+      );
+      result.checks.push({
+        name: "platform-client-page-return",
+        opened: Boolean(opened),
+        headingFocused: focused,
+        triggerRestored: Boolean(restored),
+      });
+      if (!opened || !focused || !restored)
+        failures.push(
+          "platform client navigation lost heading focus or return context",
+        );
+    } else if (tenantRoute) {
+      const alternate = links.find((link) => link !== selected);
+      alternate?.click();
+      const moved = await waitFor(
+        () =>
+          location.pathname === alternate?.getAttribute("href") &&
+          document.activeElement ===
+            document.querySelector(".pa-page-heading h1"),
+      );
+      document.querySelector(`.pa-client-nav a[href="${pathname}"]`)?.click();
+      const returned = await waitFor(
+        () =>
+          location.pathname === pathname &&
+          document
+            .querySelector('.pa-client-nav a[aria-current="page"]')
+            ?.getAttribute("href") === pathname,
+      );
+      result.checks.push({
+        name: "platform-local-route-focus",
+        moved: Boolean(moved),
+        returned: Boolean(returned),
+      });
+      if (!moved || !returned)
+        failures.push(
+          "platform local navigation did not preserve route and heading focus",
+        );
+    }
   }
 
   return result;

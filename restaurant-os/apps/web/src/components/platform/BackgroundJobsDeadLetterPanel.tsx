@@ -1,15 +1,21 @@
-import { DialogPresence } from "../../ui/dialog-presence";
+import { useAuth } from "../../auth/use-auth";
+import { authenticationContextReady } from "../../lib/authentication-transition";
+import { authorizationFingerprint } from "../../lib/authorization-session";
 import { operatorErrorMessage } from "../../lib/operator-error";
+import { platformReadPresentation } from "../../lib/platform-read-presentation";
+import { usePlatformReadDenied } from "./platform-panel-read";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   CheckCircle2,
+  ArrowLeft,
+  Search,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
   Trash2,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   formatDateTime as formatCanonicalDateTime,
@@ -23,7 +29,7 @@ import {
   type BackgroundDeadLetterVerdict,
   type PlatformBackgroundDeadLetter,
 } from "../../lib/api";
-import { Button, Input, Modal, Select } from "../../ui/components";
+import { Button, Input, Select } from "../../ui/components";
 import "./background-jobs-dead-letter.css";
 
 /** Assinatura minima de traducao aceita pelos helpers (t do react-i18next). */
@@ -39,6 +45,18 @@ type DeadLetterGroup = {
 
 /** Acao que o operador pode executar por grupo direto desta tela. */
 type ResolutionAction = "redrive" | "discard";
+
+function commandAvailable(
+  preview: BackgroundDeadLetterResolutionPreview | undefined,
+  action: ResolutionAction,
+): boolean {
+  return (
+    Boolean(preview?.commandAvailability?.[action]?.available) &&
+    Boolean(
+      action === "redrive" ? preview?.redriveEnabled : preview?.discardEnabled,
+    )
+  );
+}
 
 const categoryKeys: Record<BackgroundDeadLetterDiscardCategory, string> = {
   DEPLOYMENT_VERSION_SKEW: "platformPage.dlq.categories.deploymentVersionSkew",
@@ -166,7 +184,7 @@ function dateTime(t: Translator, locale: string, value: string): string {
     return formatCanonicalDateTime(
       parseExplicitInstant(value),
       { locale, timeZone: "UTC" },
-      { dateStyle: "short", timeStyle: "medium", timeZoneName: "short" },
+      { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "short" },
     );
   } catch {
     return t("platformPage.dlq.timeUnavailable");
@@ -192,18 +210,18 @@ function ResolutionPreview({
     }),
     {},
   );
-  const enabled =
-    action === "redrive" ? preview.redriveEnabled : preview.discardEnabled;
+  const enabled = commandAvailable(preview, action);
 
   return (
     <div className="pc-dlq-preview">
       {!enabled && (
-        <div className="pc-dlq-error" role="alert">
+        <div className="pc-dlq-warning" role="status">
           <AlertTriangle size={15} />{" "}
           {t(
-            action === "redrive"
-              ? "platformPage.dlq.preview.redriveKillSwitchOff"
-              : "platformPage.dlq.preview.killSwitchOff",
+            preview.commandAvailability?.[action]?.code ===
+              "TRANSACTIONAL_ADMIN_CONTRACT_PENDING"
+              ? "platformPage.dlq.preview.commandNotReleased"
+              : "platformPage.dlq.preview.availabilityUnknown",
           )}
         </div>
       )}
@@ -284,6 +302,28 @@ function ResolutionPreview({
 }
 
 export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
+  const auth = useAuth();
+  const { t } = useTranslation();
+  const allowed = Boolean(
+    auth.token &&
+    auth.user?.isSuperAdmin &&
+    !auth.user.supportSession &&
+    !auth.loading &&
+    authenticationContextReady(auth.user),
+  );
+  const owner = `${auth.sessionVersion}:${auth.authorizationIdentity}:${auth.user ? authorizationFingerprint(auth.user) : ""}`;
+  if (!allowed)
+    return <p role="status">{t("platformPage.tenant.read.denied")}</p>;
+  return <DeadLetterInspection key={owner} token={token} readScope={owner} />;
+}
+
+function DeadLetterInspection({
+  token,
+  readScope,
+}: {
+  token: string;
+  readScope: string;
+}) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<DeadLetterGroup | null>(null);
@@ -293,6 +333,14 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
   const [reason, setReason] = useState("");
   const [typedConfirmation, setTypedConfirmation] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const inspectionHeading = useRef<HTMLHeadingElement>(null);
+  const inspectionTrigger = useRef<HTMLButtonElement | null>(null);
+  const inspectionGroupKey = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (selected) inspectionHeading.current?.focus();
+    else if (inspectionTrigger.current?.isConnected)
+      inspectionTrigger.current.focus();
+  }, [selected]);
   /**
    * A acao NASCE do veredito, mas continua editavel: o classificador julga o
    * envelope, quem responde pelo descarte e a pessoa. `quarantine` cai em
@@ -302,28 +350,35 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
   const [action, setAction] = useState<ResolutionAction>("discard");
 
   const deadLettersQuery = useQuery({
-    queryKey: ["platform-background-dead-letter"],
-    queryFn: () => api.platformBackgroundDeadLetters(token, 100),
+    queryKey: ["platform-background-dead-letter", readScope],
+    queryFn: ({ signal }) =>
+      api.platformBackgroundDeadLetters(token, 100, signal),
     enabled: Boolean(token),
     refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
   });
-  const groups = useMemo(
-    () => groupDeadLetters(deadLettersQuery.data ?? []),
-    [deadLettersQuery.data],
-  );
+  const listPresentation = platformReadPresentation(deadLettersQuery);
+  const listDenied = usePlatformReadDenied(deadLettersQuery, ["platform-background-dead-letter", readScope]);
+  const entries = listDenied ? undefined : deadLettersQuery.data;
+  const groups = useMemo(() => groupDeadLetters(entries ?? []), [entries]);
   const selectedId = selected?.primary.id ?? null;
   const previewQuery = useQuery({
-    queryKey: ["platform-background-dead-letter-preview", selectedId],
-    queryFn: () => {
+    queryKey: [
+      "platform-background-dead-letter-preview",
+      readScope,
+      selectedId,
+    ],
+    queryFn: ({ signal }) => {
       if (!selectedId) {
         throw new Error(t("platformPage.dlq.errors.envelopeWithoutIdentity"));
       }
-      return api.platformBackgroundDeadLetterPreview(token, selectedId);
+      return api.platformBackgroundDeadLetterPreview(token, selectedId, signal);
     },
-    enabled: Boolean(token && selectedId),
+    enabled: Boolean(token && selectedId && !listDenied),
     retry: false,
     refetchOnWindowFocus: false,
   });
+  const previewDenied = usePlatformReadDenied(previewQuery, ["platform-background-dead-letter-preview", readScope, selectedId]);
 
   const resolved = (result: {
     alreadyResolved: boolean;
@@ -351,7 +406,16 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
     mutationFn: async () => {
       const deadLetterId = selected?.primary.id;
       const preview = previewQuery.data;
-      if (!deadLetterId || !preview || !category) {
+      if (
+        !deadLetterId ||
+        !preview ||
+        !category ||
+        listDenied ||
+        previewDenied ||
+        !previewQuery.isSuccess ||
+        previewQuery.isFetching ||
+        !commandAvailable(preview, "discard")
+      ) {
         throw new Error(t("platformPage.dlq.errors.previewIncomplete"));
       }
       return api.platformDiscardBackgroundDeadLetter(token, deadLetterId, {
@@ -376,7 +440,15 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
     mutationFn: async () => {
       const deadLetterId = selected?.primary.id;
       const preview = previewQuery.data;
-      if (!deadLetterId || !preview) {
+      if (
+        !deadLetterId ||
+        !preview ||
+        listDenied ||
+        previewDenied ||
+        !previewQuery.isSuccess ||
+        previewQuery.isFetching ||
+        !commandAvailable(preview, "redrive")
+      ) {
         throw new Error(t("platformPage.dlq.errors.previewIncomplete"));
       }
       return api.platformRedriveBackgroundDeadLetter(token, deadLetterId, {
@@ -393,12 +465,18 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
   });
 
   const pending = discard.isPending || redrive.isPending;
-  const preview = previewQuery.data;
+  const preview =
+    listDenied || previewDenied
+      ? undefined
+      : previewQuery.data;
   const expectedConfirmation =
     action === "redrive" ? preview?.redriveConfirmation : preview?.confirmation;
-  const actionEnabled = Boolean(
-    action === "redrive" ? preview?.redriveEnabled : preview?.discardEnabled,
-  );
+  const actionEnabled =
+    !listDenied &&
+    !previewDenied &&
+    previewQuery.isSuccess &&
+    !previewQuery.isFetching &&
+    commandAvailable(preview, action);
   const canConfirm =
     actionEnabled &&
     // A categoria continua obrigatoria SO no descarte: reprocessar nao tem
@@ -407,14 +485,11 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
     Boolean(expectedConfirmation) &&
     typedConfirmation.trim() === expectedConfirmation &&
     reason.trim().length >= 8 &&
+    reason.trim().length <= 200 &&
     !pending;
 
   return (
-    <section
-      className="ds-card pc-dlq"
-      aria-labelledby="pc-dlq-title"
-      aria-live="polite"
-    >
+    <section className="ds-card pc-dlq" aria-labelledby="pc-dlq-title">
       <div className="pc-dlq-head">
         <div>
           <div className="pc-dlq-title-row">
@@ -422,11 +497,11 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
               <ShieldAlert size={17} />
             </span>
             <strong id="pc-dlq-title">{t("platformPage.dlq.title")}</strong>
-            <span
-              className={`pc-dlq-count ${groups.length > 0 ? "is-alert" : "is-clear"}`}
-            >
-              {t("platformPage.dlq.groups", { count: groups.length })}
-            </span>
+            {entries && (
+              <span className="pc-dlq-count">
+                {t("platformPage.dlq.groups", { count: groups.length })}
+              </span>
+            )}
           </div>
           <p>{t("platformPage.dlq.description")}</p>
         </div>
@@ -441,19 +516,42 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
         </Button>
       </div>
 
+      <p className="pc-dlq-read-state" role="status" aria-live="polite">
+        {entries
+          ? t("platformPage.dlq.sample", { count: entries.length, limit: 100 })
+          : listPresentation.loading
+            ? t("platformPage.dlq.loading")
+            : t("platformPage.dlq.readUnavailable")}
+        {entries && deadLettersQuery.dataUpdatedAt > 0 && (
+          <span>
+            {t("platformPage.dlq.readAt", {
+              date: dateTime(
+                t,
+                i18n.resolvedLanguage ?? i18n.language,
+                new Date(deadLettersQuery.dataUpdatedAt).toISOString(),
+              ),
+            })}
+          </span>
+        )}
+      </p>
+      {listPresentation.failed && (
+        <div className="pc-dlq-error" role="alert">
+          <AlertTriangle size={15} />
+          {entries
+            ? t("platformPage.dlq.previousReading")
+            : errorMessage(t, deadLettersQuery.error)}
+        </div>
+      )}
+
       {notice && (
         <div className="pc-dlq-notice" role="status">
           <CheckCircle2 size={15} /> {notice}
         </div>
       )}
 
-      {deadLettersQuery.isLoading ? (
+      {selected && !listDenied ? null : listPresentation.loading ? (
         <div className="pc-dlq-state">{t("platformPage.dlq.loading")}</div>
-      ) : deadLettersQuery.isError ? (
-        <div className="pc-dlq-error" role="alert">
-          <AlertTriangle size={15} /> {errorMessage(t, deadLettersQuery.error)}
-        </div>
-      ) : groups.length === 0 ? (
+      ) : !entries ? null : groups.length === 0 ? (
         <div className="pc-dlq-empty">
           <CheckCircle2 size={20} />
           <div>
@@ -465,11 +563,11 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
         <div className="pc-dlq-list">
           {groups.map((group) => {
             const data = group.primary.data;
-            const actionable = Boolean(
-              group.primary.id && data && group.primary.actionable,
-            );
+            const inspectable = Boolean(group.primary.id && data);
             return (
-              <article className="pc-dlq-row" key={group.key}>
+              <article className="pc-dlq-row" key={group.key} ref={(element) => {
+                if (group.key === inspectionGroupKey.current) inspectionTrigger.current = element?.querySelector<HTMLButtonElement>("button") ?? null;
+              }}>
                 <div className="pc-dlq-row-main">
                   <div className="pc-dlq-job">
                     <span>
@@ -514,10 +612,12 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
                 </div>
                 <Button
                   size="sm"
-                  variant="danger-outline"
-                  icon={<Trash2 size={14} />}
-                  disabled={!actionable}
-                  onClick={() => {
+                  variant="secondary"
+                  icon={<Search size={14} />}
+                  disabled={!inspectable}
+                  onClick={(event) => {
+                    inspectionGroupKey.current = group.key;
+                    inspectionTrigger.current = event.currentTarget;
                     setNotice(null);
                     setSelected(group);
                     setCategory("");
@@ -544,49 +644,29 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
         </div>
       )}
 
-      <DialogPresence>{selected && (
-        <Modal
-          title={t("platformPage.dlq.modal.title")}
-          subtitle={t("platformPage.dlq.modal.subtitle")}
-          icon={<ShieldAlert size={18} />}
-          size="md"
-          onClose={() => {
-            if (!pending) setSelected(null);
-          }}
-          footer={
-            <>
-              <Button
-                variant="ghost"
-                disabled={pending}
-                onClick={() => setSelected(null)}
-              >
-                {t("platformPage.common.cancel")}
-              </Button>
-              <Button
-                variant={action === "redrive" ? "primary" : "danger"}
-                icon={
-                  action === "redrive" ? (
-                    <RotateCcw size={15} />
-                  ) : (
-                    <Trash2 size={15} />
-                  )
-                }
-                disabled={!canConfirm}
-                onClick={() =>
-                  action === "redrive" ? redrive.mutate() : discard.mutate()
-                }
-              >
-                {pending
-                  ? t("platformPage.dlq.modal.confirming")
-                  : t(
-                      action === "redrive"
-                        ? "platformPage.dlq.modal.confirmRedrive"
-                        : "platformPage.dlq.modal.confirm",
-                    )}
-              </Button>
-            </>
-          }
+      {selected && !listDenied && (
+        <section
+          className="pc-dlq-inspection"
+          aria-labelledby="pc-dlq-inspection-title"
         >
+          <header className="pc-dlq-inspection-head">
+            <Button
+              variant="ghost"
+              icon={<ArrowLeft size={16} />}
+              disabled={pending}
+              onClick={() => setSelected(null)}
+            >
+              {t("platformPage.dlq.backToSample")}
+            </Button>
+            <h3
+              id="pc-dlq-inspection-title"
+              ref={inspectionHeading}
+              tabIndex={-1}
+            >
+              {t("platformPage.dlq.modal.title")}
+            </h3>
+            <p>{t("platformPage.dlq.modal.subtitle")}</p>
+          </header>
           <div className="pc-dlq-dialog">
             {previewQuery.isLoading ? (
               <div className="pc-dlq-state" role="status">
@@ -596,9 +676,16 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
               <div className="pc-dlq-error" role="alert">
                 <AlertTriangle size={15} />{" "}
                 {errorMessage(t, previewQuery.error)}
+                <Button
+                  variant="ghost"
+                  onClick={() => void previewQuery.refetch()}
+                  disabled={previewQuery.isFetching}
+                >
+                  {t("platformPage.common.retry")}
+                </Button>
               </div>
-            ) : previewQuery.data ? (
-              <ResolutionPreview preview={previewQuery.data} action={action} />
+            ) : preview ? (
+              <ResolutionPreview preview={preview} action={action} />
             ) : null}
             <div className="pc-dlq-warning">
               <AlertTriangle size={17} />
@@ -606,26 +693,11 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
             </div>
             <Select
               label={t("platformPage.dlq.modal.actionLabel")}
-              required
               value={action}
               onChange={(event) => {
                 setAction(event.target.value as ResolutionAction);
-                // Trocar a acao troca o codigo exigido: manter o texto
-                // digitado deixaria o botao habilitado com a confirmacao da
-                // OUTRA acao.
                 setTypedConfirmation("");
               }}
-              hint={
-                preview?.groupVerdict
-                  ? t("platformPage.dlq.modal.actionHint", {
-                      action: t(
-                        recommendedActionKeys[
-                          preview.groupVerdict.recommendedAction
-                        ],
-                      ),
-                    })
-                  : undefined
-              }
             >
               <option value="redrive">
                 {t("platformPage.dlq.modal.actionRedrive")}
@@ -634,65 +706,92 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
                 {t("platformPage.dlq.modal.actionDiscard")}
               </option>
             </Select>
-            {action === "discard" && (
-              <Select
-                label={t("platformPage.dlq.modal.categoryLabel")}
-                required
-                value={category}
-                onChange={(event) =>
-                  setCategory(
-                    event.target.value as BackgroundDeadLetterDiscardCategory,
-                  )
-                }
-                hint={
-                  preview?.groupVerdict?.suggestedDiscardCategory
-                    ? t("platformPage.dlq.modal.categoryHint", {
-                        category: t(
-                          categoryKeys[
-                            preview.groupVerdict.suggestedDiscardCategory
-                          ],
-                        ),
-                      })
-                    : undefined
-                }
-              >
-                <option value="">
-                  {t("platformPage.dlq.modal.categoryPlaceholder")}
-                </option>
-                {Object.entries(categoryKeys).map(([value, labelKey]) => (
-                  <option value={value} key={value}>
-                    {t(labelKey)}
-                  </option>
-                ))}
-              </Select>
+            {actionEnabled && (
+              <>
+                {action === "discard" && (
+                  <Select
+                    label={t("platformPage.dlq.modal.categoryLabel")}
+                    required
+                    value={category}
+                    onChange={(event) =>
+                      setCategory(
+                        event.target
+                          .value as BackgroundDeadLetterDiscardCategory,
+                      )
+                    }
+                    hint={
+                      preview?.groupVerdict?.suggestedDiscardCategory
+                        ? t("platformPage.dlq.modal.categoryHint", {
+                            category: t(
+                              categoryKeys[
+                                preview.groupVerdict.suggestedDiscardCategory
+                              ],
+                            ),
+                          })
+                        : undefined
+                    }
+                  >
+                    <option value="">
+                      {t("platformPage.dlq.modal.categoryPlaceholder")}
+                    </option>
+                    {Object.entries(categoryKeys).map(([value, labelKey]) => (
+                      <option value={value} key={value}>
+                        {t(labelKey)}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+                <Input
+                  label={t("platformPage.dlq.modal.reasonLabel")}
+                  required
+                  minLength={8}
+                  maxLength={200}
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  placeholder={t("platformPage.dlq.modal.reasonPlaceholder")}
+                  hint={t("platformPage.dlq.modal.reasonHint", {
+                    count: reason.trim().length,
+                  })}
+                />
+                <Input
+                  label={t("platformPage.dlq.modal.confirmationLabel")}
+                  required
+                  value={typedConfirmation}
+                  onChange={(event) => setTypedConfirmation(event.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  hint={
+                    expectedConfirmation
+                      ? t("platformPage.dlq.modal.confirmationHint", {
+                          code: expectedConfirmation,
+                        })
+                      : t("platformPage.dlq.modal.confirmationWaiting")
+                  }
+                />
+                <Button
+                  variant={action === "redrive" ? "primary" : "danger"}
+                  icon={
+                    action === "redrive" ? (
+                      <RotateCcw size={15} />
+                    ) : (
+                      <Trash2 size={15} />
+                    )
+                  }
+                  disabled={!canConfirm}
+                  onClick={() =>
+                    action === "redrive" ? redrive.mutate() : discard.mutate()
+                  }
+                >
+                  {pending
+                    ? t("platformPage.dlq.modal.confirming")
+                    : t(
+                        action === "redrive"
+                          ? "platformPage.dlq.modal.confirmRedrive"
+                          : "platformPage.dlq.modal.confirm",
+                      )}
+                </Button>
+              </>
             )}
-            <Input
-              label={t("platformPage.dlq.modal.reasonLabel")}
-              required
-              minLength={8}
-              maxLength={200}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              placeholder={t("platformPage.dlq.modal.reasonPlaceholder")}
-              hint={t("platformPage.dlq.modal.reasonHint", {
-                count: reason.trim().length,
-              })}
-            />
-            <Input
-              label={t("platformPage.dlq.modal.confirmationLabel")}
-              required
-              value={typedConfirmation}
-              onChange={(event) => setTypedConfirmation(event.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              hint={
-                expectedConfirmation
-                  ? t("platformPage.dlq.modal.confirmationHint", {
-                      code: expectedConfirmation,
-                    })
-                  : t("platformPage.dlq.modal.confirmationWaiting")
-              }
-            />
             {(discard.isError || redrive.isError) && (
               <div className="pc-dlq-error" role="alert">
                 <AlertTriangle size={15} />{" "}
@@ -700,8 +799,8 @@ export function BackgroundJobsDeadLetterPanel({ token }: { token: string }) {
               </div>
             )}
           </div>
-        </Modal>
-      )}</DialogPresence>
+        </section>
+      )}
     </section>
   );
 }

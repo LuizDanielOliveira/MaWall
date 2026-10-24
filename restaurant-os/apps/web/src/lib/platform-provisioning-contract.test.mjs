@@ -62,10 +62,12 @@ const read = (relative) =>
 const has = (source, needle) =>
   source.replace(/\r\n/g, "\n").includes(needle.replace(/\r\n/g, "\n"));
 
-const platformPage = read("../pages/PlatformAccountsPage.tsx");
+const platformPage = read("../pages/PlatformProvisioningPage.tsx");
+const shared = read("../pages/platform-page-shared.tsx");
+const people = read("../pages/PlatformPeoplePage.tsx");
 const tenantPanels = read("../components/platform/PlatformTenantPanels.tsx");
 const apiClient = read("./api.ts");
-const platformV2Css = read("../features/platform/platform-v2.css");
+const platformV2Css = read("../pages/platform-accounts.css");
 const ptBR = readCatalogSource("pt-BR");
 const enUS = readCatalogSource("en-US");
 
@@ -158,253 +160,110 @@ test("storage bloqueado nao derruba o provisionamento", () => {
   assert.ok(resolveProvisionRunKey(null, form).onboardingRunId.length >= 8);
 });
 
-test("o console manda o onboardingRunId e trata activation nulo", () => {
-  // O contrato do cliente HTTP: a chave e obrigatoria e `activation` pode ser
-  // nulo (replay de conta cujo dono ja definiu a senha).
-  assert.ok(has(apiClient, "onboardingRunId: string;"));
-  assert.ok(
-    has(
-      apiClient,
-      `      activation: {
-        expiresAt: string;
-        actionUrl: string;
-      } | null;`,
-    ),
-    "activation nulo precisa estar no TIPO, senao o recibo quebra com TypeError",
-  );
-  assert.ok(has(apiClient, "replayed: boolean;"));
-  assert.ok(
-    has(
-      apiClient,
-      "platformProvisionRun(token: string, onboardingRunId: string)",
-    ),
-    "sem a leitura do run nao existe saida do estado 'nao sei se criou'",
-  );
-
-  // A pagina gera a chave ANTES do POST e a envia.
-  assert.ok(has(platformPage, "resolveProvisionRunKey(runStorage(), form)"));
-  assert.ok(has(platformPage, "onboardingRunId: run.onboardingRunId,"));
-  assert.ok(has(platformPage, "clearProvisionRunKey(runStorage());"));
-
-  // O recibo nao acessa `.actionUrl` sem guarda.
-  assert.ok(
-    !/result\.activation\.actionUrl/.test(platformPage),
-    "acesso direto a activation.actionUrl volta a quebrar no replay",
-  );
-  assert.ok(has(platformPage, "result.activation?.actionUrl ?? null"));
-  assert.ok(has(platformPage, "created.actionUrl && created.expiresAt ?"));
-  assert.ok(
-    has(platformPage, "platformPage.accounts.provision.noInviteNeeded"),
-  );
-
-  // Erro de provisionamento NAO e prova de que nada foi criado: a lista tem de
-  // ser reconsultada tambem no ramo de falha, e o run precisa ser enderecavel.
-  const ramoDeErro = platformPage.slice(
-    platformPage.indexOf("    } catch (err) {\n      setError("),
-    platformPage.indexOf("    } finally {\n      setProvisionPending(false);"),
-  );
-  assert.ok(ramoDeErro.length > 0, "o ramo catch do provisionamento sumiu");
-  assert.ok(has(ramoDeErro, "setPendingRunId(run.onboardingRunId);"));
-  assert.ok(
-    has(
-      ramoDeErro,
-      'queryClient.invalidateQueries({ queryKey: ["platform-tenants"] })',
-    ),
-    "sem invalidar a lista, a conta recem-criada nao aparece e a tela sustenta a mentira",
-  );
-  assert.ok(
-    has(platformPage, 'api.platformProvisionRun(token ?? "", pendingRunId)'),
-  );
-  assert.ok(has(platformPage, "err.status === 404"));
-
-  assert.ok(has(ptBR, "Verificar o que foi criado"));
-  assert.ok(has(ptBR, "Nada foi criado por esta tentativa"));
-  assert.ok(has(enUS, "Check what was created"));
-  assert.ok(has(enUS, "Nothing was created by this attempt"));
+test("memory fallback reuses the run only for the same actor and normalized form", () => {
+  for (const storage of [
+    null,
+    {
+      getItem() {
+        throw Error("blocked");
+      },
+      setItem() {
+        throw Error("blocked");
+      },
+      removeItem() {
+        throw Error("blocked");
+      },
+    },
+  ]) {
+    const first = resolveProvisionRunKey(storage, form, {
+      actorScope: "actor-A",
+    });
+    assert.equal(
+      resolveProvisionRunKey(
+        storage,
+        { ...form, ownerPassword: "changed" },
+        { actorScope: "actor-A", previous: first },
+      ).onboardingRunId,
+      first.onboardingRunId,
+    );
+    assert.notEqual(
+      resolveProvisionRunKey(storage, form, {
+        actorScope: "actor-B",
+        previous: first,
+      }).onboardingRunId,
+      first.onboardingRunId,
+    );
+    assert.notEqual(
+      resolveProvisionRunKey(
+        storage,
+        { ...form, name: "Other" },
+        { actorScope: "actor-A", previous: first },
+      ).onboardingRunId,
+      first.onboardingRunId,
+    );
+    assert.doesNotMatch(JSON.stringify(first), /ownerPassword|changed/);
+  }
 });
-
-test("copiar o link responde, e falha de copia nunca passa por sucesso", () => {
+test("provision preserves run recovery and separates activation from creation", () => {
   assert.ok(
-    !/void navigator\.clipboard\.writeText/.test(platformPage),
-    "o `void` engolia TypeError e rejeicao: a mentira era exatamente essa",
+    platformPage.indexOf("resolveProvisionRunKey(runStorage(), form") <
+      platformPage.indexOf("await api.provisionTenant"),
   );
-  assert.ok(
-    !/navigator\.clipboard\?\./.test(platformPage),
-    "optional chaining troca o erro por undefined silencioso — mesma mentira",
+  assert.match(platformPage, /onboardingRunId: run.onboardingRunId/);
+  assert.match(platformPage, /created.activation \?/);
+  assert.match(platformPage, /noInviteNeeded/);
+  assert.match(
+    platformPage,
+    /finally[\s\S]*invalidatePlatformPortfolioQueries/,
   );
-  // A escrita fica DENTRO do try de uma funcao async: o await cobre o lanco
-  // sincrono (clipboard undefined) e a rejeicao (permissao negada).
-  assert.ok(has(platformPage, "await navigator.clipboard.writeText(value);"));
-  assert.ok(has(platformPage, 'setState("copied");'));
-  assert.ok(has(platformPage, 'setState("failed");'));
-  assert.ok(has(platformPage, 'state === "failed" && ('));
-  assert.ok(has(platformPage, 'className="pc-copy-failed" role="alert"'));
-  // Estado por BOTAO: convite e recuperacao sao segredos distintos.
+  assert.match(
+    platformPage,
+    /err\.status\s*===\s*404\s*\?\s*t\("platformPage.redesign.runNotFound"\)/,
+  );
+  assert.doesNotMatch(platformPage, /runNothingCreated|Nothing was created/);
+  assert.match(platformPage, /setConflictRun\(payloadRun\(err\)\)/);
+  assert.match(platformPage, /inspectPendingRun\(conflictRun\)/);
+  assert.doesNotMatch(
+    platformPage,
+    /currentRun.current\s*=\s*(?:conflictRun|foundRun)/,
+  );
+});
+test("one-time secrets use local state and manual copy fallback", () => {
+  assert.doesNotMatch(platformPage + people, /useMutation|setQueryData/);
+  assert.match(shared, /await navigator.clipboard.writeText\(value\)/);
+  assert.match(shared, /setState\("copied"\)/);
+  assert.match(shared, /setState\("failed"\)/);
+  assert.match(shared, /className="pc-copy-failed" role="alert"/);
   assert.equal(
-    (platformPage.match(/<CopyLinkButton/g) ?? []).length,
+    ((platformPage + people).match(/<CopyLinkButton/g) ?? []).length,
     2,
-    "os dois links de uso unico passam pelo mesmo componente com estado proprio",
   );
-
-  // E o `<code>` precisa ser selecionavel de verdade, senao o proprio texto de
-  // fallback ("copie manualmente") aponta para algo impossivel de copiar.
-  assert.ok(has(platformV2Css, ".pc-action-link code {"));
-  assert.ok(has(platformV2Css, "user-select: all;"));
-  assert.ok(has(platformV2Css, "overflow-wrap: anywhere;"));
-  assert.ok(
-    !/\.pc-action-link code \{[^}]*white-space: nowrap/.test(
-      platformV2Css.replace(/\r\n/g, "\n"),
-    ),
-    "nowrap em fonte minuscula era metade do problema de selecao",
+  assert.match(
+    platformV2Css,
+    /\.pc-action-link code\s*\{[^}]*user-select:\s*all;/,
   );
-
+  assert.match(
+    platformV2Css,
+    /\.pc-action-link code\s*\{[^}]*overflow-wrap:\s*anywhere;/,
+  );
   assert.ok(has(ptBR, "O navegador bloqueou a cópia"));
   assert.ok(has(enUS, "The browser blocked the copy"));
 });
-
-test("falha de leitura nunca vira 'nenhuma conta ainda' nem contagem zero", () => {
-  const lista = platformPage.slice(
-    platformPage.indexOf('<div className="pc-clients-list">'),
-    platformPage.indexOf("ranking.map((c) =>"),
+test("release-disabled integrations preserve the deep link and explain unavailability", () => {
+  assert.match(
+    tenantPanels,
+    /releaseCapabilityQueryPolicy\([\s\S]*"INTEGRATION_WRITES_ENABLED"/,
   );
-  assert.ok(lista.length > 0, "a lista de clientes mudou de forma");
-
-  /*
-   * OS DEGRAUS LEEM A APRESENTACAO DA LEITURA (Beta.8, #420), e nao o estado
-   * cru da consulta. O TanStack apaga `isError` quando o `refetchInterval`
-   * tenta de novo sem dado — e a lista voltava a "carregando" no meio de uma
-   * falha conhecida. `platformReadPresentation` guarda a falha ate uma leitura
-   * dar certo (`platform-read-presentation*.behavior.test.mjs` provam). A
-   * ordem dos degraus e o que este contrato segura: carregando, falhou, vazio.
-   */
-  assert.ok(
-    has(
-      platformPage,
-      "const tenantsRead = platformReadPresentation(tenantsQuery);",
-    ),
+  assert.match(tenantPanels, /enabled: releasePolicy === "mount"/);
+  const start = tenantPanels.indexOf('if (releasePolicy === "unavailable")');
+  const unavailable = tenantPanels.slice(
+    start,
+    tenantPanels.indexOf('if (releasePolicy === "hold"', start),
   );
-  const carregando = lista.indexOf("tenantsRead.loading ?");
-  const erro = lista.indexOf("tenantsRead.failed ?");
-  const vazio = lista.indexOf("tenants.length === 0 ?");
-  assert.ok(carregando >= 0);
-  assert.ok(erro > carregando, "o degrau de erro vem depois do de carregando");
-  assert.ok(
-    vazio > erro,
-    "o EmptyState so pode ser alcancado depois de o erro ser descartado",
-  );
-  assert.ok(has(lista, 'role="alert"'));
-  assert.ok(has(lista, "platformPage.accounts.errors.tenantsLoad"));
-  assert.ok(has(lista, "onClick={() => void tenantsQuery.refetch()}"));
-
-  // A mentira quantitativa do cabecalho: "Clientes — 0 contas" sobrevivia ao
-  // degrau de erro porque o contador esta FORA do ternario.
-  assert.ok(
-    has(
-      platformPage,
-      "const tenantsUnknown = tenantsRead.failed || tenantsRead.loading;",
-    ),
-  );
-  assert.ok(
-    has(
-      platformPage,
-      "tenantsUnknown\n                    ? PLATFORM_KPI_UNKNOWN",
-    ),
-  );
-
-  assert.ok(has(ptBR, "Não foi possível ler a carteira de clientes."));
-  assert.ok(has(enUS, "The customer portfolio could not be read."));
-});
-
-test("os KPIs separam carregando de falhou, e a falha tem saida", () => {
-  // Mesma apresentacao da carteira (#420): a falha conhecida nao vira
-  // "carregando" enquanto o intervalo tenta de novo.
-  assert.ok(
-    has(
-      platformPage,
-      "const overviewRead = platformReadPresentation(overviewQuery);",
-    ),
-  );
-  assert.ok(
-    has(
-      platformPage,
-      '<section className="pc-kpis" aria-busy={overviewRead.loading}>',
-    ),
-    "carregando precisa ser anunciavel; travessao sozinho nao diz nada",
-  );
-  const faixa = platformPage.slice(
-    platformPage.indexOf("{overviewRead.failed && ("),
-    platformPage.indexOf("<BackgroundJobsDeadLetterPanel"),
-  );
-  assert.ok(faixa.length > 0, "falta a faixa de erro do panorama");
-  assert.ok(has(faixa, 'role="alert"'));
-  assert.ok(has(faixa, "platformPage.accounts.errors.overviewLoad"));
-  assert.ok(has(faixa, "onClick={() => void overviewQuery.refetch()}"));
-  assert.ok(
-    has(faixa, "overviewQuery.error instanceof Error"),
-    "o motivo do servidor chega a tela: 401 e 500 nao podem virar a mesma frase",
-  );
-
-  assert.ok(has(ptBR, "Não foi possível ler os indicadores da plataforma."));
-  assert.ok(has(enUS, "The platform indicators could not be read."));
-});
-
-test("capability de release desligada nao se disfarca de falha de carregamento", () => {
-  // O helper, nao o mapa cru: `hold` enquanto o mapa chega, `mount` quando o
-  // servidor nao disse nada (API antiga, erro do proprio mapa). Ler o booleano
-  // direto transformaria "falhou ao ler as flags" em "recurso desligado".
-  assert.ok(
-    has(
-      tenantPanels,
-      `  const releasePolicy = releaseCapabilityQueryPolicy(
-    useEffectiveFeatureFlags(),
-    "INTEGRATION_WRITES_ENABLED",
-  );`,
-    ),
-  );
-  assert.ok(
-    has(tenantPanels, 'enabled: releasePolicy === "mount",'),
-    "com a capability off a consulta nem pode montar: o guard responde 404 de proposito",
-  );
-  const indisponivel = tenantPanels.slice(
-    tenantPanels.indexOf('if (releasePolicy === "unavailable")'),
-    tenantPanels.indexOf('if (releasePolicy === "hold" || query.isLoading)'),
-  );
-  assert.ok(indisponivel.length > 0, "falta o estado de indisponivel");
-  assert.ok(has(indisponivel, 'role="status"'));
-  assert.ok(
-    !has(indisponivel, 'role="alert"'),
-    "desligado por decisao de produto nao e alarme",
-  );
-  assert.ok(
-    !has(indisponivel, "onRetry"),
-    "Repetir num 404 deliberado e um botao que nunca vai funcionar",
-  );
-  assert.ok(has(indisponivel, "platformPage.tenant.integrations.unavailable"));
-
-  // A nav esconde as duas abas, mas a lista congelada continua intacta: ela e
-  // quem valida o deep link, e mexer nela faria o bookmark cair em /platform
-  // sem explicacao.
-  assert.ok(has(platformPage, "visibleTenantTabs.map((tab) => ("));
-  // Grants por modulo podem ser preparados antes da ativacao do trafego.
-  // As abas amplas continuam condicionadas a sua capability.
-  assert.ok(
-    has(
-      platformPage,
-      `          !(
-            integrationsPolicy === "unavailable" &&
-            (tab === "integrations" || tab === "data-health")
-          ),`,
-    ),
-  );
-  assert.ok(!has(platformPage, "ifoodOrdersPolicy"));
-  const rota = read("./platform-tenant-route.js");
-  assert.ok(
-    has(rota, '"integrations",') &&
-      has(rota, '"data-health",') &&
-      has(rota, '"ifood-orders",'),
-    "a lista canonica de abas nao pode encolher: parsePlatformTenantRoute depende dela",
-  );
-
-  assert.ok(has(ptBR, "Integrações desligadas neste release"));
-  assert.ok(has(enUS, "Integrations are off in this release"));
+  assert.match(unavailable, /role="status"/);
+  assert.doesNotMatch(unavailable, /onRetry/);
+  assert.match(unavailable, /platformPage.tenant.integrations.unavailable/);
+  const route = read("./platform-tenant-route.js");
+  for (const tab of ["integrations", "data-health", "ifood-orders"])
+    assert.ok(route.includes('"' + tab + '"'));
 });

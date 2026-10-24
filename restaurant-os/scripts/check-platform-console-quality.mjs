@@ -28,7 +28,7 @@
  * paleta declarado" — o intervalo entre os marcadores abaixo. Cor espalhada
  * pelas regras continua sendo divida contada.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -108,8 +108,26 @@ const REQUIRED_PRIMITIVES = [
   "Skeleton",
   "Textarea",
   "Toggle",
-  "useToast",
+  // Sensitive commands now retain their receipt on the page instead of a
+  // transient toast. Require the rendered feedback (an import is not proof).
+  ["useToast", "PlatformCommandFeedback"],
 ];
+
+// Measure the same product surface after extracting route components. Every
+// extracted source participates; debt cannot disappear by moving a component.
+const pageFiles = readdirSync(root + "apps/web/src/pages")
+  .filter((name) => /^Platform(?!Universe).*\.tsx$/.test(name) || name === "platform-page-shared.tsx")
+  .map((name) => "apps/web/src/pages/" + name);
+const panelFiles = readdirSync(root + "apps/web/src/components/platform")
+  .filter((name) => /\.tsx$/.test(name))
+  .map((name) => "apps/web/src/components/platform/" + name);
+const primitiveSurface = stripComments([...pageFiles, ...panelFiles].map(read).join("\n"), "tsx");
+const renderedPrimitive = (name) => name.startsWith("use")
+  ? new RegExp(`\\b${name}\\s*\\(`).test(primitiveSurface)
+  : new RegExp(`<${name}\\b`).test(primitiveSurface);
+const sourceGroup = (relative) => relative === "apps/web/src/pages/PlatformAccountsPage.tsx"
+  ? pageFiles : relative === "apps/web/src/components/platform/PlatformTenantPanels.tsx"
+    ? panelFiles : [relative];
 
 /**
  * CATRACA. Cada numero e o pior valor ACEITO. Baixe junto com a divida; nunca
@@ -150,7 +168,7 @@ const BUDGETS = Object.freeze({
   },
   "apps/web/src/features/platform/platform-v2.css": {
     kind: "css",
-    literalColors: 2,
+    literalColors: 0,
   },
   /*
    * ZERO desde 29/08/2026.
@@ -169,13 +187,16 @@ const BUDGETS = Object.freeze({
     kind: "css",
     literalColors: 0,
   },
+  "apps/web/src/components/platform/platform-tenant-panels.css": { kind: "css", literalColors: 0 },
+  "apps/web/src/components/platform/background-jobs-dead-letter.css": { kind: "css", literalColors: 0 },
+  "apps/web/src/components/platform/outbox-notification-disposition.css": { kind: "css", literalColors: 0 },
 });
 
 const failures = [];
 const rows = [];
 
 for (const [relative, budget] of Object.entries(BUDGETS)) {
-  const raw = read(relative);
+  const raw = sourceGroup(relative).map(read).join("\n");
   const body = stripComments(raw, budget.kind);
   /*
    * A paleta sai ANTES dos comentarios: os marcadores sao comentarios de bloco
@@ -187,14 +208,14 @@ for (const [relative, budget] of Object.entries(BUDGETS)) {
   const measured = {
     legacyDialogs: countMatches(body, LEGACY_DIALOG),
     literalColors: countMatches(colorBody, LITERAL_COLOR),
-    ariaAttributes: countMatches(raw, ARIA_ATTRIBUTE),
+    ariaAttributes: countMatches(body, ARIA_ATTRIBUTE),
     missingPrimitives: [],
   };
 
   if (budget.missingPrimitives !== undefined) {
-    measured.missingPrimitives = REQUIRED_PRIMITIVES.filter(
-      (name) => !new RegExp(`\\b${name}\\b`).test(body),
-    );
+    measured.missingPrimitives = REQUIRED_PRIMITIVES
+      .filter((entry) => !(Array.isArray(entry) ? entry : [entry]).some(renderedPrimitive))
+      .map((entry) => Array.isArray(entry) ? entry.join(" or ") : entry);
   }
 
   for (const metric of ["legacyDialogs", "literalColors"]) {

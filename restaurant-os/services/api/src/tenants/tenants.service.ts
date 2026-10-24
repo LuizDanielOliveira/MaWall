@@ -35,6 +35,7 @@ import {
   type TemplateRoleToClone,
 } from './clone-template-roles';
 import { resolveFactoryRoles } from './factory-roles';
+import { tenantAccountState } from './tenant-account-state';
 
 type ProvisionTenantInput = {
   name: string;
@@ -293,6 +294,9 @@ export class TenantsService {
         name: true,
         slug: true,
         createdAt: true,
+        lifecycleStatus: true,
+        lifecycleChangedAt: true,
+        anonymizedAt: true,
         _count: { select: { users: true, branches: true } },
       },
     });
@@ -300,10 +304,17 @@ export class TenantsService {
     const states = await this.subscriptionStates(
       tenants.map((tenant) => tenant.id),
     );
-    return tenants.map((tenant) => ({
-      ...tenant,
-      subscription: states.get(tenant.id) ?? null,
-    }));
+    return tenants.map((tenant) => {
+      const subscription = states.get(tenant.id) ?? null;
+      return {
+        ...tenant,
+        subscription,
+        account: tenantAccountState({
+          lifecycleStatus: tenant.lifecycleStatus,
+          subscription,
+        }),
+      };
+    });
   }
 
   /**

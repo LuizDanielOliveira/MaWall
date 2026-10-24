@@ -1,11 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   CheckCircle2,
   RefreshCcw,
   ShieldCheck,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useLayoutEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -26,7 +26,13 @@ import {
   GRANT_MAX_DAYS,
   GRANT_WAIVER_REASON_MIN,
 } from "../../lib/ifood-production-grant-ui";
-import { operatorErrorMessage } from "../../lib/operator-error";
+import { platformQueryKeys } from "../../lib/platform-query-keys";
+import { ConfirmDialog } from "../../ui/components";
+import { DialogPresence } from "../../ui/dialog-presence";
+import type { PlatformCommandController } from "./use-platform-command-attempt";
+import { PlatformCommandFeedback } from "./PlatformCommandFeedback";
+import { usePlatformPanelRead } from "./platform-panel-read";
+import { PlatformPanelReadNotice } from "./PlatformPanelReadNotice";
 import "./platform-tenant-panels.css";
 
 type Connection = PlatformIfoodProductionOverview["connections"][number];
@@ -63,109 +69,131 @@ type Draft = {
 export function PlatformTenantIfoodOrdersPanel({
   token,
   tenantId,
+  commands,
 }: {
   token: string;
   tenantId: string;
+  commands: PlatformCommandController;
 }) {
   const { t, i18n } = useTranslation();
-  const queryClient = useQueryClient();
-  const queryKey = ["platform-tenant", tenantId, "ifood-production-grants"];
+  const queryKey = platformQueryKeys.ifoodGrants(tenantId);
   const formatDate = (iso: string) => formatGrantDate(iso, i18n.language);
-  const query = useQuery({
+  const query = usePlatformPanelRead(
+    useQuery({
+      queryKey,
+      queryFn: ({ signal }) =>
+        api.platformIfoodProductionGrants(token, tenantId, { signal }),
+      staleTime: 30_000,
+    }),
     queryKey,
-    queryFn: () => api.platformIfoodProductionGrants(token, tenantId),
-    staleTime: 30_000,
-  });
+  );
   const [issuing, setIssuing] = useState<string | null>(null);
   const [module, setModule] = useState<PlatformIfoodProductionModule>("ORDERS");
   const [revoking, setRevoking] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [revokeReason, setRevokeReason] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const refresh = () => queryClient.invalidateQueries({ queryKey });
-  const fail = (value: unknown) => {
-    setNotice(null);
-    setError(
-      operatorErrorMessage(
-        value,
-        t,
-        t("platformPage.tenant.ifoodOrders.errors.generic"),
-      ),
-    );
+  const surfaceKey = `ifood:${tenantId}:${module}`;
+  const commandState = commands.getTenantState(tenantId);
+  const busy = Boolean(commandState.conflict);
+  const mayCommand =
+    commandState.canReview &&
+    Boolean(query.data) &&
+    !query.failed &&
+    !query.isFetching;
+  const [reviewedId, setReviewedId] = useState<string | null>(null);
+  const reviewed = commandState.attempts.find(
+    (entry) => entry.id === reviewedId && entry.phase === "review",
+  );
+  const latest = commandState.attempts
+    .filter(
+      (entry) => entry.surfaceKey === surfaceKey && entry.phase !== "review",
+    )
+    .at(-1);
+  const notice =
+    latest?.phase === "succeeded"
+      ? latest.kind === "ifood-grant.issue" && latest.result
+        ? t(
+            latest.result.renewed
+              ? "platformPage.tenant.ifoodOrders.notice.renewed"
+              : "platformPage.tenant.ifoodOrders.notice.granted",
+            { date: formatDate(latest.result.expiresAt) },
+          )
+        : latest.kind === "ifood-grant.revoke"
+          ? t("platformPage.tenant.ifoodOrders.notice.revoked")
+          : null
+      : null;
+  const refresh = () => {
+    void query.refetch();
   };
-
-  const issue = useMutation({
-    mutationFn: (input: { connection: Connection; draft: Draft }) =>
-      api.platformIssueIfoodProductionGrant(
-        token,
+  useLayoutEffect(
+    () => () => commands.invalidateSurface(surfaceKey),
+    [commands, surfaceKey],
+  );
+  useLayoutEffect(() => {
+    setIssuing(null);
+    setRevoking(null);
+    setDraft(null);
+    setRevokeReason("");
+    setReviewedId(null);
+  }, [surfaceKey]);
+  function closeReview() {
+    if (reviewedId) commands.cancelUnsentReview(reviewedId);
+    setReviewedId(null);
+  }
+  function reviewIssue(connection: Connection, input: Draft) {
+    if (!mayCommand) return;
+    const needsWaiver =
+      input.module === "ORDERS" && grantNeedsWaiver(connection);
+    if (
+      needsWaiver &&
+      (!input.waiverConfirmed ||
+        input.waiverReason.trim().length < GRANT_WAIVER_REASON_MIN)
+    )
+      return;
+    const attempt = commands.review("ifood-grant.issue", {
+      surfaceKey,
+      target: {
         tenantId,
-        input.connection.branchId,
-        input.connection.publicId,
-        {
-          module: input.draft.module,
-          expectedExecutionRevision: input.connection.executionRevision,
-          clientId: input.connection.clientId ?? "",
-          merchantId: input.connection.merchantId ?? "",
-          expiresAt: grantExpiryIso(input.draft.date),
-          applicationApprovalEvidence:
-            input.draft.applicationApprovalEvidence.trim(),
-          merchantAuthorizationEvidence:
-            input.draft.merchantAuthorizationEvidence.trim(),
-          reason: input.draft.reason.trim(),
-          // Fora do estado certo o servidor recusa o waiver (400): so vai
-          // quando a consulta de lojas foi recusada.
-          ...(input.draft.module === "ORDERS" &&
-          grantNeedsWaiver(input.connection)
-            ? {
-                merchantProbeWaiver: {
-                  reason: input.draft.waiverReason.trim(),
-                },
-              }
-            : {}),
-        },
-      ),
-    onSuccess: (result) => {
-      setIssuing(null);
-      setDraft(null);
-      setError(null);
-      setNotice(
-        t(
-          result.renewed
-            ? "platformPage.tenant.ifoodOrders.notice.renewed"
-            : "platformPage.tenant.ifoodOrders.notice.granted",
-          { date: formatDate(result.expiresAt) },
-        ),
-      );
-      void refresh();
-    },
-    onError: fail,
-  });
-  const revoke = useMutation({
-    mutationFn: (input: { connection: Connection; grantId: string }) =>
-      api.platformRevokeIfoodProductionGrant(
-        token,
+        branchId: connection.branchId,
+        connectionPublicId: connection.publicId,
+        module: input.module,
+      },
+      body: {
+        module: input.module,
+        expectedExecutionRevision: connection.executionRevision,
+        clientId: connection.clientId ?? "",
+        merchantId: connection.merchantId ?? "",
+        expiresAt: grantExpiryIso(input.date),
+        applicationApprovalEvidence: input.applicationApprovalEvidence.trim(),
+        merchantAuthorizationEvidence:
+          input.merchantAuthorizationEvidence.trim(),
+        reason: input.reason.trim(),
+        ...(needsWaiver
+          ? { merchantProbeWaiver: { reason: input.waiverReason.trim() } }
+          : {}),
+      },
+    });
+    if (attempt) setReviewedId(attempt.id);
+  }
+  function reviewRevoke(connection: Connection, grantId: string) {
+    if (!mayCommand) return;
+    const attempt = commands.review("ifood-grant.revoke", {
+      surfaceKey,
+      target: {
         tenantId,
-        input.connection.branchId,
-        input.grantId,
-        { reason: revokeReason.trim() },
-      ),
-    onSuccess: () => {
-      setRevoking(null);
-      setRevokeReason("");
-      setError(null);
-      setNotice(t("platformPage.tenant.ifoodOrders.notice.revoked"));
-      void refresh();
-    },
-    onError: fail,
-  });
-  const busy = issue.isPending || revoke.isPending;
+        branchId: connection.branchId,
+        connectionPublicId: connection.publicId,
+        module,
+        grantId,
+      },
+      body: { reason: revokeReason.trim() },
+    });
+    if (attempt) setReviewedId(attempt.id);
+  }
 
   function openIssue(connection: Connection) {
     setRevoking(null);
     setIssuing(connection.publicId);
-    setError(null);
     // Renovar repete a evidencia do grant vivo; o dono ajusta o que mudou.
     setDraft({
       module,
@@ -181,17 +209,29 @@ export function PlatformTenantIfoodOrdersPanel({
     });
   }
 
-  if (query.isLoading)
+  if (query.loading)
     return (
       <div className="pt-state" role="status">
         {t("platformPage.tenant.ifoodOrders.loading")}
       </div>
     );
-  if (query.isError || !query.data)
+  if (!query.data)
     return (
       <div className="pt-state is-error" role="alert">
+        <PlatformCommandFeedback
+          commands={commands}
+          tenantId={tenantId}
+          surfaceKey={surfaceKey}
+          onRead={refresh}
+        />
         <AlertTriangle size={19} />
-        <strong>{t("platformPage.tenant.ifoodOrders.loadError")}</strong>
+        <strong>
+          {t(
+            query.denied
+              ? "platformPage.tenant.read.denied"
+              : "platformPage.tenant.ifoodOrders.loadError",
+          )}
+        </strong>
         <button type="button" onClick={() => void query.refetch()}>
           {t("platformPage.common.retry")}
         </button>
@@ -233,6 +273,13 @@ export function PlatformTenantIfoodOrdersPanel({
             : t("platformPage.common.refresh")}
         </button>
       </header>
+      <PlatformPanelReadNotice query={query} />
+      <PlatformCommandFeedback
+        commands={commands}
+        tenantId={tenantId}
+        surfaceKey={surfaceKey}
+        onRead={refresh}
+      />
       <p className="pt-form-note">
         {t("platformPage.tenant.ifoodOrders.intro", { days: GRANT_MAX_DAYS })}
       </p>
@@ -240,15 +287,12 @@ export function PlatformTenantIfoodOrdersPanel({
         {t("platformPage.tenant.ifoodOrders.module")}
         <select
           value={module}
-          disabled={busy}
           onChange={(event) => {
             setModule(event.target.value as PlatformIfoodProductionModule);
             setIssuing(null);
             setDraft(null);
             setRevoking(null);
             setRevokeReason("");
-            setNotice(null);
-            setError(null);
           }}
         >
           {(["ORDERS", "MERCHANT", "REVIEW", "CATALOG"] as const).map(
@@ -265,11 +309,6 @@ export function PlatformTenantIfoodOrdersPanel({
         <p className="pt-inline-note" role="status">
           <CheckCircle2 size={14} />
           {notice}
-        </p>
-      )}
-      {error && (
-        <p className="pt-inline-error" role="alert">
-          {error}
         </p>
       )}
 
@@ -389,7 +428,7 @@ export function PlatformTenantIfoodOrdersPanel({
                 <div className="pt-admin-actions">
                   <button
                     type="button"
-                    disabled={busy || !mayIssue}
+                    disabled={!mayCommand || busy || !mayIssue}
                     onClick={() => openIssue(connection)}
                   >
                     {t(
@@ -402,7 +441,7 @@ export function PlatformTenantIfoodOrdersPanel({
                     <button
                       type="button"
                       className="pt-sensitive"
-                      disabled={busy}
+                      disabled={!mayCommand || busy}
                       onClick={() => {
                         setIssuing(null);
                         setDraft(null);
@@ -415,12 +454,13 @@ export function PlatformTenantIfoodOrdersPanel({
                   )}
                 </div>
 
-                {formOpen && draft && (
+                {formOpen && draft && !busy && (
                   <form
                     className="pt-admin-form"
+                    onChangeCapture={closeReview}
                     onSubmit={(event: FormEvent) => {
                       event.preventDefault();
-                      issue.mutate({ connection, draft });
+                      reviewIssue(connection, draft);
                     }}
                   >
                     <label>
@@ -519,6 +559,7 @@ export function PlatformTenantIfoodOrdersPanel({
                       <button
                         type="submit"
                         disabled={
+                          !mayCommand ||
                           busy ||
                           !draft.date ||
                           !textReady(draft.applicationApprovalEvidence) ||
@@ -527,13 +568,13 @@ export function PlatformTenantIfoodOrdersPanel({
                           !waiverReady
                         }
                       >
-                        {issue.isPending
+                        {busy
                           ? t("platformPage.tenant.ifoodOrders.form.sending")
                           : t("platformPage.tenant.ifoodOrders.form.submit")}
                       </button>
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={!mayCommand || busy}
                         onClick={() => {
                           setIssuing(null);
                           setDraft(null);
@@ -545,12 +586,13 @@ export function PlatformTenantIfoodOrdersPanel({
                   </form>
                 )}
 
-                {grant && revoking === grant.id && (
+                {grant && revoking === grant.id && !busy && (
                   <form
                     className="pt-admin-form"
+                    onChangeCapture={closeReview}
                     onSubmit={(event: FormEvent) => {
                       event.preventDefault();
-                      revoke.mutate({ connection, grantId: grant.id });
+                      reviewRevoke(connection, grant.id);
                     }}
                   >
                     <p className="pt-form-note">
@@ -571,13 +613,15 @@ export function PlatformTenantIfoodOrdersPanel({
                       <button
                         type="submit"
                         className="pt-sensitive"
-                        disabled={busy || !textReady(revokeReason)}
+                        disabled={
+                          !mayCommand || busy || !textReady(revokeReason)
+                        }
                       >
                         {t("platformPage.tenant.ifoodOrders.revokeConfirm")}
                       </button>
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={!mayCommand || busy}
                         onClick={() => setRevoking(null)}
                       >
                         {t("platformPage.tenant.ifoodOrders.form.cancel")}
@@ -590,6 +634,63 @@ export function PlatformTenantIfoodOrdersPanel({
           })}
         </ul>
       )}
+      <DialogPresence>
+        {reviewed &&
+          (reviewed.kind === "ifood-grant.issue" ||
+            reviewed.kind === "ifood-grant.revoke") && (
+            <ConfirmDialog
+              tone={
+                reviewed.kind === "ifood-grant.revoke" ? "danger" : "primary"
+              }
+              title={t(
+                reviewed.kind === "ifood-grant.revoke"
+                  ? "platformPage.tenant.ifoodOrders.revokeConfirm"
+                  : "platformPage.commands.review",
+              )}
+              description={t("platformPage.tenant.ifoodOrders.reviewTarget", {
+                tenant: reviewed.target.tenantId,
+                branch: reviewed.target.branchId,
+                connection: reviewed.target.connectionPublicId,
+                module,
+              })}
+              consequences={
+                reviewed.kind === "ifood-grant.issue"
+                  ? [
+                      `${t("platformPage.tenant.ifoodOrders.form.expires")}: ${formatDate(reviewed.body.expiresAt)}`,
+                      `${t("platformPage.tenant.ifoodOrders.form.applicationApprovalEvidence")}: ${reviewed.body.applicationApprovalEvidence}`,
+                      `${t("platformPage.tenant.ifoodOrders.form.merchantAuthorizationEvidence")}: ${reviewed.body.merchantAuthorizationEvidence}`,
+                      `${t("platformPage.tenant.ifoodOrders.form.reason")}: ${reviewed.body.reason}`,
+                      ...(reviewed.body.merchantProbeWaiver
+                        ? [
+                            `${t("platformPage.tenant.ifoodOrders.form.waiverReason")}: ${reviewed.body.merchantProbeWaiver.reason}`,
+                          ]
+                        : []),
+                    ]
+                  : [
+                      t("platformPage.tenant.ifoodOrders.revokeWarning"),
+                      reviewed.body.reason,
+                      reviewed.target.grantId,
+                    ]
+              }
+              confirmLabel={t(
+                reviewed.kind === "ifood-grant.revoke"
+                  ? "platformPage.tenant.ifoodOrders.revokeConfirm"
+                  : "platformPage.tenant.ifoodOrders.form.submit",
+              )}
+              busy={busy || !mayCommand}
+              onClose={closeReview}
+              onConfirm={() => {
+                const id = reviewed.id;
+                setReviewedId(null);
+                setIssuing(null);
+                setRevoking(null);
+                setDraft(null);
+                setRevokeReason("");
+                void commands.submitReviewed(id);
+              }}
+            />
+          )}
+      </DialogPresence>
       <footer className="pt-foot">
         <ShieldCheck size={13} /> {t("platformPage.tenant.ifoodOrders.footer")}
       </footer>
@@ -603,7 +704,14 @@ function formatGrantDate(value: string, locale: string) {
     return formatCanonicalDateTime(
       parseExplicitInstant(value),
       { locale, timeZone: "UTC" },
-      { dateStyle: "short", timeStyle: "short", timeZoneName: "short" },
+      {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZoneName: "short",
+      },
     );
   } catch {
     return value;

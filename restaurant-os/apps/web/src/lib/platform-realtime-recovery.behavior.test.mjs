@@ -57,8 +57,8 @@ class FakeSocket {
   }
 }
 
-const { PlatformAccountsPage } = await loadCompiledFixture(
-  new URL("../pages/PlatformAccountsPage.tsx", import.meta.url),
+const { PlatformActivityPage } = await loadCompiledFixture(
+  new URL("../pages/PlatformActivityPage.tsx", import.meta.url),
   {
     overrides: {
       "socket.io-client": {
@@ -168,29 +168,32 @@ async function setup(t, changes = {}) {
   const originalContext = canvasPrototype.getContext;
   const originalMatchMedia = window.matchMedia;
   const originalSetInterval = window.setInterval;
+  const originalClearInterval = window.clearInterval;
   // Browser globals share a timer registry. Use Node's registry for both
   // window.setInterval and the page's global clearInterval in this fixture.
   window.setInterval = globalThis.setInterval;
+  window.clearInterval = globalThis.clearInterval;
   canvasPrototype.getContext = () => null;
   window.matchMedia = () => ({
     matches: false,
     addEventListener() {},
     removeEventListener() {},
   });
-  t.after(() => {
-    canvasPrototype.getContext = originalContext;
-    window.matchMedia = originalMatchMedia;
-    window.setInterval = originalSetInterval;
-  });
   let mounted = true;
-  const view = await mount(PlatformAccountsPage);
+  const view = await mount(PlatformActivityPage, { tenants: [], active: true });
   const close = async () => {
     if (mounted) {
       mounted = false;
       await view.unmount();
     }
   };
-  t.after(close);
+  t.after(async () => {
+    await close();
+    canvasPrototype.getContext = originalContext;
+    window.matchMedia = originalMatchMedia;
+    window.setInterval = originalSetInterval;
+    window.clearInterval = originalClearInterval;
+  });
   return {
     ...view,
     close,
@@ -200,7 +203,7 @@ async function setup(t, changes = {}) {
         .realtimeState,
     updateAuth: async (changes) => {
       auth = { ...auth, ...changes };
-      await view.render({});
+      await view.render({ tenants: [], active: true });
     },
   };
 }

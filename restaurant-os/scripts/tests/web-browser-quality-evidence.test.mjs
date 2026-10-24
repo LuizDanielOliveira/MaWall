@@ -17,6 +17,7 @@ import {
   createCaseEvidenceDocument,
   createShardEvidenceDocument,
   parseBrowserQualityOptions,
+  selectBrowserQualityScope,
   partitionBrowserQualityCases,
   policySha256,
   readEvidenceDocuments,
@@ -28,26 +29,95 @@ import {
 
 const runId = "quality-test-run";
 
+test("scope rejects each unknown filter and impossible route/viewport pairs", () => {
+  const pages = [{ path: "/platform" }, { path: "/platform/clients" }];
+  const viewports = [{ name: "desktop" }, { name: "mobile", phone: true }];
+  assert.throws(
+    () =>
+      selectBrowserQualityScope(pages, viewports, {
+        requestedRoutes: ["/platform", "/platform/missing"],
+      }),
+    /UNKNOWN_ROUTE_FILTER:\/platform\/missing/,
+  );
+  assert.throws(
+    () =>
+      selectBrowserQualityScope(pages, viewports, {
+        requestedViewports: ["desktop", "missing"],
+      }),
+    /UNKNOWN_VIEWPORT_FILTER:missing/,
+  );
+  assert.throws(
+    () =>
+      selectBrowserQualityScope(pages, viewports, {
+        requestedRoutes: ["/platform"],
+        requestedViewports: ["mobile"],
+      }),
+    /WITHOUT_ELIGIBLE_VIEWPORT/,
+  );
+  assert.deepEqual(
+    selectBrowserQualityScope(pages, viewports, {
+      requestedRoutes: ["/platform"],
+      requestedViewports: ["desktop"],
+    }),
+    { pages: [pages[0]], viewports: [viewports[0]] },
+  );
+});
+
+test("Platform matrix has six global routes and all ten tenant destinations in six supported viewports", () => {
+  const cases = fullBrowserQualityCaseMatrix.filter((entry) =>
+    entry.path.startsWith("/platform"),
+  );
+  const paths = [...new Set(cases.map((entry) => entry.path))];
+  assert.equal(paths.length, 16);
+  assert.equal(cases.length, 96);
+  assert.equal(
+    paths.filter((path) => path.startsWith("/platform/tenants/")).length,
+    10,
+  );
+  assert.ok(
+    cases.every(
+      (entry) =>
+        entry.page.readySelector.startsWith("[data-platform-page=") &&
+        !entry.page.readySelector.includes("drawer"),
+    ),
+  );
+});
+
 test("settings readiness excludes the lazy fallback in every viewport", () => {
-  const requireWeb = createRequire(new URL("../../apps/web/package.json", import.meta.url));
+  const requireWeb = createRequire(
+    new URL("../../apps/web/package.json", import.meta.url),
+  );
   const { JSDOM } = requireWeb("jsdom");
-  const dom = new JSDOM('<main><div class="set-page"><div class="set-body"><p class="skit-loading" role="status">Carregando configurações…</p></div></div></main>');
+  const dom = new JSDOM(
+    '<main><div class="set-page"><div class="set-body"><p class="skit-loading" role="status">Carregando configurações…</p></div></div></main>',
+  );
   try {
-    const settingsCases = fullBrowserQualityCaseMatrix.filter((entry) => entry.path === "/app/settings");
+    const settingsCases = fullBrowserQualityCaseMatrix.filter(
+      (entry) => entry.path === "/app/settings",
+    );
     assert.equal(settingsCases.length, 7);
     for (const entry of settingsCases) {
-      assert.equal(dom.window.document.querySelector(entry.page.readySelector), null, `${entry.id} must not accept the lazy fallback`);
+      assert.equal(
+        dom.window.document.querySelector(entry.page.readySelector),
+        null,
+        `${entry.id} must not accept the lazy fallback`,
+      );
     }
-    dom.window.document.querySelector(".set-body").innerHTML = '<section class="skit-shell"><button>Ver como aparece</button></section>';
+    dom.window.document.querySelector(".set-body").innerHTML =
+      '<section class="skit-shell"><button>Ver como aparece</button></section>';
     for (const entry of settingsCases) {
-      assert.equal(dom.window.document.querySelector(entry.page.readySelector)?.className, "skit-shell", `${entry.id} waits for the editor shell`);
+      assert.equal(
+        dom.window.document.querySelector(entry.page.readySelector)?.className,
+        "skit-shell",
+        `${entry.id} waits for the editor shell`,
+      );
     }
   } finally {
     dom.window.close();
   }
 });
 
-test("canonical 185-case matrix partitions every N without duplicates or gaps", () => {
+test("canonical 269-case matrix partitions every N without duplicates or gaps", () => {
   assert.equal(
     fullBrowserQualityCaseMatrix.length,
     WEB_BROWSER_CASES_PER_THEME,
@@ -61,7 +131,7 @@ test("canonical 185-case matrix partitions every N without duplicates or gaps", 
     );
     const flattened = shards.flat();
     assert.equal(flattened.length, WEB_BROWSER_CASES_PER_THEME);
-    assert.equal(new Set(flattened.map((entry) => entry.id)).size, 185);
+    assert.equal(new Set(flattened.map((entry) => entry.id)).size, 269);
     assert.deepEqual(
       [...flattened].sort((left, right) => left.ordinal - right.ordinal),
       fullBrowserQualityCaseMatrix,
@@ -137,7 +207,7 @@ test("killed atomic write and missing case are rejected as partial evidence", as
         expectedCases: fullBrowserQualityCaseMatrix,
         runId,
       }),
-    /WEB_BROWSER_EVIDENCE_CASE_COUNT:369\/370/u,
+    /WEB_BROWSER_EVIDENCE_CASE_COUNT:537\/538/u,
   );
 });
 
@@ -298,15 +368,18 @@ test("integral theme report has parity with the exact aggregate", () => {
   assert.equal(aggregate.totalCases, WEB_BROWSER_TOTAL_CASES);
   assert.deepEqual(aggregate.themes.light, themeReports.light);
   assert.deepEqual(aggregate.themes.dark, themeReports.dark);
-  assert.equal(aggregate.themes.light.pages.length, 185);
-  assert.equal(aggregate.themes.dark.pages.length, 185);
+  assert.equal(aggregate.themes.light.pages.length, 269);
+  assert.equal(aggregate.themes.dark.pages.length, 269);
 });
 
-test("aggregate baseline evaluation matches the integral 185-case verifier", async () => {
+test("baseline verifier preserves existing contracts and refuses every unreviewed new case", async () => {
   for (const theme of WEB_BROWSER_THEMES) {
     const baselineContents = await readFile(visualBaselinePaths[theme], "utf8");
     const baseline = JSON.parse(baselineContents);
-    const results = fullBrowserQualityCaseMatrix.map((caseDefinition) => {
+    const existingCases = fullBrowserQualityCaseMatrix.filter(
+      (entry) => baseline.entries[entry.id],
+    );
+    const results = existingCases.map((caseDefinition) => {
       const contract = baseline.entries[caseDefinition.id].contract;
       return {
         ...resultFor(caseDefinition),
@@ -336,7 +409,23 @@ test("aggregate baseline evaluation matches the integral 185-case verifier", asy
     });
     assert.deepEqual(verified.failures, []);
     assert.equal(verified.summary.mode, "verified");
-    assert.equal(verified.summary.entries, 185);
+    assert.equal(verified.summary.entries, existingCases.length);
+    const missingCases = fullBrowserQualityCaseMatrix.filter(
+      (entry) => !baseline.entries[entry.id],
+    );
+    if (missingCases.length) {
+      const expanded = await auditStructuralBaseline(
+        [...results, ...missingCases.map(resultFor)],
+        { baselinePath: visualBaselinePaths[theme], update: false, theme },
+      );
+      for (const entry of missingCases)
+        assert.ok(
+          expanded.failures.some(
+            (failure) =>
+              failure === `structural baseline has no entry for ${entry.id}`,
+          ),
+        );
+    }
 
     // A fresh Menu client mount changes only opaque namespaces. The actual
     // immutable baselines remain compatible with the new semantic comparator.

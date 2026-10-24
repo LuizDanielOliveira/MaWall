@@ -48,33 +48,49 @@ test("a GPU de alto desempenho e pedida so no Mac, no objeto que o GL JS espalha
   );
   const mac = { supported: { webGLContextAttributes: { antialias: false } } };
   assert.equal(preferHighPerformanceGpuOnMac(mac, "MacIntel"), true);
-  assert.equal(mac.supported.webGLContextAttributes.powerPreference, "high-performance");
+  assert.equal(
+    mac.supported.webGLContextAttributes.powerPreference,
+    "high-performance",
+  );
   // O resto do objeto fica como o GL JS o criou.
   assert.equal(mac.supported.webGLContextAttributes.antialias, false);
   // Windows/Linux: quem escolhe a GPU e o sistema, e o Windows do dono ja e liso.
   for (const platform of ["Win32", "Linux x86_64", ""]) {
     const other = { supported: { webGLContextAttributes: {} } };
     assert.equal(preferHighPerformanceGpuOnMac(other, platform), false);
-    assert.equal(other.supported.webGLContextAttributes.powerPreference, undefined);
+    assert.equal(
+      other.supported.webGLContextAttributes.powerPreference,
+      undefined,
+    );
   }
   // GL JS sem o objeto (versao futura): nada quebra, nada e inventado.
   assert.equal(preferHighPerformanceGpuOnMac({}, "MacIntel"), false);
-  assert.equal(preferHighPerformanceGpuOnMac({ supported: {} }, "MacIntel"), false);
+  assert.equal(
+    preferHighPerformanceGpuOnMac({ supported: {} }, "MacIntel"),
+    false,
+  );
   const frozen = { supported: { webGLContextAttributes: Object.freeze({}) } };
   assert.equal(preferHighPerformanceGpuOnMac(frozen, "MacIntel"), false);
   const loader = await read("./mapbox-gl-loader.ts");
   // As duas portas de entrada do SDK (ja carregado e recem-carregado) pedem.
   assert.equal(
-    (loader.match(/preferHighPerformanceGpuOnMac\((existing|gl)\);/g) ?? []).length,
+    (loader.match(/preferHighPerformanceGpuOnMac\((existing|gl)\);/g) ?? [])
+      .length,
     2,
   );
-  assert.match(loader, /const MAPBOX_GL_VERSION = "3\.9\.0";/, "outra versao do GL JS: releia o _setupPainter dela antes de mudar isto");
+  assert.match(
+    loader,
+    /const MAPBOX_GL_VERSION = "3\.9\.0";/,
+    "outra versao do GL JS: releia o _setupPainter dela antes de mudar isto",
+  );
 });
 
 test("o teto de resolucao do mapa leve: corta para baixo, divide entre mapas e devolve o original intacto", async () => {
-  const { holdMapPixelRatioCap, readMapDevicePixelRatio, LITE_MAP_PIXEL_RATIO } = await importTs(
-    "./map-pixel-ratio.ts",
-  );
+  const {
+    holdMapPixelRatioCap,
+    readMapDevicePixelRatio,
+    LITE_MAP_PIXEL_RATIO,
+  } = await importTs("./map-pixel-ratio.ts");
   assert.equal(LITE_MAP_PIXEL_RATIO, 1.5);
   // Acessor proprio/configuravel com getter E setter, como o Window nativo.
   let screenRatio = 2;
@@ -82,15 +98,27 @@ test("o teto de resolucao do mapa leve: corta para baixo, divide entre mapas e d
     configurable: true,
     enumerable: true,
     get: () => screenRatio,
-    set: () => { throw new Error("o setter nativo nao deve ser chamado pelo teto"); },
+    set: () => {
+      throw new Error("o setter nativo nao deve ser chamado pelo teto");
+    },
   };
   const win = {};
   Object.defineProperty(win, "devicePixelRatio", original);
-  const originalDescriptor = Object.getOwnPropertyDescriptor(win, "devicePixelRatio");
+  const originalDescriptor = Object.getOwnPropertyDescriptor(
+    win,
+    "devicePixelRatio",
+  );
   const releaseA = holdMapPixelRatioCap(1.5, win);
   assert.equal(win.devicePixelRatio, 1.5);
-  assert.equal(Object.getOwnPropertyDescriptor(win, "devicePixelRatio").set, undefined);
-  assert.equal(readMapDevicePixelRatio(win), 2, "MSAA le a resolucao fisica, sem o teto do outro mapa");
+  assert.equal(
+    Object.getOwnPropertyDescriptor(win, "devicePixelRatio").set,
+    undefined,
+  );
+  assert.equal(
+    readMapDevicePixelRatio(win),
+    2,
+    "MSAA le a resolucao fisica, sem o teto do outro mapa",
+  );
   // O segundo mapa leve (minimapa do endereco) divide o mesmo teto.
   const releaseB = holdMapPixelRatioCap(1.5, win);
   // Lido a cada acesso: a janela vai para um monitor 1x e o valor acompanha.
@@ -102,8 +130,11 @@ test("o teto de resolucao do mapa leve: corta para baixo, divide entre mapas e d
   assert.equal(win.devicePixelRatio, 1.5, "o outro mapa ainda segura o teto");
   releaseB();
   assert.equal(win.devicePixelRatio, 2);
-  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), originalDescriptor,
-    "getter, setter e flags originais voltam intactos");
+  assert.deepEqual(
+    Object.getOwnPropertyDescriptor(win, "devicePixelRatio"),
+    originalDescriptor,
+    "getter, setter e flags originais voltam intactos",
+  );
   // Um mapa aberto na tela comum tambem acompanha a ida para a Retina.
   screenRatio = 1;
   const releaseMonitor = holdMapPixelRatioCap(1.5, win);
@@ -111,50 +142,100 @@ test("o teto de resolucao do mapa leve: corta para baixo, divide entre mapas e d
   screenRatio = 2;
   assert.equal(win.devicePixelRatio, 1.5);
   releaseMonitor();
-  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), originalDescriptor);
+  assert.deepEqual(
+    Object.getOwnPropertyDescriptor(win, "devicePixelRatio"),
+    originalDescriptor,
+  );
   // Sem janela, ou propriedade travada: nao muda nada.
   assert.doesNotThrow(() => holdMapPixelRatioCap(1.5, undefined)());
   const locked = {};
-  Object.defineProperty(locked, "devicePixelRatio", { value: 2, configurable: false });
+  Object.defineProperty(locked, "devicePixelRatio", {
+    value: 2,
+    configurable: false,
+  });
   holdMapPixelRatioCap(1.5, locked)();
   assert.equal(locked.devicePixelRatio, 2);
-  for (const limit of [0, -1, NaN, Infinity]) holdMapPixelRatioCap(limit, win)();
+  for (const limit of [0, -1, NaN, Infinity])
+    holdMapPixelRatioCap(limit, win)();
   assert.equal(win.devicePixelRatio, 2);
 });
 
 test("tetos e descritores sao independentes entre janelas e respeitam o menor teto vivo", async () => {
   const { holdMapPixelRatioCap } = await importTs("./map-pixel-ratio.ts");
-  const winA = {}, winB = {};
-  Object.defineProperty(winA, "devicePixelRatio", { configurable: true, enumerable: false, value: 3, writable: true });
-  Object.defineProperty(winB, "devicePixelRatio", { configurable: true, value: 2 });
+  const winA = {},
+    winB = {};
+  Object.defineProperty(winA, "devicePixelRatio", {
+    configurable: true,
+    enumerable: false,
+    value: 3,
+    writable: true,
+  });
+  Object.defineProperty(winB, "devicePixelRatio", {
+    configurable: true,
+    value: 2,
+  });
   const originalA = Object.getOwnPropertyDescriptor(winA, "devicePixelRatio");
   const originalB = Object.getOwnPropertyDescriptor(winB, "devicePixelRatio");
-  const a = holdMapPixelRatioCap(2, winA), smaller = holdMapPixelRatioCap(1.25, winA);
+  const a = holdMapPixelRatioCap(2, winA),
+    smaller = holdMapPixelRatioCap(1.25, winA);
   const b = holdMapPixelRatioCap(1.5, winB);
-  assert.equal(winA.devicePixelRatio, 1.25); assert.equal(winB.devicePixelRatio, 1.5);
-  smaller(); assert.equal(winA.devicePixelRatio, 2);
-  b(); assert.deepEqual(Object.getOwnPropertyDescriptor(winB, "devicePixelRatio"), originalB);
-  assert.equal(winA.devicePixelRatio, 2, "a outra janela continua com sua concessao");
-  a(); assert.deepEqual(Object.getOwnPropertyDescriptor(winA, "devicePixelRatio"), originalA);
+  assert.equal(winA.devicePixelRatio, 1.25);
+  assert.equal(winB.devicePixelRatio, 1.5);
+  smaller();
+  assert.equal(winA.devicePixelRatio, 2);
+  b();
+  assert.deepEqual(
+    Object.getOwnPropertyDescriptor(winB, "devicePixelRatio"),
+    originalB,
+  );
+  assert.equal(
+    winA.devicePixelRatio,
+    2,
+    "a outra janela continua com sua concessao",
+  );
+  a();
+  assert.deepEqual(
+    Object.getOwnPropertyDescriptor(winA, "devicePixelRatio"),
+    originalA,
+  );
 });
 
 test("a limpeza nunca sobrescreve um override externo configuravel ou travado", async () => {
-  const { holdMapPixelRatioCap, readMapDevicePixelRatio } = await importTs("./map-pixel-ratio.ts");
+  const { holdMapPixelRatioCap, readMapDevicePixelRatio } = await importTs(
+    "./map-pixel-ratio.ts",
+  );
   for (const configurable of [true, false]) {
     const win = {};
-    Object.defineProperty(win, "devicePixelRatio", { configurable: true, value: 2 });
-    const releaseA = holdMapPixelRatioCap(1.5, win), releaseB = holdMapPixelRatioCap(1.5, win);
-    Object.defineProperty(win, "devicePixelRatio", { configurable, get: () => 2.5 });
+    Object.defineProperty(win, "devicePixelRatio", {
+      configurable: true,
+      value: 2,
+    });
+    const releaseA = holdMapPixelRatioCap(1.5, win),
+      releaseB = holdMapPixelRatioCap(1.5, win);
+    Object.defineProperty(win, "devicePixelRatio", {
+      configurable,
+      get: () => 2.5,
+    });
     const external = Object.getOwnPropertyDescriptor(win, "devicePixelRatio");
     assert.equal(readMapDevicePixelRatio(win), 2.5);
     const noOverride = holdMapPixelRatioCap(1, win);
     assert.equal(win.devicePixelRatio, 2.5);
-    noOverride(); releaseA(); assert.doesNotThrow(releaseB); releaseB();
-    assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), external);
+    noOverride();
+    releaseA();
+    assert.doesNotThrow(releaseB);
+    releaseB();
+    assert.deepEqual(
+      Object.getOwnPropertyDescriptor(win, "devicePixelRatio"),
+      external,
+    );
     // Uma concessao nova pode usar o descritor externo so depois da limpeza.
     const fresh = holdMapPixelRatioCap(1.5, win);
     assert.equal(win.devicePixelRatio, configurable ? 1.5 : 2.5);
-    fresh(); assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), external);
+    fresh();
+    assert.deepEqual(
+      Object.getOwnPropertyDescriptor(win, "devicePixelRatio"),
+      external,
+    );
   }
 });
 
@@ -162,71 +243,144 @@ test("um setter externo com o nosso getter nao pode ser apagado pela limpeza", a
   const { holdMapPixelRatioCap } = await importTs("./map-pixel-ratio.ts");
   const win = {};
   Object.defineProperty(win, "devicePixelRatio", {
-    configurable: true, enumerable: true, get: () => 2, set: () => {},
+    configurable: true,
+    enumerable: true,
+    get: () => 2,
+    set: () => {},
   });
   const releaseA = holdMapPixelRatioCap(1.5, win);
   const releaseB = holdMapPixelRatioCap(1.25, win);
-  const cappedGetter = Object.getOwnPropertyDescriptor(win, "devicePixelRatio").get;
+  const cappedGetter = Object.getOwnPropertyDescriptor(
+    win,
+    "devicePixelRatio",
+  ).get;
   const externalSetter = () => {};
   Object.defineProperty(win, "devicePixelRatio", { set: externalSetter });
   const external = Object.getOwnPropertyDescriptor(win, "devicePixelRatio");
   assert.equal(external.get, cappedGetter);
   assert.equal(external.set, externalSetter);
   const noOverride = holdMapPixelRatioCap(1, win);
-  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), external);
-  noOverride(); releaseA(); releaseB(); releaseB();
-  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), external,
-    "mudar so o setter tambem transfere a posse; nao restaurar o descritor anterior");
+  assert.deepEqual(
+    Object.getOwnPropertyDescriptor(win, "devicePixelRatio"),
+    external,
+  );
+  noOverride();
+  releaseA();
+  releaseB();
+  releaseB();
+  assert.deepEqual(
+    Object.getOwnPropertyDescriptor(win, "devicePixelRatio"),
+    external,
+    "mudar so o setter tambem transfere a posse; nao restaurar o descritor anterior",
+  );
 });
 
 test("ocultar, reativar e desmontar a superficie solta e recupera o DPR sem polling", async () => {
-  const { createMapPixelRatioController } = await importTs("./map-pixel-ratio.ts");
-  const win = {}; let changes = 0;
-  Object.defineProperty(win, "devicePixelRatio", { configurable: true, get: () => 2 });
+  const { createMapPixelRatioController } = await importTs(
+    "./map-pixel-ratio.ts",
+  );
+  const win = {};
+  let changes = 0;
+  Object.defineProperty(win, "devicePixelRatio", {
+    configurable: true,
+    get: () => 2,
+  });
   const original = Object.getOwnPropertyDescriptor(win, "devicePixelRatio");
-  const ratio = createMapPixelRatioController({ target: win, onChange: () => changes++ });
-  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), original);
-  ratio.setVisible(false); assert.equal(changes, 0);
-  ratio.setVisible(true); ratio.setVisible(true);
-  assert.equal(win.devicePixelRatio, 1.5); assert.equal(changes, 1);
-  ratio.setVisible(false); ratio.setVisible(false);
-  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), original); assert.equal(changes, 2);
-  ratio.setVisible(true); assert.equal(win.devicePixelRatio, 1.5);
-  ratio.dispose(); ratio.dispose(); ratio.setVisible(true);
-  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), original); assert.equal(changes, 4);
+  const ratio = createMapPixelRatioController({
+    target: win,
+    onChange: () => changes++,
+  });
+  assert.deepEqual(
+    Object.getOwnPropertyDescriptor(win, "devicePixelRatio"),
+    original,
+  );
+  ratio.setVisible(false);
+  assert.equal(changes, 0);
+  ratio.setVisible(true);
+  ratio.setVisible(true);
+  assert.equal(win.devicePixelRatio, 1.5);
+  assert.equal(changes, 1);
+  ratio.setVisible(false);
+  ratio.setVisible(false);
+  assert.deepEqual(
+    Object.getOwnPropertyDescriptor(win, "devicePixelRatio"),
+    original,
+  );
+  assert.equal(changes, 2);
+  ratio.setVisible(true);
+  assert.equal(win.devicePixelRatio, 1.5);
+  ratio.dispose();
+  ratio.dispose();
+  ratio.setVisible(true);
+  assert.deepEqual(
+    Object.getOwnPropertyDescriptor(win, "devicePixelRatio"),
+    original,
+  );
+  assert.equal(changes, 4);
 });
 
 test("full para lite para full restaura o acessor nativo antes do refit, inclusive no dispose", async () => {
-  const { createMapPixelRatioController, readMapDevicePixelRatio } = await importTs("./map-pixel-ratio.ts");
-  const win = {}; let setterCalls = 0;
+  const { createMapPixelRatioController, readMapDevicePixelRatio } =
+    await importTs("./map-pixel-ratio.ts");
+  const win = {};
+  let setterCalls = 0;
   const originalGetter = function () {
-    assert.equal(this, win, "o getter original recebe a janela, nao o descritor");
+    assert.equal(
+      this,
+      win,
+      "o getter original recebe a janela, nao o descritor",
+    );
     return 2;
   };
   const originalSetter = function (value) {
     assert.equal(this, win);
     setterCalls++;
     Object.defineProperty(this, "devicePixelRatio", {
-      configurable: true, enumerable: true, writable: true, value,
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value,
     });
   };
   Object.defineProperty(win, "devicePixelRatio", {
-    configurable: true, enumerable: true, get: originalGetter, set: originalSetter,
+    configurable: true,
+    enumerable: true,
+    get: originalGetter,
+    set: originalSetter,
   });
   const original = Object.getOwnPropertyDescriptor(win, "devicePixelRatio");
   const refits = [];
-  const ratio = createMapPixelRatioController({ target: win, onChange: () => {
-    refits.push({ effective: win.devicePixelRatio, physical: readMapDevicePixelRatio(win),
-      setter: Object.getOwnPropertyDescriptor(win, "devicePixelRatio").set });
-  } });
-  ratio.setVisible(true); ratio.setVisible(true);
-  assert.equal(Reflect.set(win, "devicePixelRatio", 3), false,
-    "a concessao nao aceita o setter Replaceable original enquanto esta viva");
-  ratio.setVisible(false); ratio.setVisible(false);
-  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), original);
+  const ratio = createMapPixelRatioController({
+    target: win,
+    onChange: () => {
+      refits.push({
+        effective: win.devicePixelRatio,
+        physical: readMapDevicePixelRatio(win),
+        setter: Object.getOwnPropertyDescriptor(win, "devicePixelRatio").set,
+      });
+    },
+  });
   ratio.setVisible(true);
-  ratio.dispose(); ratio.dispose(); ratio.setVisible(true);
-  assert.deepEqual(Object.getOwnPropertyDescriptor(win, "devicePixelRatio"), original);
+  ratio.setVisible(true);
+  assert.equal(
+    Reflect.set(win, "devicePixelRatio", 3),
+    false,
+    "a concessao nao aceita o setter Replaceable original enquanto esta viva",
+  );
+  ratio.setVisible(false);
+  ratio.setVisible(false);
+  assert.deepEqual(
+    Object.getOwnPropertyDescriptor(win, "devicePixelRatio"),
+    original,
+  );
+  ratio.setVisible(true);
+  ratio.dispose();
+  ratio.dispose();
+  ratio.setVisible(true);
+  assert.deepEqual(
+    Object.getOwnPropertyDescriptor(win, "devicePixelRatio"),
+    original,
+  );
   assert.deepEqual(refits, [
     { effective: 1.5, physical: 2, setter: undefined },
     { effective: 2, physical: 2, setter: originalSetter },
@@ -235,7 +389,11 @@ test("full para lite para full restaura o acessor nativo antes do refit, inclusi
   ]);
   assert.equal(setterCalls, 0);
   assert.equal(Reflect.set(win, "devicePixelRatio", 3), true);
-  assert.equal(setterCalls, 1, "o setter nativo volta com sua semantica original");
+  assert.equal(
+    setterCalls,
+    1,
+    "o setter nativo volta com sua semantica original",
+  );
   assert.equal(win.devicePixelRatio, 3);
 });
 
@@ -268,9 +426,18 @@ test("o mapa de Entregas: MSAA so em tela 1x fora do modo leve, projecao sempre 
     map,
     /if \(!map \|\| !lite \|\| liveMapRef\.current !== map\) return;/,
   );
-  assert.match(map, /const ratio = createMapPixelRatioController\(\{ onChange: refit \}\);/);
-  assert.match(map, /document\.addEventListener\("visibilitychange", syncVisibility\);/);
-  assert.match(map, /document\.removeEventListener\("visibilitychange", syncVisibility\);\s*ratio\.dispose\(\);/);
+  assert.match(
+    map,
+    /const ratio = createMapPixelRatioController\(\{ onChange: refit \}\);/,
+  );
+  assert.match(
+    map,
+    /document\.addEventListener\("visibilitychange", syncVisibility\);/,
+  );
+  assert.match(
+    map,
+    /document\.removeEventListener\("visibilitychange", syncVisibility\);\s*ratio\.dispose\(\);/,
+  );
   assert.match(map, /\}, \[map, lite, surfaceVisible\]\);/);
   // O aparelho que se declarou fraco nasce leve (o contexto WebGL e decidido
   // no nascimento); o que se anuncia modesto tambem, pelo mesmo piso.
@@ -278,9 +445,15 @@ test("o mapa de Entregas: MSAA so em tela 1x fora do modo leve, projecao sempre 
     map,
     /qualityMode === "lite" \|\|\s*\(qualityMode === "auto" && \(isLowPowerMode\(\) \|\| modestAtMount\)\)/,
   );
-  assert.match(map, /const \[modestAtMount\] = useState\(looksLikeModestHardware\);/);
+  assert.match(
+    map,
+    /const \[modestAtMount\] = useState\(looksLikeModestHardware\);/,
+  );
   assert.match(map, /deviceLite: isLowPowerMode\(\) \|\| modestAtMount,/);
-  assert.match(map, /meter\.setDeviceLite\(isLowPowerMode\(\) \|\| modestAtMount\)/);
+  assert.match(
+    map,
+    /meter\.setDeviceLite\(isLowPowerMode\(\) \|\| modestAtMount\)/,
+  );
 });
 
 test("os sinais ao vivo da casca e do Inicio nao animam para sempre", async () => {
@@ -300,7 +473,11 @@ test("os sinais ao vivo da casca e do Inicio nao animam para sempre", async () =
     ...overview.matchAll(/^\s*([^{}]+)\{[^}]*animation:[^;]*\binfinite\b/gm),
   ].map(([, selector]) => selector.trim());
   for (const selector of infinitos) {
-    assert.match(selector, /is-loading/, `animacao infinita fora de carregamento: ${selector}`);
+    assert.match(
+      selector,
+      /is-loading/,
+      `animacao infinita fora de carregamento: ${selector}`,
+    );
   }
   const shell = semComentarios(
     await read("../features/shell/operations-shell-v2.css"),
@@ -319,26 +496,18 @@ test("os sinais ao vivo da casca e do Inicio nao animam para sempre", async () =
   );
 });
 
-test("a rede do Posto de comando desenha por evento: para sozinha, acorda com noticia e dorme fora da tela", async () => {
+test("platform shell has no permanent canvas loop and the optional universe retains demand rendering", async () => {
   const page = await read("../pages/PlatformAccountsPage.tsx");
-  assert.match(page, /const AMBIENT_MS = 6_000;/);
-  // O quadro seguinte so e pedido com o que mostrar e com o canvas visivel.
+  const activity = await read("../pages/PlatformActivityPage.tsx");
+  const universe = await read("../pages/PlatformUniverse.tsx");
+  assert.doesNotMatch(page, /canvasKickRef|requestAnimationFrame\(draw/);
+  assert.doesNotMatch(activity, /requestAnimationFrame|<canvas/);
   assert.match(
-    page,
-    /if \(canRun\(\) && \(settling \|\| performance\.now\(\) < ambientUntil\)\) \{\s*raf = requestAnimationFrame\(draw\);\s*\} else raf = 0;/,
+    activity,
+    /retryableLazyComponent\(\s*\(\)\s*=>\s*import\("\.\/PlatformUniverse"\)/,
   );
-  assert.match(
-    page,
-    /const canRun = \(\) =>\s*running && onScreen && document\.visibilityState !== "hidden";/,
-  );
-  // Quem acorda: o evento do socket, o tema, o tamanho, a volta a tela.
-  assert.match(page, /\/\/ O pacote novo precisa de quadros para viajar ate o cliente\.\s*canvasKickRef\.current\(\);/);
-  assert.match(page, /paletteRef\.current = readCanvasPalette\(shellRef\.current\);\s*\/\/[^\n]*\n\s*canvasKickRef\.current\(\);/);
-  assert.match(page, /new ResizeObserver\(kick\)/);
-  assert.match(page, /new IntersectionObserver\(/);
-  // E tudo sai junto na limpeza.
-  assert.match(
-    page,
-    /canvasKickRef\.current = \(\) => \{\};\s*document\.removeEventListener\("visibilitychange", onVisibility\);\s*resizeObserver\?\.disconnect\(\);\s*screenObserver\?\.disconnect\(\);/,
-  );
+  assert.match(activity, /universe && active/);
+  assert.match(universe, /frameloop="demand"/);
+  assert.match(universe, /createFiniteFrameDemand/);
+  assert.match(universe, /useImmersiveRenderPolicy/);
 });

@@ -29,7 +29,7 @@ import {
  */
 const require = createRequire(import.meta.url);
 const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
-const t = (key) => key;
+const t = (key, values) => typeof values?.date === "string" ? `${key} ${values.date}` : key;
 const prefix = "platformPage.tenant.ifoodOrders.";
 const NOW = new Date("2026-09-25T15:00:00.000Z");
 
@@ -237,6 +237,7 @@ test("module selection isolates evidence, resets drafts and revokes only the sel
       "Revoking only the Review module.",
     );
     await click(subject.button(form, "revokeConfirm"));
+    await confirmReview();
     await waitFor(() =>
       subject.calls.some(
         ({ method }) => method === "platformRevokeIfoodProductionGrant",
@@ -271,6 +272,7 @@ test("management grants send only the selected module and never an Orders waiver
       for (const field of fields)
         await input(field, `Evidence for ${module} at the selected store.`);
       await click(form.querySelector('button[type="submit"]'));
+      await confirmReview();
       await waitFor(() =>
         subject.calls.some(
           ({ method }) => method === "platformIssueIfoodProductionGrant",
@@ -320,8 +322,20 @@ async function panel(handlers = {}) {
         useTranslation: () => ({ t, i18n: { language: "pt-BR" } }),
       },
       "../../lib/api": { api },
+      "../../i18n": { __esModule: true, default: { t, language: "pt-BR", resolvedLanguage: "pt-BR" } },
     },
   );
+  let key = 0;
+  const { usePlatformCommandAttempts } = loadComponent("components/platform/use-platform-command-attempt.ts", {
+    "../../lib/api": { api, newIdempotencyKey: () => `fixture-key-${++key}`, onAuthExpired: () => () => {} },
+    "../../auth/use-auth": { useAuth: () => ({ token: "fixture-token", sessionVersion: 1, authorizationIdentity: 1, authorizationRevision: 1, loading: false,
+      user: { id: "actor-fixture", isSuperAdmin: true, roles: [], permissions: [] } }) },
+    "../../lib/authentication-transition": { authenticationContextReady: () => true },
+  });
+  function PanelHarness(props) {
+    const commands = usePlatformCommandAttempts({ selectedTenantId: props.tenantId });
+    return React.createElement(PlatformTenantIfoodOrdersPanel, { ...props, commands });
+  }
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: 0 },
@@ -329,7 +343,7 @@ async function panel(handlers = {}) {
     },
   });
   const view = await mount(
-    PlatformTenantIfoodOrdersPanel,
+    PanelHarness,
     { token: "fixture-token", tenantId: "tenant-1" },
     (child) => React.createElement(QueryClientProvider, { client }, child),
   );
@@ -374,6 +388,8 @@ test("each store shows its grant state; a blocked identity cannot be issued", as
       true,
     );
     assert.ok(subject.button(subject.row("Loja com grant"), "renew"));
+    assert.match(subject.row("Loja com grant").textContent, /UTC/);
+    assert.equal(subject.row("Loja com grant").textContent.includes("2026-09-28T12:00:00.000Z"), false);
     assert.ok(subject.button(subject.row("Loja com grant"), "revoke"));
     assert.equal(
       subject.button(subject.row("Loja piloto"), "revoke"),
@@ -401,6 +417,7 @@ test("issuing sends the tested revision, the effective identity and the evidence
     assert.equal(submit.disabled, true, "motivo curto nao sai");
     await input(reason, "Piloto de pedidos reais na loja piloto.");
     await click(submit);
+    await confirmReview();
     await waitFor(() =>
       subject.calls.some(
         ({ method }) => method === "platformIssueIfoodProductionGrant",
@@ -461,6 +478,7 @@ test("revoking needs a reason and sends it with the grant id", async () => {
     assert.equal(confirm.disabled, true);
     await input(form.querySelector("textarea"), "Loja saiu do piloto hoje.");
     await click(confirm);
+    await confirmReview();
     await waitFor(() =>
       subject.calls.some(
         ({ method }) => method === "platformRevokeIfoodProductionGrant",
@@ -469,7 +487,9 @@ test("revoking needs a reason and sends it with the grant id", async () => {
     const call = subject.calls.find(
       ({ method }) => method === "platformRevokeIfoodProductionGrant",
     );
-    assert.deepEqual(call.args, [
+    assert.ok(call.args[5].idempotencyKey);
+    assert.equal(call.args[5].signal.aborted, false);
+    assert.deepEqual(call.args.slice(0, 5), [
       "fixture-token",
       "tenant-1",
       "branch-2",
@@ -542,6 +562,7 @@ test("with the Merchant module refused, issuing needs the owner's confirmation a
     await input(waiver, "Dono confirmou a autorizacao por telefone.");
     assert.equal(submit.disabled, false);
     await click(submit);
+    await confirmReview();
     await waitFor(() =>
       subject.calls.some(
         ({ method }) => method === "platformIssueIfoodProductionGrant",
@@ -575,6 +596,7 @@ test("with the Merchant module refused, issuing needs the owner's confirmation a
     );
     assert.equal(submit.disabled, false);
     await click(submit);
+    await confirmReview();
     await waitFor(() =>
       renewing.calls.some(
         ({ method }) => method === "platformIssueIfoodProductionGrant",
@@ -590,3 +612,11 @@ test("with the Merchant module refused, issuing needs the owner's confirmation a
     await renewing.cleanup();
   }
 });
+
+async function confirmReview() {
+  const dialog = document.querySelector(".ds-confirm");
+  assert.ok(dialog, "a reviewed snapshot must be confirmed before the command");
+  const confirm = [...dialog.querySelectorAll(".ds-confirm-foot button")].at(-1);
+  assert.ok(confirm && !confirm.disabled);
+  await click(confirm);
+}

@@ -54,8 +54,25 @@ export class BackgroundJobsAdminController {
   }
 
   @Get('dead-letter/:id/preview')
-  preview(@Param('id') id: string) {
-    return this.backgroundJobs.previewDeadLetterResolution(id);
+  async preview(@Param('id') id: string) {
+    const preview = await this.backgroundJobs.previewDeadLetterResolution(id);
+    // Internal queue flags do not make the HTTP command transactional.
+    // Keep this projection aligned with CANONICAL_DEFAULT_OFF below.
+    return {
+      ...preview,
+      discardEnabled: false,
+      redriveEnabled: false,
+      commandAvailability: {
+        discard: {
+          available: false,
+          code: 'TRANSACTIONAL_ADMIN_CONTRACT_PENDING',
+        },
+        redrive: {
+          available: false,
+          code: 'TRANSACTIONAL_ADMIN_CONTRACT_PENDING',
+        },
+      },
+    };
   }
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })

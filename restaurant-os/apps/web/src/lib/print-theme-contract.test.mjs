@@ -126,7 +126,9 @@ const COR_LITERAL = /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i;
  * lugar certo.
  */
 function semComentarios(css) {
-  return css.replace(/\/\*[\s\S]*?\*\//g, (trecho) => " ".repeat(trecho.length));
+  return css.replace(/\/\*[\s\S]*?\*\//g, (trecho) =>
+    " ".repeat(trecho.length),
+  );
 }
 
 function vazamentosLiterais(cssBruto) {
@@ -167,7 +169,8 @@ for (const caminho of IMPRIMEM) {
  * literal numa tela nova precisa saber que está criando dívida de impressão,
  * mesmo que a tela ainda não seja impressa.
  */
-const TETO_DE_VAZAMENTO = 40;
+// The Platform redesign removes six legacy literal dark-theme rules.
+const TETO_DE_VAZAMENTO = 34;
 
 test("a dívida de impressão do resto do sistema não cresce", () => {
   const arquivos = [
@@ -191,7 +194,10 @@ test("a dívida de impressão do resto do sistema não cresce", () => {
     // teto desceu de 42 para 41 no mesmo commit.
     "waiter/waiter-v3.css",
   ];
-  const total = arquivos.reduce((soma, f) => soma + vazamentosLiterais(ler(f)), 0);
+  const total = arquivos.reduce(
+    (soma, f) => soma + vazamentosLiterais(ler(f)),
+    0,
+  );
 
   assert.ok(
     total <= TETO_DE_VAZAMENTO,

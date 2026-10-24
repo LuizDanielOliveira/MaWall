@@ -101,7 +101,7 @@ const CASES = [
     label: "janela medida do porte (.pt-scale > header time)",
     token: appliedToken(
       panelsCss,
-      /\.pt-scale > header time \{ color: var\((--[\w-]+)\);/,
+      /\.pt-scale > header time\s*\{\s*color:\s*var\((--[\w-]+)\);/,
       "pt-scale header time",
     ),
     background: "--ros-surface-raised",
@@ -125,7 +125,7 @@ const CASES = [
     label: "rotulo do cartao marcado (.ds-metric-label sobre o aviso)",
     token: appliedToken(
       panelsCss,
-      /\.pt-panel \.ds-metric\.is-withheld \.ds-metric-label,\n\.pt-panel \.ds-metric\.is-withheld \.ds-metric-sub \{ color: var\((--[\w-]+)\);/,
+      /\.pt-panel \.ds-metric\.is-withheld \.ds-metric-label,\s*\.pt-panel \.ds-metric\.is-withheld \.ds-metric-sub\s*\{\s*color:\s*var\((--[\w-]+)\);/,
       "ds-metric-label is-withheld",
     ),
     background: "--ros-warning-soft",
@@ -150,7 +150,7 @@ const CASES = [
     label: "rotulo da fatura (.pt-invoice-list dt)",
     token: appliedToken(
       panelsCss,
-      /\.pt-invoice-list dt \{ color: var\((--[\w-]+)\);/,
+      /\.pt-invoice-list dt\s*\{\s*color:\s*var\((--[\w-]+)\);/,
       "pt-invoice-list dt",
     ),
     background: "--ros-surface",

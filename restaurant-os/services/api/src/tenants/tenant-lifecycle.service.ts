@@ -1278,6 +1278,17 @@ export class TenantLifecycleService {
             'A porta tranca na hora: ninguem da equipe consegue mais entrar e toda sessao aberta cai. NENHUM dado e apagado, e a volta e um clique.',
         },
         {
+          action: 'RESUME' as const,
+          available: !terminal,
+          reversible: true,
+          confirmation: tenantLifecycleConfirmation('RESUME', tenant),
+          blockedBy: [],
+          warnedBy: [],
+          overridable: false,
+          warning:
+            'Reativa somente os acessos suspensos pela plataforma. Sessoes antigas nao sao restauradas e uma assinatura cancelada continua cancelada. Para voltar a operar depois do encerramento, crie uma assinatura nova em Comercial.',
+        },
+        {
           action: 'DEACTIVATE' as const,
           available: !terminal,
           reversible: true,
@@ -1314,7 +1325,7 @@ export class TenantLifecycleService {
           warnedBy: this.liveWorkWarnings(live),
           overridable: false,
           warning:
-            'IRREVERSIVEL. Nome, telefone, e-mail, endereco, documento e coordenada de clientes, funcionarios e entregadores desta conta sao eliminados. Pedido, conta, pagamento, fatura e trilha de auditoria PERMANECEM, sem a identificacao das pessoas. Nao ha volta.',
+            'IRREVERSIVEL. Os dados pessoais previstos na politica sao anonimizados ou removidos. Pedido, conta, pagamento, fatura e trilha de auditoria PERMANECEM. Alguns campos identificaveis sao preservados por outras finalidades: confira integralmente a lista de preservacoes e dados fora do escopo antes de confirmar. Nao ha volta.',
         },
       ],
       anonymizationRemainders: tenantOffboardingRemainders().map((entry) => ({

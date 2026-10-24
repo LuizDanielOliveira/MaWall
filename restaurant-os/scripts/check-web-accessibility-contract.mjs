@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PLATFORM_ACCESSIBILITY_FILES, platformAccessibilityContracts } from "./lib/platform-accessibility-contract.mjs";
+import { PLATFORM_BROWSER_PAGES, platformBrowserFixtures } from "./lib/platform-browser-fixture.mjs";
 
 const root = process.cwd();
 
@@ -76,11 +78,7 @@ const designTokens = read("apps/web/src/design-system/v2/tokens.css");
 const settings = read("apps/web/src/components/settings/SettingsCenter.tsx");
 const settingsCss = read("apps/web/src/settings.css");
 const loginCss = read("apps/web/src/login.css");
-const platform = read("apps/web/src/pages/PlatformAccountsPage.tsx");
-const platformCss = read("apps/web/src/pages/platform-accounts.css");
-const platformTenantCss = read(
-  "apps/web/src/components/platform/platform-tenant-panels.css",
-);
+const platformSources = Object.fromEntries(Object.entries(PLATFORM_ACCESSIBILITY_FILES).map(([name, path]) => [name, read(path)]));
 const browserQuality = read("scripts/check-web-browser-quality.mjs");
 const bundleBudget = read("scripts/check-web-bundle-budget.mjs");
 const sharedTabs = read("apps/web/src/ui/components/Tabs.tsx");
@@ -445,23 +443,7 @@ const contracts = [
       loginCss.includes("color: #f8f5ef;"),
     "explicit accessible login hero heading color",
   ],
-  [platform.includes('role="dialog"'), "tenant detail dialog semantics"],
-  [platform.includes('aria-modal="true"'), "modal tenant detail state"],
-  [
-    platform.includes('aria-current={tenantTab === tab ? "page" : undefined}'),
-    "tenant tab current-page state",
-  ],
-  [
-    platformCss.includes(".pc-drawer-tabs a:focus-visible"),
-    "visible tenant tab focus",
-  ],
-  [
-    platformTenantCss.includes(".pt-chip") &&
-      platformTenantCss.includes(
-        "color: var(--ros-color-success-700, #1f6246)",
-      ),
-    "platform active chip AA foreground",
-  ],
+  ...platformAccessibilityContracts(platformSources, { pages: PLATFORM_BROWSER_PAGES, fixtures: platformBrowserFixtures() }),
   [
     browserQuality.includes('path: "/app/onboarding"'),
     "dynamic onboarding browser audit",
@@ -469,10 +451,6 @@ const contracts = [
   [
     browserQuality.includes('path: "/app/settings/subscription"'),
     "dynamic subscription browser audit",
-  ],
-  [
-    browserQuality.includes('path: "/platform/tenants/quality-tenant/plan"'),
-    "dynamic platform commercial browser audit",
   ],
   [
     browserQuality.includes("login-mfa-viewport") &&
