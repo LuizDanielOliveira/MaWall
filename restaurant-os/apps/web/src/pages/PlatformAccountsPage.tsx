@@ -1131,8 +1131,8 @@ export function PlatformAccountsPage() {
       reconnection: true,
       reconnectionDelay: 400,
     });
-    // A expiração fecha o socket no servidor; esse motivo não reconecta
-    // sozinho. Revalidar o cookie usa a mesma barreira do RealtimeProvider.
+    // Server-side expiry disconnects the socket without automatic recovery.
+    // Revalidate its cookie through the same barrier as RealtimeProvider.
     const recovery = createRealtimeAuthRecovery({
       revalidate: revalidateAuthorization,
       isConnected: () => socket.connected,
