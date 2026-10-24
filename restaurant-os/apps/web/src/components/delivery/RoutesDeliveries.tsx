@@ -1022,6 +1022,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     },
     enabled: Boolean(token),
     refetchInterval: realtimeActive ? 30_000 : 20_000,
+    refetchIntervalInBackground: false,
     // Toggling returned history must not temporarily remove origin/data and
     // unmount the map while its new snapshot is loading.
     placeholderData: keepPreviousData,
