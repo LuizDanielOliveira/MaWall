@@ -95,6 +95,11 @@ describe('o cadastro fiscal pelos servicos (integracao, nota fiscal F1)', () => 
         // Fiscal evidence is append-only and intentionally restricts tenant
         // deletion. The isolated database is dropped by the integration runner;
         // every case uses fresh tenant IDs and no production retention changes.
+        // Retained fixtures must not participate in another suite's global sweep.
+        await prisma.branchFiscalProfile.updateMany({
+          where: { tenantId: id },
+          data: { issuanceEnabledAt: null },
+        });
         const revisions = await prisma.fiscalConfigurationRevision.count({
           where: { tenantId: id },
         });
