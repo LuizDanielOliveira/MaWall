@@ -27,6 +27,10 @@ import {
   type FiscalProfileFields,
 } from './fiscal-profile-rules';
 import { lookupFiscalPostalCode } from './fiscal-postal-code';
+import {
+  beginFiscalConfigurationChange,
+  recordFiscalConfigurationChange,
+} from './fiscal-configuration';
 
 /**
  * Com a nota LIGADA, o que este PUT nao muda (alem de nao deixar o emitente
@@ -83,6 +87,11 @@ export class FiscalProfileService {
     const ceiling = readFiscalIssuanceCeiling(this.configService);
 
     const outcome = await this.prisma.$transaction(async (tx) => {
+      const scope = { tenantId: user.tenantId, branchId };
+      await beginFiscalConfigurationChange(tx, scope, {
+        actorId: user.sub,
+        reason: 'PROFILE_EDITED',
+      });
       const existing = await tx.branchFiscalProfile.findUnique({
         where: { tenantId_branchId: { tenantId: user.tenantId, branchId } },
         select: { id: true },
@@ -152,6 +161,23 @@ export class FiscalProfileService {
           data,
         })
         .catch(rethrowFiscalStorageError);
+
+      await recordFiscalConfigurationChange(
+        tx,
+        scope,
+        {
+          actorId: user.sub,
+          reason: 'PROFILE_EDITED',
+        },
+        {
+          profile: true,
+          categoryIds: [],
+          productIds: [],
+          refreshContext:
+            changedFields.includes('state') ||
+            changedFields.includes('taxRegime'),
+        },
+      );
 
       await this.auditLogService.createWithin(tx, {
         tenantId: user.tenantId,

@@ -479,6 +479,38 @@ export const TENANT_OFFBOARDING_PLAN: readonly TenantOffboardingEntry[] = [
       'A NOTA FISCAL (NFC-e) autorizada pela SEFAZ e prova fiscal do restaurante por cinco anos (COMMERCIAL_LEDGER, ARCHIVE_ONLY). O CPF/CNPJ do destinatario esta no XML autorizado e na nota que o fisco guarda; redigir a coluna faria o registro local divergir do documento oficial sem apagar o dado de lugar nenhum. A guarda vence a minimizacao (LGPD art. 16, I); a linha some quando o prazo fiscal puder vencer, nao no encerramento.',
   },
   {
+    model: 'FiscalConfigurationRevision',
+    disposition: 'PRESERVE',
+    fields: [],
+    preservedFields: ['content'],
+    rationale:
+      'Cadastro utilizado no calculo e prova fiscal privada; segue a mesma guarda da NFC-e sem apagar historico no encerramento.',
+  },
+  {
+    model: 'FiscalConfigurationActivation',
+    disposition: 'PRESERVE',
+    fields: [],
+    preservedFields: ['actorId', 'reason'],
+    rationale:
+      'Autoria e vigencia das revisoes fiscais sustentam a evidencia da nota e acompanham sua guarda.',
+  },
+  {
+    model: 'FiscalCalculationRevision',
+    disposition: 'PRESERVE',
+    fields: [],
+    preservedFields: ['content', 'actorId'],
+    rationale:
+      'Snapshot fiscal e parametros originais nao sao recalculados nem anonimizados pelo encerramento; mesma obrigacao e politica da NFC-e.',
+  },
+  {
+    model: 'FiscalEmissionDispatch',
+    disposition: 'PRESERVE',
+    fields: [],
+    preservedFields: ['requestBody'],
+    rationale:
+      'Bytes privados de cada envio comprovam o pedido fiscal apos timeout e seguem a guarda do documento, sem exclusao por cascata.',
+  },
+  {
     model: 'SignupAttempt',
     disposition: 'OUT_OF_TENANT_SCOPE',
     fields: [],

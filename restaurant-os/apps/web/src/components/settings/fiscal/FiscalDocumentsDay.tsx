@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, ExternalLink, FileText } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePermissions } from "../../../auth/permissions";
 import {
@@ -15,11 +15,19 @@ import {
 import { formatCurrency, formatTime } from "../../../ui/formatters";
 import { Button } from "../../../ui/components/Button";
 import { fiscalErrorMessage } from "./fiscal-view";
+import {
+  fiscalReissueErrorFeedback,
+  fiscalReissueFeedback,
+  fiscalReviewCanRetry,
+  fiscalReviewMessage,
+  fiscalReviewRequired,
+  type FiscalFeedback,
+} from "./fiscal-document-feedback";
 import { FiscalDocumentEmail } from "./FiscalDocumentEmail";
 
 type Props = { token: string };
 
-type Notice = { tone: "ok" | "error"; text: string } | null;
+type Notice = FiscalFeedback | null;
 
 const DAY_KEY = (day: string | null) => ["fiscal", "documents", day] as const;
 const REASON_MIN = 15;
@@ -46,6 +54,8 @@ export function FiscalDocumentsDay({ token }: Props) {
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [notice, setNotice] = useState<Notice>(null);
+  const [reviewing, setReviewing] = useState<string | null>(null);
+  const reviewTrigger = useRef<HTMLButtonElement | null>(null);
 
   const list = useQuery({
     queryKey: DAY_KEY(day),
@@ -82,15 +92,21 @@ export function FiscalDocumentsDay({ token }: Props) {
   const reissue = useMutation({
     mutationFn: (document: FiscalDocumentView) =>
       reissueFiscalDocument(token, document.billId),
-    onSuccess: () => {
-      setNotice({ tone: "ok", text: t("fiscal.documents.reissued") });
+    onMutate: () => {
+      setNotice(null);
+      if (reviewing) reviewTrigger.current?.focus();
+      setReviewing(null);
+    },
+    onSuccess: (result) => {
+      setNotice(fiscalReissueFeedback(result, t));
       void refresh();
     },
-    onError: (error) =>
-      setNotice({
-        tone: "error",
-        text: fiscalErrorMessage(error, t, t("fiscal.documents.failed")),
-      }),
+    onError: (error) => {
+      setNotice(
+        fiscalReissueErrorFeedback(error, t, t("fiscal.documents.failed")),
+      );
+      void refresh();
+    },
   });
 
   const csv = useMutation({
@@ -254,6 +270,13 @@ export function FiscalDocumentsDay({ token }: Props) {
             </thead>
             <tbody>
               {documents.map((document) => {
+                const reviewRequired = fiscalReviewRequired(
+                  document.statusCode,
+                );
+                const canRetryReview =
+                  can("bill.payment.reverse") && fiscalReviewCanRetry(document);
+                const reviewKey = `${document.id}:${document.statusCode}`;
+                const reviewOpen = reviewing === reviewKey;
                 const minutes = Math.ceil(document.cancelSecondsLeft / 60);
                 const canCancel =
                   can("bill.payment.reverse") &&
@@ -274,10 +297,22 @@ export function FiscalDocumentsDay({ token }: Props) {
                     <td>
                       <span
                         className={`fsc-chip is-${document.status.toLowerCase()}`}
-                        title={document.statusMessage ?? undefined}
                       >
-                        {t(`fiscal.documents.status.${document.status}`)}
+                        {reviewRequired
+                          ? t("fiscal.emission.reviewTitle")
+                          : t(`fiscal.documents.status.${document.status}`)}
                       </span>
+                      {reviewRequired || document.statusMessage ? (
+                        <p className="fsc-muted">
+                          {document.statusMessage ||
+                            fiscalReviewMessage(document.statusCode, t)}
+                        </p>
+                      ) : null}
+                      {reviewRequired ? (
+                        <p className="fsc-muted">
+                          {t("fiscal.emission.reviewHelp")}
+                        </p>
+                      ) : null}
                       {document.environment === "HOMOLOGACAO" ? (
                         <small className="fsc-muted">
                           {" "}
@@ -317,6 +352,7 @@ export function FiscalDocumentsDay({ token }: Props) {
                         />
                       ) : null}
                       {document.status === "REJECTED" &&
+                      !reviewRequired &&
                       can("bill.payment.reverse") ? (
                         <button
                           type="button"
@@ -326,6 +362,59 @@ export function FiscalDocumentsDay({ token }: Props) {
                         >
                           {t("fiscal.documents.reissue")}
                         </button>
+                      ) : null}
+                      {canRetryReview ? (
+                        <>
+                          <button
+                            type="button"
+                            className="fsc-btn is-quiet"
+                            disabled={reissue.isPending}
+                            aria-expanded={reviewOpen}
+                            aria-controls={`${baseId}-review-${document.id}`}
+                            onClick={(event) => {
+                              reviewTrigger.current = event.currentTarget;
+                              setReviewing(reviewOpen ? null : reviewKey);
+                            }}
+                          >
+                            {t("fiscal.emission.reviewRetry")}
+                          </button>
+                          {reviewOpen ? (
+                            <div
+                              id={`${baseId}-review-${document.id}`}
+                              className="fsc-documents__cancel"
+                              role="group"
+                              aria-label={t("fiscal.emission.reviewRetry")}
+                              aria-describedby={`${baseId}-review-hint-${document.id}`}
+                            >
+                              <p
+                                id={`${baseId}-review-hint-${document.id}`}
+                                className="fsc-muted"
+                              >
+                                {t("fiscal.emission.reviewRetryHint")}
+                              </p>
+                              <div className="fsc-documents__cancel-actions">
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  disabled={reissue.isPending}
+                                  onClick={() => reissue.mutate(document)}
+                                >
+                                  {t("fiscal.emission.reviewRetryConfirm")}
+                                </Button>
+                                <button
+                                  type="button"
+                                  className="fsc-btn is-quiet"
+                                  onClick={() => {
+                                    setReviewing(null);
+                                    reviewTrigger.current?.focus();
+                                  }}
+                                >
+                                  {t("fiscal.emission.reviewRetryCancel")}
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
+                        </>
                       ) : null}
                       {open ? (
                         <div className="fsc-documents__cancel">

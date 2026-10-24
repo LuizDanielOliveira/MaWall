@@ -34,6 +34,10 @@ import {
 } from './contracts/integration-adapter';
 import { canonicalChecksum } from './fiscal-projection';
 import { IntegrationConnectionsService } from './integration-connections.service';
+import {
+  beginFiscalConfigurationChange,
+  recordFiscalConfigurationChange,
+} from '../fiscal/fiscal-configuration';
 
 /**
  * Importacao do cardapio do parceiro para o nosso — a metade que toca banco.
@@ -418,6 +422,15 @@ export class CatalogImportService {
 
     return this.prisma.$transaction(
       async (tx) => {
+        // Same order as menu/fiscal writers: fiscal advisory before product and
+        // integration row locks. No remote request occurs in this transaction.
+        const publication = {
+          actorId: params.actorId,
+          reason: 'PARTNER_CATALOG_IMPORTED',
+        };
+        await beginFiscalConfigurationChange(tx, scope, publication);
+        const fiscalCategoryIds: string[] = [];
+        const fiscalProductIds: string[] = [];
         // `executionRevision` sob FOR UPDATE, mesma razao do `writeMapping` da
         // publicacao: vinculo gravado com revisao velha e invisivel para o
         // materializador, e uma atualizacao concorrente da conexao mudaria a
@@ -459,6 +472,7 @@ export class CatalogImportService {
             select: { id: true },
           });
           localCategoryByPartnerId.set(category.partnerCategoryId, created.id);
+          fiscalCategoryIds.push(created.id);
           categoriesCreated += 1;
         }
 
@@ -596,6 +610,7 @@ export class CatalogImportService {
               select: { id: true },
             });
             productId = product.id;
+            fiscalProductIds.push(product.id);
             created += 1;
             outcome = 'CREATED';
           } else if (item.action === 'COMPLETE' && productId) {
@@ -620,6 +635,8 @@ export class CatalogImportService {
                 },
                 data,
               });
+              if (data.categoryId !== undefined)
+                fiscalProductIds.push(productId);
             }
             completed += 1;
             outcome = 'COMPLETED';
@@ -728,6 +745,11 @@ export class CatalogImportService {
           });
         }
 
+        if (fiscalCategoryIds.length || fiscalProductIds.length)
+          await recordFiscalConfigurationChange(tx, scope, publication, {
+            categoryIds: fiscalCategoryIds,
+            productIds: fiscalProductIds,
+          });
         return {
           items,
           summary: {

@@ -107,11 +107,14 @@ function storedRow(
 export async function loadFiscalCatalog(
   db: Db,
   scope: { tenantId: string; branchId: string },
-  filter: { productIds?: string[] } = {},
+  filter: { productIds?: string[]; categoryIds?: string[] } = {},
 ): Promise<FiscalCatalog> {
   // `tenantId` escrito em cada query (e nao numa variavel): a catraca
   // check:tenant-query-scoping le o argumento da chamada.
   const productIds = filter.productIds ? { in: filter.productIds } : undefined;
+  const categoryIds = filter.categoryIds
+    ? { in: filter.categoryIds }
+    : undefined;
   const [profile, categories, products, categoryCodes, productCodes] =
     await Promise.all([
       db.branchFiscalProfile.findUnique({
@@ -124,7 +127,11 @@ export async function loadFiscalCatalog(
         select: { taxRegime: true, state: true },
       }),
       db.category.findMany({
-        where: { tenantId: scope.tenantId, branchId: scope.branchId },
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          id: categoryIds,
+        },
         select: { id: true, name: true, isActive: true },
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       }),
@@ -144,7 +151,11 @@ export async function loadFiscalCatalog(
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       }),
       db.categoryFiscalCode.findMany({
-        where: { tenantId: scope.tenantId, branchId: scope.branchId },
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          categoryId: categoryIds,
+        },
         select: { categoryId: true, ...CODE_SELECT },
       }),
       db.productFiscalCode.findMany({

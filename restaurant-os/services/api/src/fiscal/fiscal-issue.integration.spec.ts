@@ -1508,10 +1508,493 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
         [1, 'FAILED'],
         [2, 'SUCCEEDED'],
       ]);
+      const revisions = await prisma.fiscalCalculationRevision.findMany({
+        where: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          documentId: enviada.id,
+        },
+      });
+      const dispatches = await prisma.fiscalEmissionDispatch.findMany({
+        where: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          documentId: enviada.id,
+        },
+        orderBy: { requestedAt: 'asc' },
+      });
+      expect(revisions).toHaveLength(1);
+      expect(dispatches).toHaveLength(2);
+      expect(new Set(dispatches.map((row) => row.id)).size).toBe(2);
+      expect(
+        dispatches.every((row) => row.revisionId === revisions[0].id),
+      ).toBe(true);
+      const sentBodies = k.transport
+        .callsTo('issueNfce')
+        .map((call) => call.body);
+      expect(dispatches.map((row) => row.requestBody)).toEqual(sentBodies);
+      expect(dispatches.map((row) => row.payloadHash)).toEqual(
+        sentBodies.map((body) =>
+          createHash('sha256')
+            .update(body as string)
+            .digest('hex'),
+        ),
+      );
+      expect(revisions[0].content).not.toHaveProperty('body.data_emissao');
       // A autorizada pelo envio conta o prazo do comeco desse envio (nunca
       // depois da autorizacao real).
       const [document] = await documentsOf(branch, billId);
       expect(document.authorizedAt).toEqual(attempts[1].startedAt);
+    },
+  );
+
+  ti(
+    'retry preserva calculo mesmo se o cadastro atual mudar depois do timeout',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        payments: [{ method: 'CASH', amountCents: 2500 }],
+      });
+      const k = kit();
+      k.transport.push('issueNfce', { kind: 'timeout' }, autorizada());
+      k.transport.push('getNfce', naoEncontrada);
+      k.transport.push('downloadXml', xmlOk);
+      await issue(k, branch, billId);
+      await prisma.categoryFiscalCode.updateMany({
+        where: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          categoryId: branch.categoryId,
+        },
+        data: { ncm: '20091200' },
+      });
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'AUTHORIZED',
+      });
+      const { data_emissao: _firstTime, ...first } = sentBody(k, 0);
+      const { data_emissao: _secondTime, ...second } = sentBody(k, 1);
+      void _firstTime;
+      void _secondTime;
+      expect(second).toEqual(first);
+      const [document] = await documentsOf(branch, billId);
+      expect(
+        await prisma.fiscalCalculationRevision.count({
+          where: {
+            tenantId: branch.tenantId,
+            branchId: branch.branchId,
+            documentId: document.id,
+          },
+        }),
+      ).toBe(1);
+      expect(toFiscalDocumentView(document, new Date())).not.toHaveProperty(
+        'calculationRevisions',
+      );
+    },
+  );
+
+  ti(
+    'retry consulta antes e bloqueia fatos comerciais alterados sem emitir outra versao silenciosa',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        payments: [{ method: 'CASH', amountCents: 2500 }],
+      });
+      const k = kit();
+      k.transport.push('issueNfce', { kind: 'timeout' }, autorizada());
+      k.transport.push('getNfce', naoEncontrada);
+      await issue(k, branch, billId);
+      await prisma.bill.updateMany({
+        where: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          id: billId,
+        },
+        data: { discountCents: 1 },
+      });
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'REVIEW_REQUIRED',
+        code: 'FISCAL_SNAPSHOT_SALE_CHANGED',
+      });
+      expect(k.transport.callsTo('getNfce')).toHaveLength(1);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+      await prisma.bill.updateMany({
+        where: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          id: billId,
+        },
+        data: { discountCents: 0 },
+      });
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'REVIEW_REQUIRED',
+        code: 'FISCAL_SNAPSHOT_SALE_CHANGED',
+      });
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+      const [beforeReissue] = await documentsOf(branch, billId);
+      k.transport.push('getNfce', naoEncontrada);
+      k.transport.push('downloadXml', xmlOk);
+      expect(
+        await k.service.reissueBill(branch, billId, randomUUID()),
+      ).toMatchObject({ outcome: 'AUTHORIZED' });
+      const [afterReissue] = await documentsOf(branch, billId);
+      expect(afterReissue.id).toBe(beforeReissue.id);
+      expect(afterReissue.providerRef).toBe(beforeReissue.providerRef);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(2);
+      expect(
+        await prisma.fiscalCalculationRevision.count({
+          where: {
+            tenantId: branch.tenantId,
+            branchId: branch.branchId,
+            documentId: beforeReissue.id,
+          },
+        }),
+      ).toBe(2);
+    },
+  );
+
+  ti(
+    'virada 2027 consulta o envio antigo e bloqueia novo POST com calculo de 2026',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        payments: [{ method: 'CASH', amountCents: 2500 }],
+      });
+      const k = kit();
+      k.transport.push('issueNfce', { kind: 'timeout' });
+      k.transport.push('getNfce', naoEncontrada);
+      await issue(k, branch, billId);
+      expect(
+        await k.service.issueBill(branch, billId, {
+          trigger: 'SWEEP',
+          now: new Date('2027-01-01T03:00:00Z'),
+        }),
+      ).toMatchObject({
+        outcome: 'REVIEW_REQUIRED',
+        code: 'FISCAL_SNAPSHOT_PERIOD_CHANGED',
+      });
+      expect(k.transport.callsTo('getNfce')).toHaveLength(1);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'legado PROCESSING sem identidade/snapshot nao consulta conta atual nem aceita autorizacao dela',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        payments: [{ method: 'CASH', amountCents: 2500 }],
+      });
+      const k = kit();
+      const opened = await k.repository.openDocument(branch, {
+        billId,
+        environment: 'HOMOLOGACAO',
+        totalCents: 2500,
+        presenceIndicator: 1,
+      });
+      if (opened.outcome === 'RETRY')
+        throw new Error('fixture document unavailable');
+      const document = opened.document;
+      await prisma.fiscalDocument.updateMany({
+        where: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          id: document.id,
+        },
+        data: { status: 'PROCESSING' },
+      });
+      await prisma.branchFiscalProfile.update({
+        where: {
+          tenantId_branchId: {
+            tenantId: branch.tenantId,
+            branchId: branch.branchId,
+          },
+        },
+        data: { issuerCompanyRef: '999999' },
+      });
+      k.transport.push('getNfce', autorizada(nextNumber++, 200));
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'REVIEW_REQUIRED',
+        code: 'FISCAL_SNAPSHOT_LEGACY_REVIEW',
+      });
+      expect(
+        await k.service.reissueBill(branch, billId, randomUUID()),
+      ).toMatchObject({
+        outcome: 'REVIEW_REQUIRED',
+        code: 'FISCAL_SNAPSHOT_LEGACY_REVIEW',
+      });
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(0);
+      expect(k.transport.callsTo('getNfce')).toHaveLength(0);
+      expect((await documentsOf(branch, billId))[0]).toMatchObject({
+        status: 'PROCESSING',
+        accessKey: null,
+        statusCode: 'FISCAL_SNAPSHOT_LEGACY_REVIEW',
+      });
+      expect(
+        await prisma.fiscalCalculationRevision.count({
+          where: {
+            tenantId: branch.tenantId,
+            branchId: branch.branchId,
+            documentId: document.id,
+          },
+        }),
+      ).toBe(0);
+    },
+  );
+
+  ti(
+    'revisoes e dispatches sao append-only e o banco recusa bytes cujo hash difere',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, {
+        payments: [{ method: 'CASH', amountCents: 2500 }],
+      });
+      const k = kit();
+      k.transport.push('issueNfce', { kind: 'timeout' });
+      await issue(k, branch, billId);
+      const [document] = await documentsOf(branch, billId);
+      const revision = await prisma.fiscalCalculationRevision.findFirstOrThrow({
+        where: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          documentId: document.id,
+        },
+      });
+      const dispatch = await prisma.fiscalEmissionDispatch.findFirstOrThrow({
+        where: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          documentId: document.id,
+        },
+      });
+      await expect(
+        db.query(
+          'UPDATE "FiscalCalculationRevision" SET "contentHash" = $1 WHERE "id" = $2',
+          ['b'.repeat(64), revision.id],
+        ),
+      ).rejects.toMatchObject({ code: '55000' });
+      await expect(
+        db.query('DELETE FROM "FiscalEmissionDispatch" WHERE "id" = $1', [
+          dispatch.id,
+        ]),
+      ).rejects.toMatchObject({ code: '55000' });
+      const invalidDispatches = [
+        {
+          body: dispatch.requestBody,
+          hash: '0'.repeat(64),
+          requestedAt: dispatch.requestedAt,
+          constraint: 'FiscalEmissionDispatch_payloadHash_check',
+        },
+        {
+          body: JSON.stringify({
+            ...JSON.parse(dispatch.requestBody),
+            natureza_operacao: 'Alterada',
+          }),
+          requestedAt: dispatch.requestedAt,
+        },
+        {
+          body: dispatch.requestBody,
+          requestedAt: new Date(dispatch.requestedAt.getTime() + 1_000),
+        },
+      ];
+      for (const invalid of invalidDispatches) {
+        await db.query('BEGIN');
+        try {
+          // Isolate each constraint from the legitimate completed-attempt guard.
+          await db.query(
+            'UPDATE "FiscalDocumentAttempt" SET "status" = \'SENDING\', "startedAt" = $1, "finishedAt" = NULL WHERE "id" = $2',
+            [invalid.requestedAt, dispatch.attemptId],
+          );
+          await expect(
+            db.query(
+              `INSERT INTO "FiscalEmissionDispatch"
+          ("id", "tenantId", "branchId", "documentId", "attemptId", "revisionId", "requestedAt", "requestBody", "payloadHash")
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+              [
+                randomUUID(),
+                branch.tenantId,
+                branch.branchId,
+                document.id,
+                dispatch.attemptId,
+                revision.id,
+                invalid.requestedAt,
+                invalid.body,
+                invalid.hash ??
+                  createHash('sha256').update(invalid.body).digest('hex'),
+              ],
+            ),
+          ).rejects.toMatchObject({
+            code: '23514',
+            ...(invalid.constraint ? { constraint: invalid.constraint } : {}),
+          });
+        } finally {
+          await db.query('ROLLBACK');
+        }
+      }
+      // Completion and subsequent consultation keep the immutable dispatch.
+      k.transport.push('getNfce', autorizada(nextNumber++, 200));
+      k.transport.push('downloadXml', xmlOk);
+      expect(await issue(k, branch, billId)).toMatchObject({
+        outcome: 'AUTHORIZED',
+      });
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+      expect(
+        await prisma.fiscalEmissionDispatch.count({
+          where: {
+            tenantId: branch.tenantId,
+            branchId: branch.branchId,
+            documentId: document.id,
+          },
+        }),
+      ).toBe(1);
+    },
+  );
+
+  ti(
+    'NOT_SENT comprovado sem inicio, HTTP ou SUBMITTED permite a primeira revisao',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const k = kit();
+      const opened = await k.repository.openDocument(branch, {
+        billId,
+        environment: 'HOMOLOGACAO',
+        totalCents: 2500,
+        presenceIndicator: 1,
+        recipientTaxId: null,
+        actorId: null,
+      });
+      if (opened.outcome === 'RETRY')
+        throw new Error('Expected an open document');
+      const document = opened.document;
+      const attempt = await k.repository.openAttempt(branch, {
+        documentId: document.id,
+        kind: 'ISSUE',
+        sequence: 1,
+        requestedBy: null,
+      });
+      if (attempt.outcome !== 'OPENED')
+        throw new Error('Expected an open attempt');
+      await prisma.fiscalDocumentAttempt.updateMany({
+        where: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          id: attempt.attempt.id,
+        },
+        data: {
+          status: 'FAILED',
+          outcomeCode: 'NOT_SENT',
+          finishedAt: new Date(),
+        },
+      });
+      await prisma.fiscalDocument.updateMany({
+        where: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          id: document.id,
+        },
+        data: {
+          status: 'REJECTED',
+          statusCode: 'FISCAL_NFCE_ITEM_CODES_MISSING',
+        },
+      });
+      k.transport.push('issueNfce', autorizada());
+      k.transport.push('downloadXml', xmlOk);
+      expect(
+        await k.service.reissueBill(branch, billId, randomUUID()),
+      ).toMatchObject({ outcome: 'AUTHORIZED' });
+      expect(k.transport.callsTo('getNfce')).toHaveLength(0);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(1);
+      expect(
+        await prisma.fiscalCalculationRevision.count({
+          where: {
+            tenantId: branch.tenantId,
+            branchId: branch.branchId,
+            documentId: document.id,
+          },
+        }),
+      ).toBe(1);
+    },
+  );
+
+  ti(
+    'banco exige estrutura completa e revisao PROFILE da mesma filial no calculo',
+    async () => {
+      const branch = await seedBranch(tenantId);
+      const billId = await counterBill(branch, { payments: dinheiro });
+      const k = kit();
+      k.transport.push('issueNfce', { kind: 'timeout' });
+      await issue(k, branch, billId);
+      const [document] = await documentsOf(branch, billId);
+      const where = { tenantId: branch.tenantId, branchId: branch.branchId };
+      const revision = await prisma.fiscalCalculationRevision.findFirstOrThrow({
+        where: {
+          ...where,
+          documentId: document.id,
+        },
+      });
+      const category =
+        await prisma.fiscalConfigurationRevision.findFirstOrThrow({
+          where: {
+            ...where,
+            kind: 'CATEGORY',
+          },
+        });
+      const insert = (
+        content: unknown,
+        profileId = revision.profileRevisionId,
+      ) =>
+        db.query(
+          `
+      INSERT INTO "FiscalCalculationRevision" ("id", "tenantId", "branchId", "documentId", "sequence", "profileRevisionId", "content", "contentHash")
+      VALUES ($1,$2,$3,$4,2,$5,$6::jsonb,$7)`,
+          [
+            randomUUID(),
+            branch.tenantId,
+            branch.branchId,
+            document.id,
+            profileId,
+            JSON.stringify(content),
+            revision.contentHash,
+          ],
+        );
+      const content = JSON.parse(JSON.stringify(revision.content)) as Record<
+        string,
+        unknown
+      >;
+      for (const property of [
+        'schemaVersion',
+        'body',
+        'issuer',
+        'sale',
+        'totalCents',
+        'factsHash',
+      ]) {
+        const missing = { ...content };
+        delete missing[property];
+        await expect(insert(missing)).rejects.toMatchObject({ code: '23514' });
+        await expect(
+          insert({ ...content, [property]: null }),
+        ).rejects.toMatchObject({ code: '23514' });
+      }
+      await expect(
+        insert({ ...content, schemaVersion: 2 }),
+      ).rejects.toMatchObject({ code: '23514' });
+      const configuration = content.configuration as Record<string, unknown>;
+      await expect(
+        insert(
+          {
+            ...content,
+            configuration: { ...configuration, profileRevisionId: category.id },
+          },
+          category.id,
+        ),
+      ).rejects.toMatchObject({ code: '23514' });
+      await expect(
+        insert({
+          ...content,
+          configuration: { ...configuration, profileRevisionId: randomUUID() },
+        }),
+      ).rejects.toMatchObject({ code: '23514' });
     },
   );
 
@@ -1575,6 +2058,16 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
         .callsTo('issueNfce')
         .map((call) => new URL(call.url).searchParams.get('ref'));
       expect(refs).toEqual([rejeitada.providerRef, rejeitada.providerRef]);
+      const revisions = await prisma.fiscalCalculationRevision.findMany({
+        where: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          documentId: rejeitada.id,
+        },
+        orderBy: { sequence: 'asc' },
+      });
+      expect(revisions.map(({ sequence }) => sequence)).toEqual([1, 2]);
+      expect(revisions[1].actorId).not.toBeNull();
       const notas = await documentsOf(branch, billId);
       expect(notas.map(({ id, status }) => [id, status])).toEqual([
         [rejeitada.id, 'AUTHORIZED'],
@@ -1992,6 +2485,18 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
         ]),
       ).toEqual([[1, 'SUCCEEDED', 'AUTHORIZED']]);
       expect(k.transport.callsTo('issueNfce')).toHaveLength(2);
+      const dispatches = await prisma.fiscalEmissionDispatch.findMany({
+        where: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          attemptId: devolvida.id,
+        },
+      });
+      expect(dispatches).toHaveLength(2);
+      expect(new Set(dispatches.map(({ id }) => id)).size).toBe(2);
+      expect(new Set(dispatches.map(({ revisionId }) => revisionId)).size).toBe(
+        1,
+      );
     },
   );
 
@@ -2965,7 +3470,9 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
       });
       expect(await sweep(sem.service)).toMatchObject({
         credentialMissing: 1,
-        bills: 0,
+        // Candidates are still visited so old-issuer documents can recover;
+        // missing credentials never open a document or dispatch a request.
+        bills: 1,
         outcomes: {},
       });
       expect(await documentsOf(branch, billId)).toHaveLength(0);
@@ -3671,6 +4178,196 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
     harness.runInTenant(branch.tenantId, () =>
       service.cancel(branch, documentId, reason, 'operador-1'),
     );
+
+  async function authorizedLegacy(k: Kit) {
+    const branch = await seedBranch(tenantId);
+    const billId = await counterBill(branch, { payments: dinheiro });
+    const numero = nextNumber++;
+    const opened = await k.repository.openDocument(branch, {
+      billId,
+      environment: 'HOMOLOGACAO',
+      totalCents: 2500,
+      presenceIndicator: 1,
+    });
+    if (opened.outcome === 'RETRY')
+      throw new Error('legacy fixture unavailable');
+    const authorizedAt = new Date();
+    const document = await prisma.fiscalDocument.update({
+      where: {
+        tenantId_branchId_id: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          id: opened.document.id,
+        },
+      },
+      data: {
+        status: 'AUTHORIZED',
+        accessKey: chave(numero),
+        number: numero,
+        series: 1,
+        authorizationProtocol: '135260000000001',
+        authorizedAt,
+        cancellableUntil: new Date(authorizedAt.getTime() + 30 * 60_000),
+      },
+    });
+    return { branch, billId, numero, document };
+  }
+
+  ti(
+    'cancelamento usa a identidade salva e o prazo original apos troca da empresa e UF atuais',
+    async () => {
+      const k = kit();
+      const { branch, billId, numero, document } = await autorizadaNaConta(k);
+      await prisma.branchFiscalProfile.update({
+        where: {
+          tenantId_branchId: {
+            tenantId: branch.tenantId,
+            branchId: branch.branchId,
+          },
+        },
+        data: {
+          issuerCompanyRef: '999999',
+          cnpj: '11444777000161',
+          state: 'AM',
+          cityIbgeCode: '1302603',
+          cityName: 'Manaus',
+        },
+      });
+      k.transport.push('cancelNfce', cancelada(numero));
+      expect(await cancel(cancelador(k), branch, document.id)).toMatchObject({
+        outcome: 'CANCELLED',
+      });
+      expect((await documentsOf(branch, billId))[0].cancellableUntil).toEqual(
+        document.cancellableUntil,
+      );
+      expect(k.transport.callsTo('cancelNfce')).toHaveLength(1);
+    },
+  );
+
+  ti(
+    'nota legada com chave original exata consulta e audita antes de cancelar sem criar snapshot retroativo',
+    async () => {
+      const k = kit();
+      const { branch, numero, document } = await authorizedLegacy(k);
+      k.transport.push('getNfce', autorizada(numero, 200));
+      k.transport.push('cancelNfce', cancelada(numero));
+      k.transport.push('downloadXml', {
+        status: 200,
+        body: cancellationXml(numero, new Date(Date.now() + 1000)),
+      });
+      expect(await cancel(cancelador(k), branch, document.id)).toMatchObject({
+        outcome: 'CANCELLED',
+      });
+      expect(k.transport.callsTo('getNfce')).toHaveLength(1);
+      expect(k.transport.callsTo('cancelNfce')).toHaveLength(1);
+      expect(
+        await prisma.fiscalCalculationRevision.count({
+          where: {
+            tenantId: branch.tenantId,
+            branchId: branch.branchId,
+            documentId: document.id,
+          },
+        }),
+      ).toBe(0);
+      expect(
+        (await eventsOf(branch, document.id)).some(
+          (event) =>
+            event.type === 'RECONCILED' &&
+            (event.detail as Record<string, unknown>)
+              ?.issuerIdentityVerified === true,
+        ),
+      ).toBe(true);
+    },
+  );
+
+  for (const proof of ['404', 'OTHER_KEY'] as const) {
+    ti(
+      `cancelamento legado sem prova original (${proof}) conserva AUTORIZADA e exige revisao sem DELETE`,
+      async () => {
+        const k = kit();
+        const { branch, billId, document } = await authorizedLegacy(k);
+        k.transport.push(
+          'getNfce',
+          proof === '404' ? naoEncontrada : autorizada(nextNumber++, 200),
+        );
+        expect(await cancel(cancelador(k), branch, document.id)).toMatchObject({
+          outcome: 'REVIEW_REQUIRED',
+          code: 'FISCAL_SNAPSHOT_LEGACY_REVIEW',
+        });
+        expect((await documentsOf(branch, billId))[0]).toMatchObject({
+          status: 'AUTHORIZED',
+          accessKey: document.accessKey,
+          statusCode: 'FISCAL_SNAPSHOT_LEGACY_REVIEW',
+        });
+        expect(k.transport.callsTo('cancelNfce')).toHaveLength(0);
+      },
+    );
+  }
+
+  ti(
+    'XML de nota legada so e recuperado depois da prova fresh de sua chave original',
+    async () => {
+      const k = kit();
+      const { branch, billId, numero, document } = await authorizedLegacy(k);
+      k.transport.push('getNfce', naoEncontrada, autorizada(numero, 200));
+      await lookedAgo(document.id, 2 * 60_000);
+      expect(await sweep(k.service)).toMatchObject({ xml: 0 });
+      expect((await documentsOf(branch, billId))[0]).toMatchObject({
+        status: 'AUTHORIZED',
+        statusCode: 'FISCAL_SNAPSHOT_LEGACY_REVIEW',
+        xmlStorageKey: null,
+      });
+      k.transport.push('downloadXml', xmlOk);
+      await lookedAgo(document.id, 2 * 60_000);
+      expect(await sweep(k.service)).toMatchObject({ xml: 1 });
+      expect((await documentsOf(branch, billId))[0]).toMatchObject({
+        status: 'AUTHORIZED',
+        xmlStorageKey: expect.any(String) as unknown,
+        statusCode: 'SEFAZ_100',
+      });
+      expect(k.transport.callsTo('getNfce')).toHaveLength(2);
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(0);
+    },
+  );
+
+  ti(
+    'contingencia legada sem prova de autorizacao conserva estado e mostra revisao explicita',
+    async () => {
+      const k = kit();
+      const { branch, billId, document } = await authorizedLegacy(k);
+      await prisma.fiscalDocument.updateMany({
+        where: {
+          tenantId: branch.tenantId,
+          branchId: branch.branchId,
+          id: document.id,
+        },
+        data: {
+          status: 'CONTINGENCY',
+          authorizedAt: null,
+          cancellableUntil: null,
+          authorizationProtocol: null,
+        },
+      });
+      k.transport.push('getNfce', {
+        status: 200,
+        body: {
+          status: 'erro_autorizacao',
+          chave_nfe: document.accessKey,
+          status_sefaz: '778',
+          mensagem_sefaz: 'NCM invalido',
+        },
+      });
+      await lookedAgo(document.id, 2 * 60_000);
+      expect(await sweep(k.service)).toMatchObject({
+        outcomes: { REVIEW_REQUIRED: 1 },
+      });
+      expect((await documentsOf(branch, billId))[0]).toMatchObject({
+        status: 'CONTINGENCY',
+        statusCode: 'FISCAL_SNAPSHOT_LEGACY_REVIEW',
+      });
+      expect(k.transport.callsTo('issueNfce')).toHaveLength(0);
+    },
+  );
 
   ti(
     'a autorizada e CANCELADA dentro do prazo: a tentativa da conta, o diario, a justificativa, e o segundo clique nao vai a Focus',

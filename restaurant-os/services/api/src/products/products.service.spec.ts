@@ -1,6 +1,11 @@
 import { ProductType } from '@prisma/client';
 import { ProductsService } from './products.service';
 
+jest.mock('../fiscal/fiscal-configuration', () => ({
+  beginFiscalConfigurationChange: jest.fn().mockResolvedValue(undefined),
+  recordFiscalConfigurationChange: jest.fn().mockResolvedValue(undefined),
+}));
+
 describe('ProductsService menu rules', () => {
   const user = {
     sub: 'user-1',

@@ -910,6 +910,7 @@ model Branch {
   /// As notas emitidas pela filial (F2). RESTRICT: 5 anos de guarda.
   fiscalDocuments   FiscalDocument[]
   fiscalNumberVoids FiscalNumberVoid[]
+  fiscalConfigurationRevisions FiscalConfigurationRevision[]
   openingHours      BranchOpeningHours[]
   openingExceptions BranchOpeningException[]
   coupons           Coupon[]
@@ -4397,6 +4398,8 @@ model FiscalDocument {
 
   attempts FiscalDocumentAttempt[]
   events   FiscalDocumentEvent[]
+  calculationRevisions FiscalCalculationRevision[]
+  emissionDispatches FiscalEmissionDispatch[]
 
   @@unique([tenantId, branchId, id])
   // Alvo da FK da tentativa: prende a tentativa a conta da propria nota.
@@ -4437,6 +4440,7 @@ model FiscalDocumentAttempt {
   document FiscalDocument @relation(fields: [tenantId, branchId, documentId, billId], references: [tenantId, branchId, id, billId], onDelete: Restrict, map: "FiscalDocumentAttempt_document_scope_fkey")
 
   events FiscalDocumentEvent[]
+  emissionDispatches FiscalEmissionDispatch[]
 
   @@unique([tenantId, branchId, id])
   // Alvo da FK do evento: o evento cita tentativa da mesma nota.
@@ -4466,6 +4470,94 @@ model FiscalDocumentEvent {
   attempt  FiscalDocumentAttempt? @relation(fields: [tenantId, branchId, attemptId, documentId], references: [tenantId, branchId, id, documentId], onDelete: Restrict, map: "FiscalDocumentEvent_attempt_scope_fkey")
 
   @@index([tenantId, branchId, documentId, occurredAt])
+}
+
+/// Private fiscal configuration evidence. No credentials or certificates.
+/// Entity IDs deliberately survive deletion of products/categories.
+model FiscalConfigurationRevision {
+  id            String                          @id @default(uuid())
+  tenantId      String
+  branchId      String
+  kind          String
+  entityId      String
+  schemaVersion Int                             @default(1)
+  content       Json
+  contentHash   String                          @db.Char(64)
+  createdAt     DateTime                        @default(now())
+  branch        Branch                          @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  activations   FiscalConfigurationActivation[]
+  calculations  FiscalCalculationRevision[]
+
+  @@unique([tenantId, branchId, id])
+  @@unique([tenantId, branchId, id, kind, entityId], map: "FiscalConfigurationRevision_entity_key")
+  @@unique([tenantId, branchId, kind, entityId, schemaVersion, contentHash], map: "FiscalConfigurationRevision_content_key")
+}
+
+/// Append-only activation timeline; the next frontier closes the previous one.
+model FiscalConfigurationActivation {
+  id                   String                          @id @default(uuid())
+  sequence             BigInt                          @default(autoincrement())
+  tenantId             String
+  branchId             String
+  revisionId           String
+  kind                 String
+  entityId             String
+  operation            String
+  state                String
+  taxRegime            Int
+  effectiveFromDay     String                          @db.VarChar(10)
+  activatedAt          DateTime                        @default(now())
+  actorId              String?                         @db.VarChar(64)
+  reason               String                          @db.VarChar(120)
+  previousActivationId String?
+  revision             FiscalConfigurationRevision     @relation(fields: [tenantId, branchId, revisionId, kind, entityId], references: [tenantId, branchId, id, kind, entityId], onDelete: Restrict, map: "FiscalConfigurationActivation_revision_scope_fkey")
+  previous             FiscalConfigurationActivation?  @relation("FiscalConfigurationTimeline", fields: [tenantId, branchId, previousActivationId, kind, entityId], references: [tenantId, branchId, id, kind, entityId], onDelete: Restrict, map: "FiscalConfigurationActivation_previous_scope_fkey")
+  successors           FiscalConfigurationActivation[] @relation("FiscalConfigurationTimeline")
+
+  @@unique([tenantId, branchId, id, kind, entityId], map: "FiscalConfigurationActivation_entity_key")
+  @@unique([tenantId, branchId, previousActivationId], map: "FiscalConfigurationActivation_successor_key")
+  @@index([tenantId, branchId, operation, state, taxRegime, kind, entityId, effectiveFromDay(sort: Desc), activatedAt(sort: Desc), sequence(sort: Desc)], map: "FiscalConfigurationActivation_context_idx")
+}
+
+/// Immutable normalized calculation, private like the authorization XML.
+/// The dispatch timestamp is excluded; each actual claim records its own bytes.
+model FiscalCalculationRevision {
+  id                String                      @id @default(uuid())
+  tenantId          String
+  branchId          String
+  documentId        String
+  sequence          Int
+  profileRevisionId String
+  content           Json
+  contentHash       String                      @db.Char(64)
+  actorId           String?                     @db.VarChar(64)
+  createdAt         DateTime                    @default(now())
+  document          FiscalDocument              @relation(fields: [tenantId, branchId, documentId], references: [tenantId, branchId, id], onDelete: Restrict, map: "FiscalCalculationRevision_document_scope_fkey")
+  profileRevision   FiscalConfigurationRevision @relation(fields: [tenantId, branchId, profileRevisionId], references: [tenantId, branchId, id], onDelete: Restrict, map: "FiscalCalculationRevision_profile_scope_fkey")
+  dispatches        FiscalEmissionDispatch[]
+
+  @@unique([tenantId, branchId, id, documentId], map: "FiscalCalculationRevision_document_key")
+  @@unique([tenantId, branchId, documentId, sequence], map: "FiscalCalculationRevision_sequence_key")
+}
+
+/// One immutable dispatch per claim, even when the same attempt is reused.
+/// requestBody is the exact JSON serialization passed to the provider adapter.
+model FiscalEmissionDispatch {
+  id          String                    @id @default(uuid())
+  tenantId    String
+  branchId    String
+  documentId  String
+  attemptId   String
+  revisionId  String
+  requestedAt DateTime
+  requestBody String                    @db.Text
+  payloadHash String                    @db.Char(64)
+  document    FiscalDocument            @relation(fields: [tenantId, branchId, documentId], references: [tenantId, branchId, id], onDelete: Restrict, map: "FiscalEmissionDispatch_document_scope_fkey")
+  attempt     FiscalDocumentAttempt     @relation(fields: [tenantId, branchId, attemptId, documentId], references: [tenantId, branchId, id, documentId], onDelete: Restrict, map: "FiscalEmissionDispatch_attempt_scope_fkey")
+  revision    FiscalCalculationRevision @relation(fields: [tenantId, branchId, revisionId, documentId], references: [tenantId, branchId, id, documentId], onDelete: Restrict, map: "FiscalEmissionDispatch_revision_scope_fkey")
+
+  @@index([tenantId, branchId, documentId, requestedAt], map: "FiscalEmissionDispatch_document_idx")
+  @@index([tenantId, branchId, attemptId], map: "FiscalEmissionDispatch_attempt_idx")
 }
 
 model ProductComponent {

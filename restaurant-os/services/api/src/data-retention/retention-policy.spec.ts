@@ -386,6 +386,27 @@ describe('retention policy', () => {
     ]);
   });
 
+  it('preserves private fiscal configuration, calculation and exact dispatch bytes with the fiscal ledger', () => {
+    for (const model of [
+      'FiscalConfigurationRevision',
+      'FiscalConfigurationActivation',
+      'FiscalCalculationRevision',
+      'FiscalEmissionDispatch',
+    ]) {
+      expect(
+        RETENTION_RESOURCES.find((row) => row.model === model),
+      ).toMatchObject({
+        dataClass: 'COMMERCIAL_LEDGER',
+        retentionDays: 1_825,
+        disposition: 'ARCHIVE_ONLY',
+        containsPotentialPersonalData: true,
+      });
+      expect(
+        PERSONAL_DATA_MODELS.find((row) => row.model === model)?.fields.length,
+      ).toBeGreaterThan(0);
+    }
+  });
+
   it('catalogs private AI conversations without enabling isolated purge', () => {
     const chat = RETENTION_RESOURCES.filter(
       (resource) =>
@@ -618,6 +639,10 @@ describe('retention policy', () => {
      * `fulfillmentNote`.
      */
     const EXCECOES: Record<string, string> = {
+      'FiscalCalculationRevision.documentId':
+        'UUID da nota fiscal referenciada, nao numero de documento pessoal; CPF/CNPJ estao em content, declarado',
+      'FiscalEmissionDispatch.documentId':
+        'UUID da nota fiscal referenciada, nao numero de documento pessoal; destinatario esta em requestBody, declarado',
       // Ja e limpa pela eliminacao individual do entregador —
       // `COURIER_EXTRA_CLEARED_FIELDS` em courier-data-subject.service.ts:85 a
       // zera de proposito FORA da comparacao com o plano, para que a rota

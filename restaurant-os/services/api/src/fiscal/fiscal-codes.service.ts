@@ -47,6 +47,10 @@ import {
   productNotFound,
   rethrowFiscalCodesWriteError,
 } from './fiscal-errors';
+import {
+  beginFiscalConfigurationChange,
+  recordFiscalConfigurationChange,
+} from './fiscal-configuration';
 
 const PRODUCT_CODE_FIELDS = [...FISCAL_CODE_FIELDS, 'gtin'] as const;
 
@@ -169,7 +173,10 @@ export class FiscalCodesService {
     if (read.errors.length > 0) throw codesInvalid(read.errors);
 
     const outcome = await this.prisma.$transaction(async (tx) => {
-      await lockBranchFiscalCodes(tx, scope);
+      await beginFiscalConfigurationChange(tx, scope, {
+        actorId: user.sub,
+        reason: 'CATEGORY_CODES_EDITED',
+      });
       const category = await tx.category.findFirst({
         where: {
           id: categoryId,
@@ -187,6 +194,18 @@ export class FiscalCodesService {
       const action = planAction(current, read.codes, FISCAL_CODE_FIELDS);
       if (action.action === 'UNCHANGED') return action;
       await writeCategoryCodes(tx, scope, categoryId, action, 'MANUAL', user);
+      await recordFiscalConfigurationChange(
+        tx,
+        scope,
+        {
+          actorId: user.sub,
+          reason:
+            action.action === 'CLEAR'
+              ? 'CATEGORY_CODES_CLEARED'
+              : 'CATEGORY_CODES_EDITED',
+        },
+        { categoryIds: [categoryId], productIds: [] },
+      );
       await this.auditLogService.createWithin(tx, {
         tenantId: scope.tenantId,
         branchId: scope.branchId,
@@ -253,7 +272,10 @@ export class FiscalCodesService {
   ) {
     const scope = scopeOf(user);
     const outcome = await this.prisma.$transaction(async (tx) => {
-      await lockBranchFiscalCodes(tx, scope);
+      await beginFiscalConfigurationChange(tx, scope, {
+        actorId: user.sub,
+        reason: 'PRODUCT_CODES_EDITED',
+      });
       const product = await tx.product.findFirst({
         where: {
           id: productId,
@@ -269,6 +291,18 @@ export class FiscalCodesService {
       const action = planAction(current, codes, PRODUCT_CODE_FIELDS);
       if (action.action === 'UNCHANGED') return action;
       await writeProductCodes(tx, scope, productId, action, 'MANUAL', user);
+      await recordFiscalConfigurationChange(
+        tx,
+        scope,
+        {
+          actorId: user.sub,
+          reason:
+            action.action === 'CLEAR'
+              ? 'PRODUCT_CODES_CLEARED'
+              : 'PRODUCT_CODES_EDITED',
+        },
+        { productIds: [productId], categoryIds: [] },
+      );
       await this.auditLogService.createWithin(tx, {
         tenantId: scope.tenantId,
         branchId: scope.branchId,
@@ -326,7 +360,10 @@ export class FiscalCodesService {
   async importCodes(user: JwtPayload, dto: FiscalCodesImportDto) {
     const scope = scopeOf(user);
     const outcome = await this.prisma.$transaction(async (tx) => {
-      await lockBranchFiscalCodes(tx, scope);
+      await beginFiscalConfigurationChange(tx, scope, {
+        actorId: user.sub,
+        reason: 'CODES_CSV_IMPORTED',
+      });
       const plan = await this.plan(tx, scope, dto.csv);
       if (
         dto.expectedSha256 != null &&
@@ -345,6 +382,22 @@ export class FiscalCodesService {
       );
       await writeImportedCodes(tx, scope, applied, user);
       if (applied.length > 0) {
+        await recordFiscalConfigurationChange(
+          tx,
+          scope,
+          {
+            actorId: user.sub,
+            reason: 'CODES_CSV_IMPORTED',
+          },
+          {
+            categoryIds: applied
+              .filter((change) => change.kind === 'CATEGORY')
+              .map((change) => change.id),
+            productIds: applied
+              .filter((change) => change.kind === 'PRODUCT')
+              .map((change) => change.id),
+          },
+        );
         const report = importReport(plan, true);
         // A trilha guarda cada mudanca (id, acao, campos, antes e depois), em
         // paginas: o arquivo nao fica guardado, entao o hash sozinho nao
@@ -544,22 +597,6 @@ function categoryView(
     toConfirm: unconfirmed(category.codes),
     updatedAt: category.codes?.updatedAt ?? null,
   };
-}
-
-/**
- * A TRAVA DO CADASTRO DE CODIGOS DA FILIAL, ate o fim da transacao. Primeira
- * coisa de toda gravacao de codigos (tela e CSV), antes de ler o gravado:
- * sem ela, duas importacoes planejavam CREATE da mesma linha e a segunda
- * esbarrava no indice unico, e a tela apagava a linha que a importacao ia
- * atualizar.
- */
-async function lockBranchFiscalCodes(
-  tx: Prisma.TransactionClient,
-  scope: Scope,
-) {
-  await tx.$queryRaw(
-    Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`fiscal-codes:${scope.tenantId}:${scope.branchId}`}, 0)) IS NULL AS "locked"`,
-  );
 }
 
 /** Os codigos gravados de `fields`, normalizados (o GTIN so o produto tem). */

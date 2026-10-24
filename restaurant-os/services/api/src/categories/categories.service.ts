@@ -11,6 +11,10 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { CategoryQueryDto } from './dto/category-query.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
+import {
+  beginFiscalConfigurationChange,
+  recordFiscalConfigurationChange,
+} from '../fiscal/fiscal-configuration';
 
 @Injectable()
 export class CategoriesService {
@@ -145,7 +149,17 @@ export class CategoriesService {
       publicNote: dto.publicNote?.trim() || null,
     };
 
-    const category = await this.prisma.category.create({ data });
+    const category = await this.prisma.$transaction(async (tx) => {
+      const scope = { tenantId: user.tenantId, branchId };
+      const publication = { actorId: user.sub, reason: 'CATEGORY_CREATED' };
+      await beginFiscalConfigurationChange(tx, scope, publication);
+      const created = await tx.category.create({ data });
+      await recordFiscalConfigurationChange(tx, scope, publication, {
+        categoryIds: [created.id],
+        productIds: [],
+      });
+      return created;
+    });
 
     this.emitCategoryEvent(user, branchId, 'category.created', category);
 
@@ -199,9 +213,16 @@ export class CategoriesService {
       data.publicNote = dto.publicNote?.trim() || null;
     }
 
-    const category = await this.prisma.category.update({
-      where: { id },
-      data,
+    const category = await this.prisma.$transaction(async (tx) => {
+      const scope = { tenantId: user.tenantId, branchId };
+      const publication = { actorId: user.sub, reason: 'CATEGORY_EDITED' };
+      await beginFiscalConfigurationChange(tx, scope, publication);
+      const updated = await tx.category.update({ where: { id }, data });
+      await recordFiscalConfigurationChange(tx, scope, publication, {
+        categoryIds: [id],
+        productIds: [],
+      });
+      return updated;
     });
 
     this.emitCategoryEvent(user, branchId, 'category.updated', category);

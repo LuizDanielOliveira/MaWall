@@ -115,7 +115,7 @@ async function strip(
     },
     reissueFiscalDocument: async (...args) => {
       calls.push(args);
-      return { outcome: "QUEUED" };
+      return { outcome: "PENDING_RETRY", ...bill(current, enabled) };
     },
     ...api,
   };
@@ -267,7 +267,7 @@ test("nota recusada permite reenviar; denegada nao oferece a mesma acao", async 
   await click(button(view, "fiscal.bill.reissue"));
   assert.deepEqual(view.calls, [["session", "bill-1"]]);
   await waitFor(() =>
-    view.element.textContent.includes("fiscal.bill.reissued"),
+    view.element.textContent.includes("fiscal.emission.pending"),
   );
   await act(async () =>
     view.client.setQueryData(
@@ -276,6 +276,278 @@ test("nota recusada permite reenviar; denegada nao oferece a mesma acao", async 
     ),
   );
   await waitFor(() => !button(view, "fiscal.bill.reissue"));
+});
+
+for (const [status, code] of [
+  ["PROCESSING", "FISCAL_SNAPSHOT_LEGACY_REVIEW"],
+  ["PENDING", "FISCAL_SNAPSHOT_PERIOD_CHANGED"],
+  ["REJECTED", "FISCAL_SNAPSHOT_INVALID"],
+  ["PROCESSING", "FISCAL_SNAPSHOT_ISSUER_CHANGED"],
+]) {
+  test(`revisao ${code} persiste em ${status} sem prometer envio ou oferecer reenvio`, async (context) => {
+    const message = "Confira os dados originais com o responsável fiscal.";
+    const view = await strip(context, {
+      status: "CLOSED",
+      current: documentView({
+        status,
+        statusCode: code,
+        statusMessage: message,
+      }),
+    });
+    assert.equal(
+      view.element.querySelector("section").dataset.fiscalStatus,
+      status,
+    );
+    const notice = view.element.querySelector('[role="status"]');
+    assert.ok(notice.textContent.includes("fiscal.emission.reviewTitle"));
+    assert.ok(notice.textContent.includes(message));
+    assert.ok(notice.textContent.includes("fiscal.emission.reviewHelp"));
+    assert.equal(
+      view.element.textContent.includes("fiscal.bill.issuing"),
+      false,
+    );
+    assert.equal(
+      view.element.textContent.includes("fiscal.bill.status.REJECTED"),
+      false,
+    );
+    assert.equal(Boolean(button(view, "fiscal.bill.reissue")), false);
+    assert.equal(Boolean(button(view, "fiscal.emission.reviewRetry")), false);
+    assert.equal(Boolean(button(view, "fiscal.bill.print")), false);
+    assert.equal(view.calls.length, 0);
+  });
+}
+
+for (const [status, code] of [
+  ["PENDING", "FISCAL_SNAPSHOT_SALE_CHANGED"],
+  ["PROCESSING", "FISCAL_SNAPSHOT_CONFIGURATION_UNAVAILABLE"],
+]) {
+  test(`revisao ${code} exige gesto confirmado e conserva pendencia ate resposta autoritativa`, async (context) => {
+    let current = documentView({
+      status,
+      statusCode: code,
+      statusMessage: "Confira esta tentativa antes de continuar.",
+    });
+    let attempts = 0;
+    const pending = deferred();
+    const view = await strip(context, {
+      status: "CLOSED",
+      api: {
+        readBillFiscalDocument: async () => bill(current),
+        reissueFiscalDocument: () => {
+          attempts += 1;
+          if (attempts === 1) return pending.promise;
+          current = documentView();
+          return Promise.resolve({ outcome: "AUTHORIZED", ...bill(current) });
+        },
+      },
+    });
+    const retry = () => button(view, "fiscal.emission.reviewRetry");
+    assert.ok(view.element.textContent.includes("fiscal.emission.reviewTitle"));
+    assert.equal(attempts, 0);
+    await click(retry());
+    assert.equal(attempts, 0);
+    assert.equal(retry().getAttribute("aria-expanded"), "true");
+    assert.ok(
+      view.element.textContent.includes("fiscal.emission.reviewRetryHint"),
+    );
+    await click(button(view, "fiscal.emission.reviewRetryCancel"));
+    assert.equal(attempts, 0);
+    assert.equal(document.activeElement, retry());
+    assert.equal(
+      Boolean(button(view, "fiscal.emission.reviewRetryConfirm")),
+      false,
+    );
+    await click(retry());
+    await click(button(view, "fiscal.emission.reviewRetryConfirm"));
+    assert.equal(attempts, 1);
+    assert.equal(document.activeElement, retry());
+    assert.equal(retry().disabled, true);
+    await click(retry());
+    assert.equal(attempts, 1);
+    await act(async () =>
+      pending.reject(
+        new apiError.ApiError("review", 409, {
+          code,
+          outcome: "REVIEW_REQUIRED",
+          documentId: current.id,
+        }),
+      ),
+    );
+    await waitFor(() =>
+      view.element.querySelector('.fbs__notice[role="alert"]'),
+    );
+    assert.equal(
+      view.element.querySelector("section").dataset.fiscalStatus,
+      status,
+    );
+    assert.ok(view.element.textContent.includes(current.statusMessage));
+    assert.ok(view.element.textContent.includes("fiscal.emission.reviewTitle"));
+    assert.equal(
+      view.element.textContent.includes("fiscal.emission.authorized"),
+      false,
+    );
+    await waitFor(() => !retry().disabled);
+    await click(retry());
+    assert.equal(attempts, 1);
+    await click(button(view, "fiscal.emission.reviewRetryConfirm"));
+    await waitFor(() =>
+      view.element.textContent.includes("fiscal.emission.authorized"),
+    );
+    assert.equal(attempts, 2);
+    assert.equal(
+      view.element.querySelector("section").dataset.fiscalStatus,
+      "AUTHORIZED",
+    );
+    assert.equal(Boolean(retry()), false);
+    assert.equal(
+      view.element.textContent.includes("fiscal.emission.reviewTitle"),
+      false,
+    );
+  });
+}
+
+test("revisao recuperavel nao oferece tentativa para leitor nem para nota autorizada", async (context) => {
+  const current = documentView({
+    status: "PROCESSING",
+    statusCode: "FISCAL_SNAPSHOT_SALE_CHANGED",
+  });
+  const reader = await strip(context, {
+    status: "CLOSED",
+    current,
+    extra: {
+      "../../../auth/permissions": {
+        usePermissions: () => ({
+          can: (permission) => permission === "bill.view",
+        }),
+      },
+    },
+  });
+  assert.equal(Boolean(button(reader, "fiscal.emission.reviewRetry")), false);
+  assert.equal(reader.calls.length, 0);
+  const authorized = await strip(context, {
+    status: "CLOSED",
+    current: { ...current, status: "AUTHORIZED" },
+  });
+  assert.equal(
+    Boolean(button(authorized, "fiscal.emission.reviewRetry")),
+    false,
+  );
+  assert.equal(authorized.calls.length, 0);
+});
+
+test("409 de revisao atualiza a nota e remove o reenvio sem confirmar emissao", async (context) => {
+  let current = documentView({ status: "REJECTED" });
+  let attempts = 0;
+  const view = await strip(context, {
+    status: "CLOSED",
+    api: {
+      readBillFiscalDocument: async () => bill(current),
+      reissueFiscalDocument: async () => {
+        attempts += 1;
+        current = documentView({
+          status: "PROCESSING",
+          statusCode: "FISCAL_SNAPSHOT_ISSUER_CHANGED",
+          statusMessage: "O emitente desta tentativa precisa de revisão.",
+        });
+        throw new apiError.ApiError("review", 409, {
+          outcome: "REVIEW_REQUIRED",
+          code: current.statusCode,
+          documentId: current.id,
+        });
+      },
+    },
+  });
+  await click(button(view, "fiscal.bill.reissue"));
+  await waitFor(() =>
+    view.element.textContent.includes("fiscal.emission.reviewTitle"),
+  );
+  assert.equal(attempts, 1);
+  assert.equal(
+    view.element.querySelector("section").dataset.fiscalStatus,
+    "PROCESSING",
+  );
+  assert.equal(
+    view.element.querySelector(".fbs__notice").getAttribute("role"),
+    "alert",
+  );
+  assert.ok(view.element.textContent.includes(current.statusMessage));
+  assert.equal(Boolean(button(view, "fiscal.bill.reissue")), false);
+  assert.equal(
+    view.element.textContent.includes("fiscal.emission.authorized"),
+    false,
+  );
+});
+
+test("reenvio pendente bloqueia toque repetido e so confirma a autorizacao real", async (context) => {
+  let current = documentView({ status: "REJECTED" });
+  const pending = deferred();
+  let attempts = 0;
+  const view = await strip(context, {
+    status: "CLOSED",
+    api: {
+      readBillFiscalDocument: async () => bill(current),
+      reissueFiscalDocument: () => {
+        attempts += 1;
+        if (attempts === 1) return pending.promise;
+        current = documentView();
+        return Promise.resolve({ outcome: "AUTHORIZED", ...bill(current) });
+      },
+    },
+  });
+  const resend = button(view, "fiscal.bill.reissue");
+  await click(resend);
+  assert.equal(resend.disabled, true);
+  await click(resend);
+  assert.equal(attempts, 1);
+  await act(async () =>
+    pending.resolve({
+      outcome: "PENDING_RETRY",
+      code: "PROVIDER_TIMEOUT",
+      ...bill(current),
+    }),
+  );
+  await waitFor(() =>
+    view.element.textContent.includes("fiscal.emission.pending"),
+  );
+  assert.equal(
+    view.element.textContent.includes("fiscal.emission.authorized"),
+    false,
+  );
+  assert.equal(Boolean(button(view, "fiscal.bill.print")), false);
+  await waitFor(() => !button(view, "fiscal.bill.reissue").disabled);
+  await click(button(view, "fiscal.bill.reissue"));
+  await waitFor(() =>
+    view.element.textContent.includes("fiscal.emission.authorized"),
+  );
+  assert.equal(attempts, 2);
+  assert.ok(button(view, "fiscal.bill.print"));
+  assert.equal(Boolean(button(view, "fiscal.bill.reissue")), false);
+  assert.equal(
+    view.element.textContent.includes("fiscal.emission.pending"),
+    false,
+  );
+});
+
+test("prazo de envio expirado e pendencia transitoria, nao revisao", async (context) => {
+  const view = await strip(context, {
+    status: "CLOSED",
+    current: documentView({
+      status: "PROCESSING",
+      statusCode: "FISCAL_DISPATCH_EXPIRED",
+      statusMessage: "Tentativa encerrada antes do envio.",
+    }),
+  });
+  assert.ok(
+    view.element.textContent.includes("fiscal.emission.dispatchExpired"),
+  );
+  assert.ok(
+    view.element.textContent.includes("Tentativa encerrada antes do envio."),
+  );
+  assert.equal(
+    view.element.textContent.includes("fiscal.emission.reviewTitle"),
+    false,
+  );
+  assert.equal(view.element.textContent.includes("fiscal.bill.issuing"), false);
 });
 
 test("a janela de consulta comeca no fechamento, mesmo apos mais de tres minutos com a conta aberta", async (context) => {

@@ -100,32 +100,41 @@ Ainda é necessário revisar e testar a matriz por operação/UF/CRT, incorporar
 CBS oficial, confirmar campos e totais do provedor e executar homologação
 autorizada. É trabalho parcial concreto, não suporte operacional a 2027.
 
-## Configuração temporal e migração propostas
+## Configuração temporal e cálculo imutável
 
-O registro legal implementado é separado do cadastro do contribuinte. A próxima
-etapa de persistência deve versionar configuração por filial, operação e período,
-com `validFrom`/`validUntil`, origem normativa e confirmação contábil. CRT sozinho
+A implementação posterior à PR469 acrescenta revisões privadas e imutáveis do
+cadastro por entidade, com ativações por filial, UF, CRT e operação `NFC_E_RETAIL`.
+O intervalo de vigência decorre da ativação seguinte, sem editar um `validUntil`
+histórico. Alterações no mesmo dia são ordenadas pela hora e sequência do banco.
+O primeiro registro legado informa quando foi observado; não inventa uma
+configuração para dias anteriores. Valores ausentes, herança e zero continuam
+distintos, e os escritores manual, CSV e importação usam o mesmo protocolo.
+
+Cada cálculo registra as revisões efetivamente utilizadas, a identidade do
+emitente, a versão das regras, o período e o conteúdo sem `data_emissao`. Cada
+claim prepara um dispatch imutável com os bytes enviados, hash e uma data nova.
+A data não é renovada se isso atravessar o período ou alterar as regras do cálculo.
+Uma consulta precede repetição de resultado incerto; mudança comercial, identidade
+incerta ou falta de configuração exige revisão, preservando o estado fiscal real.
+O [runbook de cálculo e reenvio](../runbooks/fiscal-immutable-dispatch.md) detalha
+as diferenças entre nota nunca enviada, resposta incerta, legado e autorização.
+
+Essa infraestrutura não implementa uma tela/API para agendar configuração futura,
+não migra alíquotas e não libera 2027. Ainda faltam modelagem da opção de regime,
+origem normativa e confirmação contábil próprias da matriz futura; CRT sozinho
 não descreve eventual opção de recolhimento regular de IBS/CBS no Simples.
-
-Não sobrescrever parâmetros históricos com valores futuros. Os registros
-legados confirmados devem manter sua associação à política de 2026; uma nova
-versão começa pendente, sem copiar CBS de 0,9%, inferir redução ou converter
-ausência em zero. Exceções de produto e heranças de categoria devem resolver
-a mesma versão temporal. Nenhum backfill de alíquota foi executado.
-
-Na emissão/repetição, preservar snapshot de parâmetros, regra, data fiscal e
-totais. Uma repetição que atravesse a virada não pode recalcular silenciosamente
-a mesma referência com outra política. Reenvio, nova emissão e documento já
-autorizado exigem tratamento distinto, preservando histórico e idempotência.
+Não copiar CBS de 0,9%, inferir redução ou converter ausência em zero. Os resultados
+da revisão e da atestação desse pacote devem acompanhar sua integração; a prova
+da PR469 não cobre as alterações posteriores.
 
 ## Responsabilidades e critérios de conclusão
 
-| Responsável          | Pendência concreta                                                                                                                                                             |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Autoridades fiscais  | Publicar CBS aplicável e orientações ainda pendentes por regime; acompanhar novas versões de NT/IT e tabelas.                                                                  |
-| MaWall               | Revisar matriz e bases por UF/operação; implementar decomposição do preço, versionamento do cadastro, snapshot/repetição e contrato de totais; acrescentar testes e atestação. |
-| Restaurante/contador | Confirmar enquadramento real de itens, benefícios, opção de regime, gorjetas e retenções. Não escolher uma CBS sem fonte legal para contornar o bloqueio.                      |
-| Focus/SEFAZ          | Disponibilizar e confirmar suporte ao leiaute/modelo 65 e permitir verificar o XML e a autorização em homologação, quando autorizado.                                          |
+| Responsável          | Pendência concreta                                                                                                                                                                                       |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Autoridades fiscais  | Publicar CBS aplicável e orientações ainda pendentes por regime; acompanhar novas versões de NT/IT e tabelas.                                                                                            |
+| MaWall               | Concluir validação e integração de revisão temporal/snapshot; implementar matriz e bases por UF/operação, decomposição do preço, configuração futura e contrato de totais; testar e atestar cada pacote. |
+| Restaurante/contador | Confirmar enquadramento real de itens, benefícios, opção de regime, gorjetas e retenções. Não escolher uma CBS sem fonte legal para contornar o bloqueio.                                                |
+| Focus/SEFAZ          | Disponibilizar e confirmar suporte ao leiaute/modelo 65 e permitir verificar o XML e a autorização em homologação, quando autorizado.                                                                    |
 
 Antes da liberação: conferir fontes de novo; provar soma de itens/totais/pagamentos
 com desconto, acréscimos, gorjeta/entrega, cortesia e troco; cobrir centavos nas

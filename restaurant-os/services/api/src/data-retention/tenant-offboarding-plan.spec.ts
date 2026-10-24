@@ -46,7 +46,8 @@ describe('plano de encerramento de conta', () => {
     // conferencia do caixa, preservada como evidencia financeira e explicitada
     // no relatorio de encerramento.
     // +1 inutilizacao: emitente, autoria e motivo preservados como prova fiscal.
-    expect(decided).toHaveLength(38);
+    // +4 revisoes/ativacoes/calculo/dispatch privados: evidencia fiscal preservada.
+    expect(decided).toHaveLength(42);
   });
 
   it('decide sobre TODA coluna pessoal declarada — tratada ou preservada, nunca esquecida', () => {
@@ -161,7 +162,11 @@ describe('plano de encerramento de conta', () => {
     ).toEqual([
       'BillReceiptDeclaration',
       'EmailSuppression',
+      'FiscalCalculationRevision',
+      'FiscalConfigurationActivation',
+      'FiscalConfigurationRevision',
       'FiscalDocument',
+      'FiscalEmissionDispatch',
       'FiscalNumberVoid',
       'SaasBillingCustomer',
       'SignupAttempt',

@@ -729,7 +729,7 @@ export function cancelFiscalDocument(
 }
 
 export function reissueFiscalDocument(token: string, billId: string) {
-  return apiFetch<{ outcome: string }>(
+  return apiFetch<FiscalReissueResult>(
     `/fiscal/bills/${encodeURIComponent(billId)}/reissue`,
     { token, method: "POST", timeoutMs: 45_000 },
   );
@@ -742,6 +742,23 @@ export type BillFiscalDocument = {
   enabled: boolean;
   current: FiscalDocumentView | null;
   history: FiscalDocumentView[];
+};
+
+/** The result of the attempt is separate from the persisted fiscal status. */
+export type FiscalReissueResult = BillFiscalDocument & {
+  outcome:
+    | "SKIPPED"
+    | "WAITING"
+    | "DISCARDED"
+    | "ALREADY_DONE"
+    | "AUTHORIZED"
+    | "CONTINGENCY"
+    | "REJECTED"
+    | "DENIED"
+    | "PENDING_RETRY";
+  reason?: string;
+  code?: string;
+  rejection?: { code: string; message: string };
 };
 
 export function readBillFiscalDocument(

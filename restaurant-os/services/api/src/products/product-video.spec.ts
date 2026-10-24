@@ -3,6 +3,11 @@ import { resolve } from 'node:path';
 import { normalizeProductVideoUrl } from './product-video';
 import { ProductsService } from './products.service';
 
+jest.mock('../fiscal/fiscal-configuration', () => ({
+  beginFiscalConfigurationChange: jest.fn().mockResolvedValue(undefined),
+  recordFiscalConfigurationChange: jest.fn().mockResolvedValue(undefined),
+}));
+
 const cases = JSON.parse(
   readFileSync(
     resolve(__dirname, '../../../../scripts/fixtures/product-video-urls.json'),

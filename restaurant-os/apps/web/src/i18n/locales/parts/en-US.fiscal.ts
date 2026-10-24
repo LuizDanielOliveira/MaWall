@@ -791,6 +791,33 @@ const enUSFiscal = {
         "Delivery requested from the issuer. Delivery depends on the email service.",
       failed: "Could not request delivery. Try again.",
     },
+    emission: {
+      reviewTitle: "Review required",
+      reviewRetry: "Retry after review",
+      reviewRetryHint:
+        "After checking the sale and tax configuration, confirm the new attempt. The system will validate the data and may send the receipt to the issuer. If anything still prevents it, the receipt will remain under review.",
+      reviewRetryConfirm: "Confirm new attempt",
+      reviewRetryCancel: "Cancel attempt",
+      reviewUnknown:
+        "This attempt's data needs review before it can be sent again.",
+      reviewHelp:
+        "Ask the person responsible for tax operations to review this attempt and check its result with the issuer. Automatic resubmission is paused.",
+      authorized: "Receipt authorized. Check the updated document.",
+      contingency:
+        "Receipt in contingency, without final authorization yet. Check the printing instructions.",
+      pending:
+        "Issuance has not been confirmed. Check the receipt status before trying again.",
+      dispatchExpired:
+        "This attempt expired before sending. The receipt is still pending another attempt.",
+      awaitsRecipient:
+        "The receipt is waiting for the customer's CPF or CNPJ. Check the recipient on this bill.",
+      waiting:
+        "The receipt is waiting for the sale to meet issuance conditions. Check the bill status.",
+      skipped:
+        "The receipt was not resent. Check its status and contact the person responsible for tax operations if needed.",
+      alreadyDone:
+        "This attempt already has a recorded result. Check the receipt's current status.",
+    },
     documents: {
       monthlyTitle: "Accountant monthly archive",
       monthlyHint:
@@ -836,7 +863,6 @@ const enUSFiscal = {
       cancelBack: "Back",
       cancelled: "Receipt cancelled.",
       reissue: "Send again",
-      reissued: "Receipt sent again.",
       failed: "Could not finish. Try again.",
     },
     bill: {
@@ -875,7 +901,6 @@ const enUSFiscal = {
       whatsappText: "Your tax receipt: {{link}}",
       open: "Open receipt",
       reissue: "Send again",
-      reissued: "Receipt sent again.",
       dismiss: "Not now",
       autoPrint:
         "Open the receipt print preview automatically on this register",
@@ -904,6 +929,18 @@ const enUSFiscal = {
       qrAlt: "Tax receipt QR Code",
     },
     errors: {
+      FISCAL_SNAPSHOT_LEGACY_REVIEW:
+        "This older attempt lacks the original data required for safe resubmission. Ask the person responsible for tax operations to check the result with the issuer.",
+      FISCAL_SNAPSHOT_INVALID:
+        "The tax data stored for this attempt is inconsistent. Ask the person responsible for tax operations and support to review the record before resubmitting.",
+      FISCAL_SNAPSHOT_PERIOD_CHANGED:
+        "The tax validity period changed since this attempt. Ask the person responsible for tax operations to review the original data before resubmitting.",
+      FISCAL_SNAPSHOT_ISSUER_CHANGED:
+        "The issuer or tax environment changed since this attempt. Ask the person responsible for tax operations to check the result with the original issuer.",
+      FISCAL_SNAPSHOT_SALE_CHANGED:
+        "The sale data changed since this attempt. Ask the person responsible for tax operations to review the sale and receipt before resubmitting.",
+      FISCAL_SNAPSHOT_CONFIGURATION_UNAVAILABLE:
+        "The original tax configuration for this attempt could not be confirmed. Ask the person responsible for tax operations and support to review the record.",
       FISCAL_NUMBER_VOID_INVALID:
         "Check the series, numbers and 15 to 255 character reason.",
       FISCAL_NUMBER_VOID_RETRY_NOT_ALLOWED:
@@ -970,7 +1007,8 @@ const enUSFiscal = {
         "The 30-minute window has passed. Talk to your accountant.",
       FISCAL_CANCEL_REFUSED: "SEFAZ refused the cancellation.",
       FISCAL_CANCEL_PENDING: "SEFAZ did not answer. Try cancelling again.",
-      FISCAL_DOCUMENT_BUSY: "The receipt is being sent now. Try again shortly.",
+      FISCAL_DOCUMENT_BUSY:
+        "Another attempt is in progress. Wait and check the receipt status.",
       FISCAL_ATTEMPTS_EXHAUSTED:
         "This bill has tried the receipt too many times. Contact support.",
       FISCAL_DOCUMENT_NOT_FOUND: "Receipt not found in this branch.",

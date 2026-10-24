@@ -105,6 +105,7 @@
     "<rootDir>/feature-flags/feature-flags.integration.spec.ts",
     "<rootDir>/fiscal/fiscal-schema.integration.spec.ts",
     "<rootDir>/fiscal/fiscal-codes.integration.spec.ts",
+    "<rootDir>/fiscal/fiscal-configuration.integration.spec.ts",
     "<rootDir>/fiscal/fiscal-document.integration.spec.ts",
     "<rootDir>/fiscal/fiscal-issue.integration.spec.ts",
     "<rootDir>/fiscal/fiscal-number-voids.integration.spec.ts",

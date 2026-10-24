@@ -37,6 +37,10 @@ import { normalizeProductVideoUrl } from './product-video';
 import { normalizeProductGalleryImageUrls } from './product-gallery';
 import { builderConfiguration } from '../orders/builder-pricing';
 import { foldCommercialSearch } from '../common/commercial-search';
+import {
+  beginFiscalConfigurationChange,
+  recordFiscalConfigurationChange,
+} from '../fiscal/fiscal-configuration';
 
 @Injectable()
 export class ProductsService {
@@ -354,7 +358,17 @@ export class ProductsService {
       builderKind: dto.builderKind ?? 'NONE',
     };
 
-    const product = await this.prisma.product.create({ data });
+    const product = await this.prisma.$transaction(async (tx) => {
+      const scope = { tenantId: user.tenantId, branchId };
+      const publication = { actorId: user.sub, reason: 'PRODUCT_CREATED' };
+      await beginFiscalConfigurationChange(tx, scope, publication);
+      const created = await tx.product.create({ data });
+      await recordFiscalConfigurationChange(tx, scope, publication, {
+        productIds: [created.id],
+        categoryIds: [],
+      });
+      return created;
+    });
     const fullProduct = await this.findOne(user, product.id);
 
     this.emitProductEvent(user, branchId, 'product.created', fullProduct);
@@ -395,6 +409,11 @@ export class ProductsService {
     const outcomes: ChannelAvailabilityResult['outcomes'] = [];
     const result = await this.prisma.$transaction(
       async (tx) => {
+        if (dto.action === 'deactivate')
+          await beginFiscalConfigurationChange(tx, scope, {
+            actorId: user.sub,
+            reason: 'PRODUCTS_DEACTIVATED',
+          });
         // Lock the complete selection in a stable order before touching either
         // local rows or channel commands. A concurrent pause cannot turn a resume
         // into a stale no-op, and overlapping batches do not reverse lock order.
@@ -514,6 +533,16 @@ export class ProductsService {
               orderBy: { id: 'asc' },
             })
           : [];
+        if (dto.action === 'deactivate' && updatedIds.length)
+          await recordFiscalConfigurationChange(
+            tx,
+            scope,
+            {
+              actorId: user.sub,
+              reason: 'PRODUCTS_DEACTIVATED',
+            },
+            { productIds: updatedIds, categoryIds: [] },
+          );
         return { updatedIds, unchangedIds, products };
       },
       // Match the HTTP idempotency kernel's bounded 30s budget for direct calls.
@@ -630,6 +659,15 @@ export class ProductsService {
 
     const results: ChannelAvailabilityResult[] = [];
     await this.prisma.$transaction(async (tx) => {
+      const fiscalChanged =
+        dto.categoryId !== undefined ||
+        name !== undefined ||
+        sku !== undefined ||
+        dto.isActive !== undefined;
+      const scope = { tenantId: user.tenantId, branchId };
+      const publication = { actorId: user.sub, reason: 'PRODUCT_EDITED' };
+      if (fiscalChanged)
+        await beginFiscalConfigurationChange(tx, scope, publication);
       const claimed = await tx.product.updateMany({
         where: {
           id,
@@ -646,6 +684,12 @@ export class ProductsService {
         throw new ConflictException(
           'O produto mudou enquanto a alteração era aplicada. Atualize e tente novamente.',
         );
+
+      if (fiscalChanged)
+        await recordFiscalConfigurationChange(tx, scope, publication, {
+          productIds: [id],
+          categoryIds: [],
+        });
 
       // A tela de edicao tambem marca 86 (o campo `isAvailable` do formulario, e
       // o `isActive: false` que arrasta a disponibilidade junto). So propaga
