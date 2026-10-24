@@ -9,6 +9,11 @@ import type {
   FiscalSefazEnvironment,
 } from '../documents/fiscal-document.vocabulary';
 import { readFiscalIssuanceCeiling } from '../fiscal-issuance-ceiling';
+import { resolveFiscalDocumentCredential } from './fiscal-document-identity';
+import {
+  FiscalSnapshotError,
+  fiscalSnapshotReviewMessage,
+} from './fiscal-calculation-snapshot';
 import {
   FISCAL_ISSUER,
   FiscalEmissionService,
@@ -79,7 +84,8 @@ export type FiscalCancelResult =
       message: string | null;
     }
   /** Sem desfecho do provedor; tentar de novo e seguro (mesmo `ref`). */
-  | { outcome: 'PENDING_RETRY'; documentId: string; code: string };
+  | { outcome: 'PENDING_RETRY'; documentId: string; code: string }
+  | { outcome: 'REVIEW_REQUIRED'; documentId: string; code: string };
 
 export const FISCAL_CANCEL_REASON_MIN = 15;
 export const FISCAL_CANCEL_REASON_MAX = 255;
@@ -169,35 +175,63 @@ export class FiscalCancellationService {
         reason: 'PRODUCTION_CLOSED',
       };
     }
-    const profile = await this.prisma.branchFiscalProfile.findUnique({
-      where: {
-        tenantId_branchId: {
+    let resolution: Awaited<ReturnType<typeof resolveFiscalDocumentCredential>>;
+    try {
+      resolution = await resolveFiscalDocumentCredential(
+        this.prisma,
+        this.credentials,
+        this.issuer,
+        scope,
+        document,
+        actorId,
+      );
+    } catch (error) {
+      if (error instanceof FocusNfeError)
+        return {
+          outcome: 'PENDING_RETRY',
+          documentId: document.id,
+          code: 'CANCELLATION_STATUS_PENDING',
+        };
+      if (!(error instanceof FiscalSnapshotError)) throw error;
+      await this.prisma.fiscalDocument.updateMany({
+        where: {
           tenantId: scope.tenantId,
           branchId: scope.branchId,
+          id: document.id,
+          providerRef: document.providerRef,
+          accessKey: document.accessKey,
+          sefazEnvironment: document.sefazEnvironment,
+          status: 'AUTHORIZED',
         },
-      },
-      select: { issuerCompanyRef: true, cnpj: true },
-    });
-    const credential = await this.credentials.tokenFor({
-      companyRef: profile?.issuerCompanyRef ?? null,
-      expectedCnpj: profile?.cnpj,
-      environment,
-    });
-    if (!credential) {
+        data: {
+          statusCode: error.code,
+          statusMessage: fiscalSnapshotReviewMessage(error.code),
+        },
+      });
+      return {
+        outcome: 'REVIEW_REQUIRED',
+        documentId: document.id,
+        code: error.code,
+      };
+    }
+    if (!resolution) {
       return {
         outcome: 'UNAVAILABLE',
         documentId: document.id,
         reason: 'CREDENTIAL_MISSING',
       };
     }
+    const { credential } = resolution;
 
-    if (uncertain) {
+    if (uncertain || resolution.snapshot) {
       try {
-        const previous = await this.issuer.getNfce(
-          credential,
-          environment,
-          document.providerRef,
-        );
+        const previous =
+          resolution.snapshot ??
+          (await this.issuer.getNfce(
+            credential,
+            environment,
+            document.providerRef,
+          ));
         if (previous.status === 'CANCELLED') {
           const recovered = await this.emission.reconcileCancellationSnapshot(
             scope,
@@ -430,6 +464,7 @@ export class FiscalCancellationService {
         tenantId: scope.tenantId,
         branchId: scope.branchId,
         status: 'SENDING',
+        startedAt: claim.startedAt,
       },
       data: {
         status: input.status,

@@ -14,6 +14,7 @@ import {
 } from './documents/fiscal-document.view';
 import { FiscalCancellationService } from './emission/fiscal-cancellation.service';
 import { FiscalEmissionService } from './emission/fiscal-emission.service';
+import { fiscalSnapshotReviewMessage } from './emission/fiscal-calculation-snapshot';
 import { activeBranchRequired } from './fiscal-errors';
 
 /**
@@ -171,6 +172,13 @@ export class FiscalDocumentsService {
           message:
             'A nota fiscal desta filial nao esta disponivel agora. Fale com o suporte.',
         });
+      case 'REVIEW_REQUIRED':
+        throw new ConflictException({
+          outcome: result.outcome,
+          code: result.code,
+          documentId: result.documentId,
+          message: fiscalSnapshotReviewMessage(result.code),
+        });
       case 'BUSY':
         throw new ConflictException({
           code: 'FISCAL_DOCUMENT_BUSY',
@@ -208,13 +216,21 @@ export class FiscalDocumentsService {
           'Esta conta ja tentou a nota muitas vezes. Fale com o suporte.',
       });
     }
+    if (result.outcome === 'REVIEW_REQUIRED') {
+      throw new ConflictException({
+        code: result.code,
+        outcome: result.outcome,
+        documentId: result.documentId,
+        message: fiscalSnapshotReviewMessage(result.code),
+      });
+    }
     if (result.outcome === 'BUSY') {
       throw new ConflictException({
         code: 'FISCAL_DOCUMENT_BUSY',
         message: 'A nota esta sendo enviada agora. Tente de novo em instantes.',
       });
     }
-    return { outcome: result.outcome, ...(await this.forBill(user, billId)) };
+    return { ...result, ...(await this.forBill(user, billId)) };
   }
 
   /** O CPF (ou CNPJ) na nota da conta, antes de ela sair. */

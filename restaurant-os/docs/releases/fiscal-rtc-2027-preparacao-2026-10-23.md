@@ -35,7 +35,7 @@ do provedor nem autorização de uma nota.
 | Fonte consultada                                                                                                                                                                                                                 | Regra relevante                                                                                                                                | Consequência no código                                                                                                                                          |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [LC 214 consolidada, arts. 344 e 347](https://www2.camara.leg.br/legin/fed/leicom/2025/leicomplementar-214-16-janeiro-2025-796905-normaatualizada-pl.html)                                                                       | Em 2027/28, IBS estadual 0,05% e municipal 0,05%; CBS depende da fixação legal e da redução transitória de 0,1 ponto percentual, com exceções. | Registrar IBS do período; nunca transportar 0,9% de 2026 nem inventar a CBS. Não descontar novamente 0,1 ponto se a futura tabela já trouxer o valor aplicável. |
-| [IT 2025.002 v1.70](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=h9o7idH%2BOcI%3D) e [tabela CBS publicada em 12/05/2026](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=LRksVAMl7nQ%3D) | CBS 2027/28 ainda indicada como aguardando legislação.                                                                                         | `cbs: null` no registro legal; entrada manual não remove o bloqueio.                                                                                            |
+| [IT 2025.002 v1.70](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=h9o7idH%2BOcI%3D) e [tabela CBS publicada em 12/05/2026](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=LRksVAMl7nQ%3D) | A linha de 2027 da tabela consultada indica que a CBS aguarda legislação; a referência ao biênio 2027/28 vem da LC 214. | `cbs: null` no registro legal; entrada manual não remove o bloqueio.                                                                                            |
 | [IT 2026.002 v1.00](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=p3diw3stE7w%3D)                                                                                                                            | Remete à tabela oficial de alíquotas CBS.                                                                                                      | A existência de campos e tabela não prova uma alíquota publicada para 2027.                                                                                     |
 | [NT 2025.002 v1.52](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=HXPO8VLbh4o%3D), UB18-10, UB37-10 e UB56-20                                                                                                | Confirma IBS transitório e remete CBS à legislação/tabela; cronograma remete regras específicas de CRT 1/2/4 a nota futura.                    | Não aplicar automaticamente a matriz de CRT 3 ao Simples ou MEI.                                                                                                |
 | [Receita Federal: transição](https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/reforma-tributaria-do-consumo/entenda)                                                                                | Extinção de PIS/Cofins na transição de 2027.                                                                                                   | O cálculo de emissão normal de 2027 não pode exigir ou deduzir automaticamente os parâmetros legados de 2026.                                                   |
@@ -100,32 +100,41 @@ Ainda é necessário revisar e testar a matriz por operação/UF/CRT, incorporar
 CBS oficial, confirmar campos e totais do provedor e executar homologação
 autorizada. É trabalho parcial concreto, não suporte operacional a 2027.
 
-## Configuração temporal e migração propostas
+## Configuração temporal e cálculo imutável
 
-O registro legal implementado é separado do cadastro do contribuinte. A próxima
-etapa de persistência deve versionar configuração por filial, operação e período,
-com `validFrom`/`validUntil`, origem normativa e confirmação contábil. CRT sozinho
+A implementação posterior à PR469 acrescenta revisões privadas e imutáveis do
+cadastro por entidade, com ativações por filial, UF, CRT e operação `NFC_E_RETAIL`.
+O intervalo de vigência decorre da ativação seguinte, sem editar um `validUntil`
+histórico. Alterações no mesmo dia são ordenadas pela hora e sequência do banco.
+O primeiro registro legado informa quando foi observado; não inventa uma
+configuração para dias anteriores. Valores ausentes, herança e zero continuam
+distintos, e os escritores manual, CSV e importação usam o mesmo protocolo.
+
+Cada cálculo registra as revisões efetivamente utilizadas, a identidade do
+emitente, a versão das regras, o período e o conteúdo sem `data_emissao`. Cada
+claim prepara um dispatch imutável com os bytes enviados, hash e uma data nova.
+A data não é renovada se isso atravessar o período ou alterar as regras do cálculo.
+Uma consulta precede repetição de resultado incerto; mudança comercial, identidade
+incerta ou falta de configuração exige revisão, preservando o estado fiscal real.
+O [runbook de cálculo e reenvio](../runbooks/fiscal-immutable-dispatch.md) detalha
+as diferenças entre nota nunca enviada, resposta incerta, legado e autorização.
+
+Essa infraestrutura não implementa uma tela/API para agendar configuração futura,
+não migra alíquotas e não libera 2027. Ainda faltam modelagem da opção de regime,
+origem normativa e confirmação contábil próprias da matriz futura; CRT sozinho
 não descreve eventual opção de recolhimento regular de IBS/CBS no Simples.
-
-Não sobrescrever parâmetros históricos com valores futuros. Os registros
-legados confirmados devem manter sua associação à política de 2026; uma nova
-versão começa pendente, sem copiar CBS de 0,9%, inferir redução ou converter
-ausência em zero. Exceções de produto e heranças de categoria devem resolver
-a mesma versão temporal. Nenhum backfill de alíquota foi executado.
-
-Na emissão/repetição, preservar snapshot de parâmetros, regra, data fiscal e
-totais. Uma repetição que atravesse a virada não pode recalcular silenciosamente
-a mesma referência com outra política. Reenvio, nova emissão e documento já
-autorizado exigem tratamento distinto, preservando histórico e idempotência.
+Não copiar CBS de 0,9%, inferir redução ou converter ausência em zero. Os resultados
+da revisão e da atestação desse pacote devem acompanhar sua integração; a prova
+da PR469 não cobre as alterações posteriores.
 
 ## Responsabilidades e critérios de conclusão
 
-| Responsável          | Pendência concreta                                                                                                                                                             |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Autoridades fiscais  | Publicar CBS aplicável e orientações ainda pendentes por regime; acompanhar novas versões de NT/IT e tabelas.                                                                  |
-| MaWall               | Revisar matriz e bases por UF/operação; implementar decomposição do preço, versionamento do cadastro, snapshot/repetição e contrato de totais; acrescentar testes e atestação. |
-| Restaurante/contador | Confirmar enquadramento real de itens, benefícios, opção de regime, gorjetas e retenções. Não escolher uma CBS sem fonte legal para contornar o bloqueio.                      |
-| Focus/SEFAZ          | Disponibilizar e confirmar suporte ao leiaute/modelo 65 e permitir verificar o XML e a autorização em homologação, quando autorizado.                                          |
+| Responsável          | Pendência concreta                                                                                                                                                                                       |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Autoridades fiscais  | Publicar CBS aplicável e orientações ainda pendentes por regime; acompanhar novas versões de NT/IT e tabelas.                                                                                            |
+| MaWall               | Concluir validação e integração de revisão temporal/snapshot; implementar matriz e bases por UF/operação, decomposição do preço, configuração futura e contrato de totais; testar e atestar cada pacote. |
+| Restaurante/contador | Confirmar enquadramento real de itens, benefícios, opção de regime, gorjetas e retenções. Não escolher uma CBS sem fonte legal para contornar o bloqueio.                                                |
+| Focus/SEFAZ          | Disponibilizar e confirmar suporte ao leiaute/modelo 65 e permitir verificar o XML e a autorização em homologação, quando autorizado.                                                                    |
 
 Antes da liberação: conferir fontes de novo; provar soma de itens/totais/pagamentos
 com desconto, acréscimos, gorjeta/entrega, cortesia e troco; cobrir centavos nas

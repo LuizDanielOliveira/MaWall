@@ -21,6 +21,7 @@ import { missingPermissionSentence } from '../common/permission-label';
 import { RecipesService } from '../../inventory/recipes.service';
 import { IngredientsService } from '../../inventory/ingredients.service';
 import { ProductsService } from '../../products/products.service';
+import { lockFiscalConfiguration } from '../../fiscal/fiscal-configuration';
 import { SettingsService } from '../../settings/settings.service';
 import {
   draftCreateDish,
@@ -674,6 +675,18 @@ export class ChatActionService {
       throw new ConflictException(
         'Esta ação expirou. Peça de novo à ALI para conferir os dados atuais.',
       );
+    }
+    if (
+      action.actionKey === 'menu.create_dish' ||
+      action.actionKey === 'menu.update_dish'
+    ) {
+      // The confirmed action already owns its HTTP transaction. Acquire this
+      // before Product/Ingredient locks; ProductsService reuses the same lock.
+      // This preserves the normal confirmation and permission boundary.
+      await lockFiscalConfiguration(this.prisma, {
+        tenantId: user.tenantId,
+        branchId,
+      });
     }
     const previousValues = (action.payload as Record<string, unknown>)
       .previousValues as Record<string, unknown> | undefined;

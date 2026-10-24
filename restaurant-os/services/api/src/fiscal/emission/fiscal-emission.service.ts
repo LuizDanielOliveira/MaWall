@@ -1,4 +1,11 @@
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ModuleRef } from '@nestjs/core';
 import {
@@ -6,11 +13,37 @@ import {
   type BranchFiscalProfile,
   type FiscalDocument,
   type FiscalDocumentAttempt,
+  type FiscalCalculationRevision,
 } from '@prisma/client';
 import { BackgroundJobsService } from '../../background-jobs/background-jobs.service';
 import { BackgroundJobName } from '../../background-jobs/background-jobs.types';
 import { PrismaService } from '../../database/prisma.service';
 import { TenantContextService } from '../../database/tenant-context.service';
+import {
+  lockBillForUpdate,
+  lockRestaurantTableForUpdate,
+} from '../../database/transaction-locks';
+import {
+  lockFiscalConfiguration,
+  resolveFiscalConfiguration,
+} from '../fiscal-configuration';
+import { fiscalTaxRuleDay } from '../fiscal-tax-period';
+import { fiscalTaxRulesValidity } from '../fiscal-tax-rules';
+import { resolveFiscalDocumentCredential } from './fiscal-document-identity';
+import {
+  assertFiscalCalculationCurrent,
+  assertFiscalDispatchFresh,
+  canonicalFiscalJson,
+  createFiscalCalculation,
+  fiscalCommercialFactsHash,
+  FiscalSnapshotError,
+  isFiscalSnapshotReviewCode,
+  isFiscalSnapshotRecalculable,
+  fiscalSnapshotReviewMessage,
+  materializeFiscalDispatch,
+  readFiscalCalculation,
+  type FiscalCalculationContent,
+} from './fiscal-calculation-snapshot';
 import { requestNeverDispatched } from '../../integrations/contracts/integration-adapter';
 import { safeErrorDescriptor } from '../../observability/safe-log';
 import { FiscalDocumentRepository } from '../documents/fiscal-document.repository';
@@ -74,6 +107,7 @@ import {
   recipientTaxId as parseRecipientTaxId,
   type NfceBuildResult,
   type NfceSale,
+  type FocusNfceBody,
 } from './nfce-payload';
 
 /** Uma ida anterior pode ter cancelado; consultar nunca reenvia o evento. */
@@ -235,6 +269,7 @@ export type FiscalIssueResult =
     }
   /** O provedor nao deu desfecho; a varredura tenta de novo. */
   | { outcome: 'PENDING_RETRY'; documentId: string; code: string }
+  | { outcome: 'REVIEW_REQUIRED'; documentId: string; code: string }
   /**
    * "Emitir de novo" numa conta que ja gastou as 100 tentativas (CHECK do
    * F2): nada foi escrito, a rejeitada continua como estava e a tela manda
@@ -364,7 +399,19 @@ type Undue = {
 type Claimed = { attempt: FiscalDocumentAttempt; startedAt: Date };
 
 type Claim =
-  ({ kind: 'CLAIMED' } & Claimed) | { kind: 'BUSY' } | { kind: 'EXHAUSTED' };
+  | ({
+      kind: 'CLAIMED';
+      body: FocusNfceBody;
+      calculation: FiscalCalculationContent;
+    } & Claimed)
+  | { kind: 'BUSY' }
+  | { kind: 'EXHAUSTED' }
+  | { kind: 'BLOCKED'; error: FiscalSnapshotError | NfceBuildError };
+
+type ConsultResult =
+  | { kind: 'RESOLVED'; result: FiscalIssueResult }
+  | { kind: 'ABSENT' }
+  | { kind: 'RETRYABLE_REJECTION'; code: string | null };
 
 type Clock = () => Date;
 
@@ -619,6 +666,11 @@ export class FiscalEmissionService {
     const clock: Clock = () => fixed ?? new Date();
     const reissue = options.trigger === 'REISSUE';
     const actorId = options.actorId ?? null;
+    if (reissue && !actorId)
+      throw new BadRequestException({
+        code: 'FISCAL_REISSUE_ACTOR_REQUIRED',
+        message: 'Entre com sua conta para solicitar uma nova revisao fiscal.',
+      });
 
     const gate = await this.gate(scope);
     if (!gate.ok) return { outcome: 'SKIPPED', reason: gate.reason };
@@ -634,13 +686,65 @@ export class FiscalEmissionService {
       ) ?? null;
     const done = this.alreadyDone(history, open, reissue);
     if (done) return done;
+    const previousRevision = open
+      ? await this.latestCalculation(scope, open.id)
+      : null;
+    let previousCalculation: FiscalCalculationContent | null = null;
+    if (previousRevision) {
+      try {
+        previousCalculation = readFiscalCalculation(
+          previousRevision.content,
+          previousRevision.contentHash,
+          previousRevision.profileRevisionId,
+        );
+      } catch (error) {
+        if (!(error instanceof FiscalSnapshotError)) throw error;
+        return this.holdSnapshot(scope, open!, error);
+      }
+    }
+    const legacyUnbound =
+      !!open &&
+      !previousRevision &&
+      (open.status === 'PROCESSING' ||
+        !!(await this.prisma.fiscalDocumentEvent.findFirst({
+          where: {
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            documentId: open.id,
+            type: 'SUBMITTED',
+          },
+          select: { id: true },
+        })) ||
+        !!(await this.prisma.fiscalDocumentAttempt.findFirst({
+          where: {
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            documentId: open.id,
+            kind: 'ISSUE',
+            OR: [
+              { startedAt: { not: null } },
+              { httpStatus: { not: null } },
+              { status: 'SUCCEEDED' },
+              {
+                status: 'FAILED',
+                OR: [
+                  { outcomeCode: null },
+                  { outcomeCode: { not: FISCAL_ATTEMPT_NOT_SENT } },
+                ],
+              },
+            ],
+          },
+          select: { id: true },
+        })));
 
     // A nota CRIADA (nunca saiu) de um ambiente que nao e mais o do perfil
     // segue o perfil de agora: nada dela existe na Focus nem na SEFAZ (CAS na
     // situacao e no ambiente).
     if (
       open?.status === 'PENDING' &&
-      open.sefazEnvironment !== profile.sefazEnvironment
+      open.sefazEnvironment !== profile.sefazEnvironment &&
+      !previousRevision &&
+      !legacyUnbound
     ) {
       const moved = await this.prisma.fiscalDocument.updateMany({
         where: {
@@ -671,11 +775,26 @@ export class FiscalEmissionService {
     // consulta (nem presa na frente da fila da passada). So a que a Focus nao
     // tem, ou a rejeitada que se resolve sozinha, segue para a venda.
     let context: SnapshotContext | null = null;
+    let reconciliation: ConsultResult | null = null;
+    // Unknown original company: even AUTHORIZED from a different current
+    // account would not prove this legacy document. Never consult by fallback.
+    if (open && legacyUnbound)
+      return this.holdSnapshot(
+        scope,
+        open,
+        new FiscalSnapshotError('FISCAL_SNAPSHOT_LEGACY_REVIEW'),
+      );
     if (open?.status === 'PROCESSING') {
+      if (!previousCalculation)
+        return this.holdSnapshot(
+          scope,
+          open,
+          new FiscalSnapshotError('FISCAL_SNAPSHOT_LEGACY_REVIEW'),
+        );
       const environment = open.sefazEnvironment as FiscalSefazEnvironment;
       const credential = await this.credentials.tokenFor({
-        companyRef: profile.issuerCompanyRef,
-        expectedCnpj: profile.cnpj,
+        companyRef: previousCalculation.issuer.companyRef,
+        expectedCnpj: previousCalculation.issuer.cnpj,
         environment,
       });
       if (!credential) {
@@ -689,8 +808,22 @@ export class FiscalEmissionService {
         };
       }
       context = { credential, environment, clock, actorId };
-      const consulted = await this.consult(scope, open, context);
-      if (consulted) return consulted;
+      reconciliation = await this.consult(scope, open, context);
+      if (reconciliation.kind === 'RESOLVED') return reconciliation.result;
+    }
+    // Reconciliation above remains available. An intervention marker never
+    // silently becomes permission for the worker to send again.
+    if (
+      open &&
+      isFiscalSnapshotReviewCode(open.statusCode) &&
+      (!reissue || !isFiscalSnapshotRecalculable(open.statusCode))
+    ) {
+      await this.touch(scope, open.id, ['PENDING', 'PROCESSING']);
+      return {
+        outcome: 'REVIEW_REQUIRED',
+        documentId: open.id,
+        code: open.statusCode,
+      };
     }
 
     const decision = decideFiscalSale(
@@ -791,11 +924,20 @@ export class FiscalEmissionService {
 
     // A montagem de PROVA: o total, o indPres e o destinatario da nota, ou a
     // recusa do montador, antes de abrir qualquer coisa.
-    const probe = tryBuild({
-      ...decision.sale,
-      ref: open?.providerRef ?? PROBE_REF,
-      issuedAt: clock(),
-    });
+    const probe =
+      previousCalculation && !reissue
+        ? {
+            body: previousCalculation.body,
+            totalCents: previousCalculation.totalCents,
+            presenceIndicator: previousCalculation.presenceIndicator,
+            recipientTaxId: previousCalculation.recipientTaxId,
+            adjustments: previousCalculation.adjustments,
+          }
+        : tryBuild({
+            ...decision.sale,
+            ref: open?.providerRef ?? PROBE_REF,
+            issuedAt: clock(),
+          });
 
     // A CREDENCIAL da empresa na Focus. Sem ela a falha e de configuracao do
     // MaWall, nao da venda: nenhuma nota abre (nem fica rejeitada sem saida),
@@ -875,9 +1017,26 @@ export class FiscalEmissionService {
       now: clock(),
       reissue,
       trigger: options.trigger,
-      totals: probe,
+      clock,
+      expectedFactsHash: fiscalCommercialFactsHash(facts),
+      previousRevision,
+      profile,
+      reconciled:
+        reconciliation?.kind === 'ABSENT' ||
+        reconciliation?.kind === 'RETRYABLE_REJECTION',
     });
     if (claim.kind === 'BUSY') return { outcome: 'BUSY' };
+    if (claim.kind === 'BLOCKED') {
+      if (claim.error instanceof FiscalSnapshotError)
+        return this.holdSnapshot(scope, document, claim.error);
+      return this.rejectLocally(
+        scope,
+        document,
+        explainBuildError(claim.error),
+        actorId,
+        [status],
+      );
+    }
     if (claim.kind === 'EXHAUSTED') {
       this.logger.warn(
         `Nota fiscal sem tentativas na conta (${FISCAL_ATTEMPTS_EXHAUSTED}).`,
@@ -902,21 +1061,63 @@ export class FiscalEmissionService {
     // aceita `data_emissao` so ate 5 min do agora).
     let snapshot: FocusNfceSnapshot;
     try {
-      const built = buildNfceBody({
-        ...decision.sale,
-        ref: document.providerRef,
-        issuedAt: clock(),
+      assertFiscalDispatchFresh(claim.startedAt, clock());
+      assertFiscalCalculationCurrent(claim.calculation, {
+        now: clock(),
+        companyRef: profile.issuerCompanyRef,
+        cnpj: profile.cnpj,
+        state: profile.state,
+        taxRegime: profile.taxRegime,
+        environment,
+        factsHash: claim.calculation.factsHash,
       });
       snapshot = await this.issuer.issueNfce(
         credential,
         environment,
         document.providerRef,
-        built.body,
+        claim.body,
       );
     } catch (error) {
       return this.applyError(scope, document.id, claim, error, context);
     }
     return this.applySnapshot(scope, document.id, claim, snapshot, context);
+  }
+
+  private latestCalculation(
+    scope: FiscalScope,
+    documentId: string,
+    db: PrismaService | Prisma.TransactionClient = this.prisma,
+  ) {
+    return db.fiscalCalculationRevision.findFirst({
+      where: { tenantId: scope.tenantId, branchId: scope.branchId, documentId },
+      orderBy: { sequence: 'desc' },
+    });
+  }
+
+  private async holdSnapshot(
+    scope: FiscalScope,
+    document: Pick<FiscalDocument, 'id'>,
+    error: FiscalSnapshotError,
+    statuses: FiscalDocumentStatus[] = ['PENDING', 'PROCESSING', 'REJECTED'],
+  ): Promise<FiscalIssueResult> {
+    await this.prisma.fiscalDocument.updateMany({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        id: document.id,
+        status: { in: statuses },
+      },
+      data: {
+        statusCode: error.code,
+        statusMessage: fiscalSnapshotReviewMessage(error.code),
+        updatedAt: new Date(),
+      },
+    });
+    return {
+      outcome: 'REVIEW_REQUIRED',
+      documentId: document.id,
+      code: error.code,
+    };
   }
 
   private alreadyDone(
@@ -955,7 +1156,7 @@ export class FiscalEmissionService {
   /**
    * A NOTA ENVIADA SEM DESFECHO, consultada pelo `ref` (GET, sem tentativa:
    * ler nao envia nada e pode repetir). Devolve o desfecho quando a Focus
-   * conhece a nota, ou `null` quando ela deve ser ENVIADA de novo: a Focus
+   * conhece a nota, ou um resultado discriminado quando pode haver reenvio: a Focus
    * nunca a recebeu (404), ou a SEFAZ a recusou por um motivo que o reenvio
    * do mesmo `ref` resolve (fora do ar, hora vencida).
    *
@@ -966,7 +1167,7 @@ export class FiscalEmissionService {
     scope: FiscalScope,
     document: FiscalDocument,
     context: SnapshotContext,
-  ): Promise<FiscalIssueResult | null> {
+  ): Promise<ConsultResult> {
     const sending = await this.prisma.fiscalDocumentAttempt.findFirst({
       where: {
         tenantId: scope.tenantId,
@@ -977,7 +1178,7 @@ export class FiscalEmissionService {
     });
     if (sending) {
       if (!(await this.closeStaleSending(scope, sending, context.clock()))) {
-        return { outcome: 'BUSY' };
+        return { kind: 'RESOLVED', result: { outcome: 'BUSY' } };
       }
     }
     let snapshot: FocusNfceSnapshot;
@@ -989,17 +1190,20 @@ export class FiscalEmissionService {
       );
     } catch (error) {
       if (error instanceof FocusNfeError && error.kind === 'NOT_FOUND') {
-        return null;
+        return { kind: 'ABSENT' };
       }
       if (!(error instanceof FocusNfeError)) this.logFailure('consult', error);
       await this.touch(scope, document.id);
       return {
-        outcome: 'PENDING_RETRY',
-        documentId: document.id,
-        code:
-          error instanceof FocusNfeError
-            ? `FOCUS_NFE_${error.kind}`
-            : 'INTERNAL_ERROR',
+        kind: 'RESOLVED',
+        result: {
+          outcome: 'PENDING_RETRY',
+          documentId: document.id,
+          code:
+            error instanceof FocusNfeError
+              ? `FOCUS_NFE_${error.kind}`
+              : 'INTERNAL_ERROR',
+        },
       };
     }
     if (snapshot.status === 'REJECTED') {
@@ -1007,9 +1211,19 @@ export class FiscalEmissionService {
         sefazStatus: snapshot.sefazStatus,
         fields: snapshot.rejectionFields,
       });
-      if (rejection.retry === 'AUTOMATIC') return null;
+      if (rejection.retry === 'AUTOMATIC')
+        return { kind: 'RETRYABLE_REJECTION', code: snapshot.sefazStatus };
     }
-    return this.applySnapshot(scope, document.id, null, snapshot, context);
+    return {
+      kind: 'RESOLVED',
+      result: await this.applySnapshot(
+        scope,
+        document.id,
+        null,
+        snapshot,
+        context,
+      ),
+    };
   }
 
   /**
@@ -1059,7 +1273,11 @@ export class FiscalEmissionService {
       now: Date;
       reissue: boolean;
       trigger: FiscalIssueTrigger;
-      totals: NfceBuildResult;
+      clock: Clock;
+      expectedFactsHash: string;
+      previousRevision: FiscalCalculationRevision | null;
+      profile: BranchFiscalProfile;
+      reconciled: boolean;
     },
   ): Promise<Claim> {
     const { now } = input;
@@ -1113,89 +1331,404 @@ export class FiscalEmissionService {
         ? ['PENDING', 'PROCESSING', 'REJECTED']
         : ['PENDING', 'PROCESSING'];
       try {
-        await this.prisma.$transaction(async (tx) => {
-          // A MESMA ORDEM DE TRAVA do descarte: a nota primeiro, a tentativa
-          // depois. Na ordem inversa, o descarte (que trava a nota e espera a
-          // tentativa) e o envio (que travou a tentativa e espera a nota) se
-          // travariam um ao outro (40P01).
-          await tx.$queryRaw`
+        const claimed = await this.prisma.$transaction(
+          async (tx) => {
+            // Use the existing financial aggregate order. No lock spans HTTP.
+            if (
+              !(await lockBillForUpdate(
+                tx,
+                scope.tenantId,
+                scope.branchId,
+                document.billId,
+              ))
+            )
+              throw new ClaimLost();
+            const bill = await tx.bill.findFirst({
+              where: {
+                tenantId: scope.tenantId,
+                branchId: scope.branchId,
+                id: document.billId,
+              },
+              select: { orderId: true, session: { select: { tableId: true } } },
+            });
+            if (!bill) throw new ClaimLost();
+            if (bill.session)
+              await lockRestaurantTableForUpdate(
+                tx,
+                scope.tenantId,
+                scope.branchId,
+                bill.session.tableId,
+              );
+            const items = await tx.billItem.findMany({
+              where: {
+                tenantId: scope.tenantId,
+                branchId: scope.branchId,
+                billId: document.billId,
+              },
+              select: { orderItem: { select: { orderId: true } } },
+            });
+            const orderIds = [
+              ...new Set([
+                ...(bill.orderId ? [bill.orderId] : []),
+                ...items.flatMap((item) =>
+                  item.orderItem ? [item.orderItem.orderId] : [],
+                ),
+              ]),
+            ].sort();
+            if (orderIds.length)
+              await tx.$queryRaw(Prisma.sql`
+                SELECT "id" FROM "Order"
+                WHERE "tenantId" = ${scope.tenantId} AND "branchId" = ${scope.branchId}
+                  AND "id" IN (${Prisma.join(orderIds)})
+                ORDER BY "id" FOR UPDATE
+              `);
+            if (bill.orderId)
+              await tx.$queryRaw`
+            SELECT "id" FROM "DeliveryOrder"
+            WHERE "tenantId" = ${scope.tenantId} AND "branchId" = ${scope.branchId}
+              AND "orderId" = ${bill.orderId}
+            FOR UPDATE
+          `;
+            await lockFiscalConfiguration(tx, scope);
+            // A MESMA ORDEM DE TRAVA do descarte: a nota primeiro, a tentativa
+            // depois. Na ordem inversa, o descarte (que trava a nota e espera a
+            // tentativa) e o envio (que travou a tentativa e espera a nota) se
+            // travariam um ao outro (40P01).
+            await tx.$queryRaw`
             SELECT "id" FROM "FiscalDocument"
             WHERE "id" = ${document.id}
               AND "tenantId" = ${scope.tenantId}
               AND "branchId" = ${scope.branchId}
             FOR UPDATE
           `;
-          const won = await tx.fiscalDocumentAttempt.updateMany({
-            where: {
-              id: attempt.id,
-              tenantId: scope.tenantId,
-              branchId: scope.branchId,
-              status: 'PENDING',
-            },
-            // A devolvida pela recusa da conta da filial (holdForSetup) volta
-            // a PENDING com o codigo e o HTTP da recusa: o envio novo comeca
-            // limpo, para um desfecho sem envio fechar com NOT_SENT.
-            data: {
-              status: 'SENDING',
-              startedAt: now,
-              outcomeCode: null,
-              httpStatus: null,
-            },
-          });
-          if (won.count !== 1) throw new ClaimLost();
-          const current = await tx.fiscalDocument.findFirst({
-            where: {
-              id: document.id,
-              tenantId: scope.tenantId,
-              branchId: scope.branchId,
-            },
-            select: { status: true },
-          });
-          const from = current?.status as FiscalDocumentStatus | undefined;
-          if (!from || !allowed.includes(from)) throw new ClaimLost();
-          // O destinatario que a montagem leu: o "CPF na nota" gravado entre a
-          // leitura e aqui perde o CAS (BUSY), em vez de ser apagado pelo
-          // envio. A proxima vez monta com ele.
-          const moved = await tx.fiscalDocument.updateMany({
-            where: {
-              id: document.id,
-              tenantId: scope.tenantId,
-              branchId: scope.branchId,
-              status: from,
-              recipientTaxId: document.recipientTaxId,
-              sefazEnvironment: document.sefazEnvironment,
-            },
-            data: {
-              status: 'PROCESSING',
-              // O motivo da ida anterior (recusa, conta da filial no
-              // provedor) nao vale para esta: o desfecho dela escreve o seu.
-              statusCode: null,
-              statusMessage: null,
-              totalCents: input.totals.totalCents,
-              presenceIndicator: input.totals.presenceIndicator,
-              recipientTaxId: input.totals.recipientTaxId,
-            },
-          });
-          if (moved.count !== 1) throw new ClaimLost();
-          await this.documents.appendEvent(
-            scope,
-            {
-              documentId: document.id,
-              attemptId: attempt.id,
-              type: 'SUBMITTED',
-              fromStatus: from,
-              toStatus: 'PROCESSING',
-              actorId: input.actorId,
-              detail: { sequence: attempt.sequence, trigger: input.trigger },
-            },
-            tx,
-          );
-        });
+            const current = await tx.fiscalDocument.findFirst({
+              where: {
+                id: document.id,
+                tenantId: scope.tenantId,
+                branchId: scope.branchId,
+              },
+            });
+            const from = current?.status as FiscalDocumentStatus | undefined;
+            if (
+              !current ||
+              !from ||
+              !allowed.includes(from) ||
+              current.recipientTaxId !== document.recipientTaxId ||
+              current.sefazEnvironment !== document.sefazEnvironment
+            )
+              throw new ClaimLost();
+            if (from === 'PROCESSING' && !input.reconciled)
+              throw new ClaimLost();
+            if (
+              isFiscalSnapshotReviewCode(current.statusCode) &&
+              (!input.reissue ||
+                !isFiscalSnapshotRecalculable(current.statusCode))
+            )
+              throw new FiscalSnapshotError(current.statusCode);
+            const liveProfile = await tx.branchFiscalProfile.findUnique({
+              where: {
+                tenantId_branchId: {
+                  tenantId: scope.tenantId,
+                  branchId: scope.branchId,
+                },
+              },
+            });
+            if (!liveProfile?.issuanceEnabledAt) throw new ClaimLost();
+            if (
+              liveProfile.issuerCompanyRef !== input.profile.issuerCompanyRef ||
+              liveProfile.cnpj !== input.profile.cnpj ||
+              liveProfile.state !== input.profile.state ||
+              liveProfile.taxRegime !== input.profile.taxRegime ||
+              liveProfile.sefazEnvironment !== input.profile.sefazEnvironment ||
+              liveProfile.sefazEnvironment !== current.sefazEnvironment
+            )
+              throw new FiscalSnapshotError('FISCAL_SNAPSHOT_ISSUER_CHANGED');
+            const facts = await loadFiscalBillFacts(tx, scope, document.billId);
+            if (!facts) throw new ClaimLost();
+            const factsHash = fiscalCommercialFactsHash(facts);
+            if (factsHash !== input.expectedFactsHash)
+              throw new FiscalSnapshotError('FISCAL_SNAPSHOT_SALE_CHANGED');
+            const previous = await this.latestCalculation(
+              scope,
+              document.id,
+              tx,
+            );
+            if ((previous?.id ?? null) !== (input.previousRevision?.id ?? null))
+              throw new ClaimLost();
+            const startedAt = input.clock();
+            let calculation: FiscalCalculationContent;
+            let revision: FiscalCalculationRevision;
+            if (previous && !input.reissue) {
+              calculation = readFiscalCalculation(
+                previous.content,
+                previous.contentHash,
+                previous.profileRevisionId,
+              );
+              assertFiscalCalculationCurrent(calculation, {
+                now: startedAt,
+                companyRef: liveProfile.issuerCompanyRef,
+                cnpj: liveProfile.cnpj,
+                state: liveProfile.state,
+                taxRegime: liveProfile.taxRegime,
+                environment: current.sefazEnvironment,
+                factsHash,
+              });
+              const eligibility = decideFiscalSale(
+                facts,
+                calculation.sale.emitter,
+                current.recipientTaxId ??
+                  facts.ticket?.fiscalRecipientTaxId ??
+                  null,
+              );
+              if (eligibility.kind !== 'DUE')
+                throw new FiscalSnapshotError('FISCAL_SNAPSHOT_SALE_CHANGED');
+              revision = previous;
+            } else {
+              if (!previous) {
+                const submitted = await tx.fiscalDocumentEvent.findFirst({
+                  where: {
+                    tenantId: scope.tenantId,
+                    branchId: scope.branchId,
+                    documentId: document.id,
+                    type: 'SUBMITTED',
+                  },
+                  select: { id: true },
+                });
+                const historicallySent =
+                  await tx.fiscalDocumentAttempt.findFirst({
+                    where: {
+                      tenantId: scope.tenantId,
+                      branchId: scope.branchId,
+                      documentId: document.id,
+                      kind: 'ISSUE',
+                      OR: [
+                        { startedAt: { not: null } },
+                        { httpStatus: { not: null } },
+                        { status: 'SUCCEEDED' },
+                        {
+                          status: 'FAILED',
+                          OR: [
+                            { outcomeCode: null },
+                            { outcomeCode: { not: FISCAL_ATTEMPT_NOT_SENT } },
+                          ],
+                        },
+                      ],
+                    },
+                    select: { id: true },
+                  });
+                if (from === 'PROCESSING' || submitted || historicallySent)
+                  throw new FiscalSnapshotError(
+                    'FISCAL_SNAPSHOT_LEGACY_REVIEW',
+                  );
+              }
+              if (previous) {
+                const original = readFiscalCalculation(
+                  previous.content,
+                  previous.contentHash,
+                  previous.profileRevisionId,
+                );
+                // Reissue may revise the sale, never the original issuer or
+                // calculation context. Current sale facts were checked above.
+                assertFiscalCalculationCurrent(original, {
+                  now: startedAt,
+                  companyRef: liveProfile.issuerCompanyRef,
+                  cnpj: liveProfile.cnpj,
+                  state: liveProfile.state,
+                  taxRegime: liveProfile.taxRegime,
+                  environment: current.sefazEnvironment,
+                  factsHash: original.factsHash,
+                });
+              }
+              if (
+                fiscalTaxRulesValidity({
+                  date: startedAt,
+                  state: liveProfile.state,
+                  taxRegime: liveProfile.taxRegime,
+                }).status === 'BLOCKED'
+              )
+                throw new FiscalSnapshotError('FISCAL_SNAPSHOT_PERIOD_CHANGED');
+              const asOfDay = fiscalTaxRuleDay({
+                date: startedAt,
+                state: liveProfile.state,
+              });
+              if (
+                !asOfDay ||
+                !liveProfile.state ||
+                !liveProfile.taxRegime ||
+                !liveProfile.issuerCompanyRef
+              )
+                throw new FiscalSnapshotError('FISCAL_SNAPSHOT_INVALID');
+              const configuration = await resolveFiscalConfiguration(
+                tx,
+                scope,
+                {
+                  asOfDay,
+                  state: liveProfile.state,
+                  taxRegime: liveProfile.taxRegime,
+                  operation: 'NFC_E_RETAIL',
+                },
+                {
+                  productIds: facts.items.flatMap((item) =>
+                    item.productId ? [item.productId] : [],
+                  ),
+                },
+                startedAt,
+              );
+              const selected = decideFiscalSale(
+                { ...facts, catalog: configuration.catalog },
+                emitterOf({
+                  ...liveProfile,
+                  ...configuration.profile,
+                }),
+                current.recipientTaxId ??
+                  facts.ticket?.fiscalRecipientTaxId ??
+                  null,
+              );
+              if (selected.kind !== 'DUE')
+                throw new FiscalSnapshotError('FISCAL_SNAPSHOT_SALE_CHANGED');
+              const built = buildNfceBody({
+                ...selected.sale,
+                ref: document.providerRef,
+                issuedAt: startedAt,
+              });
+              const frozen = createFiscalCalculation({
+                sale: selected.sale,
+                built,
+                companyRef: liveProfile.issuerCompanyRef,
+                configuration: {
+                  profileRevisionId: configuration.profileRevisionId,
+                  categoryRevisionIds: configuration.categoryRevisionIds,
+                  productRevisionIds: configuration.productRevisionIds,
+                  configurationHash: configuration.configurationHash,
+                },
+                factsHash,
+                now: startedAt,
+              });
+              calculation = frozen.content;
+              revision = await tx.fiscalCalculationRevision.create({
+                data: {
+                  tenantId: scope.tenantId,
+                  branchId: scope.branchId,
+                  documentId: document.id,
+                  sequence: (previous?.sequence ?? 0) + 1,
+                  profileRevisionId: configuration.profileRevisionId,
+                  content: JSON.parse(
+                    canonicalFiscalJson(frozen.content),
+                  ) as Prisma.InputJsonObject,
+                  contentHash: frozen.contentHash,
+                  actorId: input.actorId,
+                  createdAt: startedAt,
+                },
+              });
+            }
+            const dispatch = materializeFiscalDispatch(calculation, startedAt);
+            const won = await tx.fiscalDocumentAttempt.updateMany({
+              where: {
+                id: attempt.id,
+                tenantId: scope.tenantId,
+                branchId: scope.branchId,
+                status: 'PENDING',
+              },
+              // A devolvida pela recusa da conta da filial (holdForSetup) volta
+              // a PENDING com o codigo e o HTTP da recusa: o envio novo comeca
+              // limpo, para um desfecho sem envio fechar com NOT_SENT.
+              data: {
+                status: 'SENDING',
+                startedAt,
+                outcomeCode: null,
+                httpStatus: null,
+              },
+            });
+            if (won.count !== 1) throw new ClaimLost();
+            // O destinatario que a montagem leu: o "CPF na nota" gravado entre a
+            // leitura e aqui perde o CAS (BUSY), em vez de ser apagado pelo
+            // envio. A proxima vez monta com ele.
+            const moved = await tx.fiscalDocument.updateMany({
+              where: {
+                id: document.id,
+                tenantId: scope.tenantId,
+                branchId: scope.branchId,
+                status: from,
+                recipientTaxId: document.recipientTaxId,
+                sefazEnvironment: document.sefazEnvironment,
+              },
+              data: {
+                status: 'PROCESSING',
+                // O motivo da ida anterior (recusa, conta da filial no
+                // provedor) nao vale para esta: o desfecho dela escreve o seu.
+                statusCode: null,
+                statusMessage: null,
+                totalCents: calculation.totalCents,
+                presenceIndicator: calculation.presenceIndicator,
+                recipientTaxId: calculation.recipientTaxId,
+              },
+            });
+            if (moved.count !== 1) throw new ClaimLost();
+            const receipt = await tx.fiscalEmissionDispatch.create({
+              data: {
+                tenantId: scope.tenantId,
+                branchId: scope.branchId,
+                documentId: document.id,
+                attemptId: attempt.id,
+                revisionId: revision.id,
+                requestedAt: startedAt,
+                requestBody: dispatch.requestBody,
+                payloadHash: dispatch.payloadHash,
+              },
+            });
+            await this.documents.appendEvent(
+              scope,
+              {
+                documentId: document.id,
+                attemptId: attempt.id,
+                type: 'SUBMITTED',
+                fromStatus: from,
+                toStatus: 'PROCESSING',
+                actorId: input.actorId,
+                detail: {
+                  sequence: attempt.sequence,
+                  trigger: input.trigger,
+                  revisionId: revision.id,
+                  revisionHash: revision.contentHash,
+                  dispatchId: receipt.id,
+                  payloadHash: dispatch.payloadHash,
+                },
+              },
+              tx,
+            );
+            return { startedAt, calculation, body: dispatch.body };
+          },
+          { timeout: 15_000 },
+        );
+        return { kind: 'CLAIMED', attempt, ...claimed };
       } catch (error) {
         if (error instanceof ClaimLost) return { kind: 'BUSY' };
+        if (error instanceof ConflictException) {
+          const response = error.getResponse();
+          if (
+            typeof response === 'object' &&
+            response !== null &&
+            'code' in response &&
+            [
+              'FISCAL_CONFIGURATION_UNAVAILABLE',
+              'FISCAL_CONFIGURATION_CONTEXT_INVALID',
+              'FISCAL_CONFIGURATION_INTEGRITY_INVALID',
+            ].includes(String(response.code))
+          )
+            return {
+              kind: 'BLOCKED',
+              error: new FiscalSnapshotError(
+                'FISCAL_SNAPSHOT_CONFIGURATION_UNAVAILABLE',
+              ),
+            };
+        }
+        if (
+          error instanceof FiscalSnapshotError ||
+          error instanceof NfceBuildError
+        )
+          return { kind: 'BLOCKED', error };
         throw error;
       }
-      return { kind: 'CLAIMED', attempt, startedAt: now };
     }
     return { kind: 'BUSY' };
   }
@@ -1218,6 +1751,7 @@ export class FiscalEmissionService {
         tenantId: scope.tenantId,
         branchId: scope.branchId,
         status: 'SENDING',
+        startedAt: claim.startedAt,
       },
       data: {
         status: input.status,
@@ -1464,6 +1998,16 @@ export class FiscalEmissionService {
       outcomeCode: string,
       terminal: boolean,
     ) => {
+      if (terminal) {
+        // Match dispatch/claim order even when completing a specific attempt.
+        await tx.$queryRaw`
+          SELECT "id" FROM "FiscalDocument"
+          WHERE "id" = ${documentId}
+            AND "tenantId" = ${scope.tenantId}
+            AND "branchId" = ${scope.branchId}
+          FOR UPDATE
+        `;
+      }
       if (claim) {
         await this.finishAttempt(tx, scope, claim, {
           status,
@@ -1473,13 +2017,6 @@ export class FiscalEmissionService {
       } else if (terminal) {
         // A MESMA ORDEM DE TRAVA do envio e do descarte: a nota primeiro, a
         // tentativa depois (o desfecho terminal roda sempre numa transacao).
-        await tx.$queryRaw`
-          SELECT "id" FROM "FiscalDocument"
-          WHERE "id" = ${documentId}
-            AND "tenantId" = ${scope.tenantId}
-            AND "branchId" = ${scope.branchId}
-          FOR UPDATE
-        `;
         await this.closeIdleAttempts(tx, scope, documentId, now);
       }
     };
@@ -1655,6 +2192,30 @@ export class FiscalEmissionService {
     context: SnapshotContext,
   ): Promise<FiscalIssueResult> {
     const now = context.clock();
+    if (error instanceof FiscalSnapshotError) {
+      // These guards execute before the HTTP call. Reuse the attempt, while
+      // preserving the immutable dispatch that was prepared but never sent.
+      const released = await this.prisma.fiscalDocumentAttempt.updateMany({
+        where: {
+          id: claim.attempt.id,
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          status: 'SENDING',
+          startedAt: claim.startedAt,
+        },
+        data: {
+          status: 'PENDING',
+          startedAt: null,
+          finishedAt: null,
+          outcomeCode: error.code,
+          httpStatus: null,
+        },
+      });
+      if (released.count !== 1) return { outcome: 'BUSY' };
+      if (error.code === 'FISCAL_DISPATCH_EXPIRED')
+        return { outcome: 'PENDING_RETRY', documentId, code: error.code };
+      return this.holdSnapshot(scope, { id: documentId }, error);
+    }
     if (!(error instanceof FocusNfeError)) {
       // Defeito nosso (o montador mudou de ideia entre a prova e o envio, ou
       // algo inesperado): a nota segue como estava, a tentativa diz por que.
@@ -1679,6 +2240,7 @@ export class FiscalEmissionService {
           tenantId: scope.tenantId,
           branchId: scope.branchId,
           status: 'SENDING',
+          startedAt: claim.startedAt,
         },
         data: { status: 'PENDING', startedAt: null },
       });
@@ -1733,12 +2295,20 @@ export class FiscalEmissionService {
         ? error.httpStatus
         : null;
     const held = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT "id" FROM "FiscalDocument"
+        WHERE "id" = ${documentId}
+          AND "tenantId" = ${scope.tenantId}
+          AND "branchId" = ${scope.branchId}
+        FOR UPDATE
+      `;
       const released = await tx.fiscalDocumentAttempt.updateMany({
         where: {
           id: claim.attempt.id,
           tenantId: scope.tenantId,
           branchId: scope.branchId,
           status: 'SENDING',
+          startedAt: claim.startedAt,
         },
         data: {
           status: 'PENDING',
@@ -2233,7 +2803,7 @@ export class FiscalEmissionService {
    */
   private async storeMissingXml(
     scope: FiscalScope,
-    profile: Pick<BranchFiscalProfile, 'issuerCompanyRef' | 'cnpj'>,
+    _profile: Pick<BranchFiscalProfile, 'issuerCompanyRef' | 'cnpj'>,
     limit: number,
     now: Date,
     outOfTime: () => boolean,
@@ -2271,6 +2841,7 @@ export class FiscalEmissionService {
         status: true,
         xmlStorageKey: true,
         cancellationXmlStorageKey: true,
+        statusCode: true,
       },
       orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
       take: limit * STUCK_WINDOW_FACTOR,
@@ -2297,19 +2868,22 @@ export class FiscalEmissionService {
         !readFiscalIssuanceCeiling(this.configService).productionAllowed
       )
         continue;
-      const credential = await this.credentials.tokenFor({
-        companyRef: profile.issuerCompanyRef,
-        expectedCnpj: profile.cnpj,
-        environment,
-      });
-      if (!credential || !row.accessKey) continue;
+      if (!row.accessKey) continue;
       let outcome: XmlOutcome = 'FAILED';
       try {
-        const snapshot = await this.issuer.getNfce(
-          credential,
-          environment,
-          row.providerRef,
+        const resolution = await resolveFiscalDocumentCredential(
+          this.prisma,
+          this.credentials,
+          this.issuer,
+          scope,
+          row,
+          null,
         );
+        if (!resolution) continue;
+        const { credential } = resolution;
+        const snapshot =
+          resolution.snapshot ??
+          (await this.issuer.getNfce(credential, environment, row.providerRef));
         if (!row.xmlStorageKey) {
           outcome = await this.storeXml(scope, row.id, row.accessKey, {
             xmlUrl: snapshot.xmlUrl,
@@ -2329,8 +2903,42 @@ export class FiscalEmissionService {
           outcome = cancellation.xml;
           if (outcome === 'STORED') stored += 1;
         }
+        if (
+          row.status === 'AUTHORIZED' &&
+          snapshot.status === 'AUTHORIZED' &&
+          snapshot.ref === row.providerRef &&
+          snapshot.accessKey === row.accessKey &&
+          isFiscalSnapshotReviewCode(row.statusCode) &&
+          (outcome === 'STORED' || outcome === 'ALREADY_STORED')
+        ) {
+          // The exact original identity and the XML have now been verified.
+          // Clear only this observed intervention marker, never a concurrent one.
+          await this.prisma.fiscalDocument.updateMany({
+            where: {
+              tenantId: scope.tenantId,
+              branchId: scope.branchId,
+              id: row.id,
+              status: 'AUTHORIZED',
+              statusCode: row.statusCode,
+              providerRef: row.providerRef,
+              accessKey: row.accessKey,
+              sefazEnvironment: row.sefazEnvironment,
+              xmlStorageKey: { not: null },
+            },
+            data: {
+              statusCode: snapshot.sefazStatus
+                ? `SEFAZ_${snapshot.sefazStatus}`
+                : null,
+              statusMessage: snapshot.sefazMessage,
+            },
+          });
+        }
       } catch (error) {
         this.logFailure('xml-retry', error);
+        if (error instanceof FiscalSnapshotError)
+          await this.holdSnapshot(scope, row, error, [
+            row.status as FiscalDocumentStatus,
+          ]);
       }
       if (outcome !== 'STORED' && outcome !== 'ALREADY_STORED') {
         // Olhada e ainda sem XML: o respiro conta daqui.
@@ -2365,7 +2973,7 @@ export class FiscalEmissionService {
    */
   private async confirmContingencies(
     scope: FiscalScope,
-    profile: Pick<BranchFiscalProfile, 'issuerCompanyRef' | 'cnpj'>,
+    _profile: Pick<BranchFiscalProfile, 'issuerCompanyRef' | 'cnpj'>,
     productionAllowed: boolean,
     limit: number,
     now: Date,
@@ -2383,6 +2991,8 @@ export class FiscalEmissionService {
         id: true,
         providerRef: true,
         sefazEnvironment: true,
+        accessKey: true,
+        status: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -2404,20 +3014,28 @@ export class FiscalEmissionService {
       if (outOfTime()) break;
       const environment = row.sefazEnvironment as FiscalSefazEnvironment;
       if (environment === 'PRODUCAO' && !productionAllowed) continue;
-      const credential = await this.credentials.tokenFor({
-        companyRef: profile.issuerCompanyRef,
-        expectedCnpj: profile.cnpj,
-        environment,
-      });
-      if (!credential) continue;
+      let credential: FocusNfeCredential;
       let snapshot: FocusNfceSnapshot;
       try {
-        snapshot = await this.issuer.getNfce(
-          credential,
-          environment,
-          row.providerRef,
+        const resolution = await resolveFiscalDocumentCredential(
+          this.prisma,
+          this.credentials,
+          this.issuer,
+          scope,
+          row,
+          null,
         );
+        if (!resolution) continue;
+        credential = resolution.credential;
+        snapshot =
+          resolution.snapshot ??
+          (await this.issuer.getNfce(credential, environment, row.providerRef));
       } catch (error) {
+        if (error instanceof FiscalSnapshotError) {
+          await this.holdSnapshot(scope, row, error, ['CONTINGENCY']);
+          count('REVIEW_REQUIRED');
+          continue;
+        }
         if (!(error instanceof FocusNfeError)) {
           this.logFailure('contingency', error);
         }
@@ -2601,9 +3219,8 @@ export class FiscalEmissionService {
         async () => {
           const gate = await this.gate(scope);
           if (!gate.ok) return;
-          // Sem o token da empresa nada da filial anda (nem consulta, nem
-          // envio, nem XML): a filial nao gasta a vez lendo conta por conta.
-          // As contas fechadas ficam para quando a variavel chegar.
+          // A new sale needs the current issuer credential. Older documents
+          // can still reconcile using their own immutable issuer identity.
           if (
             !(await this.credentials.tokenFor({
               companyRef: gate.profile.issuerCompanyRef,
@@ -2613,7 +3230,6 @@ export class FiscalEmissionService {
             }))
           ) {
             result.credentialMissing += 1;
-            return;
           }
           const billIds = await this.dueBills(
             scope,

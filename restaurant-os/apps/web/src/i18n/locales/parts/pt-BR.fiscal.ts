@@ -797,6 +797,33 @@ const ptBRFiscal = {
         "Envio solicitado ao emissor. A entrega depende do serviço de e-mail.",
       failed: "Não foi possível solicitar o envio. Tente novamente.",
     },
+    emission: {
+      reviewTitle: "Revisão necessária",
+      reviewRetry: "Tentar após revisão",
+      reviewRetryHint:
+        "Depois de conferir a venda e a configuração fiscal, confirme a nova tentativa. O sistema validará os dados e poderá enviar a nota ao emissor. Se houver impedimento, ela continuará em revisão.",
+      reviewRetryConfirm: "Confirmar nova tentativa",
+      reviewRetryCancel: "Cancelar tentativa",
+      reviewUnknown:
+        "Os dados desta tentativa precisam de revisão antes de um novo envio.",
+      reviewHelp:
+        "Peça ao responsável fiscal para conferir esta tentativa e consultar o resultado no emissor. O reenvio automático está suspenso.",
+      authorized: "Nota autorizada. Confira o documento atualizado.",
+      contingency:
+        "Nota em contingência, ainda sem autorização definitiva. Confira as instruções de impressão.",
+      pending:
+        "Ainda não há confirmação da emissão. Acompanhe a situação da nota antes de tentar novamente.",
+      dispatchExpired:
+        "Esta tentativa terminou antes do envio. A nota continua pendente de uma nova tentativa.",
+      awaitsRecipient:
+        "A nota aguarda o CPF ou CNPJ do cliente. Confira o destinatário nesta conta.",
+      waiting:
+        "A nota aguarda as condições da venda para emissão. Confira a situação da conta.",
+      skipped:
+        "O reenvio não foi realizado. Confira a situação da nota e, se necessário, procure o responsável fiscal.",
+      alreadyDone:
+        "Esta tentativa já tem um resultado registrado. Confira a situação atual da nota.",
+    },
     documents: {
       monthlyTitle: "Arquivo mensal do contador",
       monthlyHint:
@@ -842,7 +869,6 @@ const ptBRFiscal = {
       cancelBack: "Voltar",
       cancelled: "Nota cancelada.",
       reissue: "Emitir de novo",
-      reissued: "Nota enviada de novo.",
       failed: "Não deu para concluir. Tente de novo.",
     },
     bill: {
@@ -881,7 +907,6 @@ const ptBRFiscal = {
       whatsappText: "Sua nota fiscal: {{link}}",
       open: "Abrir nota",
       reissue: "Emitir de novo",
-      reissued: "Nota enviada de novo.",
       dismiss: "Agora não",
       autoPrint: "Abrir a impressão da nota automaticamente neste caixa",
       failed: "Não deu para concluir. Tente de novo.",
@@ -909,6 +934,18 @@ const ptBRFiscal = {
       qrAlt: "QR Code da nota fiscal",
     },
     errors: {
+      FISCAL_SNAPSHOT_LEGACY_REVIEW:
+        "Esta tentativa antiga não tem os dados originais necessários para um reenvio seguro. Peça ao responsável fiscal para conferir o resultado no emissor.",
+      FISCAL_SNAPSHOT_INVALID:
+        "Os dados fiscais guardados nesta tentativa estão inconsistentes. Peça ao responsável fiscal e ao suporte para revisar o registro antes de reenviar.",
+      FISCAL_SNAPSHOT_PERIOD_CHANGED:
+        "A vigência fiscal mudou desde esta tentativa. Peça ao responsável fiscal para revisar os dados originais antes de um novo envio.",
+      FISCAL_SNAPSHOT_ISSUER_CHANGED:
+        "O emitente ou o ambiente fiscal mudou desde esta tentativa. Peça ao responsável fiscal para conferir o resultado no emissor original.",
+      FISCAL_SNAPSHOT_SALE_CHANGED:
+        "Os dados da venda mudaram desde esta tentativa. Peça ao responsável fiscal para conferir a venda e a nota antes de reenviar.",
+      FISCAL_SNAPSHOT_CONFIGURATION_UNAVAILABLE:
+        "Não foi possível confirmar a configuração fiscal original desta tentativa. Peça ao responsável fiscal e ao suporte para revisar o registro.",
       FISCAL_NUMBER_VOID_INVALID:
         "Confira a série, os números e a justificativa de 15 a 255 caracteres.",
       FISCAL_NUMBER_VOID_RETRY_NOT_ALLOWED:
@@ -976,7 +1013,7 @@ const ptBRFiscal = {
       FISCAL_CANCEL_REFUSED: "A SEFAZ recusou o cancelamento.",
       FISCAL_CANCEL_PENDING: "A SEFAZ não respondeu. Tente cancelar de novo.",
       FISCAL_DOCUMENT_BUSY:
-        "A nota está sendo enviada agora. Tente em instantes.",
+        "Outra tentativa está em andamento. Aguarde e consulte a situação da nota.",
       FISCAL_ATTEMPTS_EXHAUSTED:
         "Esta conta já tentou a nota muitas vezes. Fale com o suporte.",
       FISCAL_DOCUMENT_NOT_FOUND: "Nota não encontrada nesta filial.",

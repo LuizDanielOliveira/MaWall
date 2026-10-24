@@ -2,6 +2,11 @@ import { IntegrationConnectionStatus } from '@prisma/client';
 import { CatalogImportService } from './catalog-import.service';
 import type { PartnerCatalogSnapshot } from './catalog-publication';
 
+jest.mock('../fiscal/fiscal-configuration', () => ({
+  beginFiscalConfigurationChange: jest.fn().mockResolvedValue(undefined),
+  recordFiscalConfigurationChange: jest.fn().mockResolvedValue(undefined),
+}));
+
 /**
  * Aplicacao do espelho inverso — o que o planejador decide, escrito no banco.
  *

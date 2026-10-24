@@ -219,6 +219,313 @@ test("leitor da nota nao recebe cancelar ou reemitir; e-mail continua explicito"
   assert.equal(view.element.querySelectorAll('input[type="email"]').length, 0);
 });
 
+test("notas do dia mostram revisao e motivo em texto, preservando o estado fiscal", async (context) => {
+  const documents = [
+    note({
+      id: "legacy",
+      status: "PROCESSING",
+      statusCode: "FISCAL_SNAPSHOT_LEGACY_REVIEW",
+      statusMessage: "Faltam os dados originais da tentativa antiga.",
+    }),
+    note({
+      id: "period",
+      status: "PENDING",
+      statusCode: "FISCAL_SNAPSHOT_PERIOD_CHANGED",
+    }),
+    note({
+      id: "invalid",
+      status: "REJECTED",
+      statusCode: "FISCAL_SNAPSHOT_INVALID",
+    }),
+    note({
+      id: "issuer",
+      status: "PROCESSING",
+      statusCode: "FISCAL_SNAPSHOT_ISSUER_CHANGED",
+    }),
+    note({
+      id: "sale",
+      status: "PROCESSING",
+      statusCode: "FISCAL_SNAPSHOT_SALE_CHANGED",
+    }),
+    note({
+      id: "configuration",
+      status: "PROCESSING",
+      statusCode: "FISCAL_SNAPSHOT_CONFIGURATION_UNAVAILABLE",
+    }),
+  ];
+  const view = await open(context, "FiscalDocumentsDay", {
+    api: {
+      listFiscalDocuments: async () => ({
+        day: "2026-10-17",
+        documents,
+        totals: {},
+      }),
+    },
+  });
+  await waitFor(
+    () => view.element.querySelectorAll("tbody tr").length === documents.length,
+  );
+  [...view.element.querySelectorAll("tbody tr")].forEach((row, index) => {
+    const item = documents[index];
+    assert.equal(row.dataset.status, item.status);
+    assert.equal(
+      row.querySelector(".fsc-chip").textContent,
+      "Revisão necessária",
+    );
+    assert.ok(
+      row.textContent.includes(
+        item.statusMessage ?? view.t(`fiscal.errors.${item.statusCode}`),
+      ),
+    );
+    assert.ok(row.textContent.includes(view.t("fiscal.emission.reviewHelp")));
+    assert.equal(row.textContent.includes("Emitir de novo"), false);
+    assert.equal(
+      row.textContent.includes("Tentar após revisão"),
+      ["sale", "configuration"].includes(item.id),
+    );
+    assert.equal(row.textContent.includes("Enviando"), false);
+  });
+});
+
+for (const [status, code] of [
+  ["PROCESSING", "FISCAL_SNAPSHOT_SALE_CHANGED"],
+  ["REJECTED", "FISCAL_SNAPSHOT_CONFIGURATION_UNAVAILABLE"],
+]) {
+  test(`notas do dia permitem ${code} so apos confirmacao e mantem409 como revisao`, async (context) => {
+    let current = note({
+      status,
+      statusCode: code,
+      statusMessage: "Confira os dados desta tentativa.",
+    });
+    let attempts = 0;
+    const pending = deferred();
+    const view = await open(context, "FiscalDocumentsDay", {
+      api: {
+        listFiscalDocuments: async () => ({
+          day: "2026-10-17",
+          documents: [current],
+          totals: {},
+        }),
+        reissueFiscalDocument: () => {
+          attempts += 1;
+          if (attempts === 1) return pending.promise;
+          current = note();
+          return Promise.resolve({
+            outcome: "AUTHORIZED",
+            current,
+            billId: "bill-1",
+            enabled: true,
+            history: [],
+          });
+        },
+      },
+    });
+    const retry = () => button(view, "Tentar após revisão");
+    await waitFor(retry);
+    assert.equal(attempts, 0);
+    await click(retry());
+    assert.equal(attempts, 0);
+    assert.ok(
+      view.element.textContent.includes(
+        view.t("fiscal.emission.reviewRetryHint"),
+      ),
+    );
+    assert.equal(retry().getAttribute("aria-expanded"), "true");
+    await click(button(view, "Cancelar tentativa"));
+    assert.equal(attempts, 0);
+    assert.equal(document.activeElement, retry());
+    assert.equal(Boolean(button(view, "Confirmar nova tentativa")), false);
+    await click(retry());
+    await click(button(view, "Confirmar nova tentativa"));
+    assert.equal(attempts, 1);
+    assert.equal(document.activeElement, retry());
+    assert.equal(retry().disabled, true);
+    await click(retry());
+    assert.equal(attempts, 1);
+    await act(async () =>
+      pending.reject(
+        new errors.ApiError("review", 409, {
+          code,
+          outcome: "REVIEW_REQUIRED",
+          documentId: current.id,
+        }),
+      ),
+    );
+    await waitFor(() => view.element.querySelector('[role="alert"]'));
+    assert.equal(
+      view.element.querySelector('[role="alert"]').textContent,
+      view.t(`fiscal.errors.${code}`),
+    );
+    assert.equal(view.element.querySelector("tbody tr").dataset.status, status);
+    assert.equal(
+      view.element.querySelector(".fsc-chip").textContent,
+      "Revisão necessária",
+    );
+    assert.equal(view.element.textContent.includes("Nota autorizada"), false);
+    await waitFor(() => !retry().disabled);
+    await click(retry());
+    assert.equal(attempts, 1);
+    await click(button(view, "Confirmar nova tentativa"));
+    await waitFor(() => view.element.querySelector(".fsc-notice.is-ok"));
+    await waitFor(
+      () =>
+        view.element.querySelector("tbody tr").dataset.status === "AUTHORIZED",
+    );
+    assert.equal(attempts, 2);
+    assert.equal(
+      view.element.querySelector(".fsc-notice.is-ok").textContent,
+      "Nota autorizada. Confira o documento atualizado.",
+    );
+    assert.equal(Boolean(retry()), false);
+  });
+}
+
+test("revisao recuperavel na lista nao libera tentativa para leitor nem nota autorizada", async (context) => {
+  const current = note({
+    status: "PROCESSING",
+    statusCode: "FISCAL_SNAPSHOT_CONFIGURATION_UNAVAILABLE",
+  });
+  for (const [can, item] of [
+    [(permission) => permission === "bill.view", current],
+    [() => true, { ...current, status: "AUTHORIZED" }],
+  ]) {
+    const view = await open(context, "FiscalDocumentsDay", {
+      can,
+      api: {
+        listFiscalDocuments: async () => ({
+          day: "2026-10-17",
+          documents: [item],
+          totals: {},
+        }),
+      },
+    });
+    await waitFor(() => view.element.querySelector("tbody tr"));
+    assert.equal(Boolean(button(view, "Tentar após revisão")), false);
+  }
+});
+
+test("reenvio bloqueado em 409 mostra o motivo e consulta a revisao persistida", async (context) => {
+  let current = note({ status: "REJECTED" });
+  let attempts = 0;
+  const view = await open(context, "FiscalDocumentsDay", {
+    api: {
+      listFiscalDocuments: async () => ({
+        day: "2026-10-17",
+        documents: [current],
+        totals: {},
+      }),
+      reissueFiscalDocument: async () => {
+        attempts += 1;
+        current = note({
+          status: "PROCESSING",
+          statusCode: "FISCAL_SNAPSHOT_SALE_CHANGED",
+          statusMessage: "A venda mudou desde a tentativa original.",
+        });
+        throw new errors.ApiError("review", 409, {
+          code: current.statusCode,
+          outcome: "REVIEW_REQUIRED",
+          documentId: current.id,
+        });
+      },
+    },
+  });
+  await waitFor(() => button(view, "Emitir de novo"));
+  await click(button(view, "Emitir de novo"));
+  await waitFor(() => view.element.textContent.includes("Revisão necessária"));
+  assert.equal(
+    view.element.querySelector('[role="alert"]').textContent,
+    view.t("fiscal.errors.FISCAL_SNAPSHOT_SALE_CHANGED"),
+  );
+  assert.ok(view.element.textContent.includes(current.statusMessage));
+  assert.equal(Boolean(button(view, "Emitir de novo")), false);
+  assert.equal(attempts, 1);
+  assert.equal(
+    view.element.textContent.includes("Nota enviada de novo"),
+    false,
+  );
+});
+
+for (const outcome of [
+  "PENDING_RETRY",
+  "WAITING",
+  "SKIPPED",
+  "ALREADY_DONE",
+  "REJECTED",
+]) {
+  test(`notas do dia nao confirmam envio para resultado ${outcome}`, async (context) => {
+    const current = note({ status: "REJECTED" });
+    const view = await open(context, "FiscalDocumentsDay", {
+      api: {
+        listFiscalDocuments: async () => ({
+          day: "2026-10-17",
+          documents: [current],
+          totals: {},
+        }),
+        reissueFiscalDocument: async () => ({
+          outcome,
+          current,
+          billId: "bill-1",
+          enabled: true,
+          history: [],
+        }),
+      },
+    });
+    await waitFor(() => button(view, "Emitir de novo"));
+    await click(button(view, "Emitir de novo"));
+    await waitFor(() => view.element.querySelector(".fsc-notice"));
+    const notice = view.element.querySelector(".fsc-notice");
+    assert.equal(notice.classList.contains("is-ok"), false);
+    assert.equal(notice.textContent.includes("enviada de novo"), false);
+    assert.equal(notice.textContent.includes("Nota autorizada"), false);
+    assert.ok(notice.textContent.length > 15);
+  });
+}
+
+test("409 ocupado nao confirma envio; autorizacao posterior usa o resultado real", async (context) => {
+  let attempts = 0;
+  let current = note({ status: "REJECTED" });
+  const view = await open(context, "FiscalDocumentsDay", {
+    api: {
+      listFiscalDocuments: async () => ({
+        day: "2026-10-17",
+        documents: [current],
+        totals: {},
+      }),
+      reissueFiscalDocument: async () => {
+        attempts += 1;
+        if (attempts === 1)
+          throw new errors.ApiError("busy", 409, {
+            code: "FISCAL_DOCUMENT_BUSY",
+          });
+        current = note();
+        return {
+          outcome: "AUTHORIZED",
+          current,
+          billId: "bill-1",
+          enabled: true,
+          history: [],
+        };
+      },
+    },
+  });
+  await waitFor(() => button(view, "Emitir de novo"));
+  await click(button(view, "Emitir de novo"));
+  await waitFor(() => view.element.querySelector('[role="alert"]'));
+  assert.equal(
+    view.element.querySelector('[role="alert"]').textContent,
+    view.t("fiscal.errors.FISCAL_DOCUMENT_BUSY"),
+  );
+  await waitFor(() => !button(view, "Emitir de novo").disabled);
+  await click(button(view, "Emitir de novo"));
+  await waitFor(() => view.element.querySelector(".fsc-notice.is-ok"));
+  assert.equal(
+    view.element.querySelector(".fsc-notice.is-ok").textContent,
+    "Nota autorizada. Confira o documento atualizado.",
+  );
+  await waitFor(() => !button(view, "Emitir de novo"));
+  assert.equal(attempts, 2);
+});
+
 test("envio de e-mail so ocorre no gesto, com destinatario informado e confirmacao de fila", async (context) => {
   const pending = deferred();
   const calls = [];

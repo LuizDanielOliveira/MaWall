@@ -73,6 +73,11 @@ import {
 } from "lucide-react";
 import { ApiError } from "../../lib/api-error";
 import {
+  deriveRemoteDataState,
+  type RemoteDataState,
+} from "../../lib/remote-data-state";
+import { useOnlineStatus } from "../remote-data/use-online-status";
+import {
   api,
   type AddressCandidate,
   type ChannelDriverRequestStatus,
@@ -462,6 +467,7 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   permissions,
   focusedIncident,
   focusedDeliveryId,
+  onRemoteStateChange,
 }: {
   token: string | null;
   realtimeActive?: boolean;
@@ -470,9 +476,14 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
   focusedIncident?: string | null;
   /** Explicit source from a handoff, separate from an incident identifier. */
   focusedDeliveryId?: string | null;
+  onRemoteStateChange?: (
+    state: RemoteDataState | null,
+    updatedAt: number,
+  ) => void;
 }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
+  const online = useOnlineStatus();
   // Geometria privada pertence a esta credencial e a esta montagem. A troca
   // de sessao nao reutiliza o cache nem aceita a hidratacao que ficou em voo.
   const readMapSnapshot = useMemo(
@@ -1011,11 +1022,31 @@ export const RoutesDeliveries = memo(function RoutesDeliveries({
     },
     enabled: Boolean(token),
     refetchInterval: realtimeActive ? 30_000 : 20_000,
+    refetchIntervalInBackground: false,
     // Toggling returned history must not temporarily remove origin/data and
     // unmount the map while its new snapshot is loading.
     placeholderData: keepPreviousData,
   });
   const data = overviewQuery.data ?? null;
+  // The REST snapshot certifies data independently of event connectivity.
+  // Reuse its existing polling; reporting must not add a timer to the map.
+  const remoteState = deriveRemoteDataState({
+    signals: [overviewQuery],
+    hasData: data !== null,
+    isEmpty: Boolean(
+      data && !data.deliveries.length && !data.runs?.length && !data.couriers.length,
+    ),
+    online,
+    staleAfterMs: 2 * 60_000,
+  });
+  const snapshotUpdatedAt = overviewQuery.dataUpdatedAt;
+  useEffect(() => {
+    onRemoteStateChange?.(remoteState, snapshotUpdatedAt);
+  }, [onRemoteStateChange, remoteState, snapshotUpdatedAt]);
+  useEffect(
+    () => () => onRemoteStateChange?.(null, 0),
+    [onRemoteStateChange],
+  );
   /*
    * A PREVIA E DE UM ENDERECO, NAO DE UM ID (C04, 27/09/2026). O endereco da
    * entrega pode mudar com o planejador aberto (cliente corrigiu, loja

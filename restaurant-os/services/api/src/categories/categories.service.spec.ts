@@ -1,5 +1,10 @@
 import { CategoriesService } from './categories.service';
 
+jest.mock('../fiscal/fiscal-configuration', () => ({
+  beginFiscalConfigurationChange: jest.fn().mockResolvedValue(undefined),
+  recordFiscalConfigurationChange: jest.fn().mockResolvedValue(undefined),
+}));
+
 describe('CategoriesService menu rules', () => {
   const user = {
     sub: 'user-1',
@@ -51,12 +56,16 @@ describe('CategoriesService menu rules', () => {
     const realtime = {
       emitToBranch: jest.fn(),
     };
+    const tx = {
+      category: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue(category),
+      },
+    };
     const service = new CategoriesService(
       {
-        category: {
-          findFirst: jest.fn().mockResolvedValue(null),
-          create: jest.fn().mockResolvedValue(category),
-        },
+        ...tx,
+        $transaction: (run: (client: typeof tx) => Promise<unknown>) => run(tx),
       } as never,
       realtime as never,
     );

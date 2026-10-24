@@ -6,6 +6,11 @@ import type { ChannelAvailabilityResult } from '../integrations/channel-availabi
 import { BulkUpdateProductsDto } from './dto/bulk-update-products.dto';
 import { ProductsService } from './products.service';
 
+jest.mock('../fiscal/fiscal-configuration', () => ({
+  beginFiscalConfigurationChange: jest.fn().mockResolvedValue(undefined),
+  recordFiscalConfigurationChange: jest.fn().mockResolvedValue(undefined),
+}));
+
 const user = {
   sub: 'operator',
   tenantId: 'tenant-1',

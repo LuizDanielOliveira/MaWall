@@ -20,6 +20,14 @@ import {
 import { PrintButton } from "../../documents/PrintButton";
 import { useStoreQr } from "../storefront/store-qr";
 import { fiscalErrorMessage } from "./fiscal-view";
+import {
+  fiscalReissueErrorFeedback,
+  fiscalReissueFeedback,
+  fiscalReviewCanRetry,
+  fiscalReviewMessage,
+  fiscalReviewRequired,
+  type FiscalFeedback,
+} from "./fiscal-document-feedback";
 import { FiscalDocumentEmail } from "./FiscalDocumentEmail";
 import { FiscalProviderDanfe } from "./FiscalProviderDanfe";
 import {
@@ -90,7 +98,7 @@ export function FiscalBillStrip({
   const closedAt = pollWindow.at;
   const [taxId, setTaxId] = useState("");
   const [taxIdTouched, setTaxIdTouched] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<FiscalFeedback | null>(null);
   const [autoPrint, setAutoPrint] = useState(autoPrintEnabled);
   const [autoOpenId, setAutoOpenId] = useState<string | null>(null);
   const autoHandled = useRef<string | null>(null);
@@ -146,20 +154,27 @@ export function FiscalBillStrip({
       queryClient.setQueryData(queryKey, data);
       setTaxId("");
       setTaxIdTouched(false);
-      setNotice(t("fiscal.bill.recipientSaved"));
+      setNotice({ tone: "ok", text: t("fiscal.bill.recipientSaved") });
     },
     onError: (error) =>
-      setNotice(fiscalErrorMessage(error, t, t("fiscal.bill.failed"))),
+      setNotice({
+        tone: "error",
+        text: fiscalErrorMessage(error, t, t("fiscal.bill.failed")),
+      }),
   });
 
   const reissue = useMutation({
     mutationFn: () => reissueFiscalDocument(token as string, billId),
-    onSuccess: () => {
-      setNotice(t("fiscal.bill.reissued"));
-      void queryClient.invalidateQueries({ queryKey });
+    onMutate: () => setNotice(null),
+    onSuccess: (result) => {
+      setNotice(fiscalReissueFeedback(result, t));
+      queryClient.setQueryData(queryKey, result);
+      void queryClient.invalidateQueries({ queryKey: ["fiscal"] });
     },
-    onError: (error) =>
-      setNotice(fiscalErrorMessage(error, t, t("fiscal.bill.failed"))),
+    onError: (error) => {
+      setNotice(fiscalReissueErrorFeedback(error, t, t("fiscal.bill.failed")));
+      void queryClient.invalidateQueries({ queryKey: ["fiscal"] });
+    },
   });
 
   const recipientDraft =
@@ -293,8 +308,11 @@ export function FiscalBillStrip({
       ) : null}
 
       {notice ? (
-        <p className="fbs__notice" role="status">
-          {notice}
+        <p
+          className="fbs__notice"
+          role={notice.tone === "error" ? "alert" : "status"}
+        >
+          {notice.text}
         </p>
       ) : null}
     </section>
@@ -319,15 +337,97 @@ function FiscalBillOutcome({
   emailToken: string | null;
 }) {
   const { t } = useTranslation();
+  const reviewId = useId();
+  const [reviewing, setReviewing] = useState<string | null>(null);
+  const reviewTrigger = useRef<HTMLButtonElement | null>(null);
   const qr = useStoreQr(
     document && PRINTABLE.has(document.status) ? document.qrCodeUrl : null,
   );
 
+  if (document && fiscalReviewRequired(document.statusCode)) {
+    const reviewKey = `${document.id}:${document.statusCode}`;
+    const reviewOpen = reviewing === reviewKey;
+    return (
+      <div className="fbs__outcome">
+        <div role="status">
+          <p className="fbs__line">
+            <strong>{t("fiscal.emission.reviewTitle")}</strong>
+          </p>
+          <p className="fbs__line">
+            {document.statusMessage ||
+              fiscalReviewMessage(document.statusCode, t)}
+          </p>
+          <p className="fbs__hint">{t("fiscal.emission.reviewHelp")}</p>
+        </div>
+        {canReissue && fiscalReviewCanRetry(document) ? (
+          <>
+            <button
+              ref={reviewTrigger}
+              type="button"
+              className="fbs__btn"
+              disabled={reissuing}
+              aria-expanded={reviewOpen}
+              aria-controls={reviewId}
+              onClick={() => setReviewing(reviewOpen ? null : reviewKey)}
+            >
+              {t("fiscal.emission.reviewRetry")}
+            </button>
+            {reviewOpen ? (
+              <div
+                id={reviewId}
+                role="group"
+                aria-label={t("fiscal.emission.reviewRetry")}
+                aria-describedby={`${reviewId}-hint`}
+              >
+                <p id={`${reviewId}-hint`} className="fbs__hint">
+                  {t("fiscal.emission.reviewRetryHint")}
+                </p>
+                <div className="fbs__actions">
+                  <button
+                    type="button"
+                    className="fbs__btn"
+                    disabled={reissuing}
+                    onClick={() => {
+                      reviewTrigger.current?.focus();
+                      setReviewing(null);
+                      onReissue();
+                    }}
+                  >
+                    {t("fiscal.emission.reviewRetryConfirm")}
+                  </button>
+                  <button
+                    type="button"
+                    className="fbs__btn is-quiet"
+                    onClick={() => {
+                      setReviewing(null);
+                      reviewTrigger.current?.focus();
+                    }}
+                  >
+                    {t("fiscal.emission.reviewRetryCancel")}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    );
+  }
+
   if (!document || WAITING.has(document.status)) {
     return (
-      <p className="fbs__line is-waiting" role="status">
-        {timedOut ? t("fiscal.bill.slow") : t("fiscal.bill.issuing")}
-      </p>
+      <div role="status">
+        <p className="fbs__line is-waiting">
+          {document?.statusCode === "FISCAL_DISPATCH_EXPIRED"
+            ? t("fiscal.emission.dispatchExpired")
+            : timedOut
+              ? t("fiscal.bill.slow")
+              : t("fiscal.bill.issuing")}
+        </p>
+        {document?.statusMessage ? (
+          <p className="fbs__hint">{document.statusMessage}</p>
+        ) : null}
+      </div>
     );
   }
 
