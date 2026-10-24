@@ -562,7 +562,9 @@ describe('retention policy', () => {
     );
     // A tabela de prazos dizia "o prazo por `createdAt` apaga o link parado".
     // Enquanto o corte for por atividade, o documento precisa dizer isso.
-    expect(doc).toMatch(/CourierRunToken`? \| 30 dias \| [^|]*updatedAt/);
+    expect(doc).toMatch(
+      /CourierRunToken`?\s*\|\s*30 dias\s*\|[^|\r\n]*updatedAt/,
+    );
     expect(doc).not.toMatch(/prazo por `createdAt` apaga o link parado/);
   });
 

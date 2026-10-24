@@ -1,6 +1,6 @@
 import { moneyCommandScopeSqlGuard } from '../domain-events/money-command-scopes';
 
-export const RETENTION_POLICY_VERSION = '2026-10-24.v25';
+export const RETENTION_POLICY_VERSION = '2026-10-24.v26';
 
 /**
  * "Este journal NAO e de dinheiro" — condicao para deixar uma chave idempotente
@@ -567,10 +567,26 @@ export const RETENTION_RESOURCES: readonly RetentionResourcePolicy[] = [
     disposition: 'DELETE',
     partitionStrategy: 'MONTHLY_CANDIDATE',
     containsPotentialPersonalData: true,
-    extraPredicate:
-      '"status" = \'PUBLISHED\' AND "publishedAt" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "OutboxNotificationDisposition" d WHERE d."closureEventId" = t."id")',
+    // A pending legacy notification still needs this envelope for its preview.
+    // After disposition, the existing receipt/FK preserves it instead. Keep any
+    // unresolved half, including in-flight states: eligibility is revalidated by
+    // the administrative flow, never inferred by the retention worker.
+    extraPredicate: `t."status" = 'PUBLISHED' AND t."publishedAt" IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM "OutboxNotificationDisposition" d WHERE d."closureEventId" = t."id")
+      AND NOT (
+        t."aggregateType" = 'RefundIntent' AND t."topic" = 'billing.v1'
+        AND (t."eventType" = 'payment.refund.dead_letter_closed' OR t."eventType" = 'payment.refund.dead_letter_owner_attested')
+        AND EXISTS (
+          SELECT 1 FROM "OutboxEvent" legacy
+          WHERE legacy."tenantId" = t."tenantId" AND legacy."branchId" IS NOT DISTINCT FROM t."branchId"
+            AND legacy."aggregateType" = t."aggregateType" AND legacy."aggregateId" = t."aggregateId"
+            AND legacy."topic" = 'restaurant.payments.v1'
+            AND (legacy."eventType" = 'payment.refund.requested' OR legacy."eventType" = 'payment.refund.dead_lettered')
+            AND (legacy."status" = 'PENDING' OR legacy."status" = 'PROCESSING' OR legacy."status" = 'FAILED' OR legacy."status" = 'DEAD_LETTER')
+        )
+      )`,
     rationale:
-      'Somente envelopes confirmadamente publicados; pendentes, falhos, dead-letter e SUPERSEDED_NOTIFICATION ficam fora.',
+      'Somente envelopes confirmadamente publicados; pendentes, falhos, dead-letter e SUPERSEDED_NOTIFICATION ficam fora. Fechamentos canonicos que comprovam avisos legados ainda pendentes permanecem ate a disposicao, quando recibo e FK passam a protege-los.',
   },
   {
     key: 'outbox-notification-disposition',

@@ -11,6 +11,11 @@ import { OutboxService } from './outbox.service';
 import { OutboxObservabilityService } from './outbox-observability.service';
 import { MetricsService } from '../observability/metrics.service';
 import { RETENTION_RESOURCES } from '../data-retention/retention-policy';
+import {
+  RetentionService,
+  retentionPurgeConfirmation,
+} from '../data-retention/retention.service';
+import { RETENTION_SCHEDULER_SYSTEM_SCOPE } from '../data-retention/retention.monitor';
 import { partitionKeyForEvent } from './event-topics';
 import type { DisposeOutboxNotificationsDto } from './dto/dispose-outbox-notifications.dto';
 
@@ -379,14 +384,11 @@ describe('Outbox notification disposition against disposable PostgreSQL', () => 
       'operator-fixture',
       randomUUID(),
     );
-    const policy = RETENTION_RESOURCES.find(
-      (r) => r.key === 'outbox-published',
-    )!;
-    const deletable = await scoped(() =>
-      prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-      SELECT t."id" FROM "OutboxEvent" t WHERE t."tenantId" = ${world.tenantId} AND ${Prisma.raw(policy.extraPredicate!)}`),
-    );
-    expect(deletable).toEqual([]);
+    expect(
+      (await purgePublished(prisma, world)).deletedByResource[
+        'outbox-published'
+      ],
+    ).toBe(0);
     expect(
       RETENTION_RESOURCES.find(
         (r) => r.model === 'OutboxNotificationDisposition',
@@ -420,6 +422,271 @@ describe('Outbox notification disposition against disposable PostgreSQL', () => 
         prisma.outboxEvent.deleteMany({ where: { tenantId: world.tenantId } }),
       ),
     ).rejects.toBeDefined();
+  });
+
+  it('real retention preserves both closure kinds before preview/apply while deleting unrelated published events', async () => {
+    const operatorClosed = await scoped(() =>
+      seedPair(prisma, world.tenantId, world.branchId, false),
+    );
+    const unrelated = await scoped(() =>
+      seedPublished(prisma, world, {
+        eventType: 'payment.refund.completed',
+      }),
+    );
+    const result = await purgePublished(prisma, world);
+    expect(result.deletedByResource['outbox-published']).toBe(1);
+    expect(
+      await scoped(() =>
+        prisma.outboxEvent.count({
+          where: { tenantId: world.tenantId, id: unrelated.id },
+        }),
+      ),
+    ).toBe(0);
+    const preview = await service.preview({
+      ...world.scope,
+      eventIds: [...world.scope.eventIds, ...operatorClosed.eventIds],
+    });
+    expect(preview.pairs.map((pair) => pair.evidenceKind).sort()).toEqual([
+      'OPERATOR_NO_CAPTURE',
+      'OWNER_ATTESTATION',
+    ]);
+    expect(
+      (
+        await service.apply(
+          applyInput(preview),
+          'operator-fixture',
+          randomUUID(),
+        )
+      ).disposed,
+    ).toBe(4);
+    expect(
+      (await purgePublished(prisma, world)).deletedByResource[
+        'outbox-published'
+      ],
+    ).toBe(0);
+  });
+
+  it.each(['PENDING', 'PROCESSING', 'FAILED', 'DEAD_LETTER'] as const)(
+    'preserves closure while even one legacy half is unresolved (%s), without granting preview eligibility',
+    async (status) => {
+      await scoped(async () => {
+        await prisma.outboxEvent.deleteMany({
+          where: { tenantId: world.tenantId, id: world.scope.eventIds[1] },
+        });
+        await prisma.outboxEvent.updateMany({
+          where: { tenantId: world.tenantId, id: world.scope.eventIds[0] },
+          data: {
+            status,
+            lockedAt: status === 'PROCESSING' ? new Date() : null,
+            lockedBy: status === 'PROCESSING' ? 'fixture-relay' : null,
+          },
+        });
+      });
+      expect(
+        (await purgePublished(prisma, world)).deletedByResource[
+          'outbox-published'
+        ],
+      ).toBe(0);
+      expect(
+        await scoped(() =>
+          prisma.outboxEvent.count({
+            where: { tenantId: world.tenantId, id: world.closureId },
+          }),
+        ),
+      ).toBe(1);
+      await expect(service.preview(world.scope)).rejects.toMatchObject({
+        response: { code: 'OUTBOX_DISPOSITION_SCOPE_MISMATCH' },
+      });
+    },
+  );
+
+  it('does not retain closures for another aggregate, branch, kind or topic; cleanup remains scoped', async () => {
+    const branch = await scoped(() =>
+      prisma.branch.create({
+        data: {
+          tenantId: world.tenantId,
+          name: 'Other fixture branch',
+          slug: `branch-${randomUUID()}`,
+        },
+      }),
+    );
+    const disposable = await scoped(() =>
+      Promise.all([
+        seedPublished(prisma, world, { aggregateId: randomUUID() }),
+        seedPublished(prisma, { ...world, branchId: branch.id }),
+        seedPublished(prisma, world, { aggregateType: 'UnrelatedAggregate' }),
+        seedPublished(prisma, world, { topic: 'unrelated.v1' }),
+      ]),
+    );
+    expect(
+      (await purgePublished(prisma, world)).deletedByResource[
+        'outbox-published'
+      ],
+    ).toBe(3);
+    expect(
+      await scoped(() =>
+        prisma.outboxEvent.count({
+          where: {
+            tenantId: world.tenantId,
+            branchId: branch.id,
+            id: disposable[1].id,
+          },
+        }),
+      ),
+    ).toBe(1);
+    expect(
+      (await purgePublished(prisma, { ...world, branchId: branch.id }))
+        .deletedByResource['outbox-published'],
+    ).toBe(1);
+    expect((await service.preview(world.scope)).pairs).toHaveLength(1);
+  });
+
+  it('a pending notification in another tenant does not retain an otherwise disposable closure', async () => {
+    const foreign = await seedWorld(prisma);
+    try {
+      const disposable = await harness.runInTenant(foreign.tenantId, () =>
+        seedPublished(prisma, { ...foreign, intentId: world.intentId }),
+      );
+      expect(
+        (await purgePublished(prisma, foreign)).deletedByResource[
+          'outbox-published'
+        ],
+      ).toBe(1);
+      expect(
+        await harness.runInTenant(foreign.tenantId, () =>
+          prisma.outboxEvent.count({
+            where: { tenantId: foreign.tenantId, id: disposable.id },
+          }),
+        ),
+      ).toBe(0);
+      expect((await service.preview(foreign.scope)).pairs).toHaveLength(1);
+      expect((await service.preview(world.scope)).pairs).toHaveLength(1);
+    } finally {
+      await harness.runInTenant(foreign.tenantId, () =>
+        prisma.outboxEvent.deleteMany({
+          where: { tenantId: foreign.tenantId },
+        }),
+      );
+    }
+  });
+
+  it('an old closure without unresolved legacy notifications remains deletable', async () => {
+    await scoped(() =>
+      prisma.outboxEvent.updateMany({
+        where: { tenantId: world.tenantId, id: { in: world.scope.eventIds } },
+        data: { status: 'PUBLISHED', publishedAt: new Date('1990-01-02') },
+      }),
+    );
+    expect(
+      (await purgePublished(prisma, world)).deletedByResource[
+        'outbox-published'
+      ],
+    ).toBe(3);
+    expect(
+      await scoped(() =>
+        prisma.outboxEvent.count({ where: { tenantId: world.tenantId } }),
+      ),
+    ).toBe(0);
+    expect(
+      await scoped(() =>
+        prisma.inboxMessage.count({
+          where: { tenantId: world.tenantId, id: world.inboxId },
+        }),
+      ),
+    ).toBe(1);
+  });
+
+  it('preserves a matching null-branch proof for investigation without retaining a concrete branch lookalike', async () => {
+    const unscoped = {
+      tenantId: world.tenantId,
+      branchId: null,
+      intentId: randomUUID(),
+    };
+    const closure = await scoped(() => seedPublished(prisma, unscoped));
+    const pending = await scoped(() =>
+      prisma.outboxEvent.create({
+        data: {
+          tenantId: world.tenantId,
+          branchId: null,
+          aggregateType: 'RefundIntent',
+          aggregateId: unscoped.intentId,
+          eventType: 'payment.refund.requested',
+          topic: 'restaurant.payments.v1',
+          partitionKey: 'legacy-unscoped-fixture',
+          payload: {},
+          status: 'PENDING',
+        },
+      }),
+    );
+    await scoped(() =>
+      seedPublished(prisma, { ...unscoped, branchId: world.branchId }),
+    );
+    expect(
+      (await purgePublished(prisma, { ...world, branchId: null }))
+        .deletedByResource['outbox-published'],
+    ).toBe(1);
+    expect(
+      await scoped(() =>
+        prisma.outboxEvent.count({
+          where: { tenantId: world.tenantId, id: closure.id },
+        }),
+      ),
+    ).toBe(1);
+    await scoped(() =>
+      prisma.outboxEvent.deleteMany({
+        where: { tenantId: world.tenantId, id: pending.id },
+      }),
+    );
+    expect(
+      (await purgePublished(prisma, { ...world, branchId: null }))
+        .deletedByResource['outbox-published'],
+    ).toBe(1);
+  });
+
+  it('concurrent retention and disposition cannot remove the closure between pending and durable proof', async () => {
+    const input = applyInput(await service.preview(world.scope));
+    let release!: () => void;
+    let locked!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const unblock = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const blocker = scoped(() =>
+      control.$transaction(async (tx) => {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "RefundIntent" WHERE "tenantId" = ${world.tenantId} AND "branchId" = ${world.branchId} AND "id" = ${world.intentId} FOR UPDATE`,
+        );
+        locked();
+        await unblock;
+      }),
+    );
+    await ready;
+    const apply = service.apply(input, 'operator-fixture', randomUUID());
+    // Apply is held at its first row lock. Purge must preserve the supporting
+    // envelope on the pending side; after commit the durable receipt takes over.
+    let purged: Awaited<ReturnType<typeof purgePublished>>;
+    try {
+      purged = await purgePublished(control, world);
+    } finally {
+      release();
+      await blocker;
+    }
+    expect(purged.deletedByResource['outbox-published']).toBe(0);
+    expect((await apply).disposed).toBe(2);
+    expect(
+      (await purgePublished(control, world)).deletedByResource[
+        'outbox-published'
+      ],
+    ).toBe(0);
+    expect(
+      await scoped(() =>
+        prisma.outboxEvent.count({
+          where: { tenantId: world.tenantId, id: world.closureId },
+        }),
+      ),
+    ).toBe(1);
   });
 });
 
@@ -603,7 +870,62 @@ async function seedPair(
     chargeId: charge.id,
     auditId: audit.id,
     inboxId: inbox.id,
+    closureId: closure.id,
   };
+}
+
+function seedPublished(
+  prisma: PrismaService,
+  scope: { tenantId: string; branchId: string | null; intentId: string },
+  overrides: Partial<
+    Pick<
+      Prisma.OutboxEventUncheckedCreateInput,
+      'aggregateId' | 'aggregateType' | 'topic' | 'eventType'
+    >
+  > = {},
+) {
+  return prisma.outboxEvent.create({
+    data: {
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      aggregateType: 'RefundIntent',
+      aggregateId: scope.intentId,
+      eventType: 'payment.refund.dead_letter_closed',
+      topic: 'billing.v1',
+      partitionKey: partitionKeyForEvent({
+        ...scope,
+        aggregateType: 'RefundIntent',
+        aggregateId: scope.intentId,
+      }),
+      payload: {},
+      status: 'PUBLISHED',
+      publishedAt: new Date('1990-01-01'),
+      ...overrides,
+    },
+  });
+}
+
+function purgePublished(
+  prisma: PrismaService,
+  scope: { tenantId: string; branchId: string | null },
+) {
+  const retention = new RetentionService(
+    prisma,
+    () => new Date('2026-10-24T02:00:00Z'),
+  );
+  return harness.tenantContext.runWithSystemScope(
+    RETENTION_SCHEDULER_SYSTEM_SCOPE,
+    () =>
+      retention.purge({
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        requestedBy: 'outbox-retention-test',
+        dataClass: 'TECHNICAL_TRANSIENT',
+        batchSize: 100,
+        purgeEnabled: true,
+        confirmation: retentionPurgeConfirmation(scope, 'TECHNICAL_TRANSIENT'),
+      }),
+  );
 }
 
 function delivery(event: OutboxEvent) {

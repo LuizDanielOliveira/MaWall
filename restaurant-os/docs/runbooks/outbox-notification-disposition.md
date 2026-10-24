@@ -142,6 +142,24 @@ superado é imutável, e o fechamento publicado que sustenta a prova é preserva
 por FK e excluído da retenção de envelopes publicados. Inbox/auditoria mantêm suas
 políticas existentes. Não desabilitar triggers para “limpar” esses registros.
 
+Antes do apply, a retenção também preserva os dois tipos de fechamento canônico
+em `billing.v1` enquanto houver qualquer metade do aviso legado em
+`restaurant.payments.v1` ainda `PENDING`, `PROCESSING`, `FAILED` ou `DEAD_LETTER`,
+no mesmo tenant, filial e agregado `RefundIntent`. Uma filial nula só corresponde
+a outra nula para preservar investigação; isso não a torna elegível ao endpoint.
+Não é preciso já existir disposition para preservar a prova. Outros envelopes
+publicados e fechamentos sem aviso legado pendente continuam sujeitos aos 30 dias.
+A consulta pode usar o índice existente de tenant/tipo/agregado e restringe cada
+correlação ao mesmo tenant.
+
+Isso não recupera envelopes removidos anteriormente. `CLOSURE_DELIVERY_MISSING`
+continua bloqueando o lote: uma auditoria ou um Inbox próximo no tempo não substitui
+o envelope original nem comprova o vínculo pelo hash. Não fabricar um fechamento,
+republicar estorno ou relaxar o preview. Preservar as evidências existentes e
+investigar uma cópia original verificável em recuperação separada. Backfills externos
+de eventos legados exigem coordenação própria com a retenção; os escritores atuais
+publicam somente no tópico canônico.
+
 Migração usa espera de lock de 1s e statement de 10s, sem backfill. A constraint
 de estado é ampliada atomicamente como NOT VALID; a validação vem em migração
 separada, com lock de 1s e statement de 5min, permitindo leituras/escritas normais.
