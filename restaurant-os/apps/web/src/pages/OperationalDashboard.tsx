@@ -595,6 +595,16 @@ export function OperationalDashboard() {
       reportRemoteState("orders", state, updatedAt),
     [reportRemoteState],
   );
+  const reportDeliveryRemoteState = useCallback(
+    (state: RemoteDataState | null, updatedAt: number) => {
+      if (state) reportRemoteState("delivery", state, updatedAt);
+      else
+        setReportedRemoteState((current) =>
+          current?.section === "delivery" ? null : current,
+        );
+    },
+    [reportRemoteState],
+  );
   const reportBillingRemoteState = useCallback(
     (state: RemoteDataState, updatedAt: number) =>
       reportRemoteState("billing", state, updatedAt),
@@ -2175,6 +2185,7 @@ export function OperationalDashboard() {
             token={token}
             realtimeActive={connected}
             permissions={deliveryPermissions}
+            onRemoteStateChange={reportDeliveryRemoteState}
             // A ocorrencia que o alerta abriu (Entregas V3 4.8).
             focusedIncident={
               operationTarget?.section === "delivery" && operationTarget.entity !== "delivery"

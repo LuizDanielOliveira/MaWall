@@ -37,6 +37,7 @@ const overview = read("../features/overview/OverviewSection.tsx");
 const sell = read("../components/sell/SellCenter.tsx");
 const menu = read("../components/menu/MenuCenter.tsx");
 const inventory = read("../components/inventory/InventoryCenter.tsx");
+const delivery = read("../components/delivery/RoutesDeliveries.tsx");
 const customers = read("../components/customers/CustomersCenter.tsx");
 const reservations = read("../components/reservations/ReservationsCenter.tsx");
 const reports = read("../components/reports/ReportsCenter.tsx");
@@ -90,7 +91,7 @@ const sectionHonesty = Object.freeze({
   reports: { kind: "honest", source: reports },
   integrations: { kind: "configuration-only" },
   onboarding: { kind: "honest", source: onboarding },
-  delivery: { kind: "hard-off" },
+  delivery: { kind: "honest", source: delivery },
   ai: { kind: "hard-off" },
   settings: { kind: "honest", source: settings },
   help: { kind: "local-only", source: help },
@@ -168,6 +169,17 @@ test("all 21 canonical sections are explicitly honest, hard-off, configuration-o
         assert.match(overview, /sourceStates\.floor === "error"/);
       } else {
         assert.match(contract.source, /deriveRemoteDataState\s*\(/, section);
+        if (section === "delivery") {
+          // Delivery owns its existing dock boundary; the shell observes the
+          // same authoritative snapshot, including an empty successful read.
+          assert.match(contract.source, /<DockLoadError\b/);
+          assert.match(contract.source, /<DockFreshness\b/);
+          assert.match(contract.source, /onRemoteStateChange\?\.\(remoteState, snapshotUpdatedAt\)/);
+          assert.match(contract.source, /onRemoteStateChange\?\.\(null, 0\)/);
+          assert.match(dashboard, /onRemoteStateChange=\{reportDeliveryRemoteState\}/);
+          assert.match(dashboard, /reportRemoteState\("delivery", state, updatedAt\)/);
+          continue;
+        }
         assert.match(
           contract.source,
           /<RemoteData(?:Boundary|Group)\b/,
