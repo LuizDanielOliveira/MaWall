@@ -60,6 +60,11 @@ import {
   type PlatformPasswordChange,
 } from "../lib/api";
 import { config } from "../lib/config";
+import { emitAuthorizationInvalidated } from "../lib/authorization-session";
+import {
+  createRealtimeAuthRecovery,
+  type RealtimeAuthError,
+} from "../realtime/realtime-auth-recovery";
 import { PLATFORM_KPI_UNKNOWN, platformKpiValue } from "../lib/platform-kpi";
 import { platformReadPresentation } from "../lib/platform-read-presentation";
 import { platformOverviewVerdict } from "../lib/platform-overview-verdict";
@@ -387,7 +392,13 @@ function KpiValue({
 export function PlatformAccountsPage() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
-  const { token, user } = useAuth();
+  const {
+    token,
+    user,
+    sessionVersion,
+    authorizationRevision,
+    revalidateAuthorization,
+  } = useAuth();
   const effectiveFlags = useEffectiveFeatureFlags();
   const { releaseCapabilities } = effectiveFlags;
   /**
@@ -441,6 +452,7 @@ export function PlatformAccountsPage() {
   /** Bloco opcional da senha do dono: nasce fechado, e fechar limpa o campo. */
   const [ownerPasswordOpen, setOwnerPasswordOpen] = useState(false);
   const [live, setLive] = useState(false);
+  const authorizationVerifiedRef = useRef<(() => void) | null>(null);
   const [feed, setFeed] = useState<ActivityEvent[]>([]);
   const [pulse, setPulse] = useState(0);
   const [peak, setPeak] = useState(0);
@@ -454,6 +466,7 @@ export function PlatformAccountsPage() {
   // — um coador que qualquer valor truthy atravessa, inclusive a string
   // `"false"`, num campo que chega opcional do servidor e passa por JSON.
   const isSuper = isPlatformConsoleAllowed(user);
+  const socketAllowed = Boolean(token && isSuper && !user?.supportSession);
 
   const tenantsQuery = useQuery({
     queryKey: ["platform-tenants"],
@@ -1106,7 +1119,7 @@ export function PlatformAccountsPage() {
 
   // --- socket dedicado: recebe `platform.activity` (sala platform, super-admin) ---
   useEffect(() => {
-    if (!isSuper) return;
+    if (!socketAllowed) return;
     // Mesma costura do RealtimeProvider: este socket e independente daquele e
     // reconectaria sozinho durante a auditoria, mexendo no indicador `live`.
     if (isQualityAuditMode()) return;
@@ -1114,12 +1127,44 @@ export function PlatformAccountsPage() {
       withCredentials: true,
       transports: ["websocket"],
       upgrade: false,
+      autoConnect: false,
       reconnection: true,
       reconnectionDelay: 400,
     });
-    socket.on("connect", () => setLive(true));
-    socket.on("realtime.connected", () => setLive(true));
-    socket.on("disconnect", () => setLive(false));
+    // A expiração fecha o socket no servidor; esse motivo não reconecta
+    // sozinho. Revalidar o cookie usa a mesma barreira do RealtimeProvider.
+    const recovery = createRealtimeAuthRecovery({
+      revalidate: revalidateAuthorization,
+      isConnected: () => socket.connected,
+      connect: () => socket.connect(),
+    });
+    authorizationVerifiedRef.current = () => recovery.onAuthorizationVerified();
+    socket.on("connect", () => setLive(false));
+    socket.on("realtime.connected", () => {
+      recovery.onAcknowledged();
+      setLive(true);
+    });
+    socket.on("disconnect", (reason: string) => {
+      setLive(false);
+      recovery.onDisconnect(reason);
+    });
+    socket.on("connect_error", () => setLive(false));
+    socket.on("realtime.error", (payload?: RealtimeAuthError) => {
+      recovery.onError(payload);
+      if (
+        payload?.code === "SESSION_REVOKED" ||
+        /sess[a\u00e3]o revogada/i.test(payload?.message ?? "")
+      ) {
+        emitAuthorizationInvalidated();
+      }
+      setLive(false);
+    });
+    const handleWake = () => recovery.reconnect();
+    const handleVisibilityWake = () => {
+      if (document.visibilityState === "visible") handleWake();
+    };
+    window.addEventListener("online", handleWake);
+    document.addEventListener("visibilitychange", handleVisibilityWake);
     socket.on("platform.activity", (envelope: { data?: ActivityEvent }) => {
       const a = envelope?.data;
       if (!a?.tenantId) return;
@@ -1157,11 +1202,21 @@ export function PlatformAccountsPage() {
       // O pacote novo precisa de quadros para viajar ate o cliente.
       canvasKickRef.current();
     });
+    socket.connect();
     return () => {
+      recovery.dispose();
+      authorizationVerifiedRef.current = null;
+      window.removeEventListener("online", handleWake);
+      document.removeEventListener("visibilitychange", handleVisibilityWake);
       socket.removeAllListeners();
       socket.disconnect();
+      setLive(false);
     };
-  }, [isSuper]);
+  }, [revalidateAuthorization, sessionVersion, socketAllowed]);
+
+  useEffect(() => {
+    authorizationVerifiedRef.current?.();
+  }, [authorizationRevision]);
 
   // --- tique de 1s: historico do sparkline, pulso, pico/media e ranking ---
   useEffect(() => {
