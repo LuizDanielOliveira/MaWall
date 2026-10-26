@@ -524,7 +524,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // de catalogo na mesma transacao HTTP; replay nao pode enfileirar outro lote.
   // +1 REQUIRED: sincronizacao explicita da disponibilidade do complemento
   // grava auditoria/outbox na transacao HTTP; replay reutiliza o recibo.
-  total: 418,
+  // Divulgacao (26/10/2026): +5 REQUIRED HTTP, criar/editar/aprovar/arquivar/
+  // refinar campanhas; +1 BOUNDED_TELEMETRY, atribuicao por tracking + CAS.
+  // Remover somente essas seis assinaturas do grafo atual reproduz o pin
+  // anterior 2ba454e8...: 418/329/89/0, sem alterar politicas preexistentes.
+  total: 424,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -582,11 +586,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // 376 em `total`, 305 + 4 = 309 em `required`; sha repinado.
   // Juncao de 17/10/2026: 299 + 2 + 10 = 311 em `required`, 66 + 13 + 1 = 80
   // em `explicitSkip`; sha repinado na juncao.
-  required: 329,
-  explicitSkip: 89,
+  required: 334,
+  explicitSkip: 90,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '2ba454e85f525ea68382278d109253253ea6ed0cb2dddc62c50d563441d67110',
+  sha256: 'a9ea0fb00faabd13169ecf3aaee94779ee3820d1c6e9ba605c8688a015d7ed4c',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -723,6 +727,9 @@ const APPROVED_EXPLICIT_SKIPS = {
   // Nao ha transicao de entrega ou dinheiro; throttle limita a 30/min.
   'POST /public/v1/run/:token/position': 'BOUNDED_TELEMETRY',
   'POST /public/v1/s/:storeSlug/beacon': 'READ_ONLY_POST',
+  // O segredo de acompanhamento identifica o ticket na loja/tenant/filial;
+  // CAS preserva a primeira atribuicao. Nao altera dinheiro nem status do pedido.
+  'POST /public/v1/s/:storeSlug/marketing-attribution': 'BOUNDED_TELEMETRY',
   'POST /public/v1/s/:storeSlug/quote': 'READ_ONLY_POST',
   'POST /public/v1/s/:storeSlug/orders/receipt': 'READ_ONLY_POST',
   // Loja App v5 / B2 — o protocolo de login do cliente da loja, `AUTH_PROTOCOL`

@@ -188,7 +188,7 @@ const action = (actionId, surfaceId, ptBR, enUS, permissions = [], permissionMod
     permissionMode,
 });
 const ACTION_SPECS = [
-    action("marketing.create-kit", "dashboard.marketing.main", "Salvar rascunho", "Save draft", ["branch.manage", "product.view"]),
+    action("marketing.create-kit", "dashboard.marketing.main", "Salvar e ver arte", "Save and view artwork", ["branch.manage", "product.view"]),
     action("marketing.download-kit", "dashboard.marketing.main", "Baixar PNG", "Download PNG", ["branch.manage", "product.view"]),
     action("marketing.import-menu", "dashboard.marketing.main", "Importar cardápio", "Import menu", ["branch.manage", "product.view", "product.manage"]),
     action("shell.help.open", "dashboard.help.main", "Abrir ajuda", "Open help"),

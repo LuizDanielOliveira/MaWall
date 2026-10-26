@@ -126,6 +126,84 @@ describe('mapa do sistema da ALI', () => {
     );
   });
 
+  it.each(['divulgação', 'campanha'])(
+    'encontra %s no caminho real, com modelos locais e sem prometer publicacao',
+    (query) => {
+      const guide = buildSystemGuide({
+        pages,
+        permissions: ['branch.manage', 'product.view'],
+        query,
+      });
+      const marketing = screenOf(guide, 'dashboard.marketing');
+      expect(marketing).toMatchObject({
+        tela: 'Divulgação',
+        caminho: '/app/marketing',
+        paraQueServe: 'Do cardápio à sua próxima campanha',
+        voceTemAcesso: true,
+        permissaoParaAbrir: 'branch.manage e product.view',
+      });
+      expect(marketing?.acoes).toContainEqual(
+        expect.objectContaining({ acao: 'Baixar PNG', voceTemPermissao: true }),
+      );
+      expect(marketing?.acoes).toContainEqual(
+        expect.objectContaining({
+          acao: 'Salvar e ver arte',
+          voceTemPermissao: true,
+        }),
+      );
+      const detail = SYSTEM_SCREENS['dashboard.marketing'].detalhe;
+      expect(detail).toContain('funcionam sem créditos da Sinapse');
+      expect(detail).toContain(
+        'não publica nem envia mensagens automaticamente',
+      );
+      expect(detail).toContain('pedidos associados ao link');
+      expect(detail).toContain('sem afirmar vendas incrementais');
+      expect(detail).toContain('exigem report.view');
+    },
+  );
+
+  it.each([
+    { permissions: [], canOpen: false, canImport: false },
+    { permissions: ['branch.manage'], canOpen: false, canImport: false },
+    { permissions: ['product.view'], canOpen: false, canImport: false },
+    {
+      permissions: ['branch.manage', 'product.view'],
+      canOpen: true,
+      canImport: false,
+    },
+    {
+      permissions: ['branch.manage', 'product.view', 'product.manage'],
+      canOpen: true,
+      canImport: true,
+    },
+  ])(
+    'Divulgacao respeita acesso e cadastro separados ($permissions)',
+    ({ permissions, canOpen, canImport }) => {
+      const guide = buildSystemGuide({
+        pages,
+        permissions,
+        query: '',
+        screen: 'Divulgação',
+      });
+      const marketing = screenOf(guide, 'dashboard.marketing');
+      expect(marketing).toMatchObject({ voceTemAcesso: canOpen });
+      expect(marketing?.acoes).toContainEqual(
+        expect.objectContaining({
+          acao: 'Baixar PNG',
+          voceTemPermissao: canOpen,
+          permissaoNecessaria: 'branch.manage e product.view',
+        }),
+      );
+      expect(marketing?.acoes).toContainEqual(
+        expect.objectContaining({
+          acao: 'Importar cardápio',
+          voceTemPermissao: canImport,
+          permissaoNecessaria: 'branch.manage e product.view e product.manage',
+        }),
+      );
+    },
+  );
+
   it('a tela pedida pelo nome sai sempre com os botoes, mesmo com outro assunto', () => {
     const guide = buildSystemGuide({
       pages,
