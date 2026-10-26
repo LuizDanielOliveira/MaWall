@@ -37,7 +37,7 @@ import ptBR from "../i18n/locales/pt-BR.ts";
  */
 
 const ler = (caminho) =>
-  readFileSync(new URL(caminho, import.meta.url), "utf8");
+  readFileSync(new URL(caminho, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const semComentarios = (css) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 
 const tokens = semComentarios(ler("../design-system/v2/tokens.css"));

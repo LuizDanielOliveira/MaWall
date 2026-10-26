@@ -70,7 +70,10 @@ try {
     const text = readFileSync(file, 'utf8');
     const pattern = /<!-- distribution-version:start -->[\s\S]*?<!-- distribution-version:end -->/;
     if (!pattern.test(text)) throw new Error('README version markers absent');
-    const next = text.replace(pattern, versionTable);
+    // JavaScript template literals normalize CRLF to LF. A Windows checkout
+    // can keep CRLF in the README: compare and write using its existing EOL.
+    const newline = text.match(/\r?\n/)?.[0] ?? '\n';
+    const next = text.replace(pattern, versionTable.replace(/\n/g, newline));
     if (args[0] === '--check-readme' && next !== text) throw new Error('README version inventory is stale: run distribution:readme');
     if (args[0] === '--write-readme') writeFileSync(file, next);
     console.log('README version inventory OK');

@@ -250,7 +250,7 @@ test("wrangler is pinned, schema-backed, required by the root gate and contains 
     packageJson.devDependencies["@cloudflare/vitest-pool-workers"],
     "0.22.0",
   );
-  assert.equal(packageJson.devDependencies.vitest, "4.1.11");
+  assert.equal(packageJson.devDependencies.vitest, "4.1.12");
   assert.equal(packageJson.dependencies.aws4fetch, "1.0.20");
   assert.match(configCheck, /"deploy",\s*"--dry-run"/u);
   assert.match(configCheck, /WRANGLER_SEND_METRICS:\s*"false"/u);

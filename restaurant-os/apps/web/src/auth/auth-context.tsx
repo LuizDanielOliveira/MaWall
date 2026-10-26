@@ -31,6 +31,14 @@ import {
 import { safeAuthErrorMessage } from "../lib/async-auth-error-message";
 import type { SafeAuthErrorMessageOptions } from "../lib/auth-error-message.js";
 import { isLowPowerMode } from "../design-system/v2/theme";
+import {
+  beginLogoutIntent,
+  clearLogoutIntent,
+  onLogoutIntent,
+  readLogoutIntent,
+  settleLogoutIntent,
+  type LogoutIntent,
+} from "./logout-intent";
 
 /**
  * Sentinela de sessao. O access token vive apenas em cookie httpOnly (inacessivel
@@ -144,6 +152,8 @@ export type AuthContextValue = {
   clearAuthMessages: () => void;
   stopSupportSession: () => Promise<void>;
   logout: () => void;
+  logoutIntent: LogoutIntent | null;
+  logoutInFlight: boolean;
 };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -168,6 +178,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [initializing, setInitializing] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [logoutIntent, setLogoutIntent] = useState(readLogoutIntent);
+  const [logoutInFlight, setLogoutInFlight] = useState(false);
+  const logoutRequestRef = useRef<Promise<void> | null>(null);
   const [recoveryCodes, setRecoveryCodes] = useState<{
     codes: string[];
     reauthenticationRequired: boolean;
@@ -221,6 +234,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [invalidateAuthorizationReads],
   );
 
+  const clearLocalSession = useCallback(() => {
+    isolateSessionQueries();
+    resetAuthSessionState();
+    advanceAuthorizationSession(null);
+    authenticatedRef.current = false;
+    setLoading(false);
+    setInitializing(false);
+    setError(null);
+    setNotice(null);
+    setRecoveryCodes(null);
+    setToken(null);
+    setUser(null);
+  }, [advanceAuthorizationSession, isolateSessionQueries]);
+
+  useEffect(() => onLogoutIntent((intent) => {
+    setLogoutIntent(intent);
+    if (intent) clearLocalSession();
+  }), [clearLocalSession]);
+
   useEffect(
     () =>
       onAuthExpired(() => {
@@ -252,6 +284,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const refresh: Promise<boolean> = api
         .me()
         .then((currentUser) => {
+          const intent = readLogoutIntent();
+          if (intent) {
+            setLogoutIntent(intent);
+            clearLocalSession();
+            return false;
+          }
           if (
             !authenticatedRef.current ||
             authorizationSessionEpochRef.current !== sessionEpoch
@@ -303,7 +341,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     return runRefresh();
-  }, [isolateSessionQueries]);
+  }, [isolateSessionQueries, clearLocalSession]);
 
   // A socket expiry must validate cookies after the event, even if an older
   // /me was already in flight. Session replacement invalidates both reads.
@@ -341,6 +379,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Restaura a sessao pelo cookie (api.me tenta refresh automatico no 401).
   useEffect(() => {
+    if (readLogoutIntent()) {
+      clearLocalSession();
+      return;
+    }
     let active = true;
     isolateSessionQueries();
     let restoreEpoch = authorizationSessionEpochRef.current;
@@ -349,6 +391,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const currentTransition = readAuthenticationTransition();
       return (
         active &&
+        !readLogoutIntent() &&
         restoreTransition[0] !== 1 &&
         authorizationSessionEpochRef.current === restoreEpoch &&
         currentTransition.every(
@@ -380,6 +423,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setToken(null);
       } finally {
         if (active) {
+          const intent = readLogoutIntent();
+          if (intent) {
+            setLogoutIntent(intent);
+            clearLocalSession();
+          }
           const [phase, , generation] = readAuthenticationTransition();
           // The boot may finish after logout, but cannot finish a newer
           // login/MFA request that still owns the loading indicator.
@@ -399,7 +447,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [advanceAuthorizationSession, isolateSessionQueries]);
+  }, [advanceAuthorizationSession, isolateSessionQueries, clearLocalSession]);
 
   const login = useCallback(
     async (
@@ -408,6 +456,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       remember = false,
       beforeCommit?: (user: AuthUser) => Promise<void> | void,
     ) => {
+      const intentId = readLogoutIntent()?.id ?? null;
       const transition = transitionCookies();
       isolateSessionQueries();
       setLoading(true);
@@ -415,13 +464,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setNotice(null);
 
       try {
+        await logoutRequestRef.current;
+        if (readLogoutIntent()?.status === "pending") throw new Error("AUTH_LOGOUT_PENDING");
         const response = await api.login(email, password, remember);
+        if (readAuthenticationTransition()[2] !== transition ||
+            (readLogoutIntent()?.id ?? null) !== intentId) throw new Error("AUTHENTICATION_SUPERSEDED");
         if (!response.mfaRequired) {
+          clearLogoutIntent(intentId);
           notifyLoginSuccess(response.user, beforeCommit);
           presentLoginWelcome(response.user);
           advanceAuthorizationSession(response.user);
+          const sessionEpoch = authorizationSessionEpochRef.current;
           authenticatedRef.current = true;
           withViewTransition(() => {
+            // The browser may defer this callback past a logout or another login.
+            if (authorizationSessionEpochRef.current !== sessionEpoch ||
+                readAuthenticationTransition()[2] !== transition) return;
+            const intent = readLogoutIntent();
+            if (intent) {
+              setLogoutIntent(intent);
+              clearLocalSession();
+              return;
+            }
             setUser(response.user);
             setToken(COOKIE_SESSION);
             advanceAuthenticationTransition(response.user, transition);
@@ -449,6 +513,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       transitionCookies,
       reportAuthenticationError,
       presentLoginWelcome,
+      clearLocalSession,
     ],
   );
 
@@ -459,18 +524,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       code: string,
       beforeCommit?: (user: AuthUser) => Promise<void> | void,
     ) => {
+      const intentId = readLogoutIntent()?.id ?? null;
       const transition = transitionCookies();
       isolateSessionQueries();
       setLoading(true);
       setError(null);
       setNotice(null);
       try {
+        await logoutRequestRef.current;
+        if (readLogoutIntent()?.status === "pending") throw new Error("AUTH_LOGOUT_PENDING");
         const response = await api.completeMfaLogin(challengeToken, type, code);
+        if (readAuthenticationTransition()[2] !== transition ||
+            (readLogoutIntent()?.id ?? null) !== intentId) throw new Error("AUTHENTICATION_SUPERSEDED");
+        clearLogoutIntent(intentId);
         notifyLoginSuccess(response.user, beforeCommit);
         presentLoginWelcome(response.user);
         advanceAuthorizationSession(response.user);
+        const sessionEpoch = authorizationSessionEpochRef.current;
         authenticatedRef.current = true;
         withViewTransition(() => {
+          if (authorizationSessionEpochRef.current !== sessionEpoch ||
+              readAuthenticationTransition()[2] !== transition) return;
+          const intent = readLogoutIntent();
+          if (intent) {
+            setLogoutIntent(intent);
+            clearLocalSession();
+            return;
+          }
           setUser(response.user);
           setToken(COOKIE_SESSION);
           advanceAuthenticationTransition(response.user, transition);
@@ -496,6 +576,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       transitionCookies,
       reportAuthenticationError,
       presentLoginWelcome,
+      clearLocalSession,
     ],
   );
 
@@ -597,25 +678,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       return;
     }
-    isolateSessionQueries();
-    // Encerra a sessao no servidor (limpa cookies + revoga refresh token).
-    void api.logout().catch(() => {
-      /* logout e best-effort no cliente */
+    if (logoutRequestRef.current) return;
+    // Persist intent before starting HTTP. A failed request cannot restore the
+    // surviving cookie on reload; only a new explicit login/MFA removes it.
+    const intent = beginLogoutIntent();
+    clearLocalSession();
+    setLogoutInFlight(true);
+    const request = Promise.resolve().then(() => api.logout()).then(
+      () => settleLogoutIntent(intent.id, true),
+      () => settleLogoutIntent(intent.id, false),
+    ).finally(() => {
+      if (logoutRequestRef.current !== request) return;
+      logoutRequestRef.current = null;
+      setLogoutInFlight(false);
     });
-    resetAuthSessionState();
-    advanceAuthorizationSession(null);
-    authenticatedRef.current = false;
-    setError(null);
-    setNotice(null);
-    setRecoveryCodes(null);
-    setToken(null);
-    setUser(null);
+    logoutRequestRef.current = request;
   }, [
-    advanceAuthorizationSession,
-    isolateSessionQueries,
     stopSupportSession,
     user?.supportSession,
     reportAuthenticationError,
+    clearLocalSession,
   ]);
 
   const value = useMemo<AuthContextValue>(
@@ -639,6 +721,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearAuthMessages,
       stopSupportSession,
       logout,
+      logoutIntent,
+      logoutInFlight,
     }),
     [
       token,
@@ -660,6 +744,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearAuthMessages,
       stopSupportSession,
       logout,
+      logoutIntent,
+      logoutInFlight,
     ],
   );
 

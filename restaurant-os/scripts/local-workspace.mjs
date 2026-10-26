@@ -12,6 +12,7 @@ import {
 import { createConnection } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { localDevelopmentEnvironment } from "./lib/local-development-environment.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const workspace = resolve(root, "..");
@@ -25,13 +26,18 @@ const services = [
     entry: "dist/main.js",
     args: [],
     port: 3333,
+    environment: {
+      BACKGROUND_JOBS_ROLE: "api",
+      LISTEN_HOST: "127.0.0.1",
+      PORT: "3333",
+    },
   },
   {
     name: "worker",
     cwd: "services/api",
     entry: "dist/worker.js",
     args: [],
-    environment: { BACKGROUND_JOBS_ROLE: "worker" },
+    environment: { BACKGROUND_JOBS_ROLE: "worker", LISTEN_HOST: "127.0.0.1" },
   },
   {
     name: "web",
@@ -378,6 +384,10 @@ for (const service of services)
     throw new Error(
       `Porta ${service.port} já está ocupada. Nenhum processo foi encerrado.`,
     );
+// Fail before starting Docker/builds when shell overrides target another database.
+localDevelopmentEnvironment(
+  readFileSync(join(root, "services/api/.env"), "utf8"),
+);
 const pnpm = process.env.npm_execpath;
 if (!pnpm)
   throw new Error("Inicie com pnpm local:up ou Iniciar MaWall Local.cmd.");

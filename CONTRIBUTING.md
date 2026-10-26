@@ -18,8 +18,33 @@ pnpm hooks:install          # core.hooksPath=.githooks (pre-push que guarda a ma
 pnpm hooks:install -- --check
 ```
 
-Node **22.23.3** e pnpm **11.26.0** exatos (os do `restaurant-os/package.json`);
+Node **22.23.4** e pnpm **11.26.0** exatos (os do `restaurant-os/package.json`);
 a atestação recusa outra versão.
+
+O Node 22.23.4 é a [release de segurança de 21/10/2026](https://nodejs.org/en/blog/release/v22.23.4).
+Ao instalar um binário portátil, confira o SHA-256 do arquivo com o
+`SHASUMS256.txt` publicado em `https://nodejs.org/dist/v22.23.4/`; não execute
+downloads cuja verificação falhou. Os Dockerfiles fixam a imagem oficial por digest.
+
+Para preparar o desenvolvimento, copie os três `.env.example` para `.env`
+em `services/api`, `apps/web` e `apps/menu`, configure segredos JWT distintos e
+execute `pnpm dev:doctor`. O diagnóstico valida o schema real da API e imprime
+somente os nomes dos campos inválidos; uma variável opcional vazia que o schema
+recuse deve ser removida, sem inventar credenciais de serviços externos.
+
+No Windows, `pnpm local:up` prepara a infraestrutura e inicia API, worker,
+painel e cardápio. `pnpm local:status` verifica a sessão e `pnpm local:stop`
+encerra somente seus aplicativos, preservando PostgreSQL, Redis e volumes.
+O launcher prende a API e os frontends ao loopback e separa o producer da API
+do único worker local. A prontidão depende da conclusão real dos jobs; um banco
+retomado após dias parado pode precisar recuperar suas tarefas agendadas.
+
+O bootstrap aceita somente `NODE_ENV=development` e o banco/Redis locais do
+Compose. Ele verifica o ambiente **efetivo**, incluindo variáveis herdadas do
+terminal, antes de gerar chaves, subir serviços ou aplicar migrations. Remova
+overrides de outra sessão, especialmente `DATABASE_URL` e `SHADOW_DATABASE_URL`.
+Não remova volumes para resolver erro de inicialização. O seed é separado,
+opcional e recusado quando existe qualquer tenant.
 
 ## Protocolo: branch → PR → atestação → merge
 

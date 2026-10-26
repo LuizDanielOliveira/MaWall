@@ -190,6 +190,12 @@ test('Mac build tools come from the committed lockfile, pinned to the versions t
   }
   // O script instala com `npm ci` daquela pasta e confere o par antes de subir o Docker.
   const script = fs.readFileSync(path.join(root, 'scripts/package-mac.mjs'), 'utf8');
+  // The build runtime must track the workspace security patch without dropping
+  // the tools supplied by the full bookworm image. Keep its registry digest pinned.
+  const workspace = JSON.parse(fs.readFileSync(path.join(root, '../../package.json'), 'utf8'));
+  const image = script.match(/const IMAGE = process\.env\.MAWALL_MAC_IMAGE\s*\|\| '(node:[^']+)';/);
+  assert.ok(image, 'Mac builder default image must remain explicit');
+  assert.equal(image[1], `node:${workspace.engines.node}-bookworm@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384`);
   assert.match(script, /const BUILDER_DIR = 'build\/mac-builder';/);
   assert.match(script, /run\('npm', \['ci', '--include=dev', '--no-audit', '--no-fund'\]/);
   assert.doesNotMatch(script, /\['install'/, 'no unlocked npm install left');

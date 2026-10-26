@@ -39,6 +39,7 @@ async function fixture({
   search = "",
   recoveryResult = { accepted: true },
   loginResult = challenge(),
+  authOverrides = {},
 } = {}) {
   localStorage.clear();
   window.history.replaceState(null, "", `/${search}`);
@@ -92,6 +93,7 @@ async function fixture({
         mfas.push(args);
         args[3]?.(account);
       },
+      ...authOverrides,
     };
     return React.createElement(context.Provider, { value: auth }, children);
   }
@@ -127,6 +129,35 @@ async function fixture({
     resets,
   };
 }
+
+test("unconfirmed sign-out offers a retry and an explicit login without claiming revocation", async () => {
+  let retries = 0;
+  const f = await fixture({ authOverrides: {
+    logoutIntent: { id: "synthetic", status: "unconfirmed", durable: false },
+    logoutInFlight: false,
+    logout: () => { retries++; },
+  } });
+  try {
+    assert.match(f.query('[role="alert"]').textContent, /auth.session.logoutUnconfirmed/);
+    assert.match(f.element.textContent, /auth.session.logoutStorageUnavailable/);
+    assert.equal(f.query("fieldset").disabled, false);
+    await click(f.button("auth.session.retryLogout"));
+    assert.equal(retries, 1);
+  } finally { await f.unmount(); }
+});
+
+test("an in-flight logout blocks duplicate retry and a conflicting login", async () => {
+  const f = await fixture({ authOverrides: {
+    logoutIntent: { id: "synthetic", status: "pending", durable: true },
+    logoutInFlight: true,
+    logout: () => { throw Error("duplicate logout"); },
+  } });
+  try {
+    assert.match(f.query('[role="alert"]').textContent, /auth.session.logoutPending/);
+    assert.equal(f.query("fieldset").disabled, true);
+    assert.equal(f.button("auth.session.retryLogout").disabled, true);
+  } finally { await f.unmount(); }
+});
 
 test("credentials validate the real staff minimum and read autofill from the DOM", async () => {
   const f = await fixture();

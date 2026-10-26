@@ -6,6 +6,10 @@ import {
 import { gunzipSync } from 'node:zlib';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
+import {
+  downloadPublicHttps,
+  PublicDownloadError,
+} from '../security/public-https-download';
 import { AdapterRegistryService } from './adapter-registry.service';
 import type {
   IfoodFinancialEvent,
@@ -896,31 +900,10 @@ export class ChannelFinanceService {
       return { summary: null, summaryReason: 'DOWNLOAD_URL_NOT_HTTPS' };
     }
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(
-        () => controller.abort(),
-        RECONCILIATION_DOWNLOAD_TIMEOUT_MS,
-      );
-      let response: Response;
-      try {
-        response = await fetch(downloadPath, { signal: controller.signal });
-      } finally {
-        clearTimeout(timer);
-      }
-      if (!response.ok) {
-        return {
-          summary: null,
-          summaryReason: `DOWNLOAD_HTTP_${response.status}`,
-        };
-      }
-      const declared = Number(response.headers.get('content-length') ?? '0');
-      if (declared > RECONCILIATION_MAX_BYTES) {
-        return { summary: null, summaryReason: 'DOWNLOAD_TOO_LARGE' };
-      }
-      const buffer = Buffer.from(await response.arrayBuffer());
-      if (buffer.byteLength > RECONCILIATION_MAX_BYTES) {
-        return { summary: null, summaryReason: 'DOWNLOAD_TOO_LARGE' };
-      }
+      const { bytes: buffer } = await downloadPublicHttps(downloadPath, {
+        maxBytes: RECONCILIATION_MAX_BYTES,
+        timeoutMs: RECONCILIATION_DOWNLOAD_TIMEOUT_MS,
+      });
       let text: string;
       try {
         text = decodeReconciliationBuffer(buffer);
@@ -939,8 +922,10 @@ export class ChannelFinanceService {
       return {
         summary: null,
         summaryReason:
-          error instanceof Error && error.name === 'AbortError'
-            ? 'DOWNLOAD_TIMEOUT'
+          error instanceof PublicDownloadError
+            ? error.code === 'DOWNLOAD_HTTP_ERROR'
+              ? `DOWNLOAD_HTTP_${error.status}`
+              : error.code
             : 'DOWNLOAD_FAILED',
       };
     }

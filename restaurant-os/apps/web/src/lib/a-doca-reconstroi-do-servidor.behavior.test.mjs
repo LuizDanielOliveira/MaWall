@@ -1319,10 +1319,10 @@ test("U13 (roteiro): no estreito o inspetor vira folha — o foco vai a ele e vo
   // A folha: no estreito a doca inteira cede por visibility E pointer-events
   // — o CTA fica fora de alcance enquanto a folha esta por cima, e nao
   // "coberto porem clicavel" por baixo dela.
-  const css = await readFile(
+  const css = (await readFile(
     new URL("../components/delivery/delivery-v2.css", import.meta.url),
     "utf8",
-  );
+  )).replace(/\r\n/g, "\n");
   const narrow = css.slice(
     css.indexOf(
       '@media (max-width: 760px) {\n  [data-ui-version="2"] .rd-page .rd-inspector',

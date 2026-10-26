@@ -207,7 +207,7 @@ test("patch Node anterior reprova antes de consultar estado externo", async () =
 
   assert.equal(evidence.result, "NO_GO");
   assert.equal(evidence.failedPhase, "exact-toolchain");
-  assert.match(evidence.phases.at(-1).failure, /22\.23\.2.*22\.23\.3/u);
+  assert.match(evidence.phases.at(-1).failure, /22\.23\.2.*22\.23\.4/u);
   assert.equal(evidence.phases.length, 2);
 });
 
@@ -299,7 +299,7 @@ function fakeDeps(overrides = {}) {
     git,
     pnpmVersion: async () => "11.26.0",
     packageJson: {
-      engines: { node: "22.23.3" },
+      engines: { node: "22.23.4" },
       packageManager: "pnpm@11.26.0+sha512.integrity",
     },
     verifyManifest: async () => ({
@@ -328,7 +328,7 @@ function fakeDeps(overrides = {}) {
       version: "16.4",
       reason: null,
     }),
-    nodeVersion: "22.23.3",
+    nodeVersion: "22.23.4",
     ...overrides,
   };
 }

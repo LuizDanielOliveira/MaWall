@@ -18,6 +18,10 @@ import {
   type BackgroundJobLeaseExecutionContext,
 } from '../background-jobs/background-job-lease.service';
 import { PrismaService } from '../database/prisma.service';
+import {
+  downloadPublicHttps,
+  PublicDownloadError,
+} from '../security/public-https-download';
 import { AdapterRegistryService } from './adapter-registry.service';
 import type { IfoodAdapter } from './adapters/ifood.adapter';
 import {
@@ -1785,9 +1789,9 @@ export class CatalogPublicationService {
 
   /**
    * Baixa os bytes da foto local. Metodo proprio para o teste substituir sem
-   * stubar `fetch` global.
+   * abrir conexoes externas.
    *
-   * O sinal de timeout cobre a chamada INTEIRA (cabecalhos + corpo): a URL e
+   * O prazo cobre a chamada INTEIRA (DNS, TLS, cabecalhos + corpo): a URL e
    * texto livre do operador, e um host que aceita conexao e goteja bytes
    * ficaria pendurado nos timeouts de minutos do undici — segurando a lease e
    * o orcamento de parede da publicacao, que so e conferido entre itens.
@@ -1796,25 +1800,14 @@ export class CatalogPublicationService {
     url: string,
     timeoutMs: number = IMAGE_DOWNLOAD_TIMEOUT_MS,
   ): Promise<{ bytes: Buffer; contentType: string }> {
-    const signal = AbortSignal.timeout(timeoutMs);
     try {
-      const response = await fetch(url, { signal });
-      if (!response.ok) {
-        throw new Error(
-          `Download da imagem falhou com HTTP ${response.status}.`,
-        );
-      }
-      const bytes = Buffer.from(await response.arrayBuffer());
+      const { bytes, contentType } = await downloadPublicHttps(url, {
+        maxBytes: MAX_IMAGE_BYTES,
+        timeoutMs,
+      });
       if (bytes.length === 0) {
         throw new Error('Download da imagem devolveu um arquivo vazio.');
       }
-      if (bytes.length > MAX_IMAGE_BYTES) {
-        // O teto e o do parceiro: subir um arquivo maior so compraria a recusa
-        // dele depois (e a imagem viaja em base64 no corpo JSON do upload, que
-        // seguraria a publicacao inteira enquanto isso).
-        throw new Error('A imagem excede o limite de 5 MB do iFood.');
-      }
-      const contentType = response.headers.get('content-type');
       return {
         bytes,
         contentType:
@@ -1823,14 +1816,39 @@ export class CatalogPublicationService {
             : 'image/jpeg',
       };
     } catch (error) {
-      // O abort do undici vira "This operation was aborted" — frase que nao
-      // diz ao operador O QUE fazer. Traduzida aqui, ela chega ao aviso por
-      // item como um motivo acionavel (o host da foto nao respondeu a tempo).
-      if (signal.aborted) {
+      if (
+        error instanceof PublicDownloadError &&
+        error.code === 'DOWNLOAD_TIMEOUT'
+      ) {
         throw new Error(
           `Download da imagem excedeu o tempo limite de ${Math.ceil(timeoutMs / 1000)}s.`,
           { cause: error },
         );
+      }
+      if (
+        error instanceof PublicDownloadError &&
+        error.code === 'DOWNLOAD_TOO_LARGE'
+      ) {
+        throw new Error('A imagem excede o limite de 5 MB do iFood.', {
+          cause: error,
+        });
+      }
+      if (
+        error instanceof PublicDownloadError &&
+        error.code === 'DOWNLOAD_URL_BLOCKED'
+      ) {
+        throw new Error(
+          'A foto exige uma URL HTTPS publica, sem redirecionamento.',
+          { cause: error },
+        );
+      }
+      if (
+        error instanceof PublicDownloadError &&
+        error.code === 'DOWNLOAD_HTTP_ERROR'
+      ) {
+        throw new Error(`Download da imagem falhou com HTTP ${error.status}.`, {
+          cause: error,
+        });
       }
       throw error;
     }

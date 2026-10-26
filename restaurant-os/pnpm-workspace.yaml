@@ -15,7 +15,9 @@ overrides:
   # direta da API deixaria o servidor real na versao antiga.
   "@nestjs/platform-socket.io>socket.io": 4.8.4
   "@hono/node-server": 2.0.10
-  body-parser: 2.3.0
+  # GHSA-27r3-jxmh-p828: bytes extras apos um corpo comprimido podiam
+  # encerrar a API antes da autenticacao. Patch da mesma linha 2.x.
+  body-parser: 2.4.0
   # GHSA-c83g-rgw3-j3cx e GHSA-73wf-gq98-2v4g. Todos os consumidores aceitam
   # a linha 4.x; 4.28.7 e o primeiro patch que fecha os dois advisories.
   browserslist: 4.28.7
@@ -70,7 +72,8 @@ overrides:
   # consumidores aceitam a linha 3.x.
   # GHSA-hrr3-gc8f-f4qj (MODERATE, 10/10/2026): normalizacao inconsistente do
   # host com octetos percent-encoded; patch em 3.1.8, na mesma linha.
-  fast-uri: 3.1.8
+  # 3.1.9 fecha os quatro advisories de normalizacao de URI de 19/10/2026.
+  fast-uri: 3.1.9
   # GHSA-px8p-9vwx-vf98 (MODERATE): unzipSync entra em laco infinito com um
   # ZIP64 malformado. Publicado em 03/09/2026 contra o lockfile parado; patch
   # em 0.6.11, unico da propria linha 0.6.x. Caminho: apps/web >
@@ -98,9 +101,10 @@ overrides:
   # 5.4.1; 5.4.3 e a mais nova da mesma linha 5.x.
   js-yaml: 5.4.3
   # GHSA-3pph-fpjx-jg34: uploads abortados deixam escritas de disco orfas.
-  # Multer 2.4.0 fecha o DoS preservando a linha 2.x.
+  # GHSA-q7qp-rjg7-q26m: callback assincrono apos teardown. 2.5.0 fecha
+  # tambem esse DoS, preservando a linha 2.x.
   # Transitiva de @nestjs/platform-express; mantem a mesma API de upload.
-  multer: 2.4.0
+  multer: 2.5.0
   # GHSA-3f6p-5ww8-9rcr. Prisma 7.8.0 fixa 3.15.3 e Prisma 7.9.1 ainda nao
   # atualiza a dependencia; 3.22.0 e o primeiro patch da propria linha 3.x.
   # GHSA-rgwj-5xj2-c3m3 (MODERATE), publicado em 02/09/2026, alcanca ate
@@ -120,7 +124,8 @@ overrides:
   # 6.16.0), publicados em 02/09/2026 contra o lockfile parado. Chega pelo
   # express/body-parser do @nestjs/platform-express; todos os consumidores
   # aceitam a linha 6.x, e 6.16.0 fecha os dois.
-  qs: 6.16.0
+  # body-parser 2.4 requer ^6.16.1; nao forcar uma versao abaixo do contrato.
+  qs: 6.16.1
   # GHSA-2v37-7h3g-55p8 — nanoid: gerador customizado entra em laco infinito
   # quando size e zero (DoS). Chega transitiva pelo postcss do vite, so no
   # build. Patch na propria linha 3.x, sem major bump.
@@ -137,9 +142,16 @@ overrides:
   # GHSA-68fv-2mgg-jv7q (HIGH): offsets de secao de source map indexado travam
   # o event loop. Chega pelo postcss do vite, so no build; patch em 1.2.2.
   source-map-js: 1.2.2
-  # GHSA-3wwx-pv8p-q78v: descompressao WebSocket pode encerrar o processo.
-  # Patch da linha 7 usada por OpenAI, Miniflare e Electron; a 6.28.1 ja e segura.
-  undici@7: 7.29.1
+  # GHSA-xjj6-f33q-929c, GHSA-4qv8-2p9j-2685 e GHSA-f72v-6w45-q472:
+  # corrigir cada major sem trocar sua API. O fetch embutido exige Node
+  # 22.23.4 separadamente; este override cobre apenas os pacotes npm.
+  undici@6: 6.29.1
+  undici@7: 7.30.1
+  # GHSA-m5mm-p8h7-m29v: escape de fechamento de script na serializacao.
+  serialize-javascript@7: 7.1.3
+  # GHSA-mrhx-c7xc-m3w5: aplicar o limite antes de validar colecoes grandes,
+  # inclusive no Zod transitivo fixado pelas ferramentas do Prisma.
+  zod@4: 4.6.6
   ws: 8.21.0
 allowBuilds:
   # Desktop runtime is installed explicitly with desktop setup:runtime.

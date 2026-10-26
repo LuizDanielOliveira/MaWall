@@ -18,7 +18,7 @@ test('received recovery uses the explicit read route, no command, account bearer
   }) as typeof fetch;
   try {
     const controller = new AbortController();
-    assert.deepEqual(await reviewApi.received('branch-slug', 'opaque-token', controller.signal), { rating: 5, tags: [], thanksPoints: 17 });
+    assert.deepEqual(await reviewApi.receivedEligibility('branch-slug', 'opaque-token', controller.signal), { canReview: false, review: { rating: 5, thanksPoints: 17 } });
     assert.equal(requests.length, 1);
     assert.match(requests[0].url, /\/s\/branch-slug\/t\/opaque-token\/review\?receipt=points$/);
     assert.equal(requests[0].init.method ?? 'GET', 'GET');

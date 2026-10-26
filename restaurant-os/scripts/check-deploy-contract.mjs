@@ -194,7 +194,7 @@ for (const [name, manifest, sourcePattern] of [
 }
 
 invariant(
-  rootPackage.engines?.node === "22.23.3" &&
+  rootPackage.engines?.node === "22.23.4" &&
     rootPackage.packageManager?.startsWith("pnpm@11.26.0+sha512."),
   "ROOT_RUNTIME_NOT_IMMUTABLY_PINNED",
 );
@@ -712,7 +712,7 @@ function validateBackupCronManifest({
   );
 
   invariant(
-    /node:22\.23\.3-bookworm-slim@sha256:[a-f0-9]{64}/u.test(dockerfile) &&
+    /node:22\.23\.4-bookworm-slim@sha256:[a-f0-9]{64}/u.test(dockerfile) &&
       dockerfile.includes(`USER ${uid}:${uid}`) &&
       dockerfile.includes("HEALTHCHECK NONE") &&
       dockerfile.includes("STOPSIGNAL SIGTERM") &&
@@ -784,7 +784,7 @@ function validateSyntheticMonitorManifest({
     "SYNTHETIC_MONITOR_UNREVIEWED_DEPLOY_SETTING",
   );
   invariant(
-    /node:22\.23\.3-bookworm-slim@sha256:[a-f0-9]{64}/u.test(dockerfile) &&
+    /node:22\.23\.4-bookworm-slim@sha256:[a-f0-9]{64}/u.test(dockerfile) &&
       dockerfile.includes("RUN command -v setpriv >/dev/null") &&
       dockerfile.includes("HEALTHCHECK NONE") &&
       dockerfile.includes("STOPSIGNAL SIGTERM") &&

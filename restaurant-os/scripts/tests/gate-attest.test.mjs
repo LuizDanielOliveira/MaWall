@@ -24,9 +24,9 @@ import {
  */
 
 const TOOLCHAIN = {
-  node: "v22.23.3",
+  node: "v22.23.4",
   pnpm: "11.26.0",
-  pnpmNode: "v22.23.3",
+  pnpmNode: "v22.23.4",
   git: "git version teste",
 };
 const ENV_OK = {
@@ -72,7 +72,7 @@ function fakeExec({ failStep = null, touch = null, sandbox } = {}) {
         modo: "required",
         failFast: false,
         etapas: STEPS,
-        node: "v22.23.3",
+        node: "v22.23.4",
       });
       STEPS.forEach((step, index) =>
         report.registrar(index, {
@@ -371,7 +371,7 @@ test("relatorio do gate: transicoes, NAO_EXECUTADA no fail-fast e recusa", async
     modo: "required",
     failFast: true,
     etapas: STEPS,
-    node: "v22.23.3",
+    node: "v22.23.4",
   });
   const read = () => JSON.parse(readFileSync(path, "utf8"));
   assert.equal(read().resultado, "EXECUTANDO");
@@ -412,7 +412,7 @@ test("relatorio do gate: transicoes, NAO_EXECUTADA no fail-fast e recusa", async
     modo: "required",
     failFast: false,
     etapas: STEPS,
-    node: "v22.23.3",
+    node: "v22.23.4",
   });
   refused.recusar(["TEST_DATABASE_URL"]);
   const refusedDoc = JSON.parse(

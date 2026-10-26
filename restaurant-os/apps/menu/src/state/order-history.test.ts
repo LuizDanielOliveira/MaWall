@@ -352,6 +352,7 @@ test('o historico dentro do prazo volta, e o vencido volta vazio — na leitura'
     1,
   );
   assert.deepEqual(readOrders('cantina', store, agora + HISTORY_TTL_MS), []);
+  assert.equal(store.dump(), null, 'tokens vencidos saem tambem do disco');
 });
 
 test('cada pedido novo renova o carimbo dos noventa dias', () => {
@@ -370,31 +371,63 @@ test('cada pedido novo renova o carimbo dos noventa dias', () => {
   assert.deepEqual(readOrders('cantina', store, depois + HISTORY_TTL_MS), []);
 });
 
-test('o formato antigo (array cru) e aceito, e a proxima escrita envelopa', () => {
+test('o formato antigo recebe prazo na leitura sem renovar em visitas posteriores', () => {
   // Tratar o array antigo como lixo apagaria acompanhamentos de pedidos ainda
   // na cozinha no dia do deploy.
   const legado = fakeStore(JSON.stringify([pedido({ token: 'legado' })]));
-  assert.equal(readOrders('cantina', legado).length, 1);
-
   const agora = 1_754_000_000_000;
-  rememberOrder(pedido({ token: 'novo', placedAt: 2 }), legado, agora);
+  assert.equal(readOrders('cantina', legado, agora).length, 1);
   const envelope = JSON.parse(String(legado.dump()));
-  assert.equal(envelope.orders.length, 2);
+  assert.equal(envelope.orders.length, 1);
   assert.equal(envelope.expiresAt, agora + HISTORY_TTL_MS);
+  assert.equal(readOrders('cantina', legado, agora + HISTORY_TTL_MS - 1).length, 1);
+  assert.equal(JSON.parse(String(legado.dump())).expiresAt, envelope.expiresAt);
+  assert.deepEqual(readOrders('cantina', legado, agora + HISTORY_TTL_MS), []);
+  assert.equal(legado.dump(), null);
 });
 
 test('envelope sem carimbo legivel e tratado como vazio', () => {
-  assert.deepEqual(
-    readOrders(undefined, fakeStore(JSON.stringify({ orders: [pedido()] }))),
-    [],
-  );
-  assert.deepEqual(
-    readOrders(
-      undefined,
-      fakeStore(
-        JSON.stringify({ orders: [pedido()], savedAt: 1, expiresAt: 'nunca' }),
-      ),
-    ),
-    [],
-  );
+  for (const expiresAt of [undefined, null, 'nunca']) {
+    const store = fakeStore(JSON.stringify({ orders: [pedido()], savedAt: 1, expiresAt }));
+    assert.deepEqual(readOrders(undefined, store), []);
+    assert.equal(store.dump(), null);
+  }
+});
+
+test('migrar ao consultar uma loja preserva pedidos das outras lojas', () => {
+  const store = fakeStore(JSON.stringify([
+    pedido({ slug: 'cantina', token: 'a' }),
+    pedido({ slug: 'pizzaria', token: 'b' }),
+  ]));
+  assert.deepEqual(readOrders('cantina', store).map(order => order.token), ['a']);
+  assert.deepEqual(readOrders('pizzaria', store).map(order => order.token), ['b']);
+});
+
+test('migracao guarda so os cinco pedidos validos mais recentes sem renovar o prazo', () => {
+  const now = 1_754_000_000_000;
+  const store = fakeStore(JSON.stringify([
+    null,
+    pedido({ token: '' }),
+    ...[1, 7, 2, 6, 0, 5, 4, 3].map((index) => pedido({
+      token: String(index),
+      slug: index % 2 ? 'pizzaria' : 'cantina',
+      placedAt: index,
+    })),
+  ]));
+  assert.deepEqual(readOrders('cantina', store, now).map(order => order.token), ['6', '4']);
+  const saved = store.dump();
+  const envelope = JSON.parse(String(saved));
+  assert.deepEqual(envelope.orders.map((order: PastOrder) => order.token), ['7', '6', '5', '4', '3']);
+  assert.equal(envelope.expiresAt, now + HISTORY_TTL_MS);
+  assert.deepEqual(readOrders('pizzaria', store, now + HISTORY_TTL_MS - 1).map(order => order.token), ['7', '5', '3']);
+  assert.equal(store.dump(), saved, 'leituras nao regravam nem renovam o prazo');
+  assert.deepEqual(readOrders(undefined, store, now + HISTORY_TTL_MS), []);
+  assert.equal(store.dump(), null);
+});
+
+test('se o prazo nao puder ser gravado, o legado com tokens e removido', () => {
+  const store = fakeStore(JSON.stringify([pedido()]));
+  store.setItem = () => { throw new Error('QuotaExceededError'); };
+  assert.deepEqual(readOrders(undefined, store), []);
+  assert.equal(store.dump(), null);
 });

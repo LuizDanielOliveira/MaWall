@@ -78,11 +78,11 @@ export function createSandbox() {
 
   write(
     "restaurant-os/package.json",
-    `${JSON.stringify({ name: "restaurant-os", engines: { node: "22.23.3" }, packageManager: "pnpm@11.26.0+sha512.teste" }, null, 2)}\n`,
+    `${JSON.stringify({ name: "restaurant-os", engines: { node: "22.23.4" }, packageManager: "pnpm@11.26.0+sha512.teste" }, null, 2)}\n`,
   );
   write(
     "package.json",
-    `${JSON.stringify({ name: "raiz", engines: { node: "22.23.3" } }, null, 2)}\n`,
+    `${JSON.stringify({ name: "raiz", engines: { node: "22.23.4" } }, null, 2)}\n`,
   );
   write(".gitignore", "restaurant-os/artifacts/\n");
   write(GATE_SCRIPT_PATH, "// gate de teste\n");
@@ -182,12 +182,12 @@ export function buildAttestation(
     untrackedCreated: [],
     base: { ref: "origin/main", sha: base },
     toolchain: {
-      expectedNode: "22.23.3",
+      expectedNode: "22.23.4",
       expectedPnpm: "11.26.0",
       packageManager: "pnpm@11.26.0+sha512.teste",
-      node: "v22.23.3",
+      node: "v22.23.4",
       pnpm: "11.26.0",
-      pnpmNode: "v22.23.3",
+      pnpmNode: "v22.23.4",
       git: "git version teste",
       platform: "linux",
       arch: "x64",

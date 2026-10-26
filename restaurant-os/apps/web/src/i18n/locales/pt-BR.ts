@@ -2551,6 +2551,10 @@ const ptBR = {
   auth: {
     session: {
       expired: "Sua sessão expirou. Entre novamente para continuar.",
+      logoutPending: "Confirmando o encerramento da sessão no servidor…",
+      logoutUnconfirmed: "O painel foi fechado neste navegador, mas não foi possível confirmar o encerramento no servidor. Tente sair novamente ou entre com suas credenciais.",
+      logoutStorageUnavailable: "O navegador não conseguiu guardar esta escolha de forma compartilhada entre abas. Recarregar ou reabrir a página pode restaurar a sessão anterior; tente sair novamente antes de fechar.",
+      retryLogout: "Tentar encerrar sessão novamente",
     },
     errors: {
       login: "Erro ao fazer login",

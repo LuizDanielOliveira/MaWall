@@ -19,6 +19,7 @@ import { IntegrationAdapterError } from './contracts/integration-adapter';
 import type { CommandOutcome } from './provider-command-journal';
 import type { buildItemUpsertPayload } from './catalog-publication';
 import * as publicationCommands from './catalog-publication-command';
+import * as publicDownloads from '../security/public-https-download';
 
 // This suite exercises orchestration and images. Real reservation/claims and
 // transaction rollback are covered by the PostgreSQL catalog command suite.
@@ -2877,20 +2878,23 @@ describe('CatalogPublicationService', () => {
       expect(h.updates[0].data.metadata.image).toEqual(cached);
     });
 
-    it('download de foto que trava e abortado pelo teto de tempo, com motivo acionavel', async () => {
-      // `Product.imageUrl` e texto livre: um host que aceita TCP e nunca manda
-      // o corpo seguraria o fetch nos ~5 minutos do undici DENTRO da lease —
-      // o orcamento de 45s da publicacao so e conferido entre itens. O sinal
-      // de timeout limita o estrago a segundos.
+    it('recusa uma foto que aponta para metadados internos antes do download', async () => {
       const h = buildHarness();
-      const fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation(
-        (_url, init) =>
-          new Promise<Response>((_resolve, reject) => {
-            init?.signal?.addEventListener('abort', () =>
-              reject(init.signal?.reason as Error),
-            );
-          }),
-      );
+      const target = h.service as unknown as {
+        downloadImage: (url: string) => Promise<unknown>;
+      };
+      await expect(
+        target.downloadImage('http://169.254.169.254/latest/meta-data/'),
+      ).rejects.toThrow(/URL HTTPS publica/);
+    });
+
+    it('download de foto que trava e abortado pelo teto de tempo, com motivo acionavel', async () => {
+      const h = buildHarness();
+      const downloadSpy = jest
+        .spyOn(publicDownloads, 'downloadPublicHttps')
+        .mockRejectedValue(
+          new publicDownloads.PublicDownloadError('DOWNLOAD_TIMEOUT'),
+        );
       const target = h.service as unknown as {
         downloadImage: (
           url: string,
@@ -2901,8 +2905,13 @@ describe('CatalogPublicationService', () => {
       await expect(
         target.downloadImage('https://fotos.local/trava.png', 25),
       ).rejects.toThrow(/tempo limite/);
-      // O fetch precisa receber o sinal — sem ele o abort nao alcanca o socket.
-      expect(fetchSpy.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+      expect(downloadSpy).toHaveBeenCalledWith(
+        'https://fotos.local/trava.png',
+        {
+          timeoutMs: 25,
+          maxBytes: 5 * 1024 * 1024,
+        },
+      );
     });
   });
 
@@ -2923,12 +2932,11 @@ describe('CatalogPublicationService', () => {
           catalog({ categories: [{ id: 'if-cat-1', name: 'Pizzas' }] }),
         ],
       });
-      const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
-        new Response(Buffer.alloc(5 * 1024 * 1024 + 1, 1), {
-          status: 200,
-          headers: { 'content-type': 'image/png' },
-        }),
-      );
+      const downloadSpy = jest
+        .spyOn(publicDownloads, 'downloadPublicHttps')
+        .mockRejectedValue(
+          new publicDownloads.PublicDownloadError('DOWNLOAD_TOO_LARGE'),
+        );
       const preview = await h.service.preview(OPERATOR, PUBLIC_ID);
 
       const result = await h.service.publish(
@@ -2937,7 +2945,7 @@ describe('CatalogPublicationService', () => {
         publishInput(preview.planFingerprint),
       );
 
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(downloadSpy).toHaveBeenCalledTimes(1);
       const uploadImage = h.adapter.uploadCatalogImage as jest.Mock;
       expect(uploadImage).not.toHaveBeenCalled();
       expect(h.publishItem).toHaveBeenCalledTimes(1);

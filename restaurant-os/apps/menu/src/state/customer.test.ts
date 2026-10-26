@@ -171,6 +171,20 @@ test('JSON quebrado, lista e nulo caem no vazio sem levantar', () => {
   }
 });
 
+test('JSON quebrado remove a PII e a v2 residual, sem ressuscitar na proxima leitura', () => {
+  for (const key of [V2_KEY, V3_KEY]) {
+    const store = fakeStore(JSON.stringify({
+      version: 2, remembered: true, name: 'Antiga', phone: '11987654321',
+    }));
+    store.setItem(key, '{"name":"Ana","phone":"11987654321"');
+
+    assert.deepEqual(readCustomer(store), EMPTY_CUSTOMER);
+    assert.equal(store.dump(V2_KEY), null);
+    assert.equal(store.dump(V3_KEY), null);
+    assert.deepEqual(readCustomer(store), EMPTY_CUSTOMER);
+  }
+});
+
 test('valor absurdamente longo e cortado no mesmo teto do campo da tela', () => {
   const store = fakeStore();
   writeCustomer(
@@ -237,6 +251,12 @@ test('PII so e persistida depois de opt-in explicito', () => {
   writeCustomer({ name: 'Ana', phone: '+55 11 98765-4321' }, store, true);
   assert.equal(readCustomer(store).phone, '11987654321');
   assert.equal(readCustomer(store).remembered, true);
+
+  store.setItem(V2_KEY, JSON.stringify({ version: 2, remembered: true, name: 'Antiga' }));
+  writeCustomer({}, store, false);
+  assert.equal(store.dump(V3_KEY), null);
+  assert.equal(store.dump(V2_KEY), null);
+  assert.doesNotThrow(() => writeCustomer({}, blockedStore, false));
 });
 
 /*
@@ -300,37 +320,59 @@ test('quem continua pedindo renova o prazo sem perceber', () => {
   );
 });
 
-test('envelope antigo (sem carimbo) nao e apagado no dia do deploy', () => {
-  const antigo = fakeStore(
-    JSON.stringify({
-      version: 2,
-      remembered: true,
-      name: 'Ana',
-      phone: '11987654321',
-      address: null,
-    }),
-  );
+for (const [version, key] of [[2, V2_KEY], [3, V3_KEY]] as const) {
+  for (const expiresAt of [undefined, null, 'ontem']) {
+    test(`v${version}: prazo ${String(expiresAt)} e migrado uma vez, sem renovacao por leitura`, () => {
+      const store = fakeStore(JSON.stringify({
+        version, remembered: true, name: 'Ana', phone: '11987654321',
+        address: ENDERECO, expiresAt,
+      }), key);
 
-  assert.equal(readCustomer(antigo, T0).name, 'Ana');
+      assert.equal(readCustomer(store, T0).name, 'Ana');
+      const migrated = JSON.parse(store.dump(key) ?? '{}');
+      assert.equal(migrated.version, version);
+      assert.equal(migrated.savedAt, T0);
+      assert.equal(migrated.expiresAt, T0 + CUSTOMER_TTL_MS);
+      assert.equal(readCustomer(store, T0 + CUSTOMER_TTL_MS - 1).phone, '11987654321');
+      assert.equal(JSON.parse(store.dump(key) ?? '{}').expiresAt, migrated.expiresAt);
+      assert.deepEqual(readCustomer(store, T0 + CUSTOMER_TTL_MS), EMPTY_CUSTOMER);
+      assert.equal(store.dump(), null);
+    });
+  }
 
-  // A primeira escrita PROMOVE o envelope: dali em diante o prazo vale.
-  writeCustomer({ name: 'Ana' }, antigo, true, T0);
-  assert.deepEqual(readCustomer(antigo, T0 + CUSTOMER_TTL_MS), EMPTY_CUSTOMER);
+  test(`v${version}: escrita conhecida limita o prazo do legado`, () => {
+    const store = fakeStore(JSON.stringify({
+      version, remembered: true, name: 'Ana', phone: '11987654321', savedAt: T0,
+    }), key);
+    assert.equal(readCustomer(store, T0 + 1_000).name, 'Ana');
+    assert.equal(JSON.parse(store.dump(key) ?? '{}').expiresAt, T0 + CUSTOMER_TTL_MS);
+    assert.deepEqual(readCustomer(store, T0 + CUSTOMER_TTL_MS), EMPTY_CUSTOMER);
+    assert.equal(store.dump(), null);
+  });
+}
+
+test('legado que ja excedeu o prazo da escrita conhecida e removido na primeira leitura', () => {
+  const store = fakeStore(JSON.stringify({
+    version: 2, remembered: true, name: 'Ana', savedAt: T0, expiresAt: 'ontem',
+  }));
+  assert.deepEqual(readCustomer(store, T0 + CUSTOMER_TTL_MS), EMPTY_CUSTOMER);
+  assert.equal(store.dump(), null);
 });
 
-test('carimbo ilegivel nao vira tela quebrada nem apagamento surpresa', () => {
-  const store = fakeStore(
-    JSON.stringify({
-      version: 2,
-      remembered: true,
-      name: 'Ana',
-      phone: '11987654321',
-      address: null,
-      expiresAt: 'ontem',
-    }),
-  );
+test('sem conseguir persistir o prazo, remove o legado em vez de renova-lo a cada visita', () => {
+  const store = fakeStore(JSON.stringify({ version: 2, remembered: true, name: 'Ana' }));
+  store.setItem = () => { throw new DOMException('QuotaExceededError'); };
+  assert.deepEqual(readCustomer(store, T0), EMPTY_CUSTOMER);
+  assert.equal(store.dump(), null);
+});
 
-  assert.equal(readCustomer(store, T0).name, 'Ana');
+test('vencimento da v3 tambem remove a v2 residual para nao ressuscitar PII', () => {
+  const store = fakeStore(JSON.stringify({ version: 2, remembered: true, name: 'Antiga' }));
+  store.setItem(V3_KEY, JSON.stringify({ version: 3, remembered: true, name: 'Nova', expiresAt: T0 }));
+  assert.deepEqual(readCustomer(store, T0), EMPTY_CUSTOMER);
+  assert.equal(store.dump(V2_KEY), null);
+  assert.equal(store.dump(V3_KEY), null);
+  assert.deepEqual(readCustomer(store, T0 + 1), EMPTY_CUSTOMER);
 });
 
 /*

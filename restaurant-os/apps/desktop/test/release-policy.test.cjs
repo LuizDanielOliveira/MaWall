@@ -195,3 +195,53 @@ test('README version block is generated from package; stale manual versions fail
   const result = spawnSync(process.execPath, [path.join(__dirname, '../scripts/distribution-inventory.mjs'), '--check-readme'], { encoding: 'utf8', windowsHide: true });
   assert.equal(result.status, 0, result.stderr);
 });
+
+for (const [label, newline] of [['LF', '\n'], ['CRLF', '\r\n']]) {
+  test(`README inventory accepts ${label} checkouts and preserves line endings when updating`, t => {
+    const root = temp(t);
+    const desktop = path.join(root, 'desktop');
+    const source = path.join(__dirname, '..');
+    for (const relative of ['package.json', 'scripts/distribution-inventory.mjs',
+      'scripts/lib/release-policy.cjs', 'scripts/lib/distribution-receipt.cjs',
+      'src/update-readiness.cjs', 'src/store.cjs', 'src/security.cjs']) {
+      const target = path.join(desktop, relative);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.copyFileSync(path.join(source, relative), target);
+    }
+    fs.mkdirSync(path.join(root, 'web'));
+    fs.copyFileSync(path.join(source, '../web/package.json'), path.join(root, 'web/package.json'));
+    const pattern = /<!-- distribution-version:start -->[\s\S]*?<!-- distribution-version:end -->/;
+    const block = fs.readFileSync(path.join(source, 'README.md'), 'utf8').match(pattern)[0].replace(/\r\n/g, '\n');
+    const before = `# Fixture${newline}${newline}`;
+    const after = `${newline}${newline}Untouched footer.${newline}`;
+    const initial = before + block.replace(/\n/g, newline) + after;
+    const readme = path.join(desktop, 'README.md');
+    fs.writeFileSync(readme, initial);
+    const run = argument => spawnSync(process.execPath,
+      [path.join(desktop, 'scripts/distribution-inventory.mjs'), argument],
+      { encoding: 'utf8', windowsHide: true });
+
+    const check = run('--check-readme');
+    assert.equal(check.status, 0, check.stderr);
+    assert.equal(fs.readFileSync(readme, 'utf8'), initial, 'check must be read-only');
+
+    const packageFile = path.join(desktop, 'package.json');
+    const pkg = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
+    pkg.version = '0.0.0-fixture.1';
+    fs.writeFileSync(packageFile, JSON.stringify(pkg));
+    const stale = run('--check-readme');
+    assert.equal(stale.status, 1);
+    assert.match(stale.stderr, /inventory is stale/);
+    assert.equal(fs.readFileSync(readme, 'utf8'), initial, 'failed check must be read-only');
+
+    const update = run('--write-readme');
+    assert.equal(update.status, 0, update.stderr);
+    const written = fs.readFileSync(readme, 'utf8');
+    assert.ok(written.startsWith(before));
+    assert.ok(written.endsWith(after));
+    assert.match(written, /MaWall-0\.0\.0-fixture\.1-windows-x64-setup\.exe/);
+    assert.deepEqual([...new Set(written.match(/\r?\n/g))], [newline]);
+    const verified = run('--check-readme');
+    assert.equal(verified.status, 0, verified.stderr);
+  });
+}

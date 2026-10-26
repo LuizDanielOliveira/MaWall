@@ -23,6 +23,7 @@ import {
 } from './auth.types';
 import { requireDirectAccountSession } from './effective-actor';
 import {
+  hasExpiredProvisionalCredential,
   mustChangePassword,
   provisionalCredentialVerdict,
 } from './provisional-credential';
@@ -220,9 +221,15 @@ export class AuthService {
     subject: TokenSubject,
   ) {
     const [user] = await tx.$queryRaw<
-      Array<{ authVersion: number; status: string }>
+      Array<{
+        authVersion: number;
+        status: string;
+        passwordConfiguredAt: Date | null;
+        provisionalPasswordAt: Date | null;
+      }>
     >(Prisma.sql`
-      SELECT "authVersion", "status"::text AS "status"
+      SELECT "authVersion", "status"::text AS "status",
+        "passwordConfiguredAt", "provisionalPasswordAt"
       FROM "User"
       WHERE "id" = ${subject.id} AND "tenantId" = ${subject.tenantId}
       FOR UPDATE
@@ -230,7 +237,8 @@ export class AuthService {
     if (
       !user ||
       user.status !== UserStatus.ACTIVE ||
-      user.authVersion !== subject.authVersion
+      user.authVersion !== subject.authVersion ||
+      hasExpiredProvisionalCredential(user)
     ) {
       throw new UnauthorizedException('Sessão revogada.');
     }

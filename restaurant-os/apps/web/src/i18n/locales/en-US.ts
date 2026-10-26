@@ -2441,6 +2441,10 @@ const enUS: TranslationResource = {
   auth: {
     session: {
       expired: "Your session has expired. Sign in again to continue.",
+      logoutPending: "Confirming sign-out with the server…",
+      logoutUnconfirmed: "This browser closed the dashboard, but sign-out could not be confirmed with the server. Try signing out again or enter your credentials.",
+      logoutStorageUnavailable: "The browser could not store this choice across tabs. Reloading or reopening the page may restore the previous session; try signing out again before closing it.",
+      retryLogout: "Try signing out again",
     },
     errors: {
       login: "Error signing in",
