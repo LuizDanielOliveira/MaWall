@@ -32,6 +32,7 @@ const require = createRequire(import.meta.url);
 const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
 const h = React.createElement;
 const mascotStatus = loadComponent("components/brain/sinapse-mascot-status.ts");
+const { createChatDraftHandoff } = loadComponent("lib/chat-draft-handoff.ts");
 function MascotObserver() {
   const status = mascotStatus.useSinapseMascotStatus();
   React.useEffect(() => {
@@ -178,7 +179,7 @@ async function open(options = {}) {
       mutations: { retry: false, gcTime: Infinity },
     },
   });
-  const view = await mount(BrainChat, { token: "tok", onBack() {} }, (child) =>
+  const view = await mount(BrainChat, { token: "tok", memoryScope: "actor:tenant:branch", onBack() {}, ...options.chatProps }, (child) =>
     h(QueryClientProvider, { client }, child, h(MascotObserver)),
   );
   const q = (selector) => view.element.querySelector(selector);
@@ -204,6 +205,72 @@ async function open(options = {}) {
     },
   };
 }
+
+test("marketing handoff fills an editable draft once without sending, including remount", async () => {
+  const handoff = createChatDraftHandoff("Revise o texto deste kit", "actor-a", () => "actor-a");
+  let env = await open({ chatProps: { draftHandoff: handoff } });
+  try {
+    assert.equal(env.q("#sinapse-chat-question").value, "Revise o texto deste kit");
+    assert.equal(document.activeElement, env.q("#sinapse-chat-question"));
+    assert.equal(server.asked.length, 0, "neither POST nor SSE starts automatically");
+    await env.view.render({ token: "refreshed", memoryScope: "actor:tenant:branch", draftHandoff: handoff });
+    assert.equal(env.q("#sinapse-chat-question").value, "Revise o texto deste kit");
+    assert.equal(server.asked.length, 0);
+  } finally { await env.close(); }
+  env = await open({ chatProps: { draftHandoff: handoff } });
+  try {
+    assert.equal(env.q("#sinapse-chat-question").value, "", "consumed text cannot return after remount");
+    assert.equal(server.asked.length, 0);
+  } finally { await env.close(); }
+});
+
+test("marketing handoff preserves the existing draft until an explicit submit", async () => {
+  const env = await open();
+  try {
+    await input(env.q("#sinapse-chat-question"), "Minha pergunta ainda em edição  ");
+    const handoff = createChatDraftHandoff("Contexto do kit", "actor-a", () => "actor-a");
+    await env.view.render({ token: "tok", memoryScope: "actor:tenant:branch", draftHandoff: handoff });
+    const expected = "Minha pergunta ainda em edição  \n\nContexto do kit";
+    assert.equal(env.q("#sinapse-chat-question").value, expected);
+    assert.equal(server.asked.length, 0);
+    await act(async () => env.q(".bchat-composer").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
+    await waitFor(() => server.asked.length === 1);
+    assert.equal(server.asked[0].question, expected);
+  } finally { await env.close(); }
+});
+
+test("marketing handoff during a response neither interrupts it nor sends another request", async () => {
+  const env = await open();
+  try {
+    await env.ask("Pergunta já enviada");
+    await waitFor(() => server.asked.length === 1);
+    const handoff = createChatDraftHandoff("Próximo rascunho", "actor-a", () => "actor-a");
+    await env.view.render({ token: "tok", memoryScope: "actor:tenant:branch", draftHandoff: handoff });
+    assert.equal(env.q("#sinapse-chat-question").value, "Próximo rascunho");
+    assert.equal(env.q("#sinapse-chat-question").disabled, true);
+    assert.equal(server.asked.length, 1);
+    assert.equal(server.cancelled.length, 0);
+  } finally { await env.close(); }
+});
+
+test("an invalidated marketing handoff cannot populate or send in another identity", async () => {
+  let scope = "actor-a:branch-a";
+  const handoff = createChatDraftHandoff("Texto privado do kit A", scope, () => scope);
+  scope = "actor-b:branch-a";
+  const env = await open({ chatProps: { draftHandoff: handoff } });
+  try {
+    assert.equal(env.q("#sinapse-chat-question").value, "");
+    assert.equal(server.asked.length, 0);
+  } finally { await env.close(); }
+});
+
+test("the explicit Turno question channel still sends normally", async () => {
+  const env = await open({ chatProps: { initialQuestion: "Pergunta enviada no Turno", askNonce: 1 } });
+  try {
+    await waitFor(() => server.asked.length === 1);
+    assert.equal(server.asked[0].question, "Pergunta enviada no Turno");
+  } finally { await env.close(); }
+});
 
 test("a pergunta sai com a identidade do pedido, e parar cancela ESSE pedido no servidor", async () => {
   const env = await open();

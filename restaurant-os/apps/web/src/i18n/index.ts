@@ -34,6 +34,7 @@ export const LOCALE_PARTS = [
   "centralPrint",
   "integrations",
   "brain",
+  "marketing",
   // Production-only text follows all KDS entry points; shared table labels stay in core.
   "kds",
   "overview",
@@ -187,6 +188,7 @@ const partLoaders: Record<
     centralPrint: () => import("./locales/parts/pt-BR.centralPrint"),
     integrations: () => import("./locales/parts/pt-BR.integrations"),
     brain: () => import("./locales/parts/pt-BR.brain"),
+    marketing: () => import("./locales/parts/pt-BR.marketing"),
     kds: () => import("./locales/parts/pt-BR.kds"),
     overview: () => import("./locales/parts/pt-BR.overview"),
     billing: () => import("./locales/parts/pt-BR.billing"),
@@ -221,6 +223,7 @@ const partLoaders: Record<
     centralPrint: () => import("./locales/parts/en-US.centralPrint"),
     integrations: () => import("./locales/parts/en-US.integrations"),
     brain: () => import("./locales/parts/en-US.brain"),
+    marketing: () => import("./locales/parts/en-US.marketing"),
     kds: () => import("./locales/parts/en-US.kds"),
     overview: () => import("./locales/parts/en-US.overview"),
     billing: () => import("./locales/parts/en-US.billing"),

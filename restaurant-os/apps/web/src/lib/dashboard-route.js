@@ -14,6 +14,7 @@ export const DASHBOARD_SECTION_IDS = Object.freeze([
   "menu",
   "inventory",
   "customers",
+  "marketing",
   "reservations",
   "alerts",
   "reports",

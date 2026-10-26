@@ -3,16 +3,16 @@
     "HELP_CONTENT_OWNER_AND_REVIEW_REQUIRED",
     "HELP_VISIBLE_ACTION_INVENTORY_REQUIRES_FULL_AUDIT"
   ],
-  "catalogHash": "sha256:5af79b36cadd3764ae855b1fbb3c2ece1e4187376ab77b7edf15d6a595d80264",
+  "catalogHash": "sha256:474196720e7b6de053a44e8844be797c4ff4ec59c36b6396a30c49c07a876336",
   "counts": {
-    "actionsDocumented": 153,
-    "actionsExpected": 153,
-    "pages": 30,
+    "actionsDocumented": 156,
+    "actionsExpected": 156,
+    "pages": 31,
     "reviewedPages": 0,
-    "routesDocumented": 57,
-    "routesExpected": 57,
-    "surfacesDocumented": 127,
-    "surfacesExpected": 127
+    "routesDocumented": 58,
+    "routesExpected": 58,
+    "surfacesDocumented": 128,
+    "surfacesExpected": 128
   },
   "coverage": {
     "actions": 100,
@@ -26,7 +26,7 @@
     "routePatterns": [],
     "surfaceIds": []
   },
-  "releaseSha": "ea8082f9549803160d6e526798ff5d9cf86d7123",
+  "releaseSha": "42bf23b582c0a28c7c60bc0e655447f32dd8bdaa",
   "schemaVersion": "1.0.0",
   "status": "STRUCTURALLY_COMPLETE_CONTENT_BLOCKED"
 }

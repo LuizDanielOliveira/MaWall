@@ -18,6 +18,7 @@ import type * as InventoryCenterModule from "../components/inventory/InventoryCe
 import type * as MenuCenterModule from "../components/menu/MenuCenter";
 import type * as OrdersCenterModule from "../components/orders/OrdersCenter";
 import type * as BrainCenterModule from "../components/brain/BrainCenter";
+import type * as MarketingWorkspaceModule from "../features/marketing/MarketingWorkspace";
 import type * as RoutesDeliveriesModule from "../components/delivery/RoutesDeliveries";
 import type * as HelpCenterModule from "../components/help/HelpCenter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -40,6 +41,8 @@ import { changedSettingKeys } from "../lib/settings-cross-rules";
 import { retryableLazyComponent } from "../lib/retryable-lazy";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/use-auth";
+import { authorizationFingerprint } from "../lib/authorization-session";
+import { createChatDraftHandoff, type ChatDraftHandoff } from "../lib/chat-draft-handoff";
 import {
   AppShell,
   type AppSection,
@@ -276,6 +279,13 @@ const BrainCenter = retryableLazyComponent(
   withLocalePart("brain", () =>
     loadSectionModule<typeof BrainCenterModule>("ai").then(
       ({ BrainCenter }) => ({ default: BrainCenter }),
+    ),
+  ),
+);
+const MarketingWorkspace = retryableLazyComponent(
+  withLocalePart("marketing", () =>
+    loadSectionModule<typeof MarketingWorkspaceModule>("marketing").then(
+      ({ MarketingWorkspace }) => ({ default: MarketingWorkspace }),
     ),
   ),
 );
@@ -640,6 +650,15 @@ export function OperationalDashboard() {
       reportRemoteState("customers", state, updatedAt),
     [reportRemoteState],
   );
+  const reportMarketingRemoteState = useCallback(
+    (state: RemoteDataState | null, updatedAt: number) => {
+      if (state) reportRemoteState("marketing", state, updatedAt);
+      else setReportedRemoteState((current) =>
+        current?.section === "marketing" ? null : current,
+      );
+    },
+    [reportRemoteState],
+  );
   const reportReservationsRemoteState = useCallback(
     (state: RemoteDataState, updatedAt: number) =>
       reportRemoteState("reservations", state, updatedAt),
@@ -690,6 +709,9 @@ export function OperationalDashboard() {
   );
   // Launcher global da Sinapse: um nonce que sinaliza "abra o chat" ao BrainCenter.
   const [sinapseChatNonce, setSinapseChatNonce] = useState(0);
+  const sinapseDraft = useRef<ChatDraftHandoff | null>(null);
+  const sinapseDraftScope = useRef("");
+  sinapseDraftScope.current = user ? `${keepAliveIdentity}:${authorizationFingerprint(user)}` : "";
   // AI recommendation that triggered opening the modal (implicit feedback).
   const [tableServiceAiDecisionId, setTableServiceAiDecisionId] = useState<
     string | null
@@ -2139,13 +2161,35 @@ export function OperationalDashboard() {
           />
         );
 
+      case "marketing":
+        return token && user ? (
+          <MarketingWorkspace
+            key={keepAliveIdentity}
+            token={token}
+            branchId={user?.branchId ?? null}
+            importIdentity={user}
+            authorizationFingerprint={user ? authorizationFingerprint(user) : ""}
+            canImport={sectionAllowsAction("marketing", "catalog-import", sectionAccessContext)}
+            canViewResults={sectionAllowsQuery("marketing", "results", sectionAccessContext)}
+            onRemoteStateChange={reportMarketingRemoteState}
+            onReviewMenu={visibleSections.includes("menu") ? () => setActiveSection("menu") : undefined}
+            onOpenSinapse={visibleSections.includes("ai") ? (prompt) => {
+              sinapseDraft.current = createChatDraftHandoff(prompt, sinapseDraftScope.current, () => sinapseDraftScope.current);
+              setActiveSection("ai");
+              setSinapseChatNonce((nonce) => nonce + 1);
+            } : undefined}
+          />
+        ) : null;
+
       case "ai":
         return (
           <BrainCenter
+            draftHandoff={sinapseDraft.current}
             canOpenHandoffSource={canOpenHandoffSource}
             onOpenHandoffSource={openHandoffSource}
             token={token}
             realtimeActive={connected}
+            onOpenMarketing={visibleSections.includes("marketing") ? () => setActiveSection("marketing") : undefined}
             canManageInitiative={sectionAllowsAction(
               "ai",
               "initiative-manage",

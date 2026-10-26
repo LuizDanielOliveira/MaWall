@@ -349,13 +349,23 @@ const REALTIME_TRANSPORT_CHUNK = {
   priority: 10,
 };
 
+const MARKETING_OCR_CHUNK = {
+  name: 'marketing-ocr-runtime',
+  test: /[\\/]tesseract\.js[\\/]/,
+  priority: 15,
+  includeDependenciesRecursively: false,
+};
+
 // These helpers are already in the entry's static closure. Keep their shared
 // code together when settings introduces additional lazy consumers: splitting
 // tiny entry modules adds response headers to every route and loses compression.
 // Dependencies remain separate; this group never captures an optional editor.
+// Navigation, access and session helpers are also eager shell dependencies.
+// Keep them together as new lazy workspaces share them, without pulling in the
+// lazy section loaders or any recursive dependency.
 const ENTRY_UI_CHUNK = {
   name: 'entry-ui',
-  test: /[\\/]src[\\/](?:ui[\\/](?:components[\\/](?:Button|Modal)|dialog-lifecycle|dialog-presence-context|press-origin|press-ember|use-surface-presence)|lib[\\/](?:retryable-lazy|client-error-telemetry)|components[\\/]errors[\\/]SafeErrorBoundary)\.tsx?$|[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:(?:createLucideIcon|Icon)|icons[\\/](?:check|x|loader-circle))\.m?js$/,
+  test: /[\\/]src[\\/](?:ui[\\/](?:components[\\/](?:Button|Modal)|dialog-lifecycle|dialog-presence-context|press-origin|press-ember|use-surface-presence)|lib[\\/](?:retryable-lazy|client-error-telemetry|authorization-session|dashboard-route|section-access|viewport-gate)|realtime[\\/]operational-query-refresh|components[\\/]errors[\\/]SafeErrorBoundary)\.[jt]sx?$|[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:(?:createLucideIcon|Icon)|icons[\\/](?:check|x|loader-circle))\.m?js$/,
   priority: 30,
   includeDependenciesRecursively: false,
 };
@@ -533,7 +543,7 @@ export default defineConfig(({ mode }) => {
           assetFileNames: asset => asset.names.includes('web.css')
             ? 'assets/index-[hash][extname]'
             : 'assets/[name]-[hash][extname]',
-          codeSplitting: { groups: [ENTRY_UI_CHUNK, REALTIME_TRANSPORT_CHUNK, ...STUDIO_RUNTIME_CHUNKS] },
+          codeSplitting: { groups: [ENTRY_UI_CHUNK, REALTIME_TRANSPORT_CHUNK, MARKETING_OCR_CHUNK, ...STUDIO_RUNTIME_CHUNKS] },
         },
       },
     },

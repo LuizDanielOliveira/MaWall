@@ -49,6 +49,8 @@ import {
   quoteInputsFingerprint,
 } from './delivery-quote.service';
 import { CreatePublicOrderDto } from './dto/create-public-order.dto';
+import { MarketingAttributionDto } from './dto/marketing-attribution.dto';
+import { associateMarketingAttribution } from '../marketing/marketing-attribution.service';
 import { publicCashChangeLimit } from './payment-intent';
 import { PublicQuoteDto } from './dto/public-quote.dto';
 import {
@@ -693,6 +695,7 @@ export class PublicStoreController {
         couponConfirmation: release.PUBLIC_COUPON,
         // Protocol support only; each branch still controls whether it emits.
         fiscalReceipt: true,
+        marketingAttribution: true,
         addressMap: release.PUBLIC_ADDRESS_MAP,
         // As seis da Loja App v5 (D29): release × settings, resolvidas no
         // servico da vitrine. `false` e "esta API nao tem", e a tela some
@@ -2062,6 +2065,40 @@ export class PublicStoreController {
         beacon: dto,
       });
     }
+  }
+
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
+  @SkipHttpIdempotency({
+    reason: 'BOUNDED_TELEMETRY',
+    justification:
+      'Associacao opcional de campanha a recibo existente. Credencial conferida no escopo da loja; CAS por ticket, primeira origem vence. Nenhum efeito no pedido ou pagamento.',
+  })
+  @Header('Cache-Control', 'no-store')
+  @HttpCode(204)
+  @Post('s/:storeSlug/marketing-attribution')
+  async attributeMarketing(
+    @CurrentStore() store: ResolvedStore,
+    @Body() dto: MarketingAttributionDto,
+  ): Promise<void> {
+    // The receipt secret stays in the body and is never returned or persisted.
+    // Return the same response for invalid, expired and previously linked receipts.
+    await this.prisma.$transaction(async (tx) => {
+      const ticket = await tx.publicOrderTicket.findFirst({
+        where: {
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+          trackingTokenHash: hashTrackingToken(dto.trackingToken),
+        },
+        select: { id: true },
+      });
+      if (!ticket) return;
+      await associateMarketingAttribution(tx, {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        ticketId: ticket.id,
+        token: dto.campaignToken,
+      });
+    });
   }
 
   private releaseCapabilities() {

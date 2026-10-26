@@ -52,6 +52,24 @@ test("the canonical catalog is structurally valid and contains no arbitrary HTML
   assert.equal(canonicalJson(HELP_CATALOG).includes("<script"), false);
 });
 
+test('marketing help matches permission conjunction and keeps its two procedures unreviewed', () => {
+  const page=matchHelpPage('/app/marketing');
+  assert.equal(page.title['pt-BR'],'Divulgação');
+  assert.equal(page.permissionMode,'all');
+  assert.deepEqual(page.requiredPermissions,['branch.manage','product.view']);
+  assert.deepEqual(page.procedures.map(row=>row.procedureId),['marketing.prepare-and-download','marketing.import-review-activate']);
+  assert.ok(page.procedures.every(row=>row.contentStatus==='STRUCTURAL_ONLY'));
+  assert.equal(page.contentStatus,'STRUCTURAL_ONLY');assert.equal(page.reviewedAt,null);
+  const reviewed=catalogWithReviewedPage('dashboard.marketing');const reviewedPage=matchHelpPage('/app/marketing',reviewed);
+  assert.equal(canAccessHelpPage(reviewedPage,{audience:'authenticated',permissions:['branch.manage']}),false);
+  assert.equal(canAccessHelpPage(reviewedPage,{audience:'authenticated',permissions:['branch.manage','product.view']}),true);
+  const action=getHelpAction('marketing.import-menu',reviewed).action;
+  assert.equal(canAccessHelpAction(action,{permissions:['branch.manage','product.view']}),false);
+  assert.equal(canAccessHelpAction(action,{permissions:['branch.manage','product.view','product.manage']}),true);
+  assert.match(page.procedures[1].outcome['pt-BR'],/ativação explícita/);
+  assert.match(page.procedures[0].outcome['en-US'],/do not prove payment/);
+});
+
 test("the coverage artifact distinguishes structural coverage from human review", () => {
   const artifact = buildHelpCoverageArtifact(HELP_CATALOG, catalogHash());
   assert.equal(artifact.status, "STRUCTURALLY_COMPLETE_CONTENT_BLOCKED");

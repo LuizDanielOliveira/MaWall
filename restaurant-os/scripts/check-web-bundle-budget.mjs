@@ -97,6 +97,7 @@ const SECTION_LOCALE_PART = Object.freeze({
   // navegador baixa.
   cash: ["reports", "cash"],
   customers: "customers",
+  marketing: "marketing",
   // So os ramos de `delivery` que a Central le sairam do nucleo (27/09/2026);
   // `address`, `location`, `new` e `status` continuam no chunk base.
   delivery: "delivery",

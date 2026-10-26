@@ -73,7 +73,7 @@ const section = ({
   });
 
 /**
- * Manifesto canônico das 21 seções autenticadas.
+ * Manifesto canônico das seções autenticadas.
  *
  * `allOf`/`anyOf` descrevem a autoridade mínima para sequer montar a seção.
  * `queries` e `actions` refinam recursos internos sem ampliar essa autoridade.
@@ -312,6 +312,19 @@ export const SECTION_ACCESS = Object.freeze({
     mobile: "allow",
     queries: [query("customers", { allOf: ["customer.view"] })],
     actions: [action("customer-manage", { allOf: ["customer.manage"] })],
+  }),
+  marketing: section({
+    id: "marketing",
+    allOf: ["branch.manage", "product.view"],
+    mobile: "allow",
+    queries: [
+      query("campaigns", { allOf: ["branch.manage", "product.view"] }),
+      query("results", { allOf: ["report.view"] }),
+    ],
+    actions: [
+      action("campaign-manage", { allOf: ["branch.manage", "product.view"] }),
+      action("catalog-import", { allOf: ["product.manage", "product.view"] }),
+    ],
   }),
   reservations: section({
     id: "reservations",

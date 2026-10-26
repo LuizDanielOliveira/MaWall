@@ -196,6 +196,7 @@ import { ArrivalService } from './arrival/arrival.service';
     AutonomyService,
   ],
   exports: [
+    AiProviderGateway,
     ReleaseCapabilityGuard,
     AssistantService,
     FeedbackService,

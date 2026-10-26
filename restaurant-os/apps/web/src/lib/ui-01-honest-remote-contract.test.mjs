@@ -39,6 +39,7 @@ const menu = read("../components/menu/MenuCenter.tsx");
 const inventory = read("../components/inventory/InventoryCenter.tsx");
 const delivery = read("../components/delivery/RoutesDeliveries.tsx");
 const customers = read("../components/customers/CustomersCenter.tsx");
+const marketing = read("../components/marketing/MarketingStudio.tsx");
 const reservations = read("../components/reservations/ReservationsCenter.tsx");
 const reports = read("../components/reports/ReportsCenter.tsx");
 const onboarding = read("../components/onboarding/OnboardingChecklist.tsx");
@@ -67,6 +68,7 @@ const batchBSurfaces = [
   ["menu", menu],
   ["inventory", inventory],
   ["customers", customers],
+  ["marketing", marketing],
   ["reservations", reservations],
   ["reports", reports],
   ["onboarding", onboarding],
@@ -86,6 +88,7 @@ const sectionHonesty = Object.freeze({
   menu: { kind: "honest", source: menu },
   inventory: { kind: "honest", source: inventory },
   customers: { kind: "honest", source: customers },
+  marketing: { kind: "honest", source: marketing },
   reservations: { kind: "honest", source: reservations },
   alerts: { kind: "honest", source: surfaces[3][1] },
   reports: { kind: "honest", source: reports },
@@ -133,7 +136,7 @@ test("UI-01 batch B surfaces use the shared state kernel and preserve retryable 
   }
 });
 
-test("all 21 canonical sections are explicitly honest, hard-off, configuration-only, or local-only", () => {
+test("all canonical sections are explicitly honest, hard-off, configuration-only, or local-only", () => {
   assert.deepEqual(Object.keys(sectionHonesty), [...DASHBOARD_SECTION_IDS]);
 
   for (const section of DASHBOARD_SECTION_IDS) {
@@ -248,6 +251,14 @@ test("all 21 canonical sections are explicitly honest, hard-off, configuration-o
 
     assert.doesNotMatch(contract.source, /useQuery\s*\(|\bapi\./, section);
   }
+});
+
+test("marketing reports context and selected report authority to the shell", () => {
+  assert.match(marketing, /aggregateRemoteDataSources\(/);
+  assert.match(marketing, /enabled: observingResults/);
+  assert.match(marketing, /onRemoteStateChange\?\.\(observed\.state, observed\.updatedAt\)/);
+  assert.match(marketing, /onRemoteStateChange\?\.\(null, 0\)/);
+  assert.match(dashboard, /onRemoteStateChange=\{reportMarketingRemoteState\}/);
 });
 
 test("batch B mutations and financial output fail closed outside known authority", () => {

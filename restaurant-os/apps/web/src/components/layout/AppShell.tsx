@@ -209,6 +209,7 @@ const sections: Array<{
   },
   { id: "cash", group: "management", icon: <ShellMotionIcon name="cash" /> },
   { id: "menu", group: "management", icon: <ShellMotionIcon name="menu" /> },
+  { id: "marketing", group: "management", icon: <ShellMotionIcon name="marketing" /> },
   {
     id: "inventory",
     group: "management",
