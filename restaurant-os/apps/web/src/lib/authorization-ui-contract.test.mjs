@@ -134,6 +134,7 @@ test("todas as seções, inclusive as quatro antes estáticas, usam o loader can
     "billing",
     "cash",
     "customers",
+    "marketing",
     "reservations",
     "settings",
     "reports",

@@ -11,6 +11,7 @@ export const DASHBOARD_SECTION_IDS: readonly [
   "menu",
   "inventory",
   "customers",
+  "marketing",
   "reservations",
   "alerts",
   "reports",

@@ -40,23 +40,20 @@ describe('a distancia cobrada e a de planejamento sao campos diferentes', () => 
   const ler = (caminho: string) => readFileSync(join(raiz, caminho), 'utf8');
 
   const schema = ler(join('prisma', 'schema.prisma'));
+  const modelBlock = (name: 'PublicOrderTicket' | 'DeliveryOrder') =>
+    schema.match(new RegExp(`^model ${name} \\{[\\s\\S]*?^\\}`, 'm'))?.[0] ??
+    '';
 
   it('o ticket guarda a distancia e a taxa que ela gerou', () => {
-    const bloco = schema.slice(
-      schema.indexOf('model PublicOrderTicket'),
-      schema.indexOf('model PublicOrderTicket') + 3000,
-    );
-    // Guarda contra teste vazio: se o modelo sumir, o slice acima seria lixo.
+    const bloco = modelBlock('PublicOrderTicket');
+    // Guarda contra teste vazio, sem depender do tamanho nem ler outro modelo.
     expect(bloco).toContain('model PublicOrderTicket');
     expect(bloco).toMatch(/distanceMeters\s+Int\?/);
     expect(bloco).toMatch(/deliveryFeeCents\s+Int/);
   });
 
   it('a corrida tem duas colunas: a cobrada e a planejada', () => {
-    const bloco = schema.slice(
-      schema.indexOf('model DeliveryOrder'),
-      schema.indexOf('model DeliveryOrder') + 6000,
-    );
+    const bloco = modelBlock('DeliveryOrder');
     expect(bloco).toContain('model DeliveryOrder');
     expect(bloco).toMatch(/distanceMeters\s+Int\?/);
     expect(bloco).toMatch(/plannedLegMeters\s+Int\?/);

@@ -1,5 +1,5 @@
 {
-  "version": 22,
+  "version": 23,
   "scopeClasses": {
     "global": [
       "PlatformRetentionRun",
@@ -48,6 +48,7 @@
       "LoyaltyReward"
     ],
     "branchRequired": [
+      "MarketingCampaign",
       "AiActionExecution",
       "AiChatAction",
       "AiChatAttachment",

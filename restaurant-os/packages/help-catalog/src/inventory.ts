@@ -9,7 +9,7 @@
  * ancora nunca mais seja a unica coisa segurando a verdade.
  */
 export const HELP_CATALOG_RELEASE_SHA =
-  "ea8082f9549803160d6e526798ff5d9cf86d7123";
+  "42bf23b582c0a28c7c60bc0e655447f32dd8bdaa";
 
 // A bandeira mora numa folha propria (`flags.ts`): o painel inteiro a importa
 // sem arrastar este inventario. O valor continua com uma fonte so.
@@ -26,6 +26,7 @@ export const DASHBOARD_SECTIONS = [
   "billing",
   "cash",
   "menu",
+  "marketing",
   "inventory",
   "customers",
   "reservations",
@@ -228,6 +229,9 @@ export const HELP_SURFACE_INVENTORY = Object.freeze(
 
 export const HELP_ACTION_INVENTORY = Object.freeze(
   [
+    "marketing.create-kit",
+    "marketing.download-kit",
+    "marketing.import-menu",
     "shell.help.open",
     "help.search",
     "help.open-page",

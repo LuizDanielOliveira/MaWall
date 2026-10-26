@@ -84,6 +84,7 @@ const DASHBOARD_LABELS = {
     billing: text("Conta", "Bill"),
     cash: text("Caixa", "Cash"),
     menu: text("Cardápio", "Menu"),
+    marketing: text("Divulgação", "Marketing"),
     inventory: text("Estoque", "Inventory"),
     customers: text("Clientes", "Customers"),
     reservations: text("Reservas", "Reservations"),
@@ -187,6 +188,9 @@ const action = (actionId, surfaceId, ptBR, enUS, permissions = [], permissionMod
     permissionMode,
 });
 const ACTION_SPECS = [
+    action("marketing.create-kit", "dashboard.marketing.main", "Salvar e ver arte", "Save and view artwork", ["branch.manage", "product.view"]),
+    action("marketing.download-kit", "dashboard.marketing.main", "Baixar PNG", "Download PNG", ["branch.manage", "product.view"]),
+    action("marketing.import-menu", "dashboard.marketing.main", "Importar cardápio", "Import menu", ["branch.manage", "product.view", "product.manage"]),
     action("shell.help.open", "dashboard.help.main", "Abrir ajuda", "Open help"),
     action("help.search", "dashboard.help.main", "Buscar ajuda", "Search help"),
     action("help.open-page", "dashboard.help.main", "Abrir artigo", "Open article"),
@@ -478,6 +482,7 @@ const dashboardPermission = {
     billing: ["bill.view"],
     cash: ["cash_register.view"],
     menu: ["product.view", "category.view"],
+    marketing: ["branch.manage", "product.view"],
     inventory: ["inventory.view", "ingredient.view"],
     customers: ["customer.view"],
     reservations: ["reservation.manage", "reservation.view"],
@@ -497,6 +502,10 @@ const dashboardPermission = {
  * tambem a busca da Central de Ajuda.
  */
 const DASHBOARD_SYNONYMS = {
+    marketing: {
+        "pt-BR": ["divulgação", "campanha", "marketing", "instagram", "whatsapp", "arte", "cupom", "importar cardápio", "OCR", "imagem", "CSV"],
+        "en-US": ["marketing", "campaign", "instagram", "whatsapp", "artwork", "coupon", "import menu", "OCR", "image", "CSV"],
+    },
     menu: {
         "pt-BR": ["prato", "pratos", "produto", "produtos", "item do cardápio", "ficha técnica", "receita", "categoria", "preço", "complemento", "modificador", "estação", "praça", "disponibilidade"],
         "en-US": ["dish", "dishes", "product", "products", "recipe", "category", "price", "modifier", "station", "availability"],
@@ -596,7 +605,7 @@ const dashboardSpecs = DASHBOARD_SECTIONS.map((section) => {
         title: DASHBOARD_LABELS[section],
         audience: "authenticated",
         permissions: dashboardPermission[section] ?? [],
-        permissionMode: "any",
+        permissionMode: section === "marketing" ? "all" : "any",
         flags: section === "help" ? [HELP_CENTER_FLAG] : [],
         surfaceIds,
         synonyms: {

@@ -19,20 +19,16 @@ import { productGalleryImageUrl } from "./state/product-media.ts";
 type JsonRecord = Record<string, unknown>;
 
 /*
- * OS ROTULOS SAO SO O ULTIMO SEGMENTO DO CAMINHO (R3, C4, 03/10/2026).
- *
- * Ate aqui cada validador recebia o caminho inteiro ("store.prepMinutes.min"):
- * ~150 frases que todo cliente baixava. Nenhuma sai do aparelho — o
- * `publicRequest` engole a mensagem do `parse` e relata so o `id` do schema
- * ("schema_mismatch" + `public.store.response.v1`). O que sobra de uso e o
- * diagnostico de quem le um teste vermelho, e o ultimo segmento ("min:keys")
- * mais o id do schema bastam para achar o campo. Os dois blocos congelados
- * deste arquivo (paymentStatus e acao-exactKeys) mantem os rotulos longos:
- * sao byte a byte.
+ * Detailed field paths are useful in development and direct Node tests.
+ * publicRequest reports only the schema id, so production keeps the validator
+ * code and drops diagnostic labels at build time. Validation itself is identical.
+ * The paymentStatus and acao-exactKeys frozen blocks remain byte-for-byte intact.
  */
+const DIAGNOSTICS = import.meta.env?.DEV !== false;
+
 function record(value: unknown, label: string): JsonRecord {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`${label}:object`);
+    throw new Error(DIAGNOSTICS ? `${label}:object` : "object");
   }
   return value as JsonRecord;
 }
@@ -48,7 +44,7 @@ function exactKeys(
     actual.length !== expected.length ||
     actual.some((key, index) => key !== expected[index])
   ) {
-    throw new Error(`${label}:keys`);
+    throw new Error(DIAGNOSTICS ? `${label}:keys` : "keys");
   }
 }
 
@@ -69,35 +65,35 @@ function allowedKeys(
     actual.some((key) => !allowed.has(key)) ||
     required.some((key) => !actual.includes(key))
   ) {
-    throw new Error(`${label}:keys`);
+    throw new Error(DIAGNOSTICS ? `${label}:keys` : "keys");
   }
 }
 
 function array(value: unknown, label: string): unknown[] {
-  if (!Array.isArray(value)) throw new Error(`${label}:array`);
+  if (!Array.isArray(value)) throw new Error(DIAGNOSTICS ? `${label}:array` : "array");
   return value;
 }
 
 function string(value: unknown, label: string): string {
   if (typeof value !== "string" || value.length === 0) {
-    throw new Error(`${label}:string`);
+    throw new Error(DIAGNOSTICS ? `${label}:string` : "string");
   }
   return value;
 }
 
 function plainString(value: unknown, label: string): string {
-  if (typeof value !== "string") throw new Error(`${label}:string`);
+  if (typeof value !== "string") throw new Error(DIAGNOSTICS ? `${label}:string` : "string");
   return value;
 }
 
 function boolean(value: unknown, label: string): boolean {
-  if (typeof value !== "boolean") throw new Error(`${label}:boolean`);
+  if (typeof value !== "boolean") throw new Error(DIAGNOSTICS ? `${label}:boolean` : "boolean");
   return value;
 }
 
 function finiteNumber(value: unknown, label: string): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new Error(`${label}:number`);
+    throw new Error(DIAGNOSTICS ? `${label}:number` : "number");
   }
   return value;
 }
@@ -105,7 +101,7 @@ function finiteNumber(value: unknown, label: string): number {
 function nonNegativeInteger(value: unknown, label: string): number {
   const parsed = finiteNumber(value, label);
   if (!Number.isSafeInteger(parsed) || parsed < 0) {
-    throw new Error(`${label}:non-negative-integer`);
+    throw new Error(DIAGNOSTICS ? `${label}:non-negative-integer` : "non-negative-integer");
   }
   return parsed;
 }
@@ -116,13 +112,13 @@ function moneyCents(
   maxCents = MAX_PUBLIC_ORDER_CENTS,
 ): number {
   const parsed = nonNegativeInteger(value, label);
-  if (parsed > maxCents) throw new Error(`${label}:money-out-of-range`);
+  if (parsed > maxCents) throw new Error(DIAGNOSTICS ? `${label}:money-out-of-range` : "money-out-of-range");
   return parsed;
 }
 
 function nullableString(value: unknown, label: string): void {
   if (value !== null && value !== undefined && typeof value !== "string") {
-    throw new Error(`${label}:nullable-string`);
+    throw new Error(DIAGNOSTICS ? `${label}:nullable-string` : "nullable-string");
   }
 }
 
@@ -153,7 +149,7 @@ function timestamp(value: unknown, label: string): string {
   try {
     parseExplicitInstant(parsed);
   } catch {
-    throw new Error(`${label}:timestamp`);
+    throw new Error(DIAGNOSTICS ? `${label}:timestamp` : "timestamp");
   }
   return parsed;
 }
@@ -161,7 +157,7 @@ function timestamp(value: unknown, label: string): string {
 
 function requiredNullableString(value: unknown, label: string): void {
   if (value !== null && typeof value !== "string") {
-    throw new Error(`${label}:nullable-string`);
+    throw new Error(DIAGNOSTICS ? `${label}:nullable-string` : "nullable-string");
   }
 }
 
@@ -171,7 +167,7 @@ function enumValue(
   label: string,
 ): string {
   if (typeof value !== "string" || !allowed.includes(value)) {
-    throw new Error(`${label}:enum`);
+    throw new Error(DIAGNOSTICS ? `${label}:enum` : "enum");
   }
   return value;
 }
@@ -249,7 +245,7 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
           normalized.some((url) => !url) ||
           new Set(normalized).size !== gallery.length
         ) {
-          throw new Error(`${label}.galleryImageUrls:invalid`);
+          throw new Error(DIAGNOSTICS ? `${label}.galleryImageUrls:invalid` : "invalid");
         }
       }
       if (item.videoUrl !== undefined) {
@@ -300,7 +296,7 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
           // continua sendo do servidor.
           nullableString(group.pricingMode, `${groupLabel}.pricingMode`);
           if (group.builderRole != null && (typeof group.builderRole !== 'string' || !['STANDARD', 'SIZE', 'HALVES'].includes(group.builderRole))) {
-            throw new Error(`${groupLabel}.builderRole:invalid`);
+            throw new Error(DIAGNOSTICS ? `${groupLabel}.builderRole:invalid` : "invalid");
           }
           array(group.options, `${groupLabel}.options`).forEach(
             (rawOption, optionIndex) => {
@@ -314,7 +310,7 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
               );
               boolean(option.available, `${optionLabel}.available`);
               if (option.priceMultiplierBps !== undefined && (!Number.isInteger(option.priceMultiplierBps) || (option.priceMultiplierBps as number) < 2500 || (option.priceMultiplierBps as number) > 100000)) {
-                throw new Error(`${optionLabel}.priceMultiplierBps:invalid`);
+                throw new Error(DIAGNOSTICS ? `${optionLabel}.priceMultiplierBps:invalid` : "invalid");
               }
               // Loja App v5 (D22): a foto da opcao no montador.
               nullableString(option.imageUrl, `${optionLabel}.imageUrl`);
@@ -587,6 +583,7 @@ export const storeResponseV1: RuntimeSchema<Store> = Object.freeze({
       "couponsList",
       "table",
       "couponConfirmation",
+      "marketingAttribution",
       "fiscalReceipt",
     ] as const) {
       optionalBoolean(

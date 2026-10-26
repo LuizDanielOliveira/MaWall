@@ -83,7 +83,7 @@ test("api, web e menu constroem os pacotes injetados pelo construtor guardado", 
   );
   assert.equal(
     web.build,
-    "node ../../scripts/build-injected-deps.mjs @restaurant-os/help-catalog && tsc -b && vite build",
+    "node ../../scripts/build-injected-deps.mjs @restaurant-os/help-catalog && node scripts/copy-marketing-ocr-assets.mjs && tsc -b && vite build",
   );
   const menu = scriptsOf("apps/menu");
   assert.equal(

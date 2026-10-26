@@ -27,6 +27,7 @@ import { listOf, useSource } from "./brain-sources";
 import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { firstName } from "./sinapse-chat-model";
 import { useSinapseHome, type SinapseHomeInputs } from "./sinapse-home-model";
+import type { ChatDraftHandoff } from "../../lib/chat-draft-handoff";
 
 const BrainChat = retryableLazyComponent(() =>
   import("./BrainChat").then((module) => ({ default: module.BrainChat })),
@@ -72,9 +73,11 @@ export function BrainCenter({
   realtimeActive,
   onOpenTable,
   onOpenCash,
+  onOpenMarketing,
   canOpenHandoffSource,
   onOpenHandoffSource,
   openChatSignal,
+  draftHandoff,
   canManageInitiative,
   canManageAutopilot,
   canViewBranch,
@@ -86,10 +89,14 @@ export function BrainCenter({
   onOpenTable?: (tableId: string) => void;
   /** Navega pelo shell sem recarregar a aplicacao. */
   onOpenCash?: () => void;
+  /** Campaigns remain useful when the conversational provider is unavailable. */
+  onOpenMarketing?: () => void;
   canOpenHandoffSource?: (target: HandoffDestination) => boolean;
   onOpenHandoffSource?: (target: HandoffDestination) => boolean;
   /** Nonce do launcher global: muda → abre a conversa da Sinapse. */
   openChatSignal?: number;
+  /** Reviewed text to edit, never the Turno bar's automatic-send channel. */
+  draftHandoff?: ChatDraftHandoff | null;
   canManageInitiative: boolean;
   canManageAutopilot: boolean;
   canViewBranch: boolean;
@@ -612,6 +619,11 @@ export function BrainCenter({
       >
         {t("brain.sinapse.view.turno")}
       </button>
+      {onOpenMarketing && (
+        <button type="button" className="cmd-view" onClick={onOpenMarketing}>
+          {t("nav.marketing.label")}
+        </button>
+      )}
     </div>
   );
 
@@ -755,6 +767,7 @@ export function BrainCenter({
             token={token}
             onOpenTable={onOpenTable}
             initialQuestion={ask.question}
+            draftHandoff={chatOpen ? draftHandoff : null}
             askNonce={ask.nonce}
             userName={firstName(user?.name)}
             headerStart={viewSwitch}

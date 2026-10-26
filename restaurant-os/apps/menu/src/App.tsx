@@ -223,6 +223,7 @@ export function App() {
   useLayoutEffect(() => { if (customerAction) captureCustomerAction(window.location, window.history); }, [customerAction]);
   const { request: requestCaptcha, pending: captchaPending, dialog: captchaDialog } = useCheckoutCaptcha();
   const slug = useMemo(() => slugFromPath(window.location.pathname), []);
+  const [campaignVisit] = useState(() => ({ search: window.location.search, at: Date.now() }));
   const [tableBoot]=useState(()=>{
     const saved=slug?readOrderTransaction(slug):null;
     let selected=false;
@@ -380,6 +381,18 @@ export function App() {
      */
     scheduledFor: string | null;
   } | null>(null);
+
+  // Optional association follows the confirmed receipt, outside the payment rail.
+  // Capture the original query before internal navigation canonicalizes the URL.
+  useEffect(() => {
+    if (!slug || (!campaignVisit.search.includes("mc=") && !placed?.token)) return;
+    const controller = new AbortController();
+    void import("./api-marketing").then(({ recordMarketingReceipt }) =>
+      recordMarketingReceipt(slug, campaignVisit, placed?.token ?? null,
+        store?.capabilities.marketingAttribution === true, controller.signal),
+    ).catch(() => { /* Optional telemetry cannot interrupt checkout. */ });
+    return () => controller.abort();
+  }, [slug, campaignVisit, placed?.token, store?.capabilities.marketingAttribution]);
 
   // Retirada e o padrao porque e o que toda loja consegue fazer; entrega
   // depende de area e de cotacao.

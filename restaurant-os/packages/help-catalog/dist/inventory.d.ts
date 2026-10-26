@@ -1,6 +1,6 @@
-export declare const HELP_CATALOG_RELEASE_SHA = "ea8082f9549803160d6e526798ff5d9cf86d7123";
+export declare const HELP_CATALOG_RELEASE_SHA = "42bf23b582c0a28c7c60bc0e655447f32dd8bdaa";
 export { HELP_CENTER_FLAG } from "./flags.js";
-export declare const DASHBOARD_SECTIONS: readonly ["overview", "sell", "floor", "tables", "kitchen", "bar", "orders", "billing", "cash", "menu", "inventory", "customers", "reservations", "alerts", "reports", "integrations", "onboarding", "delivery", "ai", "settings", "help"];
+export declare const DASHBOARD_SECTIONS: readonly ["overview", "sell", "floor", "tables", "kitchen", "bar", "orders", "billing", "cash", "menu", "marketing", "inventory", "customers", "reservations", "alerts", "reports", "integrations", "onboarding", "delivery", "ai", "settings", "help"];
 export declare const REPORT_IDS: readonly ["day", "ask", "overview", "full", "impact", "reconciliation", "consistency", "payments", "gateway", "channels", "products", "cash", "tables", "production", "inventory", "customers", "reservations"];
 export declare const INTEGRATION_TABS: readonly ["overview", "orders", "store", "catalog", "reviews", "finance", "activity", "health", "settings"];
 export declare const SETTINGS_SURFACES: readonly ["general", "financial", "cash", "stock", "orders", "production", "reservations", "tables", "map", "print", "security", "personal-security", "personalization", "alert-delivery", "storefront", "users", "subscription"];

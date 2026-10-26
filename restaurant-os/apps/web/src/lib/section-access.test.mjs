@@ -158,9 +158,9 @@ test("integration lazy route and every resource deny users without settings.view
   }
 });
 
-test("SECTION_ACCESS cobre exatamente as 21 rotas com contrato completo", () => {
+test("SECTION_ACCESS cobre exatamente as 22 rotas com contrato completo", () => {
   assert.deepEqual(Object.keys(SECTION_ACCESS), [...DASHBOARD_SECTION_IDS]);
-  assert.equal(Object.keys(SECTION_ACCESS).length, 21);
+  assert.equal(Object.keys(SECTION_ACCESS).length, 22);
 
   for (const section of DASHBOARD_SECTION_IDS) {
     const definition = SECTION_ACCESS[section];
@@ -186,6 +186,23 @@ test("category.view sem product.view não monta Cardápio nem suas queries", () 
       .allowed,
     true,
   );
+});
+
+test("Divulgação funciona sem IA e conserva as autoridades de catálogo e relatórios", async () => {
+  const owner = context(["branch.manage", "product.view"], { releaseCapabilities: { AI_MODE: "off" } });
+  assert.equal(sectionAccessDecision("marketing", owner).allowed, true);
+  assert.ok(authorizedMobileSections(owner).includes("marketing"));
+  assert.equal(sectionAllowsQuery("marketing", "results", owner), false);
+  assert.equal(sectionAllowsAction("marketing", "catalog-import", owner), false);
+  assert.equal(sectionAllowsAction("marketing", "campaign-manage", owner), true);
+  for (const permissions of [[], ["settings.manage", "product.view"], ["branch.manage"], ["report.view"]]) {
+    const denied = context(permissions);
+    assert.equal(sectionAccessDecision("marketing", denied).allowed, false);
+    await assert.rejects(loadSectionModule("marketing", denied), /Forbidden dashboard section/);
+  }
+  const full = context([...owner.permissions, "report.view", "product.manage"]);
+  assert.equal(sectionAllowsQuery("marketing", "results", full), true);
+  assert.equal(sectionAllowsAction("marketing", "catalog-import", full), true);
 });
 
 test("ingredient.view sem inventory.view fecha; inventory.view sozinho abre o contrato real", () => {

@@ -12,6 +12,7 @@ export const SECTION_LOADERS = Object.freeze({
   menu: () => import("../components/menu/MenuCenter"),
   inventory: () => import("../components/inventory/InventoryCenter"),
   customers: () => import("../components/customers/CustomersCenter"),
+  marketing: () => import("../features/marketing/MarketingWorkspace"),
   reservations: () => import("../components/reservations/ReservationsCenter"),
   alerts: () => import("../components/alerts/AlertsCenter"),
   reports: () => import("../components/reports/ReportsCenter"),

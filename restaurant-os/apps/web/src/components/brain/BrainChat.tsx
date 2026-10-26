@@ -1,5 +1,6 @@
 import { DialogPresence, DialogSurface } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
+import type { ChatDraftHandoff } from "../../lib/chat-draft-handoff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   chatHistoryState,
@@ -240,6 +241,7 @@ export function BrainChat({
   memoryScope,
   onOpenTable,
   initialQuestion,
+  draftHandoff,
   askNonce = 0,
   home = null,
   userName = null,
@@ -254,6 +256,8 @@ export function BrainChat({
    * ter de escrever de novo aqui dentro.
    */
   initialQuestion?: string | null;
+  /** One-shot, identity-bound text supplied only while this chat is visible. */
+  draftHandoff?: ChatDraftHandoff | null;
   /**
    * Muda a cada pergunta enviada pela barra. E um contador, e nao o texto, que
    * dispara o envio — senao perguntar duas vezes a MESMA coisa (comum quando a
@@ -895,6 +899,12 @@ export function BrainChat({
   const sendRef = useRef(send);
   sendRef.current = send;
   const firedNonceRef = useRef(-1);
+  useEffect(() => {
+    const text = draftHandoff?.take();
+    if (!text) return;
+    setDraft((current) => current ? `${current}\n\n${text}` : text);
+    if (!activeRequestIdRef.current) textareaRef.current?.focus({ preventScroll: true });
+  }, [draftHandoff]);
   useEffect(() => {
     if (firedNonceRef.current === askNonce) return;
     const question = initialQuestion?.trim();
