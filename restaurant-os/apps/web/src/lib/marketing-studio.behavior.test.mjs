@@ -552,8 +552,15 @@ test("quantity and dates reject coercion and never invent a price", () => {
   assert.equal(result.quantityLimit, 20); assert.equal(Object.hasOwn(result, "priceCents"), false);
   assert.throws(() => model.marketingInput({ ...form, startsAt: "2026-10-27T12:00", endsAt: "2026-10-26T12:00" }, context));
 });
+function urlWithSyntheticCredentials(value) {
+  const url = new URL(value);
+  url.username = "synthetic-user";
+  url.password = "synthetic-password";
+  return url.href;
+}
+
 test("untrusted image/link protocols and credentials never enter rendering", () => {
-  for (const value of ["javascript:alert(1)", "data:image/svg+xml,x", "https://user:password@example.com/x", "http://example.com/x", "/relative"]) assert.equal(model.marketingHttpsUrl(value), null);
+  for (const value of ["javascript:alert(1)", "data:image/svg+xml,x", urlWithSyntheticCredentials("https://example.com/x"), "http://example.com/x", "/relative"]) assert.equal(model.marketingHttpsUrl(value), null);
   assert.equal(model.marketingHttpsUrl("https://example.com/photo.webp"), "https://example.com/photo.webp");
 });
 test("HTTP share links are local-only and development-only; photos remain HTTPS-only", () => {
@@ -564,7 +571,7 @@ test("HTTP share links are local-only and development-only; photos remain HTTPS-
     assert.equal(model.marketingPublicLink(value), null);
     assert.equal(model.marketingHttpsUrl(value), null);
   }
-  for (const value of ["http://example.com/pedir", "http://localhost.example.com/x", "http://127.0.0.2/x", "http://user:secret@localhost/x", "https://user:secret@example.com/x", "javascript:alert(1)"])
+  for (const value of ["http://example.com/pedir", "http://localhost.example.com/x", "http://127.0.0.2/x", urlWithSyntheticCredentials("http://localhost/x"), urlWithSyntheticCredentials("https://example.com/x"), "javascript:alert(1)"])
     for (const development of [false, true]) assert.equal(model.marketingPublicLink(value, development), null);
   assert.equal(model.marketingPublicLink("https://example.com/pedir", false), "https://example.com/pedir");
 });

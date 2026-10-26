@@ -1,32 +1,48 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import * as money from '@restaurant-os/money-core';
-import * as media from './src/state/product-media.ts';
 import * as direct from './src/public-response-schemas.ts';
 
 const ts = createRequire(import.meta.url)('typescript');
-const source = readFileSync(new URL('./src/public-response-schemas.ts', import.meta.url), 'utf8');
+const sourceUrl = new URL('./src/public-response-schemas.ts', import.meta.url);
+const source = readFileSync(sourceUrl, 'utf8');
 
 // Substitute only Vite's environment, then execute the actual module with its
 // real dependencies. No copied validators and no production validation stubs.
-function compile(dev) {
+async function compile(dev) {
   const text = source.replaceAll('import.meta.env', JSON.stringify({ DEV: dev }));
   const output = ts.transpileModule(text, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+    // The temporary module lives outside the project: preserve real dependency
+    // resolution by making emitted runtime imports absolute, never mocking them.
+    transformers: { after: [(context) => (root) => ts.visitNode(root, function visit(node) {
+      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+        const name = node.moduleSpecifier.text;
+        const url = name.startsWith('.') ? new URL(name, sourceUrl).href : import.meta.resolve(name);
+        return context.factory.updateImportDeclaration(node, node.modifiers, node.importClause,
+          context.factory.createStringLiteral(url), node.attributes);
+      }
+      return ts.visitEachChild(node, visit, context);
+    })] },
   }).outputText;
-  const exports = {};
-  new Function('require', 'exports', output)((name) => {
-    if (name === '@restaurant-os/money-core') return money;
-    if (name === './state/product-media.ts') return media;
-    throw new Error(`Unexpected schema dependency: ${name}`);
-  }, exports);
-  return exports;
+  const directory = await mkdtemp(join(tmpdir(), 'mawall-schema-diagnostics-'));
+  try {
+    const file = join(directory, 'schemas.mjs');
+    await writeFile(file, output, 'utf8');
+    return await import(pathToFileURL(file).href);
+  } finally {
+    await rm(directory, { recursive: true, force: true, maxRetries: 3 });
+  }
 }
 
-const development = compile(true);
-const production = compile(false);
+const development = await compile(true);
+const production = await compile(false);
 const now = '2026-10-26T12:00:00.000Z';
 const fixtures = {
   sessionResponseV1: { cartSession: 'fixture' },
