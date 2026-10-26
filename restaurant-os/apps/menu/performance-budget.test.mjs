@@ -260,9 +260,16 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 // A regra historica de pagar crescimento com cortes continua; esta decisao
 // aprova apenas este incremento. Loja 209.744 B, entrada, CSS, fontes da
 // loja/portal e a propria medicao permanecem inalterados.
+//
+// EXCECAO ESTREITA DE 25/10/2026, AUTORIZADA EXPRESSAMENTE PELO DONO:
+// "Autorizar apenas +94 bytes" para as correcoes de seguranca. Somente
+// storeJs passa de 209.744 para o medido EXATO de 209.838 B Brotli Q11
+// normalizado (+0,045%), sem margem adicional. Todos os outros limites,
+// a medicao e as protecoes de seguranca permanecem iguais. A regra de
+// compensar crescimentos futuros com cortes continua valendo.
 const LIMITS = {
   entryJs: 128 * 1024,
-  storeJs: 209_744,
+  storeJs: 209_838,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,

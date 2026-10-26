@@ -20,7 +20,7 @@
     "release:sign": "node scripts/sign-release-manifest.mjs"
   },
   "devDependencies": {
-    "electron": "44.4.4",
+    "electron": "44.9.1",
     "electron-builder": "26.16.1"
   },
   "build": {

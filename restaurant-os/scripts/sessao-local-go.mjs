@@ -108,7 +108,7 @@ export const PRODUCAO = Object.freeze({
   pixRealPaymentId: "180817615060",
 });
 
-export const TOOLCHAIN = Object.freeze({ node: "v22.23.3", pnpm: "11.26.0" });
+export const TOOLCHAIN = Object.freeze({ node: "v22.23.4", pnpm: "11.26.0" });
 
 /** A mesma imagem do servico `postgres` do docker-compose.yml. */
 const IMAGEM_PSQL = "postgres:16-alpine";

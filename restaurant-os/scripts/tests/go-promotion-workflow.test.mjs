@@ -149,7 +149,7 @@ test("toolchain, dependencies and Railway binary are supply-chain pinned", () =>
     /actions\/setup-node@820762786026740c76f36085b0efc47a31fe5020/u,
   );
   assert.match(workflow, /^ {10}version: 11\.26\.0$/mu);
-  assert.match(workflow, /^ {10}node-version: 22\.23\.3$/mu);
+  assert.match(workflow, /^ {10}node-version: 22\.23\.4$/mu);
   const install = step(
     "Install verifier dependencies without lifecycle scripts",
   );

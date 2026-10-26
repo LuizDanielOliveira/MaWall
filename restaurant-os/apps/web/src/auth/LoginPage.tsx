@@ -46,7 +46,8 @@ function retryDeadline(cause: unknown) {
 }
 
 export function LoginPage() {
-  const { login, completeMfaLogin, clearAuthMessages, loading, error, notice } =
+  const { login, completeMfaLogin, clearAuthMessages, loading, error, notice,
+    logout, logoutIntent, logoutInFlight } =
     useAuth();
   const { t, i18n } = useTranslation();
   const [recent, setRecent] = useState(readRememberedAccount);
@@ -263,7 +264,7 @@ export function LoginPage() {
           : firstName
             ? t("auth.loginV5.recentTitle", { name: firstName })
             : t("auth.login.submit");
-  const pending = loading || recovery.pending;
+  const pending = loading || recovery.pending || logoutInFlight || logoutIntent?.status === "pending";
 
   return (
     <AuthLayout stage={view}>
@@ -297,6 +298,21 @@ export function LoginPage() {
             </p>
           )}
         </header>
+
+        {logoutIntent && logoutIntent.status !== "confirmed" && (
+          <div className="login-confirmation">
+            <p className="login-message is-error" role="alert">
+              {t(logoutInFlight ? "auth.session.logoutPending" : "auth.session.logoutUnconfirmed")}
+            </p>
+            {!logoutIntent.durable && (
+              <p className="login-message is-error">{t("auth.session.logoutStorageUnavailable")}</p>
+            )}
+            <button type="button" className="login-link" onClick={logout}
+              disabled={logoutInFlight || loading}>
+              {t("auth.session.retryLogout")}
+            </button>
+          </div>
+        )}
 
         {view === "sent" ? (
           <div className="login-confirmation">

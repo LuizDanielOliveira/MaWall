@@ -79,6 +79,8 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
     BackgroundWorker
   >();
   private schedulerBaseline: (() => Date | null) | null = null;
+  private producerGeneration = 0;
+  private readonly observedCompletedAt = new Map<BackgroundJobName, number>();
   private pollTimer: NodeJS.Timeout | null = null;
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private pollInFlight = false;
@@ -128,6 +130,14 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
     deadLetterQueue: DeadLetterQueue,
     schedulerBaseline: () => Date | null,
   ): void {
+    this.producerGeneration += 1;
+    this.observedCompletedAt.clear();
+    this.snapshot = {
+      ...this.snapshot,
+      state: 'pending',
+      ready: false,
+      lastSuccessfulProbeAt: null,
+    };
     this.queues.clear();
     for (const [name, queue] of queues) this.queues.set(name, queue);
     this.queue = [...this.queues.values()][0] ?? null;
@@ -243,6 +253,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
   }
 
   private async refresh(): Promise<void> {
+    const producerGeneration = this.producerGeneration;
     const queues =
       this.queues.size > 0
         ? [...this.queues]
@@ -329,6 +340,8 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
         this.watermarks.lastCompletedAt(durableJobNames),
       ]);
 
+      // Um poll da origem anterior nao pode repovoar o cache apos reattach.
+      if (producerGeneration !== this.producerGeneration) return;
       const queueDepth = {
         waiting: sum(queueSnapshots, (item) => item.counts.wait ?? 0),
         active: sum(queueSnapshots, (item) => item.counts.active ?? 0),
@@ -452,6 +465,7 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
       };
       this.publishMetrics();
     } catch (error) {
+      if (producerGeneration !== this.producerGeneration) return;
       this.snapshot = {
         ...this.snapshot,
         state: 'down',
@@ -528,16 +542,36 @@ export class BackgroundJobsObservabilityService implements OnModuleDestroy {
           }
           const completedAt =
             job.finishedOn ?? job.processedOn ?? job.timestamp;
-          if (!Number.isFinite(completedAt)) return latest;
+          if (
+            !Number.isFinite(completedAt) ||
+            completedAt <= 0 ||
+            completedAt > now
+          )
+            return latest;
           return latest === null ? completedAt : Math.max(latest, completedAt);
         },
         null,
       );
+      // A amostra do BullMQ e movel: sair dos ultimos 200 nao apaga um
+      // sucesso ja observado. Guardamos apenas nomes das definicoes acima,
+      // sem renovar o instante a cada poll e sem mudar execucao ou redrive.
+      let observedCompletion = this.observedCompletedAt.get(definition.name);
+      if (observedCompletion !== undefined && observedCompletion > now) {
+        this.observedCompletedAt.delete(definition.name);
+        observedCompletion = undefined;
+      }
+      if (retainedCompletion !== null) {
+        observedCompletion = Math.max(
+          observedCompletion ?? 0,
+          retainedCompletion,
+        );
+        this.observedCompletedAt.set(definition.name, observedCompletion);
+      }
       const durableCompletion = completedWatermarks
         .get(definition.name)
         ?.getTime();
       const completionCandidates = [
-        retainedCompletion,
+        observedCompletion,
         durableCompletion,
       ].filter(
         (value): value is number =>

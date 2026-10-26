@@ -1,5 +1,7 @@
 import { Logger } from '@nestjs/common';
 import webpush from 'web-push';
+import { createECDH, randomBytes } from 'node:crypto';
+import * as publicRequests from '../security/public-https-download';
 import { WebPushTransport } from './alert-push.transport';
 
 /**
@@ -32,7 +34,8 @@ describe('WebPushTransport', () => {
   afterAll(() => jest.restoreAllMocks());
 
   function linhas(espiao: jest.SpyInstance): Record<string, unknown>[] {
-    return espiao.mock.calls.map(
+    const calls = espiao.mock.calls as unknown[][];
+    return calls.map(
       (chamada) => JSON.parse(String(chamada[0])) as Record<string, unknown>,
     );
   }
@@ -186,5 +189,92 @@ describe('WebPushTransport', () => {
 
     expect(serializado).not.toContain(chaves.publicKey);
     expect(serializado).not.toContain(chaves.privateKey);
+  });
+
+  describe('delivery network boundary', () => {
+    const body = {
+      title: 'synthetic',
+      body: 'private alert text',
+      alertId: 'a',
+      branchId: 'b',
+      severity: 'CRITICAL',
+    };
+    const request = jest.spyOn(publicRequests, 'requestPublicHttps');
+
+    function configured() {
+      const keys = webpush.generateVAPIDKeys();
+      return montar({
+        VAPID_PUBLIC_KEY: keys.publicKey,
+        VAPID_PRIVATE_KEY: keys.privateKey,
+        VAPID_SUBJECT: 'mailto:test@example.com',
+      });
+    }
+
+    function subscription(endpoint = 'https://push.example/subscription') {
+      const clientKey = createECDH('prime256v1');
+      clientKey.generateKeys();
+      return {
+        endpoint,
+        p256dh: clientKey.getPublicKey().toString('base64url'),
+        auth: randomBytes(16).toString('base64url'),
+      };
+    }
+
+    it.each([
+      'https://127.0.0.1/push',
+      'https://[::ffff:7f00:1]/push',
+      'http://169.254.169.254/push',
+    ])(
+      'blocks a stored private subscription %s without dispatch',
+      async (endpoint) => {
+        expect(await configured().enviar(subscription(endpoint), body)).toBe(
+          'FALHOU',
+        );
+        expect(request).not.toHaveBeenCalled();
+      },
+    );
+
+    it('uses real Web Push encryption and bounded public delivery', async () => {
+      request.mockResolvedValue({ bytes: Buffer.alloc(0), contentType: null });
+      expect(await configured().enviar(subscription(), body)).toBe('ENTREGUE');
+      const [input, limits] = request.mock.calls[0];
+      expect(input.method).toBe('POST');
+      expect(input.url).toBe('https://push.example/subscription');
+      expect(input.headers).toMatchObject({
+        'Content-Encoding': 'aes128gcm',
+        TTL: 900,
+        Urgency: 'high',
+      });
+      expect(input.body).toBeInstanceOf(Buffer);
+      expect(input.body?.includes(Buffer.from(body.body))).toBe(false);
+      expect(limits).toEqual({ timeoutMs: 10_000, maxBytes: 64 * 1024 });
+    });
+
+    it.each([404, 410])(
+      'keeps dead subscription cleanup for HTTP %i',
+      async (status) => {
+        request.mockRejectedValue(
+          new publicRequests.PublicDownloadError('DOWNLOAD_HTTP_ERROR', status),
+        );
+        expect(await configured().enviar(subscription(), body)).toBe(
+          'INSCRICAO_MORTA',
+        );
+      },
+    );
+
+    it.each([
+      'DOWNLOAD_URL_BLOCKED',
+      'DOWNLOAD_TIMEOUT',
+      'DOWNLOAD_TOO_LARGE',
+    ] as const)(
+      'treats %s as delivery failure without leaking endpoint or payload',
+      async (code) => {
+        request.mockRejectedValue(new publicRequests.PublicDownloadError(code));
+        expect(await configured().enviar(subscription(), body)).toBe('FALHOU');
+        const log = JSON.stringify(linhas(aviso));
+        expect(log).not.toContain('push.example');
+        expect(log).not.toContain(body.body);
+      },
+    );
   });
 });

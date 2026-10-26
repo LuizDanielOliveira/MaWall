@@ -14,6 +14,7 @@ import {
 } from './channel-finance.service';
 import type { JwtPayload } from '../auth/auth.types';
 import type { IfoodSale } from './adapters/ifood.adapter';
+import * as publicDownloads from '../security/public-https-download';
 
 /**
  * Financeiro do canal lido do parceiro (homologacao Financial).
@@ -1078,6 +1079,53 @@ describe('salesReportToCsv', () => {
     expect(row[14]).toBe('-6.09');
     expect(row[17]).toBe('-1.09');
   });
+});
+
+describe('reconciliation download boundary', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  function target() {
+    return buildHarness({}).service as unknown as {
+      downloadSummary: (
+        url: string,
+      ) => Promise<{ summary: unknown; summaryReason: string | null }>;
+    };
+  }
+
+  it('blocks a private HTTPS provider URL before making a request', async () => {
+    expect(
+      await target().downloadSummary('https://169.254.169.254/file.csv'),
+    ).toEqual({ summary: null, summaryReason: 'DOWNLOAD_URL_BLOCKED' });
+  });
+
+  it('reads signed public gzip files with byte and total time limits', async () => {
+    const download = jest
+      .spyOn(publicDownloads, 'downloadPublicHttps')
+      .mockResolvedValue({
+        bytes: gzipSync(Buffer.from(CSV_HEADER + '\n')),
+        contentType: 'application/gzip',
+      });
+    const url = 'https://storage.example/file.csv.gz?signature=synthetic';
+    const result = await target().downloadSummary(url);
+    expect(result.summaryReason).toBeNull();
+    expect(result.summary).not.toBeNull();
+    expect(download).toHaveBeenCalledWith(url, {
+      maxBytes: 20 * 1024 * 1024,
+      timeoutMs: 20_000,
+    });
+  });
+
+  it.each(['DOWNLOAD_TOO_LARGE', 'DOWNLOAD_TIMEOUT'] as const)(
+    'returns %s without a misleading summary',
+    async (code) => {
+      jest
+        .spyOn(publicDownloads, 'downloadPublicHttps')
+        .mockRejectedValue(new publicDownloads.PublicDownloadError(code));
+      expect(
+        await target().downloadSummary('https://storage.example/file.csv'),
+      ).toEqual({ summary: null, summaryReason: code });
+    },
+  );
 });
 
 describe('decodeReconciliationBuffer com teto do inflado', () => {

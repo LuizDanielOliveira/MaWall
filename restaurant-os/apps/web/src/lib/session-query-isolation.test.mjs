@@ -35,7 +35,8 @@ test("auth lifecycle invokes isolation for login, MFA, logout and reauthenticati
   );
   const calls = source.match(/isolateSessionQueries\(\)/g) ?? [];
   assert.ok(calls.length >= 6, `expected isolation across auth transitions, found ${calls.length}`);
-  assert.match(source, /const logout = useCallback\([\s\S]*?isolateSessionQueries\(\)/);
+  assert.match(source, /const logout = useCallback\([\s\S]*?clearLocalSession\(\)/);
+  assert.match(source, /const clearLocalSession = useCallback\(\(\) => \{\s*isolateSessionQueries\(\)/);
   assert.match(source, /const requireReauthentication = useCallback\([\s\S]*?isolateSessionQueries\(\)/);
   assert.match(source, /const completeMfaLogin = useCallback\([\s\S]*?isolateSessionQueries\(\)/);
 

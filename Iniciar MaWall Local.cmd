@@ -1,10 +1,10 @@
 @echo off
 setlocal
 cd /d "%~dp0restaurant-os"
-set "MAWALL_NODE_BIN=%LOCALAPPDATA%\fnm\node-versions\v22.23.3\installation"
-if not exist "%MAWALL_NODE_BIN%\node.exe" set "MAWALL_NODE_BIN=%CD%\.tools\node-v22.23.3-win-x64"
+set "MAWALL_NODE_BIN=%LOCALAPPDATA%\fnm\node-versions\v22.23.4\installation"
+if not exist "%MAWALL_NODE_BIN%\node.exe" set "MAWALL_NODE_BIN=%CD%\.tools\node-v22.23.4-win-x64"
 if not exist "%MAWALL_NODE_BIN%\node.exe" (
-  echo Node 22.23.3 nao foi encontrado. Prepare o ambiente local do MaWall.
+  echo Node 22.23.4 nao foi encontrado. Prepare o ambiente local do MaWall.
   pause
   exit /b 1
 )

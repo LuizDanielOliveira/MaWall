@@ -12,7 +12,7 @@
 // do Windows perde esses links, e o app sai "danificado". Por isso o app é copiado para o disco
 // do contêiner, montado, assinado e zipado lá; só os zips prontos saem para dist/.
 //
-// No contêiner (node:22-bookworm fixado por digest), em ordem:
+// No contêiner (node:22.23.4-bookworm fixado por digest), em ordem:
 //   1. `npm ci` instala electron-builder e electron pelo package-lock.json versionado em
 //      build/mac-builder/ (as versões repetem as do package.json; a árvore inteira, com
 //      integridade de cada pacote, fica fixada), sem o binário Linux do Electron
@@ -42,7 +42,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const IMAGE = process.env.MAWALL_MAC_IMAGE
-  || 'node:22-bookworm@sha256:363e1587494626837fa7f9a23bdb453d13b0ff3c67c705c2805cfc69c2d2fad7';
+  || 'node:22.23.4-bookworm@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384';
 const CACHE_VOLUME = 'mawall-desktop-mac-cache';
 // Manifesto e lockfile das ferramentas do build, relativos à raiz do app (apps/desktop). O
 // pnpm-lock.yaml do monorepo não serve aqui: o build roda com npm, no Linux do contêiner, numa

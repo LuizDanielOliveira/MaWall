@@ -27,9 +27,4 @@ export const reviewApi = {
       method: 'POST', headers: { 'Idempotency-Key': attempt.key }, body: JSON.stringify(attempt.body),
     }, { retry: false, signal, schema: reviewSchema });
   },
-  /** Explicit recovery read, only from the terminal review screen; no polling. */
-  async received(slug: string, token: string, signal?: AbortSignal): Promise<ReviewReceipt | null> {
-    const eligibility = await reviewApi.receivedEligibility(slug, token, signal);
-    return eligibility.review ? { rating: eligibility.review.rating, tags: [], thanksPoints: eligibility.review.thanksPoints ?? 0 } : null;
-  },
 };

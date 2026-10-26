@@ -516,6 +516,204 @@ describe('BackgroundJobsObservabilityService', () => {
     await service.shutdown();
   });
 
+  describe('sucesso observado fora da janela movel de conclusoes', () => {
+    function observedCycle(name = BackgroundJobName.CardMachineInboxSync) {
+      const service = new BackgroundJobsObservabilityService(
+        config(
+          Object.fromEntries(
+            BACKGROUND_JOB_DEFINITIONS.filter(
+              (definition) => definition.name !== name,
+            ).map((definition) => [definition.enabledConfigKey, 'false']),
+          ),
+        ) as never,
+        new MetricsService(),
+        watermarks() as never,
+      );
+      const completedAt = now - 4 * 60_000;
+      const fixture = queues(0, [
+        {
+          name,
+          finishedOn: completedAt,
+          timestamp: completedAt,
+          returnvalue: { executed: true },
+        },
+      ]);
+      fixture.redis.zrangebyscore.mockImplementation(() =>
+        Promise.resolve(['worker-a', String(Date.now() + 10_000)]),
+      );
+      service.attachProducer(
+        fixture.main as never,
+        fixture.dlq as never,
+        () => new Date(now - 40 * 60_000),
+      );
+      const loseSample = () =>
+        fixture.main.getJobs.mockImplementation((types: string[]) =>
+          Promise.resolve(
+            types.includes('completed')
+              ? Array.from({ length: 200 }, (_, index) => ({
+                  name: BackgroundJobName.ProjectionCatchUp,
+                  timestamp: Date.now() - index,
+                  finishedOn: Date.now() - index,
+                  returnvalue: { executed: true },
+                }))
+              : [],
+          ),
+        );
+      return { service, ...fixture, completedAt, loseSample };
+    }
+
+    it.each([
+      BackgroundJobName.CardMachineInboxSync,
+      BackgroundJobName.PublicOrderExpire,
+      BackgroundJobName.PaymentReconcile,
+      BackgroundJobName.LoyaltyReconcile,
+    ])(
+      'preserva %s observado entre polls, mas reprova atraso real sem renovar a idade',
+      async (name) => {
+        const { service, loseSample, completedAt } = observedCycle(name);
+        await service.refreshNow();
+        expect(service.status()).toMatchObject({ ready: true });
+        loseSample();
+        jest.setSystemTime(now + 60_000);
+        await service.refreshNow();
+        expect(service.status()).toMatchObject({
+          ready: true,
+          schedulerLagSeconds: { [name]: 0 },
+        });
+        jest.setSystemTime(now + 16 * 60_000);
+        await service.refreshNow();
+        expect(service.status()).toMatchObject({
+          ready: false,
+          schedulerLagSeconds: {
+            [name]: (Date.now() - completedAt - 300_000) / 1000,
+          },
+        });
+        await service.shutdown();
+      },
+    );
+
+    it.each([false, true])(
+      'ignora conclusao futura sem clamp e executed=%s nao fabrica sucesso',
+      async (executed) => {
+        const { service, main } = observedCycle();
+        main.getJobs.mockImplementation(() =>
+          Promise.resolve([
+            {
+              name: BackgroundJobName.CardMachineInboxSync,
+              timestamp: now + 60_000,
+              finishedOn: now + 60_000,
+              returnvalue: { executed },
+            },
+          ]),
+        );
+        await service.refreshNow();
+        expect(service.status()).toMatchObject({ ready: false });
+        jest.setSystemTime(now + 30_000);
+        await service.refreshNow();
+        expect(service.status()).toMatchObject({ ready: false });
+        await service.shutdown();
+      },
+    );
+
+    it('resultado nao executado nao renova sucesso antigo e erros ou snapshot stale continuam reprovando', async () => {
+      const { service, main, loseSample } = observedCycle();
+      await service.refreshNow();
+      loseSample();
+      main.getJobs.mockRejectedValueOnce(new Error('probe unavailable'));
+      await service.refreshNow();
+      expect(service.status()).toMatchObject({ state: 'down', ready: false });
+      await service.refreshNow();
+      expect(service.status()).toMatchObject({ ready: true });
+      expect(service.status(now + 16_000)).toMatchObject({
+        state: 'stale',
+        ready: false,
+      });
+      jest.setSystemTime(now + 16 * 60_000);
+      main.getJobs.mockImplementation(() =>
+        Promise.resolve([
+          {
+            name: BackgroundJobName.CardMachineInboxSync,
+            timestamp: Date.now(),
+            finishedOn: Date.now(),
+            returnvalue: { executed: false, reason: 'superseded' },
+          },
+        ]),
+      );
+      await service.refreshNow();
+      expect(service.status()).toMatchObject({ ready: false });
+      await service.shutdown();
+    });
+
+    it('reattach descarta o sucesso da origem anterior', async () => {
+      const { service } = observedCycle();
+      await service.refreshNow();
+      const replacement = queues(0, []);
+      service.attachProducer(
+        replacement.main as never,
+        replacement.dlq as never,
+        () => new Date(now - 40 * 60_000),
+      );
+      await service.refreshNow();
+      expect(service.status()).toMatchObject({ ready: false });
+      await service.shutdown();
+    });
+
+    it.each(['resolve', 'reject'] as const)(
+      'poll antigo que termina com %s apos reattach nao substitui a nova origem',
+      async (outcome) => {
+        const { service, main } = observedCycle();
+        await service.refreshNow();
+        let resolveOld!: (value: Array<Record<string, unknown>>) => void;
+        let rejectOld!: (reason: Error) => void;
+        const pending = new Promise<Array<Record<string, unknown>>>(
+          (resolve, reject) => {
+            resolveOld = resolve;
+            rejectOld = reject;
+          },
+        );
+        main.getJobs.mockImplementationOnce(() => pending);
+        const oldPoll = service.refreshNow();
+        await Promise.resolve();
+        const replacement = queues(0, [
+          {
+            name: BackgroundJobName.CardMachineInboxSync,
+            timestamp: now,
+            finishedOn: now,
+            returnvalue: { executed: true },
+          },
+        ]);
+        replacement.main.getMetrics.mockImplementation(() =>
+          Promise.resolve({ meta: { count: 600 } }),
+        );
+        service.attachProducer(
+          replacement.main as never,
+          replacement.dlq as never,
+          () => new Date(now - 40 * 60_000),
+        );
+        await service.refreshNow();
+        if (outcome === 'resolve') resolveOld([]);
+        else rejectOld(new Error('old origin unavailable'));
+        await oldPoll;
+        expect(service.status()).toMatchObject({
+          ready: true,
+          state: 'up',
+          completedTotal: 600,
+        });
+        await service.shutdown();
+      },
+    );
+
+    it('recuo do relogio invalida timestamp antes aceito que agora esta no futuro', async () => {
+      const { service, loseSample } = observedCycle();
+      await service.refreshNow();
+      loseSample();
+      jest.setSystemTime(now - 5 * 60_000);
+      await service.refreshNow();
+      expect(service.status()).toMatchObject({ ready: false });
+      await service.shutdown();
+    });
+  });
+
   it('nao deixa restart mascarar watermark duravel atrasado', async () => {
     const durable = watermarks(
       new Map([

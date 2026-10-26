@@ -11,7 +11,7 @@ const environment = {
   browser: "Chromium 148.0.0.0",
   platform: "win32",
   architecture: "x64",
-  node: "v22.23.3",
+  node: "v22.23.4",
   viewport: { width: 1440, height: 1000 },
   sourceSha: "a".repeat(40),
   trackedPatchSha256: "b".repeat(64),

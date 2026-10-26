@@ -5,7 +5,7 @@
   "description": "Ferramentas do build do Mac (scripts/package-mac.mjs), instaladas com npm ci dentro do contêiner. As versões repetem as devDependencies de apps/desktop/package.json; os testes conferem.",
   "license": "UNLICENSED",
   "devDependencies": {
-    "electron": "44.4.4",
+    "electron": "44.9.1",
     "electron-builder": "26.16.1"
   }
 }

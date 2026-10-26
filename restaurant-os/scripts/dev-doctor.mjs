@@ -7,6 +7,10 @@ import {
   inspectKeyConfiguration,
   inspectLocalEndpoint,
 } from "./lib/doctor-config.mjs";
+import {
+  inspectApiEnvironmentSchema,
+  localDevelopmentEnvironment,
+} from "./lib/local-development-environment.mjs";
 
 const root = new URL("../", import.meta.url);
 const pkg = JSON.parse(readFileSync(new URL("package.json", root), "utf8"));
@@ -62,6 +66,19 @@ if (existsSync(envFile)) {
 } else add("api-env-file", "missing");
 const effective = { ...configured, ...process.env };
 report.checks.push(...inspectKeyConfiguration(effective));
+try {
+  localDevelopmentEnvironment("", effective);
+  add("local-bootstrap-target", "pass");
+} catch {
+  add("local-bootstrap-target", "invalid", {
+    reason: "DEVELOPMENT_COMPOSE_TARGET_REQUIRED",
+  });
+}
+const schema = await inspectApiEnvironmentSchema(effective);
+add("api-env-schema", schema.valid ? "pass" : "invalid", {
+  fields: schema.fields,
+  ...(schema.reason ? { reason: schema.reason } : {}),
+});
 
 const docker = await runBounded(
   "docker",

@@ -51,3 +51,15 @@ export function mustChangePassword(user: {
     user.passwordConfiguredAt === null && Boolean(user.provisionalPasswordAt)
   );
 }
+
+/** Existing sessions must obey the same expiry as password login. */
+export function hasExpiredProvisionalCredential(user: {
+  passwordConfiguredAt?: Date | null;
+  provisionalPasswordAt?: Date | null;
+}): boolean {
+  return (
+    user.passwordConfiguredAt === null &&
+    user.provisionalPasswordAt != null &&
+    provisionalCredentialVerdict(user.provisionalPasswordAt) === 'EXPIRED'
+  );
+}

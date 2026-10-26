@@ -52,8 +52,9 @@ import { brazilPhoneDigits } from '../format.ts';
  * `address` confirmado NAO vira entrada da lista sozinho, porque uma etiqueta
  * inventada ("Casa"?) seria mentira em metade dos casos. A primeira ESCRITA
  * grava o envelope v3 na chave nova (`shop:customer:v3`) e apaga a antiga; ate
- * ela acontecer, a chave v2 fica intacta — assim um rollback do bundle
- * encontra a memoria do cliente onde a deixou. Depois da primeira escrita v3
+ * ela acontecer, a chave v2 conserva seu formato e recebe um prazo caso
+ * ainda nao tenha um — assim um rollback tambem respeita o vencimento.
+ * Depois da primeira escrita v3
  * um bundle antigo nao ve mais nada (a chave dele sumiu): e a mesma perda que
  * a expiracao de trinta dias ja impoe, e o cliente redigita nome e telefone.
  */
@@ -90,7 +91,7 @@ export type MemoryStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** A chave do envelope v3. */
 const KEY = 'shop:customer:v3';
-/** A chave do envelope v2 — so lida (e apagada na primeira escrita v3). */
+/** A chave v2 recebe prazo na leitura e sai na primeira escrita v3. */
 const LEGACY_KEY = 'shop:customer:v2';
 
 /** Teto da agenda de enderecos. Ver o cabecalho: tres, e nao mais. */
@@ -156,25 +157,17 @@ function deviceStorage(): MemoryStore | null {
 }
 
 /**
- * O envelope venceu?
- *
- * SEM CARIMBO NAO VENCE, e isso e deliberado: todo aparelho que gravou antes
- * de 02/09/2026 tem envelope sem `expiresAt`, e apagar a identidade de todo
- * mundo no dia do deploy faria o cliente recorrente redigitar tudo por causa
- * de uma mudanca que ele nao pediu. A primeira escrita seguinte carimba, e a
- * partir dali o prazo vale. Mesma promocao silenciosa que o historico faz com
- * o formato antigo (`order-history.ts`).
- *
- * Carimbo ILEGIVEL (texto, NaN, negativo) tambem nao vence pelo mesmo motivo
- * de sempre neste modulo: campo malformado nao pode virar tela quebrada. Quem
- * o reescrever o conserta.
+ * Um legado sem prazo recebe trinta dias a partir da escrita conhecida ou,
+ * sem essa referencia, da primeira leitura. O prazo e persistido antes de
+ * devolver a identidade: abrir a loja novamente nao pode renova-lo.
  */
-function expired(record: Record<string, unknown>, now: number): boolean {
+function expiryOf(record: Record<string, unknown>, now: number): number {
   const expiresAt = record.expiresAt;
-  if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) {
-    return false;
-  }
-  return now >= expiresAt;
+  if (typeof expiresAt === 'number' && Number.isFinite(expiresAt)) return expiresAt;
+  const savedAt = record.savedAt;
+  const start = typeof savedAt === 'number' && Number.isFinite(savedAt) && savedAt >= 0 && savedAt <= now
+    ? savedAt : now;
+  return start + CUSTOMER_TTL_MS;
 }
 
 function textOf(value: unknown, max: number): string {
@@ -286,18 +279,30 @@ export function readCustomer(
       if (!record) continue;
       const memory = memoryOf(record, version);
       if (!memory) return EMPTY_CUSTOMER;
-      if (expired(record, now)) {
+      const expiresAt = expiryOf(record, now);
+      if (now >= expiresAt) {
         // Vencido NAO e so "nao devolver": a chave sai do aparelho na mesma
         // leitura. Devolver vazio e deixar o nome no disco seria trocar o
         // sintoma pelo silencio — a PII continuaria la para o proximo dono do
         // aparelho, so que invisivel para a tela.
-        storage.removeItem(key);
+        // A v2 residual nao pode reaparecer depois de a v3 vencer.
+        forgetCustomer(storage);
         return EMPTY_CUSTOMER;
+      }
+      if (record.expiresAt !== expiresAt) {
+        storage.setItem(key, JSON.stringify({
+          version,
+          ...memory,
+          savedAt: expiresAt - CUSTOMER_TTL_MS,
+          expiresAt,
+        }));
       }
       return memory;
     }
     return EMPTY_CUSTOMER;
   } catch {
+    // JSON ilegivel ou prazo que nao pode ser fixado nao deve reter PII.
+    forgetCustomer(storage);
     return EMPTY_CUSTOMER;
   }
 }
@@ -320,13 +325,11 @@ export function writeCustomer(
   if (!storage) return;
   try {
     if (!remember) {
-      storage.removeItem(KEY);
-      storage.removeItem(LEGACY_KEY);
+      forgetCustomer(storage);
       return;
     }
     const next: CustomerMemory = { ...readCustomer(storage, now), ...patch };
-    // A escrita SEMPRE carimba, e e ela que promove o envelope sem prazo
-    // (escrito antes de 02/09/2026), migra o v2 para o v3 e renova os trinta
+    // A escrita SEMPRE carimba, migra o v2 para o v3 e renova os trinta
     // dias de quem continua pedindo. Mesmo padrao do `rememberOrder`.
     storage.setItem(
       KEY,

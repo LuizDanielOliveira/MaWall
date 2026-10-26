@@ -1,6 +1,11 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import webpush from 'web-push';
+import {
+  parsePublicHttpsUrl,
+  PublicDownloadError,
+  requestPublicHttps,
+} from '../security/public-https-download';
 
 /**
  * O FIO que leva o alerta para fora do sistema.
@@ -201,7 +206,9 @@ export class WebPushTransport extends AlertTransport implements OnModuleInit {
   ): Promise<ResultadoDeEnvio> {
     if (!this.configurado) return 'FALHOU';
     try {
-      await webpush.sendNotification(
+      // Validate again at delivery: old stored subscriptions are untrusted too.
+      parsePublicHttpsUrl(inscricao.endpoint);
+      const details = webpush.generateRequestDetails(
         {
           endpoint: inscricao.endpoint,
           keys: { p256dh: inscricao.p256dh, auth: inscricao.auth },
@@ -211,9 +218,21 @@ export class WebPushTransport extends AlertTransport implements OnModuleInit {
         // ninguem e ainda confunde quem ja resolveu o problema.
         { TTL: 15 * 60, urgency: 'high' },
       );
+      // Keep web-push's encryption/VAPID generation, but bound DNS, TLS and
+      // response consumption and pin the public address before sending.
+      await requestPublicHttps(
+        {
+          url: details.endpoint,
+          method: 'POST',
+          headers: details.headers,
+          body: details.body,
+        },
+        { timeoutMs: 10_000, maxBytes: 64 * 1024 },
+      );
       return 'ENTREGUE';
     } catch (erro) {
-      const status = (erro as { statusCode?: number }).statusCode;
+      const status =
+        erro instanceof PublicDownloadError ? erro.status : undefined;
       // 404/410 e o servico de push dizendo que a inscricao nao existe mais —
       // app desinstalado, permissao revogada, navegador limpo. Nao e falha
       // transitoria: insistir nela e desperdicio permanente.

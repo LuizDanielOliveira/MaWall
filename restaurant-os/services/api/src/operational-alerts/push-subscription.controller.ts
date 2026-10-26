@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -15,6 +16,7 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { PrismaService } from '../database/prisma.service';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { WebPushTransport } from './alert-push.transport';
+import { parsePublicHttpsUrl } from '../security/public-https-download';
 
 /**
  * O aparelho se apresenta para receber alerta fora da tela.
@@ -92,6 +94,11 @@ export class PushSubscriptionController {
   ) {
     if (!user.branchId) {
       return { subscribed: false, reason: 'SEM_FILIAL_ATIVA' };
+    }
+    try {
+      parsePublicHttpsUrl(dto.endpoint);
+    } catch {
+      throw new BadRequestException('A inscricao exige uma URL HTTPS publica.');
     }
 
     // `upsert` pelo endpoint, e nao `create`: o navegador devolve o MESMO

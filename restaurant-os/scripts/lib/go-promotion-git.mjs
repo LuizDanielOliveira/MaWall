@@ -43,8 +43,10 @@ const SECURITY_WORKFLOW_PATH = ".github/workflows/security.yml";
 // pacote saia 0) e seu comentario muda; nenhum outro byte muda desde d3b41261.
 // 29/09/2026: apenas os pins Node 22.23.2 -> 22.23.3 corrigem Undici
 // embarcado (6.28.1). Jobs, condicoes e criterios preservados; SHA dos bytes LF.
+// 25/10/2026: somente seis pins Node 22.23.3 -> 22.23.4 (release de seguranca).
+// Jobs, condicoes e criterios inalterados; digest dos bytes Git LF.
 const TRUSTED_CI_WORKFLOW_SHA256 =
-  "sha256:03a2892e1586e52770f90d455342d6cdfd7306f65a4b75adef7fdd9a09c7abb1";
+  "sha256:b6784f1186892f06105fb4bb63de4d64834b54e415195f998ed3957a97392a83";
 // AUD-01/02 (05/09/2026): o registry usa o parser SARIF testado e deixa de
 // prometer equivalencia CodeQL nao implementada. CodeQL e a recusa de jobs
 // pulados continuam obrigatorios. Hash dos bytes LF de security.yml.
@@ -61,8 +63,9 @@ const TRUSTED_CI_WORKFLOW_SHA256 =
 // Digest dos blobs Git LF revisados em 03b0a1c8; criterios inalterados.
 // 29/09/2026: apenas os pins Node 22.23.2 -> 22.23.3 corrigem Undici
 // embarcado (6.28.1). Jobs, condicoes e criterios preservados; SHA dos bytes LF.
+// 25/10/2026: somente cinco pins Node 22.23.3 -> 22.23.4; mesmos criterios.
 const TRUSTED_SECURITY_WORKFLOW_SHA256 =
-  "sha256:5276176d06a970e611c60c95f3e32f2c9846ccd5a0ab0c4b025be7e7f2a4218d";
+  "sha256:e64a1a734d591dd75e13ddcece180b6d856169798caccfc1bdb0cdb5f7e26993";
 
 export class GoPromotionGitError extends Error {
   constructor(code, problems = []) {

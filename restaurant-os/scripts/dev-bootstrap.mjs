@@ -2,10 +2,14 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import process from "node:process";
+import { parseEnv } from "node:util";
+import {
+  localDevelopmentEnvironment,
+  inspectApiEnvironmentSchema,
+} from "./lib/local-development-environment.mjs";
 
 const projectRoot = new URL("../", import.meta.url);
 const apiEnvironmentFile = new URL("../services/api/.env", import.meta.url);
-const LOCAL_DATABASE_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 const COMPOSE_DATABASE = Object.freeze({
   host: "localhost",
   port: "5432",
@@ -14,6 +18,7 @@ const COMPOSE_DATABASE = Object.freeze({
   password: "restaurant",
 });
 const options = new Set(process.argv.slice(2));
+let childEnvironment = process.env;
 
 /**
  * Chaves AES-256 que o ambiente local precisa ter para os fluxos que selam
@@ -56,7 +61,16 @@ if (unknownOptions.length > 0) {
 
 try {
   await assertLocalDatabaseConfiguration();
+  const schema = await inspectApiEnvironmentSchema(childEnvironment);
+  if (!schema.valid) {
+    throw new Error(
+      `Configuracao da API invalida: ${schema.fields.join(", ") || schema.reason}. Corrija os campos indicados; valores opcionais vazios devem ser omitidos quando o schema exigir. Nenhum valor foi registrado.`,
+    );
+  }
   await ensureDevelopmentMfaKey();
+  childEnvironment = localDevelopmentEnvironment(
+    await readFile(apiEnvironmentFile, "utf8"),
+  );
   await assertDockerIsReady();
 
   log("Subindo PostgreSQL e Redis (volumes existentes serao preservados)...");
@@ -119,9 +133,9 @@ async function ensureDevelopmentMfaKey() {
 
 async function ensureDevelopmentAesKey({ name, versionName, label }) {
   const contents = await readFile(apiEnvironmentFile, "utf8");
-  const nodeEnvironment =
-    readEnvironmentValue(contents, "NODE_ENV") ?? "development";
-  const configuredKey = readEnvironmentValue(contents, name);
+  const effective = localDevelopmentEnvironment(contents);
+  const nodeEnvironment = effective.NODE_ENV ?? "development";
+  const configuredKey = effective[name];
 
   if (configuredKey) {
     if (!/^[a-fA-F0-9]{64}$/.test(configuredKey)) {
@@ -171,35 +185,7 @@ async function assertLocalDatabaseConfiguration() {
     throw error;
   }
 
-  const connectionString = readEnvironmentValue(contents, "DATABASE_URL");
-  if (!connectionString) {
-    throw new Error("DATABASE_URL nao foi definida em services/api/.env.");
-  }
-
-  let url;
-  try {
-    url = new URL(connectionString);
-  } catch {
-    throw new Error("DATABASE_URL de services/api/.env nao e uma URL valida.");
-  }
-
-  const protocolIsPostgres =
-    url.protocol === "postgresql:" || url.protocol === "postgres:";
-  const database = decodeURIComponent(url.pathname.replace(/^\//, ""));
-  const port = url.port || "5432";
-  const matchesCompose =
-    protocolIsPostgres &&
-    LOCAL_DATABASE_HOSTS.has(url.hostname.toLowerCase()) &&
-    port === COMPOSE_DATABASE.port &&
-    database === COMPOSE_DATABASE.database &&
-    decodeURIComponent(url.username) === COMPOSE_DATABASE.user &&
-    decodeURIComponent(url.password) === COMPOSE_DATABASE.password;
-
-  if (!matchesCompose) {
-    throw new Error(
-      "DATABASE_URL nao coincide com o PostgreSQL local de docker-compose.yml. O bootstrap foi interrompido para evitar migrations no banco errado.",
-    );
-  }
+  childEnvironment = localDevelopmentEnvironment(contents);
 
   log(
     `Destino validado: postgresql://${COMPOSE_DATABASE.host}:${COMPOSE_DATABASE.port}/${COMPOSE_DATABASE.database} (credenciais ocultas).`,
@@ -333,9 +319,10 @@ function run(command, args, { capture = false, allowFailure = false } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd: projectRoot,
-      env: process.env,
+      env: childEnvironment,
       stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit",
       shell: false,
+      windowsHide: true,
     });
 
     let stdout = "";
@@ -376,20 +363,7 @@ function run(command, args, { capture = false, allowFailure = false } = {}) {
 }
 
 function readEnvironmentValue(contents, key) {
-  const line = contents
-    .split(/\r?\n/)
-    .find((candidate) => candidate.trimStart().startsWith(`${key}=`));
-  if (!line) return null;
-
-  const raw = line.slice(line.indexOf("=") + 1).trim();
-  if (
-    raw.length >= 2 &&
-    ((raw.startsWith('"') && raw.endsWith('"')) ||
-      (raw.startsWith("'") && raw.endsWith("'")))
-  ) {
-    return raw.slice(1, -1);
-  }
-  return raw;
+  return parseEnv(contents)[key] ?? null;
 }
 
 function delay(milliseconds) {

@@ -101,6 +101,31 @@ describe('findAuthUserById', () => {
     await expect(service.findAuthUserById(randomUUID())).resolves.toBeNull();
   });
 
+  it('revoga a sessao provisoria vencida na mesma leitura de identidade', async () => {
+    const fixture = await seed(prisma);
+    tenantIds.add(fixture.tenantId);
+    await prisma.user.update({
+      where: { id: fixture.userId },
+      data: {
+        passwordConfiguredAt: null,
+        provisionalPasswordAt: new Date(Date.now() - 73 * 3_600_000),
+      },
+    });
+    const { client, counter } = countingClient(guardedPrisma);
+    await expect(
+      usersService(client).findAuthUserById(fixture.userId),
+    ).resolves.toBeNull();
+    expect(counter.operations).toBe(1);
+
+    await prisma.user.update({
+      where: { id: fixture.userId },
+      data: { passwordConfiguredAt: new Date() },
+    });
+    await expect(
+      service.findAuthUserById(fixture.userId),
+    ).resolves.toMatchObject({ id: fixture.userId });
+  });
+
   it('devolve listas vazias para usuário sem cargo', async () => {
     const fixture = await seed(prisma, { withRoles: false });
     tenantIds.add(fixture.tenantId);

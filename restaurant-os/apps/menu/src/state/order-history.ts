@@ -197,36 +197,48 @@ export function readOrders(
     const raw = storage.getItem(KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    // O formato ANTIGO (array cru, sem carimbo) e aceito ate a proxima
-    // escrita, que envelopa e carimba — apagar o historico de todo mundo no
-    // dia do deploy seria perder acompanhamentos de pedidos ainda na cozinha.
+    // O array legado recebe prazo UMA vez, na primeira leitura. Abrir a loja
+    // novamente nao renova esse prazo nem perde acompanhamentos ainda ativos.
     const entries = Array.isArray(parsed)
       ? parsed
       : decodeHistoryEnvelope(parsed, now);
+    if (!entries) {
+      storage.removeItem(KEY);
+      return [];
+    }
     const orders = entries
       .map(sanitizeOrder)
       .filter((order): order is PastOrder => order !== null)
-      .filter((order) => (slug ? order.slug === slug : true));
-    // Mais novo primeiro. A ordem do armazenamento ja e essa, mas depender dela
-    // faria a lista embaralhar no dia em que alguem escrever por outro caminho.
-    return orders.sort((a, b) => b.placedAt - a.placedAt).slice(0, MAX_ORDERS);
+      .sort((a, b) => b.placedAt - a.placedAt)
+      .slice(0, MAX_ORDERS);
+    if (Array.isArray(parsed)) {
+      storage.setItem(KEY, JSON.stringify({
+        orders,
+        savedAt: now,
+        expiresAt: now + HISTORY_TTL_MS,
+      }));
+    }
+    // O teto global tambem vale no disco ao migrar, antes do filtro da loja.
+    return orders.filter((order) => (slug ? order.slug === slug : true));
   } catch {
+    // Inclui quota ao migrar: nao deixar o legado com tokens sem prazo.
+    forgetOrders(storage);
     return [];
   }
 }
 
-/** O envelope com carimbo. Vencido ou ilegivel, a lista e vazia — na leitura. */
-function decodeHistoryEnvelope(parsed: unknown, now: number): unknown[] {
-  if (!parsed || typeof parsed !== 'object') return [];
+/** `null` exige remover os tokens vencidos/ilegíveis do armazenamento. */
+function decodeHistoryEnvelope(parsed: unknown, now: number): unknown[] | null {
+  if (!parsed || typeof parsed !== 'object') return null;
   const envelope = parsed as Record<string, unknown>;
   if (
     typeof envelope.expiresAt !== 'number' ||
     !Number.isFinite(envelope.expiresAt) ||
     now >= envelope.expiresAt
   ) {
-    return [];
+    return null;
   }
-  return Array.isArray(envelope.orders) ? envelope.orders : [];
+  return Array.isArray(envelope.orders) ? envelope.orders : null;
 }
 
 /**
@@ -249,8 +261,7 @@ export function rememberOrder(
     const current = readOrders(undefined, storage, now).filter(
       (existing) => existing.token !== clean.token,
     );
-    // A escrita SEMPRE envelopa e carimba: e ela que promove o formato antigo
-    // e renova os noventa dias de quem continua pedindo.
+    // Um pedido novo renova os noventa dias; leituras comuns nao renovam.
     storage.setItem(
       KEY,
       JSON.stringify({

@@ -7,6 +7,7 @@ import {
 import { Prisma, UserStatus } from '@prisma/client';
 import * as argon2 from 'argon2';
 import type { JwtPayload } from '../auth/auth.types';
+import { hasExpiredProvisionalCredential } from '../auth/provisional-credential';
 import {
   applyWaiterFinancialBoundary,
   FINANCIAL_ROLE_KEYS,
@@ -32,6 +33,8 @@ type AuthUserRow = {
   name: string;
   authVersion: number | bigint | string;
   status: string;
+  passwordConfiguredAt: Date | null;
+  provisionalPasswordAt: Date | null;
   operationalView: string;
   roles: string[] | null;
   permissions: string[] | null;
@@ -179,6 +182,8 @@ export class UsersService {
         u."name",
         u."authVersion",
         u."status"::text AS "status",
+        u."passwordConfiguredAt",
+        u."provisionalPasswordAt",
         -- Uma coluna a mais na MESMA query. Buscar a visao num segundo SELECT
         -- custaria uma ida ao banco em cada uma das 356 rotas autenticadas, que
         -- e exatamente o que esta query foi escrita para evitar.
@@ -229,7 +234,11 @@ export class UsersService {
 
     // Usuário desativado/bloqueado perde acesso imediatamente, mesmo com
     // um access token ainda válido (não dependemos da expiração do JWT).
-    if (!user || user.status !== UserStatus.ACTIVE) {
+    if (
+      !user ||
+      user.status !== UserStatus.ACTIVE ||
+      hasExpiredProvisionalCredential(user)
+    ) {
       return null;
     }
 
