@@ -144,6 +144,10 @@ const EXPECTED_PUBLIC_ROUTES = [
   // mensagem, nome, telefone, endereço, slug da loja ou token de
   // acompanhamento. Mesmo `PublicStoreGuard` das demais, com teto por IP.
   'POST /public/v1/s/:storeSlug/beacon',
+  // Atribuicao exige o segredo de acompanhamento no corpo, consultado por hash
+  // na loja/tenant/filial atuais. CAS de primeira escrita, teto de 12/min e
+  // resposta generica 204; nao cria pedido nem altera pagamento ou status.
+  'POST /public/v1/s/:storeSlug/marketing-attribution',
   'POST /public/v1/s/:storeSlug/orders',
   // Recibo v5 exige Bearer da conta original ou QR do atendimento original;
   // contextRef e UUID nao autorizam e este POST nunca executa dinheiro.

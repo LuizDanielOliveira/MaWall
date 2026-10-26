@@ -72,6 +72,7 @@ import { PublicStoreModule } from './public-store/public-store.module';
 import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 import { MediaModule } from './media/media.module';
 import { FiscalModule } from './fiscal/fiscal.module';
+import { MarketingModule } from './marketing/marketing.module';
 
 @Module({
   imports: [
@@ -110,6 +111,7 @@ import { FiscalModule } from './fiscal/fiscal.module';
     ForensicsModule,
     OperationalLoadModule,
     CoreAiModule,
+    MarketingModule,
     BrainModule,
     DeliveryModule,
     AuditModule,

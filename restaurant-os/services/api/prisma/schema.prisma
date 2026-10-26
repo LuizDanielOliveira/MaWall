@@ -843,6 +843,7 @@ model Branch {
   tableSessions   TableSession[]
   categories      Category[]
   products        Product[]
+  marketingCampaigns MarketingCampaign[]
   modifierGroups  ModifierGroup[]
   menuVersions    MenuVersion[]
   kitchenStations KitchenStation[]
@@ -1048,6 +1049,44 @@ model StorefrontHourlyVisit {
   @@index([tenantId, branchId, hourStartsAt])
 }
 
+/// Divulgação preparada pelo dono. READY não significa publicada ou enviada.
+model MarketingCampaign {
+  id String @id @default(uuid())
+  tenantId String
+  branchId String
+  productId String
+  couponId String?
+  publicToken String @unique @db.VarChar(48)
+  title String @db.VarChar(100)
+  objective String @db.VarChar(24)
+  channel String @db.VarChar(24)
+  tone String @db.VarChar(16)
+  status String @default("DRAFT") @db.VarChar(16)
+  version Int @default(1)
+  approvedAt DateTime?
+  startsAt DateTime?
+  endsAt DateTime?
+  /// Planejamento do dono, sem reserva de estoque ou limite adicional de checkout.
+  quantityLimit Int?
+  brief String @default("") @db.VarChar(500)
+  productSnapshot Json
+  factsHash String @db.Char(64)
+  /// Sugestão editorial, nunca fatos de catálogo. Sempre exige nova aprovação.
+  aiHeadline String? @db.VarChar(100)
+  aiOpening String? @db.VarChar(180)
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade, map: "MarketingCampaign_branch_scope_fkey")
+  product Product @relation(fields: [tenantId, branchId, productId], references: [tenantId, branchId, id], onDelete: Restrict, map: "MarketingCampaign_product_scope_fkey")
+  coupon Coupon? @relation(fields: [tenantId, branchId, couponId], references: [tenantId, branchId, id], onDelete: Restrict, map: "MarketingCampaign_coupon_scope_fkey")
+  tickets PublicOrderTicket[]
+
+  @@unique([tenantId, branchId, id], map: "MarketingCampaign_scope_key")
+  @@index([tenantId, branchId, createdAt, id], map: "MarketingCampaign_created_idx")
+}
+
 model BranchStorefrontSlug {
   id        String               @id @default(uuid())
   slug      String               @unique
@@ -1227,6 +1266,8 @@ model PublicOrderTicket {
   customerName       String
   customerPhone      String
   customerNote       String?
+  /// Associação declarada por link de campanha, nunca prova de causalidade.
+  marketingCampaignId String?
   /// CPF/CNPJ opcional para a nota, separado do documento do pagador no PSP.
   fiscalRecipientTaxId String? @db.VarChar(14)
 
@@ -1403,6 +1444,8 @@ model PublicOrderTicket {
 
 
   branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  marketingCampaign MarketingCampaign? @relation(fields: [tenantId, branchId, marketingCampaignId], references: [tenantId, branchId, id], onDelete: Restrict, map: "PublicOrderTicket_marketing_scope_fkey")
+  @@index([tenantId, branchId, marketingCampaignId, createdAt], map: "PublicOrderTicket_marketing_created_idx")
   publicTableSession TableSession? @relation("PublicTicketTableSession", fields: [tenantId, branchId, tableSessionId], references: [tenantId, branchId, id], onDelete: Restrict)
   storeCustomerAccount StoreCustomerAccount? @relation(fields: [tenantId, storeCustomerAccountId], references: [tenantId, id], onDelete: Restrict, map: "PublicOrderTicket_account_scope_fkey")
   /// A avaliacao deste pedido (Loja App v5): no maximo uma, morre com o ticket.
@@ -1522,6 +1565,7 @@ model Coupon {
 
   branch      Branch              @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
   tickets     PublicOrderTicket[]
+  marketingCampaigns MarketingCampaign[]
   redemptions CouponRedemption[]
   storeCustomerAccount StoreCustomerAccount? @relation(fields: [tenantId, storeCustomerAccountId], references: [tenantId, id], onDelete: Restrict, map: "Coupon_account_scope_fkey")
   rewardProduct Product? @relation("CouponRewardProduct", fields: [tenantId, branchId, rewardProductId], references: [tenantId, branchId, id], onDelete: Restrict, map: "Coupon_reward_product_scope_fkey")
@@ -4056,6 +4100,7 @@ model KitchenStation {
 
 model Product {
   rewardCoupons Coupon[] @relation("CouponRewardProduct")
+  marketingCampaigns MarketingCampaign[]
   id                     String      @id @default(uuid())
   tenantId               String
   branchId               String

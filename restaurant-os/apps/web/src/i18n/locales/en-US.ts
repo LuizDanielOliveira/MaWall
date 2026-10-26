@@ -56,6 +56,10 @@ const enUS: TranslationResource = {
       label: "Customers",
       desc: "History and preferences",
     },
+    marketing: {
+      label: "Marketing",
+      desc: "From your menu to your next campaign",
+    },
     reservations: {
       label: "Reservations",
       desc: "Schedule and waitlist",

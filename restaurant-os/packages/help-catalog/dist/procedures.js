@@ -1,3 +1,4 @@
+import { MARKETING_HELP_PROCEDURES } from './marketing-procedures.js';
 const text = (ptBR, enUS) => ({
     "pt-BR": ptBR,
     "en-US": enUS,
@@ -701,6 +702,7 @@ const usarAAjuda = {
  * apresentar a referência estrutural como se fosse um passo a passo.
  */
 export const HELP_PROCEDURES = Object.freeze({
+    "dashboard.marketing": MARKETING_HELP_PROCEDURES,
     "dashboard.cash": [abrirTurno, fecharCaixa],
     "dashboard.floor": [atenderMesa, enviarPedido, cobrarEFechar],
     "dashboard.tables": [atenderMesa, enviarPedido, cobrarEFechar],

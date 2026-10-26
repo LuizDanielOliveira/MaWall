@@ -238,6 +238,7 @@ export type Store = {
      * API anterior, que recusaria o campo novo: a loja nao o manda.
      */
     couponConfirmation?: boolean;
+    marketingAttribution?: boolean;
     fiscalReceipt?: boolean;
   };
   /**

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HEAVY_STUDIO_CHUNK, STUDIO_ENTRY } from '../../../../scripts/check-salon-studio-bundle.mjs';
-import { LOGIN_MOTION_ASSET, OFFLINE_SHELL_URL, SINAPSE_MASCOT_ASSET, offlineShellManifest, webWorkboxPolicy, withoutLoginMotion, withoutOptionalStudio, withoutSinapseMascot } from '../../pwa-policy.mjs';
+import { LOGIN_MOTION_ASSET, MARKETING_OCR_ASSET, OFFLINE_SHELL_URL, SINAPSE_MASCOT_ASSET, offlineShellManifest, webWorkboxPolicy, withoutLoginMotion, withoutMarketingOcr, withoutOptionalStudio, withoutSinapseMascot } from '../../pwa-policy.mjs';
 
 const [navigation, code, fonts] = webWorkboxPolicy.runtimeCaching;
 
@@ -59,7 +59,7 @@ test('the optional 3D salon never enters the precache, and nothing else leaves i
   const transformed = withoutOptionalStudio(entries);
   assert.deepEqual(transformed.manifest.map(entry => entry.url), kept);
   assert.equal(entries.length, kept.length + studio.length, 'do not mutate the build manifest');
-  assert.deepEqual(webWorkboxPolicy.manifestTransforms, [withoutOptionalStudio, withoutLoginMotion, withoutSinapseMascot, offlineShellManifest]);
+  assert.deepEqual(webWorkboxPolicy.manifestTransforms, [withoutOptionalStudio, withoutLoginMotion, withoutSinapseMascot, withoutMarketingOcr, offlineShellManifest]);
 });
 
 test('the login live illustration worker is fetched on use, never precached', () => {
@@ -80,6 +80,33 @@ test('the Sinapse mascot runtime is fetched on use, never precached', () => {
   const entries = [...kept, ...runtime].map(url => ({ url, revision: null, size: 100 }));
   assert.deepEqual(withoutSinapseMascot(entries).manifest.map(entry => entry.url), kept);
   assert.equal(entries.length, kept.length + runtime.length, 'do not mutate the build manifest');
+});
+
+test('the explicit OCR download stays lazy while marketing routes and review code remain precached', () => {
+  const kept = [
+    'index.html', 'assets/index-c1.js', 'assets/MarketingWorkspace-c2.js',
+    'assets/MarketingMenuImport-c3.js', 'assets/marketing-import-ocr-c4.js',
+    'assets/marketing-import-c5.js', 'assets/marketing-import-c6.css',
+    'assets/marketing-ocr-runtimehelper-c7.js', 'assets/ReportsCenter-c8.js',
+  ];
+  const runtime = [
+    'assets/marketing-ocr-runtime-d1.js',
+    'assets/marketing-ocr-runtime-MarketingMenuImport-d2.js',
+  ];
+  for (const url of runtime) assert.ok(MARKETING_OCR_ASSET.test(url), url);
+  for (const url of kept) assert.ok(!MARKETING_OCR_ASSET.test(url), url);
+  const entries = [...kept, ...runtime].map(url => ({ url, revision: null, size: 100 }));
+  assert.deepEqual(withoutMarketingOcr(entries).manifest.map(entry => entry.url), kept);
+  const transformed = webWorkboxPolicy.manifestTransforms.reduce((manifest, transform) => {
+    const result = transform(manifest);
+    assert.deepEqual(result.warnings, []);
+    return result.manifest;
+  }, entries);
+  assert.deepEqual(transformed.map(entry => entry.url), [OFFLINE_SHELL_URL.slice(1), ...kept.slice(1)]);
+  assert.equal(entries.length, kept.length + runtime.length, 'do not mutate the build manifest');
+  // The model, WASM and worker under /ocr are deliberately outside these
+  // globs. Expanding precache media requires reviewing this contract too.
+  assert.deepEqual(webWorkboxPolicy.globPatterns, ['index.html', 'registerSW.js', 'theme-boot.js', 'assets/*.{js,css}']);
 });
 
 test('only same-origin document navigation has an offline shell, never API or sockets', () => {

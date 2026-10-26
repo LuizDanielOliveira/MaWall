@@ -1,4 +1,5 @@
 import type { HelpProcedure, LocalizedText } from "./types.js";
+import { MARKETING_HELP_PROCEDURES } from './marketing-procedures.js';
 
 const text = (ptBR: string, enUS: string): LocalizedText => ({
   "pt-BR": ptBR,
@@ -1690,6 +1691,7 @@ const usarAAjuda: HelpProcedure = {
  */
 export const HELP_PROCEDURES: Readonly<Record<string, readonly HelpProcedure[]>> =
   Object.freeze({
+    "dashboard.marketing": MARKETING_HELP_PROCEDURES,
     "dashboard.cash": [abrirTurno, fecharCaixa],
     "dashboard.floor": [atenderMesa, enviarPedido, cobrarEFechar],
     "dashboard.tables": [atenderMesa, enviarPedido, cobrarEFechar],

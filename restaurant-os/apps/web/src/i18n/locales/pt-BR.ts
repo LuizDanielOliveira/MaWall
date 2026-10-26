@@ -54,6 +54,10 @@ const ptBR = {
       label: "Clientes",
       desc: "Histórico e preferências",
     },
+    marketing: {
+      label: "Divulgação",
+      desc: "Do cardápio à sua próxima campanha",
+    },
     reservations: {
       label: "Reservas",
       desc: "Agenda e espera",

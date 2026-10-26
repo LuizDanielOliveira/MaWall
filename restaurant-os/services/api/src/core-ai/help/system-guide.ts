@@ -51,6 +51,12 @@ export const SYSTEM_SCREENS: Readonly<
     menu: 'Clientes',
     paraQueServe: 'Histórico e preferências',
   },
+  'dashboard.marketing': {
+    menu: 'Divulgação',
+    paraQueServe: 'Do cardápio à sua próxima campanha',
+    detalhe:
+      'Crie um kit a partir dos produtos e preços reais do cardápio, revise as condições e escolha textos e arte para baixar. Os modelos e sugestões de composição funcionam sem créditos da Sinapse; o refinamento com IA é opcional. A revisão libera o kit, mas não publica nem envia mensagens automaticamente. Resultados mostram pedidos associados ao link, sem afirmar vendas incrementais, e exigem report.view. Importar cardápio de imagem exige também product.manage e cria produtos inativos após conferência.',
+  },
   'dashboard.reservations': {
     menu: 'Reservas',
     paraQueServe: 'Agenda e espera',

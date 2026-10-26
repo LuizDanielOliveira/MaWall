@@ -457,7 +457,9 @@ await runPnpm(["build:packages"]);
 // All shared packages were built above; compile Nest without building them twice.
 await runPnpm(["--filter", "api", "exec", "nest", "build"], {
   ...process.env,
-  NODE_OPTIONS: "--max-old-space-size=2048",
+  // The API compiler exceeds 2 GiB with the complete module graph. Keep a
+  // bounded heap while matching the successful standalone development build.
+  NODE_OPTIONS: "--max-old-space-size=4096",
 });
 mkdirSync(stateDirectory, { recursive: true });
 const children = [];

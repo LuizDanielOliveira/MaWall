@@ -47,6 +47,13 @@ export function withoutSinapseMascot(manifest) {
   return { manifest: manifest.filter((entry) => !SINAPSE_MASCOT_ASSET.test(entry.url)), warnings: [] };
 }
 
+// Local OCR is an explicit first-use download. Its language model, worker and
+// WASM live under /ocr and are not covered by globPatterns either.
+export const MARKETING_OCR_ASSET = /^assets\/marketing-ocr-runtime-/;
+export function withoutMarketingOcr(manifest) {
+  return { manifest: manifest.filter((entry) => !MARKETING_OCR_ASSET.test(entry.url)), warnings: [] };
+}
+
 export function offlineShellManifest(manifest) {
   return {
     manifest: manifest.map((entry) => entry.url === 'index.html'
@@ -63,7 +70,7 @@ export const webWorkboxPolicy = {
   // Lazy routes are included so an open A tab still works after B replaces A;
   // the optional 3D salon is the one exception (see OPTIONAL_STUDIO_ASSET).
   globPatterns: ['index.html', 'registerSW.js', 'theme-boot.js', 'assets/*.{js,css}'],
-  manifestTransforms: [withoutOptionalStudio, withoutLoginMotion, withoutSinapseMascot, offlineShellManifest],
+  manifestTransforms: [withoutOptionalStudio, withoutLoginMotion, withoutSinapseMascot, withoutMarketingOcr, offlineShellManifest],
   // The query alias stops precacheAndRoute from capturing / or /index.html
   // before our online navigation route. It is fetched from the same index file.
   directoryIndex: null,

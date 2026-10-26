@@ -153,6 +153,12 @@ const shapes = {
       <path data-part="stripe" d="M2 10h20M6 14h2" />
     </>
   ),
+  marketing: (
+    <>
+      <path data-part="speaker" d="M3 10v4h4l12 5V5L7 10H3ZM7 14l2 7h4l-2-5" />
+      <path data-part="sound" d="M22 9v6" />
+    </>
+  ),
   customers: (
     <>
       <g data-part="person-primary">

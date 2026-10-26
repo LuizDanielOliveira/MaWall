@@ -6,7 +6,7 @@ feature-flag and state metadata. Content is plain text only; rendering arbitrary
 HTML is not part of the model.
 
 The current catalog is an honest structural baseline at
-`2864e6a8d1e93f0aad27672c94d3366317cbda55`. Structural route/surface/action
+`42bf23b582c0a28c7c60bc0e655447f32dd8bdaa`, extended by the Marketing workspace. Structural route/surface/action
 coverage is measurable, but detailed procedures remain `STRUCTURAL_ONLY` until
 a named human owner reviews role-specific behavior. The generated coverage
 artifact keeps that release blocker visible instead of presenting draft prose

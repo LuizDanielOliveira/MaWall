@@ -4,6 +4,7 @@
   "testEnvironment": "node",
   "globalSetup": "<rootDir>/../test/onda3-preflight.global-setup.ts",
   "testMatch": [
+    "<rootDir>/marketing/marketing.integration.spec.ts",
     "<rootDir>/integrations/provider-order-command-ordering.integration.spec.ts",
     "<rootDir>/integrations/catalog-command-resolution.integration.spec.ts",
     "<rootDir>/integrations/catalog-command-batch.integration.spec.ts",
