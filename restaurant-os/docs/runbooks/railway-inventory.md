@@ -7,7 +7,7 @@ serializados nem incluídos em mensagens de erro.
 
 ## Pré-condições
 
-- checkout autoritativo e toolchain do `package.json` (`Node 22.23.3` e
+- checkout autoritativo e toolchain do `package.json` (`Node 22.23.4` e
   `pnpm 11.26.0`);
 - Railway CLI autenticada no projeto correto;
 - SHA completo que a produção deveria servir, obtido do release aprovado, não
@@ -176,7 +176,7 @@ ponto com esses 18 e mais 2 da trava da base, que também só a captura nova
 resolve (`docs/releases/evidence/release-preflight-verify-2026-10-10.md`).
 
 Pré-condições: Railway CLI autenticada (`railway whoami`), checkout limpo no
-SHA do candidato, Node 22.23.3 e pnpm 11.26.0. Nunca rode
+SHA do candidato, Node 22.23.4 e pnpm 11.26.0. Nunca rode
 `railway variable list --json` à mão: imprime valores crus.
 
 **A coleta é ANTES de promover o candidato.** Desde 10/10/2026 o gate exige

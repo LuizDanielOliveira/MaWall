@@ -7,7 +7,7 @@ manifesto nem nos smokes.
 
 ## Pré-condições
 
-1. Use a branch e o SHA candidato exatos, com worktree limpa e Node 22.23.3.
+1. Use a branch e o SHA candidato exatos, com worktree limpa e Node 22.23.4.
    `migrationPolicy.baseSha` é somente o início versionado da janela de análise
    de migrations. Ele não é um alvo global de rollback. Cada alvo de rollback
    de produção vem de `services.<nome>.rollback.targetRef` e do inventário

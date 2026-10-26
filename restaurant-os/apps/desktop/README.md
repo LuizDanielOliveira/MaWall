@@ -65,7 +65,7 @@ Com a janela na bandeja, o painel continua carregado e sem redução de timers: 
 
 ## Preparar e gerar
 
-Na raiz `restaurant-os`, com Node 22.23.3 e pnpm 11.26.0:
+Na raiz `restaurant-os`, com Node 22.23.4 e pnpm 11.26.0:
 
 ```powershell
 pnpm install --frozen-lockfile
@@ -163,9 +163,9 @@ O Electron e o electron-builder geram o Mac também fora do macOS. No Windows (o
 node scripts/package-mac.mjs   # ~10 min na primeira vez; sem pnpm install
 ```
 
-Tudo roda num contêiner `node:22-bookworm` fixado por digest, porque o `Electron.framework` é feito de links simbólicos que o disco do Windows não guarda: o app é copiado para o disco do contêiner e só os zips já conferidos voltam para `dist/`. Em ordem:
+Tudo roda num contêiner `node:22.23.4-bookworm` fixado por digest, porque o `Electron.framework` é feito de links simbólicos que o disco do Windows não guarda: o app é copiado para o disco do contêiner e só os zips já conferidos voltam para `dist/`. Em ordem:
 
-1. Instala `electron-builder` e `electron` com `npm ci`, a partir do `package-lock.json` versionado em `build/mac-builder/` (sem o binário Linux do Electron), e monta os dois `.app` (`--mac dir --arm64 --x64`), com o Electron 44.4.4 darwin baixado pelo electron-builder dos releases oficiais. `identity: null`: o electron-builder não assina. Os fuses são gravados sem `resetAdHocDarwinSignature`, que exigiria o `codesign` do macOS.
+1. Instala `electron-builder` e `electron` com `npm ci`, a partir do `package-lock.json` versionado em `build/mac-builder/` (sem o binário Linux do Electron), e monta os dois `.app` (`--mac dir --arm64 --x64`), com o Electron 44.9.1 darwin baixado pelo electron-builder dos releases oficiais. `identity: null`: o electron-builder não assina. Os fuses são gravados sem `resetAdHocDarwinSignature`, que exigiria o `codesign` do macOS.
 2. Assina cada `.app` ad-hoc e por inteiro (helpers, frameworks e binário principal) com o `rcodesign` 0.29.0 (apple-codesign), cujo SHA-256 fica fixado no script e é conferido com o checksum publicado no release. Sem hardened runtime, que com assinatura ad-hoc impediria o app de carregar os próprios frameworks.
 3. Zipa cada `.app` preservando os links: `MaWall-<versão>-macos-arm64.zip` e `MaWall-<versão>-macos-x64.zip`.
 4. Abre o zip de novo e confere a cópia aberta: árvore idêntica à assinada; todo Mach-O com assinatura ad-hoc válida e da arquitetura certa (o script refaz os hashes de cada página e slot, porque o `rcodesign verify` 0.29.0 tropeça no CMS vazio de toda assinatura ad-hoc); `CodeResources` arquivo a arquivo; `Info.plist` (macOS 13.0); integridade do `app.asar`; fuses. No chip Apple, uma assinatura quebrada vira "MaWall está danificado", sem "Abrir Mesmo Assim".

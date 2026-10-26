@@ -84,7 +84,7 @@ privilegiado nunca é carregado desse candidato. O job exige o environment
 mantém HEAD preso à repo var SHA40 e recebe o histórico Git apenas para que seu
 próprio código reabra o objeto do candidato por `git show`/`git cat-file`. O
 workflow prova que esse objeto existe antes de secrets; não faz checkout nem
-executa seu conteúdo no verificador. Node `22.23.3`, pnpm `11.26.0`, actions e o
+executa seu conteúdo no verificador. Node `22.23.4`, pnpm `11.26.0`, actions e o
 archive da Railway CLI são fixados; dependências do verificador são instaladas
 com lockfile e sem lifecycle scripts.
 
@@ -278,10 +278,10 @@ com skew máximo de cinco minutos.
   do commit candidato; bytes locais alterados nunca são atribuídos ao SHA;
 - o verificador confiável prende os bytes integrais dos blobs Git dos workflows
   de CI e segurança aos SHA-256 revisados
-  `03a2892e1586e52770f90d455342d6cdfd7306f65a4b75adef7fdd9a09c7abb1` e
-  `5276176d06a970e611c60c95f3e32f2c9846ccd5a0ab0c4b025be7e7f2a4218d`.
-  A revisão de 29/09/2026 muda somente os seis pins Node do CI e os cinco
-  de segurança, de 22.23.2 para 22.23.3, para corrigir o Undici embarcado.
+  `b6784f1186892f06105fb4bb63de4d64834b54e415195f998ed3957a97392a83` e
+  `e64a1a734d591dd75e13ddcece180b6d856169798caccfc1bdb0cdb5f7e26993`.
+  A revisão de 25/10/2026 muda somente os seis pins Node do CI e os cinco
+  de segurança, de 22.23.3 para 22.23.4, para incorporar a release de segurança de 21/10.
   Jobs, condições e critérios permanecem iguais ao workflow anterior;
   o histórico dos digests anteriores está em `scripts/lib/go-promotion-git.mjs`.
   Histórico: em 06/09/2026, o pin morto da divida de parser de
