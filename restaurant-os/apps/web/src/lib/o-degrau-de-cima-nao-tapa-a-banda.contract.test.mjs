@@ -34,14 +34,14 @@ import ts from "typescript";
  *     estreito — quem acrescentar um quarto aviso entra na pilha ou reprova.
  */
 
-const css = await readFile(
+const css = (await readFile(
   new URL("../components/delivery/delivery-v2.css", import.meta.url),
   "utf8",
-);
-const tsx = await readFile(
+)).replace(/\r\n/g, "\n");
+const tsx = (await readFile(
   new URL("../components/delivery/RoutesDeliveries.tsx", import.meta.url),
   "utf8",
-);
+)).replace(/\r\n/g, "\n");
 
 /** Corpo da primeira regra cujo seletor casa exatamente com `seletor`. */
 function regra(texto, seletor) {
@@ -204,10 +204,10 @@ test("todo filho direto de .rd-map-top volta ao fluxo no estreito", () => {
  * sao as que custam dinheiro se cairem.
  */
 test("a faixa do link some em 30s, pausa na leitura e nunca leva a unica acao embora", async () => {
-  const tela = await readFile(
+  const tela = (await readFile(
     new URL("../components/delivery/RoutesDeliveries.tsx", import.meta.url),
     "utf8",
-  );
+  )).replace(/\r\n/g, "\n");
   /* 1. Trinta segundos, escritos uma vez e com nome. */
   assert.match(tela, /const LINK_PROMPT_MS = 30_000;/);
 

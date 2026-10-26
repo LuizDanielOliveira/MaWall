@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
-const shell = fs.readFileSync(new URL('../components/layout/AppShell.tsx', import.meta.url), 'utf8');
-const css = fs.readFileSync(new URL('../features/shell/operations-shell-v2.css', import.meta.url), 'utf8');
+const shell = fs.readFileSync(new URL('../components/layout/AppShell.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const css = fs.readFileSync(new URL('../features/shell/operations-shell-v2.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 // Small element tree supplies closest/relatedTarget semantics to the actual
 // React event bodies; this is a unit contract, not browser or assistive-tech QA.

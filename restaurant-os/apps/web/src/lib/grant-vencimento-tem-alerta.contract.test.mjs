@@ -232,7 +232,7 @@ test("a tela diz onde renovar, nos dois idiomas, sem botao morto", async () => {
       "Renewal happens in iFood Orders, in the platform console. Without a valid grant, polling stops and the store goes offline on iFood.",
     ],
   ]) {
-    const catalogo = readCatalogSource(locale);
+    const catalogo = readCatalogSource(locale).replace(/\r\n/g, "\n");
     assert.ok(
       catalogo.includes(`renewIfoodGrantInConsole:\n        "${frase}"`),
       `${locale} sem o texto de renovacao do grant`,

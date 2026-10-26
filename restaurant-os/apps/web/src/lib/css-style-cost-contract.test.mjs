@@ -130,7 +130,7 @@ const EXEMPT_CONTEXT = /prefers-reduced-motion|@media print|forced-colors/;
 
 const sheets = walk(src).map((path) => ({
   path: relative(src, path).replaceAll("\\", "/"),
-  rules: rulesOf(readFileSync(path, "utf8")),
+  rules: rulesOf(readFileSync(path, "utf8").replace(/\r\n/g, "\n")),
 }));
 
 function* selectors({ exempt = true } = {}) {
@@ -194,9 +194,9 @@ test("escopo :where(.a, .b) nao volta: :where(escopo) .a vai para o balde da cla
  * dist (KDS compacto e o cartao do caixa) ficaram uma regra por `:has()`.
  */
 test("as listas com :has() que o build embrulhava ficam separadas", () => {
-  const kds = readFileSync(join(src, "kds/kds.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const kds = readFileSync(join(src, "kds/kds.css"), "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.doesNotMatch(kds, /\.kds-fuse,\s*\.kds-focus-zone\.is-now\.is-compact \.kds-ticket-foot:not\(:has/, "o `:has` do KDS compacto voltou para a lista");
-  const pay = readFileSync(join(src, "components/table-action/payment-panel.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const pay = readFileSync(join(src, "components/table-action/payment-panel.css"), "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.doesNotMatch(pay, /:has\(\.paypanel-cash\),\s*\.paypanel-register-card:has/, "os dois `:has` do cartao do caixa voltaram para a mesma lista");
 });
 
@@ -205,7 +205,7 @@ test("as listas com :has() que o build embrulhava ficam separadas", () => {
 const OWN_RESET = new Set(["components/floor-map/salon-studio.css"]);
 
 test("o box-sizing dos elementos vem de um reset so (o * global de styles.css)", () => {
-  const styles = readFileSync(join(src, "styles.css"), "utf8");
+  const styles = readFileSync(join(src, "styles.css"), "utf8").replace(/\r\n/g, "\n");
   assert.match(styles, /\n\* \{\n {2}box-sizing: border-box;\n\}/, "o `* { box-sizing: border-box }` global e o reset de todos");
   const offenders = [];
   for (const { sheet, rule, selector } of selectors()) {
