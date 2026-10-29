@@ -2560,6 +2560,7 @@ export function OperationalDashboard() {
               canBar={sectionAllowsAction("orders", "print-bar", sectionAccessContext)}
               canCashier={sectionAllowsAction("orders", "print-cashier", sectionAccessContext)}
               canReprint={sectionAllowsAction("orders", "print-repeat", sectionAccessContext)}
+              showControls={false}
             />
           </Suspense>
         )}
