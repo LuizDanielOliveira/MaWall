@@ -47,6 +47,7 @@ export default function CentralPrintStation({
   canBar,
   canCashier,
   canReprint,
+  showControls = true,
 }: {
   token: string;
   scope: string;
@@ -54,6 +55,7 @@ export default function CentralPrintStation({
   canBar: boolean;
   canCashier: boolean;
   canReprint: boolean;
+  showControls?: boolean;
 }) {
   const { t } = useTranslation();
   const bridge = getDesktopBridge();
@@ -357,6 +359,11 @@ export default function CentralPrintStation({
       </Suspense>
     );
   }
+
+  // The global dashboard mount keeps the print feed alive between sections.
+  // Its activation control lives in Pedidos > Ferramentas, so it does not need
+  // a second status card on every screen.
+  if (!showControls) return null;
 
   if (
     !bridge ||
