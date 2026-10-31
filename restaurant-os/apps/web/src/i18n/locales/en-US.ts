@@ -3332,6 +3332,7 @@ const enUS: TranslationResource = {
       preview: "Check on map",
       confirmAndSave: "Save confirmed point",
       confirmPoint: "Confirm displayed point",
+      pointConfirmedButton: "Point confirmed — now save next to it",
       pointHint:
         "Check the store entrance. Tap the map or drag the pin to the couriers’ departure and return point.",
       pointConfirmed:

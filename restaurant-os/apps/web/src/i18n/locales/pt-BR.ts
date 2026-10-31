@@ -3478,6 +3478,7 @@ const ptBR = {
       preview: "Conferir no mapa",
       confirmAndSave: "Salvar ponto confirmado",
       confirmPoint: "Confirmar ponto exibido",
+      pointConfirmedButton: "Ponto confirmado — agora salve ao lado",
       pointHint:
         "Confira a entrada da loja. Toque no mapa ou arraste o pino até o local de saída e retorno dos entregadores.",
       pointConfirmed:

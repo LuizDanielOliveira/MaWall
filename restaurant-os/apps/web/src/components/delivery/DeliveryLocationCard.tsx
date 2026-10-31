@@ -559,7 +559,17 @@ export function DeliveryLocationCard({
                       if (mapUsable && point) confirmPoint(point);
                     }}
                   >
-                    {t("delivery.location.confirmPoint")}
+                    {/* Confirmado, o botao apagado parecia TRAVADO e o dono nao
+                        via que faltava so o "Salvar". Ele passa a dizer o que
+                        ja aconteceu e aponta o proximo passo. */}
+                    {pointConfirmed ? (
+                      <>
+                        <Check size={14} />
+                        {t("delivery.location.pointConfirmedButton")}
+                      </>
+                    ) : (
+                      t("delivery.location.confirmPoint")
+                    )}
                   </button>
                   <button
                     type="button"
