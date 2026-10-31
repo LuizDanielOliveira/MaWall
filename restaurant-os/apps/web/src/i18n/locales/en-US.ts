@@ -3332,12 +3332,13 @@ const enUS: TranslationResource = {
       preview: "Check on map",
       confirmAndSave: "Save confirmed point",
       confirmPoint: "Confirm displayed point",
+      pointConfirmedButton: "Point confirmed — now save next to it",
       pointHint:
         "Check the store entrance. Tap the map or drag the pin to the couriers’ departure and return point.",
       pointConfirmed:
         "Entrance confirmed. Couriers will depart from and return to this point.",
       numberRequired:
-        "Add the number after a comma (e.g. Main Street, 111, city), or mark the address as unnumbered.",
+        "Add the store number (e.g. Main Street 111, city). Only mark it as unnumbered if the store truly has none.",
       mapRequired:
         "The map must load to confirm a new point. The saved origin remains unchanged.",
       mapUnavailable:

@@ -3478,12 +3478,13 @@ const ptBR = {
       preview: "Conferir no mapa",
       confirmAndSave: "Salvar ponto confirmado",
       confirmPoint: "Confirmar ponto exibido",
+      pointConfirmedButton: "Ponto confirmado — agora salve ao lado",
       pointHint:
         "Confira a entrada da loja. Toque no mapa ou arraste o pino até o local de saída e retorno dos entregadores.",
       pointConfirmed:
         "Entrada confirmada. Os entregadores sairão e retornarão a este ponto.",
       numberRequired:
-        "Informe o número após a vírgula (ex.: Rua das Flores, 111, cidade) ou marque endereço sem número.",
+        "Informe o número da loja (ex.: Rua das Flores 111, Sorocaba). Só marque sem número se a loja realmente não tiver.",
       mapRequired:
         "O mapa precisa carregar para confirmar um novo ponto. A origem salva continua mantida.",
       mapUnavailable:
