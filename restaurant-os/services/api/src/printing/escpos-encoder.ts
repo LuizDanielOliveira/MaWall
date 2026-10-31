@@ -99,6 +99,26 @@ export class EscPosBuilder {
     return this;
   }
 
+  /** Altura dobrada, largura normal (GS ! 0x01): destaca sem perder colunas. */
+  doubleHeight(on: boolean): this {
+    this.push(GS, 0x21, on ? 0x01 : 0x00);
+    return this;
+  }
+
+  /** Texto branco sobre fundo preto (GS B). */
+  invert(on: boolean): this {
+    this.push(GS, 0x42, on ? 1 : 0);
+    return this;
+  }
+
+  /** Barra de titulo: faixa preta nas 42 colunas com o texto centralizado. */
+  bar(text: string): this {
+    const label = text.slice(0, THERMAL_COLUMNS - 2);
+    const left = Math.floor((THERMAL_COLUMNS - label.length) / 2);
+    const padded = `${' '.repeat(left)}${label}`.padEnd(THERMAL_COLUMNS, ' ');
+    return this.align('left').invert(true).bold(true).line(padded).bold(false).invert(false);
+  }
+
   align(mode: 'left' | 'center' | 'right'): this {
     const value = mode === 'center' ? 1 : mode === 'right' ? 2 : 0;
     this.push(ESC, 0x61, value);

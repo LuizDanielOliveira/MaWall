@@ -3486,6 +3486,12 @@ const ptBR = {
         "Informe o número após a vírgula (ex.: Rua das Flores, 111, cidade) ou marque endereço sem número.",
       mapRequired:
         "O mapa precisa carregar para confirmar um novo ponto. A origem salva continua mantida.",
+      mapUnavailable:
+        "O mapa não carregou. Você pode confirmar o ponto encontrado pelo endereço mesmo assim; confira o endereço digitado.",
+      useMyLocation: "Usar minha localização atual",
+      markOnMap: "Marcar direto no mapa",
+      geoDenied:
+        "Não foi possível obter a localização deste aparelho. Autorize o acesso ou digite o endereço.",
       savePointError:
         "Não foi possível salvar o ponto. Confira a conexão e tente novamente.",
       notFound:

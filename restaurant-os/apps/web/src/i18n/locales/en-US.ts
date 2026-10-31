@@ -3340,6 +3340,12 @@ const enUS: TranslationResource = {
         "Add the number after a comma (e.g. Main Street, 111, city), or mark the address as unnumbered.",
       mapRequired:
         "The map must load to confirm a new point. The saved origin remains unchanged.",
+      mapUnavailable:
+        "The map did not load. You can still confirm the point found from the address; double-check the typed address.",
+      useMyLocation: "Use my current location",
+      markOnMap: "Mark directly on the map",
+      geoDenied:
+        "Could not get the location of this device. Allow access or type the address.",
       savePointError:
         "Could not save this point. Check your connection and retry.",
       notFound: "Address not found. Be more specific (street, number, city).",
