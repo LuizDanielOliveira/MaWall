@@ -1,0 +1,207 @@
+import type {
+  CourierSlip,
+  DocumentEnvelope,
+  TicketDocumentData,
+} from '../documents/documents.types';
+import { encodeCp860 } from './escpos-encoder';
+import { renderEnvelopeToEscPos } from './escpos-documents';
+import { mawallMarkRaster } from './mawall-logo';
+
+const branch = {
+  name: 'Pizzaria do João',
+  timezone: 'America/Sao_Paulo',
+  currency: 'BRL',
+  locale: 'pt-BR',
+};
+
+const encoded = (text: string) =>
+  Buffer.from(encodeCp860(text)).toString('latin1');
+
+function slip(overrides: Partial<CourierSlip> = {}): CourierSlip {
+  return {
+    orderCode: '#A1B2C3',
+    itemCount: 3,
+    customerName: 'Maria Silva',
+    customerPhone: '(11) 98888-7777',
+    address: {
+      line: 'Rua Frei Caneca, 296',
+      complement: 'Ap 12',
+      district: 'Consolação',
+      city: 'São Paulo - SP',
+      reference: 'Portão azul ao lado da farmácia',
+    },
+    latitude: -23.553,
+    longitude: -46.6531,
+    distanceMeters: 2400,
+    customerNote: 'Não tocar a campainha',
+    payment: {
+      kind: 'CASH',
+      totalCents: 8750,
+      cashTenderedCents: 10000,
+      cashChangeCents: 1250,
+    },
+    ...overrides,
+  };
+}
+
+function kitchenTicket(courier?: CourierSlip): DocumentEnvelope {
+  const data: TicketDocumentData = {
+    ticketCode: 'K-7F3A2C',
+    station: 'Cozinha',
+    table: '#A1B2C3',
+    orderCode: '#A1B2C3',
+    attendant: 'Ana',
+    origin: 'PUBLIC_LINK',
+    channelType: 'DELIVERY',
+    customerName: 'Maria Silva',
+    orderNotes: 'Rua Frei Caneca, 296\nObs. do cliente: Não tocar a campainha',
+    sentAt: '2026-10-31T22:42:00.000Z',
+    itemCount: 3,
+    items: [
+      {
+        quantity: 2,
+        name: 'Pizza Calabresa G',
+        notes: 'sem cebola',
+        modifiers: [{ group: 'Borda', name: 'Catupiry' }],
+      },
+      { quantity: 1, name: 'Guaraná 2L', notes: null, modifiers: [] },
+    ],
+    ...(courier ? { courier } : {}),
+  };
+  return {
+    type: 'KITCHEN_TICKET',
+    title: 'Comanda Cozinha',
+    issuedAt: '2026-10-31T22:42:00.000Z',
+    layout: 'thermal-80mm',
+    branch,
+    footer: [],
+    data,
+  };
+}
+
+const render = (envelope: DocumentEnvelope) =>
+  Buffer.from(renderEnvelopeToEscPos(envelope)).toString('latin1');
+const CUT = '\x1dVB\x00';
+const RASTER = '\x1dv0\x00';
+const QR_STORE = '\x1d(k';
+
+describe('via do entregador', () => {
+  it('sai em papel proprio depois da comanda: dois cortes, rota em QR e marca nos dois', () => {
+    const text = render(kitchenTicket(slip()));
+    expect(text.split(CUT)).toHaveLength(3);
+    const [comanda, via] = text.split(CUT);
+    expect(comanda).toContain('OBSERVACOES DO PEDIDO');
+    expect(comanda).toContain('Obs. do cliente');
+    expect(comanda).not.toContain('VIA DO ENTREGADOR');
+    expect(via).toContain('VIA DO ENTREGADOR');
+    expect(via).toContain('ENTREGA #A1B2C3');
+    expect(via).toContain(QR_STORE);
+    expect(via).toContain(
+      'https://www.google.com/maps/dir/?api=1&destination=-23.553000,-46.653100',
+    );
+    expect(comanda).toContain(RASTER);
+    expect(via).toContain(RASTER);
+  });
+
+  it('responde para onde ir: nome, telefone, rua, complemento e referencia', () => {
+    const via = render(kitchenTicket(slip())).split(CUT)[1];
+    expect(via).toContain('Maria Silva');
+    expect(via).toContain('(11) 98888-7777');
+    expect(via).toContain('Rua Frei Caneca, 296');
+    expect(via).toContain('Compl.: Ap 12');
+    expect(via).toContain(encoded('Consolação - São Paulo - SP'));
+    expect(via).toContain(encoded('PONTO DE REFERÊNCIA'));
+    expect(via).toContain(encoded('Portão azul ao lado da farmácia'));
+    expect(via).toContain('2,4 km');
+  });
+
+  it('dinheiro: cobra o total e manda levar o troco COMBINADO', () => {
+    const via = render(kitchenTicket(slip())).split(CUT)[1];
+    expect(via).toContain('COBRAR NA ENTREGA');
+    expect(via).toContain('R$ 87,50');
+    expect(via).toContain('Cliente paga com');
+    expect(via).toContain('R$ 100,00');
+    expect(via).toContain('LEVAR TROCO DE');
+    expect(via).toContain('R$ 12,50');
+    expect(via).toContain('[ ] Peguei o troco: R$ 12,50');
+    expect(via).toContain('[ ] Valor recebido e conferido');
+    expect(via).not.toContain(encoded('JÁ ESTÁ PAGO'));
+  });
+
+  it('pago online: proibe cobrar e tira os passos de dinheiro', () => {
+    const via = render(
+      kitchenTicket(
+        slip({
+          payment: {
+            kind: 'PREPAID',
+            totalCents: 8750,
+            cashTenderedCents: null,
+            cashChangeCents: null,
+          },
+        }),
+      ),
+    ).split(CUT)[1];
+    expect(via).toContain(encoded('JÁ ESTÁ PAGO'));
+    expect(via).toContain(encoded('NÃO COBRAR NADA DO CLIENTE'));
+    expect(via).not.toContain('COBRAR NA ENTREGA');
+    expect(via).not.toContain('TROCO');
+    expect(via).not.toContain('Valor recebido');
+  });
+
+  it('cartao: lembra a maquininha', () => {
+    const via = render(
+      kitchenTicket(
+        slip({
+          payment: {
+            kind: 'CARD',
+            totalCents: 8750,
+            cashTenderedCents: null,
+            cashChangeCents: null,
+          },
+        }),
+      ),
+    ).split(CUT)[1];
+    expect(via).toContain('[ ] Peguei a maquininha com bateria');
+    expect(via).toContain(encoded('Cartão na maquininha'));
+  });
+
+  it('o recado do cliente nao vira comando da impressora', () => {
+    const via = render(
+      kitchenTicket(slip({ customerNote: 'sem\x1dVB\x00 campainha' })),
+    ).split(CUT);
+    // A nota maliciosa nao cria um terceiro corte.
+    expect(via).toHaveLength(3);
+  });
+
+  it('sem coordenada, o QR leva o endereco digitado', () => {
+    const via = render(
+      kitchenTicket(slip({ latitude: null, longitude: null })),
+    ).split(CUT)[1];
+    expect(via).toContain(
+      'destination=Rua%20Frei%20Caneca%2C%20296%2C%20Consola%C3%A7%C3%A3o%2C%20S%C3%A3o%20Paulo%20-%20SP',
+    );
+  });
+
+  it('comanda sem via continua com um corte so', () => {
+    expect(render(kitchenTicket()).split(CUT)).toHaveLength(2);
+  });
+});
+
+describe('marca MaWall em pontos', () => {
+  it('desenha um quadrado com tinta nas quatro cantoneiras e no nucleo', () => {
+    const mark = mawallMarkRaster(3);
+    expect(mark.widthDots % 8).toBe(0);
+    expect(mark.heightDots).toBe(120);
+    expect(mark.bits).toHaveLength((mark.widthDots / 8) * mark.heightDots);
+    const ink = (x: number, y: number) =>
+      (mark.bits[y * (mark.widthDots / 8) + (x >> 3)] & (0x80 >> (x & 7))) !==
+      0;
+    // Centro (nucleo cheio) e um ponto de cada cantoneira cheia.
+    expect(ink(60, 60)).toBe(true);
+    expect(ink(20, 20)).toBe(true);
+    expect(ink(100, 100)).toBe(true);
+    // Margem e o vao entre as cantoneiras ficam em branco.
+    expect(ink(0, 60)).toBe(false);
+    expect(ink(60, 2)).toBe(false);
+  });
+});

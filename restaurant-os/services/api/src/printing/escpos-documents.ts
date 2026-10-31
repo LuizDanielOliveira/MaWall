@@ -12,6 +12,10 @@ import type {
 } from '../documents/documents.types';
 import type { NfceDanfeData } from '../fiscal/documents/fiscal-danfe.service';
 import { EscPosBuilder, THERMAL_COLUMNS, wrapText } from './escpos-encoder';
+import {
+  renderCourierSlip,
+  renderMawallSignature,
+} from './escpos-courier-slip';
 
 /**
  * M4 — renderiza os envelopes da camada de documentos (thermal-80mm) em
@@ -180,11 +184,15 @@ function header(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
 }
 
 function footer(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
-  builder.hr('=').align('center');
-  for (const line of envelope.footer) {
-    for (const wrapped of wrapText(line)) builder.line(wrapped);
+  builder.hr('=');
+  if (envelope.footer.length > 0) {
+    builder.align('center');
+    for (const line of envelope.footer) {
+      for (const wrapped of wrapText(line)) builder.line(wrapped);
+    }
+    builder.align('left').hr('=');
   }
-  builder.line('MaWall').align('left').hr('=');
+  renderMawallSignature(builder);
   builder.feed(4).cut();
 }
 
@@ -1046,5 +1054,12 @@ export function renderEnvelopeToEscPos(envelope: DocumentEnvelope): Uint8Array {
   }
 
   footer(builder, envelope);
+  const courier =
+    envelope.type === 'KITCHEN_TICKET' || envelope.type === 'BAR_TICKET'
+      ? (envelope.data as TicketData).courier
+      : undefined;
+  if (courier) {
+    renderCourierSlip(builder, courier, envelope.branch, printableText);
+  }
   return builder.build();
 }

@@ -116,7 +116,12 @@ export class EscPosBuilder {
     const label = text.slice(0, THERMAL_COLUMNS - 2);
     const left = Math.floor((THERMAL_COLUMNS - label.length) / 2);
     const padded = `${' '.repeat(left)}${label}`.padEnd(THERMAL_COLUMNS, ' ');
-    return this.align('left').invert(true).bold(true).line(padded).bold(false).invert(false);
+    return this.align('left')
+      .invert(true)
+      .bold(true)
+      .line(padded)
+      .bold(false)
+      .invert(false);
   }
 
   align(mode: 'left' | 'center' | 'right'): this {
@@ -191,6 +196,30 @@ export class EscPosBuilder {
       ...payload,
     );
     this.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30);
+    this.push(0x0a);
+    return this;
+  }
+
+  /**
+   * Imagem em pontos (GS v 0, modo normal): `bits` linha a linha, 8 pontos por
+   * byte. Respeita o alinhamento corrente (ESC a) nas termicas Epson.
+   */
+  raster(widthDots: number, heightDots: number, bits: Uint8Array): this {
+    const rowBytes = Math.ceil(widthDots / 8);
+    if (bits.length !== rowBytes * heightDots) {
+      throw new Error('Raster com tamanho inconsistente');
+    }
+    this.push(
+      GS,
+      0x76,
+      0x30,
+      0x00,
+      rowBytes & 0xff,
+      (rowBytes >> 8) & 0xff,
+      heightDots & 0xff,
+      (heightDots >> 8) & 0xff,
+    );
+    this.push(...bits);
     this.push(0x0a);
     return this;
   }

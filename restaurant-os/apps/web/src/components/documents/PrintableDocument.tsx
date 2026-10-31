@@ -21,6 +21,7 @@ import { OrderReceiptDocument } from "./OrderReceiptDocument";
 import { NfceDanfeDocument } from "../settings/fiscal/NfceDanfeDocument";
 import type { NfceDanfeData } from "../../lib/fiscal-api";
 import { formatDateTime } from "./documents.utils";
+import { RestaurantOsMark } from "../../design-system/v2/BrandMark";
 
 function DocumentBody({ envelope }: { envelope: DocumentEnvelope }) {
   switch (envelope.type) {
@@ -110,13 +111,15 @@ export function PrintableDocument({
 
       <DocumentBody envelope={envelope} />
 
-      {envelope.footer.length > 0 && (
-        <footer className="doc-foot">
-          {envelope.footer.map((line, index) => (
-            <p key={index}>{line}</p>
-          ))}
-        </footer>
-      )}
+      <footer className="doc-foot">
+        {envelope.footer.map((line, index) => (
+          <p key={index}>{line}</p>
+        ))}
+        <p className="doc-brand">
+          <RestaurantOsMark className="doc-mark" />
+          <span>{t("documents.printable.brand")}</span>
+        </p>
+      </footer>
     </div>
   );
 }

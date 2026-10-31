@@ -34,6 +34,7 @@ import { ReportQueryDto } from '../reports/dto/report-query.dto';
 import { readChannelFulfillmentNote } from './channel-fulfillment-note-reader';
 import { PrintLogDto } from './dto/print-log.dto';
 import { buildOrderReceipt } from './order-receipt';
+import { loadCourierSlip } from './courier-slip';
 import type {
   DocumentBranchInfo,
   DocumentEnvelope,
@@ -232,6 +233,13 @@ export class DocumentsService {
     if (ticket.order.origin === OrderOrigin.IFOOD) {
       data.channel = await this.ticketChannelInfo(user, ticket.order);
     }
+    const courier = await loadCourierSlip(reader, {
+      tenantId: user.tenantId,
+      ticketId: ticket.id,
+      itemCount: data.itemCount,
+      order: ticket.order,
+    });
+    if (courier) data.courier = courier;
 
     const branch = await this.branchInfo(user);
 
