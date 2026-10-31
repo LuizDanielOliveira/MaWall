@@ -36,7 +36,12 @@ function validOriginPoint(point: OriginPoint): boolean {
 function hasOriginNumber(address: string): boolean {
   return (
     /[,;]\s*\d{1,6}(?:[-/]?[a-z])?\s*(?=[,;]|$)/i.test(address) ||
-    /(?:\bn(?:[\u00fau]mero|[º°.]|ro\.?)|#)[ ]*\d+[a-z]?\b/i.test(address)
+    /(?:\bn(?:[\u00fau]mero|[º°.]|ro\.?)|#)[ ]*\d+[a-z]?\b/i.test(address) ||
+    // O jeito natural, sem virgula: "Rua Francisco Furlan 111 Sorocaba".
+    // Fica de fora o CEP ("18045-300": o hifen barra) e a data no nome da
+    // rua ("Rua 25 de Marco"). Exigir a virgula travava o botao e so
+    // passava marcando "sem numero" — que gravava o endereco ERRADO.
+    /\s\d{1,6}(?:[-/]?[a-z])?(?!\s+de\b)(?=\s|[,;]|$)/i.test(address)
   );
 }
 
