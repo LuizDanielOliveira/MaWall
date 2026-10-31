@@ -69,9 +69,18 @@ export function KitPanelTab({
 export function KitTabsFrame({
   tabs,
   children,
+  persistent = false,
 }: {
   tabs: readonly string[];
   children: ReactNode;
+  /**
+   * O conteudo e UM componente que muda de etapa com a aba (o ponto de saida:
+   * endereco -> mapa), e nao um conteudo por aba. Com a `key` da aba, trocar
+   * de aba desmontava o cartao e o ponto recem-localizado sumia: conta nova
+   * via Sao Paulo sem pino, conta antiga voltava ao ponto salvo. Aqui o painel
+   * ativo tem identidade fixa e so os atributos acompanham a aba.
+   */
+  persistent?: boolean;
 }) {
   const host = useContext(KitPanelHostContext);
   const shell = useKitShell();
@@ -82,7 +91,7 @@ export function KitTabsFrame({
       {tabs.map((tab) =>
         tab === active ? (
           <div
-            key={tab}
+            key={persistent ? "kit-persistent-tabpanel" : tab}
             className="skit-tabpanel"
             role="tabpanel"
             id={kitTabpanelId(shell.def.id, host.panel, tab)}
