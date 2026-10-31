@@ -12,6 +12,10 @@ import type {
 } from '../documents/documents.types';
 import type { NfceDanfeData } from '../fiscal/documents/fiscal-danfe.service';
 import { EscPosBuilder, THERMAL_COLUMNS, wrapText } from './escpos-encoder';
+import {
+  renderCourierSlip,
+  renderMawallSignature,
+} from './escpos-courier-slip';
 
 /**
  * M4 — renderiza os envelopes da camada de documentos (thermal-80mm) em
@@ -163,28 +167,32 @@ function clock(iso: string, branch: DocumentBranchInfo): string {
 }
 
 function header(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
+  builder.init().hr('=').align('center').doubleSize(true).bold(true);
+  for (const name of wrapText(printableText(envelope.branch.name), 21)) {
+    builder.line(name);
+  }
   builder
-    .init()
-    .align('center')
-    .doubleSize(true)
-    .line(envelope.branch.name)
-    .doubleSize(false)
-    .bold(true)
-    .line(envelope.title)
     .bold(false)
+    .doubleSize(false)
+    .align('left')
+    .hr('=')
+    .bar(printableText(envelope.title))
+    .align('center')
     .line(clock(envelope.issuedAt, envelope.branch))
     .align('left')
-    .hr();
+    .hr('-');
 }
 
 function footer(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
+  builder.hr('=');
   if (envelope.footer.length > 0) {
-    builder.hr().align('center');
+    builder.align('center');
     for (const line of envelope.footer) {
       for (const wrapped of wrapText(line)) builder.line(wrapped);
     }
-    builder.align('left');
+    builder.align('left').hr('=');
   }
+  renderMawallSignature(builder);
   builder.feed(4).cut();
 }
 
@@ -194,24 +202,29 @@ function renderTicket(
 ): void {
   const data = envelope.data as TicketData;
   const channel = data.channel ?? null;
-  builder.align('center').doubleSize(true);
+  builder.align('center').doubleSize(true).bold(true);
+  const heading = (text: string) => {
+    for (const row of wrapText(text, 21)) builder.line(row);
+  };
   // The heading identifies fulfillment, never labels pickup/delivery as a
   // table. Older envelopes without channelType keep their table heading.
   if (channel) {
-    builder.line(
+    heading(
       channel.displayId
         ? `${providerLabel(channel.provider)} #${printableText(channel.displayId)}`
         : printableText(providerLabel(channel.provider)),
     );
   } else if (data.channelType && data.channelType !== 'DINE_IN') {
-    builder.line(fulfillmentLabel(data.channelType).toUpperCase());
-    builder.line(printableText(data.orderCode));
+    heading(fulfillmentLabel(data.channelType).toUpperCase());
+    heading(printableText(data.orderCode));
   } else {
-    builder.line(`MESA ${printableText(data.table)}`);
+    heading(`MESA ${printableText(data.table)}`);
   }
   builder
+    .bold(false)
     .doubleSize(false)
     .align('left')
+    .hr('=')
     .row(printableText(data.ticketCode), printableText(data.orderCode));
   for (const line of wrapText(`Destino: ${printableText(data.station)}`)) {
     builder.line(line);
@@ -234,23 +247,25 @@ function renderTicket(
       builder.line(line);
     }
   }
-  builder.line(`Envio: ${clock(data.sentAt, envelope.branch)}`).hr();
+  builder.line(`Envio: ${clock(data.sentAt, envelope.branch)}`).hr('=');
   if (data.orderNotes) {
-    builder.bold(true).line('OBSERVACOES DO PEDIDO').bold(false);
+    builder.bar('OBSERVACOES DO PEDIDO');
+    builder.bold(true).doubleHeight(true);
     for (const note of printableText(data.orderNotes).split(/\r?\n/)) {
       for (const line of wrapText(note)) builder.line(line);
     }
-    builder.hr();
+    builder.doubleHeight(false).bold(false).hr('=');
   }
 
-  for (const item of data.items) {
-    builder.bold(true);
+  data.items.forEach((item, index) => {
+    if (index > 0) builder.hr('.');
+    builder.bold(true).doubleHeight(true);
     for (const line of wrapText(
       `${item.quantity}x ${printableText(item.name)}`,
     )) {
       builder.line(line);
     }
-    builder.bold(false);
+    builder.doubleHeight(false).bold(false);
     for (const modifier of item.modifiers) {
       for (const line of wrapText(
         `  + ${printableText(modifier.group)}: ${printableText(modifier.name)}`,
@@ -271,14 +286,20 @@ function renderTicket(
       // sobrevive porque e a quebra de linha que este bloco preserva de
       // proposito.
       const [first, ...others] = printableText(item.notes).split(/\r?\n/);
+      builder.bold(true);
       for (const line of wrapText(`  Obs: ${first}`)) builder.line(line);
       for (const extra of others) {
         for (const line of wrapText(`  ${extra}`)) builder.line(line);
       }
+      builder.bold(false);
     }
-  }
+  });
 
-  builder.hr().row('Total de itens', String(data.itemCount));
+  builder
+    .hr('=')
+    .bold(true)
+    .row('Total de itens', String(data.itemCount))
+    .bold(false);
 
   if (channel) renderTicketChannel(builder, channel, envelope.branch);
 }
@@ -395,8 +416,7 @@ function renderTicketChannel(
   channel: TicketChannelInfo,
   branch: DocumentBranchInfo,
 ): void {
-  builder.hr().align('center').bold(true).line('ENTREGA').bold(false);
-  builder.align('left');
+  builder.hr('=').bar('ENTREGA');
 
   if (channel.displayId) {
     builder.row(`${providerLabel(channel.provider)} #`, channel.displayId);
@@ -494,19 +514,19 @@ function renderTicketChannel(
   }
 
   if (channel.deliveryObservations) {
-    builder.hr().bold(true).line('OBS. DA ENTREGA:');
+    builder.hr('=').bar('OBS. DA ENTREGA:').bold(true).doubleHeight(true);
     for (const line of wrapText(printableText(channel.deliveryObservations))) {
       builder.line(line);
     }
-    builder.bold(false);
+    builder.doubleHeight(false).bold(false);
   }
   // Observacao do PEDIDO (extraInfo): e a que a COZINHA precisa ler no papel.
   if (channel.orderObservations) {
-    builder.hr().bold(true).line('OBS. DO PEDIDO:');
+    builder.hr('=').bar('OBS. DO PEDIDO:').bold(true).doubleHeight(true);
     for (const line of wrapText(printableText(channel.orderObservations))) {
       builder.line(line);
     }
-    builder.bold(false);
+    builder.doubleHeight(false).bold(false);
   }
 }
 
@@ -535,11 +555,13 @@ function renderBill(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
     builder.row('Desconto', `-${money(data.discountCents, envelope.branch)}`);
   }
   builder
+    .hr('=')
     .bold(true)
-    .doubleSize(true)
+    .doubleHeight(true)
     .row('TOTAL', money(data.totalCents, envelope.branch))
-    .doubleSize(false)
-    .bold(false);
+    .doubleHeight(false)
+    .bold(false)
+    .hr('=');
 
   if (data.payments && data.payments.length > 0) {
     builder.hr();
@@ -628,7 +650,7 @@ function reportText(builder: EscPosBuilder, text: string) {
 }
 
 function reportSection(builder: EscPosBuilder, title: string) {
-  builder.hr().bold(true).line(title).bold(false);
+  builder.hr('-').bar(title);
 }
 
 function renderReceiptMethods(
@@ -1032,5 +1054,12 @@ export function renderEnvelopeToEscPos(envelope: DocumentEnvelope): Uint8Array {
   }
 
   footer(builder, envelope);
+  const courier =
+    envelope.type === 'KITCHEN_TICKET' || envelope.type === 'BAR_TICKET'
+      ? (envelope.data as TicketData).courier
+      : undefined;
+  if (courier) {
+    renderCourierSlip(builder, courier, envelope.branch, printableText);
+  }
   return builder.build();
 }

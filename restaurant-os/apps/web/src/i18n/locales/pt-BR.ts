@@ -3486,6 +3486,12 @@ const ptBR = {
         "Informe o número após a vírgula (ex.: Rua das Flores, 111, cidade) ou marque endereço sem número.",
       mapRequired:
         "O mapa precisa carregar para confirmar um novo ponto. A origem salva continua mantida.",
+      mapUnavailable:
+        "O mapa não carregou. Você pode confirmar o ponto encontrado pelo endereço mesmo assim; confira o endereço digitado.",
+      useMyLocation: "Usar minha localização atual",
+      markOnMap: "Marcar direto no mapa",
+      geoDenied:
+        "Não foi possível obter a localização deste aparelho. Autorize o acesso ou digite o endereço.",
       savePointError:
         "Não foi possível salvar o ponto. Confira a conexão e tente novamente.",
       notFound:
@@ -3988,6 +3994,47 @@ const ptBR = {
     },
     printable: {
       reprint: "REIMPRESSÃO",
+      brand: "MaWall",
+    },
+    courier: {
+      cut: "✂ destaque aqui",
+      title: "VIA DO ENTREGADOR",
+      code: "ENTREGA {{code}}",
+      items_one: "{{count}} item na sacola",
+      items_other: "{{count}} itens na sacola",
+      step1: "Levar para",
+      step2: "Na porta",
+      step3: "Recado do cliente",
+      phone: "Tel.: {{phone}}",
+      complement: "Compl.: {{value}}",
+      reference: "Ponto de referência",
+      distance: "Distância pela rota: {{km}} km",
+      paid: "JÁ ESTÁ PAGO",
+      dontCharge: "Não cobrar nada do cliente",
+      charge: "Cobrar na entrega",
+      how: "Forma: {{method}}",
+      method: {
+        CASH: "Dinheiro",
+        CARD: "Cartão na maquininha",
+        PIX: "Pix na hora (QR da loja)",
+        VOUCHER: "Vale-refeição na maquininha",
+        UNKNOWN: "Confirmar com a loja",
+        PREPAID: "Pago online",
+      },
+      paysWith: "Cliente paga com {{value}}",
+      bringChange: "Levar troco de {{value}}",
+      exact: "Cliente vai pagar o valor exato.",
+      checksTitle: "Antes de sair e na entrega",
+      check: {
+        items_one: "Conferi o {{count}} item e fechei a sacola",
+        items_other: "Conferi os {{count}} itens e fechei a sacola",
+        change: "Peguei o troco: {{value}}",
+        machine: "Peguei a maquininha com bateria",
+        left: "Saída da loja ____:____",
+        delivered: "Entregue ____:____",
+        received: "Valor recebido e conferido",
+      },
+      sign: "Boa entrega! Dirija com cuidado.",
     },
     preview: {
       fallbackTitle: "Documento",

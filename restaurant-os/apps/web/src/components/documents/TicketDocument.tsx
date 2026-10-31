@@ -5,6 +5,7 @@ import type {
   TicketDocumentData,
 } from "../../lib/api";
 import { formatDateTime, formatMoney, formatTime } from "./documents.utils";
+import { CourierSlipBlock } from "./CourierSlipBlock";
 
 /** Comanda da cozinha ou do bar — sem preco, foco no preparo. */
 export function TicketDocument({
@@ -147,6 +148,8 @@ export function TicketDocument({
       </p>
 
       {channel && <TicketChannelBlock channel={channel} timezone={tz} />}
+
+      {d.courier && <CourierSlipBlock slip={d.courier} />}
     </div>
   );
 }

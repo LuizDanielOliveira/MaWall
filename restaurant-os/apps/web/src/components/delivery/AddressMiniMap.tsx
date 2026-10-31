@@ -157,6 +157,8 @@ function GlMiniMap({
   const adjustmentPanel = useRef<HTMLDivElement | null>(null);
   const editing = draft !== null && point !== null && draft.basis.lat === point.lat && draft.basis.lng === point.lng;
   const shownPoint = editing ? draft.point : point;
+  const pointRef = useRef<Point | null>(null);
+  pointRef.current = point;
   const zoneData = useRef({ origin, zones, maxKm });
   zoneData.current = { origin, zones, maxKm };
   useEffect(() => {
@@ -188,6 +190,7 @@ function GlMiniMap({
     // Aqui o mapa nasce dentro de um modal que ainda esta abrindo, entao a casca
     // muda de tamanho DEPOIS — sem isto o canvas congela no tamanho da animacao.
     let resizeObserver: ResizeObserver | null = null;
+    let recenterObserver: ResizeObserver | null = null;
     let themeObserver: MutationObserver | null = null;
 
     void loadMapboxGl(token)
@@ -225,8 +228,22 @@ function GlMiniMap({
           // content for that exact source/tile, then a fully loaded frame.
           if (map.isStyleLoaded() && map.loaded()) publishReadiness(true);
         }
+        // Mapa que nasce (ou volta) escondido mede 0x0: ao aparecer, mede de
+        // novo E reenquadra o pino, senao a camera fica no centro padrao
+        // (Sao Paulo, longe) mesmo com o ponto ja achado.
         resizeObserver = new ResizeObserver(() => map.resize());
         resizeObserver.observe(host);
+        let lastWidth = host.clientWidth;
+        recenterObserver = new ResizeObserver(() => {
+          const width = host.clientWidth;
+          const appeared = lastWidth === 0 && width > 0;
+          lastWidth = width;
+          const target = pointRef.current;
+          if (appeared && target) {
+            map.easeTo({ center: [target.lng, target.lat], zoom: 17.5, duration: 0 });
+          }
+        });
+        recenterObserver.observe(host);
 
         const syncTheme = () => {
           if (disposed || !readyRef.current) return;
@@ -321,6 +338,7 @@ function GlMiniMap({
       usableRef.current = false;
       readinessCallback.current?.(false);
       resizeObserver?.disconnect();
+      recenterObserver?.disconnect();
       themeObserver?.disconnect();
       readyRef.current = false;
       markerRef.current?.remove();
@@ -372,6 +390,7 @@ function GlMiniMap({
     let cancelled = false;
     void loadMapboxGl(token).then((gl) => {
       if (cancelled || mapRef.current !== map) return;
+      const firstPlacement = !markerRef.current;
       if (!markerRef.current) {
         const element = document.createElement("div");
         element.className = "amm-pin";
@@ -398,10 +417,21 @@ function GlMiniMap({
       markerRef.current
         .getElement()
         .classList.toggle("is-out", Boolean(outOfRange));
-      mapRef.current.easeTo({
-        center: [shownPoint.lng, shownPoint.lat], zoom: Math.max(17.5, mapRef.current.getZoom()),
-        duration: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 420,
-      });
+      mapRef.current.resize();
+      if (firstPlacement) {
+        // Primeira vez: pula direto para o ponto. Animar a partir do centro
+        // padrao mostrava um zoom-out do pais inteiro antes de chegar.
+        mapRef.current.easeTo({
+          center: [shownPoint.lng, shownPoint.lat],
+          zoom: Math.max(17.5, mapRef.current.getZoom()),
+          duration: 0,
+        });
+      } else {
+        mapRef.current.easeTo({
+          center: [shownPoint.lng, shownPoint.lat], zoom: Math.max(17.5, mapRef.current.getZoom()),
+          duration: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 420,
+        });
+      }
     });
     return () => { cancelled = true; };
   }, [shownPoint, outOfRange, token, mapEpoch]);

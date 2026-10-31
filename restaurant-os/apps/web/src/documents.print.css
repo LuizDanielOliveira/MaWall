@@ -560,6 +560,237 @@
   margin: 2px 0;
 }
 
+/* ----- identidade do papel termico (31/10/2026) ---------------------------
+   Mesmo desenho do ESC/POS: reguas duplas, titulo em faixa preta e a marca da
+   MaWall assinando o rodape. */
+.print-thermal .doc-head {
+  border-top: 3px double #111;
+  border-bottom: 3px double #111;
+  padding: 6px 0;
+}
+
+.print-thermal .doc-branch {
+  font-size: 1.45em;
+  letter-spacing: 0.02em;
+}
+
+.print-thermal .doc-title {
+  margin: 6px -5mm 0;
+  padding: 3px 0;
+  background: #111;
+  color: #fff;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.print-thermal .doc-ticket-line {
+  font-size: 1.25em;
+}
+
+.doc-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px !important;
+  font-weight: 800;
+  color: #111;
+}
+
+.doc-mark {
+  width: 22px;
+  height: 22px;
+  color: #111;
+}
+
+/* ----- via do entregador --------------------------------------------------
+   Folha propria: a comanda fica na cozinha, a via vai grampeada na sacola. */
+.doc-courier {
+  break-before: page;
+  page-break-before: always;
+  margin-top: 14px;
+}
+
+.doc-courier-cut {
+  margin: 0 0 10px;
+  border-top: 1px dashed #555;
+  padding-top: 2px;
+  text-align: center;
+  font-size: 0.8em;
+  color: #555;
+}
+
+.doc-courier-bar {
+  margin: 0;
+  padding: 4px 0;
+  background: #111;
+  color: #fff;
+  text-align: center;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.doc-courier-bar--thin {
+  margin-top: 12px;
+  font-size: 0.9em;
+  text-transform: uppercase;
+}
+
+.doc-courier-code {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 1.6em;
+  font-weight: 900;
+}
+
+.doc-courier-sub,
+.doc-courier-center {
+  margin: 0;
+  text-align: center;
+}
+
+.doc-courier-step {
+  margin-top: 10px;
+  border-top: 3px double #111;
+  padding-top: 6px;
+}
+
+.doc-courier-step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.doc-courier-step-n {
+  display: inline-grid;
+  place-items: center;
+  width: 1.7em;
+  height: 1.7em;
+  background: #111;
+  color: #fff;
+  font-size: 1.15em;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.doc-courier-name {
+  margin: 0;
+  font-size: 1.25em;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.doc-courier-street {
+  margin: 6px 0 2px;
+  font-size: 1.5em;
+  font-weight: 900;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.doc-courier-line {
+  margin: 1px 0;
+  overflow-wrap: anywhere;
+}
+
+.doc-courier-ref {
+  margin: 6px 0;
+  border: 2px solid #111;
+}
+
+.doc-courier-ref span {
+  display: block;
+  padding: 1px 6px;
+  background: #111;
+  color: #fff;
+  font-size: 0.8em;
+  font-weight: 800;
+  text-transform: uppercase;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.doc-courier-ref p {
+  margin: 0;
+  padding: 4px 6px;
+  font-weight: 800;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.doc-courier-pay {
+  margin: 4px 0;
+  padding: 6px 0;
+  background: #111;
+  color: #fff;
+  text-align: center;
+  font-size: 1.7em;
+  font-weight: 900;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.doc-courier-change {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+  padding: 6px;
+  border: 2px dashed #111;
+  text-align: center;
+}
+
+.doc-courier-change strong {
+  font-size: 1.3em;
+}
+
+.doc-courier-note {
+  margin: 0;
+  font-size: 1.15em;
+  font-weight: 800;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.doc-courier-checks {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.doc-courier-checks li {
+  padding: 3px 0;
+}
+
+.doc-courier-checks li::before {
+  content: "";
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 8px;
+  border: 1.5px solid #111;
+  vertical-align: -0.1em;
+}
+
+.doc-courier-sign {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  margin-top: 12px;
+  border-top: 3px double #111;
+  padding-top: 8px;
+  text-align: center;
+}
+
+.doc-courier-sign .doc-mark {
+  width: 28px;
+  height: 28px;
+}
+
 /* ----- integrações nas telas --------------------------------------------- */
 
 .bill-documents .bill-doc-actions,

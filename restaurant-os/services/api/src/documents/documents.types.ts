@@ -90,6 +90,36 @@ export interface TicketChannelInfo {
   orderObservations: string | null;
 }
 
+/** Como o motoboy resolve a porta. PREPAID = pago online, nada a cobrar. */
+export interface CourierSlipPayment {
+  kind: 'PREPAID' | 'CASH' | 'CARD' | 'PIX' | 'VOUCHER' | 'UNKNOWN';
+  totalCents: number;
+  /** So em dinheiro: quanto o cliente disse que vai entregar. */
+  cashTenderedCents: number | null;
+  /** So em dinheiro: o troco COMBINADO, congelado no pedido. */
+  cashChangeCents: number | null;
+}
+
+/** VIA DO ENTREGADOR do pedido de entrega do cardapio digital. */
+export interface CourierSlip {
+  orderCode: string;
+  itemCount: number;
+  customerName: string | null;
+  customerPhone: string | null;
+  address: {
+    line: string | null;
+    complement: string | null;
+    district: string | null;
+    city: string | null;
+    reference: string | null;
+  };
+  latitude: number | null;
+  longitude: number | null;
+  distanceMeters: number | null;
+  customerNote: string | null;
+  payment: CourierSlipPayment;
+}
+
 export interface TicketDocumentItem {
   quantity: number;
   name: string;
@@ -118,6 +148,11 @@ export interface TicketDocumentData {
    * pedidos fica nos campos operacionais acima, sem inventar um marketplace.
    */
   channel?: TicketChannelInfo;
+  /**
+   * Via do entregador: so na PRIMEIRA comanda de um pedido de entrega do
+   * cardapio digital. Sai em papel proprio, cortado da comanda.
+   */
+  courier?: CourierSlip;
 }
 
 /** One accepted order's manually selected service items, routed to the cashier. */

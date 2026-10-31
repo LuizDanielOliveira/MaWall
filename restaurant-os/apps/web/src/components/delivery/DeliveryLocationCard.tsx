@@ -103,6 +103,9 @@ export function DeliveryLocationCard({
   const [mapReady, setMapReady] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState<unknown>(null);
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [geoError, setGeoError] = useState(false);
+  const [mapSlow, setMapSlow] = useState(false);
   const attempt = useRef(0);
   const edited = useRef(false);
   const numberHintId = useId();
@@ -172,6 +175,56 @@ export function DeliveryLocationCard({
     !locating &&
     !save.isPending;
 
+  /*
+   * O mapa so existe enquanto a aba dele esta VISIVEL. Montado escondido ele
+   * media 0x0 e a camera ficava no centro padrao (Sao Paulo) mesmo com o
+   * endereco ja localizado. Sem token, ou se o mapa nao carregar em 10 s, o
+   * ponto achado pelo endereco pode ser confirmado sem ele: a loja nunca
+   * fica travada sem conseguir cadastrar o proprio endereco.
+   */
+  const mapVisible = !originStep || originStep === "map";
+  const mapUnavailable = Boolean(loc?.mapboxToken) && mapSlow;
+  const mapUsable = mapReady || (mapUnavailable && point !== null);
+  useEffect(() => {
+    setMapSlow(false);
+    if (!mapVisible || mapReady || !loc?.mapboxToken) return;
+    const timer = setTimeout(() => setMapSlow(true), 10000);
+    return () => clearTimeout(timer);
+  }, [mapVisible, mapReady, loc?.mapboxToken]);
+
+  function useCurrentPosition() {
+    if (!canManage || save.isPending) return;
+    if (!navigator.geolocation) {
+      setGeoError(true);
+      return;
+    }
+    const mine = ++attempt.current;
+    edited.current = true;
+    setGeoBusy(true);
+    setGeoError(false);
+    setPointConfirmed(false);
+    setOk(false);
+    navigator.geolocation.getCurrentPosition(
+      (found) => {
+        if (mine !== attempt.current) return;
+        setGeoBusy(false);
+        const next = { lat: found.coords.latitude, lng: found.coords.longitude };
+        if (!validOriginPoint(next)) {
+          setGeoError(true);
+          return;
+        }
+        setPoint(next);
+        onLocated?.();
+      },
+      () => {
+        if (mine !== attempt.current) return;
+        setGeoBusy(false);
+        setGeoError(true);
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
+    );
+  }
+
   function invalidatePoint() {
     edited.current = true;
     attempt.current += 1;
@@ -179,6 +232,8 @@ export function DeliveryLocationCard({
     setPointConfirmed(false);
     setLocating(false);
     setLocateError(null);
+    setGeoBusy(false);
+    setGeoError(false);
     setOk(false);
     setOriginSaved(false);
     save.reset();
@@ -209,8 +264,7 @@ export function DeliveryLocationCard({
   function confirmPoint(next: OriginPoint) {
     if (
       !canManage ||
-      !loc?.mapboxToken ||
-      !mapReady ||
+      !mapUsable ||
       save.isPending ||
       address.trim().length < 4 ||
       !validOriginPoint(next)
@@ -419,22 +473,59 @@ export function DeliveryLocationCard({
                     )}
                   </p>
                 )}
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  <button
+                    type="button"
+                    className="dloc-zone-add"
+                    style={{ minHeight: 44 }}
+                    disabled={geoBusy || save.isPending}
+                    onClick={useCurrentPosition}
+                  >
+                    {geoBusy ? (
+                      <Loader2 size={14} className="dloc-spin" />
+                    ) : (
+                      <MapPin size={14} />
+                    )}
+                    {t("delivery.location.useMyLocation")}
+                  </button>
+                  {onLocated ? (
+                    <button
+                      type="button"
+                      className="dloc-zone-add"
+                      style={{ minHeight: 44 }}
+                      disabled={save.isPending}
+                      onClick={() => {
+                        edited.current = true;
+                        onLocated();
+                      }}
+                    >
+                      {t("delivery.location.markOnMap")}
+                    </button>
+                  ) : null}
+                </div>
+                {geoError && (
+                  <p className="dloc-err" role="alert">
+                    {t("delivery.location.geoDenied")}
+                  </p>
+                )}
               </OriginStep>
               <OriginStep
                 split={Boolean(originStep)}
                 active={originStep === "map"}
               >
                 <div inert={save.isPending} aria-busy={save.isPending}>
-                  <AddressMiniMap
-                    token={loc?.mapboxToken ?? null}
-                    origin={null}
-                    point={point}
-                    zones={[]}
-                    maxKm={10}
-                    outOfRange={false}
-                    onPinMove={confirmPoint}
-                    onReadyChange={setMapReady}
-                  />
+                  {mapVisible ? (
+                    <AddressMiniMap
+                      token={loc?.mapboxToken ?? null}
+                      origin={null}
+                      point={point}
+                      zones={[]}
+                      maxKm={10}
+                      outOfRange={false}
+                      onPinMove={confirmPoint}
+                      onReadyChange={setMapReady}
+                    />
+                  ) : null}
                 </div>
                 <p role="status" className="dloc-note">
                   {t(
@@ -443,8 +534,13 @@ export function DeliveryLocationCard({
                       : "delivery.location.pointHint",
                   )}
                 </p>
-                {!mapReady && (
+                {!mapReady && !mapUnavailable && (
                   <small>{t("delivery.location.mapRequired")}</small>
+                )}
+                {!mapReady && mapUnavailable && (
+                  <small role="status">
+                    {t("delivery.location.mapUnavailable")}
+                  </small>
                 )}
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   <button
@@ -452,7 +548,7 @@ export function DeliveryLocationCard({
                     className="dloc-zone-add"
                     style={{ minHeight: 44 }}
                     disabled={
-                      !mapReady ||
+                      !mapUsable ||
                       !point ||
                       !numberComplete ||
                       pointConfirmed ||
@@ -460,7 +556,7 @@ export function DeliveryLocationCard({
                       save.isPending
                     }
                     onClick={() => {
-                      if (mapReady && point) confirmPoint(point);
+                      if (mapUsable && point) confirmPoint(point);
                     }}
                   >
                     {t("delivery.location.confirmPoint")}

@@ -379,7 +379,7 @@ function DeliveryPart({ part }: { part: "saida" | "faixas" }) {
       )}
       <GeneralHelp panel={part} />
       {part === "saida" ? (
-        <KitTabsFrame tabs={split ? SAIDA_TABS : ["endereco"]}>
+        <KitTabsFrame tabs={split ? SAIDA_TABS : ["endereco"]} persistent>
           {/* A frase do cartao antigo; o titulo dele virou a pergunta da
               gaveta ("De onde saem as entregas?"). */}
           <KitSection hint={t("delivery.location.subtitle")}>{card}</KitSection>

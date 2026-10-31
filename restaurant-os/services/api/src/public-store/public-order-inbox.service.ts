@@ -1583,8 +1583,14 @@ export class PublicOrderInboxService
         origin: OrderOrigin.PUBLIC_LINK,
         customerName: ticket.customerName,
         customerPhone: ticket.customerPhone,
-        fulfillmentNote:
-          ticket.addressLabel ?? ticket.customerNote ?? undefined,
+        // Endereco E anotacao do cliente seguem juntos para a comanda. O `??`
+        // anterior deixava o endereco vencer e a anotacao do link publico
+        // ("sem campainha", "troco para 100") nunca chegava ao papel.
+        fulfillmentNote: ticket.addressLabel
+          ? ticket.customerNote
+            ? `${ticket.addressLabel}\nObs. do cliente: ${ticket.customerNote}`
+            : ticket.addressLabel
+          : (ticket.customerNote ?? undefined),
         // A taxa vira uma linha "Taxa de entrega" na conta. Sem ela o `Bill`
         // nasceria com o valor da comida e o caixa fecharia com diferença
         // exatamente do tamanho das entregas do dia.

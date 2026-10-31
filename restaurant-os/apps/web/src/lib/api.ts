@@ -8863,6 +8863,31 @@ export type TicketChannelInfo = {
   orderObservations?: string | null;
 };
 
+/** Via do entregador — espelho de `CourierSlip` da API. */
+export type CourierSlip = {
+  orderCode: string;
+  itemCount: number;
+  customerName: string | null;
+  customerPhone: string | null;
+  address: {
+    line: string | null;
+    complement: string | null;
+    district: string | null;
+    city: string | null;
+    reference: string | null;
+  };
+  latitude: number | null;
+  longitude: number | null;
+  distanceMeters: number | null;
+  customerNote: string | null;
+  payment: {
+    kind: "PREPAID" | "CASH" | "CARD" | "PIX" | "VOUCHER" | "UNKNOWN";
+    totalCents: number;
+    cashTenderedCents: number | null;
+    cashChangeCents: number | null;
+  };
+};
+
 export type TicketDocumentData = {
   ticketCode: string;
   station: string;
@@ -8879,6 +8904,8 @@ export type TicketDocumentData = {
   items: TicketDocumentItem[];
   /** Presente SO em pedido de canal (iFood). */
   channel?: TicketChannelInfo;
+  /** Via do entregador (entrega do cardapio digital, primeira comanda). */
+  courier?: CourierSlip;
 };
 
 export type ProductionPrintDispatch = {
