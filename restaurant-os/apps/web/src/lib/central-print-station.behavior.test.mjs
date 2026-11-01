@@ -139,8 +139,8 @@ async function setup(context, overrides = {}) {
     "mawall.production-print.since:tenant:branch",
     "1000",
   );
-  const ui = await mount(CentralPrintStation, props);
-  if (overrides.pending?.length) {
+  const ui = await mount(CentralPrintStation, { ...props, ...overrides.props });
+  if (overrides.pending?.length && !overrides.props) {
     await act(async () => {
       const details = ui.element.querySelector("details");
       details.open = true;
@@ -263,6 +263,39 @@ test("explicit paper confirmation carries the viewed attempt and never prints", 
     ["fixture", "kitchen-ticket", "ticket-1", 2],
   ]);
   assert.deepEqual(state.sends, []);
+});
+
+test("a montagem global, sem controles, mostra a pendencia: comanda incerta nao trava a fila em silencio", async (context) => {
+  const { ui, state } = await setup(context, {
+    pending: [target],
+    props: { showControls: false },
+  });
+  await waitFor(() => Boolean(ui.element.querySelector("details summary")));
+  assert.match(
+    ui.element.querySelector("details summary").textContent,
+    /centralPrint\.review/,
+  );
+  await act(async () => {
+    const details = ui.element.querySelector("details");
+    details.open = true;
+    details.dispatchEvent(new Event("toggle"));
+  });
+  await waitFor(
+    () =>
+      Boolean(findButton(ui, "centralPrint.confirmPaper")) &&
+      !findButton(ui, "centralPrint.confirmPaper").disabled,
+  );
+  await click(findButton(ui, "centralPrint.confirmPaper"));
+  assert.deepEqual(state.confirms, [
+    ["fixture", "kitchen-ticket", "ticket-1", 2],
+  ]);
+  assert.deepEqual(state.sends, []);
+});
+
+test("a montagem global, sem controles e sem pendencia, nao desenha nada", async (context) => {
+  const { ui } = await setup(context, { props: { showControls: false } });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+  assert.equal(ui.element.querySelector("section"), null);
 });
 
 test("a destination operator without reprint permission can confirm paper but cannot request another copy", async (context) => {
