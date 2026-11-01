@@ -1,5 +1,6 @@
 import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
+import { ApiError } from "../../lib/api-error";
 import { Printer } from "lucide-react";
 import "../../documents.print.css";
 import {
@@ -27,7 +28,10 @@ import {
   thermalPrintingSupported,
 } from "../../lib/thermal-printer";
 import { DocumentPreviewModal } from "./DocumentPreviewModal";
-import { getDesktopBridge } from "../../lib/desktop-bridge";
+import {
+  desktopFailureReason,
+  getDesktopBridge,
+} from "../../lib/desktop-bridge";
 
 type PrintButtonProps = {
   /** Carrega o documento (recebe o token de auth). */
@@ -355,14 +359,24 @@ export function PrintButton({
           err instanceof Error &&
           "code" in err &&
           err.code === "DESKTOP_PRINT_BLOCKED";
+        // O motivo real ("Selecione a impressora desta função em
+        // Dispositivos.") vale mais que a frase generica: e ele que diz ao
+        // operador o que arrumar.
+        const reason =
+          uncertain || blocked
+            ? null
+            : (desktopFailureReason(err) ??
+              (err instanceof ApiError
+                ? operatorErrorMessage(err, t, "")
+                : null));
         setThermalError(
-          t(
-            uncertain
-              ? "documents.preview.nativeUncertain"
-              : blocked
-                ? "documents.preview.nativeBlocked"
-                : "documents.preview.nativeFailed",
-          ),
+          uncertain
+            ? t("documents.preview.nativeUncertain")
+            : blocked
+              ? t("documents.preview.nativeBlocked")
+              : reason
+                ? `${reason} ${t("documents.preview.nativeFailedHint")}`
+                : t("documents.preview.nativeFailed"),
         );
         if (uncertain) {
           setPrintStage(
@@ -508,6 +522,13 @@ export function PrintButton({
                   ? handlePrintThermal
                   : undefined
               }
+              // No MaWall Desktop, "Imprimir" manda o ESC/POS direto para a
+              // impressora deste papel em Dispositivos: sem a janela do
+              // Windows e com o texto nativo da termica. A pagina pelo driver
+              // (imagem, cinza pontilhado) vira a opcao secundaria.
+              thermalPrimary={Boolean(
+                nativePrinting && escposPath && printerRole,
+              )}
               thermalState={thermalState}
               thermalError={thermalError}
               askingForPaper={shouldAskForPaper(printStage)}
