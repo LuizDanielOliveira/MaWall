@@ -362,8 +362,26 @@ export default function CentralPrintStation({
 
   // The global dashboard mount keeps the print feed alive between sections.
   // Its activation control lives in Pedidos > Ferramentas, so it does not need
-  // a second status card on every screen.
-  if (!showControls) return null;
+  // a second status card on every screen — EXCEPT for pending reviews. An
+  // uncertain dispatch blocks every automatic print to that printer until a
+  // person checks it, and this mount was the only one: until 01/11/2026 the
+  // "Conferir pendências" list rendered nowhere, so one uncertain comanda
+  // (Caserita, #R-58D3B9) silently stopped the link's automatic printing.
+  if (!showControls) {
+    if (!bridge || !supported || pending.length === 0) return null;
+    return (
+      <section className="central-print" aria-label={t("centralPrint.title")}>
+        {actionFailed && <p role="alert">{t("centralPrint.actionFailed")}</p>}
+        <details onToggle={(event) => setPendingOpen(event.currentTarget.open)}>
+          <summary role="alert">
+            {t("centralPrint.review", { count: pending.length })}
+          </summary>
+          <p>{t("centralPrint.pendingHint")}</p>
+          {pendingOpen && reviewItems(pending)}
+        </details>
+      </section>
+    );
+  }
 
   if (
     !bridge ||
