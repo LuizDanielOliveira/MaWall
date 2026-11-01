@@ -618,7 +618,9 @@ function initialSettingsPanel(canView: boolean, fallback: string): string {
    */
   if (
     canView &&
-    new URLSearchParams(window.location.search).has("mercadopago")
+    (new URLSearchParams(window.location.search).has("mercadopago") ||
+      // O retorno do PagBank Connect cai na mesma aba (painel do PagBank).
+      new URLSearchParams(window.location.search).has("pagbank"))
   ) {
     return "payment-account";
   }

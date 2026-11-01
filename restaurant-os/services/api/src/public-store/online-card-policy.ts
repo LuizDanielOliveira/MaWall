@@ -49,7 +49,7 @@ export type PublicOnlineCardPolicy = {
    * que nao reconhece o nome nao oferece cartao, em vez de tentar o SDK que ela
    * conhece contra uma conta que nao e daquele provedor.
    */
-  provider: 'mercadopago' | null;
+  provider: 'mercadopago' | 'pagbank' | null;
   /**
    * A chave PUBLICA DA CONTA QUE RECEBE, usada exclusivamente no navegador.
    *
@@ -105,14 +105,22 @@ export type OnlineCardPolicyInput = {
 };
 
 /**
- * O UNICO PROVEDOR DE CARTAO DESTE SISTEMA HOJE.
+ * OS PROVEDORES DE CARTAO DESTE SISTEMA: Mercado Pago e PagBank (Connect).
  *
- * Comparar contra uma constante, em vez de aceitar qualquer string, e o que
- * impede uma linha de banco com `provider: 'pagseguro'` — sobra de migracao,
- * dado de teste, linha antiga — de fazer a loja carregar o SDK errado com a
- * chave certa. O `mode` resultante e `disabled`, que e a resposta segura.
+ * Comparar contra uma lista fechada, em vez de aceitar qualquer string, e o
+ * que impede uma linha de banco com `provider: 'pagseguro'` — sobra de
+ * migracao, dado de teste, a conta GLOBAL antiga — de fazer a loja carregar o
+ * SDK errado com a chave certa. O `mode` resultante e `disabled`, que e a
+ * resposta segura.
  */
-const PROVEDOR_SUPORTADO = 'mercadopago';
+const PROVEDORES_SUPORTADOS = ['mercadopago', 'pagbank'] as const;
+type ProvedorSuportado = (typeof PROVEDORES_SUPORTADOS)[number];
+
+function suportado(
+  provider: string | undefined,
+): provider is ProvedorSuportado {
+  return (PROVEDORES_SUPORTADOS as readonly string[]).includes(provider ?? '');
+}
 
 /**
  * O AMBIENTE SAI DO PREFIXO DA CHAVE, e nao de configuracao.
@@ -176,7 +184,7 @@ export function resolveOnlineCardPolicy(
   const chave = (input.account?.publicKey ?? '').trim();
   const offered =
     input.branch?.acceptsOnlineCard === true &&
-    input.account?.provider === PROVEDOR_SUPORTADO &&
+    suportado(input.account?.provider) &&
     // Sem chave publica nao ha como tokenizar no navegador, e a alternativa
     // seria o numero do cartao passar pelo nosso servidor — que e exatamente o
     // que esta frente existe para impedir.
@@ -184,7 +192,10 @@ export function resolveOnlineCardPolicy(
 
   return {
     mode: offered ? 'offered' : 'disabled',
-    provider: offered ? PROVEDOR_SUPORTADO : null,
+    provider:
+      offered && suportado(input.account?.provider)
+        ? input.account.provider
+        : null,
     // A chave so viaja quando a loja de fato oferece: publicar a credencial de
     // uma instalacao que nao usa cartao seria expor superficie a toa.
     publicKey: offered ? chave : null,

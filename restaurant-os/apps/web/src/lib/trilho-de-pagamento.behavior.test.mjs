@@ -71,7 +71,14 @@ test("nenhuma frase do app manda configurar um provedor que nao e o trilho", () 
       lidas.length > 5000,
       `${locale}: so ${lidas.length} frases lidas`,
     );
-    const achados = lidas.filter(([, text]) => citaOutroProvedor(text));
+    // 31/10/2026: o dono pediu o PagBank COMO SEGUNDA OPCAO ao lado do
+    // Mercado Pago ("tem que ser junto com o mercado pago, como se fosse mais
+    // opcoes"). So o painel dele (`settings.pagbank.*`) pode nomea-lo; o resto
+    // do app continua sem mandar configurar outro provedor.
+    const achados = lidas.filter(
+      ([key, text]) =>
+        citaOutroProvedor(text) && !String(key).startsWith("settings.pagbank."),
+    );
     assert.deepEqual(
       achados,
       [],

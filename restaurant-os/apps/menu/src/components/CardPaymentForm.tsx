@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { cvcValid, encryptPagBankCard, expiryValid, loadPagBankSdk, maskCardNumber, maskExpiry, numberLooksValid, onlyDigits } from '../state/pagbank-card';
 import type { SealedCard } from '../api';
 import { tc } from '../card-strings';
 import { money } from '../format';
@@ -167,6 +168,23 @@ export function CardPaymentForm({
    * ainda sem BIN, ou bandeira que o provedor nao reconheceu.
    */
   const [brand, setBrand] = useState<string | null>(null);
+  /*
+   * PAGBANK: quando a filial recebe cartao pelo PagBank, os tres campos do
+   * cartao sao inputs da loja (nao iframes) e a cifra com a chave publica da
+   * conta do restaurante acontece no `seal()`, dentro do aparelho. O resto do
+   * formulario — titular, CPF, parcelas, confirmacao — e o mesmo.
+   */
+  const pagbank = policy.provider === 'pagbank';
+  const [raw, setRaw] = useState<Record<SecureFieldKind, string>>({ cardNumber: '', expirationDate: '', securityCode: '' });
+  function typeSecure(kind: SecureFieldKind, text: string) {
+    const value = kind === 'cardNumber' ? maskCardNumber(text) : kind === 'expirationDate' ? maskExpiry(text) : onlyDigits(text).slice(0, 4);
+    const next = { ...raw, [kind]: value };
+    setRaw(next);
+    sdkSpoke.current = true;
+    secureValidity.current = { ...secureValidity.current, [kind]: kind === 'cardNumber' ? numberLooksValid(value) : kind === 'expirationDate' ? expiryValid(value) : cvcValid(value) };
+    setSecureValid(secureValidity.current); setConfirmed(false);
+    if (failure) setFailure(null);
+  }
   /** Descarta resposta atrasada de um BIN que ja mudou. */
   const brandSeq = useRef(0);
 
@@ -221,6 +239,10 @@ export function CardPaymentForm({
     secureValidity.current = {}; setSecureValid({}); setSecureTouched(false); setConfirmed(false); setProviderFocus(null); setProviderBack(null); setSecureVisited({});
     secureEdited.current = {}; validitySilent.current = false; sdkSpoke.current = false;
     let silence = 0;
+    if (pagbank) {
+      void loadPagBankSdk().then(() => { if (alive) setPhase('idle'); }, () => { if (alive) { setPhase('idle'); setFailure('sdk'); } });
+      return () => { alive = false; };
+    }
     void loadCardSdk()
       .then((Sdk) => {
         if (!alive) return;
@@ -291,7 +313,7 @@ export function CardPaymentForm({
       secureRef.current = null;
       sdkRef.current = null;
     };
-  }, [policy.publicKey, locale]);
+  }, [policy.publicKey, locale, pagbank]);
 
   function change(field: CardHolderField, raw: string) {
     /*
@@ -335,6 +357,15 @@ export function CardPaymentForm({
         }
         setInvalid(null);
         setFailure(null);
+        if (pagbank) {
+          if (!validateSecure()) return null;
+          setPhase('preparing');
+          const cifrado = await encryptPagBankCard({ publicKey: policy.publicKey, holder: fields.holder, number: raw.cardNumber, expiry: raw.expirationDate, cvc: raw.securityCode });
+          if (!cifrado.ok) { setPhase('idle'); setFailure(cifrado.reason); onCardPageChange?.(true); return null; }
+          setPhase('approved');
+          const tax = fields.taxId.replace(/\D+/g, '');
+          return { encrypted: cifrado.encrypted, holderName: fields.holder.trim().replace(/\s+/g, ' '), installments: chosen, paymentMethodId: brand ?? 'credit_card', payerEmail: fields.email.trim() || null, payerDocument: tax || null };
+        }
         const sdk = sdkRef.current;
         const secure = secureRef.current;
         /*
@@ -386,7 +417,7 @@ export function CardPaymentForm({
       // Ver `CardFormHandle.reopen`: so o "Confirmar"; campos e foco ficam.
       reopen() { setConfirmed(false); },
     }),
-    [fields, chosen, onCardPageChange],
+    [fields, chosen, onCardPageChange, pagbank, raw, brand],
   );
 
   const busy = phase === 'loading' || phase === 'preparing';
@@ -394,6 +425,26 @@ export function CardPaymentForm({
   const previewRoot = useRef<HTMLDivElement>(null);
   const [focusedField, setFocusedField] = useState<CardPreviewField | null>(null);
   const focusedBack = useCardPreviewFocus(previewRoot, SECURE_FIELD_IDS, !locked, setFocusedField);
+  /** O campo do cartao: iframe do Mercado Pago, ou input da loja no PagBank. */
+  const secureSlot = (kind: SecureFieldKind, label: string, hint?: string) => {
+    const common = {
+      className: 'shop-cardpay__secure-field',
+      id: SECURE_FIELD_IDS[kind],
+      'data-valid': secureValid[kind] === true || undefined,
+      'aria-invalid': (secureTouched || secureVisited[kind]) && secureValid[kind] !== true || undefined,
+      'aria-labelledby': label,
+      'aria-describedby': hint,
+    };
+    if (!pagbank) return <div {...common} />;
+    const field: CardPreviewField = kind === 'cardNumber' ? 'number' : kind === 'expirationDate' ? 'expiry' : 'cvc';
+    return <input {...common} value={raw[kind]} disabled={locked} inputMode="numeric"
+      type={kind === 'securityCode' ? 'password' : 'text'}
+      autoComplete={kind === 'cardNumber' ? 'cc-number' : kind === 'expirationDate' ? 'cc-exp' : 'cc-csc'}
+      placeholder={kind === 'expirationDate' ? 'MM/AA' : undefined}
+      onChange={event => typeSecure(kind, event.target.value)}
+      onFocus={() => { setProviderFocus(field); setProviderBack(field === 'cvc'); }}
+      onBlur={() => { setProviderFocus(null); setProviderBack(false); setSecureVisited(current => ({ ...current, [kind]: true })); }} />;
+  };
   const errorOf = (field: CardHolderField) =>
     invalid?.field === field ? invalid.message : null;
 
@@ -447,13 +498,7 @@ export function CardPaymentForm({
               — o leitor de tela ouve a linha de status logo abaixo. */}
           <BrandStrip active={brand} />
         </span>
-        <div
-          className="shop-cardpay__secure-field"
-          id={SECURE_FIELD_IDS.cardNumber}
-          data-valid={secureValid.cardNumber === true || undefined}
-          aria-invalid={(secureTouched || secureVisited.cardNumber) && secureValid.cardNumber !== true || undefined}
-          aria-labelledby="card-number-label"
-        />
+        {secureSlot('cardNumber', 'card-number-label')}
         {brand ? (
           <span className="shop-cardpay__sr" role="status">
             {tc.brandDetected(BRAND_LABEL[brand] ?? brand)}
@@ -491,27 +536,14 @@ export function CardPaymentForm({
           <span className="shop-field__label" id="card-expiry-label">
             {tc.expiryLabel}
           </span>
-          <div
-            className="shop-cardpay__secure-field"
-            id={SECURE_FIELD_IDS.expirationDate}
-          data-valid={secureValid.expirationDate === true || undefined}
-          aria-invalid={(secureTouched || secureVisited.expirationDate) && secureValid.expirationDate !== true || undefined}
-            aria-labelledby="card-expiry-label"
-          />
+          {secureSlot('expirationDate', 'card-expiry-label')}
         </div>
 
         <div className="shop-field">
           <span className="shop-field__label" id="card-cvc-label">
             {tc.cvcLabel}
           </span>
-          <div
-            className="shop-cardpay__secure-field"
-            id={SECURE_FIELD_IDS.securityCode}
-          data-valid={secureValid.securityCode === true || undefined}
-          aria-invalid={(secureTouched || secureVisited.securityCode) && secureValid.securityCode !== true || undefined}
-            aria-labelledby="card-cvc-label"
-            aria-describedby="card-cvc-hint"
-          />
+          {secureSlot('securityCode', 'card-cvc-label', 'card-cvc-hint')}
         </div>
       </div>
       {/* A ajuda do CVV em LARGURA CHEIA, abaixo da fileira: dentro da coluna

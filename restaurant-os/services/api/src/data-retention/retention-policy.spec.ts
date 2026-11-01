@@ -777,6 +777,14 @@ describe('retention policy', () => {
         'id interno da nota fiscal (uuid), nao documento de pessoa',
       'FiscalDocumentEvent.documentId':
         'id interno da nota fiscal (uuid), nao documento de pessoa',
+      // 31/10/2026 (PagBank Connect) — a identidade do TITULAR DA CONTA DE
+      // RECEBIMENTO do proprio estabelecimento (controlador), que o PagBank
+      // exige em todo pedido. Nao e dado de cliente final; vive enquanto a
+      // filial mantem a conta, como o CNPJ do emitente na nota.
+      'PaymentProviderAccount.accountEmail':
+        'e-mail da conta PagBank do estabelecimento (controlador), nao do cliente',
+      'PaymentProviderAccount.accountTaxId':
+        'CPF/CNPJ do titular da conta PagBank do estabelecimento (controlador)',
     };
 
     const declarados = new Set(

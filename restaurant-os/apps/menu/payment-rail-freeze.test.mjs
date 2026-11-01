@@ -287,7 +287,8 @@ const FROZEN_BLOCKS = {
     // 227 linhas — PaymentIntent, OnlinePayment, OnlineCardPayment, SealedCard,
     // OnDeliveryPayment, OnlineCharge, PaymentStatus
     "api:payment-types":
-      "96b4699fe5cc6404decd823ad864f111752518b2e5514698d7dbc5b262f23220",
+      // 31/10/2026: PagBank como segunda conta — aprovacao do dono no chat ("junto com o mercado pago, como se fosse mais opcoes", "Sim, pode comecar").
+      "548fb6eb21ae31b459d371e0d8f1e31cbe6c91907bfaa37ece733ecbc8ff1a26",
     // 37 linhas — PlaceOrderResult e CardChallenge
     "api:order-result":
       "34d9dcca799f2aa531943aca720b2b704d3ee8e16e4dcb083d4c14b18a252462",
@@ -319,7 +320,8 @@ const FROZEN_BLOCKS = {
       "ee997181f9a55299374a1c20decc16d6fc023a313cd8213ba1674061117286df",
     // 84 linhas — as origens CARD_*_ORIGIN e buildCsp()
     "vite:csp":
-      "ff0f18dffd7ee7aa03de8133ff9554bb47c0a52404868ec52abf5fee282f7db5",
+      // 31/10/2026: PagBank como segunda conta — aprovacao do dono no chat ("junto com o mercado pago, como se fosse mais opcoes", "Sim, pode comecar").
+      "a32fb96d9b793f5bd87308b695f315876f9b8d0dda27351c73504c581b28fd71",
   },
   "src/state/lazy-screens.ts": {
     // 33 linhas — CardPaymentForm e prefetchCardForm
@@ -334,7 +336,8 @@ const FROZEN_FILES = {
     "2736ce36a06896a9eed47f162c374bc3fa1ccd344c4745064e357419839c76e5",
   // 432 linhas — politica das formas online (paymentCardsFor, paymentPolicy)
   "src/state/online-payment.ts":
-    "bd38861860a24bcb2d8a009e8c655c97c497ccae82547442cb2f0b47eb9fd528",
+    // 31/10/2026: PagBank como segunda conta — aprovacao do dono no chat ("junto com o mercado pago, como se fosse mais opcoes", "Sim, pode comecar").
+    "8ccab9a14a0068ac7923246d762112c4f660cc4b08df3340d9a8b70ce6fc7af5",
   // 885 linhas — o comando congelado em localStorage e a chave idempotente
   "src/state/public-order-transaction.ts":
     "d5bfdc679a3ad071d5dcf9509be7ddfca8af3c16db9d248c05997159509f622b",

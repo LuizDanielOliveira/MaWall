@@ -55,6 +55,11 @@ import {
 } from '../operational-alerts/alert.constants';
 import { OperationalAlertsService } from '../operational-alerts/operational-alerts.service';
 import { MERCADOPAGO_PROVIDER } from './mercadopago-provider.registry';
+import { PAGBANK_PROVIDER } from './pagbank-account.client';
+import {
+  ONLINE_PAYMENT_ROUTER,
+  type OnlinePaymentRouter,
+} from './online-payment-router';
 import { PagSeguroClient } from './pagseguro.client';
 import {
   PIX_ONLINE_PROVIDER_REGISTRY,
@@ -152,7 +157,11 @@ export type WebhookSettlementOutcome = 'OK' | 'RETRY';
  * apareceu no dia em que o trilho vivo virou outro e a negacao passou a recusar
  * exatamente as cobrancas que existiam.
  */
-const ESTORNAVEIS: readonly string[] = ['pagseguro', MERCADOPAGO_PROVIDER];
+const ESTORNAVEIS: readonly string[] = [
+  'pagseguro',
+  MERCADOPAGO_PROVIDER,
+  PAGBANK_PROVIDER,
+];
 
 /**
  * O TRILHO DECIDE O LANCAMENTO — e ele e coluna justamente para nao ser
@@ -246,6 +255,7 @@ function codigoDoErro(error: unknown): string | null {
 function nomeDoProvedor(provider: string): string {
   if (provider === 'pagseguro') return 'PagSeguro';
   if (provider === MERCADOPAGO_PROVIDER) return 'Mercado Pago';
+  if (provider === PAGBANK_PROVIDER) return 'PagBank';
   return provider;
 }
 
@@ -740,6 +750,23 @@ export function recusaComprovadaNaCriacao(
     error instanceof PaymentMethodUnresolvedError
   )
     return null;
+  /*
+   * PAGBANK: o 400 de validacao do `POST /orders` recusa o corpo antes de
+   * criar pedido (cartao cifrado invalido, titular, documento). E prova de
+   * que nada foi cobrado, e o cliente le na hora em vez de esperar o prazo.
+   */
+  if (
+    error.code === 'PAGSEGURO_CARD_CHARGE_FAILED' &&
+    error.retryable === false &&
+    error.httpStatus === 400
+  ) {
+    return {
+      reason: 'CARD_DATA',
+      causes: ['pagbank_400'],
+      marker: 'CARD_DECLINED:CREATION_CARD_DATA:pagbank_400',
+      customerMessage: MENSAGEM_DE_RECUSA_NA_CRIACAO.CARD_DATA,
+    };
+  }
   if (error.code !== 'MERCADOPAGO_CARD_CHARGE_FAILED') return null;
   if (error.retryable !== false) return null;
   if (error.httpStatus !== 400) return null;
@@ -1347,6 +1374,15 @@ export class PaymentChargesService {
     private readonly audit?: AuditLogService,
     @Optional()
     private readonly terminalConfig?: ConfigService,
+    /*
+     * QUEM RECEBE A COBRANCA NOVA (Mercado Pago ou PagBank, por metodo). So a
+     * EMISSAO passa por ele; consulta, liquidacao e estorno seguem o provedor
+     * gravado na linha. Ausente (spec montado a mao), emite pelo Mercado Pago
+     * como sempre.
+     */
+    @Optional()
+    @Inject(ONLINE_PAYMENT_ROUTER)
+    private readonly router?: OnlinePaymentRouter,
   ) {}
 
   /**
@@ -1492,6 +1528,33 @@ export class PaymentChargesService {
         reportsDisputes: true,
       };
     }
+    /*
+     * PAGBANK POR CONTA: consultado com o token da conta que RECEBEU. Conta
+     * trocada depois da emissao nao responde pela cobranca antiga — `null` e
+     * "nao sei", nunca "nao pago".
+     */
+    if (charge.provider === PAGBANK_PROVIDER) {
+      if (!this.router) return null;
+      try {
+        const cliente = await this.router.pagbankClient({
+          tenantId: charge.tenantId,
+          branchId: charge.branchId,
+        });
+        if (
+          !charge.accountRef ||
+          charge.accountRef !== cliente.credential.accountRef
+        ) {
+          return null;
+        }
+        return {
+          environment: () => cliente.environment(),
+          consultCharge: (id) => cliente.consultCharge(id),
+          reportsDisputes: false,
+        };
+      } catch {
+        return null;
+      }
+    }
     if (charge.provider === 'pagseguro') {
       if (!this.pagseguro.enabled()) return null;
       return {
@@ -1627,7 +1690,7 @@ export class PaymentChargesService {
       });
     }
     try {
-      return await this.pixProviders.for(scope);
+      return await (this.router ?? this.pixProviders).for(scope);
     } catch (error) {
       if (error instanceof PixOnlineProviderUnavailableError) {
         /*
@@ -3186,6 +3249,12 @@ export class PaymentChargesService {
      * traze-lo de volta desfaria a decisao explicada logo acima.
      */
     buyerName?: string | null;
+    /**
+     * Nome impresso no cartao — SO para o PagBank, que exige
+     * `card.holder.name` ao lado do blob cifrado. O Mercado Pago o recebe na
+     * tokenizacao e o navegador dele nao manda este campo.
+     */
+    holderName?: string | null;
     /** Perfil de dispositivo do navegador. Opaco aqui. Ver a porta. */
     deviceId?: string | null;
     /** O que esta sendo comprado, para a analise de risco. Ver a porta. */
@@ -3350,6 +3419,7 @@ export class PaymentChargesService {
         ...(savedCustomer ? { payerCustomerId: savedCustomer.customerId } : {}),
         payerDocument: input.payerDocument ?? null,
         buyerName: input.buyerName ?? null,
+        ...(input.holderName ? { holderName: input.holderName } : {}),
         buyerPhone: input.buyerPhone ?? null,
         buyerIp: input.buyerIp ?? null,
         statementDescriptor: input.statementDescriptor ?? null,
@@ -3709,7 +3779,9 @@ export class PaymentChargesService {
       });
     }
     try {
-      return await this.cardProviders.for(scope);
+      return this.router
+        ? await this.router.cardFor(scope)
+        : await this.cardProviders.for(scope);
     } catch (error) {
       if (error instanceof CardOnlineProviderUnavailableError) {
         /*
@@ -6928,6 +7000,7 @@ export class PaymentChargesService {
       // cartao tambem precisa recuperar as cobrancas que perderam a resposta.
       trilhosVivos.push(MERCADOPAGO_PROVIDER);
     }
+    if (this.router) trilhosVivos.push(PAGBANK_PROVIDER);
     if (trilhosVivos.length === 0) return summary;
 
     const now = options.now ?? new Date();

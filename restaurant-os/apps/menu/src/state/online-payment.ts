@@ -101,11 +101,14 @@ export function onlinePixPolicy(
  * TAMBEM, mais a confianca de quem digitou dezesseis digitos a toa.
  */
 export const CARD_PROVIDER = 'mercadopago';
+/** O segundo trilho: a conta PagBank do restaurante, cifra no navegador. */
+export const PAGBANK_CARD_PROVIDER = 'pagbank';
+const CARD_PROVIDERS: readonly string[] = [CARD_PROVIDER, PAGBANK_CARD_PROVIDER];
 
 export type OnlineCardPolicy = {
   offered: boolean;
   /** `'none'` quando a loja nao oferece cartao — ver `CARD_OFF`. */
-  provider: typeof CARD_PROVIDER | 'none';
+  provider: typeof CARD_PROVIDER | typeof PAGBANK_CARD_PROVIDER | 'none';
   /** Chave publica DA CONTA DA FILIAL QUE RECEBE. */
   publicKey: string;
   /** Sempre >= 1 depois de normalizado: `0` do servidor vira `1` (a vista). */
@@ -129,12 +132,13 @@ export function onlineCardPolicy(
   // `trim` antes da comparacao porque um espaco no fim de uma variavel de
   // ambiente e o defeito mais banal que existe, e aqui ele desligaria o cartao
   // de uma filial inteira sem deixar sintoma.
-  if ((card.provider ?? '').trim() !== CARD_PROVIDER) return CARD_OFF;
+  const provider = (card.provider ?? '').trim();
+  if (!CARD_PROVIDERS.includes(provider)) return CARD_OFF;
   const publicKey = (card.publicKey ?? '').trim();
   if (!publicKey) return CARD_OFF;
   return {
     offered: true,
-    provider: CARD_PROVIDER,
+    provider: provider as typeof CARD_PROVIDER | typeof PAGBANK_CARD_PROVIDER,
     publicKey,
     // `Math.max(1, ...)` e o unico tratamento: uma filial que gravou `0` quis
     // dizer "a vista", nao "nenhuma forma de pagar".

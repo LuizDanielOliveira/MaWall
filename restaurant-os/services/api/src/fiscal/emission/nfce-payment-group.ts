@@ -124,6 +124,8 @@ export function ifoodPaymentGroup(
 export const ACQUIRER_CNPJ: ReadonlyMap<string, string> = new Map([
   ['mercadopago', '10573521000191'],
   ['pagseguro', '08561701000101'],
+  // A conta PagBank do restaurante (Connect) e a mesma instituicao.
+  ['pagbank', '08561701000101'],
 ]);
 
 /** "Mercado Pago", "MERCADOPAGO" e "mercado_pago" sao o mesmo provedor. */

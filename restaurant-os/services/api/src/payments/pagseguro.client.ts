@@ -609,7 +609,7 @@ function validationDetail(body: unknown): string {
 @Injectable()
 export class PagSeguroClient {
   constructor(
-    private readonly config: ConfigService,
+    protected readonly config: ConfigService,
     @Optional()
     @Inject(INTEGRATION_HTTP_TRANSPORT)
     private readonly configuredHttp?: IntegrationHttpTransport,
@@ -877,7 +877,7 @@ export class PagSeguroClient {
       }),
     });
     if (response.status < 200 || response.status >= 300) {
-      throw new IntegrationAdapterError(
+      const recusa = new IntegrationAdapterError(
         'PAGSEGURO_CARD_CHARGE_FAILED',
         withProviderCodes(
           `Criacao de cobranca de cartao recusada com HTTP ${response.status}.`,
@@ -885,6 +885,10 @@ export class PagSeguroClient {
         ),
         response.status >= 500 || response.status === 429,
       );
+      // O 400 de validacao e a prova de que o pedido nao nasceu: quem
+      // classifica a recusa na criacao exige exatamente este status.
+      recusa.httpStatus = response.status;
+      throw recusa;
     }
     const body = response.body;
     if (!isRecord(body) || typeof body.id !== 'string' || !body.id) {
@@ -1294,11 +1298,11 @@ export class PagSeguroClient {
     return { providerRefundId: body.id, status, refundedCents };
   }
 
-  private baseUrl(): string {
+  protected baseUrl(): string {
     return this.environment() === 'production' ? PRODUCTION_URL : SANDBOX_URL;
   }
 
-  private token(): string {
+  protected token(): string {
     return this.config.get<string>('PAGSEGURO_TOKEN', '') ?? '';
   }
 
@@ -1306,7 +1310,7 @@ export class PagSeguroClient {
    * URL de callback declarada no pedido. Vazia = chave omitida do corpo; o
    * reconciliador continua sendo a rede de seguranca, como sempre foi.
    */
-  private webhookUrl(): string {
+  protected webhookUrl(): string {
     const url = this.config.get<string>('PAGSEGURO_WEBHOOK_URL', '') ?? '';
     return url.startsWith('https://') ? url : '';
   }
@@ -1329,7 +1333,7 @@ export class PagSeguroClient {
    * vindo de quem esta pagando quando o sistema sabe (pedido do link), porque
    * esse campo e livre e ajuda o dono a reconhecer a linha no extrato.
    */
-  private payerIdentity(): { email: string; taxId: string } {
+  protected payerIdentity(): { email: string; taxId: string } {
     const email = (
       this.config.get<string>('PAGSEGURO_PAYER_EMAIL', '') ?? ''
     ).trim();

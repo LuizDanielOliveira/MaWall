@@ -37,7 +37,7 @@ export function AccountWallet({ account, onClose, onSaved, onAddRecoveryEmail }:
           <button type="button" disabled={busy} onClick={() => setRemoving(card.id)}>{tu.wallet.remove}</button>
           {removing === card.id ? <div className="shop-wallet__confirmation"><p>{tu.wallet.removeQuestion}</p><button type="button" disabled={busy} onClick={() => void run(async () => { await apiWallet.remove(store.slug, account.token, card.id, newClientRequestId()); if (!valid()) return; setRemoving(null); await refresh(); onSaved?.(); })}>{tu.wallet.removeCard}</button><button type="button" disabled={busy} onClick={() => setRemoving(null)}>{tu.wallet.keep}</button></div> : null}
         </div>)}
-        {wallet.available && policy.offered ? <button type="button" className="shop-action" disabled={busy} onClick={() => { setConsent(false); setAdding(true); loadDeviceSession(); }}>{tu.wallet.add}</button> : wallet.available ? <p>{tu.wallet.noCard}</p> : null}
+        {wallet.available && policy.offered && policy.provider === 'mercadopago' ? <button type="button" className="shop-action" disabled={busy} onClick={() => { setConsent(false); setAdding(true); loadDeviceSession(); }}>{tu.wallet.add}</button> : wallet.available ? <p>{tu.wallet.noCard}</p> : null}
       </> : null}
       <button type="button" className="shop-account__edit" disabled={busy} onClick={() => void run(refresh)}>{tu.wallet.refresh}</button>
     </div> : <div className="shop-wallet">
@@ -46,7 +46,7 @@ export function AccountWallet({ account, onClose, onSaved, onAddRecoveryEmail }:
       <p>{tu.wallet.noPurchase}</p>
       <button type="button" className="shop-action" disabled={busy || !consent} onClick={() => void run(async () => {
         if (!consent || !wallet?.available) return;
-        if (!saveCommand.current) { const sealed = await form.current?.seal(); if (!sealed || !valid()) return; saveCommand.current = { token: sealed.token, key: newClientRequestId() }; }
+        if (!saveCommand.current) { const sealed = await form.current?.seal(); if (!sealed?.token || !valid()) return; saveCommand.current = { token: sealed.token, key: newClientRequestId() }; }
         const command = saveCommand.current;
         const result = await apiWallet.save(store.slug, account.token, command.token, command.key);
         if (!valid()) return; saveCommand.current = null; setWallet(result); setAdding(false); setConsent(false); onSaved?.();

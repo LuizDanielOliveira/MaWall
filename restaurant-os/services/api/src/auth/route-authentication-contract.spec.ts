@@ -77,6 +77,7 @@ const EXPECTED_PUBLIC_ROUTES = [
   // `code` proprio e a filial de outra pessoa, e passaria a receber as vendas
   // dela sem que nada parecesse errado.
   'GET /payments/accounts/mercadopago/callback',
+  'GET /payments/accounts/pagbank/callback',
   'GET /v1/branches',
   'GET /v1/orders',
   'GET /v1/orders/:id',
@@ -101,6 +102,7 @@ const EXPECTED_PUBLIC_ROUTES = [
   // autenticada feita com a credencial DA FILIAL dona daquela cobranca.
   'POST /billing/webhooks/mercadopago',
   'POST /payments/webhooks/mercadopago',
+  'POST /payments/webhooks/pagbank/:segredo',
   // Webhook do iFood. Porta SEPARADA da de cima porque o segredo é do outro
   // lado: lá a assinatura é a nossa (emitida por `rotateSecret`), aqui é a do
   // parceiro sobre o corpo cru. O que NÃO se separa é o que acontece depois —

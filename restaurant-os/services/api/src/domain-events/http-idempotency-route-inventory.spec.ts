@@ -528,7 +528,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // refinar campanhas; +1 BOUNDED_TELEMETRY, atribuicao por tracking + CAS.
   // Remover somente essas seis assinaturas do grafo atual reproduz o pin
   // anterior 2ba454e8...: 418/329/89/0, sem alterar politicas preexistentes.
-  total: 424,
+  total: 429,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -586,11 +586,14 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // 376 em `total`, 305 + 4 = 309 em `required`; sha repinado.
   // Juncao de 17/10/2026: 299 + 2 + 10 = 311 em `required`, 66 + 13 + 1 = 80
   // em `explicitSkip`; sha repinado na juncao.
-  required: 334,
-  explicitSkip: 90,
+  // PagBank Connect (31/10/2026): +3 required (desvincular, dados do titular,
+  // escolha por metodo) e +2 skips (link READ_ONLY_POST, webhook
+  // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
+  required: 337,
+  explicitSkip: 92,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: 'a9ea0fb00faabd13169ecf3aaee94779ee3820d1c6e9ba605c8688a015d7ed4c',
+  sha256: 'ec6fbd45d4f7b3fd0e9afffdf47f88f4b5b2598ec01f41fc6fbdce32dc7111dc',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -690,8 +693,12 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /payments/terminals/orders/discover': 'READ_ONLY_POST',
   'POST /payments/terminals/orders/:publicId/verify': 'PROVIDER_CONVERGENCE',
   'POST /payments/accounts/mercadopago/link': 'READ_ONLY_POST',
+  // Mesmo argumento do link do Mercado Pago: linha PENDING, sem dinheiro.
+  'POST /payments/accounts/pagbank/link': 'READ_ONLY_POST',
   'POST /billing/webhooks/mercadopago': 'SIGNED_CALLBACK',
   'POST /payments/webhooks/mercadopago': 'SIGNED_CALLBACK',
+  // Segredo no caminho + reconsulta com o token da conta que recebeu.
+  'POST /payments/webhooks/pagbank/:segredo': 'SIGNED_CALLBACK',
   'POST /payments/webhooks/pagseguro': 'SIGNED_CALLBACK',
   'POST /platform/background-jobs/dead-letter/:id/discard':
     'CANONICAL_DEFAULT_OFF',

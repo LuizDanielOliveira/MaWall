@@ -30,6 +30,11 @@ const Account = retryableLazyComponent(() =>
     default: m.PaymentAccountPanel,
   })),
 );
+const PagBank = retryableLazyComponent(() =>
+  import("../PagBankAccountPanel").then((m) => ({
+    default: m.PagBankAccountPanel,
+  })),
+);
 const Terminal = retryableLazyComponent(() =>
   import("../TerminalSettingsPanel").then((m) => ({
     default: m.TerminalSettingsPanel,
@@ -135,6 +140,7 @@ export function AccountTask() {
   return (
     <SpecialPanelFrame task="account">
       <Account token={token} canManage={canManage} />
+      <PagBank token={token} canManage={canManage} />
     </SpecialPanelFrame>
   );
 }

@@ -401,6 +401,59 @@ const ptBRSettings = {
      * defeito que a auditoria de 180 dias descreveu: o lojista lia que nunca
      * tinha vinculado uma conta que ele mesmo havia vinculado meio ano antes.
      */
+    pagbank: {
+      kicker: "Dinheiro",
+      title: "PagBank",
+      subtitle:
+        "Uma segunda opção ao lado do Mercado Pago: conecte a conta PagBank do restaurante e o dinheiro cai direto nela. Você autoriza na tela do próprio PagBank; o MaWall não vê a sua senha.",
+      loading: "Carregando…",
+      loadFailed: "Não foi possível consultar a conta PagBank.",
+      state: {
+        NEVER_LINKED: "Não conectada",
+        PENDING_AUTHORIZATION: "Aguardando autorização",
+        ACTIVE: "Recebendo",
+        REVOKED: "Desconectada",
+        SUSPENDED: "Suspensa",
+      },
+      notConfigured:
+        "O PagBank ainda não foi ativado neste ambiente do MaWall. Fale com o suporte.",
+      account: "Conta",
+      card: "Cartão",
+      cardReady: "Pronto",
+      cardPending: "Sem chave do cartão — reconecte",
+      identity: "Dados do titular",
+      identityHint:
+        "O PagBank exige o e-mail e o CPF/CNPJ da conta em toda cobrança.",
+      identityEmail: "E-mail da conta PagBank",
+      identityTaxId: "CPF ou CNPJ do titular",
+      identitySave: "Salvar dados",
+      identitySaved: "Dados salvos.",
+      connect: "Conectar PagBank",
+      reconnect: "Reconectar",
+      opening: "Abrindo o PagBank…",
+      disconnect: "Desconectar",
+      disconnectConfirm: "Desconectar a conta PagBank? Pix e cartão voltam para o Mercado Pago.",
+      disconnecting: "Desconectando…",
+      cancel: "Cancelar",
+      returned: {
+        vinculado: "Conta PagBank conectada.",
+        recusado: "A autorização foi cancelada no PagBank.",
+        other: "Não foi possível concluir a conexão. Tente de novo.",
+      },
+      routing: {
+        title: "Quem recebe no link público",
+        hint: "Escolha por forma de pagamento. Cobranças já feitas continuam na conta em que foram pagas.",
+        pix: "Pix",
+        card: "Cartão de crédito",
+        mercadopago: "Mercado Pago",
+        pagbank: "PagBank",
+        saved: "Escolha salva.",
+      },
+      mfaRequired: "Ative a verificação em duas etapas para conectar contas de recebimento.",
+      errors: {
+        generic: "Não foi possível concluir. Nada foi alterado.",
+      },
+    },
     paymentAccount: {
       kicker: "Dinheiro",
       title: "Conta que recebe",

@@ -393,6 +393,58 @@ const enUSSettings = {
      * exact 180-day defect the audit described: the owner read that they had
      * never linked an account they had linked six months earlier.
      */
+    pagbank: {
+      kicker: "Money",
+      title: "PagBank",
+      subtitle:
+        "A second option next to Mercado Pago: connect the restaurant at PagBank and the money goes straight to it. You authorize on PagBank's own screen; MaWall never sees your password.",
+      loading: "Loading…",
+      loadFailed: "Could not read the PagBank link.",
+      state: {
+        NEVER_LINKED: "Not connected",
+        PENDING_AUTHORIZATION: "Waiting for authorization",
+        ACTIVE: "Receiving",
+        REVOKED: "Disconnected",
+        SUSPENDED: "Suspended",
+      },
+      notConfigured:
+        "PagBank is not enabled in this MaWall environment yet. Contact support.",
+      account: "Account",
+      card: "Card",
+      cardReady: "Ready",
+      cardPending: "No card key — reconnect",
+      identity: "Account holder",
+      identityHint: "PagBank requires the holder e-mail and tax ID on every charge.",
+      identityEmail: "E-mail registered at PagBank",
+      identityTaxId: "Holder CPF or CNPJ",
+      identitySave: "Save",
+      identitySaved: "Saved.",
+      connect: "Connect PagBank",
+      reconnect: "Reconnect",
+      opening: "Opening PagBank…",
+      disconnect: "Disconnect",
+      disconnectConfirm: "Disconnect PagBank? Pix and card go back to Mercado Pago.",
+      disconnecting: "Disconnecting…",
+      cancel: "Cancel",
+      returned: {
+        vinculado: "PagBank connected.",
+        recusado: "Authorization was cancelled on PagBank.",
+        other: "Could not finish connecting. Try again.",
+      },
+      routing: {
+        title: "Who receives on the public link",
+        hint: "Choose per payment method. Past charges stay in the account that received them.",
+        pix: "Pix",
+        card: "Credit card",
+        mercadopago: "Mercado Pago",
+        pagbank: "PagBank",
+        saved: "Choice saved.",
+      },
+      mfaRequired: "Turn on two-step verification to connect receiving accounts.",
+      errors: {
+        generic: "Could not finish. Nothing was changed.",
+      },
+    },
     paymentAccount: {
       kicker: "Money",
       title: "Receiving account",
