@@ -591,7 +591,7 @@ const PAYMENTS_DIR = join(__dirname, '..', 'payments');
  * Este repino NAO dispensa a revisao de pagamento antes do merge.
  *
  * REPINADO EM 31/10/2026 (PagBank Connect, segunda conta ao lado do Mercado
- * Pago): `fdfecec9…` → `afb4242c…`, 72 → 78 arquivos. Aprovacao do dono no chat
+ * Pago): `fdfecec9…` → `f7b9431e…`, 72 → 78 arquivos. Aprovacao do dono no chat
  * de 31/10 ("integracao com pagamento no link publico via pag seguro ... direto
  * na conta do cliente", "junto com o mercado pago, como se fosse mais opcoes",
  * "Sim, pode comecar"). O DIFF:
@@ -620,7 +620,7 @@ const PAYMENTS_DIR = join(__dirname, '..', 'payments');
 const PAYMENTS_MANIFEST = {
   // Escopo revisto em 31/10/2026; autorizacao e provas no cabecalho e registro.
   files: 78,
-  sha256: 'afb4242c8483f4d87f0b1729b7b4f7d78a8eea37ad5e6c78d8c3e9471948aa6c',
+  sha256: 'f7b9431e2c44081228d02dbae35d7962d911758a41873e6f44da28f5b174c7c2',
 };
 
 function paymentsManifest(): { rows: string[]; text: string } {
