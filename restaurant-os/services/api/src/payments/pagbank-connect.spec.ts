@@ -344,6 +344,7 @@ describe('Quem recebe a cobranca nova', () => {
       publicKey: string | null;
       identityReady: boolean;
     },
+    mp: { pix: boolean; card: boolean } = { pix: true, card: true },
   ) {
     const prisma = {
       branchSettings: {
@@ -356,11 +357,13 @@ describe('Quem recebe a cobranca nova', () => {
     };
     const mpPix = {
       for: jest.fn(() => Promise.resolve({ provider: 'mercadopago' })),
-      availableFor: jest.fn(() => Promise.resolve(true)),
+      availableFor: jest.fn(() => Promise.resolve(mp.pix)),
     };
     const mpCard = {
       for: jest.fn(() => Promise.resolve({ provider: 'mercadopago' })),
-      publicKeyFor: jest.fn(() => Promise.resolve('APP_USR-chave')),
+      publicKeyFor: jest.fn(() =>
+        Promise.resolve(mp.card ? 'APP_USR-chave' : null),
+      ),
     };
     const pagbank = {
       readiness: jest.fn(() => Promise.resolve(pronto)),
@@ -405,6 +408,7 @@ describe('Quem recebe a cobranca nova', () => {
     const { router: r } = router(
       { pix: 'mercadopago', card: 'pagbank' },
       { linked: true, publicKey: null, identityReady: true },
+      { pix: true, card: false },
     );
     const scope = { tenantId: 't', branchId: 'b' };
     expect(await r.cardAccountFor(scope)).toBeNull();
@@ -417,7 +421,52 @@ describe('Quem recebe a cobranca nova', () => {
     const { router: r } = router(
       { pix: 'pagbank', card: 'mercadopago' },
       { linked: true, publicKey: null, identityReady: false },
+      { pix: false, card: false },
     );
     expect(await r.availableFor({ tenantId: 't', branchId: 'b' })).toBe(false);
+  });
+
+  it('so o PagBank conectado: a escolha padrao (Mercado Pago) nao fecha a loja', async () => {
+    const {
+      router: r,
+      mpPix,
+      mpCard,
+    } = router(
+      { pix: 'mercadopago', card: 'mercadopago' },
+      { linked: true, publicKey: CREDENCIAL.publicKey, identityReady: true },
+      { pix: false, card: false },
+    );
+    const scope = { tenantId: 't', branchId: 'b' };
+    expect(await r.availableFor(scope)).toBe(true);
+    expect((await r.for(scope)).provider).toBe('pagbank');
+    expect(await r.cardAccountFor(scope)).toEqual({
+      provider: 'pagbank',
+      publicKey: CREDENCIAL.publicKey,
+    });
+    expect((await r.cardFor(scope)).provider).toBe('pagbank');
+    expect(mpPix.for).not.toHaveBeenCalled();
+    expect(mpCard.for).not.toHaveBeenCalled();
+  });
+
+  it('PagBank escolhido mas sem condicao de cobrar: o Mercado Pago pronto cobra', async () => {
+    const { router: r, mpPix } = router(
+      { pix: 'pagbank', card: 'pagbank' },
+      { linked: false, publicKey: null, identityReady: false },
+    );
+    const scope = { tenantId: 't', branchId: 'b' };
+    expect(await r.efetivo(scope, 'pix')).toBe('mercadopago');
+    expect(await r.efetivo(scope, 'card')).toBe('mercadopago');
+    await r.for(scope);
+    expect(mpPix.for).toHaveBeenCalled();
+  });
+
+  it('as duas prontas: vale a escolha da filial', async () => {
+    const { router: r } = router(
+      { pix: 'pagbank', card: 'mercadopago' },
+      { linked: true, publicKey: CREDENCIAL.publicKey, identityReady: true },
+    );
+    const scope = { tenantId: 't', branchId: 'b' };
+    expect(await r.efetivo(scope, 'pix')).toBe('pagbank');
+    expect(await r.efetivo(scope, 'card')).toBe('mercadopago');
   });
 });

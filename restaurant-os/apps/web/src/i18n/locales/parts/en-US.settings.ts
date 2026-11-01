@@ -439,6 +439,7 @@ const enUSSettings = {
         mercadopago: "Mercado Pago",
         pagbank: "PagBank",
         saved: "Choice saved.",
+        fallback: "{{chosen}} is not ready to receive. {{effective}} is receiving for now.",
       },
       mfaRequired: "Turn on two-step verification to connect receiving accounts.",
       errors: {

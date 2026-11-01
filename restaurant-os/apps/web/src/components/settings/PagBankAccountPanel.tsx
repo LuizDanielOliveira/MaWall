@@ -399,6 +399,17 @@ export function PagBankAccountPanel({ token, canManage }: Props) {
                   },
                 )}
               </div>
+              {escolha.effective &&
+              escolha.effective[metodo] !== escolha[metodo] ? (
+                <p className="pac__hint" role="status">
+                  {t("settings.pagbank.routing.fallback", {
+                    chosen: t(`settings.pagbank.routing.${escolha[metodo]}`),
+                    effective: t(
+                      `settings.pagbank.routing.${escolha.effective[metodo]}`,
+                    ),
+                  })}
+                </p>
+              ) : null}
             </fieldset>
           ))}
         </section>

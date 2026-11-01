@@ -39,6 +39,28 @@ export function useMercadoPagoAccount(): MercadoPagoReading {
   return { kind: "ready", status: query.data };
 }
 
+/**
+ * O PAGBANK PRONTO PARA CARTAO — a segunda conta (Connect). Com ele pronto o
+ * cartao tambem sai na loja, mesmo sem Mercado Pago (o roteador da API cobra
+ * pela conta que esta pronta). Mesmo cuidado de permissao do Mercado Pago.
+ */
+export function usePagBankCardReady(): boolean {
+  const engine = useStorefrontEngine();
+  const { user } = useAuth();
+  const allowed = user?.permissions.includes("settings.view") === true;
+  const query = useQuery({
+    queryKey: ["storefront-v5-pagbank-account", engine.branchId],
+    queryFn: () => api.paymentAccount.pagBankStatus(engine.token as string),
+    enabled: Boolean(engine.token) && allowed && !engine.transitionBlocked,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const s = query.data;
+  return Boolean(
+    s && s.linked && s.state === "ACTIVE" && s.cardReady && s.identityReady,
+  );
+}
+
 /** Vinculada de verdade: cobra agora (`linked`), nao "existe uma linha". */
 export function mpLinked(status: MercadoPagoAccountStatus): boolean {
   return status.linked && status.state === "ACTIVE";

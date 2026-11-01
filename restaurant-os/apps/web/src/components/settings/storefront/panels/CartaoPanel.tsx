@@ -13,7 +13,11 @@ import {
   StorefrontStepperField,
   StorefrontSwitchField,
 } from "../../storefront-v5-fields";
-import { mpLinked, useMercadoPagoAccount } from "../cards/mp-account";
+import {
+  mpLinked,
+  useMercadoPagoAccount,
+  usePagBankCardReady,
+} from "../cards/mp-account";
 import { useStorefrontEngine } from "../engine-context";
 import { PanelTab } from "../panel-kit";
 
@@ -34,6 +38,7 @@ export function CartaoPanel() {
   const engine = useStorefrontEngine();
   const { view, data } = engine;
   const account = useMercadoPagoAccount();
+  const pagbankReady = usePagBankCardReady();
   const plans = Array.from(
     { length: view.cardMaxInstallments },
     (_, index) => index + 1,
@@ -56,7 +61,12 @@ export function CartaoPanel() {
               />
             }
           />
-          {account.kind === "ready" ? (
+          {pagbankReady ? (
+            <p className="sfx-note sfx-note--ok">
+              <Check size={16} aria-hidden="true" />
+              <span>{t("storefrontV5.ops.cartao.pagbankReady")}</span>
+            </p>
+          ) : account.kind === "ready" ? (
             mpLinked(account.status) && account.status.cardReady ? (
               <p className="sfx-note sfx-note--ok">
                 <Check size={16} aria-hidden="true" />

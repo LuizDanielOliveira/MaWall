@@ -297,6 +297,25 @@ function providerErrorCodes(body: unknown): string[] {
   return codes;
 }
 
+/**
+ * O QUE O LOG PODE DIZER DE UMA RECUSA DO PAGBANK — status HTTP, codigos e o
+ * NOME do campo recusado (`charges.0.payment_method.card.encrypted`). Nunca a
+ * descricao livre nem valor: sem isto, um 401/403/422 na criacao do cartao
+ * virava so um fingerprint, e a causa real ficava invisivel (01/11/2026).
+ */
+function providerCausesOf(status: number, body: unknown): string[] {
+  const causas = [`http_${status}`, ...providerErrorCodes(body)];
+  if (isRecord(body) && Array.isArray(body.error_messages)) {
+    for (const entry of body.error_messages.slice(0, 5)) {
+      if (!isRecord(entry) || typeof entry.parameter_name !== 'string')
+        continue;
+      const campo = safeToken(entry.parameter_name.replace(/[[\]]+/g, '.'));
+      if (campo) causas.push(campo);
+    }
+  }
+  return causas;
+}
+
 function withProviderCodes(base: string, body: unknown): string {
   const codes = providerErrorCodes(body);
   return codes.length
@@ -667,11 +686,13 @@ export class PagSeguroClient {
       }),
     });
     if (response.status < 200 || response.status >= 300) {
-      throw new IntegrationAdapterError(
+      const falha = new IntegrationAdapterError(
         'PAGSEGURO_CHARGE_FAILED',
         `Criacao de cobranca Pix recusada com HTTP ${response.status}.${validationDetail(response.body)}`,
         response.status >= 500 || response.status === 429,
       );
+      falha.providerCauses = providerCausesOf(response.status, response.body);
+      throw falha;
     }
     const body = (response.body ?? {}) as Record<string, unknown>;
     const providerChargeId = typeof body.id === 'string' ? body.id : '';
@@ -888,6 +909,7 @@ export class PagSeguroClient {
       // O 400 de validacao e a prova de que o pedido nao nasceu: quem
       // classifica a recusa na criacao exige exatamente este status.
       recusa.httpStatus = response.status;
+      recusa.providerCauses = providerCausesOf(response.status, response.body);
       throw recusa;
     }
     const body = response.body;

@@ -77,27 +77,63 @@ export class OnlinePaymentRouter implements PixOnlineProviderRegistry {
       : MERCADOPAGO_PROVIDER;
   }
 
+  /**
+   * QUEM COBRA DE FATO — a escolha, se ela consegue cobrar; senao a OUTRA
+   * conta, se ESSA consegue.
+   *
+   * A escolha nasce "mercadopago" para toda filial, entao quem conectava SO o
+   * PagBank ficava com a loja sem Pix e sem cartao (01/11/2026): o roteador
+   * perguntava ao Mercado Pago, que nao existia, e o PagBank pronto nunca era
+   * consultado. As duas contas sao do proprio restaurante, entao cobrar pela
+   * que esta pronta e sempre melhor que nao vender. Com as duas prontas, vale
+   * a escolha; com nenhuma, a escolha (e a loja fecha o metodo como antes).
+   *
+   * Emissao (`for`/`cardFor`) e tela (`availableFor`/`cardAccountFor`) passam
+   * todas por aqui — a loja nunca anuncia uma conta e cobra por outra.
+   */
+  async efetivo(scope: PixOnlineScope, metodo: Metodo): Promise<string> {
+    const escolha = await this.chosen(scope, metodo);
+    if (await this.pronto(scope, metodo, escolha)) return escolha;
+    const outra =
+      escolha === PAGBANK_PROVIDER ? MERCADOPAGO_PROVIDER : PAGBANK_PROVIDER;
+    return (await this.pronto(scope, metodo, outra)) ? outra : escolha;
+  }
+
+  private async pronto(
+    scope: PixOnlineScope,
+    metodo: Metodo,
+    provedor: string,
+  ): Promise<boolean> {
+    if (provedor === PAGBANK_PROVIDER) {
+      const conta = await this.pagbank.readiness(scope);
+      return (
+        conta.linked &&
+        conta.identityReady &&
+        (metodo === 'pix' || Boolean(conta.publicKey))
+      );
+    }
+    return metodo === 'pix'
+      ? this.mercadoPagoPix.availableFor(scope)
+      : Boolean(await this.mercadoPagoCard.publicKeyFor(scope));
+  }
+
   // --- Pix -----------------------------------------------------------------
 
   async for(scope: PixOnlineScope): Promise<PixOnlineProvider> {
-    if ((await this.chosen(scope, 'pix')) === PAGBANK_PROVIDER) {
+    if ((await this.efetivo(scope, 'pix')) === PAGBANK_PROVIDER) {
       return new PagBankPixProvider(await this.pagbankClient(scope, 'pix'));
     }
     return this.mercadoPagoPix.for(scope);
   }
 
   async availableFor(scope: PixOnlineScope): Promise<boolean> {
-    if ((await this.chosen(scope, 'pix')) === PAGBANK_PROVIDER) {
-      const pronto = await this.pagbank.readiness(scope);
-      return pronto.linked && pronto.identityReady;
-    }
-    return this.mercadoPagoPix.availableFor(scope);
+    return this.pronto(scope, 'pix', await this.efetivo(scope, 'pix'));
   }
 
   // --- cartao --------------------------------------------------------------
 
   async cardFor(scope: CardOnlineScope): Promise<CardOnlineProvider> {
-    if ((await this.chosen(scope, 'card')) === PAGBANK_PROVIDER) {
+    if ((await this.efetivo(scope, 'card')) === PAGBANK_PROVIDER) {
       const provedor = new PagBankCardProvider(
         await this.pagbankClient(scope, 'card'),
       );
@@ -115,7 +151,7 @@ export class OnlinePaymentRouter implements PixOnlineProviderRegistry {
   async cardAccountFor(
     scope: CardOnlineScope,
   ): Promise<{ provider: string; publicKey: string } | null> {
-    if ((await this.chosen(scope, 'card')) === PAGBANK_PROVIDER) {
+    if ((await this.efetivo(scope, 'card')) === PAGBANK_PROVIDER) {
       const pronto = await this.pagbank.readiness(scope);
       return pronto.linked && pronto.identityReady && pronto.publicKey
         ? { provider: PAGBANK_PROVIDER, publicKey: pronto.publicKey }

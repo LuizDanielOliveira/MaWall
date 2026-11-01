@@ -656,6 +656,8 @@ export default {
         "A conta Mercado Pago informa o cartão pronto. O selo acima diz o que a loja publicada oferece.",
       cardPending:
         "A conta Mercado Pago está vinculada, mas o cartão dela ainda não está pronto: o cartão fica aguardando liberação.",
+      pagbankReady:
+        "O cartão está pronto pela conta PagBank. O selo acima diz o que a loja publicada oferece.",
       accountMissing:
         "Sem conta Mercado Pago vinculada (Pagamentos › Conta que recebe), o cartão fica aguardando liberação.",
       times_one: "{{count}}x",

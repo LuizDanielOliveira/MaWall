@@ -448,6 +448,7 @@ const ptBRSettings = {
         mercadopago: "Mercado Pago",
         pagbank: "PagBank",
         saved: "Escolha salva.",
+        fallback: "{{chosen}} não está pronto para receber. Quem recebe agora é o {{effective}}.",
       },
       mfaRequired: "Ative a verificação em duas etapas para conectar contas de recebimento.",
       errors: {
