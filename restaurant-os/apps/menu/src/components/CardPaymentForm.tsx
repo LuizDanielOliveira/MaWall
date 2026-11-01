@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { brandOf, cvcValid, encryptPagBankCard, expiryValid, loadPagBankSdk, maskCardNumber, maskExpiry, numberLooksValid, onlyDigits } from '../state/pagbank-card';
+import { cvcValid, encryptPagBankCard, expiryValid, loadPagBankSdk, maskCardNumber, maskExpiry, numberLooksValid, onlyDigits } from '../state/pagbank-card';
 import type { SealedCard } from '../api';
 import { tc } from '../card-strings';
 import { money } from '../format';
@@ -183,7 +183,6 @@ export function CardPaymentForm({
     sdkSpoke.current = true;
     secureValidity.current = { ...secureValidity.current, [kind]: kind === 'cardNumber' ? numberLooksValid(value) : kind === 'expirationDate' ? expiryValid(value) : cvcValid(value) };
     setSecureValid(secureValidity.current); setConfirmed(false);
-    if (kind === 'cardNumber') setBrand(brandOf(value));
     if (failure) setFailure(null);
   }
   /** Descarta resposta atrasada de um BIN que ja mudou. */

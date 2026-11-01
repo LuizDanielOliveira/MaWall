@@ -37,9 +37,8 @@ export function loadPagBankSdk(): Promise<PagBankSdk> {
   pending ??= new Promise<PagBankSdk>((resolve, reject) => {
     const script = document.createElement('script');
     const fail = () => { pending = null; reject(new Error('pagbank_sdk')); };
-    const timer = setTimeout(fail, 12_000);
-    script.onload = () => { clearTimeout(timer); const sdk = sdkFrom(); if (sdk) resolve(sdk); else fail(); };
-    script.onerror = () => { clearTimeout(timer); fail(); };
+    script.onload = () => { const sdk = sdkFrom(); if (sdk) resolve(sdk); else fail(); };
+    script.onerror = fail;
     script.src = PAGBANK_SDK_URL;
     script.async = true;
     document.head.appendChild(script);
@@ -63,20 +62,10 @@ export function maskExpiry(value: string): string {
 export const numberLooksValid = (value: string) =>
   /^\d{13,19}$/.test(onlyDigits(value));
 
-export function expiryValid(value: string, now = new Date()): boolean {
-  const match = /^(\d\d)\/(\d\d)$/.exec(value);
-  const month = Number(match?.[1]);
-  return Boolean(match) && month >= 1 && month <= 12 &&
-    new Date(2000 + Number(match?.[2]), month, 1) > now;
-}
+/** Mes valido; vencido quem recusa e o emissor. */
+export const expiryValid = (value: string) => /^(0[1-9]|1[0-2])\/\d\d$/.test(value);
 
 export const cvcValid = (value: string) => /^\d{3,4}$/.test(value);
-
-/** Bandeira pelo BIN, so para desenhar o cartao. */
-export function brandOf(value: string): string | null {
-  const d = onlyDigits(value);
-  return /^3[47]/.test(d) ? 'amex' : /^4/.test(d) ? 'visa' : /^(5[1-5]|2[2-7])/.test(d) ? 'master' : null;
-}
 
 export async function encryptPagBankCard(input: {
   publicKey: string;
