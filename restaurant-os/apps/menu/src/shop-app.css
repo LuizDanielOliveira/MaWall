@@ -36,6 +36,15 @@
 .shop-homehero__tagline { margin: 0 0 .25rem; font-size: var(--store-text-label); font-weight: 800; text-transform: uppercase; letter-spacing: var(--store-track-label); }
 .shop-homehero__title { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; }
 .shop-homehero__title h1 { flex: 1 1 9ch; margin: 0; font-size: var(--store-text-display); font-family: var(--store-font-display); font-weight: 700; letter-spacing: var(--store-track-tight); overflow-wrap: anywhere; }
+/* NOME LONGO EM UMA LINHA NO CELULAR (01/11/2026). Ao lado do logo, o degrau
+   display (32px em 390px) quebrava "Caserita Pizzaria" em duas linhas. Nome
+   com mais de 12 letras (`data-name-length="long"`, escrito pelo StoreHero)
+   usa o degrau title no celular: cabe em uma linha de 360px para cima e, no
+   320px, quebra equilibrado. Nenhum tamanho novo fora dos cinco degraus; no
+   desktop (>= 62rem) ha espaco e nada muda. */
+@media (max-width: 61.98rem) {
+  .shop-homehero--capa .shop-homehero__title h1[data-name-length="long"] { font-size: var(--store-text-title); line-height: 1.15; text-wrap: balance; }
+}
 .shop-homehero__title button { display: grid; place-items: center; background: transparent; color: var(--store-hero-on); border: 0; border-radius: .5rem; box-shadow: none; }
 .shop-homechips { display: flex; flex-wrap: wrap; gap: .375rem; margin-top: .75rem; }
 .shop-homechip { display: inline-flex; align-items: center; gap: .3rem; min-height: 1.75rem; padding: .25rem .625rem; border-radius: 999px; background: var(--store-hero-solid); color: var(--store-hero-on); font-size: var(--store-text-label); font-weight: 800; }
