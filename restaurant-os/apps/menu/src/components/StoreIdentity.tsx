@@ -211,7 +211,7 @@ export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeleto
       <div className="shop-homehero__identity"><StoreMark store={store} />
         <div className="shop-homehero__names">
           {store.tagline ? <p className="shop-homehero__tagline">{store.tagline}</p> : null}
-          <div className="shop-homehero__title"><h1 data-step-title="menu" tabIndex={-1}>{store.name}</h1><button type="button" onClick={onOpenInfo} aria-label={t.store.infoAction}><Icon name="info" /></button></div>
+          <div className="shop-homehero__title"><h1 data-step-title="menu" tabIndex={-1} data-name-length={store.name.trim().length > 12 ? 'long' : undefined}>{store.name}</h1><button type="button" onClick={onOpenInfo} aria-label={t.store.infoAction}><Icon name="info" /></button></div>
         </div>
       </div>
       <StoreStatusChips store={store} availability={availability} fulfillment={fulfillment} distance={distance} />
