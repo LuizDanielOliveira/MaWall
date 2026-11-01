@@ -11,6 +11,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { publicOrderFiscalRecipient } from './public-order-fiscal-recipient';
 import { StoreCustomerWalletService } from './customer/store-customer-wallet.service';
+import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
 import { invalidSavedCard } from '../payments/mercadopago-wallet.client';
 import {
   GeocodePrecisionSource,
@@ -2428,6 +2429,14 @@ export class PublicOrderService {
           ticketRef: publicOrderReceiptTicketOf(receipt),
           chargeRef: chargeId,
           motivo: error instanceof Error ? error.message : 'desconhecido',
+          // `reason` passa em claro pelo sanitizador: status e codigos do
+          // provedor, nunca texto livre nem dado do pagador (01/11/2026).
+          ...(error instanceof IntegrationAdapterError &&
+          error.providerCauses?.length
+            ? {
+                reason: `${error.code} ${error.providerCauses.join(' ')}`,
+              }
+            : {}),
           consequencia:
             'ticket e cobranca seguem retidos; retentativa converge pelo chargeId',
         }),

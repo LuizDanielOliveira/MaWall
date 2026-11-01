@@ -4,7 +4,9 @@ import {
   ConflictException,
   Controller,
   Get,
+  Inject,
   Logger,
+  Optional,
   Post,
   Put,
   Query,
@@ -27,6 +29,10 @@ import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
 import { safeErrorDescriptor } from '../observability/safe-log';
+import {
+  ONLINE_PAYMENT_ROUTER,
+  type OnlinePaymentRouter,
+} from './online-payment-router';
 import {
   OnlineRailSelectionDto,
   PagBankIdentityDto,
@@ -63,13 +69,44 @@ function traduzir(error: unknown): never {
   throw error;
 }
 
+/** A escolha da filial e quem cobra de fato agora (ver `efetivo`). */
+export type OnlineRailRouting = OnlineRailSelection & {
+  effective: OnlineRailSelection;
+};
+
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('payments/accounts')
 export class PagBankLinkController {
   constructor(
     private readonly connect: PagBankConnectService,
     private readonly stepUp: FinancialStepUpPolicy,
+    @Optional()
+    @Inject(ONLINE_PAYMENT_ROUTER)
+    private readonly router?: OnlinePaymentRouter,
   ) {}
+
+  /**
+   * A tela mostra a escolha E quem cobra: com so uma conta conectada, a outra
+   * escolhida nao cobra, e dizer "Mercado Pago" com o PagBank recebendo seria
+   * mentir sobre para onde vai o dinheiro.
+   */
+  private async comEfetivo(
+    scope: { tenantId: string; branchId: string },
+    escolha: OnlineRailSelection,
+  ): Promise<OnlineRailRouting> {
+    if (!this.router) return { ...escolha, effective: escolha };
+    const [pix, card] = await Promise.all([
+      this.router.efetivo(scope, 'pix'),
+      this.router.efetivo(scope, 'card'),
+    ]);
+    return {
+      ...escolha,
+      effective: {
+        pix: pix as OnlineRailSelection['pix'],
+        card: card as OnlineRailSelection['card'],
+      },
+    };
+  }
 
   @RequirePermissions('settings.manage')
   @SkipHttpIdempotency({
@@ -145,11 +182,9 @@ export class PagBankLinkController {
 
   @RequirePermissions('settings.view')
   @Get('routing')
-  async routing(@CurrentUser() user: JwtPayload): Promise<OnlineRailSelection> {
-    return this.connect.selection({
-      tenantId: user.tenantId,
-      branchId: exigirFilial(user),
-    });
+  async routing(@CurrentUser() user: JwtPayload): Promise<OnlineRailRouting> {
+    const scope = { tenantId: user.tenantId, branchId: exigirFilial(user) };
+    return this.comEfetivo(scope, await this.connect.selection(scope));
   }
 
   @RequirePermissions('settings.manage')
@@ -161,12 +196,16 @@ export class PagBankLinkController {
   async saveRouting(
     @CurrentUser() user: JwtPayload,
     @Body() body: OnlineRailSelectionDto,
-  ): Promise<OnlineRailSelection> {
+  ): Promise<OnlineRailRouting> {
     await this.stepUp.require(user, 'payment.account.link');
+    const scope = { tenantId: user.tenantId, branchId: exigirFilial(user) };
     try {
-      return await this.connect.saveSelection(
-        { tenantId: user.tenantId, branchId: exigirFilial(user) },
-        { pix: body.pix, card: body.card },
+      return await this.comEfetivo(
+        scope,
+        await this.connect.saveSelection(scope, {
+          pix: body.pix,
+          card: body.card,
+        }),
       );
     } catch (error) {
       traduzir(error);

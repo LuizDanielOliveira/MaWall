@@ -3483,7 +3483,7 @@ export class PaymentChargesService {
           // codigo da causa morria de novo (aconteceu em 27/08 as 18:48).
           ...(error instanceof IntegrationAdapterError &&
           error.providerCauses?.length
-            ? { reason: `mp-causes ${error.providerCauses.join(' ')}` }
+            ? { reason: `provider-causes ${error.providerCauses.join(' ')}` }
             : {}),
           consequencia:
             'a cobranca fica PENDING; o aceite recusa e a conciliacao reconsulta',

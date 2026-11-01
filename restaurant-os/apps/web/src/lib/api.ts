@@ -14345,12 +14345,12 @@ export const api = {
     },
     /** Quem recebe Pix e cartao do link publico: Mercado Pago ou PagBank. */
     routing(token: string) {
-      return apiFetch<OnlineRailSelection>("/payments/accounts/routing", {
+      return apiFetch<OnlineRailRouting>("/payments/accounts/routing", {
         token,
       });
     },
     saveRouting(token: string, body: Partial<OnlineRailSelection>) {
-      return apiFetch<OnlineRailSelection>("/payments/accounts/routing", {
+      return apiFetch<OnlineRailRouting>("/payments/accounts/routing", {
         method: "PUT",
         token,
         body,
@@ -15511,6 +15511,10 @@ export type OnlineRailProvider = "mercadopago" | "pagbank";
 export type OnlineRailSelection = {
   pix: OnlineRailProvider;
   card: OnlineRailProvider;
+};
+/** A escolha e quem cobra de fato: sem a escolhida pronta, cobra a outra. */
+export type OnlineRailRouting = OnlineRailSelection & {
+  effective?: OnlineRailSelection;
 };
 
 export type PagBankAccountStatus = {

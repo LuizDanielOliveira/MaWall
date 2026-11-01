@@ -234,8 +234,16 @@ const FROZEN: ReadonlyArray<{
   {
     file: 'public-order.service.ts',
     block: 'emitirPixSeNecessario',
-    // 55 linhas
-    sha256: 'c34c325b1c2ccfc56a357d87991f01c1f38c9e714ad1441d2d46fb4904cf800e',
+    // 64 linhas
+    /*
+     * REPINADO EM 01/11/2026: `c34c325b…` → `7ec7f6c2…`. O DIFF INTEIRO: o log
+     * `public_order_prepayment_failed` ganhou `reason` (codigo do erro, status
+     * HTTP e codigos do provedor), porque o Pix do PagBank falhou em producao
+     * e o motivo so existia como fingerprint. Nenhuma decisao mudou. Pedido do
+     * dono no chat de 01/11 ("precisa funcionar producao!! veja se esta tudo
+     * certo e faca funcionar da melhor forma").
+     */
+    sha256: '7ec7f6c2086e961d6e1e809896abaef6fe47e5d0ed3f254a3b8489dca59e53f0',
     what: 'emitirPixSeNecessario() — fase 2 do Pix, depois do commit',
   },
   {
@@ -616,11 +624,24 @@ const PAYMENTS_DIR = join(__dirname, '..', 'payments');
  * estorno, maquininha), a chave de idempotencia (`charge.id`), o CAS e a
  * reserva na transacao do ticket. A filial nasce no Mercado Pago
  * (`publicOrderPixProvider`/`publicOrderCardProvider` = `mercadopago`).
+ *
+ * REPINADO EM 01/11/2026: `f7b9431e…` → `676cd0f9…`, 78 arquivos. Pedido do
+ * dono no chat de 01/11 ("conectei a pagseguro mas nao aparece as opcoes de
+ * pagamento online", "precisa funcionar producao!!"). O DIFF:
+ *
+ *   1. `online-payment-router.ts`: `efetivo()` — cobra a conta escolhida se ela
+ *      esta pronta; senao a OUTRA, se essa esta. Emissao e tela passam por ele.
+ *   2. `pagbank-connect.controller.ts`: a rota de escolha devolve tambem quem
+ *      cobra de fato (`effective`).
+ *   3. `pagseguro.client.ts`: falha de criacao (Pix e cartao) leva
+ *      `providerCauses` — status HTTP, codigos e nome do campo, sem texto livre.
+ *   4. `payment-charges.service.ts`: o rotulo do log das causas vira
+ *      `provider-causes` (servia so ao Mercado Pago).
  */
 const PAYMENTS_MANIFEST = {
-  // Escopo revisto em 31/10/2026; autorizacao e provas no cabecalho e registro.
+  // Escopo revisto em 01/11/2026; autorizacao e provas no cabecalho e registro.
   files: 78,
-  sha256: 'f7b9431e2c44081228d02dbae35d7962d911758a41873e6f44da28f5b174c7c2',
+  sha256: '676cd0f9b31ef5ddba8bf02fa954a8e3cfb167be5cda1928e67b1af3d631a3a6',
 };
 
 function paymentsManifest(): { rows: string[]; text: string } {
