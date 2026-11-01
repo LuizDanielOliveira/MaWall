@@ -531,8 +531,12 @@ export type OnlineCardPayment = {
 export type SealedCard = {
   /** PSP reference verified against the authenticated account by the server. */
   savedCardId?: string;
-  /** Token de uso unico emitido pelo SDK do provedor, dentro do navegador. */
-  token: string;
+  /** Token de uso unico emitido pelo SDK do Mercado Pago, dentro do navegador. */
+  token?: string;
+  /** Cartao cifrado pelo SDK do PagBank com a chave publica da conta. */
+  encrypted?: string;
+  /** Nome impresso, que o PagBank exige ao lado do blob cifrado. */
+  holderName?: string;
   /** Parcelas escolhidas. `1` = a vista. */
   installments: number;
   /** Bandeira como o provedor a nomeia: 'master' | 'visa' | 'elo' | ... */

@@ -501,6 +501,9 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /partner-applications | settings.manage',
   'GET /payments/accounts/mercadopago | settings.view',
   'GET /payments/accounts/mercadopago/callback | PUBLIC',
+  'GET /payments/accounts/pagbank | settings.view',
+  'GET /payments/accounts/pagbank/callback | PUBLIC',
+  'GET /payments/accounts/routing | settings.view',
   // 15/10/2026: o cartao da Point Mini NFC 2 (maquininha nao integrada). As
   // duas leituras e o registro com comprovante usam a chave de quem anota
   // "debito na maquininha" a mao: vincular so prova o que ja se podia anotar.
@@ -983,6 +986,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /partner-applications/:applicationId/credentials | settings.manage | StepUpGuard',
   'POST /payments/accounts/mercadopago/link | settings.manage',
   'POST /payments/accounts/mercadopago/unlink | settings.manage',
+  'POST /payments/accounts/pagbank/link | settings.manage',
+  'POST /payments/accounts/pagbank/unlink | settings.manage',
   'POST /payments/bills/:billId/card-machine-payments | bill.payment.register',
   'POST /payments/bills/:billId/pix-charges | bill.payment.register',
   'POST /payments/bills/:billId/terminal-charges | bill.payment.register',
@@ -1016,6 +1021,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /payments/terminals/orders/pair | settings.manage',
   'POST /payments/terminals/pair | settings.manage',
   'POST /payments/webhooks/mercadopago | PUBLIC',
+  'POST /payments/webhooks/pagbank/:segredo | PUBLIC',
   'POST /payments/webhooks/pagseguro | PUBLIC',
   'POST /platform/background-jobs/dead-letter/:id/discard | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'POST /platform/background-jobs/dead-letter/:id/redrive | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
@@ -1212,6 +1218,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'PUT /integrations/connections/:publicId/authority | settings.manage | ReleaseCapabilityGuard',
   'PUT /integrations/connections/:publicId/merchant/opening-hours | settings.manage | ReleaseCapabilityGuard',
   'PUT /integrations/connections/:publicId/product-links | settings.manage | ReleaseCapabilityGuard,StepUpGuard',
+  'PUT /payments/accounts/pagbank/identity | settings.manage',
+  'PUT /payments/accounts/routing | settings.manage',
   'PUT /products/:id/modifier-groups | product.manage',
   'PUT /products/:id/recipe | inventory.manage',
   'PUT /products/reorder | product.manage',

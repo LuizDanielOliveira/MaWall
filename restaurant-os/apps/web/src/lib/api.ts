@@ -14319,6 +14319,43 @@ export const api = {
         { method: "POST", token, body: reason ? { reason } : {} },
       );
     },
+    /** A conta PagBank da filial (Connect), segunda opcao ao lado do MP. */
+    pagBankStatus(token: string) {
+      return apiFetch<PagBankAccountStatus>("/payments/accounts/pagbank", {
+        token,
+      });
+    },
+    linkPagBank(token: string) {
+      return apiFetch<{ authorizationUrl: string; accountPublicId: string }>(
+        "/payments/accounts/pagbank/link",
+        { method: "POST", token, body: {} },
+      );
+    },
+    unlinkPagBank(token: string, reason?: string) {
+      return apiFetch<PagBankAccountStatus>(
+        "/payments/accounts/pagbank/unlink",
+        { method: "POST", token, body: reason ? { reason } : {} },
+      );
+    },
+    savePagBankIdentity(token: string, body: { email: string; taxId: string }) {
+      return apiFetch<PagBankAccountStatus>(
+        "/payments/accounts/pagbank/identity",
+        { method: "PUT", token, body },
+      );
+    },
+    /** Quem recebe Pix e cartao do link publico: Mercado Pago ou PagBank. */
+    routing(token: string) {
+      return apiFetch<OnlineRailSelection>("/payments/accounts/routing", {
+        token,
+      });
+    },
+    saveRouting(token: string, body: Partial<OnlineRailSelection>) {
+      return apiFetch<OnlineRailSelection>("/payments/accounts/routing", {
+        method: "PUT",
+        token,
+        body,
+      });
+    },
   },
 
   /**
@@ -15470,6 +15507,36 @@ export type StorefrontOpeningHours = {
  * neste tipo nao pode ser lido por engano numa tela, num log de navegador ou
  * num relatorio de erro que alguem cole num chat.
  */
+export type OnlineRailProvider = "mercadopago" | "pagbank";
+export type OnlineRailSelection = {
+  pix: OnlineRailProvider;
+  card: OnlineRailProvider;
+};
+
+export type PagBankAccountStatus = {
+  configured: boolean;
+  linked: boolean;
+  cardReady: boolean;
+  identityReady: boolean;
+  state:
+    | "NEVER_LINKED"
+    | "PENDING_AUTHORIZATION"
+    | "ACTIVE"
+    | "REVOKED"
+    | "SUSPENDED";
+  accountPublicId: string | null;
+  /** `ACCO_...` — a conta que recebe, nao segredo. */
+  accountRef: string | null;
+  environment: string | null;
+  displayName: string | null;
+  accountEmailHint: string | null;
+  accountTaxIdHint: string | null;
+  authorizedAt: string | null;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  lastErrorCode: string | null;
+};
+
 export type MercadoPagoAccountStatus = {
   /** O AMBIENTE tem OAuth configurado. Sem isso, o botao nao deve aparecer. */
   configured: boolean;

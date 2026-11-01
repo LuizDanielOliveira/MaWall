@@ -2660,13 +2660,19 @@ export class PublicOrderService {
     }
 
     const savedCardId = dto.card.savedCardId;
-    const cardToken = dto.card.token;
+    // PagBank manda o cartao cifrado; Mercado Pago manda o token. Os dois
+    // atravessam pelo mesmo campo opaco da porta.
+    const cardToken = dto.card.encrypted ?? dto.card.token;
     const resultado = await this.charges
       .chargeReservedCard({
         tenantId: store.tenantId,
         branchId: store.branchId,
         chargeId,
-        cardToken: dto.card.token,
+        cardToken,
+        // So o PagBank pede o nome impresso; no Mercado Pago ele nao atravessa.
+        ...(dto.card.encrypted && dto.card.holderName
+          ? { holderName: dto.card.holderName }
+          : {}),
         paymentMethodId: dto.card.paymentMethodId,
         issuerId: dto.card.issuerId ?? null,
         payerEmail: dto.card.payerEmail ?? null,

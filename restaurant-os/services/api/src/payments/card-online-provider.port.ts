@@ -98,6 +98,13 @@ export interface CardOnlineChargeInput {
    */
   buyerName?: string | null;
   /**
+   * NOME IMPRESSO NO CARTAO — so para provedor que o exige no corpo da
+   * cobranca (o PagBank pede `card.holder.name` ao lado do blob cifrado). O
+   * Mercado Pago ja o recebe na tokenizacao e ignora este campo. Nao e PAN nem
+   * dado sensivel de autenticacao; atravessa e nao e gravado.
+   */
+  holderName?: string | null;
+  /**
    * O PERFIL DE DISPOSITIVO, colhido no navegador pelo `security.js` do
    * provedor e publicado em `window.MP_DEVICE_SESSION_ID`.
    *

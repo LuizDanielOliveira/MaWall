@@ -262,6 +262,7 @@ test("specialized panels forward each authority separately and do not broaden re
       "notifications",
     ),
     "../PaymentAccountPanel": exportedPanel("PaymentAccountPanel", "account"),
+    "../PagBankAccountPanel": exportedPanel("PagBankAccountPanel", "account"),
     "../TerminalSettingsPanel": exportedPanel("TerminalSettingsPanel", "terminal"),
     "../SettlementReconciliationPanel": exportedPanel(
       "SettlementReconciliationPanel",

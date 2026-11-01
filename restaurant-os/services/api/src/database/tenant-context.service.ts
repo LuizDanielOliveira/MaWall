@@ -222,6 +222,21 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
   'mercadopago-account-conflict-check': [
     'MercadoPagoOAuthService.assertAccountNotClaimedElsewhere',
   ],
+  /*
+   * A MESMA PERGUNTA PARA O PAGBANK — esta conta ja credita outro
+   * estabelecimento? O `select` traz so `id`.
+   */
+  'pagbank-account-conflict-check': [
+    'PagBankConnectService.assertAccountNotClaimedElsewhere',
+  ],
+  /*
+   * RETORNO DO PAGBANK CONNECT. O `state` do PagBank cabe em 128 caracteres e
+   * por isso nao carrega o tenant: carrega o id publico da linha que NOS
+   * criamos, e esta consulta so descobre de qual tenant ela e. A prova de que
+   * o retorno e legitimo vem logo depois, no HMAC sobre a versao da linha,
+   * ja dentro do escopo do tenant.
+   */
+  'pagbank-connect-callback': ['PagBankConnectService.completeLink'],
   'platform-administration': ['SuperAdminGuard.canActivate'],
   /*
    * O FIM DA VIDA DE UMA CONTA — suspender, encerrar o contrato e anonimizar.

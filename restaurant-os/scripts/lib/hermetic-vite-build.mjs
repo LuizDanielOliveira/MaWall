@@ -114,6 +114,8 @@ function webContentSecurityPolicy(env) {
  * the network: the worst possible moment to discover a missing directive.
  */
 const MENU_CARD_SDK_ORIGIN = "https://sdk.mercadopago.com";
+// Mirrors `PAGBANK_SDK_ORIGIN` in apps/menu/vite.config.ts (PagBank card SDK).
+const MENU_PAGBANK_SDK_ORIGIN = "https://assets.pagseguro.com.br";
 const MENU_CARD_API_ORIGIN = "https://api.mercadopago.com";
 
 /*
@@ -180,7 +182,7 @@ function menuContentSecurityPolicy(env) {
   }
   return [
     "default-src 'self'",
-    `script-src 'self' ${MENU_CARD_SDK_ORIGIN} https://challenges.cloudflare.com`,
+    `script-src 'self' ${MENU_CARD_SDK_ORIGIN} https://challenges.cloudflare.com ${MENU_PAGBANK_SDK_ORIGIN}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https:",
     "media-src 'self' https:",

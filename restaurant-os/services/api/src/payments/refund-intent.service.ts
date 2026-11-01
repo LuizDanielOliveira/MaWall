@@ -34,6 +34,11 @@ import {
   PAYMENT_REFUND_DEAD_LETTER,
 } from '../operational-alerts/alert.constants';
 import { MERCADOPAGO_PROVIDER } from './mercadopago-provider.registry';
+import { PAGBANK_PROVIDER } from './pagbank-account.client';
+import {
+  ONLINE_PAYMENT_ROUTER,
+  type OnlinePaymentRouter,
+} from './online-payment-router';
 import { MercadoPagoPixClient } from './mercadopago.client';
 import {
   POINT_ORDERS_REGISTRY,
@@ -56,7 +61,11 @@ import {
  * diferenca apareceu no dia em que o trilho vivo virou outro e a negacao passou
  * a recusar exatamente as cobrancas que existiam.
  */
-const ESTORNAVEIS: readonly string[] = ['pagseguro', MERCADOPAGO_PROVIDER];
+const ESTORNAVEIS: readonly string[] = [
+  'pagseguro',
+  MERCADOPAGO_PROVIDER,
+  PAGBANK_PROVIDER,
+];
 
 /**
  * O AGREGADO, e nao o destino.
@@ -215,6 +224,10 @@ export class RefundIntentService {
     @Optional()
     @Inject(POINT_ORDERS_REGISTRY)
     private readonly pointOrders?: PointOrdersRegistry,
+    /** A conta PagBank da filial, para estornar cobranca `pagbank`. */
+    @Optional()
+    @Inject(ONLINE_PAYMENT_ROUTER)
+    private readonly router?: OnlinePaymentRouter,
   ) {}
 
   /**
@@ -229,7 +242,11 @@ export class RefundIntentService {
    * no arquivo ao lado — ninguem tinha vindo a este.
    */
   providerEnabled(): boolean {
-    return this.pagseguro.enabled() || Boolean(this.pixProviders);
+    return (
+      this.pagseguro.enabled() ||
+      Boolean(this.pixProviders) ||
+      Boolean(this.router)
+    );
   }
 
   /** Caller already holds Bill then PaymentCharge. A late capture has no
@@ -500,7 +517,7 @@ export class RefundIntentService {
         -- encontrava a cobranca, caia em DELIVERY_CANCEL_REQUIRES_REFUND e
         -- mandava estornar pelo caixa — onde a outra trava recusava. O
         -- operador ficava sem nenhuma saida, com o dinheiro do cliente parado.
-        AND "provider" IN ('pagseguro', 'mercadopago')
+        AND "provider" IN ('pagseguro', 'mercadopago', 'pagbank')
         AND "status" IN (
           'PENDING'::"PaymentChargeStatus",
           'PAID'::"PaymentChargeStatus",
@@ -1882,7 +1899,16 @@ export class RefundIntentService {
           () => this.assertLedgerAbsorbsRefund(intent, charge),
         ));
     } else {
-      const consulted = await this.pagseguro.consultCharge(providerChargeId);
+      /*
+       * PagBank: o mesmo modelo de pedido/charge do trilho antigo, entao o
+       * mesmo caminho — mas com o cliente da CONTA QUE RECEBEU, nunca o
+       * global. Conta trocada desde a cobranca nao estorna dinheiro alheio.
+       */
+      const pagbank =
+        charge.provider === PAGBANK_PROVIDER
+          ? await this.pagbankClientFor(charge)
+          : this.pagseguro;
+      const consulted = await pagbank.consultCharge(providerChargeId);
 
       if (consulted.canceledChargeId) {
         if (consulted.refundedCents !== intent.amountCents) {
@@ -1900,7 +1926,7 @@ export class RefundIntentService {
           throw new RefundWorkerError('REFUND_PROVIDER_REFUND_ALREADY_STARTED');
         }
         await this.assertLedgerAbsorbsRefund(intent, charge);
-        const refund = await this.pagseguro.refundPixCharge({
+        const refund = await pagbank.refundPixCharge({
           providerPaidChargeId: consulted.paidChargeId,
           amountCents: intent.amountCents,
           idempotencyKey: `refund-intent:${intent.id}`,
@@ -2416,6 +2442,35 @@ export class RefundIntentService {
           : 'UNKNOWN';
     const sanitized = raw.toUpperCase().replace(/[^A-Z0-9_:-]/g, '_');
     return (sanitized || 'UNKNOWN').slice(0, 120);
+  }
+
+  /** O cliente da conta PagBank que RECEBEU esta cobranca, ou recusa tipada. */
+  private async pagbankClientFor(charge: {
+    tenantId: string;
+    branchId: string;
+    accountRef: string | null;
+    environment: string;
+  }) {
+    if (!this.router) {
+      throw new RefundWorkerError('REFUND_PROVIDER_UNSUPPORTED');
+    }
+    let cliente;
+    try {
+      cliente = await this.router.pagbankClient({
+        tenantId: charge.tenantId,
+        branchId: charge.branchId,
+      });
+    } catch {
+      throw new RefundWorkerError('REFUND_PROVIDER_UNSUPPORTED');
+    }
+    if (
+      !charge.accountRef ||
+      cliente.credential.accountRef !== charge.accountRef ||
+      cliente.environment() !== charge.environment
+    ) {
+      throw new RefundWorkerError('REFUND_PROVIDER_ACCOUNT_CHANGED');
+    }
+    return cliente;
   }
 }
 

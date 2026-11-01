@@ -23,6 +23,16 @@ import { MercadoPagoWebhookController } from './mercadopago-webhook.controller';
 import { PagSeguroWebhookAuthenticityPolicy } from './pagseguro-webhook-authenticity';
 import { PagSeguroWebhookController } from './pagseguro-webhook.controller';
 import { PagSeguroClient } from './pagseguro.client';
+import {
+  PagBankCallbackController,
+  PagBankLinkController,
+} from './pagbank-connect.controller';
+import { PagBankConnectService } from './pagbank-connect.service';
+import { PagBankWebhookController } from './pagbank-webhook.controller';
+import {
+  ONLINE_PAYMENT_ROUTER,
+  OnlinePaymentRouter,
+} from './online-payment-router';
 import { PaymentChargesService } from './payment-charges.service';
 import { PaymentsController } from './payments.controller';
 import { PIX_ONLINE_PROVIDER_REGISTRY } from './pix-online-provider.port';
@@ -87,6 +97,9 @@ import { PaymentSettlementService } from './settlement/payment-settlement.servic
     MercadoPagoWebhookController,
     MercadoPagoLinkController,
     MercadoPagoCallbackController,
+    PagBankLinkController,
+    PagBankCallbackController,
+    PagBankWebhookController,
     PaymentTerminalsController,
     /*
      * A conciliacao D+1 (26/09/2026). Controller proprio, fora da superficie
@@ -165,6 +178,9 @@ import { PaymentSettlementService } from './settlement/payment-settlement.servic
       provide: MERCADOPAGO_TOKEN_REFRESHER,
       useExisting: MercadoPagoOAuthService,
     },
+    PagBankConnectService,
+    OnlinePaymentRouter,
+    { provide: ONLINE_PAYMENT_ROUTER, useExisting: OnlinePaymentRouter },
     PaymentChargesService,
     RefundIntentService,
     PixChargeReconcilerMonitor,
@@ -190,6 +206,9 @@ import { PaymentSettlementService } from './settlement/payment-settlement.servic
     // filial?", e ela e respondida sem abrir credencial nenhuma.
     CARD_ONLINE_PROVIDER_REGISTRY,
     POINT_TERMINAL_REGISTRY,
+    // A loja publica pergunta a ELE qual conta recebe o cartao e o Pix da
+    // filial (Mercado Pago ou PagBank).
+    ONLINE_PAYMENT_ROUTER,
   ],
 })
 export class PaymentsModule {}

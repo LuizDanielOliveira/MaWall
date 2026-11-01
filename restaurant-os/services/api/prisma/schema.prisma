@@ -1917,6 +1917,16 @@ model BranchSettings {
   /// ("parcele o que quiser"), nao um valor invalido.
   publicOrderCardMinInstallmentCents Int     @default(500)
 
+  /// QUEM RECEBE CADA METODO ONLINE — `mercadopago` ou `pagbank`.
+  ///
+  /// A filial pode vincular as duas contas e escolher por metodo: Pix por uma,
+  /// cartao pela outra. A escolha so decide para onde vai a cobranca NOVA; uma
+  /// cobranca ja emitida e consultada e estornada pelo provedor gravado nela,
+  /// nunca por esta coluna. Texto e nao enum pelo mesmo motivo de
+  /// `PaymentProviderAccount.provider`; o CHECK da migracao fecha o vocabulario.
+  publicOrderPixProvider  String @default("mercadopago")
+  publicOrderCardProvider String @default("mercadopago")
+
   /// PAUSA MANUAL DA LOJA — "estamos lotados, volto em 40 min".
   ///
   /// Ate agora a unica forma de parar de receber pedido era despublicar o link
@@ -9420,6 +9430,13 @@ model PaymentProviderAccount {
   /// tokenizaria para um lado e cobraria do outro — recusa muda, sem sintoma
   /// legivel para quem estiver depurando.
   publicKey String?
+
+  /// IDENTIDADE DA CONTA NO PROVEDOR (so PagBank): e-mail e CPF/CNPJ do
+  /// titular. O PagBank recusa `POST /orders` sem `customer.email` e
+  /// `customer.tax_id`, e o link publico nao pede CPF ao cliente; quem responde
+  /// pela cobranca e o proprio estabelecimento. Nao e segredo nem credencial.
+  accountEmail String?
+  accountTaxId String?
 
   /// Ciphertext do par de tokens OAuth, selado COM ESCOPO
   /// (`scoped:v{N}:{digest}:{payload}`, AAD = tenant\0branch\0provider). Um ref

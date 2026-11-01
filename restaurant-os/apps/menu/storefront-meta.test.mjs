@@ -917,7 +917,8 @@ test('CONTRATO: o script-src que o servidor procura e o que o build escreve', ()
    */
   const vite = readFileSync(new URL('./vite.config.ts', import.meta.url), 'utf8');
   assert.ok(
-    vite.includes("`script-src 'self' ${CARD_SDK_ORIGIN} https://challenges.cloudflare.com`"),
+    // O SDK do PagBank vem DEPOIS: o prefixo que serve.mjs troca nao muda.
+    vite.includes("`script-src 'self' ${CARD_SDK_ORIGIN} https://challenges.cloudflare.com ${PAGBANK_SDK_ORIGIN}`"),
     'vite.config.ts mudou a forma do script-src; ajuste BUILT_SCRIPT_SRC em serve.mjs',
   );
   assert.ok(

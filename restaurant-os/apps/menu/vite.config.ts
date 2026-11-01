@@ -437,6 +437,8 @@ function buildIdentityPlugin(
 // [freeze:vite:csp:start] bloco congelado do trilho de pagamento (plano §4.1/§4.4); hash em payment-rail-freeze.test.mjs — as origens do provedor e buildCsp()
 const CARD_SDK_ORIGIN = 'https://sdk.mercadopago.com';
 const CARD_API_ORIGIN = 'https://api.mercadopago.com';
+/** SDK do PagBank que cifra o cartao no navegador (filial que recebe pelo PagBank). */
+const PAGBANK_SDK_ORIGIN = 'https://assets.pagseguro.com.br';
 
 /*
  * AS DUAS ORIGENS DOS CAMPOS — descobertas medindo, e não lendo.
@@ -489,7 +491,9 @@ function buildCsp(env: Record<string, string>): string {
     "default-src 'self'",
     // Sem 'unsafe-inline' em script: o app não injeta script inline. A única
     // Origens exatas do pagamento e do desafio antirobo, carregado sob demanda.
-    `script-src 'self' ${CARD_SDK_ORIGIN} https://challenges.cloudflare.com`,
+    // O SDK do PagBank vem DEPOIS do Cloudflare: `serve.mjs` costura o nonce
+    // trocando o prefixo exato `script-src 'self' <sdk do MP>`.
+    `script-src 'self' ${CARD_SDK_ORIGIN} https://challenges.cloudflare.com ${PAGBANK_SDK_ORIGIN}`,
     // O estilo inline é usado para a cor de acento da filial, aplicada como
     // variável CSS no elemento raiz.
     "style-src 'self' 'unsafe-inline'",

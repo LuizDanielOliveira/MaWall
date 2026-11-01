@@ -6,7 +6,19 @@ import { CardPaymentForm, type CardFormHandle } from './CardPaymentForm';
 import { SavedCardPaymentForm } from './SavedCardPaymentForm';
 import '../shop-wallet.css';
 
-export function AccountCardPaymentForm({ account, slug, ref, ...props }: ComponentProps<typeof CardPaymentForm> & { account: CustomerSession; slug: string }) {
+/**
+ * Cartao salvo e coisa do Mercado Pago (o cofre e dele). Quando a filial
+ * recebe cartao pelo PagBank, quem tem conta usa o formulario de cartao novo.
+ */
+export function AccountCardPaymentForm(props: ComponentProps<typeof CardPaymentForm> & { account: CustomerSession; slug: string }) {
+  if (props.policy.provider === 'pagbank') {
+    const { account: _account, slug: _slug, ...rest } = props;
+    return <CardPaymentForm {...rest} />;
+  }
+  return <WalletCardPaymentForm {...props} />;
+}
+
+function WalletCardPaymentForm({ account, slug, ref, ...props }: ComponentProps<typeof CardPaymentForm> & { account: CustomerSession; slug: string }) {
   const [wallet, setWallet] = useState<Wallet | null>(null); const [selected, setSelected] = useState<string | null>(null);
   const [consent, setConsent] = useState(false); const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null); const [saved, setSaved] = useState(false);
@@ -33,7 +45,7 @@ export function AccountCardPaymentForm({ account, slug, ref, ...props }: Compone
       try {
         if (!card && consent && wallet?.available) {
           setSaving(true); setError(null);
-          if (!command.current) { const sealed = await form.seal(); if (!sealed || !valid()) return null; command.current = { token: sealed.token, key: newClientRequestId() }; }
+          if (!command.current) { const sealed = await form.seal(); if (!sealed?.token || !valid()) return null; command.current = { token: sealed.token, key: newClientRequestId() }; }
           const pending = command.current;
           const updated = await apiWallet.save(slug, account.token, pending.token, pending.key);
           if (!valid()) return null;

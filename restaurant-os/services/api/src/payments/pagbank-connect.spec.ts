@@ -1,0 +1,413 @@
+import type {
+  HttpRequest,
+  HttpResponse,
+  IntegrationHttpTransport,
+} from '../integrations/contracts/integration-adapter';
+import { IntegrationAdapterError } from '../integrations/contracts/integration-adapter';
+import {
+  PAGBANK_PROVIDER,
+  PagBankAccountClient,
+  PagBankCardProvider,
+  PagBankPixProvider,
+  type PagBankAccountCredential,
+} from './pagbank-account.client';
+import {
+  identidadeDoCadastro,
+  normalizarDocumento,
+  PagBankConnectService,
+} from './pagbank-connect.service';
+import { segredoDoCaminho } from './pagbank-webhook.controller';
+import { OnlinePaymentRouter } from './online-payment-router';
+import { recusaComprovadaNaCriacao } from './payment-charges.service';
+
+/*
+ * PAGBANK POR CONTA (31/10/2026) — a pergunta que estes testes respondem e a
+ * mesma do Mercado Pago: o dinheiro vai para a conta do RESTAURANTE? Cada
+ * cobranca sai com o token da conta vinculada, declara a URL de aviso nossa, e
+ * nenhum caminho cai no `PAGSEGURO_TOKEN` global.
+ */
+
+class FakeHttp implements IntegrationHttpTransport {
+  readonly requests: HttpRequest[] = [];
+  constructor(private readonly reply: (req: HttpRequest) => HttpResponse) {}
+  async request(req: HttpRequest): Promise<HttpResponse> {
+    this.requests.push(req);
+    return this.reply(req);
+  }
+}
+
+const CREDENCIAL: PagBankAccountCredential = {
+  accessToken: 'token-do-restaurante',
+  accountRef: 'ACCO_RESTAURANTE',
+  environment: 'production',
+  notificationUrl:
+    'https://api.exemplo.com/api/payments/webhooks/pagbank/segredo-de-caminho-123456789',
+  accountEmail: 'caixa@restaurante.com.br',
+  accountTaxId: '12345678000199',
+  publicKey: 'MIIB' + 'A'.repeat(300),
+};
+
+function corpo(req: HttpRequest): Record<string, unknown> {
+  return JSON.parse(String(req.body)) as Record<string, unknown>;
+}
+
+describe('PagBank por conta — cobranca', () => {
+  it('Pix sai com o token da conta, a URL de aviso e a identidade do titular', async () => {
+    const http = new FakeHttp(() => ({
+      status: 201,
+      body: {
+        id: 'ORDE_1',
+        qr_codes: [
+          {
+            text: '00020101...',
+            expiration_date: '2026-10-31T23:00:00-03:00',
+            links: [{ media: 'image/png', href: 'https://qr.png' }],
+          },
+        ],
+      },
+    }));
+    const pix = new PagBankPixProvider(
+      new PagBankAccountClient(CREDENCIAL, http),
+    );
+    const charge = await pix.createPixCharge({
+      referenceId: 'charge-1',
+      amountCents: 4590,
+      expiresAtIso: '2026-10-31T23:00:00Z',
+      idempotencyKey: 'charge-1',
+      payerName: 'Maria',
+    });
+
+    expect(pix.provider).toBe(PAGBANK_PROVIDER);
+    expect(charge).toMatchObject({
+      providerChargeId: 'ORDE_1',
+      qrText: '00020101...',
+      accountRef: 'ACCO_RESTAURANTE',
+    });
+    const [req] = http.requests;
+    expect(req.url).toBe('https://api.pagseguro.com/orders');
+    expect(req.headers?.Authorization).toBe('Bearer token-do-restaurante');
+    expect(corpo(req)).toMatchObject({
+      reference_id: 'charge-1',
+      customer: {
+        name: 'Maria',
+        email: 'caixa@restaurante.com.br',
+        tax_id: '12345678000199',
+      },
+      notification_urls: [CREDENCIAL.notificationUrl],
+    });
+  });
+
+  it('sem identidade do titular nada sai do processo', async () => {
+    const http = new FakeHttp(() => ({ status: 201, body: {} }));
+    const pix = new PagBankPixProvider(
+      new PagBankAccountClient({ ...CREDENCIAL, accountTaxId: null }, http),
+    );
+    await expect(
+      pix.createPixCharge({
+        referenceId: 'c',
+        amountCents: 100,
+        expiresAtIso: '2026-10-31T23:00:00Z',
+        idempotencyKey: 'c',
+      }),
+    ).rejects.toMatchObject({
+      code: 'PAGBANK_ACCOUNT_IDENTITY_MISSING',
+      neverDispatched: true,
+    });
+    expect(http.requests).toHaveLength(0);
+  });
+
+  it('cartao pago vira AUTHORIZED com o pedido como id e a conta que recebeu', async () => {
+    const http = new FakeHttp(() => ({
+      status: 201,
+      body: {
+        id: 'ORDE_2',
+        charges: [
+          {
+            id: 'CHAR_2',
+            status: 'PAID',
+            amount: {
+              value: 5000,
+              summary: { total: 5000, paid: 5000, refunded: 0 },
+            },
+            payment_method: {
+              card: { brand: 'visa', last_digits: '1111' },
+              installments: 1,
+            },
+          },
+        ],
+      },
+    }));
+    const card = new PagBankCardProvider(
+      new PagBankAccountClient(CREDENCIAL, http),
+    );
+    const result = await card.createCardCharge({
+      referenceId: 'charge-2',
+      amountCents: 5000,
+      installments: 1,
+      cardToken: 'Y2lmcmFkbw' + 'x'.repeat(200),
+      paymentMethodId: 'visa',
+      payerEmail: 'pagador@mawall.com.br',
+      buyerName: 'Joao Cliente',
+      holderName: 'JOAO C SILVA',
+      statementDescriptor: 'Pizzaria Caserita Sorocaba',
+      idempotencyKey: 'charge-2',
+    });
+
+    expect(result).toMatchObject({
+      providerChargeId: 'ORDE_2',
+      outcome: 'AUTHORIZED',
+      paidCents: 5000,
+      accountRef: 'ACCO_RESTAURANTE',
+      challenge: null,
+    });
+    const enviado = corpo(http.requests[0]);
+    const cobranca = (enviado.charges as Array<Record<string, any>>)[0];
+    expect(cobranca.payment_method.card.holder.name).toBe('JOAO C SILVA');
+    expect(cobranca.payment_method.card.store).toBe(false);
+    expect(cobranca.payment_method.soft_descriptor.length).toBeLessThanOrEqual(
+      17,
+    );
+    // E-mail de preenchimento nosso nao vai como se fosse do cliente.
+    expect((enviado.customer as Record<string, unknown>).email).toBe(
+      'caixa@restaurante.com.br',
+    );
+  });
+
+  it('recusa do emissor vira DECLINED com frase para o cliente', async () => {
+    const http = new FakeHttp(() => ({
+      status: 201,
+      body: {
+        id: 'ORDE_3',
+        charges: [
+          {
+            id: 'CHAR_3',
+            status: 'DECLINED',
+            payment_response: { code: '20012', message: 'SALDO INSUFICIENTE' },
+          },
+        ],
+      },
+    }));
+    const card = new PagBankCardProvider(
+      new PagBankAccountClient(CREDENCIAL, http),
+    );
+    const result = await card.createCardCharge({
+      referenceId: 'charge-3',
+      amountCents: 5000,
+      installments: 1,
+      cardToken: 'Y2lmcmFkbw' + 'x'.repeat(200),
+      paymentMethodId: 'visa',
+      payerEmail: 'cliente@exemplo.com',
+      idempotencyKey: 'charge-3',
+    });
+    expect(result.outcome).toBe('DECLINED');
+    expect(result.declineReason).toBe('INSUFFICIENT_FUNDS');
+    expect(result.customerMessage).toBeTruthy();
+  });
+
+  it('400 de validacao do PagBank e recusa comprovada: nada foi cobrado', async () => {
+    const http = new FakeHttp(() => ({
+      status: 400,
+      body: {
+        error_messages: [{ code: '40002', parameter_name: 'card.encrypted' }],
+      },
+    }));
+    const card = new PagBankCardProvider(
+      new PagBankAccountClient(CREDENCIAL, http),
+    );
+    const erro = await card
+      .createCardCharge({
+        referenceId: 'charge-4',
+        amountCents: 5000,
+        installments: 1,
+        cardToken: 'Y2lmcmFkbw' + 'x'.repeat(200),
+        paymentMethodId: 'visa',
+        payerEmail: 'cliente@exemplo.com',
+        idempotencyKey: 'charge-4',
+      })
+      .catch((e: unknown) => e);
+    expect(recusaComprovadaNaCriacao(erro)).toMatchObject({
+      reason: 'CARD_DATA',
+      customerMessage: expect.stringContaining('Nada foi cobrado'),
+    });
+    // 5xx nao prova nada: continua desconhecido.
+    const http500 = new FakeHttp(() => ({ status: 502, body: {} }));
+    const erro500 = await new PagBankCardProvider(
+      new PagBankAccountClient(CREDENCIAL, http500),
+    )
+      .createCardCharge({
+        referenceId: 'charge-5',
+        amountCents: 5000,
+        installments: 1,
+        cardToken: 'Y2lmcmFkbw' + 'x'.repeat(200),
+        paymentMethodId: 'visa',
+        payerEmail: 'cliente@exemplo.com',
+        idempotencyKey: 'charge-5',
+      })
+      .catch((e: unknown) => e);
+    expect(recusaComprovadaNaCriacao(erro500)).toBeNull();
+  });
+
+  it('busca por referencia lanca em vez de afirmar "nunca cobrado"', async () => {
+    const card = new PagBankCardProvider(
+      new PagBankAccountClient(
+        CREDENCIAL,
+        new FakeHttp(() => ({ status: 200, body: {} })),
+      ),
+    );
+    await expect(card.findChargeByReference()).rejects.toBeInstanceOf(
+      IntegrationAdapterError,
+    );
+  });
+});
+
+describe('PagBank Connect — vinculo', () => {
+  it('le e-mail e documento do cadastro em formatos diferentes, e nulo no resto', () => {
+    expect(
+      identidadeDoCadastro({
+        email: 'Dono@Loja.com',
+        company: { tax_id: '12.345.678/0001-99', name: 'Loja Ltda' },
+      }),
+    ).toEqual({
+      email: 'dono@loja.com',
+      taxId: '12345678000199',
+      name: 'Loja Ltda',
+    });
+    expect(identidadeDoCadastro({ person: { tax_id: '123' } })).toEqual({
+      email: null,
+      taxId: null,
+      name: null,
+    });
+    expect(identidadeDoCadastro(null)).toEqual({
+      email: null,
+      taxId: null,
+      name: null,
+    });
+    expect(normalizarDocumento('111.444.777-35')).toBe('11144477735');
+  });
+
+  it('o state cabe no teto de 128 do PagBank e muda com a versao da linha', () => {
+    const keys = {
+      currentVersion: () => 1,
+      keyFor: () => Buffer.alloc(32, 7),
+    };
+    const service = new PagBankConnectService(
+      {} as never,
+      { get: () => '' } as never,
+      {} as never,
+      keys as never,
+      {} as never,
+      {} as never,
+    );
+    const publicId = '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d';
+    const um = service.signState(
+      publicId,
+      new Date('2026-10-31T10:00:00Z'),
+      1_793_000_000_000,
+    );
+    const outro = service.signState(
+      publicId,
+      new Date('2026-10-31T10:00:01Z'),
+      1_793_000_000_000,
+    );
+    expect(um).toMatch(/^[0-9a-z]{81}$/);
+    expect(um.length).toBeLessThanOrEqual(128);
+    expect(um).not.toBe(outro);
+  });
+});
+
+describe('PagBank — aviso de pagamento', () => {
+  it('o segredo do caminho sai do ultimo segmento e exige 24+ caracteres', () => {
+    expect(
+      segredoDoCaminho(
+        'https://api.exemplo.com/api/payments/webhooks/pagbank/abcDEF123456789012345678',
+      ),
+    ).toBe('abcDEF123456789012345678');
+    expect(
+      segredoDoCaminho('https://api.exemplo.com/webhooks/pagbank/curto'),
+    ).toBe('');
+    expect(segredoDoCaminho('nao e url')).toBe('');
+  });
+});
+
+describe('Quem recebe a cobranca nova', () => {
+  function router(
+    escolha: { pix: string; card: string },
+    pronto: {
+      linked: boolean;
+      publicKey: string | null;
+      identityReady: boolean;
+    },
+  ) {
+    const prisma = {
+      branchSettings: {
+        findFirst: async () => ({
+          publicOrderPixProvider: escolha.pix,
+          publicOrderCardProvider: escolha.card,
+        }),
+      },
+    };
+    const mpPix = {
+      for: jest.fn(async () => ({ provider: 'mercadopago' })),
+      availableFor: jest.fn(async () => true),
+    };
+    const mpCard = {
+      for: jest.fn(async () => ({ provider: 'mercadopago' })),
+      publicKeyFor: jest.fn(async () => 'APP_USR-chave'),
+    };
+    const pagbank = {
+      readiness: jest.fn(async () => pronto),
+      freshCredential: jest.fn(async () => ({
+        ok: true,
+        credential: { ...CREDENCIAL, publicKey: pronto.publicKey },
+      })),
+    };
+    return {
+      mpPix,
+      mpCard,
+      router: new OnlinePaymentRouter(
+        prisma as never,
+        mpPix as never,
+        mpCard as never,
+        pagbank as never,
+        new FakeHttp(() => ({ status: 200, body: {} })),
+      ),
+    };
+  }
+
+  it('Pix pelo PagBank e cartao pelo Mercado Pago, cada um com a sua conta', async () => {
+    const { router: r, mpCard } = router(
+      { pix: 'pagbank', card: 'mercadopago' },
+      { linked: true, publicKey: CREDENCIAL.publicKey, identityReady: true },
+    );
+    const scope = { tenantId: 't', branchId: 'b' };
+    const pix = await r.for(scope);
+    expect(pix.provider).toBe('pagbank');
+    expect(pix.accountRef).toBe('ACCO_RESTAURANTE');
+    expect(await r.cardAccountFor(scope)).toEqual({
+      provider: 'mercadopago',
+      publicKey: 'APP_USR-chave',
+    });
+    await r.cardFor(scope);
+    expect(mpCard.for).toHaveBeenCalled();
+  });
+
+  it('PagBank sem chave de cartao nao e anunciado nem cobra', async () => {
+    const { router: r } = router(
+      { pix: 'mercadopago', card: 'pagbank' },
+      { linked: true, publicKey: null, identityReady: true },
+    );
+    const scope = { tenantId: 't', branchId: 'b' };
+    expect(await r.cardAccountFor(scope)).toBeNull();
+    await expect(r.cardFor(scope)).rejects.toMatchObject({
+      reason: 'NO_PUBLIC_KEY',
+    });
+  });
+
+  it('PagBank sem dados do titular nao anuncia Pix', async () => {
+    const { router: r } = router(
+      { pix: 'pagbank', card: 'mercadopago' },
+      { linked: true, publicKey: null, identityReady: false },
+    );
+    expect(await r.availableFor({ tenantId: 't', branchId: 'b' })).toBe(false);
+  });
+});

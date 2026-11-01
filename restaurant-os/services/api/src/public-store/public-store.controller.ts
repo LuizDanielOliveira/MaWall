@@ -89,6 +89,10 @@ import {
 } from '../payments/card-online-provider.port';
 import { podeOferecerPix, resolveOnlinePixMode } from './online-pix-policy';
 import {
+  ONLINE_PAYMENT_ROUTER,
+  type OnlinePaymentRouter,
+} from '../payments/online-payment-router';
+import {
   PIX_ONLINE_PROVIDER_REGISTRY,
   type PixOnlineProviderRegistry,
 } from '../payments/pix-online-provider.port';
@@ -319,6 +323,14 @@ export class PublicStoreController {
      */
     @Optional()
     private readonly registrationCap?: CustomerRegistrationCapService,
+    /*
+     * QUEM RECEBE CADA METODO (Mercado Pago ou PagBank). POR ULTIMO e
+     * `@Optional()` pela regra acima. Ausente, a loja pergunta direto aos
+     * registries do Mercado Pago, como antes do PagBank existir.
+     */
+    @Optional()
+    @Inject(ONLINE_PAYMENT_ROUTER)
+    private readonly paymentRouter?: OnlinePaymentRouter,
   ) {}
 
   /**
@@ -535,13 +547,21 @@ export class PublicStoreController {
         },
       )
     ) {
-      const chave = await this.cardProviders.publicKeyFor({
-        tenantId: store.tenantId,
-        branchId: store.branchId,
-      });
-      contaDeCartao = chave
-        ? { provider: 'mercadopago', publicKey: chave }
-        : null;
+      if (this.paymentRouter) {
+        // Mercado Pago ou PagBank: a loja carrega o SDK de quem vai cobrar.
+        contaDeCartao = await this.paymentRouter.cardAccountFor({
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+        });
+      } else {
+        const chave = await this.cardProviders.publicKeyFor({
+          tenantId: store.tenantId,
+          branchId: store.branchId,
+        });
+        contaDeCartao = chave
+          ? { provider: 'mercadopago', publicKey: chave }
+          : null;
+      }
     }
 
     /*
@@ -564,7 +584,9 @@ export class PublicStoreController {
         settings?.publicOrderOnlinePixMode ?? null,
       )
     ) {
-      contaDePixPronta = await this.pixProviders.availableFor({
+      contaDePixPronta = await (
+        this.paymentRouter ?? this.pixProviders
+      ).availableFor({
         tenantId: store.tenantId,
         branchId: store.branchId,
       });

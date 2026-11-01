@@ -1,4 +1,5 @@
-import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type ComponentProps } from 'react';
+import { PagBankCardForm } from './PagBankCardForm';
 import type { SealedCard } from '../api';
 import { tc } from '../card-strings';
 import { money } from '../format';
@@ -87,7 +88,18 @@ export type CardFormHandle = {
 
 type Phase = 'idle' | 'loading' | 'preparing' | 'approved';
 
-export function CardPaymentForm({
+/**
+ * QUAL FORMULARIO: o do provedor que vai cobrar. A filial escolhe em
+ * Configuracoes se o cartao entra pelo Mercado Pago (Secure Fields) ou pelo
+ * PagBank (cifra no navegador); a loja so obedece `policy.provider`.
+ */
+export function CardPaymentForm(props: ComponentProps<typeof MercadoPagoCardForm>) {
+  return props.policy.provider === 'pagbank'
+    ? <PagBankCardForm {...props} />
+    : <MercadoPagoCardForm {...props} />;
+}
+
+function MercadoPagoCardForm({
   policy,
   totalCents,
   currency,

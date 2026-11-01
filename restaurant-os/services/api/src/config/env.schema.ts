@@ -1739,6 +1739,34 @@ export const envSchema = z
     /** Segredo de assinatura do webhook (`x-signature`), gerado no painel. */
     MERCADOPAGO_WEBHOOK_SECRET: z.string().optional(),
     /*
+     * PAGBANK CONNECT — a conta PagBank do RESTAURANTE, vinculada por OAuth,
+     * como segunda opcao ao lado do Mercado Pago. `CLIENT_ID`/`CLIENT_SECRET`
+     * sao da aplicacao Connect criada UMA vez com o token da conta da
+     * plataforma (`PAGBANK_PLATFORM_TOKEN`, ou `PAGSEGURO_TOKEN` na ausencia);
+     * o redirect tem de ser o mesmo cadastrado na aplicacao. `PAGBANK_WEBHOOK_URL`
+     * e a URL declarada em cada pedido e termina num segredo de caminho (24+
+     * caracteres) que o controller confere.
+     */
+    PAGBANK_CONNECT_CLIENT_ID: z.string().optional(),
+    PAGBANK_CONNECT_CLIENT_SECRET: z.string().optional(),
+    PAGBANK_CONNECT_REDIRECT_URI: z
+      .string()
+      .url()
+      .refine((value) => value.startsWith('https://'), {
+        message: 'PAGBANK_CONNECT_REDIRECT_URI precisa ser https',
+      })
+      .optional(),
+    PAGBANK_CONNECT_ENV: z.enum(['sandbox', 'production']).optional(),
+    PAGBANK_PLATFORM_TOKEN: z.string().optional(),
+    PAGBANK_WEBHOOK_URL: z
+      .string()
+      .url()
+      .refine((value) => value.startsWith('https://'), {
+        message:
+          'PAGBANK_WEBHOOK_URL precisa ser https: o provedor recusa callback em texto claro',
+      })
+      .optional(),
+    /*
      * `MERCADOPAGO_CARD_THREE_DS` viveu aqui por algumas horas de 28/08/2026 e
      * morreu no mesmo dia: o modo `mandatory` que ela oferecia nao existe no
      * contrato do `/v1/payments` (so `not_supported`/`optional`), e o provedor

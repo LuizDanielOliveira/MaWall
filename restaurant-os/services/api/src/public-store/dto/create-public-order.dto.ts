@@ -18,6 +18,7 @@ import {
   Max,
   Min,
   ValidateNested,
+  ValidateIf,
 } from 'class-validator';
 import {
   CUSTOMER_CONTEXT_SHAPE,
@@ -107,9 +108,34 @@ export class PublicOrderCardDto {
    * vira um canal para empurrar payload para dentro de uma requisicao
    * autenticada com a credencial do lojista.
    */
+  @ValidateIf((card: PublicOrderCardDto) => !card.encrypted)
   @IsString()
   @Matches(/^[A-Za-z0-9_-]{16,128}$/)
   token!: string;
+
+  /**
+   * O CARTAO CIFRADO PELO SDK DO PAGBANK — so quando a filial recebe cartao
+   * pelo PagBank (`onlinePayment.card.provider = 'pagbank'`).
+   *
+   * E o blob RSA que `PagSeguro.encryptCard` produz NO NAVEGADOR com a chave
+   * publica da conta do restaurante: base64, algumas centenas de caracteres,
+   * irreversivel sem a chave privada que so o PagBank tem. Atravessa opaco,
+   * como o token do Mercado Pago, e sai da identidade do pedido junto com o
+   * resto de `card` (`canonicalIdempotencyRequest`).
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9+/=]{100,2048}$/)
+  encrypted?: string;
+
+  /**
+   * NOME IMPRESSO NO CARTAO — o PagBank exige `card.holder.name` ao lado do
+   * blob. So viaja com `encrypted`; o Mercado Pago o recebe na tokenizacao.
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/^[\p{L}][\p{L} .'-]{1,59}$/u)
+  holderName?: string;
 
   /**
    * Parcelas escolhidas. O teto REAL e a politica da filial

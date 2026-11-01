@@ -1053,7 +1053,9 @@ test('CONTRATO: a CSP permite exatamente as origens que o SDK usa', () => {
   assert.ok(vite.includes(`const CARD_FIELDS_ORIGIN = '${CARD_FIELDS_ORIGIN}'`));
   assert.ok(vite.includes(`const CARD_ASSETS_ORIGIN = '${CARD_ASSETS_ORIGIN}'`));
   assert.ok(vite.includes(`const CARD_DEVICE_ORIGIN = '${CARD_DEVICE_ORIGIN}'`));
-  assert.ok(vite.includes("`script-src 'self' ${CARD_SDK_ORIGIN} https://challenges.cloudflare.com`"));
+  assert.ok(vite.includes("`script-src 'self' ${CARD_SDK_ORIGIN} https://challenges.cloudflare.com ${PAGBANK_SDK_ORIGIN}`"));
+  // A filial que recebe cartao pelo PagBank carrega o SDK dele (cifra local).
+  assert.ok(vite.includes("const PAGBANK_SDK_ORIGIN = 'https://assets.pagseguro.com.br'"));
 
   /*
    * SAO QUATRO ORIGENS, E ELAS NAO SE DIVIDEM COMO A DOCUMENTACAO SUGERE.

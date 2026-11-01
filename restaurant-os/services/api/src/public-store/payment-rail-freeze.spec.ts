@@ -257,8 +257,17 @@ const FROZEN: ReadonlyArray<{
      * funcionando; repinar so com o diff revisado e o motivo ao lado do
      * pino"). Prova: `cartao-online-no-link.spec.ts` (o corpo inteiro do 402,
      * do emissor e da criacao). NAO dispensa a revisao de pagamento.
+     *
+     * REPINADO EM 31/10/2026 (PagBank Connect como segunda conta): o cartao
+     * do PagBank chega como `encrypted` + `holderName` e atravessa pelo MESMO
+     * campo opaco da porta; o nome impresso so viaja quando o blob e do
+     * PagBank. Aprovacao do dono no chat de 31/10: "fazer integracao com
+     * pagamento no link publico via pag seguro ... direto na conta do
+     * cliente" e "tem que ser junto com o mercado pago, como se fosse mais
+     * opcoes", seguido de "Sim, pode comecar". Prova: `pagbank-connect.spec.ts`
+     * e `cartao-online-no-link.spec.ts` (o Mercado Pago segue sem o nome).
      */
-    sha256: 'c51a71018ec9b12bd792df78d763715314d879088bcf0cfb32778dcd707d62b3',
+    sha256: '93aa2ef96762f406c428a9a5b59445cd22f2c1c46f880b0fd3c3ddfa83e6e14b',
     what: 'cobrarCartaoSeNecessario() — fase 2 do cartao, depois do commit',
   },
   {
@@ -279,7 +288,8 @@ const FROZEN: ReadonlyArray<{
     file: 'dto/create-public-order.dto.ts',
     block: 'dto:card',
     // 144 linhas
-    sha256: 'da274591ce9ee1784b1926ef5ebbec26eb611f43c0e5f7ffe82244bcba32ec3e',
+    // 31/10/2026: `encrypted`/`holderName` do PagBank (aprovacao no pino acima).
+    sha256: '20195725c4822a4e478d53cc203db3ed89e8423ac1e341e741c9a427ea79224a',
     what: 'PublicOrderCardDto — a lista de campos e a fronteira do escopo PCI',
   },
   {
@@ -347,7 +357,9 @@ const FROZEN_FILES: ReadonlyArray<{
   {
     file: 'online-card-policy.ts',
     // 201 linhas
-    sha256: '95beb609f87dd989ae91f4dfd6d8695502983ba969361968a0172563492bd05b',
+    // 31/10/2026: lista fechada mercadopago|pagbank (aprovacao no pino de
+    // cobrarCartaoSeNecessario).
+    sha256: 'be3761b5c7e5452d80c53cfb629c75b034f7aba840989f41fa240fccb99c8792',
     what: 'a politica do cartao online publicada para a loja',
   },
   {
@@ -577,11 +589,38 @@ const PAYMENTS_DIR = join(__dirname, '..', 'payments');
  * `pix-charge-lifecycle.integration.spec.ts`, os specs de `settlement/` (21 de
  * 88 reprovam no codigo antigo) e `payment-settlement-import.integration.spec.ts`.
  * Este repino NAO dispensa a revisao de pagamento antes do merge.
+ *
+ * REPINADO EM 31/10/2026 (PagBank Connect, segunda conta ao lado do Mercado
+ * Pago): `fdfecec9…` → `afb4242c…`, 72 → 78 arquivos. Aprovacao do dono no chat
+ * de 31/10 ("integracao com pagamento no link publico via pag seguro ... direto
+ * na conta do cliente", "junto com o mercado pago, como se fosse mais opcoes",
+ * "Sim, pode comecar"). O DIFF:
+ *
+ *   1. Novos: `pagbank-account.client.ts` (o cliente da Orders API com o token
+ *      DA CONTA DO RESTAURANTE), `pagbank-connect.service.ts`/`.controller.ts`
+ *      (vinculo OAuth, dados do titular, escolha por metodo),
+ *      `pagbank-webhook.controller.ts` (aviso sem autoridade, reconsulta com o
+ *      token da conta), `online-payment-router.ts` (so a EMISSAO le a escolha)
+ *      e `dto/pagbank-account.dto.ts`.
+ *   2. `payment-charges.service.ts`: emissao pelo roteador; cobranca `pagbank`
+ *      consultada so com a conta que recebeu (`accountRef` igual); 400 de
+ *      validacao do PagBank vira recusa comprovada (nada criado).
+ *   3. `refund-intent.service.ts`: estorno `pagbank` pelo cliente da conta que
+ *      recebeu, com a mesma prova por centavo do trilho antigo.
+ *   4. `pagseguro.client.ts`: quatro leituras de configuracao viram
+ *      `protected` (sobrescritas pela conta) e o 400 leva `httpStatus`.
+ *   5. `card-online-provider.port.ts`: `holderName` opcional (so PagBank).
+ *   6. `payments.module.ts`: registro dos novos.
+ *
+ * O QUE NAO MUDOU: o caminho do Mercado Pago (registries, clientes, consulta,
+ * estorno, maquininha), a chave de idempotencia (`charge.id`), o CAS e a
+ * reserva na transacao do ticket. A filial nasce no Mercado Pago
+ * (`publicOrderPixProvider`/`publicOrderCardProvider` = `mercadopago`).
  */
 const PAYMENTS_MANIFEST = {
-  // Escopo revisto em 21/10/2026; autorizacao e provas no cabecalho e registro.
-  files: 72,
-  sha256: 'fdfecec9b91d47f0f79f7471c5141178646246e408405e28fe9eddb524df1080',
+  // Escopo revisto em 31/10/2026; autorizacao e provas no cabecalho e registro.
+  files: 78,
+  sha256: 'afb4242c8483f4d87f0b1729b7b4f7d78a8eea37ad5e6c78d8c3e9471948aa6c',
 };
 
 function paymentsManifest(): { rows: string[]; text: string } {
