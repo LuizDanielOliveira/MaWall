@@ -657,8 +657,6 @@ export default {
         "The Mercado Pago account reports the card as ready. The badge above says what the published store offers.",
       cardPending:
         "The Mercado Pago account is linked, but its card is not ready yet: the card stays awaiting release.",
-      pagbankReady:
-        "The card is ready through PagBank. The badge above says what the published store offers.",
       accountMissing:
         "Without a linked Mercado Pago account (Payments › Receiving account), the card stays awaiting release.",
       times_one: "{{count}}x",

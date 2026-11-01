@@ -450,6 +450,8 @@ const ptBRSettings = {
         saved: "Escolha salva.",
         fallback: "{{chosen}} não está pronto para receber. Quem recebe agora é o {{effective}}.",
       },
+      storefrontCardReady:
+        "O cartão está pronto pela conta PagBank. O selo acima diz o que a loja publicada oferece.",
       mfaRequired: "Ative a verificação em duas etapas para conectar contas de recebimento.",
       errors: {
         generic: "Não foi possível concluir. Nada foi alterado.",

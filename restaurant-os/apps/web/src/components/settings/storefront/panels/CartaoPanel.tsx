@@ -64,7 +64,7 @@ export function CartaoPanel() {
           {pagbankReady ? (
             <p className="sfx-note sfx-note--ok">
               <Check size={16} aria-hidden="true" />
-              <span>{t("storefrontV5.ops.cartao.pagbankReady")}</span>
+              <span>{t("settings.pagbank.storefrontCardReady")}</span>
             </p>
           ) : account.kind === "ready" ? (
             mpLinked(account.status) && account.status.cardReady ? (

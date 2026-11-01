@@ -441,6 +441,8 @@ const enUSSettings = {
         saved: "Choice saved.",
         fallback: "{{chosen}} is not ready to receive. {{effective}} is receiving for now.",
       },
+      storefrontCardReady:
+        "The card is ready through PagBank. The badge above says what the published store offers.",
       mfaRequired: "Turn on two-step verification to connect receiving accounts.",
       errors: {
         generic: "Could not finish. Nothing was changed.",
