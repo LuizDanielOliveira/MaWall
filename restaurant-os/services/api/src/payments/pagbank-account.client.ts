@@ -24,7 +24,6 @@ import {
 } from '../integrations/contracts/integration-adapter';
 import type {
   CardOnlineCharge,
-  CardOnlineChargeIdentity,
   CardOnlineChargeInput,
   CardOnlineChargeStatus,
   CardOnlineProvider,
@@ -253,7 +252,6 @@ export class PagBankCardProvider implements CardOnlineProvider {
 
   async consultCharge(
     providerChargeId: string,
-    _expected: CardOnlineChargeIdentity,
   ): Promise<CardOnlineChargeStatus> {
     const status = await this.client.consultCharge(providerChargeId);
     return {
@@ -274,11 +272,13 @@ export class PagBankCardProvider implements CardOnlineProvider {
    * cobrado": a linha sem id segue para a expiracao local, que e a rede que o
    * trilho antigo sempre teve.
    */
-  async findChargeByReference(): Promise<never> {
-    throw new IntegrationAdapterError(
-      'PAGBANK_REFERENCE_SEARCH_UNSUPPORTED',
-      'O PagBank nao oferece busca de pedido pela referencia externa.',
-      true,
+  findChargeByReference(): Promise<never> {
+    return Promise.reject(
+      new IntegrationAdapterError(
+        'PAGBANK_REFERENCE_SEARCH_UNSUPPORTED',
+        'O PagBank nao oferece busca de pedido pela referencia externa.',
+        true,
+      ),
     );
   }
 }

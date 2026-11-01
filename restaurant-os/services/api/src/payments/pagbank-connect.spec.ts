@@ -30,9 +30,9 @@ import { recusaComprovadaNaCriacao } from './payment-charges.service';
 class FakeHttp implements IntegrationHttpTransport {
   readonly requests: HttpRequest[] = [];
   constructor(private readonly reply: (req: HttpRequest) => HttpResponse) {}
-  async request(req: HttpRequest): Promise<HttpResponse> {
+  request(req: HttpRequest): Promise<HttpResponse> {
     this.requests.push(req);
-    return this.reply(req);
+    return Promise.resolve(this.reply(req));
   }
 }
 
@@ -161,7 +161,14 @@ describe('PagBank por conta — cobranca', () => {
       challenge: null,
     });
     const enviado = corpo(http.requests[0]);
-    const cobranca = (enviado.charges as Array<Record<string, any>>)[0];
+    const cobranca = (
+      enviado.charges as Array<{
+        payment_method: {
+          card: { holder: { name: string }; store: boolean };
+          soft_descriptor: string;
+        };
+      }>
+    )[0];
     expect(cobranca.payment_method.card.holder.name).toBe('JOAO C SILVA');
     expect(cobranca.payment_method.card.store).toBe(false);
     expect(cobranca.payment_method.soft_descriptor.length).toBeLessThanOrEqual(
@@ -227,7 +234,7 @@ describe('PagBank por conta — cobranca', () => {
       .catch((e: unknown) => e);
     expect(recusaComprovadaNaCriacao(erro)).toMatchObject({
       reason: 'CARD_DATA',
-      customerMessage: expect.stringContaining('Nada foi cobrado'),
+      customerMessage: expect.stringContaining('Nada foi cobrado') as unknown,
     });
     // 5xx nao prova nada: continua desconhecido.
     const http500 = new FakeHttp(() => ({ status: 502, body: {} }));
@@ -340,26 +347,29 @@ describe('Quem recebe a cobranca nova', () => {
   ) {
     const prisma = {
       branchSettings: {
-        findFirst: async () => ({
-          publicOrderPixProvider: escolha.pix,
-          publicOrderCardProvider: escolha.card,
-        }),
+        findFirst: () =>
+          Promise.resolve({
+            publicOrderPixProvider: escolha.pix,
+            publicOrderCardProvider: escolha.card,
+          }),
       },
     };
     const mpPix = {
-      for: jest.fn(async () => ({ provider: 'mercadopago' })),
-      availableFor: jest.fn(async () => true),
+      for: jest.fn(() => Promise.resolve({ provider: 'mercadopago' })),
+      availableFor: jest.fn(() => Promise.resolve(true)),
     };
     const mpCard = {
-      for: jest.fn(async () => ({ provider: 'mercadopago' })),
-      publicKeyFor: jest.fn(async () => 'APP_USR-chave'),
+      for: jest.fn(() => Promise.resolve({ provider: 'mercadopago' })),
+      publicKeyFor: jest.fn(() => Promise.resolve('APP_USR-chave')),
     };
     const pagbank = {
-      readiness: jest.fn(async () => pronto),
-      freshCredential: jest.fn(async () => ({
-        ok: true,
-        credential: { ...CREDENCIAL, publicKey: pronto.publicKey },
-      })),
+      readiness: jest.fn(() => Promise.resolve(pronto)),
+      freshCredential: jest.fn(() =>
+        Promise.resolve({
+          ok: true,
+          credential: { ...CREDENCIAL, publicKey: pronto.publicKey },
+        }),
+      ),
     };
     return {
       mpPix,

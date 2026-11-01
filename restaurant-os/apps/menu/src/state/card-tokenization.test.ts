@@ -912,7 +912,22 @@ test('CONTRATO: nada nesta loja tenta ler o numero do cartao', () => {
     './online-payment.ts',
   ];
   for (const arquivo of arquivos) {
-    const fonte = fonteDe(arquivo);
+    let fonte = fonteDe(arquivo);
+    /*
+     * A UNICA EXCECAO, decidida pelo dono em 01/11/2026: o cartao do PagBank
+     * "Direto na loja". Ele so existe quando a filial recebe cartao pelo
+     * PagBank, e os digitos vao direto para `PagSeguro.encryptCard`
+     * (`pagbank-card.ts`). No formulario, o trecho permitido e o do campo
+     * PagBank (`secureSlot`) e a mascara que ele importa; fora dele as
+     * palavras continuam proibidas.
+     */
+    if (arquivo === '../components/CardPaymentForm.tsx') {
+      assert.ok(fonte.includes("policy.provider === 'pagbank'"), 'o modo PagBank tem de ser explicito');
+      fonte = fonte
+        .replace(/^import \{[^}]*\} from '\.\.\/state\/pagbank-card';\r?$/m, '')
+        .replace(/const secureSlot = [\s\S]*?\r?\n  \};\r?\n/, '')
+        .replace(/function typeSecure[\s\S]*?\r?\n  \}\r?\n/, '');
+    }
     for (const proibido of [
       'maskCardNumber',
       'passesLuhn',
@@ -940,6 +955,8 @@ test('CONTRATO: o modulo do cartao nao registra, nao guarda e nao mede nada', ()
     './card-tokenization.ts',
     './card-form.ts',
     '../components/CardPaymentForm.tsx',
+    // O cartao do PagBank cifra aqui; nada pode ser registrado nem guardado.
+    './pagbank-card.ts',
   ]) {
     const fonte = fonteDe(arquivo);
     for (const proibido of [

@@ -267,9 +267,16 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 // normalizado (+0,045%), sem margem adicional. Todos os outros limites,
 // a medicao e as protecoes de seguranca permanecem iguais. A regra de
 // compensar crescimentos futuros com cortes continua valendo.
+//
+// EXCECAO ESTREITA DE 01/11/2026, AUTORIZADA EXPRESSAMENTE PELO DONO: cartao
+// do PagBank "Direto na loja", opcao escolhida sabendo que "exige liberar +687
+// bytes no teto da loja". O cartao PagBank (campos + cifra pelo SDK oficial,
+// embutidos no formulario existente, sem duplicar a casca) mede +827 B sobre
+// o main (209.698 B); storeJs passa de 209.838 para o medido EXATO de 210.525
+// B Brotli Q11 normalizado, sem margem. Os outros limites nao mudam.
 const LIMITS = {
   entryJs: 128 * 1024,
-  storeJs: 209_838,
+  storeJs: 210_525,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,

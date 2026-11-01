@@ -333,9 +333,7 @@ export class PagBankConnectService {
       .slice(0, 40);
   }
 
-  private parseState(
-    state: string,
-  ): {
+  private parseState(state: string): {
     publicId: string;
     instante: string;
     mac: string;
@@ -520,10 +518,7 @@ export class PagBankConnectService {
    * ha como cobrar (sem vinculo, revogado, cofre ilegivel, renovacao recusada);
    * jamais um token de outra conta.
    */
-  async freshCredential(scope: {
-    tenantId: string;
-    branchId: string;
-  }): Promise<
+  async freshCredential(scope: { tenantId: string; branchId: string }): Promise<
     | { ok: true; credential: PagBankAccountCredential }
     | {
         ok: false;
@@ -634,10 +629,7 @@ export class PagBankConnectService {
   }
 
   /** Resposta da tela: existe conta pronta, sem abrir cofre. */
-  async readiness(scope: {
-    tenantId: string;
-    branchId: string;
-  }): Promise<{
+  async readiness(scope: { tenantId: string; branchId: string }): Promise<{
     linked: boolean;
     publicKey: string | null;
     identityReady: boolean;
