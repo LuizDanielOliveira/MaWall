@@ -11,6 +11,7 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
@@ -475,6 +476,17 @@ export class UpdateStorefrontDto {
   @IsString()
   @MaxLength(48)
   networkName?: string | null;
+
+  /**
+   * O NOME DA LOJA (`Branch.name`): o titulo do link publico e o topo de
+   * toda comanda impressa. Ate 01/11/2026 nao havia como troca-lo depois do
+   * cadastro — a Caserita ficou com "Vila Progresso" no link e no papel.
+   */
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  storeName?: string;
 
   /** §2.1 — o rotulo curto da filial no seletor ("Centro", "Barra"). */
   @IsOptional()

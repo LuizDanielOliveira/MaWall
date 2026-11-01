@@ -714,6 +714,7 @@ export class StorefrontAdminService {
     user: JwtPayload,
     input: {
       enabled?: boolean;
+      storeName?: string;
       autoAccept?: boolean;
       acceptsDelivery?: boolean;
       acceptsPickup?: boolean;
@@ -1087,10 +1088,15 @@ export class StorefrontAdminService {
       mediaBase,
     );
 
+    const storeName = input.storeName?.trim();
+    if (input.storeName !== undefined && (!storeName || storeName.length < 2)) {
+      throw new BadRequestException('Informe o nome da loja.');
+    }
     const identidadePatch = {
       ...(input.enabled !== undefined
         ? { publicOrderingEnabled: input.enabled }
         : {}),
+      ...(storeName ? { name: storeName } : {}),
       ...(logoUrl !== undefined ? { publicStoreLogoUrl: logoUrl } : {}),
       // A identidade da loja mora em `Branch`, e nao em `BranchSettings`,
       // porque ela e o que a loja E — nao uma regra de operacao que muda de

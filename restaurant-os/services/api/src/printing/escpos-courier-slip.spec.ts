@@ -3,8 +3,9 @@ import type {
   DocumentEnvelope,
   TicketDocumentData,
 } from '../documents/documents.types';
-import { encodeCp860 } from './escpos-encoder';
-import { renderEnvelopeToEscPos } from './escpos-documents';
+import { EscPosBuilder, encodeCp860 } from './escpos-encoder';
+import { printableText, renderEnvelopeToEscPos } from './escpos-documents';
+import { renderCourierSlip } from './escpos-courier-slip';
 import { mawallMarkRaster } from './mawall-logo';
 
 const branch = {
@@ -86,7 +87,7 @@ const RASTER = '\x1dv0\x00';
 const QR_STORE = '\x1d(k';
 
 describe('via do entregador', () => {
-  it('sai em papel proprio depois da comanda: dois cortes, rota em QR e marca nos dois', () => {
+  it('sai em papel proprio depois da comanda: dois cortes, sem QR nem imagem (perfil do Desktop)', () => {
     const text = render(kitchenTicket(slip()));
     expect(text.split(CUT)).toHaveLength(3);
     const [comanda, via] = text.split(CUT);
@@ -95,12 +96,10 @@ describe('via do entregador', () => {
     expect(comanda).not.toContain('VIA DO ENTREGADOR');
     expect(via).toContain('VIA DO ENTREGADOR');
     expect(via).toContain('ENTREGA #A1B2C3');
-    expect(via).toContain(QR_STORE);
-    expect(via).toContain(
-      'https://www.google.com/maps/dir/?api=1&destination=-23.553000,-46.653100',
-    );
-    expect(comanda).toContain(RASTER);
-    expect(via).toContain(RASTER);
+    // QR (GS ( k) e logo (GS v 0) sao recusados pelo MaWall Desktop
+    // instalado: com eles a comanda inteira nao chegava ao Windows.
+    expect(text).not.toContain(QR_STORE);
+    expect(text).not.toContain(RASTER);
   });
 
   it('responde para onde ir: nome, telefone, rua, complemento e referencia', () => {
@@ -173,10 +172,18 @@ describe('via do entregador', () => {
     expect(via).toHaveLength(3);
   });
 
-  it('sem coordenada, o QR leva o endereco digitado', () => {
-    const via = render(
-      kitchenTicket(slip({ latitude: null, longitude: null })),
-    ).split(CUT)[1];
+  it('sem coordenada, o QR (perfil completo) leva o endereco digitado', () => {
+    // A comanda sai no perfil seguro (sem QR); a montagem da rota continua
+    // valendo para o perfil completo.
+    const builder = new EscPosBuilder('full');
+    renderCourierSlip(
+      builder,
+      slip({ latitude: null, longitude: null }),
+      branch,
+      printableText,
+    );
+    const via = Buffer.from(builder.build()).toString('latin1');
+    expect(via).toContain(QR_STORE);
     expect(via).toContain(
       'destination=Rua%20Frei%20Caneca%2C%20296%2C%20Consola%C3%A7%C3%A3o%2C%20S%C3%A3o%20Paulo%20-%20SP',
     );
@@ -203,5 +210,68 @@ describe('marca MaWall em pontos', () => {
     // Margem e o vao entre as cantoneiras ficam em branco.
     expect(ink(0, 60)).toBe(false);
     expect(ink(60, 2)).toBe(false);
+  });
+});
+
+/*
+ * CONTRATO COM O MAWALL DESKTOP INSTALADO. O aplicativo confere cada byte
+ * contra uma lista fechada antes do spooler (`decodeEscPos`). Em 31/10/2026 a
+ * comanda ganhou comandos fora da lista e TODA impressao pelo Windows passou a
+ * ser recusada — nem chegava ao historico de Dispositivos. Este teste usa o
+ * validador de verdade do aplicativo.
+ */
+describe('aceito pelo MaWall Desktop instalado', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { decodeEscPos } =
+    require('../../../../apps/desktop/src/security.cjs') as {
+      decodeEscPos: (base64: string, role: string) => Buffer;
+    };
+  const accepted = (envelope: DocumentEnvelope) =>
+    decodeEscPos(
+      Buffer.from(renderEnvelopeToEscPos(envelope)).toString('base64'),
+      'kitchen',
+    );
+
+  it.each([
+    ['comanda sem via', kitchenTicket()],
+    ['entrega em dinheiro com troco', kitchenTicket(slip())],
+    [
+      'entrega ja paga',
+      kitchenTicket(
+        slip({
+          payment: {
+            kind: 'PREPAID',
+            totalCents: 5000,
+            cashTenderedCents: null,
+            cashChangeCents: null,
+          },
+        }),
+      ),
+    ],
+    [
+      'entrega no cartao, sem coordenada',
+      kitchenTicket(
+        slip({
+          latitude: null,
+          longitude: null,
+          payment: {
+            kind: 'CARD',
+            totalCents: 5000,
+            cashTenderedCents: null,
+            cashChangeCents: null,
+          },
+        }),
+      ),
+    ],
+    [
+      'comanda do bar',
+      {
+        ...kitchenTicket(),
+        type: 'BAR_TICKET',
+        title: 'Comanda Bar',
+      } as DocumentEnvelope,
+    ],
+  ])('%s', (_label, envelope) => {
+    expect(() => accepted(envelope)).not.toThrow();
   });
 });

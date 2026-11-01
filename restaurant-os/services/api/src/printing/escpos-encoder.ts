@@ -62,8 +62,30 @@ export function encodeCp860(text: string): number[] {
   return bytes;
 }
 
+/**
+ * PERFIL SEGURO (01/11/2026). O MaWall Desktop instalado (0.1.0-beta.9)
+ * confere cada byte contra uma lista fechada de comandos antes de entregar ao
+ * spooler (`apps/desktop/src/security.cjs`, `decodeEscPos`): ESC @, ESC t 3,
+ * ESC E, ESC a, ESC d, GS ! 0/0x11 e GS V B 0. O desenho de 31/10 (altura
+ * dupla GS ! 1, faixa invertida GS B, QR GS ( k e logo GS v 0) caiu fora
+ * dessa lista e TODA comanda passou a ser recusada antes do Windows — a
+ * central marcava "incerto" e a fila de impressao automatica travava.
+ *
+ * No perfil seguro esses quatro recursos viram o equivalente aceito: a faixa
+ * vira titulo em negrito entre "=", a altura dupla e o negrito ja chamado
+ * junto, e o QR e o logo nao saem (o endereco da entrega continua por
+ * extenso). O perfil completo fica para a NFC-e, cujo QR e obrigatorio.
+ */
+export type EscPosProfile = 'full' | 'safe';
+
 export class EscPosBuilder {
   private readonly bytes: number[] = [];
+
+  constructor(readonly profile: EscPosProfile = 'full') {}
+
+  private get safe(): boolean {
+    return this.profile === 'safe';
+  }
 
   /** Reset + seleciona CP860 (ESC t 3 na tabela Epson). */
   init(): this {
@@ -101,18 +123,29 @@ export class EscPosBuilder {
 
   /** Altura dobrada, largura normal (GS ! 0x01): destaca sem perder colunas. */
   doubleHeight(on: boolean): this {
+    if (this.safe) return this;
     this.push(GS, 0x21, on ? 0x01 : 0x00);
     return this;
   }
 
   /** Texto branco sobre fundo preto (GS B). */
   invert(on: boolean): this {
+    if (this.safe) return this;
     this.push(GS, 0x42, on ? 1 : 0);
     return this;
   }
 
   /** Barra de titulo: faixa preta nas 42 colunas com o texto centralizado. */
   bar(text: string): this {
+    if (this.safe) {
+      const title = ` ${text.slice(0, THERMAL_COLUMNS - 6)} `;
+      const side = Math.max(
+        Math.floor((THERMAL_COLUMNS - title.length) / 2),
+        2,
+      );
+      const line = `${'='.repeat(side)}${title}`.padEnd(THERMAL_COLUMNS, '=');
+      return this.align('left').bold(true).line(line).bold(false);
+    }
     const label = text.slice(0, THERMAL_COLUMNS - 2);
     const left = Math.floor((THERMAL_COLUMNS - label.length) / 2);
     const padded = `${' '.repeat(left)}${label}`.padEnd(THERMAL_COLUMNS, ' ');
@@ -172,6 +205,7 @@ export class EscPosBuilder {
     if (!/^[\x20-\x7e]+$/u.test(data)) {
       throw new Error('QR so com ASCII imprimivel');
     }
+    if (this.safe) return this;
     const payload = [...data].map((char) => char.charCodeAt(0));
     const length = payload.length + 3;
     if (length > 7092) throw new Error('QR acima do limite do modelo 2');
@@ -209,6 +243,7 @@ export class EscPosBuilder {
     if (bits.length !== rowBytes * heightDots) {
       throw new Error('Raster com tamanho inconsistente');
     }
+    if (this.safe) return this;
     this.push(
       GS,
       0x76,

@@ -1020,7 +1020,11 @@ function renderNfceDanfe(
 }
 
 export function renderEnvelopeToEscPos(envelope: DocumentEnvelope): Uint8Array {
-  const builder = new EscPosBuilder();
+  // Tudo que nao e NFC-e sai no perfil que o MaWall Desktop instalado aceita
+  // (ver `EscPosProfile`): comanda recusada no aplicativo nao chega ao papel.
+  const builder = new EscPosBuilder(
+    envelope.type === 'NFCE_DANFE' ? 'full' : 'safe',
+  );
   if (envelope.type === 'NFCE_DANFE') {
     renderNfceDanfe(builder, envelope);
     return builder.build();
