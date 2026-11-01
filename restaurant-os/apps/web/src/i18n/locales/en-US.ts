@@ -3872,10 +3872,13 @@ const enUS: TranslationResource = {
       thermalPrinting: "Printing…",
       thermalDone: "Sent to thermal printer",
       thermalError: "Thermal print failed — try again",
+      thermalRetry: "Try printing again",
+      systemDialog: "Windows dialog",
       nativeUncertain:
         "The printer may have received this document. Check the paper before trying again.",
       nativeFailed:
         "Could not send to the Windows printer. Check the connection and the printer selected in Devices.",
+      nativeFailedHint: "Open MaWall > Devices to check.",
       nativeBlocked:
         "This document was not sent. Review the earlier uncertain attempt in MaWall > Devices before printing again.",
       paperQuestion: "Did the ticket come out on paper?",

@@ -25,6 +25,12 @@ type DocumentPreviewModalProps = {
   thermalState?: "idle" | "printing" | "done" | "error";
   thermalError?: string | null;
   /**
+   * MaWall Desktop com impressora por papel: o botao principal envia direto a
+   * termica (ESC/POS, sem janela do Windows) e o dialogo do sistema vira a
+   * acao secundaria.
+   */
+  thermalPrimary?: boolean;
+  /**
    * O dialogo do sistema fechou e ninguem sabe se saiu papel. Enquanto isto e
    * verdade a previa PERGUNTA, porque `afterprint` dispara igual em impressao
    * e em cancelamento (ver `print-paper-confirmation.ts`).
@@ -61,6 +67,7 @@ export function DocumentPreviewModal({
   onPrintThermal,
   thermalState = "idle",
   thermalError = null,
+  thermalPrimary = false,
   askingForPaper = false,
   onConfirmPaper,
   onDenyPaper,
@@ -182,7 +189,37 @@ export function DocumentPreviewModal({
         )}
 
         <footer className="doc-modal-toolbar no-print">
-          {envelope && (
+          {envelope && onPrintThermal && thermalPrimary && (
+            <>
+              <button
+                type="button"
+                className="doc-btn doc-btn-primary"
+                onClick={onPrintThermal}
+                aria-busy={thermalState === "printing"}
+                disabled={askingForPaper || thermalState === "printing"}
+                data-autofocus
+              >
+                {reprint ? <RotateCcw size={16} /> : <Printer size={16} />}
+                {thermalState === "printing"
+                  ? t("documents.preview.thermalPrinting")
+                  : thermalState === "error"
+                    ? t("documents.preview.thermalRetry")
+                    : reprint
+                      ? t("documents.preview.reprint")
+                      : t("documents.preview.print")}
+              </button>
+              <button
+                type="button"
+                className="doc-btn doc-btn-ghost"
+                onClick={onPrint}
+                disabled={askingForPaper || thermalState === "printing"}
+              >
+                <ReceiptText size={16} />
+                {t("documents.preview.systemDialog")}
+              </button>
+            </>
+          )}
+          {envelope && !(onPrintThermal && thermalPrimary) && (
             <button
               type="button"
               className="doc-btn doc-btn-primary"
@@ -196,7 +233,7 @@ export function DocumentPreviewModal({
                 : t("documents.preview.print")}
             </button>
           )}
-          {envelope && onPrintThermal && (
+          {envelope && onPrintThermal && !thermalPrimary && (
             <button
               type="button"
               className="doc-btn doc-btn-ghost"

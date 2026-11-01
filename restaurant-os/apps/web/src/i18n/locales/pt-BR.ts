@@ -4047,10 +4047,13 @@ const ptBR = {
       thermalPrinting: "Imprimindo…",
       thermalDone: "Enviado à térmica",
       thermalError: "Falha na térmica — tente de novo",
+      thermalRetry: "Tentar imprimir de novo",
+      systemDialog: "Janela do Windows",
       nativeUncertain:
         "A impressora pode ter recebido o documento. Confira o papel antes de tentar novamente.",
       nativeFailed:
         "Não foi possível enviar à impressora do Windows. Confira a conexão e a impressora escolhida em Dispositivos.",
+      nativeFailedHint: "Abra MaWall > Dispositivos para conferir.",
       nativeBlocked:
         "Este documento não foi enviado. Confira a tentativa anterior com resultado incerto em MaWall > Dispositivos antes de imprimir novamente.",
       paperQuestion: "A comanda saiu no papel?",

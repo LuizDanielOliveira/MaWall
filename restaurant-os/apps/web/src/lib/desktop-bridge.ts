@@ -91,3 +91,25 @@ export class DesktopPrintBlockedError extends Error {
     this.name = "DesktopPrintBlockedError";
   }
 }
+
+const REMOTE_METHOD_PREFIX =
+  /^Error invoking remote method '[^']{1,80}': (?:[A-Za-z]*Error: )?/;
+
+/**
+ * O motivo que o processo principal do MaWall Desktop deu para recusar o
+ * envio ("Selecione a impressora desta função em Dispositivos.", "A impressora
+ * configurada não está instalada..."). O Electron embrulha a frase em
+ * "Error invoking remote method '...': Error: ..."; sem este desembrulho a
+ * previa so mostrava "Não foi possível enviar" e ninguem sabia o que arrumar.
+ * Devolve null para qualquer coisa que nao venha do IPC do desktop.
+ */
+export function desktopFailureReason(error: unknown): string | null {
+  if (!(error instanceof Error)) return null;
+  const message = String(error.message ?? "");
+  if (!REMOTE_METHOD_PREFIX.test(message)) return null;
+  const reason = message.replace(REMOTE_METHOD_PREFIX, "").trim();
+  if (!reason || reason.length > 240 || /[\n{}<>]|https?:\/\//.test(reason)) {
+    return null;
+  }
+  return reason;
+}

@@ -17,31 +17,42 @@ export function TicketDocument({
   const d = envelope.data;
   const tz = envelope.branch.timezone;
   const channel = d.channel ?? null;
+  // Retirada/entrega sem mesa: o servidor preenche `table` com o proprio
+  // codigo do pedido, e a comanda imprimia "Mesa #R-58D3B9" logo acima de
+  // "Pedido #R-58D3B9". O "Atendimento" ja diz Retirada/Entrega (o ESC/POS
+  // faz o mesmo). "Sem mesa" do recibo de balcao continua aparecendo.
+  const showTable =
+    Boolean(channel) ||
+    !d.channelType ||
+    d.channelType === "DINE_IN" ||
+    d.table !== d.orderCode;
 
   return (
     <div className="doc-body doc-ticket">
       <dl className="doc-meta">
-        <div>
-          {/* Pedido de canal: o rotulo grande e o numero do app ("iFood #1234"),
+        {showTable && (
+          <div>
+            {/* Pedido de canal: o rotulo grande e o numero do app ("iFood #1234"),
               nunca "Mesa 1234" — e por ele que o entregador e o cliente
               chamam o pedido. */}
-          <dt>
-            {channel
-              ? t("documents.ticket.channel.provider", {
-                  provider: providerLabel(channel.provider),
-                })
-              : t("documents.ticket.table")}
-          </dt>
-          <dd>
-            {channel ? (
-              <span className="doc-ticket-channel-code">
-                #{channel.displayId ?? d.table}
-              </span>
-            ) : (
-              d.table
-            )}
-          </dd>
-        </div>
+            <dt>
+              {channel
+                ? t("documents.ticket.channel.provider", {
+                    provider: providerLabel(channel.provider),
+                  })
+                : t("documents.ticket.table")}
+            </dt>
+            <dd>
+              {channel ? (
+                <span className="doc-ticket-channel-code">
+                  #{channel.displayId ?? d.table}
+                </span>
+              ) : (
+                d.table
+              )}
+            </dd>
+          </div>
+        )}
         <div>
           <dt>{t("documents.ticket.order")}</dt>
           <dd>{d.orderCode}</dd>

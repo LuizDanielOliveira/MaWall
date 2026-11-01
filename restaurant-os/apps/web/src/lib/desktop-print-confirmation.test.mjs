@@ -126,8 +126,10 @@ async function setup(t, submit) {
 test("native submission only becomes printed after explicit paper confirmation", async (t) => {
   const submission = deferred();
   const { state } = await setup(t, () => submission.promise);
-  await click(button("documents.preview.thermal"));
-  assert.equal(button("documents.preview.print").disabled, true);
+  // No desktop, "Imprimir" e o envio direto a termica (sem janela do Windows).
+  assert.equal(button("documents.preview.thermal"), undefined);
+  await click(button("documents.preview.print"));
+  assert.equal(button("documents.preview.systemDialog").disabled, true);
   assert.equal(button("documents.preview.thermalPrinting").disabled, true);
   await click(document.querySelector(".doc-modal-close"));
   assert.deepEqual(
@@ -146,8 +148,8 @@ test("native submission only becomes printed after explicit paper confirmation",
   assert.deepEqual(state.audit, ["document.previewed"]);
   assert.deepEqual(state.closed, []);
   assert.equal(button("documents.preview.print").disabled, true);
-  assert.equal(button("documents.preview.thermal").disabled, true);
-  await click(button("documents.preview.thermal"));
+  assert.equal(button("documents.preview.systemDialog").disabled, true);
+  await click(button("documents.preview.print"));
   await click(document.querySelector(".doc-modal-close"));
   assert.ok(
     paperQuestion(),
@@ -169,7 +171,7 @@ test("uncertain native submission asks about paper without an automatic resend",
     status: "uncertain",
     duplicate: false,
   }));
-  await click(button("documents.preview.thermal"));
+  await click(button("documents.preview.print"));
   assert.ok(paperQuestion());
   assert.match(
     document.querySelector(".doc-modal-error").textContent,
@@ -191,7 +193,7 @@ test("native printer settings do not erase existing WebSerial routes or submit a
     throw new Error("Impressora não configurada.");
   });
   const priorRoutes = localStorage.getItem("ros-thermal-printer-routes");
-  await click(button("documents.preview.thermal"));
+  await click(button("documents.preview.print"));
   assert.equal(
     paperQuestion(),
     null,
@@ -211,13 +213,32 @@ test("native printer settings do not erase existing WebSerial routes or submit a
   assert.deepEqual(state.closed, [{ impresso: false }]);
 });
 
+test("a recusa do aplicativo aparece com o motivo real, nao so a frase generica", async (t) => {
+  const { state } = await setup(t, async () => {
+    throw new Error(
+      "Error invoking remote method 'mawall:print:escpos': Error: Selecione a impressora desta função em Dispositivos.",
+    );
+  });
+  await click(button("documents.preview.print"));
+  const message = document.querySelector(".doc-modal-error").textContent;
+  assert.match(
+    message,
+    /Selecione a impressora desta função em Dispositivos\./,
+  );
+  assert.match(message, /nativeFailedHint/);
+  assert.doesNotMatch(message, /invoking remote method/);
+  assert.equal(paperQuestion(), null);
+  assert.equal(state.sends.length, 1);
+  assert.deepEqual(state.audit, ["document.previewed"]);
+});
+
 test("an older unresolved receipt blocks the current document without asking about its paper", async (t) => {
   const { state } = await setup(t, async () => ({
     attemptId: "older-document",
     status: "blocked",
     duplicate: true,
   }));
-  await click(button("documents.preview.thermal"));
+  await click(button("documents.preview.print"));
   assert.equal(
     paperQuestion(),
     null,
@@ -249,7 +270,8 @@ test("imprimir pelo navegador nao carimba: so o SIM depois do afterprint grava",
   t.after(() => {
     window.print = previousPrint;
   });
-  await click(button("documents.preview.print"));
+  // O dialogo do sistema continua disponivel como acao secundaria.
+  await click(button("documents.preview.systemDialog"));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 80)));
   assert.equal(printed, 1, "o dialogo do sistema abriu");
   assert.deepEqual(state.audit, ["document.previewed"], "o clique nao e papel");

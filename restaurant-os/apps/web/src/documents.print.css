@@ -929,7 +929,8 @@
   /* The screen modal is fixed and scroll-clipped. Keep only the document's
      ancestor chain in normal print flow so Chromium can paginate every row.
      Scoped to an explicit document print, never "print screen". */
-  body.printing-document *:not(:has(.print-area)):not(.print-area):not(.print-area *) {
+  body.printing-document
+    *:not(:has(.print-area)):not(.print-area):not(.print-area *) {
     display: none !important;
   }
 
@@ -1021,5 +1022,61 @@
   @page operational-thermal {
     /* Roll width/length come from the selected 80mm paper/driver. */
     margin: 2mm;
+  }
+}
+
+/* ----- papel termico pelo driver do Windows (01/11/2026) -------------------
+   Pelo dialogo do sistema a pagina vira imagem e o driver da termica so tem
+   preto ou branco: todo cinza (#555 dos rotulos, #111 da faixa) sai
+   pontilhado e claro — "Mesa", "Pedido", "Cliente" quase sumiam no papel da
+   MP-4200 TH. Na impressao, tudo e preto puro, a fonte e encorpada e o rotulo
+   nao quebra no meio ("Atendimen/to"). A tela continua com o desenho normal. */
+@media print {
+  .doc.print-thermal,
+  .doc.print-thermal * {
+    color: #000 !important;
+    border-color: #000 !important;
+    text-shadow: none !important;
+  }
+
+  .doc.print-thermal {
+    font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.35;
+    -webkit-font-smoothing: none;
+  }
+
+  .doc.print-thermal .doc-meta dt {
+    flex: 0 0 auto;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+
+  .doc.print-thermal .doc-meta dd,
+  .doc.print-thermal .doc-branch,
+  .doc.print-thermal .doc-ticket-line,
+  .doc.print-thermal .doc-qty,
+  .doc.print-thermal .doc-name {
+    font-weight: 800;
+  }
+
+  /* Faixas invertidas: preto PURO (o #111 tambem saia pontilhado) e texto
+     branco, acima da regra de texto preto. */
+  .doc.print-thermal .doc-title,
+  .doc.print-thermal .doc-courier-bar,
+  .doc.print-thermal .doc-courier-bar *,
+  .doc.print-thermal .doc-courier-step-n,
+  .doc.print-thermal .doc-courier-ref span,
+  .doc.print-thermal .doc-courier-pay,
+  .doc.print-thermal .doc-courier-pay * {
+    background: #000 !important;
+    color: #fff !important;
+  }
+
+  .doc.print-thermal .doc-rule,
+  .doc.print-thermal .doc-foot {
+    border-top-style: solid;
   }
 }
