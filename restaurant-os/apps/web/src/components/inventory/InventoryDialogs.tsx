@@ -187,7 +187,11 @@ export function IngredientDialog({
     event.preventDefault();
     if (saving) return;
     setError(null);
-    const stock = quantityFromInput(currentStock, unit, stockSmall).base;
+    // O saldo so e digitado ao criar. Ao editar ele nem vai para a API, e checar
+    // aqui travava o salvamento de todo ingrediente com saldo negativo.
+    const stock = ingredient
+      ? 0
+      : quantityFromInput(currentStock, unit, stockSmall).base;
     const minimum = quantityFromInput(minimumStock, unit, minimumSmall).base;
     const cost = parsePriceInput(averageCost);
 
