@@ -314,6 +314,8 @@ function validateMenuCategory(value: unknown, index: number): MenuCategory {
               }
               // Loja App v5 (D22): a foto da opcao no montador.
               nullableString(option.imageUrl, `${optionLabel}.imageUrl`);
+              // O que vem no sabor; API anterior nao manda.
+              nullableString(option.description, `${optionLabel}.description`);
             },
           );
         },

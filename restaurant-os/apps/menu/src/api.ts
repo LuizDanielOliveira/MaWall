@@ -32,6 +32,8 @@ export type ModifierOption = {
    * cobre os dois casos na tela.
    */
   imageUrl?: string | null;
+  /** O que vem no sabor (ingredientes). API anterior nao manda. */
+  description?: string | null;
 };
 
 export type ModifierGroup = {
