@@ -58,7 +58,7 @@ const common = {
   },
   "./inventory.utils": utils,
 };
-const { StockActionDialog, PurchaseOrderDialog } = loadComponent(
+const { IngredientDialog, StockActionDialog, PurchaseOrderDialog } = loadComponent(
   "components/inventory/InventoryDialogs.tsx",
   common,
 );
@@ -405,6 +405,16 @@ test("perda: atalho de porcao, sugestao de observacao, prejuizo e aviso de minim
     ingredients: [tomate],
     initialIngredientId: "tomate",
     details,
+test("editar ingrediente com saldo negativo salva: o saldo nem esta no formulario", async () => {
+  const saved = [];
+  const view = await mount(IngredientDialog, {
+    ingredient: {
+      ...tomate,
+      name: "Mussarela",
+      currentStock: -0.15,
+      minimumStock: 37.999,
+      averageCostCents: 3890,
+    },
     saving: false,
     onSave: async (payload) => {
       saved.push(payload);
@@ -435,6 +445,15 @@ test("perda: atalho de porcao, sugestao de observacao, prejuizo e aviso de minim
     );
     assert.equal(saved[0].quantity, 0.08);
     assert.equal(saved[0].reason, "Caiu no chao");
+    await input(form.querySelector("[data-inventory-qty]"), "5");
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    assert.equal(form.querySelector('[role="alert"]'), null);
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].minimumStock, 5);
+    assert.equal(saved[0].averageCostCents, 3890);
+    assert.equal("currentStock" in saved[0], false);
   } finally {
     await view.unmount();
   }
@@ -515,5 +534,27 @@ test("cadastro guiado: toca no ingrediente, digita em gramas e grava na unidade 
   } finally {
     await view.unmount();
     client.clear();
+test("criar ingrediente continua recusando saldo inicial invalido", async () => {
+  const saved = [];
+  const view = await mount(IngredientDialog, {
+    ingredient: null,
+    saving: false,
+    onSave: async (payload) => {
+      saved.push(payload);
+      return true;
+    },
+    onClose() {},
+  });
+  try {
+    const form = document.body.querySelector(".inventory-form");
+    await input(form.querySelector("input"), "Farinha");
+    await input(form.querySelector("[data-inventory-qty]"), "abc");
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    assert.equal(saved.length, 0);
+    assert.ok(form.querySelector('[role="alert"]'));
+  } finally {
+    await view.unmount();
   }
 });
