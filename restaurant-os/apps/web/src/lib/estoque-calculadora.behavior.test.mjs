@@ -227,7 +227,7 @@ test("preco invalido nao grava; quantidade abaixo de 1 g tambem nao", async () =
   }
 });
 
-test("compra: o total pago vira preco do kg e o insumo escolhido traz o ultimo custo", async () => {
+test("compra: tocar no ingrediente traz o ultimo custo e o total pago vira preco do kg", async () => {
   const saved = [];
   const view = await mount(PurchaseOrderDialog, {
     ingredients: [tomate, ovo],
@@ -243,13 +243,13 @@ test("compra: o total pago vira preco do kg e o insumo escolhido traz o ultimo c
   try {
     const form = document.body.querySelector(".inventory-form");
     assert.equal(form.querySelector("select").value, "sup");
+    await click(form.querySelector(".inv2-shelf .is-low"));
     const line = () => form.querySelector(".purchase-line");
-    await input(line().querySelector("select"), "tomate");
-    assert.equal(line().querySelector(".purchase-line-price input").value, "36,00");
+    assert.equal(line().querySelector(".purchase-line-fields label input").value, "36,00");
     await input(line().querySelector("[data-inventory-qty]"), "2,5");
     assert.match(form.textContent, /money:9000/);
     await click(line().querySelectorAll(".inv-price-mode button")[1]);
-    await input(line().querySelector(".purchase-line-price input"), "100");
+    await input(line().querySelector(".purchase-line-fields label input"), "100");
     await act(async () =>
       form.dispatchEvent(
         new Event("submit", { bubbles: true, cancelable: true }),
@@ -405,6 +405,72 @@ test("perda: atalho de porcao, sugestao de observacao, prejuizo e aviso de minim
     ingredients: [tomate],
     initialIngredientId: "tomate",
     details,
+    saving: false,
+    onSave: async (payload) => {
+      saved.push(payload);
+      return true;
+    },
+    onClose() {},
+  });
+  try {
+    const form = document.body.querySelector(".inventory-form");
+    assert.match(form.textContent, /waste\.pattern:2/);
+    const portion = [...form.querySelectorAll(".inv-waste-quick button")].find(
+      (button) => button.textContent.includes("onePortion"),
+    );
+    await click(portion);
+    assert.equal(form.querySelector("[data-inventory-qty]").value, "80");
+    assert.match(form.textContent, /waste\.loss/);
+    assert.match(form.textContent, /money:288/);
+    assert.match(form.textContent, /belowMinimum/);
+    assert.equal(form.querySelector(".inv-waste-notes"), null);
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    assert.equal(saved.length, 0, "observacao continua obrigatoria");
+    await input(form.querySelector("textarea"), "Caiu no chao");
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    assert.equal(saved[0].quantity, 0.08);
+    assert.equal(saved[0].reason, "Caiu no chao");
+  } finally {
+    await view.unmount();
+  }
+});
+
+test("entrada sem ingrediente escolhe na grade e troca sem perder a janela", async () => {
+  const saved = [];
+  const view = await mount(StockActionDialog, {
+    mode: "in",
+    ingredients: [tomate, ovo, { ...ovo, id: "x", name: "Inativo", isActive: false }],
+    saving: false,
+    onSave: async (payload) => {
+      saved.push(payload);
+      return true;
+    },
+    onClose() {},
+  });
+  try {
+    const form = document.body.querySelector(".inventory-form");
+    const tiles = () => [...form.querySelectorAll(".inv2-picker-grid button")];
+    assert.equal(tiles().length, 2, "inativo fica de fora");
+    await click(tiles()[0]);
+    assert.equal(form.querySelector(".inv2-picker"), null);
+    await click(form.querySelector(".inv2-change"));
+    assert.ok(form.querySelector(".inv2-picker"));
+    await click(tiles()[1]);
+    await input(form.querySelector("[data-inventory-qty]"), "12");
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    assert.equal(saved[0].ingredientId, "ovo");
+    assert.equal(saved[0].quantity, 12);
+  } finally {
+    await view.unmount();
+  }
+});
+
 test("editar ingrediente com saldo negativo salva: o saldo nem esta no formulario", async () => {
   const saved = [];
   const view = await mount(IngredientDialog, {
@@ -424,27 +490,6 @@ test("editar ingrediente com saldo negativo salva: o saldo nem esta no formulari
   });
   try {
     const form = document.body.querySelector(".inventory-form");
-    assert.match(form.textContent, /waste\.pattern:2/);
-    const portion = [...form.querySelectorAll(".inv-waste-quick button")].find(
-      (button) => button.textContent.includes("onePortion"),
-    );
-    await click(portion);
-    assert.equal(form.querySelector("[data-inventory-qty]").value, "80");
-    assert.match(form.textContent, /waste\.loss/);
-    assert.match(form.textContent, /money:288/);
-    assert.match(form.textContent, /belowMinimum/);
-    await click(form.querySelector('.inv-waste-types [aria-pressed="true"]'));
-    assert.equal(form.querySelector(".inv-waste-notes"), null);
-    await act(async () =>
-      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
-    );
-    assert.equal(saved.length, 0, "observacao continua obrigatoria");
-    await input(form.querySelector("textarea"), "Caiu no chao");
-    await act(async () =>
-      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
-    );
-    assert.equal(saved[0].quantity, 0.08);
-    assert.equal(saved[0].reason, "Caiu no chao");
     await input(form.querySelector("[data-inventory-qty]"), "5");
     await act(async () =>
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
@@ -454,6 +499,38 @@ test("editar ingrediente com saldo negativo salva: o saldo nem esta no formulari
     assert.equal(saved[0].minimumStock, 5);
     assert.equal(saved[0].averageCostCents, 3890);
     assert.equal("currentStock" in saved[0], false);
+  } finally {
+    await view.unmount();
+  }
+});
+
+test("criar ingrediente recusa saldo invalido e aceita tudo vazio como zero", async () => {
+  const saved = [];
+  const view = await mount(IngredientDialog, {
+    ingredient: null,
+    saving: false,
+    onSave: async (payload) => {
+      saved.push(payload);
+      return true;
+    },
+    onClose() {},
+  });
+  try {
+    const form = document.body.querySelector(".inventory-form");
+    await input(form.querySelector("input"), "Farinha");
+    await input(form.querySelector("[data-inventory-qty]"), "abc");
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    assert.equal(saved.length, 0);
+    assert.ok(form.querySelector('[role="alert"]'));
+    await input(form.querySelector("[data-inventory-qty]"), "");
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    assert.equal(saved[0].currentStock, 0);
+    assert.equal(saved[0].minimumStock, 0);
+    assert.equal(saved[0].averageCostCents, 0);
   } finally {
     await view.unmount();
   }
@@ -486,7 +563,10 @@ test("cadastro guiado: toca no ingrediente, digita em gramas e grava na unidade 
     },
   );
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    defaultOptions: {
+      queries: { retry: false, gcTime: 0 },
+      mutations: { gcTime: 0 },
+    },
   });
   let closed = 0;
   const view = await mount(
@@ -534,27 +614,5 @@ test("cadastro guiado: toca no ingrediente, digita em gramas e grava na unidade 
   } finally {
     await view.unmount();
     client.clear();
-test("criar ingrediente continua recusando saldo inicial invalido", async () => {
-  const saved = [];
-  const view = await mount(IngredientDialog, {
-    ingredient: null,
-    saving: false,
-    onSave: async (payload) => {
-      saved.push(payload);
-      return true;
-    },
-    onClose() {},
-  });
-  try {
-    const form = document.body.querySelector(".inventory-form");
-    await input(form.querySelector("input"), "Farinha");
-    await input(form.querySelector("[data-inventory-qty]"), "abc");
-    await act(async () =>
-      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
-    );
-    assert.equal(saved.length, 0);
-    assert.ok(form.querySelector('[role="alert"]'));
-  } finally {
-    await view.unmount();
   }
 });

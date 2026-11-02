@@ -16,7 +16,8 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Boxes,
-  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   HelpCircle,
   Minus,
@@ -61,6 +62,7 @@ import { Skeleton } from "../../ui/components";
 import {
   IngredientDialog,
   PurchaseOrderDialog,
+  RegisterDialog,
   StockActionDialog,
   SupplierDialog,
   type StockActionMode,
@@ -95,9 +97,12 @@ import { RemoteDataBoundary } from "../remote-data/RemoteDataBoundary";
 import { useOnlineStatus } from "../remote-data/use-online-status";
 import { RemoteDataGroup } from "../remote-data/RemoteDataGroup";
 
-type InventoryTab =
-  "ingredients" | "menu" | "movements" | "suppliers" | "purchases";
-type StockFilter = "ALL" | "OK" | "LOW" | "OUT";
+type InventoryTab = "ingredients" | "menu" | "movements" | "purchases";
+type StockFilter = "ALL" | "OK" | "LOW" | "OUT" | "INACTIVE";
+// Janela baixa mostra menos linhas por pagina: pagina em vez de rolar.
+const shortWindow = () =>
+  Boolean(window.matchMedia?.("(max-height: 740px)").matches);
+const INGREDIENTS_PER_PAGE = 20;
 type PurchaseSeedLine = {
   ingredientId: string;
   quantity: number;
@@ -117,6 +122,7 @@ type DialogState =
       initialSupplierId?: string;
     }
   | { type: "receive"; purchase: PurchaseOrder }
+  | { type: "register" }
   | null;
 
 export function InventoryCenter({
@@ -167,12 +173,16 @@ export function InventoryCenter({
   const [movementFrom, setMovementFrom] = useState("");
   const [detailOpen, setDetailOpen] = useState(false);
   const [explainOpen, setExplainOpen] = useState(false);
+  const [purchaseView, setPurchaseView] = useState<"orders" | "suppliers">(
+    "orders",
+  );
   const [compact, setCompact] = useState(
     () => window.matchMedia("(max-width: 1100px)").matches,
   );
   const listRef = useRef<HTMLDivElement>(null);
   const centerRef = useRef<HTMLElement>(null);
-  const pageSize = 25;
+  const pageSize = INGREDIENTS_PER_PAGE;
+  const [movementsPerPage] = useState(() => (shortWindow() ? 6 : 12));
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 1100px)");
@@ -223,7 +233,7 @@ export function InventoryCenter({
     queryFn: () =>
       api.stockMovements(token as string, {
         page: movementPage,
-        limit: 50,
+        limit: movementsPerPage,
         ...(movementType !== "ALL" ? { type: movementType } : {}),
         ...(movementIngredient ? { ingredientId: movementIngredient } : {}),
         ...(movementFrom
@@ -382,25 +392,32 @@ export function InventoryCenter({
     return () => window.clearTimeout(timer);
   }, [message]);
 
-  const filteredIngredients = useMemo(
-    () =>
-      ingredients.filter((ingredient) => {
+  const filteredIngredients = useMemo(() => {
+    const rank = { OUT: 0, LOW: 1, OK: 2 };
+    return ingredients
+      .filter((ingredient) => {
         if (
           deferredSearch &&
           !ingredient.name.toLocaleLowerCase().includes(deferredSearch)
         ) {
           return false;
         }
-        if (stockFilter !== "ALL" && ingredient.stockStatus !== stockFilter) {
-          return false;
+        if (stockFilter === "INACTIVE") {
+          if (ingredient.isActive) return false;
+        } else {
+          if (!ingredient.isActive) return false;
+          if (stockFilter !== "ALL" && ingredient.stockStatus !== stockFilter) {
+            return false;
+          }
         }
-        if (unitFilter !== "ALL" && ingredient.unit !== unitFilter) {
-          return false;
-        }
-        return true;
-      }),
-    [deferredSearch, ingredients, stockFilter, unitFilter],
-  );
+        return unitFilter === "ALL" || ingredient.unit === unitFilter;
+      })
+      .sort(
+        (left, right) =>
+          rank[left.stockStatus] - rank[right.stockStatus] ||
+          (right._count?.recipeItems ?? 0) - (left._count?.recipeItems ?? 0),
+      );
+  }, [deferredSearch, ingredients, stockFilter, unitFilter]);
   useEffect(() => {
     setIngredientPage(1);
   }, [deferredSearch, stockFilter, unitFilter]);
@@ -414,23 +431,49 @@ export function InventoryCenter({
   );
   const ingredientQueryActive =
     deferredSearch !== "" || stockFilter !== "ALL" || unitFilter !== "ALL";
+  // Quem chega de um alerta precisa achar o ingrediente, mesmo fora da 1a pagina.
+  // Uma vez por alerta: repetir apagaria o filtro que a pessoa escolher depois.
+  const handledFocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusedIngredientId || handledFocus.current === focusedIngredientId)
+      return;
+    if (!ingredients.some((item) => item.id === focusedIngredientId)) return;
+    handledFocus.current = focusedIngredientId;
+    setStockFilter("ALL");
+    setSearch("");
+    setUnitFilter("ALL");
+    const rank = { OUT: 0, LOW: 1, OK: 2 };
+    const position = ingredients
+      .filter((item) => item.isActive)
+      .sort(
+        (left, right) =>
+          rank[left.stockStatus] - rank[right.stockStatus] ||
+          (right._count?.recipeItems ?? 0) - (left._count?.recipeItems ?? 0),
+      )
+      .findIndex((item) => item.id === focusedIngredientId);
+    if (position >= 0) {
+      window.setTimeout(
+        () => setIngredientPage(Math.floor(position / pageSize) + 1),
+        0,
+      );
+    }
+  }, [focusedIngredientId, ingredients, pageSize]);
 
-  const metrics = useMemo(
-    () => ({
-      total: ingredients.length,
-      low: ingredients.filter((ingredient) => ingredient.stockStatus === "LOW")
-        .length,
-      out: ingredients.filter((ingredient) => ingredient.stockStatus === "OUT")
-        .length,
-      ok: ingredients.filter((ingredient) => ingredient.stockStatus === "OK")
-        .length,
+  // Saldo negativo nao vale dinheiro: somar -R$ 135 escondia o valor do resto.
+  const metrics = useMemo(() => {
+    const active = ingredients.filter((ingredient) => ingredient.isActive);
+    return {
+      total: active.length,
+      low: active.filter((ingredient) => ingredient.stockStatus === "LOW").length,
+      out: active.filter((ingredient) => ingredient.stockStatus === "OUT").length,
+      ok: active.filter((ingredient) => ingredient.stockStatus === "OK").length,
       value: ingredients.reduce(
-        (total, ingredient) => total + ingredient.stockValueCents,
+        (total, ingredient) =>
+          total + Math.max(ingredient.stockValueCents, 0),
         0,
       ),
-    }),
-    [ingredients],
-  );
+    };
+  }, [ingredients]);
 
   // O que ja foi pedido e nao chegou: evita comprar duas vezes o mesmo insumo.
   // Rascunho (a IA gera) ainda nao foi pedido a ninguem: nao esta a caminho.
@@ -456,18 +499,6 @@ export function InventoryCenter({
     }
     return quantities;
   }, [onTheWay]);
-  const restock = useMemo(
-    () =>
-      [...inventorySignals.critical, ...inventorySignals.low]
-        .sort(
-          (left, right) =>
-            (left.stockStatus === "OUT" ? 0 : 1) -
-              (right.stockStatus === "OUT" ? 0 : 1) ||
-            (right._count?.recipeItems ?? 0) - (left._count?.recipeItems ?? 0),
-        )
-        .slice(0, 8),
-    [inventorySignals.critical, inventorySignals.low],
-  );
   const openPurchaseValue = onTheWay.reduce(
     (total, purchase) =>
       total +
@@ -764,6 +795,41 @@ export function InventoryCenter({
     );
   }
 
+  const detailPanel = (
+    <IngredientDetailPanel
+      key={selectedIngredient?.id ?? "none"}
+      token={token}
+      canViewProducts={canViewProducts}
+      saving={saving}
+      inboundQuantity={
+        selectedIngredient ? inbound.get(selectedIngredient.id) : undefined
+      }
+      onSavePortion={savePortion}
+      onSeeMovements={() => {
+        if (!selectedIngredient) return;
+        setMovementIngredient(selectedIngredient.id);
+        setMovementType("ALL");
+        setMovementFrom("");
+        setMovementPage(1);
+        setDetailOpen(false);
+        setTab("movements");
+      }}
+      ingredient={selectedIngredient}
+      loading={detailQuery.isFetching}
+      canManage={canManage}
+      onEdit={() =>
+        selectedIngredient &&
+        setDialog({ type: "ingredient", ingredient: selectedIngredient })
+      }
+      onAction={(mode) =>
+        setDialog({ type: "stock", mode, ingredientId: selectedIngredient?.id })
+      }
+      onPurchase={() =>
+        selectedIngredient && openPurchaseForIngredient(selectedIngredient)
+      }
+    />
+  );
+
   return (
     <RemoteDataGroup
       sources={[
@@ -797,43 +863,81 @@ export function InventoryCenter({
         },
       ]}
     >
-      <section ref={centerRef} className="inventory-center inventory-workbench">
-        <header className="inventory-header">
-          <div>
-            <span>{t("inventory.center.kicker")}</span>
-            <h2>{t("inventory.center.title")}</h2>
-            <p>{t("inventory.workspace.subtitle")}</p>
-          </div>
-          <div className="inventory-header-actions">
-            {canManage && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setDialog({ type: "stock", mode: "in" })}
-                >
-                  <ArrowDownToLine size={16} />
-                  {t("inventory.center.detail.in")}
-                </button>
-                <button
-                  type="button"
-                  className="is-primary"
-                  onClick={() => setDialog({ type: "purchase" })}
-                >
-                  <ShoppingCart size={16} />
-                  {t("inventory.center.detail.createPurchase")}
-                </button>
-              </>
-            )}
-            <span
-              className={
-                realtimeActive ? "inventory-live is-active" : "inventory-live"
-              }
+      <section ref={centerRef} className="inventory-center inventory-workbench inv2">
+        <div className="inv2-rail">
+          {canManage && (
+            <button
+              type="button"
+              className="is-primary inv2-register"
+              onClick={() => setDialog({ type: "register" })}
             >
-              <i />
-              {realtimeActive
-                ? t("inventory.center.liveOn")
-                : t("inventory.center.liveOff")}
-            </span>
+              {t("inventory.center.register")}
+            </button>
+          )}
+          <nav
+            className="inventory-tabs"
+            aria-label={t("inventory.center.tabsAria")}
+          >
+            <InventoryTabButton
+              active={tab === "ingredients"}
+              onClick={() => setTab("ingredients")}
+              icon={<Boxes size={16} />}
+              label={t("inventory.center.tabs.ingredients")}
+              badge={metrics.out + metrics.low}
+              tone="danger"
+            />
+            <InventoryTabButton
+              active={tab === "menu"}
+              onClick={() => setTab("menu")}
+              icon={<UtensilsCrossed size={16} />}
+              label={t("inventory.center.tabs.menu")}
+            />
+            <InventoryTabButton
+              active={tab === "movements"}
+              onClick={() => setTab("movements")}
+              icon={<ClipboardList size={16} />}
+              label={t("inventory.center.tabs.movements")}
+            />
+            <InventoryTabButton
+              active={tab === "purchases"}
+              onClick={() => setTab("purchases")}
+              icon={<Truck size={16} />}
+              label={t("inventory.center.tabs.purchases")}
+              badge={onTheWay.length}
+              tone="info"
+            />
+          </nav>
+          <div className="inv2-rail-spacer" />
+          <div className="inv2-figure">
+            <small>{t("inventory.center.metrics.stockValue")}</small>
+            <strong>{formatInventoryMoney(metrics.value)}</strong>
+          </div>
+          <button
+            type="button"
+            className="inv2-figure"
+            onClick={() => {
+              setTab("purchases");
+              setPurchaseView("orders");
+            }}
+          >
+            <small>{t("inventory.center.pulse.onTheWay")}</small>
+            <strong>{formatInventoryMoney(openPurchaseValue)}</strong>
+          </button>
+          <span
+            className={
+              realtimeActive ? "inventory-live is-active" : "inventory-live"
+            }
+          >
+            <i />
+            {realtimeActive
+              ? t("inventory.center.liveOn")
+              : t("inventory.center.liveOff")}
+          </span>
+          <div className="inv2-rail-actions">
+            <button type="button" onClick={() => setExplainOpen(true)}>
+              <HelpCircle size={15} />
+              {t("inventory.center.explain.open")}
+            </button>
             <button
               type="button"
               title={t("inventory.center.refresh")}
@@ -843,421 +947,232 @@ export function InventoryCenter({
               <RefreshCcw size={15} />
             </button>
           </div>
-        </header>
-
-        <nav
-          className="inventory-tabs"
-          aria-label={t("inventory.center.tabsAria")}
-        >
-          <InventoryTabButton
-            active={tab === "ingredients"}
-            onClick={() => setTab("ingredients")}
-            icon={<Boxes size={16} />}
-            label={t("inventory.center.tabs.ingredients")}
-            badge={metrics.total}
-          />
-          <InventoryTabButton
-            active={tab === "menu"}
-            onClick={() => setTab("menu")}
-            icon={<UtensilsCrossed size={16} />}
-            label={t("inventory.center.tabs.menu")}
-          />
-          <InventoryTabButton
-            active={tab === "movements"}
-            onClick={() => setTab("movements")}
-            icon={<ClipboardList size={16} />}
-            label={t("inventory.center.tabs.movements")}
-            badge={movementsQuery.data?.total ?? 0}
-          />
-          <InventoryTabButton
-            active={tab === "suppliers"}
-            onClick={() => setTab("suppliers")}
-            icon={<Users size={16} />}
-            label={t("inventory.center.tabs.suppliers")}
-            badge={suppliers.filter((supplier) => supplier.isActive).length}
-          />
-          <InventoryTabButton
-            active={tab === "purchases"}
-            onClick={() => setTab("purchases")}
-            icon={<Truck size={16} />}
-            label={t("inventory.center.tabs.purchases")}
-            badge={inventorySignals.openPurchases.length}
-          />
-        </nav>
-
-        <div className="inventory-pulse">
-          <div
-            className="inventory-pulse-bar"
-            role="group"
-            aria-label={t("inventory.center.balanceFilterAria")}
-          >
-            {(["OK", "LOW", "OUT"] as const).map((status) => {
-              const count =
-                status === "OK"
-                  ? metrics.ok
-                  : status === "LOW"
-                    ? metrics.low
-                    : metrics.out;
-              const active = tab === "ingredients" && stockFilter === status;
-              return (
-                <button
-                  type="button"
-                  key={status}
-                  className={`is-${status.toLocaleLowerCase()}${active ? " is-active" : ""}`}
-                  aria-pressed={active}
-                  style={{ flexGrow: Math.max(count, 1) }}
-                  onClick={() => {
-                    setTab("ingredients");
-                    setStockFilter(active ? "ALL" : status);
-                    setSearch("");
-                    setUnitFilter("ALL");
-                  }}
-                >
-                  <span>
-                    {
-                      {
-                        OK: t("inventory.center.stockStatus.ok"),
-                        LOW: t("inventory.center.stockStatus.low"),
-                        OUT: t("inventory.center.stockStatus.out"),
-                      }[status]
-                    }
-                  </span>
-                  <strong>{count}</strong>
-                </button>
-              );
-            })}
-          </div>
-          <div className="inventory-pulse-figure">
-            <small>{t("inventory.center.metrics.stockValue")}</small>
-            <strong>{formatInventoryMoney(metrics.value)}</strong>
-          </div>
-          <button
-            type="button"
-            className="inventory-pulse-figure"
-            onClick={() => setTab("purchases")}
-          >
-            <small>{t("inventory.center.pulse.onTheWay")}</small>
-            <strong>{formatInventoryMoney(openPurchaseValue)}</strong>
-          </button>
         </div>
 
         {tab === "ingredients" && (
           <>
-            {restock.length > 0 && !ingredientQueryActive && (
-              <section
-                className="inventory-restock"
-                aria-label={t("inventory.center.ops.restockQueue")}
+            <div className="inv2-main">
+              <div
+                className="inv2-stats"
+                role="group"
+                aria-label={t("inventory.center.balanceFilterAria")}
               >
-                <h3>{t("inventory.center.ops.restockQueue")}</h3>
-                <ul>
-                  {restock.map((ingredient) => (
-                    <li
-                      key={ingredient.id}
-                      className={`is-${ingredient.stockStatus.toLocaleLowerCase()}`}
+                {(["OUT", "LOW", "OK"] as const).map((status) => {
+                  const key = status.toLocaleLowerCase();
+                  const count =
+                    status === "OK"
+                      ? metrics.ok
+                      : status === "LOW"
+                        ? metrics.low
+                        : metrics.out;
+                  return (
+                    <button
+                      type="button"
+                      key={status}
+                      className={`inv2-stat is-${key}${stockFilter === status ? " is-active" : ""}`}
+                      aria-pressed={stockFilter === status}
+                      onClick={() =>
+                        setStockFilter(stockFilter === status ? "ALL" : status)
+                      }
                     >
+                      <strong>{count}</strong>
+                      <span>
+                        <b>{t(`inventory.center.stockStatus.${key}`)}</b>
+                        <small>{t(`inventory.center.statHint.${key}`)}</small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="inventory-toolbar">
+                <label className="inventory-search">
+                  <Search size={15} />
+                  <input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder={t("inventory.center.searchPlaceholder")}
+                    aria-label={t("inventory.center.searchPlaceholder")}
+                  />
+                </label>
+                <div
+                  className="inv2-chips"
+                  role="group"
+                  aria-label={t("inventory.center.activeFilterAria")}
+                >
+                  {(["ALL", "INACTIVE"] as const).map((value) => (
+                    <button
+                      type="button"
+                      key={value}
+                      className={stockFilter === value ? "is-active" : ""}
+                      aria-pressed={stockFilter === value}
+                      onClick={() => setStockFilter(value)}
+                    >
+                      {value === "ALL"
+                        ? t("inventory.center.filterAll")
+                        : t("inventory.center.filterInactive")}
+                    </button>
+                  ))}
+                </div>
+                <select
+                  value={unitFilter}
+                  onChange={(event) =>
+                    setUnitFilter(event.target.value as "ALL" | UnitOfMeasure)
+                  }
+                  aria-label={t("inventory.center.unitFilterAria")}
+                >
+                  <option value="ALL">{t("inventory.center.allUnits")}</option>
+                  {(Object.keys(unitLabel) as UnitOfMeasure[]).map((unit) => (
+                    <option value={unit} key={unit}>
+                      {unitLabel[unit]}
+                    </option>
+                  ))}
+                </select>
+                {canManage && (
+                  <button
+                    className="is-primary"
+                    type="button"
+                    onClick={() =>
+                      setDialog({ type: "ingredient", ingredient: null })
+                    }
+                  >
+                    <PackagePlus size={15} />
+                    {t("inventory.center.newIngredient")}
+                  </button>
+                )}
+              </div>
+              {ingredientsQuery.isLoading ? (
+                <InventoryLoading
+                  label={t("inventory.center.loadingStock")}
+                  variant="table"
+                />
+              ) : filteredIngredients.length === 0 ? (
+                ingredientQueryActive ? (
+                  <InventoryEmpty
+                    icon={<Search size={20} />}
+                    title={t("inventory.center.emptySearch")}
+                  />
+                ) : (
+                  <InventoryEmpty
+                    icon={<Boxes size={20} />}
+                    title={t("inventory.center.emptyNoIngredients")}
+                    detail={t("inventory.center.emptyNoIngredientsHint")}
+                    action={
+                      canManage ? (
+                        <div className="inventory-section-actions">
+                          <ol className="inventory-first-steps">
+                            <li>{t("inventory.center.firstSteps.register")}</li>
+                            <li>{t("inventory.center.firstSteps.stock")}</li>
+                            <li>{t("inventory.center.firstSteps.recipe")}</li>
+                          </ol>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDialog({
+                                type: "ingredient",
+                                ingredient: null,
+                              })
+                            }
+                          >
+                            <PackagePlus size={15} />
+                            {t("inventory.center.newIngredient")}
+                          </button>
+                        </div>
+                      ) : undefined
+                    }
+                  />
+                )
+              ) : (
+                <div className="inventory-table-wrap inv2-tiles" ref={listRef}>
+                  {visibleIngredients.map((ingredient, index) => {
+                    const status = ingredient.isActive
+                      ? ingredient.stockStatus.toLocaleLowerCase()
+                      : "inactive";
+                    const { fill, mark } = balanceScale(
+                      ingredient.currentStock,
+                      ingredient.minimumStock,
+                    );
+                    return (
                       <button
                         type="button"
-                        className="inventory-restock-open"
+                        key={ingredient.id}
+                        data-inventory-ingredient-id={ingredient.id}
+                        style={{ animationDelay: `${index * 14}ms` }}
+                        className={[
+                          "inventory-row-open",
+                          "inv2-tile",
+                          `is-${status}`,
+                          selectedIngredientId === ingredient.id
+                            ? "is-selected"
+                            : "",
+                          focusedIngredientId === ingredient.id
+                            ? "is-operation-focus"
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        aria-pressed={selectedIngredientId === ingredient.id}
                         onClick={() => {
                           setSelectedIngredientId(ingredient.id);
                           setDetailOpen(true);
                         }}
                       >
                         <strong>{ingredient.name}</strong>
+                        <b className={ingredient.currentStock < 0 ? "is-negative" : ""}>
+                          {readableQuantity(
+                            ingredient.currentStock,
+                            ingredient.unit,
+                          )}
+                        </b>
+                        <BalanceBar
+                          fill={fill}
+                          mark={mark}
+                          status={ingredient.stockStatus}
+                        />
                         <small>
                           {inbound.has(ingredient.id)
-                            ? t("inventory.center.pulse.inbound", {
+                            ? t("inventory.center.pulse.inboundShort", {
                                 quantity: readableQuantity(
                                   inbound.get(ingredient.id) as number,
                                   ingredient.unit,
                                 ),
                               })
-                            : t("inventory.center.ops.currentVsMin", {
-                                current: readableQuantity(
-                                  ingredient.currentStock,
-                                  ingredient.unit,
-                                ),
+                            : t("inventory.center.tileSub", {
                                 minimum: readableQuantity(
                                   ingredient.minimumStock,
                                   ingredient.unit,
                                 ),
+                                cost: formatInventoryMoney(
+                                  ingredient.averageCostCents,
+                                ),
+                                unit: unitLabel[ingredient.unit],
                               })}
                         </small>
                       </button>
-                      {canManage && (
-                        <button
-                          type="button"
-                          className="inventory-restock-buy"
-                          aria-label={`${t("inventory.center.ops.buy")}: ${ingredient.name}`}
-                          onClick={() => openPurchaseForIngredient(ingredient)}
-                        >
-                          <ShoppingCart size={15} />
-                          <span>{t("inventory.center.ops.buy")}</span>
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            <div className="inventory-toolbar">
-              <label className="inventory-search">
-                <Search size={15} />
-                <input
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder={t("inventory.center.searchPlaceholder")}
-                  aria-label={t("inventory.center.searchPlaceholder")}
-                />
-              </label>
-              <div
-                className="inventory-segmented"
-                aria-label={t("inventory.center.balanceFilterAria")}
-              >
-                {(["ALL", "OK", "LOW", "OUT"] as StockFilter[]).map((value) => (
-                  <button
-                    type="button"
-                    className={stockFilter === value ? "is-active" : ""}
-                    aria-pressed={stockFilter === value}
-                    onClick={() => setStockFilter(value)}
-                    key={value}
-                  >
-                    {
-                      {
-                        ALL: t("inventory.center.filterAll"),
-                        OK: t("inventory.center.stockStatus.ok"),
-                        LOW: t("inventory.center.stockStatus.low"),
-                        OUT: t("inventory.center.stockStatus.out"),
-                      }[value]
-                    }
-                  </button>
-                ))}
-              </div>
-              <select
-                value={unitFilter}
-                onChange={(event) =>
-                  setUnitFilter(event.target.value as "ALL" | UnitOfMeasure)
+                    );
+                  })}
+                </div>
+              )}
+              <InventoryPagination
+                page={safeIngredientPage}
+                total={filteredIngredients.length}
+                pageSize={pageSize}
+                onPage={(page) => setIngredientPage(page)}
+              />
+            </div>
+
+            {!compact && (
+              <RemoteDataBoundary
+                state={detailState}
+                updatedAt={detailQuery.dataUpdatedAt}
+                surface="inventory-ingredient-detail"
+                onRetry={
+                  selectedIngredientId ? () => detailQuery.refetch() : undefined
                 }
-                aria-label={t("inventory.center.unitFilterAria")}
+                blockInteractionWhenStale
               >
-                <option value="ALL">{t("inventory.center.allUnits")}</option>
-                {(Object.keys(unitLabel) as UnitOfMeasure[]).map((unit) => (
-                  <option value={unit} key={unit}>
-                    {unitLabel[unit]}
-                  </option>
-                ))}
-              </select>
-              {canManage && (
-                <button
-                  className="is-primary"
-                  type="button"
-                  onClick={() =>
-                    setDialog({ type: "ingredient", ingredient: null })
-                  }
-                >
-                  <PackagePlus size={15} />
-                  {t("inventory.center.newIngredient")}
-                </button>
-              )}
-            </div>
-
-            <div className="inventory-workspace">
-              <div className="inventory-list-panel">
-                <header>
-                  <div>
-                    <strong>
-                      {t("inventory.center.ingredientCount", {
-                        count: filteredIngredients.length,
-                      })}
-                    </strong>
-                    <span>{t("inventory.center.sortedByNeed")}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="inventory-explain-open"
-                    onClick={() => setExplainOpen(true)}
-                  >
-                    <HelpCircle size={15} />
-                    {t("inventory.center.explain.open")}
-                  </button>
-                </header>
-                {ingredientsQuery.isLoading ? (
-                  <InventoryLoading
-                    label={t("inventory.center.loadingStock")}
-                    variant="table"
-                  />
-                ) : filteredIngredients.length === 0 ? (
-                  // A lupa e "nada encontrado" so quando alguem buscou ou
-                  // filtrou. Sem busca, a lista vazia e um estoque sem insumos:
-                  // diz isso e oferece o primeiro cadastro.
-                  ingredientQueryActive ? (
-                    <InventoryEmpty
-                      icon={<Search size={20} />}
-                      title={t("inventory.center.emptySearch")}
-                    />
-                  ) : (
-                    <InventoryEmpty
-                      icon={<Boxes size={20} />}
-                      title={t("inventory.center.emptyNoIngredients")}
-                      detail={t("inventory.center.emptyNoIngredientsHint")}
-                      action={
-                        canManage ? (
-                          <div className="inventory-section-actions">
-                            <ol className="inventory-first-steps">
-                              <li>{t("inventory.center.firstSteps.register")}</li>
-                              <li>{t("inventory.center.firstSteps.stock")}</li>
-                              <li>{t("inventory.center.firstSteps.recipe")}</li>
-                            </ol>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDialog({
-                                  type: "ingredient",
-                                  ingredient: null,
-                                })
-                              }
-                            >
-                              <PackagePlus size={15} />
-                              {t("inventory.center.newIngredient")}
-                            </button>
-                          </div>
-                        ) : undefined
-                      }
-                    />
-                  )
-                ) : (
-                  <div className="inventory-table-wrap" ref={listRef}>
-                    <table className="inventory-table">
-                      <thead>
-                        <tr>
-                          <th>{t("inventory.center.table.ingredient")}</th>
-                          <th>{t("inventory.center.table.balance")}</th>
-                          <th>{t("inventory.center.table.status")}</th>
-                          <th>{t("inventory.center.metrics.stockValue")}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {visibleIngredients.map((ingredient) => (
-                          <tr
-                            key={ingredient.id}
-                            data-inventory-ingredient-id={ingredient.id}
-                            className={[
-                              selectedIngredientId === ingredient.id
-                                ? "is-selected"
-                                : "",
-                              focusedIngredientId === ingredient.id
-                                ? "is-operation-focus"
-                                : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" ")}
-                          >
-                            <td>
-                              <button
-                                type="button"
-                                className="inventory-row-open"
-                                aria-pressed={
-                                  selectedIngredientId === ingredient.id
-                                }
-                                onClick={() => {
-                                  setSelectedIngredientId(ingredient.id);
-                                  setDetailOpen(true);
-                                }}
-                              >
-                                <strong>{ingredient.name}</strong>
-                                <span>
-                                  {formatInventoryMoney(
-                                    ingredient.averageCostCents,
-                                  )}{" "}
-                                  / {unitLabel[ingredient.unit]} ·{" "}
-                                  {t("inventory.center.recipeCount", {
-                                    count: ingredient._count?.recipeItems ?? 0,
-                                  })}
-                                </span>
-                              </button>
-                            </td>
-                            <td>
-                              <BalanceCell ingredient={ingredient} />
-                            </td>
-                            <td>
-                              <StockStatus status={ingredient.stockStatus} />
-                            </td>
-                            <td>
-                              {formatInventoryMoney(ingredient.stockValueCents)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-                <InventoryPagination
-                  page={safeIngredientPage}
-                  total={filteredIngredients.length}
-                  pageSize={pageSize}
-                  onPage={(page) => {
-                    setIngredientPage(page);
-                    listRef.current?.scrollTo({ top: 0 });
-                  }}
-                />
-              </div>
-
-              {!compact && (
-                <RemoteDataBoundary
-                  state={detailState}
-                  updatedAt={detailQuery.dataUpdatedAt}
-                  surface="inventory-ingredient-detail"
-                  onRetry={
-                    selectedIngredientId
-                      ? () => detailQuery.refetch()
-                      : undefined
-                  }
-                  blockInteractionWhenStale
-                >
-                  <IngredientDetailPanel
-                    token={token}
-                    canViewProducts={canViewProducts}
-                    saving={saving}
-                    inboundQuantity={
-                      selectedIngredient
-                        ? inbound.get(selectedIngredient.id)
-                        : undefined
-                    }
-                    onSavePortion={savePortion}
-                    onSeeMovements={() => {
-                      if (!selectedIngredient) return;
-                      setMovementIngredient(selectedIngredient.id);
-                      setMovementType("ALL");
-                      setMovementFrom("");
-                      setMovementPage(1);
-                      setDetailOpen(false);
-                      setTab("movements");
-                    }}
-                    ingredient={selectedIngredient}
-                    loading={detailQuery.isFetching}
-                    canManage={canManage}
-                    onEdit={() =>
-                      selectedIngredient &&
-                      setDialog({
-                        type: "ingredient",
-                        ingredient: selectedIngredient,
-                      })
-                    }
-                    onAction={(mode) =>
-                      setDialog({
-                        type: "stock",
-                        mode,
-                        ingredientId: selectedIngredient?.id,
-                      })
-                    }
-                    onPurchase={() =>
-                      selectedIngredient &&
-                      openPurchaseForIngredient(selectedIngredient)
-                    }
-                  />
-                </RemoteDataBoundary>
-              )}
-            </div>
+                {detailPanel}
+              </RemoteDataBoundary>
+            )}
           </>
         )}
 
@@ -1267,10 +1182,9 @@ export function InventoryCenter({
             loading={
               movementsQuery.isLoading || movementsQuery.isPlaceholderData
             }
-            canManage={canManage}
-            onAction={(mode) => setDialog({ type: "stock", mode })}
             ingredients={ingredients}
             page={movementPage}
+            perPage={movementsPerPage}
             total={movementsQuery.data?.total ?? 0}
             type={movementType}
             ingredientId={movementIngredient}
@@ -1286,39 +1200,46 @@ export function InventoryCenter({
           />
         )}
 
-        {tab === "suppliers" && (
-          <SuppliersView
-            suppliers={suppliers}
-            loading={suppliersQuery.isLoading}
-            canManage={canManageSuppliers}
-            canBuy={canManage}
-            purchases={purchases}
-            onCreate={() => setDialog({ type: "supplier", supplier: null })}
-            onEdit={(supplier) => setDialog({ type: "supplier", supplier })}
-            onBuy={(supplier) =>
-              setDialog({ type: "purchase", initialSupplierId: supplier.id })
-            }
-          />
-        )}
-
         {tab === "menu" && (
           <MenuStockDiagnosis
             token={token}
             canView={canView && canViewProducts}
+            onBuyIngredient={(ingredientId) => {
+              const ingredient = ingredients.find(
+                (item) => item.id === ingredientId,
+              );
+              if (ingredient) openPurchaseForIngredient(ingredient);
+            }}
           />
         )}
 
-        {tab === "purchases" && (
-          <PurchasesView
-            purchases={purchases}
-            loading={purchasesQuery.isLoading}
-            canManage={canManage}
-            saving={saving}
-            openValue={openPurchaseValue}
-            onCreate={() => setDialog({ type: "purchase" })}
-            onReceive={(purchase) => setDialog({ type: "receive", purchase })}
-          />
-        )}
+        {tab === "purchases" &&
+          (purchaseView === "orders" ? (
+            <PurchasesView
+              purchases={purchases}
+              loading={purchasesQuery.isLoading}
+              canManage={canManage}
+              saving={saving}
+              openValue={openPurchaseValue}
+              onSwitch={() => setPurchaseView("suppliers")}
+              onCreate={() => setDialog({ type: "purchase" })}
+              onReceive={(purchase) => setDialog({ type: "receive", purchase })}
+            />
+          ) : (
+            <SuppliersView
+              suppliers={suppliers}
+              loading={suppliersQuery.isLoading}
+              canManage={canManageSuppliers}
+              canBuy={canManage}
+              purchases={purchases}
+              onSwitch={() => setPurchaseView("orders")}
+              onCreate={() => setDialog({ type: "supplier", supplier: null })}
+              onEdit={(supplier) => setDialog({ type: "supplier", supplier })}
+              onBuy={(supplier) =>
+                setDialog({ type: "purchase", initialSupplierId: supplier.id })
+              }
+            />
+          ))}
 
         {compact && detailOpen && selectedIngredient && (
           <InventoryLayer
@@ -1333,43 +1254,7 @@ export function InventoryCenter({
               onRetry={() => detailQuery.refetch()}
               blockInteractionWhenStale
             >
-              <IngredientDetailPanel
-                    token={token}
-                    canViewProducts={canViewProducts}
-                    saving={saving}
-                    inboundQuantity={
-                      selectedIngredient
-                        ? inbound.get(selectedIngredient.id)
-                        : undefined
-                    }
-                    onSavePortion={savePortion}
-                    onSeeMovements={() => {
-                      if (!selectedIngredient) return;
-                      setMovementIngredient(selectedIngredient.id);
-                      setMovementType("ALL");
-                      setMovementFrom("");
-                      setMovementPage(1);
-                      setDetailOpen(false);
-                      setTab("movements");
-                    }}
-                ingredient={selectedIngredient}
-                loading={detailQuery.isFetching}
-                canManage={canManage}
-                onEdit={() =>
-                  setDialog({
-                    type: "ingredient",
-                    ingredient: selectedIngredient,
-                  })
-                }
-                onAction={(mode) =>
-                  setDialog({
-                    type: "stock",
-                    mode,
-                    ingredientId: selectedIngredient.id,
-                  })
-                }
-                onPurchase={() => openPurchaseForIngredient(selectedIngredient)}
-              />
+              {detailPanel}
             </RemoteDataBoundary>
           </InventoryLayer>
         )}
@@ -1484,6 +1369,15 @@ export function InventoryCenter({
           </InventoryLayer>
         )}
         <DialogPresence>
+          {dialog?.type === "register" && (
+            <RegisterDialog
+              onPick={(mode) => setDialog({ type: "stock", mode })}
+              onPurchase={() => setDialog({ type: "purchase" })}
+              onClose={() => setDialog(null)}
+            />
+          )}
+        </DialogPresence>
+        <DialogPresence>
           {dialog?.type === "ingredient" && (
             <IngredientDialog
               ingredient={dialog.ingredient}
@@ -1555,32 +1449,36 @@ function readableQuantity(value: number, unit: UnitOfMeasure) {
   return formatQuantity(shown.value, shown.unit);
 }
 
-function BalanceCell({ ingredient }: { ingredient: Ingredient }) {
+function PagerRow({
+  page,
+  pages,
+  onPage,
+}: {
+  page: number;
+  pages: number;
+  onPage: (page: number) => void;
+}) {
   const { t } = useTranslation();
-  const { fill, mark } = balanceScale(
-    ingredient.currentStock,
-    ingredient.minimumStock,
-  );
+  if (pages <= 1) return null;
   return (
-    <div className="inventory-balance">
-      <div>
-        <strong>
-          {readableQuantity(ingredient.currentStock, ingredient.unit)}
-        </strong>
-        <small>
-          {t("inventory.center.pulse.minimumShort", {
-            quantity: readableQuantity(
-              ingredient.minimumStock,
-              ingredient.unit,
-            ),
-          })}
-        </small>
-      </div>
-      <BalanceBar
-        fill={fill}
-        mark={mark}
-        status={ingredient.stockStatus}
-      />
+    <div className="inv2-pager">
+      <button
+        type="button"
+        aria-label={t("inventory.workspace.previous")}
+        disabled={page <= 1}
+        onClick={() => onPage(page - 1)}
+      >
+        <ChevronLeft size={16} />
+      </button>
+      <span>{t("inventory.workspace.page", { page, pages })}</span>
+      <button
+        type="button"
+        aria-label={t("inventory.workspace.next")}
+        disabled={page >= pages}
+        onClick={() => onPage(page + 1)}
+      >
+        <ChevronRight size={16} />
+      </button>
     </div>
   );
 }
@@ -1640,6 +1538,7 @@ function IngredientDetailPanel({
 }) {
   const { t } = useTranslation();
   const [view, setView] = useState<DetailTab>("summary");
+  const [usesPage, setUsesPage] = useState(1);
   if (!ingredient) {
     return (
       <aside className="inventory-detail is-empty">
@@ -1658,6 +1557,51 @@ function IngredientDetailPanel({
   );
   const usesCount =
     detail?.recipeItems.length ?? ingredient._count?.recipeItems ?? 0;
+  const negative = ingredient.currentStock < 0;
+  const usesPerPage = 3;
+  const usesPages = Math.max(
+    1,
+    Math.ceil((detail?.recipeItems.length ?? 0) / usesPerPage),
+  );
+  const usesCurrent = Math.min(usesPage, usesPages);
+  const canAct = canManage && ingredient.isActive;
+  // O proximo passo e o que torna a tela obvia: uma frase e um botao so.
+  const next = !canAct
+    ? null
+    : negative
+      ? {
+          tone: "out",
+          title: t("inventory.center.next.negativeTitle"),
+          text: t("inventory.center.next.negativeText"),
+          label: t("inventory.center.next.negativeAction"),
+          run: () => onAction("adjust"),
+        }
+      : ingredient.stockStatus === "OK"
+        ? null
+        : {
+            tone: ingredient.stockStatus.toLocaleLowerCase(),
+            title: t("inventory.center.next.buyTitle"),
+            text:
+              inboundQuantity !== undefined
+                ? t("inventory.center.pulse.inbound", {
+                    quantity: readableQuantity(
+                      inboundQuantity,
+                      ingredient.unit,
+                    ),
+                  })
+                : ingredient.stockStatus === "OUT"
+                  ? t("inventory.center.next.outText")
+                  : t("inventory.center.next.lowText", {
+                      quantity: readableQuantity(
+                        roundQuantity(
+                          ingredient.minimumStock - ingredient.currentStock,
+                        ),
+                        ingredient.unit,
+                      ),
+                    }),
+            label: t("inventory.center.ops.buy"),
+            run: onPurchase,
+          };
   return (
     <aside className="inventory-detail">
       <header>
@@ -1715,13 +1659,11 @@ function IngredientDetailPanel({
         <div className="inventory-detail-pane" key="summary">
           <div className="inventory-balance-hero">
             <small>{t("inventory.center.detail.currentBalance")}</small>
-            <strong>
+            <strong className={negative ? "is-negative" : ""}>
               {readableQuantity(ingredient.currentStock, ingredient.unit)}
             </strong>
             {alternate && (
-              <span>
-                = {formatQuantity(alternate.value, alternate.unit)}
-              </span>
+              <span>= {formatQuantity(alternate.value, alternate.unit)}</span>
             )}
             <BalanceBar
               fill={fill}
@@ -1737,6 +1679,15 @@ function IngredientDetailPanel({
               })}
             </small>
           </div>
+          {next && (
+            <div className={`inv2-next is-${next.tone}`}>
+              <strong>{next.title}</strong>
+              <span>{next.text}</span>
+              <button type="button" className="is-primary" onClick={next.run}>
+                {next.label}
+              </button>
+            </div>
+          )}
           <dl className="inventory-detail-grid">
             <div>
               <dt>
@@ -1758,21 +1709,27 @@ function IngredientDetailPanel({
             </div>
             <div>
               <dt>{t("inventory.center.detail.stockValue")}</dt>
-              <dd>{formatInventoryMoney(ingredient.stockValueCents)}</dd>
+              <dd>
+                {negative
+                  ? t("inventory.center.detail.noValue")
+                  : formatInventoryMoney(ingredient.stockValueCents)}
+              </dd>
               <small>
-                {formatQuantity(ingredient.currentStock, ingredient.unit)} ×{" "}
-                {formatInventoryMoney(ingredient.averageCostCents)}
+                {negative
+                  ? t("inventory.center.detail.negativeBalance")
+                  : `${formatQuantity(ingredient.currentStock, ingredient.unit)} × ${formatInventoryMoney(ingredient.averageCostCents)}`}
               </small>
             </div>
           </dl>
-          {inboundQuantity !== undefined && (
+          {inboundQuantity !== undefined && !next && (
             <p className="inventory-inbound">
               {t("inventory.center.pulse.inbound", {
                 quantity: readableQuantity(inboundQuantity, ingredient.unit),
               })}
             </p>
           )}
-          {canManage && ingredient.isActive && (
+          <div className="inv2-spacer" />
+          {canAct && (
             <div className="inventory-quick-actions">
               <button type="button" onClick={() => onAction("in")}>
                 <ArrowDownToLine size={15} />
@@ -1810,22 +1767,30 @@ function IngredientDetailPanel({
           </p>
           {detail?.recipeItems.length ? (
             <ul className="inventory-uses">
-              {detail.recipeItems.map((item) => (
-                <PortionRow
-                  key={item.id}
-                  productId={item.recipe.product.id}
-                  productName={item.recipe.product.name}
-                  quantity={item.quantity}
-                  ingredient={ingredient}
-                  canManage={canManage && ingredient.isActive}
-                  saving={saving}
-                  onSave={onSavePortion}
-                />
-              ))}
+              {detail.recipeItems
+                .slice((usesCurrent - 1) * usesPerPage, usesCurrent * usesPerPage)
+                .map((item) => (
+                  <PortionRow
+                    key={item.id}
+                    productId={item.recipe.product.id}
+                    productName={item.recipe.product.name}
+                    quantity={item.quantity}
+                    ingredient={ingredient}
+                    canManage={canAct}
+                    saving={saving}
+                    onSave={onSavePortion}
+                  />
+                ))}
             </ul>
           ) : (
             <p>{t("inventory.center.detail.noRecipes")}</p>
           )}
+          <PagerRow
+            page={usesCurrent}
+            pages={usesPages}
+            onPage={setUsesPage}
+          />
+          <div className="inv2-spacer" />
           {canManage && canViewProducts && ingredient.isActive && detail && (
             <AddToProduct
               token={token}
@@ -1846,9 +1811,12 @@ function IngredientDetailPanel({
             <strong>{t("inventory.center.detail.lastMovements")}</strong>
             {loading && <RefreshCcw size={13} />}
           </header>
+          {detail?.wasteRecords?.length ? (
+            <WasteSection ingredient={detail} />
+          ) : null}
           {detail?.stockMovements.length ? (
             <ul className="inventory-history">
-              {detail.stockMovements.slice(0, 8).map((movement) => (
+              {detail.stockMovements.slice(0, 4).map((movement) => (
                 <li key={movement.id}>
                   <span
                     className={`inventory-movement-chip is-${movementTone(movement.type)}`}
@@ -1873,9 +1841,7 @@ function IngredientDetailPanel({
           ) : (
             <p>{t("inventory.center.detail.noMovements")}</p>
           )}
-          {detail?.wasteRecords?.length ? (
-            <WasteSection ingredient={detail} />
-          ) : null}
+          <div className="inv2-spacer" />
           <button
             type="button"
             className="inventory-detail-link"
@@ -1892,45 +1858,22 @@ function IngredientDetailPanel({
 function WasteSection({ ingredient }: { ingredient: IngredientDetail }) {
   const { t } = useTranslation();
   const insights = wasteInsights(ingredient.wasteRecords);
+  if (insights.count === 0) return null;
   return (
-    <section className="inventory-waste">
-      <header className="inventory-history-head">
-        <strong>{t("inventory.center.waste.title")}</strong>
-        {insights.count > 0 && (
-          <span>
-            {t("inventory.center.waste.total", {
-              count: insights.count,
-              amount: formatInventoryMoney(insights.totalCents),
-            })}
-          </span>
-        )}
-      </header>
-      {insights.topReason && insights.topCount >= 2 && (
-        <p className="inventory-waste-tip">
-          {t("inventory.center.waste.tip", {
+    <p className="inventory-waste-tip">
+      <strong>
+        {t("inventory.center.waste.total", {
+          count: insights.count,
+          amount: formatInventoryMoney(insights.totalCents),
+        })}
+      </strong>{" "}
+      {insights.topReason && insights.topCount >= 2
+        ? t("inventory.center.waste.tip", {
             reason: wasteReasonLabel[insights.topReason],
             count: insights.topCount,
-          })}
-        </p>
-      )}
-      <ul className="inventory-history">
-        {ingredient.wasteRecords.slice(0, 5).map((record) => (
-          <li key={record.id}>
-            <span className="inventory-movement-chip is-waste">
-              {wasteReasonLabel[record.reason]}
-            </span>
-            <strong className="is-negative">
-              {formatInventoryMoney(record.costCents)}
-            </strong>
-            <small>
-              {readableQuantity(record.quantity, ingredient.unit)} ·{" "}
-              {formatDateTime(record.createdAt)}
-              {record.note ? ` · ${record.note}` : ""}
-            </small>
-          </li>
-        ))}
-      </ul>
-    </section>
+          })
+        : null}
+    </p>
   );
 }
 
@@ -2168,7 +2111,7 @@ function AddToProduct({
           </label>
           {deferred.length >= 2 && !productsQuery.isLoading && (
             <ul className="inventory-add-results">
-              {results.slice(0, 6).map((product) => (
+              {results.slice(0, 3).map((product) => (
                 <li key={product.id}>
                   <button
                     type="button"
@@ -2196,10 +2139,9 @@ function AddToProduct({
 function MovementsView({
   movements,
   loading,
-  canManage,
-  onAction,
   ingredients,
   page,
+  perPage,
   total,
   type,
   ingredientId,
@@ -2209,10 +2151,9 @@ function MovementsView({
 }: {
   movements: Awaited<ReturnType<typeof api.stockMovements>>["data"];
   loading: boolean;
-  canManage: boolean;
-  onAction: (mode: StockActionMode) => void;
   ingredients: Ingredient[];
   page: number;
+  perPage: number;
   total: number;
   type: "ALL" | StockMovementType;
   ingredientId: string;
@@ -2226,54 +2167,8 @@ function MovementsView({
 }) {
   const { t } = useTranslation();
   return (
-    <section className="inventory-section-view">
-      <header>
-        <div>
-          <span>{t("inventory.center.movements.kicker")}</span>
-          <h3>{t("inventory.center.movements.title")}</h3>
-        </div>
-        {canManage && (
-          <div className="inventory-section-actions">
-            <button type="button" onClick={() => onAction("in")}>
-              <ArrowDownToLine size={15} />
-              {t("inventory.center.detail.in")}
-            </button>
-            <button type="button" onClick={() => onAction("out")}>
-              <ArrowUpFromLine size={15} />
-              {t("inventory.center.detail.out")}
-            </button>
-            <button type="button" onClick={() => onAction("adjust")}>
-              <Scale size={15} />
-              {t("inventory.center.movements.adjust")}
-            </button>
-            <button type="button" onClick={() => onAction("waste")}>
-              <Trash2 size={15} />
-              {t("inventory.center.detail.waste")}
-            </button>
-          </div>
-        )}
-      </header>
+    <section className="inventory-section-view inv2-wide">
       <div className="inventory-record-filters">
-        <label>
-          <span>{t("inventory.workspace.movementType")}</span>
-          <select
-            value={type}
-            onChange={(event) =>
-              onFilter({
-                type: event.target.value as "ALL" | StockMovementType,
-              })
-            }
-          >
-            <option value="ALL">{t("inventory.center.filterAll")}</option>
-            {(Object.keys(movementLabel) as StockMovementType[]).map(
-              (value) => (
-                <option key={value} value={value}>
-                  {movementLabel[value]}
-                </option>
-              ),
-            )}
-          </select>
-        </label>
         <label>
           <span>{t("inventory.center.table.ingredient")}</span>
           <select
@@ -2296,6 +2191,27 @@ function MovementsView({
             onChange={(event) => onFilter({ from: event.target.value })}
           />
         </label>
+        <div
+          className="inv2-chips inv2-type-chips"
+          role="group"
+          aria-label={t("inventory.workspace.movementType")}
+        >
+          {(["ALL", ...Object.keys(movementLabel)] as Array<
+            "ALL" | StockMovementType
+          >).map((value) => (
+            <button
+              type="button"
+              key={value}
+              className={type === value ? "is-active" : ""}
+              aria-pressed={type === value}
+              onClick={() => onFilter({ type: value })}
+            >
+              {value === "ALL"
+                ? t("inventory.center.filterAll")
+                : movementLabel[value]}
+            </button>
+          ))}
+        </div>
       </div>
       {loading ? (
         <InventoryLoading
@@ -2308,65 +2224,72 @@ function MovementsView({
           title={t("inventory.center.movements.empty")}
         />
       ) : (
-        <div className="inventory-table-wrap">
-          <table className="inventory-table">
-            <thead>
-              <tr>
-                <th>{t("inventory.center.movements.date")}</th>
-                <th>{t("inventory.center.table.ingredient")}</th>
-                <th>{t("inventory.center.movements.movement")}</th>
-                <th>{t("inventory.center.movements.quantity")}</th>
-                <th>{t("inventory.center.movements.reason")}</th>
-                <th>{t("inventory.center.movements.cost")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {movements.map((movement) => (
-                <tr key={movement.id}>
-                  <td>{formatDateTime(movement.createdAt)}</td>
-                  <td>
-                    <strong>{movement.ingredient.name}</strong>
-                  </td>
-                  <td>
-                    <span
-                      className={`inventory-movement-chip is-${movementTone(movement.type)}`}
-                    >
-                      {movementLabel[movement.type]}
-                    </span>
-                  </td>
-                  <td
-                    className={
-                      movement.quantity < 0 ? "is-negative" : "is-positive"
-                    }
-                  >
-                    {movement.quantity > 0 ? "+" : ""}
-                    {readableQuantity(
-                      movement.quantity,
-                      movement.ingredient.unit,
-                    )}
-                  </td>
-                  <td>
-                    {movement.reason || t("inventory.center.movements.noNote")}
-                  </td>
-                  <td>
-                    {movement.totalCostCents == null
-                      ? "—"
-                      : formatInventoryMoney(movement.totalCostCents)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div
+          className="inv2-moves"
+          style={{ gridTemplateRows: `repeat(${perPage}, minmax(0, 1fr))` }}
+        >
+          {movements.map((movement) => (
+            <div className="inv2-move" key={movement.id}>
+              <strong>{movement.ingredient.name}</strong>
+              <span
+                className={`inventory-movement-chip is-${movementTone(movement.type)}`}
+              >
+                {movementLabel[movement.type]}
+              </span>
+              <small title={movement.reason ?? undefined}>
+                {movement.reason || t("inventory.center.movements.noNote")}
+              </small>
+              <small>{formatDateTime(movement.createdAt)}</small>
+              <b className={movement.quantity < 0 ? "is-negative" : "is-positive"}>
+                {movement.quantity > 0 ? "+" : ""}
+                {readableQuantity(movement.quantity, movement.ingredient.unit)}
+              </b>
+              <small>
+                {movement.totalCostCents == null
+                  ? "—"
+                  : formatInventoryMoney(movement.totalCostCents)}
+              </small>
+            </div>
+          ))}
         </div>
       )}
       <InventoryPagination
         page={page}
         total={total}
-        pageSize={50}
+        pageSize={perPage}
         onPage={onPage}
         loading={loading}
       />
     </section>
+  );
+}
+
+function PurchaseTabs({
+  active,
+  onSwitch,
+}: {
+  active: "orders" | "suppliers";
+  onSwitch: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="inv2-chips" role="group" aria-label={t("inventory.center.tabs.purchases")}>
+      {(["orders", "suppliers"] as const).map((value) => (
+        <button
+          type="button"
+          key={value}
+          className={active === value ? "is-active" : ""}
+          aria-pressed={active === value}
+          onClick={() => {
+            if (active !== value) onSwitch();
+          }}
+        >
+          {value === "orders"
+            ? t("inventory.center.purchases.title")
+            : t("inventory.center.suppliers.title")}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -2376,6 +2299,7 @@ function SuppliersView({
   canManage,
   canBuy,
   purchases,
+  onSwitch,
   onCreate,
   onEdit,
   onBuy,
@@ -2385,140 +2309,129 @@ function SuppliersView({
   canManage: boolean;
   canBuy: boolean;
   purchases: PurchaseOrder[];
+  onSwitch: () => void;
   onCreate: () => void;
   onEdit: (supplier: Supplier) => void;
   onBuy: (supplier: Supplier) => void;
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const filtered = suppliers.filter((supplier) =>
-    [supplier.name, supplier.email, supplier.phone, supplier.document].some(
-      (value) =>
-        value?.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
-    ),
+  const term = search.trim().toLocaleLowerCase();
+  const filtered = suppliers.filter(
+    (supplier) =>
+      !term ||
+      [supplier.name, supplier.email, supplier.phone, supplier.document].some(
+        (value) => value?.toLocaleLowerCase().includes(term),
+      ),
   );
+  const perPage = 8;
   const currentPage = Math.min(
     page,
-    Math.max(1, Math.ceil(filtered.length / 20)),
+    Math.max(1, Math.ceil(filtered.length / perPage)),
   );
+  const selected =
+    suppliers.find((supplier) => supplier.id === selectedId) ??
+    filtered[0] ??
+    null;
   return (
-    <section className="inventory-section-view">
-      <header>
-        <div>
-          <span>{t("inventory.center.suppliers.kicker")}</span>
-          <h3>{t("inventory.center.suppliers.title")}</h3>
+    <>
+      <section className="inventory-section-view inv2-main">
+        <div className="inventory-record-filters">
+          <PurchaseTabs active="suppliers" onSwitch={onSwitch} />
+          <label className="inventory-search inventory-record-search">
+            <Search size={16} />
+            <input
+              value={search}
+              aria-label={t("inventory.workspace.searchSuppliers")}
+              placeholder={t("inventory.workspace.searchSuppliers")}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
+          </label>
+          {canManage && (
+            <button type="button" className="is-primary" onClick={onCreate}>
+              <PackagePlus size={15} />
+              {t("inventory.center.suppliers.newSupplier")}
+            </button>
+          )}
         </div>
-        {canManage && (
-          <button type="button" className="is-primary" onClick={onCreate}>
-            <PackagePlus size={15} />
-            {t("inventory.center.suppliers.newSupplier")}
-          </button>
-        )}
-      </header>
-      <label className="inventory-search inventory-record-search">
-        <Search size={16} />
-        <input
-          value={search}
-          aria-label={t("inventory.workspace.searchSuppliers")}
-          placeholder={t("inventory.workspace.searchSuppliers")}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
-        />
-      </label>
-      {loading ? (
-        <InventoryLoading
-          label={t("inventory.center.suppliers.loading")}
-          variant="cards"
-        />
-      ) : filtered.length === 0 ? (
-        <InventoryEmpty
-          icon={<Users size={20} />}
-          title={t(search.trim() ? "inventory.center.emptySearch" : "inventory.center.suppliers.empty")}
-        />
-      ) : (
-        <div className="supplier-list">
-          {filtered
-            .slice((currentPage - 1) * 20, currentPage * 20)
-            .map((supplier) => (
-              <article key={supplier.id}>
-                <div>
-                  <strong>{supplier.name}</strong>
-                  <span>
-                    {supplier.document ||
-                      supplier.email ||
-                      t("inventory.center.suppliers.noDocEmail")}
-                  </span>
-                </div>
-                <dl>
-                  <div>
-                    <dt>{t("inventory.center.suppliers.phone")}</dt>
-                    <dd>
-                      {supplier.phone ||
-                        t("inventory.center.suppliers.notInformed")}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t("inventory.center.suppliers.purchases")}</dt>
-                    <dd>{supplier._count?.purchaseOrders ?? 0}</dd>
-                  </div>
-                </dl>
-                <span
-                  className={
-                    supplier.isActive
-                      ? "supplier-state is-active"
-                      : "supplier-state"
-                  }
-                >
-                  {supplier.isActive
-                    ? t("inventory.center.suppliers.active")
-                    : t("inventory.center.suppliers.inactive")}
-                </span>
-                {canManage && (
-                  <button
-                    type="button"
-                    title={t("inventory.center.suppliers.edit")}
-                  aria-label={t("inventory.center.suppliers.edit")}
-                    onClick={() => onEdit(supplier)}
-                  >
-                    <Pencil size={15} />
-                  </button>
-                )}
+        {loading ? (
+          <InventoryLoading
+            label={t("inventory.center.suppliers.loading")}
+            variant="cards"
+          />
+        ) : filtered.length === 0 ? (
+          <InventoryEmpty
+            icon={<Users size={20} />}
+            title={t(term ? "inventory.center.emptySearch" : "inventory.center.suppliers.empty")}
+          />
+        ) : (
+          <div className="supplier-list inv2-supplier-rows">
+            {filtered
+              .slice((currentPage - 1) * perPage, currentPage * perPage)
+              .map((supplier) => (
                 <button
                   type="button"
-                  className="supplier-expand"
-                  aria-expanded={openId === supplier.id}
-                  aria-label={t("inventory.center.suppliers.details", {
-                    name: supplier.name,
-                  })}
-                  onClick={() =>
-                    setOpenId(openId === supplier.id ? null : supplier.id)
-                  }
+                  key={supplier.id}
+                  className={selected?.id === supplier.id ? "is-selected" : ""}
+                  aria-pressed={selected?.id === supplier.id}
+                  onClick={() => setSelectedId(supplier.id)}
                 >
-                  <ChevronDown size={16} />
+                  <span>
+                    <strong>{supplier.name}</strong>
+                    <small>
+                      {supplier.phone ||
+                        supplier.document ||
+                        supplier.email ||
+                        t("inventory.center.suppliers.noDocEmail")}
+                    </small>
+                  </span>
+                  <small>
+                    {t("inventory.center.suppliers.purchaseCount", {
+                      count: supplier._count?.purchaseOrders ?? 0,
+                    })}
+                  </small>
+                  <span
+                    className={
+                      supplier.isActive
+                        ? "supplier-state is-active"
+                        : "supplier-state"
+                    }
+                  >
+                    {supplier.isActive
+                      ? t("inventory.center.suppliers.active")
+                      : t("inventory.center.suppliers.inactive")}
+                  </span>
                 </button>
-                {openId === supplier.id && (
-                  <SupplierDetails
-                    supplier={supplier}
-                    purchases={purchases}
-                    canBuy={canBuy}
-                    onBuy={() => onBuy(supplier)}
-                  />
-                )}
-              </article>
-            ))}
-        </div>
+              ))}
+          </div>
+        )}
+        <InventoryPagination
+          page={currentPage}
+          total={filtered.length}
+          pageSize={perPage}
+          onPage={setPage}
+        />
+      </section>
+      {selected ? (
+        <SupplierDetails
+          supplier={selected}
+          purchases={purchases}
+          canManage={canManage}
+          canBuy={canBuy}
+          onEdit={() => onEdit(selected)}
+          onBuy={() => onBuy(selected)}
+        />
+      ) : (
+        <aside className="inventory-detail is-empty">
+          <Users size={24} />
+        </aside>
       )}
-      <InventoryPagination
-        page={currentPage}
-        total={filtered.length}
-        pageSize={20}
-        onPage={setPage}
-      />
-    </section>
+    </>
   );
 }
 
@@ -2529,12 +2442,16 @@ function SuppliersView({
 function SupplierDetails({
   supplier,
   purchases,
+  canManage,
   canBuy,
+  onEdit,
   onBuy,
 }: {
   supplier: Supplier;
   purchases: PurchaseOrder[];
+  canManage: boolean;
   canBuy: boolean;
+  onEdit: () => void;
   onBuy: () => void;
 }) {
   const { t } = useTranslation();
@@ -2561,31 +2478,32 @@ function SupplierDetails({
     }
   }
   return (
-    <div className="supplier-details">
+    <aside className="inventory-detail supplier-details">
+      <header>
+        <div>
+          <span>{t("inventory.center.suppliers.kicker")}</span>
+          <h3>{supplier.name}</h3>
+        </div>
+      </header>
       <dl>
-        {supplier.email && (
-          <div>
-            <dt>{t("inventory.dialogs.supplier.email")}</dt>
-            <dd>{supplier.email}</dd>
+        {(
+          [
+            [t("inventory.center.suppliers.phone"), supplier.phone],
+            [t("inventory.dialogs.supplier.email"), supplier.email],
+            [t("inventory.dialogs.supplier.document"), supplier.document],
+            [t("inventory.dialogs.supplier.notes"), supplier.notes],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value || t("inventory.center.suppliers.notInformed")}</dd>
           </div>
-        )}
-        {supplier.document && (
-          <div>
-            <dt>{t("inventory.dialogs.supplier.document")}</dt>
-            <dd>{supplier.document}</dd>
-          </div>
-        )}
-        {supplier.notes && (
-          <div>
-            <dt>{t("inventory.dialogs.supplier.notes")}</dt>
-            <dd>{supplier.notes}</dd>
-          </div>
-        )}
+        ))}
       </dl>
       <strong>{t("inventory.center.suppliers.bought")}</strong>
       {latest.size ? (
         <ul>
-          {[...latest.entries()].map(([id, item]) => (
+          {[...latest.entries()].slice(0, 8).map(([id, item]) => (
             <li key={id}>
               <span>{item.name}</span>
               <small>
@@ -2598,13 +2516,20 @@ function SupplierDetails({
       ) : (
         <p>{t("inventory.center.suppliers.noneBought")}</p>
       )}
+      <div className="inv2-spacer" />
+      {canManage && (
+        <button type="button" onClick={onEdit}>
+          <Pencil size={15} />
+          {t("inventory.center.suppliers.edit")}
+        </button>
+      )}
       {canBuy && supplier.isActive && (
         <button type="button" className="is-primary" onClick={onBuy}>
           <ShoppingCart size={15} />
           {t("inventory.center.suppliers.buyFrom")}
         </button>
       )}
-    </div>
+    </aside>
   );
 }
 
@@ -2614,6 +2539,7 @@ function PurchasesView({
   canManage,
   saving,
   openValue,
+  onSwitch,
   onCreate,
   onReceive,
 }: {
@@ -2622,6 +2548,7 @@ function PurchasesView({
   canManage: boolean;
   saving: boolean;
   openValue: number;
+  onSwitch: () => void;
   onCreate: () => void;
   onReceive: (purchase: PurchaseOrder) => void;
 }) {
@@ -2629,6 +2556,7 @@ function PurchasesView({
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("OPEN");
   const [page, setPage] = useState(1);
+  const perPage = 6;
   const filtered = purchases.filter(
     (purchase) =>
       (status === "ALL" ||
@@ -2648,28 +2576,12 @@ function PurchasesView({
   );
   const currentPage = Math.min(
     page,
-    Math.max(1, Math.ceil(filtered.length / 12)),
+    Math.max(1, Math.ceil(filtered.length / perPage)),
   );
   return (
-    <section className="inventory-section-view">
-      <header>
-        <div>
-          <span>{t("inventory.center.purchases.kicker")}</span>
-          <h3>{t("inventory.center.purchases.title")}</h3>
-        </div>
-        {canManage && (
-          <button type="button" className="is-primary" onClick={onCreate}>
-            <PackagePlus size={15} />
-            {t("inventory.center.purchases.newOrder")}
-          </button>
-        )}
-      </header>
-      <p className="inventory-purchase-summary">
-        {t("inventory.center.purchases.onTheWayLine", {
-          amount: formatInventoryMoney(openValue),
-        })}
-      </p>
+    <section className="inventory-section-view inv2-wide">
       <div className="inventory-record-filters">
+        <PurchaseTabs active="orders" onSwitch={onSwitch} />
         <label className="inventory-search">
           <Search size={16} />
           <input
@@ -2717,6 +2629,12 @@ function PurchasesView({
             </option>
           ))}
         </select>
+        {canManage && (
+          <button type="button" className="is-primary" onClick={onCreate}>
+            <PackagePlus size={15} />
+            {t("inventory.center.purchases.newOrder")}
+          </button>
+        )}
       </div>
       {loading ? (
         <InventoryLoading
@@ -2731,7 +2649,7 @@ function PurchasesView({
       ) : (
         <div className="purchase-list">
           {filtered
-            .slice((currentPage - 1) * 12, currentPage * 12)
+            .slice((currentPage - 1) * perPage, currentPage * perPage)
             .map((purchase) => (
               <article key={purchase.id}>
                 <header>
@@ -2745,7 +2663,7 @@ function PurchasesView({
                   <PurchaseStatus status={purchase.status} />
                 </header>
                 <ul>
-                  {purchase.items.map((item) => (
+                  {purchase.items.slice(0, 3).map((item) => (
                     <li key={item.id}>
                       <span>{item.ingredient.name}</span>
                       <strong>
@@ -2765,6 +2683,15 @@ function PurchasesView({
                       )}
                     </li>
                   ))}
+                  {purchase.items.length > 3 && (
+                    <li>
+                      <small>
+                        {t("inventory.center.purchases.moreItems", {
+                          count: purchase.items.length - 3,
+                        })}
+                      </small>
+                    </li>
+                  )}
                 </ul>
                 {purchase.notes && (
                   <p className="inventory-purchase-note">{purchase.notes}</p>
@@ -2784,6 +2711,7 @@ function PurchasesView({
                       reference={{ type: "purchase_order", id: purchase.id }}
                       permission="document.print_purchase_order"
                       label={t("inventory.center.purchases.print")}
+                      className="inv-po-print"
                     />
                     {canManage &&
                       purchase.status !== "RECEIVED" &&
@@ -2803,10 +2731,15 @@ function PurchasesView({
             ))}
         </div>
       )}
+      <div className="inv2-foot-note">
+        {t("inventory.center.purchases.onTheWayLine", {
+          amount: formatInventoryMoney(openValue),
+        })}
+      </div>
       <InventoryPagination
         page={currentPage}
         total={filtered.length}
-        pageSize={12}
+        pageSize={perPage}
         onPage={setPage}
       />
     </section>
@@ -2819,12 +2752,14 @@ function InventoryTabButton({
   icon,
   label,
   badge,
+  tone = "",
 }: {
   active: boolean;
   onClick: () => void;
   icon: ReactNode;
   label: string;
   badge?: number;
+  tone?: string;
 }) {
   return (
     <button
@@ -2835,7 +2770,9 @@ function InventoryTabButton({
     >
       {icon}
       <span>{label}</span>
-      {typeof badge === "number" && <small>{badge}</small>}
+      {typeof badge === "number" && badge > 0 && (
+        <small className={tone ? `is-${tone}` : ""}>{badge}</small>
+      )}
     </button>
   );
 }

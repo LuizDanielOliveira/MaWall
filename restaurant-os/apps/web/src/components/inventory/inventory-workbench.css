@@ -600,159 +600,6 @@
   }
 }
 
-/* Faixa de situacao: a barra e o filtro. */
-.inventory-pulse {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  min-width: 0;
-}
-.inventory-pulse-bar {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  gap: 4px;
-}
-.inventory-pulse-bar button {
-  flex: 1 1 0;
-  min-width: 96px;
-  min-height: 52px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 14px;
-  border: 2px solid transparent;
-  border-radius: var(--inventory-radius);
-  font-size: 0.8125rem;
-  font-weight: 650;
-  transition:
-    flex-grow var(--ros-duration-context) var(--ros-ease-enter),
-    border-color var(--ros-duration-fast) var(--ros-ease-standard),
-    transform var(--ros-duration-press) var(--ros-ease-standard);
-}
-.inventory-pulse-bar button:active {
-  transform: scale(0.98);
-}
-.inventory-pulse-bar strong {
-  font-family: var(--ros-font-display);
-  font-size: 1.375rem;
-  line-height: 1;
-}
-.inventory-pulse-bar .is-ok {
-  background: var(--ros-success-soft);
-  color: var(--ros-success-strong);
-}
-.inventory-pulse-bar .is-low {
-  background: var(--ros-warning-soft);
-  color: var(--ros-warning-strong);
-}
-.inventory-pulse-bar .is-out {
-  background: var(--ros-danger-soft);
-  color: var(--ros-danger-strong);
-}
-.inventory-pulse-bar button.is-active {
-  border-color: currentColor;
-}
-.inventory-pulse-figure {
-  flex: 0 0 auto;
-  min-width: 124px;
-  min-height: 52px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 1px;
-  padding: 0 12px;
-  border: 1px solid var(--ros-border);
-  border-radius: var(--inventory-radius);
-  background: var(--ros-surface);
-  color: var(--ros-text);
-  text-align: left;
-}
-.inventory-pulse-figure small {
-  color: var(--ros-text-muted);
-  font-size: 0.6875rem;
-}
-.inventory-pulse-figure strong {
-  font-size: 0.9375rem;
-}
-
-/* Para comprar: uma faixa rolavel, para nao roubar altura da lista. */
-.inventory-restock {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.inventory-restock h3 {
-  flex: 0 0 auto;
-  margin: 0;
-  font-size: 0.8125rem;
-}
-.inventory-restock ul {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  gap: 6px;
-  margin: 0;
-  padding: 2px;
-  overflow-x: auto;
-  list-style: none;
-  scrollbar-width: thin;
-}
-.inventory-restock li {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-right: 4px;
-  border: 1px solid var(--ros-border);
-  border-left-width: 3px;
-  border-radius: 10px;
-  background: var(--ros-surface);
-  animation: inventory-rise var(--ros-duration-context) var(--ros-ease-enter) both;
-}
-.inventory-restock li.is-out {
-  border-left-color: var(--ros-danger);
-}
-.inventory-restock li.is-low {
-  border-left-color: var(--ros-warning);
-}
-.inventory-restock-open {
-  min-height: 44px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 2px 8px;
-  border: 0;
-  background: transparent;
-  color: var(--ros-text);
-  text-align: left;
-}
-.inventory-restock-open strong {
-  font-size: 0.8125rem;
-}
-.inventory-restock-open small {
-  color: var(--ros-text-muted);
-  font-size: 0.6875rem;
-  white-space: nowrap;
-}
-.inventory-restock-buy {
-  min-width: 44px;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--ros-canvas-soft);
-  color: var(--ros-text);
-  font-size: 0.75rem;
-  font-weight: 650;
-}
-
 /* Saldo com barra e a risca do minimo. Anima por transform: leve no Mac antigo. */
 .inventory-balance {
   display: grid;
@@ -1088,31 +935,7 @@
   margin: 0;
 }
 
-/* Fornecedor aberto */
-.supplier-expand {
-  min-width: 44px;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--ros-border);
-  border-radius: 8px;
-  background: var(--ros-surface);
-  color: var(--ros-text);
-}
-.supplier-expand svg {
-  transition: transform var(--ros-duration-base) var(--ros-ease-standard);
-}
-.supplier-expand[aria-expanded="true"] svg {
-  transform: rotate(180deg);
-}
 .supplier-details {
-  grid-column: 1 / -1;
-  flex-basis: 100%;
-  display: grid;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--ros-border);
   font-size: 0.8125rem;
   animation: inventory-rise var(--ros-duration-context) var(--ros-ease-enter) both;
 }
@@ -1297,29 +1120,7 @@
   background: var(--ros-warning-soft);
   color: var(--ros-warning-strong);
 }
-.inventory-dialog .purchase-line {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
-  align-items: start;
-  gap: 6px 8px;
-  padding: 10px;
-  border-radius: 12px;
-  background: var(--ros-canvas-soft);
-}
-.inventory-dialog .purchase-line > select {
-  grid-column: 1 / -2;
-}
-.inventory-dialog .purchase-line-remove {
-  grid-column: -2;
-  grid-row: 1;
-  width: 44px;
-  height: 44px;
-}
-.purchase-line-qty,
-.purchase-line-price {
-  min-width: 0;
-}
 .purchase-line-qty {
-  grid-column: 1;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1327,18 +1128,6 @@
 .purchase-line-qty input {
   flex: 1 1 60px;
   min-width: 0;
-}
-.purchase-line-price {
-  grid-column: 2 / -1;
-  display: grid;
-  gap: 4px;
-}
-.purchase-line-price .inv-price-mode button {
-  min-height: 44px;
-  font-size: 0.75rem;
-}
-.purchase-line-price .inv-price-mode {
-  background: var(--ros-surface);
 }
 .purchase-line-calc {
   grid-column: 1 / -1;
@@ -1425,64 +1214,1424 @@
   }
 }
 @media (max-width: 680px) {
-  .inventory-pulse {
-    flex-wrap: wrap;
-  }
-  .inventory-pulse-bar {
-    flex-basis: 100%;
-  }
-  .inventory-pulse-bar button {
-    min-width: 0;
-    padding: 0 10px;
-  }
-  .inventory-pulse-figure {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .inventory-restock {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-  }
-  .inventory-restock-buy span {
-    display: none;
-  }
-  .inventory-dialog .purchase-line {
-    grid-template-columns: minmax(0, 1fr) 44px;
-  }
-  .inventory-dialog .purchase-line > select {
-    grid-column: 1;
-  }
-  .purchase-line-qty,
-  .purchase-line-price {
-    grid-column: 1 / -1;
-  }
 }
 @media (max-height: 760px) and (min-width: 681px) {
-  .inventory-restock small {
-    display: none;
   }
-  .inventory-pulse-bar button,
-  .inventory-pulse-figure {
-    min-height: 44px;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .inventory-pulse-bar button,
   .inventory-bar i,
   .inventory-detail-tabs button,
   .inv-waste-quick button,
   .inv-waste-types button,
-  .inv-waste-notes button,
-  .supplier-expand svg {
+  .inv-waste-notes button {
     transition: none;
   }
-  .inventory-restock li,
   .inventory-detail-pane,
   .supplier-details,
   .inv-calc,
   .inv-hint,
   .inventory-use-editor .inventory-use-save {
     animation: none;
+  }
+}
+
+/* ==== Tela de estoque: tudo cabe, nada rola. Pagina em vez de rolar. ==== */
+.inv2 {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr) minmax(290px, 340px);
+  gap: 10px;
+  min-height: 0;
+}
+.app-section-swap[data-section-key="inventory"] .inventory-workbench.inv2 {
+  display: grid;
+  overflow: hidden;
+}
+.inv2 > div,
+.inv2 > section,
+.inv2 > aside {
+  min-width: 0;
+  min-height: 0;
+}
+.inv2-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.inv2-rail h2 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+.inventory-workbench button.inv2-register {
+  min-height: 50px;
+  border-radius: 12px;
+  border: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  transition: transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+.inv2-register:active {
+  transform: scale(0.98);
+}
+.inventory-workbench .inv2-rail .inventory-tabs {
+  display: grid;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+.inventory-workbench .inv2-rail .inventory-tabs button {
+  min-height: 44px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ros-text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+  transition: background var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.inventory-workbench .inv2-rail .inventory-tabs button span {
+  flex: 1;
+}
+.inventory-workbench .inv2-rail .inventory-tabs button.is-active {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--ros-text) 12%, transparent);
+}
+.inv2-rail .inventory-tabs small {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ros-canvas-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+.inv2-rail .inventory-tabs small.is-danger {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+.inv2-rail .inventory-tabs small.is-info {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+.inv2-rail-spacer,
+.inv2-spacer {
+  flex: 1;
+}
+.inv2-figure {
+  display: grid;
+  gap: 1px;
+  width: 100%;
+  padding: 7px 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  text-align: left;
+}
+.inv2-figure small {
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+}
+.inv2-figure strong {
+  font-size: 0.9375rem;
+}
+.inv2-rail-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 6px;
+}
+.inv2-rail-actions button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.inv2-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.inv2-stats {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.inventory-workbench button.inv2-stat {
+  min-width: 0;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  text-align: left;
+  transition:
+    transform var(--ros-duration-base) var(--ros-ease-enter),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.inv2-stat:hover {
+  transform: translateY(-2px);
+}
+.inv2-stat.is-active {
+  border-color: currentColor;
+}
+.inv2-stat strong {
+  font-family: var(--ros-font-display);
+  font-size: 1.875rem;
+  line-height: 1;
+}
+.inv2-stat span {
+  min-width: 0;
+  display: grid;
+}
+.inv2-stat b {
+  font-size: 0.875rem;
+}
+.inv2-stat small {
+  overflow: hidden;
+  font-size: 0.75rem;
+  opacity: 0.85;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inv2-stat.is-out {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+.inv2-stat.is-low {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+.inv2-stat.is-ok {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+.inventory-workbench .inv2-main .inventory-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+}
+.inv2-main .inventory-toolbar .inventory-search {
+  flex: 1 1 140px;
+}
+.inv2-main .inventory-toolbar select {
+  width: 104px;
+  flex: none;
+  min-height: 44px;
+}
+.inv2-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  flex: none;
+}
+.inv2-chips button {
+  min-height: 44px;
+  padding: 0 11px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.inv2-chips button.is-active {
+  border-color: var(--ros-text);
+  background: var(--ros-text);
+  color: var(--ros-surface);
+}
+.inventory-workbench .inv2-tiles {
+  container: inv2-tiles / size;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.inventory-workbench .inv2-tile,
+.inv2-preview .inv2-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: 3px;
+  overflow: hidden;
+  padding: 6px 10px 6px 13px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  text-align: left;
+}
+.inventory-workbench .inv2-tile {
+  animation: inventory-rise var(--ros-duration-context) var(--ros-ease-enter) both;
+  transition:
+    transform var(--ros-duration-base) var(--ros-ease-enter),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.inventory-workbench .inv2-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--ros-text-muted);
+}
+.inv2-tile::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--ros-success);
+}
+.inv2-tile.is-low {
+  background: var(--ros-warning-soft);
+}
+.inv2-tile.is-low::before {
+  background: var(--ros-warning);
+}
+.inv2-tile.is-out {
+  background: var(--ros-danger-soft);
+}
+.inv2-tile.is-out::before {
+  background: var(--ros-danger);
+}
+.inv2-tile.is-inactive {
+  opacity: 0.7;
+}
+.inv2-tile.is-inactive::before {
+  background: var(--ros-border);
+}
+.inventory-workbench .inv2-tile.is-selected {
+  border-color: var(--ros-brand-strong);
+  outline: 2px solid var(--ros-brand-strong);
+  outline-offset: -2px;
+}
+.inv2-tile.is-operation-focus {
+  box-shadow: 0 0 0 3px var(--ros-brand-strong);
+}
+.inventory-workbench .inv2-tile > strong,
+.inv2-preview .inv2-tile > strong {
+  overflow: hidden;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inv2-tile > b {
+  font-family: var(--ros-font-display);
+  font-size: 1.1875rem;
+  line-height: 1.1;
+}
+.inv2-tile > small {
+  overflow: hidden;
+  color: var(--ros-text-muted);
+  font-size: 0.6875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inventory-workbench .is-negative {
+  color: var(--ros-danger-strong);
+}
+.inv2-main .inventory-pagination,
+.inv2-wide .inventory-pagination {
+  border-top: 0;
+  padding: 0;
+  background: transparent;
+}
+
+/* painel */
+.inventory-workbench .inv2 > .inventory-detail,
+.inventory-workbench > [data-remote-data-state],
+.inventory-workbench > .inventory-detail {
+  min-height: 0;
+}
+.inventory-workbench .inventory-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  padding: 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 14px;
+  background: var(--ros-surface);
+}
+.inventory-workbench .inventory-detail > header > div > span {
+  display: none;
+}
+.inventory-workbench .inventory-detail h3 {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  line-height: 1.15;
+}
+.inventory-workbench .inventory-detail-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.inventory-workbench .inventory-detail-pane > div,
+.inventory-workbench .inventory-detail-pane > dl,
+.inventory-workbench .inventory-detail-pane > ul,
+.inventory-workbench .inventory-detail-pane > p,
+.inventory-workbench .inventory-detail-pane > form,
+.inventory-workbench .inventory-detail-pane > section,
+.inventory-workbench .inventory-detail-pane > button {
+  flex-shrink: 0;
+}
+.inventory-workbench .inventory-balance-hero {
+  padding: 10px;
+}
+.inventory-workbench .inventory-balance-hero > strong {
+  font-size: 1.875rem;
+}
+.inventory-workbench .inventory-detail .inventory-quick-actions {
+  position: static;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0;
+  gap: 5px;
+}
+.inventory-workbench .inventory-detail .inventory-quick-actions button {
+  min-height: 54px;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 2px;
+  font-size: 0.75rem;
+}
+.inventory-workbench .inventory-detail .inventory-quick-actions .is-wide {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  flex-direction: row;
+  gap: 6px;
+}
+.inv2-next {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  animation: inventory-rise var(--ros-duration-context) var(--ros-ease-enter) both;
+}
+.inv2-next strong {
+  font-size: 0.8125rem;
+}
+.inv2-next.is-out {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+.inv2-next.is-low {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+.inv2-next button {
+  min-height: 44px;
+  margin-top: 2px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ros-brand-strong);
+  color: var(--ros-on-brand);
+  font-weight: 700;
+}
+.inventory-waste-tip strong {
+  display: block;
+}
+.inv2-pager {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--ros-text-muted);
+}
+.inv2-pager button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+
+/* historico, compras e fornecedores */
+.inv2-wide {
+  grid-column: 2 / -1;
+}
+.inventory-workbench .inventory-section-view {
+  height: auto;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  gap: 8px;
+}
+.inventory-workbench .inventory-record-filters {
+  flex: none;
+  padding: 0;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.inventory-workbench .inventory-record-filters > label:not(.inventory-search) {
+  flex: 0 1 190px;
+}
+.inventory-workbench .inventory-record-filters > .inventory-search {
+  flex: 1 1 180px;
+  margin: 0;
+}
+.inventory-workbench .inventory-record-filters > select {
+  width: 150px;
+}
+.inventory-workbench .inventory-record-filters > button.is-primary {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.inv2-type-chips {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+}
+.inv2-moves {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: repeat(12, minmax(0, 1fr));
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface);
+  overflow: hidden;
+}
+.inv2-move {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 2fr 130px 90px 86px;
+  gap: 10px;
+  align-items: center;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--ros-border);
+  font-size: 0.8125rem;
+}
+.inv2-move > strong,
+.inv2-move > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inv2-move > small {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.inv2-move > b,
+.inv2-move > small:last-child {
+  text-align: right;
+}
+.inventory-workbench .purchase-list {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0;
+  overflow: hidden;
+}
+.inventory-workbench .purchase-list article {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+  padding: 10px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface);
+}
+.inventory-workbench .purchase-list article > ul {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  font-size: 0.75rem;
+}
+.inventory-workbench .purchase-list article > ul li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.inventory-workbench .purchase-list article > footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.inv-po-actions {
+  display: flex;
+  gap: 5px;
+}
+/* Receber muda o saldo; imprimir e so apoio. Nao podem pesar igual. */
+.inventory-workbench .inv-po-actions .inv-po-print {
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  box-shadow: none;
+}
+.inv2-foot-note {
+  flex: none;
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+}
+.inventory-workbench .inv2-supplier-rows {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  gap: 5px;
+  overflow: hidden;
+}
+.inv2-supplier-rows button {
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  text-align: left;
+}
+.inv2-supplier-rows button.is-selected {
+  outline: 2px solid var(--ros-brand-strong);
+  outline-offset: -2px;
+}
+.inv2-supplier-rows button > span:first-child {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.inv2-supplier-rows strong,
+.inv2-supplier-rows small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inv2-supplier-rows small {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.supplier-details > button {
+  width: 100%;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-weight: 600;
+}
+
+/* diagnostico */
+.inventory-workbench .msd.inv2-wide {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: auto;
+  max-height: none;
+  overflow: hidden;
+}
+.inventory-workbench .msd__head {
+  position: static;
+  flex: none;
+  background: transparent;
+}
+.inventory-workbench .msd__kpis {
+  flex: none;
+}
+.msd__body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 10px;
+}
+.msd__column {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.inventory-workbench .msd__products {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  overflow: hidden;
+}
+.inventory-workbench .msd__products > li {
+  min-height: 0;
+  overflow: hidden;
+}
+.inventory-workbench .msd__ingredients {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+.inventory-workbench .msd__ingredients ul {
+  flex: 1;
+  min-height: 0;
+  grid-auto-rows: min-content;
+  align-content: start;
+  overflow: hidden;
+}
+.inventory-workbench .msd__ingredients li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+}
+.inventory-workbench .msd__ingredients li > div,
+.inventory-workbench .msd__ingredients li > p {
+  grid-column: 1;
+}
+.inventory-workbench .msd__ingredients .msd__fix {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-height: 44px;
+}
+
+.inventory-workbench .msd__products > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+}
+.inventory-workbench .msd__product-head {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 48%;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.inventory-workbench .msd__product-name,
+.inventory-workbench .msd__product-name:disabled {
+  color: var(--ros-text);
+  opacity: 1;
+}
+.inventory-workbench .msd__product-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inventory-workbench .msd__untracked {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+.inventory-workbench .msd__why {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inventory-workbench .msd__fix {
+  flex: none;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.inventory-workbench .msd__limiting {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+/* painel em camada (tablet): duas colunas, para caber sem rolar */
+.inventory-dialog-backdrop .inventory-detail-layer {
+  position: relative;
+  width: min(860px, calc(100vw - 32px));
+  max-width: none;
+}
+.inventory-detail-layer .inventory-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+.inventory-detail-layer .inventory-detail > header {
+  position: absolute;
+  z-index: 3;
+  top: 13px;
+  right: 64px;
+}
+.inventory-detail-layer .inventory-detail-pane {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px;
+}
+.inventory-detail-layer .inv2-spacer {
+  display: none;
+}
+.inventory-detail-layer .inventory-quick-actions {
+  position: static;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+}
+.inventory-detail-layer .inventory-quick-actions .is-wide {
+  grid-column: 1 / -1;
+}
+
+/* janelas */
+.inventory-dialog-backdrop .inventory-dialog.is-wide {
+  width: min(1040px, calc(100vw - 32px));
+  max-width: none;
+}
+.inventory-dialog .inv2-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.inventory-dialog .inv2-form:has(> fieldset > .inv2-preview) {
+  grid-template-columns: minmax(0, 1fr) 280px;
+}
+.inv2-form-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.inv-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.inventory-dialog .inv-field > span:first-child {
+  font-size: 0.8125rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.inv-big-input {
+  height: 50px !important;
+  font-size: 1.0625rem !important;
+  font-weight: 600;
+}
+.inv-field-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.inv-field-row > .inv-field {
+  flex: 1;
+}
+.inv-affix {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface);
+}
+.inv-affix:focus-within {
+  border-color: var(--ros-brand-strong);
+  box-shadow: 0 0 0 2px var(--ros-brand-strong);
+}
+.inventory-dialog .inventory-form .inv-affix input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-weight: 600;
+}
+.inventory-dialog .inventory-form .inv-affix input:focus,
+.inventory-dialog .inventory-form .inv-affix input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.inv-affix em {
+  flex: none;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  font-style: normal;
+  font-weight: 600;
+}
+.inv-unit-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.inv-unit-groups small {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.inv-unit-locked {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--ros-canvas-soft);
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+.inv-unit-locked strong {
+  flex: none;
+  min-width: 44px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 0.875rem;
+  text-align: center;
+}
+.inventory-dialog .inventory-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.inventory-dialog .inventory-check input[type="checkbox"] {
+  flex: none;
+  position: relative;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  appearance: none;
+  border-radius: 999px;
+  background: var(--ros-border);
+  cursor: pointer;
+  transition: background var(--ros-duration-base) var(--ros-ease-standard);
+}
+.inventory-dialog .inventory-check input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ros-surface);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--ros-text) 35%, transparent);
+  transition: transform var(--ros-duration-base) var(--ros-ease-spring);
+}
+.inventory-dialog .inventory-check input[type="checkbox"]:checked {
+  background: var(--ros-success);
+}
+.inventory-dialog .inventory-check input[type="checkbox"]:checked::after {
+  transform: translateX(18px);
+}
+.inv2-preview {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--ros-canvas-soft);
+}
+.inv2-kick {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.inv2-preview .inv2-tile {
+  min-height: 92px;
+}
+.inv2-preview dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.inv2-preview dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8125rem;
+}
+.inv2-preview dt {
+  color: var(--ros-text-muted);
+}
+.inv2-preview dd {
+  margin: 0;
+  font-weight: 700;
+}
+.inv2-register-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 18px 18px 8px;
+}
+.inv2-register-options button {
+  min-height: 136px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 14px;
+  border: 1px solid var(--ros-border);
+  border-radius: 14px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  text-align: left;
+  transition:
+    transform var(--ros-duration-base) var(--ros-ease-enter),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.inv2-register-options button:hover {
+  transform: translateY(-3px);
+  border-color: var(--ros-brand-strong);
+}
+.inv2-register-options strong {
+  font-size: 0.9375rem;
+}
+.inv2-register-options small {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+.inv2-register-options .is-in svg {
+  color: var(--ros-success);
+}
+.inv2-register-options .is-out svg {
+  color: var(--ros-danger);
+}
+.inv2-register-options .is-waste svg {
+  color: var(--ros-warning);
+}
+.inv2-register-options .is-adjust svg {
+  color: var(--ros-info);
+}
+.inv2-register-foot {
+  padding: 0 18px 18px;
+}
+.inv2-register-foot button {
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ros-brand-strong);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.inv2-picker {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.inv2-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.inv2-picker-grid button {
+  min-width: 0;
+  min-height: 60px;
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  padding: 6px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 10px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  text-align: left;
+}
+.inv2-picker-grid strong,
+.inv2-picker-grid small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inv2-picker-grid small {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.inventory-dialog .inventory-current-balance {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.inv2-change {
+  min-height: 44px;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-decoration: underline dotted;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inventory-dialog .inv2-po {
+  grid-template-columns: minmax(0, 1fr) 280px;
+}
+.inv2-po .purchase-lines {
+  align-self: stretch;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.inv2-po-empty {
+  flex: 1;
+  min-height: 200px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 5px;
+  padding: 22px;
+  border: 1.5px dashed var(--ros-border);
+  border-radius: 14px;
+  color: var(--ros-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-align: center;
+}
+.inv2-po-empty strong {
+  color: var(--ros-text);
+  font-size: 0.9375rem;
+}
+.inventory-dialog .purchase-line {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ros-canvas-soft);
+}
+.purchase-line-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 44px;
+  align-items: center;
+  gap: 8px;
+}
+.purchase-line-head > span {
+  min-width: 0;
+  display: grid;
+}
+.purchase-line-head strong,
+.purchase-line-head small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.purchase-line-head small {
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+}
+.purchase-line-head b {
+  font-family: var(--ros-font-display);
+  font-size: 1.0625rem;
+  white-space: nowrap;
+}
+.purchase-line-head button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ros-border);
+  border-radius: 8px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+.purchase-line-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 0.9fr);
+  gap: 8px;
+  align-items: start;
+}
+.purchase-line-fields .inv-price-mode {
+  background: var(--ros-surface);
+}
+.purchase-line-fields .inv-price-mode button {
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 0.75rem;
+}
+.purchase-line-fields .inv-unit-toggle {
+  background: var(--ros-surface);
+  flex: none;
+}
+.inv2-shelf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.inv2-shelf button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.inv2-shelf i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ros-success);
+}
+.inv2-shelf .is-low i {
+  background: var(--ros-warning);
+}
+.inv2-shelf .is-out i {
+  background: var(--ros-danger);
+}
+@media (max-width: 1100px) {
+  .app-section-swap[data-section-key="inventory"] .inventory-workbench.inv2,
+  .inv2 {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .app-section-swap[data-section-key="inventory"] .inventory-workbench.inv2:has(.supplier-details),
+  .inv2:has(.supplier-details) {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+  .inv2-rail {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .inv2-rail h2,
+  .inv2-rail-spacer,
+  .inv2-rail .inventory-live {
+    display: none;
+  }
+  .inventory-workbench .inv2-rail .inventory-tabs {
+    display: flex;
+    flex: 1 1 auto;
+  }
+  .inventory-workbench .inv2-rail .inventory-tabs button {
+    width: auto;
+  }
+  .inv2-figure {
+    width: auto;
+  }
+  .inv2-wide {
+    grid-column: 1 / -1;
+  }
+}
+/* A medida de leitura global (609px em li e p) nao vale dentro das grades daqui:
+   ela deixava a lista do Cardapio em um terco da largura. */
+.inventory-workbench li,
+.inventory-workbench p,
+.inventory-dialog li,
+.inventory-dialog p,
+.grd__card li,
+.grd__card p {
+  max-width: none;
+}
+/* Nada aqui rola, entao a calha da barra so sobrava como margem torta. */
+.inventory-dialog-backdrop .inventory-dialog-body {
+  scrollbar-gutter: auto;
+}
+/* Sao sempre 5 linhas: quem manda no ladrilho e a altura da grade, nao a janela.
+   Sem espaco sai o detalhe; nome e saldo nunca somem nem ficam cortados. */
+@container inv2-tiles (max-height: 430px) {
+  .inv2-tile > small {
+    display: none;
+  }
+}
+@container inv2-tiles (max-height: 345px) {
+  .inv2-tile > .inventory-bar {
+    display: none;
+  }
+  .inventory-workbench .inv2-tile {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .inventory-workbench .inv2-tile > strong {
+    flex: 1;
+    min-width: 0;
+  }
+  .inv2-tile > b {
+    flex: none;
+    font-size: 0.875rem;
+  }
+}
+/* O aviso de confirmacao fica no vao central da linha da paginacao: no canto ele
+   cobria o proximo e o botao de baixo do painel. */
+.inventory-message {
+  right: auto;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+/* Janela baixa: o resto da tela aperta junto. */
+@media (max-height: 740px) and (min-width: 768px) {
+  .inv2-stat small {
+    display: none;
+  }
+  .inventory-workbench button.inv2-stat {
+    min-height: 44px;
+  }
+  .inventory-workbench .inventory-balance-hero small,
+  .inventory-workbench .inventory-balance-hero > span:not(.inventory-bar) {
+    display: none;
+  }
+  .inventory-workbench .inventory-balance-hero {
+    padding: 6px 10px;
+  }
+  .inventory-workbench .inventory-balance-hero > strong {
+    font-size: 1.5rem;
+  }
+  .inventory-workbench .inventory-detail-status {
+    display: none;
+  }
+  .inventory-workbench .inventory-detail .inventory-quick-actions button {
+    min-height: 44px;
+    flex-direction: row;
+    gap: 4px;
+  }
+  .inventory-workbench .inventory-detail-grid small,
+  .inventory-workbench .inventory-history li:nth-child(n + 4) {
+    display: none;
+  }
+  .inventory-dialog .inventory-form {
+    gap: 8px;
+    padding: 12px 14px;
+  }
+  .inventory-dialog .inventory-form footer {
+    bottom: -12px;
+    margin: 0 -14px -12px;
+    padding-block: 8px;
+  }
+  .inventory-workbench .purchase-list article > ul li:nth-child(n + 2),
+  .inventory-workbench .purchase-list .inventory-purchase-note,
+  .inventory-workbench .purchase-list article > footer > span,
+  .inv2-foot-note {
+    display: none;
+  }
+  .inventory-workbench .purchase-list article {
+    gap: 2px;
+    padding-block: 5px;
+  }
+  .inventory-workbench .msd__kpis article {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-rows: auto;
+    padding-block: 5px;
+  }
+  .inventory-workbench .msd__kpis article svg {
+    grid-row: auto;
+  }
+  .inventory-workbench .msd__kpis span {
+    font-size: 0.6875rem;
+    line-height: 1.15;
+  }
+  .inventory-dialog .purchase-line-calc {
+    display: none;
+  }
+  .inventory-dialog-backdrop .inventory-dialog > header {
+    padding-block: 6px;
+  }
+  .inventory-detail-layer .inventory-detail > header {
+    top: 6px;
+  }
+}
+/* Janela muito baixa: na compra o texto de dentro do campo basta como rotulo. */
+@media (max-height: 640px) and (min-width: 768px) {
+  .inv2-po .inv2-preview .inv-field > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inv2-tile,
+  .inv2-next {
+    animation: none !important;
+  }
+  .inv2-stat,
+  .inv2-tile,
+  .inv2-register-options button {
+    transition: none !important;
   }
 }

@@ -1,6 +1,13 @@
 import { DialogPresence } from "../../ui/dialog-presence";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, PackageX, ShieldCheck, Store } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  PackageX,
+  ShieldCheck,
+  Store,
+} from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -47,14 +54,18 @@ export function MenuStockDiagnosis({
   token,
   canView,
   onOpenProduct,
+  onBuyIngredient,
 }: {
   token: string | null;
   /** `product.view` + `inventory.view`: a resposta cruza os dois lados. */
   canView: boolean;
   onOpenProduct?: (productId: string) => void;
+  onBuyIngredient?: (ingredientId: string) => void;
 }) {
   const { t } = useTranslation();
   const [filter, setFilter] = useState<"ATTENTION" | "ALL">("ATTENTION");
+  const [productPage, setProductPage] = useState(1);
+  const [buyPage, setBuyPage] = useState(1);
   const [guiding, setGuiding] = useState<{
     productId: string;
     name: string;
@@ -106,9 +117,15 @@ export function MenuStockDiagnosis({
       : data.products.filter((product) => product.coverage !== "OK");
 
   const allClear = summary.products > 0 && products.length === 0;
+  const perPage = window.matchMedia?.("(max-height: 740px)").matches ? 3 : 5;
+  const productPages = Math.max(1, Math.ceil(products.length / perPage));
+  const productCurrent = Math.min(productPage, productPages);
+  const buyPerPage = perPage === 3 ? 3 : 4;
+  const buyPages = Math.max(1, Math.ceil(data.ingredients.length / buyPerPage));
+  const buyCurrent = Math.min(buyPage, buyPages);
 
   return (
-    <section className="msd">
+    <section className="msd inv2-wide">
       <header className="msd__head">
         <div>
           <span>{t("inventory.stockDiagnosis.kicker")}</span>
@@ -121,13 +138,19 @@ export function MenuStockDiagnosis({
         >
           <button
             className={filter === "ATTENTION" ? "is-on" : ""}
-            onClick={() => setFilter("ATTENTION")}
+            onClick={() => {
+              setFilter("ATTENTION");
+              setProductPage(1);
+            }}
           >
             {t("inventory.stockDiagnosis.attention")}
           </button>
           <button
             className={filter === "ALL" ? "is-on" : ""}
-            onClick={() => setFilter("ALL")}
+            onClick={() => {
+              setFilter("ALL");
+              setProductPage(1);
+            }}
           >
             {t("inventory.stockDiagnosis.all", { count: summary.products })}
           </button>
@@ -169,8 +192,13 @@ export function MenuStockDiagnosis({
           </span>
         </div>
       ) : (
-        <ul className="msd__products">
-          {products.map((product) => (
+        <div className="msd__body">
+        <div className="msd__column">
+        <ul
+          className="msd__products"
+          style={{ gridTemplateRows: `repeat(${perPage}, minmax(0, 1fr))` }}
+        >
+          {products.slice((productCurrent - 1) * perPage, productCurrent * perPage).map((product) => (
             <li
               key={product.productId}
               className={COVERAGE_TONE[product.coverage]}
@@ -238,43 +266,57 @@ export function MenuStockDiagnosis({
             </li>
           ))}
         </ul>
+        <MsdPager page={productCurrent} pages={productPages} onPage={setProductPage} />
+        </div>
+        {data.ingredients.length > 0 ? (
+          <section className="msd__ingredients">
+            <h3>{t("inventory.stockDiagnosis.buyUnlocks")}</h3>
+            <ul>
+              {data.ingredients
+                .slice((buyCurrent - 1) * buyPerPage, buyCurrent * buyPerPage)
+                .map((ingredient) => (
+                  <li key={ingredient.ingredientId}>
+                    <div>
+                      <strong>{ingredient.name}</strong>
+                      <em>
+                        {quantity(ingredient.currentStock, ingredient.unit)} ·{" "}
+                        {t("inventory.stockDiagnosis.min")}{" "}
+                        {quantity(ingredient.minimumStock, ingredient.unit)}
+                      </em>
+                    </div>
+                    <p>
+                      {ingredient.supports.length === 0
+                        ? t("inventory.stockDiagnosis.noDependents")
+                        : t("inventory.stockDiagnosis.supports", {
+                            count: ingredient.supports.length,
+                            list: ingredient.supports
+                              .map(
+                                (item) =>
+                                  item.name +
+                                  (item.publishedOn.length > 0
+                                    ? ` (${item.publishedOn.join(", ")})`
+                                    : ""),
+                              )
+                              .join(", "),
+                          })}
+                    </p>
+                    {onBuyIngredient && (
+                      <button
+                        type="button"
+                        className="msd__fix"
+                        onClick={() => onBuyIngredient(ingredient.ingredientId)}
+                      >
+                        {t("inventory.center.ops.buy")}
+                      </button>
+                    )}
+                  </li>
+                ))}
+            </ul>
+            <MsdPager page={buyCurrent} pages={buyPages} onPage={setBuyPage} />
+          </section>
+        ) : null}
+        </div>
       )}
-
-      {data.ingredients.length > 0 ? (
-        <section className="msd__ingredients">
-          <h3>{t("inventory.stockDiagnosis.buyUnlocks")}</h3>
-          <ul>
-            {data.ingredients.map((ingredient) => (
-              <li key={ingredient.ingredientId}>
-                <div>
-                  <strong>{ingredient.name}</strong>
-                  <em>
-                    {quantity(ingredient.currentStock, ingredient.unit)} ·{" "}
-                    {t("inventory.stockDiagnosis.min")}{" "}
-                    {quantity(ingredient.minimumStock, ingredient.unit)}
-                  </em>
-                </div>
-                <p>
-                  {ingredient.supports.length === 0
-                    ? t("inventory.stockDiagnosis.noDependents")
-                    : t("inventory.stockDiagnosis.supports", {
-                        count: ingredient.supports.length,
-                        list: ingredient.supports
-                          .map(
-                            (item) =>
-                              item.name +
-                              (item.publishedOn.length > 0
-                                ? ` (${item.publishedOn.join(", ")})`
-                                : ""),
-                          )
-                          .join(", "),
-                      })}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
 
       <DialogPresence>{guiding ? (
         <GuidedRecipeDialog
@@ -284,5 +326,39 @@ export function MenuStockDiagnosis({
         />
       ) : null}</DialogPresence>
     </section>
+  );
+}
+
+function MsdPager({
+  page,
+  pages,
+  onPage,
+}: {
+  page: number;
+  pages: number;
+  onPage: (page: number) => void;
+}) {
+  const { t } = useTranslation();
+  if (pages <= 1) return null;
+  return (
+    <div className="inv2-pager">
+      <button
+        type="button"
+        aria-label={t("inventory.workspace.previous")}
+        disabled={page <= 1}
+        onClick={() => onPage(page - 1)}
+      >
+        <ChevronLeft size={16} />
+      </button>
+      <span>{t("inventory.workspace.page", { page, pages })}</span>
+      <button
+        type="button"
+        aria-label={t("inventory.workspace.next")}
+        disabled={page >= pages}
+        onClick={() => onPage(page + 1)}
+      >
+        <ChevronRight size={16} />
+      </button>
+    </div>
   );
 }

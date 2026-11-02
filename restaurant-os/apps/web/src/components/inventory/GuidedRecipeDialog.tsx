@@ -78,6 +78,7 @@ export function GuidedRecipeDialog({
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const focusNext = useRef<string | null>(null);
+  const [linePage, setLinePage] = useState(1);
 
   const ingredientsQuery = useQuery({
     queryKey: ["ingredients", "guided-recipe"],
@@ -121,6 +122,9 @@ export function GuidedRecipeDialog({
     }))
     .sort((left, right) => left.sales - right.sales)[0];
 
+  const linesPerPage = 3;
+  const linePages = Math.max(1, Math.ceil(computed.length / linesPerPage));
+  const lineCurrent = Math.min(linePage, linePages);
   const term = search.trim().toLocaleLowerCase();
   const shelf = ingredients
     .filter(
@@ -128,7 +132,7 @@ export function GuidedRecipeDialog({
         !lines.some((line) => line.ingredientId === item.id) &&
         (!term || item.name.toLocaleLowerCase().includes(term)),
     )
-    .slice(0, 14);
+    .slice(0, 10);
 
   function addIngredient(ingredient: Ingredient) {
     focusNext.current = ingredient.id;
@@ -141,6 +145,7 @@ export function GuidedRecipeDialog({
       },
     ]);
     setSearch("");
+    setLinePage(Math.ceil((lines.length + 1) / linesPerPage));
   }
   function updateLine(ingredientId: string, patch: Partial<RecipeLine>) {
     setLines((previous) =>
@@ -234,7 +239,7 @@ export function GuidedRecipeDialog({
 
             {computed.length > 0 && (
               <ul className="grd__lines">
-                {computed.map(({ line, ingredient, parsed, valid }) => {
+                {computed.slice((lineCurrent - 1) * linesPerPage, lineCurrent * linesPerPage).map(({ line, ingredient, parsed, valid }) => {
                   const small = smallUnitOf(ingredient.unit);
                   const shownUnit = line.small && small ? small : ingredient.unit;
                   return (
@@ -355,6 +360,25 @@ export function GuidedRecipeDialog({
                   );
                 })}
               </ul>
+            )}
+            {linePages > 1 && (
+              <div className="inv2-pager">
+                <button
+                  aria-label={t("inventory.workspace.previous")}
+                  disabled={lineCurrent <= 1}
+                  onClick={() => setLinePage(lineCurrent - 1)}
+                >
+                  ‹
+                </button>
+                <span>{t("inventory.workspace.page", { page: lineCurrent, pages: linePages })}</span>
+                <button
+                  aria-label={t("inventory.workspace.next")}
+                  disabled={lineCurrent >= linePages}
+                  onClick={() => setLinePage(lineCurrent + 1)}
+                >
+                  ›
+                </button>
+              </div>
             )}
 
             <div className="grd__shelf">
