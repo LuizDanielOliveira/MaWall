@@ -637,11 +637,23 @@ const PAYMENTS_DIR = join(__dirname, '..', 'payments');
  *      `providerCauses` — status HTTP, codigos e nome do campo, sem texto livre.
  *   4. `payment-charges.service.ts`: o rotulo do log das causas vira
  *      `provider-causes` (servia so ao Mercado Pago).
+ *
+ * REPINADO EM 02/11/2026: `676cd0f9…` → `003efdc3…`, 78 arquivos. Pedido do
+ * dono no chat ("precisa funcionar producao!!"; chamado PagBank 1473478098, que
+ * cobrou `type` em `payment_method`). Medido no sandbox do PagBank em 02/11. O DIFF:
+ *
+ *   1. `pagbank-account.client.ts`: o Pix da conta do restaurante sai como
+ *      cobranca `type: PIX`; o cartao leva `items` (sem eles, 400 no sandbox).
+ *   2. `pagseguro.client.ts`: `pixOrderPayment` sobrescrevivel (a conta global
+ *      segue em `qr_codes`), leitura do QR em `charges[]`, `items` no corpo e
+ *      nome do item na parede de PCI; falha de estorno leva `providerCauses`.
+ *   3. `pagbank-account.client.ts`: comprador nunca com o e-mail do vendedor
+ *      (40002 no sandbox); sem e-mail do cliente vai o de preenchimento.
  */
 const PAYMENTS_MANIFEST = {
   // Escopo revisto em 01/11/2026; autorizacao e provas no cabecalho e registro.
   files: 78,
-  sha256: '676cd0f9b31ef5ddba8bf02fa954a8e3cfb167be5cda1928e67b1af3d631a3a6',
+  sha256: '003efdc372e9f90d44950e180bdb65b6b551761ca2593eebd5f194441b74e952',
 };
 
 function paymentsManifest(): { rows: string[]; text: string } {

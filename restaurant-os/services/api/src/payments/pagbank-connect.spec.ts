@@ -56,12 +56,21 @@ describe('PagBank por conta — cobranca', () => {
     const http = new FakeHttp(() => ({
       status: 201,
       body: {
+        // Forma medida no sandbox em 02/11/2026.
         id: 'ORDE_1',
-        qr_codes: [
+        charges: [
           {
-            text: '00020101...',
-            expiration_date: '2026-10-31T23:00:00-03:00',
-            links: [{ media: 'image/png', href: 'https://qr.png' }],
+            id: 'CHAR_1',
+            status: 'WAITING',
+            payment_method: {
+              type: 'PIX',
+              pix: { expiration_date: '2026-10-31T23:00:00Z' },
+            },
+            links: [
+              { rel: 'SELF', media: 'application/json', href: 'https://x' },
+              { rel: 'QRCODE.PNG', media: 'image/png', href: 'https://qr.png' },
+            ],
+            qr_code: { id: 'QRCO_1', text: '00020101...' },
           },
         ],
       },
@@ -81,6 +90,8 @@ describe('PagBank por conta — cobranca', () => {
     expect(charge).toMatchObject({
       providerChargeId: 'ORDE_1',
       qrText: '00020101...',
+      qrImageUrl: 'https://qr.png',
+      expiresAtIso: '2026-10-31T23:00:00Z',
       accountRef: 'ACCO_RESTAURANTE',
     });
     const [req] = http.requests;
@@ -90,11 +101,23 @@ describe('PagBank por conta — cobranca', () => {
       reference_id: 'charge-1',
       customer: {
         name: 'Maria',
-        email: 'caixa@restaurante.com.br',
+        // Nunca o e-mail do vendedor: 400 (40002) medido no sandbox.
+        email: 'pagador@mawall.com.br',
         tax_id: '12345678000199',
       },
+      charges: [
+        {
+          reference_id: 'charge-1',
+          amount: { value: 4590, currency: 'BRL' },
+          payment_method: {
+            type: 'PIX',
+            pix: { expiration_date: '2026-10-31T23:00:00Z' },
+          },
+        },
+      ],
       notification_urls: [CREDENCIAL.notificationUrl],
     });
+    expect(corpo(req)).not.toHaveProperty('qr_codes');
   });
 
   it('sem identidade do titular nada sai do processo', async () => {
@@ -174,9 +197,9 @@ describe('PagBank por conta — cobranca', () => {
     expect(cobranca.payment_method.soft_descriptor.length).toBeLessThanOrEqual(
       17,
     );
-    // E-mail de preenchimento nosso nao vai como se fosse do cliente.
+    // Sem e-mail do cliente, nunca o do vendedor: 400 (40002) medido no sandbox.
     expect((enviado.customer as Record<string, unknown>).email).toBe(
-      'caixa@restaurante.com.br',
+      'pagador@mawall.com.br',
     );
   });
 
@@ -264,6 +287,75 @@ describe('PagBank por conta — cobranca', () => {
     await expect(card.findChargeByReference()).rejects.toBeInstanceOf(
       IntegrationAdapterError,
     );
+  });
+});
+
+describe('PagBank — e-mail do comprador', () => {
+  const cliente = () =>
+    new PagBankAccountClient(
+      CREDENCIAL,
+      new FakeHttp(() => ({ status: 201, body: {} })),
+    );
+
+  it('o e-mail do cliente vai como ele informou', () => {
+    expect(cliente().buyerEmail('maria@cliente.com')).toBe('maria@cliente.com');
+  });
+
+  it('sem e-mail, ou com o do vendedor, vai o de preenchimento', () => {
+    expect(cliente().buyerEmail(null)).toBe('pagador@mawall.com.br');
+    expect(cliente().buyerEmail(' ')).toBe('pagador@mawall.com.br');
+    expect(cliente().buyerEmail(CREDENCIAL.accountEmail?.toUpperCase())).toBe(
+      'pagador@mawall.com.br',
+    );
+  });
+});
+
+describe('PagBank — itens do cartao', () => {
+  async function itensEnviados(
+    amountCents: number,
+    items?: { title: string; quantity: number; unitPriceCents: number }[],
+  ) {
+    const http = new FakeHttp(() => ({
+      status: 201,
+      body: { id: 'ORDE_3', charges: [{ id: 'CHAR_3', status: 'WAITING' }] },
+    }));
+    await new PagBankCardProvider(
+      new PagBankAccountClient(CREDENCIAL, http),
+    ).createCardCharge({
+      referenceId: 'charge-3',
+      amountCents,
+      cardToken: 'blob-cifrado',
+      installments: 1,
+      idempotencyKey: 'charge-3',
+      ...(items ? { items } : {}),
+    } as never);
+    return corpo(http.requests[0]).items;
+  }
+
+  it('a cesta que fecha o valor vai como esta', async () => {
+    expect(
+      await itensEnviados(3000, [
+        { title: 'Pizza', quantity: 2, unitPriceCents: 1000 },
+        { title: 'Suco', quantity: 1, unitPriceCents: 1000 },
+      ]),
+    ).toEqual([
+      { name: 'Pizza', quantity: 2, unit_amount: 1000 },
+      { name: 'Suco', quantity: 1, unit_amount: 1000 },
+    ]);
+  });
+
+  it('com entrega ou cupom a conta nao fecha: vai uma linha com o total', async () => {
+    expect(
+      await itensEnviados(3700, [
+        { title: 'Pizza', quantity: 3, unitPriceCents: 1000 },
+      ]),
+    ).toEqual([{ name: 'Pedido', quantity: 1, unit_amount: 3700 }]);
+  });
+
+  it('sem itens o pedido nao sai sem `items`, que o PagBank exige', async () => {
+    expect(await itensEnviados(1000)).toEqual([
+      { name: 'Pedido', quantity: 1, unit_amount: 1000 },
+    ]);
   });
 });
 
