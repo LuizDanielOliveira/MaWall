@@ -11,6 +11,7 @@
 
 .msd--state {
   display: grid;
+  align-content: start;
   gap: 0.35rem;
   padding: 1.5rem;
   border-radius: var(--ros-radius-md, 12px);
@@ -26,6 +27,7 @@
 
 .msd__retry {
   justify-self: start;
+  min-height: 44px;
   padding: 0.4rem 0.8rem;
   border-radius: var(--ros-radius-sm, 8px);
   border: 1px solid var(--ros-border);
@@ -423,6 +425,10 @@
 }
 
 .grd__head button {
+  min-width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
   padding: 0.3rem;
   border: 0;
   border-radius: var(--ros-radius-sm, 8px);
@@ -468,6 +474,7 @@
 }
 
 .grd__btn {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -492,69 +499,253 @@
   cursor: not-allowed;
 }
 
+.grd__progress {
+  position: relative;
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ros-surface-2);
+}
+.grd__progress i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ros-brand-action);
+  transform-origin: left center;
+  transition: transform var(--ros-duration-context) var(--ros-ease-enter);
+}
+.grd__step {
+  animation: grd-in var(--ros-duration-context) var(--ros-ease-enter) both;
+}
+.grd__options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.grd__option {
+  min-height: 7.5rem;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 0.25rem;
+  padding: 0.9rem 1rem;
+  border: 1.5px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg, 16px);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-base) var(--ros-ease-enter);
+}
+.grd__option:hover {
+  border-color: var(--ros-brand-action);
+  transform: translateY(-2px);
+}
+.grd__option:active {
+  transform: scale(0.98);
+}
+.grd__option svg {
+  color: var(--ros-brand-action);
+}
+.grd__option strong {
+  font-size: 0.95rem;
+}
+.grd__option small {
+  color: var(--ros-text-soft);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
 .grd__lines {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.4rem;
+  gap: 0.5rem;
 }
-
-.grd__lines li {
+.grd__line {
   display: grid;
-  grid-template-columns: 1fr 5.5rem 2.5rem auto;
+  gap: 0.45rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--ros-radius-lg, 14px);
+  background: var(--ros-surface-2);
+  animation: grd-in var(--ros-duration-context) var(--ros-ease-enter) both;
+}
+.grd__line-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.92rem;
+}
+.grd__amount {
+  display: flex;
   align-items: center;
   gap: 0.4rem;
 }
-
-.grd__lines select,
-.grd__lines input {
-  width: 100%;
-  padding: 0.45rem 0.55rem;
-  border-radius: var(--ros-radius-sm, 8px);
+.grd__amount input {
+  width: 6.5rem;
+  min-height: 48px;
+  padding: 0 0.7rem;
   border: 1px solid var(--ros-border);
-  background: var(--ros-surface-2);
+  border-radius: var(--ros-radius-sm, 10px);
+  background: var(--ros-surface);
   color: var(--ros-text);
-  font-family: var(--ros-font-ui);
-  font-size: 0.85rem;
-}
-
-.grd__lines input {
-  font-family: var(--ros-font-mono);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-/* Unidade lida do insumo, nunca digitada: deixar o operador escrever "g" para
-   um insumo cadastrado em "kg" erraria a baixa por mil. */
-.grd__unit {
-  font-family: var(--ros-font-mono);
-  font-size: 0.76rem;
-  color: var(--ros-text-soft);
+  font-family: var(--ros-font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
   text-align: center;
 }
-
+.grd__unit-toggle {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--ros-surface);
+}
+.grd__unit-toggle button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-weight: 650;
+  cursor: pointer;
+  transition: background var(--ros-duration-fast) var(--ros-ease-standard);
+}
+.grd__unit-toggle button.is-active {
+  background: var(--ros-text);
+  color: var(--ros-surface);
+}
+.grd__unit {
+  font-size: 0.9rem;
+}
+.grd__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.grd__presets button {
+  min-height: 44px;
+  padding: 0 0.7rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill, 999px);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+.grd__presets button:active {
+  transform: scale(0.95);
+}
+.grd__line-note {
+  color: var(--ros-text-soft);
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
 .grd__remove {
-  padding: 0.3rem;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
   border: 0;
   border-radius: var(--ros-radius-sm, 8px);
   background: transparent;
   color: var(--ros-text-soft);
   cursor: pointer;
 }
-
+.grd__shelf {
+  display: grid;
+  gap: 0.45rem;
+}
+.grd__search {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm, 10px);
+  background: var(--ros-surface-2);
+  color: var(--ros-text-soft);
+}
+.grd__search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  border: 0;
+  background: transparent;
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.9rem;
+}
+.grd__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
 .grd__add {
-  justify-self: start;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.35rem 0.6rem;
+  padding: 0 0.75rem;
   border-radius: var(--ros-radius-pill, 999px);
   border: 1px dashed var(--ros-border);
   background: transparent;
-  color: var(--ros-text-soft);
-  font-size: 0.78rem;
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  font-size: 0.82rem;
   cursor: pointer;
+}
+.grd__summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  animation: grd-in var(--ros-duration-context) var(--ros-ease-enter) both;
+}
+.grd__summary > div {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--ros-radius-sm, 10px);
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+.grd__summary small {
+  font-size: 0.74rem;
+  line-height: 1.3;
+}
+.grd__summary strong {
+  font-family: var(--ros-font-display);
+  font-size: 1.1rem;
+}
+@keyframes grd-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grd__step,
+  .grd__line,
+  .grd__summary {
+    animation: none;
+  }
+  .grd__progress i,
+  .grd__option,
+  .grd__unit-toggle button,
+  .grd__presets button {
+    transition: none;
+  }
 }
 
 .grd__error {
@@ -564,8 +755,9 @@
 }
 
 @media (max-width: 560px) {
-  .grd__lines li {
-    grid-template-columns: 1fr 4.5rem 2rem auto;
+  .grd__options,
+  .grd__summary {
+    grid-template-columns: 1fr;
   }
 
   .grd__btn {

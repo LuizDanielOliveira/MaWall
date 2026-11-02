@@ -362,3 +362,158 @@ test("mudar os gramas na aba Usado em preserva o resto da ficha e o modo de prep
     client.clear();
   }
 });
+
+test("perdas recentes: conta so 30 dias e aponta o motivo que se repete", () => {
+  const { wasteInsights } = quantity;
+  const now = Date.parse("2026-11-02T12:00:00Z");
+  const result = wasteInsights(
+    [
+      { reason: "EXPIRED", costCents: 500, createdAt: "2026-11-01T12:00:00Z" },
+      { reason: "EXPIRED", costCents: 300, createdAt: "2026-10-20T12:00:00Z" },
+      { reason: "SPILLAGE", costCents: 100, createdAt: "2026-10-30T12:00:00Z" },
+      { reason: "SPILLAGE", costCents: 900, createdAt: "2026-08-01T12:00:00Z" },
+    ],
+    now,
+  );
+  assert.deepEqual(result, {
+    count: 3,
+    totalCents: 900,
+    topReason: "EXPIRED",
+    topCount: 2,
+  });
+});
+
+test("perda: atalho de porcao, sugestao de observacao, prejuizo e aviso de minimo", async () => {
+  const saved = [];
+  const details = {
+    ...tomate,
+    stockMovements: [],
+    recipeItems: [
+      {
+        id: "line",
+        quantity: 0.08,
+        recipe: { product: { id: "pizza", name: "Pizza" } },
+      },
+    ],
+    wasteRecords: [
+      { id: "a", reason: "OTHER", costCents: 100, quantity: 1, createdAt: new Date().toISOString() },
+      { id: "b", reason: "OTHER", costCents: 200, quantity: 1, createdAt: new Date().toISOString() },
+    ],
+  };
+  const view = await mount(StockActionDialog, {
+    mode: "waste",
+    ingredients: [tomate],
+    initialIngredientId: "tomate",
+    details,
+    saving: false,
+    onSave: async (payload) => {
+      saved.push(payload);
+      return true;
+    },
+    onClose() {},
+  });
+  try {
+    const form = document.body.querySelector(".inventory-form");
+    assert.match(form.textContent, /waste\.pattern:2/);
+    const portion = [...form.querySelectorAll(".inv-waste-quick button")].find(
+      (button) => button.textContent.includes("onePortion"),
+    );
+    await click(portion);
+    assert.equal(form.querySelector("[data-inventory-qty]").value, "80");
+    assert.match(form.textContent, /waste\.loss/);
+    assert.match(form.textContent, /money:288/);
+    assert.match(form.textContent, /belowMinimum/);
+    await click(form.querySelector('.inv-waste-types [aria-pressed="true"]'));
+    assert.equal(form.querySelector(".inv-waste-notes"), null);
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    assert.equal(saved.length, 0, "observacao continua obrigatoria");
+    await input(form.querySelector("textarea"), "Caiu no chao");
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    assert.equal(saved[0].quantity, 0.08);
+    assert.equal(saved[0].reason, "Caiu no chao");
+  } finally {
+    await view.unmount();
+  }
+});
+
+test("cadastro guiado: toca no ingrediente, digita em gramas e grava na unidade do insumo", async () => {
+  const writes = [];
+  const { GuidedRecipeDialog } = loadComponent(
+    "components/inventory/GuidedRecipeDialog.tsx",
+    {
+      ...common,
+      "../../ui/dialog-presence": {
+        DialogSurface: ({ children, as: _as, ...props }) =>
+          React.createElement("div", props, children),
+      },
+      "../../lib/api": {
+        api: {
+          ingredients: async (_token, query) => ({
+            data: [tomate, { ...ovo, isActive: false }],
+            total: 2,
+            page: query.page,
+            limit: 200,
+          }),
+          updateProductRecipe: async (_token, productId, body) => {
+            writes.push({ productId, body });
+            return {};
+          },
+        },
+      },
+    },
+  );
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
+  let closed = 0;
+  const view = await mount(
+    GuidedRecipeDialog,
+    {
+      token: "test",
+      product: { productId: "pizza", name: "Pizza", channels: [] },
+      onClose: () => closed++,
+    },
+    (child) => React.createElement(QueryClientProvider, { client }, child),
+  );
+  try {
+    await click(view.element.querySelector(".grd__option"));
+    const save = () => view.element.querySelector(".grd__btn.is-primary");
+    assert.equal(save().disabled, true, "ficha vazia nao salva");
+    await waitFor(() => view.element.querySelector(".grd__chips"));
+    assert.equal(
+      view.element.querySelectorAll(".grd__chips button").length,
+      1,
+      "ingrediente inativo fica de fora",
+    );
+    await click(view.element.querySelector(".grd__chips button"));
+    const amount = view.element.querySelector(".grd__amount input");
+    assert.equal(document.activeElement, amount);
+    assert.equal(
+      view.element.querySelector(".grd__unit-toggle .is-active").textContent,
+      "g",
+      "insumo em kg abre em gramas",
+    );
+    await input(amount, "30");
+    assert.equal(save().disabled, false);
+    assert.match(view.element.querySelector(".grd__summary").textContent, /money:108/);
+    await input(amount, "abc");
+    assert.equal(save().disabled, true, "texto invalido nao salva");
+    await click(view.element.querySelectorAll(".grd__presets button")[2]);
+    assert.equal(amount.value, "50");
+    await click(save());
+    await waitFor(() => closed === 1);
+    assert.deepEqual(writes, [
+      {
+        productId: "pizza",
+        body: { items: [{ ingredientId: "tomate", quantity: 0.05 }] },
+      },
+    ]);
+  } finally {
+    await view.unmount();
+    client.clear();
+  }
+});

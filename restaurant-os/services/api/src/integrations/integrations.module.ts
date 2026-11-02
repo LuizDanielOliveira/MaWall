@@ -60,6 +60,7 @@ import { ChannelScheduledOrdersService } from './channel-scheduled-orders.servic
 import { ChannelShippingController } from './channel-shipping.controller';
 import { ChannelShippingService } from './channel-shipping.service';
 import { ChannelOrdersController } from './channel-orders.controller';
+import { MenuStockController } from './menu-stock.controller';
 import { MenuStockService } from './menu-stock.service';
 import { IntegrationsController } from './integrations.controller';
 import { IntegrationsPlatformController } from './integrations-platform.controller';
@@ -83,6 +84,7 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
   controllers: [
     IntegrationsController,
     IntegrationsPlatformController,
+    MenuStockController,
     ChannelOrdersController,
     CatalogPublicationController,
     CatalogCommandResolutionController,

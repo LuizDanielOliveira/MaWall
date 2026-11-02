@@ -71,6 +71,7 @@ import {
   getInventoryErrorMessage,
   movementLabel,
   unitLabel,
+  wasteReasonLabel,
 } from "./inventory.utils";
 import {
   MIN_QUANTITY,
@@ -83,6 +84,7 @@ import {
   salesPossible,
   smallUnitOf,
   upsertRecipeItem,
+  wasteInsights,
   weightedAverageCents,
 } from "./inventory-quantity";
 import {
@@ -1497,6 +1499,7 @@ export function InventoryCenter({
               mode={dialog.mode}
               ingredients={ingredients}
               initialIngredientId={dialog.ingredientId}
+              details={detailQuery.data ?? null}
               saving={saving}
               onSave={saveStockAction}
               onClose={() => setDialog(null)}
@@ -1870,6 +1873,9 @@ function IngredientDetailPanel({
           ) : (
             <p>{t("inventory.center.detail.noMovements")}</p>
           )}
+          {detail?.wasteRecords?.length ? (
+            <WasteSection ingredient={detail} />
+          ) : null}
           <button
             type="button"
             className="inventory-detail-link"
@@ -1880,6 +1886,51 @@ function IngredientDetailPanel({
         </div>
       )}
     </aside>
+  );
+}
+
+function WasteSection({ ingredient }: { ingredient: IngredientDetail }) {
+  const { t } = useTranslation();
+  const insights = wasteInsights(ingredient.wasteRecords);
+  return (
+    <section className="inventory-waste">
+      <header className="inventory-history-head">
+        <strong>{t("inventory.center.waste.title")}</strong>
+        {insights.count > 0 && (
+          <span>
+            {t("inventory.center.waste.total", {
+              count: insights.count,
+              amount: formatInventoryMoney(insights.totalCents),
+            })}
+          </span>
+        )}
+      </header>
+      {insights.topReason && insights.topCount >= 2 && (
+        <p className="inventory-waste-tip">
+          {t("inventory.center.waste.tip", {
+            reason: wasteReasonLabel[insights.topReason],
+            count: insights.topCount,
+          })}
+        </p>
+      )}
+      <ul className="inventory-history">
+        {ingredient.wasteRecords.slice(0, 5).map((record) => (
+          <li key={record.id}>
+            <span className="inventory-movement-chip is-waste">
+              {wasteReasonLabel[record.reason]}
+            </span>
+            <strong className="is-negative">
+              {formatInventoryMoney(record.costCents)}
+            </strong>
+            <small>
+              {readableQuantity(record.quantity, ingredient.unit)} ·{" "}
+              {formatDateTime(record.createdAt)}
+              {record.note ? ` · ${record.note}` : ""}
+            </small>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

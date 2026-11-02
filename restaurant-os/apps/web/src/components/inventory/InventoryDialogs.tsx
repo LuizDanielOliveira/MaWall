@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type {
   Ingredient,
+  IngredientDetail,
   IngredientInput,
   Supplier,
   UnitOfMeasure,
@@ -33,7 +34,10 @@ import {
   portionDisplay,
   purchaseCalc,
   quantityFromInput,
+  roundQuantity,
+  salesPossible,
   smallUnitOf,
+  wasteInsights,
   weightedAverageCents,
   type PriceMode,
 } from "./inventory-quantity";
@@ -42,6 +46,13 @@ import { useWorkspaceNavigationGuard } from "../../ui/use-workspace-navigation-g
 
 const units = Object.keys(unitLabel) as UnitOfMeasure[];
 const wasteReasons = Object.keys(wasteReasonLabel) as WasteReason[];
+const wasteNoteKeys: Partial<Record<WasteReason, string[]>> = {
+  EXPIRED: ["expiredDate", "expiredFridge"],
+  DAMAGED: ["damagedArrived", "damagedPackage"],
+  PRODUCTION_ERROR: ["productionBurned", "productionWrong"],
+  CUSTOMER_RETURN: ["returnDish"],
+  SPILLAGE: ["spillFloor", "spillDropped"],
+};
 
 function readable(value: number, unit: UnitOfMeasure) {
   const shown = portionDisplay(value, unit);
@@ -363,6 +374,7 @@ export function StockActionDialog({
   mode,
   ingredients,
   initialIngredientId,
+  details,
   saving,
   onSave,
   onClose,
@@ -370,6 +382,8 @@ export function StockActionDialog({
   mode: StockActionMode;
   ingredients: Ingredient[];
   initialIngredientId?: string | null;
+  /** Ficha e perdas do insumo aberto no painel, quando ja carregaram. */
+  details?: IngredientDetail | null;
   saving: boolean;
   onSave: (input: {
     mode: StockActionMode;
@@ -409,6 +423,7 @@ export function StockActionDialog({
     ) : (
       <Trash2 size={18} />
     );
+  const matching = details?.id === ingredientId ? details : null;
   const unit = selected?.unit ?? null;
   const amount = unit
     ? quantityFromInput(quantity, unit, small).base
@@ -472,11 +487,39 @@ export function StockActionDialog({
         strong: true,
       });
       rows.push({
-        label: t("inventory.dialogs.calc.leaves"),
+        label:
+          mode === "waste"
+            ? t("inventory.dialogs.waste.loss")
+            : t("inventory.dialogs.calc.leaves"),
         value: formatCurrency(lineTotalCents(amount, selected.averageCostCents)),
+        strong: mode === "waste",
       });
+      if (mode === "waste" && matching?.recipeItems.length) {
+        // O prato que mais vende nao e conhecido aqui: mostra o mais afetado.
+        const impact = matching.recipeItems
+          .map((item) => ({
+            name: item.recipe.product.name,
+            lost:
+              salesPossible(selected.currentStock, item.quantity) -
+              salesPossible(selected.currentStock - amount, item.quantity),
+          }))
+          .sort((left, right) => right.lost - left.lost)[0];
+        if (impact.lost > 0) {
+          rows.push({
+            label: t("inventory.dialogs.waste.salesLost", {
+              name: impact.name,
+            }),
+            value: t("inventory.dialogs.waste.salesLostValue", {
+              count: impact.lost,
+            }),
+          });
+        }
+      }
     }
   }
+  const remaining =
+    selected && amount > 0 ? selected.currentStock - amount : null;
+  const insights = matching ? wasteInsights(matching.wasteRecords ?? []) : null;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -608,26 +651,125 @@ export function StockActionDialog({
               </label>
             </div>
           )}
+          {mode === "waste" && selected && unit && (
+            <div className="inv-waste-quick is-wide">
+              <span>{t("inventory.dialogs.waste.quick")}</span>
+              <div>
+                {selected.currentStock > 0 && (
+                  <button
+                    type="button"
+                    data-inventory-dirty
+                    onClick={() => {
+                      setSmall(false);
+                      setQuantity(String(selected.currentStock));
+                    }}
+                  >
+                    {t("inventory.dialogs.waste.wholeBalance", {
+                      quantity: readable(selected.currentStock, unit),
+                    })}
+                  </button>
+                )}
+                {(matching?.recipeItems ?? []).slice(0, 3).map((item) => {
+                  const smallUnit = smallUnitOf(unit);
+                  const useSmall = Boolean(smallUnit) && item.quantity < 1;
+                  return (
+                    <button
+                      type="button"
+                      key={item.id}
+                      data-inventory-dirty
+                      onClick={() => {
+                        setSmall(useSmall);
+                        setQuantity(
+                          String(
+                            useSmall
+                              ? roundQuantity(item.quantity * 1000)
+                              : item.quantity,
+                          ),
+                        );
+                      }}
+                    >
+                      {t("inventory.dialogs.waste.onePortion", {
+                        name: item.recipe.product.name,
+                        quantity: readable(item.quantity, unit),
+                      })}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {mode === "waste" && (
-            <label>
-              {t("inventory.dialogs.stock.wasteType")}
-              <select
-                value={wasteReason}
-                onChange={(event) =>
-                  setWasteReason(event.target.value as WasteReason)
-                }
-              >
+            <div className="inv-waste-types is-wide">
+              <span>{t("inventory.dialogs.stock.wasteType")}</span>
+              <div role="group" aria-label={t("inventory.dialogs.stock.wasteType")}>
                 {wasteReasons.map((value) => (
-                  <option key={value} value={value}>
+                  <button
+                    type="button"
+                    key={value}
+                    data-inventory-dirty
+                    className={wasteReason === value ? "is-active" : ""}
+                    aria-pressed={wasteReason === value}
+                    onClick={() => setWasteReason(value)}
+                  >
                     {wasteReasonLabel[value]}
-                  </option>
+                  </button>
                 ))}
-              </select>
-            </label>
+              </div>
+            </div>
           )}
           <CalcRows rows={rows} />
+          {mode !== "in" && mode !== "adjust" && remaining !== null && selected && unit && (
+            remaining < 0 ? (
+              <p className="inv-hint is-warning is-wide" role="status">
+                {t("inventory.dialogs.waste.aboveBalance")}
+              </p>
+            ) : remaining === 0 ? (
+              <p className="inv-hint is-warning is-wide" role="status">
+                {t("inventory.dialogs.waste.zeroes")}
+              </p>
+            ) : remaining < selected.minimumStock ? (
+              <p className="inv-hint is-warning is-wide" role="status">
+                {t("inventory.dialogs.waste.belowMinimum", {
+                  quantity: readable(selected.minimumStock, unit),
+                })}
+              </p>
+            ) : null
+          )}
+          {mode === "waste" && insights && insights.count >= 2 && (
+            <p className="inv-hint is-wide">
+              {t("inventory.dialogs.waste.pattern", {
+                count: insights.count,
+                amount: formatCurrency(insights.totalCents),
+              })}{" "}
+              {insights.topReason && insights.topCount >= 2
+                ? t("inventory.dialogs.waste.patternTop", {
+                    reason: wasteReasonLabel[insights.topReason],
+                    count: insights.topCount,
+                  })
+                : null}
+            </p>
+          )}
+          {mode === "waste" && (wasteNoteKeys[wasteReason] ?? []).length > 0 && (
+            <div className="inv-waste-notes is-wide">
+              {(wasteNoteKeys[wasteReason] ?? []).map((key) => {
+                const text = t(`inventory.dialogs.waste.notes.${key}`);
+                return (
+                  <button
+                    type="button"
+                    key={key}
+                    data-inventory-dirty
+                    onClick={() => setReason(text)}
+                  >
+                    {text}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <label className="is-wide">
-            {t("inventory.dialogs.stock.reason")}
+            {mode === "waste"
+              ? t("inventory.dialogs.waste.noteLabel")
+              : t("inventory.dialogs.stock.reason")}
             <textarea
               rows={2}
               value={reason}

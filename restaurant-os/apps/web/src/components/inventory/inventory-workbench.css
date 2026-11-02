@@ -1345,6 +1345,73 @@
   color: var(--ros-text-muted);
   font-size: 0.8125rem;
 }
+/* Perda */
+.inv-waste-quick,
+.inv-waste-types {
+  display: grid;
+  gap: 6px;
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+.inv-waste-quick > div,
+.inv-waste-types > div,
+.inv-waste-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.inv-waste-quick button,
+.inv-waste-types button,
+.inv-waste-notes button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition:
+    background var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+.inv-waste-quick button:active,
+.inv-waste-types button:active,
+.inv-waste-notes button:active {
+  transform: scale(0.97);
+}
+.inv-waste-types button.is-active {
+  border-color: var(--ros-warning-strong);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+.inv-waste-notes button {
+  border-style: dashed;
+  color: var(--ros-text-muted);
+}
+.inv-hint {
+  animation: inventory-rise var(--ros-duration-context) var(--ros-ease-enter) both;
+}
+.inventory-waste {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ros-border);
+}
+.inventory-waste .inventory-history-head span {
+  color: var(--ros-warning-strong);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.inventory-waste-tip {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
 @keyframes inventory-rise {
   from {
     opacity: 0;
@@ -1404,6 +1471,9 @@
   .inventory-pulse-bar button,
   .inventory-bar i,
   .inventory-detail-tabs button,
+  .inv-waste-quick button,
+  .inv-waste-types button,
+  .inv-waste-notes button,
   .supplier-expand svg {
     transition: none;
   }
@@ -1411,6 +1481,7 @@
   .inventory-detail-pane,
   .supplier-details,
   .inv-calc,
+  .inv-hint,
   .inventory-use-editor .inventory-use-save {
     animation: none;
   }

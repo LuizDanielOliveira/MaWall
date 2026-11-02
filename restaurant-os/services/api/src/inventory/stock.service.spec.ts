@@ -52,6 +52,21 @@ describe('StockService', () => {
     };
   }
 
+  it('leva a observacao da perda para o motivo da movimentacao', () => {
+    const { service } = createService();
+    const reason = (
+      service as unknown as {
+        wasteMovementReason(reason: string, note?: string | null): string;
+      }
+    ).wasteMovementReason.bind(service);
+
+    expect(reason('SPILLAGE', '  caiu no chao  ')).toBe(
+      'Derramamento: caiu no chao',
+    );
+    expect(reason('EXPIRED', '   ')).toBe('Produto vencido');
+    expect(reason('OTHER')).toBe('Outra perda');
+  });
+
   it('consumes each recipe ingredient proportionally to the delivered item', async () => {
     const { service } = createService();
     const tx = {
