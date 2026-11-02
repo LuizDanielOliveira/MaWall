@@ -16,16 +16,20 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Boxes,
+  ChevronDown,
   ClipboardList,
+  HelpCircle,
+  Minus,
   PackageCheck,
   PackagePlus,
   Pencil,
+  Plus,
   RefreshCcw,
+  Save,
   Search,
   Scale,
   ShoppingCart,
   Trash2,
-  TriangleAlert,
   Truck,
   Users,
   UtensilsCrossed,
@@ -44,6 +48,7 @@ import { MenuStockDiagnosis } from "./MenuStockDiagnosis";
 import {
   api,
   type Ingredient,
+  type IngredientDetail,
   type IngredientInput,
   type PurchaseOrder,
   type Supplier,
@@ -68,6 +73,19 @@ import {
   unitLabel,
 } from "./inventory.utils";
 import {
+  MIN_QUANTITY,
+  alternateDisplay,
+  balanceScale,
+  lineTotalCents,
+  portionDisplay,
+  quantityFromInput,
+  roundQuantity,
+  salesPossible,
+  smallUnitOf,
+  upsertRecipeItem,
+  weightedAverageCents,
+} from "./inventory-quantity";
+import {
   deriveRemoteDataState,
   oldestRemoteUpdate,
 } from "../../lib/remote-data-state";
@@ -91,7 +109,11 @@ type DialogState =
       ingredientId?: string | null;
     }
   | { type: "supplier"; supplier: Supplier | null }
-  | { type: "purchase"; initialLine?: PurchaseSeedLine }
+  | {
+      type: "purchase";
+      initialLine?: PurchaseSeedLine;
+      initialSupplierId?: string;
+    }
   | { type: "receive"; purchase: PurchaseOrder }
   | null;
 
@@ -142,6 +164,7 @@ export function InventoryCenter({
   const [movementIngredient, setMovementIngredient] = useState("");
   const [movementFrom, setMovementFrom] = useState("");
   const [detailOpen, setDetailOpen] = useState(false);
+  const [explainOpen, setExplainOpen] = useState(false);
   const [compact, setCompact] = useState(
     () => window.matchMedia("(max-width: 1100px)").matches,
   );
@@ -397,12 +420,65 @@ export function InventoryCenter({
         .length,
       out: ingredients.filter((ingredient) => ingredient.stockStatus === "OUT")
         .length,
+      ok: ingredients.filter((ingredient) => ingredient.stockStatus === "OK")
+        .length,
       value: ingredients.reduce(
         (total, ingredient) => total + ingredient.stockValueCents,
         0,
       ),
     }),
     [ingredients],
+  );
+
+  // O que ja foi pedido e nao chegou: evita comprar duas vezes o mesmo insumo.
+  // Rascunho (a IA gera) ainda nao foi pedido a ninguem: nao esta a caminho.
+  const onTheWay = useMemo(
+    () =>
+      inventorySignals.openPurchases.filter(
+        (purchase) => purchase.status !== "DRAFT",
+      ),
+    [inventorySignals.openPurchases],
+  );
+  const inbound = useMemo(() => {
+    const quantities = new Map<string, number>();
+    for (const purchase of onTheWay) {
+      for (const item of purchase.items) {
+        const missing = item.quantity - (item.receivedQuantity ?? 0);
+        if (missing > 0) {
+          quantities.set(
+            item.ingredientId,
+            roundQuantity((quantities.get(item.ingredientId) ?? 0) + missing),
+          );
+        }
+      }
+    }
+    return quantities;
+  }, [onTheWay]);
+  const restock = useMemo(
+    () =>
+      [...inventorySignals.critical, ...inventorySignals.low]
+        .sort(
+          (left, right) =>
+            (left.stockStatus === "OUT" ? 0 : 1) -
+              (right.stockStatus === "OUT" ? 0 : 1) ||
+            (right._count?.recipeItems ?? 0) - (left._count?.recipeItems ?? 0),
+        )
+        .slice(0, 8),
+    [inventorySignals.critical, inventorySignals.low],
+  );
+  const openPurchaseValue = onTheWay.reduce(
+    (total, purchase) =>
+      total +
+      purchase.items.reduce(
+        (sum, item) =>
+          sum +
+          lineTotalCents(
+            Math.max(item.quantity - (item.receivedQuantity ?? 0), 0),
+            item.unitCostCents,
+          ),
+        0,
+      ),
+    0,
   );
 
   async function refresh() {
@@ -464,6 +540,47 @@ export function InventoryCenter({
           ? t("inventory.center.toasts.ingredientUpdated")
           : t("inventory.center.toasts.ingredientCreated"),
       );
+      return true;
+    } catch (error) {
+      setMessageError(true);
+      setMessage(getInventoryErrorMessage(error));
+      return false;
+    } finally {
+      mutationPending.current = false;
+      setSaving(false);
+    }
+  }
+
+  /*
+   * A PUT da ficha troca a lista inteira. Le a ficha na hora de gravar e muda so
+   * a linha deste insumo: os outros ingredientes e o modo de preparo do prato
+   * nao podem sumir porque alguem acertou os gramas de presunto.
+   */
+  async function savePortion(
+    productId: string,
+    ingredientId: string,
+    quantity: number,
+  ) {
+    if (!token || !canManage || !authorityReady || mutationPending.current)
+      return false;
+    mutationPending.current = true;
+    setMessageError(false);
+    setSaving(true);
+    try {
+      const current = await api.productRecipe(token, productId);
+      await api.updateProductRecipe(token, productId, {
+        instructions: current.recipe?.instructions ?? null,
+        items: upsertRecipeItem(
+          (current.recipe?.items ?? []).map((item) => ({
+            ingredientId: item.ingredientId,
+            quantity: item.quantity,
+          })),
+          ingredientId,
+          quantity,
+        ),
+      });
+      await refresh();
+      setMessage(t("inventory.center.toasts.portionSaved"));
       return true;
     } catch (error) {
       setMessageError(true);
@@ -766,58 +883,121 @@ export function InventoryCenter({
           />
         </nav>
 
-        <div className="inventory-metrics">
-          <Metric
-            icon={<Boxes size={17} />}
-            value={metrics.total}
-            label={t("inventory.workspace.catalogCount")}
-            onClick={() => {
-              setTab("ingredients");
-              setStockFilter("ALL");
-              setSearch("");
-              setUnitFilter("ALL");
-            }}
-          />
-          <Metric
-            icon={<TriangleAlert size={17} />}
-            value={metrics.low}
-            label={t("inventory.center.metrics.belowMin")}
-            onClick={() => {
-              setTab("ingredients");
-              setStockFilter("LOW");
-              setSearch("");
-              setUnitFilter("ALL");
-            }}
-            tone="warning"
-          />
-          <Metric
-            icon={<PackageCheck size={17} />}
-            value={metrics.out}
-            label={t("inventory.center.metrics.outOfStock")}
-            onClick={() => {
-              setTab("ingredients");
-              setStockFilter("OUT");
-              setSearch("");
-              setUnitFilter("ALL");
-            }}
-            tone="danger"
-          />
-          <Metric
-            icon={<ShoppingCart size={17} />}
-            value={formatInventoryMoney(metrics.value)}
-            label={t("inventory.center.metrics.stockValue")}
-            tone="info"
-          />
-          <Metric
-            icon={<Truck size={17} />}
-            value={inventorySignals.openPurchases.length}
-            label={t("inventory.center.ops.openPurchases")}
+        <div className="inventory-pulse">
+          <div
+            className="inventory-pulse-bar"
+            role="group"
+            aria-label={t("inventory.center.balanceFilterAria")}
+          >
+            {(["OK", "LOW", "OUT"] as const).map((status) => {
+              const count =
+                status === "OK"
+                  ? metrics.ok
+                  : status === "LOW"
+                    ? metrics.low
+                    : metrics.out;
+              const active = tab === "ingredients" && stockFilter === status;
+              return (
+                <button
+                  type="button"
+                  key={status}
+                  className={`is-${status.toLocaleLowerCase()}${active ? " is-active" : ""}`}
+                  aria-pressed={active}
+                  style={{ flexGrow: Math.max(count, 1) }}
+                  onClick={() => {
+                    setTab("ingredients");
+                    setStockFilter(active ? "ALL" : status);
+                    setSearch("");
+                    setUnitFilter("ALL");
+                  }}
+                >
+                  <span>
+                    {
+                      {
+                        OK: t("inventory.center.stockStatus.ok"),
+                        LOW: t("inventory.center.stockStatus.low"),
+                        OUT: t("inventory.center.stockStatus.out"),
+                      }[status]
+                    }
+                  </span>
+                  <strong>{count}</strong>
+                </button>
+              );
+            })}
+          </div>
+          <div className="inventory-pulse-figure">
+            <small>{t("inventory.center.metrics.stockValue")}</small>
+            <strong>{formatInventoryMoney(metrics.value)}</strong>
+          </div>
+          <button
+            type="button"
+            className="inventory-pulse-figure"
             onClick={() => setTab("purchases")}
-          />
+          >
+            <small>{t("inventory.center.pulse.onTheWay")}</small>
+            <strong>{formatInventoryMoney(openPurchaseValue)}</strong>
+          </button>
         </div>
 
         {tab === "ingredients" && (
           <>
+            {restock.length > 0 && !ingredientQueryActive && (
+              <section
+                className="inventory-restock"
+                aria-label={t("inventory.center.ops.restockQueue")}
+              >
+                <h3>{t("inventory.center.ops.restockQueue")}</h3>
+                <ul>
+                  {restock.map((ingredient) => (
+                    <li
+                      key={ingredient.id}
+                      className={`is-${ingredient.stockStatus.toLocaleLowerCase()}`}
+                    >
+                      <button
+                        type="button"
+                        className="inventory-restock-open"
+                        onClick={() => {
+                          setSelectedIngredientId(ingredient.id);
+                          setDetailOpen(true);
+                        }}
+                      >
+                        <strong>{ingredient.name}</strong>
+                        <small>
+                          {inbound.has(ingredient.id)
+                            ? t("inventory.center.pulse.inbound", {
+                                quantity: readableQuantity(
+                                  inbound.get(ingredient.id) as number,
+                                  ingredient.unit,
+                                ),
+                              })
+                            : t("inventory.center.ops.currentVsMin", {
+                                current: readableQuantity(
+                                  ingredient.currentStock,
+                                  ingredient.unit,
+                                ),
+                                minimum: readableQuantity(
+                                  ingredient.minimumStock,
+                                  ingredient.unit,
+                                ),
+                              })}
+                        </small>
+                      </button>
+                      {canManage && (
+                        <button
+                          type="button"
+                          className="inventory-restock-buy"
+                          aria-label={`${t("inventory.center.ops.buy")}: ${ingredient.name}`}
+                          onClick={() => openPurchaseForIngredient(ingredient)}
+                        >
+                          <ShoppingCart size={15} />
+                          <span>{t("inventory.center.ops.buy")}</span>
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             <div className="inventory-toolbar">
               <label className="inventory-search">
                 <Search size={15} />
@@ -890,6 +1070,14 @@ export function InventoryCenter({
                     </strong>
                     <span>{t("inventory.center.sortedByNeed")}</span>
                   </div>
+                  <button
+                    type="button"
+                    className="inventory-explain-open"
+                    onClick={() => setExplainOpen(true)}
+                  >
+                    <HelpCircle size={15} />
+                    {t("inventory.center.explain.open")}
+                  </button>
                 </header>
                 {ingredientsQuery.isLoading ? (
                   <InventoryLoading
@@ -913,6 +1101,11 @@ export function InventoryCenter({
                       action={
                         canManage ? (
                           <div className="inventory-section-actions">
+                            <ol className="inventory-first-steps">
+                              <li>{t("inventory.center.firstSteps.register")}</li>
+                              <li>{t("inventory.center.firstSteps.stock")}</li>
+                              <li>{t("inventory.center.firstSteps.recipe")}</li>
+                            </ol>
                             <button
                               type="button"
                               onClick={() =>
@@ -937,9 +1130,8 @@ export function InventoryCenter({
                         <tr>
                           <th>{t("inventory.center.table.ingredient")}</th>
                           <th>{t("inventory.center.table.balance")}</th>
-                          <th>{t("inventory.center.table.minimum")}</th>
-                          <th>{t("inventory.center.table.avgCost")}</th>
                           <th>{t("inventory.center.table.status")}</th>
+                          <th>{t("inventory.center.metrics.stockValue")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -972,6 +1164,10 @@ export function InventoryCenter({
                               >
                                 <strong>{ingredient.name}</strong>
                                 <span>
+                                  {formatInventoryMoney(
+                                    ingredient.averageCostCents,
+                                  )}{" "}
+                                  / {unitLabel[ingredient.unit]} ·{" "}
                                   {t("inventory.center.recipeCount", {
                                     count: ingredient._count?.recipeItems ?? 0,
                                   })}
@@ -979,24 +1175,13 @@ export function InventoryCenter({
                               </button>
                             </td>
                             <td>
-                              {formatQuantity(
-                                ingredient.currentStock,
-                                ingredient.unit,
-                              )}
-                            </td>
-                            <td>
-                              {formatQuantity(
-                                ingredient.minimumStock,
-                                ingredient.unit,
-                              )}
-                            </td>
-                            <td>
-                              {formatInventoryMoney(
-                                ingredient.averageCostCents,
-                              )}
+                              <BalanceCell ingredient={ingredient} />
                             </td>
                             <td>
                               <StockStatus status={ingredient.stockStatus} />
+                            </td>
+                            <td>
+                              {formatInventoryMoney(ingredient.stockValueCents)}
                             </td>
                           </tr>
                         ))}
@@ -1028,6 +1213,24 @@ export function InventoryCenter({
                   blockInteractionWhenStale
                 >
                   <IngredientDetailPanel
+                    token={token}
+                    canViewProducts={canViewProducts}
+                    saving={saving}
+                    inboundQuantity={
+                      selectedIngredient
+                        ? inbound.get(selectedIngredient.id)
+                        : undefined
+                    }
+                    onSavePortion={savePortion}
+                    onSeeMovements={() => {
+                      if (!selectedIngredient) return;
+                      setMovementIngredient(selectedIngredient.id);
+                      setMovementType("ALL");
+                      setMovementFrom("");
+                      setMovementPage(1);
+                      setDetailOpen(false);
+                      setTab("movements");
+                    }}
                     ingredient={selectedIngredient}
                     loading={detailQuery.isFetching}
                     canManage={canManage}
@@ -1086,8 +1289,13 @@ export function InventoryCenter({
             suppliers={suppliers}
             loading={suppliersQuery.isLoading}
             canManage={canManageSuppliers}
+            canBuy={canManage}
+            purchases={purchases}
             onCreate={() => setDialog({ type: "supplier", supplier: null })}
             onEdit={(supplier) => setDialog({ type: "supplier", supplier })}
+            onBuy={(supplier) =>
+              setDialog({ type: "purchase", initialSupplierId: supplier.id })
+            }
           />
         )}
 
@@ -1104,6 +1312,7 @@ export function InventoryCenter({
             loading={purchasesQuery.isLoading}
             canManage={canManage}
             saving={saving}
+            openValue={openPurchaseValue}
             onCreate={() => setDialog({ type: "purchase" })}
             onReceive={(purchase) => setDialog({ type: "receive", purchase })}
           />
@@ -1123,6 +1332,24 @@ export function InventoryCenter({
               blockInteractionWhenStale
             >
               <IngredientDetailPanel
+                    token={token}
+                    canViewProducts={canViewProducts}
+                    saving={saving}
+                    inboundQuantity={
+                      selectedIngredient
+                        ? inbound.get(selectedIngredient.id)
+                        : undefined
+                    }
+                    onSavePortion={savePortion}
+                    onSeeMovements={() => {
+                      if (!selectedIngredient) return;
+                      setMovementIngredient(selectedIngredient.id);
+                      setMovementType("ALL");
+                      setMovementFrom("");
+                      setMovementPage(1);
+                      setDetailOpen(false);
+                      setTab("movements");
+                    }}
                 ingredient={selectedIngredient}
                 loading={detailQuery.isFetching}
                 canManage={canManage}
@@ -1157,14 +1384,49 @@ export function InventoryCenter({
                   t("inventory.center.purchases.noSupplier")}
               </strong>
               <ul>
-                {dialog.purchase.items.map((item) => (
-                  <li key={item.id}>
-                    <span>{item.ingredient.name}</span>
-                    <strong>
-                      {formatQuantity(item.quantity, item.ingredient.unit)}
-                    </strong>
-                  </li>
-                ))}
+                {dialog.purchase.items
+                  .filter(
+                    (item) => item.quantity - (item.receivedQuantity ?? 0) > 0,
+                  )
+                  .map((item) => {
+                    const missing = roundQuantity(
+                      item.quantity - (item.receivedQuantity ?? 0),
+                    );
+                    const fresh =
+                      ingredients.find(
+                        (ingredient) => ingredient.id === item.ingredientId,
+                      ) ?? item.ingredient;
+                    return (
+                      <li key={item.id}>
+                        <span>
+                          {item.ingredient.name}
+                          <small>
+                            {t("inventory.center.purchases.receiveEffect", {
+                              from: readableQuantity(
+                                fresh.currentStock,
+                                fresh.unit,
+                              ),
+                              to: readableQuantity(
+                                fresh.currentStock + missing,
+                                fresh.unit,
+                              ),
+                              cost: formatInventoryMoney(
+                                weightedAverageCents(
+                                  fresh.currentStock,
+                                  fresh.averageCostCents,
+                                  missing,
+                                  item.unitCostCents,
+                                ),
+                              ),
+                            })}
+                          </small>
+                        </span>
+                        <strong>
+                          {readableQuantity(missing, item.ingredient.unit)}
+                        </strong>
+                      </li>
+                    );
+                  })}
               </ul>
               {messageError && (
                 <p role="alert" className="inventory-form-error">
@@ -1190,6 +1452,32 @@ export function InventoryCenter({
                     : t("inventory.workspace.confirmReceive")}
                 </button>
               </footer>
+            </div>
+          </InventoryLayer>
+        )}
+        {explainOpen && (
+          <InventoryLayer
+            title={t("inventory.center.explain.title")}
+            onClose={() => setExplainOpen(false)}
+          >
+            <div className="inventory-explain">
+              <section className="is-up">
+                <h4>{t("inventory.center.explain.upTitle")}</h4>
+                <ul>
+                  <li>{t("inventory.center.explain.upPurchase")}</li>
+                  <li>{t("inventory.center.explain.upManual")}</li>
+                  <li>{t("inventory.center.explain.upCancel")}</li>
+                </ul>
+              </section>
+              <section className="is-down">
+                <h4>{t("inventory.center.explain.downTitle")}</h4>
+                <ul>
+                  <li>{t("inventory.center.explain.downSale")}</li>
+                  <li>{t("inventory.center.explain.downManual")}</li>
+                  <li>{t("inventory.center.explain.downAdjust")}</li>
+                </ul>
+              </section>
+              <p>{t("inventory.center.explain.after")}</p>
             </div>
           </InventoryLayer>
         )}
@@ -1231,6 +1519,7 @@ export function InventoryCenter({
               ingredients={ingredients}
               suppliers={suppliers}
               initialLine={dialog.initialLine}
+              initialSupplierId={dialog.initialSupplierId}
               saving={saving}
               onSave={savePurchase}
               onClose={() => setDialog(null)}
@@ -1258,22 +1547,96 @@ export function InventoryCenter({
   );
 }
 
+function readableQuantity(value: number, unit: UnitOfMeasure) {
+  const shown = portionDisplay(value, unit);
+  return formatQuantity(shown.value, shown.unit);
+}
+
+function BalanceCell({ ingredient }: { ingredient: Ingredient }) {
+  const { t } = useTranslation();
+  const { fill, mark } = balanceScale(
+    ingredient.currentStock,
+    ingredient.minimumStock,
+  );
+  return (
+    <div className="inventory-balance">
+      <div>
+        <strong>
+          {readableQuantity(ingredient.currentStock, ingredient.unit)}
+        </strong>
+        <small>
+          {t("inventory.center.pulse.minimumShort", {
+            quantity: readableQuantity(
+              ingredient.minimumStock,
+              ingredient.unit,
+            ),
+          })}
+        </small>
+      </div>
+      <BalanceBar
+        fill={fill}
+        mark={mark}
+        status={ingredient.stockStatus}
+      />
+    </div>
+  );
+}
+
+function BalanceBar({
+  fill,
+  mark,
+  status,
+}: {
+  fill: number;
+  mark: number | null;
+  status: Ingredient["stockStatus"];
+}) {
+  return (
+    <span
+      className={`inventory-bar is-${status.toLocaleLowerCase()}`}
+      aria-hidden="true"
+    >
+      <i style={{ transform: `scaleX(${fill})` }} />
+      {mark !== null && <b style={{ left: `${mark * 100}%` }} />}
+    </span>
+  );
+}
+
+type DetailTab = "summary" | "uses" | "history";
+
 function IngredientDetailPanel({
+  token,
   ingredient,
   loading,
   canManage,
+  canViewProducts,
+  saving,
+  inboundQuantity,
   onEdit,
   onAction,
   onPurchase,
+  onSavePortion,
+  onSeeMovements,
 }: {
-  ingredient: Awaited<ReturnType<typeof api.ingredient>> | Ingredient | null;
+  token: string | null;
+  ingredient: IngredientDetail | Ingredient | null;
   loading: boolean;
   canManage: boolean;
+  canViewProducts: boolean;
+  saving: boolean;
+  inboundQuantity?: number;
   onEdit: () => void;
   onAction: (mode: StockActionMode) => void;
   onPurchase: () => void;
+  onSavePortion: (
+    productId: string,
+    ingredientId: string,
+    quantity: number,
+  ) => Promise<boolean>;
+  onSeeMovements: () => void;
 }) {
   const { t } = useTranslation();
+  const [view, setView] = useState<DetailTab>("summary");
   if (!ingredient) {
     return (
       <aside className="inventory-detail is-empty">
@@ -1284,6 +1647,14 @@ function IngredientDetailPanel({
     );
   }
   const detail = "stockMovements" in ingredient ? ingredient : null;
+  const small = smallUnitOf(ingredient.unit);
+  const alternate = alternateDisplay(ingredient.currentStock, ingredient.unit);
+  const { fill, mark } = balanceScale(
+    ingredient.currentStock,
+    ingredient.minimumStock,
+  );
+  const usesCount =
+    detail?.recipeItems.length ?? ingredient._count?.recipeItems ?? 0;
   return (
     <aside className="inventory-detail">
       <header>
@@ -1310,100 +1681,464 @@ function IngredientDetailPanel({
           </span>
         )}
       </div>
-      <dl className="inventory-detail-grid">
-        <div>
-          <dt>{t("inventory.center.detail.currentBalance")}</dt>
-          <dd>{formatQuantity(ingredient.currentStock, ingredient.unit)}</dd>
-        </div>
-        <div>
-          <dt>{t("inventory.center.detail.minStock")}</dt>
-          <dd>{formatQuantity(ingredient.minimumStock, ingredient.unit)}</dd>
-        </div>
-        <div>
-          <dt>{t("inventory.center.detail.avgCost")}</dt>
-          <dd>{formatInventoryMoney(ingredient.averageCostCents)}</dd>
-        </div>
-        <div>
-          <dt>{t("inventory.center.detail.stockValue")}</dt>
-          <dd>{formatInventoryMoney(ingredient.stockValueCents)}</dd>
-        </div>
-      </dl>
-      {canManage && ingredient.isActive && (
-        <div className="inventory-quick-actions">
-          <button type="button" onClick={() => onAction("in")}>
-            <ArrowDownToLine size={15} />
-            {t("inventory.center.detail.in")}
-          </button>
-          <button type="button" onClick={() => onAction("out")}>
-            <ArrowUpFromLine size={15} />
-            {t("inventory.center.detail.out")}
-          </button>
-          <button type="button" onClick={() => onAction("adjust")}>
-            <Scale size={15} />
-            {t("inventory.center.detail.adjust")}
-          </button>
+      <div
+        className="inventory-detail-tabs"
+        role="group"
+        aria-label={t("inventory.center.detail.tabsAria")}
+      >
+        {(
+          [
+            ["summary", t("inventory.center.detail.tabSummary")],
+            [
+              "uses",
+              t("inventory.center.detail.tabUses", { count: usesCount }),
+            ],
+            ["history", t("inventory.center.detail.tabHistory")],
+          ] as const
+        ).map(([value, label]) => (
           <button
             type="button"
-            className="is-danger"
-            onClick={() => onAction("waste")}
+            key={value}
+            className={view === value ? "is-active" : ""}
+            aria-pressed={view === value}
+            onClick={() => setView(value)}
           >
-            <Trash2 size={15} />
-            {t("inventory.center.detail.waste")}
+            {label}
           </button>
-          <button type="button" className="is-wide" onClick={onPurchase}>
-            <ShoppingCart size={15} />
-            {t("inventory.center.detail.createPurchase")}
+        ))}
+      </div>
+
+      {view === "summary" && (
+        <div className="inventory-detail-pane" key="summary">
+          <div className="inventory-balance-hero">
+            <small>{t("inventory.center.detail.currentBalance")}</small>
+            <strong>
+              {readableQuantity(ingredient.currentStock, ingredient.unit)}
+            </strong>
+            {alternate && (
+              <span>
+                = {formatQuantity(alternate.value, alternate.unit)}
+              </span>
+            )}
+            <BalanceBar
+              fill={fill}
+              mark={mark}
+              status={ingredient.stockStatus}
+            />
+            <small>
+              {t("inventory.center.detail.minStockLine", {
+                quantity: readableQuantity(
+                  ingredient.minimumStock,
+                  ingredient.unit,
+                ),
+              })}
+            </small>
+          </div>
+          <dl className="inventory-detail-grid">
+            <div>
+              <dt>
+                {t("inventory.center.detail.costOf", {
+                  unit: unitLabel[ingredient.unit],
+                })}
+              </dt>
+              <dd>{formatInventoryMoney(ingredient.averageCostCents)}</dd>
+              {small && (
+                <small>
+                  {t("inventory.center.detail.costPer100", {
+                    amount: formatInventoryMoney(
+                      Math.round(ingredient.averageCostCents / 10),
+                    ),
+                    portion: formatQuantity(100, small),
+                  })}
+                </small>
+              )}
+            </div>
+            <div>
+              <dt>{t("inventory.center.detail.stockValue")}</dt>
+              <dd>{formatInventoryMoney(ingredient.stockValueCents)}</dd>
+              <small>
+                {formatQuantity(ingredient.currentStock, ingredient.unit)} ×{" "}
+                {formatInventoryMoney(ingredient.averageCostCents)}
+              </small>
+            </div>
+          </dl>
+          {inboundQuantity !== undefined && (
+            <p className="inventory-inbound">
+              {t("inventory.center.pulse.inbound", {
+                quantity: readableQuantity(inboundQuantity, ingredient.unit),
+              })}
+            </p>
+          )}
+          {canManage && ingredient.isActive && (
+            <div className="inventory-quick-actions">
+              <button type="button" onClick={() => onAction("in")}>
+                <ArrowDownToLine size={15} />
+                {t("inventory.center.detail.in")}
+              </button>
+              <button type="button" onClick={() => onAction("out")}>
+                <ArrowUpFromLine size={15} />
+                {t("inventory.center.detail.out")}
+              </button>
+              <button type="button" onClick={() => onAction("adjust")}>
+                <Scale size={15} />
+                {t("inventory.center.detail.adjust")}
+              </button>
+              <button
+                type="button"
+                className="is-danger"
+                onClick={() => onAction("waste")}
+              >
+                <Trash2 size={15} />
+                {t("inventory.center.detail.waste")}
+              </button>
+              <button type="button" className="is-wide" onClick={onPurchase}>
+                <ShoppingCart size={15} />
+                {t("inventory.center.detail.createPurchase")}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {view === "uses" && (
+        <div className="inventory-detail-pane" key="uses">
+          <p className="inventory-uses-hint">
+            {t("inventory.center.detail.usesHint")}
+          </p>
+          {detail?.recipeItems.length ? (
+            <ul className="inventory-uses">
+              {detail.recipeItems.map((item) => (
+                <PortionRow
+                  key={item.id}
+                  productId={item.recipe.product.id}
+                  productName={item.recipe.product.name}
+                  quantity={item.quantity}
+                  ingredient={ingredient}
+                  canManage={canManage && ingredient.isActive}
+                  saving={saving}
+                  onSave={onSavePortion}
+                />
+              ))}
+            </ul>
+          ) : (
+            <p>{t("inventory.center.detail.noRecipes")}</p>
+          )}
+          {canManage && canViewProducts && ingredient.isActive && detail && (
+            <AddToProduct
+              token={token}
+              ingredient={ingredient}
+              usedProductIds={detail.recipeItems.map(
+                (item) => item.recipe.product.id,
+              )}
+              saving={saving}
+              onSave={onSavePortion}
+            />
+          )}
+        </div>
+      )}
+
+      {view === "history" && (
+        <div className="inventory-detail-pane" key="history">
+          <header className="inventory-history-head">
+            <strong>{t("inventory.center.detail.lastMovements")}</strong>
+            {loading && <RefreshCcw size={13} />}
+          </header>
+          {detail?.stockMovements.length ? (
+            <ul className="inventory-history">
+              {detail.stockMovements.slice(0, 8).map((movement) => (
+                <li key={movement.id}>
+                  <span
+                    className={`inventory-movement-chip is-${movementTone(movement.type)}`}
+                  >
+                    {movementLabel[movement.type]}
+                  </span>
+                  <strong
+                    className={
+                      movement.quantity < 0 ? "is-negative" : "is-positive"
+                    }
+                  >
+                    {movement.quantity > 0 ? "+" : ""}
+                    {readableQuantity(movement.quantity, ingredient.unit)}
+                  </strong>
+                  <small>
+                    {formatDateTime(movement.createdAt)}
+                    {movement.reason ? ` · ${movement.reason}` : ""}
+                  </small>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>{t("inventory.center.detail.noMovements")}</p>
+          )}
+          <button
+            type="button"
+            className="inventory-detail-link"
+            onClick={onSeeMovements}
+          >
+            {t("inventory.center.detail.seeAllMovements")}
           </button>
         </div>
       )}
-      <section className="inventory-detail-section">
-        <header>
-          <strong>{t("inventory.center.detail.usedInProducts")}</strong>
-          <span>
-            {detail?.recipeItems.length ?? ingredient._count?.recipeItems ?? 0}
-          </span>
-        </header>
-        {detail?.recipeItems.length ? (
-          <ul>
-            {detail.recipeItems.map((item) => (
-              <li key={item.id}>
-                <span>{item.recipe.product.name}</span>
-                <strong>
-                  {formatQuantity(item.quantity, ingredient.unit)}
-                </strong>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>{t("inventory.center.detail.noRecipes")}</p>
-        )}
-      </section>
-      <section className="inventory-detail-section">
-        <header>
-          <strong>{t("inventory.center.detail.lastMovements")}</strong>
-          {loading && <RefreshCcw size={13} />}
-        </header>
-        {detail?.stockMovements.length ? (
-          <ul>
-            {detail.stockMovements.slice(0, 6).map((movement) => (
-              <li key={movement.id}>
-                <span>{movementLabel[movement.type]}</span>
-                <strong
-                  className={
-                    movement.quantity < 0 ? "is-negative" : "is-positive"
-                  }
-                >
-                  {movement.quantity > 0 ? "+" : ""}
-                  {formatQuantity(movement.quantity, ingredient.unit)}
-                </strong>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>{t("inventory.center.detail.noMovements")}</p>
-        )}
-      </section>
     </aside>
+  );
+}
+
+function movementTone(type: StockMovementType) {
+  if (type === "PURCHASE" || type === "MANUAL_IN" || type === "TRANSFER_IN")
+    return "in";
+  if (type === "SALE_CONSUMPTION") return "sale";
+  if (type === "WASTE") return "waste";
+  if (type === "ADJUSTMENT") return "adjust";
+  return "out";
+}
+
+function portionText(value: number, factor: number) {
+  return String(roundQuantity(value * factor)).replace(".", ",");
+}
+
+/*
+ * A porcao em gramas de um prato. So grava no botao, nunca a cada tecla: cada
+ * gravacao troca a ficha do produto e muda o custo e a baixa das proximas vendas.
+ */
+function PortionRow({
+  productId,
+  productName,
+  quantity,
+  ingredient,
+  canManage,
+  saving,
+  onSave,
+}: {
+  productId: string;
+  productName: string;
+  quantity: number;
+  ingredient: Ingredient;
+  canManage: boolean;
+  saving: boolean;
+  onSave: (
+    productId: string,
+    ingredientId: string,
+    quantity: number,
+  ) => Promise<boolean>;
+}) {
+  const { t } = useTranslation();
+  const small = smallUnitOf(ingredient.unit);
+  const factor = small ? 1000 : 1;
+  const showUnit = small ?? ingredient.unit;
+  const asText = (value: number) => portionText(value, factor);
+  const [draft, setDraft] = useState(() => asText(quantity));
+  useEffect(() => setDraft(portionText(quantity, factor)), [quantity, factor]);
+  const parsed = quantityFromInput(draft, ingredient.unit, Boolean(small));
+  const valid = parsed.base >= MIN_QUANTITY;
+  const effective = valid ? parsed.base : quantity;
+  const step = ingredient.unit === "G" || ingredient.unit === "ML" || small ? 10 : 1;
+  function bump(direction: 1 | -1) {
+    const next = roundQuantity(effective * factor + direction * step);
+    if (next / factor >= MIN_QUANTITY) setDraft(asText(next / factor));
+  }
+  return (
+    <li className="inventory-use">
+      <div className="inventory-use-head">
+        <strong>{productName}</strong>
+        <span>
+          {t("inventory.center.detail.portionCost", {
+            amount: formatInventoryMoney(
+              lineTotalCents(effective, ingredient.averageCostCents),
+            ),
+          })}
+        </span>
+      </div>
+      {canManage ? (
+        <div className="inventory-use-editor">
+          <button
+            type="button"
+            disabled={saving}
+            aria-label={t("inventory.center.detail.portionLess", {
+              product: productName,
+            })}
+            onClick={() => bump(-1)}
+          >
+            <Minus size={15} />
+          </button>
+          <input
+            inputMode="decimal"
+            autoComplete="off"
+            disabled={saving}
+            value={draft}
+            aria-label={t("inventory.center.detail.portionAria", {
+              product: productName,
+            })}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          <b>{unitLabel[showUnit]}</b>
+          <button
+            type="button"
+            disabled={saving}
+            aria-label={t("inventory.center.detail.portionMore", {
+              product: productName,
+            })}
+            onClick={() => bump(1)}
+          >
+            <Plus size={15} />
+          </button>
+          {valid && parsed.base !== quantity && (
+            <button
+              type="button"
+              className="is-primary inventory-use-save"
+              disabled={saving}
+              onClick={() =>
+                void onSave(productId, ingredient.id, parsed.base)
+              }
+            >
+              <Save size={14} />
+              {t("inventory.center.detail.portionSave")}
+            </button>
+          )}
+        </div>
+      ) : (
+        <strong className="inventory-use-readonly">
+          {readableQuantity(quantity, ingredient.unit)}
+        </strong>
+      )}
+      <small>
+        {!valid
+          ? t("inventory.center.detail.portionInvalid", {
+              quantity: formatQuantity(MIN_QUANTITY * factor, showUnit),
+            })
+          : parsed.rounded
+            ? t("inventory.center.detail.portionRounded", {
+                quantity: formatQuantity(parsed.base * factor, showUnit),
+              })
+            : t("inventory.center.detail.portionStored", {
+                quantity: formatQuantity(effective, ingredient.unit),
+                sales: salesPossible(ingredient.currentStock, effective),
+              })}
+      </small>
+    </li>
+  );
+}
+
+function AddToProduct({
+  token,
+  ingredient,
+  usedProductIds,
+  saving,
+  onSave,
+}: {
+  token: string | null;
+  ingredient: Ingredient;
+  usedProductIds: string[];
+  saving: boolean;
+  onSave: (
+    productId: string,
+    ingredientId: string,
+    quantity: number,
+  ) => Promise<boolean>;
+}) {
+  const { t } = useTranslation();
+  const [search, setSearch] = useState("");
+  const deferred = useDeferredValue(search.trim());
+  const [picked, setPicked] = useState<{ id: string; name: string } | null>(
+    null,
+  );
+  const [amount, setAmount] = useState("");
+  const small = smallUnitOf(ingredient.unit);
+  const showUnit = small ?? ingredient.unit;
+  const productsQuery = useQuery({
+    queryKey: ["products", "recipe-picker", deferred],
+    queryFn: () =>
+      api.products(token as string, { search: deferred, isActive: true }),
+    enabled: Boolean(token) && deferred.length >= 2 && !picked,
+  });
+  const results = (productsQuery.data ?? []).filter(
+    (product) => !usedProductIds.includes(product.id),
+  );
+  const parsed = quantityFromInput(amount, ingredient.unit, Boolean(small));
+  return (
+    <section className="inventory-add-use">
+      <strong>{t("inventory.center.detail.addToProduct")}</strong>
+      {picked ? (
+        <>
+          <button
+            type="button"
+            className="inventory-add-picked"
+            disabled={saving}
+            onClick={() => setPicked(null)}
+          >
+            {picked.name}
+            <X size={14} />
+          </button>
+          <div className="inventory-use-editor">
+            <input
+              inputMode="decimal"
+              autoComplete="off"
+              autoFocus
+              disabled={saving}
+              value={amount}
+              placeholder={small ? "30" : "1"}
+              aria-label={t("inventory.center.detail.portionAria", {
+                product: picked.name,
+              })}
+              onChange={(event) => setAmount(event.target.value)}
+            />
+            <b>{unitLabel[showUnit]}</b>
+            <button
+              type="button"
+              className="is-primary inventory-use-save"
+              disabled={saving || !(parsed.base >= MIN_QUANTITY)}
+              onClick={async () => {
+                const saved = await onSave(
+                  picked.id,
+                  ingredient.id,
+                  parsed.base,
+                );
+                if (saved) {
+                  setPicked(null);
+                  setSearch("");
+                  setAmount("");
+                }
+              }}
+            >
+              <Plus size={14} />
+              {t("inventory.center.detail.addToProductConfirm")}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <label className="inventory-search">
+            <Search size={15} />
+            <input
+              value={search}
+              aria-label={t("inventory.center.detail.addToProductSearch")}
+              placeholder={t("inventory.center.detail.addToProductSearch")}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+          {deferred.length >= 2 && !productsQuery.isLoading && (
+            <ul className="inventory-add-results">
+              {results.slice(0, 6).map((product) => (
+                <li key={product.id}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPicked({ id: product.id, name: product.name })
+                    }
+                  >
+                    {product.name}
+                  </button>
+                </li>
+              ))}
+              {results.length === 0 && (
+                <li>
+                  <small>{t("inventory.center.detail.addToProductNone")}</small>
+                </li>
+              )}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -1541,14 +2276,20 @@ function MovementsView({
                   <td>
                     <strong>{movement.ingredient.name}</strong>
                   </td>
-                  <td>{movementLabel[movement.type]}</td>
+                  <td>
+                    <span
+                      className={`inventory-movement-chip is-${movementTone(movement.type)}`}
+                    >
+                      {movementLabel[movement.type]}
+                    </span>
+                  </td>
                   <td
                     className={
                       movement.quantity < 0 ? "is-negative" : "is-positive"
                     }
                   >
                     {movement.quantity > 0 ? "+" : ""}
-                    {formatQuantity(
+                    {readableQuantity(
                       movement.quantity,
                       movement.ingredient.unit,
                     )}
@@ -1582,17 +2323,24 @@ function SuppliersView({
   suppliers,
   loading,
   canManage,
+  canBuy,
+  purchases,
   onCreate,
   onEdit,
+  onBuy,
 }: {
   suppliers: Supplier[];
   loading: boolean;
   canManage: boolean;
+  canBuy: boolean;
+  purchases: PurchaseOrder[];
   onCreate: () => void;
   onEdit: (supplier: Supplier) => void;
+  onBuy: (supplier: Supplier) => void;
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const filtered = suppliers.filter((supplier) =>
     [supplier.name, supplier.email, supplier.phone, supplier.document].some(
@@ -1688,6 +2436,27 @@ function SuppliersView({
                     <Pencil size={15} />
                   </button>
                 )}
+                <button
+                  type="button"
+                  className="supplier-expand"
+                  aria-expanded={openId === supplier.id}
+                  aria-label={t("inventory.center.suppliers.details", {
+                    name: supplier.name,
+                  })}
+                  onClick={() =>
+                    setOpenId(openId === supplier.id ? null : supplier.id)
+                  }
+                >
+                  <ChevronDown size={16} />
+                </button>
+                {openId === supplier.id && (
+                  <SupplierDetails
+                    supplier={supplier}
+                    purchases={purchases}
+                    canBuy={canBuy}
+                    onBuy={() => onBuy(supplier)}
+                  />
+                )}
               </article>
             ))}
         </div>
@@ -1702,11 +2471,98 @@ function SuppliersView({
   );
 }
 
+/*
+ * O sistema nao liga fornecedor a insumo por cadastro: o que ele vende se le das
+ * compras feitas com ele, com o preco da compra mais recente de cada insumo.
+ */
+function SupplierDetails({
+  supplier,
+  purchases,
+  canBuy,
+  onBuy,
+}: {
+  supplier: Supplier;
+  purchases: PurchaseOrder[];
+  canBuy: boolean;
+  onBuy: () => void;
+}) {
+  const { t } = useTranslation();
+  const latest = new Map<
+    string,
+    { name: string; unit: UnitOfMeasure; cost: number; date: string }
+  >();
+  for (const purchase of purchases) {
+    if (
+      purchase.supplierId !== supplier.id ||
+      purchase.status === "CANCELLED"
+    )
+      continue;
+    for (const item of purchase.items) {
+      const known = latest.get(item.ingredientId);
+      if (!known || known.date < purchase.createdAt) {
+        latest.set(item.ingredientId, {
+          name: item.ingredient.name,
+          unit: item.ingredient.unit,
+          cost: item.unitCostCents,
+          date: purchase.createdAt,
+        });
+      }
+    }
+  }
+  return (
+    <div className="supplier-details">
+      <dl>
+        {supplier.email && (
+          <div>
+            <dt>{t("inventory.dialogs.supplier.email")}</dt>
+            <dd>{supplier.email}</dd>
+          </div>
+        )}
+        {supplier.document && (
+          <div>
+            <dt>{t("inventory.dialogs.supplier.document")}</dt>
+            <dd>{supplier.document}</dd>
+          </div>
+        )}
+        {supplier.notes && (
+          <div>
+            <dt>{t("inventory.dialogs.supplier.notes")}</dt>
+            <dd>{supplier.notes}</dd>
+          </div>
+        )}
+      </dl>
+      <strong>{t("inventory.center.suppliers.bought")}</strong>
+      {latest.size ? (
+        <ul>
+          {[...latest.entries()].map(([id, item]) => (
+            <li key={id}>
+              <span>{item.name}</span>
+              <small>
+                {formatInventoryMoney(item.cost)} / {unitLabel[item.unit]} ·{" "}
+                {formatDate(item.date)}
+              </small>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>{t("inventory.center.suppliers.noneBought")}</p>
+      )}
+      {canBuy && supplier.isActive && (
+        <button type="button" className="is-primary" onClick={onBuy}>
+          <ShoppingCart size={15} />
+          {t("inventory.center.suppliers.buyFrom")}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function PurchasesView({
   purchases,
   loading,
   canManage,
   saving,
+  openValue,
   onCreate,
   onReceive,
 }: {
@@ -1714,6 +2570,7 @@ function PurchasesView({
   loading: boolean;
   canManage: boolean;
   saving: boolean;
+  openValue: number;
   onCreate: () => void;
   onReceive: (purchase: PurchaseOrder) => void;
 }) {
@@ -1756,6 +2613,11 @@ function PurchasesView({
           </button>
         )}
       </header>
+      <p className="inventory-purchase-summary">
+        {t("inventory.center.purchases.onTheWayLine", {
+          amount: formatInventoryMoney(openValue),
+        })}
+      </p>
       <div className="inventory-record-filters">
         <label className="inventory-search">
           <Search size={16} />
@@ -1836,12 +2698,26 @@ function PurchasesView({
                     <li key={item.id}>
                       <span>{item.ingredient.name}</span>
                       <strong>
-                        {formatQuantity(item.quantity, item.ingredient.unit)} ·{" "}
-                        {formatInventoryMoney(item.unitCostCents)}
+                        {readableQuantity(item.quantity, item.ingredient.unit)} ×{" "}
+                        {formatInventoryMoney(item.unitCostCents)} /{" "}
+                        {unitLabel[item.ingredient.unit]}
                       </strong>
+                      {(item.receivedQuantity ?? 0) > 0 && (
+                        <small>
+                          {t("inventory.center.purchases.receivedLine", {
+                            quantity: readableQuantity(
+                              item.receivedQuantity,
+                              item.ingredient.unit,
+                            ),
+                          })}
+                        </small>
+                      )}
                     </li>
                   ))}
                 </ul>
+                {purchase.notes && (
+                  <p className="inventory-purchase-note">{purchase.notes}</p>
+                )}
                 <footer>
                   <span>
                     {t("inventory.center.purchases.createdAt", {
@@ -1910,35 +2786,6 @@ function InventoryTabButton({
       <span>{label}</span>
       {typeof badge === "number" && <small>{badge}</small>}
     </button>
-  );
-}
-
-function Metric({
-  icon,
-  value,
-  label,
-  tone = "",
-  onClick,
-}: {
-  icon: ReactNode;
-  value: string | number;
-  label: string;
-  tone?: string;
-  onClick?: () => void;
-}) {
-  const Tag = onClick ? "button" : "div";
-  return (
-    <Tag
-      type={onClick ? "button" : undefined}
-      onClick={onClick}
-      className={tone ? `inventory-metric is-${tone}` : "inventory-metric"}
-    >
-      <span>{icon}</span>
-      <div>
-        <strong>{value}</strong>
-        <small>{label}</small>
-      </div>
-    </Tag>
   );
 }
 

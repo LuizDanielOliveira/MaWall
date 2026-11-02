@@ -5,17 +5,25 @@ import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiFetch, type Ingredient, type IngredientsPage, type Product, type ProductRecipe } from "../../lib/api";
 import { authenticationTransitionPending } from "../../lib/authorization-session";
-import { formatInventoryMoney, getInventoryErrorMessage, unitLabel } from "../inventory/inventory.utils";
+import { formatInventoryMoney, formatQuantity, getInventoryErrorMessage, unitLabel } from "../inventory/inventory.utils";
+import { lineTotalCents, portionDisplay, quantityFromInput, roundQuantity, smallUnitOf } from "../inventory/inventory-quantity";
 import { useCatalogFormRequests } from "./catalog-form-request";
 import { useMenuEditorGuard, useMenuNavigation } from "./menu-navigation";
 
-type RecipeRow = { ingredientId: string; quantity: string; ingredient?: Ingredient };
+// `quantity` e o texto digitado; `small` diz se esta em g/ml. A API sempre recebe na unidade do insumo.
+type RecipeRow = { ingredientId: string; quantity: string; small?: boolean; ingredient?: Ingredient };
 type RecipeDraft = { rows: RecipeRow[]; instructions: string; version: string | null };
 function fromRecipe(recipe: ProductRecipe | undefined): RecipeDraft {
-  return { rows: recipe?.recipe?.items.map(item => ({ ingredientId: item.ingredientId, quantity: String(item.quantity), ingredient: item.ingredient })) ?? [], instructions: recipe?.recipe?.instructions ?? "", version: recipe?.recipe?.updatedAt ?? null };
+  return { rows: recipe?.recipe?.items.map(item => {
+    const shown = portionDisplay(item.quantity, item.ingredient.unit);
+    return { ingredientId: item.ingredientId, quantity: String(shown.value).replace(".", ","), small: shown.unit !== item.ingredient.unit, ingredient: item.ingredient };
+  }) ?? [], instructions: recipe?.recipe?.instructions ?? "", version: recipe?.recipe?.updatedAt ?? null };
+}
+function rowQuantity(row: RecipeRow, unit: Ingredient["unit"] | undefined) {
+  return quantityFromInput(row.quantity, unit ?? "UNIT", Boolean(row.small)).base;
 }
 function content(draft: RecipeDraft) {
-  return JSON.stringify([draft.rows.map(({ ingredientId, quantity }) => [ingredientId, quantity]), draft.instructions]);
+  return JSON.stringify([draft.rows.map(row => [row.ingredientId, rowQuantity(row, row.ingredient?.unit)]), draft.instructions]);
 }
 
 export function ProductRecipePanel({ token, product, canView, canManage, expanded = false }: {
@@ -58,15 +66,15 @@ export function ProductRecipePanel({ token, product, canView, canManage, expande
   }, [draft, ingredientsQuery.data]);
   const previewCost = draft?.rows.reduce((total, row) => {
     const ingredient = ingredients.find(item => item.id === row.ingredientId);
-    const quantity = Number(row.quantity.replace(",", "."));
-    return total + (ingredient && Number.isFinite(quantity) ? Math.round(quantity * ingredient.averageCostCents) : 0);
+    const quantity = rowQuantity(row, ingredient?.unit);
+    return total + (ingredient && Number.isFinite(quantity) ? lineTotalCents(quantity, ingredient.averageCostCents) : 0);
   }, 0) ?? 0;
   function updateRow(index: number, patch: Partial<RecipeRow>) {
     setDraft(current => current && ({ ...current, rows: current.rows.map((row, rowIndex) => rowIndex === index ? { ...row, ...patch } : row) }));
   }
   async function save() {
     if (!draft || !canManage || busy.current || conflict || !recipeQuery.isSuccess || recipeQuery.isError || authenticationTransitionPending() || requests.current.signal.aborted) return;
-    const items = draft.rows.map(row => ({ ingredientId: row.ingredientId, quantity: Number(row.quantity.replace(",", ".")) }));
+    const items = draft.rows.map(row => ({ ingredientId: row.ingredientId, quantity: rowQuantity(row, (ingredients.find(item => item.id === row.ingredientId) ?? row.ingredient)?.unit) }));
     setFailed(true);
     if (items.some(item => !item.ingredientId || !Number.isFinite(item.quantity) || item.quantity <= 0)) { setMessage(t("menu.recipe.errors.reviewItems")); return; }
     if (new Set(items.map(item => item.ingredientId)).size !== items.length) { setMessage(t("menu.recipe.errors.duplicateIngredient")); return; }
@@ -103,14 +111,21 @@ export function ProductRecipePanel({ token, product, canView, canManage, expande
         {ingredientsQuery.isFetching && <p role="status" className="mw-muted">{t("menu.editor.loading")}</p>}
         <div className="recipe-editor-rows">{draft.rows.map((row, index) => {
           const ingredient = ingredients.find(item => item.id === row.ingredientId);
+          const smallUnit = ingredient ? smallUnitOf(ingredient.unit) : null;
+          const typed = ingredient ? quantityFromInput(row.quantity, ingredient.unit, Boolean(row.small)) : null;
           return <div className="recipe-editor-row" key={index}>
-            <select value={row.ingredientId} disabled={saving || !canManage} aria-label={t("menu.editor.ingredientRow", { row: index + 1 })} onChange={event => updateRow(index, { ingredientId: event.target.value, ingredient: ingredients.find(item => item.id === event.target.value) })}>
+            <select value={row.ingredientId} disabled={saving || !canManage} aria-label={t("menu.editor.ingredientRow", { row: index + 1 })} onChange={event => updateRow(index, { ingredientId: event.target.value, small: false, ingredient: ingredients.find(item => item.id === event.target.value) })}>
               <option value="">{t("menu.recipe.ingredientOption")}</option>
               {ingredients.filter(item => item.isActive || item.id === row.ingredientId).map(item => <option key={item.id} value={item.id}>{item.name}{!item.isActive ? t("menu.productForm.inactiveSuffix") : ""}</option>)}
             </select>
             <input type="text" inputMode="decimal" value={row.quantity} disabled={saving || !canManage} onChange={event => updateRow(index, { quantity: event.target.value })} aria-label={t("menu.recipe.quantityAria")} />
-            <span>{ingredient ? unitLabel[ingredient.unit] : "—"}</span>
+            {ingredient && smallUnit ? <button type="button" className="recipe-unit-toggle" disabled={saving || !canManage} aria-label={t("menu.recipe.switchUnit")} onClick={() => {
+              const base = rowQuantity(row, ingredient.unit);
+              const nextSmall = !row.small;
+              updateRow(index, { small: nextSmall, ...(Number.isFinite(base) ? { quantity: String(roundQuantity(nextSmall ? base * 1000 : base)).replace(".", ",") } : {}) });
+            }}>{unitLabel[row.small ? smallUnit : ingredient.unit]}</button> : <span>{ingredient ? unitLabel[ingredient.unit] : "—"}</span>}
             <button type="button" disabled={saving || !canManage} aria-label={t("menu.recipe.removeIngredient")} onClick={() => setDraft(current => current && ({ ...current, rows: current.rows.filter((_, rowIndex) => rowIndex !== index) }))}><Trash2 size={15} /></button>
+            {typed?.rounded && ingredient && <small className="recipe-row-note">{t("menu.recipe.roundedTo", { quantity: formatQuantity(typed.base, ingredient.unit) })}</small>}
           </div>;
         })}</div>
         {ingredientsQuery.hasNextPage && <button type="button" className="mw-btn" disabled={ingredientsQuery.isFetchingNextPage} onClick={() => void ingredientsQuery.fetchNextPage()}>{t("menu.editor.moreIngredients")}</button>}
@@ -121,7 +136,7 @@ export function ProductRecipePanel({ token, product, canView, canManage, expande
         </div>
         <div className="recipe-editor-actions"><button type="button" disabled={saving} onClick={() => navigate(() => { setDraft(null); setMessage(null); })}>{t("menu.common.cancel")}</button><button type="button" className="is-primary" disabled={saving || !canManage || conflict || !recipeQuery.isSuccess || recipeQuery.isError} onClick={() => void save()}><Save size={14} />{saving ? t("menu.common.saving") : t("menu.recipe.save")}</button></div>
       </> : <>
-        {recipe?.recipe?.items.length ? <ul className="recipe-items">{recipe.recipe.items.map(item => <li key={item.id}><span><strong>{item.ingredient.name}</strong><small>{item.quantity} {unitLabel[item.ingredient.unit]}</small></span><strong>{formatInventoryMoney(item.lineCostCents)}</strong></li>)}</ul> : !recipeQuery.isLoading && !recipeQuery.isError && <p className="recipe-empty">{t("menu.recipe.emptyHint")}</p>}
+        {recipe?.recipe?.items.length ? <ul className="recipe-items">{recipe.recipe.items.map(item => <li key={item.id}><span><strong>{item.ingredient.name}</strong><small>{(() => { const shown = portionDisplay(item.quantity, item.ingredient.unit); return formatQuantity(shown.value, shown.unit); })()}</small></span><strong>{formatInventoryMoney(item.lineCostCents)}</strong></li>)}</ul> : !recipeQuery.isLoading && !recipeQuery.isError && <p className="recipe-empty">{t("menu.recipe.emptyHint")}</p>}
         {recipe?.recipe?.instructions && <p className="recipe-notes">{recipe.recipe.instructions}</p>}
         {canManage && <button type="button" className="recipe-edit-button" disabled={!recipeQuery.isSuccess || recipeQuery.isError} onClick={() => { setDraft(fromRecipe(recipe)); setMessage(null); }}>{t("menu.recipe.edit")}</button>}
       </>}

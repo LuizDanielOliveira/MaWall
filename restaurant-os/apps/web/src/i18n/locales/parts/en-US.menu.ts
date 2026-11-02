@@ -683,6 +683,8 @@ const menu = {
       },
     },
     recipe: {
+      switchUnit: "Switch between kg and g",
+      roundedTo: "The system keeps up to 3 decimals: it becomes {{quantity}}",
       title: "Recipe",
       calculating: "Calculating cost...",
       ingredientCount_one: "{{count}} ingredient",

@@ -107,7 +107,7 @@ async function recipeFixture() {
       if (path === "/ingredients") { queries.push(options.query); return { data: [ingredient], page: options.query.page, limit: 50, total: 250 }; }
       return recipe;
     } },
-    "../inventory/inventory.utils": { formatInventoryMoney: String, getInventoryErrorMessage: error => error.message, unitLabel: { KG: "kg" } },
+    "../inventory/inventory.utils": { formatInventoryMoney: String, formatQuantity: (value, unit) => `${value} ${unit}`, getInventoryErrorMessage: error => error.message, unitLabel: { KG: "kg" } },
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } } });
   const view = await mount(ProductRecipePanel, { product, token: "cookie", canView: true, canManage: true, expanded: true }, child => h(QueryClientProvider, { client }, child));
