@@ -543,6 +543,12 @@ async function alertsFlow(page, capture, result) {
 }
 
 async function inventoryFlow(page, capture, result) {
+  // A tela de estoque cabe inteira: pagina em vez de rolar (regra do dono).
+  const overflow = await page.evaluate(() => {
+    const root = document.querySelector(".inventory-workbench");
+    return root ? root.scrollHeight - root.clientHeight : 0;
+  });
+  assert.ok(overflow <= 1, `inventory workbench overflows by ${overflow}px`);
   const create = page.locator(".inventory-toolbar button.is-primary");
   await create.click();
   const dialog = page.locator(".inventory-dialog:not(.inventory-layer)");

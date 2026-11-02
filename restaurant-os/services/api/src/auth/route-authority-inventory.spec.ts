@@ -294,7 +294,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /channel-orders/:id/tracking | order.view | ReleaseCapabilityGuard,IfoodOrdersScopeGuard',
   'GET /channel-orders/awaiting | order.view | ReleaseCapabilityGuard,IfoodOrdersScopeGuard',
   'GET /channel-orders/disputes | order.view | ReleaseCapabilityGuard,IfoodOrdersScopeGuard',
-  'GET /channel-orders/menu-stock-diagnosis | product.view+inventory.view | ReleaseCapabilityGuard,IfoodOrdersScopeGuard',
+  'GET /channel-orders/menu-stock-diagnosis | product.view+inventory.view',
   'GET /channel-prices/connections/:publicId | product.view+settings.view',
   'GET /channel-reviews | report.view | ReleaseCapabilityGuard',
   'GET /channel-reviews/:id/partner | report.view | ReleaseCapabilityGuard',

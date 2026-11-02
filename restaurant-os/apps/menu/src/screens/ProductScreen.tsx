@@ -16,6 +16,8 @@ import { useCatalogFooter } from '../state/catalog-footer';
 import { useShopShell } from '../state/shop-shell';
 import { tp } from '../strings-catalog';
 import { t } from '../strings';
+import { OptionArt } from '../components/BuilderHalves';
+import { GROUP_ANCHOR, GroupSteps, PendingJump, advanceTo, nextPendingAfter } from '../components/GroupSteps';
 
 export type ProductScreenProps = {
   itemId?: string; initial?: ConfiguratorDraft; editingIndex?: number; onClose?: () => void;
@@ -43,6 +45,10 @@ function ConfiguredProduct({ item, initial, editingIndex, onClose }: ProductScre
   const actualQuantity = Math.max(1, Math.min(quantity, maxQuantity));
   const totalCents = checkedMultiplyCents(unitCents, actualQuantity, { minCents: 0, maxCents: MAX_PUBLIC_ORDER_CENTS });
   const format = (value: number) => money(value, { currency: shell.store!.currency, locale: shell.store!.locale });
+  // Produto montado por sabor (preco base zero): antes da escolha, "R$ 0,00"
+  // parecia preco de verdade. Mostra "A partir de" o sabor mais barato.
+  const fromCents = item.priceFromCents ?? 0;
+  const fromLabel = !ready && unitCents === 0 && fromCents > 0 ? `${tp.product.from}${format(fromCents)}` : null;
   const sheet = shell.wideViewport || shell.store?.variants?.product !== 'PAGE';
   const { footerRef, footerInFlow } = useCatalogFooter(!sheet);
   const blocked = !ready || !item.available || shell.paymentOpen || !shell.canOrder;
@@ -54,8 +60,8 @@ function ConfiguredProduct({ item, initial, editingIndex, onClose }: ProductScre
         if (!shell.addConfigured(item, { quantity: actualQuantity, note: note.trim(), modifiers: toChoices(selection) }, editingIndex)) return;
         if (editingIndex === undefined) flyToCart({ from, imageUrl: productCoverImage(item) });
         onClose();
-      }}><span>{editingIndex === undefined ? tp.product.add : tp.product.update}</span><strong className="shop-price"><PriceTicker value={format(totalCents)} /></strong></button>
-    {!ready ? <p id={`${id}-pending`} className="shop-product__pending" aria-live="polite">{tp.product.choose}</p> : null}
+      }}><span>{editingIndex === undefined ? tp.product.add : tp.product.update}</span><strong className="shop-price"><PriceTicker value={fromLabel ?? format(totalCents)} /></strong></button>
+    {!ready ? <PendingJump id={`${id}-pending`} states={states} /> : null}
   </div>;
   const content = <>
     <ProductMedia item={item} />
@@ -63,7 +69,8 @@ function ConfiguredProduct({ item, initial, editingIndex, onClose }: ProductScre
       {item.tags?.[0] ? <span className="shop-product__tag">{item.tags[0]}</span> : null}
       {sheet ? <h2 className="shop-product__name">{item.name}</h2> : <h1 className="shop-product__name" data-step-title tabIndex={-1}>{item.name}</h1>}
       {item.description ? <p className="shop-product__description">{item.description}</p> : null}
-      <div className="shop-product__price"><strong className="shop-price">{format(unitCents)}</strong>{typeof item.prepMinutes === 'number' ? <span><Icon name="clock" />{tp.product.minutes(item.prepMinutes)}</span> : null}</div>
+      <div className="shop-product__price"><strong className="shop-price">{fromLabel ?? format(unitCents)}</strong>{typeof item.prepMinutes === 'number' ? <span><Icon name="clock" />{tp.product.minutes(item.prepMinutes)}</span> : null}</div>
+      <GroupSteps states={states} />
       <ProductModifierGroups states={states} selection={selection} onChange={setSelection} disabled={shell.paymentOpen} format={format} />
       <label className="shop-product__note"><strong>{t.item.noteLabel}</strong><textarea value={note} maxLength={280} placeholder={tp.product.noteHint} disabled={shell.paymentOpen} onChange={(event) => setNote(event.target.value)} /><span>{tp.product.noteLength(note.length)}</span></label>
     </div>
@@ -79,7 +86,8 @@ export function ProductModifierGroups({ states, selection, onChange, disabled, f
   const prefix = useId();
   return <>{states.map((state) => {
     const single = state.max === 1;
-    return <fieldset key={state.group.id} className="shop-mod" aria-describedby={`${prefix}-${state.group.id}-rule`}>
+    const withArt = state.group.options.some((option) => option.imageUrl);
+    return <fieldset key={state.group.id} className="shop-mod" aria-describedby={`${prefix}-${state.group.id}-rule`} {...{ [GROUP_ANCHOR]: state.group.id }}>
       <legend><strong>{state.group.name}</strong><span className={`shop-product__badge${state.satisfied && state.min > 0 ? ' is-ready' : ''}`}>{state.min > 0 ? (state.satisfied ? tp.product.ready : tp.product.required) : tp.product.selected(state.chosen, state.max)}</span></legend>
       <p id={`${prefix}-${state.group.id}-rule`} className="shop-product__rule">{state.group.rule}</p>
       {state.group.description ? <p className="shop-product__rule">{state.group.description}</p> : null}
@@ -90,8 +98,13 @@ export function ProductModifierGroups({ states, selection, onChange, disabled, f
           const unavailable = !option.available;
           const off = disabled || unavailable || (!single && state.full && !selected);
           return <label className={`shop-mod__option${selected ? ' is-selected' : ''}${off ? ' is-disabled' : ''}`} key={option.id}>
-            <input type={single ? 'radio' : 'checkbox'} name={`${prefix}-${state.group.id}`} checked={selected} disabled={off} onChange={() => onChange(toggleOption(selection, state.group, option.id, single ? 'single' : 'multi'))} />
-            <span>{option.name}{unavailable ? <small>{t.item.optionOut}</small> : null}</span>
+            <input type={single ? 'radio' : 'checkbox'} name={`${prefix}-${state.group.id}`} checked={selected} disabled={off} onChange={() => {
+              onChange(toggleOption(selection, state.group, option.id, single ? 'single' : 'multi'));
+              // Escolha unica que completa a etapa leva a proxima pendente a vista.
+              if (single && !state.satisfied) advanceTo(nextPendingAfter(states, state.group.id));
+            }} />
+            {withArt ? <span className="shop-mod__thumb">{option.imageUrl ? <OptionArt option={option} /> : null}</span> : null}
+            <span>{option.name}{option.description ? <small className="shop-mod__desc">{option.description}</small> : null}{unavailable ? <small>{t.item.optionOut}</small> : null}</span>
             <strong>{option.priceCents ? `+ ${format(option.priceCents)}` : tp.product.noExtra}</strong>
           </label>;
         })}

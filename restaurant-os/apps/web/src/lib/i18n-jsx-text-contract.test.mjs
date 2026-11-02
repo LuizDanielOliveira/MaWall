@@ -42,7 +42,7 @@ test("as chaves novas existem nos dois catalogos", () => {
   for (const [top, block, keys] of [
     ["reservations", "    center: {", ["kicker", "waitForecast", "seatedWaitlist", "tablePossible"]],
     ["inventory", "    stockDiagnosis: {", ["supports_one", "supports_other", "min", "coverage"]],
-    ["inventory", "    guidedRecipe: {", ["ingredientAria", "removeAria", "save"]],
+    ["inventory", "    guidedRecipe: {", ["quantityAria", "removeAria", "save"]],
     ["menu", "    stations: {", ["outOfOrder_one", "productCount_other", "inactiveState"]],
     ["boot", "    regionalization: {", ["title", "body", "retry"]],
   ]) {

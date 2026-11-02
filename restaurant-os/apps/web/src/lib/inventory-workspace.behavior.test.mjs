@@ -196,7 +196,7 @@ test("263 ingredient catalog is searchable beyond the former limit and renders a
   const view = await inventoryView();
   try {
     await waitFor(
-      () => view.element.querySelectorAll(".inventory-row-open").length === 25,
+      () => view.element.querySelectorAll(".inventory-row-open").length === 20,
     );
     assert.ok(
       calls.some(([kind, query]) => kind === "ingredients" && query.page === 2),
@@ -206,7 +206,7 @@ test("263 ingredient catalog is searchable beyond the former limit and renders a
     );
     assert.equal(
       view.element.querySelector(".inventory-row-open strong").textContent,
-      "Ingredient 025",
+      "Ingredient 020",
     );
     await input(
       view.element.querySelector(".inventory-search input"),
@@ -238,7 +238,7 @@ test("movement next page and filters query the server rather than filtering a tr
   const view = await inventoryView();
   try {
     await waitFor(
-      () => view.element.querySelectorAll(".inventory-row-open").length === 25,
+      () => view.element.querySelectorAll(".inventory-row-open").length === 20,
     );
     await click(
       [...view.element.querySelectorAll(".inventory-tabs button")].find(
@@ -251,9 +251,10 @@ test("movement next page and filters query the server rather than filtering a tr
     await waitFor(() =>
       calls.some(([kind, query]) => kind === "movements" && query.page === 2),
     );
-    await input(
-      view.element.querySelector(".inventory-record-filters select"),
-      "WASTE",
+    await click(
+      [...view.element.querySelectorAll(".inv2-type-chips button")].find(
+        (button) => button.textContent === "Waste",
+      ),
     );
     await waitFor(() =>
       calls.some(
@@ -275,7 +276,7 @@ test("mobile detail opens above the list and child editor restores focus and lis
   const view = await inventoryView({ canManage: true });
   try {
     await waitFor(
-      () => view.element.querySelectorAll(".inventory-row-open").length === 25,
+      () => view.element.querySelectorAll(".inventory-row-open").length === 20,
     );
     const list = view.element.querySelector(".inventory-table-wrap");
     list.scrollTop = 140;
@@ -290,9 +291,8 @@ test("mobile detail opens above the list and child editor restores focus and lis
     await click(edit);
     await waitFor(() => document.querySelector(".inventory-form"));
     const form = document.querySelector(".inventory-form");
-    assert.equal(
-      form.querySelector("select").disabled,
-      true,
+    assert.ok(
+      form.querySelector(".inv-unit-locked"),
       "unit with history remains locked",
     );
     await click(form.querySelector("[data-inventory-close]"));
@@ -336,7 +336,7 @@ test("receiving a purchase requires review and guards duplicate submission, then
   const view = await inventoryView({ canManage: true });
   try {
     await waitFor(
-      () => view.element.querySelectorAll(".inventory-row-open").length === 25,
+      () => view.element.querySelectorAll(".inventory-row-open").length === 20,
     );
     await click(
       [...view.element.querySelectorAll(".inventory-tabs button")].find(
@@ -466,13 +466,13 @@ test("pending stock write locks close, fields and duplicate submits; reason is r
   }
 });
 
-test("purchase validates duplicate ingredients and preserves line drafts after a failed save", async () => {
+test("purchase offers each ingredient once and preserves line drafts after a failed save", async () => {
   let saved = 0;
   const view = await mount(PurchaseOrderDialog, {
-    ingredients,
+    ingredients: ingredients.slice(0, 40),
     suppliers: [],
     initialLine: {
-      ingredientId: ingredients[262].id,
+      ingredientId: ingredients[3].id,
       quantity: 3,
       unitCostCents: 250,
     },
@@ -485,22 +485,13 @@ test("purchase validates duplicate ingredients and preserves line drafts after a
   });
   try {
     const form = document.querySelector(".inventory-form");
-    await click(form.querySelector(".purchase-lines header button"));
-    await input(
-      form.querySelectorAll(".purchase-line select")[1],
-      ingredients[262].id,
+    const shelf = () => [...form.querySelectorAll(".inv2-shelf button")];
+    assert.equal(
+      shelf().some((button) => button.textContent.includes(ingredients[3].name)),
+      false,
     );
-    await act(async () =>
-      form.dispatchEvent(
-        new Event("submit", { bubbles: true, cancelable: true }),
-      ),
-    );
-    assert.equal(saved, 0);
-    assert.ok(form.textContent.includes("duplicateIngredient"));
-    await input(
-      form.querySelectorAll(".purchase-line select")[1],
-      ingredients[261].id,
-    );
+    await click(shelf()[0]);
+    assert.equal(form.querySelectorAll(".purchase-line").length, 2);
     await act(async () =>
       form.dispatchEvent(
         new Event("submit", { bubbles: true, cancelable: true }),
@@ -509,8 +500,8 @@ test("purchase validates duplicate ingredients and preserves line drafts after a
     assert.equal(saved, 1);
     assert.equal(form.querySelectorAll(".purchase-line").length, 2);
     assert.equal(
-      form.querySelector(".purchase-line select").value,
-      ingredients[262].id,
+      form.querySelector(".purchase-line [data-inventory-qty]").value,
+      "3",
     );
   } finally {
     await view.unmount();

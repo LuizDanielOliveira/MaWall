@@ -23,6 +23,7 @@ export const tp = {
     back: 'Voltar ao cardápio', add: 'Adicionar', update: 'Atualizar',
     noteHint: 'Ex.: sem cebola, bem passado…', noteLength: (n: number) => `${n}/280 caracteres`,
     required: 'Obrigatório', ready: 'Pronto', noExtra: 'Sem acréscimo', choose: 'Complete as escolhas obrigatórias para adicionar.',
+    optional: 'Opcional', stepsLabel: 'Etapas do pedido', pendingGroup: (name: string) => `Falta escolher: ${name}`,
     minutes: (n: number) => `${n} min`, from: 'A partir de ', selected: (n: number, max: number) => max > 0 ? `${n}/${max}` : `${n} escolhidas`,
   },
   builder: {
