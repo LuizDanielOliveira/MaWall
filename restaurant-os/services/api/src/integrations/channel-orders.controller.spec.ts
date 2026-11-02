@@ -117,7 +117,6 @@ describe('ChannelOrdersController awaiting cursor sort', () => {
     } as unknown as ConfigService);
     const controller = new ChannelOrdersController(
       review as unknown as ChannelOrderReviewService,
-      {} as never,
       codec,
     );
     const user = {

@@ -152,3 +152,27 @@ export function upsertRecipeItem(
       )
     : [...items, { ingredientId, quantity }];
 }
+
+/**
+ * O que as perdas recentes dizem. A API entrega as ultimas 10: o numero fala
+ * dessas, dentro de 30 dias, e nunca finge ser o total da historia.
+ */
+export function wasteInsights<R extends string>(
+  records: Array<{ reason: R; costCents: number; createdAt: string }>,
+  now = Date.now(),
+) {
+  const recent = records.filter(
+    (record) => now - new Date(record.createdAt).getTime() <= 30 * 86_400_000,
+  );
+  const byReason = new Map<R, number>();
+  for (const record of recent) {
+    byReason.set(record.reason, (byReason.get(record.reason) ?? 0) + 1);
+  }
+  const top = [...byReason.entries()].sort((a, b) => b[1] - a[1])[0];
+  return {
+    count: recent.length,
+    totalCents: recent.reduce((sum, record) => sum + record.costCents, 0),
+    topReason: top?.[0] ?? null,
+    topCount: top?.[1] ?? 0,
+  };
+}

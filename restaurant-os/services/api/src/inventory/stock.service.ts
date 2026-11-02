@@ -371,7 +371,9 @@ export class StockService {
           quantity: quantity.negated(),
           unitCostCents: ingredient.averageCostCents,
           totalCostCents: costCents,
-          reason: this.wasteReasonLabel(dto.reason),
+          // A observacao vive em WasteRecord, mas quem le o historico ve a
+          // movimentacao: sem ela, "caiu no chao" sumia da auditoria.
+          reason: this.wasteMovementReason(dto.reason, dto.note),
           referenceType: 'WASTE_RECORD',
           referenceId: waste.id,
           createdBy: user.sub,
@@ -1396,6 +1398,12 @@ export class StockService {
       SPILLAGE: 'Derramamento',
       OTHER: 'Outra perda',
     }[reason];
+  }
+
+  private wasteMovementReason(reason: WasteReason, note?: string | null) {
+    const label = this.wasteReasonLabel(reason);
+    const detail = this.normalizeText(note);
+    return detail ? `${label}: ${detail}` : label;
   }
 
   private normalizeText(value?: string | null) {

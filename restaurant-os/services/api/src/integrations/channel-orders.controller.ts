@@ -36,7 +36,6 @@ import {
 } from '../common/pagination/cursor-page';
 import { ChannelOrderReviewService } from './channel-order-review.service';
 import { AwaitingChannelOrdersQueryDto } from './dto/awaiting-channel-orders-query.dto';
-import { MenuStockService } from './menu-stock.service';
 import { RateLimitFailClosed } from '../rate-limit/rate-limit-failure-policy.decorator';
 import { IfoodOrdersScopeGuard } from './ifood-orders-scope.guard';
 
@@ -110,23 +109,8 @@ export class ChannelOrderCodeDto {
 export class ChannelOrdersController {
   constructor(
     private readonly review: ChannelOrderReviewService,
-    private readonly menuStock: MenuStockService,
     @Optional() private readonly cursors?: OpaqueCursorCodec,
   ) {}
-
-  /**
-   * Diagnostico cardapio x estoque.
-   *
-   * Fica neste controlador porque a pergunta que ele responde e de CANAL: o
-   * caso caro e o produto publicado no marketplace sem lastro de estoque.
-   * Exige permissao de produto E de estoque — a resposta cruza os dois, e quem
-   * so pode ver um dos lados nao deveria receber o cruzamento.
-   */
-  @Get('menu-stock-diagnosis')
-  @RequirePermissions('product.view', 'inventory.view')
-  menuStockDiagnosis(@CurrentUser() user: JwtPayload) {
-    return this.menuStock.diagnose(user);
-  }
 
   @Get('awaiting')
   @RequirePermissions('order.view')
