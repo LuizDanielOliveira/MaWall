@@ -73,7 +73,7 @@ test('review limpa opcoes invisiveis/esgotadas, preserva quantidades e exige esc
 });
 test('sacola conserva ordem de metades real e nao altera linha canonica', () => {
   const line = { productId: item.id, name: item.name, priceCents: 14390, quantity: 2, note: 'Sem cebola', modifiers: [{ modifierId: 'b', quantity: 1 }, { modifierId: 'a', quantity: 1 }, { modifierId: 'rice', quantity: 1 }] };
-  assert.deepEqual(cartLinePresentation(line, item), { name: 'Travessa meio a meio', summary: 'B + A · Arroz' });
+  assert.deepEqual(cartLinePresentation(line, item), { name: 'Travessa', halves: 'B + A', summary: 'Arroz' });
   assert.equal(line.name, 'Travessa'); assert.equal(line.note, 'Sem cebola');
   assert.equal(cartLinePresentation({ ...line, modifiers: [{ modifierId: 'a', quantity: 1 }] }, item).name, 'Travessa');
 });
