@@ -151,7 +151,11 @@ const { InventoryCenter } = loadComponent(
       inventoryMoneyInput: String,
       parseInventoryMoney: Number,
     },
-    "../../ui/formatters": { formatDate: String, formatDateTime: String },
+    "../../ui/formatters": {
+      formatCurrency: String,
+      formatDate: String,
+      formatDateTime: String,
+    },
     "../documents/PrintButton": { PrintButton: () => null },
     "./MenuStockDiagnosis": { MenuStockDiagnosis: () => null },
     "../remote-data/RemoteDataGroup": {
@@ -369,6 +373,7 @@ const { IngredientDialog, StockActionDialog, PurchaseOrderDialog } =
     ...common,
     "../../ui/formatters": { formatCurrency: String },
     "./inventory.utils": {
+      formatQuantity: (value, unit) => `${value} ${unit}`,
       inventoryMoneyInput: (cents) => String(cents / 100),
       parseInventoryMoney: (value) => Number(value.replace(",", ".")) * 100,
       unitLabel: { KG: "kg", UNIT: "unit" },
@@ -434,7 +439,7 @@ test("pending stock write locks close, fields and duplicate submits; reason is r
   const view = await mount(StockActionDialog, dialogProps);
   try {
     const form = document.querySelector(".inventory-form");
-    await input(form.querySelector('input[type="number"]'), "2");
+    await input(form.querySelector("[data-inventory-qty]"), "2");
     await act(async () =>
       form.dispatchEvent(
         new Event("submit", { bubbles: true, cancelable: true }),

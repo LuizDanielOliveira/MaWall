@@ -23,6 +23,7 @@ const { StockActionDialog } = loadComponent(
     "../../ui/formatters": { formatCurrency: (cents) => `money:${cents}` },
     "../../ui/dialog-lifecycle": { useDialogLifecycle() {} },
     "./inventory.utils": {
+      formatQuantity: (value, unit) => `${value} ${unit}`,
       inventoryMoneyInput: (cents) => String(cents / 100),
       parseInventoryMoney: (value) =>
         Math.round(Number(String(value).replace(",", ".")) * 100),
@@ -63,7 +64,7 @@ async function open(mode) {
     error: () =>
       document.body.querySelector(".inventory-form-error")?.textContent ?? null,
     async fill(quantity, reason) {
-      await input(form().querySelector('input[type="number"]'), quantity);
+      await input(form().querySelector("[data-inventory-qty]"), quantity);
       await input(form().querySelector("textarea"), reason);
     },
     submit: () => click(form().querySelector('button[type="submit"]')),

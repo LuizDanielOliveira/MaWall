@@ -1866,9 +1866,11 @@
 .mw-editor-hint { color: var(--ros-text-muted); font-size: var(--ros-text-sm); line-height: 1.6; }
 .mw-linked-panel .product-recipe-panel, .mw-linked-panel .product-modifier-panel { margin: 0; border: 0; padding: 0; }
 .mw-linked-panel .product-recipe-content { display: grid; gap: 0.75rem; }
-.mw-linked-panel .recipe-editor-row { grid-template-columns: minmax(0, 1fr) 80px 32px 36px; gap: 0.375rem; }
+.mw-linked-panel .recipe-editor-row { grid-template-columns: minmax(0, 1fr) 80px 44px 44px; gap: 0.375rem; }
+.recipe-unit-toggle { font-weight: 650; }
+.recipe-row-note { grid-column: 1 / -1; color: var(--ros-text-muted); font-size: 0.75rem; }
 .mw-linked-panel .recipe-editor-row input, .mw-linked-panel .recipe-editor-row select, .mw-linked-panel .recipe-instructions textarea { min-width: 0; font-size: var(--ros-text-sm); min-height: 40px; }
-.mw-linked-panel .recipe-editor-row button { min-width: 36px; min-height: 40px; }
+.mw-linked-panel .recipe-editor-row button { min-width: 44px; min-height: 44px; }
 .mw-linked-panel .recipe-editor-actions { position: sticky; bottom: 0; padding-block: 0.75rem; background: var(--ros-surface); margin-top: 0; z-index: 1; }
 .recipe-editor-fields { display: grid; gap: 0.75rem; }
 .mw-linked-panel:has(> .product-recipe-panel.is-editing) { display: flex; flex: 1; flex-direction: column; overflow: hidden; }

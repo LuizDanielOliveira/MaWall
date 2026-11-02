@@ -21,16 +21,133 @@ import type {
   WasteReason,
 } from "../../lib/api";
 import {
+  formatQuantity,
   inventoryMoneyInput,
   parseInventoryMoney,
   unitLabel,
   wasteReasonLabel,
 } from "./inventory.utils";
+import {
+  MIN_QUANTITY,
+  lineTotalCents,
+  portionDisplay,
+  purchaseCalc,
+  quantityFromInput,
+  smallUnitOf,
+  weightedAverageCents,
+  type PriceMode,
+} from "./inventory-quantity";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { useWorkspaceNavigationGuard } from "../../ui/use-workspace-navigation-guard";
 
 const units = Object.keys(unitLabel) as UnitOfMeasure[];
 const wasteReasons = Object.keys(wasteReasonLabel) as WasteReason[];
+
+function readable(value: number, unit: UnitOfMeasure) {
+  const shown = portionDisplay(value, unit);
+  return formatQuantity(shown.value, shown.unit);
+}
+
+/** "7.50" e "7,5" valem os dois: quem digita preco nao pensa em localidade. */
+function parsePriceInput(value: string) {
+  const parsed = parseInventoryMoney(value);
+  if (parsed >= 0) return parsed;
+  return parseInventoryMoney(value.replace(/\.(\d{1,2})$/, ",$1"));
+}
+
+/*
+ * Campo de quantidade: inteiro ou quebrado, em kg ou em g, e sempre repetindo o
+ * que entendeu. O eco e o que evita gravar 1250 kg quando alguem quis 1,250 kg.
+ */
+function QuantityField({
+  label,
+  value,
+  unit,
+  small,
+  placeholder,
+  onChange,
+  onSmall,
+}: {
+  label: string;
+  value: string;
+  unit: UnitOfMeasure | null;
+  small: boolean;
+  placeholder?: string;
+  onChange: (value: string) => void;
+  onSmall: (small: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const smallUnit = unit ? smallUnitOf(unit) : null;
+  const parsed = unit ? quantityFromInput(value, unit, small) : null;
+  const typedUnit = unit ? (small && smallUnit ? smallUnit : unit) : null;
+  return (
+    <div className="inv-qty">
+      <label>
+        {label}
+        <input
+          data-inventory-qty
+          inputMode="decimal"
+          autoComplete="off"
+          value={value}
+          placeholder={placeholder}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </label>
+      {unit && smallUnit && (
+        <div
+          className="inv-unit-toggle"
+          role="group"
+          aria-label={t("inventory.dialogs.quantity.unitAria")}
+        >
+          {[false, true].map((isSmall) => (
+            <button
+              type="button"
+              key={String(isSmall)}
+              data-inventory-dirty
+              className={small === isSmall ? "is-active" : ""}
+              aria-pressed={small === isSmall}
+              onClick={() => onSmall(isSmall)}
+            >
+              {unitLabel[isSmall ? smallUnit : unit]}
+            </button>
+          ))}
+        </div>
+      )}
+      {unit && !smallUnit && <span className="inv-unit-fixed">{unitLabel[unit]}</span>}
+      <small className="inv-qty-echo">
+        {parsed && typedUnit && Number.isFinite(parsed.typed)
+          ? parsed.rounded
+            ? t("inventory.dialogs.quantity.rounded", {
+                value: formatQuantity(parsed.base, unit as UnitOfMeasure),
+              })
+            : t("inventory.dialogs.quantity.understood", {
+                value: formatQuantity(parsed.typed, typedUnit),
+              })
+          : value.trim()
+            ? t("inventory.dialogs.quantity.invalid")
+            : t("inventory.dialogs.quantity.hint")}
+      </small>
+    </div>
+  );
+}
+
+function CalcRows({
+  rows,
+}: {
+  rows: Array<{ label: string; value: string; strong?: boolean }>;
+}) {
+  if (rows.length === 0) return null;
+  return (
+    <dl className="inv-calc is-wide" aria-live="polite">
+      {rows.map((row) => (
+        <div key={row.label} className={row.strong ? "is-strong" : ""}>
+          <dt>{row.label}</dt>
+          <dd>{row.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 export function IngredientDialog({
   ingredient,
@@ -47,7 +164,9 @@ export function IngredientDialog({
   const [name, setName] = useState("");
   const [unit, setUnit] = useState<UnitOfMeasure>("UNIT");
   const [currentStock, setCurrentStock] = useState("0");
+  const [stockSmall, setStockSmall] = useState(false);
   const [minimumStock, setMinimumStock] = useState("0");
+  const [minimumSmall, setMinimumSmall] = useState(false);
   const [averageCost, setAverageCost] = useState("0,00");
   const [isActive, setIsActive] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +178,8 @@ export function IngredientDialog({
     setMinimumStock(String(ingredient?.minimumStock ?? 0));
     setAverageCost(inventoryMoneyInput(ingredient?.averageCostCents ?? 0));
     setIsActive(ingredient?.isActive ?? true);
+    setStockSmall(false);
+    setMinimumSmall(false);
     setError(null);
   }, [ingredient]);
 
@@ -66,9 +187,9 @@ export function IngredientDialog({
     event.preventDefault();
     if (saving) return;
     setError(null);
-    const stock = Number(currentStock.replace(",", "."));
-    const minimum = Number(minimumStock.replace(",", "."));
-    const cost = parseInventoryMoney(averageCost);
+    const stock = quantityFromInput(currentStock, unit, stockSmall).base;
+    const minimum = quantityFromInput(minimumStock, unit, minimumSmall).base;
+    const cost = parsePriceInput(averageCost);
 
     if (name.trim().length < 2) {
       setError(t("inventory.dialogs.ingredient.errors.nameRequired"));
@@ -127,7 +248,11 @@ export function IngredientDialog({
                 (ingredient._count.recipeItems > 0 ||
                   ingredient._count.stockMovements > 0),
               )}
-              onChange={(event) => setUnit(event.target.value as UnitOfMeasure)}
+              onChange={(event) => {
+                setUnit(event.target.value as UnitOfMeasure);
+                setStockSmall(false);
+                setMinimumSmall(false);
+              }}
             >
               {units.map((value) => (
                 <option key={value} value={value}>
@@ -137,35 +262,34 @@ export function IngredientDialog({
             </select>
           </label>
           {!ingredient && (
-            <label>
-              {t("inventory.dialogs.ingredient.initialStock")}
-              <input
-                type="number"
-                min="0"
-                step="0.001"
-                value={currentStock}
-                onChange={(event) => setCurrentStock(event.target.value)}
-              />
-            </label>
-          )}
-          <label>
-            {t("inventory.dialogs.ingredient.minStock")}
-            <input
-              type="number"
-              min="0"
-              step="0.001"
-              value={minimumStock}
-              onChange={(event) => setMinimumStock(event.target.value)}
+            <QuantityField
+              label={t("inventory.dialogs.ingredient.initialStock")}
+              value={currentStock}
+              unit={unit}
+              small={stockSmall}
+              onChange={setCurrentStock}
+              onSmall={setStockSmall}
             />
-          </label>
+          )}
+          <QuantityField
+            label={t("inventory.dialogs.ingredient.minStock")}
+            value={minimumStock}
+            unit={unit}
+            small={minimumSmall}
+            onChange={setMinimumStock}
+            onSmall={setMinimumSmall}
+          />
           <label>
-            {t("inventory.dialogs.ingredient.avgCost")}
+            {t("inventory.dialogs.ingredient.costOfUnit", {
+              unit: unitLabel[unit],
+            })}
             <input
               value={averageCost}
               inputMode="decimal"
               onChange={(event) => setAverageCost(event.target.value)}
             />
           </label>
+          <CostHint unit={unit} costCents={parsePriceInput(averageCost)} />
           <label className="inventory-check is-wide">
             <input
               type="checkbox"
@@ -199,6 +323,40 @@ export function IngredientDialog({
   );
 }
 
+/* Traduz o preco da unidade de compra para a porcao de quem monta o prato. */
+function CostHint({
+  unit,
+  costCents,
+}: {
+  unit: UnitOfMeasure;
+  costCents: number;
+}) {
+  const { t } = useTranslation();
+  const small = smallUnitOf(unit);
+  if (!(costCents > 0)) return null;
+  if (small) {
+    return (
+      <p className="inv-hint is-wide">
+        {t("inventory.dialogs.ingredient.costHint", {
+          amount: formatCurrency(Math.round(costCents / 10)),
+          portion: formatQuantity(100, small),
+        })}
+      </p>
+    );
+  }
+  // Preco e inteiro em centavos: por grama, R$ 0,01 ja e o menor valor possivel.
+  if ((unit === "G" || unit === "ML") && costCents < 5) {
+    return (
+      <p className="inv-hint is-warning is-wide">
+        {t("inventory.dialogs.ingredient.centsWarning", {
+          unit: unitLabel[unit === "G" ? "KG" : "L"],
+        })}
+      </p>
+    );
+  }
+  return null;
+}
+
 export type StockActionMode = "in" | "out" | "adjust" | "waste";
 
 export function StockActionDialog({
@@ -226,7 +384,11 @@ export function StockActionDialog({
   const { t } = useTranslation();
   const [ingredientId, setIngredientId] = useState(initialIngredientId ?? "");
   const [quantity, setQuantity] = useState("");
-  const [unitCost, setUnitCost] = useState("0,00");
+  const [small, setSmall] = useState(false);
+  const [priceMode, setPriceMode] = useState<PriceMode>("unit");
+  // Vazio de proposito: "0,00" entrava na media ponderada e derrubava o custo
+  // do insumo em toda entrada feita sem preco. Sem preco, a API mantem a media.
+  const [price, setPrice] = useState("");
   const [reason, setReason] = useState("");
   const [wasteReason, setWasteReason] = useState<WasteReason>("OTHER");
   const [error, setError] = useState<string | null>(null);
@@ -247,13 +409,79 @@ export function StockActionDialog({
     ) : (
       <Trash2 size={18} />
     );
+  const unit = selected?.unit ?? null;
+  const amount = unit
+    ? quantityFromInput(quantity, unit, small).base
+    : Number.NaN;
+  const priceCents = price.trim() ? parsePriceInput(price) : null;
+  const calc =
+    mode === "in" && amount > 0 ? purchaseCalc(amount, priceCents, priceMode) : null;
+
+  const rows: Array<{ label: string; value: string; strong?: boolean }> = [];
+  if (selected && unit && Number.isFinite(amount)) {
+    if (mode === "in" && amount > 0) {
+      if (calc) {
+        rows.push({
+          label: t("inventory.dialogs.calc.unitPrice", { unit: unitLabel[unit] }),
+          value: formatCurrency(calc.unitCostCents),
+        });
+        // 40,00 por 3 kg: o preco do kg e inteiro em centavos, entao registra 39,99.
+        rows.push({
+          label:
+            priceMode === "total" && calc.totalCents !== priceCents
+              ? t("inventory.dialogs.calc.totalRecorded")
+              : t("inventory.dialogs.calc.total"),
+          value: formatCurrency(calc.totalCents),
+          strong: true,
+        });
+      }
+      rows.push({
+        label: t("inventory.dialogs.calc.balance"),
+        value: `${readable(selected.currentStock, unit)} → ${readable(selected.currentStock + amount, unit)}`,
+        strong: true,
+      });
+      rows.push({
+        label: t("inventory.dialogs.calc.averageCost"),
+        value: calc
+          ? `${formatCurrency(selected.averageCostCents)} → ${formatCurrency(
+              weightedAverageCents(
+                selected.currentStock,
+                selected.averageCostCents,
+                amount,
+                calc.unitCostCents,
+              ),
+            )}`
+          : t("inventory.dialogs.calc.averageKept", {
+              amount: formatCurrency(selected.averageCostCents),
+            }),
+      });
+    } else if (mode === "adjust") {
+      rows.push({
+        label: t("inventory.dialogs.calc.newBalance"),
+        value: readable(amount, unit),
+        strong: true,
+      });
+      rows.push({
+        label: t("inventory.dialogs.calc.stockValue"),
+        value: `${formatCurrency(lineTotalCents(Math.max(selected.currentStock, 0), selected.averageCostCents))} → ${formatCurrency(lineTotalCents(amount, selected.averageCostCents))}`,
+      });
+    } else if (mode !== "in" && amount > 0) {
+      rows.push({
+        label: t("inventory.dialogs.calc.remaining"),
+        value: readable(selected.currentStock - amount, unit),
+        strong: true,
+      });
+      rows.push({
+        label: t("inventory.dialogs.calc.leaves"),
+        value: formatCurrency(lineTotalCents(amount, selected.averageCostCents)),
+      });
+    }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
     setError(null);
-    const amount = Number(quantity.replace(",", "."));
-    const cost = parseInventoryMoney(unitCost);
     if (!ingredientId || !selected?.isActive) {
       setError(t("inventory.dialogs.stock.errors.selectIngredient"));
       return;
@@ -261,7 +489,7 @@ export function StockActionDialog({
     if (
       !quantity.trim() ||
       !Number.isFinite(amount) ||
-      amount < (mode === "adjust" ? 0 : 0.001)
+      amount < (mode === "adjust" ? 0 : MIN_QUANTITY)
     ) {
       setError(t("inventory.dialogs.stock.errors.quantityInvalid"));
       return;
@@ -272,7 +500,7 @@ export function StockActionDialog({
       setError(t("inventory.dialogs.stock.errors.reasonRequired"));
       return;
     }
-    if (mode === "in" && (!Number.isFinite(cost) || cost < 0)) {
+    if (mode === "in" && priceCents !== null && priceCents < 0) {
       setError(t("inventory.dialogs.stock.errors.costInvalid"));
       return;
     }
@@ -281,7 +509,7 @@ export function StockActionDialog({
       mode,
       ingredientId,
       quantity: amount,
-      ...(mode === "in" ? { unitCostCents: cost } : {}),
+      ...(calc ? { unitCostCents: calc.unitCostCents } : {}),
       ...(reason.trim() ? { reason: reason.trim() } : {}),
       ...(mode === "waste" ? { wasteReason } : {}),
     });
@@ -296,7 +524,10 @@ export function StockActionDialog({
             {t("inventory.dialogs.stock.ingredient")}
             <select
               value={ingredientId}
-              onChange={(event) => setIngredientId(event.target.value)}
+              onChange={(event) => {
+                setIngredientId(event.target.value);
+                setSmall(false);
+              }}
               autoFocus
             >
               <option value="">{t("inventory.dialogs.stock.select")}</option>
@@ -304,39 +535,78 @@ export function StockActionDialog({
                 .filter((item) => item.isActive)
                 .map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.name} · {item.currentStock} {unitLabel[item.unit]}
+                    {item.name} · {readable(item.currentStock, item.unit)}
                   </option>
                 ))}
             </select>
           </label>
-          <label>
-            {mode === "adjust"
-              ? t("inventory.dialogs.stock.newBalance")
-              : t("inventory.dialogs.stock.quantity")}
-            <input
-              type="number"
-              min={mode === "adjust" ? "0" : "0.001"}
-              step="0.001"
-              value={quantity}
-              onChange={(event) => setQuantity(event.target.value)}
-              placeholder={
-                selected
-                  ? t("inventory.dialogs.stock.quantityPlaceholder", {
-                      unit: unitLabel[selected.unit],
-                    })
-                  : "0"
-              }
-            />
-          </label>
+          {selected && (
+            <div className="inventory-current-balance is-wide">
+              <span>{t("inventory.dialogs.stock.currentBalance")}</span>
+              <strong>{readable(selected.currentStock, selected.unit)}</strong>
+            </div>
+          )}
+          <QuantityField
+            label={
+              mode === "adjust"
+                ? t("inventory.dialogs.stock.newBalance")
+                : t("inventory.dialogs.stock.quantity")
+            }
+            value={quantity}
+            unit={unit}
+            small={small}
+            placeholder={
+              selected
+                ? t("inventory.dialogs.stock.quantityPlaceholder", {
+                    unit: unitLabel[small && unit && smallUnitOf(unit) ? (smallUnitOf(unit) as UnitOfMeasure) : selected.unit],
+                  })
+                : "0"
+            }
+            onChange={setQuantity}
+            onSmall={setSmall}
+          />
           {mode === "in" && (
-            <label>
-              {t("inventory.dialogs.stock.unitCost")}
-              <input
-                value={unitCost}
-                inputMode="decimal"
-                onChange={(event) => setUnitCost(event.target.value)}
-              />
-            </label>
+            <div className="inv-price">
+              <div
+                className="inv-price-mode"
+                role="group"
+                aria-label={t("inventory.dialogs.calc.priceModeAria")}
+              >
+                {(["unit", "total"] as const).map((value) => (
+                  <button
+                    type="button"
+                    key={value}
+                    data-inventory-dirty
+                    className={priceMode === value ? "is-active" : ""}
+                    aria-pressed={priceMode === value}
+                    onClick={() => {
+                      setPriceMode(value);
+                      setPrice("");
+                    }}
+                  >
+                    {value === "unit"
+                      ? t("inventory.dialogs.calc.modeUnit", {
+                          unit: unit ? unitLabel[unit] : "",
+                        })
+                      : t("inventory.dialogs.calc.modeTotal")}
+                  </button>
+                ))}
+              </div>
+              <label>
+                {priceMode === "unit"
+                  ? t("inventory.dialogs.calc.priceOfUnit", {
+                      unit: unit ? unitLabel[unit] : "",
+                    })
+                  : t("inventory.dialogs.calc.pricePaid")}
+                <input
+                  value={price}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder={t("inventory.dialogs.calc.pricePlaceholder")}
+                  onChange={(event) => setPrice(event.target.value)}
+                />
+              </label>
+            </div>
           )}
           {mode === "waste" && (
             <label>
@@ -355,10 +625,11 @@ export function StockActionDialog({
               </select>
             </label>
           )}
+          <CalcRows rows={rows} />
           <label className="is-wide">
             {t("inventory.dialogs.stock.reason")}
             <textarea
-              rows={3}
+              rows={2}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               placeholder={
@@ -368,14 +639,6 @@ export function StockActionDialog({
               }
             />
           </label>
-          {selected && (
-            <div className="inventory-current-balance is-wide">
-              <span>{t("inventory.dialogs.stock.currentBalance")}</span>
-              <strong>
-                {selected.currentStock} {unitLabel[selected.unit]}
-              </strong>
-            </div>
-          )}
           {error && (
             <div role="alert" className="inventory-form-error is-wide">
               {error}
@@ -531,13 +794,16 @@ export function SupplierDialog({
 type PurchaseLine = {
   ingredientId: string;
   quantity: string;
-  unitCost: string;
+  small: boolean;
+  priceMode: PriceMode;
+  price: string;
 };
 
 export function PurchaseOrderDialog({
   ingredients,
   suppliers,
   initialLine,
+  initialSupplierId,
   saving,
   onSave,
   onClose,
@@ -549,6 +815,7 @@ export function PurchaseOrderDialog({
     quantity: number;
     unitCostCents: number;
   };
+  initialSupplierId?: string | null;
   saving: boolean;
   onSave: (input: {
     supplierId?: string | null;
@@ -562,28 +829,46 @@ export function PurchaseOrderDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [supplierId, setSupplierId] = useState("");
+  const [supplierId, setSupplierId] = useState(initialSupplierId ?? "");
   const [notes, setNotes] = useState("");
+  const blankLine: PurchaseLine = {
+    ingredientId: "",
+    quantity: "1",
+    small: false,
+    priceMode: "unit",
+    price: "",
+  };
   const [lines, setLines] = useState<PurchaseLine[]>(() => [
     initialLine
       ? {
+          ...blankLine,
           ingredientId: initialLine.ingredientId,
           quantity: String(initialLine.quantity),
-          unitCost: inventoryMoneyInput(initialLine.unitCostCents),
+          price: inventoryMoneyInput(initialLine.unitCostCents),
         }
-      : { ingredientId: "", quantity: "1", unitCost: "0,00" },
+      : blankLine,
   ]);
   const [error, setError] = useState<string | null>(null);
+
+  function lineCalc(line: PurchaseLine) {
+    const ingredient = ingredients.find((item) => item.id === line.ingredientId);
+    const quantity = ingredient
+      ? quantityFromInput(line.quantity, ingredient.unit, line.small).base
+      : Number.NaN;
+    return {
+      ingredient,
+      quantity,
+      calc: purchaseCalc(
+        quantity,
+        line.price.trim() ? parsePriceInput(line.price) : null,
+        line.priceMode,
+      ),
+    };
+  }
   const total = useMemo(
-    () =>
-      lines.reduce((sum, line) => {
-        const quantity = Number(line.quantity.replace(",", "."));
-        const cost = parseInventoryMoney(line.unitCost);
-        return (
-          sum + (Number.isFinite(quantity) && cost >= 0 ? quantity * cost : 0)
-        );
-      }, 0),
-    [lines],
+    () => lines.reduce((sum, line) => sum + (lineCalc(line).calc?.totalCents ?? 0), 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lineCalc so le lines e ingredients
+    [lines, ingredients],
   );
 
   function updateLine(index: number, patch: Partial<PurchaseLine>) {
@@ -598,36 +883,30 @@ export function PurchaseOrderDialog({
     event.preventDefault();
     if (saving) return;
     setError(null);
-    const items = lines.map((line) => ({
-      ingredientId: line.ingredientId,
-      quantity: Number(line.quantity.replace(",", ".")),
-      unitCostCents: parseInventoryMoney(line.unitCost),
-    }));
+    const computed = lines.map(lineCalc);
     if (
-      items.some(
-        (item) =>
-          !item.ingredientId ||
-          !Number.isFinite(item.quantity) ||
-          item.quantity <= 0 ||
-          !Number.isFinite(item.unitCostCents) ||
-          item.unitCostCents < 0 ||
-          !ingredients.some(
-            (ingredient) =>
-              ingredient.id === item.ingredientId && ingredient.isActive,
-          ),
+      computed.some(
+        (line) =>
+          !line.ingredient?.isActive ||
+          !(line.quantity >= MIN_QUANTITY) ||
+          !line.calc,
       )
     ) {
       setError(t("inventory.dialogs.purchase.errors.reviewItems"));
       return;
     }
-    if (new Set(items.map((item) => item.ingredientId)).size !== items.length) {
+    if (new Set(lines.map((line) => line.ingredientId)).size !== lines.length) {
       setError(t("inventory.dialogs.purchase.errors.duplicateIngredient"));
       return;
     }
     const saved = await onSave({
       supplierId: supplierId || null,
       notes: notes.trim() || null,
-      items,
+      items: computed.map((line) => ({
+        ingredientId: line.ingredient?.id as string,
+        quantity: line.quantity,
+        unitCostCents: line.calc?.unitCostCents as number,
+      })),
     });
     if (!saved) setError(t("inventory.dialogs.purchase.errors.saveFailed"));
   }
@@ -673,70 +952,151 @@ export function PurchaseOrderDialog({
               <button
                 type="button"
                 data-inventory-dirty
-                onClick={() =>
-                  setLines((current) => [
-                    ...current,
-                    { ingredientId: "", quantity: "1", unitCost: "0,00" },
-                  ])
-                }
+                onClick={() => setLines((current) => [...current, blankLine])}
               >
                 <PackagePlus size={14} />
                 {t("inventory.dialogs.purchase.add")}
               </button>
             </header>
-            {lines.map((line, index) => (
-              <div className="purchase-line" key={index}>
-                <select
-                  aria-label={t("inventory.dialogs.purchase.ingredientOption")}
-                  value={line.ingredientId}
-                  onChange={(event) =>
-                    updateLine(index, { ingredientId: event.target.value })
-                  }
-                >
-                  <option value="">
-                    {t("inventory.dialogs.purchase.ingredientOption")}
-                  </option>
-                  {ingredients
-                    .filter((item) => item.isActive)
-                    .map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} · {unitLabel[item.unit]}
-                      </option>
-                    ))}
-                </select>
-                <input
-                  type="number"
-                  min="0.001"
-                  step="0.001"
-                  value={line.quantity}
-                  onChange={(event) =>
-                    updateLine(index, { quantity: event.target.value })
-                  }
-                  aria-label={t("inventory.dialogs.purchase.quantityAria")}
-                />
-                <input
-                  value={line.unitCost}
-                  onChange={(event) =>
-                    updateLine(index, { unitCost: event.target.value })
-                  }
-                  aria-label={t("inventory.dialogs.purchase.unitCostAria")}
-                />
-                <button
-                  type="button"
-                  data-inventory-dirty
-                  title={t("inventory.dialogs.purchase.removeItem")}
-                  aria-label={t("inventory.dialogs.purchase.removeItem")}
-                  disabled={lines.length === 1}
-                  onClick={() =>
-                    setLines((current) =>
-                      current.filter((_, lineIndex) => lineIndex !== index),
-                    )
-                  }
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            ))}
+            {lines.map((line, index) => {
+              const { ingredient, quantity, calc } = lineCalc(line);
+              const smallUnit = ingredient ? smallUnitOf(ingredient.unit) : null;
+              return (
+                <div className="purchase-line" key={index}>
+                  <select
+                    aria-label={t("inventory.dialogs.purchase.ingredientOption")}
+                    value={line.ingredientId}
+                    onChange={(event) => {
+                      const next = ingredients.find(
+                        (item) => item.id === event.target.value,
+                      );
+                      updateLine(index, {
+                        ingredientId: event.target.value,
+                        small: false,
+                        // Traz o ultimo custo so se ninguem digitou preco ainda.
+                        ...(!line.price.trim() && next
+                          ? {
+                              priceMode: "unit" as const,
+                              price: inventoryMoneyInput(next.averageCostCents),
+                            }
+                          : {}),
+                      });
+                    }}
+                  >
+                    <option value="">
+                      {t("inventory.dialogs.purchase.ingredientOption")}
+                    </option>
+                    {ingredients
+                      .filter((item) => item.isActive)
+                      .map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name} · {unitLabel[item.unit]}
+                        </option>
+                      ))}
+                  </select>
+                  <div className="purchase-line-qty">
+                    <input
+                      data-inventory-qty
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={line.quantity}
+                      onChange={(event) =>
+                        updateLine(index, { quantity: event.target.value })
+                      }
+                      aria-label={t("inventory.dialogs.purchase.quantityAria")}
+                    />
+                    {ingredient && smallUnit ? (
+                      <div
+                        className="inv-unit-toggle"
+                        role="group"
+                        aria-label={t("inventory.dialogs.quantity.unitAria")}
+                      >
+                        {[false, true].map((isSmall) => (
+                          <button
+                            type="button"
+                            key={String(isSmall)}
+                            data-inventory-dirty
+                            className={line.small === isSmall ? "is-active" : ""}
+                            aria-pressed={line.small === isSmall}
+                            onClick={() => updateLine(index, { small: isSmall })}
+                          >
+                            {unitLabel[isSmall ? smallUnit : ingredient.unit]}
+                          </button>
+                        ))}
+                      </div>
+                    ) : ingredient ? (
+                      <span className="inv-unit-fixed">
+                        {unitLabel[ingredient.unit]}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="purchase-line-price">
+                    <input
+                      value={line.price}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder={t("inventory.dialogs.calc.pricePlaceholder")}
+                      onChange={(event) =>
+                        updateLine(index, { price: event.target.value })
+                      }
+                      aria-label={
+                        line.priceMode === "unit"
+                          ? t("inventory.dialogs.purchase.unitCostAria")
+                          : t("inventory.dialogs.calc.pricePaid")
+                      }
+                    />
+                    <div
+                      className="inv-price-mode"
+                      role="group"
+                      aria-label={t("inventory.dialogs.calc.priceModeAria")}
+                    >
+                      {(["unit", "total"] as const).map((value) => (
+                        <button
+                          type="button"
+                          key={value}
+                          data-inventory-dirty
+                          className={line.priceMode === value ? "is-active" : ""}
+                          aria-pressed={line.priceMode === value}
+                          onClick={() =>
+                            updateLine(index, { priceMode: value, price: "" })
+                          }
+                        >
+                          {value === "unit"
+                            ? t("inventory.dialogs.calc.modeUnit", {
+                                unit: ingredient ? unitLabel[ingredient.unit] : "",
+                              })
+                            : t("inventory.dialogs.calc.modeTotal")}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    data-inventory-dirty
+                    className="purchase-line-remove"
+                    title={t("inventory.dialogs.purchase.removeItem")}
+                    aria-label={t("inventory.dialogs.purchase.removeItem")}
+                    disabled={lines.length === 1}
+                    onClick={() =>
+                      setLines((current) =>
+                        current.filter((_, lineIndex) => lineIndex !== index),
+                      )
+                    }
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                  {ingredient && calc && (
+                    <small className="purchase-line-calc">
+                      {t("inventory.dialogs.calc.lineSummary", {
+                        quantity: formatQuantity(quantity, ingredient.unit),
+                        price: formatCurrency(calc.unitCostCents),
+                        total: formatCurrency(calc.totalCents),
+                      })}
+                    </small>
+                  )}
+                </div>
+              );
+            })}
           </div>
           <div className="purchase-total is-wide">
             <span>{t("inventory.dialogs.purchase.totalEstimate")}</span>

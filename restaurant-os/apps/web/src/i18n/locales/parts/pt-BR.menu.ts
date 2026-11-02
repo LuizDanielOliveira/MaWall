@@ -695,6 +695,8 @@ const menu = {
       },
     },
     recipe: {
+      switchUnit: "Trocar entre kg e g",
+      roundedTo: "O sistema guarda até 3 casas: fica {{quantity}}",
       title: "Ficha técnica",
       calculating: "Calculando custo...",
       ingredientCount_one: "{{count}} ingrediente",
