@@ -26,6 +26,12 @@ export type PublicModifierOption = {
    * (D22). Sempre presente na projecao, para a tela nao virar `undefined`.
    */
   imageUrl: string | null;
+  /**
+   * O que vem no sabor ("Mussarela, champignon, bacon e alho frito"). Sem
+   * isto a meia a meia mostrava so o nome, e o cliente escolhia "Andorra"
+   * sem saber o que era. `null` quando a opcao nao tem descricao.
+   */
+  description: string | null;
 };
 
 export type PublicModifierGroup = {
@@ -545,6 +551,7 @@ export class PublicMenuService {
             isActive: true,
             sortOrder: true,
             imageUrl: true,
+            description: true,
           },
           orderBy: { sortOrder: 'asc' },
         })
@@ -599,6 +606,7 @@ export class PublicMenuService {
           // entender o cardápio, e um item que desaparece parece erro do site.
           available: option.isActive,
           imageUrl: option.imageUrl ?? null,
+          description: option.description?.trim() || null,
         })),
       });
       groupsByProduct.set(link.productId, bucket);
