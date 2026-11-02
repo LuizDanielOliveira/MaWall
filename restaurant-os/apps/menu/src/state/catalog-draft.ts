@@ -55,9 +55,9 @@ export function toggleBuilderHalf(selection: Selection, group: ModifierGroup, op
   return next;
 }
 
-export function cartLinePresentation(line: CartLine, item: MenuItem | null): { name: string; summary: string | null } {
+export function cartLinePresentation(line: CartLine, item: MenuItem | null): { name: string; halves: string | null; summary: string | null } {
   const groups = item ? builderGroups(item) : null;
-  if (!groups || !item) return { name: line.name, summary: line.modifierSummary ?? null };
+  if (!groups || !item) return { name: line.name, halves: null, summary: line.modifierSummary ?? null };
   const choices = new Set((line.modifiers ?? []).filter((choice) => choice.quantity > 0).map((choice) => choice.modifierId));
   const halves = (line.modifiers ?? []).flatMap((choice) => {
     const option = groups.halves.options.find((option) => option.id === choice.modifierId);
@@ -65,8 +65,8 @@ export function cartLinePresentation(line: CartLine, item: MenuItem | null): { n
   });
   const other = item.modifierGroups.filter((group) => group !== groups.halves)
     .flatMap((group) => group.options.filter((option) => choices.has(option.id)).map((option) => option.name));
-  return { name: halves.length === 2 ? `${item.name} meio a meio` : item.name,
-    summary: [halves.join(' + '), ...other].filter(Boolean).join(' · ') || null };
+  return { name: item.name, halves: halves.join(' + ') || null,
+    summary: other.join(' · ') || null };
 }
 
 /** Curated order is preserved; a missing curation uses the server's popularity rank. */
