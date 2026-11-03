@@ -4889,6 +4889,7 @@ model Order {
   @@index([tenantId, branchId, origin, createdAt], map: "Order_tenant_branch_origin_created_idx")
   @@index([tenantId, branchId, origin, createdAt, id], map: "Order_scope_origin_created_id_idx")
   @@index([tenantId, branchId, status, createdAt, id], map: "Order_scope_status_created_id_idx")
+  @@index([tenantId, branchId, brandId, createdAt, id], map: "Order_scope_brand_created_id_idx")
   @@index([tenantId, branchId, sentAt])
   @@index([tableSessionId])
   @@index([tenantId, branchId, channel])

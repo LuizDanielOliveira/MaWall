@@ -307,9 +307,17 @@ export class PublicStoreVitrineService {
         publicStoreTokenKeyring(this.config).current,
       ),
       // `null` cai no nome da filial, como a tela do dono promete (§2.1).
-      network: { name: tenant?.publicNetworkName ?? store.name },
-      branchLabel: branch?.publicStoreLabel ?? store.name,
-      tagline: branch?.publicStoreTagline ?? null,
+      // Na loja de uma marca, nada revela a loja principal nem a rede: para o
+      // cliente, a Dona Helena e so a Dona Helena.
+      network: {
+        name: store.brandId
+          ? store.name
+          : (tenant?.publicNetworkName ?? store.name),
+      },
+      branchLabel: store.brandId
+        ? store.name
+        : (branch?.publicStoreLabel ?? store.name),
+      tagline: store.brandId ? null : (branch?.publicStoreTagline ?? null),
       contactViaWhatsApp: settings?.publicContactViaWhatsApp ?? false,
       variants: {
         home: settings?.publicHomeVariant ?? 'CAPA',
@@ -351,8 +359,9 @@ export class PublicStoreVitrineService {
         showDistance && hasCoordinates
           ? { latitude: branch.latitude!, longitude: branch.longitude! }
           : null,
+      // A nota e da filial: marca nova nao herda a reputacao de outra loja.
       rating: ratingOf({
-        showRating: settings?.publicShowRating ?? false,
+        showRating: !store.brandId && (settings?.publicShowRating ?? false),
         minReviews: settings?.publicRatingMinReviews ?? 10,
         sum: settings?.publicRatingSum ?? 0,
         count: settings?.publicRatingCount ?? 0,
@@ -361,14 +370,14 @@ export class PublicStoreVitrineService {
       loyalty:
         loyaltyProgram && customerLogin
           ? {
-              name: loyaltyProgram.name,
+              name: store.brandId ? store.name : loyaltyProgram.name,
               pointsPerReal: loyaltyProgram.pointsPerReal,
               levels: loyaltyLevelsOf(loyaltyProgram.levels),
             }
           : null,
       schedule: publicScheduleOf(settings ?? {}),
       loyaltyTeaser: projectLoyaltyTeaser(
-        settings?.publicLoyaltyTeaser,
+        store.brandId ? null : settings?.publicLoyaltyTeaser,
         this.config.get<string>('MEDIA_PUBLIC_BASE_URL'),
       ),
       delivery: {
@@ -398,6 +407,7 @@ export class PublicStoreVitrineService {
         // O seletor so faz sentido com DUAS filiais publicando; desligar aqui
         // esconde a folha nesta filial, e a lista continua respondendo (S-15).
         branches:
+          !store.brandId &&
           (settings?.publicShowBranchSwitcher ?? true) &&
           publishedBranches >= 2,
         couponsList: release.PUBLIC_COUPON,

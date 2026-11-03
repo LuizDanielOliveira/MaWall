@@ -615,10 +615,12 @@ export class PublicStoreController {
        * `object-position`. Sem linha de settings, o centro — o mesmo
        * enquadramento que toda capa tinha antes deste campo.
        */
-      coverFocal: {
-        x: settings?.publicStoreCoverFocalX ?? 50,
-        y: settings?.publicStoreCoverFocalY ?? 50,
-      },
+      coverFocal: store.brandId
+        ? { x: 50, y: 50 }
+        : {
+            x: settings?.publicStoreCoverFocalX ?? 50,
+            y: settings?.publicStoreCoverFocalY ?? 50,
+          },
       description: store.description,
       addressLabel: store.addressLabel,
       contactPhone: store.contactPhone,

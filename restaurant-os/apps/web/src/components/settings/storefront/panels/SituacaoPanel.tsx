@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Info, Link2, RefreshCw } from "lucide-react";
+import { AirNotes } from "../home/AirSwitch";
+import { useAirSwitch } from "../home/use-air-switch";
 import { useStorefrontEngine } from "../engine-context";
 import { PanelNote, PanelSection, SwitchRow } from "../panel-kit";
 import { useStorefrontShell } from "../shell-context";
@@ -16,22 +18,37 @@ export function SituacaoPanel() {
   const engine = useStorefrontEngine();
   const shell = useStorefrontShell();
   const { data, published } = engine;
+  // A mesma chave do Inicio: dentro de uma marca, liga e desliga so a marca.
+  const air = useAirSwitch();
   return (
     <div className="sfx-pbody">
+      <AirNotes air={air} />
       {hasStoreAddress(data) ? (
         <SwitchRow
           field="enabled"
-          label={t("settings.storefront.published.label")}
+          label={
+            air.brandName
+              ? t("shell.brand.airBrand", { name: air.brandName })
+              : air.allCount
+                ? t("shell.brand.airAll")
+                : t("settings.storefront.published.label")
+          }
           hint={
             data.enabled
               ? t("settings.storefront.published.on")
               : t("settings.storefront.published.off")
           }
           checked={data.enabled}
-          disabled={!engine.canManage || !hasStoreAddress(data)}
-          onChange={(enabled) => engine.update.mutate({ enabled })}
+          disabled={air.disabled}
+          onChange={(enabled) =>
+            enabled ? air.onToggle(true) : air.confirmOff()
+          }
           confirmOff={{
-            question: t("storefrontV5.shell.confirm.offline"),
+            question: air.brandName
+              ? t("shell.brand.confirmOffBrand", { name: air.brandName })
+              : air.allCount
+                ? t("shell.brand.confirmOffAll", { count: air.allCount })
+                : t("storefrontV5.shell.confirm.offline"),
             keep: t("storefrontV5.shell.confirm.keep"),
             confirm: t("storefrontV5.shell.confirm.turnOffStore"),
           }}

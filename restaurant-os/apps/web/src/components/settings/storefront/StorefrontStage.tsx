@@ -90,7 +90,7 @@ export function StorefrontStage({
                   <button
                     type="button"
                     className="sfx-btn sfx-btn--ghost"
-                    onClick={() => shell.openPanel("marcas")}
+                    onClick={() => shell.openPanel("marca")}
                   >
                     {t("shell.brand.panelEditBrand", { name: activeBrand.name })}
                   </button>

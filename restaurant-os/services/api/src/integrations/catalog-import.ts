@@ -30,6 +30,8 @@ export type LocalImportCategory = {
   id: string;
   name: string;
   sortOrder: number;
+  /** Falso quando a categoria existe na filial, mas fora da marca desta conexao. */
+  inScope?: boolean;
 };
 
 /**
@@ -48,6 +50,8 @@ export type LocalImportProduct = {
   priceCents: number;
   isActive: boolean;
   categoryId: string | null;
+  /** Falso quando o produto existe na filial, mas fora da marca desta conexao. */
+  inScope?: boolean;
   /** Preco ja decidido para ESTE canal. null = ainda nao existe. */
   channelPriceCents: number | null;
   /** Ids dos grupos de complementos ja vinculados a este produto. */
@@ -254,6 +258,8 @@ export type CatalogImportPlan = {
    * espelho; decidir e do operador.
    */
   localOnly: LocalOnlyProduct[];
+  /** Categorias de outra loja que passam a aparecer na marca desta conexao. */
+  sharedCategories: Array<{ localCategoryId: string; name: string }>;
   preview: {
     itemsToCreate: number;
     itemsToComplete: number;
@@ -497,7 +503,9 @@ export function planCatalogImport(input: {
       : null;
 
     const groups = planItemGroups({
-      partnerGroups: partnerItem.optionGroups,
+      // Produto de outra loja continua como esta: complemento obrigatorio deste
+      // iFood nao pode aparecer na venda da outra marca.
+      partnerGroups: local?.inScope === false ? [] : partnerItem.optionGroups,
       local,
       localGroupById,
       localGroupByKey,
@@ -637,21 +645,6 @@ export function planCatalogImport(input: {
     });
   }
 
-  // ── Produtos so nossos ───────────────────────────────────────────────────
-  const matchedLocalIds = new Set(
-    items
-      .map((item) => item.localProductId)
-      .filter((id): id is string => id !== null),
-  );
-  const localOnly: LocalOnlyProduct[] = input.local.products
-    .filter((product) => !matchedLocalIds.has(product.id))
-    .map((product) => ({
-      localProductId: product.id,
-      name: product.name,
-      priceCents: product.priceCents,
-      isActive: product.isActive,
-    }));
-
   const usedCategoryIds = new Set(
     items
       .map((item) => item.partnerCategoryId)
@@ -663,11 +656,66 @@ export function planCatalogImport(input: {
     usedCategoryIds.has(category.partnerCategoryId),
   );
 
+  // ── Categorias que passam a ser compartilhadas ───────────────────────────
+  // Nome de categoria e unico na filial e produto entra na marca pela categoria:
+  // casar fora do recorte traz a categoria inteira para a loja desta marca. O
+  // plano diz quais sao, e a assinatura cobre, para a tela avisar antes.
+  const outOfScope = new Map(
+    input.local.categories
+      .filter((category) => category.inScope === false)
+      .map((category) => [category.id, category.name]),
+  );
+  const sharedIds = new Set<string>();
+  for (const category of usedCategories) {
+    if (
+      category.action === 'REUSE' &&
+      category.localCategoryId &&
+      outOfScope.has(category.localCategoryId)
+    ) {
+      sharedIds.add(category.localCategoryId);
+    }
+  }
+  for (const item of items) {
+    const product = item.localProductId
+      ? localProductById.get(item.localProductId)
+      : undefined;
+    if (product?.categoryId && outOfScope.has(product.categoryId)) {
+      sharedIds.add(product.categoryId);
+    }
+  }
+  const sharedCategories = [...sharedIds]
+    .map((localCategoryId) => ({
+      localCategoryId,
+      name: outOfScope.get(localCategoryId) as string,
+    }))
+    .sort((left, right) => left.name.localeCompare(right.name));
+
+  // ── Produtos so nossos ───────────────────────────────────────────────────
+  const matchedLocalIds = new Set(
+    items
+      .map((item) => item.localProductId)
+      .filter((id): id is string => id !== null),
+  );
+  const localOnly: LocalOnlyProduct[] = input.local.products
+    .filter(
+      (product) =>
+        !matchedLocalIds.has(product.id) &&
+        (product.inScope !== false ||
+          (product.categoryId !== null && sharedIds.has(product.categoryId))),
+    )
+    .map((product) => ({
+      localProductId: product.id,
+      name: product.name,
+      priceCents: product.priceCents,
+      isActive: product.isActive,
+    }));
+
   const allGroups = items.flatMap((item) => item.groups);
   return {
     categories: usedCategories,
     items,
     localOnly,
+    sharedCategories,
     preview: {
       itemsToCreate: items.filter((item) => item.action === 'CREATE').length,
       itemsToComplete: items.filter((item) => item.action === 'COMPLETE')

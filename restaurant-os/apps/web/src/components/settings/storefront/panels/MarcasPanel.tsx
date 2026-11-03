@@ -1,4 +1,5 @@
 import { MAIN_STORE_ID, useBrandLens } from "../../../../lib/brand-lens";
+import { askBrandSwitch } from "../../../../lib/brand-switch-guard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Pencil, Plus, Store } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
@@ -81,9 +82,16 @@ export function MarcasPanel() {
   });
   const brands = list.data ?? [];
   const disabled = !engine.canManage || command.busy;
+  // Marca que ja tem link nao fica sem: para parar de vender existe tirar do ar.
+  const slugLost =
+    !draft.slug &&
+    Boolean(brands.find((brand) => brand.id === editing)?.slug);
   const canSave =
-    draft.name.trim().length >= 2 && (draft.slug.length >= 3 || !draft.slug);
+    draft.name.trim().length >= 2 &&
+    !slugLost &&
+    (draft.slug.length >= 3 || !draft.slug);
   const lens = useBrandLens();
+  const mainStore = lens.brands.find((brand) => brand.id === MAIN_STORE_ID);
 
   function open(brand: StorefrontBrand | null) {
     setEditing(brand?.id ?? NEW_BRAND);
@@ -112,22 +120,26 @@ export function MarcasPanel() {
       ? lens.activeBrand
       : null;
   const lensBrandId = lensBrand?.id ?? null;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   useEffect(() => {
-    // Trocar de marca com alteracao por salvar nao joga fora o que foi digitado.
-    if (editing && JSON.stringify(draft) !== JSON.stringify(initial)) return;
+    // Trocar de marca com alteracao por salvar nao joga fora o que foi digitado:
+    // ao salvar ou descartar, este efeito roda de novo e abre a marca ativa.
+    if (editing && dirty) return;
     if (!visible || !lensBrand) {
+      // So fecha o que este efeito abriu: quem escolheu na lista segue editando.
+      if (openedFor.current && editing === openedFor.current) setEditing(null);
       openedFor.current = null;
-      if (editing && editing !== NEW_BRAND) setEditing(null);
       return;
     }
     if (openedFor.current === lensBrand.id) return;
     openedFor.current = lensBrand.id;
     open(lensBrand);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lensBrandId, visible]);
+  }, [lensBrandId, visible, dirty]);
 
   async function refresh() {
-    await client.invalidateQueries({ queryKey: key });
+    // O seletor le a mesma lista: o nome novo aparece nele na hora.
+    await client.invalidateQueries({ queryKey: ["storefront-brands"] });
     void client.invalidateQueries({ queryKey: ["categories"] });
   }
 
@@ -167,7 +179,6 @@ export function MarcasPanel() {
   }
 
   // Quem publica limpa no desmonte: nenhum rascunho sobrevive ao painel.
-  const coverUrl = brands.find((brand) => brand.id === editing)?.coverUrl ?? null;
   useEffect(() => {
     if (!editing || !visible) return;
     previewBus.set({
@@ -175,19 +186,20 @@ export function MarcasPanel() {
         id: editing,
         name: draft.name.trim() || t("storefrontV5.ops.marcas.add"),
         logoUrl: draft.logoUrl,
-        coverUrl: draft.coverUrl ?? coverUrl,
+        coverUrl: draft.coverUrl,
+        description: draft.description.trim() || null,
         accentColor: draft.accentColor,
       },
     });
     return () => previewBus.set({ brandDraft: null });
-  }, [visible, draft.coverUrl, editing, draft.name, draft.logoUrl, draft.accentColor, coverUrl, t]);
+  }, [visible, draft.coverUrl, draft.description, editing, draft.name, draft.logoUrl, draft.accentColor, t]);
 
   usePanelChrome({
     footer: editing
       ? {
           mode: "draft",
           label: t("storefrontV5.ops.marcas.save"),
-          dirty: JSON.stringify(draft) !== JSON.stringify(initial),
+          dirty,
           saving: command.busy,
           error: command.error,
           canSave: canSave && engine.canManage,
@@ -209,11 +221,34 @@ export function MarcasPanel() {
           },
         }
       : {}),
+    ...(editing && locked
+      ? { heading: { title: t("shell.brand.editing", { name: initial.name }) } }
+      : {}),
   });
 
   if (editing) {
+    const sharedNote =
+      locked && (host?.panel === "sobre" || host?.panel === "cor")
+        ? t(`shell.brand.${host.panel}Shared`)
+        : null;
     return (
       <div className="sfx-pbody">
+        {sharedNote ? (
+          <p className="sfx-brand-note">
+            <span>{sharedNote}</span>
+            {mainStore ? (
+              <button
+                type="button"
+                className="sfx-btn sfx-btn--ghost"
+                onClick={() =>
+                  askBrandSwitch(() => lens.selectBrand(MAIN_STORE_ID))
+                }
+              >
+                {t("shell.brand.goMain", { name: mainStore.name })}
+              </button>
+            ) : null}
+          </p>
+        ) : null}
         <form className="sfx-part sfx-brand-editor" onSubmit={save}>
           <div className="sfx-field">
             <label className="sfx-field__label" htmlFor="sfx-brand-name">
@@ -225,7 +260,7 @@ export function MarcasPanel() {
                 value={draft.name}
                 maxLength={60}
                 autoComplete="off"
-                autoFocus
+                autoFocus={!locked}
                 disabled={disabled}
                 placeholder={t("storefrontV5.ops.marcas.namePlaceholder")}
                 onChange={(event) => {
@@ -264,7 +299,9 @@ export function MarcasPanel() {
             <p className="sfx-field__hint">
               {draft.slug
                 ? storefrontLink(draft.slug)
-                : t("storefrontV5.ops.marcas.slugHint")}
+                : slugLost
+                  ? t("shell.brand.slugRequired")
+                  : t("storefrontV5.ops.marcas.slugHint")}
             </p>
           </div>
           <div className="sfx-field">
@@ -402,6 +439,46 @@ export function MarcasPanel() {
         {brands.length > 0 ? (
           <>
             <ol className="sfx-list sfx-brand-list">
+              {mainStore ? (
+                <li className="sfx-brand">
+                  <span className="sfx-brand__mark" aria-hidden="true">
+                    {mainStore.logoUrl ? (
+                      <img src={mainStore.logoUrl} alt="" loading="lazy" />
+                    ) : (
+                      initialsOf(mainStore.name)
+                    )}
+                  </span>
+                  <span className="sfx-brand__text">
+                    <b>
+                      {mainStore.name}{" "}
+                      <span className="sfx-pill">
+                        {t("shell.brand.mainBadge")}
+                      </span>
+                    </b>
+                    {mainStore.slug ? (
+                      <a
+                        href={storefrontLink(mainStore.slug)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        /{mainStore.slug}
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                    ) : null}
+                    <small>{t("shell.brand.mainMenu")}</small>
+                  </span>
+                  <button
+                    type="button"
+                    className="sfx-btn sfx-btn--ghost sfx-btn--icon"
+                    aria-label={t("storefrontV5.ops.marcas.edit", {
+                      name: mainStore.name,
+                    })}
+                    onClick={() => lens.selectBrand(MAIN_STORE_ID)}
+                  >
+                    <Pencil size={16} aria-hidden="true" />
+                  </button>
+                </li>
+              ) : null}
               {brands.map((brand) => (
                 <li key={brand.id} className="sfx-brand">
                   <span

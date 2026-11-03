@@ -205,6 +205,7 @@ const menu = {
       },
       health: {
         ready: "Catálogo pronto",
+        empty: "Cardápio vazio",
         blocked_one: "{{count}} bloqueio",
         blocked_other: "{{count}} bloqueios",
         attention_one: "{{count}} atenção",
@@ -427,7 +428,7 @@ const menu = {
       namePlaceholder: "Ex.: Bebidas",
       brand: "Em quais marcas",
       brandNoneShort: "Sem marca",
-      brandNone: "Sem nenhuma marca, só aparece na loja da filial.",
+      brandNone: "Sem marca: só aparece na loja principal.",
       sortOrder: "Ordem de exibição",
       activeLabel: "Categoria ativa",
       activeHint: "Produtos desta categoria podem aparecer no pedido",

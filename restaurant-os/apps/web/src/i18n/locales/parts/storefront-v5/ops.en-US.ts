@@ -4,7 +4,7 @@
 export default {
   panels: {
     marca: {
-      title: "Brand",
+      title: "Name and logo",
       question: "How does your brand look?",
       where: "the store cover and the link on WhatsApp",
       tabs: { fotos: "Photos", nomes: "Names" },
@@ -362,8 +362,8 @@ export default {
     },
     marcas: {
       scope: "Which store it applies to",
-      scopeBranch: "Branch store only",
-      scopeAll: "All stores in this branch",
+      scopeBranch: "Main store only",
+      scopeAll: "All stores",
       add: "New brand",
       name: "Brand name",
       namePlaceholder: "E.g. Pizza da Vila",
@@ -372,8 +372,8 @@ export default {
       description: "A line about the brand",
       logo: "Logo",
       color: "Store color",
-      colorHint: "Without its own color, it uses the branch color.",
-      colorReset: "Use the branch color",
+      colorHint: "Without its own color, it uses the main store color.",
+      colorReset: "Use the main store color",
       save: "Save brand",
       footer: "Each brand saves from its own form.",
       back: "Brands",

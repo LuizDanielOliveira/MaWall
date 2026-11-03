@@ -771,11 +771,13 @@ export function CouponsBlock({
           )}
         </KTab>
         <KTab tab="vitrine">
-          <BrandScopeField
-            value={value.brandId}
-            none={t("storefrontV5.ops.marcas.scopeAll")}
-            onChange={(brandId) => change({ brandId })}
-          />
+          {value.isWelcome ? null : (
+            <BrandScopeField
+              value={value.brandId}
+              none={t("storefrontV5.ops.marcas.scopeAll")}
+              onChange={(brandId) => change({ brandId })}
+            />
+          )}
           <SwitchRow
             field="isPublic"
             label={t("storefrontV5.panels.cupons.editor.isPublic")}
@@ -801,6 +803,8 @@ export function CouponsBlock({
             onChange={(isWelcome) =>
               change({
                 isWelcome,
+                // O presente tem uma vaga por filial: vale em todas as lojas.
+                brandId: isWelcome ? null : value.brandId,
                 isPublic: isWelcome || value.isPublic,
                 firstOrderOnly: isWelcome || value.firstOrderOnly,
                 maxRedemptionsPerPhone:
@@ -1117,6 +1121,7 @@ function CouponRow({
   onEnd: () => void;
 }) {
   const { t } = useTranslation();
+  const brands = useContext(StorefrontEngineContext)?.brands ?? [];
   const exhausted = couponExhausted(coupon);
   const group = filterOf(coupon);
   const tone =
@@ -1163,11 +1168,15 @@ function CouponRow({
           title={t("storefrontV5.panels.cupons.pauseTitle", {
             code: coupon.code,
           })}
-          body={t(
-            coupon.isWelcome
-              ? "storefrontV5.panels.cupons.pauseWelcomeBody"
-              : "storefrontV5.panels.cupons.pauseBody",
-          )}
+          body={
+            brands.length > 0 && !coupon.brandId
+              ? t("shell.brand.couponPauseAll")
+              : t(
+                  coupon.isWelcome
+                    ? "storefrontV5.panels.cupons.pauseWelcomeBody"
+                    : "storefrontV5.panels.cupons.pauseBody",
+                )
+          }
           confirmLabel={t("settings.coupons.pause")}
           keepLabel={t("storefrontV5.panels.cupons.keep")}
           busy={busy}
@@ -1186,6 +1195,13 @@ function CouponRow({
             <span className="sfx-pill sfk-pill--brand">
               <PartyPopper size={13} aria-hidden="true" />
               {t("storefrontV5.panels.cupons.welcomeBadge")}
+            </span>
+          ) : null}
+          {brands.length > 0 ? (
+            <span className="sfx-pill">
+              {coupon.brandId
+                ? brands.find((brand) => brand.id === coupon.brandId)?.name
+                : t("shell.brand.couponAll")}
             </span>
           ) : null}
         </span>

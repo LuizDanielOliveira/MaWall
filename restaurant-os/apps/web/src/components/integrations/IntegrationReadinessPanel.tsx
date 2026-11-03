@@ -297,8 +297,11 @@ export function IntegrationReadinessPanel({
   onAction,
   busyAction,
   readOnly = false,
+  connectionPublicId,
 }: {
   token: string;
+  /** Com marcas ha um iFood por loja: de qual delas este checklist fala. */
+  connectionPublicId?: string;
   onAction?: (action: ReadinessAction) => void;
   busyAction?: ReadinessAction | null;
   readOnly?: boolean;
@@ -306,7 +309,7 @@ export function IntegrationReadinessPanel({
   const { t } = useTranslation();
   const { can } = usePermissions();
   const canView = can("settings.view");
-  const readiness = useIntegrationReadiness(token);
+  const readiness = useIntegrationReadiness(token, true, connectionPublicId);
 
   if (!canView) return null;
 

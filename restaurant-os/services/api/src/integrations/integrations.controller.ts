@@ -44,6 +44,7 @@ interface CreateConnectionBody {
   externalAccountRef?: string;
   secretRef?: string;
   config?: unknown;
+  brandId?: string | null;
 }
 
 @RequireTransactionalMutations('integration')
@@ -141,6 +142,7 @@ export class IntegrationsController {
       externalAccountRef: body.externalAccountRef,
       secretRef: body.secretRef,
       config: asJson(body.config),
+      brandId: body.brandId,
       createdBy: user.sub,
     });
   }

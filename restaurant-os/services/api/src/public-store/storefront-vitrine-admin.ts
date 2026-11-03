@@ -34,6 +34,20 @@ export function assertVitrineEmoji(emoji: string | null): void {
   if (problem) throw new BadRequestException(problem);
 }
 
+/** Marca de outra filial e recusa legivel, nao erro de chave estrangeira. */
+export async function assertVitrineBrand(
+  prisma: PrismaService,
+  scope: VitrineScope,
+  brandId: string | null | undefined,
+) {
+  if (!brandId) return;
+  const brand = await prisma.brand.findFirst({
+    where: { tenantId: scope.tenantId, branchId: scope.branchId, id: brandId },
+    select: { id: true },
+  });
+  if (!brand) throw new BadRequestException('Marca nao encontrada');
+}
+
 /**
  * O destino, conferido contra o BANCO: produto ativo da filial, categoria
  * ativa da filial, cupom desta filial (pelo CODIGO normalizado — e o que o
@@ -47,6 +61,8 @@ export async function resolveVitrineTarget(
     targetKind: string;
     targetRef: string | null;
     allowed: readonly string[];
+    /** Com marca, o destino precisa estar na loja dela: clicar nao pode dar em nada. */
+    brandId?: string | null;
   },
 ): Promise<string | null> {
   const problem = vitrineTargetProblem(input);
@@ -61,12 +77,17 @@ export async function resolveVitrineTarget(
           branchId: scope.branchId,
           id: ref,
           isActive: true,
+          ...(input.brandId
+            ? { category: { brands: { some: { brandId: input.brandId } } } }
+            : {}),
         },
         select: { id: true },
       });
       if (!product) {
         throw new BadRequestException(
-          'O destaque aponta para um produto que nao e desta filial ou esta inativo',
+          input.brandId
+            ? 'O destaque aponta para um produto que nao esta nesta marca ou esta inativo'
+            : 'O destaque aponta para um produto que nao e desta filial ou esta inativo',
         );
       }
       return product.id;
@@ -78,12 +99,17 @@ export async function resolveVitrineTarget(
           branchId: scope.branchId,
           id: ref,
           isActive: true,
+          ...(input.brandId
+            ? { brands: { some: { brandId: input.brandId } } }
+            : {}),
         },
         select: { id: true },
       });
       if (!category) {
         throw new BadRequestException(
-          'O destaque aponta para uma categoria que nao e desta filial ou esta inativa',
+          input.brandId
+            ? 'O destaque aponta para uma categoria que nao esta nesta marca ou esta inativa'
+            : 'O destaque aponta para uma categoria que nao e desta filial ou esta inativa',
         );
       }
       return category.id;
@@ -91,12 +117,18 @@ export async function resolveVitrineTarget(
     case 'COUPON': {
       const code = normalizeCouponCode(ref);
       const coupon = await prisma.coupon.findFirst({
-        where: { tenantId: scope.tenantId, branchId: scope.branchId, code },
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          code,
+          // Cupom sem marca vale em todas; o de uma marca, so nela.
+          OR: [{ brandId: null }, { brandId: input.brandId ?? null }],
+        },
         select: { code: true },
       });
       if (!coupon) {
         throw new BadRequestException(
-          'O destaque aponta para um cupom que nao existe nesta filial',
+          'O destaque aponta para um cupom que nao existe ou nao vale nesta loja',
         );
       }
       return coupon.code;

@@ -296,7 +296,7 @@ export function ReportsCenter({ token, canView, canExport, onRemoteStateChange }
           <LiveBadge enabled={autoRefresh} openPeriod={openPeriod} fetching={query.isFetching} updatedAt={query.dataUpdatedAt} onToggle={() => setLive((current) => !current)} />
           <details className="rep-export-menu"><summary><Download size={16} />{translate("reports.explorer.export")}<ChevronDown size={14} /></summary>
             <div className="rep-export-options">
-              {canExport && <button type="button" disabled={!reportAuthorityKnown || !query.data} onClick={() => { if (reportAuthorityKnown) exportCsv(translate, tab, query.data, range); }}><Download size={16} />{translate("reports.explorer.exportView")}</button>}
+              {canExport && <button type="button" disabled={!reportAuthorityKnown || !query.data} onClick={() => { if (reportAuthorityKnown) exportCsv(translate, tab, query.data, range, reportBrandId ? activeBrand?.name : undefined); }}><Download size={16} />{translate("reports.explorer.exportView")}</button>}
               {can("document.print_report") && <button type="button" disabled={printing || !reportAuthorityKnown} onClick={() => void printFullReport()}><Printer size={16} />{translate(printing ? "reports.printPreparing" : "reports.printFull")}</button>}
               <PrintButton load={(authToken) => api.documents.dailyReport(authToken, range)} reference={{ type: "report", id: "daily" }} permission="document.print_report" label={translate("reports.dailyReport")} icon={<FileText size={16} />} enabled={reportAuthorityKnown} />
               {!canExport && !can("document.print_report") && <p>{translate("reports.explorer.exportDenied")}</p>}
@@ -515,6 +515,7 @@ function ReportContent({
       return (
         <>
           <ChannelsPanel d={data as ReportData["channels"]} />
+          <ReviewsWholeNote />
           {token && <ChannelReviewsPanel token={token} />}
         </>
       );
@@ -1586,7 +1587,18 @@ function ChannelsPanel({ d }: { d: ReportData["channels"] }) {
       {d.byBrand?.length || (mainStore && d.withoutBrand?.orders) ? (
         <section className="rep-brand-sales" aria-label={t("reports.channels.byBrand")}>
           <h3>{t("reports.channels.byBrand")}</h3>
+          <p>{t("reports.channels.salesNote")}</p>
           <ul>
+            {d.withoutBrand?.orders ? (
+              <li>
+                <strong>
+                  {mainStore?.name ?? t("reports.channels.noBrand")}
+                  {mainStore ? <small> {t("shell.brand.mainIncludes")}</small> : null}
+                </strong>
+                <span>{t("reports.channels.brandOrders", { count: d.withoutBrand.orders })}</span>
+                <b>{money(d.withoutBrand.totalCents)}</b>
+              </li>
+            ) : null}
             {(d.byBrand ?? []).map((brand) => (
               <li key={brand.brandId}>
                 <strong>{brand.name}</strong>
@@ -1594,13 +1606,6 @@ function ChannelsPanel({ d }: { d: ReportData["channels"] }) {
                 <b>{money(brand.totalCents)}</b>
               </li>
             ))}
-            {d.withoutBrand?.orders ? (
-              <li>
-                <strong>{mainStore?.name ?? t("reports.channels.noBrand")}</strong>
-                <span>{t("reports.channels.brandOrders", { count: d.withoutBrand.orders })}</span>
-                <b>{money(d.withoutBrand.totalCents)}</b>
-              </li>
-            ) : null}
           </ul>
         </section>
       ) : null}
@@ -2133,12 +2138,22 @@ function fetchReport(
   }
 }
 
-function exportCsv(t: Translator, tab: Tab, data: unknown, range: ReportRange) {
+function exportCsv(t: Translator, tab: Tab, data: unknown, range: ReportRange, brandName?: string) {
   if (!data) return;
   const columns = [t("reports.csv.full.section"), t("reports.explorer.csvRecord"), t("reports.columns.metric"), t("reports.columns.value"), t("reports.columns.unit")];
   const payload = typeof data === "object" && !Array.isArray(data) ? data : { report: data };
-  const rows = flattenReportExport({ ...payload, selectedPeriod: range }, { currency: getActiveFormatting().currency, unknown: t("reports.gateway.notInformed"), yes: t("reports.explorer.yes"), no: t("reports.explorer.no") });
-  downloadCsv(`relatorio-${tab}-${range.from}-${range.to}`, columns, rows);
+  const rows = flattenReportExport({ ...payload, selectedPeriod: range, ...(brandName ? { selectedStore: brandName } : {}) }, { currency: getActiveFormatting().currency, unknown: t("reports.gateway.notInformed"), yes: t("reports.explorer.yes"), no: t("reports.explorer.no") });
+  // O arquivo diz de qual loja e: dois CSVs do mesmo dia nao se confundem.
+  const store = brandName ? `${brandName.normalize("NFD").replace(/[^\w]+/g, "-").toLowerCase()}-` : "";
+  downloadCsv(`relatorio-${tab}-${store}${range.from}-${range.to}`, columns, rows);
+}
+
+/** As avaliacoes vem do iFood por filial: dentro de uma marca, avisa que e o conjunto. */
+function ReviewsWholeNote() {
+  const { t } = useTranslation();
+  const { activeBrand } = useBrandLens();
+  if (!activeBrand) return null;
+  return <p className="rep-brand-note">{t("shell.brand.reviewsWhole")}</p>;
 }
 
 function downloadCsv(

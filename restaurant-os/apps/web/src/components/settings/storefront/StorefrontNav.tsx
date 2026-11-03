@@ -1,4 +1,4 @@
-import { MAIN_STORE_ID, useBrandLens } from "../../../lib/brand-lens";
+import { useBrandLens } from "../../../lib/brand-lens";
 import { BrandLogo } from "../../layout/BrandLogo";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -112,41 +112,20 @@ function StoreCard() {
   useEffect(() => setBrokenLogo(false), [logo]);
   const label = engine.data.branchLabel?.trim();
   const { activeBrand } = useBrandLens();
-  if (activeBrand && activeBrand.id !== MAIN_STORE_ID) {
-    return (
-      <div className="sfx-store">
-        <div className="sfx-store__id">
-          <BrandLogo brand={activeBrand} size={40} />
-          <div className="sfx-store__name">
-            <strong>{activeBrand.name}</strong>
-            <small className="sfx-status">
-              {activeBrand.slug
-                ? `/${activeBrand.slug}`
-                : t("shell.brand.noStore")}
-            </small>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="sfx-btn sfx-store__noslug"
-          onClick={() => shell.openPanel("marcas")}
-        >
-          <Store size={16} aria-hidden="true" />
-          {t("shell.brand.panelEditBrand", { name: activeBrand.name })}
-        </button>
-      </div>
-    );
-  }
   return (
     <div className="sfx-store">
       <div className="sfx-store__id">
-        <span className="sfx-store__logo" aria-hidden="true">
-          {logo && !brokenLogo ? (
-            <img src={logo} alt="" onError={() => setBrokenLogo(true)} />
-          ) : (
-            initialsOf(engine.storeName)
-          )}
-        </span>
+        {activeBrand ? (
+          <BrandLogo brand={activeBrand} size={40} />
+        ) : (
+          <span className="sfx-store__logo" aria-hidden="true">
+            {logo && !brokenLogo ? (
+              <img src={logo} alt="" onError={() => setBrokenLogo(true)} />
+            ) : (
+              initialsOf(engine.storeName)
+            )}
+          </span>
+        )}
         <div className="sfx-store__name">
           <strong>
             {label ? `${label} · ${engine.storeName}` : engine.storeName}

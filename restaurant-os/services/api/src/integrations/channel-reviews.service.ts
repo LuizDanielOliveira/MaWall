@@ -318,7 +318,11 @@ export type ChannelReviewMirrorState = {
 };
 
 export type ChannelReviewListResult = {
-  connections: { publicId: string; displayName: string }[];
+  connections: {
+    publicId: string;
+    displayName: string;
+    brandId: string | null;
+  }[];
   items: ChannelReviewListItem[];
   page: number;
   size: number;
@@ -872,10 +876,14 @@ export class ChannelReviewsService {
             provider: 'ifood',
             status: { in: ['ACTIVE', 'DEGRADED'] },
           },
-          select: { publicId: true, displayName: true },
+          select: { publicId: true, displayName: true, brandId: true },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         })
-      ).map(({ publicId, displayName }) => ({ publicId, displayName })),
+      ).map(({ publicId, displayName, brandId }) => ({
+        publicId,
+        displayName,
+        brandId,
+      })),
       items: rows.map((row) => {
         const state = delivery.get(`${row.connectionId}:${row.externalId}`);
         return {

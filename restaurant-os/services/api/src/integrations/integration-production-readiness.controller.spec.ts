@@ -56,6 +56,6 @@ describe('rota do checklist de prontidao', () => {
     // rota quebrada.
     await controller.get(user as never);
 
-    expect(readiness).toHaveBeenCalledWith(user);
+    expect(readiness).toHaveBeenCalledWith(user, undefined);
   });
 });

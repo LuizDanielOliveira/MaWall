@@ -1,3 +1,5 @@
+import { realBrandId, useBrandLens } from "../../lib/brand-lens";
+import { productInBrand } from "../../lib/brand-lens-scope";
 import { DialogPresence } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import {
@@ -294,10 +296,25 @@ export function SellCenter({
   // A sacola: recebe `data-vt` enquanto uma linha sai (ver acima).
   const cartRef = useRef<HTMLElement | null>(null);
 
+  // Dentro de uma marca, a venda e dela e so oferece o cardapio dela.
+  const { activeBrandId, switchCount } = useBrandLens();
   const sellable = useMemo(
-    () => (productsQuery.data ?? []).filter(productIsSellable),
-    [productsQuery.data],
+    () =>
+      (productsQuery.data ?? []).filter(
+        (product) =>
+          productIsSellable(product) && productInBrand(product, activeBrandId),
+      ),
+    [activeBrandId, productsQuery.data],
   );
+  const saleBrandId = realBrandId(activeBrandId);
+  // A sacola fica com o que a marca nova vende: o resto sairia no nome errado.
+  const seenSwitch = useRef(switchCount);
+  useEffect(() => {
+    if (seenSwitch.current === switchCount) return;
+    seenSwitch.current = switchCount;
+    const here = new Set(sellable.map((product) => product.id));
+    setLines((current) => current.filter((line) => here.has(line.productId)));
+  }, [sellable, switchCount]);
   const categoryChips = useMemo(() => {
     const counts = new Map<string | null, number>();
     for (const product of sellable) {
@@ -575,6 +592,7 @@ export function SellCenter({
         token as string,
         {
           channel: "COUNTER",
+          ...(saleBrandId ? { brandId: saleBrandId } : {}),
           customerName: draft.customerName.trim() || undefined,
           items,
         },

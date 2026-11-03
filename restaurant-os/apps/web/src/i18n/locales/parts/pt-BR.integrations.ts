@@ -1392,7 +1392,7 @@ const ptBRIntegrations = {
         documentIds: "IDs da NFC-e opcionais",
         documentIdsPlaceholder: "Um ID gerado pela Nuvem Fiscal por linha",
         brand: "De qual marca é esta loja",
-        brandNone: "Filial inteira (sem marca)",
+        brandNone: "Loja principal",
         ifoodMerchantId: "ID da loja no iFood",
         ifoodMerchantIdHint:
           "Informe o identificador da loja que autorizou este aplicativo no iFood.",

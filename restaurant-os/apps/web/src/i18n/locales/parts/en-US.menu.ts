@@ -201,6 +201,7 @@ const menu = {
       },
       health: {
         ready: "Catalog ready",
+        empty: "Empty menu",
         blocked_one: "{{count}} blocker",
         blocked_other: "{{count}} blockers",
         attention_one: "{{count}} warning",
@@ -421,7 +422,7 @@ const menu = {
       namePlaceholder: "E.g.: Drinks",
       brand: "In which brands",
       brandNoneShort: "No brand",
-      brandNone: "With no brand, it only shows in the branch store.",
+      brandNone: "No brand: only appears in the main store.",
       sortOrder: "Display order",
       activeLabel: "Category active",
       activeHint: "Products in this category can appear in orders",

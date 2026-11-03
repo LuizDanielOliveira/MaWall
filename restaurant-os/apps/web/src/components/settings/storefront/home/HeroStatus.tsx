@@ -9,7 +9,7 @@ import { statusText } from "../status-text";
 import { StoreLinkButtons, StoreQrBox } from "../StoreLinkActions";
 import { useStoreQr } from "../store-qr";
 import { useSignalInputs } from "../use-signals";
-import { AirConfirm, AirToggle } from "./AirSwitch";
+import { AirConfirm, AirNotes, AirToggle } from "./AirSwitch";
 import { HeroAlerts } from "./HeroAlerts";
 import { fulfillmentRows, homeAlerts } from "./home-model";
 import { useAirSwitch } from "./use-air-switch";
@@ -89,6 +89,7 @@ export function HeroStatus() {
           </span>
           <AirToggle air={air} />
         </div>
+        <AirNotes air={air} />
         {air.asking ? (
           <AirConfirm air={air} />
         ) : (

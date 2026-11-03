@@ -3,6 +3,7 @@ import {
   realBrandId,
   useBrandLens,
 } from "../../lib/brand-lens";
+import { categoryInBrand, productInBrand } from "../../lib/brand-lens-scope";
 import {
   useContext,
   useEffect,
@@ -856,9 +857,21 @@ export function StorefrontCampaignsBlock({
                 search={targetSearch}
                 onSearch={setTargetSearch}
                 onPick={(targetRef) => change({ targetRef })}
-                products={products.data}
-                categories={categories.data}
-                coupons={coupons.data}
+                products={products.data?.filter((product) =>
+                  productInBrand(product, draft.brandId ?? null),
+                )}
+                categories={categories.data?.filter((category) =>
+                  categoryInBrand(category, draft.brandId ?? null),
+                )}
+                coupons={
+                  coupons.data && {
+                    ...coupons.data,
+                    data: coupons.data.data.filter(
+                      (coupon) =>
+                        !coupon.brandId || coupon.brandId === draft.brandId,
+                    ),
+                  }
+                }
                 canViewCatalog={canViewCatalog}
                 catalogFailed={products.isError || categories.isError}
               />

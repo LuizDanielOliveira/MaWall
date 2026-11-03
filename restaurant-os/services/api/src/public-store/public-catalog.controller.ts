@@ -75,6 +75,8 @@ export class PublicCatalogController {
     @CurrentStore() store: ResolvedStore,
     @Res({ passthrough: true }) response?: Response,
   ) {
+    // A loja de uma marca nao lista as filiais: seria contar de quem ela e.
+    if (store.brandId) return { branches: [] };
     const payload = await this.branches.siblings(store);
     response?.setHeader('ETag', `"${payload.etag}"`);
     return { branches: payload.branches };

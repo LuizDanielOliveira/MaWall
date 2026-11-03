@@ -1,3 +1,8 @@
+import {
+  MAIN_STORE_ID,
+  realBrandId,
+  useBrandLens,
+} from "../../lib/brand-lens";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -206,6 +211,13 @@ export function IntegrationManagementCenter({
 }: Props & { providerFilter?: string }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const lens = useBrandLens();
+  const storeOf = (connection: { provider: string; brandId?: string | null }) =>
+    connection.provider === "ifood" && lens.brands.length > 0
+      ? lens.brands.find(
+          (brand) => brand.id === (connection.brandId ?? MAIN_STORE_ID),
+        )?.name
+      : undefined;
   const hubExperience = experience === "hub-v2";
   const effectiveProviderFilter = ifoodManagementOnly
     ? "ifood"
@@ -271,9 +283,15 @@ export function IntegrationManagementCenter({
     queryKey: ["integrations", "connections"],
     queryFn: () => api.integrationConnections(token as string),
     select: (rows) =>
-      effectiveProviderFilter
-        ? rows.filter((row) => row.provider === effectiveProviderFilter)
-        : rows,
+      rows.filter(
+        (row) =>
+          (!effectiveProviderFilter ||
+            row.provider === effectiveProviderFilter) &&
+          // So o iFood e por loja; fiscal e os demais servem a filial inteira.
+          (row.provider !== "ifood" ||
+            !lens.activeBrandId ||
+            (row.brandId ?? MAIN_STORE_ID) === lens.activeBrandId),
+      ),
     enabled: Boolean(token && canManage),
     staleTime: 30_000,
   });
@@ -283,6 +301,10 @@ export function IntegrationManagementCenter({
     enabled: Boolean(token && canManage && !ifoodManagementOnly),
     staleTime: 30_000,
   });
+  // Sem conexao nesta marca, o servidor leria a de outra loja.
+  const lensConnection = lens.activeBrandId
+    ? connections.data?.find((item) => item.provider === "ifood")
+    : undefined;
   const selected = useMemo(
     () =>
       connections.data?.find((item) => item.publicId === selectedId) ?? null,
@@ -585,9 +607,8 @@ export function IntegrationManagementCenter({
               draft.secret,
             )
           : null;
-        return await api.createIntegrationConnection(
-          token as string,
-          buildIntegrationConnectionPayload(
+        return await api.createIntegrationConnection(token as string, {
+          ...buildIntegrationConnectionPayload(
             draft,
             scopedSecret?.secretRef,
             // O catalogo dita o modo de cada adapter. Seguro aqui porque o
@@ -595,7 +616,10 @@ export function IntegrationManagementCenter({
             // resolver (ver os guards de isLoading/isError abaixo).
             providers.data ?? [],
           ),
-        );
+          // Conexao criada dentro de uma marca e dela.
+          brandId:
+            draft.provider === "ifood" ? realBrandId(lens.activeBrandId) : null,
+        });
       } finally {
         setDraft((current) => ({ ...current, secret: "" }));
       }
@@ -928,7 +952,12 @@ export function IntegrationManagementCenter({
 
       {/* The read-only diagnosis remains useful when the write-gated connection
           list is unavailable. It never offers actions without a selected row. */}
-      {!selected && <IntegrationReadinessPanel token={token as string} />}
+      {!selected && (!lens.activeBrandId || lensConnection) && (
+        <IntegrationReadinessPanel
+          token={token as string}
+          connectionPublicId={lensConnection?.publicId}
+        />
+      )}
 
       <div
         className="integration-head"
@@ -1079,8 +1108,13 @@ export function IntegrationManagementCenter({
                       <span>
                         <strong>{connection.displayName}</strong>
                         <small>
-                          {manifest.displayName ??
-                            providerTitle(t, connection.provider)}
+                          {[
+                            manifest.displayName ??
+                              providerTitle(t, connection.provider),
+                            storeOf(connection),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </small>
                       </span>
                       <em>{connectionStatus(t, connection.status)}</em>
@@ -1104,8 +1138,13 @@ export function IntegrationManagementCenter({
               <header>
                 <div>
                   <span className="ifood-eyebrow">
-                    {selectedManifest.displayName ??
-                      providerTitle(t, selected.provider)}
+                    {[
+                      selectedManifest.displayName ??
+                        providerTitle(t, selected.provider),
+                      storeOf(selected),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                   <h2 id="integration-detail-title">{selected.displayName}</h2>
                 </div>
@@ -1190,6 +1229,7 @@ export function IntegrationManagementCenter({
                 selectedManifest.capabilities.has("health") && (
                   <IntegrationReadinessPanel
                     token={token as string}
+                    connectionPublicId={selected.publicId}
                     busyAction={
                       sync.isPending
                         ? "sync"

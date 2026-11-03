@@ -111,14 +111,16 @@
     transition: none;
   }
 }
+/* Tela estreita: some o rotulo do que e so desta marca; o que mistura lojas
+   continua dizendo, porque e ali que a pessoa se engana. */
 @media (max-width: 1180px) {
-  .ros-brand-chip__text small {
+  .ros-brand-chip[data-scope="brand"] .ros-brand-chip__text small {
     display: none;
   }
 }
 @media (max-width: 760px) {
-  .ros-brand-chip__text strong {
-    max-width: 96px;
+  .ros-brand-chip__text {
+    display: none;
   }
 }
 
@@ -205,4 +207,65 @@
   font-family: var(--ros-font-display);
   font-size: var(--ros-text-lg);
   font-weight: 600;
+}
+
+.ros-brand-day > div > span small {
+  display: block;
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-ui);
+  font-size: var(--ros-text-xs);
+  font-weight: 500;
+}
+.ros-brand-day ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ros-brand-day ul button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 12px 4px 6px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+.ros-brand-day ul button:hover {
+  border-color: var(--ros-brand);
+  transform: translateY(-1px);
+}
+.rep-brand-note,
+.rep-brand-sales > p {
+  margin: 0 0 8px;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+.rep-brand-sales strong small {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 500;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ros-brand-day ul button {
+    transition: none;
+  }
+}
+
+.sfx-brand-stores {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: var(--ros-text-sm);
 }

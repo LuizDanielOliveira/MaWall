@@ -350,6 +350,22 @@ export function CatalogImportPanel({
             })}
           </p>
 
+          {data.plan.sharedCategories?.length ? (
+            <div className="catalog-import__band">
+              <AlertTriangle size={15} />
+              <div>
+                <strong>{t("shell.brand.importSharedTitle")}</strong>
+                <span>
+                  {t("shell.brand.importShared", {
+                    names: data.plan.sharedCategories
+                      .map((category) => category.name)
+                      .join(", "),
+                  })}
+                </span>
+              </div>
+            </div>
+          ) : null}
+
           {planExpired && (
             <div className="catalog-import__band is-blocker">
               <AlertTriangle size={15} />

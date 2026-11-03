@@ -396,6 +396,14 @@ export class DocumentsService {
 
   // ---- Pré-conta / conta final ------------------------------------------
 
+  /** O papel de um pedido de marca sai com o nome dela. */
+  private withBrand(
+    branch: DocumentBranchInfo,
+    brand: { name: string } | null | undefined,
+  ) {
+    return brand ? { ...branch, name: brand.name } : branch;
+  }
+
   private async loadBill(user: JwtPayload, billId: string) {
     const branchId = this.getBranchId(user);
     const bill = await this.prisma.bill.findFirst({
@@ -403,7 +411,7 @@ export class DocumentsService {
       include: {
         items: { orderBy: { createdAt: 'asc' } },
         session: { include: { table: true } },
-        order: true,
+        order: { include: { brand: { select: { name: true } } } },
         payments: { orderBy: { createdAt: 'asc' } },
       },
     });
@@ -448,7 +456,10 @@ export class DocumentsService {
       totalCents: bill.totalCents,
     };
 
-    const branch = await this.branchInfo(user);
+    const branch = this.withBrand(
+      await this.branchInfo(user),
+      bill.order?.brand,
+    );
 
     return this.envelope(
       'CUSTOMER_PRE_BILL',
@@ -485,7 +496,10 @@ export class DocumentsService {
       })),
     };
 
-    const branch = await this.branchInfo(user);
+    const branch = this.withBrand(
+      await this.branchInfo(user),
+      bill.order?.brand,
+    );
 
     return this.envelope(
       'CUSTOMER_FINAL_BILL',
@@ -507,7 +521,7 @@ export class DocumentsService {
         bill: {
           include: {
             session: { include: { table: true } },
-            order: true,
+            order: { include: { brand: { select: { name: true } } } },
           },
         },
         cashRegister: true,
@@ -534,7 +548,10 @@ export class DocumentsService {
       cashRegister: record.cashRegister?.name ?? null,
     };
 
-    const branch = await this.branchInfo(user);
+    const branch = this.withBrand(
+      await this.branchInfo(user),
+      record.bill?.order?.brand,
+    );
 
     return this.envelope(
       'PAYMENT_RECEIPT',

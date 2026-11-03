@@ -108,6 +108,7 @@ describe('IntegrationConnectionsService activation policy', () => {
     });
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([]),
+      brand: { count: jest.fn().mockResolvedValue(0) },
       integrationConnection: {
         findFirst,
         count: jest.fn().mockResolvedValue(input.otherConnections ?? 0),
@@ -1075,6 +1076,8 @@ describe('IntegrationConnectionsService merchant claim', () => {
     const findFirst = jest.fn((args: unknown) => {
       const where = (args as { where?: Record<string, unknown> }).where ?? {};
       if ('config' in where) return claimFindFirst(args);
+      // A terceira pergunta: esta marca ja tem loja ligada?
+      if ('brandId' in where) return Promise.resolve(null);
       return Promise.resolve(connection);
     });
     const tx = {
@@ -1096,6 +1099,12 @@ describe('IntegrationConnectionsService merchant claim', () => {
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       branch: { findUnique: jest.fn().mockResolvedValue({ id: 'branch-1' }) },
+      brand: {
+        count: jest.fn().mockResolvedValue(0),
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      integrationMapping: { count: jest.fn().mockResolvedValue(0) },
+      channelOrderLink: { count: jest.fn().mockResolvedValue(0) },
       auditLog: { create: jest.fn().mockResolvedValue({}) },
     };
     const prisma = {
@@ -1125,6 +1134,84 @@ describe('IntegrationConnectionsService merchant claim', () => {
     );
     return { service, tx, locks, claimQueries, claimFindFirst, adapter };
   }
+
+  describe('uma loja por marca', () => {
+    it('com a loja ligada, a marca nao muda', async () => {
+      const { service, tx } = setupClaim({
+        status: IntegrationConnectionStatus.PAUSED,
+      });
+      await expectResponseCode(
+        service.update('tenant-1', 'branch-1', 'public-1', {
+          brandId: 'marca-1',
+        }),
+        'INTEGRATION_BRAND_LOCKED',
+      );
+      expect(tx.integrationConnection.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('rascunho aceita a marca e a troca fica na trilha', async () => {
+      const { service, tx } = setupClaim({});
+      tx.brand.findFirst.mockResolvedValue({ id: 'marca-1' });
+      await service.update('tenant-1', 'branch-1', 'public-1', {
+        brandId: 'marca-1',
+        actorId: 'dono',
+      });
+      expect(tx.auditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          action: 'integration.connection.brand_changed',
+          entityId: 'connection-1',
+        }),
+      });
+    });
+
+    it('rascunho que ja teve vinculo nao troca de marca', async () => {
+      const { service, tx } = setupClaim({});
+      tx.brand.findFirst.mockResolvedValue({ id: 'marca-1' });
+      tx.integrationMapping.count.mockResolvedValue(3);
+      await expectResponseCode(
+        service.update('tenant-1', 'branch-1', 'public-1', {
+          brandId: 'marca-1',
+        }),
+        'INTEGRATION_BRAND_LOCKED',
+      );
+      expect(tx.integrationConnection.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('marca fora do ar nao recebe conexao nova', async () => {
+      const { service, tx } = setupClaim({ claimedBy: null });
+      tx.brand.findFirst.mockResolvedValue(null);
+      await expect(
+        service.create({
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          provider: 'ifood',
+          displayName: 'iFood Dona Helena',
+          config: { merchantId: 'merchant-1' },
+          brandId: 'marca-desligada',
+        }),
+      ).rejects.toThrow('Marca nao encontrada ou fora do ar');
+      expect(tx.brand.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ isActive: true }),
+        }),
+      );
+    });
+
+    it('marca que nao e texto e recusada antes de ir ao banco', async () => {
+      const { service, tx } = setupClaim({ claimedBy: null });
+      await expect(
+        service.create({
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          provider: 'ifood',
+          displayName: 'iFood',
+          config: { merchantId: 'merchant-1' },
+          brandId: { not: 'x' } as never,
+        }),
+      ).rejects.toThrow('Marca nao encontrada');
+      expect(tx.brand.findFirst).not.toHaveBeenCalled();
+    });
+  });
 
   it('recusa criar conexao com merchantId ja reivindicado por outro tenant', async () => {
     const { service, tx } = setupClaim({ claimedBy: CLAIMED });

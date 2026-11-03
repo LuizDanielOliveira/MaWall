@@ -1,6 +1,9 @@
 import { MAIN_STORE_ID, useBrandLens } from "../../lib/brand-lens";
+import { productInBrand } from "../../lib/brand-lens-scope";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useRef,
@@ -78,6 +81,9 @@ type StorefrontSave = {
  * "Configuracao salva" saiu: o estado de cada campo ja aparece no proprio
  * campo, e o resumo de gravacao do trilho diz o da aba inteira.
  */
+// Em "Todas as marcas" nao ha loja a editar: a pessoa escolhe primeiro.
+const StoreChooser = lazy(() => import("./storefront/StoreChooser"));
+
 export function StorefrontPanel({
   token,
   canManage: authorizedToManage,
@@ -204,11 +210,22 @@ export function StorefrontPanel({
     staleTime: 300_000,
   });
 
+  const lensActive = useBrandLens().activeBrand;
+  const lensBrand =
+    lensActive && lensActive.id !== MAIN_STORE_ID ? lensActive : null;
+  // Dentro de uma marca, a leitura publica e a da loja dela.
+  const publishedSlug = lensBrand ? lensBrand.slug : data?.slug;
   const published = useQuery({
-    queryKey: ["storefront-v5-published", data?.slug],
-    queryFn: ({ signal }) => api.storefront.publishedState(data!.slug!, signal),
+    queryKey: ["storefront-v5-published", publishedSlug],
+    queryFn: ({ signal }) =>
+      api.storefront.publishedState(publishedSlug as string, signal),
     enabled:
-      Boolean(token && data?.enabled && data?.slug) && !transition.blocked,
+      Boolean(
+        token &&
+          data?.enabled &&
+          publishedSlug &&
+          (!lensBrand || lensBrand.isActive),
+      ) && !transition.blocked,
     staleTime: 30_000,
   });
   const catalog = useQuery({
@@ -217,9 +234,7 @@ export function StorefrontPanel({
     enabled: Boolean(token && canViewCatalog) && !transition.blocked,
     staleTime: 60_000,
   });
-  const lensActive = useBrandLens().activeBrand;
-  const lensBrand =
-    lensActive && lensActive.id !== MAIN_STORE_ID ? lensActive : null;
+  const lens = useBrandLens();
   const brands = useQuery({
     queryKey: ["storefront-brands", branchId],
     queryFn: ({ signal }) => storefrontAdminApi.brands(token as string, { signal }),
@@ -527,6 +542,49 @@ export function StorefrontPanel({
             ? "saved"
             : "loaded";
 
+  /*
+   * O QUE OS QUADROS LEEM E A LOJA EM QUE SE ESTA. Situacao, link, progresso,
+   * cartoes e indice saem daqui: dentro de uma marca, sao os dela. Quem grava
+   * continua gravando na configuracao da filial, que so muda o que e de todas.
+   */
+  const storeData: StorefrontConfig = lensBrand
+    ? {
+        ...data,
+        slug: lensBrand.slug,
+        enabled: data.enabled && lensBrand.isActive,
+        logoUrl: lensBrand.logoUrl,
+        coverUrl: lensBrand.coverUrl,
+        description: lensBrand.description,
+        tagline: null,
+        networkName: null,
+        branchLabel: null,
+        rating: { average: null, count: 0 },
+        brandStoreCount: 0,
+      }
+    : data;
+  const lensCatalog =
+    lensBrand && catalog.data
+      ? ({
+          ...catalog,
+          data: catalog.data.filter((product) =>
+            productInBrand(product, lensBrand.id),
+          ),
+        } as typeof catalog)
+      : catalog;
+  const lensCoupons =
+    lensActive && couponState.data
+      ? {
+          ...couponState,
+          data: {
+            ...couponState.data,
+            data: couponState.data.data.filter(
+              (coupon) =>
+                !coupon.brandId || coupon.brandId === lensBrand?.id,
+            ),
+          },
+        }
+      : couponState;
+
   const engine: StorefrontEngine = {
     token,
     canManage,
@@ -538,7 +596,8 @@ export function StorefrontPanel({
     branchId,
     saveIdentity,
     transitionBlocked: transition.blocked,
-    data,
+    data: storeData,
+    mainData: data,
     view,
     draft,
     states,
@@ -593,11 +652,13 @@ export function StorefrontPanel({
     branch: branchQuery,
     published,
     publishedState: published.isError ? undefined : published.data,
-    catalog,
+    catalog: lensCatalog,
+    fullCatalog: catalog,
+    fullCoupons: couponState,
     brands: brands.data,
     hours,
     loyalty: loyaltyState,
-    coupons: couponState,
+    coupons: lensCoupons,
     invalidate: () => {
       void invalidate();
       void queryClient.invalidateQueries({
@@ -608,7 +669,15 @@ export function StorefrontPanel({
 
   return (
     <StorefrontEngineProvider value={engine}>
-      <StorefrontShell settingsNav={settingsNav} memory={shellMemory} />
+      {lens.enabled && !lens.activeBrandId ? (
+        <StorefrontStateFrame settingsNav={settingsNav}>
+          <Suspense fallback={null}>
+            <StoreChooser />
+          </Suspense>
+        </StorefrontStateFrame>
+      ) : (
+        <StorefrontShell settingsNav={settingsNav} memory={shellMemory} />
+      )}
     </StorefrontEngineProvider>
   );
 }

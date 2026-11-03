@@ -6,6 +6,7 @@ import type {
   StorefrontTableQrList,
 } from "../../../../lib/api";
 import { authorizationFingerprint } from "../../../../lib/authorization-session";
+import { MAIN_STORE_ID, useBrandLens } from "../../../../lib/brand-lens";
 import { storefrontAdminApi } from "../../../../lib/storefront-admin-api";
 import { useStorefrontEngine } from "../engine-context";
 
@@ -30,6 +31,7 @@ function useAdminIdentity(): string {
 export function useCampaignList(story: boolean) {
   const engine = useStorefrontEngine();
   const identity = useAdminIdentity();
+  const { activeBrandId } = useBrandLens();
   return useQuery<Array<StorefrontBanner | StorefrontStory>>({
     queryKey: ["storefront-admin", identity, story ? "stories" : "banners"],
     queryFn: ({ signal }) =>
@@ -37,6 +39,12 @@ export function useCampaignList(story: boolean) {
         ? storefrontAdminApi.stories(engine.token as string, { signal })
         : storefrontAdminApi.banners(engine.token as string, { signal }),
     enabled: Boolean(engine.token) && engine.canManage,
+    select: (list) =>
+      activeBrandId
+        ? list.filter(
+            (item) => (item.brandId ?? MAIN_STORE_ID) === activeBrandId,
+          )
+        : list,
   });
 }
 

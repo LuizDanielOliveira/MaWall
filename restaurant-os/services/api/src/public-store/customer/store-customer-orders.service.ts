@@ -73,6 +73,7 @@ export class StoreCustomerOrdersService {
       select: {
         id: true,
         branchId: true,
+        brandId: true,
         status: true,
         channel: true,
         totalCents: true,
@@ -105,6 +106,42 @@ export class StoreCustomerOrdersService {
         .filter((id): id is string => typeof id === 'string');
       const ticketIds = branchTickets.map((ticket) => ticket.id);
 
+      // Pedido de marca volta para a loja dela, com o nome dela.
+      const brandIds = [
+        ...new Set(
+          branchTickets
+            .map((ticket) => ticket.brandId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      const [brandRows, brandSlugs] = brandIds.length
+        ? await Promise.all([
+            this.prisma.brand.findMany({
+              where: {
+                tenantId: input.tenantId,
+                branchId,
+                id: { in: brandIds },
+              },
+              select: { id: true, name: true },
+            }),
+            this.prisma.branchStorefrontSlug.findMany({
+              where: {
+                tenantId: input.tenantId,
+                branchId,
+                brandId: { in: brandIds },
+                status: StorefrontSlugStatus.ACTIVE,
+                // Marca fora do ar responde 404: nao ha para onde levar.
+                brand: { isActive: true },
+              },
+              select: { brandId: true, slug: true },
+            }),
+          ])
+        : [[], []];
+      const brandNameOf = new Map(brandRows.map((row) => [row.id, row.name]));
+      const brandSlugOf = new Map(
+        brandSlugs.map((row) => [row.brandId, row.slug]),
+      );
+
       const [branch, slugRow, orders, deliveries, reviews] = await Promise.all([
         this.prisma.branch.findFirst({
           where: { tenantId: input.tenantId, id: branchId },
@@ -114,13 +151,11 @@ export class StoreCustomerOrdersService {
           where: {
             tenantId: input.tenantId,
             branchId,
+            brandId: null,
             status: StorefrontSlugStatus.ACTIVE,
           },
           select: { slug: true },
-          orderBy: [
-            { brandId: { sort: 'asc', nulls: 'first' } },
-            { createdAt: 'asc' },
-          ],
+          orderBy: [{ createdAt: 'asc' }],
         }),
         orderIds.length === 0
           ? Promise.resolve([])
@@ -196,8 +231,12 @@ export class StoreCustomerOrdersService {
               ticket.trackingTokenHash,
               keyring.verification,
             )?.token ?? null,
-          branchSlug: slugRow?.slug ?? null,
-          branchLabel: branch?.publicStoreLabel ?? branch?.name ?? null,
+          branchSlug: ticket.brandId
+            ? (brandSlugOf.get(ticket.brandId) ?? null)
+            : (slugRow?.slug ?? null),
+          branchLabel: ticket.brandId
+            ? (brandNameOf.get(ticket.brandId) ?? null)
+            : (branch?.publicStoreLabel ?? branch?.name ?? null),
           displayCode: order?.code ?? null,
           placedAt: ticket.createdAt.toISOString(),
           totalCents: ticket.totalCents,

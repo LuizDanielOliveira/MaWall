@@ -42,6 +42,8 @@ import { DocumentsService } from '../documents/documents.service';
 import { OrdersService } from '../orders/orders.service';
 import { ReportsService } from '../reports/reports.service';
 import { connectionProductScope } from '../integrations/connection-brand';
+import { CouponsAdminService } from '../coupons/coupons-admin.service';
+import { StorefrontBannersService } from './storefront-banners.service';
 import { StorefrontBrandsService } from './storefront-brands.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
 import {
@@ -1124,6 +1126,412 @@ describe('storefront publico', () => {
           expect(daFilial).toBe(3);
         });
       });
+
+      ti(
+        'relatorio conta o que a marca vendeu: garcom sem total, rascunho nao',
+        async () => {
+          const { pizza, burger, loja, scope } = await seedMarcas();
+          const dono = manager(loja);
+          const reports = new ReportsService(prisma);
+          await tenantContext.runWithTenant(loja.tenantId, async () => {
+            // Pedido de garcom nao grava total: o valor sai dos itens vivos.
+            const garcom = await prisma.order.create({
+              data: {
+                ...scope,
+                brandId: pizza.brandId,
+                channel: 'DINE_IN',
+                status: 'SENT',
+                createdBy: 'seed',
+              } as never,
+            });
+            await prisma.orderItem.createMany({
+              data: [
+                {
+                  ...scope,
+                  orderId: garcom.id,
+                  productId: pizza.productId,
+                  quantity: 2,
+                  unitPriceCents: 3_000,
+                  status: 'SENT',
+                },
+                {
+                  ...scope,
+                  orderId: garcom.id,
+                  productId: pizza.productId,
+                  quantity: 1,
+                  unitPriceCents: 3_000,
+                  status: 'CANCELLED',
+                  cancelledAt: new Date(),
+                },
+              ],
+            });
+            // Rascunho ainda nao e venda de ninguem.
+            await prisma.order.create({
+              data: {
+                ...scope,
+                brandId: pizza.brandId,
+                channel: 'COUNTER',
+                status: 'DRAFT',
+                subtotalCents: 9_000,
+                totalCents: 9_000,
+                createdBy: 'seed',
+              } as never,
+            });
+
+            const vendas = await reports.channels(dono, {
+              brandId: pizza.brandId,
+            });
+            expect(vendas.totals.revenueCents).toBe(6_000);
+            expect(vendas.byBrand).toEqual([
+              expect.objectContaining({
+                brandId: pizza.brandId,
+                orders: 1,
+                totalCents: 6_000,
+              }),
+            ]);
+
+            // O iFood nao fecha conta aqui: mesmo assim o produto foi vendido.
+            const doIfood = await prisma.order.create({
+              data: {
+                ...scope,
+                brandId: burger.brandId,
+                channel: 'DELIVERY',
+                origin: 'IFOOD',
+                status: 'DELIVERED',
+                subtotalCents: 3_000,
+                totalCents: 3_000,
+                createdBy: 'seed',
+              } as never,
+            });
+            await prisma.orderItem.create({
+              data: {
+                ...scope,
+                orderId: doIfood.id,
+                productId: burger.productId,
+                quantity: 1,
+                unitPriceCents: 3_000,
+                status: 'DELIVERED',
+              },
+            });
+            const produtos = await reports.products(dono, {
+              brandId: burger.brandId,
+            });
+            expect(JSON.stringify(produtos)).toContain('Cheddar');
+
+            // Conta propria (link, balcao) entra nos produtos e na media da conta.
+            const doLink = await prisma.order.create({
+              data: {
+                ...scope,
+                brandId: pizza.brandId,
+                channel: 'TAKEAWAY',
+                origin: 'PUBLIC_LINK',
+                status: 'DELIVERED',
+                subtotalCents: 3_000,
+                totalCents: 3_000,
+                createdBy: 'seed',
+              } as never,
+            });
+            await prisma.orderItem.create({
+              data: {
+                ...scope,
+                orderId: doLink.id,
+                productId: pizza.productId,
+                quantity: 1,
+                unitPriceCents: 3_000,
+                status: 'DELIVERED',
+              },
+            });
+            await prisma.bill.create({
+              data: {
+                ...scope,
+                orderId: doLink.id,
+                channel: 'TAKEAWAY',
+                status: 'CLOSED',
+                closedAt: new Date(),
+                subtotalCents: 3_000,
+                totalCents: 3_000,
+                paidCents: 3_000,
+              },
+            });
+            const daPizza = await reports.products(dono, {
+              brandId: pizza.brandId,
+            });
+            expect(JSON.stringify(daPizza)).toContain('Calabresa');
+            // O iFood sem conta nao infla "itens por conta".
+            const geral = await reports.overview(dono, {});
+            expect(JSON.stringify(geral)).toContain('"billsClosed":1');
+            expect(JSON.stringify(geral)).toContain('"averageItemsPerBill":1');
+
+            // iFood pre-pago tem conta paga e nunca fechada: continua vendido.
+            const prePago = await prisma.order.create({
+              data: {
+                ...scope,
+                brandId: burger.brandId,
+                channel: 'DELIVERY',
+                origin: 'IFOOD',
+                status: 'DELIVERED',
+                subtotalCents: 3_100,
+                totalCents: 3_100,
+                createdBy: 'seed',
+              } as never,
+            });
+            await prisma.orderItem.create({
+              data: {
+                ...scope,
+                orderId: prePago.id,
+                productId: burger.productId,
+                quantity: 5,
+                unitPriceCents: 620,
+                status: 'DELIVERED',
+              },
+            });
+            await prisma.bill.create({
+              data: {
+                ...scope,
+                orderId: prePago.id,
+                channel: 'DELIVERY',
+                status: 'PAID',
+                subtotalCents: 3_100,
+                totalCents: 3_100,
+                paidCents: 3_100,
+              },
+            });
+            const comPrePago = await reports.products(dono, {
+              brandId: burger.brandId,
+            });
+            expect(JSON.stringify(comPrePago)).toContain('"quantitySold":6');
+
+            // Cupom de 100% e total zero de verdade: nao vira preco cheio.
+            const cortesia = await prisma.order.create({
+              data: {
+                ...scope,
+                brandId: burger.brandId,
+                channel: 'TAKEAWAY',
+                status: 'DELIVERED',
+                subtotalCents: 3_000,
+                totalCents: 0,
+                createdBy: 'seed',
+              } as never,
+            });
+            await prisma.orderItem.create({
+              data: {
+                ...scope,
+                orderId: cortesia.id,
+                productId: burger.productId,
+                quantity: 1,
+                unitPriceCents: 3_000,
+                status: 'DELIVERED',
+              },
+            });
+            const doBurger = await reports.channels(dono, {
+              brandId: burger.brandId,
+            });
+            expect(doBurger.totals.revenueCents).toBe(6_100);
+          });
+        },
+      );
+
+      ti('marca com pedido aberto nao sai do ar', async () => {
+        const { pizza, loja, scope } = await seedMarcas();
+        const marcas = new StorefrontBrandsService(
+          prisma,
+          { create: jest.fn() } as never,
+          storefront,
+        );
+        const dono = manager(loja);
+        await tenantContext.runWithTenant(loja.tenantId, async () => {
+          const aberto = await prisma.order.create({
+            data: {
+              ...scope,
+              brandId: pizza.brandId,
+              channel: 'COUNTER',
+              status: 'SENT',
+              subtotalCents: 3_000,
+              totalCents: 3_000,
+              createdBy: 'seed',
+            } as never,
+          });
+          await expect(
+            marcas.update(dono, pizza.brandId, { isActive: false }),
+          ).rejects.toMatchObject({
+            response: { code: 'BRAND_HAS_OPEN_ORDERS', open: 1 },
+          });
+          await prisma.order.updateMany({
+            where: { ...scope, id: aberto.id },
+            data: { status: 'DELIVERED' },
+          });
+          const fechada = await marcas.update(dono, pizza.brandId, {
+            isActive: false,
+          });
+          expect(fechada.isActive).toBe(false);
+        });
+      });
+
+      ti(
+        'cupom e banner respeitam a loja: marca alheia, alvo de fora e teto',
+        async () => {
+          const { pizza, burger, loja, scope } = await seedMarcas();
+          const dono = manager(loja);
+          const audit = { create: jest.fn() } as never;
+          const cupons = new CouponsAdminService(prisma, audit, {
+            get: () => undefined,
+          } as never);
+          const banners = new StorefrontBannersService(prisma, audit);
+          const baseCupom = {
+            type: 'PERCENT',
+            percentOff: 10,
+            appliesToPickup: true,
+            appliesToDelivery: true,
+          } as const;
+          await tenantContext.runWithTenant(loja.tenantId, async () => {
+            await expect(
+              cupons.create(dono, {
+                ...baseCupom,
+                code: 'ALHEIA',
+                brandId: randomUUID(),
+              }),
+            ).rejects.toThrow('Marca nao encontrada');
+            // Boas-vindas tem uma vaga por filial: nao pode ser de uma marca.
+            await expect(
+              cupons.create(dono, {
+                ...baseCupom,
+                code: 'BEMVINDO',
+                headline: 'Presente',
+                maxRedemptions: 100,
+                endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+                isPublic: true,
+                isWelcome: true,
+                firstOrderOnly: true,
+                maxRedemptionsPerPhone: 1,
+                brandId: pizza.brandId,
+              }),
+            ).rejects.toThrow('boas-vindas');
+            await cupons.create(dono, {
+              ...baseCupom,
+              code: 'PIZZA5',
+              brandId: pizza.brandId,
+            });
+            // Codigo e unico na filial: quem colide precisa saber onde esta.
+            await expect(
+              cupons.create(dono, {
+                ...baseCupom,
+                code: 'PIZZA5',
+                brandId: burger.brandId,
+              }),
+            ).rejects.toThrow('Pizza da Vila');
+
+            // O banner da marca so aponta para o que existe na loja dela.
+            await expect(
+              banners.create(dono, {
+                title: 'Promo',
+                gradientKey: 'ember',
+                emoji: '🔥',
+                brandId: pizza.brandId,
+                targetKind: 'PRODUCT',
+                targetRef: burger.productId,
+              } as never),
+            ).rejects.toThrow('nao esta nesta marca');
+            await expect(
+              banners.create(dono, {
+                title: 'Promo',
+                gradientKey: 'ember',
+                emoji: '🔥',
+                brandId: burger.brandId,
+                targetKind: 'COUPON',
+                targetRef: 'PIZZA5',
+              } as never),
+            ).rejects.toThrow('nao vale nesta loja');
+            await banners.create(dono, {
+              title: 'Da pizza',
+              gradientKey: 'ember',
+              emoji: '🔥',
+              brandId: pizza.brandId,
+              targetKind: 'PRODUCT',
+              targetRef: pizza.productId,
+            } as never);
+            // Marca alheia e recusa legivel, nao erro de chave estrangeira.
+            await expect(
+              banners.create(dono, {
+                title: 'Alheia',
+                gradientKey: 'ember',
+                emoji: '🔥',
+                brandId: randomUUID(),
+              } as never),
+            ).rejects.toThrow('Marca nao encontrada');
+            // Teto por loja: encher a pizza nao tira o espaco do burger.
+            for (let index = 0; index < 11; index += 1) {
+              await prisma.storefrontBanner.create({
+                data: {
+                  ...scope,
+                  brandId: pizza.brandId,
+                  title: `Cheio ${index}`,
+                  gradientKey: 'ember',
+                  emoji: '🔥',
+                  targetKind: 'NONE',
+                  sortOrder: index + 1,
+                } as never,
+              });
+            }
+            await expect(
+              banners.create(dono, {
+                title: 'Mais um',
+                gradientKey: 'ember',
+                emoji: '🔥',
+                brandId: pizza.brandId,
+              } as never),
+            ).rejects.toThrow('A vitrine aceita');
+            await expect(
+              banners.create(dono, {
+                title: 'Do burger',
+                gradientKey: 'ember',
+                emoji: '🔥',
+                brandId: burger.brandId,
+              } as never),
+            ).resolves.toBeDefined();
+          });
+        },
+      );
+
+      ti(
+        'categoria guarda a nota na lista e nome repetido diz onde esta',
+        async () => {
+          const { pizza, burger, loja, scope } = await seedMarcas();
+          const dono = manager(loja);
+          const categories = new CategoriesService(prisma, {
+            emitToBranch: jest.fn(),
+          } as never);
+          await tenantContext.runWithTenant(loja.tenantId, async () => {
+            await categories.create(dono, {
+              name: 'So da pizza',
+              publicNote: 'Assada na hora',
+              brandIds: [pizza.brandId],
+            });
+            // O formulario salva o que recebeu: sem a nota aqui, editar apagaria.
+            const lista = await categories.findAll(dono, {});
+            expect(
+              lista.find((item) => item.name === 'So da pizza')?.publicNote,
+            ).toBe('Assada na hora');
+
+            await expect(
+              categories.create(dono, {
+                name: 'So da pizza',
+                brandIds: [burger.brandId],
+              }),
+            ).rejects.toThrow('outra loja');
+            await expect(
+              categories.create(dono, {
+                name: 'So da pizza',
+                brandIds: [pizza.brandId],
+              }),
+            ).rejects.toThrow('Já existe uma categoria');
+            expect(
+              await prisma.category.count({
+                where: { ...scope, name: 'So da pizza' },
+              }),
+            ).toBe(1);
+          });
+        },
+      );
 
       ti('recusa na loja de uma marca o produto de outra', async () => {
         const { pizza, burger, loja, scope } = await seedMarcas();

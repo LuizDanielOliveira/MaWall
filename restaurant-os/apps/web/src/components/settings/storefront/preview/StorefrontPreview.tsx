@@ -153,27 +153,44 @@ export default function StorefrontPreview() {
   const live = data.enabled && Boolean(data.slug);
   // A loja mostrada: a marca aberta no editor, a escolhida aqui, ou a filial.
   const brandDraft = usePreviewBus((current) => current.brandDraft);
-  const lensBrandId = realBrandId(useBrandLens().activeBrandId);
+  const { activeBrandId } = useBrandLens();
+  const lensBrandId = realBrandId(activeBrandId);
   const [chosenBrand, setChosenBrand] = useState<string | null>(lensBrandId);
   useEffect(() => setChosenBrand(lensBrandId), [lensBrandId]);
   const brands = engine.brands ?? [];
   const brand =
     brandDraft ?? brands.find((item) => item.id === chosenBrand) ?? null;
   const brandId = brand?.id ?? null;
-  const published = live ? engine.publishedState : undefined;
+  // A leitura publica do motor e a da loja da lente: outra loja le o que esta salvo.
+  const published =
+    live && brandId === lensBrandId ? engine.publishedState : undefined;
   const campaigns = usePreviewCampaigns(
     engine.token,
     engine.saveIdentity,
     !published && engine.canManage,
   );
   const view = useMemo(
-    () => ({ ...engine.view, ...engine.mediaPreview }),
-    [engine.view, engine.mediaPreview],
+    () => ({
+      ...engine.view,
+      ...engine.mediaPreview,
+      ...(brand
+        ? {
+            logoUrl: brand.logoUrl,
+            coverUrl: brand.coverUrl,
+            description: brand.description,
+            tagline: null,
+            networkName: null,
+          }
+        : {}),
+    }),
+    [engine.view, engine.mediaPreview, brand],
   );
   const locale = i18n?.language ?? "pt-BR";
 
+  const fullCatalog = (engine.fullCatalog ?? engine.catalog).data;
+  const fullCoupons = (engine.fullCoupons ?? engine.coupons).data;
   const model: PreviewData = useMemo(() => {
-    const catalog = engine.catalog.data?.filter(
+    const catalog = fullCatalog?.filter(
       (product) => productInBrand(product, brandId),
     );
     const items = previewProducts(catalog, view.newBadgeDays, now);
@@ -207,7 +224,16 @@ export default function StorefrontPreview() {
           loyalty: engine.loyalty.data?.enabled ?? false,
           table: view.acceptsTable,
         };
-    const welcome = previewWelcome(engine.coupons.data, couponDraft, now);
+    const couponPage =
+      brand && fullCoupons
+        ? {
+            ...fullCoupons,
+            data: fullCoupons.data.filter(
+              (coupon) => !coupon.brandId || coupon.brandId === brandId,
+            ),
+          }
+        : engine.coupons.data;
+    const welcome = previewWelcome(couponPage, couponDraft, now);
     const cartCoupon =
       route.panel === "cupons" && couponDraft ? couponDraft : welcome;
     const sample: [PreviewItem, PreviewItem] = [
@@ -274,23 +300,29 @@ export default function StorefrontPreview() {
         ...(view.acceptsDelivery ? (["delivery"] as const) : []),
         ...(view.acceptsTable && caps.table ? (["table"] as const) : []),
       ],
-      pickupAddress: previewPickupAddress(published?.addressLabel),
+      pickupAddress: previewPickupAddress(
+        engine.publishedState?.addressLabel,
+      ),
       banners: previewCampaigns({
         published: published?.banners,
-        admin: campaigns.banners,
+        admin: campaigns.banners?.filter(
+          (item) => (item.brandId ?? null) === brandId,
+        ),
         draft: engine.campaignPreview.banner,
         now,
       }),
       stories: previewCampaigns({
         published: published?.stories,
-        admin: campaigns.stories,
+        admin: campaigns.stories?.filter(
+          (item) => (item.brandId ?? null) === brandId,
+        ),
         draft: engine.campaignPreview.story,
         now,
       }),
       items: sorted,
       categories: previewCategories(catalog, featured),
       canViewCatalog: engine.canViewCatalog,
-      coupons: previewCouponList(engine.coupons.data, couponDraft, now),
+      coupons: previewCouponList(couponPage, couponDraft, now),
       welcome,
       cartCoupon,
       loyalty: previewLoyalty(engine.loyalty.data, loyaltyDraft, rewardDraft),
@@ -320,7 +352,8 @@ export default function StorefrontPreview() {
       panel: route.panel,
     };
   }, [
-    engine.catalog.data,
+    fullCatalog,
+    fullCoupons,
     brand,
     brandId,
     engine.coupons.data,
@@ -457,7 +490,7 @@ export default function StorefrontPreview() {
     <PreviewContext.Provider value={model}>
       <div className="sfx-pv sfv-preview" data-pv-screen={screen}>
         <PreviewControls
-          stores={brands}
+          stores={activeBrandId ? [] : brands}
           store={brandDraft?.id ?? chosenBrand}
           mainName={engine.branch.data?.name}
           onStore={setChosenBrand}

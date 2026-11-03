@@ -28,6 +28,7 @@ export type BrandSectionScope = "brand" | "mixed" | "shared";
  */
 const BRAND_SECTIONS: Record<string, BrandSectionScope> = {
   orders: "brand",
+  sell: "brand",
   menu: "brand",
   integrations: "brand",
   overview: "mixed",

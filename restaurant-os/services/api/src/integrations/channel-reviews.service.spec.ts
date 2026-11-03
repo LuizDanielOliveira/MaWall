@@ -1381,7 +1381,7 @@ describe('consulta ao vivo (homologacao do modulo Review)', () => {
           provider: 'ifood',
           status: { in: ['ACTIVE', 'DEGRADED'] },
         },
-        select: { publicId: true, displayName: true },
+        select: { publicId: true, displayName: true, brandId: true },
       }),
     );
   });

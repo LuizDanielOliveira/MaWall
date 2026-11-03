@@ -9,6 +9,7 @@ import {
   MessageCircleMore,
   PhoneCall,
 } from "lucide-react";
+import { BrandStack } from "../../../layout/BrandLogo";
 import { useStorefrontEngine } from "../engine-context";
 import { openSignal } from "../signals";
 import { initialsOf } from "../status-text";
@@ -29,7 +30,8 @@ export function AparenciaCards() {
   const engine = useStorefrontEngine();
   const inputs = useSignalInputs();
   const { view } = engine;
-  const lensActive = useBrandLens().activeBrand;
+  const lens = useBrandLens();
+  const lensActive = lens.activeBrand;
   const lensBrand =
     lensActive && lensActive.id !== MAIN_STORE_ID ? lensActive : null;
   const logo = engine.mediaPreview.logoUrl ?? view.logoUrl;
@@ -108,9 +110,12 @@ export function AparenciaCards() {
               {logo ? null : initialsOf(engine.storeName)}
             </span>
             <span className="sfx-marcavis__name">
-              <small>
-                {view.tagline || t("storefrontV5.cards.marca.noTagline")}
-              </small>
+              {/* Marca nao tem frase propria: o aviso falaria de campo que nao existe. */}
+              {lensBrand ? null : (
+                <small>
+                  {view.tagline || t("storefrontV5.cards.marca.noTagline")}
+                </small>
+              )}
               <b>{engine.storeName}</b>
             </span>
           </span>
@@ -125,7 +130,14 @@ export function AparenciaCards() {
         panel="marcas"
         value={t("storefrontV5.cards.marcas.value")}
         brief={t("storefrontV5.cards.marcas.value")}
-      />
+      >
+        {lens.brands.length > 1 ? (
+          <div className="sfx-brand-stores">
+            <BrandStack brands={lens.brands} />
+            <b>{t("shell.brand.yourStores", { count: lens.brands.length })}</b>
+          </div>
+        ) : null}
+      </SummaryCard>
 
       <SummaryCard
         panel="sobre"

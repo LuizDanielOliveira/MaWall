@@ -115,6 +115,7 @@ const ptBRReports = {
     },
     channels: {
       byBrand: "Vendas por marca",
+      salesNote: "Valor lançado no pedido. Desconto e estorno feitos depois não entram.",
       noBrand: "Sem marca (salão e balcão)",
       brandOrders_one: "{{count}} pedido",
       brandOrders_other: "{{count}} pedidos",

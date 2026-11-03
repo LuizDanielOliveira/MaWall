@@ -185,6 +185,7 @@ function fromChannelOrder(
   return {
     id: `canal:${order.id}`,
     source: isIfood ? "IFOOD" : "PUBLIC_LINK",
+    brandName: order.brand?.name ?? null,
     // O marketplace nem sempre manda nome; o codigo do pedido identifica tao
     // bem quanto para chamar na cozinha.
     customerName: order.customerName?.trim() || `Pedido ${order.code ?? ""}`,

@@ -148,7 +148,11 @@ export class StoreCustomerInactivityNoticeService {
         now.getTime() + PASSWORD_INACTIVITY_NOTICE_LEAD_DAYS * DAY_MS,
       ),
     );
-    const store = await this.storeOf(tenantId, account.preferredBranchId);
+    const store = await this.storeOf(
+      tenantId,
+      account.preferredBranchId,
+      account.id,
+    );
     const outcome = await this.mail.send({
       tenantId,
       recipient: account.recoveryEmail,
@@ -183,6 +187,7 @@ export class StoreCustomerInactivityNoticeService {
   private async storeOf(
     tenantId: string,
     branchId: string | null,
+    accountId: string,
   ): Promise<{
     name: string;
     url: string | null;
@@ -194,18 +199,33 @@ export class StoreCustomerInactivityNoticeService {
           select: { id: true, name: true, timezone: true, locale: true },
         })
       : null;
+    // O cliente conhece a loja onde comprou: a marca do ultimo pedido, se houver.
+    const lastTicket = branch
+      ? await this.prisma.publicOrderTicket.findFirst({
+          where: {
+            tenantId,
+            branchId: branch.id,
+            storeCustomerAccountId: accountId,
+          },
+          orderBy: { createdAt: 'desc' },
+          select: {
+            brand: { select: { name: true, isActive: true } },
+            brandId: true,
+          },
+        })
+      : null;
+    // Marca fora do ar responde 404: o aviso aponta para a loja principal.
+    const liveBrand = lastTicket?.brand?.isActive ? lastTicket : null;
     const slug = branch
       ? await this.prisma.branchStorefrontSlug.findFirst({
           where: {
             tenantId,
             branchId: branch.id,
+            brandId: liveBrand?.brandId ?? null,
             status: StorefrontSlugStatus.ACTIVE,
           },
           select: { slug: true },
-          orderBy: [
-            { brandId: { sort: 'asc', nulls: 'first' } },
-            { createdAt: 'asc' },
-          ],
+          orderBy: [{ createdAt: 'asc' }],
         })
       : null;
     const origin =
@@ -213,7 +233,7 @@ export class StoreCustomerInactivityNoticeService {
         this.config.get<string>('CUSTOMER_ACCOUNT_PUBLIC_ORIGIN'),
       ) ?? courierPortalOrigin(this.config.get<string>('PUBLIC_STORE_ORIGIN'));
     return {
-      name: branch?.name ?? 'loja',
+      name: liveBrand?.brand?.name ?? branch?.name ?? 'loja',
       url:
         slug && origin
           ? new URL(

@@ -616,7 +616,12 @@ export class LoyaltyService implements LoyaltySummaryProvider {
 
   /** Account-private rewards available in this branch, including saved receipts. */
   async catalogFor(
-    store: { tenantId: string; branchId: string },
+    store: {
+      tenantId: string;
+      branchId: string;
+      brandId?: string | null;
+      name?: string;
+    },
     accountId: string,
     now = new Date(),
   ) {
@@ -703,6 +708,25 @@ export class LoyaltyService implements LoyaltySummaryProvider {
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
+    // Recompensa guardada na loja de outra marca nao aparece aqui: o item nao
+    // esta neste cardapio e o cupom recusaria na hora de pagar.
+    const menuIds =
+      store.brandId && saved.length
+        ? new Set(
+            (products.length
+              ? products
+              : (await this.menu.build(store)).categories.flatMap(
+                  (category) => category.items,
+                )
+            ).map((product) => product.id),
+          )
+        : null;
+    const usable = menuIds
+      ? saved.filter(
+          (coupon) =>
+            coupon.rewardProductId && menuIds.has(coupon.rewardProductId),
+        )
+      : saved;
     const next = rewards
       .filter(
         (reward) => reward.available && reward.costPoints > summary.points,
@@ -710,10 +734,11 @@ export class LoyaltyService implements LoyaltySummaryProvider {
       .sort((a, b) => a.costPoints - b.costPoints)[0];
     // Disabling the program stops new rewards, never hides benefits already
     // paid for with points. The saved coupon remains bound to this account.
-    if (!program && saved.length === 0) return null;
+    if (!program && usable.length === 0) return null;
     return {
       enabled: Boolean(program),
-      name: program?.name ?? 'Suas recompensas',
+      // Na loja de uma marca o cliente nao ve o nome da rede, como na vitrine.
+      name: (store.brandId ? store.name : program?.name) ?? 'Suas recompensas',
       points: summary.points,
       pointsPerReal: program?.pointsPerReal ?? 0,
       level: summary.level,
@@ -721,7 +746,7 @@ export class LoyaltyService implements LoyaltySummaryProvider {
         ? { name: next.name, costPoints: next.costPoints }
         : null,
       rewards,
-      coupons: saved.flatMap((coupon) =>
+      coupons: usable.flatMap((coupon) =>
         coupon.rewardProductId &&
         coupon.endsAt &&
         (coupon.amountOffCents ?? 0) > 0

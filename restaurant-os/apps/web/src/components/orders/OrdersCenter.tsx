@@ -45,11 +45,14 @@ import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
 import { NewOrderIntakeModal } from "./NewOrderIntakeModal";
 import { OrderDetailPanel } from "./OrderDetailPanel";
 import { OrdersList, type OrdersListGroup } from "./OrdersList";
-import { useBrandLens } from "../../lib/brand-lens";
+import { MAIN_STORE_ID, useBrandLens } from "../../lib/brand-lens";
 import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
 import { OrdersDisclosure } from "./OrdersDisclosure";
-import { buildOriginCounts } from "./orders-origin-counts";
+import {
+  activeFromSummary,
+  buildOriginCounts,
+} from "./orders-origin-counts";
 import { useOriginSummaries } from "./use-origin-summaries";
 import { buildOrdersGroups, summaryScopeOf } from "./orders-summary-scope";
 import {
@@ -440,13 +443,17 @@ export function OrdersCenter({
   const activeBrandId = brandLens.activeBrandId;
   const [page, setPage] = useState(1);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const previousBrandId = useRef(activeBrandId);
+  // So a troca feita pela pessoa zera a tela: a marca salva carregando nao conta.
+  const seenOrderIdsRef = useRef<Set<string> | null>(null);
+  const previousSwitch = useRef(brandLens.switchCount);
   useEffect(() => {
-    if (previousBrandId.current === activeBrandId) return;
-    previousBrandId.current = activeBrandId;
+    if (previousSwitch.current === brandLens.switchCount) return;
+    previousSwitch.current = brandLens.switchCount;
     setPage(1);
     setSelectedOrderId(null);
-  }, [activeBrandId]);
+    // A lista da outra marca nao "chegou agora".
+    seenOrderIdsRef.current = null;
+  }, [brandLens.switchCount]);
   /*
    * `detailClosed` saiu junto com a selecao automatica.
    *
@@ -972,12 +979,15 @@ export function OrdersCenter({
    * ler o texto-fonte — e foi assim que o cabecalho passou a exibir o agregado
    * do periodo INTEIRO ao lado de uma lista filtrada sem que nada reprovasse.
    */
-  const otherBrandOrders = activeBrandId
-    ? Math.max(
-        0,
-        (wholeSummaryQuery.data?.total ?? 0) - (summaryQuery.data?.total ?? 0),
-      )
-    : 0;
+  // So os que ainda pedem alguma coisa, e nunca com o resumo da marca anterior.
+  const otherBrandOrders =
+    activeBrandId && !summaryQuery.isPlaceholderData
+      ? Math.max(
+          0,
+          (activeFromSummary(wholeSummaryQuery.data) ?? 0) -
+            (activeFromSummary(summaryQuery.data) ?? 0),
+        )
+      : 0;
   const groups = useMemo<OrdersListGroup[]>(
     () =>
       buildOrdersGroups({
@@ -1005,7 +1015,6 @@ export function OrdersCenter({
    * autoritativa: abrir a Central com dez pedidos antigos na tela nao e
    * "chegaram agora". Ele vale 120 s, ou ate o operador abrir o pedido.
    */
-  const seenOrderIdsRef = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (!listQuery.data) return;
     const ids = listQuery.data.data.map((order) => order.id);
@@ -1056,11 +1065,23 @@ export function OrdersCenter({
    * aceite nem monta: "Aceitar 0" afirmaria que nao ha pedido esperando, quando
    * a verdade e que esta tela nao pode saber.
    */
+  const awaitingOfBrand = activeBrandId
+    ? (awaitingQuery.data?.items ?? []).filter(
+        (order) => (order.brandId ?? MAIN_STORE_ID) === activeBrandId,
+      )
+    : null;
+  const disputesOfBrand = activeBrandId
+    ? openDisputes.filter(
+        (dispute) => (dispute.brandId ?? MAIN_STORE_ID) === activeBrandId,
+      )
+    : openDisputes;
   const acceptChip = awaitingQuery.data
     ? {
-        count: awaitingQuery.data.summary.total,
+        count: awaitingOfBrand?.length ?? awaitingQuery.data.summary.total,
         deadline: (() => {
-          const oldest = awaitingQuery.data.summary.oldestCreatedAt;
+          const oldest = awaitingOfBrand
+            ? awaitingOfBrand[0]?.createdAt
+            : awaitingQuery.data.summary.oldestCreatedAt;
           if (!oldest) return null;
           const at = channelAcceptanceDeadlineMs({ createdAt: oldest });
           return at === null ? null : new Date(at).toISOString();
@@ -1068,7 +1089,12 @@ export function OrdersCenter({
       }
     : null;
   const disputeChip = disputesQuery.data
-    ? { count: openDisputes.length, deadline: nearestDisputeDeadline }
+    ? {
+        count: disputesOfBrand.length,
+        deadline: activeBrandId
+          ? (disputesOfBrand.find((item) => item.expiresAt)?.expiresAt ?? null)
+          : nearestDisputeDeadline,
+      }
     : null;
 
   /**
@@ -1127,6 +1153,7 @@ export function OrdersCenter({
     disputes: ordersRowSourceOf(disputesQuery),
   };
   const listLayoutKey = [
+    activeBrandId ?? "",
     chip ?? "",
     filters.status,
     filters.origin,
@@ -1609,6 +1636,13 @@ export function OrdersCenter({
             >
               <Handshake size={14} />
               {t("orders.center.disputes", { count: openDisputes.length })}
+              {openDisputes.length > disputesOfBrand.length ? (
+                <small>
+                  {t("shell.brand.disputesElsewhere", {
+                    count: openDisputes.length - disputesOfBrand.length,
+                  })}
+                </small>
+              ) : null}
               {nearestDisputeDeadline && (
                 <span>
                   {t("orders.center.disputeDeadline", {

@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayUnique,
@@ -14,7 +15,14 @@ import {
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
+/** Espaco nao conta como nome: o tamanho e conferido depois de aparar. */
+const Trimmed = () =>
+  Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  );
+
 export class CreateStorefrontBrandDto {
+  @Trimmed()
   @IsString()
   @MinLength(2)
   @MaxLength(60)
@@ -64,6 +72,7 @@ export class CreateStorefrontBrandDto {
 
 export class UpdateStorefrontBrandDto {
   @IsOptional()
+  @Trimmed()
   @IsString()
   @MinLength(2)
   @MaxLength(60)

@@ -359,7 +359,7 @@ export default {
       limits:
         "JPEG, PNG, WebP ou AVIF; origem até 20 MB. Preparada em WebP com até {{pixels}} px e {{megabytes}} MB.",
       unavailable:
-        "A hospedagem de imagens não está configurada. Você pode remover a imagem atual; enviar ou trocar exige a hospedagem.",
+        "Envio de fotos desligado. As atuais continuam; peça a ativação ao suporte.",
       configured: "Escolha uma imagem para enviar à biblioteca da loja.",
       cropX: "Recorte horizontal",
       cropY: "Recorte vertical",

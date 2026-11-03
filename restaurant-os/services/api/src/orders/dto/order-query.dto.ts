@@ -16,7 +16,7 @@ import {
 import { OrderOrigin, OrderStatus } from '@prisma/client';
 
 const BRAND_FILTER =
-  /^(none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+  /^(none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
 export enum OrderSortMode {
   RECENT = 'recent',

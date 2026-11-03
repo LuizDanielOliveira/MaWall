@@ -15,6 +15,7 @@ describe('iFood managed registration', () => {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([]),
       branch: { findUnique: jest.fn().mockResolvedValue({ id: 'branch' }) },
+      brand: { count: jest.fn().mockResolvedValue(0) },
       integrationConnection: {
         findFirst: jest.fn().mockResolvedValue(null),
         count: jest.fn().mockResolvedValue(0),
@@ -149,6 +150,7 @@ describe('iFood managed registration', () => {
     tx.integrationConnection.findFirst.mockResolvedValue({
       publicId: 'existing',
       provider: 'ifood',
+      brandId: null,
       displayName: 'Nome preservado',
       adapterVersion: 1,
       status: 'PAUSED',
@@ -187,6 +189,46 @@ describe('iFood managed registration', () => {
     expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       tx.integrationConnection.findFirst.mock.invocationCallOrder[0],
     );
+  });
+
+  describe('a mesma loja do iFood nao muda de marca numa nova tentativa', () => {
+    const existing = {
+      publicId: 'existing',
+      provider: 'ifood',
+      displayName: 'iFood',
+      adapterVersion: 1,
+      mode: 'READ_ONLY',
+      config: { merchantId, clientId: 'client', onboardingMode: 'MAWALL' },
+      secretRef: 'secret',
+    };
+
+    it('ligada a outra marca: recusa', async () => {
+      const { service, tx } = setup();
+      tx.integrationConnection.findFirst.mockResolvedValue({
+        ...existing,
+        status: 'ACTIVE',
+        brandId: 'outra',
+      });
+      await expect(
+        service.createManagedIfoodConnection({ ...input, brandId: 'marca-1' }),
+      ).rejects.toMatchObject({
+        response: { code: 'INTEGRATION_MERCHANT_OF_OTHER_STORE' },
+      });
+    });
+
+    it('viva sem marca: recusa, nao vira da marca por baixo', async () => {
+      const { service, tx } = setup();
+      tx.integrationConnection.findFirst.mockResolvedValue({
+        ...existing,
+        status: 'ACTIVE',
+        brandId: null,
+      });
+      await expect(
+        service.createManagedIfoodConnection({ ...input, brandId: 'marca-1' }),
+      ).rejects.toMatchObject({
+        response: { code: 'INTEGRATION_MERCHANT_OF_OTHER_STORE' },
+      });
+    });
   });
 
   it('rejects audit failure before persisting a connection', async () => {

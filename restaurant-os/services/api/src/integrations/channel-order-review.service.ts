@@ -389,6 +389,8 @@ export class ChannelOrderReviewService {
         customerName: true,
         customerPhone: true,
         fulfillmentNote: true,
+        brandId: true,
+        brand: { select: { name: true } },
         subtotalCents: true,
         totalCents: true,
         createdAt: true,
@@ -475,6 +477,8 @@ export class ChannelOrderReviewService {
           customerName: true,
           customerPhone: true,
           fulfillmentNote: true,
+          brandId: true,
+          brand: { select: { name: true } },
           subtotalCents: true,
           totalCents: true,
           createdAt: true,
@@ -1872,7 +1876,7 @@ export class ChannelOrderReviewService {
       },
       data: { status: 'EXPIRED' },
     });
-    return this.prisma.channelOrderDispute.findMany({
+    const disputes = await this.prisma.channelOrderDispute.findMany({
       where: { tenantId: user.tenantId, branchId, status: 'OPEN' },
       orderBy: [{ expiresAt: 'asc' }, { createdAt: 'asc' }],
       take: 50,
@@ -1889,6 +1893,21 @@ export class ChannelOrderReviewService {
         createdAt: true,
       },
     });
+    // A loja de cada disputa: o chip da tela conta so as da marca em que se esta.
+    const orderIds = disputes.flatMap((row) =>
+      row.orderId ? [row.orderId] : [],
+    );
+    const orders = orderIds.length
+      ? await this.prisma.order.findMany({
+          where: { tenantId: user.tenantId, branchId, id: { in: orderIds } },
+          select: { id: true, brandId: true },
+        })
+      : [];
+    const brandOf = new Map(orders.map((row) => [row.id, row.brandId]));
+    return disputes.map((row) => ({
+      ...row,
+      brandId: row.orderId ? (brandOf.get(row.orderId) ?? null) : null,
+    }));
   }
 
   /**

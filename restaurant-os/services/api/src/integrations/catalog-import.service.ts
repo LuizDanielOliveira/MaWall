@@ -38,10 +38,6 @@ import {
   beginFiscalConfigurationChange,
   recordFiscalConfigurationChange,
 } from '../fiscal/fiscal-configuration';
-import {
-  connectionCategoryScope,
-  connectionProductScope,
-} from './connection-brand';
 
 /**
  * Importacao do cardapio do parceiro para o nosso — a metade que toca banco.
@@ -762,6 +758,22 @@ export class CatalogImportService {
           });
         }
 
+        // O que casou por nome em outra loja passa a ser desta tambem: sem isso
+        // o item venderia no iFood e sumiria da loja publica da marca. E o que a
+        // previa avisou, com a mesma lista.
+        if (params.brandId && plan.sharedCategories.length > 0) {
+          const brandId = params.brandId;
+          await tx.categoryBrand.createMany({
+            data: plan.sharedCategories.map(({ localCategoryId }) => ({
+              tenantId: scope.tenantId,
+              branchId: scope.branchId,
+              categoryId: localCategoryId,
+              brandId,
+            })),
+            skipDuplicates: true,
+          });
+        }
+
         if (fiscalCategoryIds.length || fiscalProductIds.length)
           await recordFiscalConfigurationChange(tx, scope, publication, {
             categoryIds: fiscalCategoryIds,
@@ -1012,65 +1024,80 @@ export class CatalogImportService {
     // de TEXTO no argumento da chamada, e um `where` vindo de variavel esconde
     // dele que a consulta esta escopada. Quem le a consulta tambem nao deveria
     // ter que pular para outra linha para saber que ela nao vaza filial.
-    const [categories, products, links, groups, modifiers] = await Promise.all([
-      this.prisma.category.findMany({
-        where: {
-          tenantId: scope.tenantId,
-          branchId: scope.branchId,
-          ...connectionCategoryScope(brandId),
-        },
-        // Ordenacao explicita: o fingerprint e sensivel a ordem de array, e sem
-        // ela preview e import assinariam planos diferentes para o mesmo
-        // cardapio — toda importacao honesta voltaria 409.
-        orderBy: [{ name: 'asc' }, { id: 'asc' }],
-        select: { id: true, name: true, sortOrder: true },
-      }),
-      this.prisma.product.findMany({
-        where: {
-          tenantId: scope.tenantId,
-          branchId: scope.branchId,
-          ...connectionProductScope(brandId),
-        },
-        orderBy: [{ name: 'asc' }, { id: 'asc' }],
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          imageUrl: true,
-          priceCents: true,
-          isActive: true,
-          categoryId: true,
-        },
-      }),
-      this.prisma.productModifierGroup.findMany({
-        where: { tenantId: scope.tenantId, branchId: scope.branchId },
-        orderBy: [{ productId: 'asc' }, { modifierGroupId: 'asc' }],
-        select: { productId: true, modifierGroupId: true },
-      }),
-      this.prisma.modifierGroup.findMany({
-        where: { tenantId: scope.tenantId, branchId: scope.branchId },
-        orderBy: [{ name: 'asc' }, { id: 'asc' }],
-        select: {
-          id: true,
-          name: true,
-          minSelected: true,
-          maxSelected: true,
-          isRequired: true,
-          isActive: true,
-        },
-      }),
-      this.prisma.modifier.findMany({
-        where: { tenantId: scope.tenantId, branchId: scope.branchId },
-        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
-        select: {
-          id: true,
-          modifierGroupId: true,
-          name: true,
-          priceCents: true,
-          isActive: true,
-        },
-      }),
-    ]);
+    //
+    // Com marca, casar so dentro dela duplicaria o que ja existe em outra loja
+    // da mesma cozinha, e dividiria o estoque em dois produtos iguais. O recorte
+    // decide apenas o que a tela lista como "so aqui" (`inScope`).
+    const [categories, products, links, groups, modifiers, brandLinks] =
+      await Promise.all([
+        this.prisma.category.findMany({
+          where: {
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+          },
+          // Ordenacao explicita: o fingerprint e sensivel a ordem de array, e sem
+          // ela preview e import assinariam planos diferentes para o mesmo
+          // cardapio — toda importacao honesta voltaria 409.
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
+          select: { id: true, name: true, sortOrder: true },
+        }),
+        this.prisma.product.findMany({
+          where: {
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+          },
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            imageUrl: true,
+            priceCents: true,
+            isActive: true,
+            categoryId: true,
+          },
+        }),
+        this.prisma.productModifierGroup.findMany({
+          where: { tenantId: scope.tenantId, branchId: scope.branchId },
+          orderBy: [{ productId: 'asc' }, { modifierGroupId: 'asc' }],
+          select: { productId: true, modifierGroupId: true },
+        }),
+        this.prisma.modifierGroup.findMany({
+          where: { tenantId: scope.tenantId, branchId: scope.branchId },
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            name: true,
+            minSelected: true,
+            maxSelected: true,
+            isRequired: true,
+            isActive: true,
+          },
+        }),
+        this.prisma.modifier.findMany({
+          where: { tenantId: scope.tenantId, branchId: scope.branchId },
+          orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            modifierGroupId: true,
+            name: true,
+            priceCents: true,
+            isActive: true,
+          },
+        }),
+        brandId
+          ? this.prisma.categoryBrand.findMany({
+              where: {
+                tenantId: scope.tenantId,
+                branchId: scope.branchId,
+                brandId,
+              },
+              select: { categoryId: true },
+            })
+          : Promise.resolve(null),
+      ]);
+    const brandCategoryIds =
+      brandLinks && new Set(brandLinks.map((row) => row.categoryId));
 
     // Preco de canal DESTA conexao. Ler os de todas confundiria o preco da
     // outra conta do mesmo marketplace com o desta — e o plano deixaria de
@@ -1123,7 +1150,10 @@ export class CatalogImportService {
     }
 
     return {
-      categories,
+      categories: categories.map((category) => ({
+        ...category,
+        inScope: !brandCategoryIds || brandCategoryIds.has(category.id),
+      })),
       products: products.map((product) => ({
         id: product.id,
         name: product.name,
@@ -1132,6 +1162,10 @@ export class CatalogImportService {
         priceCents: product.priceCents,
         isActive: product.isActive,
         categoryId: product.categoryId,
+        inScope:
+          !brandCategoryIds ||
+          (product.categoryId !== null &&
+            brandCategoryIds.has(product.categoryId)),
         // `??` e nao `||`: zero e preco de canal VALIDO (brinde, campanha), e
         // `||` transformaria zero em "sem preco decidido" — a importacao
         // gravaria por cima de uma decisao que alguem tomou.
@@ -1235,6 +1269,7 @@ export function importFingerprint(plan: CatalogImportPlan, catalogId: string) {
     categories: sortedBy(plan.categories, (c) => c.partnerCategoryId).map(
       (c) => ({ a: c.action, n: c.name, l: c.localCategoryId }),
     ),
+    shared: plan.sharedCategories.map((c) => c.localCategoryId),
     items: sortedBy(plan.items, (i) => i.partnerItemId).map((i) => ({
       a: i.action,
       p: i.partnerItemId,

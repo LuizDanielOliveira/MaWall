@@ -6,7 +6,12 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { StorefrontSlugStatus } from '@prisma/client';
+import {
+  OrderStatus,
+  Prisma,
+  PublicOrderTicketStatus,
+  StorefrontSlugStatus,
+} from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
@@ -94,18 +99,22 @@ export class StorefrontBrandsService {
     await this.assertNameFree(scope, name);
     const categoryIds = await this.menuOf(scope, dto);
 
-    const created = await this.prisma.brand.create({
-      data: {
-        tenantId: user.tenantId,
-        branchId,
-        name,
-        logoUrl: this.image(dto.logoUrl, 'O logo da marca'),
-        coverUrl: this.image(dto.coverUrl, 'A capa da marca'),
-        description: dto.description?.trim() || null,
-        accentColor: dto.accentColor ?? null,
-      },
-      select: BRAND_FIELDS,
-    });
+    const created = await this.prisma.brand
+      .create({
+        data: {
+          tenantId: user.tenantId,
+          branchId,
+          name,
+          logoUrl: this.image(dto.logoUrl, 'O logo da marca'),
+          coverUrl: this.image(dto.coverUrl, 'A capa da marca'),
+          description: dto.description?.trim() || null,
+          accentColor: dto.accentColor ?? null,
+        },
+        select: BRAND_FIELDS,
+      })
+      .catch((error: unknown) => {
+        throw nameTaken(error);
+      });
 
     // Endereco recusado nao pode deixar uma marca sem loja para tras.
     let slug: string | null = null;
@@ -128,11 +137,28 @@ export class StorefrontBrandsService {
         ));
       }
     } catch (error) {
-      await this.prisma.brand.deleteMany({
-        where: { tenantId: user.tenantId, branchId, id: created.id },
-      });
+      // Dentro da transacao do kernel uma falha de banco ja a abortou: este
+      // desfazer tambem falharia e esconderia o motivo verdadeiro.
+      await this.prisma.brand
+        .deleteMany({
+          where: { tenantId: user.tenantId, branchId, id: created.id },
+        })
+        .catch(() => undefined);
       throw error;
     }
+
+    // Produto sem categoria nao entra em loja de marca: a tela avisa quantos.
+    const productsWithoutCategory =
+      dto.menuMode === 'ALL'
+        ? await this.prisma.product.count({
+            where: {
+              tenantId: user.tenantId,
+              branchId,
+              categoryId: null,
+              isActive: true,
+            },
+          })
+        : 0;
 
     await this.audit.create({
       ...scope,
@@ -140,9 +166,18 @@ export class StorefrontBrandsService {
       action: 'storefront.brand_created',
       entity: 'Brand',
       entityId: created.id,
-      after: { name, slug, categoryCount: categoryIds.length },
+      after: {
+        ...brandAudit(created),
+        slug,
+        categoryCount: categoryIds.length,
+      },
     });
-    return { ...created, slug, categoryCount: categoryIds.length };
+    return {
+      ...created,
+      slug,
+      categoryCount: categoryIds.length,
+      productsWithoutCategory,
+    };
   }
 
   async update(user: JwtPayload, id: string, dto: UpdateStorefrontBrandDto) {
@@ -158,44 +193,93 @@ export class StorefrontBrandsService {
     if (name && name.toLowerCase() !== current.name.toLowerCase()) {
       await this.assertNameFree(scope, name, id);
     }
-
-    await this.prisma.brand.updateMany({
-      where: { tenantId: user.tenantId, branchId, id },
-      data: {
-        ...(name === undefined ? {} : { name }),
-        ...(dto.logoUrl === undefined
-          ? {}
-          : { logoUrl: this.image(dto.logoUrl, 'O logo da marca') }),
-        ...(dto.coverUrl === undefined
-          ? {}
-          : { coverUrl: this.image(dto.coverUrl, 'A capa da marca') }),
-        ...(dto.description === undefined
-          ? {}
-          : { description: dto.description?.trim() || null }),
-        ...(dto.accentColor === undefined
-          ? {}
-          : { accentColor: dto.accentColor }),
-        ...(dto.isActive === undefined ? {} : { isActive: dto.isActive }),
-      },
-    });
-
-    let slug: string | undefined;
-    if (dto.slug !== undefined) {
-      ({ slug } = await this.storefront.claimSlug(user, dto.slug, id));
+    if (dto.isActive === false && current.isActive) {
+      await this.assertNoOpenOrders(scope, id);
     }
 
+    await this.prisma.brand
+      .updateMany({
+        where: { tenantId: user.tenantId, branchId, id },
+        data: {
+          ...(name === undefined ? {} : { name }),
+          ...(dto.logoUrl === undefined
+            ? {}
+            : { logoUrl: this.image(dto.logoUrl, 'O logo da marca') }),
+          ...(dto.coverUrl === undefined
+            ? {}
+            : { coverUrl: this.image(dto.coverUrl, 'A capa da marca') }),
+          ...(dto.description === undefined
+            ? {}
+            : { description: dto.description?.trim() || null }),
+          ...(dto.accentColor === undefined
+            ? {}
+            : { accentColor: dto.accentColor }),
+          ...(dto.isActive === undefined ? {} : { isActive: dto.isActive }),
+        },
+      })
+      .catch((error: unknown) => {
+        throw nameTaken(error);
+      });
+
+    if (dto.slug !== undefined) {
+      await this.storefront.claimSlug(user, dto.slug, id);
+    }
+
+    const brands = await this.list(user);
+    const updated = brands.find((brand) => brand.id === id)!;
     await this.audit.create({
       ...scope,
       userId: user.sub,
       action: 'storefront.brand_updated',
       entity: 'Brand',
       entityId: id,
-      before: { name: current.name, isActive: current.isActive },
-      after: { name: name ?? current.name, isActive: dto.isActive, slug },
+      before: brandAudit(current),
+      after: { ...brandAudit(updated), slug: updated.slug },
     });
+    return updated;
+  }
 
-    const brands = await this.list(user);
-    return brands.find((brand) => brand.id === id)!;
+  /**
+   * Quem pediu acompanha pelo endereco da marca. Desligar com pedido aberto
+   * tiraria a pagina dele do ar: para parar de vender existe "Pausar pedidos".
+   */
+  private async assertNoOpenOrders(
+    scope: { tenantId: string; branchId: string },
+    brandId: string,
+  ) {
+    const [tickets, orders] = await Promise.all([
+      this.prisma.publicOrderTicket.count({
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          brandId,
+          status: PublicOrderTicketStatus.PENDING_REVIEW,
+        },
+      }),
+      this.prisma.order.count({
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          brandId,
+          status: {
+            in: [
+              OrderStatus.SENT,
+              OrderStatus.IN_PREPARATION,
+              OrderStatus.PARTIALLY_READY,
+              OrderStatus.READY,
+            ],
+          },
+        },
+      }),
+    ]);
+    const open = tickets + orders;
+    if (open > 0) {
+      throw new ConflictException({
+        code: 'BRAND_HAS_OPEN_ORDERS',
+        message: `Esta marca tem ${open === 1 ? '1 pedido aberto' : `${open} pedidos abertos`}. Pause os pedidos e tire do ar quando terminarem.`,
+        open,
+      });
+    }
   }
 
   /** Categoria de outra filial e recusa legivel, antes de criar qualquer coisa. */
@@ -259,4 +343,30 @@ export class StorefrontBrandsService {
     }
     return user.branchId;
   }
+}
+
+/** Nome repetido em duas abas chega como erro de banco: vira a mesma frase. */
+function nameTaken(error: unknown) {
+  return error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002'
+    ? new ConflictException('Ja existe uma marca com esse nome')
+    : error;
+}
+
+function brandAudit(brand: {
+  name: string;
+  isActive: boolean;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  description: string | null;
+  accentColor: string | null;
+}) {
+  return {
+    name: brand.name,
+    isActive: brand.isActive,
+    logoUrl: brand.logoUrl,
+    coverUrl: brand.coverUrl,
+    description: brand.description,
+    accentColor: brand.accentColor,
+  };
 }

@@ -65,6 +65,9 @@ export class CategoriesService {
         // destaque: um campo gravável que não volta na leitura deixa o operador
         // sem saber se o clique dele pegou.
         isFeatured: true,
+        // O formulario de edicao devolve o que recebeu: sem este campo, salvar
+        // uma categoria apagaria a nota dela na vitrine.
+        publicNote: true,
         isActive: true,
         createdAt: true,
         updatedAt: true,
@@ -136,6 +139,33 @@ export class CategoriesService {
     return brandIds;
   }
 
+  /**
+   * O nome e unico na filial, mas dentro de uma marca a tela so mostra as
+   * categorias dela: quem colide com uma escondida precisa saber onde procurar.
+   */
+  private async duplicateName(
+    tenantId: string,
+    branchId: string,
+    duplicateId: string,
+    brandIds: string[] | undefined,
+  ) {
+    const visible =
+      !brandIds?.length ||
+      (await this.prisma.categoryBrand.count({
+        where: {
+          tenantId,
+          branchId,
+          categoryId: duplicateId,
+          brandId: { in: brandIds },
+        },
+      })) > 0;
+    return new ConflictException(
+      visible
+        ? 'Já existe uma categoria com esse nome'
+        : 'Esse nome já existe em outra loja. Em "Todas as marcas", ligue a categoria aqui.',
+    );
+  }
+
   async create(user: JwtPayload, dto: CreateCategoryDto) {
     const branchId = this.getBranchId(user);
     const name = dto.name.trim();
@@ -152,7 +182,12 @@ export class CategoriesService {
     });
 
     if (duplicate) {
-      throw new ConflictException('Já existe uma categoria com esse nome');
+      throw await this.duplicateName(
+        user.tenantId,
+        branchId,
+        duplicate.id,
+        dto.brandIds,
+      );
     }
 
     const brandIds = await this.ownBrandIds(
@@ -232,7 +267,16 @@ export class CategoriesService {
       });
 
       if (duplicate) {
-        throw new ConflictException('Já existe uma categoria com esse nome');
+        const own = await this.prisma.categoryBrand.findMany({
+          where: { tenantId: user.tenantId, branchId, categoryId: id },
+          select: { brandId: true },
+        });
+        throw await this.duplicateName(
+          user.tenantId,
+          branchId,
+          duplicate.id,
+          own.map((row) => row.brandId),
+        );
       }
     }
 

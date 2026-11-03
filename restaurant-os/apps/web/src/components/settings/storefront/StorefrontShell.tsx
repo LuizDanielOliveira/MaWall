@@ -17,6 +17,7 @@ import "./storefront-shell.css";
 import "./storefront-panels.css";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
+import { setBrandSwitchGuard } from "../../../lib/brand-switch-guard";
 import {
   STOREFRONT_PANELS,
   resolvePanelTab,
@@ -209,6 +210,18 @@ export function StorefrontShell({
       run();
     },
     [openDirty],
+  );
+
+  // Trocar de marca com rascunho aberto pergunta, como trocar de painel.
+  useEffect(
+    () =>
+      setBrandSwitchGuard((proceed) =>
+        guarded(() => {
+          setPending(null);
+          proceed();
+        }),
+      ),
+    [guarded],
   );
 
   const restoreFocus = useCallback((panel: StorefrontPanelId | null) => {

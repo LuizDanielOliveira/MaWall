@@ -112,16 +112,18 @@ const BRAND_PANELS = new Set<StorefrontPanelId>([
   "stories",
   "cupons",
 ]);
-// Dentro de uma marca, estes paineis abrem o cadastro dela.
+// Dentro de uma marca, estes paineis abrem o cadastro dela. O Endereco e o mais
+// grave: o painel da filial trocaria o link da loja principal achando que e o dela.
 const BRAND_IDENTITY_PANELS = new Set<StorefrontPanelId>([
   "marca",
   "sobre",
   "cor",
+  "endereco",
 ]);
 
 function BrandPanelNote({ panel }: { panel: StorefrontPanelId }) {
   const { t } = useTranslation();
-  const { activeBrand } = useBrandLens();
+  const { activeBrand, brands } = useBrandLens();
   if (!activeBrand || panel === "marcas") return null;
   const name = activeBrand.name;
   const isMain = activeBrand.id === MAIN_STORE_ID;
@@ -130,9 +132,10 @@ function BrandPanelNote({ panel }: { panel: StorefrontPanelId }) {
   return (
     <p className="sfx-brand-note">
       <span>
-        {BRAND_PANELS.has(panel) && !(isMain && panel === "cupons")
+        {(BRAND_PANELS.has(panel) && !(isMain && panel === "cupons")) ||
+        (panel === "situacao" && !isMain)
           ? t("shell.brand.panelBrand", { name })
-          : t("shell.brand.panelShared")}
+          : t("shell.brand.panelShared", { count: brands.length })}
       </span>
     </p>
   );
@@ -287,7 +290,9 @@ export function StorefrontDrawer({
                 </button>
               ) : (
                 <span className="sfx-drawer__kicker">
-                  {t(`storefrontV5.panels.${open}.title`)}
+                  {lensActive
+                    ? `${lensActive.name} · ${t(`storefrontV5.panels.${open}.title`)}`
+                    : t(`storefrontV5.panels.${open}.title`)}
                 </span>
               )}
               <h3 id="sfx-panel-title" ref={title} tabIndex={-1}>

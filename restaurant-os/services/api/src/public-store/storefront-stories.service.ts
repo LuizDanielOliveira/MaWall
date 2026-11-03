@@ -19,6 +19,7 @@ import {
 } from './storefront-vitrine';
 import {
   assertVitrineArt,
+  assertVitrineBrand,
   assertVitrineEmoji,
   normalizeVitrineText,
   parseVitrineWindow,
@@ -73,8 +74,15 @@ export class StorefrontStoriesService {
     const branchId = this.requireBranch(user);
     const scope = { tenantId: user.tenantId, branchId };
 
+    await assertVitrineBrand(this.prisma, scope, dto.brandId);
+
+    // O teto e por loja: uma marca lotada nao tira o espaco da outra.
     const existing = await this.prisma.storefrontStory.count({
-      where: { tenantId: user.tenantId, branchId },
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        brandId: dto.brandId ?? null,
+      },
     });
     if (existing >= MAX_STORIES_PER_BRANCH) {
       throw new BadRequestException(
@@ -97,6 +105,7 @@ export class StorefrontStoriesService {
       targetKind: dto.targetKind,
       targetRef: dto.targetRef,
       allowed: STORY_TARGET_KINDS,
+      brandId: dto.brandId ?? null,
     });
     const window = parseVitrineWindow({
       startsAt: dto.startsAt,
@@ -167,6 +176,25 @@ export class StorefrontStoriesService {
     assertVitrineArt({ imageUrl, gradientKey, emoji });
     assertVitrineEmoji(emoji);
 
+    await assertVitrineBrand(this.prisma, scope, dto.brandId);
+    if (
+      dto.brandId !== undefined &&
+      (dto.brandId ?? null) !== current.brandId
+    ) {
+      const there = await this.prisma.storefrontStory.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          brandId: dto.brandId ?? null,
+        },
+      });
+      if (there >= MAX_STORIES_PER_BRANCH) {
+        throw new BadRequestException(
+          `A vitrine aceita ate ${MAX_STORIES_PER_BRANCH} stories. Apague um antes de mover outro.`,
+        );
+      }
+    }
+
     const targetKind = dto.targetKind ?? current.targetKind;
     const targetRefInput =
       dto.targetRef === undefined
@@ -178,6 +206,7 @@ export class StorefrontStoriesService {
       targetKind,
       targetRef: targetRefInput,
       allowed: STORY_TARGET_KINDS,
+      brandId: dto.brandId === undefined ? current.brandId : dto.brandId,
     });
     const window = parseVitrineWindow({
       startsAt: dto.startsAt,
@@ -293,6 +322,7 @@ export class StorefrontStoriesService {
 }
 
 function auditShape(row: {
+  brandId: string | null;
   label: string;
   imageUrl: string | null;
   gradientKey: string | null;
@@ -305,6 +335,7 @@ function auditShape(row: {
   sortOrder: number;
 }) {
   return {
+    brandId: row.brandId,
     label: row.label,
     imageUrl: row.imageUrl,
     gradientKey: row.gradientKey,

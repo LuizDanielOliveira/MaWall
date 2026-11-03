@@ -298,7 +298,11 @@ export class DirectOrderService {
 
       if (input.brandId) {
         const brand = await tx.brand.findFirst({
-          where: { tenantId: user.tenantId, branchId, id: input.brandId },
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            id: input.brandId,
+          },
           select: { id: true },
         });
         if (!brand) throw new BadRequestException('Marca nao encontrada');

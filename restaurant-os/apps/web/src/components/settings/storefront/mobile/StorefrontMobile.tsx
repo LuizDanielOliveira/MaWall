@@ -1,3 +1,4 @@
+import { useBrandLens } from "../../../../lib/brand-lens";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -23,7 +24,7 @@ import {
   type StorefrontAreaId,
 } from "../areas";
 import { useStorefrontEngine } from "../engine-context";
-import { AirConfirm, AirToggle } from "../home/AirSwitch";
+import { AirConfirm, AirNotes, AirToggle } from "../home/AirSwitch";
 import { HeroAlerts } from "../home/HeroAlerts";
 import {
   PAUSE_PRESETS,
@@ -228,6 +229,7 @@ function MobileHero({ air }: { air: ReturnType<typeof useAirSwitch> }) {
   const status = storeStatus(inputs);
   const [copied, setCopied] = useState(false);
   const { data } = engine;
+  const { activeBrand } = useBrandLens();
   const live = data.enabled && Boolean(data.slug);
   const alerts = homeAlerts({
     data,
@@ -256,6 +258,12 @@ function MobileHero({ air }: { air: ReturnType<typeof useAirSwitch> }) {
         <span className="sfx-hero__line">{line}</span>
         {hasStoreAddress(data) ? <AirToggle air={air} short /> : null}
       </div>
+      <AirNotes air={air} />
+      {activeBrand ? (
+        <p className="sfx-brand-note">
+          <span>{t("shell.brand.homeShared")}</span>
+        </p>
+      ) : null}
       {air.asking ? (
         <AirConfirm air={air} />
       ) : (
@@ -272,7 +280,7 @@ function MobileHero({ air }: { air: ReturnType<typeof useAirSwitch> }) {
                 })}
               >
                 <span className="sfx-link__pre">…/pedir/</span>
-                <strong>{data.slug}</strong>
+                <strong>{engine.publicSlug}</strong>
               </a>
             ) : (data.brandStoreCount ?? 0) > 0 ? (
               <button
@@ -363,6 +371,9 @@ function MobileHero({ air }: { air: ReturnType<typeof useAirSwitch> }) {
                     orders: funnel.orders,
                   })}
                   <FunnelMeasurement />
+                  {activeBrand ? (
+                    <small>{t("shell.brand.funnelAll")}</small>
+                  ) : null}
                   <small className="sfx-funnel-coverage">{t("storefrontV5.home.funnel.coverageUnknown")}</small>
                 </div>
               ) : null}

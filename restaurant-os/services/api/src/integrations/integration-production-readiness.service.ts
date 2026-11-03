@@ -46,10 +46,10 @@ export class IntegrationProductionReadinessService {
     private readonly productionGrants?: IfoodProductionGrantsService,
   ) {}
 
-  async readiness(user: JwtPayload) {
+  async readiness(user: JwtPayload, publicId?: string) {
     const branchId = user.branchId;
     if (!branchId) throw new BadRequestException('Usuario sem filial ativa');
-    const snapshot = await this.snapshot(user.tenantId, branchId);
+    const snapshot = await this.snapshot(user.tenantId, branchId, publicId);
     return buildProductionReadiness(snapshot);
   }
 
@@ -61,9 +61,16 @@ export class IntegrationProductionReadinessService {
   private async snapshot(
     tenantId: string,
     branchId: string,
+    publicId?: string,
   ): Promise<ReadinessSnapshot> {
     const connections = await this.prisma.integrationConnection.findMany({
-      where: { tenantId, branchId, provider: IFOOD_PROVIDER },
+      where: {
+        tenantId,
+        branchId,
+        provider: IFOOD_PROVIDER,
+        // Com marcas ha um iFood por loja: a tela diz de qual esta falando.
+        ...(typeof publicId === 'string' && publicId ? { publicId } : {}),
+      },
       select: {
         id: true,
         brandId: true,
