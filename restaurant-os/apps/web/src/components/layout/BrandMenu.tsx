@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
-import { useBrandLens } from "../../lib/brand-lens";
+import { MAIN_STORE_ID, useBrandLens } from "../../lib/brand-lens";
 import { currentBranchDateKey, formatCurrency } from "../../ui/formatters";
 import { BrandLogo } from "./BrandLogo";
 import "./brand-menu.css";
@@ -138,7 +138,10 @@ export function BrandMenu({
         <span className="ros-brand-menu__line" />
         {lens.brands.map((brand, index) => {
           const active = brand.id === lens.activeBrandId;
-          const day = salesOf.get(brand.id);
+          const isMain = brand.id === MAIN_STORE_ID;
+          const day = isMain
+            ? sales.data?.withoutBrand
+            : salesOf.get(brand.id);
           return (
             <button
               key={brand.id}
@@ -158,7 +161,7 @@ export function BrandMenu({
                 <small>
                   {!brand.isActive
                     ? t("shell.brand.offline")
-                    : day
+                    : day?.orders
                       ? t("shell.brand.today", {
                           count: day.orders,
                           total: formatCurrency(day.totalCents),

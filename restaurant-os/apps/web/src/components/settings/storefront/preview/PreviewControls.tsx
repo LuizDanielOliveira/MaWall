@@ -25,6 +25,7 @@ export function PreviewControls({
   stores = [],
   store = null,
   onStore,
+  mainName,
 }: {
   profile: PreviewProfile;
   onProfile: (profile: PreviewProfile) => void;
@@ -36,6 +37,8 @@ export function PreviewControls({
   stores?: readonly { id: string; name: string }[];
   store?: string | null;
   onStore?: (store: string | null) => void;
+  /** O nome da loja principal, na primeira opcao. */
+  mainName?: string;
 }) {
   const { t } = useTranslation();
   const sims: { id: PreviewSim; key: string }[] = [
@@ -52,7 +55,9 @@ export function PreviewControls({
             value={store ?? ""}
             onChange={(event) => onStore?.(event.target.value || null)}
           >
-            <option value="">{t("storefrontV5.preview.ctl.storeBranch")}</option>
+            <option value="">
+              {mainName ?? t("storefrontV5.preview.ctl.storeBranch")}
+            </option>
             {stores.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}

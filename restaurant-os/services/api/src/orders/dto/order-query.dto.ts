@@ -8,11 +8,15 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
 import { OrderOrigin, OrderStatus } from '@prisma/client';
+
+const BRAND_FILTER =
+  /^(none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 export enum OrderSortMode {
   RECENT = 'recent',
@@ -43,9 +47,9 @@ export class OrderQueryDto {
   @IsUUID()
   connectionPublicId?: string;
 
-  /** O painel olhando uma marca so; tenant e filial continuam vindo do login. */
+  /** O painel olhando uma marca; `none` e a loja principal, sem marca. */
   @IsOptional()
-  @IsUUID()
+  @Matches(BRAND_FILTER)
   brandId?: string;
 
   @IsOptional()
@@ -114,9 +118,9 @@ export class OrderSummaryQueryDto {
   @IsUUID()
   connectionPublicId?: string;
 
-  /** O painel olhando uma marca so; tenant e filial continuam vindo do login. */
+  /** O painel olhando uma marca; `none` e a loja principal, sem marca. */
   @IsOptional()
-  @IsUUID()
+  @Matches(BRAND_FILTER)
   brandId?: string;
 
   @IsOptional()

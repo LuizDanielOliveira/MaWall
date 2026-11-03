@@ -1,7 +1,7 @@
-import { useBrandLens } from "../../../../lib/brand-lens";
+import { MAIN_STORE_ID, useBrandLens } from "../../../../lib/brand-lens";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Pencil, Plus, Store } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   StorefrontBrand,
@@ -12,7 +12,7 @@ import { storefrontAdminApi as api } from "../../../../lib/storefront-admin-api"
 import { StoreMediaField } from "../../../../ui/components/StoreMediaField";
 import { useStorefrontCommand } from "../../storefront-admin-command";
 import { useStorefrontEngine } from "../engine-context";
-import { usePanelChrome } from "../panel-chrome";
+import { PanelHostContext, usePanelChrome } from "../panel-chrome";
 import { PanelNote, SwitchRow } from "../panel-kit";
 import { previewBus } from "../preview-bus";
 import { storefrontLink } from "../slug";
@@ -30,6 +30,7 @@ type Draft = {
   slug: string;
   description: string;
   logoUrl: string | null;
+  coverUrl: string | null;
   accentColor: string | null;
 };
 
@@ -38,6 +39,7 @@ const EMPTY_DRAFT: Draft = {
   slug: "",
   description: "",
   logoUrl: null,
+  coverUrl: null,
   accentColor: null,
 };
 
@@ -92,6 +94,7 @@ export function MarcasPanel() {
           slug: brand.slug ?? "",
           description: brand.description ?? "",
           logoUrl: brand.logoUrl,
+          coverUrl: brand.coverUrl,
           accentColor: brand.accentColor,
         }
       : EMPTY_DRAFT;
@@ -99,17 +102,29 @@ export function MarcasPanel() {
     setDraft(start);
   }
 
-  // Dentro de uma marca, este painel ja abre nela.
+  // Dentro de uma marca, este painel ja abre nela; escondido, nao segura nada.
+  const host = useContext(PanelHostContext);
+  const visible = host?.active ?? true;
+  const locked = Boolean(host) && host?.panel !== "marcas";
   const openedFor = useRef<string | null>(null);
+  const lensBrand =
+    lens.activeBrand && lens.activeBrand.id !== MAIN_STORE_ID
+      ? lens.activeBrand
+      : null;
+  const lensBrandId = lensBrand?.id ?? null;
   useEffect(() => {
-    const active = lens.activeBrand;
-    if (!active || openedFor.current === active.id) return;
     // Trocar de marca com alteracao por salvar nao joga fora o que foi digitado.
     if (editing && JSON.stringify(draft) !== JSON.stringify(initial)) return;
-    openedFor.current = active.id;
-    open(active);
+    if (!visible || !lensBrand) {
+      openedFor.current = null;
+      if (editing && editing !== NEW_BRAND) setEditing(null);
+      return;
+    }
+    if (openedFor.current === lensBrand.id) return;
+    openedFor.current = lensBrand.id;
+    open(lensBrand);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lens.activeBrand]);
+  }, [lensBrandId, visible]);
 
   async function refresh() {
     await client.invalidateQueries({ queryKey: key });
@@ -124,6 +139,7 @@ export function MarcasPanel() {
       ...(draft.slug ? { slug: draft.slug } : {}),
       description: draft.description.trim() || null,
       logoUrl: draft.logoUrl,
+      coverUrl: draft.coverUrl,
       accentColor: draft.accentColor,
     };
     const target = editing;
@@ -135,7 +151,8 @@ export function MarcasPanel() {
           : api.updateBrand(token, target as string, body, options),
     );
     if (saved) {
-      setEditing(null);
+      if (locked) setInitial(draft);
+      else setEditing(null);
       await refresh();
     }
   }
@@ -152,19 +169,18 @@ export function MarcasPanel() {
   // Quem publica limpa no desmonte: nenhum rascunho sobrevive ao painel.
   const coverUrl = brands.find((brand) => brand.id === editing)?.coverUrl ?? null;
   useEffect(() => {
+    if (!editing || !visible) return;
     previewBus.set({
-      brandDraft: editing
-        ? {
-            id: editing,
-            name: draft.name.trim() || t("storefrontV5.ops.marcas.add"),
-            logoUrl: draft.logoUrl,
-            coverUrl,
-            accentColor: draft.accentColor,
-          }
-        : null,
+      brandDraft: {
+        id: editing,
+        name: draft.name.trim() || t("storefrontV5.ops.marcas.add"),
+        logoUrl: draft.logoUrl,
+        coverUrl: draft.coverUrl ?? coverUrl,
+        accentColor: draft.accentColor,
+      },
     });
     return () => previewBus.set({ brandDraft: null });
-  }, [editing, draft.name, draft.logoUrl, draft.accentColor, coverUrl, t]);
+  }, [visible, draft.coverUrl, editing, draft.name, draft.logoUrl, draft.accentColor, coverUrl, t]);
 
   usePanelChrome({
     footer: editing
@@ -176,10 +192,10 @@ export function MarcasPanel() {
           error: command.error,
           canSave: canSave && engine.canManage,
           onSave: () => void save(),
-          onDiscard: () => setEditing(null),
+          onDiscard: () => (locked ? setDraft(initial) : setEditing(null)),
         }
       : { mode: "list", hint: t("storefrontV5.ops.marcas.footer") },
-    ...(editing
+    ...(editing && !locked
       ? {
           heading: {
             title:
@@ -283,6 +299,21 @@ export function MarcasPanel() {
             draftOnly
             onChange={async (logoUrl) => {
               setDraft((current) => ({ ...current, logoUrl }));
+              return true;
+            }}
+          />
+          <StoreMediaField
+            kind="STORE_COVER"
+            shape="cover"
+            value={draft.coverUrl}
+            label={t("storefrontV5.fields.coverUrl")}
+            cta={t("storefrontV5.ops.media.dropCover")}
+            linkInput={false}
+            disabled={disabled}
+            storageConfigured={engine.data.imageStorageActive}
+            draftOnly
+            onChange={async (coverUrl) => {
+              setDraft((current) => ({ ...current, coverUrl }));
               return true;
             }}
           />

@@ -1,4 +1,8 @@
-import { useBrandLens } from "../../lib/brand-lens";
+import {
+  MAIN_STORE_ID,
+  realBrandId,
+  useBrandLens,
+} from "../../lib/brand-lens";
 import {
   useContext,
   useEffect,
@@ -241,7 +245,7 @@ export function StorefrontCampaignsBlock({
           startsAt: dateInput(item.startsAt),
           endsAt: dateInput(item.endsAt),
         }
-      : { ...empty(story), brandId: activeBrandId };
+      : { ...empty(story), brandId: realBrandId(activeBrandId) };
     setDraft(next);
     setOriginal(next);
     // O banner que JA EXISTE com arte pronta abre na arte (M3): abrir em
@@ -417,7 +421,8 @@ export function StorefrontCampaignsBlock({
 
   const max = LIMIT[noun];
   const items = (list.data ?? []).filter(
-    (item) => !activeBrandId || item.brandId === activeBrandId,
+    (item) =>
+      !activeBrandId || (item.brandId ?? MAIN_STORE_ID) === activeBrandId,
   );
   const last = Math.max(0, Math.ceil(items.length / PAGE) - 1);
   const current = Math.min(page, last);

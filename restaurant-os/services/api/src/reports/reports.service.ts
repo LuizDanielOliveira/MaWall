@@ -882,7 +882,9 @@ export class ReportsService {
         tenantId: user.tenantId,
         branchId,
         order: {
-          ...(query.brandId ? { brandId: query.brandId } : {}),
+          ...(query.brandId
+            ? { brandId: query.brandId === 'none' ? null : query.brandId }
+            : {}),
           session: { bill: { ...CLOSED_BILL, closedAt: this.between(range) } },
         },
       },
@@ -1909,7 +1911,9 @@ export class ReportsService {
         tenantId: user.tenantId,
         branchId,
         createdAt: this.between(range),
-        ...(query.brandId ? { brandId: query.brandId } : {}),
+        ...(query.brandId
+          ? { brandId: query.brandId === 'none' ? null : query.brandId }
+          : {}),
         // Cancelado nao e venda, mas e contado a parte: a taxa de recusa por
         // canal e um numero operacional que o dono precisa ver.
       },

@@ -904,6 +904,18 @@ describe('storefront publico', () => {
             const pedidos = 'data' in lista ? lista.data : lista;
             expect(pedidos).toHaveLength(1);
 
+            // `none` e a loja principal: os pedidos sem marca.
+            const daPrincipal = await ordersService.findAll(dono, {
+              brandId: 'none',
+            });
+            expect(
+              'data' in daPrincipal ? daPrincipal.data : daPrincipal,
+            ).toHaveLength(1);
+            const vendasDaPrincipal = await reports.channels(dono, {
+              brandId: 'none',
+            });
+            expect(vendasDaPrincipal.totals.revenueCents).toBe(1_000);
+
             const resumoMarca = await ordersService.summary(dono, {
               brandId: burger.brandId,
             });

@@ -52,7 +52,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useBrandLens } from "../../lib/brand-lens";
+import { MAIN_STORE_ID, useBrandLens } from "../../lib/brand-lens";
 import { ChannelReviewsPanel } from "../integrations/ChannelReviewsPanel";
 import { GatewayPanel, GatewayStatementSection } from "./GatewayPanel";
 import {
@@ -1524,6 +1524,9 @@ function channelOriginLabel(t: Translator, origin: string): string {
 }
 
 function ChannelsPanel({ d }: { d: ReportData["channels"] }) {
+  const mainStore = useBrandLens().brands.find(
+    (brand) => brand.id === MAIN_STORE_ID,
+  );
   const { t } = useTranslation();
   const originLabel = (origin: string) => channelOriginLabel(t, origin);
   // Nulo e "nunca chegou nesse marco", nao "zero segundos". Mostrar 0s aqui
@@ -1580,11 +1583,11 @@ function ChannelsPanel({ d }: { d: ReportData["channels"] }) {
 
   return (
     <>
-      {d.byBrand?.length ? (
+      {d.byBrand?.length || (mainStore && d.withoutBrand?.orders) ? (
         <section className="rep-brand-sales" aria-label={t("reports.channels.byBrand")}>
           <h3>{t("reports.channels.byBrand")}</h3>
           <ul>
-            {d.byBrand.map((brand) => (
+            {(d.byBrand ?? []).map((brand) => (
               <li key={brand.brandId}>
                 <strong>{brand.name}</strong>
                 <span>{t("reports.channels.brandOrders", { count: brand.orders })}</span>
@@ -1593,7 +1596,7 @@ function ChannelsPanel({ d }: { d: ReportData["channels"] }) {
             ))}
             {d.withoutBrand?.orders ? (
               <li>
-                <strong>{t("reports.channels.noBrand")}</strong>
+                <strong>{mainStore?.name ?? t("reports.channels.noBrand")}</strong>
                 <span>{t("reports.channels.brandOrders", { count: d.withoutBrand.orders })}</span>
                 <b>{money(d.withoutBrand.totalCents)}</b>
               </li>

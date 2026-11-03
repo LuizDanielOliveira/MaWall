@@ -32,7 +32,7 @@ export default {
       daySales: "Vendas",
       panelBrand: "Vale só para {{name}}.",
       panelShared: "Vale para todas as marcas: mudar aqui muda em todas.",
-      panelIdentity: "Esta tela muda a loja da filial. A identidade de {{name}} fica em Marcas.",
+      colorOfBrand: "A cor é desta marca. O tema vale para todas.",
       panelEditBrand: "Editar {{name}}",
       wizard: {
         ifoodPlanLimit: "O plano desta conta não permite mais uma conexão.",

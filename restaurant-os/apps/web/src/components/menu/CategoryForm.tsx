@@ -60,7 +60,7 @@ function CategoryFormEditor({
     brandIds: category
       ? (category.brands ?? []).map((link) => link.brandId)
       : activeBrandId
-        ? [activeBrandId]
+        ? [activeBrandId].filter((id) => id !== "none")
         : brands.map((brand) => brand.id),
   }), draft, onDraftChange);
   useMenuEditorGuard(dirty, saving);

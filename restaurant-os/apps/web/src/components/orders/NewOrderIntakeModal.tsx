@@ -20,7 +20,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { api, type OrderChannel, type Product } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
-import { useBrandLens } from "../../lib/brand-lens";
+import { realBrandId, useBrandLens } from "../../lib/brand-lens";
 import { productInBrand } from "../../lib/brand-lens-scope";
 import { formatCurrency, getActiveFormatting } from "../../ui/formatters";
 import { ProductChoiceDialog } from "../modifiers/ProductChoiceDialog";
@@ -109,7 +109,9 @@ export function NewOrderIntakeModal({
     mutationFn: () =>
       api.createDirectOrder(token, {
         channel: channel as DirectChannel,
-        ...(activeBrandId ? { brandId: activeBrandId } : {}),
+        ...(realBrandId(activeBrandId)
+          ? { brandId: realBrandId(activeBrandId) as string }
+          : {}),
         customerName: customerName.trim() || undefined,
         customerPhone: phone.trim() || undefined,
         fulfillmentNote: note.trim() || undefined,

@@ -1,4 +1,4 @@
-import { useBrandLens } from "../../../lib/brand-lens";
+import { MAIN_STORE_ID, useBrandLens } from "../../../lib/brand-lens";
 import { BrandLogo } from "../../layout/BrandLogo";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -112,7 +112,7 @@ function StoreCard() {
   useEffect(() => setBrokenLogo(false), [logo]);
   const label = engine.data.branchLabel?.trim();
   const { activeBrand } = useBrandLens();
-  if (activeBrand) {
+  if (activeBrand && activeBrand.id !== MAIN_STORE_ID) {
     return (
       <div className="sfx-store">
         <div className="sfx-store__id">

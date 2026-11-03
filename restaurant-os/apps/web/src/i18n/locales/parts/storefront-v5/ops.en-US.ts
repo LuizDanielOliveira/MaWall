@@ -251,6 +251,7 @@ export default {
     },
     media: {
       drop: "Drop the image here or tap to choose",
+      dropCover: "Drop the cover or tap to choose",
       dropLogo: "Drop the logo or tap to choose",
       empty: "No image",
       chooseFor: "Choose the image: {{label}}",

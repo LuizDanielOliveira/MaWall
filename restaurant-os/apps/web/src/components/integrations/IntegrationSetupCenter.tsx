@@ -1,4 +1,8 @@
-import { useBrandLens } from "../../lib/brand-lens";
+import {
+  MAIN_STORE_ID,
+  realBrandId,
+  useBrandLens,
+} from "../../lib/brand-lens";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -343,7 +347,7 @@ export function IntegrationSetupCenter({
             ...emptyDraft,
             provider: "ifood",
             displayName: "iFood",
-            brandId: activeBrandId ?? "",
+            brandId: realBrandId(activeBrandId) ?? "",
           },
     );
     setStep(2);
@@ -508,7 +512,8 @@ export function IntegrationSetupCenter({
           {setupConnections
             .filter(
               (connection) =>
-                !activeBrandId || connection.brandId === activeBrandId,
+                !activeBrandId ||
+                (connection.brandId ?? MAIN_STORE_ID) === activeBrandId,
             )
             .map((connection) => {
             const checked =

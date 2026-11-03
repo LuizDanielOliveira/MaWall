@@ -113,6 +113,8 @@ export type StorefrontEngine = {
 
   storeName: string;
   publicLink: string | null;
+  /** O endereco da loja em que se esta: o da marca ativa, ou o da filial. */
+  publicSlug: string | null;
   linkFor: (slug: string) => string;
   accentColor: string | undefined;
 

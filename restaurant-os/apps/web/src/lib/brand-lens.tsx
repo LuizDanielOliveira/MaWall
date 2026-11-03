@@ -12,6 +12,19 @@ import type { StorefrontBrand } from "./api";
  */
 export const NO_BRANDS: StorefrontBrand[] = [];
 
+/*
+ * A LOJA PRINCIPAL ENTRA NO SELETOR COMO A MARCA No 1.
+ *
+ * A loja da filial nao tem linha em `Brand`: os pedidos dela sao os sem marca.
+ * Este id e o mesmo `none` que Pedidos e Relatorios mandam para o servidor.
+ */
+export const MAIN_STORE_ID = "none";
+
+/** O id para gravar: a loja principal nao tem marca. */
+export function realBrandId(brandId: string | null) {
+  return brandId === MAIN_STORE_ID ? null : brandId;
+}
+
 export type BrandLens = {
   token: string | null;
   /** Quem pode criar marca, mesmo antes de existir a segunda. */

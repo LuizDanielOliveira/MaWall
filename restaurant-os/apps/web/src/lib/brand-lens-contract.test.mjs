@@ -83,3 +83,44 @@ test("relatorio de dinheiro nao finge recorte por marca", () => {
   );
   assert.match(reports, /shell\.brand\.reportWhole/);
 });
+
+test("a loja principal entra no seletor como a marca numero 1", () => {
+  const provider = read("lib/BrandLensProvider.tsx");
+  assert.match(provider, /id: MAIN_STORE_ID,/);
+  assert.match(provider, /\.\.\.realBrands,/);
+  // Ela nunca vai para o banco como marca.
+  for (const file of [
+    "components/orders/NewOrderIntakeModal.tsx",
+    "components/settings/CouponsBlock.tsx",
+    "components/settings/StorefrontCampaignsBlock.tsx",
+    "components/integrations/IntegrationSetupCenter.tsx",
+  ]) {
+    assert.match(read(file), /realBrandId\(activeBrandId\)/, file);
+  }
+  assert.match(read("lib/brand-lens.tsx"), /export const MAIN_STORE_ID = "none";/);
+});
+
+test("dentro de uma marca, o que aparece e se edita e dela", () => {
+  const engine = read("components/settings/StorefrontPanel.tsx");
+  // Link, QR, nome, logo, capa, descricao e cor saem da marca ativa.
+  assert.match(engine, /publicSlug: lensBrand \? lensBrand\.slug : data\.slug/);
+  assert.match(engine, /storeName: lensBrand\?\.name \?\? storeName/);
+  assert.match(engine, /logoUrl: lensBrand\.logoUrl/);
+  assert.match(engine, /coverUrl: lensBrand\.coverUrl/);
+  assert.match(engine, /accentColor:\s+lensBrand\?\.accentColor \?\?/);
+  assert.doesNotMatch(
+    read("components/settings/storefront/StoreLinkActions.tsx"),
+    /engine\.data\.slug/,
+  );
+  // Marca, Sobre e Cor abrem o cadastro da marca, nunca o da loja principal.
+  const drawer = read("components/settings/storefront/StorefrontDrawer.tsx");
+  assert.match(drawer, /STOREFRONT_PANEL_COMPONENTS\[editsBrand \? "marcas" : panel\]/);
+  // Painel escondido nao prende a previa em marca nenhuma.
+  const panel = read("components/settings/storefront/panels/MarcasPanel.tsx");
+  assert.match(panel, /if \(!editing \|\| !visible\) return;/);
+  // QR de mesa continua sendo da filial.
+  assert.match(
+    read("components/settings/storefront/panels/MesasPanel.tsx"),
+    /engine\.linkFor\(engine\.data\.slug\)/,
+  );
+});

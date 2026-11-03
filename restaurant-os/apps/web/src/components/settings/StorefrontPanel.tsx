@@ -1,3 +1,4 @@
+import { MAIN_STORE_ID, useBrandLens } from "../../lib/brand-lens";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import {
   useCallback,
@@ -216,6 +217,9 @@ export function StorefrontPanel({
     enabled: Boolean(token && canViewCatalog) && !transition.blocked,
     staleTime: 60_000,
   });
+  const lensActive = useBrandLens().activeBrand;
+  const lensBrand =
+    lensActive && lensActive.id !== MAIN_STORE_ID ? lensActive : null;
   const brands = useQuery({
     queryKey: ["storefront-brands", branchId],
     queryFn: ({ signal }) => storefrontAdminApi.brands(token as string, { signal }),
@@ -477,7 +481,20 @@ export function StorefrontPanel({
     branchQuery.data?.name ??
     t("settings.storefront.identity.storeNameFallback");
 
-  const view: StorefrontConfig = { ...data, ...draft };
+  // Dentro de uma marca, o que o quadro mostra e dela, e nao da loja principal.
+  const view: StorefrontConfig = {
+    ...data,
+    ...draft,
+    ...(lensBrand
+      ? {
+          logoUrl: lensBrand.logoUrl,
+          coverUrl: lensBrand.coverUrl,
+          description: lensBrand.description,
+          tagline: null,
+          networkName: null,
+        }
+      : {}),
+  };
   /*
    * O SELO DE CADA FORMA DE PAGAMENTO compara o que esta GRAVADO (`data`, nao
    * o rascunho) com o que a loja publicada oferece — a mesma leitura anonima
@@ -549,11 +566,21 @@ export function StorefrontPanel({
     },
     slugDraft,
     setSlugDraft,
-    storeName,
-    publicLink: data.slug ? storefrontLink(data.slug) : null,
+    storeName: lensBrand?.name ?? storeName,
+    publicSlug: lensBrand ? lensBrand.slug : data.slug,
+    publicLink: lensBrand
+      ? lensBrand.slug
+        ? storefrontLink(lensBrand.slug)
+        : null
+      : data.slug
+        ? storefrontLink(data.slug)
+        : null,
     linkFor: storefrontLink,
     accentColor:
-      branchSettings?.accentColor ?? published.data?.accentColor ?? undefined,
+      lensBrand?.accentColor ??
+      branchSettings?.accentColor ??
+      published.data?.accentColor ??
+      undefined,
     paymentStates,
     mediaPreview,
     onMediaPreview,

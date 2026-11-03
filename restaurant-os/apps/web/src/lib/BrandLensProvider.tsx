@@ -10,8 +10,10 @@ import {
   type ReactNode,
 } from "react";
 import { applyBrandAccent } from "../design-system/v2/accent-runtime";
+import { api, type StorefrontBrand } from "./api";
 import {
   BrandLensContext,
+  MAIN_STORE_ID,
   NO_BRANDS,
   type BrandLens,
 } from "./brand-lens";
@@ -66,7 +68,45 @@ export function BrandLensProvider({
     enabled: Boolean(token && branchId && canManage),
     staleTime: 60_000,
   });
-  const brands = query.data ?? NO_BRANDS;
+  const realBrands = query.data ?? NO_BRANDS;
+  // So quem ja tem marca paga estas duas leituras.
+  const hasBrand = realBrands.length > 0;
+  const configQuery = useQuery({
+    queryKey: ["brand-lens-main-store", branchId],
+    queryFn: ({ signal }) => api.storefront.config(token as string, signal),
+    enabled: Boolean(token && hasBrand),
+    staleTime: 60_000,
+  });
+  const branchQuery = useQuery({
+    queryKey: ["branches", "current", branchId],
+    queryFn: () => api.branchesCurrent(token as string),
+    enabled: Boolean(token && hasBrand),
+    staleTime: 60_000,
+  });
+  const mainSlug = configQuery.data?.slug ?? null;
+  const mainName = branchQuery.data?.name ?? null;
+  const mainLogo = configQuery.data?.logoUrl ?? null;
+  const brands = useMemo<StorefrontBrand[]>(
+    () =>
+      mainSlug && mainName
+        ? [
+            {
+              id: MAIN_STORE_ID,
+              name: mainName,
+              slug: mainSlug,
+              logoUrl: mainLogo,
+              coverUrl: null,
+              description: null,
+              accentColor: null,
+              isActive: true,
+              categoryCount: 0,
+              createdAt: "",
+            },
+            ...realBrands,
+          ]
+        : realBrands,
+    [mainLogo, mainName, mainSlug, realBrands],
+  );
   // A lente so liga com o texto dela na mao: nenhum quadro com chave crua.
   const [textReady, setTextReady] = useState(false);
   const hasMany = brands.length >= 2;

@@ -1,4 +1,4 @@
-import { useBrandLens } from "../../lib/brand-lens";
+import { realBrandId, useBrandLens } from "../../lib/brand-lens";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BadgePercent,
@@ -944,7 +944,10 @@ export function CouponsBlock({
             className="sfx-btn sfx-btn--primary"
             disabled={command.busy}
             onClick={() =>
-              openEditor(null, { ...EMPTY_DRAFT, brandId: activeBrandId })
+              openEditor(null, {
+                ...EMPTY_DRAFT,
+                brandId: realBrandId(activeBrandId),
+              })
             }
           >
             <Plus size={16} aria-hidden="true" />

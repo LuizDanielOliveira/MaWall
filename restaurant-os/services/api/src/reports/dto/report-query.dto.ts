@@ -1,4 +1,4 @@
-import { IsDateString, IsOptional, IsUUID } from 'class-validator';
+import { IsDateString, IsOptional, Matches } from 'class-validator';
 
 export class ReportQueryDto {
   @IsOptional()
@@ -16,7 +16,10 @@ export class ReportQueryDto {
  * deles recusa este campo em vez de devolver um numero pela metade.
  */
 export class BrandReportQueryDto extends ReportQueryDto {
+  /** `none` e a loja principal: os pedidos sem marca. */
   @IsOptional()
-  @IsUUID()
+  @Matches(
+    /^(none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i,
+  )
   brandId?: string;
 }

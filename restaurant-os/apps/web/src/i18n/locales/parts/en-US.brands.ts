@@ -32,7 +32,7 @@ export default {
       daySales: "Sales",
       panelBrand: "Applies only to {{name}}.",
       panelShared: "Applies to all brands: changing it here changes it everywhere.",
-      panelIdentity: "This screen changes the branch store. The identity of {{name}} is under Brands.",
+      colorOfBrand: "This color belongs to this brand. The theme applies to all.",
       panelEditBrand: "Edit {{name}}",
       wizard: {
         ifoodPlanLimit: "This account's plan does not allow another connection.",

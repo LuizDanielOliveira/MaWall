@@ -252,6 +252,7 @@ export default {
     },
     media: {
       drop: "Solte a imagem aqui ou toque para escolher",
+      dropCover: "Solte a capa ou toque para escolher",
       dropLogo: "Solte o logo ou toque para escolher",
       empty: "Sem imagem",
       chooseFor: "Escolher a imagem: {{label}}",

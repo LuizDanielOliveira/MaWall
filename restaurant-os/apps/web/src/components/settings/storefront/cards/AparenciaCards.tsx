@@ -1,3 +1,4 @@
+import { MAIN_STORE_ID, useBrandLens } from "../../../../lib/brand-lens";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -28,6 +29,9 @@ export function AparenciaCards() {
   const engine = useStorefrontEngine();
   const inputs = useSignalInputs();
   const { view } = engine;
+  const lensActive = useBrandLens().activeBrand;
+  const lensBrand =
+    lensActive && lensActive.id !== MAIN_STORE_ID ? lensActive : null;
   const logo = engine.mediaPreview.logoUrl ?? view.logoUrl;
   const cover = engine.mediaPreview.coverUrl ?? view.coverUrl;
   const accent = engine.accentColor;
@@ -53,6 +57,13 @@ export function AparenciaCards() {
           )
         }
         value={
+          lensBrand ? (
+            lensBrand.slug ? (
+              `/${lensBrand.slug}`
+            ) : (
+              t("shell.brand.noStore")
+            )
+          ) : (
           <>
             {view.networkName || t("storefrontV5.cards.marca.noNetwork")}
             <span className="sfx-muted">
@@ -61,6 +72,7 @@ export function AparenciaCards() {
               })}
             </span>
           </>
+          )
         }
         sub={false}
         brief={
@@ -161,7 +173,11 @@ export function AparenciaCards() {
 
       <SummaryCard
         panel="cor"
-        sub={t("storefrontV5.cards.cor.sub")}
+        sub={
+          lensBrand
+            ? t("shell.brand.colorOfBrand")
+            : t("storefrontV5.cards.cor.sub")
+        }
         brief={t(`storefrontV5.ops.cor.theme.${view.theme}`)}
       >
         <div className="sfx-corvis">

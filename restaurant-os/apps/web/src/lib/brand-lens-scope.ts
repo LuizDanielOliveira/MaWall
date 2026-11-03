@@ -1,9 +1,12 @@
+import { MAIN_STORE_ID } from "./brand-lens";
+
 /** O produto entra na marca pela categoria. */
 export function productInBrand(
   product: { category?: { brands?: Array<{ brandId: string }> } | null },
   brandId: string | null,
 ) {
-  if (!brandId) return true;
+  // A loja principal vende o cardapio inteiro.
+  if (!brandId || brandId === MAIN_STORE_ID) return true;
   return Boolean(
     product.category?.brands?.some((link) => link.brandId === brandId),
   );
@@ -13,7 +16,7 @@ export function categoryInBrand(
   category: { brands?: Array<{ brandId: string }> },
   brandId: string | null,
 ) {
-  if (!brandId) return true;
+  if (!brandId || brandId === MAIN_STORE_ID) return true;
   return Boolean(category.brands?.some((link) => link.brandId === brandId));
 }
 

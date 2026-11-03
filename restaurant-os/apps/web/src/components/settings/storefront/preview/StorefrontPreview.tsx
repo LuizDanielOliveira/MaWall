@@ -1,4 +1,4 @@
-import { useBrandLens } from "../../../../lib/brand-lens";
+import { realBrandId, useBrandLens } from "../../../../lib/brand-lens";
 import { productInBrand } from "../../../../lib/brand-lens-scope";
 import {
   useEffect,
@@ -153,7 +153,7 @@ export default function StorefrontPreview() {
   const live = data.enabled && Boolean(data.slug);
   // A loja mostrada: a marca aberta no editor, a escolhida aqui, ou a filial.
   const brandDraft = usePreviewBus((current) => current.brandDraft);
-  const lensBrandId = useBrandLens().activeBrandId;
+  const lensBrandId = realBrandId(useBrandLens().activeBrandId);
   const [chosenBrand, setChosenBrand] = useState<string | null>(lensBrandId);
   useEffect(() => setChosenBrand(lensBrandId), [lensBrandId]);
   const brands = engine.brands ?? [];
@@ -459,6 +459,7 @@ export default function StorefrontPreview() {
         <PreviewControls
           stores={brands}
           store={brandDraft?.id ?? chosenBrand}
+          mainName={engine.branch.data?.name}
           onStore={setChosenBrand}
           profile={profile}
           onProfile={setProfile}
