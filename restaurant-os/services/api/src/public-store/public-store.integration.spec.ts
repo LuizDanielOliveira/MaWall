@@ -779,12 +779,14 @@ describe('storefront publico', () => {
           });
           expect(naPizza.itens).toEqual(['Calabresa']);
           expect(noBurger.itens).toEqual(['Cheddar']);
-          // O endereco da filial nao muda de cara nem herda o cardapio das marcas.
+          // O endereco da filial nao muda de cara e continua com o cardapio inteiro.
           expect(naFilial.store).toMatchObject({
             name: 'Centro',
             brandId: null,
           });
-          expect(naFilial.itens).toEqual(['Sem marca']);
+          expect(naFilial.itens).toEqual(
+            expect.arrayContaining(['Sem marca', ...noBurger.itens]),
+          );
         },
       );
 

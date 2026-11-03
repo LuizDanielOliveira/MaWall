@@ -396,11 +396,11 @@ export class PublicMenuService {
       where: {
         tenantId: store.tenantId,
         branchId: store.branchId,
-        ...(store.allBrands
-          ? {}
-          : store.brandId
-            ? { brands: { some: { brandId: store.brandId } } }
-            : { brands: { none: {} } }),
+        // A loja da filial mostra o cardapio inteiro: ligar uma categoria a uma
+        // marca nao pode tira-la da loja que ja vendia.
+        ...(store.brandId && !store.allBrands
+          ? { brands: { some: { brandId: store.brandId } } }
+          : {}),
         isActive: true,
       },
       select: {

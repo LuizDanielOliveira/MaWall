@@ -174,10 +174,7 @@ export default function StorefrontPreview() {
 
   const model: PreviewData = useMemo(() => {
     const catalog = engine.catalog.data?.filter(
-      (product) =>
-        brandId
-          ? productInBrand(product, brandId)
-          : (product.category?.brands?.length ?? 0) === 0,
+      (product) => productInBrand(product, brandId),
     );
     const items = previewProducts(catalog, view.newBadgeDays, now);
     const featured = view.featuredCategoryId;
