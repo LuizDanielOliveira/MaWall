@@ -43,6 +43,11 @@ export class OrderQueryDto {
   @IsUUID()
   connectionPublicId?: string;
 
+  /** O painel olhando uma marca so; tenant e filial continuam vindo do login. */
+  @IsOptional()
+  @IsUUID()
+  brandId?: string;
+
   @IsOptional()
   @IsString()
   tableId?: string;
@@ -108,6 +113,11 @@ export class OrderSummaryQueryDto {
   @IsOptional()
   @IsUUID()
   connectionPublicId?: string;
+
+  /** O painel olhando uma marca so; tenant e filial continuam vindo do login. */
+  @IsOptional()
+  @IsUUID()
+  brandId?: string;
 
   @IsOptional()
   @IsDateString()

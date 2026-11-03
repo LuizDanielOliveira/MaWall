@@ -1,3 +1,5 @@
+import { useBrandLens } from "../../lib/brand-lens";
+import { categoryInBrand, productInBrand } from "../../lib/brand-lens-scope";
 import "./substrate.css";
 import {
   useContext,
@@ -210,11 +212,22 @@ function MenuWorkspace({
     enabled: Boolean(token && canView),
   });
 
+  // Dentro de uma marca, o cardapio e so o dela; o item novo ja nasce nela.
+  const { activeBrandId } = useBrandLens();
   const products = useMemo(
-    () => productsQuery.data ?? [],
-    [productsQuery.data],
+    () =>
+      (productsQuery.data ?? []).filter((product) =>
+        productInBrand(product, activeBrandId),
+      ),
+    [activeBrandId, productsQuery.data],
   );
-  const categories = categoriesQuery.data ?? [];
+  const categories = useMemo(
+    () =>
+      (categoriesQuery.data ?? []).filter((category) =>
+        categoryInBrand(category, activeBrandId),
+      ),
+    [activeBrandId, categoriesQuery.data],
+  );
   const stations = useMemo(
     () => stationsQuery.data ?? [],
     [stationsQuery.data],
@@ -408,7 +421,7 @@ function MenuWorkspace({
     sortOrder: number;
     isActive: boolean;
     publicNote: string | null;
-    brandId?: string | null;
+    brandIds?: string[];
     isFeatured: boolean;
   }) {
     const signal = formRequests.current.signal;
@@ -805,6 +818,7 @@ function MenuWorkspace({
                 ) : (
                   <div className="mw-workspace">
                     <CategoryRail
+                      markBrandless={canManageBrands && (brandsQuery.data?.length ?? 0) > 0}
                       categories={categories}
                       products={products}
                       selectedId={filters.categoryId}
@@ -1016,6 +1030,7 @@ function MenuWorkspace({
                         }
                         saveBlockedReason={restoreBlockedReason}
                         category={panel.category}
+                        activeBrandId={activeBrandId}
                         brands={brandsQuery.data}
                         saving={saving}
                         onSave={saveCategory}

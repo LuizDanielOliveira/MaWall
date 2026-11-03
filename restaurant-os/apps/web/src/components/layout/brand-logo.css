@@ -1,0 +1,19 @@
+.ros-brand-logo {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+  font-family: var(--ros-font-display);
+  font-weight: 700;
+  line-height: 1;
+}
+.ros-brand-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ros-brand-logo.is-ringed {
+  box-shadow: 0 0 0 2px var(--ros-surface);
+}

@@ -1,3 +1,4 @@
+import { useBrandLens } from "../../lib/brand-lens";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -138,6 +139,7 @@ export function IntegrationSetupCenter({
   const setupProviders = (providers.data ?? []).filter(
     (provider) => provider.provider === "ifood",
   );
+  const { activeBrandId } = useBrandLens();
   const setupConnections = (connections.data ?? []).filter(
     (connection) => connection.provider === "ifood",
   );
@@ -337,7 +339,12 @@ export function IntegrationSetupCenter({
                 : null,
             ),
           }
-        : { ...emptyDraft, provider: "ifood", displayName: "iFood" },
+        : {
+            ...emptyDraft,
+            provider: "ifood",
+            displayName: "iFood",
+            brandId: activeBrandId ?? "",
+          },
     );
     setStep(2);
     setOpen(true);
@@ -498,7 +505,12 @@ export function IntegrationSetupCenter({
           className="integration-setup-list"
           aria-label={t("integrations.center.connectionsNavAria")}
         >
-          {setupConnections.map((connection) => {
+          {setupConnections
+            .filter(
+              (connection) =>
+                !activeBrandId || connection.brandId === activeBrandId,
+            )
+            .map((connection) => {
             const checked =
               accessChecks[connection.publicId]?.ok === true &&
               accessChecks[connection.publicId]?.revision ===

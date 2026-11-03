@@ -1931,3 +1931,50 @@
 @media (max-width: 760px) {
   .mw-row:not(:has(.mw-row__check)) { grid-template-columns: 36px minmax(0, 1fr) 76px; }
 }
+
+/* Em quais marcas a categoria aparece. */
+.menu-category-brands {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.menu-category-brands legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+.menu-category-brands > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.menu-category-brands button {
+  min-height: 38px;
+  padding: 5px 13px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 999px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease;
+}
+.menu-category-brands button.is-on {
+  border-color: var(--ros-brand-action);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+}
+.menu-category-brands small {
+  display: block;
+  margin-top: 6px;
+  color: var(--ros-text-muted);
+}
+.mw-category-nobrand {
+  display: block;
+  color: var(--ros-warning-strong);
+  font-size: var(--ros-text-2xs);
+  font-weight: 600;
+}

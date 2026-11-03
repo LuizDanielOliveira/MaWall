@@ -127,6 +127,7 @@ test("cor: previa segue a escolha, nao grava sozinha e restaura o salvo ao sair"
         DEFAULT_ACCENT: "#c63817",
         ACCENT_PRESETS: [{ id: "test", hex: "#123456" }],
         applyAccentColor: (color) => applied.push(color),
+        previewAccentColor: (color) => applied.push(color),
         derivePreview: (color) => ({
           brand: color,
           soft: color,
@@ -200,6 +201,7 @@ test("cor: consulta falha nao anuncia cor salva nem libera a aplicacao", async (
         DEFAULT_ACCENT: "#c63817",
         ACCENT_PRESETS: [],
         applyAccentColor() {},
+        previewAccentColor() {},
         derivePreview: () => null,
       },
       "../../ui/components": { useToast: () => ({}) },

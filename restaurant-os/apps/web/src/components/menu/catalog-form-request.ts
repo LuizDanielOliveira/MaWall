@@ -36,6 +36,7 @@ type CategoryInput = {
   isActive: boolean;
   publicNote: string | null;
   isFeatured: boolean;
+  brandIds?: string[];
 };
 function save<T>(
   token: string,

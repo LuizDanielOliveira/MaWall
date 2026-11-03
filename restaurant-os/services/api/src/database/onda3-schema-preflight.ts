@@ -242,6 +242,7 @@ export const ONDA3_REQUIRED_TABLES = [
   'AiInterventionExposure',
   'KafkaInboxAttempt',
   'Brand',
+  'CategoryBrand',
   'BranchStorefrontSlug',
   'StorefrontReservedSlug',
   'PublicOrderTicket',

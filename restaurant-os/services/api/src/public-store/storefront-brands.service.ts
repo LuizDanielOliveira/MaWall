@@ -61,9 +61,9 @@ export class StorefrontBrandsService {
         },
         select: { brandId: true, slug: true },
       }),
-      this.prisma.category.groupBy({
+      this.prisma.categoryBrand.groupBy({
         by: ['brandId'],
-        where: { tenantId: user.tenantId, branchId, brandId: { not: null } },
+        where: { tenantId: user.tenantId, branchId },
         _count: { _all: true },
       }),
     ]);
@@ -92,6 +92,7 @@ export class StorefrontBrandsService {
       );
     }
     await this.assertNameFree(scope, name);
+    const categoryIds = await this.menuOf(scope, dto);
 
     const created = await this.prisma.brand.create({
       data: {
@@ -107,9 +108,25 @@ export class StorefrontBrandsService {
     });
 
     // Endereco recusado nao pode deixar uma marca sem loja para tras.
-    let slug: string;
+    let slug: string | null = null;
     try {
-      ({ slug } = await this.storefront.claimSlug(user, dto.slug, created.id));
+      if (categoryIds.length > 0) {
+        await this.prisma.categoryBrand.createMany({
+          data: categoryIds.map((categoryId) => ({
+            tenantId: user.tenantId,
+            branchId,
+            categoryId,
+            brandId: created.id,
+          })),
+        });
+      }
+      if (dto.slug) {
+        ({ slug } = await this.storefront.claimSlug(
+          user,
+          dto.slug,
+          created.id,
+        ));
+      }
     } catch (error) {
       await this.prisma.brand.deleteMany({
         where: { tenantId: user.tenantId, branchId, id: created.id },
@@ -123,9 +140,9 @@ export class StorefrontBrandsService {
       action: 'storefront.brand_created',
       entity: 'Brand',
       entityId: created.id,
-      after: { name, slug },
+      after: { name, slug, categoryCount: categoryIds.length },
     });
-    return { ...created, slug, categoryCount: 0 };
+    return { ...created, slug, categoryCount: categoryIds.length };
   }
 
   async update(user: JwtPayload, id: string, dto: UpdateStorefrontBrandDto) {
@@ -179,6 +196,32 @@ export class StorefrontBrandsService {
 
     const brands = await this.list(user);
     return brands.find((brand) => brand.id === id)!;
+  }
+
+  /** Categoria de outra filial e recusa legivel, antes de criar qualquer coisa. */
+  private async menuOf(
+    scope: { tenantId: string; branchId: string },
+    dto: CreateStorefrontBrandDto,
+  ) {
+    if (dto.menuMode === 'ALL') {
+      const all = await this.prisma.category.findMany({
+        where: { tenantId: scope.tenantId, branchId: scope.branchId },
+        select: { id: true },
+      });
+      return all.map((category) => category.id);
+    }
+    if (dto.menuMode !== 'SOME' || !dto.categoryIds?.length) return [];
+    const found = await this.prisma.category.count({
+      where: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        id: { in: dto.categoryIds },
+      },
+    });
+    if (found !== dto.categoryIds.length) {
+      throw new BadRequestException('Categoria nao encontrada');
+    }
+    return dto.categoryIds;
   }
 
   private async assertNameFree(

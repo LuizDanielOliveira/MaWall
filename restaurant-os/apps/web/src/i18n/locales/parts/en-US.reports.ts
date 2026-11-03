@@ -106,6 +106,7 @@ const enUSReports: ReportsResource = {
     },
     channels: {
       byBrand: "Sales by brand",
+      noBrand: "No brand (dining room and counter)",
       brandOrders_one: "{{count}} order",
       brandOrders_other: "{{count}} orders",
       empty: "No orders in this period.",

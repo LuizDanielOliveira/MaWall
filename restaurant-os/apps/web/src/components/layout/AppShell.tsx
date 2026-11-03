@@ -47,6 +47,7 @@ import {
   useMenuPanelShellBlocked,
 } from "../../lib/menu-panel-shell-lock";
 import { LiveShiftChip, type LiveConnectionState } from "./LiveShiftChip";
+import { useBrandLens } from "../../lib/brand-lens";
 import { HelpButton } from "../help/HelpButton";
 import { ShellSignalStrip } from "./ShellSignalStrip";
 import { ShellMotionIcon } from "./ShellMotionIcon";
@@ -66,6 +67,11 @@ const warmCommandPalette = () => {
   void loadCommandPalette().catch(() => undefined);
 };
 const CommandPalette = retryableLazyComponent(loadCommandPalette);
+
+// O seletor de marcas: quem nao tem marca nao baixa nada disto.
+const BrandShellPiece = retryableLazyComponent(() =>
+  import("./BrandSwitcher"),
+);
 
 /**
  * "Meus dados" — LGPD art. 18 para quem TRABALHA aqui.
@@ -363,6 +369,7 @@ export function AppShell({
   const { user, token, stopSupportSession } = useAuth();
   const { t } = useTranslation();
   useIdleLogout();
+  const brandLens = useBrandLens();
 
   const storageScope = user?.id ?? "anon";
   const pinsKey = `ros-nav-pins:${storageScope}`;
@@ -1434,6 +1441,16 @@ export function AppShell({
     paletteOpen || modulesOpen || flyoutOpen || effectiveHelpOpen;
   const shellBlocked = backgroundBlocked || menuPanelBlocked;
 
+  const railMark = (
+    <a
+      className="ros-rail-brand"
+      href={dashboardSectionPath(activeItem.id)}
+      aria-label="Restaurant OS"
+      onClick={(event) => selectSectionLink(event, activeItem.id)}
+    >
+      <RestaurantOsMark width={24} height={24} />
+    </a>
+  );
   return (
     <div
       ref={shellRef}
@@ -1502,14 +1519,13 @@ export function AppShell({
           inert={shellBlocked ? true : undefined}
         >
           <div className="ros-rail-top">
-            <a
-              className="ros-rail-brand"
-              href={dashboardSectionPath(activeItem.id)}
-              aria-label="Restaurant OS"
-              onClick={(event) => selectSectionLink(event, activeItem.id)}
-            >
-              <RestaurantOsMark width={24} height={24} />
-            </a>
+            {brandLens.enabled ? (
+              <Suspense fallback={railMark}>
+                <BrandShellPiece />
+              </Suspense>
+            ) : (
+              railMark
+            )}
 
             <button
               ref={flyoutOpenerRef}
@@ -2151,6 +2167,11 @@ export function AppShell({
           </div>
 
           <div className="app-topbar-actions">
+            {brandLens.enabled ? (
+              <Suspense fallback={<span aria-hidden="true" />}>
+                <BrandShellPiece section={activeItem.id} />
+              </Suspense>
+            ) : null}
             <ShellSignalStrip
               networkOnline={networkOnline}
               eventState={connection}

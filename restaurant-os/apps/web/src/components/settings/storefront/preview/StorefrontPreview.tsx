@@ -1,3 +1,5 @@
+import { useBrandLens } from "../../../../lib/brand-lens";
+import { productInBrand } from "../../../../lib/brand-lens-scope";
 import {
   useEffect,
   useLayoutEffect,
@@ -151,7 +153,9 @@ export default function StorefrontPreview() {
   const live = data.enabled && Boolean(data.slug);
   // A loja mostrada: a marca aberta no editor, a escolhida aqui, ou a filial.
   const brandDraft = usePreviewBus((current) => current.brandDraft);
-  const [chosenBrand, setChosenBrand] = useState<string | null>(null);
+  const lensBrandId = useBrandLens().activeBrandId;
+  const [chosenBrand, setChosenBrand] = useState<string | null>(lensBrandId);
+  useEffect(() => setChosenBrand(lensBrandId), [lensBrandId]);
   const brands = engine.brands ?? [];
   const brand =
     brandDraft ?? brands.find((item) => item.id === chosenBrand) ?? null;
@@ -170,7 +174,10 @@ export default function StorefrontPreview() {
 
   const model: PreviewData = useMemo(() => {
     const catalog = engine.catalog.data?.filter(
-      (product) => (product.category?.brandId ?? null) === brandId,
+      (product) =>
+        brandId
+          ? productInBrand(product, brandId)
+          : (product.category?.brands?.length ?? 0) === 0,
     );
     const items = previewProducts(catalog, view.newBadgeDays, now);
     const featured = view.featuredCategoryId;

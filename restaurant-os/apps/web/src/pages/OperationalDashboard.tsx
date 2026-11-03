@@ -22,6 +22,7 @@ import type * as MarketingWorkspaceModule from "../features/marketing/MarketingW
 import type * as RoutesDeliveriesModule from "../components/delivery/RoutesDeliveries";
 import type * as HelpCenterModule from "../components/help/HelpCenter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { BrandLensProvider } from "../lib/BrandLensProvider";
 import {
   Suspense,
   startTransition,
@@ -2481,7 +2482,22 @@ export function OperationalDashboard() {
   );
 
   return (
-    <>
+    <BrandLensProvider
+      token={token}
+      tenantId={user?.tenantId ?? null}
+      branchId={user?.branchId ?? null}
+      userId={user?.id ?? null}
+      canManage={sectionAllowsAction(
+        "menu",
+        "brand-manage",
+        sectionAccessContext,
+      )}
+      canViewReports={sectionAllowsQuery(
+        "reports",
+        "reports",
+        sectionAccessContext,
+      )}
+    >
       {/* Fora do AppShell de propósito: o aviso precisa alcançar QUALQUER
           seção, inclusive as que renderizam em tela cheia. */}
       {visibleSections.includes("orders") &&
@@ -2633,6 +2649,6 @@ export function OperationalDashboard() {
           />
         </Suspense>
       ) : null}</DialogPresence>
-    </>
+    </BrandLensProvider>
   );
 }

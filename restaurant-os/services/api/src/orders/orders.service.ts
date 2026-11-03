@@ -73,6 +73,7 @@ type OrderReadFilters = {
   status?: OrderStatus;
   origin?: OrderOrigin;
   connectionPublicId?: string;
+  brandId?: string;
   tableId?: string;
   tableSessionId?: string;
   search?: string;
@@ -315,6 +316,7 @@ export class OrdersService {
       branchId,
       ...statusFilter,
       ...(query.origin ? { origin: query.origin } : {}),
+      ...(query.brandId ? { brandId: query.brandId } : {}),
       ...(query.connectionPublicId
         ? {
             channelLink: {
@@ -3499,6 +3501,7 @@ export class OrdersService {
       branchId,
       ...statusFilter,
       ...(query.origin ? { origin: query.origin } : {}),
+      ...(query.brandId ? { brandId: query.brandId } : {}),
       ...(query.connectionPublicId
         ? {
             channelLink: {

@@ -1,4 +1,7 @@
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
   IsInt,
   IsOptional,
@@ -14,10 +17,13 @@ export const CATEGORY_PUBLIC_NOTE_MAX = 160;
 
 export class CreateCategoryDto {
   /** A marca dona desta secao; nulo ou ausente e a propria filial. */
+  /** Em quais marcas aparece. Vazio: so a loja da filial. */
   @IsOptional()
-  @ValidateIf((_object, value) => value !== null)
-  @IsString()
-  brandId?: string | null;
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ArrayUnique()
+  @IsString({ each: true })
+  brandIds?: string[];
 
   @IsString()
   @MinLength(2)

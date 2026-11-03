@@ -22,14 +22,12 @@ CREATE INDEX "Brand_tenantId_branchId_idx" ON "Brand"("tenantId", "branchId");
 ALTER TABLE "Brand" ADD CONSTRAINT "Brand_tenantId_branchId_fkey" FOREIGN KEY ("tenantId", "branchId") REFERENCES "Branch"("tenantId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "BranchStorefrontSlug" ADD COLUMN "brandId" TEXT;
-ALTER TABLE "Category" ADD COLUMN "brandId" TEXT;
 ALTER TABLE "PublicOrderTicket" ADD COLUMN "brandId" TEXT;
 ALTER TABLE "Order" ADD COLUMN "brandId" TEXT;
 
 CREATE INDEX "BranchStorefrontSlug_tenantId_branchId_brandId_idx" ON "BranchStorefrontSlug"("tenantId", "branchId", "brandId");
 
 ALTER TABLE "BranchStorefrontSlug" ADD CONSTRAINT "BranchStorefrontSlug_tenantId_branchId_brandId_fkey" FOREIGN KEY ("tenantId", "branchId", "brandId") REFERENCES "Brand"("tenantId", "branchId", "id") ON DELETE NO ACTION ON UPDATE CASCADE;
-ALTER TABLE "Category" ADD CONSTRAINT "Category_tenantId_branchId_brandId_fkey" FOREIGN KEY ("tenantId", "branchId", "brandId") REFERENCES "Brand"("tenantId", "branchId", "id") ON DELETE NO ACTION ON UPDATE CASCADE;
 ALTER TABLE "PublicOrderTicket" ADD CONSTRAINT "PublicOrderTicket_tenantId_branchId_brandId_fkey" FOREIGN KEY ("tenantId", "branchId", "brandId") REFERENCES "Brand"("tenantId", "branchId", "id") ON DELETE NO ACTION ON UPDATE CASCADE;
 ALTER TABLE "Order" ADD CONSTRAINT "Order_tenantId_branchId_brandId_fkey" FOREIGN KEY ("tenantId", "branchId", "brandId") REFERENCES "Brand"("tenantId", "branchId", "id") ON DELETE NO ACTION ON UPDATE CASCADE;
 

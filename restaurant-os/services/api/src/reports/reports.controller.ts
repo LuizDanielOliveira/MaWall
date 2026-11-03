@@ -5,7 +5,7 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { ProjectionDriftService } from '../projections/projection-drift.service';
-import { ReportQueryDto } from './dto/report-query.dto';
+import { BrandReportQueryDto, ReportQueryDto } from './dto/report-query.dto';
 import { OperationalConsistencyService } from './operational-consistency.service';
 import { ReportsService } from './reports.service';
 
@@ -67,19 +67,28 @@ export class ReportsController {
 
   @RequirePermissions('report.view')
   @Get('channels')
-  channels(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+  channels(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: BrandReportQueryDto,
+  ) {
     return this.reportsService.channels(user, query);
   }
 
   @RequirePermissions('report.view')
   @Get('products')
-  products(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+  products(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: BrandReportQueryDto,
+  ) {
     return this.reportsService.products(user, query);
   }
 
   @RequirePermissions('report.view')
   @Get('categories')
-  categories(@CurrentUser() user: JwtPayload, @Query() query: ReportQueryDto) {
+  categories(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: BrandReportQueryDto,
+  ) {
     return this.reportsService.categories(user, query);
   }
 

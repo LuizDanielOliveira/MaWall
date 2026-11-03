@@ -115,6 +115,7 @@ const ptBRReports = {
     },
     channels: {
       byBrand: "Vendas por marca",
+      noBrand: "Sem marca (salão e balcão)",
       brandOrders_one: "{{count}} pedido",
       brandOrders_other: "{{count}} pedidos",
       empty: "Nenhum pedido no periodo.",

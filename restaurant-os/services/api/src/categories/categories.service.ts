@@ -58,7 +58,7 @@ export class CategoriesService {
         id: true,
         tenantId: true,
         branchId: true,
-        brandId: true,
+        brands: { select: { brandId: true } },
         name: true,
         sortOrder: true,
         // Sai na listagem porque é o que a tela usa para mostrar o estado do
@@ -121,18 +121,19 @@ export class CategoriesService {
   }
 
   /** Marca de outra filial e recusa legivel, nao erro de chave estrangeira. */
-  private async ownBrandId(
+  private async ownBrandIds(
     tenantId: string,
     branchId: string,
-    brandId: string | null | undefined,
+    brandIds: string[] | undefined,
   ) {
-    if (!brandId) return null;
-    const brand = await this.prisma.brand.findFirst({
-      where: { tenantId, branchId, id: brandId },
-      select: { id: true },
+    if (!brandIds?.length) return [];
+    const found = await this.prisma.brand.count({
+      where: { tenantId, branchId, id: { in: brandIds } },
     });
-    if (!brand) throw new BadRequestException('Marca nao encontrada');
-    return brand.id;
+    if (found !== brandIds.length) {
+      throw new BadRequestException('Marca nao encontrada');
+    }
+    return brandIds;
   }
 
   async create(user: JwtPayload, dto: CreateCategoryDto) {
@@ -154,11 +155,16 @@ export class CategoriesService {
       throw new ConflictException('Já existe uma categoria com esse nome');
     }
 
+    const brandIds = await this.ownBrandIds(
+      user.tenantId,
+      branchId,
+      dto.brandIds,
+    );
+
     const data: Prisma.CategoryUncheckedCreateInput = {
       tenantId: user.tenantId,
       branchId,
       name,
-      brandId: await this.ownBrandId(user.tenantId, branchId, dto.brandId),
       sortOrder: dto.sortOrder ?? 0,
       isFeatured: dto.isFeatured ?? false,
       isActive: dto.isActive ?? true,
@@ -171,6 +177,16 @@ export class CategoriesService {
       const publication = { actorId: user.sub, reason: 'CATEGORY_CREATED' };
       await beginFiscalConfigurationChange(tx, scope, publication);
       const created = await tx.category.create({ data });
+      if (brandIds.length > 0) {
+        await tx.categoryBrand.createMany({
+          data: brandIds.map((brandId) => ({
+            tenantId: user.tenantId,
+            branchId,
+            categoryId: created.id,
+            brandId,
+          })),
+        });
+      }
       await recordFiscalConfigurationChange(tx, scope, publication, {
         categoryIds: [created.id],
         productIds: [],
@@ -220,16 +236,14 @@ export class CategoriesService {
       }
     }
 
+    const brandIds =
+      dto.brandIds === undefined
+        ? undefined
+        : await this.ownBrandIds(user.tenantId, branchId, dto.brandIds);
+
     const data: Prisma.CategoryUncheckedUpdateInput = {};
 
     if (name !== undefined) data.name = name;
-    if (dto.brandId !== undefined) {
-      data.brandId = await this.ownBrandId(
-        user.tenantId,
-        branchId,
-        dto.brandId,
-      );
-    }
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
     if (dto.isFeatured !== undefined) data.isFeatured = dto.isFeatured;
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
@@ -242,6 +256,21 @@ export class CategoriesService {
       const publication = { actorId: user.sub, reason: 'CATEGORY_EDITED' };
       await beginFiscalConfigurationChange(tx, scope, publication);
       const updated = await tx.category.update({ where: { id }, data });
+      if (brandIds) {
+        await tx.categoryBrand.deleteMany({
+          where: { tenantId: user.tenantId, branchId, categoryId: id },
+        });
+        if (brandIds.length > 0) {
+          await tx.categoryBrand.createMany({
+            data: brandIds.map((brandId) => ({
+              tenantId: user.tenantId,
+              branchId: current.branchId,
+              categoryId: id,
+              brandId,
+            })),
+          });
+        }
+      }
       await recordFiscalConfigurationChange(tx, scope, publication, {
         categoryIds: [id],
         productIds: [],

@@ -3311,7 +3311,8 @@ export type PaymentsReport = {
 };
 
 export type ChannelsReport = {
-  byBrand?: Array<{ name: string; orders: number; totalCents: number }>;
+  withoutBrand?: { orders: number; totalCents: number };
+  byBrand?: Array<{ brandId: string; name: string; orders: number; totalCents: number }>;
   period: ReportPeriod;
   totals: {
     orders: number;
@@ -3708,7 +3709,7 @@ export type User = {
 };
 
 export type Category = {
-  brandId?: string | null;
+  brands?: Array<{ brandId: string }>;
   publicNote?: string | null;
   isFeatured?: boolean;
   id: string;
@@ -5040,6 +5041,7 @@ export type IntegrationReadiness = {
 export type OrdersQuery = {
   status?: OrderStatus;
   origin?: OrderOrigin;
+  brandId?: string;
   /** Public ID only; tenant/branch remain server-authoritative. */
   connectionPublicId?: string;
   tableId?: string;
@@ -5057,7 +5059,7 @@ export type OrdersQuery = {
 
 export type OrdersSummaryQuery = Pick<
   OrdersQuery,
-  "status" | "origin" | "connectionPublicId" | "from" | "to" | "lateOnly"
+  "status" | "origin" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly"
 >;
 
 export type BillItem = {
@@ -9812,7 +9814,7 @@ export const api = {
     token: string,
     body: {
       publicNote?: string | null;
-      brandId?: string | null;
+      brandIds?: string[];
       isFeatured?: boolean;
       name: string;
       sortOrder?: number;
@@ -9831,7 +9833,7 @@ export const api = {
     id: string,
     body: Partial<{
       publicNote?: string | null;
-      brandId?: string | null;
+      brandIds?: string[];
       isFeatured?: boolean;
       name: string;
       sortOrder: number;
@@ -10790,6 +10792,7 @@ export const api = {
     token: string,
     body: {
       channel: "COUNTER" | "TAKEAWAY";
+      brandId?: string;
       customerName?: string;
       customerPhone?: string;
       fulfillmentNote?: string;
@@ -12491,13 +12494,13 @@ export const api = {
       query: range,
     });
   },
-  reportChannels(token: string, range: ReportRange) {
+  reportChannels(token: string, range: ReportRange & { brandId?: string }) {
     return apiFetch<ChannelsReport>("/reports/channels", {
       token,
       query: range,
     });
   },
-  reportProducts(token: string, range: ReportRange) {
+  reportProducts(token: string, range: ReportRange & { brandId?: string }) {
     return apiFetch<ProductsReport>("/reports/products", {
       token,
       query: range,
@@ -14914,6 +14917,8 @@ export type StorefrontGradientKey =
 export type StorefrontBrandInput = {
   name?: string;
   slug?: string;
+  menuMode?: "ALL" | "SOME" | "NONE";
+  categoryIds?: string[];
   logoUrl?: string | null;
   coverUrl?: string | null;
   description?: string | null;

@@ -396,7 +396,11 @@ export class PublicMenuService {
       where: {
         tenantId: store.tenantId,
         branchId: store.branchId,
-        ...(store.allBrands ? {} : { brandId: store.brandId ?? null }),
+        ...(store.allBrands
+          ? {}
+          : store.brandId
+            ? { brands: { some: { brandId: store.brandId } } }
+            : { brands: { none: {} } }),
         isActive: true,
       },
       select: {

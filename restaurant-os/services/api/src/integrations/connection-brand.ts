@@ -7,11 +7,11 @@ import type { Prisma } from '@prisma/client';
 export function connectionProductScope(
   brandId: string | null | undefined,
 ): Prisma.ProductWhereInput {
-  return brandId ? { category: { brandId } } : {};
+  return brandId ? { category: { brands: { some: { brandId } } } } : {};
 }
 
 export function connectionCategoryScope(
   brandId: string | null | undefined,
 ): Prisma.CategoryWhereInput {
-  return brandId ? { brandId } : {};
+  return brandId ? { brands: { some: { brandId } } } : {};
 }

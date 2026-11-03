@@ -472,13 +472,22 @@ export class CatalogImportService {
             data: {
               tenantId: scope.tenantId,
               branchId: scope.branchId,
-              brandId: params.brandId ?? null,
               name: category.name,
               sortOrder: category.sortOrder,
               isActive: true,
             },
             select: { id: true },
           });
+          if (params.brandId) {
+            await tx.categoryBrand.create({
+              data: {
+                tenantId: scope.tenantId,
+                branchId: scope.branchId,
+                categoryId: created.id,
+                brandId: params.brandId,
+              },
+            });
+          }
           localCategoryByPartnerId.set(category.partnerCategoryId, created.id);
           fiscalCategoryIds.push(created.id);
           categoriesCreated += 1;

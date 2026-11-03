@@ -33,6 +33,8 @@ export type DirectOrderInput = {
   origin?: OrderOrigin;
   originRef?: string;
   code?: string;
+  /** O pedido lancado de dentro de uma marca sai com ela. */
+  brandId?: string;
   customerName?: string;
   customerPhone?: string;
   fulfillmentNote?: string;
@@ -294,10 +296,19 @@ export class DirectOrderService {
         );
       const sentAt = new Date();
 
+      if (input.brandId) {
+        const brand = await tx.brand.findFirst({
+          where: { tenantId: user.tenantId, branchId, id: input.brandId },
+          select: { id: true },
+        });
+        if (!brand) throw new BadRequestException('Marca nao encontrada');
+      }
+
       const order = await tx.order.create({
         data: {
           tenantId: user.tenantId,
           branchId,
+          brandId: input.brandId ?? null,
           tableSessionId: null,
           channel: input.channel,
           origin: input.origin ?? OrderOrigin.INTERNAL,

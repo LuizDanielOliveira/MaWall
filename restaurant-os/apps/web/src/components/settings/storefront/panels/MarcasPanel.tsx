@@ -1,6 +1,7 @@
+import { useBrandLens } from "../../../../lib/brand-lens";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Pencil, Plus, Store } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   StorefrontBrand,
@@ -78,7 +79,9 @@ export function MarcasPanel() {
   });
   const brands = list.data ?? [];
   const disabled = !engine.canManage || command.busy;
-  const canSave = draft.name.trim().length >= 2 && draft.slug.length >= 3;
+  const canSave =
+    draft.name.trim().length >= 2 && (draft.slug.length >= 3 || !draft.slug);
+  const lens = useBrandLens();
 
   function open(brand: StorefrontBrand | null) {
     setEditing(brand?.id ?? NEW_BRAND);
@@ -96,6 +99,18 @@ export function MarcasPanel() {
     setDraft(start);
   }
 
+  // Dentro de uma marca, este painel ja abre nela.
+  const openedFor = useRef<string | null>(null);
+  useEffect(() => {
+    const active = lens.activeBrand;
+    if (!active || openedFor.current === active.id) return;
+    // Trocar de marca com alteracao por salvar nao joga fora o que foi digitado.
+    if (editing && JSON.stringify(draft) !== JSON.stringify(initial)) return;
+    openedFor.current = active.id;
+    open(active);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lens.activeBrand]);
+
   async function refresh() {
     await client.invalidateQueries({ queryKey: key });
     void client.invalidateQueries({ queryKey: ["categories"] });
@@ -106,7 +121,7 @@ export function MarcasPanel() {
     if (!canSave || disabled) return;
     const body: StorefrontBrandInput = {
       name: draft.name.trim(),
-      slug: draft.slug,
+      ...(draft.slug ? { slug: draft.slug } : {}),
       description: draft.description.trim() || null,
       logoUrl: draft.logoUrl,
       accentColor: draft.accentColor,
@@ -316,7 +331,7 @@ export function MarcasPanel() {
       type="button"
       className="sfx-btn sfx-btn--primary"
       disabled={disabled}
-      onClick={() => open(null)}
+      onClick={lens.openNewBrand}
     >
       <Plus size={16} aria-hidden="true" />
       {t("storefrontV5.ops.marcas.add")}

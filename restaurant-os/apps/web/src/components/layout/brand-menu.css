@@ -1,0 +1,148 @@
+/* O menu de marcas, carregado quando abre pela primeira vez. */
+
+.ros-brand-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+.ros-brand-menu {
+  position: fixed;
+  z-index: 91;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-lg);
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+  transform-origin: 18px 28px;
+  animation: ros-brand-menu-in 240ms cubic-bezier(0.2, 0.95, 0.3, 1.12) both;
+}
+.ros-brand-menu__title {
+  margin: 0;
+  padding: 8px 10px 6px;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ros-brand-menu__line {
+  display: block;
+  height: 1px;
+  margin: 6px 8px;
+  background: var(--ros-border);
+}
+.ros-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--ros-radius-md);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  animation: ros-brand-row-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--row, 0) * 40ms + 30ms);
+  transition:
+    background-color 150ms ease,
+    transform 150ms ease;
+}
+.ros-brand-row:hover {
+  background: var(--ros-surface-soft);
+  transform: translateX(2px);
+}
+.ros-brand-row.is-active {
+  background: var(--ros-brand-soft);
+}
+.ros-brand-row__mark {
+  display: inline-flex;
+  justify-content: center;
+  width: 44px;
+  flex: none;
+}
+.ros-brand-row__plus {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 1.5px dashed var(--ros-border-strong);
+  border-radius: 13px;
+  color: var(--ros-text-soft);
+}
+.ros-brand-row__text {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ros-brand-row__text b,
+.ros-brand-row__text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ros-brand-row__text b {
+  font-size: var(--ros-text-sm);
+  line-height: 1.25;
+}
+.ros-brand-row__text small {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+.ros-brand-row__check {
+  flex: none;
+  animation: ros-brand-pop 240ms cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+
+@keyframes ros-brand-menu-in {
+  from {
+    opacity: 0;
+    transform: translate(-10px, -4px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ros-brand-row-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ros-brand-pop {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+
+[data-ros-power="lite"] .ros-brand-menu,
+[data-ros-power="lite"] .ros-brand-row,
+[data-ros-power="lite"] .ros-brand-row__check {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ros-brand-menu,
+  .ros-brand-row,
+  .ros-brand-row__check {
+    animation: none;
+  }
+  .ros-brand-row {
+    transition: none;
+  }
+}

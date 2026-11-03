@@ -1,0 +1,208 @@
+/* O seletor de marcas: quadro da barra lateral, pilula do topo e menu. */
+
+.ros-nav-v3 .ros-brand-tile {
+  position: relative;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.ros-nav-v3 .ros-brand-tile:hover {
+  transform: scale(1.05);
+}
+.ros-nav-v3 .ros-brand-tile:active {
+  transform: scale(0.96);
+}
+.ros-brand-tile__face {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+.ros-brand-tile__caret {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 50%;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  transition: transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.ros-brand-tile[aria-expanded="true"] .ros-brand-tile__caret {
+  transform: rotate(180deg);
+}
+
+.ros-brand-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 4px 12px 4px 6px;
+  border: 1px solid color-mix(in srgb, var(--ros-brand) 34%, transparent);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  cursor: pointer;
+}
+.ros-brand-chip:hover {
+  background: var(--ros-brand-soft);
+}
+.ros-brand-chip__text {
+  display: grid;
+  text-align: left;
+  line-height: 1.2;
+}
+.ros-brand-chip__text strong {
+  max-width: 150px;
+  overflow: hidden;
+  font-size: var(--ros-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ros-brand-chip__text small {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  white-space: nowrap;
+}
+.ros-brand-stack {
+  display: inline-flex;
+  align-items: center;
+}
+.ros-brand-stack .ros-brand-logo + .ros-brand-logo {
+  margin-left: -7px;
+}
+
+.ros-brand-layer {
+  display: contents;
+}
+.ros-brand-wash {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 35;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--ros-brand);
+  opacity: 0;
+  pointer-events: none;
+}
+/* A cor do sistema so desliza durante a troca de marca. */
+.ros-brand-switching .ros-rail-link,
+.ros-brand-switching .ros-rail-btn,
+.ros-brand-switching .ros-rail-brand,
+.ros-brand-switching .ros-brand-chip,
+.ros-brand-switching .cust-primary,
+.ros-brand-switching .sfx-btn {
+  transition:
+    background-color 280ms ease,
+    border-color 280ms ease,
+    color 280ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-brand-tile,
+  .ros-brand-tile__caret {
+    transition: none;
+  }
+}
+@media (max-width: 1180px) {
+  .ros-brand-chip__text small {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .ros-brand-chip__text strong {
+    max-width: 96px;
+  }
+}
+
+/* Faixas das telas que seguem a marca. */
+.orders-brand-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-brand-soft);
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+.orders-brand-strip span {
+  flex: 1 1 200px;
+}
+.orders-brand-strip button {
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 10px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.rep-brand-scope {
+  margin: 0 0 10px;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+}
+.sfx-brand-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+}
+.sfx-brand-note span {
+  flex: 1 1 200px;
+}
+.ros-brand-day {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--ros-brand) 30%, transparent);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+}
+.ros-brand-day > div {
+  display: flex;
+  align-items: center;
+  flex: 1 1 200px;
+  gap: 12px;
+  font-family: var(--ros-font-display);
+  font-weight: 600;
+}
+.ros-brand-day dl {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+}
+.ros-brand-day dt {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+.ros-brand-day dd {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+  font-weight: 600;
+}

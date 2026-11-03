@@ -1,3 +1,4 @@
+import { useBrandLens } from "../../lib/brand-lens";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BadgePercent,
@@ -263,7 +264,17 @@ export function CouponsBlock({
     enabled: canManage && Boolean(token),
   });
   const wall = couponWallState(list.data);
-  const coupons = useMemo(() => list.data?.data ?? [], [list.data]);
+  const { activeBrandId } = useBrandLens();
+  const coupons = useMemo(
+    () =>
+      (list.data?.data ?? []).filter(
+        (coupon) =>
+          !activeBrandId ||
+          !coupon.brandId ||
+          coupon.brandId === activeBrandId,
+      ),
+    [activeBrandId, list.data],
+  );
   const groups = useMemo(() => {
     const out: Record<Filter, CouponSummary[]> = {
       all: coupons,
@@ -932,7 +943,9 @@ export function CouponsBlock({
             type="button"
             className="sfx-btn sfx-btn--primary"
             disabled={command.busy}
-            onClick={() => openEditor(null, EMPTY_DRAFT)}
+            onClick={() =>
+              openEditor(null, { ...EMPTY_DRAFT, brandId: activeBrandId })
+            }
           >
             <Plus size={16} aria-hidden="true" />
             {t("storefrontV5.panels.cupons.new")}

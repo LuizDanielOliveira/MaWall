@@ -1109,7 +1109,7 @@ model Brand {
 
   branch        Branch                 @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
   storefronts   BranchStorefrontSlug[]
-  categories    Category[]
+  categories    CategoryBrand[]
   publicTickets PublicOrderTicket[]
   orders        Order[]
   connections   IntegrationConnection[]
@@ -1120,6 +1120,23 @@ model Brand {
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, name])
   @@index([tenantId, branchId])
+}
+
+/// Em quais marcas a categoria aparece. O produto herda pela categoria, entao o
+/// mesmo item vende em varias marcas sem cadastro duplicado e sem outro estoque.
+model CategoryBrand {
+  id         String   @id @default(uuid())
+  tenantId   String
+  branchId   String
+  categoryId String
+  brandId    String
+  createdAt  DateTime @default(now())
+
+  category Category @relation(fields: [tenantId, branchId, categoryId], references: [tenantId, branchId, id], onDelete: Cascade)
+  brand    Brand    @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: Cascade)
+
+  @@unique([categoryId, brandId])
+  @@index([tenantId, branchId, brandId])
 }
 
 model BranchStorefrontSlug {
@@ -4087,8 +4104,6 @@ model Category {
   id         String   @id @default(uuid())
   tenantId   String
   branchId   String
-  brandId String?
-  brand Brand? @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: NoAction)
   name       String
   sortOrder  Int      @default(0)
   /// COLECAO EM DESTAQUE da vitrine — "Combos", "Promocao da semana".
@@ -4114,6 +4129,8 @@ model Category {
 
   branch   Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
   products Product[]
+  /// As marcas em que esta categoria aparece. Sem linha: so a loja da filial.
+  brands   CategoryBrand[]
   /// Os codigos fiscais que o contador confirma uma vez por categoria (D7).
   fiscalCode CategoryFiscalCode?
 

@@ -18,6 +18,7 @@ import type { Category, Product } from "../../lib/api";
  *    navegação que muda de número conforme a busca deixa de servir para navegar.
  */
 export function CategoryRail({
+  markBrandless = false,
   categories,
   products,
   selectedId,
@@ -28,6 +29,8 @@ export function CategoryRail({
   onCreate,
   onToggleCollapsed,
 }: {
+  /** Com marcas, categoria sem nenhuma nao aparece em loja de marca: a tela avisa. */
+  markBrandless?: boolean;
   categories: Category[];
   products: Product[];
   selectedId: string;
@@ -112,6 +115,11 @@ export function CategoryRail({
             >
               <span>
                 {category.name}
+                {markBrandless && !category.brands?.length ? (
+                  <small className="mw-category-nobrand">
+                    {t("menu.categoryForm.brandNoneShort")}
+                  </small>
+                ) : null}
                 {!category.isActive && (
                   <i className="mw-rail__off">
                     {t("menu.workspace.categories.inactive")}

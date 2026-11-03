@@ -1,3 +1,4 @@
+import { useBrandLens } from "../../lib/brand-lens";
 import {
   useContext,
   useEffect,
@@ -138,6 +139,7 @@ export function StorefrontCampaignsBlock({
     preview: StorefrontCampaignPreview | null,
   ) => void;
 }) {
+  const { activeBrandId } = useBrandLens();
   const { t } = useTranslation();
   const client = useQueryClient();
   const command = useStorefrontCommand(token);
@@ -239,7 +241,7 @@ export function StorefrontCampaignsBlock({
           startsAt: dateInput(item.startsAt),
           endsAt: dateInput(item.endsAt),
         }
-      : empty(story);
+      : { ...empty(story), brandId: activeBrandId };
     setDraft(next);
     setOriginal(next);
     // O banner que JA EXISTE com arte pronta abre na arte (M3): abrir em
@@ -414,7 +416,9 @@ export function StorefrontCampaignsBlock({
   );
 
   const max = LIMIT[noun];
-  const items = list.data ?? [];
+  const items = (list.data ?? []).filter(
+    (item) => !activeBrandId || item.brandId === activeBrandId,
+  );
   const last = Math.max(0, Math.ceil(items.length / PAGE) - 1);
   const current = Math.min(page, last);
   const shown = items.slice(current * PAGE, current * PAGE + PAGE);

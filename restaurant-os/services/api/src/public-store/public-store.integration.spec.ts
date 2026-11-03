@@ -37,7 +37,10 @@ import { PublicStoreController } from './public-store.controller';
 import { QuoteQuotaService } from './quote-quota.service';
 import { MemoryQuoteQuotaStore } from '../common/quota-window.store';
 import { StorefrontAdminService } from './storefront-admin.service';
+import { CategoriesService } from '../categories/categories.service';
 import { DocumentsService } from '../documents/documents.service';
+import { OrdersService } from '../orders/orders.service';
+import { ReportsService } from '../reports/reports.service';
 import { connectionProductScope } from '../integrations/connection-brand';
 import { StorefrontBrandsService } from './storefront-brands.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
@@ -706,7 +709,10 @@ describe('storefront publico', () => {
               data: { ...scope, slug, brandId: brand.id, createdBy: 'seed' },
             });
             const category = await prisma.category.create({
-              data: { ...scope, brandId: brand.id, name: `Menu ${name}` },
+              data: { ...scope, name: `Menu ${name}` },
+            });
+            await prisma.categoryBrand.create({
+              data: { ...scope, categoryId: category.id, brandId: brand.id },
             });
             const product = await prisma.product.create({
               data: {
@@ -779,6 +785,178 @@ describe('storefront publico', () => {
             brandId: null,
           });
           expect(naFilial.itens).toEqual(['Sem marca']);
+        },
+      );
+
+      ti(
+        'a mesma categoria vende em duas marcas, sem produto duplicado',
+        async () => {
+          const { pizza, burger, loja, scope } = await seedMarcas();
+          const marcas = new StorefrontBrandsService(
+            prisma,
+            { create: jest.fn() } as never,
+            storefront,
+          );
+          const dono = manager(loja);
+          await tenantContext.runWithTenant(loja.tenantId, async () => {
+            const bebidas = await prisma.category.create({
+              data: { ...scope, name: 'Bebidas' },
+            });
+            await prisma.categoryBrand.createMany({
+              data: [pizza.brandId, burger.brandId].map((brandId) => ({
+                ...scope,
+                categoryId: bebidas.id,
+                brandId,
+              })),
+            });
+            await prisma.product.create({
+              data: {
+                ...scope,
+                categoryId: bebidas.id,
+                name: 'Guarana',
+                priceCents: 700,
+              },
+            });
+          });
+          expect((await noMenu(pizza.slug)).itens).toContain('Guarana');
+          expect((await noMenu(burger.slug)).itens).toContain('Guarana');
+
+          // "Mesmo cardapio": tudo o que existe hoje entra na marca nova.
+          const tudo = await tenantContext.runWithTenant(loja.tenantId, () =>
+            marcas.create(dono, {
+              name: 'Tudo Junto',
+              slug: 'tudo-junto',
+              menuMode: 'ALL',
+            }),
+          );
+          const naFilial = await tenantContext.runWithTenant(
+            loja.tenantId,
+            () => prisma.category.count({ where: scope }),
+          );
+          expect(tudo.categoryCount).toBe(naFilial);
+
+          // Outra filial nao empresta categoria, e a recusa nao deixa marca.
+          await expect(
+            tenantContext.runWithTenant(loja.tenantId, () =>
+              marcas.create(dono, {
+                name: 'Parte Alheia',
+                slug: 'parte-alheia',
+                menuMode: 'SOME',
+                categoryIds: [randomUUID()],
+              }),
+            ),
+          ).rejects.toThrow('Categoria nao encontrada');
+          expect(
+            await tenantContext.runWithTenant(loja.tenantId, () =>
+              prisma.brand.count({ where: { ...scope, name: 'Parte Alheia' } }),
+            ),
+          ).toBe(0);
+
+          // "Comecar do zero" nasce sem nada.
+          const zero = await tenantContext.runWithTenant(loja.tenantId, () =>
+            marcas.create(dono, { name: 'Zero', slug: 'zero-marca' }),
+          );
+          expect(zero.categoryCount).toBe(0);
+        },
+      );
+
+      ti(
+        'painel filtra pedidos e relatorios pela marca, e categoria troca de marcas',
+        async () => {
+          const { pizza, burger, loja, scope } = await seedMarcas();
+          const dono = manager(loja);
+          const ordersService = new OrdersService(
+            prisma,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+          );
+          const reports = new ReportsService(prisma);
+          const categories = new CategoriesService(prisma, {
+            emitToBranch: jest.fn(),
+          } as never);
+
+          await tenantContext.runWithTenant(loja.tenantId, async () => {
+            for (const [brandId, totalCents] of [
+              [pizza.brandId, 5_000],
+              [burger.brandId, 3_000],
+              [null, 1_000],
+            ] as const) {
+              await prisma.order.create({
+                data: {
+                  ...scope,
+                  brandId,
+                  channel: 'COUNTER',
+                  status: 'DELIVERED',
+                  subtotalCents: totalCents,
+                  totalCents,
+                  createdBy: 'seed',
+                } as never,
+              });
+            }
+
+            const lista = await ordersService.findAll(dono, {
+              brandId: pizza.brandId,
+            });
+            const pedidos = 'data' in lista ? lista.data : lista;
+            expect(pedidos).toHaveLength(1);
+
+            const resumoMarca = await ordersService.summary(dono, {
+              brandId: burger.brandId,
+            });
+            const resumoTudo = await ordersService.summary(dono, {});
+            expect(resumoMarca.total).toBe(1);
+            expect(resumoTudo.total).toBe(3);
+
+            const daMarca = await reports.channels(dono, {
+              brandId: pizza.brandId,
+            });
+            expect(daMarca.totals.revenueCents).toBe(5_000);
+            expect(daMarca.byBrand.map((row) => row.brandId)).toEqual([
+              pizza.brandId,
+            ]);
+
+            const inteiro = await reports.channels(dono, {});
+            expect(inteiro.totals.revenueCents).toBe(9_000);
+            expect(inteiro.withoutBrand).toEqual({
+              orders: 1,
+              totalCents: 1_000,
+            });
+
+            // A categoria entra em duas marcas, sai de uma e fica sem nenhuma.
+            const criada = await categories.create(dono, {
+              name: 'Compartilhada',
+              brandIds: [pizza.brandId, burger.brandId],
+            });
+            const marcasDela = async () =>
+              (
+                await prisma.categoryBrand.findMany({
+                  where: { ...scope, categoryId: criada.id },
+                  select: { brandId: true },
+                })
+              )
+                .map((row) => row.brandId)
+                .sort();
+            expect(await marcasDela()).toEqual(
+              [pizza.brandId, burger.brandId].sort(),
+            );
+            await categories.update(dono, criada.id, {
+              brandIds: [burger.brandId],
+            });
+            expect(await marcasDela()).toEqual([burger.brandId]);
+            // Mexer em outro campo nao mexe nas marcas.
+            await categories.update(dono, criada.id, { sortOrder: 3 });
+            expect(await marcasDela()).toEqual([burger.brandId]);
+            await categories.update(dono, criada.id, { brandIds: [] });
+            expect(await marcasDela()).toEqual([]);
+            await expect(
+              categories.create(dono, {
+                name: 'Marca alheia',
+                brandIds: [randomUUID()],
+              }),
+            ).rejects.toThrow('Marca nao encontrada');
+          });
         },
       );
 

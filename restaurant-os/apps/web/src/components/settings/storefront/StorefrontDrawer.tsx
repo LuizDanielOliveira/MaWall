@@ -1,5 +1,6 @@
 import { useSurfacePresence } from "../../../ui/use-surface-presence";
 import { useDialogExitSurface } from "../../../ui/dialog-presence-context";
+import { useBrandLens } from "../../../lib/brand-lens";
 import {
   Suspense,
   useEffect,
@@ -86,11 +87,60 @@ function HostView({
   return (
     <PanelHostContext.Provider value={host}>
       <div className="sfx-host" data-panel-host={panel} hidden={!visible}>
+        <BrandPanelNote panel={panel} />
         <Suspense fallback={<PanelLoading />}>
           <Panel />
         </Suspense>
       </div>
     </PanelHostContext.Provider>
+  );
+}
+
+/*
+ * Com uma marca ativa, cada painel diz o que muda: so ela, a loja da filial ou
+ * todas. Sem isso, parecer "outra conta" faria mudar o horario das tres achando
+ * que mudou so o de uma.
+ */
+const BRAND_PANELS = new Set<StorefrontPanelId>([
+  "banners",
+  "stories",
+  "cupons",
+]);
+const BRANCH_IDENTITY_PANELS = new Set<StorefrontPanelId>([
+  "marca",
+  "sobre",
+  "cor",
+  "entrada",
+]);
+
+function BrandPanelNote({ panel }: { panel: StorefrontPanelId }) {
+  const { t } = useTranslation();
+  const { activeBrand } = useBrandLens();
+  const shell = useStorefrontShell();
+  if (!activeBrand || panel === "marcas") return null;
+  const name = activeBrand.name;
+  if (BRANCH_IDENTITY_PANELS.has(panel)) {
+    return (
+      <p className="sfx-brand-note">
+        <span>{t("shell.brand.panelIdentity", { name })}</span>
+        <button
+          type="button"
+          className="sfx-btn sfx-btn--ghost"
+          onClick={() => shell.openPanel("marcas")}
+        >
+          {t("shell.brand.panelEditBrand", { name })}
+        </button>
+      </p>
+    );
+  }
+  return (
+    <p className="sfx-brand-note">
+      <span>
+        {BRAND_PANELS.has(panel)
+          ? t("shell.brand.panelBrand", { name })
+          : t("shell.brand.panelShared")}
+      </span>
+    </p>
   );
 }
 

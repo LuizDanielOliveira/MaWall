@@ -1,5 +1,9 @@
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
+  IsIn,
   IsOptional,
   IsString,
   Matches,
@@ -16,10 +20,11 @@ export class CreateStorefrontBrandDto {
   @MaxLength(60)
   name!: string;
 
-  /** A forma final (minusculas, hifen, 3 a 50) e conferida na reivindicacao. */
+  /** Sem endereco, a marca vende so por canal. A forma final (minusculas, hifen, 3 a 50) e conferida na reivindicacao. */
+  @IsOptional()
   @IsString()
   @MaxLength(60)
-  slug!: string;
+  slug?: string;
 
   @IsOptional()
   @ValidateIf((_object, value) => value !== null)
@@ -43,6 +48,18 @@ export class CreateStorefrontBrandDto {
   @ValidateIf((_object, value) => value !== null)
   @Matches(HEX_COLOR, { message: 'Use uma cor no formato #RRGGBB' })
   accentColor?: string | null;
+
+  /** O cardapio com que a marca nasce: tudo, parte ou nada. */
+  @IsOptional()
+  @IsIn(['ALL', 'SOME', 'NONE'])
+  menuMode?: 'ALL' | 'SOME' | 'NONE';
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ArrayUnique()
+  @IsString({ each: true })
+  categoryIds?: string[];
 }
 
 export class UpdateStorefrontBrandDto {
