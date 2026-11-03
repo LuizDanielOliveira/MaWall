@@ -47,6 +47,43 @@ const EMAIL_DE_PREENCHIMENTO = 'pagador@mawall.com.br';
 /** O teto do `soft_descriptor` no PagBank. */
 const SOFT_DESCRIPTOR_MAX = 17;
 
+/** O teto de `items[].name` no PagBank. */
+const ITEM_NAME_MAX = 64;
+
+/**
+ * OS ITENS DO PEDIDO DE CARTAO — obrigatorios no PagBank (400 no sandbox sem
+ * eles). A cesta tem de fechar o valor cobrado: `items` traz produto e
+ * complemento, e o total soma entrega e subtrai cupom. Quando a conta nao
+ * fecha, vai uma linha so com o total, em vez de uma cesta que contradiz a
+ * cobranca (mesma regra do cartao do Mercado Pago).
+ */
+function itensDoPedido(
+  input: CardOnlineChargeInput,
+): { name: string; quantity: number; unitAmountCents: number }[] {
+  const itens = (input.items ?? []).filter(
+    (item) =>
+      item.title.trim() &&
+      Number.isInteger(item.quantity) &&
+      item.quantity > 0 &&
+      Number.isInteger(item.unitPriceCents) &&
+      item.unitPriceCents > 0,
+  );
+  const soma = itens.reduce(
+    (total, item) => total + item.quantity * item.unitPriceCents,
+    0,
+  );
+  if (itens.length === 0 || soma !== input.amountCents) {
+    return [
+      { name: 'Pedido', quantity: 1, unitAmountCents: input.amountCents },
+    ];
+  }
+  return itens.map((item) => ({
+    name: item.title.trim().slice(0, ITEM_NAME_MAX),
+    quantity: item.quantity,
+    unitAmountCents: item.unitPriceCents,
+  }));
+}
+
 export interface PagBankAccountCredential {
   accessToken: string;
   /** `ACCO_...` — a conta que recebe, como o PagBank a nomeia. */
@@ -98,7 +135,43 @@ export class PagBankAccountClient extends PagSeguroClient {
         true,
       );
     }
-    return { email, taxId };
+    // O PagBank exige `customer.email` e recusa o e-mail do proprio vendedor
+    // (40001 e 40002, medidos no sandbox em 02/11/2026). O documento do titular
+    // e aceito, e a loja nao pede CPF nem e-mail no Pix.
+    return { email: EMAIL_DE_PREENCHIMENTO, taxId };
+  }
+
+  /** O e-mail do comprador, ou o de preenchimento se for o do vendedor. */
+  buyerEmail(email?: string | null): string {
+    const informado = (email ?? '').trim();
+    const vendedor = (this.credential.accountEmail ?? '').trim().toLowerCase();
+    return informado && informado.toLowerCase() !== vendedor
+      ? informado
+      : EMAIL_DE_PREENCHIMENTO;
+  }
+
+  /**
+   * O Pix pelo formato atual do PagBank: uma cobranca com `type: PIX`. O texto
+   * e o QR voltam em `charges[]` (201 medido no sandbox em 02/11/2026). O bloco
+   * `qr_codes` esta marcado como "[Depreciado]" na documentacao.
+   */
+  protected override pixOrderPayment(input: {
+    referenceId: string;
+    amountCents: number;
+    expiresAtIso: string;
+  }): Record<string, unknown> {
+    return {
+      charges: [
+        {
+          reference_id: input.referenceId,
+          amount: { value: input.amountCents, currency: 'BRL' },
+          payment_method: {
+            type: 'PIX',
+            pix: { expiration_date: input.expiresAtIso },
+          },
+        },
+      ],
+    };
   }
 
   /** A identidade, para quem monta a cobranca de cartao. */
@@ -188,10 +261,6 @@ export class PagBankCardProvider implements CardOnlineProvider {
     input: CardOnlineChargeInput,
   ): Promise<CardOnlineCharge> {
     const identidade = this.client.identity();
-    const email =
-      input.payerEmail && input.payerEmail !== EMAIL_DE_PREENCHIMENTO
-        ? input.payerEmail
-        : identidade.email;
     const comprador = (input.buyerName ?? '').trim() || 'Cliente';
     const descritor = (input.statementDescriptor ?? '')
       .normalize('NFD')
@@ -215,9 +284,10 @@ export class PagBankCardProvider implements CardOnlineProvider {
         : {}),
       customer: {
         name: comprador.slice(0, 60),
-        email,
+        email: this.client.buyerEmail(input.payerEmail),
         taxId: input.payerDocument || identidade.taxId,
       },
+      items: itensDoPedido(input),
       idempotencyKey: input.idempotencyKey,
     });
 

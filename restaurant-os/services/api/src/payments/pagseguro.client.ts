@@ -316,6 +316,26 @@ function providerCausesOf(status: number, body: unknown): string[] {
   return causas;
 }
 
+/**
+ * O Pix do formato novo, na forma do bloco `qr_codes`: o texto vem em
+ * `charges[].qr_code`, e a imagem e a validade em outros campos da cobranca.
+ * Sem cobranca legivel devolve vazio, e o pedido nasce sem QR como no antigo.
+ */
+function pixDaCobranca(body: Record<string, unknown>): Record<string, unknown> {
+  const charge =
+    Array.isArray(body.charges) && isRecord(body.charges[0])
+      ? body.charges[0]
+      : null;
+  if (!charge) return {};
+  const metodo = isRecord(charge.payment_method) ? charge.payment_method : {};
+  const pix = isRecord(metodo.pix) ? metodo.pix : {};
+  return {
+    ...(isRecord(charge.qr_code) ? charge.qr_code : {}),
+    links: charge.links,
+    expiration_date: pix.expiration_date,
+  };
+}
+
 function withProviderCodes(base: string, body: unknown): string {
   const codes = providerErrorCodes(body);
   return codes.length
@@ -533,6 +553,12 @@ export interface PagSeguroCardChargeInput {
   softDescriptor?: string;
   description?: string;
   customer?: { name: string; email: string; taxId?: string };
+  /** O PagBank recusa cartao sem `items` (400 medido no sandbox, 02/11/2026). */
+  items?: ReadonlyArray<{
+    name: string;
+    quantity: number;
+    unitAmountCents: number;
+  }>;
   idempotencyKey: string;
 }
 
@@ -644,6 +670,25 @@ export class PagSeguroClient {
       : 'sandbox';
   }
 
+  /**
+   * Como o Pix vai no corpo do pedido. A conta global segue em `qr_codes`; a
+   * conta do restaurante (`PagBankAccountClient`) sobrescreve com o formato novo.
+   */
+  protected pixOrderPayment(input: {
+    referenceId: string;
+    amountCents: number;
+    expiresAtIso: string;
+  }): Record<string, unknown> {
+    return {
+      qr_codes: [
+        {
+          amount: { value: input.amountCents },
+          expiration_date: input.expiresAtIso,
+        },
+      ],
+    };
+  }
+
   /** Cria um pedido com QR Code Pix dinâmico para o valor da cobrança. */
   async createPixCharge(input: {
     referenceId: string;
@@ -671,12 +716,7 @@ export class PagSeguroClient {
           email: payer.email,
           tax_id: payer.taxId,
         },
-        qr_codes: [
-          {
-            amount: { value: input.amountCents },
-            expiration_date: input.expiresAtIso,
-          },
-        ],
+        ...this.pixOrderPayment(input),
         // Declarado NO PEDIDO porque o painel de sandbox nao tem cadastro de
         // webhook. Sem esta chave o callback nunca sai e a descoberta do
         // pagamento depende so da varredura do reconciliador. Omitida quando
@@ -704,7 +744,7 @@ export class PagSeguroClient {
     }
     const qr = Array.isArray(body.qr_codes)
       ? ((body.qr_codes[0] ?? {}) as Record<string, unknown>)
-      : {};
+      : pixDaCobranca(body);
     const links = Array.isArray(qr.links) ? qr.links : [];
     const png = links.find(
       (link) =>
@@ -857,6 +897,15 @@ export class PagSeguroClient {
                   ? { tax_id: input.customer.taxId }
                   : {}),
               },
+            }
+          : {}),
+        ...(input.items?.length
+          ? {
+              items: input.items.map((item) => ({
+                name: item.name,
+                quantity: item.quantity,
+                unit_amount: item.unitAmountCents,
+              })),
             }
           : {}),
         charges: [
@@ -1166,6 +1215,10 @@ export class PagSeguroClient {
       ['nome do cliente', input.customer?.name],
       ['email do cliente', input.customer?.email],
       ['documento do cliente', input.customer?.taxId],
+      ...(input.items ?? []).map((item): [string, unknown] => [
+        'nome do item',
+        item.name,
+      ]),
     ];
     for (const [field, value] of scanned) {
       if (typeof value === 'string' && looksLikeCardNumber(value)) {
@@ -1265,11 +1318,13 @@ export class PagSeguroClient {
       body: JSON.stringify({ amount: { value: input.amountCents } }),
     });
     if (response.status < 200 || response.status >= 300) {
-      throw new IntegrationAdapterError(
+      const falha = new IntegrationAdapterError(
         'PAGSEGURO_REFUND_FAILED',
         `Estorno da cobranca recusado com HTTP ${response.status}.`,
         response.status >= 500 || response.status === 429,
       );
+      falha.providerCauses = providerCausesOf(response.status, response.body);
+      throw falha;
     }
     const body = response.body;
     if (!isRecord(body) || typeof body.id !== 'string' || !body.id) {
