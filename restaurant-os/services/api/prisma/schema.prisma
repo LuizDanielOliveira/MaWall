@@ -1112,6 +1112,10 @@ model Brand {
   categories    Category[]
   publicTickets PublicOrderTicket[]
   orders        Order[]
+  connections   IntegrationConnection[]
+  coupons       Coupon[]
+  banners       StorefrontBanner[]
+  stories       StorefrontStory[]
 
   @@unique([tenantId, branchId, id])
   @@unique([tenantId, branchId, name])
@@ -1544,6 +1548,9 @@ model Coupon {
   id       String @id @default(uuid())
   tenantId String
   branchId String
+  /// Nulo vale para a filial; preenchido, so para a loja desta marca.
+  brandId String?
+  brand Brand? @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: NoAction)
 
   /// Normalizado em MAIUSCULAS na escrita. A unicidade e por filial: duas lojas
   /// da mesma rede podem rodar "BEMVINDO" com regras diferentes.
@@ -7678,6 +7685,9 @@ model UsageReservation {
 
 model IntegrationConnection {
   id                          String                      @id @default(uuid())
+  /// A marca dona desta loja no parceiro; nulo atende a filial inteira.
+  brandId String?
+  brand Brand? @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: NoAction)
   publicId                    String                      @unique @default(uuid())
   tenantId                    String
   branchId                    String
@@ -9774,6 +9784,9 @@ model StorefrontBanner {
   id       String @id @default(uuid())
   tenantId String
   branchId String
+  /// Nulo vale para a filial; preenchido, so para a loja desta marca.
+  brandId String?
+  brand Brand? @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: NoAction)
 
   /// A linha pequena acima do titulo ("So hoje", "Novidade").
   eyebrow     String?   @db.VarChar(24)
@@ -9812,6 +9825,9 @@ model StorefrontStory {
   id       String @id @default(uuid())
   tenantId String
   branchId String
+  /// Nulo vale para a filial; preenchido, so para a loja desta marca.
+  brandId String?
+  brand Brand? @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: NoAction)
 
   label       String    @db.VarChar(14)
   imageUrl    String?   @db.VarChar(500)

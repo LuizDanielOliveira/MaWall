@@ -346,6 +346,9 @@ export const OrderCard = memo(function OrderCard({
           )}
         </span>
 
+        {order.brand ? (
+          <span className="order-row-brand">{order.brand.name}</span>
+        ) : null}
         {nameText && (
           <span className={masked ? "order-row-name is-muted" : "order-row-name"}>
             {nameText}

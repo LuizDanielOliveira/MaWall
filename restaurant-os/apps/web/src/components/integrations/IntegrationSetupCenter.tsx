@@ -28,6 +28,7 @@ import {
 } from "../../lib/integration-ui";
 import { accessCheckRefusalCode } from "../../lib/integration-access-check";
 import { operatorErrorMessage } from "../../lib/operator-error";
+import { storefrontAdminApi } from "../../lib/storefront-admin-api";
 import { IfoodPilotJourney } from "./IfoodPilotJourney";
 import { IntegrationReadinessPanel } from "./IntegrationReadinessPanel";
 import {
@@ -36,6 +37,8 @@ import {
 } from "./IfoodOrdersPreparation";
 
 export type SetupWizardProps = {
+  /** As marcas da filial: cada loja do iFood pertence a uma. */
+  brands?: Array<{ id: string; name: string }>;
   providers: IntegrationProvider[];
   step: number;
   draft: IntegrationWizardDraft;
@@ -61,6 +64,7 @@ const emptyDraft: IntegrationWizardDraft = {
   clientId: "",
   documentIds: "",
   merchantId: "",
+  brandId: "",
   commissionPercent: "",
 };
 
@@ -70,6 +74,7 @@ export function IntegrationSetupCenter({
   token,
   renderWizard,
   onOpenOperation,
+  canManageBrands = false,
   canViewChannelOrders = false,
   canPrepareOrders = false,
   ordersPilot = false,
@@ -78,6 +83,7 @@ export function IntegrationSetupCenter({
   token: string;
   renderWizard: (props: SetupWizardProps) => ReactNode;
   onOpenOperation?: (publicId: string) => void;
+  canManageBrands?: boolean;
   canViewChannelOrders?: boolean;
   /**
    * Piloto de pedidos do iFood: autoridade e vinculo de itens, sem a central
@@ -106,6 +112,13 @@ export function IntegrationSetupCenter({
   const [accessChecks, setAccessChecks] = useState<
     Record<string, { ok: boolean; revision: number; code?: string | null }>
   >({});
+  // Sem permissao de gerir a filial a consulta nao roda e o campo nem aparece.
+  const brands = useQuery({
+    queryKey: ["storefront-brands"],
+    queryFn: () => storefrontAdminApi.brands(token),
+    enabled: canManageBrands,
+    retry: false,
+  });
   const providers = useQuery({
     queryKey: ["integrations", "providers"],
     queryFn: () => api.integrationProviders(token),
@@ -149,6 +162,7 @@ export function IntegrationSetupCenter({
           return await api.createManagedIfoodConnection(token, {
             displayName: draft.displayName.trim(),
             merchantId: draft.merchantId.trim(),
+            ...(draft.brandId ? { brandId: draft.brandId } : {}),
           });
         }
         const sealed =
@@ -418,6 +432,7 @@ export function IntegrationSetupCenter({
 
       {open &&
         renderWizard({
+            brands: brands.data,
           providers: setupProviders,
           step,
           draft,

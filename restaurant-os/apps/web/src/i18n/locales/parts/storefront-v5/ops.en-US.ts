@@ -360,6 +360,9 @@ export default {
       note: "Closed or paused, the store shows the closed notice. With no notice, the free-delivery one shows.",
     },
     marcas: {
+      scope: "Which store it applies to",
+      scopeBranch: "Branch store only",
+      scopeAll: "All stores in this branch",
       add: "New brand",
       name: "Brand name",
       namePlaceholder: "E.g. Pizza da Vila",

@@ -1561,6 +1561,20 @@ function ChannelsPanel({ d }: { d: ReportData["channels"] }) {
 
   return (
     <>
+      {d.byBrand?.length ? (
+        <section className="rep-brand-sales" aria-label={t("reports.channels.byBrand")}>
+          <h3>{t("reports.channels.byBrand")}</h3>
+          <ul>
+            {d.byBrand.map((brand) => (
+              <li key={brand.name}>
+                <strong>{brand.name}</strong>
+                <span>{t("reports.channels.brandOrders", { count: brand.orders })}</span>
+                <b>{money(brand.totalCents)}</b>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {missingCommission > 0 && (
         <div className="rep-channels-warning" role="alert">
           <AlertTriangle size={15} aria-hidden="true" />

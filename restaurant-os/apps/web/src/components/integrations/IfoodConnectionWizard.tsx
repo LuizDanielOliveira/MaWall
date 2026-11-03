@@ -18,6 +18,7 @@ import type { SetupWizardProps } from "./IntegrationSetupCenter";
 
 /** Configuration uses the existing sealed-secret API; this wizard never activates orders. */
 export function IfoodConnectionWizard({
+  brands = [],
   draft,
   step,
   pending,
@@ -147,6 +148,24 @@ export function IfoodConnectionWizard({
                     }
                   />
                 </label>
+                {brands.length > 0 ? (
+                  <label>
+                    {t(k + "wizard.brand")}
+                    <select
+                      value={draft.brandId ?? ""}
+                      onChange={(event) =>
+                        onDraft({ ...draft, brandId: event.target.value })
+                      }
+                    >
+                      <option value="">{t(k + "wizard.brandNone")}</option>
+                      {brands.map((brand) => (
+                        <option key={brand.id} value={brand.id}>
+                          {brand.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
                 <label>
                   {t(k + "wizard.ifoodMerchantId")}
                   <input

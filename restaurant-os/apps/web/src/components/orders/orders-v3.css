@@ -2368,3 +2368,10 @@
     outline-offset: 3px;
   }
 }
+
+.orders-center .order-row-brand {
+  color: var(--ros-brand-strong);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}

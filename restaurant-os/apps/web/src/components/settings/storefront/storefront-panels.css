@@ -5817,3 +5817,13 @@
   color: var(--ros-text);
   font: inherit;
 }
+.sfx-brand-scope {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+}

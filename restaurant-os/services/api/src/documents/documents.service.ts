@@ -136,6 +136,7 @@ export class DocumentsService {
         kitchenStation: true,
         order: {
           include: {
+            brand: { select: { name: true } },
             session: {
               include: { table: true, bill: { select: { id: true } } },
             },
@@ -241,7 +242,11 @@ export class DocumentsService {
     });
     if (courier) data.courier = courier;
 
-    const branch = await this.branchInfo(user);
+    const info = await this.branchInfo(user);
+    // A cozinha e uma so: o que diz de qual loja e o pedido e o topo do papel.
+    const branch = ticket.order.brand
+      ? { ...info, name: ticket.order.brand.name }
+      : info;
 
     return this.envelope(
       isBar ? 'BAR_TICKET' : 'KITCHEN_TICKET',

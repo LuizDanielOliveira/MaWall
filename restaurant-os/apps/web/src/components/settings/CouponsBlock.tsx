@@ -54,6 +54,7 @@ import {
   usePanelChrome,
   usePanelTab,
 } from "./storefront/panel-chrome";
+import { BrandScopeField } from "./storefront/BrandScopeField";
 import { PanelNote, SwitchRow } from "./storefront/panel-kit";
 import { previewBus, usePreviewBus } from "./storefront/preview-bus";
 import {
@@ -89,6 +90,7 @@ import {
  */
 
 type Draft = {
+  brandId: string | null;
   code: string;
   type: CouponType;
   percentOff: string;
@@ -120,6 +122,7 @@ const EMPTY_DRAFT: Draft = {
   maxRedemptionsPerPhone: "",
   appliesToPickup: true,
   appliesToDelivery: true,
+  brandId: null,
   isPublic: false,
   isWelcome: false,
   firstOrderOnly: false,
@@ -150,6 +153,7 @@ const USE_PAGE = 5;
 
 /** Em que aba mora cada campo: um erro leva a pessoa ate a aba dele. */
 const FIELD_TAB: Record<keyof Draft, EditorTab> = {
+  brandId: "vitrine",
   code: "desconto",
   type: "desconto",
   percentOff: "desconto",
@@ -182,6 +186,7 @@ function draftOf(item: CouponSummary): Draft {
     maxRedemptionsPerPhone: String(item.maxRedemptionsPerPhone),
     appliesToPickup: item.appliesToPickup,
     appliesToDelivery: item.appliesToDelivery,
+    brandId: item.brandId ?? null,
     isPublic: item.isPublic,
     isWelcome: item.isWelcome,
     firstOrderOnly: item.firstOrderOnly,
@@ -430,6 +435,7 @@ export function CouponsBlock({
       appliesToPickup: value.appliesToPickup,
       appliesToDelivery: value.appliesToDelivery,
       isPublic: value.isPublic,
+      brandId: value.brandId,
       isWelcome: value.isWelcome,
       firstOrderOnly: value.firstOrderOnly,
       headline: value.headline.trim() || null,
@@ -754,6 +760,11 @@ export function CouponsBlock({
           )}
         </KTab>
         <KTab tab="vitrine">
+          <BrandScopeField
+            value={value.brandId}
+            none={t("storefrontV5.ops.marcas.scopeAll")}
+            onChange={(brandId) => change({ brandId })}
+          />
           <SwitchRow
             field="isPublic"
             label={t("storefrontV5.panels.cupons.editor.isPublic")}

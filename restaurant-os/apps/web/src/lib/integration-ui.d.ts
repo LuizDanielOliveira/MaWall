@@ -5,6 +5,7 @@ import type {
 } from "./api";
 
 export type IntegrationWizardDraft = {
+  brandId?: string;
   provider: string;
   displayName: string;
   externalAccountRef: string;

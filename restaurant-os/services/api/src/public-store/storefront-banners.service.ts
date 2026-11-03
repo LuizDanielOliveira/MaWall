@@ -28,6 +28,7 @@ import {
 /** As colunas que a tela do dono le. Uma lista so, usada em toda consulta. */
 const BANNER_FIELDS = {
   id: true,
+  brandId: true,
   eyebrow: true,
   title: true,
   subtitle: true,
@@ -124,6 +125,7 @@ export class StorefrontBannersService {
       data: {
         tenantId: user.tenantId,
         branchId,
+        brandId: dto.brandId ?? null,
         eyebrow: normalizeVitrineText(dto.eyebrow) ?? null,
         title: dto.title.trim(),
         subtitle: normalizeVitrineText(dto.subtitle) ?? null,
@@ -202,6 +204,7 @@ export class StorefrontBannersService {
     await this.prisma.storefrontBanner.updateMany({
       where: { tenantId: user.tenantId, branchId, id },
       data: {
+        ...(dto.brandId === undefined ? {} : { brandId: dto.brandId }),
         ...(dto.eyebrow !== undefined
           ? { eyebrow: normalizeVitrineText(dto.eyebrow) ?? null }
           : {}),

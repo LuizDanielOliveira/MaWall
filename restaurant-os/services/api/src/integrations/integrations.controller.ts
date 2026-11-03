@@ -72,7 +72,12 @@ export class IntegrationsController {
   @UseGuards(StepUpGuard)
   createManagedIfoodConnection(
     @CurrentUser() user: JwtPayload,
-    @Body() body: { displayName?: string; merchantId?: string },
+    @Body()
+    body: {
+      displayName?: string;
+      merchantId?: string;
+      brandId?: string | null;
+    },
   ) {
     return this.connections.createManagedIfoodConnection({
       tenantId: user.tenantId,
@@ -80,6 +85,7 @@ export class IntegrationsController {
       actorId: user.sub,
       displayName: String(body.displayName ?? ''),
       merchantId: String(body.merchantId ?? ''),
+      ...(body.brandId ? { brandId: body.brandId } : {}),
     });
   }
 

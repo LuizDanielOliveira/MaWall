@@ -38,6 +38,7 @@ import {
 } from './integration-kill-switch';
 
 export interface CreateConnectionInput {
+  brandId?: string | null;
   tenantId: string;
   branchId: string;
   provider: string;
@@ -127,6 +128,7 @@ export class IntegrationConnectionsService {
     displayName: string;
     merchantId: string;
     actorId: string;
+    brandId?: string | null;
   }) {
     const merchantId = input.merchantId.trim().toLowerCase();
     if (
@@ -155,6 +157,7 @@ export class IntegrationConnectionsService {
         mode: IntegrationMode.READ_ONLY,
         displayName: input.displayName,
         createdBy: input.actorId,
+        brandId: input.brandId ?? null,
         config: {
           merchantId,
           ...(metadata.clientId ? { clientId: metadata.clientId } : {}),
@@ -171,6 +174,7 @@ export class IntegrationConnectionsService {
       orderBy: [{ displayName: 'asc' }, { createdAt: 'asc' }],
       select: {
         publicId: true,
+        brandId: true,
         provider: true,
         adapterVersion: true,
         executionRevision: true,
@@ -401,6 +405,40 @@ export class IntegrationConnectionsService {
     };
   }
 
+  /** Marca de outra filial e recusa legivel; marca ja ligada tambem. */
+  private async ownBrandId(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    brandId: string | null | undefined,
+    exceptPublicId?: string,
+  ) {
+    if (!brandId) return null;
+    const brand = await tx.brand.findFirst({
+      where: { tenantId, branchId, id: brandId },
+      select: { id: true },
+    });
+    if (!brand) throw new BadRequestException('Marca nao encontrada.');
+    const taken = await tx.integrationConnection.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        brandId,
+        provider: 'ifood',
+        status: { not: IntegrationConnectionStatus.DISCONNECTED },
+        ...(exceptPublicId ? { NOT: { publicId: exceptPublicId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (taken) {
+      throw new ConflictException({
+        code: 'INTEGRATION_BRAND_ALREADY_CONNECTED',
+        message: 'Esta marca ja tem uma loja ligada neste parceiro.',
+      });
+    }
+    return brand.id;
+  }
+
   async create(input: CreateConnectionInput) {
     return this.createConnection(input);
   }
@@ -528,6 +566,12 @@ export class IntegrationConnectionsService {
           branchId: input.branchId,
           provider: input.provider,
           adapterVersion: adapter.contractVersion,
+          brandId: await this.ownBrandId(
+            tx,
+            input.tenantId,
+            input.branchId,
+            input.brandId,
+          ),
           displayName: name,
           mode,
           status: IntegrationConnectionStatus.DRAFT,
@@ -574,6 +618,7 @@ export class IntegrationConnectionsService {
       config?: Prisma.InputJsonValue;
       status?: 'DRAFT' | 'PAUSED' | 'DISCONNECTED';
       actorId?: string;
+      brandId?: string | null;
     },
   ) {
     const displayName = input.displayName?.trim();
@@ -596,7 +641,8 @@ export class IntegrationConnectionsService {
       input.externalAccountRef === undefined &&
       input.secretRef === undefined &&
       input.config === undefined &&
-      input.status === undefined
+      input.status === undefined &&
+      input.brandId === undefined
     ) {
       throw new BadRequestException('Nenhuma alteracao foi informada.');
     }
@@ -661,6 +707,17 @@ export class IntegrationConnectionsService {
           updatedAt: connection.updatedAt,
         },
         data: {
+          ...(input.brandId === undefined
+            ? {}
+            : {
+                brandId: await this.ownBrandId(
+                  tx,
+                  tenantId,
+                  branchId,
+                  input.brandId,
+                  publicId,
+                ),
+              }),
           displayName,
           externalAccountRef,
           secretRef: input.secretRef,

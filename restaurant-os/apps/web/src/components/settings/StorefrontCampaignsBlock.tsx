@@ -57,6 +57,7 @@ import {
   panelTabpanelId,
   usePanelChrome,
 } from "./storefront/panel-chrome";
+import { BrandScopeField } from "./storefront/BrandScopeField";
 
 /*
  * BANNERS E STORIES (V1, V2) — lista por registro + editor em 4 abas
@@ -280,6 +281,7 @@ export function StorefrontCampaignsBlock({
       return;
     }
     const art = {
+      brandId: draft.brandId ?? null,
       imageUrl: draft.imageUrl ?? null,
       gradientKey: draft.imageUrl ? null : draft.gradientKey,
       emoji: draft.imageUrl ? null : draft.emoji,
@@ -804,6 +806,13 @@ export function StorefrontCampaignsBlock({
             </EditorPart>
 
             <EditorPart tab="toque" hosted={hosted}>
+              <BrandScopeField
+                value={draft.brandId}
+                none={t("storefrontV5.ops.marcas.scopeBranch")}
+                onChange={(brandId) =>
+                  setDraft((current) => ({ ...current, brandId }))
+                }
+              />
               <div className="sfx-field">
                 <span className="sfx-field__label" id={`sfx-target-${noun}`}>
                   {t(

@@ -389,6 +389,7 @@ export interface SettlementOutcome {
 }
 
 export interface DeliveryDto {
+  brandName: string | null;
   id: string;
   version: number;
   code: string;
@@ -662,6 +663,7 @@ interface DeliveryRow {
    * aplicativo (o mesmo predicado de `settlePartnerPaidDelivery`).
    */
   order?: {
+    brand?: { name: string } | null;
     origin?: OrderOrigin;
     bill: { totalCents: number; paidCents: number } | null;
     channelLink?: {
@@ -1005,6 +1007,7 @@ const MAP_DELIVERY_SELECT = {
   order: {
     select: {
       bill: { select: { totalCents: true, paidCents: true } },
+      brand: { select: { name: true } },
       // Pedido de parceiro pago no aplicativo SEM conta aqui: as duas colunas
       // que o resumo da corrida le para nao cobrar na porta o que o
       // marketplace ja recebeu. Mesmo predicado de `settlePartnerPaidDelivery`.
@@ -1592,6 +1595,7 @@ export class DeliveryService {
           version: d.version,
           code: d.code,
           customerName: d.customerName,
+          brandName: d.order?.brand?.name ?? null,
           phone: d.phone,
           addressLine: d.addressLine,
           neighborhood: d.neighborhood,

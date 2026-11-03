@@ -18,6 +18,7 @@ export type IntegrationCenterProps = {
   canViewReadiness: boolean;
   canConfigure?: boolean;
   canManage: boolean;
+  canManageBrands?: boolean;
   canViewChannelOrders?: boolean;
   /** Piloto de pedidos do iFood: autoridade e vinculo de itens no cadastro. */
   canPrepareOrders?: boolean;
@@ -147,6 +148,7 @@ export function IntegrationCenter(props: IntegrationCenterProps) {
         {back}
         <IntegrationSetupCenter
           token={props.token}
+          canManageBrands={props.canManageBrands === true}
           canViewChannelOrders={props.canViewChannelOrders === true}
           canPrepareOrders={props.canPrepareOrders === true}
           ordersPilot={props.ordersPilot === true}

@@ -13,6 +13,10 @@ import {
   type CatalogPriceSource,
 } from './catalog-reconciliation';
 import { IntegrationConnectionsService } from './integration-connections.service';
+import {
+  connectionCategoryScope,
+  connectionProductScope,
+} from './connection-brand';
 
 /**
  * Preco por CANAL — o CRUD que faltava.
@@ -110,7 +114,11 @@ export class CatalogChannelPriceService {
     // `catalog-import.service.loadLocalMenu`.
     const [products, categories, channelPrices] = await Promise.all([
       this.prisma.product.findMany({
-        where: { tenantId: user.tenantId, branchId },
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          ...connectionProductScope(connection.brandId),
+        },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         select: {
           id: true,
@@ -122,7 +130,11 @@ export class CatalogChannelPriceService {
         },
       }),
       this.prisma.category.findMany({
-        where: { tenantId: user.tenantId, branchId },
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          ...connectionCategoryScope(connection.brandId),
+        },
         select: { id: true, name: true },
       }),
       this.prisma.productChannelPrice.findMany({

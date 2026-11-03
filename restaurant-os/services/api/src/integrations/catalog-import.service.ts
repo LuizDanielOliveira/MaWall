@@ -38,6 +38,10 @@ import {
   beginFiscalConfigurationChange,
   recordFiscalConfigurationChange,
 } from '../fiscal/fiscal-configuration';
+import {
+  connectionCategoryScope,
+  connectionProductScope,
+} from './connection-brand';
 
 /**
  * Importacao do cardapio do parceiro para o nosso — a metade que toca banco.
@@ -314,6 +318,7 @@ export class CatalogImportService {
     user: JwtPayload;
     branchId: string;
     connection: {
+      brandId?: string | null;
       id: string;
       publicId: string;
       provider: string;
@@ -348,6 +353,7 @@ export class CatalogImportService {
     }
 
     const applied = await this.apply({
+      brandId: params.connection.brandId,
       scope,
       connectionId: params.connection.id,
       actorId: params.user.sub,
@@ -402,6 +408,7 @@ export class CatalogImportService {
   private async apply(params: {
     scope: { tenantId: string; branchId: string };
     connectionId: string;
+    brandId?: string | null;
     actorId: string;
     kitchenStationId: string | null;
     plan: CatalogImportPlan;
@@ -465,6 +472,7 @@ export class CatalogImportService {
             data: {
               tenantId: scope.tenantId,
               branchId: scope.branchId,
+              brandId: params.brandId ?? null,
               name: category.name,
               sortOrder: category.sortOrder,
               isActive: true,
@@ -928,7 +936,11 @@ export class CatalogImportService {
 
   private async derive(
     scope: { tenantId: string; branchId: string },
-    connection: { id: string; executionRevision: number },
+    connection: {
+      id: string;
+      executionRevision: number;
+      brandId?: string | null;
+    },
     adapter: CatalogMirroringAdapter,
     context: AdapterContext,
   ) {
@@ -949,7 +961,11 @@ export class CatalogImportService {
       throw error;
     }
 
-    const local = await this.loadLocalMenu(scope, connection.id);
+    const local = await this.loadLocalMenu(
+      scope,
+      connection.id,
+      connection.brandId,
+    );
     const mappedProductByPartnerItem = await this.loadPartnerItemLinks(
       scope,
       connection,
@@ -980,6 +996,7 @@ export class CatalogImportService {
   private async loadLocalMenu(
     scope: { tenantId: string; branchId: string },
     connectionId: string,
+    brandId?: string | null,
   ): Promise<LocalImportMenu> {
     // `tenantId` repetido em cada consulta em vez de extraido para uma
     // constante, e isso e proposital: o guard de escopo de tenant faz varredura
@@ -988,7 +1005,11 @@ export class CatalogImportService {
     // ter que pular para outra linha para saber que ela nao vaza filial.
     const [categories, products, links, groups, modifiers] = await Promise.all([
       this.prisma.category.findMany({
-        where: { tenantId: scope.tenantId, branchId: scope.branchId },
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          ...connectionCategoryScope(brandId),
+        },
         // Ordenacao explicita: o fingerprint e sensivel a ordem de array, e sem
         // ela preview e import assinariam planos diferentes para o mesmo
         // cardapio — toda importacao honesta voltaria 409.
@@ -996,7 +1017,11 @@ export class CatalogImportService {
         select: { id: true, name: true, sortOrder: true },
       }),
       this.prisma.product.findMany({
-        where: { tenantId: scope.tenantId, branchId: scope.branchId },
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          ...connectionProductScope(brandId),
+        },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         select: {
           id: true,

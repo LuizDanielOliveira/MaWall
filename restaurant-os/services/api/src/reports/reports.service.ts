@@ -1912,6 +1912,7 @@ export class ReportsService {
         // canal e um numero operacional que o dono precisa ver.
       },
       select: {
+        brand: { select: { name: true } },
         id: true,
         origin: true,
         channel: true,
@@ -2028,6 +2029,21 @@ export class ReportsService {
       buckets.set(origin, created);
       return created;
     };
+
+    const vendasPorMarca = new Map<
+      string,
+      { orders: number; totalCents: number }
+    >();
+    for (const order of orders) {
+      if (!order.brand || order.status === OrderStatus.CANCELLED) continue;
+      const linha = vendasPorMarca.get(order.brand.name) ?? {
+        orders: 0,
+        totalCents: 0,
+      };
+      linha.orders += 1;
+      linha.totalCents += order.totalCents ?? 0;
+      vendasPorMarca.set(order.brand.name, linha);
+    }
 
     for (const order of orders) {
       const bucket = bucketFor(order.origin);
@@ -2198,6 +2214,9 @@ export class ReportsService {
 
     const totalRevenue = rows.reduce((sum, row) => sum + row.revenueCents, 0);
     return {
+      byBrand: [...vendasPorMarca.entries()]
+        .map(([name, linha]) => ({ name, ...linha }))
+        .sort((a, b) => b.totalCents - a.totalCents),
       period: { from: range.from, to: range.to },
       totals: {
         orders: rows.reduce((sum, row) => sum + row.orders, 0),

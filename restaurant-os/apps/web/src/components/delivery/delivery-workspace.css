@@ -957,3 +957,9 @@
     transition: none;
   }
 }
+
+[data-ui-version="2"] .rd-row-brand {
+  color: var(--ros-brand-strong);
+  font-size: 0.75rem;
+  font-weight: 700;
+}

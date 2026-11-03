@@ -1605,6 +1605,7 @@ export class KitchenService {
           channel: true,
           origin: true,
           code: true,
+          brand: { select: { name: true } },
           customerName: true,
           fulfillmentNote: true,
           status: true,

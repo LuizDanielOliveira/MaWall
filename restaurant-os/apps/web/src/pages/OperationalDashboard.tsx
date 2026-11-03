@@ -2293,6 +2293,11 @@ export function OperationalDashboard() {
         return (
           <IntegrationCenter
             token={token}
+            canManageBrands={sectionAllowsAction(
+              "menu",
+              "brand-manage",
+              sectionAccessContext,
+            )}
             canConfigure={sectionAllowsAction(
               "integrations",
               "integration-configure",

@@ -341,6 +341,7 @@ export class PublicOrderInboxService
         // `trackingTokenHash` acima.
         tableId: true,
         tableQrTokenHash: true,
+        brandId: true,
         customerName: true,
         customerPhone: true,
         customerNote: true,
@@ -373,7 +374,11 @@ export class PublicOrderInboxService
 
     return this.comLinkDeAcompanhamento(
       this.marcarReincidencia(
-        await this.comMesa(user.tenantId, branchId, tickets),
+        await this.comMesa(
+          user.tenantId,
+          branchId,
+          await this.comMarca(user.tenantId, branchId, tickets),
+        ),
       ),
       linkDoCliente,
     );
@@ -403,6 +408,31 @@ export class PublicOrderInboxService
    * Duas leituras por PAGINA (nao por ticket), so quando ha pedido de mesa na
    * pagina, com `tenantId` e `branchId` literais (gate de isolamento).
    */
+  private async comMarca<T extends { brandId: string | null }>(
+    tenantId: string,
+    branchId: string,
+    tickets: readonly T[],
+  ) {
+    const ids = [
+      ...new Set(
+        tickets
+          .map((ticket) => ticket.brandId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const brands = ids.length
+      ? await this.prisma.brand.findMany({
+          where: { tenantId, branchId, id: { in: ids } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const nameOf = new Map(brands.map((brand) => [brand.id, brand.name]));
+    return tickets.map((ticket) => ({
+      ...ticket,
+      brandName: ticket.brandId ? (nameOf.get(ticket.brandId) ?? null) : null,
+    }));
+  }
+
   private async comMesa<
     T extends { tableId: string | null; tableQrTokenHash: string | null },
   >(tenantId: string, branchId: string, tickets: readonly T[]) {

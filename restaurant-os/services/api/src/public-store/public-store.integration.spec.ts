@@ -37,6 +37,8 @@ import { PublicStoreController } from './public-store.controller';
 import { QuoteQuotaService } from './quote-quota.service';
 import { MemoryQuoteQuotaStore } from '../common/quota-window.store';
 import { StorefrontAdminService } from './storefront-admin.service';
+import { DocumentsService } from '../documents/documents.service';
+import { connectionProductScope } from '../integrations/connection-brand';
 import { StorefrontBrandsService } from './storefront-brands.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
 import {
@@ -883,6 +885,54 @@ describe('storefront publico', () => {
         },
       );
 
+      ti('cupom, banner e cardapio do parceiro respeitam a marca', async () => {
+        const { pizza, burger, loja, scope } = await seedMarcas();
+        await tenantContext.runWithTenant(loja.tenantId, async () => {
+          await prisma.coupon.create({
+            data: {
+              ...scope,
+              brandId: pizza.brandId,
+              code: 'PIZZA10',
+              type: 'PERCENT',
+              percentOff: 10,
+              active: true,
+            } as never,
+          });
+          const naPizza = await coupons.quoteCoupon(
+            { ...scope, brandId: pizza.brandId },
+            {
+              code: 'PIZZA10',
+              subtotalCents: 5_000,
+              fulfillment: 'PICKUP',
+            } as never,
+          );
+          const noBurger = await coupons.quoteCoupon(
+            { ...scope, brandId: burger.brandId },
+            {
+              code: 'PIZZA10',
+              subtotalCents: 5_000,
+              fulfillment: 'PICKUP',
+            } as never,
+          );
+          expect(JSON.stringify(naPizza)).toContain('PIZZA10');
+          expect(JSON.stringify(noBurger)).not.toContain('"discountCents":500');
+
+          // A loja do iFood de uma marca so enxerga o cardapio dela.
+          const daMarca = await prisma.product.findMany({
+            where: {
+              ...scope,
+              ...connectionProductScope(burger.brandId),
+            },
+            select: { name: true },
+          });
+          expect(daMarca).toEqual([{ name: 'Cheddar' }]);
+          const daFilial = await prisma.product.count({
+            where: { ...scope, ...connectionProductScope(null) },
+          });
+          expect(daFilial).toBe(3);
+        });
+      });
+
       ti('recusa na loja de uma marca o produto de outra', async () => {
         const { pizza, burger, loja, scope } = await seedMarcas();
 
@@ -940,6 +990,28 @@ describe('storefront publico', () => {
               inbox.accept(operador, ticket.id),
             );
           };
+          // O aviso de pedido novo diz de qual loja e.
+          await place({
+            ...loja,
+            slug: burger.slug,
+            productId: burger.productId,
+          });
+          const fila = await tenantContext.runWithTenant(loja.tenantId, () =>
+            inbox.list(operador),
+          );
+          expect(
+            (fila as Array<{ brandName: string | null }>).map(
+              (ticket) => ticket.brandName,
+            ),
+          ).toEqual(['Burger Bom']);
+          const pendente = await prisma.publicOrderTicket.findFirstOrThrow({
+            where: { ...scope, status: 'PENDING_REVIEW' },
+            select: { id: true },
+          });
+          await tenantContext.runWithTenant(loja.tenantId, () =>
+            inbox.reject(operador, pendente.id, 'teste'),
+          );
+
           const pedidoPizza = await aceitar(pizza);
           const pedidoBurger = await aceitar(burger);
 
@@ -964,6 +1036,20 @@ describe('storefront publico', () => {
             stationId,
             stationId,
           ]);
+
+          // O papel da cozinha sai com o nome da marca no topo.
+          const comanda = await prisma.kitchenTicket.findFirstOrThrow({
+            where: { ...scope, orderId: pedidoBurger.orderId },
+            select: { id: true },
+          });
+          const papel = await tenantContext.runWithTenant(loja.tenantId, () =>
+            new DocumentsService(prisma, {} as never, {} as never).ticket(
+              operador,
+              comanda.id,
+              'KITCHEN',
+            ),
+          );
+          expect(papel.branch.name).toBe('Burger Bom');
 
           // Mesmo estoque: 2 x 0,2 kg por pedido, tirados do mesmo ingrediente.
           const queijo = await prisma.ingredient.findFirstOrThrow({

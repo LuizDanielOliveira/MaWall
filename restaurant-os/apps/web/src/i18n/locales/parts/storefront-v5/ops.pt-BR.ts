@@ -360,6 +360,9 @@ export default {
       note: "Fechada ou pausada, a loja mostra o aviso de fechada. Sem aviso, aparece o de frete grátis.",
     },
     marcas: {
+      scope: "Em qual loja vale",
+      scopeBranch: "Só a loja da filial",
+      scopeAll: "Todas as lojas da filial",
       add: "Nova marca",
       name: "Nome da marca",
       namePlaceholder: "Ex.: Pizza da Vila",

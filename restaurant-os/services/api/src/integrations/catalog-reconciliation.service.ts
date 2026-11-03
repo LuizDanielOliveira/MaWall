@@ -25,6 +25,7 @@ import {
   upsertReconciliationIssues,
   type ReconciliationIssueWrite,
 } from './integration-reconciliation.service';
+import { connectionProductScope } from './connection-brand';
 
 /**
  * Espelho de CONFERENCIA do cardapio — a metade que toca rede e banco.
@@ -57,6 +58,7 @@ import {
 /** Conexao como esta rodada precisa ve-la. */
 type ReconcilableConnection = {
   id: string;
+  brandId: string | null;
   publicId: string;
   tenantId: string;
   branchId: string;
@@ -153,7 +155,7 @@ export class CatalogReconciliationService {
     };
     const connections = await this.prisma.$queryRaw<ReconcilableConnection[]>(
       Prisma.sql`
-        SELECT "id", "publicId", "tenantId", "branchId", "provider",
+        SELECT "id", "brandId", "publicId", "tenantId", "branchId", "provider",
                "adapterVersion", "executionRevision",
                "mode"::text AS "mode", "secretRef", "config"
         FROM "IntegrationConnection"
@@ -231,7 +233,7 @@ export class CatalogReconciliationService {
       branchId: connection.branchId,
     };
     const [products, mappedProductByPartnerItem] = await Promise.all([
-      this.loadLocalProducts(scope, connection.id),
+      this.loadLocalProducts(scope, connection.id, connection.brandId),
       this.loadPartnerItemLinks(scope, connection),
     ]);
 
@@ -338,10 +340,15 @@ export class CatalogReconciliationService {
   private async loadLocalProducts(
     scope: { tenantId: string; branchId: string },
     connectionId: string,
+    brandId?: string | null,
   ): Promise<LocalCatalogProduct[]> {
     const [products, channelPrices] = await Promise.all([
       this.prisma.product.findMany({
-        where: { tenantId: scope.tenantId, branchId: scope.branchId },
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          ...connectionProductScope(brandId),
+        },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         select: {
           id: true,

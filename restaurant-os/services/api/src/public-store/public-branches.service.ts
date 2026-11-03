@@ -21,6 +21,7 @@ import {
   projectPublicCoupon,
   type PublicCoupon,
 } from './storefront-vitrine';
+import { couponBrandScope } from '../coupons/coupons.service';
 
 /**
  * Uma filial irma como a folha "Escolha a filial" a mostra (plano §3.2, D13).
@@ -267,6 +268,7 @@ export class PublicBranchesService {
       where: {
         tenantId: store.tenantId,
         branchId: store.branchId,
+        ...couponBrandScope(store.brandId),
         isPublic: true,
         active: true,
         storeCustomerAccountId: null,

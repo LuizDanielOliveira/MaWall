@@ -105,6 +105,9 @@ const enUSReports: ReportsResource = {
       },
     },
     channels: {
+      byBrand: "Sales by brand",
+      brandOrders_one: "{{count}} order",
+      brandOrders_other: "{{count}} orders",
       empty: "No orders in this period.",
       estimateNote:
         "The iFood fee is an estimate configured on the connection — iFood does not expose the real commission through the API. The iFood fee column sums commission and online payment fee (hover for the breakdown). When iFood handles the delivery, the delivery fee stays with the partner and is not part of the house net.",

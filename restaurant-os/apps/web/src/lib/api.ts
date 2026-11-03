@@ -1029,6 +1029,7 @@ export type IntegrationProvider = {
 
 export type IntegrationConnection = {
   publicId: string;
+  brandId?: string | null;
   hasSecret?: boolean;
   provider: string;
   adapterVersion: number;
@@ -3310,6 +3311,7 @@ export type PaymentsReport = {
 };
 
 export type ChannelsReport = {
+  byBrand?: Array<{ name: string; orders: number; totalCents: number }>;
   period: ReportPeriod;
   totals: {
     orders: number;
@@ -4123,6 +4125,8 @@ export type OrderItem = {
 
 export type Order = {
   id: string;
+  /** A marca da loja que vendeu; nulo na filial sem marca. */
+  brand?: { name: string } | null;
   tenantId: string;
   branchId: string;
   tableSessionId: string | null;
@@ -5469,6 +5473,7 @@ export type KitchenTicketOrder = Pick<
   | "channel"
   | "origin"
   | "code"
+  | "brand"
   | "customerName"
   | "fulfillmentNote"
   | "status"
@@ -6238,6 +6243,8 @@ export type DeliveryDto = {
    * ainda (a Central ganha os blocos no 4.8).
    */
   doorPayment?: DeliveryDoorPayment | null;
+  /** A loja do pedido quando a filial vende por marcas. */
+  brandName?: string | null;
 };
 /**
  * O ESTADO DA PORTA do servidor: `PAID` so com prova (V3-PAY05); o Pix online
@@ -12552,7 +12559,7 @@ export const api = {
   },
   createManagedIfoodConnection(
     token: string,
-    body: { displayName: string; merchantId: string },
+    body: { displayName: string; merchantId: string; brandId?: string | null },
   ) {
     return apiFetch<IntegrationConnectionProvisioned>(
       "/integrations/ifood/connections",
@@ -14777,6 +14784,7 @@ export type PublicOrderPrecisionSource =
  */
 export type PublicOrderTicket = {
   id: string;
+  brandName?: string | null;
   status: PublicOrderTicketStatus;
   customerName: string;
   customerPhone: string;
@@ -14926,6 +14934,7 @@ export type StorefrontBrand = {
 };
 
 export type StorefrontBannerInput = {
+  brandId?: string | null;
   title: string;
   eyebrow?: string | null;
   subtitle?: string | null;
@@ -14950,6 +14959,7 @@ export type StorefrontBanner = StorefrontBannerInput & {
   updatedAt: string;
 };
 export type StorefrontStoryInput = {
+  brandId?: string | null;
   label: string;
   imageUrl?: string | null;
   gradientKey?: StorefrontGradientKey | null;
@@ -15397,6 +15407,7 @@ export type CouponType = "PERCENT" | "FIXED" | "FREE_SHIPPING";
 export type CouponLifecycle = "ACTIVE" | "PAUSED" | "SCHEDULED" | "EXPIRED";
 
 export type CouponSummary = {
+  brandId?: string | null;
   id: string;
   isPublic: boolean;
   isWelcome: boolean;
@@ -15453,6 +15464,7 @@ export type CouponListPage = {
 };
 
 export type CouponInput = {
+  brandId?: string | null;
   code: string;
   isPublic?: boolean;
   isWelcome?: boolean;
