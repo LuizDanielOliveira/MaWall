@@ -290,6 +290,7 @@ export const SECTION_ACCESS = Object.freeze({
     actions: [
       action("product-manage", { allOf: ["product.manage"] }),
       action("inventory-manage", { allOf: ["inventory.manage"] }),
+      action("brand-manage", { allOf: ["branch.manage"] }),
     ],
   }),
   inventory: section({

@@ -2074,6 +2074,11 @@ export function OperationalDashboard() {
               "inventory-manage",
               sectionAccessContext,
             )}
+            canManageBrands={sectionAllowsAction(
+              "menu",
+              "brand-manage",
+              sectionAccessContext,
+            )}
             realtimeActive={connected}
             onRemoteStateChange={reportMenuRemoteState}
           />

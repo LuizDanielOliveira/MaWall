@@ -73,7 +73,7 @@ export class MarketingContextService {
         where: { tenantId: scope.tenantId, branchId: scope.branchId },
         select: { currency: true, locale: true, timezone: true },
       }),
-      this.menu.build(scope),
+      this.menu.build({ ...scope, allBrands: true }),
       this.prisma.branchStorefrontSlug.findFirst({
         where: {
           tenantId: scope.tenantId,
@@ -81,6 +81,10 @@ export class MarketingContextService {
           status: 'ACTIVE',
         },
         select: { slug: true },
+        orderBy: [
+          { brandId: { sort: 'asc', nulls: 'first' } },
+          { createdAt: 'asc' },
+        ],
       }),
       release.PUBLIC_COUPON
         ? this.prisma.coupon.findMany({

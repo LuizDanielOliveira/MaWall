@@ -216,6 +216,11 @@ export function StorefrontPanel({
     enabled: Boolean(token && canViewCatalog) && !transition.blocked,
     staleTime: 60_000,
   });
+  const brands = useQuery({
+    queryKey: ["storefront-brands", branchId],
+    queryFn: ({ signal }) => storefrontAdminApi.brands(token as string, { signal }),
+    enabled: Boolean(token) && canManage && !transition.blocked,
+  });
   const hours = useQuery({
     queryKey: ["storefront-opening-hours", branchId],
     queryFn: ({ signal }) =>
@@ -562,6 +567,7 @@ export function StorefrontPanel({
     published,
     publishedState: published.isError ? undefined : published.data,
     catalog,
+    brands: brands.data,
     hours,
     loyalty: loyaltyState,
     coupons: couponState,

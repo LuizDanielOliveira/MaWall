@@ -75,6 +75,7 @@ describe('fixture do gate do painel x API real (onda R1)', () => {
     const prisma = {
       branch: { findFirst: jest.fn().mockResolvedValue({}) },
       tenant: { findUnique: jest.fn().mockResolvedValue({}) },
+      brand: { count: jest.fn().mockResolvedValue(0) },
       branchStorefrontSlug: { findMany: jest.fn().mockResolvedValue([]) },
       branchSettings: { findFirst: jest.fn().mockResolvedValue(null) },
       tableQrToken: { count: jest.fn().mockResolvedValue(0) },

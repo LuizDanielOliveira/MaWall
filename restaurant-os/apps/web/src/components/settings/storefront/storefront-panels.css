@@ -5717,3 +5717,103 @@
     display: none;
   }
 }
+
+/* Marcas: lista e editor; a entrada acompanha o `sfx-fade` da casa. */
+.sfx-brand-editor {
+  animation: sfx-fade var(--ros-duration-base) var(--ros-ease-standard) both;
+}
+.sfx-brand-list {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.sfx-brand {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 1rem;
+  background: var(--ros-surface);
+  animation: sfx-fade var(--ros-duration-base) var(--ros-ease-standard) both;
+}
+.sfx-brand__mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  font-weight: 800;
+}
+.sfx-brand__mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sfx-brand__text {
+  display: grid;
+  min-width: 0;
+  gap: 0.0625rem;
+}
+.sfx-brand__text b,
+.sfx-brand__text a {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sfx-brand__text a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--ros-brand-strong);
+  font-size: 0.8125rem;
+}
+.sfx-brand__text small {
+  color: var(--ros-text-muted);
+}
+.sfx-brand__switch {
+  grid-column: 1 / -1;
+}
+.sfx-brand-color {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.sfx-brand-color input {
+  width: 44px;
+  height: 44px;
+  padding: 2px;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-surface);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sfx-brand-editor,
+  .sfx-brand {
+    animation: none;
+  }
+}
+.sfx-pvstore {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ros-text-muted);
+}
+.sfx-pvstore select {
+  min-width: 0;
+  max-width: 60%;
+  min-height: 2.25rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--ros-border);
+  border-radius: 0.75rem;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+}

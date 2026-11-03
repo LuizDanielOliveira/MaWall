@@ -37,6 +37,11 @@ export default {
       question: "Any message today?",
       where: "right below Pickup / Delivery",
     },
+    marcas: {
+      title: "Brands",
+      question: "Does this kitchen sell under more than one name?",
+      where: "one address and one store for each brand",
+    },
     banners: {
       title: "Banners",
       question: "Which promotions rotate on the menu?",
@@ -353,6 +358,33 @@ export default {
       s4: "Free delivery in the neighborhood today.",
       clear: "Delete notice",
       note: "Closed or paused, the store shows the closed notice. With no notice, the free-delivery one shows.",
+    },
+    marcas: {
+      add: "New brand",
+      name: "Brand name",
+      namePlaceholder: "E.g. Pizza da Vila",
+      slug: "Store address",
+      slugHint: "Lowercase letters, numbers and hyphens.",
+      description: "A line about the brand",
+      logo: "Logo",
+      color: "Store color",
+      colorHint: "Without its own color, it uses the branch color.",
+      colorReset: "Use the branch color",
+      save: "Save brand",
+      footer: "Each brand saves from its own form.",
+      back: "Brands",
+      edit: "Edit {{name}}",
+      activeNamed: "{{name}} live",
+      loadFailed: "We could not load the brands.",
+      retry: "Try again",
+      emptyTitle: "One kitchen, several stores",
+      emptyHint:
+        "Each brand gets its own address and menu. Orders, deliveries and stock stay together here.",
+      categories_zero: "No categories",
+      categories_one: "{{count}} category",
+      categories_other: "{{count}} categories",
+      categoriesNote:
+        "To build the menu, choose the brand on each category, in the Menu screen.",
     },
     campanhas: {
       count: "{{used}} of {{max}}",
@@ -829,6 +861,9 @@ export default {
     },
   },
   cards: {
+    marcas: {
+      value: "Several stores, one kitchen",
+    },
     marca: {
       complete: "Logo and cover",
       missing: "Photos missing",

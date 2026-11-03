@@ -12,6 +12,11 @@ import { CATEGORY_PUBLIC_NOTE_MAX } from './create-category.dto';
 
 export class UpdateCategoryDto {
   @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  brandId?: string | null;
+
+  @IsOptional()
   @IsString()
   @MinLength(2)
   name?: string;

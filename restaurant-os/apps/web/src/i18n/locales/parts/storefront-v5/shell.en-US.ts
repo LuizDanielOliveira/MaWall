@@ -17,6 +17,8 @@ export default {
     },
     store: {
       chooseAddress: "Choose the address",
+      brands_one: "{{count}} brand live",
+      brands_other: "{{count}} brands live",
     },
     status: {
       noslug: "No address",
@@ -140,6 +142,7 @@ export default {
         capa: "Cover",
         nomeLoja: "Store name",
         nomeRede: "Network name",
+        marcas: "Brands in this branch",
         nomeCurto: "Short branch name",
         frase: "Brand tagline",
         sobre: "About the store",
@@ -233,6 +236,7 @@ export default {
         capa: "photo image header cover",
         nomeLoja: "name",
         nomeRede: "name brand",
+        marcas: "brands stores restaurants kitchen",
         nomeCurto: "name branch",
         frase: "slogan description tagline",
         sobre: "address phone contact description",
@@ -678,10 +682,11 @@ export default {
     steps: {
       endereco: {
         done: "/pedir/{{slug}}",
+        brands: "Brands with their own address",
         todo: "becomes your link and your QR code",
       },
-      logo: { done: "uploaded", todo: "no logo, the store shows the initials" },
-      capa: { done: "photo chosen", todo: "the big photo at the top" },
+      logo: { done: "uploaded", brands: "each brand has its own", todo: "no logo, the store shows the initials" },
+      capa: { done: "photo chosen", brands: "each brand has its own", todo: "the big photo at the top" },
       horarios: {
         done_one: "{{count}} day with hours",
         done_other: "{{count}} days with hours",

@@ -651,6 +651,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /v1/storefront/accounts | customer.manage',
   'GET /v1/storefront/accounts/:id/personal-data | customer.manage',
   'GET /v1/storefront/banners | branch.manage',
+  'GET /v1/storefront/brands | branch.manage',
   'GET /v1/storefront/config | branch.manage',
   'GET /v1/storefront/config/opening-hours | branch.manage',
   'GET /v1/storefront/coupons | branch.manage',
@@ -747,6 +748,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // seria correcao de dado, seria uma primitiva de tomada de conta.
   'PATCH /users/me/personal-data | system.access',
   'PATCH /v1/storefront/banners/:id | branch.manage',
+  'PATCH /v1/storefront/brands/:id | branch.manage',
   'PATCH /v1/storefront/coupons/:id | branch.manage',
   'PATCH /v1/storefront/loyalty/rewards/:id | tenant.manage',
   'PATCH /v1/storefront/stories/:id | branch.manage',
@@ -1184,6 +1186,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /v1/storefront/accounts/:id/reset-access | customer.manage',
   'POST /v1/storefront/accounts/:id/sessions/revoke | customer.manage',
   'POST /v1/storefront/banners | branch.manage',
+  'POST /v1/storefront/brands | branch.manage',
   'POST /v1/storefront/coupons | branch.manage',
   'POST /v1/storefront/loyalty/rewards | tenant.manage',
   'POST /v1/storefront/orders/:id/accept | order.create',

@@ -275,9 +275,15 @@ const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 // caber no aprovado: storeJs passa de 209.838 para o medido EXATO de 210.495
 // B Brotli Q11 normalizado (+657, dentro dos +687), sem margem. Os outros
 // limites nao mudam.
+//
+// EXCECAO ESTREITA DE 03/11/2026, AUTORIZADA EXPRESSAMENTE PELO DONO ("sim eu
+// autorizo", sobre os +654 B): o estouro veio do montador com etapas (#485) e
+// os cortes sem risco renderam so 48 B. storeJs passa de 210.495 para o medido
+// EXATO de 211.149 B Brotli Q11 normalizado, sem margem. Os outros limites nao
+// mudam, e crescer daqui em diante continua pedindo corte.
 const LIMITS = {
   entryJs: 128 * 1024,
-  storeJs: 210_495,
+  storeJs: 211_149,
   courierJs: 41_233,
   css: 96 * 1024,
   fonts: 120 * 1024,

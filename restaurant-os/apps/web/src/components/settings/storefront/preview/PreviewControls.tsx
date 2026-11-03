@@ -22,6 +22,9 @@ export function PreviewControls({
   onSim,
   dark,
   onTheme,
+  stores = [],
+  store = null,
+  onStore,
 }: {
   profile: PreviewProfile;
   onProfile: (profile: PreviewProfile) => void;
@@ -29,6 +32,10 @@ export function PreviewControls({
   onSim: (sim: PreviewSim) => void;
   dark: boolean;
   onTheme: () => void;
+  /** As marcas da filial; sem nenhuma, a escolha nem aparece. */
+  stores?: readonly { id: string; name: string }[];
+  store?: string | null;
+  onStore?: (store: string | null) => void;
 }) {
   const { t } = useTranslation();
   const sims: { id: PreviewSim; key: string }[] = [
@@ -38,6 +45,22 @@ export function PreviewControls({
   ];
   return (
     <div className="sfx-pvctl">
+      {stores.length > 0 ? (
+        <label className="sfx-pvstore">
+          <span>{t("storefrontV5.preview.ctl.storeLabel")}</span>
+          <select
+            value={store ?? ""}
+            onChange={(event) => onStore?.(event.target.value || null)}
+          >
+            <option value="">{t("storefrontV5.preview.ctl.storeBranch")}</option>
+            {stores.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <div
         className="sfx-pvseg sfx-pvseg--profile"
         role="group"

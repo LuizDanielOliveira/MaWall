@@ -48,8 +48,15 @@ export type SignalInputs = {
 
 /** S1: o link existe e esta no ar? */
 export type LinkSignal = "noslug" | "off" | "live";
+/** A loja tem por onde ser aberta: o endereco da filial ou o de uma marca. */
+export function hasStoreAddress(
+  data: Pick<StorefrontConfig, "slug" | "brandStoreCount">,
+): boolean {
+  return Boolean(data.slug) || (data.brandStoreCount ?? 0) > 0;
+}
+
 export function linkSignal(data: StorefrontConfig): LinkSignal {
-  if (!data.slug) return "noslug";
+  if (!hasStoreAddress(data)) return "noslug";
   return data.enabled ? "live" : "off";
 }
 
@@ -272,7 +279,7 @@ export function areaIssues(
       found.push("bad");
     if (accountSignal(data, published) === "requiredDown") found.push("bad");
   }
-  if (area === "avancado" && !data.slug) found.push("warn");
+  if (area === "avancado" && !hasStoreAddress(data)) found.push("warn");
   return {
     count: found.length,
     tone: found.includes("bad") ? "bad" : found.length ? "warn" : null,

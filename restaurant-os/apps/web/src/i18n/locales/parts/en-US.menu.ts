@@ -419,6 +419,8 @@ const menu = {
       fallbackTitle: "Organize products",
       name: "Name",
       namePlaceholder: "E.g.: Drinks",
+      brand: "Brand",
+      brandNone: "No brand (branch store only)",
       sortOrder: "Display order",
       activeLabel: "Category active",
       activeHint: "Products in this category can appear in orders",

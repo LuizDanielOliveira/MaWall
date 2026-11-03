@@ -22,6 +22,8 @@ export default {
       notfound: "Who opens the link now",
     },
     ctl: {
+      storeLabel: "Which store to preview",
+      storeBranch: "Branch store",
       profileLabel: "Who is looking",
       profile: { guest: "New visitor, no account", member: "Customer with an account" },
       profileShort: { guest: "New visitor", member: "With account" },

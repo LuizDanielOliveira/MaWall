@@ -70,6 +70,7 @@
       "BranchOpeningException",
       "BranchOpeningHours",
       "BranchSettings",
+      "Brand",
       "BranchStorefrontSlug",
       "CashMethodReconciliation",
       "CashMovement",

@@ -218,11 +218,25 @@ export function journeyStepLine(
     case "endereco":
       return data.slug
         ? { key: "endereco.done", params: { slug: data.slug } }
-        : { key: "endereco.todo" };
+        : (data.brandStoreCount ?? 0) > 0
+          ? { key: "endereco.brands" }
+          : { key: "endereco.todo" };
     case "logo":
-      return { key: data.logoUrl ? "logo.done" : "logo.todo" };
+      return {
+        key: data.logoUrl
+          ? "logo.done"
+          : (data.brandStoreCount ?? 0) > 0
+            ? "logo.brands"
+            : "logo.todo",
+      };
     case "capa":
-      return { key: data.coverUrl ? "capa.done" : "capa.todo" };
+      return {
+        key: data.coverUrl
+          ? "capa.done"
+          : (data.brandStoreCount ?? 0) > 0
+            ? "capa.brands"
+            : "capa.todo",
+      };
     case "horarios": {
       if (!hours) return { key: "horarios.unknown" };
       const days = new Set(hours.windows.map((window) => window.weekday)).size;

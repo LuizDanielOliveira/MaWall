@@ -11,6 +11,7 @@ import {
  * familia migrada reduz legacy e atualiza este checkpoint na mesma revisao.
  */
 const EXPECTED_UNSAFE_INVENTORY = {
+  // +2 REQUIRED: `POST` e `PATCH /v1/storefront/brands`, as marcas da filial.
   // +2 REQUIRED: product-uploads e product-uploads/confirm herdam o recibo
   // HTTP de mídia; somente product.manage autoriza essas duas rotas.
   // +2 em `total` e `required`: `POST /v1/media/uploads` e
@@ -528,7 +529,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // refinar campanhas; +1 BOUNDED_TELEMETRY, atribuicao por tracking + CAS.
   // Remover somente essas seis assinaturas do grafo atual reproduz o pin
   // anterior 2ba454e8...: 418/329/89/0, sem alterar politicas preexistentes.
-  total: 429,
+  total: 431,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -589,11 +590,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // PagBank Connect (31/10/2026): +3 required (desvincular, dados do titular,
   // escolha por metodo) e +2 skips (link READ_ONLY_POST, webhook
   // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
-  required: 337,
+  required: 339,
   explicitSkip: 92,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: 'ec6fbd45d4f7b3fd0e9afffdf47f88f4b5b2598ec01f41fc6fbdce32dc7111dc',
+  sha256: '177e4df241ddaa41fb0bd9001ba84b269d637306efa4c660cf0fe743861aec6c',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

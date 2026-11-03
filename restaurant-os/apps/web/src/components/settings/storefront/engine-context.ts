@@ -4,6 +4,7 @@ import type {
   Branch,
   CouponListPage,
   Product,
+  StorefrontBrand,
   StorefrontConfig,
   StorefrontConfigInput,
   StorefrontGradientKey,
@@ -133,6 +134,8 @@ export type StorefrontEngine = {
   published: UseQueryResult<StorefrontPublishedState>;
   /** A leitura publica que vale: sem erro. `undefined` = nao conferida. */
   publishedState: StorefrontPublishedState | undefined;
+  /** As marcas desta filial; ausente sem permissao ou antes de carregar. */
+  brands?: StorefrontBrand[];
   catalog: UseQueryResult<Product[]>;
   hours: UseQueryResult<StorefrontOpeningHours>;
   loyalty: UseQueryResult<StorefrontLoyalty>;

@@ -17,6 +17,7 @@ export function CategoryForm(props: ComponentProps<typeof CategoryFormEditor>) {
 
 function CategoryFormEditor({
   category,
+  brands = [],
   saving,
   onSave,
   onCancel,
@@ -26,6 +27,8 @@ function CategoryFormEditor({
   saveBlockedReason,
 }: {
   category: Category | null;
+  /** As marcas da filial; sem nenhuma, o campo nem aparece. */
+  brands?: Array<{ id: string; name: string }>;
   saving: boolean;
   onSave: (input: {
     name: string;
@@ -33,6 +36,7 @@ function CategoryFormEditor({
     isActive: boolean;
     publicNote: string | null;
     isFeatured: boolean;
+    brandId?: string | null;
   }) => Promise<boolean>;
   onCancel: () => void;
   responsiveDialog?: boolean;
@@ -50,9 +54,11 @@ function CategoryFormEditor({
     isActive: category?.isActive ?? true,
     publicNote: category?.publicNote ?? "",
     isFeatured: category?.isFeatured ?? false,
+    brandId: category?.brandId ?? "",
   }), draft, onDraftChange);
   useMenuEditorGuard(dirty, saving);
-  const { name, sortOrder, isActive, publicNote, isFeatured } = fields;
+  const { name, sortOrder, isActive, publicNote, isFeatured, brandId } = fields;
+  const setBrandId = setter("brandId");
   const setName = setter("name");
   const setSortOrder = setter("sortOrder");
   const setIsActive = setter("isActive");
@@ -83,6 +89,7 @@ function CategoryFormEditor({
       isActive,
       publicNote: publicNote.trim() || null,
       isFeatured,
+      ...(brands.length > 0 ? { brandId: brandId || null } : {}),
     });
 
     if (!saved) {
@@ -126,6 +133,23 @@ function CategoryFormEditor({
             autoFocus
           />
         </label>
+
+        {brands.length > 0 ? (
+          <label>
+            {t("menu.categoryForm.brand")}
+            <select
+              value={brandId ?? ""}
+              onChange={(event) => setBrandId(event.target.value)}
+            >
+              <option value="">{t("menu.categoryForm.brandNone")}</option>
+              {brands.map((brand) => (
+                <option key={brand.id} value={brand.id}>
+                  {brand.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
 
         <label>
           {t("menu.categoryForm.sortOrder")}

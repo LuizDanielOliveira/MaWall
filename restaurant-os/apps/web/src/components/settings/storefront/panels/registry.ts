@@ -26,6 +26,7 @@ export const STOREFRONT_PANEL_LOADERS: Readonly<
   situacao: () => import("./SituacaoPanel").then(pick("SituacaoPanel")),
   pronta: () => import("./ProntaPanel").then(pick("ProntaPanel")),
   marca: () => import("./MarcaPanel").then(pick("MarcaPanel")),
+  marcas: () => import("./MarcasPanel").then(pick("MarcasPanel")),
   sobre: () => import("./SobrePanel").then(pick("SobrePanel")),
   cor: () => import("./CorPanel").then(pick("CorPanel")),
   entrada: () => import("./EntradaPanel").then(pick("EntradaPanel")),

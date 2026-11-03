@@ -41,6 +41,11 @@ export default {
       question: "Tem algum recado hoje?",
       where: "logo abaixo de Retirada / Entrega",
     },
+    marcas: {
+      title: "Marcas",
+      question: "Esta cozinha vende com mais de um nome?",
+      where: "um endereço e uma loja para cada marca",
+    },
     banners: {
       title: "Banners",
       question: "Que promoções giram no cardápio?",
@@ -353,6 +358,33 @@ export default {
       clear: "Apagar aviso",
       // Ate 2 linhas no celular (regra do dono; varredura do portao, R4).
       note: "Fechada ou pausada, a loja mostra o aviso de fechada. Sem aviso, aparece o de frete grátis.",
+    },
+    marcas: {
+      add: "Nova marca",
+      name: "Nome da marca",
+      namePlaceholder: "Ex.: Pizza da Vila",
+      slug: "Endereço da loja",
+      slugHint: "Letras minúsculas, números e hífen.",
+      description: "Frase sobre a marca",
+      logo: "Logo",
+      color: "Cor da loja",
+      colorHint: "Sem cor própria, usa a cor da filial.",
+      colorReset: "Usar a cor da filial",
+      save: "Salvar marca",
+      footer: "Cada marca salva pelo próprio formulário.",
+      back: "Marcas",
+      edit: "Editar {{name}}",
+      activeNamed: "{{name}} no ar",
+      loadFailed: "Não conseguimos carregar as marcas.",
+      retry: "Tentar de novo",
+      emptyTitle: "Uma cozinha, várias lojas",
+      emptyHint:
+        "Cada marca ganha endereço e cardápio próprios. Pedidos, entregas e estoque continuam juntos aqui.",
+      categories_zero: "Nenhuma categoria",
+      categories_one: "{{count}} categoria",
+      categories_other: "{{count}} categorias",
+      categoriesNote:
+        "Para montar o cardápio, escolha a marca em cada categoria, na tela de Cardápio.",
     },
     campanhas: {
       count: "{{used}} de {{max}}",
@@ -831,6 +863,9 @@ export default {
     },
   },
   cards: {
+    marcas: {
+      value: "Várias lojas, uma cozinha",
+    },
     marca: {
       complete: "Logo e capa",
       missing: "Faltam fotos",

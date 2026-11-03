@@ -202,6 +202,10 @@ export class StoreCustomerInactivityNoticeService {
             status: StorefrontSlugStatus.ACTIVE,
           },
           select: { slug: true },
+          orderBy: [
+            { brandId: { sort: 'asc', nulls: 'first' } },
+            { createdAt: 'asc' },
+          ],
         })
       : null;
     const origin =

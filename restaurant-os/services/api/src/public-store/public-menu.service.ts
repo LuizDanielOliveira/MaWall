@@ -369,7 +369,10 @@ export class PublicMenuService {
   >();
 
   async build(
-    store: Pick<ResolvedStore, 'tenantId' | 'branchId'>,
+    store: Pick<ResolvedStore, 'tenantId' | 'branchId' | 'brandId'> & {
+      /** Leitura interna da filial inteira (marketing), acima das marcas. */
+      allBrands?: boolean;
+    },
   ): Promise<PublicMenu> {
     /*
      * Disparada ANTES das outras e aguardada no fim: na expiração do cache ela
@@ -393,6 +396,7 @@ export class PublicMenuService {
       where: {
         tenantId: store.tenantId,
         branchId: store.branchId,
+        ...(store.allBrands ? {} : { brandId: store.brandId ?? null }),
         isActive: true,
       },
       select: {
@@ -477,10 +481,20 @@ export class PublicMenuService {
        */
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     });
-    const [categories, products] = await Promise.all([
+    const [categories, branchProducts] = await Promise.all([
       categoriesQuery,
       productsQuery,
     ]);
+    // O produto herda a marca da categoria. Na loja de uma marca, o que esta
+    // fora das categorias dela nao existe: nem no cardapio, nem na validacao do
+    // pedido. Sem marca, o agrupamento abaixo ja descarta as categorias alheias.
+    const brandCategories = new Set(categories.map((category) => category.id));
+    const products = store.brandId
+      ? branchProducts.filter(
+          (product) =>
+            product.categoryId && brandCategories.has(product.categoryId),
+        )
+      : branchProducts;
 
     /**
      * COMPLEMENTOS.

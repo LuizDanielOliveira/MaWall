@@ -46,6 +46,8 @@ import { PublicOrderProtocolGuard } from './public-order-protocol.guard';
 import { PublicOrderContextService } from './public-order-context.service';
 import { PublicOrderReceiptController } from './public-order-receipt.controller';
 import { PublicStoreVitrineService } from './public-store-vitrine.service';
+import { StorefrontBrandsController } from './storefront-brands.controller';
+import { StorefrontBrandsService } from './storefront-brands.service';
 import { StorefrontBannersController } from './storefront-banners.controller';
 import { StorefrontBannersService } from './storefront-banners.service';
 import { StorefrontStoriesController } from './storefront-stories.controller';
@@ -146,6 +148,7 @@ import { CouponRefusalsController } from './coupon-refusals.controller';
     // cupons publicos, mesa do QR) e os dois editores de destaque do dono.
     PublicCatalogController,
     StorefrontBannersController,
+    StorefrontBrandsController,
     StorefrontStoriesController,
     // B3 (Loja App v5): a avaliacao pelo link, o resgate do clube (Bearer do
     // cliente por cima do PublicStoreGuard) e os dois lados do dono.
@@ -185,6 +188,7 @@ import { CouponRefusalsController } from './coupon-refusals.controller';
     PublicBranchesService,
     PublicStoreVitrineService,
     StorefrontBannersService,
+    StorefrontBrandsService,
     StorefrontStoriesService,
     PublicStoreGuard,
     PublicMenuService,

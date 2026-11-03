@@ -6,6 +6,9 @@ import { TenantContextService } from '../database/tenant-context.service';
 export type ResolvedStore = {
   tenantId: string;
   branchId: string;
+  /** A marca dona deste endereco; nulo ou ausente e a propria filial. */
+  brandId?: string | null;
+  brandAccentColor?: string | null;
   name: string;
   slug: string;
   logoUrl: string | null;
@@ -73,10 +76,26 @@ export class PublicStoreResolverService {
 
     const record = await this.prisma.branchStorefrontSlug.findUnique({
       where: { slug },
-      select: { tenantId: true, branchId: true, status: true },
+      select: {
+        tenantId: true,
+        branchId: true,
+        brandId: true,
+        status: true,
+        brand: {
+          select: {
+            name: true,
+            logoUrl: true,
+            coverUrl: true,
+            description: true,
+            accentColor: true,
+            isActive: true,
+          },
+        },
+      },
     });
 
     if (!record) throw this.notFound();
+    if (record.brand && !record.brand.isActive) throw this.notFound();
 
     if (record.status === StorefrontSlugStatus.RETIRED) {
       // O restaurante trocou de nome. Perder a base de clientes por causa
@@ -94,6 +113,7 @@ export class PublicStoreResolverService {
         where: {
           tenantId: record.tenantId,
           branchId: record.branchId,
+          brandId: record.brandId,
           status: StorefrontSlugStatus.ACTIVE,
         },
         select: { slug: true },
@@ -132,11 +152,19 @@ export class PublicStoreResolverService {
       store: {
         tenantId: branch.tenantId,
         branchId: branch.id,
-        name: branch.name,
+        brandId: record.brandId,
+        brandAccentColor: record.brand?.accentColor ?? null,
+        name: record.brand?.name ?? branch.name,
         slug,
-        logoUrl: branch.publicStoreLogoUrl,
-        coverUrl: branch.publicStoreCoverUrl,
-        description: branch.publicStoreDescription,
+        logoUrl: record.brand
+          ? record.brand.logoUrl
+          : branch.publicStoreLogoUrl,
+        coverUrl: record.brand
+          ? record.brand.coverUrl
+          : branch.publicStoreCoverUrl,
+        description: record.brand
+          ? record.brand.description
+          : branch.publicStoreDescription,
         addressLabel: branch.addressLabel,
         contactPhone: branch.publicStoreContactPhone,
         timezone: branch.timezone,
@@ -169,7 +197,12 @@ export class PublicStoreResolverService {
       () =>
         this.prisma.branchStorefrontSlug.findUnique({
           where: { slug },
-          select: { tenantId: true, branchId: true, status: true },
+          select: {
+            tenantId: true,
+            branchId: true,
+            brandId: true,
+            status: true,
+          },
         }),
     );
   }

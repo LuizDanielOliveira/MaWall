@@ -155,6 +155,7 @@ export const STOREFRONT_PANEL_IDS = [
   "pronta",
   // Aparencia
   "marca",
+  "marcas",
   "sobre",
   "cor",
   "entrada",
@@ -228,6 +229,16 @@ export const STOREFRONT_PANELS: Readonly<
     icon: "image",
     tabs: ["fotos", "nomes"],
     save: "simple",
+    preview: always("home"),
+    anchor: none,
+    owner: "B",
+  },
+  marcas: {
+    id: "marcas",
+    area: "aparencia",
+    icon: "store",
+    tabs: [],
+    save: "list",
     preview: always("home"),
     anchor: none,
     owner: "B",
@@ -531,7 +542,9 @@ export function panelsOfArea(area: StorefrontAreaId): StorefrontPanelId[] {
   );
 }
 
-export function isStorefrontPanelId(value: unknown): value is StorefrontPanelId {
+export function isStorefrontPanelId(
+  value: unknown,
+): value is StorefrontPanelId {
   return (
     typeof value === "string" &&
     (STOREFRONT_PANEL_IDS as readonly string[]).includes(value)

@@ -66,6 +66,7 @@ import {
   SentScreen,
 } from "./screens/OrderScreens";
 import "../../storefront-store.css";
+import { hasStoreAddress } from "../signals";
 
 /*
  * A PREVIA DA COLUNA DIREITA (SPEC §7) — "Como o cliente ve".
@@ -148,6 +149,13 @@ export default function StorefrontPreview() {
 
   const data = engine.data;
   const live = data.enabled && Boolean(data.slug);
+  // A loja mostrada: a marca aberta no editor, a escolhida aqui, ou a filial.
+  const brandDraft = usePreviewBus((current) => current.brandDraft);
+  const [chosenBrand, setChosenBrand] = useState<string | null>(null);
+  const brands = engine.brands ?? [];
+  const brand =
+    brandDraft ?? brands.find((item) => item.id === chosenBrand) ?? null;
+  const brandId = brand?.id ?? null;
   const published = live ? engine.publishedState : undefined;
   const campaigns = usePreviewCampaigns(
     engine.token,
@@ -161,7 +169,9 @@ export default function StorefrontPreview() {
   const locale = i18n?.language ?? "pt-BR";
 
   const model: PreviewData = useMemo(() => {
-    const catalog = engine.catalog.data;
+    const catalog = engine.catalog.data?.filter(
+      (product) => (product.category?.brandId ?? null) === brandId,
+    );
     const items = previewProducts(catalog, view.newBadgeDays, now);
     const featured = view.featuredCategoryId;
     const sorted = featured
@@ -238,18 +248,22 @@ export default function StorefrontPreview() {
     );
     return {
       view,
-      name: engine.storeName,
-      network: view.networkName,
-      label: view.branchLabel || engine.storeName,
-      logoUrl: view.logoUrl,
-      coverUrl: view.coverUrl,
+      name: brand?.name ?? engine.storeName,
+      network: brand ? null : view.networkName,
+      label: brand?.name ?? (view.branchLabel || engine.storeName),
+      logoUrl: brand ? brand.logoUrl : view.logoUrl,
+      coverUrl: brand ? brand.coverUrl : view.coverUrl,
       coverPosition: coverPosition(view, published),
       open: previewOpenState(hours, now, sim),
       timezone,
       now,
       locale,
       live,
-      ribbon: !data.slug ? "noslug" : !data.enabled ? "offline" : null,
+      ribbon: !hasStoreAddress(data)
+        ? "noslug"
+        : !data.enabled
+          ? "offline"
+          : null,
       caps,
       modes: [
         ...(view.acceptsPickup ? (["pickup"] as const) : []),
@@ -303,6 +317,8 @@ export default function StorefrontPreview() {
     };
   }, [
     engine.catalog.data,
+    brand,
+    brandId,
     engine.coupons.data,
     engine.loyalty.data,
     engine.hours.data,
@@ -349,6 +365,7 @@ export default function StorefrontPreview() {
     : view.theme === "dark" || (view.theme === "auto" && prefersDark());
   const accent =
     testAccent ??
+    (brand?.accentColor && HEX.test(brand.accentColor) ? brand.accentColor : null) ??
     (engine.accentColor && HEX.test(engine.accentColor)
       ? engine.accentColor
       : null);
@@ -436,6 +453,9 @@ export default function StorefrontPreview() {
     <PreviewContext.Provider value={model}>
       <div className="sfx-pv sfv-preview" data-pv-screen={screen}>
         <PreviewControls
+          stores={brands}
+          store={brandDraft?.id ?? chosenBrand}
+          onStore={setChosenBrand}
           profile={profile}
           onProfile={setProfile}
           sim={sim}

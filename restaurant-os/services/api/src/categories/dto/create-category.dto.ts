@@ -13,6 +13,12 @@ import {
 export const CATEGORY_PUBLIC_NOTE_MAX = 160;
 
 export class CreateCategoryDto {
+  /** A marca dona desta secao; nulo ou ausente e a propria filial. */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  brandId?: string | null;
+
   @IsString()
   @MinLength(2)
   name!: string;

@@ -17,6 +17,8 @@ export default {
     },
     store: {
       chooseAddress: "Escolher o endereço",
+      brands_one: "{{count}} marca no ar",
+      brands_other: "{{count}} marcas no ar",
     },
     status: {
       noslug: "Sem endereço",
@@ -140,6 +142,7 @@ export default {
         capa: "Capa",
         nomeLoja: "Nome da loja",
         nomeRede: "Nome da rede",
+        marcas: "Marcas desta filial",
         nomeCurto: "Nome curto da filial",
         frase: "Frase da marca",
         sobre: "Sobre a loja",
@@ -236,6 +239,7 @@ export default {
         capa: "foto imagem topo",
         nomeLoja: "nome",
         nomeRede: "nome marca",
+        marcas: "marcas lojas restaurantes cozinha",
         nomeCurto: "nome filial",
         frase: "slogan descricao",
         sobre: "endereco telefone contato descricao",
@@ -684,10 +688,11 @@ export default {
     steps: {
       endereco: {
         done: "/pedir/{{slug}}",
+        brands: "Marcas com endereço próprio",
         todo: "vira o seu link e o seu QR",
       },
-      logo: { done: "enviado", todo: "sem logo, a loja mostra as iniciais" },
-      capa: { done: "foto escolhida", todo: "a foto grande do topo" },
+      logo: { done: "enviado", brands: "cada marca tem o seu", todo: "sem logo, a loja mostra as iniciais" },
+      capa: { done: "foto escolhida", brands: "cada marca tem o seu", todo: "a foto grande do topo" },
       horarios: {
         done_one: "{{count}} dia com horário",
         done_other: "{{count}} dias com horário",

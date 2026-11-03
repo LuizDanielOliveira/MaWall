@@ -365,7 +365,7 @@ export default function CentralPrintStation({
   // a second status card on every screen — EXCEPT for pending reviews. An
   // uncertain dispatch blocks every automatic print to that printer until a
   // person checks it, and this mount was the only one: until 01/11/2026 the
-  // "Conferir pendências" list rendered nowhere, so one uncertain comanda
+  // "Conferir pendencias" list rendered nowhere, so one uncertain comanda
   // (Caserita, #R-58D3B9) silently stopped the link's automatic printing.
   if (!showControls) {
     if (!bridge || !supported || pending.length === 0) return null;

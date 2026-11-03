@@ -359,7 +359,7 @@ export function PrintButton({
           err instanceof Error &&
           "code" in err &&
           err.code === "DESKTOP_PRINT_BLOCKED";
-        // O motivo real ("Selecione a impressora desta função em
+        // O motivo real ("Selecione a impressora desta funcao em
         // Dispositivos.") vale mais que a frase generica: e ele que diz ao
         // operador o que arrumar.
         const reason =

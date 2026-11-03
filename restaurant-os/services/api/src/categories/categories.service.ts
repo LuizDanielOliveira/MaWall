@@ -58,6 +58,7 @@ export class CategoriesService {
         id: true,
         tenantId: true,
         branchId: true,
+        brandId: true,
         name: true,
         sortOrder: true,
         // Sai na listagem porque é o que a tela usa para mostrar o estado do
@@ -119,6 +120,21 @@ export class CategoriesService {
     return category;
   }
 
+  /** Marca de outra filial e recusa legivel, nao erro de chave estrangeira. */
+  private async ownBrandId(
+    tenantId: string,
+    branchId: string,
+    brandId: string | null | undefined,
+  ) {
+    if (!brandId) return null;
+    const brand = await this.prisma.brand.findFirst({
+      where: { tenantId, branchId, id: brandId },
+      select: { id: true },
+    });
+    if (!brand) throw new BadRequestException('Marca nao encontrada');
+    return brand.id;
+  }
+
   async create(user: JwtPayload, dto: CreateCategoryDto) {
     const branchId = this.getBranchId(user);
     const name = dto.name.trim();
@@ -142,6 +158,7 @@ export class CategoriesService {
       tenantId: user.tenantId,
       branchId,
       name,
+      brandId: await this.ownBrandId(user.tenantId, branchId, dto.brandId),
       sortOrder: dto.sortOrder ?? 0,
       isFeatured: dto.isFeatured ?? false,
       isActive: dto.isActive ?? true,
@@ -206,6 +223,13 @@ export class CategoriesService {
     const data: Prisma.CategoryUncheckedUpdateInput = {};
 
     if (name !== undefined) data.name = name;
+    if (dto.brandId !== undefined) {
+      data.brandId = await this.ownBrandId(
+        user.tenantId,
+        branchId,
+        dto.brandId,
+      );
+    }
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
     if (dto.isFeatured !== undefined) data.isFeatured = dto.isFeatured;
     if (dto.isActive !== undefined) data.isActive = dto.isActive;

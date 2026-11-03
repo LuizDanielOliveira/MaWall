@@ -4,6 +4,7 @@ import { useStorefrontEngine } from "../engine-context";
 import { PanelNote, PanelSection, SwitchRow } from "../panel-kit";
 import { useStorefrontShell } from "../shell-context";
 import { StoreLinkButtons, StoreQr } from "../StoreLinkActions";
+import { hasStoreAddress } from "../signals";
 
 /*
  * Inicio › Situacao da loja (P1, P4): a chave "Loja no ar", a conferencia da
@@ -17,7 +18,7 @@ export function SituacaoPanel() {
   const { data, published } = engine;
   return (
     <div className="sfx-pbody">
-      {data.slug ? (
+      {hasStoreAddress(data) ? (
         <SwitchRow
           field="enabled"
           label={t("settings.storefront.published.label")}
@@ -27,7 +28,7 @@ export function SituacaoPanel() {
               : t("settings.storefront.published.off")
           }
           checked={data.enabled}
-          disabled={!engine.canManage || !data.slug}
+          disabled={!engine.canManage || !hasStoreAddress(data)}
           onChange={(enabled) => engine.update.mutate({ enabled })}
           confirmOff={{
             question: t("storefrontV5.shell.confirm.offline"),
@@ -52,9 +53,11 @@ export function SituacaoPanel() {
         role="status"
       >
         {t(
-          !data.enabled || !data.slug
+          !data.enabled || !hasStoreAddress(data)
             ? "storefrontV5.setup.publicationOff"
-            : published.isError
+            : !data.slug
+              ? "storefrontV5.setup.publicationBrands"
+              : published.isError
               ? "storefrontV5.setup.publicationFailed"
               : published.isFetching
                 ? "storefrontV5.setup.publicationChecking"

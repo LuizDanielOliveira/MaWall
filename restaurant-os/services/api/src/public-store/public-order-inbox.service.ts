@@ -1955,6 +1955,14 @@ export class PublicOrderInboxService
           createdBy: user.sub,
         });
 
+        await this.levarMarcaAoPedido(
+          tx,
+          user.tenantId,
+          branchId,
+          ticket.id,
+          order.orderId,
+        );
+
         if (!routable) return;
 
         await tx.deliveryOrder.create({
@@ -2751,6 +2759,25 @@ export class PublicOrderInboxService
    * mao), o aceite recusa em vez de migrar uma cobranca para uma conta
    * compartilhada — frente de dinheiro que esta onda nao abre.
    */
+  /** O bilhete sabe de qual marca veio; o pedido herda no mesmo commit do aceite. */
+  private async levarMarcaAoPedido(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    ticketId: string,
+    orderId: string,
+  ) {
+    const origem = await tx.publicOrderTicket.findFirst({
+      where: { tenantId, branchId, id: ticketId },
+      select: { brandId: true },
+    });
+    if (!origem?.brandId) return;
+    await tx.order.updateMany({
+      where: { tenantId, branchId, id: orderId },
+      data: { brandId: origem.brandId },
+    });
+  }
+
   private async aceitarNaMesa(
     user: JwtPayload,
     branchId: string,
@@ -2879,6 +2906,14 @@ export class PublicOrderInboxService
               : 'Este pedido ja foi revisado',
           );
         }
+
+        await this.levarMarcaAoPedido(
+          tx,
+          user.tenantId,
+          branchId,
+          ticket.id,
+          order.orderId,
+        );
 
         // A conta da mesa recebe EXATAMENTE o total que o cliente confirmou,
         // ou o aceite nao acontece — mesma regra do outro caminho.

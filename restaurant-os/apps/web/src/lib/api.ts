@@ -2232,7 +2232,14 @@ export type CatalogPublicationPreview = {
  * parceiro NAO processou; desconhecido significa que pode ter processado.
  */
 export type CatalogPublicationOutcome =
-  "PUBLISHED" | "UNCHANGED" | "QUEUED" | "PARTIAL" | "REJECTED" | "RETRYABLE" | "UNKNOWN" | "SKIPPED";
+  | "PUBLISHED"
+  | "UNCHANGED"
+  | "QUEUED"
+  | "PARTIAL"
+  | "REJECTED"
+  | "RETRYABLE"
+  | "UNKNOWN"
+  | "SKIPPED";
 
 export type CatalogPublicationCategoryResult = {
   name: string;
@@ -3699,6 +3706,7 @@ export type User = {
 };
 
 export type Category = {
+  brandId?: string | null;
   publicNote?: string | null;
   isFeatured?: boolean;
   id: string;
@@ -9797,6 +9805,7 @@ export const api = {
     token: string,
     body: {
       publicNote?: string | null;
+      brandId?: string | null;
       isFeatured?: boolean;
       name: string;
       sortOrder?: number;
@@ -9815,6 +9824,7 @@ export const api = {
     id: string,
     body: Partial<{
       publicNote?: string | null;
+      brandId?: string | null;
       isFeatured?: boolean;
       name: string;
       sortOrder: number;
@@ -14892,6 +14902,29 @@ export type StorefrontGradientKey =
   | "flan"
   | "mand"
   | "sea";
+export type StorefrontBrandInput = {
+  name?: string;
+  slug?: string;
+  logoUrl?: string | null;
+  coverUrl?: string | null;
+  description?: string | null;
+  accentColor?: string | null;
+  isActive?: boolean;
+};
+
+export type StorefrontBrand = {
+  id: string;
+  name: string;
+  slug: string | null;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  description: string | null;
+  accentColor: string | null;
+  isActive: boolean;
+  categoryCount: number;
+  createdAt: string;
+};
+
 export type StorefrontBannerInput = {
   title: string;
   eyebrow?: string | null;
@@ -15129,6 +15162,8 @@ export type StorefrontPublishedState = {
 
 export type StorefrontConfig = StorefrontCaps &
   StorefrontV5ConfigInput & {
+    /** Marcas ligadas com endereco proprio; ausente em API anterior. */
+    brandStoreCount?: number;
     rating: { average: number | null; count: number };
     activeTableQrCount: number;
     freeDeliveryAboveCents: number | null;

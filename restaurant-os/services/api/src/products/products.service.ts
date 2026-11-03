@@ -212,6 +212,7 @@ export class ProductsService {
         category: {
           select: {
             id: true,
+            brandId: true,
             name: true,
             sortOrder: true,
             isActive: true,

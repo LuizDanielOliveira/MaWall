@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { api, type Product, type ProductInput } from "../../lib/api";
+import { storefrontAdminApi } from "../../lib/storefront-admin-api";
 import {
   deriveRemoteDataState,
   oldestRemoteUpdate,
@@ -94,6 +95,7 @@ function MenuWorkspace({
   canManage,
   canViewInventory,
   canManageInventory,
+  canManageBrands = false,
   realtimeActive,
   onRemoteStateChange,
 }: {
@@ -102,6 +104,8 @@ function MenuWorkspace({
   canManage: boolean;
   canViewInventory: boolean;
   canManageInventory: boolean;
+  /** Quem gere a filial escolhe a marca da categoria; os outros nem veem o campo. */
+  canManageBrands?: boolean;
   realtimeActive: boolean;
   onRemoteStateChange?: (
     state: ReturnType<typeof deriveRemoteDataState>,
@@ -183,6 +187,12 @@ function MenuWorkspace({
       restoredDraft.panel.category
         ? "always"
         : undefined,
+  });
+
+  const brandsQuery = useQuery({
+    queryKey: ["storefront-brands"],
+    queryFn: () => storefrontAdminApi.brands(token as string),
+    enabled: Boolean(token && canManage && canManageBrands),
   });
 
   const stationsQuery = useQuery({
@@ -398,6 +408,7 @@ function MenuWorkspace({
     sortOrder: number;
     isActive: boolean;
     publicNote: string | null;
+    brandId?: string | null;
     isFeatured: boolean;
   }) {
     const signal = formRequests.current.signal;
@@ -1005,6 +1016,7 @@ function MenuWorkspace({
                         }
                         saveBlockedReason={restoreBlockedReason}
                         category={panel.category}
+                        brands={brandsQuery.data}
                         saving={saving}
                         onSave={saveCategory}
                         onCancel={() =>
