@@ -363,6 +363,9 @@ function KdsTicketCardView({
             <strong className="kds-ticket-code">{vm.code}</strong>
             <Eye size={14} aria-hidden="true" />
           </button>
+          {vm.brandName ? (
+            <span className="kds-ticket-brand">{vm.brandName}</span>
+          ) : null}
           <span className="kds-ticket-table">{vm.tableLabel}</span>
           {zone && (
             <span className="kds-ticket-state">

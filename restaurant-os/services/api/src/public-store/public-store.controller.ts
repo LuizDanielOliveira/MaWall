@@ -625,7 +625,7 @@ export class PublicStoreController {
       timezone: store.timezone,
       // A cor da filial atravessa para a página pública: o link é da marca do
       // restaurante, não da nossa.
-      accentColor: settings?.accentColor ?? null,
+      accentColor: store.brandAccentColor ?? settings?.accentColor ?? null,
       /*
        * O TEMA — decisão da marca, não do aparelho do cliente.
        *

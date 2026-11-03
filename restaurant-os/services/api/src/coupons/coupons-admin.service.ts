@@ -41,6 +41,7 @@ const ADMIN_COUPON_FIELDS = {
   // recompensa do clube presa a uma conta e do cliente, e a lista do dono nao
   // e o lugar de ver a quem cada resgate pertence.
   isPublic: true,
+  brandId: true,
   isWelcome: true,
   firstOrderOnly: true,
   headline: true,
@@ -68,6 +69,7 @@ export type CouponSummary = {
   appliesToDelivery: boolean;
   isPublic: boolean;
   isWelcome: boolean;
+  brandId: string | null;
   firstOrderOnly: boolean;
   headline: string | null;
   description: string | null;
@@ -298,6 +300,7 @@ export class CouponsAdminService {
           appliesToDelivery: draft.appliesToDelivery,
           isPublic: draft.isPublic,
           isWelcome: draft.isWelcome,
+          brandId: dto.brandId ?? null,
           firstOrderOnly: draft.firstOrderOnly,
           headline: draft.headline,
           description: draft.description,
@@ -422,6 +425,7 @@ export class CouponsAdminService {
           appliesToDelivery: draft.appliesToDelivery,
           isPublic: draft.isPublic,
           isWelcome: draft.isWelcome,
+          ...(dto.brandId === undefined ? {} : { brandId: dto.brandId }),
           firstOrderOnly: draft.firstOrderOnly,
           headline: draft.headline,
           description: draft.description,
@@ -630,6 +634,7 @@ function summarize(coupon: AdminCouponRow, now: Date): CouponSummary {
     appliesToDelivery: coupon.appliesToDelivery,
     isPublic: coupon.isPublic,
     isWelcome: coupon.isWelcome,
+    brandId: coupon.brandId ?? null,
     firstOrderOnly: coupon.firstOrderOnly,
     headline: coupon.headline,
     description: coupon.description,
@@ -668,6 +673,7 @@ function auditShape(coupon: AdminCouponRow) {
     appliesToDelivery: coupon.appliesToDelivery,
     isPublic: coupon.isPublic,
     isWelcome: coupon.isWelcome,
+    brandId: coupon.brandId ?? null,
     firstOrderOnly: coupon.firstOrderOnly,
     headline: coupon.headline,
     description: coupon.description,

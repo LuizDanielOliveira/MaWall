@@ -15,6 +15,7 @@ import {
   type StoreStatus,
 } from "../signals";
 import { statusText } from "../status-text";
+import { hasStoreAddress } from "../signals";
 
 /*
  * A LINHA DE CADA CARTAO NO CELULAR (SPEC §2, "area → ate 6 cartoes de 64-76
@@ -73,11 +74,15 @@ export function panelSummary(
     t(`storefrontV5.shell.values.${key}`, params);
   switch (panel) {
     case "situacao":
-      return value(!data.slug ? "noAddress" : data.enabled ? "live" : "offAir");
+      return value(
+        !hasStoreAddress(data) ? "noAddress" : data.enabled ? "live" : "offAir",
+      );
     case "pronta":
       return value("essentials", { done: context.essentialsDone });
     case "marca":
       return m(data.logoUrl && data.coverUrl ? "photosDone" : "photosMissing");
+    case "marcas":
+      return t("storefrontV5.panels.marcas.where");
     case "sobre":
       return data.contactPhone?.trim() || m("noPhone");
     case "cor":

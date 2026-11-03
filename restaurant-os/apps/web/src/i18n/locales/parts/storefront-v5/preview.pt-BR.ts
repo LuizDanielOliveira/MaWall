@@ -23,6 +23,8 @@ export default {
       notfound: "Quem abre o link agora",
     },
     ctl: {
+      storeLabel: "Qual loja ver na prévia",
+      storeBranch: "Loja da filial",
       profileLabel: "Quem está olhando",
       profile: { guest: "Visitante novo, sem conta", member: "Cliente com conta" },
       profileShort: { guest: "Visitante novo", member: "Com conta" },

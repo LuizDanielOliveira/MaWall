@@ -68,7 +68,17 @@ export type CouponIntent =
   | { kind: "new"; welcome: boolean }
   | { kind: "edit"; id: string };
 
+/** A marca aberta no editor: a previa mostra a loja dela enquanto se digita. */
+export type PreviewBrandDraft = {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  accentColor: string | null;
+};
+
 export type PreviewBusState = {
+  brandDraft: PreviewBrandDraft | null;
   welcomeStep: WelcomeTestStep;
   couponDraft: PreviewCouponDraft | null;
   loyaltyDraft: StorefrontLoyaltyInput | null;
@@ -77,6 +87,7 @@ export type PreviewBusState = {
 };
 
 const INITIAL: PreviewBusState = {
+  brandDraft: null,
   welcomeStep: "popup",
   couponDraft: null,
   loyaltyDraft: null,

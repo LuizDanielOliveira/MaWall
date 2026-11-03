@@ -20,6 +20,8 @@ import {
 import { useTranslation } from "react-i18next";
 import { api, type OrderChannel, type Product } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { useBrandLens } from "../../lib/brand-lens";
+import { productInBrand } from "../../lib/brand-lens-scope";
 import { formatCurrency, getActiveFormatting } from "../../ui/formatters";
 import { ProductChoiceDialog } from "../modifiers/ProductChoiceDialog";
 import {
@@ -81,10 +83,14 @@ export function NewOrderIntakeModal({
     queryFn: () => api.products(token, { isActive: true }),
     enabled: Boolean(channel),
   });
+  const { activeBrandId } = useBrandLens();
   const products = useMemo(
     () =>
-      (productsQuery.data ?? []).filter(productIsSellable),
-    [productsQuery.data],
+      (productsQuery.data ?? []).filter(
+        (product) =>
+          productIsSellable(product) && productInBrand(product, activeBrandId),
+      ),
+    [activeBrandId, productsQuery.data],
   );
   const filtered = useMemo(() => {
     const normalized = search.trim().toLocaleLowerCase(locale);
@@ -103,6 +109,7 @@ export function NewOrderIntakeModal({
     mutationFn: () =>
       api.createDirectOrder(token, {
         channel: channel as DirectChannel,
+        ...(activeBrandId ? { brandId: activeBrandId } : {}),
         customerName: customerName.trim() || undefined,
         customerPhone: phone.trim() || undefined,
         fulfillmentNote: note.trim() || undefined,

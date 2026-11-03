@@ -345,6 +345,7 @@ export class OrdersController {
       handler: () =>
         this.directOrders.create(user, {
           channel,
+          ...(dto.brandId ? { brandId: dto.brandId } : {}),
           customerName: dto.customerName,
           customerPhone: dto.customerPhone,
           fulfillmentNote: dto.fulfillmentNote,

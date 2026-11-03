@@ -47,7 +47,7 @@ test("every panel of the registry has an area, a component file and valid previe
   const registry = read("../components/settings/storefront/panels/registry.ts");
   // 32 no desenho; o de "Codigos por SMS" saiu com o SMS (decisao do dono de
   // 02/10/2026, D-R3-1).
-  assert.equal(areas.STOREFRONT_PANEL_IDS.length, 31, "o desenho tem 31 paineis");
+  assert.equal(areas.STOREFRONT_PANEL_IDS.length, 32, "o desenho tem 32 paineis");
   for (const id of areas.STOREFRONT_PANEL_IDS) {
     const def = areas.STOREFRONT_PANELS[id];
     assert.equal(def.id, id);
@@ -97,10 +97,11 @@ test("every index entry opens a panel and a tab that exist", () => {
   const entries = settingsIndexEntries();
   // Os 88 ajustes do desenho (SPEC §3): 6 no Inicio, 12 em Aparencia, 11 no
   // Cardapio, 16 em Pedidos, 11 em Pagamentos, 18 em Clientes, 14 em Avancado
-  // — menos "Codigos por SMS", que saiu com o SMS (D-R3-1, 02/10/2026): 87.
-  assert.equal(entries.length, 87, `${entries.length} entradas`);
+  // — menos "Codigos por SMS", que saiu com o SMS (D-R3-1, 02/10/2026) e mais
+  // "Marcas desta filial" em Aparencia: 88.
+  assert.equal(entries.length, 88, `${entries.length} entradas`);
   const perArea = Object.fromEntries(areas.STOREFRONT_AREA_IDS.map((area) => [area, entries.filter((entry) => entry.area === area).length]));
-  assert.deepEqual(perArea, { inicio: 6, aparencia: 12, vitrine: 11, pedidos: 16, pagamentos: 11, clientes: 18, avancado: 13 });
+  assert.deepEqual(perArea, { inicio: 6, aparencia: 13, vitrine: 11, pedidos: 16, pagamentos: 11, clientes: 18, avancado: 13 });
   const keys = new Set();
   for (const entry of entries) {
     assert.ok(!keys.has(entry.key), `entrada repetida ${entry.key}`); keys.add(entry.key);

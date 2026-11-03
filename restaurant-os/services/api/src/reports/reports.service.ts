@@ -29,7 +29,7 @@ import { PrismaService } from '../database/prisma.service';
 import { readBranchRegionalization } from '../settings/branch-regionalization';
 import { caixaEsperadoCents } from './caixa-esperado';
 import { readPaymentReversals } from '../payments/payment-reversal-report';
-import { ReportQueryDto } from './dto/report-query.dto';
+import { BrandReportQueryDto, ReportQueryDto } from './dto/report-query.dto';
 
 type Range = {
   start: Date;
@@ -874,7 +874,7 @@ export class ReportsService {
 
   // ---- Products & categories --------------------------------------------
 
-  async products(user: JwtPayload, query: ReportQueryDto) {
+  async products(user: JwtPayload, query: BrandReportQueryDto) {
     const branchId = this.getBranchId(user);
     const range = await this.resolveRange(user, query);
     const items = await this.prisma.orderItem.findMany({
@@ -882,6 +882,7 @@ export class ReportsService {
         tenantId: user.tenantId,
         branchId,
         order: {
+          ...(query.brandId ? { brandId: query.brandId } : {}),
           session: { bill: { ...CLOSED_BILL, closedAt: this.between(range) } },
         },
       },
@@ -978,7 +979,7 @@ export class ReportsService {
     return { period: { from: range.from, to: range.to }, products: rows };
   }
 
-  async categories(user: JwtPayload, query: ReportQueryDto) {
+  async categories(user: JwtPayload, query: BrandReportQueryDto) {
     const data = await this.products(user, query);
     const map = new Map<
       string,
@@ -1899,7 +1900,7 @@ export class ReportsService {
    * Corta pelo `createdAt` do pedido, nao pelo fechamento da conta, pelo mesmo
    * motivo: e o unico marco temporal que os tres canais compartilham.
    */
-  async channels(user: JwtPayload, query: ReportQueryDto) {
+  async channels(user: JwtPayload, query: BrandReportQueryDto) {
     const branchId = this.getBranchId(user);
     const range = await this.resolveRange(user, query);
 
@@ -1908,10 +1909,12 @@ export class ReportsService {
         tenantId: user.tenantId,
         branchId,
         createdAt: this.between(range),
+        ...(query.brandId ? { brandId: query.brandId } : {}),
         // Cancelado nao e venda, mas e contado a parte: a taxa de recusa por
         // canal e um numero operacional que o dono precisa ver.
       },
       select: {
+        brand: { select: { id: true, name: true } },
         id: true,
         origin: true,
         channel: true,
@@ -2028,6 +2031,29 @@ export class ReportsService {
       buckets.set(origin, created);
       return created;
     };
+
+    const vendasPorMarca = new Map<
+      string,
+      { brandId: string; name: string; orders: number; totalCents: number }
+    >();
+    const semMarca = { orders: 0, totalCents: 0 };
+    for (const order of orders) {
+      if (order.status === OrderStatus.CANCELLED) continue;
+      if (!order.brand) {
+        semMarca.orders += 1;
+        semMarca.totalCents += order.totalCents ?? 0;
+        continue;
+      }
+      const linha = vendasPorMarca.get(order.brand.id) ?? {
+        brandId: order.brand.id,
+        name: order.brand.name,
+        orders: 0,
+        totalCents: 0,
+      };
+      linha.orders += 1;
+      linha.totalCents += order.totalCents ?? 0;
+      vendasPorMarca.set(order.brand.id, linha);
+    }
 
     for (const order of orders) {
       const bucket = bucketFor(order.origin);
@@ -2198,6 +2224,10 @@ export class ReportsService {
 
     const totalRevenue = rows.reduce((sum, row) => sum + row.revenueCents, 0);
     return {
+      byBrand: [...vendasPorMarca.values()].sort(
+        (a, b) => b.totalCents - a.totalCents,
+      ),
+      withoutBrand: semMarca,
       period: { from: range.from, to: range.to },
       totals: {
         orders: rows.reduce((sum, row) => sum + row.orders, 0),

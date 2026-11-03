@@ -1324,6 +1324,8 @@ export class CourierLinkService {
       planRow,
       tickets,
       bills,
+      brandOrders,
+      brands,
       door,
       incidents,
     } = snapshot;
@@ -1338,6 +1340,10 @@ export class CourierLinkService {
 
     const ticketByOrder = new Map(tickets.map((row) => [row.orderId, row]));
     const billByOrder = new Map(bills.map((row) => [row.orderId, row]));
+    const brandNameOf = new Map(brands.map((row) => [row.id, row.name]));
+    const brandByOrder = new Map(
+      brandOrders.map((row) => [row.id, brandNameOf.get(row.brandId ?? '')]),
+    );
 
     /*
      * UMA SAIDA FISICA NA TELA (3.4, V3-RUN01): as paradas da corrida ativa —
@@ -1371,7 +1377,11 @@ export class CourierLinkService {
         code: stop.code,
         sequence: stop.sequence,
         status: stop.status,
-        customerName: stop.customerName,
+        // O portal tem teto exato de JS: a marca vai no texto que ele ja mostra.
+        customerName:
+          row?.orderId && brandByOrder.get(row.orderId)
+            ? `${stop.customerName} · ${brandByOrder.get(row.orderId)}`
+            : stop.customerName,
         address: stop.addressLine,
         neighborhood: stop.neighborhood,
         phone: stop.phone,
@@ -1738,9 +1748,9 @@ export class CourierLinkService {
         const orderIds = active
           .map((row) => row.orderId)
           .filter((value): value is string => value !== null);
-        const [tickets, bills] =
+        const [tickets, bills, brandOrders, brands] =
           orderIds.length === 0
-            ? [[], []]
+            ? [[], [], [], []]
             : await Promise.all([
                 tx.publicOrderTicket.findMany({
                   where: {
@@ -1757,6 +1767,19 @@ export class CourierLinkService {
                     orderId: { in: orderIds },
                   },
                   select: COURIER_PORTAL_BILL_SELECT,
+                }),
+                tx.order.findMany({
+                  where: {
+                    tenantId: run.tenantId,
+                    branchId: run.branchId,
+                    id: { in: orderIds },
+                    brandId: { not: null },
+                  },
+                  select: { id: true, brandId: true },
+                }),
+                tx.brand.findMany({
+                  where: { tenantId: run.tenantId, branchId: run.branchId },
+                  select: { id: true, name: true },
                 }),
               ]);
         /*
@@ -1801,6 +1824,8 @@ export class CourierLinkService {
           planRow,
           tickets,
           bills,
+          brandOrders,
+          brands,
           door,
           incidents,
         };

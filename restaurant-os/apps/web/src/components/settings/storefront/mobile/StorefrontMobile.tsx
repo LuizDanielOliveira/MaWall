@@ -38,7 +38,7 @@ import { useStorePause } from "../home/use-pause";
 import type { SettingsValueContext } from "../index/settings-index";
 import { SaveSummary } from "../SaveSummary";
 import { useStorefrontShell } from "../shell-context";
-import { areaIssues, essentials, storeStatus } from "../signals";
+import { hasStoreAddress, areaIssues, essentials, storeStatus } from "../signals";
 import { StorefrontIcon } from "../storefront-icons";
 import { statusText, useNow } from "../status-text";
 import { Crumb } from "../StorefrontNav";
@@ -254,7 +254,7 @@ function MobileHero({ air }: { air: ReturnType<typeof useAirSwitch> }) {
           aria-hidden="true"
         />
         <span className="sfx-hero__line">{line}</span>
-        {data.slug ? <AirToggle air={air} short /> : null}
+        {hasStoreAddress(data) ? <AirToggle air={air} short /> : null}
       </div>
       {air.asking ? (
         <AirConfirm air={air} />
@@ -274,6 +274,16 @@ function MobileHero({ air }: { air: ReturnType<typeof useAirSwitch> }) {
                 <span className="sfx-link__pre">…/pedir/</span>
                 <strong>{data.slug}</strong>
               </a>
+            ) : (data.brandStoreCount ?? 0) > 0 ? (
+              <button
+                type="button"
+                className="sfx-btn sfx-mhero__noslug"
+                onClick={() => shell.openPanel("marcas")}
+              >
+                {t("storefrontV5.shell.store.brands", {
+                  count: data.brandStoreCount,
+                })}
+              </button>
             ) : (
               <button
                 type="button"

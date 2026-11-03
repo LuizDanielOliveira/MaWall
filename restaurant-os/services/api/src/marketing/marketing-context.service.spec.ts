@@ -160,7 +160,7 @@ describe('marketing public context', () => {
   it('uses scoped public-menu prices, product type, regionalization and explicit economic limits', async () => {
     const { service, prisma, menu } = fixture('https://example.com');
     const { context } = await service.load(scope);
-    expect(menu.build).toHaveBeenCalledWith(scope);
+    expect(menu.build).toHaveBeenCalledWith({ ...scope, allBrands: true });
     expect(prisma.product.findMany).toHaveBeenCalledWith({
       where: { ...scope, id: { in: ['product-a'] } },
       select: { id: true, type: true },

@@ -40,8 +40,6 @@ export function AparenciaCards() {
     <div className="sfx-board sfx-board--aparencia">
       <SummaryCard
         panel="marca"
-        span={2}
-        statusInHead
         status={
           logo && cover ? (
             <span className="sfx-pill sfx-pill--ok">
@@ -111,6 +109,11 @@ export function AparenciaCards() {
           ) : null}
         </div>
       </SummaryCard>
+      <SummaryCard
+        panel="marcas"
+        value={t("storefrontV5.cards.marcas.value")}
+        brief={t("storefrontV5.cards.marcas.value")}
+      />
 
       <SummaryCard
         panel="sobre"

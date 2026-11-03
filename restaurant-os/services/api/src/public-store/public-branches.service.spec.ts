@@ -207,6 +207,7 @@ describe('PublicBranchesService.publicCoupons (S-05)', () => {
         where: {
           tenantId: 'tenant-1',
           branchId: 'branch-a',
+          brandId: null,
           isPublic: true,
           active: true,
           storeCustomerAccountId: null,

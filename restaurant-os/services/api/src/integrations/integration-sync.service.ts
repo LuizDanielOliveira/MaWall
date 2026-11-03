@@ -2746,7 +2746,12 @@ export class IntegrationSyncService {
    * Falha aqui nao derruba o sync — a pendencia e diagnostico, nao dado.
    */
   private async recordUnavailableOrders(
-    connection: { id: string; tenantId: string; branchId: string },
+    connection: {
+      id: string;
+      tenantId: string;
+      branchId: string;
+      brandId?: string | null;
+    },
     executionRevision: number,
     raw: unknown,
   ) {
@@ -3151,7 +3156,12 @@ export class IntegrationSyncService {
    * tenta a promocao de novo (o metodo e idempotente).
    */
   private async promotePartnerConfirmed(
-    connection: { id: string; tenantId: string; branchId: string },
+    connection: {
+      id: string;
+      tenantId: string;
+      branchId: string;
+      brandId?: string | null;
+    },
     orderIds: readonly string[],
   ) {
     if (!this.channelOrderReview) return;
@@ -4689,7 +4699,12 @@ async function raiseCancellationRefusedIssue(
 
 async function winningRecordsForEntity(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   adapterVersion: number,
   executionRevision: number,
   entityType: IntegrationEntityType,
@@ -4845,7 +4860,12 @@ function merchantRefFromConfig(config: unknown, connectionId: string): string {
  */
 export async function applyChannelLogisticsEvents(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   rawEvents: unknown,
   updatedSink?: string[],
 ) {
@@ -5005,7 +5025,12 @@ export async function loadKnownExternalIds(
  */
 export async function applyChannelOrderStatusEvents(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   rawEvents: unknown,
   input: {
     executionRevision: number;
@@ -5272,7 +5297,12 @@ export type ChannelDisputeAnnouncement = {
  */
 export async function applyChannelDisputeEvents(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   rawEvents: unknown,
   announcements?: ChannelDisputeAnnouncement[],
 ) {
@@ -5418,7 +5448,12 @@ export async function applyChannelDisputeEvents(
  */
 export async function linkChannelOrders(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   records: MaterializedRecord[],
   // A revisao vem do run, nunca fixa. Toda linha filha precisa bater com a
   // revisao corrente da conexao — um valor arbitrario aqui era recusado com
@@ -5939,7 +5974,12 @@ export async function linkChannelOrders(
  */
 async function materializePendingLinks(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   input: {
     merchantRef: string;
     decision: AuthorityDecision;
@@ -6155,7 +6195,12 @@ export function buildChannelFulfillmentNote(
  */
 export async function loadProductMappings(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
 ) {
   const rows = await tx.integrationMapping.findMany({
     where: {
@@ -6394,7 +6439,12 @@ type PartnerOrderStatusInput = {
  */
 export async function applyPartnerOrderStatus(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   input: PartnerOrderStatusInput,
   updatedSink?: string[],
   partnerConfirmedSink?: string[],
@@ -6718,7 +6768,12 @@ export async function applyPartnerOrderStatus(
  */
 async function raiseTerminalDivergenceIssue(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   input: {
     externalId: string;
     orderId: string;
@@ -6768,7 +6823,12 @@ async function raiseTerminalDivergenceIssue(
  */
 async function raiseChannelOrderIssue(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   input: {
     issueType: string;
     severity: 'CRITICAL' | 'WARNING';
@@ -6859,7 +6919,12 @@ export type PartnerCancellationEffects = {
  */
 async function settlePartnerCancellation(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   input: {
     orderId: string;
     externalId: string;
@@ -6988,7 +7053,12 @@ async function settlePartnerCancellation(
 
 export async function raiseProductMappingIssues(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   input: {
     externalOrderId: string;
     missing: MissingProductMapping[];
@@ -7079,7 +7149,12 @@ export async function raiseProductMappingIssues(
  */
 async function writeChannelOrder(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   input: {
     plan: MaterializationPlan;
     decision: AuthorityDecision;
@@ -7143,6 +7218,7 @@ async function writeChannelOrder(
     data: {
       tenantId: connection.tenantId,
       branchId: connection.branchId,
+      brandId: connection.brandId ?? null,
       channel: plan.order.channel,
       // Origem COMERCIAL, separada da forma de atendimento. `originRef` guarda
       // o identificador do parceiro: e por ele que se casa este pedido com o
@@ -7378,7 +7454,12 @@ async function writeChannelOrder(
 
 async function materializeFiscalRecords(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   records: MaterializedRecord[],
   adapterVersion: number,
   executionRevision: number,
@@ -7411,7 +7492,12 @@ async function materializeFiscalRecords(
 
 async function upsertFiscalMirror(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   record: CanonicalRecord,
   sourceChecksum: string,
   adapterVersion: number,
@@ -7565,7 +7651,12 @@ export async function assertRunOwned(
 
 async function lockConnectionRow(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
 ) {
   return tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
     SELECT "id"
@@ -7631,7 +7722,12 @@ async function confirmMerchantAuthorizationWithin(
 
 async function assertConnectionRevision(
   tx: Prisma.TransactionClient,
-  connection: { id: string; tenantId: string; branchId: string },
+  connection: {
+    id: string;
+    tenantId: string;
+    branchId: string;
+    brandId?: string | null;
+  },
   adapterVersion: number,
   executionRevision: number,
   webhookSecretRevision?: number,

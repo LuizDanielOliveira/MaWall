@@ -74,6 +74,7 @@ import {
 } from './catalog-publication-command';
 import { findCatalogResourceBlocker } from './catalog-publication-journal-state';
 import { recordCatalogAcceptance } from './catalog-command-settlement';
+import { connectionProductScope } from './connection-brand';
 
 /**
  * Publicacao do nosso cardapio no catalogo do parceiro.
@@ -2256,13 +2257,18 @@ export class CatalogPublicationService {
    */
   private async loadMenu(
     scope: { tenantId: string; branchId: string },
-    connection: { id: string; executionRevision: number },
+    connection: {
+      id: string;
+      executionRevision: number;
+      brandId?: string | null;
+    },
   ) {
     const rows = await this.prisma.product.findMany({
       where: {
         tenantId: scope.tenantId,
         branchId: scope.branchId,
         isActive: true,
+        ...connectionProductScope(connection.brandId),
       },
       // ORDENACAO EXPLICITA E OBRIGATORIA: o fingerprint e sensivel a ordem de
       // array. Sem isto, preview e publish gerariam assinaturas diferentes para

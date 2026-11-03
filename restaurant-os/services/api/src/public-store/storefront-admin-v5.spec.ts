@@ -87,6 +87,7 @@ function montar(
       findUnique: jest.fn().mockResolvedValue({ publicNetworkName: null }),
       update: jest.fn().mockResolvedValue({}),
     },
+    brand: { count: jest.fn().mockResolvedValue(0) },
     branchStorefrontSlug: {
       findMany: jest.fn().mockResolvedValue([]),
       count: jest.fn().mockResolvedValue(1),

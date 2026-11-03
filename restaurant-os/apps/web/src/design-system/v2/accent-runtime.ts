@@ -224,7 +224,23 @@ export const ACCENT_PRESETS: Array<{ id: string; hex: string }> = [
  * Aplica (ou remove) a cor do sistema. Idempotente — pode ser chamado a cada
  * render/save. hex null/vazio/inválido → volta ao coral padrão.
  */
+let branchAccent: string | null = null;
+let brandAccent: string | null = null;
+
+/** A cor da filial. Com marca ativa, a da marca continua pintada por cima. */
 export function applyAccentColor(hex: string | null | undefined): void {
+  branchAccent = hex ?? null;
+  previewAccentColor(brandAccent ?? branchAccent);
+}
+
+/** A cor da marca ativa no painel; `null` volta para a cor da filial. */
+export function applyBrandAccent(hex: string | null | undefined): void {
+  brandAccent = hex ?? null;
+  previewAccentColor(brandAccent ?? branchAccent);
+}
+
+/** Previa do painel de cor: mostra a escolha mesmo com marca ativa. */
+export function previewAccentColor(hex: string | null | undefined): void {
   if (typeof document === "undefined") return;
   const base = hex ? parseHex(hex) : null;
   if (!base) {

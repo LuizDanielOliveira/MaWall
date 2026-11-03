@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useStorefrontEngine } from "../engine-context";
+import { hasStoreAddress } from "../signals";
 
 /*
  * A CHAVE "LOJA NO AR" DO INICIO (computador e celular), num lugar so.
@@ -27,7 +28,10 @@ export function useAirSwitch() {
     enabled,
     asking,
     keep,
-    disabled: !engine.canManage || engine.update.isPending || !engine.data.slug,
+    disabled:
+      !engine.canManage ||
+      engine.update.isPending ||
+      !hasStoreAddress(engine.data),
     onToggle(value: boolean) {
       if (!value) {
         setAsking(true);

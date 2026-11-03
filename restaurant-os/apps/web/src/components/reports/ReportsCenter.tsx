@@ -52,6 +52,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useBrandLens } from "../../lib/brand-lens";
 import { ChannelReviewsPanel } from "../integrations/ChannelReviewsPanel";
 import { GatewayPanel, GatewayStatementSection } from "./GatewayPanel";
 import {
@@ -207,9 +208,20 @@ export function ReportsCenter({ token, canView, canExport, onRemoteStateChange }
   const validation = validateReportRange(range);
   const openPeriod = range.to >= dayKey;
   const autoRefresh = live && openPeriod;
+  // So o que nasce do pedido responde por marca; conta, caixa e estoque sao da
+  // operacao inteira, e a tela diz isso em vez de mostrar numero pela metade.
+  const { activeBrand, activeBrandId } = useBrandLens();
+  const reportBrandId =
+    activeBrandId && (tab === "channels" || tab === "products")
+      ? activeBrandId
+      : null;
   const query = useQuery({
-    queryKey: ["report", tab, range.from, range.to],
-    queryFn: () => fetchReport(token as string, tab, range),
+    queryKey: ["report", tab, range.from, range.to, ...(reportBrandId ? [reportBrandId] : [])],
+    queryFn: () =>
+      fetchReport(token as string, tab, {
+        ...range,
+        ...(reportBrandId ? { brandId: reportBrandId } : {}),
+      }),
     enabled: Boolean(token && canView && validation.valid),
     refetchInterval: autoRefresh ? LIVE_REFRESH_MS : false,
     refetchIntervalInBackground: false,
@@ -317,6 +329,13 @@ export function ReportsCenter({ token, canView, canExport, onRemoteStateChange }
           </div>
         </aside>
         <section className="rep-content" aria-labelledby="report-view-title">
+          {activeBrand ? (
+            <p className="rep-brand-scope">
+              {reportBrandId
+                ? translate("shell.brand.reportBrand", { name: activeBrand.name })
+                : translate("shell.brand.reportWhole")}
+            </p>
+          ) : null}
           <header className="rep-view-heading no-print"><div><h2 id="report-view-title">{active && translate(active.labelKey)}</h2><p>{translate("reports.explorer.descriptions." + tab)}</p></div>
             {(tab === "day" || tab === "overview") && <label className="rep-compare-toggle"><input type="checkbox" checked={compare} onChange={(event) => setCompare(event.target.checked)} />{translate("reports.explorer.compare")}</label>}
           </header>
@@ -1561,6 +1580,27 @@ function ChannelsPanel({ d }: { d: ReportData["channels"] }) {
 
   return (
     <>
+      {d.byBrand?.length ? (
+        <section className="rep-brand-sales" aria-label={t("reports.channels.byBrand")}>
+          <h3>{t("reports.channels.byBrand")}</h3>
+          <ul>
+            {d.byBrand.map((brand) => (
+              <li key={brand.brandId}>
+                <strong>{brand.name}</strong>
+                <span>{t("reports.channels.brandOrders", { count: brand.orders })}</span>
+                <b>{money(brand.totalCents)}</b>
+              </li>
+            ))}
+            {d.withoutBrand?.orders ? (
+              <li>
+                <strong>{t("reports.channels.noBrand")}</strong>
+                <span>{t("reports.channels.brandOrders", { count: d.withoutBrand.orders })}</span>
+                <b>{money(d.withoutBrand.totalCents)}</b>
+              </li>
+            ) : null}
+          </ul>
+        </section>
+      ) : null}
       {missingCommission > 0 && (
         <div className="rep-channels-warning" role="alert">
           <AlertTriangle size={15} aria-hidden="true" />
@@ -2044,7 +2084,11 @@ function fallbackOverviewDiagnostics(
   };
 }
 
-function fetchReport(token: string, tab: Tab, range: ReportRange): Promise<unknown> {
+function fetchReport(
+  token: string,
+  tab: Tab,
+  range: ReportRange & { brandId?: string },
+): Promise<unknown> {
   switch (tab) {
     // "O dia" e "Perguntar" leem a MESMA visao geral que a aba "overview":
     // nenhuma consulta nova ao servidor para uma leitura nova na tela. As

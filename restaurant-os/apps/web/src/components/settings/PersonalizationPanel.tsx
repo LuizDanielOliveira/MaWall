@@ -7,6 +7,7 @@ import {
   ACCENT_PRESETS,
   DEFAULT_ACCENT,
   applyAccentColor,
+  previewAccentColor,
   derivePreview,
 } from "../../design-system/v2/accent-runtime";
 import { useToast } from "../../ui/components";
@@ -52,7 +53,7 @@ export function PersonalizationPanel({
 
   // Preview ao vivo da cor escolhida; restaura o valor salvo ao sair.
   useEffect(() => {
-    applyAccentColor(draft);
+    previewAccentColor(draft);
     return () => applyAccentColor(savedRef.current);
   }, [draft]);
 

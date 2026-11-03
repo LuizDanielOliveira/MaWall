@@ -17,6 +17,8 @@ export function CategoryForm(props: ComponentProps<typeof CategoryFormEditor>) {
 
 function CategoryFormEditor({
   category,
+  brands = [],
+  activeBrandId = null,
   saving,
   onSave,
   onCancel,
@@ -26,6 +28,10 @@ function CategoryFormEditor({
   saveBlockedReason,
 }: {
   category: Category | null;
+  /** As marcas da filial; sem nenhuma, o campo nem aparece. */
+  brands?: Array<{ id: string; name: string }>;
+  /** Categoria nova nasce na marca ativa; sem marca ativa, em todas. */
+  activeBrandId?: string | null;
   saving: boolean;
   onSave: (input: {
     name: string;
@@ -33,6 +39,7 @@ function CategoryFormEditor({
     isActive: boolean;
     publicNote: string | null;
     isFeatured: boolean;
+    brandId?: string | null;
   }) => Promise<boolean>;
   onCancel: () => void;
   responsiveDialog?: boolean;
@@ -50,9 +57,16 @@ function CategoryFormEditor({
     isActive: category?.isActive ?? true,
     publicNote: category?.publicNote ?? "",
     isFeatured: category?.isFeatured ?? false,
+    brandIds: category
+      ? (category.brands ?? []).map((link) => link.brandId)
+      : activeBrandId
+        ? [activeBrandId]
+        : brands.map((brand) => brand.id),
   }), draft, onDraftChange);
   useMenuEditorGuard(dirty, saving);
   const { name, sortOrder, isActive, publicNote, isFeatured } = fields;
+  const brandIds = fields.brandIds ?? [];
+  const setBrandIds = setter("brandIds");
   const setName = setter("name");
   const setSortOrder = setter("sortOrder");
   const setIsActive = setter("isActive");
@@ -83,6 +97,7 @@ function CategoryFormEditor({
       isActive,
       publicNote: publicNote.trim() || null,
       isFeatured,
+      ...(brands.length > 0 ? { brandIds } : {}),
     });
 
     if (!saved) {
@@ -126,6 +141,37 @@ function CategoryFormEditor({
             autoFocus
           />
         </label>
+
+        {brands.length > 0 ? (
+          <fieldset className="menu-category-brands">
+            <legend>{t("menu.categoryForm.brand")}</legend>
+            <div>
+              {brands.map((brand) => {
+                const on = brandIds.includes(brand.id);
+                return (
+                  <button
+                    key={brand.id}
+                    type="button"
+                    className={on ? "is-on" : ""}
+                    aria-pressed={on}
+                    onClick={() =>
+                      setBrandIds(
+                        on
+                          ? brandIds.filter((id) => id !== brand.id)
+                          : [...brandIds, brand.id],
+                      )
+                    }
+                  >
+                    {brand.name}
+                  </button>
+                );
+              })}
+            </div>
+            {brandIds.length === 0 ? (
+              <small>{t("menu.categoryForm.brandNone")}</small>
+            ) : null}
+          </fieldset>
+        ) : null}
 
         <label>
           {t("menu.categoryForm.sortOrder")}

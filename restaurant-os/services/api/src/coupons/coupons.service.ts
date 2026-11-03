@@ -113,7 +113,16 @@ export type CouponRefusalListener = (
   reason: CouponRefusal | 'QUOTE_STALE',
 ) => void;
 
-export type CouponScope = { tenantId: string; branchId: string };
+export type CouponScope = {
+  tenantId: string;
+  branchId: string;
+  brandId?: string | null;
+};
+
+/** Cupom da filial vale em toda loja dela; o de uma marca, so na loja da marca. */
+export function couponBrandScope(brandId: string | null | undefined) {
+  return brandId ? { OR: [{ brandId: null }, { brandId }] } : { brandId: null };
+}
 
 /** O que a cotacao sabe do pedido quando pergunta pelo cupom. */
 export type QuoteCouponInput = {
@@ -354,7 +363,12 @@ export class CouponsService {
 
     if (code) {
       const typed = await this.prisma.coupon.findFirst({
-        where: { tenantId: scope.tenantId, branchId: scope.branchId, code },
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          code,
+          ...couponBrandScope(scope.brandId),
+        },
         select: COUPON_FIELDS,
       });
 
@@ -660,6 +674,7 @@ export class CouponsService {
       where: {
         tenantId: scope.tenantId,
         branchId: scope.branchId,
+        ...couponBrandScope(scope.brandId),
         type: CouponType.FREE_SHIPPING,
         active: true,
         appliesToDelivery: true,
@@ -759,6 +774,7 @@ export class CouponsService {
         id: input.couponId,
         tenantId: scope.tenantId,
         branchId: scope.branchId,
+        ...couponBrandScope(scope.brandId),
       },
       select: COUPON_FIELDS,
     });

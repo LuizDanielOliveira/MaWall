@@ -13,7 +13,8 @@ import {
   Truck,
   Users,
 } from "lucide-react";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from "react";
+import { useBrandLens } from "../../lib/brand-lens";
 import { useTranslation } from "react-i18next";
 import { RollingNumber } from "../../ui/components/RollingNumber";
 import type { TFunction } from "i18next";
@@ -57,6 +58,12 @@ import {
  * E um botao cujo destino o perfil nao abre fica desabilitado e dito — a
  * navegacao recusava em silencio.
  */
+const BrandDayStrip = lazy(() =>
+  import("./BrandDayStrip").then((module) => ({
+    default: module.BrandDayStrip,
+  })),
+);
+
 export function OverviewSection({
   tables,
   operationalHealth,
@@ -97,6 +104,7 @@ export function OverviewSection({
   onGoToAlerts: () => void;
   onFocusTable: (tableId: string) => void;
 }) {
+  const { activeBrandId } = useBrandLens();
   const { t } = useTranslation();
   const floorKnown = sourceStates.floor === "ready";
   const cashKnown = sourceStates.cash === "ready";
@@ -524,6 +532,12 @@ export function OverviewSection({
           })}
         </ol>
       </section>
+
+      {activeBrandId ? (
+        <Suspense fallback={null}>
+          <BrandDayStrip />
+        </Suspense>
+      ) : null}
 
       <section className="ros-overview-section" aria-labelledby="ros-overview-facts-title">
         <header className="ros-overview-section-head">

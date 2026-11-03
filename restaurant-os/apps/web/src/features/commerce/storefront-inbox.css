@@ -755,3 +755,10 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+.sfi__brand {
+  margin: 0 0 0.125rem;
+  color: var(--ros-brand-strong);
+  font-size: 0.75rem;
+  font-weight: 700;
+}

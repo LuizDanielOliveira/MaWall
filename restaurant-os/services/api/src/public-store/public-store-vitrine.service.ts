@@ -26,6 +26,7 @@ import {
   MAX_BANNERS_PER_BRANCH,
   MAX_STORIES_PER_BRANCH,
 } from './storefront-vitrine';
+import { couponBrandScope } from '../coupons/coupons.service';
 
 /**
  * As colunas de `BranchSettings` que a vitrine v5 le. O controller as seleciona
@@ -176,6 +177,7 @@ export class PublicStoreVitrineService {
         where: {
           tenantId: store.tenantId,
           branchId: store.branchId,
+          brandId: store.brandId ?? null,
           active: true,
         },
         select: {
@@ -201,6 +203,7 @@ export class PublicStoreVitrineService {
         where: {
           tenantId: store.tenantId,
           branchId: store.branchId,
+          brandId: store.brandId ?? null,
           active: true,
         },
         select: {
@@ -233,6 +236,7 @@ export class PublicStoreVitrineService {
         where: {
           tenantId: store.tenantId,
           branchId: store.branchId,
+          ...couponBrandScope(store.brandId),
           isWelcome: true,
           isPublic: true,
           active: true,
@@ -264,6 +268,7 @@ export class PublicStoreVitrineService {
         where: {
           tenantId: store.tenantId,
           branchId: store.branchId,
+          ...couponBrandScope(store.brandId),
           type: CouponType.FREE_SHIPPING,
           active: true,
           appliesToDelivery: true,

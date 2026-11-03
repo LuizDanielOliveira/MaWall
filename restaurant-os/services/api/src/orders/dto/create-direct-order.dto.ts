@@ -8,6 +8,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -72,6 +73,10 @@ export class DirectOrderItemDto {
 export class CreateDirectOrderDto {
   @IsEnum(OrderChannel)
   channel!: OrderChannel;
+
+  @IsOptional()
+  @IsUUID()
+  brandId?: string;
 
   @IsOptional()
   @IsString()

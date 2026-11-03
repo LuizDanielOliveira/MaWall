@@ -1,6 +1,8 @@
+import { useBrandLens } from "../../../lib/brand-lens";
+import { BrandLogo } from "../../layout/BrandLogo";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronDown, Cog, Link2, Search } from "lucide-react";
+import { Check, ChevronDown, Cog, Link2, Store, Search } from "lucide-react";
 import {
   STOREFRONT_AREAS,
   STOREFRONT_SETTINGS_AREAS,
@@ -109,6 +111,32 @@ function StoreCard() {
   const logo = engine.data.logoUrl;
   useEffect(() => setBrokenLogo(false), [logo]);
   const label = engine.data.branchLabel?.trim();
+  const { activeBrand } = useBrandLens();
+  if (activeBrand) {
+    return (
+      <div className="sfx-store">
+        <div className="sfx-store__id">
+          <BrandLogo brand={activeBrand} size={40} />
+          <div className="sfx-store__name">
+            <strong>{activeBrand.name}</strong>
+            <small className="sfx-status">
+              {activeBrand.slug
+                ? `/${activeBrand.slug}`
+                : t("shell.brand.noStore")}
+            </small>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="sfx-btn sfx-store__noslug"
+          onClick={() => shell.openPanel("marcas")}
+        >
+          <Store size={16} aria-hidden="true" />
+          {t("shell.brand.panelEditBrand", { name: activeBrand.name })}
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="sfx-store">
       <div className="sfx-store__id">
@@ -134,6 +162,17 @@ function StoreCard() {
       </div>
       {engine.data.slug ? (
         <StoreLinkCompact onQr={() => shell.openPanel("situacao")} />
+      ) : (engine.data.brandStoreCount ?? 0) > 0 ? (
+        <button
+          type="button"
+          className="sfx-btn sfx-store__noslug"
+          onClick={() => shell.openPanel("marcas")}
+        >
+          <Store size={16} aria-hidden="true" />
+          {t("storefrontV5.shell.store.brands", {
+            count: engine.data.brandStoreCount,
+          })}
+        </button>
       ) : (
         <button
           type="button"

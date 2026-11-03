@@ -62,6 +62,7 @@ export const FREE_DELIVERY_COUPON_CODE = 'FRETEGRATISAUTO';
 export type StorefrontConfig = {
   loyaltyTeaser: LoyaltyTeaser;
   enabled: boolean;
+  brandStoreCount: number;
   slug: string | null;
   retiredSlugs: string[];
   logoUrl: string | null;
@@ -282,9 +283,19 @@ export class StorefrontAdminService {
     });
 
     const slugs = await this.prisma.branchStorefrontSlug.findMany({
-      where: { tenantId: user.tenantId, branchId },
+      where: { tenantId: user.tenantId, branchId, brandId: null },
       select: { slug: true, status: true },
       orderBy: [{ createdAt: 'desc' }],
+    });
+
+    // A filial que so vende pelas marcas tem endereco: o delas.
+    const brandStoreCount = await this.prisma.brand.count({
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        isActive: true,
+        storefronts: { some: { status: StorefrontSlugStatus.ACTIVE } },
+      },
     });
 
     const settings = await this.prisma.branchSettings.findFirst({
@@ -434,6 +445,7 @@ export class StorefrontAdminService {
 
     return {
       enabled: branch.publicOrderingEnabled,
+      brandStoreCount,
       slug:
         slugs.find((item) => item.status === StorefrontSlugStatus.ACTIVE)
           ?.slug ?? null,
@@ -623,7 +635,11 @@ export class StorefrontAdminService {
    * linha existir, nenhum outro restaurante consegue reivindicá-lo, e o link
    * antigo continua redirecionando para o novo.
    */
-  async claimSlug(user: JwtPayload, rawSlug: string) {
+  async claimSlug(
+    user: JwtPayload,
+    rawSlug: string,
+    brandId: string | null = null,
+  ) {
     const branchId = this.requireBranch(user);
     const slug = normalizeSlug(rawSlug);
 
@@ -645,6 +661,7 @@ export class StorefrontAdminService {
       where: {
         tenantId: user.tenantId,
         branchId,
+        brandId,
         status: StorefrontSlugStatus.ACTIVE,
       },
       select: { id: true, slug: true },
@@ -655,7 +672,8 @@ export class StorefrontAdminService {
     // A pergunta "alguém já tomou este endereço?" é global por natureza. Ela
     // mora no resolver, que é a única exceção de escopo sancionada do módulo.
     const owner = await this.resolver.ownerOf(slug);
-    if (owner && owner.branchId !== branchId) {
+    // Dentro da filial, o endereco de uma marca tambem nao passa para outra.
+    if (owner && (owner.branchId !== branchId || owner.brandId !== brandId)) {
       // Não diz de quem é. Um "já pertence ao Restaurante X" transformaria a
       // tela num diretório de concorrentes.
       throw new ConflictException('Este endereco ja esta em uso');
@@ -690,6 +708,7 @@ export class StorefrontAdminService {
             slug,
             tenantId: user.tenantId,
             branchId,
+            brandId,
             createdBy: user.sub,
           },
         });

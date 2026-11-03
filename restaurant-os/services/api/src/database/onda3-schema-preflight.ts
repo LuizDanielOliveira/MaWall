@@ -241,6 +241,8 @@ export const ONDA3_REQUIRED_TABLES = [
   'ImpactMetricRollup',
   'AiInterventionExposure',
   'KafkaInboxAttempt',
+  'Brand',
+  'CategoryBrand',
   'BranchStorefrontSlug',
   'StorefrontReservedSlug',
   'PublicOrderTicket',
@@ -708,7 +710,14 @@ export const ONDA3_REQUIRED_INDEXES = [
     // Tokens em minusculas: `predicateMatches` normaliza o predicado do
     // catalogo antes de comparar. O texto real vira
     // `status = active::storefrontslugstatus` depois da normalizacao.
-    ['status', 'active'],
+    ['status', 'active', 'brandid is null'],
+  ),
+  index(
+    'BranchStorefrontSlug_active_brand_key',
+    'BranchStorefrontSlug',
+    ['tenantId', 'branchId', 'brandId'],
+    true,
+    ['status', 'active', 'brandid is not null'],
   ),
   // Namespace global de slug, cobrindo ativos E aposentados: e o que impede um
   // restaurante de reivindicar o endereco publico que outro abandonou.

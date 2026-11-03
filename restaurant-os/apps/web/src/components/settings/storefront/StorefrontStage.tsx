@@ -1,3 +1,4 @@
+import { useBrandLens } from "../../../lib/brand-lens";
 import { useTranslation } from "react-i18next";
 import { LoaderCircle, Smartphone, TriangleAlert } from "lucide-react";
 import type { StorefrontPanelId } from "./areas";
@@ -40,6 +41,7 @@ export function StorefrontStage({
   const inputs = useSignalInputs();
   const area = shell.route.area;
   const status = storeStatus(inputs);
+  const { activeBrand } = useBrandLens();
   const journey = area === "inicio" && journeyMode(engine.data);
   const firstTime = linkSignal(engine.data) === "noslug";
   const Board = AREA_BOARDS[area];
@@ -67,6 +69,18 @@ export function StorefrontStage({
       className={`sfx-stage sfx-tone--${area}`}
       aria-labelledby="sfx-area-title"
     >
+      {area === "inicio" && activeBrand ? (
+        <p className="sfx-brand-note">
+          <span>{t("shell.brand.homeShared")}</span>
+          <button
+            type="button"
+            className="sfx-btn sfx-btn--ghost"
+            onClick={() => shell.openPanel("marcas")}
+          >
+            {t("shell.brand.panelEditBrand", { name: activeBrand.name })}
+          </button>
+        </p>
+      ) : null}
       <header className="sfx-ahead">
         <div className="sfx-ahead__text">
           <h2 id="sfx-area-title">

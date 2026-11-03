@@ -16,6 +16,7 @@ import {
   type StorefrontPanelId,
 } from "../areas";
 import { accountSignal, couponSignal, defenseOn } from "../signals";
+import { hasStoreAddress } from "../signals";
 
 /*
  * "TODAS AS CONFIGURACOES" — os 88 ajustes do desenho (SPEC §3, enxerto do P3),
@@ -111,7 +112,7 @@ const INICIO: Row[] = [
     "situacao",
     null,
     ({ data }) =>
-      v(!data.slug ? "noAddress" : data.enabled ? "live" : "offAir"),
+      v(!hasStoreAddress(data) ? "noAddress" : data.enabled ? "live" : "offAir"),
   ],
   [
     "link",
@@ -163,6 +164,7 @@ const APARENCIA: Row[] = [
   ["nomeRede", "marca", "nomes", ({ data }) => text(data.networkName), "a"],
   ["nomeCurto", "marca", "nomes", ({ data }) => text(data.branchLabel)],
   ["frase", "marca", "nomes", ({ data }) => text(data.tagline)],
+  ["marcas", "marcas", null, () => null],
   [
     "sobre",
     "sobre",

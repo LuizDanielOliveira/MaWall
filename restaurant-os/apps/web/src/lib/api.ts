@@ -1029,6 +1029,7 @@ export type IntegrationProvider = {
 
 export type IntegrationConnection = {
   publicId: string;
+  brandId?: string | null;
   hasSecret?: boolean;
   provider: string;
   adapterVersion: number;
@@ -2232,7 +2233,14 @@ export type CatalogPublicationPreview = {
  * parceiro NAO processou; desconhecido significa que pode ter processado.
  */
 export type CatalogPublicationOutcome =
-  "PUBLISHED" | "UNCHANGED" | "QUEUED" | "PARTIAL" | "REJECTED" | "RETRYABLE" | "UNKNOWN" | "SKIPPED";
+  | "PUBLISHED"
+  | "UNCHANGED"
+  | "QUEUED"
+  | "PARTIAL"
+  | "REJECTED"
+  | "RETRYABLE"
+  | "UNKNOWN"
+  | "SKIPPED";
 
 export type CatalogPublicationCategoryResult = {
   name: string;
@@ -3303,6 +3311,8 @@ export type PaymentsReport = {
 };
 
 export type ChannelsReport = {
+  withoutBrand?: { orders: number; totalCents: number };
+  byBrand?: Array<{ brandId: string; name: string; orders: number; totalCents: number }>;
   period: ReportPeriod;
   totals: {
     orders: number;
@@ -3699,6 +3709,7 @@ export type User = {
 };
 
 export type Category = {
+  brands?: Array<{ brandId: string }>;
   publicNote?: string | null;
   isFeatured?: boolean;
   id: string;
@@ -4115,6 +4126,8 @@ export type OrderItem = {
 
 export type Order = {
   id: string;
+  /** A marca da loja que vendeu; nulo na filial sem marca. */
+  brand?: { name: string } | null;
   tenantId: string;
   branchId: string;
   tableSessionId: string | null;
@@ -5028,6 +5041,7 @@ export type IntegrationReadiness = {
 export type OrdersQuery = {
   status?: OrderStatus;
   origin?: OrderOrigin;
+  brandId?: string;
   /** Public ID only; tenant/branch remain server-authoritative. */
   connectionPublicId?: string;
   tableId?: string;
@@ -5045,7 +5059,7 @@ export type OrdersQuery = {
 
 export type OrdersSummaryQuery = Pick<
   OrdersQuery,
-  "status" | "origin" | "connectionPublicId" | "from" | "to" | "lateOnly"
+  "status" | "origin" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly"
 >;
 
 export type BillItem = {
@@ -5461,6 +5475,7 @@ export type KitchenTicketOrder = Pick<
   | "channel"
   | "origin"
   | "code"
+  | "brand"
   | "customerName"
   | "fulfillmentNote"
   | "status"
@@ -6230,6 +6245,8 @@ export type DeliveryDto = {
    * ainda (a Central ganha os blocos no 4.8).
    */
   doorPayment?: DeliveryDoorPayment | null;
+  /** A loja do pedido quando a filial vende por marcas. */
+  brandName?: string | null;
 };
 /**
  * O ESTADO DA PORTA do servidor: `PAID` so com prova (V3-PAY05); o Pix online
@@ -9797,6 +9814,7 @@ export const api = {
     token: string,
     body: {
       publicNote?: string | null;
+      brandIds?: string[];
       isFeatured?: boolean;
       name: string;
       sortOrder?: number;
@@ -9815,6 +9833,7 @@ export const api = {
     id: string,
     body: Partial<{
       publicNote?: string | null;
+      brandIds?: string[];
       isFeatured?: boolean;
       name: string;
       sortOrder: number;
@@ -10773,6 +10792,7 @@ export const api = {
     token: string,
     body: {
       channel: "COUNTER" | "TAKEAWAY";
+      brandId?: string;
       customerName?: string;
       customerPhone?: string;
       fulfillmentNote?: string;
@@ -12474,13 +12494,13 @@ export const api = {
       query: range,
     });
   },
-  reportChannels(token: string, range: ReportRange) {
+  reportChannels(token: string, range: ReportRange & { brandId?: string }) {
     return apiFetch<ChannelsReport>("/reports/channels", {
       token,
       query: range,
     });
   },
-  reportProducts(token: string, range: ReportRange) {
+  reportProducts(token: string, range: ReportRange & { brandId?: string }) {
     return apiFetch<ProductsReport>("/reports/products", {
       token,
       query: range,
@@ -12542,7 +12562,7 @@ export const api = {
   },
   createManagedIfoodConnection(
     token: string,
-    body: { displayName: string; merchantId: string },
+    body: { displayName: string; merchantId: string; brandId?: string | null },
   ) {
     return apiFetch<IntegrationConnectionProvisioned>(
       "/integrations/ifood/connections",
@@ -12590,6 +12610,7 @@ export const api = {
       secretRef?: string | null;
       config?: Record<string, unknown>;
       status?: "DRAFT" | "PAUSED" | "DISCONNECTED";
+      brandId?: string | null;
     },
   ) {
     return apiFetch<IntegrationConnectionUpdated>(
@@ -14767,6 +14788,7 @@ export type PublicOrderPrecisionSource =
  */
 export type PublicOrderTicket = {
   id: string;
+  brandName?: string | null;
   status: PublicOrderTicketStatus;
   customerName: string;
   customerPhone: string;
@@ -14892,7 +14914,33 @@ export type StorefrontGradientKey =
   | "flan"
   | "mand"
   | "sea";
+export type StorefrontBrandInput = {
+  name?: string;
+  slug?: string;
+  menuMode?: "ALL" | "SOME" | "NONE";
+  categoryIds?: string[];
+  logoUrl?: string | null;
+  coverUrl?: string | null;
+  description?: string | null;
+  accentColor?: string | null;
+  isActive?: boolean;
+};
+
+export type StorefrontBrand = {
+  id: string;
+  name: string;
+  slug: string | null;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  description: string | null;
+  accentColor: string | null;
+  isActive: boolean;
+  categoryCount: number;
+  createdAt: string;
+};
+
 export type StorefrontBannerInput = {
+  brandId?: string | null;
   title: string;
   eyebrow?: string | null;
   subtitle?: string | null;
@@ -14917,6 +14965,7 @@ export type StorefrontBanner = StorefrontBannerInput & {
   updatedAt: string;
 };
 export type StorefrontStoryInput = {
+  brandId?: string | null;
   label: string;
   imageUrl?: string | null;
   gradientKey?: StorefrontGradientKey | null;
@@ -15129,6 +15178,8 @@ export type StorefrontPublishedState = {
 
 export type StorefrontConfig = StorefrontCaps &
   StorefrontV5ConfigInput & {
+    /** Marcas ligadas com endereco proprio; ausente em API anterior. */
+    brandStoreCount?: number;
     rating: { average: number | null; count: number };
     activeTableQrCount: number;
     freeDeliveryAboveCents: number | null;
@@ -15362,6 +15413,7 @@ export type CouponType = "PERCENT" | "FIXED" | "FREE_SHIPPING";
 export type CouponLifecycle = "ACTIVE" | "PAUSED" | "SCHEDULED" | "EXPIRED";
 
 export type CouponSummary = {
+  brandId?: string | null;
   id: string;
   isPublic: boolean;
   isWelcome: boolean;
@@ -15418,6 +15470,7 @@ export type CouponListPage = {
 };
 
 export type CouponInput = {
+  brandId?: string | null;
   code: string;
   isPublic?: boolean;
   isWelcome?: boolean;

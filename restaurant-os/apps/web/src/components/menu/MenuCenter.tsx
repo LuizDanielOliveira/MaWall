@@ -1,3 +1,5 @@
+import { useBrandLens } from "../../lib/brand-lens";
+import { categoryInBrand, productInBrand } from "../../lib/brand-lens-scope";
 import "./substrate.css";
 import {
   useContext,
@@ -22,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { api, type Product, type ProductInput } from "../../lib/api";
+import { storefrontAdminApi } from "../../lib/storefront-admin-api";
 import {
   deriveRemoteDataState,
   oldestRemoteUpdate,
@@ -94,6 +97,7 @@ function MenuWorkspace({
   canManage,
   canViewInventory,
   canManageInventory,
+  canManageBrands = false,
   realtimeActive,
   onRemoteStateChange,
 }: {
@@ -102,6 +106,8 @@ function MenuWorkspace({
   canManage: boolean;
   canViewInventory: boolean;
   canManageInventory: boolean;
+  /** Quem gere a filial escolhe a marca da categoria; os outros nem veem o campo. */
+  canManageBrands?: boolean;
   realtimeActive: boolean;
   onRemoteStateChange?: (
     state: ReturnType<typeof deriveRemoteDataState>,
@@ -185,6 +191,12 @@ function MenuWorkspace({
         : undefined,
   });
 
+  const brandsQuery = useQuery({
+    queryKey: ["storefront-brands"],
+    queryFn: () => storefrontAdminApi.brands(token as string),
+    enabled: Boolean(token && canManage && canManageBrands),
+  });
+
   const stationsQuery = useQuery({
     queryKey: ["kitchen-stations"],
     queryFn: () => api.kitchenStations(token as string),
@@ -200,11 +212,22 @@ function MenuWorkspace({
     enabled: Boolean(token && canView),
   });
 
+  // Dentro de uma marca, o cardapio e so o dela; o item novo ja nasce nela.
+  const { activeBrandId } = useBrandLens();
   const products = useMemo(
-    () => productsQuery.data ?? [],
-    [productsQuery.data],
+    () =>
+      (productsQuery.data ?? []).filter((product) =>
+        productInBrand(product, activeBrandId),
+      ),
+    [activeBrandId, productsQuery.data],
   );
-  const categories = categoriesQuery.data ?? [];
+  const categories = useMemo(
+    () =>
+      (categoriesQuery.data ?? []).filter((category) =>
+        categoryInBrand(category, activeBrandId),
+      ),
+    [activeBrandId, categoriesQuery.data],
+  );
   const stations = useMemo(
     () => stationsQuery.data ?? [],
     [stationsQuery.data],
@@ -398,6 +421,7 @@ function MenuWorkspace({
     sortOrder: number;
     isActive: boolean;
     publicNote: string | null;
+    brandIds?: string[];
     isFeatured: boolean;
   }) {
     const signal = formRequests.current.signal;
@@ -794,6 +818,7 @@ function MenuWorkspace({
                 ) : (
                   <div className="mw-workspace">
                     <CategoryRail
+                      markBrandless={canManageBrands && (brandsQuery.data?.length ?? 0) > 0}
                       categories={categories}
                       products={products}
                       selectedId={filters.categoryId}
@@ -1005,6 +1030,8 @@ function MenuWorkspace({
                         }
                         saveBlockedReason={restoreBlockedReason}
                         category={panel.category}
+                        activeBrandId={activeBrandId}
+                        brands={brandsQuery.data}
                         saving={saving}
                         onSave={saveCategory}
                         onCancel={() =>

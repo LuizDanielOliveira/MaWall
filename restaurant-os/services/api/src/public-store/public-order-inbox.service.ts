@@ -341,6 +341,7 @@ export class PublicOrderInboxService
         // `trackingTokenHash` acima.
         tableId: true,
         tableQrTokenHash: true,
+        brandId: true,
         customerName: true,
         customerPhone: true,
         customerNote: true,
@@ -373,7 +374,11 @@ export class PublicOrderInboxService
 
     return this.comLinkDeAcompanhamento(
       this.marcarReincidencia(
-        await this.comMesa(user.tenantId, branchId, tickets),
+        await this.comMesa(
+          user.tenantId,
+          branchId,
+          await this.comMarca(user.tenantId, branchId, tickets),
+        ),
       ),
       linkDoCliente,
     );
@@ -403,6 +408,31 @@ export class PublicOrderInboxService
    * Duas leituras por PAGINA (nao por ticket), so quando ha pedido de mesa na
    * pagina, com `tenantId` e `branchId` literais (gate de isolamento).
    */
+  private async comMarca<T extends { brandId: string | null }>(
+    tenantId: string,
+    branchId: string,
+    tickets: readonly T[],
+  ) {
+    const ids = [
+      ...new Set(
+        tickets
+          .map((ticket) => ticket.brandId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const brands = ids.length
+      ? await this.prisma.brand.findMany({
+          where: { tenantId, branchId, id: { in: ids } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const nameOf = new Map(brands.map((brand) => [brand.id, brand.name]));
+    return tickets.map((ticket) => ({
+      ...ticket,
+      brandName: ticket.brandId ? (nameOf.get(ticket.brandId) ?? null) : null,
+    }));
+  }
+
   private async comMesa<
     T extends { tableId: string | null; tableQrTokenHash: string | null },
   >(tenantId: string, branchId: string, tickets: readonly T[]) {
@@ -1955,6 +1985,14 @@ export class PublicOrderInboxService
           createdBy: user.sub,
         });
 
+        await this.levarMarcaAoPedido(
+          tx,
+          user.tenantId,
+          branchId,
+          ticket.id,
+          order.orderId,
+        );
+
         if (!routable) return;
 
         await tx.deliveryOrder.create({
@@ -2751,6 +2789,25 @@ export class PublicOrderInboxService
    * mao), o aceite recusa em vez de migrar uma cobranca para uma conta
    * compartilhada — frente de dinheiro que esta onda nao abre.
    */
+  /** O bilhete sabe de qual marca veio; o pedido herda no mesmo commit do aceite. */
+  private async levarMarcaAoPedido(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+    ticketId: string,
+    orderId: string,
+  ) {
+    const origem = await tx.publicOrderTicket.findFirst({
+      where: { tenantId, branchId, id: ticketId },
+      select: { brandId: true },
+    });
+    if (!origem?.brandId) return;
+    await tx.order.updateMany({
+      where: { tenantId, branchId, id: orderId },
+      data: { brandId: origem.brandId },
+    });
+  }
+
   private async aceitarNaMesa(
     user: JwtPayload,
     branchId: string,
@@ -2879,6 +2936,14 @@ export class PublicOrderInboxService
               : 'Este pedido ja foi revisado',
           );
         }
+
+        await this.levarMarcaAoPedido(
+          tx,
+          user.tenantId,
+          branchId,
+          ticket.id,
+          order.orderId,
+        );
 
         // A conta da mesa recebe EXATAMENTE o total que o cliente confirmou,
         // ou o aceite nao acontece — mesma regra do outro caminho.

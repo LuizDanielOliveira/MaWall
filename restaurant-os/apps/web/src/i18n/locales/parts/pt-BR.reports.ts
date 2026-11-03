@@ -114,6 +114,10 @@ const ptBRReports = {
       },
     },
     channels: {
+      byBrand: "Vendas por marca",
+      noBrand: "Sem marca (salão e balcão)",
+      brandOrders_one: "{{count}} pedido",
+      brandOrders_other: "{{count}} pedidos",
       empty: "Nenhum pedido no periodo.",
       estimateNote:
         "A taxa do iFood é uma estimativa configurada na conexão — o iFood não informa a comissão real pela API. A coluna Taxa iFood soma comissão e taxa de pagamento online (o detalhe aparece ao passar o mouse). Quando a entrega é feita pelo iFood, a taxa de entrega fica com o parceiro e não entra no líquido da casa.",

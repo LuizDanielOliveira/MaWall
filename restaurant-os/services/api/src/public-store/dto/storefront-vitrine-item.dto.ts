@@ -40,6 +40,12 @@ import {
  * `storefrontEmojiProblem`, no servico.
  */
 export class CreateStorefrontBannerDto {
+  /** A loja que mostra este item; nulo e a loja da filial. */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  brandId?: string | null;
+
   @IsOptional()
   @ValidateIf((_object, value) => value !== null)
   @IsString()
@@ -120,6 +126,12 @@ export class CreateStorefrontBannerDto {
 }
 
 export class UpdateStorefrontBannerDto {
+  /** A loja que mostra este item; nulo e a loja da filial. */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  brandId?: string | null;
+
   @IsOptional()
   @ValidateIf((_object, value) => value !== null)
   @IsString()
@@ -201,6 +213,12 @@ export class UpdateStorefrontBannerDto {
 }
 
 export class CreateStorefrontStoryDto {
+  /** A loja que mostra este item; nulo e a loja da filial. */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  brandId?: string | null;
+
   @IsString()
   @MinLength(1)
   @MaxLength(14)
@@ -253,6 +271,12 @@ export class CreateStorefrontStoryDto {
 }
 
 export class UpdateStorefrontStoryDto {
+  /** A loja que mostra este item; nulo e a loja da filial. */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  brandId?: string | null;
+
   @IsOptional()
   @IsString()
   @MinLength(1)

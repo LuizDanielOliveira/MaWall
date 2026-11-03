@@ -21,6 +21,7 @@ import {
   projectPublicCoupon,
   type PublicCoupon,
 } from './storefront-vitrine';
+import { couponBrandScope } from '../coupons/coupons.service';
 
 /**
  * Uma filial irma como a folha "Escolha a filial" a mostra (plano §3.2, D13).
@@ -136,7 +137,11 @@ export class PublicBranchesService {
     // Leitura de tenant inteiro autorizada (TENANT_WIDE_ALLOWLIST): a lista de
     // slugs ATIVOS da rede. `status` e a chave de identidade declarada.
     const slugs = await this.prisma.branchStorefrontSlug.findMany({
-      where: { tenantId: store.tenantId, status: StorefrontSlugStatus.ACTIVE },
+      where: {
+        tenantId: store.tenantId,
+        brandId: null,
+        status: StorefrontSlugStatus.ACTIVE,
+      },
       select: { branchId: true, slug: true },
     });
     if (slugs.length === 0) return { etag: etagOf([]), branches: [] };
@@ -263,6 +268,7 @@ export class PublicBranchesService {
       where: {
         tenantId: store.tenantId,
         branchId: store.branchId,
+        ...couponBrandScope(store.brandId),
         isPublic: true,
         active: true,
         storeCustomerAccountId: null,

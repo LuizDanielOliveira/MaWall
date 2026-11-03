@@ -45,6 +45,7 @@ import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
 import { NewOrderIntakeModal } from "./NewOrderIntakeModal";
 import { OrderDetailPanel } from "./OrderDetailPanel";
 import { OrdersList, type OrdersListGroup } from "./OrdersList";
+import { useBrandLens } from "../../lib/brand-lens";
 import { OrdersMetrics, type OrdersChipKey } from "./OrdersMetrics";
 import { OrdersToolbar } from "./OrdersToolbar";
 import { OrdersDisclosure } from "./OrdersDisclosure";
@@ -435,8 +436,17 @@ export function OrdersCenter({
   const canReviewRef = useRef(canReview);
   canReviewRef.current = canReview;
   const [filters, setFilters] = useState(initialFilters);
+  const brandLens = useBrandLens();
+  const activeBrandId = brandLens.activeBrandId;
   const [page, setPage] = useState(1);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const previousBrandId = useRef(activeBrandId);
+  useEffect(() => {
+    if (previousBrandId.current === activeBrandId) return;
+    previousBrandId.current = activeBrandId;
+    setPage(1);
+    setSelectedOrderId(null);
+  }, [activeBrandId]);
   /*
    * `detailClosed` saiu junto com a selecao automatica.
    *
@@ -555,10 +565,25 @@ export function OrdersCenter({
     return seed;
   });
   const deferredSearch = useDeferredValue(filters.search.trim());
-  const periodRange = useMemo(
+  const wholePeriodRange = useMemo(
     () => getOrderPeriodRange(filters.period),
     [filters.period, activationKey],
   );
+  const periodRange = useMemo(
+    () =>
+      activeBrandId
+        ? { ...wholePeriodRange, brandId: activeBrandId }
+        : wholePeriodRange,
+    [activeBrandId, wholePeriodRange],
+  );
+  // A faixa "em outras marcas" conta o periodo inteiro, sem recorte de marca.
+  const wholeSummaryQuery = useQuery({
+    queryKey: ["orders", "summary", wholePeriodRange],
+    queryFn: () => api.ordersSummary(token as string, wholePeriodRange),
+    enabled: Boolean(token && canView && activeBrandId),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+  });
 
   /*
    * O CHIP PROMETE O QUE O CLIQUE ENTREGA.
@@ -947,6 +972,12 @@ export function OrdersCenter({
    * ler o texto-fonte — e foi assim que o cabecalho passou a exibir o agregado
    * do periodo INTEIRO ao lado de uma lista filtrada sem que nada reprovasse.
    */
+  const otherBrandOrders = activeBrandId
+    ? Math.max(
+        0,
+        (wholeSummaryQuery.data?.total ?? 0) - (summaryQuery.data?.total ?? 0),
+      )
+    : 0;
   const groups = useMemo<OrdersListGroup[]>(
     () =>
       buildOrdersGroups({
@@ -1512,6 +1543,19 @@ export function OrdersCenter({
           onRefresh={() => void refresh()}
         />
       </header>
+      {brandLens.activeBrand && otherBrandOrders > 0 ? (
+        <p className="orders-brand-strip">
+          <span>
+            {t("shell.brand.ordersElsewhere", {
+              name: brandLens.activeBrand.name,
+              count: otherBrandOrders,
+            })}
+          </span>
+          <button type="button" onClick={() => brandLens.selectBrand(null)}>
+            {t("shell.brand.seeAll")}
+          </button>
+        </p>
+      ) : null}
       <div className="orders-channel-rail">
         {/* Antes da central de pedidos de proposito: o que chegou pelo link
             ainda NAO e pedido, e cada minuto parado aqui e um cliente

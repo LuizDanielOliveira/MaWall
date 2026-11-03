@@ -1,3 +1,4 @@
+import { useBrandLens } from "../../lib/brand-lens";
 import {
   useContext,
   useEffect,
@@ -57,6 +58,7 @@ import {
   panelTabpanelId,
   usePanelChrome,
 } from "./storefront/panel-chrome";
+import { BrandScopeField } from "./storefront/BrandScopeField";
 
 /*
  * BANNERS E STORIES (V1, V2) — lista por registro + editor em 4 abas
@@ -137,6 +139,7 @@ export function StorefrontCampaignsBlock({
     preview: StorefrontCampaignPreview | null,
   ) => void;
 }) {
+  const { activeBrandId } = useBrandLens();
   const { t } = useTranslation();
   const client = useQueryClient();
   const command = useStorefrontCommand(token);
@@ -238,7 +241,7 @@ export function StorefrontCampaignsBlock({
           startsAt: dateInput(item.startsAt),
           endsAt: dateInput(item.endsAt),
         }
-      : empty(story);
+      : { ...empty(story), brandId: activeBrandId };
     setDraft(next);
     setOriginal(next);
     // O banner que JA EXISTE com arte pronta abre na arte (M3): abrir em
@@ -280,6 +283,7 @@ export function StorefrontCampaignsBlock({
       return;
     }
     const art = {
+      brandId: draft.brandId ?? null,
       imageUrl: draft.imageUrl ?? null,
       gradientKey: draft.imageUrl ? null : draft.gradientKey,
       emoji: draft.imageUrl ? null : draft.emoji,
@@ -412,7 +416,9 @@ export function StorefrontCampaignsBlock({
   );
 
   const max = LIMIT[noun];
-  const items = list.data ?? [];
+  const items = (list.data ?? []).filter(
+    (item) => !activeBrandId || item.brandId === activeBrandId,
+  );
   const last = Math.max(0, Math.ceil(items.length / PAGE) - 1);
   const current = Math.min(page, last);
   const shown = items.slice(current * PAGE, current * PAGE + PAGE);
@@ -804,6 +810,13 @@ export function StorefrontCampaignsBlock({
             </EditorPart>
 
             <EditorPart tab="toque" hosted={hosted}>
+              <BrandScopeField
+                value={draft.brandId}
+                none={t("storefrontV5.ops.marcas.scopeBranch")}
+                onChange={(brandId) =>
+                  setDraft((current) => ({ ...current, brandId }))
+                }
+              />
               <div className="sfx-field">
                 <span className="sfx-field__label" id={`sfx-target-${noun}`}>
                   {t(

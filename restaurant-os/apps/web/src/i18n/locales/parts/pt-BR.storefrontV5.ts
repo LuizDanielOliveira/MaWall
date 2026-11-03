@@ -16,6 +16,7 @@ export default {
       publicationChecking: "Conferindo o link público…",
       publicationRead:
         "Os dados da loja responderam à consulta. Abra o link e confira um pedido completo antes de divulgar.",
+      publicationBrands: "Cada marca tem o próprio link: veja em Aparência › Marcas.",
       publicationUnknown:
         "A consulta ao link público ainda não foi confirmada.",
     },

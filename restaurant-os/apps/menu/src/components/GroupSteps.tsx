@@ -24,11 +24,10 @@ export function nextPendingAfter(states: readonly GroupState[], groupId: string)
 }
 
 export function scrollToGroup(groupId: string): void {
-  if (typeof document === 'undefined') return;
   const target = [...document.querySelectorAll<HTMLElement>(`[${GROUP_ANCHOR}]`)].find((element) => element.getAttribute(GROUP_ANCHOR) === groupId);
   if (!target) return;
-  const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  target.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   target.classList.add('is-attention');
   setTimeout(() => target.classList.remove('is-attention'), 1400);
 }

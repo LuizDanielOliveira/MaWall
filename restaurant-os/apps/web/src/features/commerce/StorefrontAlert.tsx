@@ -92,6 +92,7 @@ function IfoodMark() {
  */
 type IncomingCall = {
   id: string;
+  brandName?: string | null;
   source: "PUBLIC_LINK" | "IFOOD";
   customerName: string;
   totalCents: number;
@@ -141,6 +142,7 @@ function fromTicket(ticket: PublicOrderTicket): IncomingCall {
   return {
     id: `link:${ticket.id}`,
     source: "PUBLIC_LINK",
+    brandName: ticket.brandName ?? null,
     customerName: ticket.customerName,
     totalCents: ticket.totalCents,
     createdAt: ticket.createdAt,
@@ -711,6 +713,7 @@ export function StorefrontAlert({
 
         <p className="sfr__kicker" id="sfr-title">
           {isIfood ? "Pedido novo do iFood" : "Pedido novo pelo link"}
+          {current.brandName ? ` · ${current.brandName}` : ""}
         </p>
         <h2 className="sfr__who">{callerName(current.customerName)}</h2>
 

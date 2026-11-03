@@ -36,6 +36,7 @@ export async function buildOrderReceipt(
       code: true,
       origin: true,
       channel: true,
+      brand: { select: { name: true } },
       customerName: true,
       fulfillmentNote: true,
       createdBy: true,
@@ -124,7 +125,7 @@ export async function buildOrderReceipt(
     title: 'Comanda de atendimento',
     issuedAt: new Date().toISOString(),
     layout: 'thermal-80mm',
-    branch,
+    branch: order.brand ? { ...branch, name: order.brand.name } : branch,
     data: {
       orderId: order.id,
       receiptCode: code('A', order.id),

@@ -11,6 +11,7 @@ import {
   buildProductionReadiness,
   type ReadinessSnapshot,
 } from './integration-production-readiness';
+import { connectionProductScope } from './connection-brand';
 
 const IFOOD_PROVIDER = 'ifood';
 
@@ -65,6 +66,7 @@ export class IntegrationProductionReadinessService {
       where: { tenantId, branchId, provider: IFOOD_PROVIDER },
       select: {
         id: true,
+        brandId: true,
         tenantId: true,
         branchId: true,
         provider: true,
@@ -172,7 +174,12 @@ export class IntegrationProductionReadinessService {
         take: MAPPING_SCAN_CAP + 1,
       }),
       this.prisma.product.findMany({
-        where: { tenantId, branchId, isActive: true },
+        where: {
+          tenantId,
+          branchId,
+          isActive: true,
+          ...connectionProductScope(connection.brandId),
+        },
         select: { id: true },
         take: MAPPING_SCAN_CAP + 1,
       }),

@@ -5856,6 +5856,7 @@ const DeliveryRow = memo(function DeliveryRow({
         <strong className="rd-row-who" title={d.customerName}>
           {d.customerName}
         </strong>
+        {d.brandName ? <span className="rd-row-brand">{d.brandName}</span> : null}
         <span className="rd-row-where" title={whereTitle(d)}>
           {d.neighborhood ?? d.addressLine}
           {d.distanceMeters != null && (
@@ -6606,6 +6607,7 @@ const ActiveRow = memo(function ActiveRow({
         <strong className="rd-row-who" title={d.customerName}>
           {d.customerName}
         </strong>
+        {d.brandName ? <span className="rd-row-brand">{d.brandName}</span> : null}
         <span className="rd-row-where" title={whereTitle(d)}>
           {d.neighborhood ?? d.addressLine}
           {d.distanceMeters != null && (

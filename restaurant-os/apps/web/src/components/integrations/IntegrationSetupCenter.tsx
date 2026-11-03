@@ -1,3 +1,4 @@
+import { useBrandLens } from "../../lib/brand-lens";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -28,6 +29,7 @@ import {
 } from "../../lib/integration-ui";
 import { accessCheckRefusalCode } from "../../lib/integration-access-check";
 import { operatorErrorMessage } from "../../lib/operator-error";
+import { storefrontAdminApi } from "../../lib/storefront-admin-api";
 import { IfoodPilotJourney } from "./IfoodPilotJourney";
 import { IntegrationReadinessPanel } from "./IntegrationReadinessPanel";
 import {
@@ -36,6 +38,8 @@ import {
 } from "./IfoodOrdersPreparation";
 
 export type SetupWizardProps = {
+  /** As marcas da filial: cada loja do iFood pertence a uma. */
+  brands?: Array<{ id: string; name: string }>;
   providers: IntegrationProvider[];
   step: number;
   draft: IntegrationWizardDraft;
@@ -61,6 +65,7 @@ const emptyDraft: IntegrationWizardDraft = {
   clientId: "",
   documentIds: "",
   merchantId: "",
+  brandId: "",
   commissionPercent: "",
 };
 
@@ -70,6 +75,7 @@ export function IntegrationSetupCenter({
   token,
   renderWizard,
   onOpenOperation,
+  canManageBrands = false,
   canViewChannelOrders = false,
   canPrepareOrders = false,
   ordersPilot = false,
@@ -78,6 +84,7 @@ export function IntegrationSetupCenter({
   token: string;
   renderWizard: (props: SetupWizardProps) => ReactNode;
   onOpenOperation?: (publicId: string) => void;
+  canManageBrands?: boolean;
   canViewChannelOrders?: boolean;
   /**
    * Piloto de pedidos do iFood: autoridade e vinculo de itens, sem a central
@@ -106,6 +113,13 @@ export function IntegrationSetupCenter({
   const [accessChecks, setAccessChecks] = useState<
     Record<string, { ok: boolean; revision: number; code?: string | null }>
   >({});
+  // Sem permissao de gerir a filial a consulta nao roda e o campo nem aparece.
+  const brands = useQuery({
+    queryKey: ["storefront-brands"],
+    queryFn: () => storefrontAdminApi.brands(token),
+    enabled: canManageBrands,
+    retry: false,
+  });
   const providers = useQuery({
     queryKey: ["integrations", "providers"],
     queryFn: () => api.integrationProviders(token),
@@ -125,6 +139,7 @@ export function IntegrationSetupCenter({
   const setupProviders = (providers.data ?? []).filter(
     (provider) => provider.provider === "ifood",
   );
+  const { activeBrandId } = useBrandLens();
   const setupConnections = (connections.data ?? []).filter(
     (connection) => connection.provider === "ifood",
   );
@@ -149,6 +164,7 @@ export function IntegrationSetupCenter({
           return await api.createManagedIfoodConnection(token, {
             displayName: draft.displayName.trim(),
             merchantId: draft.merchantId.trim(),
+            ...(draft.brandId ? { brandId: draft.brandId } : {}),
           });
         }
         const sealed =
@@ -186,6 +202,9 @@ export function IntegrationSetupCenter({
               : {}),
             ...(sealed ? { secretRef: sealed.secretRef } : {}),
             ...(Object.keys(config).length ? { config } : {}),
+            ...((draft.brandId || null) !== (editing.brandId ?? null)
+              ? { brandId: draft.brandId || null }
+              : {}),
           };
           if (!Object.keys(patch).length) return editing;
           return await api.updateIntegrationConnection(
@@ -308,6 +327,7 @@ export function IntegrationSetupCenter({
       connection
         ? {
             ...emptyDraft,
+            brandId: connection.brandId ?? "",
             provider: connection.provider,
             displayName: connection.displayName,
             externalAccountRef: connection.externalAccountRef ?? "",
@@ -319,7 +339,12 @@ export function IntegrationSetupCenter({
                 : null,
             ),
           }
-        : { ...emptyDraft, provider: "ifood", displayName: "iFood" },
+        : {
+            ...emptyDraft,
+            provider: "ifood",
+            displayName: "iFood",
+            brandId: activeBrandId ?? "",
+          },
     );
     setStep(2);
     setOpen(true);
@@ -418,6 +443,7 @@ export function IntegrationSetupCenter({
 
       {open &&
         renderWizard({
+            brands: brands.data,
           providers: setupProviders,
           step,
           draft,
@@ -479,7 +505,12 @@ export function IntegrationSetupCenter({
           className="integration-setup-list"
           aria-label={t("integrations.center.connectionsNavAria")}
         >
-          {setupConnections.map((connection) => {
+          {setupConnections
+            .filter(
+              (connection) =>
+                !activeBrandId || connection.brandId === activeBrandId,
+            )
+            .map((connection) => {
             const checked =
               accessChecks[connection.publicId]?.ok === true &&
               accessChecks[connection.publicId]?.revision ===
@@ -491,6 +522,10 @@ export function IntegrationSetupCenter({
               (connection.status === "ACTIVE" ||
                 connection.status === "DEGRADED"),
             );
+            const brandName = connection.brandId
+              ? brands.data?.find((brand) => brand.id === connection.brandId)
+                  ?.name
+              : null;
             return (
               <li key={connection.publicId}>
                 <div className="integration-setup-store">
@@ -500,6 +535,7 @@ export function IntegrationSetupCenter({
                   <div>
                     <h3>{connection.displayName}</h3>
                     <span>
+                      {brandName ? `${brandName} · ` : ""}
                       {t(
                         `integrations.center.status.${connection.status.toLowerCase()}`,
                       )}
@@ -556,6 +592,15 @@ export function IntegrationSetupCenter({
                     <ChevronDown size={16} aria-hidden="true" />
                   </summary>
                   <dl>
+                    {connection.brandId ? (
+                      <div>
+                        <dt>{t("integrations.center.wizard.brand")}</dt>
+                        <dd>
+                          {brandName ??
+                            t("integrations.center.setup.notInformed")}
+                        </dd>
+                      </div>
+                    ) : null}
                     <div>
                       <dt>{t("integrations.center.wizard.ifoodMerchantId")}</dt>
                       <dd>

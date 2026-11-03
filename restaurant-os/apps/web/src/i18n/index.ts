@@ -137,6 +137,8 @@ export const LOCALE_PARTS = [
    * entrada que toda rota baixa.
    */
   "deliveryOnDemand",
+  /* "brands": o seletor de marcas e o assistente; so quem tem marca baixa. */
+  "brands",
   /*
    * "runReceipt" (Entregas V3 6.3/6.4): o recibo canonico da corrida e o
    * historico de corridas. Chega com o chunk do inspetor da Central e com o
@@ -214,6 +216,7 @@ const partLoaders: Record<
     sinapseDispatch: () => import("./locales/parts/pt-BR.sinapseDispatch"),
     sinapseOutcome: () => import("./locales/parts/pt-BR.sinapseOutcome"),
     deliveryOnDemand: () => import("./locales/parts/pt-BR.deliveryOnDemand"),
+    brands: () => import("./locales/parts/pt-BR.brands"),
     runReceipt: () => import("./locales/parts/pt-BR.runReceipt"),
     deliveryRun: () => import("./locales/parts/pt-BR.deliveryRun"),
     deliveryIncident: () => import("./locales/parts/pt-BR.deliveryIncident"),
@@ -249,6 +252,7 @@ const partLoaders: Record<
     sinapseDispatch: () => import("./locales/parts/en-US.sinapseDispatch"),
     sinapseOutcome: () => import("./locales/parts/en-US.sinapseOutcome"),
     deliveryOnDemand: () => import("./locales/parts/en-US.deliveryOnDemand"),
+    brands: () => import("./locales/parts/en-US.brands"),
     runReceipt: () => import("./locales/parts/en-US.runReceipt"),
     deliveryRun: () => import("./locales/parts/en-US.deliveryRun"),
     deliveryIncident: () => import("./locales/parts/en-US.deliveryIncident"),

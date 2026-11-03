@@ -68,6 +68,8 @@ export type KdsTicketVM = {
   orderId: string;
   /** "#128" — código curto do pedido para leitura à distância. */
   code: string;
+  /** A loja do pedido quando a filial vende por marcas. */
+  brandName: string | null;
   tableLabel: string;
   origin: KdsOrigin;
   /** Quem vendeu (`ticketSource`), independente do canal de saida. */
@@ -304,6 +306,7 @@ export function buildTicketVM(
     id: ticket.id,
     orderId: ticket.orderId,
     code: ticketCode(ticket),
+    brandName: ticket.order?.brand?.name ?? null,
     tableLabel: getTableLabel(ticket),
     origin: ticketOrigin(ticket),
     source: ticketSource(ticket),

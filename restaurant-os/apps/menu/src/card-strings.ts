@@ -25,10 +25,9 @@
 export const tc = {
   preview: {
     title: "Seu cartão", generic: "Crédito", flip: "Virar a ilustração do cartão",
-    holder: "Nome no cartão", installments: "Parcelas", namePlaceholder: "NOME DO TITULAR",
+    holder: "Nome no cartão", namePlaceholder: "NOME DO TITULAR",
     hint: "Confira os dados do seu cartão",
     backHint: "Código de segurança · nunca guardamos esse código.",
-    brand: (name: string) => (({ visa: "Visa", master: "Mastercard", amex: "American Express", elo: "Elo", hipercard: "Hipercard" } as Record<string, string>)[name] ?? name.toUpperCase()),
     terms: (max: number) => max > 1 ? `Crédito · até ${max}x sem juros` : "Crédito · à vista",
     // "Cartão pronto" e nao "pronto para confirmar" (R5, revisao de UX M2): a
     // pessoa ACABOU de confirmar, e a frase longa quebrava em 2 linhas a 360 px

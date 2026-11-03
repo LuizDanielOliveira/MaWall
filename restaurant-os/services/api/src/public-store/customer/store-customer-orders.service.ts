@@ -117,6 +117,10 @@ export class StoreCustomerOrdersService {
             status: StorefrontSlugStatus.ACTIVE,
           },
           select: { slug: true },
+          orderBy: [
+            { brandId: { sort: 'asc', nulls: 'first' } },
+            { createdAt: 'asc' },
+          ],
         }),
         orderIds.length === 0
           ? Promise.resolve([])

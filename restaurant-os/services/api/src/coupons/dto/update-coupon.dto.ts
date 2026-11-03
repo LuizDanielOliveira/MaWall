@@ -33,6 +33,12 @@ import {
  * "agora este cupom e frete gratis". Ver `CouponsAdminService.update`.
  */
 export class UpdateCouponDto {
+  /** A loja que aceita este cupom; nulo vale em toda a filial. */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  brandId?: string | null;
+
   /**
    * O codigo so pode mudar ENQUANTO NINGUEM USOU — a recusa e do servico, que e
    * quem enxerga `redeemedCount`. Depois do primeiro resgate o codigo e a

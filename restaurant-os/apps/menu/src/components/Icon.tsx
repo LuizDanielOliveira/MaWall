@@ -21,7 +21,6 @@ const DRAWINGS = {
   "chevron-down": ["m6 9 6 6 6-6"],
   close: ["m6 6 12 12M18 6 6 18"],
   trash: ["M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"],
-  search: ["M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0", "m15 15 6 6"],
   location: ["M12 2v3M12 19v3M2 12h3M19 12h3", "M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0", "M12 10v4M10 12h4"],
   spark: ["m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"],
   phone: ["M8 3 4 4c-3 8 7 18 15 15l1-4-5-2-2 2-4-4 2-2z"],
@@ -66,7 +65,6 @@ const DRAWINGS = {
     "M12 12.7a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8z",
   ],
   /** Cartão — bloco de pagamento. */
-  card: ["M3.5 6.5h17v11h-17z", "M3.5 10.5h17"],
   /** Copiar — o link do pedido e o código Pix. */
   copy: ["M9 9.5h11v11H9z", "M6 15.5H4.5v-11h11V6"],
   /** Compartilhar — o comprovante em grupo de família. */

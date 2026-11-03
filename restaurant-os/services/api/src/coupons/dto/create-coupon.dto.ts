@@ -33,6 +33,12 @@ import {
  * desligado. Ausente cai no default da coluna.
  */
 export class CreateCouponDto {
+  /** A loja que aceita este cupom; nulo vale em toda a filial. */
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsString()
+  brandId?: string | null;
+
   /**
    * O codigo como o dono digitou. A normalizacao (maiusculas, sem acento, sem
    * espaco) e do servico, pela mesma funcao que o cliente atravessa no

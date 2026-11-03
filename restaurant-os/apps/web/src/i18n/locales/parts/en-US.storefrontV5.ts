@@ -16,6 +16,7 @@ export default {
       publicationChecking: "Checking the public link…",
       publicationRead:
         "The store data responded to the check. Open the link and verify a complete order before sharing it.",
+      publicationBrands: "Each brand has its own link: see them under Appearance › Brands.",
       publicationUnknown: "The public link check has not been confirmed yet.",
     },
     admin: {

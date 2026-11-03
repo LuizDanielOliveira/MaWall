@@ -1,4 +1,7 @@
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
   IsInt,
   IsOptional,
@@ -11,6 +14,14 @@ import {
 import { CATEGORY_PUBLIC_NOTE_MAX } from './create-category.dto';
 
 export class UpdateCategoryDto {
+  /** Em quais marcas aparece. Vazio: so a loja da filial. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ArrayUnique()
+  @IsString({ each: true })
+  brandIds?: string[];
+
   @IsOptional()
   @IsString()
   @MinLength(2)

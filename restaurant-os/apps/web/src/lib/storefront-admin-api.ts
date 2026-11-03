@@ -9,6 +9,8 @@ import {
   type StorefrontAccount,
   type StorefrontAccountErasure,
   type StorefrontAccountExport,
+  type StorefrontBrand,
+  type StorefrontBrandInput,
   type StorefrontBanner,
   type StorefrontBannerInput,
   type StorefrontLoyalty,
@@ -82,6 +84,35 @@ export const storefrontAdminApi = {
     return apiFetch<CouponSummary>(
       `/v1/storefront/coupons/${encodeURIComponent(id)}/active`,
       { token, method: "PUT", body: { active }, ...options },
+    );
+  },
+  brands(token: string, options: StorefrontAdminRequest = {}) {
+    return apiFetch<StorefrontBrand[]>("/v1/storefront/brands", {
+      ...options,
+      token,
+    });
+  },
+  createBrand(
+    token: string,
+    body: StorefrontBrandInput,
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<StorefrontBrand>("/v1/storefront/brands", {
+      ...options,
+      token,
+      method: "POST",
+      body,
+    });
+  },
+  updateBrand(
+    token: string,
+    id: string,
+    body: StorefrontBrandInput,
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<StorefrontBrand>(
+      `/v1/storefront/brands/${encodeURIComponent(id)}`,
+      { ...options, token, method: "PATCH", body },
     );
   },
   banners(token: string, options: StorefrontAdminRequest = {}) {

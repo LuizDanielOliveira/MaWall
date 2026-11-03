@@ -73,6 +73,7 @@ type OrderReadFilters = {
   status?: OrderStatus;
   origin?: OrderOrigin;
   connectionPublicId?: string;
+  brandId?: string;
   tableId?: string;
   tableSessionId?: string;
   search?: string;
@@ -315,6 +316,7 @@ export class OrdersService {
       branchId,
       ...statusFilter,
       ...(query.origin ? { origin: query.origin } : {}),
+      ...(query.brandId ? { brandId: query.brandId } : {}),
       ...(query.connectionPublicId
         ? {
             channelLink: {
@@ -822,6 +824,7 @@ export class OrdersService {
         // Mesmo agendamento da lista: o painel de detalhe aplica a MESMA
         // regra de atraso, e duas fontes divergiriam.
         channelLink: { select: CHANNEL_LINK_SELECT },
+        brand: { select: { name: true } },
         delivery: true,
         bill: {
           include: { items: true, payments: true },
@@ -3498,6 +3501,7 @@ export class OrdersService {
       branchId,
       ...statusFilter,
       ...(query.origin ? { origin: query.origin } : {}),
+      ...(query.brandId ? { brandId: query.brandId } : {}),
       ...(query.connectionPublicId
         ? {
             channelLink: {
@@ -3556,6 +3560,7 @@ export class OrdersService {
 
   private orderListInclude() {
     return {
+      brand: { select: { name: true } },
       delivery: true,
       bill: true,
       // Agendamento congelado no vinculo de canal.

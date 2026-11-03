@@ -4,6 +4,7 @@
     "enabled": true,
     "slug": "pizzaria-centro",
     "retiredSlugs": [],
+    "brandStoreCount": 0,
     "logoUrl": "https://media.mawall.test/branch/logo.png",
     "coverUrl": "https://media.mawall.test/branch/capa.jpg",
     "description": "Pizza de longa fermentacao, assada na pedra.",

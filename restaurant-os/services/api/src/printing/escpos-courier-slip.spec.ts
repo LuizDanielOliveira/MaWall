@@ -221,8 +221,8 @@ describe('marca MaWall em pontos', () => {
  * validador de verdade do aplicativo.
  */
 describe('aceito pelo MaWall Desktop instalado', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { decodeEscPos } =
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     require('../../../../apps/desktop/src/security.cjs') as {
       decodeEscPos: (base64: string, role: string) => Buffer;
     };
@@ -269,7 +269,7 @@ describe('aceito pelo MaWall Desktop instalado', () => {
         ...kitchenTicket(),
         type: 'BAR_TICKET',
         title: 'Comanda Bar',
-      } as DocumentEnvelope,
+      },
     ],
   ])('%s', (_label, envelope) => {
     expect(() => accepted(envelope)).not.toThrow();

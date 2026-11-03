@@ -453,7 +453,15 @@ export class ChannelShippingService {
     }
     assertNoOwnCourier(delivery.courierId);
 
-    const partner = await this.partner(user.tenantId, branchId);
+    const partner = await this.partner(
+      user.tenantId,
+      branchId,
+      await this.connectionOfDelivery(
+        user.tenantId,
+        branchId,
+        input.deliveryOrderId,
+      ),
+    );
     if (!partner) {
       throw new ConflictException({
         code: 'CHANNEL_SHIPPING_NO_CONNECTION',
@@ -623,7 +631,11 @@ export class ChannelShippingService {
     // tablet atribuindo a entrega a um entregador da casa.
     assertNoOwnCourier(delivery.courierId);
 
-    const partner = await this.partner(user.tenantId, branchId);
+    const partner = await this.partner(
+      user.tenantId,
+      branchId,
+      row.connectionId ?? undefined,
+    );
     if (!partner || partner.connectionId !== row.connectionId) {
       throw new ConflictException({
         code: 'CHANNEL_SHIPPING_NO_CONNECTION',
@@ -909,7 +921,11 @@ export class ChannelShippingService {
       });
     }
 
-    const partner = await this.partner(user.tenantId, branchId);
+    const partner = await this.partner(
+      user.tenantId,
+      branchId,
+      row.connectionId ?? undefined,
+    );
     /** Motivo do parceiro quando ele diz "nao havia entregador para dispensar". */
     let partnerNote: string | null = null;
     if (
@@ -993,7 +1009,11 @@ export class ChannelShippingService {
     // Score so faz sentido com pedido VIVO no parceiro: consultar um pedido
     // encerrado gastaria chamada para exibir um numero sem uso.
     if (row.externalOrderId && isLive(row.status)) {
-      const partner = await this.partner(user.tenantId, branchId);
+      const partner = await this.partner(
+        user.tenantId,
+        branchId,
+        row.connectionId ?? undefined,
+      );
       if (
         !partner ||
         typeof partner.adapter.fetchSafeDeliveryScore !== 'function'
@@ -1347,12 +1367,35 @@ export class ChannelShippingService {
   }
 
   /** Conexao ativa do parceiro nesta filial + adapter, ou null. */
-  private async partner(tenantId: string, branchId: string) {
+  /** Com marcas ha uma loja por marca: a entrega diz qual conexao responde. */
+  private async connectionOfDelivery(
+    tenantId: string,
+    branchId: string,
+    deliveryOrderId: string,
+  ) {
+    const delivery = await this.prisma.deliveryOrder.findFirst({
+      where: { id: deliveryOrderId, tenantId, branchId },
+      select: { orderId: true },
+    });
+    if (!delivery?.orderId) return undefined;
+    const link = await this.prisma.channelOrderLink.findFirst({
+      where: { orderId: delivery.orderId, tenantId, branchId },
+      select: { connectionId: true },
+    });
+    return link?.connectionId;
+  }
+
+  private async partner(
+    tenantId: string,
+    branchId: string,
+    connectionId?: string,
+  ) {
     const connection = await this.prisma.integrationConnection.findFirst({
       where: {
         tenantId,
         branchId,
         provider: 'ifood',
+        ...(connectionId ? { id: connectionId } : {}),
         status: {
           in: [
             IntegrationConnectionStatus.ACTIVE,

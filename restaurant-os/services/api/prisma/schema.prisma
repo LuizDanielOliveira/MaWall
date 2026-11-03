@@ -835,6 +835,7 @@ model Branch {
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  brands          Brand[]
   users           User[]
   floorMaps       FloorMap[]
   floorAreas      FloorArea[]
@@ -1087,19 +1088,74 @@ model MarketingCampaign {
   @@index([tenantId, branchId, createdAt, id], map: "MarketingCampaign_created_idx")
 }
 
+/// UMA MARCA DA FILIAL: varias lojas para o cliente, uma operacao por dentro.
+///
+/// Cozinha, entregas, estoque e caixa continuam sendo da filial. A marca so
+/// separa o que o cliente enxerga: endereco da loja, identidade e cardapio.
+/// O produto herda a marca da categoria dele: uma verdade so, sem coluna a manter.
+/// Filial sem marca nenhuma funciona exatamente como antes (`brandId` nulo).
+model Brand {
+  id          String   @id @default(uuid())
+  tenantId    String
+  branchId    String
+  name        String
+  logoUrl     String?
+  coverUrl    String?
+  description String?
+  accentColor String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  branch        Branch                 @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  storefronts   BranchStorefrontSlug[]
+  categories    CategoryBrand[]
+  publicTickets PublicOrderTicket[]
+  orders        Order[]
+  connections   IntegrationConnection[]
+  coupons       Coupon[]
+  banners       StorefrontBanner[]
+  stories       StorefrontStory[]
+
+  @@unique([tenantId, branchId, id])
+  @@unique([tenantId, branchId, name])
+  @@index([tenantId, branchId])
+}
+
+/// Em quais marcas a categoria aparece. O produto herda pela categoria, entao o
+/// mesmo item vende em varias marcas sem cadastro duplicado e sem outro estoque.
+model CategoryBrand {
+  id         String   @id @default(uuid())
+  tenantId   String
+  branchId   String
+  categoryId String
+  brandId    String
+  createdAt  DateTime @default(now())
+
+  category Category @relation(fields: [tenantId, branchId, categoryId], references: [tenantId, branchId, id], onDelete: Cascade)
+  brand    Brand    @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: Cascade)
+
+  @@unique([categoryId, brandId])
+  @@index([tenantId, branchId, brandId])
+}
+
 model BranchStorefrontSlug {
   id        String               @id @default(uuid())
   slug      String               @unique
   tenantId  String
   branchId  String
+  /// Nulo e o endereco da propria filial; preenchido, o de uma marca dela.
+  brandId   String?
   status    StorefrontSlugStatus @default(ACTIVE)
   createdBy String
   createdAt DateTime             @default(now())
   retiredAt DateTime?
 
   branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+  brand  Brand? @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: NoAction)
 
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, brandId])
   @@index([status])
 }
 
@@ -1252,6 +1308,8 @@ model PublicOrderTicket {
   id                 String                  @id @default(uuid())
   tenantId           String
   branchId           String
+  brandId String?
+  brand Brand? @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: NoAction)
   /// Idempotencia do cliente. Ver @@unique abaixo.
   clientRequestId    String
   /// SHA-256 do token de acompanhamento. O token cru so existe na resposta e na
@@ -1507,6 +1565,9 @@ model Coupon {
   id       String @id @default(uuid())
   tenantId String
   branchId String
+  /// Nulo vale para a filial; preenchido, so para a loja desta marca.
+  brandId String?
+  brand Brand? @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: NoAction)
 
   /// Normalizado em MAIUSCULAS na escrita. A unicidade e por filial: duas lojas
   /// da mesma rede podem rodar "BEMVINDO" com regras diferentes.
@@ -4068,6 +4129,8 @@ model Category {
 
   branch   Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
   products Product[]
+  /// As marcas em que esta categoria aparece. Sem linha: so a loja da filial.
+  brands   CategoryBrand[]
   /// Os codigos fiscais que o contador confirma uma vez por categoria (D7).
   fiscalCode CategoryFiscalCode?
 
@@ -4768,6 +4831,8 @@ model Order {
   id                 String       @id @default(uuid())
   tenantId           String
   branchId           String
+  brandId String?
+  brand Brand? @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: NoAction)
   tableSessionId     String?
   channel            OrderChannel @default(DINE_IN)
   /// Default `INTERNAL` porque todo pedido historico foi criado por operador:
@@ -7637,6 +7702,9 @@ model UsageReservation {
 
 model IntegrationConnection {
   id                          String                      @id @default(uuid())
+  /// A marca dona desta loja no parceiro; nulo atende a filial inteira.
+  brandId String?
+  brand Brand? @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: NoAction)
   publicId                    String                      @unique @default(uuid())
   tenantId                    String
   branchId                    String
@@ -9733,6 +9801,9 @@ model StorefrontBanner {
   id       String @id @default(uuid())
   tenantId String
   branchId String
+  /// Nulo vale para a filial; preenchido, so para a loja desta marca.
+  brandId String?
+  brand Brand? @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: NoAction)
 
   /// A linha pequena acima do titulo ("So hoje", "Novidade").
   eyebrow     String?   @db.VarChar(24)
@@ -9771,6 +9842,9 @@ model StorefrontStory {
   id       String @id @default(uuid())
   tenantId String
   branchId String
+  /// Nulo vale para a filial; preenchido, so para a loja desta marca.
+  brandId String?
+  brand Brand? @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: NoAction)
 
   label       String    @db.VarChar(14)
   imageUrl    String?   @db.VarChar(500)

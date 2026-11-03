@@ -91,6 +91,8 @@ import {
  *   propria abaixo: o par "mesmo milissegundo" (a segunda chave decide) e
  *   "controle com as sequencias trocadas" (prova que e ELA que decide).
  */
+let marcaId: string;
+
 describe('piloto do iFood por polling (banco real)', () => {
   const MERCHANT_REF = 'MERCHANT-ID-PLACEHOLDER';
   const IFOOD_CREDENTIALS = JSON.stringify({
@@ -149,6 +151,7 @@ describe('piloto do iFood por polling (banco real)', () => {
     tenantId = randomUUID();
     branchId = randomUUID();
     connectionId = randomUUID();
+    marcaId = randomUUID();
     publicId = randomUUID();
     userId = randomUUID();
     kitchenStationId = randomUUID();
@@ -227,9 +230,14 @@ describe('piloto do iFood por polling (banco real)', () => {
           },
         ],
       });
+      // A loja do iFood pertence a uma marca: o pedido tem de nascer com ela.
+      await prisma.brand.create({
+        data: { id: marcaId, tenantId, branchId, name: 'Marca piloto' },
+      });
       await prisma.integrationConnection.create({
         data: {
           id: connectionId,
+          brandId: marcaId,
           publicId,
           tenantId,
           branchId,
@@ -611,6 +619,7 @@ describe('piloto do iFood por polling (banco real)', () => {
         origin: OrderOrigin.IFOOD,
         originRef: 'order-1',
         channel: OrderChannel.DELIVERY,
+        brandId: marcaId,
         code: '7352',
         createdBy: `integration:${connectionId}`,
         totalCents: 6690,

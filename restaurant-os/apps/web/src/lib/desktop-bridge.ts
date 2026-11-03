@@ -97,10 +97,10 @@ const REMOTE_METHOD_PREFIX =
 
 /**
  * O motivo que o processo principal do MaWall Desktop deu para recusar o
- * envio ("Selecione a impressora desta função em Dispositivos.", "A impressora
- * configurada não está instalada..."). O Electron embrulha a frase em
+ * envio ("Selecione a impressora desta funcao em Dispositivos.", "A impressora
+ * configurada nao esta instalada..."). O Electron embrulha a frase em
  * "Error invoking remote method '...': Error: ..."; sem este desembrulho a
- * previa so mostrava "Não foi possível enviar" e ninguem sabia o que arrumar.
+ * previa so mostrava "Nao foi possivel enviar" e ninguem sabia o que arrumar.
  * Devolve null para qualquer coisa que nao venha do IPC do desktop.
  */
 export function desktopFailureReason(error: unknown): string | null {

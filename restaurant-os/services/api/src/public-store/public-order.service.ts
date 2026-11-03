@@ -2249,6 +2249,7 @@ export class PublicOrderService {
           ...data,
           tenantId: store.tenantId,
           branchId: store.branchId,
+          brandId: store.brandId ?? null,
         },
         select: { id: true, status: true, totalCents: true },
       });

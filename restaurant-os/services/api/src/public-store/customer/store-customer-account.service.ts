@@ -753,8 +753,16 @@ export class StoreCustomerAccountService {
     branchId: string,
   ): Promise<string | null> {
     const row = await this.prisma.branchStorefrontSlug.findFirst({
-      where: { tenantId, branchId, status: StorefrontSlugStatus.ACTIVE },
+      where: {
+        tenantId,
+        branchId,
+        status: StorefrontSlugStatus.ACTIVE,
+      },
       select: { slug: true },
+      orderBy: [
+        { brandId: { sort: 'asc', nulls: 'first' } },
+        { createdAt: 'asc' },
+      ],
     });
     return row?.slug ?? null;
   }

@@ -579,6 +579,9 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
 
         <div className="sfi__row">
           <div>
+            {ticket.brandName ? (
+              <p className="sfi__brand">{ticket.brandName}</p>
+            ) : null}
             <p className="sfi__customer">{ticket.customerName}</p>
             <p className="sfi__meta">
               {ticket.customerPhone} · esperando {waitingFor(ticket.createdAt)}

@@ -48,7 +48,9 @@ export function storefrontEssentials(input: {
   paymentStates: Record<StorefrontPaymentMethod, StorefrontPaymentState>;
 }): StorefrontEssential[] {
   const { data, hours, catalogCount, paymentStates } = input;
-  const live = Boolean(data.slug) && data.enabled;
+  // Com marcas no ar, endereco, logo e capa sao os de cada marca.
+  const brandStores = (data.brandStoreCount ?? 0) > 0;
+  const live = (Boolean(data.slug) || brandStores) && data.enabled;
   const states = STOREFRONT_PAYMENT_METHODS.map(
     (method) => paymentStates[method],
   );
@@ -60,9 +62,9 @@ export function storefrontEssentials(input: {
         : false
     : states.some((state) => state !== "off" && state !== "pending");
   return [
-    { id: "endereco", done: Boolean(data.slug) },
-    { id: "logo", done: Boolean(data.logoUrl) },
-    { id: "capa", done: Boolean(data.coverUrl) },
+    { id: "endereco", done: Boolean(data.slug) || brandStores },
+    { id: "logo", done: Boolean(data.logoUrl) || brandStores },
+    { id: "capa", done: Boolean(data.coverUrl) || brandStores },
     { id: "horarios", done: hours ? hours.windows.length > 0 : null },
     {
       id: "recebe",

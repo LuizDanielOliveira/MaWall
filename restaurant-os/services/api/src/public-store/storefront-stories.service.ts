@@ -27,6 +27,7 @@ import {
 
 const STORY_FIELDS = {
   id: true,
+  brandId: true,
   label: true,
   imageUrl: true,
   gradientKey: true,
@@ -114,6 +115,7 @@ export class StorefrontStoriesService {
       data: {
         tenantId: user.tenantId,
         branchId,
+        brandId: dto.brandId ?? null,
         label: dto.label.trim(),
         imageUrl,
         gradientKey,
@@ -187,6 +189,7 @@ export class StorefrontStoriesService {
     await this.prisma.storefrontStory.updateMany({
       where: { tenantId: user.tenantId, branchId, id },
       data: {
+        ...(dto.brandId === undefined ? {} : { brandId: dto.brandId }),
         ...(dto.label !== undefined ? { label: dto.label.trim() } : {}),
         imageUrl,
         gradientKey,
