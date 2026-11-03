@@ -200,6 +200,9 @@ export function IntegrationSetupCenter({
               : {}),
             ...(sealed ? { secretRef: sealed.secretRef } : {}),
             ...(Object.keys(config).length ? { config } : {}),
+            ...((draft.brandId || null) !== (editing.brandId ?? null)
+              ? { brandId: draft.brandId || null }
+              : {}),
           };
           if (!Object.keys(patch).length) return editing;
           return await api.updateIntegrationConnection(
@@ -322,6 +325,7 @@ export function IntegrationSetupCenter({
       connection
         ? {
             ...emptyDraft,
+            brandId: connection.brandId ?? "",
             provider: connection.provider,
             displayName: connection.displayName,
             externalAccountRef: connection.externalAccountRef ?? "",
@@ -506,6 +510,10 @@ export function IntegrationSetupCenter({
               (connection.status === "ACTIVE" ||
                 connection.status === "DEGRADED"),
             );
+            const brandName = connection.brandId
+              ? brands.data?.find((brand) => brand.id === connection.brandId)
+                  ?.name
+              : null;
             return (
               <li key={connection.publicId}>
                 <div className="integration-setup-store">
@@ -515,6 +523,7 @@ export function IntegrationSetupCenter({
                   <div>
                     <h3>{connection.displayName}</h3>
                     <span>
+                      {brandName ? `${brandName} · ` : ""}
                       {t(
                         `integrations.center.status.${connection.status.toLowerCase()}`,
                       )}
@@ -571,6 +580,15 @@ export function IntegrationSetupCenter({
                     <ChevronDown size={16} aria-hidden="true" />
                   </summary>
                   <dl>
+                    {connection.brandId ? (
+                      <div>
+                        <dt>{t("integrations.center.wizard.brand")}</dt>
+                        <dd>
+                          {brandName ??
+                            t("integrations.center.setup.notInformed")}
+                        </dd>
+                      </div>
+                    ) : null}
                     <div>
                       <dt>{t("integrations.center.wizard.ifoodMerchantId")}</dt>
                       <dd>

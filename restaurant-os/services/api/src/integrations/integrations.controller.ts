@@ -157,9 +157,11 @@ export class IntegrationsController {
       secretRef?: string | null;
       config?: unknown;
       status?: 'DRAFT' | 'PAUSED' | 'DISCONNECTED';
+      brandId?: string | null;
     },
   ) {
     return this.connections.update(user.tenantId, branch(user), publicId, {
+      brandId: body.brandId,
       displayName: body.displayName,
       externalAccountRef: body.externalAccountRef,
       secretRef: body.secretRef,

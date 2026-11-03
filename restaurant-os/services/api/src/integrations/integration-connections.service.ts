@@ -433,7 +433,7 @@ export class IntegrationConnectionsService {
     if (taken) {
       throw new ConflictException({
         code: 'INTEGRATION_BRAND_ALREADY_CONNECTED',
-        message: 'Esta marca ja tem uma loja ligada neste parceiro.',
+        message: 'Esta marca já tem uma loja ligada neste parceiro.',
       });
     }
     return brand.id;

@@ -12607,6 +12607,7 @@ export const api = {
       secretRef?: string | null;
       config?: Record<string, unknown>;
       status?: "DRAFT" | "PAUSED" | "DISCONNECTED";
+      brandId?: string | null;
     },
   ) {
     return apiFetch<IntegrationConnectionUpdated>(

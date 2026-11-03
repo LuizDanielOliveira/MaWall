@@ -585,7 +585,8 @@ a.ifood-journey-owner {
   font-size: 0.8125rem;
   color: var(--ros-text-soft);
 }
-.ifood-wizard input {
+.ifood-wizard input,
+.ifood-wizard select {
   min-inline-size: 0;
   inline-size: 100%;
   min-block-size: 48px;
@@ -597,7 +598,8 @@ a.ifood-journey-owner {
   font-size: 1rem;
   box-sizing: border-box;
 }
-.ifood-wizard input:focus-visible {
+.ifood-wizard input:focus-visible,
+.ifood-wizard select:focus-visible {
   outline: 2px solid var(--ros-brand-strong);
   outline-offset: 2px;
 }

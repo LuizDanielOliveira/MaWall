@@ -705,6 +705,69 @@ describe('iFood so com Order e Events: dispensa da sonda e confirmacao pela leit
   );
 
   ti(
+    'marca da conexao: uma loja viva por marca, e editar o nome nao apaga a marca',
+    async () => {
+      const { connections } = build([{ status: 204 }]);
+      const brandOf = async (id: string) =>
+        (
+          await prisma.integrationConnection.findUniqueOrThrow({
+            where: { id },
+            select: { brandId: true },
+          })
+        ).brandId;
+      const pizza = await prisma.brand.create({
+        data: { tenantId, branchId, name: 'Pizza da Vila' },
+      });
+      const burger = await prisma.brand.create({
+        data: { tenantId, branchId, name: 'Burger Bom' },
+      });
+      const segunda = await prisma.integrationConnection.create({
+        data: {
+          tenantId,
+          branchId,
+          brandId: burger.id,
+          provider: 'ifood',
+          adapterVersion: 1,
+          displayName: 'Loja do burger',
+          mode: IntegrationMode.READ_ONLY,
+          status: IntegrationConnectionStatus.DRAFT,
+          executionRevision: EXECUTION_REVISION,
+        },
+        select: { id: true, publicId: true },
+      });
+
+      await connections.update(tenantId, branchId, publicId, {
+        brandId: pizza.id,
+      });
+      expect(await brandOf(connectionId)).toBe(pizza.id);
+
+      // Mandar so o nome deixa a marca como esta.
+      await connections.update(tenantId, branchId, publicId, {
+        displayName: 'Loja da pizza',
+      });
+      expect(await brandOf(connectionId)).toBe(pizza.id);
+
+      // A marca da outra loja esta ocupada: recusa e nada muda.
+      await expect(
+        connections.update(tenantId, branchId, segunda.publicId, {
+          brandId: pizza.id,
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'INTEGRATION_BRAND_ALREADY_CONNECTED' },
+      });
+      expect(await brandOf(segunda.id)).toBe(burger.id);
+
+      // Soltar a marca libera a outra loja para ocupa-la.
+      await connections.update(tenantId, branchId, publicId, { brandId: null });
+      expect(await brandOf(connectionId)).toBeNull();
+      await connections.update(tenantId, branchId, segunda.publicId, {
+        brandId: pizza.id,
+      });
+      expect(await brandOf(segunda.id)).toBe(pizza.id);
+    },
+  );
+
+  ti(
     'linha legada viva (sonda nula): a primeira recusa por modulo degrada e o grant sem dispensa e recusado; com a dispensa, ativa',
     async () => {
       const pilot = build([{ status: 204 }]);
