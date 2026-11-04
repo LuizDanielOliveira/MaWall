@@ -1564,6 +1564,7 @@ export class IntegrationSyncService {
         );
       }
       /** Acks das paginas deste run, enviados so depois do commit final. */
+      let partialReadCode: string | null = null;
       const pendingAcknowledgements: Array<{
         pageNumber: number;
         eventIds: string[];
@@ -1658,6 +1659,10 @@ export class IntegrationSyncService {
           run.executionRevision,
           (page as { unavailableOrders?: unknown }).unavailableOrders,
         );
+        // Leitura parcial nao falha a execucao, mas tambem nao e loja saudavel:
+        // sem isto, pedido sem ler nao aparecia em lugar nenhum fora do log.
+        const partial = (page as { partialReadCode?: unknown }).partialReadCode;
+        if (typeof partial === 'string') partialReadCode = partial;
 
         // Confirma DEPOIS do commit final, nunca antes. Ate 21/08/2026 o ack
         // saia aqui, entre a pagina staged e a transacao que a promove: uma
@@ -1861,9 +1866,11 @@ export class IntegrationSyncService {
             },
           },
           data: {
-            status: IntegrationConnectionStatus.ACTIVE,
+            status: partialReadCode
+              ? IntegrationConnectionStatus.DEGRADED
+              : IntegrationConnectionStatus.ACTIVE,
             lastSuccessfulSyncAt: now,
-            lastErrorCode: null,
+            lastErrorCode: partialReadCode,
           },
         });
         await confirmMerchantAuthorizationWithin(tx, connection, run, now);
@@ -2003,7 +2010,8 @@ export class IntegrationSyncService {
             },
           });
         }
-        if (code !== 'INTEGRATION_SYNC_FENCED') {
+        // Run que outro ja encerrou (grant reemitido) nao fala mais pela conexao.
+        if (code !== 'INTEGRATION_SYNC_FENCED' && failed.count === 1) {
           await tx.integrationConnection.updateMany({
             where: {
               id: connection.id,

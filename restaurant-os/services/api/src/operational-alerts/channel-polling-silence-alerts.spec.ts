@@ -24,10 +24,12 @@ function build(options: {
   orders?: boolean;
   lifecycleStatus?: string;
   brands?: Array<{ id: string; name: string }>;
+  connections?: Array<Record<string, unknown>>;
+  webhookAlive?: boolean;
 }) {
   const prisma = {
     integrationConnection: {
-      findMany: jest.fn().mockResolvedValue(CONNECTIONS),
+      findMany: jest.fn().mockResolvedValue(options.connections ?? CONNECTIONS),
     },
     brand: {
       findMany: jest.fn().mockResolvedValue(
@@ -52,6 +54,11 @@ function build(options: {
     },
     integrationProductionGrant: {
       findFirst: jest.fn().mockResolvedValue({ grantedAt: ago(86_400_000) }),
+    },
+    integrationWebhookReceipt: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue(options.webhookAlive ? { id: 'recibo' } : null),
     },
   };
   const config: Record<string, string> = {
@@ -138,6 +145,48 @@ describe('alerta de loja do iFood que parou de ser lida', () => {
     const input = upsert.mock.calls[0][1];
     expect(input.message).toContain('Loja principal · iFood Sorocaba');
     expect(input.severity).toBe('CRITICAL');
+  });
+
+  it('so conta execucao que chegou ao GET', async () => {
+    const { check, prisma } = build({ lastPoll: {} });
+    await check();
+    const args = prisma.integrationSyncRun.findFirst.mock.calls[0] as unknown as [
+      { where: { lastPollAt: unknown } },
+    ];
+    expect(args[0].where.lastPollAt).toEqual({ not: null });
+  });
+
+  describe('conexao declarada webhook', () => {
+    const connections = [
+      {
+        id: 'hook',
+        displayName: 'iFood Sorocaba',
+        brandId: null,
+        config: { ifoodEventDelivery: 'WEBHOOK' },
+        webhookSecretRef: 'secret',
+      },
+    ];
+    const lastPoll = { hook: ago(100_000) };
+
+    it('webhook vivo: o polling roda a cada 2 min, e 100 s sem ler e o normal', async () => {
+      const { check, upsert } = build({
+        lastPoll,
+        connections,
+        webhookAlive: true,
+      });
+      await check();
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it('webhook morto: o agendador volta a 30 s, e 100 s sem ler ja e silencio', async () => {
+      const { check, upsert } = build({
+        lastPoll,
+        connections,
+        webhookAlive: false,
+      });
+      await check();
+      expect(upsert).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('filial sem marcas mantem o nome da conexao', async () => {

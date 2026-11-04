@@ -1796,8 +1796,8 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       for (const connection of await this.withStoreName(ctx, rows)) {
         if (withoutGrant.includes(connection.id)) continue;
         const [recent, grant, webhookAlive] = await Promise.all([
-          // So conta execucao que chegou a ler. Sem o filtro, a que morre antes
-          // do GET (plano sem a capacidade, por exemplo) parecia leitura recente
+          // So conta execucao que chegou ao GET. Sem o filtro, a que morre antes
+          // dele (plano sem a capacidade, por exemplo) parecia leitura recente
           // a cada 30 s, e o alerta nunca disparava.
           this.prisma.integrationSyncRun.findFirst({
             where: {

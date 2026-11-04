@@ -8,6 +8,7 @@ import {
   IFOOD_REVIEW_PAGE_SIZE_MAX,
   IFOOD_SETTLEMENT_ITEM_FIELDS,
   IfoodAdapter,
+  ifoodReadFailureKind,
   ORDER_DETAIL_404_GIVE_UP_MS,
   ORDER_DETAIL_404_POLL_BACKOFF_MS,
   ORDER_DETAIL_UNAVAILABLE_CODE,
@@ -32,6 +33,7 @@ import {
 } from '../ifood-order-read-ledger';
 import { INTEGRATION_HTTP_DEFAULT_TIMEOUT_MS } from './fetch-http.transport';
 import { IntegrationAdapterError } from '../contracts/integration-adapter';
+import { IfoodProductionDenied } from '../ifood-production-policy';
 import type {
   AdapterContext,
   HttpRequest,
@@ -585,6 +587,238 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       await expect(
         adapter.pull(context, { stream: 'orders', cursor: null, limit: 10 }),
       ).rejects.toMatchObject({ code: 'IFOOD_ORDER_FETCH_FAILED' });
+    });
+
+    describe('leitura que falha nao queima o orcamento nem a fila', () => {
+      const detail = (id: string): StubResponse => ({
+        status: 200,
+        body: {
+          id: `order-${id}`,
+          displayId: id,
+          items: [],
+          total: { orderAmount: 10 },
+        },
+      });
+      const events = (ids: string[], createdAt: string) =>
+        ids.map((id) => ({
+          id: `ev-${id}`,
+          code: 'PLC',
+          orderId: `order-${id}`,
+          createdAt,
+        }));
+      const pullOnce = (adapter: IfoodAdapter, known?: Set<string>) =>
+        adapter.pull(context, {
+          stream: 'orders',
+          cursor: null,
+          limit: 20,
+          ...(known ? { knownExternalIds: known } : {}),
+        });
+      const readsOf = (calls: HttpRequest[]) =>
+        calls.filter((call) => call.url.includes('/order/v1.0/orders/'));
+      const clock = (start: number) => {
+        let at = start;
+        const spy = jest.spyOn(Date, 'now').mockImplementation(() => at);
+        return {
+          advance: (ms: number) => {
+            at += ms;
+          },
+          restore: () => spy.mockRestore(),
+        };
+      };
+
+      it('iFood fora do ar por 5 min: nenhum pedido se perde e todos entram quando ele volta', async () => {
+        const ids = 'abcdefghijkl'.split('');
+        const createdAt = new Date().toISOString();
+        const responses: Record<string, StubResponse[]> = {
+          '/oauth/token': [TOKEN_OK],
+          'events:polling': [{ status: 200, body: events(ids, createdAt) }],
+        };
+        for (const id of ids) {
+          responses[`/order/v1.0/orders/order-${id}`] = [{ status: 503 }];
+        }
+        const { adapter, calls } = buildAdapter(responses);
+        const time = clock(Date.now());
+        try {
+          for (let polling = 0; polling < 11; polling += 1) {
+            const page = await pullOnce(adapter).catch(() => null);
+            expect(page?.acknowledgeTokens ?? []).toEqual([]);
+            expect(
+              (page?.unavailableOrders ?? []).filter((order) => order.expired),
+            ).toEqual([]);
+            time.advance(30_000);
+          }
+          // No maximo 2 leituras por polling, e 1 por minuto para cada pedido.
+          expect(readsOf(calls).length).toBeLessThanOrEqual(22);
+          for (const id of ids) {
+            expect(
+              calls.filter((call) => call.url.includes(`order-${id}`)).length,
+            ).toBeLessThanOrEqual(6);
+          }
+
+          for (const id of ids) {
+            responses[`/order/v1.0/orders/order-${id}`] = [detail(id)];
+          }
+          time.advance(60_000);
+          const page = await pullOnce(adapter);
+          expect(page.records).toHaveLength(12);
+          expect(page.acknowledgeTokens).toHaveLength(12);
+          expect(page.partialReadCode).toBeUndefined();
+        } finally {
+          time.restore();
+        }
+      });
+
+      it('429 para a pagina na hora: ninguem mais e lido nem gasta', async () => {
+        const createdAt = new Date().toISOString();
+        const { adapter, calls } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          'events:polling': [
+            { status: 200, body: events(['a', 'b', 'c'], createdAt) },
+          ],
+          '/order/v1.0/orders/order-a': [{ status: 429 }],
+          '/order/v1.0/orders/order-b': [detail('b')],
+          '/order/v1.0/orders/order-c': [detail('c')],
+        });
+        await expect(pullOnce(adapter)).rejects.toMatchObject({
+          code: 'IFOOD_ORDER_FETCH_FAILED',
+        });
+        expect(readsOf(calls)).toHaveLength(1);
+        expect(calls.some((call) => call.url.includes('order-b'))).toBe(false);
+
+        // No proximo polling, o que falhou espera e os outros andam.
+        const page = await pullOnce(adapter);
+        expect(page.records.map((record) => record.externalId)).toEqual([
+          'order-b',
+          'order-c',
+        ]);
+        expect(page.acknowledgeTokens).toEqual(['ev-b', 'ev-c']);
+        expect(
+          calls.filter((call) => call.url.includes('order-a')),
+        ).toHaveLength(1);
+        // Enquanto ele espera, a conexao nao pode parecer saudavel.
+        expect(page.partialReadCode).toBe('IFOOD_ORDER_FETCH_FAILED');
+      });
+
+      it('2 falhas de fio param a pagina, e o que ja foi lido fica', async () => {
+        const createdAt = new Date().toISOString();
+        const { adapter, calls } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          'events:polling': [
+            { status: 200, body: events(['a', 'b', 'c', 'd'], createdAt) },
+          ],
+          '/order/v1.0/orders/order-a': [detail('a')],
+          '/order/v1.0/orders/order-b': [{ status: 500 }],
+          '/order/v1.0/orders/order-c': [{ status: 502 }],
+          '/order/v1.0/orders/order-d': [detail('d')],
+        });
+        const page = await pullOnce(adapter);
+        expect(page.records.map((record) => record.externalId)).toEqual([
+          'order-a',
+        ]);
+        expect(page.acknowledgeTokens).toEqual(['ev-a']);
+        expect(page.partialReadCode).toBe('IFOOD_ORDER_FETCH_FAILED');
+        expect(calls.some((call) => call.url.includes('order-d'))).toBe(false);
+      });
+
+      it('pedido envenenado nao prende a fila: os outros entram e so ele fica sem confirmar', async () => {
+        const createdAt = new Date().toISOString();
+        const { adapter } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          'events:polling': [
+            { status: 200, body: events(['a', 'b', 'c', 'd'], createdAt) },
+          ],
+          '/order/v1.0/orders/order-a': [{ status: 400 }],
+          '/order/v1.0/orders/order-b': [detail('b')],
+          '/order/v1.0/orders/order-c': [{ status: 400 }],
+          '/order/v1.0/orders/order-d': [detail('d')],
+        });
+        const page = await pullOnce(adapter);
+        expect(page.records.map((record) => record.externalId)).toEqual([
+          'order-b',
+          'order-d',
+        ]);
+        expect(page.acknowledgeTokens).toEqual(['ev-b', 'ev-d']);
+      });
+
+      it('404 seguido de 503 na releitura: o lido fica e o outro entra no backoff do 404', async () => {
+        const createdAt = new Date().toISOString();
+        const { adapter } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          'events:polling': [
+            { status: 200, body: events(['a', 'b'], createdAt) },
+          ],
+          '/order/v1.0/orders/order-a': [detail('a')],
+          '/order/v1.0/orders/order-b': [{ status: 404 }, { status: 503 }],
+        });
+        adapter.orderDetailRetryDelayMs = 0;
+        const page = await pullOnce(adapter);
+        expect(page.records.map((record) => record.externalId)).toEqual([
+          'order-a',
+        ]);
+        expect(page.acknowledgeTokens).toEqual(['ev-a']);
+        const state = await adapter.orderReads.get('conn-1', 'order-b');
+        expect(state.attempts).toBe(1);
+      });
+
+      it('cancelamento de pedido conhecido nao espera o pedido que falhou', async () => {
+        const createdAt = new Date().toISOString();
+        const { adapter } = buildAdapter({
+          '/oauth/token': [TOKEN_OK],
+          'events:polling': [
+            {
+              status: 200,
+              body: [
+                ...events(['x'], createdAt),
+                {
+                  id: 'ev-can',
+                  code: 'CAN',
+                  orderId: 'order-k',
+                  createdAt,
+                },
+              ],
+            },
+          ],
+          '/order/v1.0/orders/order-x': [{ status: 503 }],
+        });
+        const page = await pullOnce(adapter, new Set(['order-k']));
+        expect(page.acknowledgeTokens).toEqual(['ev-can']);
+        expect(page.partialReadCode).toBe('IFOOD_ORDER_FETCH_FAILED');
+      });
+
+      it('classifica a falha: so autorizacao e defeito nosso derrubam a pagina', () => {
+        const http = (status: number) => {
+          const error = new IntegrationAdapterError(
+            'IFOOD_ORDER_FETCH_FAILED',
+            'x',
+            status >= 500 || status === 429,
+          );
+          error.httpStatus = status;
+          return error;
+        };
+        expect(ifoodReadFailureKind(http(429))).toBe('STOP');
+        expect(ifoodReadFailureKind(http(503))).toBe('WIRE');
+        expect(ifoodReadFailureKind(http(401))).toBe('WIRE');
+        expect(ifoodReadFailureKind(http(403))).toBe('WIRE');
+        expect(ifoodReadFailureKind(http(400))).toBe('ORDER');
+        expect(
+          ifoodReadFailureKind(
+            new IntegrationAdapterError('IFOOD_ORDER_INVALID', 'x'),
+          ),
+        ).toBe('ORDER');
+        expect(
+          ifoodReadFailureKind(
+            new IfoodProductionDenied(
+              'IFOOD_PRODUCTION_ORDER_MERCHANT_MISMATCH',
+            ),
+          ),
+        ).toBe('ORDER');
+        expect(
+          ifoodReadFailureKind(
+            new IfoodProductionDenied('IFOOD_PRODUCTION_GRANT_REQUIRED'),
+          ),
+        ).toBe('PAGE');
+        expect(ifoodReadFailureKind(new TypeError('defeito'))).toBe('PAGE');
+      });
     });
 
     it('pedido novo e lido antes de status de pedido sem vinculo, o mais antigo primeiro', async () => {

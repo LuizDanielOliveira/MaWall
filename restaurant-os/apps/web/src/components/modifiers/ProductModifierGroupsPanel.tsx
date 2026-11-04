@@ -208,7 +208,7 @@ function ProductGroupsEditor({
   const builderReadyToSave =
     product.builderKind !== "HALF_AND_HALF" ||
     builderReady ||
-    (!explicitBuilder && associations.length > 0);
+    (!explicitBuilder && associations.length > 0 && shownGroups.length > 0);
 
   return (
     <section className="product-modifier-panel">
