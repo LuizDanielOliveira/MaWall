@@ -76,6 +76,10 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['kitchen-stations'] });
     void queryClient.invalidateQueries({ queryKey: ['products'] });
+    // O aviso de loja toda esgotada le esta lista, com 60 s de validade.
+    void queryClient.invalidateQueries({
+      queryKey: ['storefront-v5-products'],
+    });
     void queryClient.invalidateQueries({ queryKey: ['report'] });
     void queryClient.invalidateQueries({ queryKey: ['operational-alerts'] });
     void queryClient.invalidateQueries({

@@ -243,6 +243,33 @@ describe('recusas publicas: codigo no corpo e frase para gente', () => {
         true,
       ],
       ['item', orderItemUnavailable(), 'itemGoneHint', true],
+      [
+        'item com nome',
+        orderItemUnavailable(['Hamburguer']),
+        'itemGoneHint',
+        true,
+      ],
+      [
+        'item com nome longo',
+        orderItemUnavailable(['Pizza Grande de Calabresa com Borda Recheada']),
+        'itemGoneHint',
+        true,
+      ],
+      [
+        'varios itens com nome longo',
+        orderItemUnavailable(['Pizza Grande de Calabresa', 'Coca Lata']),
+        'itemGoneHint',
+        true,
+      ],
+      [
+        'dezenas de itens com nome longo',
+        orderItemUnavailable([
+          'Pizza Grande de Calabresa',
+          ...Array.from({ length: 50 }, (_, index) => `Item ${index}`),
+        ]),
+        'itemGoneHint',
+        true,
+      ],
       ['maximo', orderAboveMaximum(), 'itemGoneHint', false],
       [
         'maximo de itens',
@@ -277,6 +304,23 @@ describe('recusas publicas: codigo no corpo e frase para gente', () => {
         );
       },
     );
+
+    it.each([
+      [['Hamburguer'], 'Hamburguer acabou. Nada foi cobrado.'],
+      // 22 cabem inteiros; 23 ja encurtam.
+      [['A'.repeat(22)], `${'A'.repeat(22)} acabou. Nada foi cobrado.`],
+      [['A'.repeat(23)], `${'A'.repeat(21)}… acabou. Nada foi cobrado.`],
+      [
+        ['Coca Lata', 'Pizza'],
+        'Coca Lata e mais 1 acabaram. Nada foi cobrado.',
+      ],
+      [
+        ['Pizza Grande de Calabresa', 'Pizza'],
+        'Pizza Gran… e mais 1 acabaram. Nada foi cobrado.',
+      ],
+    ])('o nome encolhe, e a garantia nao: %j', (nomes, frase) => {
+      expect(body(orderItemUnavailable(nomes)).message).toBe(frase);
+    });
 
     it('os codigos continuam no corpo, com o campo que a loja usa para trocar a frase', () => {
       expect(body(fulfillmentUnavailable('PICKUP')).fulfillment).toBe('PICKUP');

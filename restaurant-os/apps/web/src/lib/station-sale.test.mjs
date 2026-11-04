@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { productIsSellable } from "../components/orders/direct-cart.js";
 import { stationBlocksSale } from "./station-sale.js";
@@ -66,6 +67,22 @@ test("desligar a ultima ligada ou a padrao pede confirmacao; as outras nao", () 
   assert.equal(stationOffEffect(bar, [bar, velha]), "LAST_ACTIVE");
   // Ligar nunca pergunta.
   assert.equal(stationOffEffect(velha, [cozinha, bar, velha]), null);
+});
+
+test("ligar ou desligar estacao atualiza o aviso de loja esgotada", () => {
+  // O aviso le `storefront-v5-products`, com 60 s de validade: sem invalidar, o dono
+  // liga a cozinha e continua lendo que a loja esta toda esgotada.
+  const fonte = (caminho) => readFileSync(new URL(caminho, import.meta.url), "utf8");
+  assert.match(
+    fonte("../components/settings/StorefrontPanel.tsx"),
+    /queryKey: \["storefront-v5-products", branchId\]/,
+  );
+  const estacoes = fonte("../components/menu/StationsCenter.tsx");
+  assert.match(estacoes, /queryKey: \['storefront-v5-products'\]/);
+  assert.match(
+    estacoes,
+    /const toggleActive = useMutation\(\{[\s\S]{0,160}onSuccess: invalidate,/,
+  );
 });
 
 test("a venda direta usa a mesma resposta", () => {

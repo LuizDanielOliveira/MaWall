@@ -13,6 +13,7 @@ import {
   type DefaultStation,
   findDefaultStation,
 } from '../products/sale-availability';
+import { CHANNEL_LEFT_KITCHEN_STATUSES } from './channel-left-kitchen';
 
 /**
  * A COMANDA DO PEDIDO DE CANAL, QUANDO A PRACA DO CADASTRO NAO SERVE.
@@ -62,6 +63,10 @@ export const STRANDED_ORDER_STATUSES: readonly OrderStatus[] = [
   OrderStatus.IN_PREPARATION,
   OrderStatus.PARTIALLY_READY,
 ];
+
+/** Nota de quem fecha com pedido antigo ainda sem comanda. */
+export const STRANDED_OUT_OF_WINDOW_NOTE =
+  'Só restam pedidos antigos sem comanda, fora da janela de 24 h: confira com a cozinha.';
 
 /** O relogio da pendencia: margem para o `sentAt` gravado antes dela nascer. */
 const STRANDED_CLOCK_MARGIN_MS = 5 * 60_000;
@@ -443,11 +448,22 @@ export function strandedSince(firstSeenAt: Date, now: Date) {
  * Com praca ativa na filial, rascunho e agendado futuro nao contam: o aceite e o
  * tick vao rotear quando chegar a hora, e a pendencia ja nao tem o que dizer. Sem
  * praca nenhuma eles contam, porque sao comida que ninguem vai receber.
+ *
+ * A JANELA NAO PODE OLHAR SO O `sentAt`. O agendado e aceito horas ou dias antes
+ * do preparo, e a vez dele e o `preparationStartAt`: medido pelo `sentAt`, ele
+ * caia fora da pendencia reaberta na mesma transacao que o tick dava como tratado,
+ * e a comanda nunca mais abria. O agendado olha so o retrovisor de 24 h: o tick
+ * pode ter chegado atrasado, depois da margem de quem reabriu a pendencia.
+ *
+ * `since: null` tira a janela: e a pergunta "sobrou alguem fora dela?".
+ *
+ * Despachado fica de fora: DSP mantem o pedido SENT, mas a comida ja foi embora, e
+ * uma comanda aqui so sairia impressa para ninguem.
  */
 export function strandedOrderFilter(input: {
   connectionId: string;
   hasActiveStation: boolean;
-  since: Date;
+  since: Date | null;
   now: Date;
 }): Prisma.OrderWhereInput {
   return {
@@ -456,10 +472,30 @@ export function strandedOrderFilter(input: {
         ? [...STRANDED_ORDER_STATUSES]
         : [OrderStatus.DRAFT, ...STRANDED_ORDER_STATUSES],
     },
-    sentAt: { gte: input.since },
+    ...(input.since
+      ? {
+          OR: [
+            { sentAt: { gte: input.since } },
+            {
+              channelLink: { is: { preparationStartAt: { gte: input.since } } },
+            },
+            {
+              channelLink: {
+                is: {
+                  orderTiming: { equals: 'SCHEDULED', mode: 'insensitive' },
+                  preparationStartAt: {
+                    gte: new Date(input.now.getTime() - STRANDED_LOOKBACK_MS),
+                  },
+                },
+              },
+            },
+          ],
+        }
+      : {}),
     channelLink: {
       is: {
         connectionId: input.connectionId,
+        externalStatus: { notIn: [...CHANNEL_LEFT_KITCHEN_STATUSES] },
         ...(input.hasActiveStation
           ? {
               OR: [
@@ -559,6 +595,20 @@ export async function settleChannelStationIssues(
     },
   });
   if (remaining > 0) return;
+  // Fechar nao pode afirmar o que nao conferiu: o que passou das 24 h nao abre mais
+  // sozinho, e a nota diz que ele continua sem comanda.
+  const outOfWindow = await tx.order.count({
+    where: {
+      tenantId: link.tenantId,
+      branchId: link.branchId,
+      ...strandedOrderFilter({
+        connectionId: link.connectionId,
+        hasActiveStation: defaultStation !== null,
+        since: null,
+        now,
+      }),
+    },
+  });
   await tx.integrationReconciliationIssue.updateMany({
     where: {
       tenantId: link.tenantId,
@@ -566,6 +616,12 @@ export async function settleChannelStationIssues(
       id: withoutStation.id,
       status: { in: [...OPEN_ISSUE_STATUSES] },
     },
-    data: { ...closing, resolutionNote: 'Nenhum pedido sem comanda.' },
+    data: {
+      ...closing,
+      resolutionNote:
+        outOfWindow > 0
+          ? STRANDED_OUT_OF_WINDOW_NOTE
+          : 'Nenhum pedido esperando comanda.',
+    },
   });
 }

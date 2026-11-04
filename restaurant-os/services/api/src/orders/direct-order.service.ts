@@ -61,9 +61,13 @@ export type DirectOrderInput = {
   /**
    * O CLIENTE JA PAGOU (ticket do link com cobranca PAID). Praca inativa, que
    * trava a venda, aqui DESVIA para a padrao: recusar transformaria o pedido
-   * pago em estorno por causa de uma praca desligada depois do pagamento. Sem
-   * nenhuma praca para receber continua recusando: o ticket fica na fila, e o
-   * operador liga uma praca e aceita.
+   * pago em estorno por causa de uma praca desligada depois do pagamento.
+   *
+   * Sem nenhuma praca ativa na filial, depende do produto. COM praca propria (so
+   * que desligada) o pedido e aceito nela, com o aviso na comanda: o KDS nao
+   * filtra por praca ativa, e o cozinheiro ve. SEM praca propria nao ha para onde
+   * mandar (`KitchenTicket` exige praca), entao continua recusando: o ticket fica
+   * na fila, e o operador liga uma praca e aceita.
    */
   alreadyPaid?: boolean;
   items: Array<{

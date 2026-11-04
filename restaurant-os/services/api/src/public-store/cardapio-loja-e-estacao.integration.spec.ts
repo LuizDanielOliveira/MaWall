@@ -197,7 +197,8 @@ describe('cardapio, loja e praca: do ticket ao aceite (banco real)', () => {
     brand?: boolean;
     blockSaleWithoutStock?: boolean;
     allowNegativeStock?: boolean;
-    stockConsumptionTiming?: 'ON_ORDER_SENT' | 'ON_ITEM_READY';
+    stockConsumptionTiming?:
+      'ON_ORDER_SENT' | 'ON_ITEM_READY' | 'ON_ITEM_DELIVERED';
     publicScheduleEnabled?: boolean;
   }) {
     const tenantId = randomUUID();
@@ -662,7 +663,39 @@ describe('cardapio, loja e praca: do ticket ao aceite (banco real)', () => {
         });
       });
 
-      it('sem nenhuma praca ativa continua recusando: o ticket espera na fila', async () => {
+      it('praca propria desligada e nenhuma ativa: aceita nela, com o aviso', async () => {
+        const store = await seed({
+          stations: [{ name: 'Bar', type: StationType.BAR }],
+          productStation: 'Bar',
+        });
+        const ticketId = await paidTicket(store);
+        await turnOff(store, 'Bar');
+
+        const accepted = await inTenant(store, () =>
+          inbox.accept(operator(store), ticketId),
+        );
+
+        const facts = await acceptedFacts(store, accepted.orderId);
+        expect(facts.tickets.map((ticket) => ticket.kitchenStationId)).toEqual([
+          store.stationIds.get('Bar'),
+        ]);
+        expect(accepted.stationNotice).toBe(
+          'Pedido pago: Hamburguer saiu na praça Bar, que está desligada.',
+        );
+        await inTenant(store, async () => {
+          const item = await prisma.orderItem.findFirstOrThrow({
+            where: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              orderId: accepted.orderId,
+            },
+            select: { notes: true },
+          });
+          expect(item.notes).toBe('Praça Bar está desligada.');
+        });
+      });
+
+      it('sem praca propria e sem nenhuma ativa continua recusando: o ticket espera na fila', async () => {
         const store = await seed({
           stations: [{ name: 'Cozinha' }],
           productStation: null,
@@ -881,6 +914,53 @@ describe('cardapio, loja e praca: do ticket ao aceite (banco real)', () => {
         expect(facts.tickets).toHaveLength(1);
       });
 
+      /*
+       * O TIMING PADRAO DA FILIAL. Com `ON_ITEM_DELIVERED` o aceite nao baixa nada e,
+       * sem a trava, nao recusa: quem bate no piso e a entrega. O ticket recusa pela
+       * mesma regra, porque o insumo que falta hoje e a entrega travada amanha.
+       */
+      describe('no timing padrao, ON_ITEM_DELIVERED', () => {
+        const entrega = {
+          ...semSaldoNegativo,
+          stockConsumptionTiming: 'ON_ITEM_DELIVERED' as const,
+        };
+
+        it('insumo zerado: o ticket recusa antes de cobrar', async () => {
+          const store = await seed(entrega);
+          await withRecipe(store, 0);
+
+          await expectRefusedAsItemGone(placeTicket(store));
+          await expectNothingWritten(store);
+        });
+
+        it('o saldo que acaba depois do ticket nao trava o aceite: nada baixou ainda', async () => {
+          const store = await seed(entrega);
+          await withRecipe(store, 1);
+          await placeTicket(store);
+          const ticketId = await pendingTicketId(store);
+          await inTenant(store, () =>
+            prisma.ingredient.updateMany({
+              where: { tenantId: store.tenantId, branchId: store.branchId },
+              data: { currentStock: 0 },
+            }),
+          );
+
+          const accepted = await inTenant(store, () =>
+            inbox.accept(operator(store), ticketId),
+          );
+
+          const facts = await acceptedFacts(store, accepted.orderId);
+          expect(facts.tickets).toHaveLength(1);
+          await inTenant(store, async () => {
+            await expect(
+              prisma.stockMovement.count({
+                where: { tenantId: store.tenantId, branchId: store.branchId },
+              }),
+            ).resolves.toBe(0);
+          });
+        });
+      });
+
       it('linha de servico com receita tambem recusa', async () => {
         const store = await seed({
           ...semSaldoNegativo,
@@ -899,7 +979,11 @@ describe('cardapio, loja e praca: do ticket ao aceite (banco real)', () => {
       const scheduledFor = () =>
         new Date(Date.now() + 3 * 60 * 60_000).toISOString();
 
-      it('sem cobranca online nao olha o estoque de hoje', async () => {
+      /*
+       * O ticket nao olha o estoque de hoje, e quem confere e o aceite, na hora do
+       * preparo: sem cobranca nao ha dinheiro para virar estorno, e o operador decide.
+       */
+      it('sem cobranca online nao olha o estoque de hoje, e o aceite confere na hora do preparo', async () => {
         const store = await seed({
           stations: [{ name: 'Cozinha' }],
           productStation: 'Cozinha',
@@ -908,9 +992,43 @@ describe('cardapio, loja e praca: do ticket ao aceite (banco real)', () => {
         });
         await withRecipe(store, 0);
 
-        await expect(
-          placeTicket(store, undefined, { scheduledFor: scheduledFor() }),
-        ).resolves.toBeDefined();
+        await placeTicket(store, undefined, { scheduledFor: scheduledFor() });
+        const ticketId = await pendingTicketId(store);
+        const accept = () =>
+          inTenant(store, () => inbox.accept(operator(store), ticketId));
+
+        // Longe da hora, ninguem aceita.
+        await expect(accept()).rejects.toThrow(
+          'ainda nao entrou na fila de preparo',
+        );
+
+        // Chegou a hora e o insumo nao veio: recusa, e o ticket espera.
+        await inTenant(store, () =>
+          prisma.publicOrderTicket.updateMany({
+            where: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              id: ticketId,
+            },
+            data: { scheduledFor: new Date(Date.now() + 60_000) },
+          }),
+        );
+        await expect(accept()).rejects.toThrow('Estoque insuficiente');
+        expect(await pendingTicketId(store)).toBe(ticketId);
+
+        // O insumo chegou: aceita e abre a comanda.
+        await inTenant(store, () =>
+          prisma.ingredient.updateMany({
+            where: { tenantId: store.tenantId, branchId: store.branchId },
+            data: { currentStock: 5 },
+          }),
+        );
+        const accepted = await accept();
+
+        const facts = await acceptedFacts(store, accepted.orderId);
+        expect(facts.tickets.map((ticket) => ticket.kitchenStationId)).toEqual([
+          store.stationIds.get('Cozinha'),
+        ]);
       });
 
       it('com Pix online continua travado: o dinheiro entra agora', async () => {

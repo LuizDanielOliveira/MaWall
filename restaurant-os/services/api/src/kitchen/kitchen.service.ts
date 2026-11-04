@@ -25,6 +25,7 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { ticketRealtimeRef } from '../realtime/realtime-refs';
+import { CHANNEL_LEFT_KITCHEN_STATUSES } from '../integrations/channel-left-kitchen';
 import { StockService } from '../inventory/stock.service';
 import {
   DomainEventsService,
@@ -39,21 +40,6 @@ import {
 } from './pass-release-policy';
 
 type TicketScope = 'kitchen' | 'bar';
-
-/**
- * Status do vinculo de canal em que a comida JA SAIU da cozinha: despachado,
- * concluido ou cancelado pelo parceiro. Os dois vocabularios, porque o vinculo
- * guarda o status do registro (DISPATCHED, CONCLUDED...) ou o codigo curto do
- * evento (DSP, CON...), como `TERMINAL_ORDER_STATUS` no sync.
- */
-const CHANNEL_LEFT_KITCHEN_STATUSES = [
-  'DISPATCHED',
-  'DSP',
-  'CONCLUDED',
-  'CON',
-  'CANCELLED',
-  'CAN',
-];
 
 @Injectable()
 export class KitchenService {

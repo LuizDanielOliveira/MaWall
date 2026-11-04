@@ -6472,7 +6472,9 @@ export async function applyPartnerOrderStatus(
             }
           : { status: OrderStatus.DELIVERED },
     });
-    // Pedido encerrado no parceiro nao sustenta mais pendencia de praca.
+    // Pedido encerrado sai da conta de quem esta sem comanda. So o CANCELADO leva
+    // a pendencia de desvio junto: num CON a praca continua desligada e o item
+    // continua a venda no parceiro, e e isso que aquela pendencia diz.
     if (transitioned.count === 1) {
       await settleChannelStationIssues(
         tx,
@@ -6481,7 +6483,9 @@ export async function applyPartnerOrderStatus(
           branchId: connection.branchId,
           connectionId: connection.id,
         },
-        { endedOrderId: existing.orderId },
+        terminalStatus === OrderStatus.CANCELLED
+          ? { endedOrderId: existing.orderId }
+          : {},
       );
     }
     // O CAN tem efeitos em DUAS camadas, e elas nao nascem juntas:

@@ -1,8 +1,9 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { IfoodProductionGrantsService } from './ifood-production-grants.service';
 import { type OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { CHANNEL_LEFT_KITCHEN_STATUSES } from './channel-left-kitchen';
 import {
   CHANNEL_ORDER_WITHOUT_STATION_ISSUE,
   openTicketsByStation,
@@ -79,6 +80,7 @@ type DueScheduledLink = {
 
 @Injectable()
 export class ChannelScheduledOrdersService {
+  private readonly logger = new Logger(ChannelScheduledOrdersService.name);
   private cursor: Pick<DueScheduledLink, 'preparationStartAt' | 'id'> | null =
     null;
   private inFlight: Promise<{ scanned: number; opened: number }> | null = null;
@@ -160,10 +162,127 @@ export class ChannelScheduledOrdersService {
       LIMIT ${SCHEDULED_PAGE_SIZE}
     `);
     let opened = 0;
+    // Uma conexao com erro nao para as outras: sem isto, a primeira da fila falhando
+    // a cada tick deixaria a cozinha das outras sem comanda, e em silencio.
     for (const issue of issues) {
-      opened += await this.openStrandedForConnection(issue, now);
+      try {
+        opened += await this.openStrandedForConnection(issue, now);
+      } catch (error) {
+        this.logStrandedFailure(
+          'channel_stranded_connection_failed',
+          issue,
+          error,
+        );
+      }
     }
     return { scanned: issues.length, opened };
+  }
+
+  private logStrandedFailure(
+    event: string,
+    issue: StrandedIssue,
+    error: unknown,
+    orderId?: string,
+  ) {
+    this.logger.warn(
+      JSON.stringify({
+        event,
+        tenantId: issue.tenantId,
+        branchId: issue.branchId,
+        connectionId: issue.connectionId,
+        ...(orderId ? { orderId } : {}),
+        error: error instanceof Error ? error.name : 'unknown',
+        code: (error as { code?: unknown } | null)?.code ?? null,
+      }),
+    );
+  }
+
+  /**
+   * Abre a comanda de UM pedido eleito. A eleicao e leitura solta: sob a trava vale
+   * o que esta no banco agora, na mesma ordem do tick. Conexao em `FOR SHARE` antes
+   * do pedido, porque emitir e revogar o grant e pausar a conexao travam essa linha;
+   * e o grant conferido de novo depois da espera, porque o da eleicao pode ter ficado
+   * velho.
+   */
+  private openStrandedOrder(
+    issue: StrandedIssue,
+    orderId: string,
+    externalId: string,
+  ) {
+    const production = process.env.NODE_ENV === 'production';
+    return this.prisma.$transaction(async (tx) => {
+      if (production) {
+        const connection = await tx.$queryRaw<Array<{ id: string }>>(
+          Prisma.sql`
+          SELECT "id" FROM "IntegrationConnection"
+          WHERE "id" = ${issue.connectionId}
+            AND "tenantId" = ${issue.tenantId}
+            AND "branchId" = ${issue.branchId}
+          FOR SHARE
+        `,
+        );
+        if (!connection.length) return false;
+      }
+      const locked = await tx.$queryRaw<Array<{ status: OrderStatus }>>(
+        Prisma.sql`
+        SELECT "status"
+        FROM "Order"
+        WHERE "id" = ${orderId}
+          AND "tenantId" = ${issue.tenantId}
+          AND "branchId" = ${issue.branchId}
+        FOR UPDATE
+      `,
+      );
+      const status = locked[0]?.status;
+      if (!status || !STRANDED_ORDER_STATUSES.includes(status)) return false;
+      if (
+        production &&
+        !(await this.productionGrants?.mayProcessOrder({
+          tenantId: issue.tenantId,
+          branchId: issue.branchId,
+          connectionId: issue.connectionId,
+          externalId,
+        }))
+      )
+        return false;
+      // O DSP mantem o pedido SENT e pode ter chegado depois da eleicao.
+      const link = await tx.channelOrderLink.findFirst({
+        where: {
+          tenantId: issue.tenantId,
+          branchId: issue.branchId,
+          orderId,
+        },
+        select: { externalStatus: true },
+      });
+      if (!link || CHANNEL_LEFT_KITCHEN_STATUSES.includes(link.externalStatus))
+        return false;
+      const routed = await routeChannelOrderItems(tx, {
+        tenantId: issue.tenantId,
+        branchId: issue.branchId,
+        orderId,
+      });
+      const tickets = await openTicketsByStation(
+        tx,
+        {
+          tenantId: issue.tenantId,
+          branchId: issue.branchId,
+          orderId,
+        },
+        routed.items,
+      );
+      await raiseChannelStationIssueForLink(
+        tx,
+        {
+          tenantId: issue.tenantId,
+          branchId: issue.branchId,
+          connectionId: issue.connectionId,
+          externalId,
+          orderId,
+        },
+        routed.detours,
+      );
+      return tickets > 0;
+    });
   }
 
   private async openStrandedForConnection(issue: StrandedIssue, now: Date) {
@@ -228,46 +347,20 @@ export class ChannelScheduledOrdersService {
         }))
       )
         continue;
-      const openedNow = await this.prisma.$transaction(async (tx) => {
-        const locked = await tx.$queryRaw<Array<{ status: OrderStatus }>>(
-          Prisma.sql`
-          SELECT "status"
-          FROM "Order"
-          WHERE "id" = ${order.id}
-            AND "tenantId" = ${issue.tenantId}
-            AND "branchId" = ${issue.branchId}
-          FOR UPDATE
-        `,
+      // Um pedido com erro nao para os outros da conexao: o proximo tick volta nele,
+      // porque a pendencia continua aberta enquanto ele estiver sem comanda.
+      let openedNow: boolean;
+      try {
+        openedNow = await this.openStrandedOrder(issue, order.id, externalId);
+      } catch (error) {
+        this.logStrandedFailure(
+          'channel_stranded_order_failed',
+          issue,
+          error,
+          order.id,
         );
-        const status = locked[0]?.status;
-        if (!status || !STRANDED_ORDER_STATUSES.includes(status)) return false;
-        const routed = await routeChannelOrderItems(tx, {
-          tenantId: issue.tenantId,
-          branchId: issue.branchId,
-          orderId: order.id,
-        });
-        const tickets = await openTicketsByStation(
-          tx,
-          {
-            tenantId: issue.tenantId,
-            branchId: issue.branchId,
-            orderId: order.id,
-          },
-          routed.items,
-        );
-        await raiseChannelStationIssueForLink(
-          tx,
-          {
-            tenantId: issue.tenantId,
-            branchId: issue.branchId,
-            connectionId: issue.connectionId,
-            externalId,
-            orderId: order.id,
-          },
-          routed.detours,
-        );
-        return tickets > 0;
-      });
+        continue;
+      }
       if (!openedNow) continue;
       opened += 1;
       try {

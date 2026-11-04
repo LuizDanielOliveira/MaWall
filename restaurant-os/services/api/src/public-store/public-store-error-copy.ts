@@ -229,26 +229,36 @@ export function tableNotFound() {
   });
 }
 
-/** Tamanho do nome na frase: a recusa cabe em duas linhas num telefone. */
-const SOLD_OUT_NAME_MAX = 36;
+/**
+ * O TITULO DA RECUSA COM NOME, pela conta do contrato de duas linhas: titulo ate
+ * 50 e titulo + dica ate 80. A dica desta recusa e "Revise a sacola para
+ * continuar." (31), mais o espaco que as emenda: sobram 48.
+ */
+const SOLD_OUT_TITLE_MAX = 48;
 
 /**
  * Com os nomes, a frase diz o que tirar da sacola. A loja ja mostra a frase do
  * servidor (`serverTitle` em `checkout-failure.ts`), entao nada muda no bundle.
+ * O nome e o que encolhe: a garantia de que nada foi cobrado nao sai da frase.
  */
 export function orderItemUnavailable(productNames: readonly string[] = []) {
   const [first] = productNames;
+  if (!first) {
+    return new BadRequestException({
+      code: PUBLIC_ORDER_ITEM_UNAVAILABLE,
+      message: PUBLIC_ORDER_ITEM_UNAVAILABLE_MESSAGE,
+    });
+  }
+  const tail =
+    productNames.length > 1
+      ? ` e mais ${productNames.length - 1} acabaram. Nada foi cobrado.`
+      : ' acabou. Nada foi cobrado.';
+  const room = SOLD_OUT_TITLE_MAX - tail.length;
   const name =
-    first && first.length > SOLD_OUT_NAME_MAX
-      ? `${first.slice(0, SOLD_OUT_NAME_MAX - 1).trimEnd()}…`
-      : first;
+    first.length > room ? `${first.slice(0, room - 1).trimEnd()}…` : first;
   return new BadRequestException({
     code: PUBLIC_ORDER_ITEM_UNAVAILABLE,
-    message: !name
-      ? PUBLIC_ORDER_ITEM_UNAVAILABLE_MESSAGE
-      : productNames.length > 1
-        ? `${name} e mais ${productNames.length - 1} acabaram. Nada foi cobrado.`
-        : `${name} acabou. Nada foi cobrado.`,
+    message: `${name}${tail}`,
   });
 }
 

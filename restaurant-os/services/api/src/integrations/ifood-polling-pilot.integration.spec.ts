@@ -29,6 +29,7 @@ import {
   CHANNEL_ORDER_STATION_DIVERTED_ISSUE,
   CHANNEL_ORDER_WITHOUT_STATION_ISSUE,
   raiseChannelStationIssue,
+  STRANDED_OUT_OF_WINDOW_NOTE,
 } from './channel-item-station';
 import { ChannelScheduledOrdersService } from './channel-scheduled-orders.service';
 import { ChannelOrderProgressService } from './channel-order-progress.service';
@@ -36,7 +37,11 @@ import { ChannelOrderReviewService } from './channel-order-review.service';
 import type { AdapterContext } from './contracts/integration-adapter';
 import { InMemoryIfoodOrderReadStore } from './ifood-order-read-ledger';
 import { IntegrationProductLinksService } from './integration-product-links.service';
-import { IntegrationSyncService } from './integration-sync.service';
+import { resolveAuthority } from './integration-authority';
+import {
+  applyPartnerOrderStatus,
+  IntegrationSyncService,
+} from './integration-sync.service';
 import {
   ScriptedSecretResolver,
   ScriptedTransport,
@@ -1179,6 +1184,12 @@ describe('piloto do iFood por polling (banco real)', () => {
    */
   describe('a praca do pedido do iFood', () => {
     async function materializeAndAccept() {
+      const { pilot, orderId } = await materialize();
+      await pilot.review.accept(user(), orderId);
+      return orderId;
+    }
+
+    async function materialize() {
       const pilot = buildPilot();
       await linkProducts(pilot.productLinks, [
         { productId: comboId, partnerName: 'Combo', partnerCode: 'SKU-COMBO' },
@@ -1199,9 +1210,7 @@ describe('piloto do iFood por polling (banco real)', () => {
           },
         },
       });
-      const orderId = link.orderId!;
-      await pilot.review.accept(user(), orderId);
-      return orderId;
+      return { pilot, orderId: link.orderId! };
     }
 
     async function itemStations(orderId: string) {
@@ -1244,12 +1253,47 @@ describe('piloto do iFood por polling (banco real)', () => {
     const openStationIssues = async () =>
       (await stationIssues()).filter((issue) => issue.status === 'OPEN');
 
-    const sweep = () => {
-      const service = new ChannelScheduledOrdersService(prisma, {
+    const scheduledService = () =>
+      new ChannelScheduledOrdersService(prisma, {
         emitToBranch: jest.fn(),
       } as never);
+
+    const sweep = () => {
+      const service = scheduledService();
       return scheduler(() => service.openStrandedPreparations());
     };
+
+    const withoutStationIssue = () =>
+      prisma.integrationReconciliationIssue.findFirstOrThrow({
+        where: {
+          tenantId,
+          branchId,
+          connectionId,
+          issueType: CHANNEL_ORDER_WITHOUT_STATION_ISSUE,
+        },
+        select: { status: true, resolutionNote: true },
+      });
+
+    const partnerStatus = (orderId: string, externalStatus: string) =>
+      prisma.$transaction(async (tx) => {
+        const policy = await tx.integrationAuthorityPolicy.findFirst({
+          where: { tenantId, branchId, connectionId, entityType: 'ORDER' },
+        });
+        await applyPartnerOrderStatus(
+          tx,
+          { id: connectionId, tenantId, branchId },
+          {
+            existing: { orderId, externalStatus: 'CONFIRMED' },
+            externalId: 'order-1',
+            externalStatus,
+            merchantRef: MERCHANT_REF,
+            decision: resolveAuthority(policy),
+            executionRevision: EXECUTION_REVISION,
+            cancellation: null,
+            now: new Date(),
+          },
+        );
+      });
 
     const allStationsOff = async () => {
       await prisma.product.updateMany({
@@ -1534,6 +1578,238 @@ describe('piloto do iFood por polling (banco real)', () => {
           severity: 'CRITICAL',
           actual: { items: [{ productName: 'Refrigerante' }] },
         });
+      },
+      30_000,
+    );
+
+    /*
+     * CON NAO FECHA O QUE AINDA VALE: a praca segue desligada, e o item segue a
+     * venda no parceiro. So o cancelamento tira a evidencia da pendencia.
+     */
+    for (const [nome, externalStatus, abertas] of [
+      ['concluido (CON) mantem', 'CONCLUDED', 1],
+      ['cancelado (CAN) fecha', 'CANCELLED', 0],
+    ] as const) {
+      ti(
+        `pedido ${nome} a pendencia de desvio`,
+        async () => {
+          await prisma.kitchenStation.updateMany({
+            where: { tenantId, branchId, id: barStationId },
+            data: { isActive: false },
+          });
+          const orderId = await materializeAndAccept();
+          expect(await openStationIssues()).toHaveLength(1);
+
+          await partnerStatus(orderId, externalStatus);
+
+          expect(await openStationIssues()).toHaveLength(abertas);
+        },
+        30_000,
+      );
+    }
+
+    /*
+     * O AGENDADO QUE ESPEROU. Chega com tudo desligado, a praca liga, a varredura
+     * fecha a pendencia (agendado futuro nao conta), tudo desliga de novo, e a hora
+     * do preparo chega. O tick reabre a pendencia e da o vinculo como tratado: ela
+     * nao pode fechar na mesma transacao, senao nada volta a esse pedido.
+     */
+    for (const [nome, horasDesdeOAceite, minutosDeAtraso] of [
+      ['aceito hoje', 2, 1],
+      ['aceito com mais de 24 h, e tick atrasado', 30, 40],
+    ] as const) {
+      ti(
+        `agendado ${nome}: desligar e religar nao perde a comanda`,
+        async () => {
+          await prisma.product.updateMany({
+            where: { tenantId, branchId },
+            data: { kitchenStationId: null },
+          });
+          await prisma.kitchenStation.updateMany({
+            where: { tenantId, branchId },
+            data: { isActive: false },
+          });
+          const { pilot, orderId } = await materialize();
+          const scope = { tenantId, branchId, connectionId };
+          await prisma.channelOrderLink.updateMany({
+            where: scope,
+            data: {
+              orderTiming: 'SCHEDULED',
+              preparationStartAt: new Date(Date.now() + 60 * 60_000),
+            },
+          });
+          await pilot.review.accept(user(), orderId);
+          expect(await ticketStations(orderId)).toEqual([]);
+
+          await turnOn(kitchenStationId);
+          await sweep();
+          expect((await withoutStationIssue()).status).toBe('RESOLVED');
+          expect(await ticketStations(orderId)).toEqual([]);
+
+          await prisma.kitchenStation.updateMany({
+            where: { tenantId, branchId },
+            data: { isActive: false },
+          });
+          await prisma.channelOrderLink.updateMany({
+            where: scope,
+            data: {
+              preparationStartAt: new Date(
+                Date.now() - minutosDeAtraso * 60_000,
+              ),
+            },
+          });
+          await prisma.order.updateMany({
+            where: { tenantId, branchId, id: orderId },
+            data: {
+              sentAt: new Date(Date.now() - horasDesdeOAceite * 60 * 60_000),
+            },
+          });
+          const tick = scheduledService();
+          await scheduler(() => tick.openDuePreparations());
+
+          const link = await prisma.channelOrderLink.findFirstOrThrow({
+            where: scope,
+            select: { preparationHandledAt: true },
+          });
+          expect(link.preparationHandledAt).toBeInstanceOf(Date);
+          expect(await ticketStations(orderId)).toEqual([]);
+          expect((await withoutStationIssue()).status).toBe('OPEN');
+
+          // Tudo ainda desligado: fica como esta, e a pendencia continua dizendo.
+          await sweep();
+          expect((await withoutStationIssue()).status).toBe('OPEN');
+
+          await turnOn(kitchenStationId);
+          await sweep();
+          expect(await ticketStations(orderId)).toEqual([kitchenStationId]);
+          expect(await withoutStationIssue()).toEqual({
+            status: 'RESOLVED',
+            resolutionNote: 'Nenhum pedido esperando comanda.',
+          });
+        },
+        30_000,
+      );
+    }
+
+    ti(
+      'pedido comum com mais de 24 h nao abre, e a pendencia fecha dizendo que ele ficou sem comanda',
+      async () => {
+        await allStationsOff();
+        const orderId = await materializeAndAccept();
+        await prisma.channelOrderLink.updateMany({
+          where: { tenantId, branchId, connectionId },
+          data: { preparationStartAt: null },
+        });
+        await prisma.order.updateMany({
+          where: { tenantId, branchId, id: orderId },
+          data: { sentAt: new Date(Date.now() - 25 * 60 * 60_000) },
+        });
+
+        await turnOn(kitchenStationId);
+        await sweep();
+
+        expect((await itemStations(orderId)).get(refriId)).toBeNull();
+        expect(await withoutStationIssue()).toEqual({
+          status: 'RESOLVED',
+          resolutionNote: STRANDED_OUT_OF_WINDOW_NOTE,
+        });
+      },
+      30_000,
+    );
+
+    ti(
+      'pedido despachado nao ganha comanda: a comida ja foi embora',
+      async () => {
+        await allStationsOff();
+        const orderId = await materializeAndAccept();
+        await prisma.channelOrderLink.updateMany({
+          where: { tenantId, branchId, connectionId },
+          data: { externalStatus: 'DISPATCHED' },
+        });
+
+        await turnOn(kitchenStationId);
+        await sweep();
+
+        expect((await itemStations(orderId)).get(refriId)).toBeNull();
+        expect(await ticketStations(orderId)).toEqual([kitchenStationId]);
+        expect((await withoutStationIssue()).status).toBe('RESOLVED');
+      },
+      30_000,
+    );
+
+    /*
+     * A eleicao e leitura solta: outra replica pode ter aberto a comanda entre ela e a
+     * trava. A pendencia continua aberta e o pedido foi eleito, entao a repeticao
+     * CHEGA ao pedido, e so a trava mais a conta de itens sem comanda seguram.
+     */
+    ti(
+      'chegando ao pedido que ja tem comanda, com a pendencia aberta, nao duplica',
+      async () => {
+        await allStationsOff();
+        const orderId = await materializeAndAccept();
+        await turnOn(barStationId);
+        await sweep();
+        const comandas = await ticketStations(orderId);
+        expect(comandas).toEqual([kitchenStationId, barStationId].sort());
+
+        await prisma.integrationReconciliationIssue.updateMany({
+          where: {
+            tenantId,
+            branchId,
+            connectionId,
+            issueType: CHANNEL_ORDER_WITHOUT_STATION_ISSUE,
+          },
+          data: { status: 'OPEN', resolvedAt: null },
+        });
+        let transacoes = 0;
+        const eleicaoVelha = new Proxy(prisma, {
+          get(target, key) {
+            if (key === 'order') {
+              return {
+                findMany: (args: { where: { tenantId: string } }) =>
+                  Promise.resolve(
+                    args.where.tenantId === tenantId
+                      ? [
+                          {
+                            id: orderId,
+                            channelLink: { externalId: 'order-1' },
+                          },
+                        ]
+                      : [],
+                  ),
+              };
+            }
+            const value: unknown = Reflect.get(target, key);
+            if (key === '$transaction') {
+              return (...args: unknown[]) => {
+                transacoes += 1;
+                return (value as (...inner: unknown[]) => unknown).apply(
+                  target,
+                  args,
+                );
+              };
+            }
+            return typeof value === 'function'
+              ? (value.bind(target) as unknown)
+              : value;
+          },
+        });
+        const replica = new ChannelScheduledOrdersService(eleicaoVelha, {
+          emitToBranch: jest.fn(),
+        } as never);
+
+        const { opened } = await scheduler(() =>
+          replica.openStrandedPreparations(),
+        );
+
+        expect(transacoes).toBeGreaterThan(0);
+        expect(opened).toBe(0);
+        expect(await ticketStations(orderId)).toEqual(comandas);
+        await expect(
+          prisma.kitchenTicketItem.count({
+            where: { orderItem: { orderId } },
+          }),
+        ).resolves.toBe(2);
       },
       30_000,
     );
