@@ -56,6 +56,13 @@ describe('AlertsEngineService queue semantics', () => {
     >;
     /** Total contado quando a amostra de pendencias vem cheia. */
     heldCount?: number;
+    /** Pendencia de pedido sem comanda (`checkChannelOrdersWithoutKitchen`). */
+    noKitchenIssues?: Array<{
+      connectionId: string;
+      executionRevision: number;
+      actual: unknown;
+      lastSeenAt: Date;
+    }>;
     channelBacklog?: Array<{
       connectionId: string;
       _min: { createdAt: Date | null };
@@ -251,8 +258,17 @@ describe('AlertsEngineService queue semantics', () => {
         groupBy: jest.fn().mockResolvedValue(options.channelBacklog ?? []),
       },
       integrationReconciliationIssue: {
-        findMany: jest.fn(({ where }: { where: { connectionId: string } }) =>
-          Promise.resolve(options.heldIssues?.[where.connectionId] ?? []),
+        findMany: jest.fn(
+          ({
+            where,
+          }: {
+            where: { connectionId: string; issueType?: string };
+          }) =>
+            Promise.resolve(
+              where.issueType === 'CHANNEL_ORDER_WITHOUT_STATION'
+                ? (options.noKitchenIssues ?? [])
+                : (options.heldIssues?.[where.connectionId] ?? []),
+            ),
         ),
         count: jest.fn((_query: { where: Record<string, unknown> }) =>
           Promise.resolve(options.heldCount ?? 0),
@@ -558,6 +574,97 @@ describe('AlertsEngineService queue semantics', () => {
    * fora da fila, e o iFood cancela em 8 minutos. O alerta tem de chegar a quem
    * esta no turno, citar o item e sumir sozinho depois do vinculo.
    */
+  describe('pedido do iFood sem comanda', () => {
+    type NoKitchenInput = {
+      type: string;
+      severity: string;
+      title: string;
+      message: string;
+      entityId: string;
+    };
+    const created = (alerts: { createOrUpdate: jest.Mock }) =>
+      alerts.createOrUpdate.mock.calls
+        .map(([input]: [NoKitchenInput]) => input)
+        .filter((input) => input.type === 'CHANNEL_ORDER_NO_KITCHEN');
+    const centro = {
+      id: 'conn-1',
+      displayName: 'iFood Centro',
+      status: 'ACTIVE',
+      executionRevision: 3,
+    };
+
+    it('abre um alerta critico por conexao, dizendo o item e o que fazer', async () => {
+      const { service, alerts } = build({
+        reservationCounts: [],
+        channelConnections: [centro],
+        noKitchenIssues: [
+          {
+            connectionId: 'conn-1',
+            executionRevision: 3,
+            actual: {
+              items: [
+                { productId: 'p1', productName: 'Cerveja' },
+                { productId: 'p2', productName: 'Pizza' },
+              ],
+              orders: ['pedido-1'],
+            },
+            lastSeenAt: scheduledAt,
+          },
+        ],
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      expect(created(alerts)).toEqual([
+        expect.objectContaining({
+          severity: 'CRITICAL',
+          title: 'Pedido do iFood sem comanda: “Cerveja” e mais 1',
+          entityId: 'conn-1',
+        }),
+      ]);
+      expect(created(alerts)[0].message).toContain('a comanda abre sozinha');
+    });
+
+    it('sem pendencia aberta, nada abre e o alerta antigo se resolve', async () => {
+      const { service, alerts, prisma } = build({
+        reservationCounts: [],
+        channelConnections: [centro],
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      expect(created(alerts)).toEqual([]);
+      expect(alerts.resolveStale).toHaveBeenCalledWith(
+        'tenant-a',
+        'branch-a',
+        ['CHANNEL_ORDER_NO_KITCHEN'],
+        [],
+        expect.anything(),
+        false,
+      );
+      expect(prisma.integrationReconciliationIssue.findMany).toHaveBeenCalled();
+    });
+
+    it('pendencia de revisao antiga da conexao nao acende', async () => {
+      const { service, alerts } = build({
+        reservationCounts: [],
+        channelConnections: [centro],
+        noKitchenIssues: [
+          {
+            connectionId: 'conn-1',
+            executionRevision: 2,
+            actual: { items: [{ productId: 'p1', productName: 'Cerveja' }] },
+            lastSeenAt: scheduledAt,
+          },
+        ],
+      });
+
+      await service.runAllChecks({ throwOnFailure: true, now: scheduledAt });
+
+      expect(created(alerts)).toEqual([]);
+    });
+  });
+
   describe('pedido do iFood retido', () => {
     type HeldIssue = { expected: unknown; actual: unknown; lastSeenAt: Date };
     type HeldInput = {

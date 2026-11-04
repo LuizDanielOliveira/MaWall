@@ -550,11 +550,9 @@ export class PublicMenuService {
       orderBy: { sortOrder: 'asc' },
     });
     /*
-     * A JANELA DO SELO "NOVO" (Loja App v5) vem de `BranchSettings` e parte
-     * junto de vinculos e grupos, sem ser aguardada aqui: e uma coluna so, e
-     * ela e lida bem mais abaixo, na hora de montar os itens. Disparada DEPOIS
-     * das quatro consultas de catalogo para nao mudar a ordem de largada que
-     * `public-menu.parallel.spec.ts` fixa (PERF-013).
+     * A JANELA DO SELO "NOVO" (Loja App v5) vem de `BranchSettings`: uma coluna
+     * so, lida bem mais abaixo, na hora de montar os itens. Entra na MESMA
+     * rodada de vinculos e grupos (PERF-013).
      */
     const settingsQuery = this.prisma.branchSettings.findFirst({
       where: { tenantId: store.tenantId, branchId: store.branchId },
@@ -570,10 +568,14 @@ export class PublicMenuService {
      *
      * Duas consultas próprias, e o filtro de relação mora no `where`: o que sai
      * daqui é só o id de quem está em praça inativa e o fato de a filial ter uma
-     * praça ativa. `kitchenStationId` não é selecionado nem publicado. Partem
-     * depois das de catálogo pelo motivo do comentário acima.
+     * praça ativa. `kitchenStationId` não é selecionado nem publicado.
+     *
+     * NENHUMA DELAS PODE FICAR ÓRFÃ. `findDefaultStation` é `async`: a consulta
+     * parte na hora, ao contrário do `PrismaPromise`, que só sai no `await`. Se
+     * ela fosse aguardada mais abaixo e o banco falhasse antes disso, a rejeição
+     * ficaria sem handler, e o Node 22 derruba o processo numa rota anônima. Por
+     * isso a chamada mora DENTRO do `Promise.all` da rodada, que trata todas.
      */
-    const defaultStationQuery = findDefaultStation(this.prisma, store);
     const parkedProductsQuery = this.prisma.product.findMany({
       where: {
         tenantId: store.tenantId,
@@ -583,7 +585,14 @@ export class PublicMenuService {
       },
       select: { id: true },
     });
-    const [links, groups] = await Promise.all([linksQuery, groupsQuery]);
+    const [links, groups, settings, defaultStation, parkedProducts] =
+      await Promise.all([
+        linksQuery,
+        groupsQuery,
+        settingsQuery,
+        findDefaultStation(this.prisma, store),
+        parkedProductsQuery,
+      ]);
     const groupById = new Map(groups.map((group) => [group.id, group]));
 
     const options = groups.length
@@ -608,16 +617,6 @@ export class PublicMenuService {
         })
       : [];
 
-    /*
-     * A janela do selo "novo" ja partiu la em cima; aqui ela e uma promessa
-     * quase sempre resolvida. Aguardada SO agora para nao atrasar a largada de
-     * vinculos e grupos, que dependem apenas do catalogo (PERF-013).
-     */
-    const [settings, defaultStation, parkedProducts] = await Promise.all([
-      settingsQuery,
-      defaultStationQuery,
-      parkedProductsQuery,
-    ]);
     const newBadgeDays = settings?.publicNewBadgeDays ?? 14;
     const parkedProductIds = new Set(parkedProducts.map(({ id }) => id));
 

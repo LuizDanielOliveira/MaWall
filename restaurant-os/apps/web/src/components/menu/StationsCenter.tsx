@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { api, type KitchenStationType } from '../../lib/api';
 import i18n from '../../i18n';
 import { i18nTranslate, operatorErrorMessage } from '../../lib/operator-error';
+import { stationOffEffect } from '../../lib/station-off-effect';
 import { authenticationTransitionPending } from '../../lib/authorization-session';
 import {
   Button,
@@ -30,6 +31,8 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
   const [name, setName] = useState('');
   const [type, setType] = useState<KitchenStationType>('KITCHEN');
   const [error, setError] = useState<string | null>(null);
+  // A estacao esperando o "sim, desligar": a pergunta fica na propria linha.
+  const [confirmingOff, setConfirmingOff] = useState<string | null>(null);
   const createForm = useRef<HTMLFormElement>(null);
   useImperativeHandle(
     createActionRef,
@@ -244,6 +247,10 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
               const stationProducts = activeProducts.filter(
                 (product) => product.kitchenStationId === station.id,
               );
+              const offEffect =
+                confirmingOff === station.id
+                  ? stationOffEffect(station, stations)
+                  : null;
               return (
                 <li
                   key={station.id}
@@ -284,12 +291,17 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
                           ? t('menu.stations.activeState')
                           : t('menu.stations.inactiveState')
                       }
-                      onChange={(checked) =>
+                      onChange={(checked) => {
+                        if (!checked && stationOffEffect(station, stations)) {
+                          setConfirmingOff(station.id);
+                          return;
+                        }
+                        setConfirmingOff(null);
                         toggleActive.mutate({
                           id: station.id,
                           isActive: checked,
-                        })
-                      }
+                        });
+                      }}
                     />
                   ) : (
                     <span className="stations-state">
@@ -297,6 +309,38 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
                         ? t('menu.stations.activeState')
                         : t('menu.stations.inactiveState')}
                     </span>
+                  )}
+                  {offEffect && (
+                    <div className="stations-confirm-off" role="alert">
+                      <span>
+                        {t(
+                          offEffect === 'LAST_ACTIVE'
+                            ? 'menu.stations.offLastActive'
+                            : 'menu.stations.offDefault',
+                          { name: station.name },
+                        )}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => setConfirmingOff(null)}
+                      >
+                        {t('menu.stations.offKeep')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="danger"
+                        onClick={() => {
+                          setConfirmingOff(null);
+                          toggleActive.mutate({
+                            id: station.id,
+                            isActive: false,
+                          });
+                        }}
+                      >
+                        {t('menu.stations.offConfirm')}
+                      </Button>
+                    </div>
                   )}
                 </li>
               );

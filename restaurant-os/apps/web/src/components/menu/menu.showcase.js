@@ -23,7 +23,7 @@
  * organizou nada.
  */
 
-import { stationBlocksSale } from "../../lib/product-station-sale.js";
+import { stationBlocksSale } from "../../lib/station-sale.js";
 
 /** Ordem da vitrine: curadoria primeiro, nome como desempate em ordem de byte. */
 export function compareShowcase(left, right) {

@@ -43,6 +43,22 @@ export type StockShortage = {
 };
 
 /**
+ * O PISO DA VENDA: qualquer uma das duas configuracoes que proibem saldo negativo
+ * o liga. Uma funcao so, porque quem cobra antes (o ticket publico) e quem baixa
+ * depois precisam responder igual: com regras diferentes, o Pix e cobrado e o
+ * aceite recusa.
+ */
+export function enforcesStockFloor(settings: {
+  blockSaleWithoutStock?: boolean | null;
+  allowNegativeStock?: boolean | null;
+}) {
+  return (
+    settings.blockSaleWithoutStock === true ||
+    settings.allowNegativeStock === false
+  );
+}
+
+/**
  * Soma o consumo por insumo, na ordem global de trava. Dois itens do mesmo
  * pedido que usam o mesmo insumo contam JUNTOS: o piso e sobre o saldo do
  * insumo, nao sobre cada linha — duas baixas de 1 com saldo 1 cabem uma a uma

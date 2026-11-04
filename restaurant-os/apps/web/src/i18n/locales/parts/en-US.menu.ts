@@ -748,6 +748,12 @@ const menu = {
       lockedByInactive_one: "{{count}} product locked by an inactive station",
       lockedByInactive_other: "{{count}} products locked by an inactive station",
       defaultBadge: "default",
+      offLastActive:
+        "It is the last one on: the public store sells out, and Sell and waiters stop.",
+      offDefault:
+        "It is the default: products without a station move, and {{name}} items lock.",
+      offKeep: "Keep it on",
+      offConfirm: "Turn off",
       nameLabel: "Station name",
       namePlaceholder: "E.g.: Kitchen, Bar, Grill, Desserts",
       typeLabel: "Type",

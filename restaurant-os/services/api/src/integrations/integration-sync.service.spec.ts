@@ -489,6 +489,8 @@ function channelTx(
         issueUpserts.push(args);
         return Promise.resolve(args);
       }),
+      updateMany: jest.fn(() => Promise.resolve({ count: 0 })),
+      findFirst: jest.fn(() => Promise.resolve(null)),
     },
     order: {
       updateMany: jest.fn((args: UpdateArgs) => {

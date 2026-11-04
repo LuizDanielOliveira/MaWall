@@ -42,7 +42,7 @@ import {
 } from "../../lib/api";
 import { NoCashRegisterDialog } from "../cash/NoCashRegisterDialog";
 import { isCashRegisterRequired } from "../../lib/payment-error-code";
-import { stationBlocksSale } from "../../lib/product-station-sale";
+import { stationBlocksSale } from "../../lib/station-sale";
 import { dashboardSectionPath } from "../../lib/dashboard-route";
 import { SessionCustomerPicker } from "./SessionCustomerPicker";
 import { usePermissions } from "../../auth/permissions";

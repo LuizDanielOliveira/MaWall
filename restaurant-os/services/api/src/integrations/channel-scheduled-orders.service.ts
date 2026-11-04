@@ -1,11 +1,17 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { IfoodProductionGrantsService } from './ifood-production-grants.service';
-import { KitchenTicketStatus, Prisma } from '@prisma/client';
+import { type OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import {
+  CHANNEL_ORDER_WITHOUT_STATION_ISSUE,
+  openTicketsByStation,
   raiseChannelStationIssueForLink,
   routeChannelOrderItems,
+  settleChannelStationIssues,
+  STRANDED_ORDER_STATUSES,
+  strandedOrderFilter,
+  strandedSince,
 } from './channel-item-station';
 import { resolveAuthority } from './integration-authority';
 
@@ -51,6 +57,15 @@ import { resolveAuthority } from './integration-authority';
 export const SCHEDULED_OPEN_LOOKBACK_MS = 24 * 60 * 60_000;
 export const SCHEDULED_PAGE_SIZE = 50;
 export const SCHEDULED_MAX_PAGES = 10;
+/** Quantos pedidos presos cada conexao abre por tick; o proximo pega o resto. */
+export const STRANDED_PAGE_SIZE = 50;
+
+type StrandedIssue = {
+  tenantId: string;
+  branchId: string;
+  connectionId: string;
+  firstSeenAt: Date;
+};
 
 type DueScheduledLink = {
   id: string;
@@ -67,6 +82,10 @@ export class ChannelScheduledOrdersService {
   private cursor: Pick<DueScheduledLink, 'preparationStartAt' | 'id'> | null =
     null;
   private inFlight: Promise<{ scanned: number; opened: number }> | null = null;
+  private strandedInFlight: Promise<{
+    scanned: number;
+    opened: number;
+  }> | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -90,6 +109,194 @@ export class ChannelScheduledOrdersService {
       this.inFlight = null;
     });
     return this.inFlight;
+  }
+
+  /**
+   * PEDIDO QUE ENTROU COM A FILIAL SEM PRACA ATIVA: abre a comanda quando ela volta.
+   *
+   * O pedido do iFood nunca e recusado, mas `KitchenTicket` exige praca, entao com
+   * tudo desligado ele entra sem comanda. Religar a praca nao fazia nada: ninguem
+   * olhava para esse pedido de novo, e a cozinha nao ficava sabendo.
+   *
+   * A eleicao parte da pendencia `CHANNEL_ORDER_WITHOUT_STATION`, e nao dos pedidos:
+   * e ela que diz que ha trabalho (pedido anterior a esta regra nao tem pendencia e
+   * nao ganha comanda de surpresa), e a tabela e pequena de proposito (uma linha
+   * por conexao). Cross-tenant como o tick acima, em SQL cru; toda escrita volta a
+   * ter tenantId literal.
+   *
+   * IDEMPOTENTE: sob a trava da linha do pedido, so entra em comanda o item que nao
+   * tem nenhuma (`routeChannelOrderItems`). Pedido cancelado, entregue ou pronto
+   * nao e eleito, e e conferido de novo depois da trava: o CAN do parceiro pode ter
+   * vencido a corrida. Rascunho fica para o aceite.
+   */
+  openStrandedPreparations(now = new Date()) {
+    if (this.strandedInFlight) return this.strandedInFlight;
+    this.strandedInFlight = this.runStrandedPreparations(now).finally(() => {
+      this.strandedInFlight = null;
+    });
+    return this.strandedInFlight;
+  }
+
+  private async runStrandedPreparations(now: Date) {
+    const issues = await this.prisma.$queryRaw<StrandedIssue[]>(Prisma.sql`
+      SELECT
+        issue."tenantId",
+        issue."branchId",
+        issue."connectionId",
+        issue."firstSeenAt"
+      FROM "IntegrationReconciliationIssue" AS issue
+      WHERE issue."issueType" = ${CHANNEL_ORDER_WITHOUT_STATION_ISSUE}
+        AND issue."status" IN (
+          'OPEN'::"IntegrationReconciliationStatus",
+          'ACKNOWLEDGED'::"IntegrationReconciliationStatus"
+        )
+        AND EXISTS (
+          SELECT 1 FROM "KitchenStation" AS station
+          WHERE station."tenantId" = issue."tenantId"
+            AND station."branchId" = issue."branchId"
+            AND station."isActive" = true
+        )
+      ORDER BY issue."lastSeenAt" ASC, issue."id" ASC
+      LIMIT ${SCHEDULED_PAGE_SIZE}
+    `);
+    let opened = 0;
+    for (const issue of issues) {
+      opened += await this.openStrandedForConnection(issue, now);
+    }
+    return { scanned: issues.length, opened };
+  }
+
+  private async openStrandedForConnection(issue: StrandedIssue, now: Date) {
+    const policy = await this.prisma.integrationAuthorityPolicy.findUnique({
+      where: {
+        connectionId_entityType: {
+          connectionId: issue.connectionId,
+          entityType: 'ORDER',
+        },
+        tenantId: issue.tenantId,
+      },
+    });
+    // A matriz deixou de conceder comanda: esta cozinha nao vai abrir nada, e a
+    // pendencia nao tem mais o que pedir. Fechada, em vez de reeleita a cada tick.
+    if (!resolveAuthority(policy).mayCreateKitchenTickets) {
+      await this.prisma.integrationReconciliationIssue.updateMany({
+        where: {
+          tenantId: issue.tenantId,
+          branchId: issue.branchId,
+          connectionId: issue.connectionId,
+          issueType: CHANNEL_ORDER_WITHOUT_STATION_ISSUE,
+          status: { in: ['OPEN', 'ACKNOWLEDGED'] },
+        },
+        data: {
+          status: 'RESOLVED',
+          resolvedAt: now,
+          resolutionNote: 'A conexao nao abre comanda nesta cozinha.',
+        },
+      });
+      return 0;
+    }
+    const orders = await this.prisma.order.findMany({
+      where: {
+        tenantId: issue.tenantId,
+        branchId: issue.branchId,
+        ...strandedOrderFilter({
+          connectionId: issue.connectionId,
+          hasActiveStation: true,
+          since: strandedSince(issue.firstSeenAt, now),
+          now,
+        }),
+      },
+      select: {
+        id: true,
+        channelLink: { select: { externalId: true } },
+      },
+      orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
+      take: STRANDED_PAGE_SIZE,
+    });
+
+    let opened = 0;
+    for (const order of orders) {
+      const externalId = order.channelLink?.externalId;
+      if (!externalId) continue;
+      if (
+        process.env.NODE_ENV === 'production' &&
+        !(await this.productionGrants?.mayProcessOrder({
+          tenantId: issue.tenantId,
+          branchId: issue.branchId,
+          connectionId: issue.connectionId,
+          externalId,
+        }))
+      )
+        continue;
+      const openedNow = await this.prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<Array<{ status: OrderStatus }>>(
+          Prisma.sql`
+          SELECT "status"
+          FROM "Order"
+          WHERE "id" = ${order.id}
+            AND "tenantId" = ${issue.tenantId}
+            AND "branchId" = ${issue.branchId}
+          FOR UPDATE
+        `,
+        );
+        const status = locked[0]?.status;
+        if (!status || !STRANDED_ORDER_STATUSES.includes(status)) return false;
+        const routed = await routeChannelOrderItems(tx, {
+          tenantId: issue.tenantId,
+          branchId: issue.branchId,
+          orderId: order.id,
+        });
+        const tickets = await openTicketsByStation(
+          tx,
+          {
+            tenantId: issue.tenantId,
+            branchId: issue.branchId,
+            orderId: order.id,
+          },
+          routed.items,
+        );
+        await raiseChannelStationIssueForLink(
+          tx,
+          {
+            tenantId: issue.tenantId,
+            branchId: issue.branchId,
+            connectionId: issue.connectionId,
+            externalId,
+            orderId: order.id,
+          },
+          routed.detours,
+        );
+        return tickets > 0;
+      });
+      if (!openedNow) continue;
+      opened += 1;
+      try {
+        this.realtime.emitToBranch(
+          issue.tenantId,
+          issue.branchId,
+          'order.updated',
+          { orderId: order.id, source: 'channel-stranded' },
+        );
+      } catch {
+        /* o refetch periodico da cozinha cobre a perda do aviso */
+      }
+    }
+
+    // Pagina cheia ainda tem o que abrir: a pendencia fica para o proximo tick.
+    if (orders.length < STRANDED_PAGE_SIZE) {
+      await this.prisma.$transaction((tx) =>
+        settleChannelStationIssues(
+          tx,
+          {
+            tenantId: issue.tenantId,
+            branchId: issue.branchId,
+            connectionId: issue.connectionId,
+          },
+          {},
+        ),
+      );
+    }
+    return opened;
   }
 
   private async runDuePreparations(now: Date) {
@@ -274,18 +481,32 @@ export class ChannelScheduledOrdersService {
             routed.detours,
           );
 
+          await settleChannelStationIssues(
+            tx,
+            {
+              tenantId: link.tenantId,
+              branchId: link.branchId,
+              connectionId: link.connectionId,
+            },
+            { clearedProductIds: routed.clearedProductIds },
+          );
+
           // Uma comanda POR ESTACAO, como no aceite: juntar bar e cozinha faria
           // o item aparecer na tela errada. Item sem estacao nao gera comanda —
           // e pedido SEM NENHUMA estacao e terminal para o tick (tratado),
-          // senao seria reeleito para sempre.
-          const byStation = new Map<string, string[]>();
-          for (const item of routed.items) {
-            if (!item.kitchenStationId) continue;
-            const list = byStation.get(item.kitchenStationId) ?? [];
-            list.push(item.id);
-            byStation.set(item.kitchenStationId, list);
-          }
-          if (byStation.size === 0) {
+          // senao seria reeleito para sempre. Direto em preparo: a hora de
+          // comecar E agora. A varredura de pedidos presos abre esse pedido
+          // quando a filial voltar a ter praca ativa.
+          const openedTickets = await openTicketsByStation(
+            tx,
+            {
+              tenantId: link.tenantId,
+              branchId: link.branchId,
+              orderId: link.orderId,
+            },
+            routed.items,
+          );
+          if (openedTickets === 0) {
             await tx.channelOrderLink.updateMany({
               where: { id: link.id, tenantId: link.tenantId },
               data: { preparationHandledAt: now },
@@ -293,27 +514,6 @@ export class ChannelScheduledOrdersService {
             return false;
           }
 
-          for (const [kitchenStationId, orderItemIds] of byStation) {
-            const ticket = await tx.kitchenTicket.create({
-              data: {
-                tenantId: link.tenantId,
-                branchId: link.branchId,
-                orderId: link.orderId,
-                kitchenStationId,
-                // Direto em preparo: a hora de comecar E agora — nascer OPEN
-                // faria a cozinha tratar como "novo a decidir" um pedido cujo
-                // prazo ja esta correndo contra a janela prometida.
-                status: KitchenTicketStatus.IN_PREPARATION,
-                startedAt: new Date(),
-              },
-              select: { id: true },
-            });
-            for (const orderItemId of orderItemIds) {
-              await tx.kitchenTicketItem.create({
-                data: { kitchenTicketId: ticket.id, orderItemId },
-              });
-            }
-          }
           // Tratado COM comanda: sai da eleicao na mesma transacao das comandas
           // — rollback desfaz os dois juntos.
           await tx.channelOrderLink.updateMany({

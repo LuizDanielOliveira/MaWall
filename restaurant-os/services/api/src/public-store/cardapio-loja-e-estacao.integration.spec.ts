@@ -163,6 +163,8 @@ describe('cardapio, loja e praca: do ticket ao aceite (banco real)', () => {
         const scope = { tenantId };
         await prisma.outboxEvent.deleteMany({ where: scope });
         await prisma.eventStoreEntry.deleteMany({ where: scope });
+        // A cobranca migrada no aceite prende a conta, e a conta prende o pedido.
+        await prisma.paymentCharge.deleteMany({ where: scope });
         await prisma.order.deleteMany({ where: scope });
         await prisma.recipeItem.deleteMany({ where: scope });
         await prisma.stockMovement.deleteMany({ where: scope });
@@ -194,6 +196,9 @@ describe('cardapio, loja e praca: do ticket ao aceite (banco real)', () => {
     productType?: ProductType;
     brand?: boolean;
     blockSaleWithoutStock?: boolean;
+    allowNegativeStock?: boolean;
+    stockConsumptionTiming?: 'ON_ORDER_SENT' | 'ON_ITEM_READY';
+    publicScheduleEnabled?: boolean;
   }) {
     const tenantId = randomUUID();
     const branchId = randomUUID();
@@ -230,6 +235,10 @@ describe('cardapio, loja e praca: do ticket ao aceite (banco real)', () => {
           ...scope,
           publicOrderAcceptsPickup: true,
           blockSaleWithoutStock: options.blockSaleWithoutStock ?? false,
+          allowNegativeStock: options.allowNegativeStock ?? true,
+          stockConsumptionTiming:
+            options.stockConsumptionTiming ?? 'ON_ORDER_SENT',
+          publicScheduleEnabled: options.publicScheduleEnabled ?? false,
         },
       });
       await prisma.shift.create({
@@ -331,6 +340,7 @@ describe('cardapio, loja e praca: do ticket ao aceite (banco real)', () => {
     items: Array<{ productId: string; quantity: number }> = [
       { productId: store.productId, quantity: 1 },
     ],
+    overrides: Record<string, unknown> = {},
   ) {
     const storeRow = await resolved(store);
     return inTenant(store, () =>
@@ -344,6 +354,7 @@ describe('cardapio, loja e praca: do ticket ao aceite (banco real)', () => {
           fulfillment: 'PICKUP',
           paymentIntent: 'CASH_ON_DELIVERY',
           elapsedMs: 9_000,
+          ...overrides,
         } as never,
         '203.0.113.10',
       ),
@@ -553,6 +564,137 @@ describe('cardapio, loja e praca: do ticket ao aceite (banco real)', () => {
       expect(await pendingTicketId(store)).toBe(ticketId);
     });
 
+    /*
+     * JA PAGO, A PRACA DESLIGADA NAO VIRA ESTORNO. O dinheiro entrou, e o dono
+     * desligou a praca depois: o pedido desvia para a padrao, com aviso.
+     */
+    describe('pedido pago com a praca desligada depois', () => {
+      async function paidTicket(store: Store) {
+        await placeTicket(store);
+        const ticketId = await pendingTicketId(store);
+        await inTenant(store, async () => {
+          await prisma.publicOrderTicket.updateMany({
+            where: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              id: ticketId,
+            },
+            data: { paymentIntent: 'PIX_ONLINE' },
+          });
+          await prisma.paymentCharge.create({
+            data: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              publicOrderTicketId: ticketId,
+              provider: 'mercadopago',
+              amountCents: 2_000,
+              status: 'PAID',
+              createdBy: 'prova-praca',
+            },
+          });
+        });
+        return ticketId;
+      }
+
+      const turnOff = (store: Store, name: string) =>
+        inTenant(store, () =>
+          prisma.kitchenStation.updateMany({
+            where: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              id: store.stationIds.get(name),
+            },
+            data: { isActive: false },
+          }),
+        );
+
+      it('desvia para a padrao, avisa na comanda, na resposta e na auditoria', async () => {
+        const store = await seed({
+          stations: [
+            { name: 'Cozinha' },
+            { name: 'Bar', type: StationType.BAR },
+          ],
+          productStation: 'Bar',
+        });
+        const ticketId = await paidTicket(store);
+        await turnOff(store, 'Bar');
+
+        const accepted = await inTenant(store, () =>
+          inbox.accept(operator(store), ticketId),
+        );
+
+        const padrao = store.stationIds.get('Cozinha');
+        const facts = await acceptedFacts(store, accepted.orderId);
+        expect(facts.tickets.map((ticket) => ticket.kitchenStationId)).toEqual([
+          padrao,
+        ]);
+        expect(facts.items.map((item) => item.kitchenStationId)).toEqual([
+          padrao,
+        ]);
+        expect(accepted.stationNotice).toBe(
+          'Pedido pago: a praça Bar está desligada, e Hamburguer saiu em Cozinha.',
+        );
+        await inTenant(store, async () => {
+          const item = await prisma.orderItem.findFirstOrThrow({
+            where: {
+              tenantId: store.tenantId,
+              branchId: store.branchId,
+              orderId: accepted.orderId,
+            },
+            select: { notes: true },
+          });
+          expect(item.notes).toBe('Praça Bar desligada: veio para Cozinha.');
+          await expect(
+            prisma.auditLog.count({
+              where: {
+                tenantId: store.tenantId,
+                branchId: store.branchId,
+                action: 'public_order.station_diverted',
+                entityId: ticketId,
+              },
+            }),
+          ).resolves.toBe(1);
+          await expect(
+            prisma.refundIntent.count({
+              where: { tenantId: store.tenantId, branchId: store.branchId },
+            }),
+          ).resolves.toBe(0);
+        });
+      });
+
+      it('sem nenhuma praca ativa continua recusando: o ticket espera na fila', async () => {
+        const store = await seed({
+          stations: [{ name: 'Cozinha' }],
+          productStation: null,
+        });
+        const ticketId = await paidTicket(store);
+        await turnOff(store, 'Cozinha');
+
+        await expect(
+          inTenant(store, () => inbox.accept(operator(store), ticketId)),
+        ).rejects.toThrow('não tem nenhuma praça ativa');
+
+        expect(await pendingTicketId(store)).toBe(ticketId);
+      });
+
+      it('sem cobranca paga a recusa continua', async () => {
+        const store = await seed({
+          stations: [
+            { name: 'Cozinha' },
+            { name: 'Bar', type: StationType.BAR },
+          ],
+          productStation: 'Bar',
+        });
+        await placeTicket(store);
+        const ticketId = await pendingTicketId(store);
+        await turnOff(store, 'Bar');
+
+        await expect(
+          inTenant(store, () => inbox.accept(operator(store), ticketId)),
+        ).rejects.toThrow('Praça inativa');
+      });
+    });
+
     it('a etag do cardapio muda quando a disponibilidade calculada muda', async () => {
       const store = await seed({
         stations: [{ name: 'Cozinha' }],
@@ -670,6 +812,136 @@ describe('cardapio, loja e praca: do ticket ao aceite (banco real)', () => {
       await withRecipe(store, 0);
 
       await expect(placeTicket(store)).resolves.toBeDefined();
+    });
+
+    it('a recusa diz qual prato acabou', async () => {
+      const store = await seed({
+        stations: [{ name: 'Cozinha' }],
+        productStation: 'Cozinha',
+        blockSaleWithoutStock: true,
+      });
+      await withRecipe(store, 0);
+
+      await expect(placeTicket(store)).rejects.toMatchObject({
+        response: {
+          code: PUBLIC_ORDER_ITEM_UNAVAILABLE,
+          message: 'Hamburguer acabou. Nada foi cobrado.',
+        },
+      });
+    });
+
+    /*
+     * O PISO TAMBEM VALE COM `allowNegativeStock=false`, sem a trava: era o buraco.
+     * O ticket olhava so `blockSaleWithoutStock`, o Pix era cobrado, e o aceite
+     * recusava no `consumeIfAvailable`.
+     */
+    describe('allowNegativeStock=false, com a trava desligada', () => {
+      const semSaldoNegativo = {
+        stations: [{ name: 'Cozinha' }],
+        productStation: 'Cozinha',
+        blockSaleWithoutStock: false,
+        allowNegativeStock: false,
+        stockConsumptionTiming: 'ON_ORDER_SENT' as const,
+      };
+
+      it('insumo zerado: o ticket recusa antes de cobrar', async () => {
+        const store = await seed(semSaldoNegativo);
+        await withRecipe(store, 0);
+
+        await expectRefusedAsItemGone(placeTicket(store));
+        await expectNothingWritten(store);
+      });
+
+      it('e o aceite de fato recusaria: a regra e a mesma do piso', async () => {
+        const store = await seed(semSaldoNegativo);
+        await withRecipe(store, 1);
+        await placeTicket(store);
+        const ticketId = await pendingTicketId(store);
+        await inTenant(store, () =>
+          prisma.ingredient.updateMany({
+            where: { tenantId: store.tenantId, branchId: store.branchId },
+            data: { currentStock: 0 },
+          }),
+        );
+
+        await expect(
+          inTenant(store, () => inbox.accept(operator(store), ticketId)),
+        ).rejects.toThrow();
+
+        expect(await pendingTicketId(store)).toBe(ticketId);
+      });
+
+      it('saldo que cobre: passa pelo ticket e pelo aceite', async () => {
+        const store = await seed(semSaldoNegativo);
+        await withRecipe(store, 3);
+
+        const accepted = await placeAndAccept(store);
+
+        const facts = await acceptedFacts(store, accepted.orderId);
+        expect(facts.tickets).toHaveLength(1);
+      });
+
+      it('linha de servico com receita tambem recusa', async () => {
+        const store = await seed({
+          ...semSaldoNegativo,
+          productStation: null,
+          productType: ProductType.SERVICE,
+          stockConsumptionTiming: 'ON_ITEM_READY',
+        });
+        await withRecipe(store, 0);
+
+        await expectRefusedAsItemGone(placeTicket(store));
+        await expectNothingWritten(store);
+      });
+    });
+
+    describe('agendado', () => {
+      const scheduledFor = () =>
+        new Date(Date.now() + 3 * 60 * 60_000).toISOString();
+
+      it('sem cobranca online nao olha o estoque de hoje', async () => {
+        const store = await seed({
+          stations: [{ name: 'Cozinha' }],
+          productStation: 'Cozinha',
+          blockSaleWithoutStock: true,
+          publicScheduleEnabled: true,
+        });
+        await withRecipe(store, 0);
+
+        await expect(
+          placeTicket(store, undefined, { scheduledFor: scheduledFor() }),
+        ).resolves.toBeDefined();
+      });
+
+      it('com Pix online continua travado: o dinheiro entra agora', async () => {
+        const store = await seed({
+          stations: [{ name: 'Cozinha' }],
+          productStation: 'Cozinha',
+          blockSaleWithoutStock: true,
+          publicScheduleEnabled: true,
+        });
+        await withRecipe(store, 0);
+
+        await expectRefusedAsItemGone(
+          placeTicket(store, undefined, {
+            scheduledFor: scheduledFor(),
+            paymentIntent: 'PIX_ONLINE',
+          }),
+        );
+        await expectNothingWritten(store);
+      });
+
+      it('para agora, em dinheiro, continua travado', async () => {
+        const store = await seed({
+          stations: [{ name: 'Cozinha' }],
+          productStation: 'Cozinha',
+          blockSaleWithoutStock: true,
+          publicScheduleEnabled: true,
+        });
+        await withRecipe(store, 0);
+
+        await expectRefusedAsItemGone(placeTicket(store));
+      });
     });
   });
 
@@ -971,7 +1243,7 @@ describe('cardapio, loja e praca: do ticket ao aceite (banco real)', () => {
       );
 
       const padrao = store.stationIds.get('Cozinha');
-      const facts = await acceptedFacts(store, created.orderId);
+      const facts = await acceptedFacts(store, created.order.id);
       expect(facts.items.map((item) => item.kitchenStationId)).toEqual([
         padrao,
       ]);
@@ -1074,7 +1346,7 @@ function configService(databaseUrl: string): ConfigService {
       if (key === 'DELIVERY_ENABLED') return 'true';
       if (key === 'PUBLIC_DELIVERY') return 'true';
       if (key === 'PUBLIC_ADDRESS_MAP') return 'true';
-      if (key === 'PUBLIC_PIX_ONLINE') return 'false';
+      if (key === 'PUBLIC_PIX_ONLINE') return 'true';
       if (key === 'PUBLIC_STORE_TOKEN_SECRET') return 'ab'.repeat(32);
       return fallback;
     }),

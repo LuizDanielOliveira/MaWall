@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { productIsSellable } from "../components/orders/direct-cart.js";
-import { stationBlocksSale } from "./product-station-sale.js";
+import { stationBlocksSale } from "./station-sale.js";
+import { stationOffEffect } from "./station-off-effect.js";
 
 /**
  * Vender, Pedido novo, garcom e mesa leem esta resposta. Cada caso espelha o que
@@ -52,6 +53,19 @@ test("quem nao informou nada nao e escondido: o servidor decide no envio", () =>
     stationBlocksSale({ type: "SIMPLE", kitchenStationId: null }),
     false,
   );
+});
+
+test("desligar a ultima ligada ou a padrao pede confirmacao; as outras nao", () => {
+  const cozinha = { id: "c", isActive: true, isDefault: true };
+  const bar = { id: "b", isActive: true };
+  const velha = { id: "v", isActive: false };
+  assert.equal(stationOffEffect(cozinha, [cozinha, bar, velha]), "DEFAULT");
+  assert.equal(stationOffEffect(bar, [cozinha, bar, velha]), null);
+  // A ultima ligada vence a padrao: o efeito dela e o maior.
+  assert.equal(stationOffEffect(cozinha, [cozinha, velha]), "LAST_ACTIVE");
+  assert.equal(stationOffEffect(bar, [bar, velha]), "LAST_ACTIVE");
+  // Ligar nunca pergunta.
+  assert.equal(stationOffEffect(velha, [cozinha, bar, velha]), null);
 });
 
 test("a venda direta usa a mesma resposta", () => {

@@ -1614,11 +1614,31 @@ export class PublicOrderInboxService
         ? await this.promessaDaRetirada(user.tenantId, branchId, ticket)
         : null;
 
+    /*
+     * JA PAGO, A PRACA DESLIGADA NAO RECUSA MAIS. O dono desligou a praca depois
+     * que o dinheiro entrou: recusar aqui vira estorno, e o cliente fica sem a
+     * comida por uma decisao da cozinha. O pedido desvia e o aviso vai na comanda
+     * e na resposta. Sem cobranca paga a recusa continua, e o operador decide.
+     */
+    const alreadyPaid =
+      onlineRail !== null &&
+      (await this.prisma.paymentCharge.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          publicOrderTicketId: ticketId,
+          rail: onlineRail,
+          status: { in: ['PAID', 'SETTLED'] },
+        },
+      })) > 0;
+    let stationNotice: string | undefined;
+
     // `create` devolve o agregado completo (`{ order, extension }`), nao um id
     // solto: o mesmo objeto que ja foi emitido para o KDS e para o salao.
     const created = await this.directOrders.create(
       user,
       {
+        alreadyPaid,
         // O canal vem do TICKET. Fixar TAKEAWAY aqui faria o pedido de entrega
         // nascer como retirada e sumir da Central de Rotas.
         channel: ticket.channel,
@@ -1985,6 +2005,27 @@ export class PublicOrderInboxService
           entityId: ticket.id,
           metadata: { orderId: order.orderId, totalCents: ticket.totalCents },
         });
+        const [firstDetour, ...otherDetours] = order.stationDetours ?? [];
+        if (firstDetour) {
+          await this.audit.createWithin(tx, {
+            tenantId: user.tenantId,
+            branchId,
+            userId: user.sub,
+            action: 'public_order.station_diverted',
+            entity: 'PublicOrderTicket',
+            entityId: ticket.id,
+            metadata: {
+              orderId: order.orderId,
+              items: order.stationDetours,
+            },
+          });
+          const nomes = otherDetours.length
+            ? `${firstDetour.productName} e mais ${otherDetours.length}`
+            : firstDetour.productName;
+          stationNotice = firstDetour.toStationName
+            ? `Pedido pago: a praça ${firstDetour.fromStationName} está desligada, e ${nomes} saiu em ${firstDetour.toStationName}.`
+            : `Pedido pago: ${nomes} saiu na praça ${firstDetour.fromStationName}, que está desligada.`;
+        }
         await this.events.appendWithin(tx, {
           tenantId: user.tenantId,
           branchId,
@@ -2151,6 +2192,7 @@ export class PublicOrderInboxService
        * quer dizer nada: nao ha entrega a criar.
        */
       deliveryCreated: routable,
+      ...(stationNotice ? { stationNotice } : {}),
     };
   }
 

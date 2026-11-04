@@ -97,6 +97,16 @@ export const CHANNEL_TOKEN_REFRESH_FAILING = 'CHANNEL_TOKEN_REFRESH_FAILING';
 export const CHANNEL_ORDER_HELD = 'CHANNEL_ORDER_HELD';
 
 /**
+ * PEDIDO DO IFOOD SEM COMANDA, COM A FILIAL SEM PRACA ATIVA (04/11/2026).
+ *
+ * O pedido entra (ja existe no parceiro), mas `KitchenTicket` exige praca: com
+ * todas desligadas a cozinha nao fica sabendo. Um alerta por conexao, critico, com
+ * o nome do item. Ligar uma praca abre a comanda sozinho (varredura em
+ * `channel-scheduled-orders`), e o alerta sai no ciclo seguinte.
+ */
+export const CHANNEL_ORDER_NO_KITCHEN = 'CHANNEL_ORDER_NO_KITCHEN';
+
+/**
  * AUTORIZACAO DE PRODUCAO DO IFOOD VENCENDO (26/09/2026).
  *
  * O grant (`IntegrationProductionGrant`) vale no maximo 30 dias e, vencido, o
@@ -292,6 +302,7 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   // de canal — pedido do marketplace expirando nao e assunto de um cargo so.
   // O destino da acao e proprio (Integracoes), ver `targetFor`.
   [CHANNEL_ORDER_HELD]: 'SYSTEM',
+  [CHANNEL_ORDER_NO_KITCHEN]: 'SYSTEM',
   // Grant de producao vencendo ou vencido: 'SYSTEM' como os outros de canal
   // (a loja inteira sai do ar no iFood) e com o mesmo escopo de permissao —
   // visivel a todo usuario autenticado; a acao mora no console da plataforma.

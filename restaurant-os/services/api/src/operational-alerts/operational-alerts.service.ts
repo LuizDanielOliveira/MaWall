@@ -30,6 +30,7 @@ import { SettingsService } from '../settings/settings.service';
 import {
   ALERT_MODULE_PERMISSIONS,
   CHANNEL_ORDER_HELD,
+  CHANNEL_ORDER_NO_KITCHEN,
   CHANNEL_POLLING_FAILING,
   CHANNEL_POLLING_SILENT,
   DELIVERY_PHYSICAL_EFFECT_PENDING,
@@ -67,6 +68,8 @@ export type AlertTarget = {
     | 'reservations'
     | 'integrations'
     | 'alerts'
+    /** O Cardapio: ligar a praca de um pedido que ficou sem comanda. */
+    | 'menu'
     /** A Central de entregas (Entregas V3 4.8): a ocorrencia da entrega. */
     | 'delivery';
   entity: string | null;
@@ -1174,6 +1177,10 @@ export class OperationalAlertsService {
         section: 'integrations',
         label: 'Conferir a loja em Integrações',
       };
+    }
+    // Sem comanda: a saida e ligar uma praca, e isso mora no Cardapio.
+    if (alert.type === CHANNEL_ORDER_NO_KITCHEN) {
+      return { ...base, section: 'menu', label: 'Ligar uma praça no Cardápio' };
     }
     /*
      * A OCORRENCIA DA ENTREGA (Entregas V3 4.8): nao vista a tempo, pagamento

@@ -31,6 +31,18 @@ const SOR_POLICY = {
   ownsFiscal: false,
 };
 
+type ScheduledItem = {
+  id: string;
+  kitchenStationId: string | null;
+  type?: string;
+};
+
+const DUE_ITEMS: ScheduledItem[] = [
+  { id: 'item-1', kitchenStationId: 'station-kitchen' },
+  { id: 'item-2', kitchenStationId: 'station-bar' },
+  { id: 'item-3', kitchenStationId: null, type: 'SERVICE' },
+];
+
 function buildHarness(
   options: {
     due?: Array<typeof DUE_LINK>;
@@ -92,12 +104,8 @@ function buildHarness(
     orderItem: {
       findMany: jest.fn(async () =>
         (
-          options.order?.items ?? [
-            { id: 'item-1', kitchenStationId: 'station-kitchen' },
-            { id: 'item-2', kitchenStationId: 'station-bar' },
-            { id: 'item-3', kitchenStationId: null, type: 'SERVICE' },
-          ]
-        ).map((item: AnyRecord) => ({
+          (options.order?.items as ScheduledItem[] | undefined) ?? DUE_ITEMS
+        ).map((item) => ({
           id: item.id,
           kitchenStationId: item.kitchenStationId,
           kitchenStation: item.kitchenStationId
@@ -128,6 +136,9 @@ function buildHarness(
         stationIssues.push(args.create);
         return args.create;
       }),
+      updateMany: jest.fn(async () => ({ count: 0 })),
+      findUnique: jest.fn(async () => null),
+      findFirst: jest.fn(async () => null),
     },
     channelOrderLink: {
       updateMany: jest.fn((args: LinkUpdate) => {

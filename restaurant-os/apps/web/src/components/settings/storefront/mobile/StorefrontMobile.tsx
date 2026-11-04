@@ -236,6 +236,7 @@ function MobileHero({ air }: { air: ReturnType<typeof useAirSwitch> }) {
     published: engine.publishedState,
     coupons: engine.coupons.data,
     publishedFailed: engine.published.isError,
+    products: engine.catalog.data,
   }).filter((alert) => alert.tone === "bad");
   const pays = visiblePayments(engine.paymentStates);
   const funnel = data.funnel;

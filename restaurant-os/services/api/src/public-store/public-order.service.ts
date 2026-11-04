@@ -93,6 +93,7 @@ import type { CreatePublicOrderDto } from './dto/create-public-order.dto';
 import { resolveModifiers } from '../orders/modifier-selection';
 import {
   aggregateByIngredient,
+  enforcesStockFloor,
   stockShortages,
 } from '../inventory/stock-consumption-plan';
 import { PublicMenuService } from './public-menu.service';
@@ -894,8 +895,9 @@ export class PublicOrderService {
         publicScheduleSlotCapacity: true,
         // Pedido NA MESA pelo QR (Loja App v5, D5): a chave da filial.
         publicOrderAcceptsTable: true,
-        // A trava que o aceite aplica. Ver `assertStockCoversLines`.
+        // O piso que a baixa aplica. Ver `assertStockCoversLines`.
         blockSaleWithoutStock: true,
+        allowNegativeStock: true,
       },
     });
     if (!settings) {
@@ -1193,7 +1195,18 @@ export class PublicOrderService {
       throw orderAboveMaximum();
     }
 
-    if (settings.blockSaleWithoutStock) {
+    /*
+     * AGENDADO SEM COBRANCA ONLINE NAO OLHA O ESTOQUE DE HOJE: o insumo de amanha
+     * ainda nem chegou, e recusar seria perder a venda por causa de um saldo que
+     * nao e o da hora do preparo. Quem paga online continua travado: o dinheiro
+     * entra agora, e o que vira estorno e o aceite recusando la na frente.
+     */
+    const agendadoSemCobranca =
+      scheduledFor !== null &&
+      scheduledFor.getTime() > agora.getTime() &&
+      dto.paymentIntent !== PublicOrderPaymentIntent.PIX_ONLINE &&
+      dto.paymentIntent !== PublicOrderPaymentIntent.CARD_ONLINE;
+    if (enforcesStockFloor(settings) && !agendadoSemCobranca) {
       await this.assertStockCoversLines(store, lines);
     }
 
@@ -1887,9 +1900,10 @@ export class PublicOrderService {
    * A TRAVA DE ESTOQUE, ANTES DO DINHEIRO (04/11/2026).
    *
    * Com `blockSaleWithoutStock` ligado o aceite recusa (`direct-order.service`,
-   * `OrdersService.assertRecipeStockAvailable`) e o piso de `consumeIfAvailable`
-   * recusa de novo. Sem esta conferência o ticket nascia, o Pix ou o cartão eram
-   * cobrados, e o pedido nunca entrava: expirava em estorno.
+   * `OrdersService.assertRecipeStockAvailable`), e com ela ou com
+   * `allowNegativeStock=false` o piso de `consumeIfAvailable` recusa
+   * (`enforcesStockFloor`). Sem esta conferência o ticket nascia, o Pix ou o
+   * cartão eram cobrados, e o pedido nunca entrava: expirava em estorno.
    *
    * Soma por insumo, como o piso, e não linha a linha como a leitura rápida do
    * aceite: duas linhas de 1 com saldo 1 cabem uma a uma e não cabem juntas, e a
@@ -1903,7 +1917,7 @@ export class PublicOrderService {
    */
   private async assertStockCoversLines(
     store: Pick<ResolvedStore, 'tenantId' | 'branchId'>,
-    lines: readonly Pick<SnapshotLine, 'productId' | 'quantity'>[],
+    lines: readonly Pick<SnapshotLine, 'productId' | 'quantity' | 'name'>[],
   ) {
     const recipes = await this.prisma.recipe.findMany({
       where: {
@@ -1963,8 +1977,25 @@ export class PublicOrderService {
       ),
       true,
     );
-    // A MESMA recusa do item esgotado: o nome do insumo fica com a loja.
-    if (shortages.length > 0) throw orderItemUnavailable();
+    if (shortages.length === 0) return;
+    /*
+     * O MESMO CODIGO DO ITEM ESGOTADO, com o nome do PRATO. A vitrine ainda mostra
+     * o prato disponivel (o cardapio nao olha estoque), entao "um item acabou" nao
+     * diz o que tirar da sacola. O nome do insumo continua com a loja.
+     */
+    const shortIngredients = new Set(
+      shortages.map((shortage) => shortage.ingredientId),
+    );
+    const shortProducts = lines
+      .filter((line) =>
+        recipeItems.some(
+          (item) =>
+            item.recipeId === recipeIdByProduct.get(line.productId) &&
+            shortIngredients.has(item.ingredientId),
+        ),
+      )
+      .map((line) => line.name);
+    throw orderItemUnavailable([...new Set(shortProducts)]);
   }
 
   /**

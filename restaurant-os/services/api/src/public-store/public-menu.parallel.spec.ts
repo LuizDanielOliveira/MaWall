@@ -14,6 +14,11 @@ import type { ResolvedStore } from './public-store-resolver.service';
  * cada consulta e DISPARADA, quantas consultas ja tinham RESPONDIDO. Em serie,
  * a segunda so parte depois de a primeira responder (1 respondida); em
  * paralelo, ela parte com zero. E deterministico e independe da maquina.
+ *
+ * PREGUICOSO COMO O `PrismaPromise` DE VERDADE: a consulta so sai no `.then`.
+ * Um duble que partia na chamada media a largada errada, e escondia a diferenca
+ * que derrubava o processo: `findDefaultStation` e `async`, entao ELA parte na
+ * hora, e uma rejeicao sem ninguem aguardando vira `unhandledRejection`.
  */
 
 const STORE: ResolvedStore = {
@@ -33,7 +38,9 @@ const STORE: ResolvedStore = {
 
 type Disparo = { model: string; respondidasAntes: number };
 
-function prismaComLatencia() {
+type Falha = { erro: Error; aposMs?: number };
+
+function prismaComLatencia(falhas: Record<string, Falha> = {}) {
   const disparos: Disparo[] = [];
   let respondidas = 0;
   const findMany = (
@@ -43,13 +50,25 @@ function prismaComLatencia() {
       | ((args: { where: Record<string, unknown> }) => unknown[]) = [],
   ) =>
     jest.fn((args: { where: Record<string, unknown> }) => {
-      disparos.push({ model, respondidasAntes: respondidas });
-      return new Promise((resolve) => {
-        setTimeout(() => {
-          respondidas += 1;
-          resolve(typeof rows === 'function' ? rows(args) : rows);
-        }, 5);
-      });
+      let emVoo: Promise<unknown> | null = null;
+      const partir = () => {
+        if (emVoo) return emVoo;
+        disparos.push({ model, respondidasAntes: respondidas });
+        const falha = falhas[model];
+        emVoo = new Promise((resolve, reject) => {
+          setTimeout(() => {
+            respondidas += 1;
+            if (falha) reject(falha.erro);
+            else resolve(typeof rows === 'function' ? rows(args) : rows);
+          }, falha?.aposMs ?? 5);
+        });
+        return emVoo;
+      };
+      return {
+        then: (ok: never, ko: never) => partir().then(ok, ko),
+        catch: (ko: never) => partir().catch(ko),
+        finally: (fim: never) => partir().finally(fim),
+      };
     });
   const prisma = {
     category: {
@@ -147,8 +166,9 @@ describe('PublicMenuService.build: consultas independentes correm juntas', () =>
     // outra: em serie, grupos so partiam com vinculos ja respondidos (3).
     expect(disparoDe('productModifierGroup').respondidasAntes).toBe(2);
     expect(disparoDe('modifierGroup').respondidasAntes).toBe(2);
-    // As opcoes dependem dos grupos (o `in` da consulta): so elas esperam.
-    expect(disparoDe('modifier').respondidasAntes).toBe(4);
+    // As opcoes dependem dos grupos (o `in` da consulta): so elas esperam, e
+    // esperam a rodada inteira (2 do catalogo + 5 desta).
+    expect(disparoDe('modifier').respondidasAntes).toBe(7);
   });
 
   it('a praca parte depois do catalogo, sem somar uma rodada ao caminho', async () => {
@@ -159,12 +179,40 @@ describe('PublicMenuService.build: consultas independentes correm juntas', () =>
 
     // Depois de categorias e produtos, junto de vinculos e grupos.
     expect(disparoDe('kitchenStation').respondidasAntes).toBe(2);
+    expect(disparoDe('branchSettings').respondidasAntes).toBe(2);
     expect(
       disparos
         .filter((entry) => entry.model === 'product')
         .map((entry) => entry.respondidasAntes),
     ).toEqual([0, 2]);
     expect(menu.categories[0]?.items[0]?.available).toBe(true);
+  });
+
+  /*
+   * A CONSULTA NAO PODE FICAR ORFA. A rota e anonima: rejeicao sem handler derruba
+   * o processo no Node 22. Aqui ela chega DEPOIS de `build` ja ter desistido, que e
+   * exatamente quando sobrava sem ninguem aguardando. O jest-circus falha o teste
+   * em `unhandledRejection`, e a espera no fim e o que da tempo de ela acontecer.
+   */
+  it('banco falhando no meio nao deixa rejeicao sem handler', async () => {
+    const { prisma } = prismaComLatencia({
+      productModifierGroup: { erro: new Error('vinculos fora do ar') },
+      kitchenStation: { erro: new Error('praca fora do ar'), aposMs: 25 },
+    });
+    const service = new PublicMenuService(prisma as never);
+
+    await expect(service.build(STORE)).rejects.toThrow('vinculos fora do ar');
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  });
+
+  it('a falha da consulta de praca chega a quem chamou', async () => {
+    const { prisma } = prismaComLatencia({
+      kitchenStation: { erro: new Error('praca fora do ar') },
+    });
+    const service = new PublicMenuService(prisma as never);
+
+    await expect(service.build(STORE)).rejects.toThrow('praca fora do ar');
   });
 
   it('a ordem do payload continua sendo a do banco', async () => {

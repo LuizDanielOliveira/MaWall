@@ -758,6 +758,12 @@ const menu = {
       lockedByInactive_one: "{{count}} produto travado por estação inativa",
       lockedByInactive_other: "{{count}} produtos travados por estação inativa",
       defaultBadge: "padrão",
+      offLastActive:
+        "É a última ligada: a loja pública fica toda esgotada, e Vender e garçom param.",
+      offDefault:
+        "É a padrão: quem não tem estação vai para outra, e o que sai da {{name}} trava.",
+      offKeep: "Manter ligada",
+      offConfirm: "Desligar",
       nameLabel: "Nome da estação",
       namePlaceholder: "Ex.: Cozinha, Bar, Chapa, Sobremesas",
       typeLabel: "Tipo",

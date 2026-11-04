@@ -34,7 +34,7 @@ import {
   type TableSession,
 } from "../../lib/api";
 import { haptic } from "../../lib/haptics";
-import { stationBlocksSale } from "../../lib/product-station-sale";
+import { stationBlocksSale } from "../../lib/station-sale";
 import { blockingModifierGroups } from "../../lib/waiter-modifier-gate";
 import {
   createWaiterDraftCommands,

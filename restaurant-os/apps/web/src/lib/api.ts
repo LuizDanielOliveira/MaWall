@@ -807,6 +807,8 @@ export type OperationalAlertTarget = {
     | "reservations"
     | "integrations"
     | "alerts"
+    /** O Cardapio: ligar a praca de um pedido que ficou sem comanda. */
+    | "menu"
     /** A ocorrencia da entrega na Central (Entregas V3 4.8). */
     | "delivery";
   entity: string | null;
@@ -3938,7 +3940,7 @@ export type Product = {
   /**
    * Para onde vai o produto sem estacao, segundo o servidor. So na lista, e so no
    * produto que depende dela. `null`: a filial nao tem nenhuma estacao ativa e a
-   * venda e recusada. Ver `lib/product-station-sale.js`.
+   * venda e recusada. Ver `lib/station-sale.js`.
    */
   fallbackStation?: { id: string; name: string } | null;
   type: ProductType;
@@ -14587,6 +14589,8 @@ export const api = {
         ticketId: string;
         orderId: string;
         deliveryCreated?: boolean;
+        /** Pedido pago cuja comanda saiu fora da praca do cadastro. */
+        stationNotice?: string;
       }>(`/v1/storefront/orders/${ticketId}/accept`, {
         method: "POST",
         token,

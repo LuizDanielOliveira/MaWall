@@ -7,6 +7,7 @@ import {
   OrderItemStatus,
   OrderStatus,
   Prisma,
+  ProductType,
   StationType,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
@@ -20,6 +21,7 @@ import { SettingsService } from '../settings/settings.service';
 
 import { resolveModifiers } from './modifier-selection';
 import {
+  channelStationRoute,
   findDefaultStation,
   itemStationId,
   needsDefaultStation,
@@ -56,6 +58,14 @@ export type DirectOrderInput = {
    * Ausente e zero, que e o caminho de toda venda de balcao.
    */
   discountCents?: number;
+  /**
+   * O CLIENTE JA PAGOU (ticket do link com cobranca PAID). Praca inativa, que
+   * trava a venda, aqui DESVIA para a padrao: recusar transformaria o pedido
+   * pago em estorno por causa de uma praca desligada depois do pagamento. Sem
+   * nenhuma praca para receber continua recusando: o ticket fica na fila, e o
+   * operador liga uma praca e aceita.
+   */
+  alreadyPaid?: boolean;
   items: Array<{
     productId: string;
     quantity: number;
@@ -79,6 +89,14 @@ export type DirectOrderLine = {
   modifiers: Array<{ name: string; quantity: number }>;
 };
 
+/** Item de pedido pago que saiu fora da praca do cadastro. */
+export type DirectOrderStationDetour = {
+  productId: string;
+  productName: string;
+  fromStationName: string;
+  toStationName: string | null;
+};
+
 export type DirectOrderCreated = {
   orderId: string;
   billId: string;
@@ -86,6 +104,7 @@ export type DirectOrderCreated = {
   subtotalCents: number;
   totalCents: number;
   lines: DirectOrderLine[];
+  stationDetours: DirectOrderStationDetour[];
 };
 
 /**
@@ -219,8 +238,15 @@ export class DirectOrderService {
     );
     // Sem praca propria o item vai para a padrao da filial. A consulta so
     // acontece quando alguem precisa dela; a Rua nao passa pela cozinha.
+    const inactiveOwnStation = (product: (typeof products)[number]) =>
+      Boolean(product.kitchenStation && !product.kitchenStation.isActive);
     const defaultStation =
-      !streetSale && products.some(needsDefaultStation)
+      !streetSale &&
+      products.some(
+        (product) =>
+          needsDefaultStation(product) ||
+          (input.alreadyPaid && inactiveOwnStation(product)),
+      )
         ? await findDefaultStation(this.prisma, {
             tenantId: user.tenantId,
             branchId,
@@ -246,7 +272,7 @@ export class DirectOrderService {
       if (availabilityBlocker === 'station_required') {
         throw new BadRequestException(NO_ACTIVE_STATION_MESSAGE);
       }
-      if (availabilityBlocker === 'station_inactive') {
+      if (availabilityBlocker === 'station_inactive' && !input.alreadyPaid) {
         throw new BadRequestException(`Praça inativa para ${product.name}.`);
       }
       /**
@@ -282,6 +308,36 @@ export class DirectOrderService {
       }
     }
 
+    // Fora do pedido pago, a praca inativa ja foi recusada no laco acima.
+    const stationIdOf = (product: (typeof products)[number]) =>
+      input.alreadyPaid && inactiveOwnStation(product)
+        ? channelStationRoute(product, defaultStation).stationId
+        : itemStationId(product, defaultStation);
+    const stationDetours: DirectOrderStationDetour[] =
+      input.alreadyPaid && !streetSale
+        ? products.filter(inactiveOwnStation).flatMap((product) =>
+            product.type === ProductType.SERVICE
+              ? []
+              : [
+                  {
+                    productId: product.id,
+                    productName: product.name,
+                    fromStationName: product.kitchenStation?.name ?? '',
+                    toStationName: defaultStation?.name ?? null,
+                  },
+                ],
+          )
+        : [];
+    const detourNoteOf = (productId: string) => {
+      const detour = stationDetours.find(
+        (entry) => entry.productId === productId,
+      );
+      if (!detour) return null;
+      return detour.toStationName
+        ? `Praça ${detour.fromStationName} desligada: veio para ${detour.toStationName}.`
+        : `Praça ${detour.fromStationName} está desligada.`;
+    };
+
     const result = await this.prisma.$transaction(async (tx) => {
       const subtotalCents = input.items.reduce((sum, requested, lineIndex) => {
         const product = productById.get(requested.productId)!;
@@ -309,12 +365,7 @@ export class DirectOrderService {
       const hasProduction =
         !streetSale &&
         input.items.some((requested) =>
-          Boolean(
-            itemStationId(
-              productById.get(requested.productId)!,
-              defaultStation,
-            ),
-          ),
+          Boolean(stationIdOf(productById.get(requested.productId)!)),
         );
       const sentAt = new Date();
 
@@ -370,7 +421,7 @@ export class DirectOrderService {
 
       for (const [lineIndex, requested] of input.items.entries()) {
         const product = productById.get(requested.productId)!;
-        const stationId = itemStationId(product, defaultStation);
+        const stationId = stationIdOf(product);
         const hasStation = !streetSale && Boolean(stationId);
         const chosen = resolvedByLine.get(lineIndex);
         const unitPriceCents = product.priceCents + (chosen?.extraCents ?? 0);
@@ -383,6 +434,8 @@ export class DirectOrderService {
             kitchenStationId: stationId,
             quantity: requested.quantity,
             unitPriceCents,
+            // O aviso vai na comanda: e a cozinha que recebe o item do Bar.
+            notes: detourNoteOf(product.id),
             status: hasStation
               ? OrderItemStatus.IN_PREPARATION
               : OrderItemStatus.DELIVERED,
@@ -688,6 +741,7 @@ export class DirectOrderService {
         subtotalCents,
         totalCents,
         lines,
+        stationDetours,
       };
       const extension = extend ? await extend(tx, created) : undefined;
       return { created, extension };

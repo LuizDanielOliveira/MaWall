@@ -13,7 +13,7 @@
  * entre o toque e o registro, quem vale e o total que o servidor devolve.
  */
 
-import { stationBlocksSale } from "../../lib/product-station-sale.js";
+import { stationBlocksSale } from "../../lib/station-sale.js";
 
 /**
  * Assinatura de uma escolha. Ordena por id para que "bacon depois cheddar" e

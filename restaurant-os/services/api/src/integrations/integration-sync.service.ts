@@ -157,6 +157,7 @@ import {
 import {
   channelStationDetour,
   raiseChannelStationIssue,
+  settleChannelStationIssues,
 } from './channel-item-station';
 import {
   channelStationRoute,
@@ -1277,6 +1278,13 @@ export class IntegrationSyncService {
       await this.scheduledOrders?.openDuePreparations();
     } catch {
       /* o proximo tick reavalia; o pedido segue SENT aguardando a hora */
+    }
+    try {
+      // Pedido que entrou com a filial sem praca ativa: a praca voltou, a comanda
+      // abre. Idempotente por item, e so olha conexao com pendencia aberta.
+      await this.scheduledOrders?.openStrandedPreparations();
+    } catch {
+      /* o proximo tick reavalia; a pendencia e o alerta seguem abertos */
     }
     try {
       // Avaliacoes: espelha as novas e NUNCA sobrescreve resposta ja
@@ -6464,6 +6472,18 @@ export async function applyPartnerOrderStatus(
             }
           : { status: OrderStatus.DELIVERED },
     });
+    // Pedido encerrado no parceiro nao sustenta mais pendencia de praca.
+    if (transitioned.count === 1) {
+      await settleChannelStationIssues(
+        tx,
+        {
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          connectionId: connection.id,
+        },
+        { endedOrderId: existing.orderId },
+      );
+    }
     // O CAN tem efeitos em DUAS camadas, e elas nao nascem juntas:
     //
     // 1. a TRANSICAO (pedido/comandas/itens/corrida) so acontece uma vez,
@@ -7366,6 +7386,25 @@ async function writeChannelOrder(
   }
 
   if (decision.mayCreateKitchenTickets && !deferKitchen && !bornConcluded) {
+    // Quem saiu sem desvio agora fecha a pendencia velha do proprio produto.
+    await settleChannelStationIssues(
+      tx,
+      {
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+        connectionId: connection.id,
+      },
+      {
+        clearedProductIds: products
+          .filter((product) => {
+            const route = routeByProduct.get(product.id);
+            return (
+              route && !channelStationDetour(product, route, defaultStation)
+            );
+          })
+          .map((product) => product.id),
+      },
+    );
     // Uma comanda POR ESTACAO, como no envio manual: comanda pertence a uma
     // estacao, e juntar bar e cozinha num ticket so faria o item aparecer na
     // tela errada. Item sem estacao nao gera comanda: e servico, ou a filial

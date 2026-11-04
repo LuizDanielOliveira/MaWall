@@ -544,6 +544,8 @@ function buildHarness(
         stationIssues.push(args.create);
         return Promise.resolve(args.create);
       }),
+      findUnique: jest.fn(() => Promise.resolve(null)),
+      findFirst: jest.fn(() => Promise.resolve(null)),
     },
   };
 
@@ -1039,6 +1041,48 @@ describe('ChannelOrderReviewService', () => {
         expect.objectContaining({
           issueType: 'CHANNEL_ORDER_WITHOUT_STATION',
           severity: 'CRITICAL',
+        }),
+      ]);
+    });
+
+    it('a pendencia e por produto, e a da conexao e uma so', async () => {
+      const h = buildHarness(channelOrder(), {
+        activeStations: [
+          { id: 'st-coz', name: 'Cozinha', type: 'KITCHEN', sortOrder: 0 },
+        ],
+        inactiveStationIds: ['station-bar'],
+      });
+      await h.service.accept(USER, 'order-1');
+      expect(h.stationIssues.map((issue) => issue.issueKey)).toEqual([
+        expect.stringMatching(/^CHANNEL_ORDER_STATION_DIVERTED:product-/),
+      ]);
+
+      const semPraca = buildHarness(
+        channelOrder({ items: [{ id: 'item-1', kitchenStationId: null }] }),
+      );
+      await semPraca.service.accept(USER, 'order-1');
+      expect(semPraca.stationIssues.map((issue) => issue.issueKey)).toEqual([
+        expect.stringMatching(/^CHANNEL_ORDER_WITHOUT_STATION:/),
+      ]);
+    });
+
+    it('item sem desvio fecha a pendencia velha do proprio produto', async () => {
+      const h = buildHarness(channelOrder());
+      await h.service.accept(USER, 'order-1');
+      expect(h.issueUpdates).toEqual([
+        expect.objectContaining({
+          where: expect.objectContaining({
+            tenantId: 'tenant-1',
+            branchId: 'branch-1',
+            issueKey: {
+              in: expect.arrayContaining([
+                expect.stringMatching(
+                  /^CHANNEL_ORDER_STATION_DIVERTED:product-/,
+                ),
+              ]) as unknown,
+            },
+          }) as unknown,
+          data: expect.objectContaining({ status: 'RESOLVED' }) as unknown,
         }),
       ]);
     });

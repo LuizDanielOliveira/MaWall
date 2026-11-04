@@ -122,7 +122,12 @@ function MenuWorkspace({
   const draft = useContext(MenuResizeDraftContext);
   const [restoredDraft] = useState(() => (canManage ? draft?.read() : null));
 
-  const [tab, setTab] = useState<Tab>("products");
+  // `?tab=production`: o aviso da Loja publica leva direto a quem liga a estacao.
+  const [tab, setTab] = useState<Tab>(() =>
+    new URLSearchParams(window.location.search).get("tab") === "production"
+      ? "production"
+      : "products",
+  );
   const [mode, setMode] = useState<Mode>("catalog");
   const workspaceTabs = useTabList<Tab>({
     items: ["products", "modifiers", "production"],

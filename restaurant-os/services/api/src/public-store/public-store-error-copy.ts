@@ -229,10 +229,26 @@ export function tableNotFound() {
   });
 }
 
-export function orderItemUnavailable() {
+/** Tamanho do nome na frase: a recusa cabe em duas linhas num telefone. */
+const SOLD_OUT_NAME_MAX = 36;
+
+/**
+ * Com os nomes, a frase diz o que tirar da sacola. A loja ja mostra a frase do
+ * servidor (`serverTitle` em `checkout-failure.ts`), entao nada muda no bundle.
+ */
+export function orderItemUnavailable(productNames: readonly string[] = []) {
+  const [first] = productNames;
+  const name =
+    first && first.length > SOLD_OUT_NAME_MAX
+      ? `${first.slice(0, SOLD_OUT_NAME_MAX - 1).trimEnd()}…`
+      : first;
   return new BadRequestException({
     code: PUBLIC_ORDER_ITEM_UNAVAILABLE,
-    message: PUBLIC_ORDER_ITEM_UNAVAILABLE_MESSAGE,
+    message: !name
+      ? PUBLIC_ORDER_ITEM_UNAVAILABLE_MESSAGE
+      : productNames.length > 1
+        ? `${name} e mais ${productNames.length - 1} acabaram. Nada foi cobrado.`
+        : `${name} acabou. Nada foi cobrado.`,
   });
 }
 
