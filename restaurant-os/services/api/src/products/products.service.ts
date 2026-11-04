@@ -37,6 +37,7 @@ import { normalizeProductVideoUrl } from './product-video';
 import { normalizeProductGalleryImageUrls } from './product-gallery';
 import { builderConfiguration } from '../orders/builder-pricing';
 import { foldCommercialSearch } from '../common/commercial-search';
+import { findDefaultStation, needsDefaultStation } from './sale-availability';
 import {
   beginFiscalConfigurationChange,
   recordFiscalConfigurationChange,
@@ -247,6 +248,15 @@ export class ProductsService {
       },
     });
 
+    // O painel e o garcom nao reescrevem a regra da praca padrao: o servidor diz
+    // para onde cada produto sem praca vai, e todas as telas leem a mesma resposta.
+    const fallbackStation = products.some(needsDefaultStation)
+      ? await findDefaultStation(this.prisma, {
+          tenantId: user.tenantId,
+          branchId,
+        })
+      : null;
+
     return products.map(({ recipe, ...product }) => {
       const cogs = resolveProductCogs({ costCents: product.costCents, recipe });
       return {
@@ -255,6 +265,11 @@ export class ProductsService {
         effectiveCostCents: cogs.known ? cogs.unitCostCents : null,
         /** Degrau que respondeu: RECIPE | MANUAL | UNKNOWN. */
         costSource: cogs.source,
+        /**
+         * Só no produto que depende dela. `{ id, name }`: o item vai para essa
+         * praça. `null`: a filial não tem nenhuma praça ativa e o pedido recusa.
+         */
+        ...(needsDefaultStation(product) ? { fallbackStation } : {}),
       };
     });
   }

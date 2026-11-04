@@ -1,5 +1,6 @@
 import type {
   CouponListPage,
+  Product,
   StorefrontConfig,
   StorefrontOpeningHours,
   StorefrontPublishedState,
@@ -8,6 +9,7 @@ import type {
   StorefrontPaymentMethod,
   StorefrontPaymentState,
 } from "../../../../lib/storefront-payment-status";
+import { stationBlocksSale } from "../../../../lib/station-sale";
 import type { StorefrontAreaId, StorefrontPanelId } from "../areas";
 import {
   accountSignal,
@@ -73,6 +75,9 @@ export function fulfillmentRows(
  * Os alertas do heroi, em ordem de gravidade. Cada um tem a frase (chave do
  * catalogo `storefrontV5.home.alerts.*`) e o lugar que resolve.
  *
+ * - Loja ligada com TODA a producao desligada: o cardapio sai inteiro esgotado,
+ *   e o dono descobre pelo telefone que parou de tocar. Vem da lista de produtos,
+ *   sem consulta nova; lista ainda nao carregada nao acende nada.
  * - Cupons desligados NA PLATAFORMA com cupom ativo: o cliente nao ve cupom
  *   nenhum, e o dono pode estar divulgando um codigo que a loja recusa.
  * - Conta exigida que nao pode valer (contrato c6): os pedidos entram como
@@ -82,12 +87,19 @@ export function fulfillmentRows(
  * - Leitura publica que falhou: o estado do heroi nao foi conferido.
  */
 export type HomeAlert = {
-  id: "paymentBlocked" | "couponsOff" | "accountDown" | "storage" | "unverified";
+  id:
+    | "stationsOff"
+    | "paymentBlocked"
+    | "couponsOff"
+    | "accountDown"
+    | "storage"
+    | "unverified";
   tone: "bad" | "warn" | "info";
   key: string;
   params?: Record<string, string>;
   action:
     | { kind: "panel"; panel: StorefrontPanelId; tab?: string; key: string }
+    | { kind: "stations"; key: string }
     | { kind: "recheck"; key: string };
 };
 
@@ -96,9 +108,26 @@ export function homeAlerts(input: {
   published: StorefrontPublishedState | undefined;
   coupons: CouponListPage | undefined;
   publishedFailed: boolean;
+  products?: Product[];
 }): HomeAlert[] {
-  const { data, published, coupons, publishedFailed } = input;
+  const { data, published, coupons, publishedFailed, products } = input;
   const alerts: HomeAlert[] = [];
+  const cooked = (products ?? []).filter(
+    (product) => product.isActive && product.type !== "SERVICE",
+  );
+  if (
+    data.enabled &&
+    data.slug &&
+    cooked.length > 0 &&
+    cooked.every((product) => stationBlocksSale(product))
+  ) {
+    alerts.push({
+      id: "stationsOff",
+      tone: "bad",
+      key: "stationsOff",
+      action: { kind: "stations", key: "turnOnStation" },
+    });
+  }
   // M-A (revisao de pagamento da R1+R2): a loja publicada recusa TODO pedido.
   // E o alerta mais grave da aba — zero pedidos sem aviso nenhum — e vem antes.
   if (published?.onlinePayment?.unavailable === true) {

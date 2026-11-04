@@ -311,6 +311,15 @@ function buildHarness(
     dispute?: DisputeRow | null;
     /** Status FRESCO que o kill switch le (default: viva). */
     connectionStatus?: string | null;
+    /** Pracas ativas da filial (default: nenhuma, sem praca padrao). */
+    activeStations?: Array<{
+      id: string;
+      name: string;
+      type: string;
+      sortOrder: number;
+    }>;
+    /** Praca que o dono desligou: o item dela desvia para a padrao. */
+    inactiveStationIds?: string[];
     /** Linha ORDER da matriz que o kill switch le (default: concede comando). */
     killSwitchPolicy?: TestPolicy | null;
     /** Corrida JA existente do pedido (default: nenhuma). */
@@ -342,6 +351,7 @@ function buildHarness(
   const journalUpdates: JournalUpdateManyArgs[] = [];
   const itemUpdates: ItemUpdateManyArgs[] = [];
   const issueUpdates: IssueUpdateManyArgs[] = [];
+  const stationIssues: Array<Record<string, unknown>> = [];
   const ticketItems: Array<Record<string, unknown>> = [];
   const commands: CommandUpsertArgs[] = [];
   const updates: OrderUpdateManyArgs[] = [];
@@ -450,6 +460,7 @@ function buildHarness(
       findUniqueOrThrow: jest.fn(() =>
         Promise.resolve({ tenantId: 'tenant-1', branchId: 'branch-1' }),
       ),
+      findFirst: jest.fn(() => Promise.resolve({ executionRevision: 3 })),
     },
     deliveryOrder: {
       create: jest.fn(({ data }: { data: DeliveryRow }) => {
@@ -496,12 +507,45 @@ function buildHarness(
         itemUpdates.push(args);
         return Promise.resolve({ count: 1 });
       }),
+      // A praca e decidida na hora da comanda (`routeChannelOrderItems`).
+      findMany: jest.fn(() =>
+        Promise.resolve(
+          (order?.items ?? []).map((item) => ({
+            id: item.id,
+            kitchenStationId: item.kitchenStationId,
+            kitchenStation: item.kitchenStationId
+              ? {
+                  isActive: !options.inactiveStationIds?.includes(
+                    item.kitchenStationId,
+                  ),
+                  name: item.kitchenStationId,
+                }
+              : null,
+            product: {
+              id: `product-${item.id}`,
+              name: `Produto ${item.id}`,
+              type: 'SIMPLE',
+              kitchenStationId: null,
+              kitchenStation: null,
+            },
+          })),
+        ),
+      ),
+    },
+    kitchenStation: {
+      findMany: jest.fn(() => Promise.resolve(options.activeStations ?? [])),
     },
     integrationReconciliationIssue: {
       updateMany: jest.fn((args: IssueUpdateManyArgs) => {
         issueUpdates.push(args);
         return Promise.resolve({ count: 1 });
       }),
+      upsert: jest.fn((args: { create: Record<string, unknown> }) => {
+        stationIssues.push(args.create);
+        return Promise.resolve(args.create);
+      }),
+      findUnique: jest.fn(() => Promise.resolve(null)),
+      findFirst: jest.fn(() => Promise.resolve(null)),
     },
   };
 
@@ -702,6 +746,7 @@ function buildHarness(
     journalUpdates,
     itemUpdates,
     issueUpdates,
+    stationIssues,
     status: () => currentStatus,
   };
 }
@@ -931,12 +976,115 @@ describe('ChannelOrderReviewService', () => {
       ]);
     });
 
-    it('nao abre comanda para item sem estacao', async () => {
+    it('item sem estacao abre comanda na praca padrao, e o item grava a praca', async () => {
+      const h = buildHarness(
+        channelOrder({ items: [{ id: 'item-1', kitchenStationId: null }] }),
+        {
+          activeStations: [
+            { id: 'st-bar', name: 'Bar', type: 'BAR', sortOrder: 0 },
+            { id: 'st-coz', name: 'Cozinha', type: 'KITCHEN', sortOrder: 9 },
+          ],
+        },
+      );
+      await h.service.accept(USER, 'order-1');
+      expect(h.kitchenTickets.map((t) => t.kitchenStationId)).toEqual([
+        'st-coz',
+      ]);
+      expect(h.itemUpdates).toEqual([
+        expect.objectContaining({
+          where: expect.objectContaining({ id: 'item-1' }) as unknown,
+          data: { kitchenStationId: 'st-coz' },
+        }),
+      ]);
+      // Falta de cadastro nao vira pendencia: o painel ja mostra no produto.
+      expect(h.stationIssues).toHaveLength(0);
+    });
+
+    it('praca inativa desvia para a padrao e deixa pendencia', async () => {
+      const h = buildHarness(channelOrder(), {
+        activeStations: [
+          { id: 'st-coz', name: 'Cozinha', type: 'KITCHEN', sortOrder: 0 },
+        ],
+        inactiveStationIds: ['station-bar'],
+      });
+      await h.service.accept(USER, 'order-1');
+      expect(h.kitchenTickets.map((t) => t.kitchenStationId).sort()).toEqual([
+        'st-coz',
+        'station-kitchen',
+      ]);
+      expect(h.stationIssues).toEqual([
+        expect.objectContaining({
+          issueType: 'CHANNEL_ORDER_STATION_DIVERTED',
+          severity: 'WARNING',
+          executionRevision: 3,
+          actual: expect.objectContaining({
+            items: [
+              expect.objectContaining({
+                kind: 'DIVERTED',
+                fromStationId: 'station-bar',
+                toStationId: 'st-coz',
+                toStationName: 'Cozinha',
+              }),
+            ],
+          }) as unknown,
+        }),
+      ]);
+    });
+
+    it('filial sem nenhuma praca ativa: sem comanda possivel, com pendencia critica', async () => {
       const h = buildHarness(
         channelOrder({ items: [{ id: 'item-1', kitchenStationId: null }] }),
       );
       await h.service.accept(USER, 'order-1');
       expect(h.kitchenTickets).toHaveLength(0);
+      expect(h.stationIssues).toEqual([
+        expect.objectContaining({
+          issueType: 'CHANNEL_ORDER_WITHOUT_STATION',
+          severity: 'CRITICAL',
+        }),
+      ]);
+    });
+
+    it('a pendencia e por produto, e a da conexao e uma so', async () => {
+      const h = buildHarness(channelOrder(), {
+        activeStations: [
+          { id: 'st-coz', name: 'Cozinha', type: 'KITCHEN', sortOrder: 0 },
+        ],
+        inactiveStationIds: ['station-bar'],
+      });
+      await h.service.accept(USER, 'order-1');
+      expect(h.stationIssues.map((issue) => issue.issueKey)).toEqual([
+        expect.stringMatching(/^CHANNEL_ORDER_STATION_DIVERTED:product-/),
+      ]);
+
+      const semPraca = buildHarness(
+        channelOrder({ items: [{ id: 'item-1', kitchenStationId: null }] }),
+      );
+      await semPraca.service.accept(USER, 'order-1');
+      expect(semPraca.stationIssues.map((issue) => issue.issueKey)).toEqual([
+        expect.stringMatching(/^CHANNEL_ORDER_WITHOUT_STATION:/),
+      ]);
+    });
+
+    it('item sem desvio fecha a pendencia velha do proprio produto', async () => {
+      const h = buildHarness(channelOrder());
+      await h.service.accept(USER, 'order-1');
+      expect(h.issueUpdates).toEqual([
+        expect.objectContaining({
+          where: expect.objectContaining({
+            tenantId: 'tenant-1',
+            branchId: 'branch-1',
+            issueKey: {
+              in: expect.arrayContaining([
+                expect.stringMatching(
+                  /^CHANNEL_ORDER_STATION_DIVERTED:product-/,
+                ),
+              ]) as unknown,
+            },
+          }) as unknown,
+          data: expect.objectContaining({ status: 'RESOLVED' }) as unknown,
+        }),
+      ]);
     });
 
     it('aceita pedido de canal sem vinculo sem enfileirar comando', async () => {

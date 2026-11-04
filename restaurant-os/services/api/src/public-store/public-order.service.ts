@@ -91,6 +91,11 @@ import {
 } from './delivery-quote.service';
 import type { CreatePublicOrderDto } from './dto/create-public-order.dto';
 import { resolveModifiers } from '../orders/modifier-selection';
+import {
+  aggregateByIngredient,
+  enforcesStockFloor,
+  stockShortages,
+} from '../inventory/stock-consumption-plan';
 import { PublicMenuService } from './public-menu.service';
 import { PublicOrderInboxService } from './public-order-inbox.service';
 import { PublicStorefrontSignalsService } from '../observability/public-storefront-signals.service';
@@ -890,6 +895,9 @@ export class PublicOrderService {
         publicScheduleSlotCapacity: true,
         // Pedido NA MESA pelo QR (Loja App v5, D5): a chave da filial.
         publicOrderAcceptsTable: true,
+        // O piso que a baixa aplica. Ver `assertStockCoversLines`.
+        blockSaleWithoutStock: true,
+        allowNegativeStock: true,
       },
     });
     if (!settings) {
@@ -1096,8 +1104,9 @@ export class PublicOrderService {
     let totalQuantity = 0;
     for (const item of dto.items) {
       const product = catalog.get(item.productId);
-      // Produto de outra filial, inativo, esgotado ou fora do link cai aqui
-      // com a MESMA mensagem: o endpoint não confirma quais ids existem.
+      // Produto de outra filial, inativo, esgotado, em praça inativa ou fora do
+      // link cai aqui com a MESMA mensagem: o endpoint não confirma quais ids
+      // existem, e a praça não é assunto de quem está comprando.
       if (!product || !product.available) {
         throw orderItemUnavailable();
       }
@@ -1184,6 +1193,21 @@ export class PublicOrderService {
       // Teto de valor: um trote grande custa mais caro ao restaurante do que
       // muitos trotes pequenos.
       throw orderAboveMaximum();
+    }
+
+    /*
+     * AGENDADO SEM COBRANCA ONLINE NAO OLHA O ESTOQUE DE HOJE: o insumo de amanha
+     * ainda nem chegou, e recusar seria perder a venda por causa de um saldo que
+     * nao e o da hora do preparo. Quem paga online continua travado: o dinheiro
+     * entra agora, e o que vira estorno e o aceite recusando la na frente.
+     */
+    const agendadoSemCobranca =
+      scheduledFor !== null &&
+      scheduledFor.getTime() > agora.getTime() &&
+      dto.paymentIntent !== PublicOrderPaymentIntent.PIX_ONLINE &&
+      dto.paymentIntent !== PublicOrderPaymentIntent.CARD_ONLINE;
+    if (enforcesStockFloor(settings) && !agendadoSemCobranca) {
+      await this.assertStockCoversLines(store, lines);
     }
 
     // A taxa vem do TOKEN VERIFICADO, nunca do corpo.
@@ -1870,6 +1894,108 @@ export class PublicOrderService {
       },
       existing.id,
     );
+  }
+
+  /**
+   * A TRAVA DE ESTOQUE, ANTES DO DINHEIRO (04/11/2026).
+   *
+   * Com `blockSaleWithoutStock` ligado o aceite recusa (`direct-order.service`,
+   * `OrdersService.assertRecipeStockAvailable`), e com ela ou com
+   * `allowNegativeStock=false` o piso de `consumeIfAvailable` recusa
+   * (`enforcesStockFloor`). Sem esta conferência o ticket nascia, o Pix ou o
+   * cartão eram cobrados, e o pedido nunca entrava: expirava em estorno.
+   *
+   * Soma por insumo, como o piso, e não linha a linha como a leitura rápida do
+   * aceite: duas linhas de 1 com saldo 1 cabem uma a uma e não cabem juntas, e a
+   * baixa recusaria o par lá adiante. As funções são as do plano de baixa.
+   *
+   * Tabela por tabela, sem `include`, pela regra do módulo (ver o cabeçalho de
+   * `public-menu.service.ts`). Esta leitura não reserva saldo: entre o ticket e o
+   * aceite o insumo pode acabar, e aí quem recusa continua sendo o aceite. O
+   * cardápio segue mostrando disponível o que falta por estoque: essa conta por
+   * requisição ficou fora desta rodada.
+   */
+  private async assertStockCoversLines(
+    store: Pick<ResolvedStore, 'tenantId' | 'branchId'>,
+    lines: readonly Pick<SnapshotLine, 'productId' | 'quantity' | 'name'>[],
+  ) {
+    const recipes = await this.prisma.recipe.findMany({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        productId: { in: [...new Set(lines.map((line) => line.productId))] },
+      },
+      select: { id: true, productId: true },
+    });
+    if (recipes.length === 0) return;
+
+    const recipeItems = await this.prisma.recipeItem.findMany({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        recipeId: { in: recipes.map((recipe) => recipe.id) },
+      },
+      select: { recipeId: true, ingredientId: true, quantity: true },
+    });
+    if (recipeItems.length === 0) return;
+
+    const ingredients = await this.prisma.ingredient.findMany({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        id: { in: [...new Set(recipeItems.map((item) => item.ingredientId))] },
+      },
+      select: { id: true, name: true, currentStock: true },
+    });
+    const ingredientById = new Map(
+      ingredients.map((ingredient) => [ingredient.id, ingredient]),
+    );
+    const recipeIdByProduct = new Map(
+      recipes.map((recipe) => [recipe.productId, recipe.id]),
+    );
+    const requirements = aggregateByIngredient(
+      lines.flatMap((line) =>
+        recipeItems
+          .filter(
+            (item) => item.recipeId === recipeIdByProduct.get(line.productId),
+          )
+          .map((item) => ({
+            ingredientId: item.ingredientId,
+            ingredientName:
+              ingredientById.get(item.ingredientId)?.name ?? item.ingredientId,
+            consumed: item.quantity.mul(line.quantity),
+          })),
+      ),
+    );
+    const shortages = stockShortages(
+      requirements,
+      new Map(
+        ingredients.map((ingredient) => [
+          ingredient.id,
+          ingredient.currentStock,
+        ]),
+      ),
+      true,
+    );
+    if (shortages.length === 0) return;
+    /*
+     * O MESMO CODIGO DO ITEM ESGOTADO, com o nome do PRATO. A vitrine ainda mostra
+     * o prato disponivel (o cardapio nao olha estoque), entao "um item acabou" nao
+     * diz o que tirar da sacola. O nome do insumo continua com a loja.
+     */
+    const shortIngredients = new Set(
+      shortages.map((shortage) => shortage.ingredientId),
+    );
+    const shortProducts = lines
+      .filter((line) =>
+        recipeItems.some(
+          (item) =>
+            item.recipeId === recipeIdByProduct.get(line.productId) &&
+            shortIngredients.has(item.ingredientId),
+        ),
+      )
+      .map((line) => line.name);
+    throw orderItemUnavailable([...new Set(shortProducts)]);
   }
 
   /**

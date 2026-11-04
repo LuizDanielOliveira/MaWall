@@ -46,6 +46,12 @@ import type { AwaitingChannelOrderSort } from './dto/awaiting-channel-orders-que
 import { readChannelFulfillmentNote } from '../documents/channel-fulfillment-note-reader';
 import { openChannelBillWithin, planChannelBill } from './channel-bill';
 import {
+  openTicketsByStation,
+  raiseChannelStationIssueForLink,
+  routeChannelOrderItems,
+  settleChannelStationIssues,
+} from './channel-item-station';
+import {
   ACCEPT_CONSUMER_CANCELLATION_COMMAND,
   DENY_CONSUMER_CANCELLATION_COMMAND,
   loadConsumerCancellationCommands,
@@ -1355,6 +1361,17 @@ export class ChannelOrderReviewService {
       if (cancelled.count !== 1) {
         throw new ConflictException('Este pedido ja foi revisado.');
       }
+      if (order.channelLink) {
+        await settleChannelStationIssues(
+          tx,
+          {
+            tenantId: user.tenantId,
+            branchId,
+            connectionId: order.channelLink.connectionId,
+          },
+          { endedOrderId: order.id },
+        );
+      }
 
       // A recusa LOCAL vem primeiro; o parceiro e avisado pelo diario. Com
       // codigo do catalogo o payload e o do contrato ({code, description}).
@@ -1566,6 +1583,15 @@ export class ChannelOrderReviewService {
               'e tente de novo.',
           });
         }
+        await settleChannelStationIssues(
+          tx,
+          {
+            tenantId: user.tenantId,
+            branchId,
+            connectionId: link.connectionId,
+          },
+          { endedOrderId: order.id },
+        );
 
         // A cozinha para junto — mesmo conjunto de status que o CAN do
         // parceiro derruba, para os dois cancelamentos serem indistinguiveis
@@ -3882,38 +3908,40 @@ export class ChannelOrderReviewService {
     tx: Prisma.TransactionClient,
     order: {
       id: string;
-      items: Array<{ id: string; kitchenStationId: string | null }>;
+      channelLink?: { connectionId: string; externalId: string } | null;
     },
   ) {
-    const byStation = new Map<string, string[]>();
-    for (const item of order.items) {
-      if (!item.kitchenStationId) continue;
-      const list = byStation.get(item.kitchenStationId) ?? [];
-      list.push(item.id);
-      byStation.set(item.kitchenStationId, list);
-    }
-
-    for (const [kitchenStationId, orderItemIds] of byStation) {
-      const scope = await tx.order.findUniqueOrThrow({
-        where: { id: order.id },
-        select: { tenantId: true, branchId: true },
-      });
-      const ticket = await tx.kitchenTicket.create({
-        data: {
-          tenantId: scope.tenantId,
-          branchId: scope.branchId,
+    const scope = await tx.order.findUniqueOrThrow({
+      where: { id: order.id },
+      select: { tenantId: true, branchId: true },
+    });
+    // A praca e decidida AGORA, e nao na chegada: entre uma coisa e outra o dono
+    // pode ter desligado a praca, e pedido antigo pode ter chegado sem nenhuma.
+    const routed = await routeChannelOrderItems(tx, {
+      ...scope,
+      orderId: order.id,
+    });
+    await openTicketsByStation(
+      tx,
+      { ...scope, orderId: order.id },
+      routed.items,
+    );
+    if (order.channelLink) {
+      await raiseChannelStationIssueForLink(
+        tx,
+        {
+          ...scope,
+          connectionId: order.channelLink.connectionId,
+          externalId: order.channelLink.externalId,
           orderId: order.id,
-          kitchenStationId,
-          status: KitchenTicketStatus.IN_PREPARATION,
-          startedAt: new Date(),
         },
-        select: { id: true },
-      });
-      for (const orderItemId of orderItemIds) {
-        await tx.kitchenTicketItem.create({
-          data: { kitchenTicketId: ticket.id, orderItemId },
-        });
-      }
+        routed.detours,
+      );
+      await settleChannelStationIssues(
+        tx,
+        { ...scope, connectionId: order.channelLink.connectionId },
+        { clearedProductIds: routed.clearedProductIds },
+      );
     }
   }
 

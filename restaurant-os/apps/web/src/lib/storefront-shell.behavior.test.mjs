@@ -217,6 +217,41 @@ test("the index search finds plurals, accents and the owner's own words", () => 
 const home = loadComponent("components/settings/storefront/home/home-model.ts");
 const mobileSummary = loadComponent("components/settings/storefront/mobile/panel-summary.ts", { "../status-text": loadComponent("components/settings/storefront/status-text.ts") });
 
+test("loja ligada com toda a producao desligada: o aviso vem primeiro e leva a quem liga", () => {
+  const product = (overrides) => ({
+    id: "p",
+    isActive: true,
+    type: "SIMPLE",
+    kitchenStationId: null,
+    kitchenStation: null,
+    fallbackStation: null,
+    ...overrides,
+  });
+  const alertas = (products, data = config()) =>
+    home.homeAlerts({ data, published: published(), coupons: undefined, publishedFailed: false, products });
+  // Sem nenhuma praca ativa, e com a propria praca desligada.
+  assert.deepEqual(
+    alertas([
+      product(),
+      product({ kitchenStationId: "s", kitchenStation: { isActive: false } }),
+    ]).map((alert) => [alert.id, alert.key, alert.tone, alert.action.kind, alert.action.key]),
+    [["stationsOff", "stationsOff", "bad", "stations", "turnOnStation"]],
+  );
+  // Um prato ainda vende: a loja nao esta toda esgotada.
+  assert.deepEqual(
+    alertas([
+      product(),
+      product({ kitchenStationId: "s", kitchenStation: { isActive: true } }),
+    ]),
+    [],
+  );
+  assert.deepEqual(alertas([product({ fallbackStation: { id: "s", name: "Cozinha" } })]), []);
+  // Servico nao passa pela cozinha, lista por carregar e loja desligada nao contam.
+  assert.deepEqual(alertas([product({ type: "SERVICE" })]), []);
+  assert.deepEqual(alertas(undefined), []);
+  assert.deepEqual(alertas([product()], config({ enabled: false })), []);
+});
+
 test("the Home says what is wrong first, and every alert leads to the place that fixes it", () => {
   const coupons = (capability) => ({ data: [{ code: "BEMVINDO10", isWelcome: true, active: true }], total: 1, capabilities: { coupon: capability } });
   assert.deepEqual(home.homeAlerts({ data: config(), published: published(), coupons: coupons(true), publishedFailed: false }), []);

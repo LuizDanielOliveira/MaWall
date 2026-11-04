@@ -320,7 +320,7 @@ export class OperationalConsistencyService {
       count: productsNoStation,
       message:
         productsNoStation > 0
-          ? `${productsNoStation} produto(s) ativos sem estação (cozinha/bar).`
+          ? `${productsNoStation} produto(s) ativos sem estação própria: vão para a praça padrão da filial.`
           : 'Todo produto que exige produção tem estação.',
       action: 'menu',
     });

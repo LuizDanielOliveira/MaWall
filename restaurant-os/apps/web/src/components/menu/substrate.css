@@ -36,6 +36,25 @@
   background: var(--warning-soft);
   color: var(--warning);
 }
+.stations-row:has(> .stations-confirm-off) {
+  flex-wrap: wrap;
+}
+.stations-confirm-off {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.stations-confirm-off > span {
+  flex: 1 1 100%;
+}
 .stations-error {
   padding: 10px 13px;
   border-radius: 11px;

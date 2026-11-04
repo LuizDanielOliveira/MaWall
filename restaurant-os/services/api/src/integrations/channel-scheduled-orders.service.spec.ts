@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { KitchenTicketStatus } from '@prisma/client';
 import {
   ChannelScheduledOrdersService,
@@ -31,6 +32,18 @@ const SOR_POLICY = {
   ownsFiscal: false,
 };
 
+type ScheduledItem = {
+  id: string;
+  kitchenStationId: string | null;
+  type?: string;
+};
+
+const DUE_ITEMS: ScheduledItem[] = [
+  { id: 'item-1', kitchenStationId: 'station-kitchen' },
+  { id: 'item-2', kitchenStationId: 'station-bar' },
+  { id: 'item-3', kitchenStationId: null, type: 'SERVICE' },
+];
+
 function buildHarness(
   options: {
     due?: Array<typeof DUE_LINK>;
@@ -39,11 +52,15 @@ function buildHarness(
     order?: AnyRecord | null;
     /** Status devolvido pelo SELECT ... FOR UPDATE; null = pedido sumiu. */
     lockedStatus?: string | null;
+    /** Pracas ativas da filial (default: nenhuma, sem praca padrao). */
+    activeStations?: AnyRecord[];
     mayProcessOrder?: (link: typeof DUE_LINK) => Promise<boolean>;
   } = {},
 ) {
   const ticketCreates: AnyRecord[] = [];
   const ticketItemCreates: AnyRecord[] = [];
+  const itemUpdates: AnyRecord[] = [];
+  const stationIssues: AnyRecord[] = [];
   const linkUpdates: LinkUpdate[] = [];
   const emitted: AnyRecord[] = [];
   /** Ordem real das operacoes da transacao — e ela que prova o lock-primeiro. */
@@ -80,16 +97,49 @@ function buildHarness(
     },
     order: {
       findFirst: jest.fn(async () =>
-        options.order === undefined
-          ? {
-              items: [
-                { id: 'item-1', kitchenStationId: 'station-kitchen' },
-                { id: 'item-2', kitchenStationId: 'station-bar' },
-                { id: 'item-3', kitchenStationId: null },
-              ],
-            }
-          : options.order,
+        options.order === undefined ? { id: DUE_LINK.orderId } : options.order,
       ),
+    },
+    // A praca e decidida na hora da comanda (`routeChannelOrderItems`). O item 3
+    // e servico: nunca vai para a padrao.
+    orderItem: {
+      findMany: jest.fn(async () =>
+        (
+          (options.order?.items as ScheduledItem[] | undefined) ?? DUE_ITEMS
+        ).map((item) => ({
+          id: item.id,
+          kitchenStationId: item.kitchenStationId,
+          kitchenStation: item.kitchenStationId
+            ? { isActive: true, name: item.kitchenStationId }
+            : null,
+          product: {
+            id: `product-${item.id}`,
+            name: `Produto ${item.id}`,
+            type: item.type ?? 'SIMPLE',
+            kitchenStationId: null,
+            kitchenStation: null,
+          },
+        })),
+      ),
+      updateMany: jest.fn(async (args: AnyRecord) => {
+        itemUpdates.push(args);
+        return { count: 1 };
+      }),
+    },
+    kitchenStation: {
+      findMany: jest.fn(async () => options.activeStations ?? []),
+    },
+    integrationConnection: {
+      findFirst: jest.fn(async () => ({ executionRevision: 1 })),
+    },
+    integrationReconciliationIssue: {
+      upsert: jest.fn(async (args: AnyRecord) => {
+        stationIssues.push(args.create);
+        return args.create;
+      }),
+      updateMany: jest.fn(async () => ({ count: 0 })),
+      findUnique: jest.fn(async () => null),
+      findFirst: jest.fn(async () => null),
     },
     channelOrderLink: {
       updateMany: jest.fn((args: LinkUpdate) => {
@@ -288,6 +338,22 @@ describe('ChannelScheduledOrdersService.openDuePreparations', () => {
     expect(h.prisma.channelOrderLink.updateMany).toHaveBeenCalled();
   });
 
+  it('item sem estacao abre na praca padrao, decidida na hora de abrir', async () => {
+    const h = buildHarness({
+      order: { items: [{ id: 'item-1', kitchenStationId: null }] },
+      activeStations: [
+        { id: 'st-coz', name: 'Cozinha', type: 'KITCHEN', sortOrder: 0 },
+      ],
+    });
+
+    const outcome = await h.service.openDuePreparations();
+
+    expect(outcome.opened).toBe(1);
+    expect(h.ticketCreates.map((data) => data.kitchenStationId)).toEqual([
+      'st-coz',
+    ]);
+  });
+
   it('pedido sem NENHUMA estacao: nao abre e e tratado (nunca reeleito)', async () => {
     const h = buildHarness({
       order: { items: [{ id: 'item-1', kitchenStationId: null }] },
@@ -394,5 +460,242 @@ describe('scheduled authorization and bounded fairness', () => {
     await Promise.all([first, second]);
     expect(h.prisma.$queryRaw).toHaveBeenCalledTimes(1);
     expect(h.ticketCreates).toHaveLength(2);
+  });
+});
+
+describe('ChannelScheduledOrdersService.openStrandedPreparations', () => {
+  const issue = (connectionId: string) => ({
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+    connectionId,
+    firstSeenAt: new Date('2026-11-04T12:00:00.000Z'),
+  });
+  const order = (id: string) => ({
+    id,
+    channelLink: { externalId: `ext-${id}` },
+  });
+
+  function stranded(
+    options: {
+      orders?: Record<string, ReturnType<typeof order>[]>;
+      failOrder?: string;
+      failConnection?: string;
+      linkStatus?: string;
+      mayProcessOrder?: () => Promise<boolean>;
+    } = {},
+  ) {
+    const sequence: string[] = [];
+    const ticketCreates: Array<{ orderId: string }> = [];
+    const emitted: unknown[] = [];
+    const tx = {
+      $queryRaw: jest.fn((query: { strings: readonly string[] }) => {
+        if (query.strings.join('').includes('"IntegrationConnection"')) {
+          sequence.push('connection-lock');
+          return Promise.resolve([{ id: 'conn' }]);
+        }
+        sequence.push('lock');
+        return Promise.resolve([{ status: 'SENT' }]);
+      }),
+      channelOrderLink: {
+        findFirst: jest.fn(() =>
+          Promise.resolve({
+            externalStatus: options.linkStatus ?? 'CONFIRMED',
+          }),
+        ),
+      },
+      orderItem: {
+        findMany: jest.fn(({ where }: { where: { orderId: string } }) =>
+          where.orderId === options.failOrder
+            ? Promise.reject(
+                Object.assign(new Error('banco'), { code: 'P2034' }),
+              )
+            : Promise.resolve([
+                {
+                  id: `item-${where.orderId}`,
+                  kitchenStationId: null,
+                  kitchenStation: null,
+                  product: {
+                    id: 'p',
+                    name: 'Pizza',
+                    type: 'SIMPLE',
+                    kitchenStationId: null,
+                    kitchenStation: null,
+                  },
+                },
+              ]),
+        ),
+        updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
+      },
+      kitchenStation: {
+        findMany: jest.fn(() =>
+          Promise.resolve([
+            { id: 'st', name: 'Cozinha', type: 'KITCHEN', sortOrder: 0 },
+          ]),
+        ),
+      },
+      kitchenTicket: {
+        create: jest.fn(({ data }: { data: { orderId: string } }) => {
+          ticketCreates.push(data);
+          return Promise.resolve({ id: `ticket-${ticketCreates.length}` });
+        }),
+      },
+      kitchenTicketItem: { create: jest.fn(() => Promise.resolve({})) },
+      integrationReconciliationIssue: {
+        findFirst: jest.fn(() => Promise.resolve(null)),
+      },
+    };
+    const prisma = {
+      $queryRaw: jest.fn(() =>
+        Promise.resolve(
+          Object.keys(options.orders ?? { 'conn-1': [] }).map(issue),
+        ),
+      ),
+      integrationAuthorityPolicy: {
+        findUnique: jest.fn(
+          ({
+            where,
+          }: {
+            where: { connectionId_entityType: { connectionId: string } };
+          }) =>
+            where.connectionId_entityType.connectionId ===
+            options.failConnection
+              ? Promise.reject(new Error('banco'))
+              : Promise.resolve(SOR_POLICY),
+        ),
+      },
+      order: {
+        findMany: jest.fn(
+          ({
+            where,
+          }: {
+            where: { channelLink: { is: { connectionId: string } } };
+          }) =>
+            Promise.resolve(
+              options.orders?.[where.channelLink.is.connectionId] ?? [],
+            ),
+        ),
+      },
+      $transaction: jest.fn((run: (client: typeof tx) => Promise<unknown>) =>
+        run(tx),
+      ),
+    };
+    const service = new ChannelScheduledOrdersService(
+      prisma as never,
+      {
+        emitToBranch: (...args: unknown[]) => {
+          emitted.push(args);
+        },
+      } as never,
+      {
+        mayProcessOrder:
+          options.mayProcessOrder ?? (() => Promise.resolve(true)),
+      } as never,
+    );
+    return { service, prisma, tx, sequence, ticketCreates, emitted };
+  }
+
+  const warnings = () =>
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('um pedido com erro nao para os outros da conexao, e sai no log', async () => {
+    const warn = warnings();
+    const h = stranded({
+      orders: { 'conn-1': [order('o1'), order('o2')] },
+      failOrder: 'o1',
+    });
+
+    const outcome = await h.service.openStrandedPreparations();
+
+    expect(outcome).toEqual({ scanned: 1, opened: 1 });
+    expect(h.ticketCreates.map((ticket) => ticket.orderId)).toEqual(['o2']);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(warn.mock.calls[0][0] as string)).toEqual({
+      event: 'channel_stranded_order_failed',
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      connectionId: 'conn-1',
+      orderId: 'o1',
+      error: 'Error',
+      code: 'P2034',
+    });
+  });
+
+  it('uma conexao com erro nao para as outras, tick apos tick', async () => {
+    const warn = warnings();
+    const h = stranded({
+      orders: { 'conn-1': [order('o1')], 'conn-2': [order('o2')] },
+      failConnection: 'conn-1',
+    });
+
+    expect(await h.service.openStrandedPreparations()).toEqual({
+      scanned: 2,
+      opened: 1,
+    });
+    expect(await h.service.openStrandedPreparations()).toEqual({
+      scanned: 2,
+      opened: 1,
+    });
+
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(warn.mock.calls[0][0] as string)).toMatchObject({
+      event: 'channel_stranded_connection_failed',
+      connectionId: 'conn-1',
+    });
+  });
+
+  it('despachado depois da eleicao nao abre comanda', async () => {
+    const h = stranded({
+      orders: { 'conn-1': [order('o1')] },
+      linkStatus: 'DISPATCHED',
+    });
+
+    expect(await h.service.openStrandedPreparations()).toEqual({
+      scanned: 1,
+      opened: 0,
+    });
+    expect(h.ticketCreates).toEqual([]);
+  });
+
+  describe('em producao', () => {
+    const previousEnvironment = process.env.NODE_ENV;
+    beforeEach(() => {
+      process.env.NODE_ENV = 'production';
+    });
+    afterEach(() => {
+      process.env.NODE_ENV = previousEnvironment;
+    });
+
+    it('segura a conexao em FOR SHARE antes do pedido, como o tick', async () => {
+      const h = stranded({ orders: { 'conn-1': [order('o1')] } });
+
+      await h.service.openStrandedPreparations();
+
+      expect(h.sequence).toEqual(['connection-lock', 'lock']);
+      const conexao = h.tx.$queryRaw.mock.calls[0][0].strings.join('');
+      expect(conexao).toContain('FOR SHARE');
+      expect(h.ticketCreates).toHaveLength(1);
+    });
+
+    it('confere o grant de novo sob a trava: revogado na espera nao abre', async () => {
+      const mayProcessOrder = jest
+        .fn()
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(false);
+      const h = stranded({
+        orders: { 'conn-1': [order('o1')] },
+        mayProcessOrder,
+      });
+
+      expect(await h.service.openStrandedPreparations()).toEqual({
+        scanned: 1,
+        opened: 0,
+      });
+
+      expect(mayProcessOrder).toHaveBeenCalledTimes(2);
+      expect(h.sequence).toEqual(['connection-lock', 'lock']);
+      expect(h.ticketCreates).toEqual([]);
+    });
   });
 });

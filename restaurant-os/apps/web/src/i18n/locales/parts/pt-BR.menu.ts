@@ -114,14 +114,18 @@ const menu = {
             "Bloqueado: a categoria {{name}} está inativa, e o pedido é recusado no lançamento.",
         },
         noStation: {
-          label: "Sem estação de preparo",
+          label: "Filial sem estação ativa",
           explain:
-            "Bloqueado: sem estação de preparo. Nenhuma praça receberia este item.",
+            "Bloqueado: a filial não tem nenhuma estação ativa. Ative uma para vender.",
+        },
+        stationDefault: {
+          label: "Sem estação própria: vai para {{name}} (padrão)",
+          explain: "Pode vender · vai para {{name}} (padrão)",
         },
         stationInactive: {
           label: "Estação inativa",
           explain:
-            "Bloqueado: a estação {{name}} está inativa e ninguém receberia o preparo.",
+            "Bloqueado: a estação {{name}} está inativa. A venda volta quando ela for ativada.",
         },
         groupWithoutOption: {
           label: "Grupo obrigatório sem opção",
@@ -245,6 +249,7 @@ const menu = {
         },
         marginUnknown: "Margem não calculada",
         noStation: "Sem rota",
+        defaultStation: "{{name}} (padrão)",
         noCategory: "Sem categoria",
         noSku: "Sem SKU",
         selectAria: "Selecionar {{name}}",
@@ -496,7 +501,7 @@ const menu = {
         },
         missingStation: {
           title: "Produtos sem estacao",
-          desc: "Eles nao aparecem em novos pedidos ate receberem destino de cozinha ou bar.",
+          desc: "Eles vao para a estacao padrao ate receberem destino proprio.",
         },
         inactiveStation: {
           title: "Estacao inativa bloqueando venda",
@@ -680,8 +685,9 @@ const menu = {
         },
       },
       marginPreview: "Margem estimada",
-      stationWarning:
-        "Produto comum sem estação não poderá ser vendido até receber um destino de produção.",
+      stationWarning: "Sem estação própria, o item vai para {{name}} (padrão).",
+      stationWarningNoDefault:
+        "A filial não tem nenhuma estação ativa: o produto não vende até ativar uma.",
       activeLabel: "Produto ativo",
       activeHint: "Faz parte do cardápio atual",
       availableLabel: "Disponível agora",
@@ -741,12 +747,23 @@ const menu = {
     stations: {
       title: "Estações de preparo",
       intro:
-        "O produto só entra em pedido quando tem uma rota válida para Cozinha, Bar ou quando é um serviço sem produção.",
+        "Produto sem estação vai para a padrão (a primeira cozinha ativa). Estação inativa trava a venda do que sai dela.",
       activeCount: "ativas",
       routed: "produtos roteados",
       noStation: "sem estação",
       outOfOrder_one: "{{count}} produto fora do pedido",
       outOfOrder_other: "{{count}} produtos fora do pedido",
+      usingDefault_one: "{{count}} produto vai para {{name}} (padrão)",
+      usingDefault_other: "{{count}} produtos vão para {{name}} (padrão)",
+      lockedByInactive_one: "{{count}} produto travado por estação inativa",
+      lockedByInactive_other: "{{count}} produtos travados por estação inativa",
+      defaultBadge: "padrão",
+      offLastActive:
+        "É a última ligada: a loja pública fica toda esgotada, e Vender e garçom param.",
+      offDefault:
+        "É a padrão: quem não tem estação vai para outra, e o que sai da {{name}} trava.",
+      offKeep: "Manter ligada",
+      offConfirm: "Desligar",
       nameLabel: "Nome da estação",
       namePlaceholder: "Ex.: Cozinha, Bar, Chapa, Sobremesas",
       typeLabel: "Tipo",

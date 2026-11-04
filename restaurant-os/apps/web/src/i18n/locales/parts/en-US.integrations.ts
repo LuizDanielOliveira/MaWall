@@ -393,7 +393,7 @@ const enUSIntegrations: IntegrationsResource = {
             inactive: "Inactive",
           },
           noStation:
-            "No kitchen station: the order comes in, but no ticket is printed.",
+            "No station of its own: the ticket goes to the default station.",
           nameAria: "iFood name of {{product}}",
           codeAria: "PDV code of {{product}}",
           unlinkAria: "Remove the link of {{product}}",
@@ -1565,6 +1565,20 @@ const enUSIntegrations: IntegrationsResource = {
           CRITICAL: "Critical",
           WARNING: "Warning",
         },
+        station: {
+          title: {
+            CHANNEL_ORDER_STATION_DIVERTED:
+              "Ticket diverted to the default station",
+            CHANNEL_ORDER_WITHOUT_STATION:
+              "Order at a branch with no active station",
+          },
+          detail: {
+            CHANNEL_ORDER_STATION_DIVERTED:
+              "{{products}}: the station is inactive, the ticket went to {{to}}.",
+            CHANNEL_ORDER_WITHOUT_STATION:
+              "{{products}}: check with the kitchen. Activate a station.",
+          },
+        },
         catalog: {
           type: {
             CATALOG_PRICE_DRIFT: "Different price at the partner",
@@ -1833,7 +1847,7 @@ const enUSIntegrations: IntegrationsResource = {
         station: {
           label: "Production station for the new products",
           placeholder: "Choose the station…",
-          help: "A product without a station never reaches the kitchen: the order comes in and nobody prepares it. Pick one for all new products now — you can change it product by product later, in the menu.",
+          help: "A product without a station falls into the default station of the branch. Pick one for all new products now — you can change it product by product later, in the menu.",
           noneTitle: "This branch has no production station registered",
           noneBody:
             "The products will be created without production routing, and the iFood order will not show up in the kitchen. Register the stations in Settings and set each product's station in the menu.",

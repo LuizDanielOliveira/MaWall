@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { ConfigService } from '@nestjs/config';
 import { OnboardingStepStatus, ProductType } from '@prisma/client';
-import { saleAvailabilityBlocker } from '../products/sale-availability';
+import {
+  findDefaultStation,
+  saleAvailabilityBlocker,
+} from '../products/sale-availability';
 import { AuditLogService } from '../audit/audit.service';
 import type { EntitlementsService } from '../commercial/entitlements.service';
 import { PrismaService } from '../database/prisma.service';
@@ -185,7 +188,20 @@ describe('onboarding — verificadores de filial (ONB-ASSISTED-002)', () => {
     { name: 'unavailable product', isAvailable: false, passes: false },
     { name: 'inactive category', categoryActive: false, passes: false },
     { name: 'inactive station', stationActive: false, passes: false },
-    { name: 'missing station', station: false, passes: false },
+    // Sem praca so trava quando a filial nao tem nenhuma ativa.
+    { name: 'missing station, none in branch', station: false, passes: false },
+    {
+      name: 'missing station, another active in branch',
+      station: false,
+      otherStationActive: true,
+      passes: true,
+    },
+    {
+      name: 'missing station, another inactive in branch',
+      station: false,
+      otherStationActive: false,
+      passes: false,
+    },
     { name: 'minimum valid product', passes: true },
     {
       name: 'service without station',
@@ -234,6 +250,15 @@ describe('onboarding — verificadores de filial (ONB-ASSISTED-002)', () => {
               isActive: scenario.stationActive ?? true,
             },
           });
+    if (scenario.otherStationActive !== undefined) {
+      await fixtures.kitchenStation.create({
+        data: {
+          ...scope,
+          name: 'Outra',
+          isActive: scenario.otherStationActive,
+        },
+      });
+    }
     const product = await fixtures.product.create({
       data: {
         ...scope,
@@ -248,7 +273,11 @@ describe('onboarding — verificadores de filial (ONB-ASSISTED-002)', () => {
       include: { category: true, kitchenStation: true },
     });
     const canonicalPasses =
-      saleAvailabilityBlocker(product, scenario.street ?? false) === null;
+      saleAvailabilityBlocker(
+        product,
+        scenario.street ?? false,
+        await findDefaultStation(fixtures, scope),
+      ) === null;
     expect(canonicalPasses).toBe(scenario.passes);
     const result = await verify(account, 'catalog');
     expect(result.status).toBe(

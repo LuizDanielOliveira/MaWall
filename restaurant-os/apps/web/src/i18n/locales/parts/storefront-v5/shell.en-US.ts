@@ -564,6 +564,9 @@ export default {
         "Account required, but customer login is off: orders come in without an account.",
       accountDownCapped:
         "Account required, but this hour's new accounts ran out: new customers order without one.",
+      stationsOff:
+        "Your store is fully sold out: no kitchen or bar for these products is on.",
+      turnOnStation: "Turn on a station",
       paymentBlocked:
         "No order gets through: the store requires Pix first and Pix is off on the platform.",
       seePix: "See Pix",

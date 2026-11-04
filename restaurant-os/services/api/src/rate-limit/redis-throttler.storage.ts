@@ -281,6 +281,9 @@ function accessTokenOf(req: ThrottledRequest): string | null {
   return type === 'Bearer' && token ? token : null;
 }
 
+export const RATE_LIMIT_MESSAGE =
+  'Muitas tentativas seguidas. Aguarde um instante e tente de novo.';
+
 @Injectable()
 export class RedisThrottlerOptionsFactory
   implements ThrottlerOptionsFactory, OnModuleDestroy
@@ -406,7 +409,7 @@ export class RedisThrottlerOptionsFactory
         .switchToHttp()
         .getResponse<{ header(name: string, value: number): void }>()
         .header('Retry-After', lookupQuota.timeToBlockExpire);
-      throw new ThrottlerException();
+      throw new ThrottlerException(RATE_LIMIT_MESSAGE);
     }
     const token = req.params?.token;
     if (
@@ -456,6 +459,8 @@ export class RedisThrottlerOptionsFactory
   createThrottlerOptions(): ThrottlerModuleOptions {
     return {
       storage: this.storage,
+      // Esta frase chega ao cliente da loja: sem ela, ele lia "ThrottlerException".
+      errorMessage: RATE_LIMIT_MESSAGE,
       getTracker: (req: ThrottledRequest, context: ExecutionContext) => {
         /*
          * O BALDE, e nao o endereco cru (seg m10, onda R3): IPv6 conta por /64,

@@ -1,6 +1,6 @@
 import "./substrate.css";
 import { ImageOff, Save, TriangleAlert, X } from "lucide-react";
-import { Suspense, useContext, useEffect, useMemo, useState, type ComponentProps } from "react";
+import { Suspense, useContext, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   Category,
@@ -95,11 +95,16 @@ function ProductFormEditor({
   const [section, setSection] = useState("data");
   const [visited, setVisited] = useState<Set<string>>(() => new Set());
   const sectionTabs = useTabList({ items: sections, active: section, onChange: (next: string) => { setSection(next); setVisited(current => new Set([...current, next])); } });
+  // Produto novo ja nasce na estacao padrao que o servidor informa, e nao em "Sem
+  // estacao": o dono ve para onde o item vai antes de salvar.
+  const defaultStation = stations.find((station) => station.isDefault);
+  const defaultStationId = defaultStation?.id ?? "";
+  const defaultStationName = defaultStation?.name ?? "";
   const { fields, setter, dirty } = useMenuDraftFields<ProductDraftFields>(product, () => ({
     name: product?.name ?? "",
     description: product?.description ?? "",
     categoryId: product?.categoryId ?? initialCategoryId,
-    stationId: product?.kitchenStationId ?? "",
+    stationId: product?.kitchenStationId ?? (product ? "" : defaultStationId),
     type: product?.type ?? "SIMPLE",
     sku: product?.sku ?? "",
     tags: [...(product?.tags ?? [])],
@@ -121,6 +126,15 @@ function ProductFormEditor({
   const setCategoryId = setter("categoryId");
   const setStationId = setter("stationId");
   const setType = setter("type");
+  // A lista de estacoes pode chegar depois de o formulario abrir. Vale so para
+  // quem ainda nao decidiu nada: rascunho restaurado e escolha manual ficam.
+  const stationDecided = useRef(Boolean(product) || Boolean(draft));
+  useEffect(() => {
+    if (stationDecided.current || !defaultStationId) return;
+    stationDecided.current = true;
+    if (!stationId && type !== "SERVICE") setStationId(defaultStationId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultStationId]);
   const setSku = setter("sku");
   const setTags = setter("tags");
   const setTagDraft = setter("tagDraft");
@@ -334,7 +348,10 @@ function ProductFormEditor({
           {t("menu.productForm.station")}
           <select
             value={stationId}
-            onChange={(event) => setStationId(event.target.value)}
+            onChange={(event) => {
+              stationDecided.current = true;
+              setStationId(event.target.value);
+            }}
           >
             <option value="">{t("menu.productForm.noStation")}</option>
             {stations.map((station) => (
@@ -350,7 +367,19 @@ function ProductFormEditor({
           {t("menu.productForm.type")}
           <select
             value={type}
-            onChange={(event) => setType(event.target.value as ProductType)}
+            onChange={(event) => {
+              const next = event.target.value as ProductType;
+              setType(next);
+              // Servico nao passa pela cozinha: a padrao que o formulario pos
+              // sozinho sai com ele, e volta se o produto novo deixar de ser
+              // servico. Estacao escolhida a mao continua onde o dono pos.
+              if (product) return;
+              if (next === "SERVICE" && stationId === defaultStationId) {
+                setStationId("");
+              } else if (next !== "SERVICE" && !stationId) {
+                setStationId(defaultStationId);
+              }
+            }}
           >
             <option value="SIMPLE">{t("menu.productType.simple")}</option>
             <option value="COMBO">{t("menu.productType.combo")}</option>
@@ -418,7 +447,13 @@ function ProductFormEditor({
         {needsStation && (
           <div className="menu-form-warning is-wide">
             <TriangleAlert size={16} />
-            <span>{t("menu.productForm.stationWarning")}</span>
+            <span>
+              {defaultStationName
+                ? t("menu.productForm.stationWarning", {
+                    name: defaultStationName,
+                  })
+                : t("menu.productForm.stationWarningNoDefault")}
+            </span>
           </div>
         )}
 

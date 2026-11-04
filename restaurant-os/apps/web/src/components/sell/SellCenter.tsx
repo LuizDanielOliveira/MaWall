@@ -298,13 +298,15 @@ export function SellCenter({
 
   // Dentro de uma marca, a venda e dela e so oferece o cardapio dela.
   const { activeBrandId, switchCount } = useBrandLens();
+  const streetSale = user?.operationalView === "STREET";
   const sellable = useMemo(
     () =>
       (productsQuery.data ?? []).filter(
         (product) =>
-          productIsSellable(product) && productInBrand(product, activeBrandId),
+          productIsSellable(product, { streetSale }) &&
+          productInBrand(product, activeBrandId),
       ),
-    [activeBrandId, productsQuery.data],
+    [activeBrandId, productsQuery.data, streetSale],
   );
   const saleBrandId = realBrandId(activeBrandId);
   // A sacola fica com o que a marca nova vende: o resto sairia no nome errado.
@@ -471,10 +473,10 @@ export function SellCenter({
     () =>
       new Set(
         (productsQuery.data ?? [])
-          .filter(productIsSellable)
+          .filter((product) => productIsSellable(product, { streetSale }))
           .map((product) => product.id),
       ),
-    [productsQuery.data],
+    [productsQuery.data, streetSale],
   );
   const unavailableLines = lines.filter(
     (line) => !sellableProductIds.has(line.productId),

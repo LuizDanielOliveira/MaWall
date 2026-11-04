@@ -807,6 +807,8 @@ export type OperationalAlertTarget = {
     | "reservations"
     | "integrations"
     | "alerts"
+    /** O Cardapio: ligar a praca de um pedido que ficou sem comanda. */
+    | "menu"
     /** A ocorrencia da entrega na Central (Entregas V3 4.8). */
     | "delivery";
   entity: string | null;
@@ -1220,6 +1222,8 @@ export type IntegrationReconciliationIssue = {
     name?: string;
     sellable?: boolean;
     status?: string;
+    /** Pendencia de praca do pedido de canal: uma linha por produto desviado. */
+    items?: Array<{ productName: string; toStationName: string | null }>;
   } | null;
 };
 
@@ -3776,6 +3780,8 @@ export type KitchenStation = {
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
+  /** A que recebe o produto sem estacao. Ausente em servidor anterior. */
+  isDefault?: boolean;
 };
 
 export type FloorArea = {
@@ -3931,6 +3937,12 @@ export type Product = {
   branchId: string;
   categoryId: string | null;
   kitchenStationId: string | null;
+  /**
+   * Para onde vai o produto sem estacao, segundo o servidor. So na lista, e so no
+   * produto que depende dela. `null`: a filial nao tem nenhuma estacao ativa e a
+   * venda e recusada. Ver `lib/station-sale.js`.
+   */
+  fallbackStation?: { id: string; name: string } | null;
   type: ProductType;
   sku: string | null;
   name: string;
@@ -9838,9 +9850,6 @@ export const api = {
     );
   },
 
-  tenantsCurrent(token: string) {
-    return apiFetch<Tenant>("/tenants/current", { token });
-  },
 
   branchesCurrent(token: string) {
     return apiFetch<Branch>("/branches/current", { token });
@@ -9854,42 +9863,7 @@ export const api = {
     return apiFetch<Category[]>("/categories", { token, query });
   },
 
-  createCategory(
-    token: string,
-    body: {
-      publicNote?: string | null;
-      brandIds?: string[];
-      isFeatured?: boolean;
-      name: string;
-      sortOrder?: number;
-      isActive?: boolean;
-    },
-  ) {
-    return apiFetch<Category>("/categories", {
-      method: "POST",
-      token,
-      body,
-    });
-  },
 
-  updateCategory(
-    token: string,
-    id: string,
-    body: Partial<{
-      publicNote?: string | null;
-      brandIds?: string[];
-      isFeatured?: boolean;
-      name: string;
-      sortOrder: number;
-      isActive: boolean;
-    }>,
-  ) {
-    return apiFetch<Category>(`/categories/${id}`, {
-      method: "PATCH",
-      token,
-      body,
-    });
-  },
 
   products(token: string, query?: ProductsQuery) {
     return apiFetch<Product[]>("/products", { token, query });
@@ -9973,33 +9947,8 @@ export const api = {
     return apiFetch<ModifierGroup>(`/modifier-groups/${id}`, { token });
   },
 
-  createModifierGroup(token: string, body: ModifierGroupInput) {
-    return apiFetch<ModifierGroup>("/modifier-groups", {
-      method: "POST",
-      token,
-      body,
-    });
-  },
 
-  updateModifierGroup(
-    token: string,
-    id: string,
-    body: Partial<ModifierGroupInput>,
-  ) {
-    return apiFetch<ModifierGroup>(`/modifier-groups/${id}`, {
-      method: "PATCH",
-      token,
-      body,
-    });
-  },
 
-  createModifier(token: string, groupId: string, body: ModifierInput) {
-    return apiFetch<Modifier>(`/modifier-groups/${groupId}/modifiers`, {
-      method: "POST",
-      token,
-      body,
-    });
-  },
 
   updateModifier(
     token: string,
@@ -10175,9 +10124,6 @@ export const api = {
    * confiasse nele. O contrato `api-routes-exist` agora impede a recaida.
    */
 
-  floorMaps(token: string) {
-    return apiFetch<FloorMap[]>("/floor-maps", { token });
-  },
 
   activeFloorMap(token: string) {
     return apiFetch<FloorMap>("/floor-maps/active", { token });
@@ -10437,12 +10383,6 @@ export const api = {
     );
   },
 
-  /** Pedidos de canal externo parados esperando decisao, mais antigo primeiro. */
-  channelOrdersAwaiting(token: string) {
-    return apiFetch<AwaitingChannelOrder[]>("/channel-orders/awaiting", {
-      token,
-    });
-  },
 
   channelOrdersAwaitingCursor(
     token: string,
@@ -11053,9 +10993,6 @@ export const api = {
     return apiFetch<Episode[]>("/brain/episodes", { token });
   },
 
-  brainRecall(token: string) {
-    return apiFetch<RankedEpisode[]>("/brain/memory/recall", { token });
-  },
 
   brainMetacognition(token: string) {
     return apiFetch<SelfAssessment>("/brain/metacognition", { token });
@@ -11715,27 +11652,7 @@ export const api = {
     );
   },
 
-  shareAssistantChat(
-    token: string,
-    conversationId: string,
-    targetUserId: string,
-  ) {
-    return apiFetch<{ id: string; shared: true }>(
-      `/assistant/chat/conversations/${encodeURIComponent(conversationId)}/share`,
-      { method: "POST", token, body: { targetUserId } },
-    );
-  },
 
-  revokeAssistantChatShare(
-    token: string,
-    conversationId: string,
-    targetUserId: string,
-  ) {
-    return apiFetch<{ revoked: boolean }>(
-      `/assistant/chat/conversations/${encodeURIComponent(conversationId)}/share/${encodeURIComponent(targetUserId)}`,
-      { method: "DELETE", token },
-    );
-  },
 
   cancelAssistantChat(token: string, requestId: string) {
     return apiFetch<{ cancelled: boolean }>(
@@ -12103,18 +12020,6 @@ export const api = {
     });
   },
 
-  updateCustomerNote(
-    token: string,
-    id: string,
-    noteId: string,
-    body: { note?: string; isImportant?: boolean },
-  ) {
-    return apiFetch<CustomerNote>(`/customers/${id}/notes/${noteId}`, {
-      method: "PATCH",
-      token,
-      body,
-    });
-  },
 
   /**
    * Direitos do titular (LGPD art. 18) — 29/08/2026.
@@ -12373,17 +12278,6 @@ export const api = {
     return apiFetch<AdminRoleDetail>("/roles", { method: "POST", token, body });
   },
 
-  updateRole(
-    token: string,
-    id: string,
-    body: { name?: string; description?: string },
-  ) {
-    return apiFetch<AdminRoleDetail>(`/roles/${id}`, {
-      method: "PATCH",
-      token,
-      body,
-    });
-  },
 
   setRolePermissions(token: string, id: string, permissionIds: string[]) {
     return apiFetch<AdminRoleDetail>(`/roles/${id}/permissions`, {
@@ -12444,16 +12338,6 @@ export const api = {
       token,
       body,
     });
-  },
-  alertPushDevices(token: string) {
-    return apiFetch<{
-      devices: {
-        endpoint: string;
-        deviceLabel: string | null;
-        lastSuccessAt: string | null;
-        createdAt: string;
-      }[];
-    }>("/alerts/push/devices", { token });
   },
   alertContext(token: string, id: string) {
     return apiFetch<OperationalAlertContext>(
@@ -12550,12 +12434,6 @@ export const api = {
   },
   reportProducts(token: string, range: ReportRange & { brandId?: string }) {
     return apiFetch<ProductsReport>("/reports/products", {
-      token,
-      query: range,
-    });
-  },
-  reportCategories(token: string, range: ReportRange) {
-    return apiFetch<CategoriesReport>("/reports/categories", {
       token,
       query: range,
     });
@@ -13399,11 +13277,6 @@ export const api = {
     );
   },
 
-  commercialEntitlements(token: string) {
-    return apiFetch<CommercialEntitlement[]>("/commercial/entitlements", {
-      token,
-    });
-  },
   commercialSubscription(token: string) {
     return apiFetch<CommercialSubscription>("/commercial/subscription", {
       token,
@@ -13942,17 +13815,11 @@ export const api = {
     });
   },
 
-  dashboardSummary(token: string) {
-    return apiFetch<DashboardSummary>("/dashboard/summary", { token });
-  },
 
   auditLogs(token: string, query?: QueryParams) {
     return apiFetch<AuditLog[]>("/audit-logs", { token, query });
   },
 
-  aiInsights(token: string, query?: QueryParams) {
-    return apiFetch<AiInsight[]>("/ai/insights", { token, query });
-  },
 
   aiRecommendations(token: string, query?: QueryParams) {
     return apiFetch<AiInsight[]>("/ai/recommendations", {
@@ -14577,6 +14444,8 @@ export const api = {
         ticketId: string;
         orderId: string;
         deliveryCreated?: boolean;
+        /** Pedido pago cuja comanda saiu fora da praca do cadastro. */
+        stationNotice?: string;
       }>(`/v1/storefront/orders/${ticketId}/accept`, {
         method: "POST",
         token,

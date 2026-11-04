@@ -70,6 +70,7 @@ import {
 import { PrintButton } from "../documents/PrintButton";
 import { paymentMethodLabel as documentPaymentMethodLabel } from "../documents/documents.utils";
 import { decideRoundSend } from "../../lib/table-round-send";
+import { stationBlocksSale } from "../../lib/station-sale";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { useToast } from "../../ui/components";
 import { ConfirmDialog } from "../../ui/components/ConfirmDialog";
@@ -502,8 +503,7 @@ export function TableOperationModal({
           (product) =>
             product.isActive &&
             (product.category?.isActive ?? true) &&
-            (product.kitchenStation?.isActive ?? true) &&
-            (product.type === "SERVICE" || Boolean(product.kitchenStationId)),
+            !stationBlocksSale(product),
         )
         .sort((a, b) => {
           const category =
@@ -1497,7 +1497,12 @@ export function TableOperationModal({
       productsById.get(item.productId) ?? (item.product as Product | undefined);
     return {
       station: product?.kitchenStation ?? null,
-      hasStation: Boolean(product?.kitchenStationId ?? product?.kitchenStation),
+      // Sem cozinha escolhida, o item vai para a padrao: nao e "direto na conta".
+      hasStation: Boolean(
+        product?.kitchenStationId ??
+          product?.kitchenStation ??
+          product?.fallbackStation,
+      ),
     };
   };
   const draftRouting = draftItems.reduce(

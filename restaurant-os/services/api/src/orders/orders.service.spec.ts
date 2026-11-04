@@ -940,7 +940,7 @@ describe('OrdersService workflow guards', () => {
     ).rejects.toThrow('Somente pedidos em rascunho');
   });
 
-  it('blocks adding a regular product without a production station', async () => {
+  it('refuses a regular product without a station only when the branch has no active one', async () => {
     const prisma = {
       order: {
         findFirst: jest.fn().mockResolvedValue({
@@ -973,6 +973,7 @@ describe('OrdersService workflow guards', () => {
           modifierGroups: [],
         }),
       },
+      kitchenStation: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn(),
     };
     const service = new OrdersService(
@@ -991,7 +992,7 @@ describe('OrdersService workflow guards', () => {
         productId: 'product-1',
         quantity: 1,
       }),
-    ).rejects.toThrow('precisa de uma estação de preparo');
+    ).rejects.toThrow('não tem nenhuma praça ativa');
 
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });

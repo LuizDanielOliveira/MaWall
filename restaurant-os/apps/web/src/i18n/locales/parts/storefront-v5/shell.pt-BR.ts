@@ -570,6 +570,9 @@ export default {
         "Conta exigida, mas o login de clientes está desligado: os pedidos entram sem conta.",
       accountDownCapped:
         "Conta exigida, mas as contas novas desta hora acabaram: cliente novo pede sem conta.",
+      stationsOff:
+        "Sua loja está toda esgotada: nenhuma cozinha ou bar dos produtos está ligado.",
+      turnOnStation: "Ligar uma estação",
       paymentBlocked:
         "Nenhum pedido entra: a loja exige Pix antes e o Pix está desligado na plataforma.",
       seePix: "Ver o Pix",

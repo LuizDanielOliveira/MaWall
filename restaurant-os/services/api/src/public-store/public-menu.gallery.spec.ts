@@ -18,10 +18,20 @@ describe('public menu gallery projection and cache', () => {
       preparationTimeMinutes: 10,
       privateField: 'must-not-be-public',
     };
-    const findMany = jest.fn(() => Promise.resolve([{ ...row }]));
+    // A segunda consulta de produto pergunta quem esta em praca inativa.
+    const findMany = jest.fn((args: { where: Record<string, unknown> }) =>
+      Promise.resolve(args.where.kitchenStation ? [] : [{ ...row }]),
+    );
     const service = new PublicMenuService({
       category: { findMany: jest.fn().mockResolvedValue([]) },
       product: { findMany },
+      kitchenStation: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 's1', name: 'Cozinha', type: 'KITCHEN', sortOrder: 0 },
+          ]),
+      },
       productModifierGroup: { findMany: jest.fn().mockResolvedValue([]) },
       modifierGroup: { findMany: jest.fn().mockResolvedValue([]) },
       orderItem: { groupBy: jest.fn().mockResolvedValue([]) },

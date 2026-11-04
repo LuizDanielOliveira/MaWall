@@ -173,11 +173,10 @@ export type ImportCatalogInput = {
   /**
    * Praca de producao dos produtos que NASCEM nesta importacao.
    *
-   * Nao e enfeite de cadastro: produto sem praca nao chega na cozinha. O
-   * `direct-order.service` RECUSA o pedido ("precisa de uma praca de
-   * producao") e, no caminho que aceita, o item nasce ja entregue e ninguem
-   * prepara nada. Um cardapio importado sem isto e um cardapio que aceita
-   * pedido do iFood e nao produz comida.
+   * Sem praca o item ainda chega a alguem: vai para a praca padrao da filial
+   * (`products/sale-availability.ts`). Pedir a escolha aqui e o que evita um
+   * cardapio inteiro importado caindo na mesma praca, com o bar saindo na comanda
+   * da cozinha.
    *
    * FORA do `planFingerprint` de proposito: a assinatura descreve o que foi
    * LIDO dos dois lados, e a praca e uma escolha do operador no momento de
@@ -605,8 +604,7 @@ export class CatalogImportService {
                 tenantId: scope.tenantId,
                 branchId: scope.branchId,
                 categoryId,
-                // Ver `ImportCatalogInput.kitchenStationId`: sem praca o pedido
-                // do canal materializa e a cozinha nunca fica sabendo.
+                // Ver `ImportCatalogInput.kitchenStationId`.
                 kitchenStationId: params.kitchenStationId,
                 name: item.name,
                 description: item.description,

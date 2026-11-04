@@ -525,13 +525,20 @@ export class OnboardingService {
           })
         : null;
       const streetSale = actor?.operationalView === 'STREET';
+      // Sem praca propria o produto vai para a padrao: so trava se a filial nao
+      // tem nenhuma praca ativa, a mesma leitura de quem cria o pedido.
+      const activeStations = branchId
+        ? await tx.kitchenStation.count({
+            where: { tenantId: input.tenantId, branchId, isActive: true },
+          })
+        : 0;
       const [products, categories] = branchId
         ? await Promise.all([
             tx.product.count({
               where: {
                 tenantId: input.tenantId,
                 branchId,
-                ...saleAvailabilityWhere(streetSale),
+                ...saleAvailabilityWhere(streetSale, activeStations > 0),
               },
             }),
             tx.category.count({
@@ -545,7 +552,7 @@ export class OnboardingService {
         'catalog.availability.v2',
         passed
           ? `${products} produtos ativos e disponiveis; ${categories} categorias ativas. Preco, complementos e estoque serao revalidados no pedido.`
-          : 'Ative e disponibilize um produto; confira categoria e praca. Servicos e venda STREET dispensam praca quando nao vinculada.',
+          : 'Ative e disponibilize um produto; confira a categoria e tenha uma praca ativa. Servicos e venda STREET dispensam praca quando nao vinculada.',
         {
           branchId: branchId ?? null,
           products,

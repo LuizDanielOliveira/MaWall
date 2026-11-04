@@ -7,7 +7,8 @@
  *
  * A regra que governa este arquivo: **só bloqueia aqui o que o backend bloqueia
  * de verdade.** Cada caso de `BLOCKED` abaixo corresponde a um `throw` de
- * `orders.service.ts` (validação canônica do item de pedido). Inventar um
+ * `orders.service.ts` (validação canônica do item de pedido; a da praça mora em
+ * `products/sale-availability.ts`). Inventar um
  * bloqueio que o servidor aceitaria faria o operador "consertar" um produto que
  * já vendia; omitir um que o servidor recusa manda ele descobrir no meio do
  * pico, com o cliente na frente.
@@ -128,8 +129,21 @@ export function resolveProductState(product, modifierIndex, station) {
 
   // SERVICE não passa pela cozinha — taxa de serviço, couvert, entrega. Exigir
   // estação dele seria inventar um bloqueio que o servidor não faz.
+  //
+  // Sem estação própria é falta de cadastro: o item vai para a padrão da filial
+  // e isto é só atenção (mais abaixo). Só bloqueia quando o servidor recusa, que
+  // é a filial sem nenhuma estação ativa (`fallbackStation: null`). Ausente é
+  // servidor anterior a esta regra, e ele também recusa.
   if (product.type !== 'SERVICE') checksRun += 1;
-  if (product.type !== 'SERVICE' && !product.kitchenStationId) {
+  const fallbackStation =
+    product.type !== 'SERVICE' && !product.kitchenStationId
+      ? product.fallbackStation
+      : null;
+  if (
+    product.type !== 'SERVICE' &&
+    !product.kitchenStationId &&
+    !fallbackStation
+  ) {
     issues.push({
       id: 'no-station',
       kind: 'BLOCK',
@@ -162,6 +176,15 @@ export function resolveProductState(product, modifierIndex, station) {
   // ── Atenção operacional ──────────────────────────────────────────────────
   // Vende hoje. Cobra o preço depois.
 
+  if (fallbackStation) {
+    issues.push({
+      id: 'station-default',
+      kind: 'ATTENTION',
+      key: 'menu.state.issue.stationDefault.label',
+      params: { name: fallbackStation.name },
+    });
+  }
+
   for (const group of linkedGroups) {
     if (
       demandsChoice(group) &&
@@ -181,10 +204,13 @@ export function resolveProductState(product, modifierIndex, station) {
     }
   }
 
-  if (product.type !== 'SERVICE' && product.kitchenStationId) checksRun += 1;
-  if (
+  // A estação padrão também prepara: o tempo de preparo vale igual para ela.
+  const goesToKitchen =
     product.type !== 'SERVICE' &&
-    product.kitchenStationId &&
+    Boolean(product.kitchenStationId || fallbackStation);
+  if (goesToKitchen) checksRun += 1;
+  if (
+    goesToKitchen &&
     !product.preparationTimeMinutes
   ) {
     issues.push({
@@ -297,11 +323,19 @@ function explanationForBlock(blocks, product) {
 }
 
 function explanationForSelling(issues) {
-  const attention = issues.filter((issue) => issue.kind === 'ATTENTION').length;
-  if (attention > 0) {
+  const attention = issues.filter((issue) => issue.kind === 'ATTENTION');
+  // A estação padrão é o caso que diz para onde o item vai: "1 ponto de atenção"
+  // esconderia a única informação que o dono veio buscar.
+  if (attention.length === 1 && attention[0].id === 'station-default') {
+    return {
+      key: 'menu.state.issue.stationDefault.explain',
+      params: attention[0].params,
+    };
+  }
+  if (attention.length > 0) {
     return {
       key: 'menu.state.explain.sellingWithAttention',
-      params: { count: attention },
+      params: { count: attention.length },
     };
   }
   return { key: 'menu.state.explain.selling' };

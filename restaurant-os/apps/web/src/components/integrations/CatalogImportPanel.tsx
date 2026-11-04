@@ -87,8 +87,8 @@ export function CatalogImportPanel({
    * Pracas de producao da filial.
    *
    * Carregada junto do plano (`enabled: opened`) e nao no render: produto que
-   * nasce sem praca nao chega na cozinha, entao a escolha faz parte da revisao
-   * — mas ler a lista so porque alguem abriu a aba Integracoes seria uma
+   * nasce sem praca cai todo na praca padrao, entao a escolha faz parte da
+   * revisao — mas ler a lista so porque alguem abriu a aba Integracoes seria uma
    * consulta por nada.
    */
   const stations = useQuery({

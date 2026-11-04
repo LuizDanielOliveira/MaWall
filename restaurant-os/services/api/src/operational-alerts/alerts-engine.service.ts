@@ -68,6 +68,7 @@ import {
   CHANNEL_GRANT_EXPIRED,
   CHANNEL_GRANT_EXPIRING,
   CHANNEL_ORDER_HELD,
+  CHANNEL_ORDER_NO_KITCHEN,
   CHANNEL_POLLING_FAILING,
   CHANNEL_POLLING_SILENT,
   CHANNEL_TOKEN_REFRESH_FAILING,
@@ -93,6 +94,7 @@ import {
   type IfoodMisuseSnapshot,
   type IfoodMisuseWarning,
 } from '../integrations/ifood-misuse-metrics';
+import { CHANNEL_ORDER_WITHOUT_STATION_ISSUE } from '../integrations/channel-item-station';
 import { ifoodApplicationMaterial } from '../integrations/ifood-application-identity';
 import {
   ifoodConnectionIdentityKey,
@@ -605,6 +607,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           await this.checkWaitlist(ctx, settings, now, claim);
           await this.checkChannelIntegration(ctx, now, claim);
           await this.checkChannelOrdersHeld(ctx, now, claim);
+          await this.checkChannelOrdersWithoutKitchen(ctx, claim);
           const noGrant = await this.checkIfoodGrantExpiry(ctx, now, claim);
           await this.checkChannelPollingSilence(ctx, now, claim, noGrant);
           await this.checkIfoodApiMisuse(ctx, now, claim);
@@ -1476,6 +1479,84 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       });
     }
     await this.resolveStaleAlerts(claim, [CHANNEL_ORDER_HELD], held);
+  }
+
+  /**
+   * PEDIDO SEM COMANDA: a filial nao tem praca ativa, e a cozinha nao recebeu.
+   *
+   * Mesma forma do retido: o motor LE a pendencia que o materializador abre, um
+   * alerta por conexao. Na revisao ATUAL da conexao, como a Central mostra. Sem
+   * pendencia aberta nao ha consulta de conexao: e o caminho de quase toda filial.
+   */
+  private async checkChannelOrdersWithoutKitchen(
+    ctx: Ctx,
+    claim: BranchScanClaim,
+  ) {
+    const issues = await this.prisma.integrationReconciliationIssue.findMany({
+      where: {
+        // Literais (nao spread): a catraca de escopo de tenant le o texto.
+        tenantId: ctx.tenantId,
+        branchId: ctx.branchId,
+        issueType: CHANNEL_ORDER_WITHOUT_STATION_ISSUE,
+        status: {
+          in: [
+            IntegrationReconciliationStatus.OPEN,
+            IntegrationReconciliationStatus.ACKNOWLEDGED,
+          ],
+        },
+      },
+      select: {
+        connectionId: true,
+        executionRevision: true,
+        actual: true,
+        lastSeenAt: true,
+      },
+    });
+    const stranded: string[] = [];
+    if (issues.length > 0) {
+      const connections = await this.prisma.integrationConnection.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          branchId: ctx.branchId,
+          id: { in: issues.map((issue) => issue.connectionId) },
+          status: {
+            in: [
+              IntegrationConnectionStatus.ACTIVE,
+              IntegrationConnectionStatus.DEGRADED,
+            ],
+          },
+        },
+        select: { id: true, displayName: true, executionRevision: true },
+      });
+      for (const connection of connections) {
+        const issue = issues.find(
+          (row) =>
+            row.connectionId === connection.id &&
+            row.executionRevision === connection.executionRevision,
+        );
+        if (!issue) continue;
+        stranded.push(connection.id);
+        const evidence = noKitchenEvidence(issue.actual);
+        const names = evidence.names.length
+          ? evidence.names
+          : ['item sem nome'];
+        await this.upsertAlert(claim, {
+          ...ctx,
+          type: CHANNEL_ORDER_NO_KITCHEN,
+          severity: AlertSeverity.CRITICAL,
+          title: `Pedido do iFood sem comanda: “${names[0]}”${names.length > 1 ? ` e mais ${names.length - 1}` : ''}`,
+          message: `${connection.displayName}: a filial não tem nenhuma praça ativa, e a cozinha não recebeu ${heldItemsPhrase(names, names.length)}. Ligue uma praça em Cardápio › Produção: a comanda abre sozinha.`,
+          entity: 'IntegrationConnection',
+          entityId: connection.id,
+          metadata: {
+            items: names.slice(0, 10),
+            orders: evidence.orders.slice(0, 10),
+            lastSeenAt: issue.lastSeenAt.toISOString(),
+          },
+        });
+      }
+    }
+    await this.resolveStaleAlerts(claim, [CHANNEL_ORDER_NO_KITCHEN], stranded);
   }
 
   // ---- Autorizacao de producao do iFood vencendo ou vencida ---------------
@@ -3485,6 +3566,25 @@ function heldItemsPhrase(names: string[], total: number): string {
   if (rest > 0) return `${shown.join(', ')} e mais ${rest}`;
   if (shown.length === 1) return shown[0];
   return `${shown.slice(0, -1).join(', ')} e ${shown[shown.length - 1]}`;
+}
+
+/** O que a pendencia guarda de quem ficou sem comanda. */
+function noKitchenEvidence(actual: Prisma.JsonValue | null): {
+  names: string[];
+  orders: string[];
+} {
+  if (!actual || typeof actual !== 'object' || Array.isArray(actual)) {
+    return { names: [], orders: [] };
+  }
+  const { items, orders } = actual as Record<string, unknown>;
+  return {
+    names: (Array.isArray(items) ? items : [])
+      .map((item) => (item as { productName?: unknown } | null)?.productName)
+      .filter((name): name is string => typeof name === 'string'),
+    orders: (Array.isArray(orders) ? orders : []).filter(
+      (order): order is string => typeof order === 'string',
+    ),
+  };
 }
 
 /** Pedido que revelou a falta (`actual.externalOrderId`), curto para a tela. */

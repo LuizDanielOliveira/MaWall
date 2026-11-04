@@ -751,8 +751,8 @@ const destravarProduto: HelpProcedure = {
     step(
       "Leia a pendência escrita ao lado do selo, em vez de sair mexendo.",
       "Read the pending issue written beside the badge instead of changing things at random.",
-      "A tela nomeia a causa exata: produto inativo, categoria inativa, sem estação de preparo, estação inativa, ou grupo obrigatório sem opção ativa.",
-      "The screen names the exact cause: inactive product, inactive category, no preparation station, inactive station, or a required group with no active option.",
+      "A tela nomeia a causa exata: produto inativo, categoria inativa, filial sem estação ativa, estação inativa, ou grupo obrigatório sem opção ativa.",
+      "The screen names the exact cause: inactive product, inactive category, branch with no active station, inactive station, or a required group with no active option.",
     ),
     step(
       "Corrija a causa apontada e volte ao cardápio.",
@@ -1604,8 +1604,8 @@ const implantar: HelpProcedure = {
     step(
       "Cadastre praças de preparo antes dos produtos.",
       "Register preparation stations before products.",
-      "Produto sem praça nasce bloqueado — a ordem inversa gera retrabalho.",
-      "A product with no station is born blocked — the reverse order creates rework.",
+      "Produto sem praça cai na praça padrão da filial — a ordem inversa gera retrabalho.",
+      "A product with no station falls into the default station of the branch — the reverse order creates rework.",
     ),
     step(
       "Monte o mapa do salão com as mesas reais e suas capacidades.",

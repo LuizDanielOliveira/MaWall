@@ -229,10 +229,36 @@ export function tableNotFound() {
   });
 }
 
-export function orderItemUnavailable() {
+/**
+ * O TITULO DA RECUSA COM NOME, pela conta do contrato de duas linhas: titulo ate
+ * 50 e titulo + dica ate 80. A dica desta recusa e "Revise a sacola para
+ * continuar." (31), mais o espaco que as emenda: sobram 48.
+ */
+const SOLD_OUT_TITLE_MAX = 48;
+
+/**
+ * Com os nomes, a frase diz o que tirar da sacola. A loja ja mostra a frase do
+ * servidor (`serverTitle` em `checkout-failure.ts`), entao nada muda no bundle.
+ * O nome e o que encolhe: a garantia de que nada foi cobrado nao sai da frase.
+ */
+export function orderItemUnavailable(productNames: readonly string[] = []) {
+  const [first] = productNames;
+  if (!first) {
+    return new BadRequestException({
+      code: PUBLIC_ORDER_ITEM_UNAVAILABLE,
+      message: PUBLIC_ORDER_ITEM_UNAVAILABLE_MESSAGE,
+    });
+  }
+  const tail =
+    productNames.length > 1
+      ? ` e mais ${productNames.length - 1} acabaram. Nada foi cobrado.`
+      : ' acabou. Nada foi cobrado.';
+  const room = SOLD_OUT_TITLE_MAX - tail.length;
+  const name =
+    first.length > room ? `${first.slice(0, room - 1).trimEnd()}…` : first;
   return new BadRequestException({
     code: PUBLIC_ORDER_ITEM_UNAVAILABLE,
-    message: PUBLIC_ORDER_ITEM_UNAVAILABLE_MESSAGE,
+    message: `${name}${tail}`,
   });
 }
 

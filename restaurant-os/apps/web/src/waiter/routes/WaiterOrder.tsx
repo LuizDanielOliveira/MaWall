@@ -34,6 +34,7 @@ import {
   type TableSession,
 } from "../../lib/api";
 import { haptic } from "../../lib/haptics";
+import { stationBlocksSale } from "../../lib/station-sale";
 import { blockingModifierGroups } from "../../lib/waiter-modifier-gate";
 import {
   createWaiterDraftCommands,
@@ -957,7 +958,7 @@ export function WaiterOrder() {
       .filter((p) => !term || waiterSearchText(p.name).includes(term))
       .sort(
         (a, b) =>
-          Number(b.isAvailable) - Number(a.isAvailable) ||
+          Number(isSoldOut(a)) - Number(isSoldOut(b)) ||
           a.name.localeCompare(b.name, locale),
       );
   }, [products, categoryId, deferredSearch, demoMode, locale, t]);
@@ -1369,7 +1370,7 @@ export function WaiterOrder() {
                 key={product.id}
                 type="button"
                 disabled={
-                  !product.isAvailable ||
+                  isSoldOut(product) ||
                   requestedProducts.has(product.id) ||
                   catalogBlocked
                 }
@@ -1457,9 +1458,9 @@ export function WaiterOrder() {
           <button
             key={p.id}
             type="button"
-            className={`wt-product ${!p.isAvailable ? "is-sold-out" : ""}`}
+            className={`wt-product ${isSoldOut(p) ? "is-sold-out" : ""}`}
             disabled={
-              !p.isAvailable || requestedProducts.has(p.id) || catalogBlocked
+              isSoldOut(p) || requestedProducts.has(p.id) || catalogBlocked
             }
             onClick={() => onTapProduct(p)}
           >
@@ -1479,7 +1480,7 @@ export function WaiterOrder() {
               )}
             </span>
             <span className="wt-product-add">
-              {!p.isAvailable ? (
+              {isSoldOut(p) ? (
                 t("waiter.order.soldOut")
               ) : requestedProducts.has(p.id) ? (
                 <Loader2
@@ -1644,6 +1645,11 @@ export function WaiterOrder() {
       )}</DialogPresence>
     </div>
   );
+}
+
+/** Esgotado no toque do garcom: pausado, ou a praca nao deixa vender. */
+function isSoldOut(product: Product) {
+  return !product.isAvailable || stationBlocksSale(product);
 }
 
 function itemTotal(item: OrderItem, quantity = item.quantity) {

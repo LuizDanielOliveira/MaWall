@@ -62,6 +62,8 @@ const HIGH_CONFIDENCE_PREFIXES = [
   // Pedido do iFood retido: regra deterministica (item sem produto visto num
   // pedido recente), nao sugestao.
   "CHANNEL_ORDER_HELD",
+  // Pedido sem comanda: pendencia aberta com a filial sem praca ativa.
+  "CHANNEL_ORDER_NO_KITCHEN",
   // Grant do iFood vencendo/vencido: data lida do banco, nao sugestao.
   "CHANNEL_GRANT_",
   // Loja sem ler pedidos: tempo medido no banco, nao sugestao.

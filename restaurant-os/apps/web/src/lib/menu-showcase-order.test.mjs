@@ -25,6 +25,9 @@ function product(name, sortOrder = 0, overrides = {}) {
     priceCents: 1990,
     isActive: true,
     isAvailable: true,
+    type: "SIMPLE",
+    kitchenStationId: "st-1",
+    kitchenStation: { isActive: true },
     ...overrides,
   };
 }
@@ -103,6 +106,48 @@ test("visibilidade espelha o cardapio publico, inclusive a categoria desligada",
   // O caso que nenhuma outra tela conta: a categoria desligada nao devolve o
   // produto para a secao "sem categoria" — ele some do link inteiro.
   assert.equal(showcaseVisibility(product("A"), false), "SECTION_OFF");
+});
+
+test("a vitrine concorda com o catalogo sobre a praca", () => {
+  const onInactive = { kitchenStation: { isActive: false } };
+  // Praca inativa: a loja mostra esgotado, e o catalogo diz bloqueado.
+  assert.equal(showcaseVisibility(product("A", 0, onInactive), true), "SOLD_OUT");
+  // Sem praca, mas a filial tem padrao: a loja vende.
+  assert.equal(
+    showcaseVisibility(
+      product("A", 0, {
+        kitchenStationId: null,
+        kitchenStation: null,
+        fallbackStation: { id: "st-9", name: "Cozinha" },
+      }),
+      true,
+    ),
+    "VISIBLE",
+  );
+  // Sem praca e sem nenhuma ativa na filial: a loja mostra esgotado.
+  assert.equal(
+    showcaseVisibility(
+      product("A", 0, {
+        kitchenStationId: null,
+        kitchenStation: null,
+        fallbackStation: null,
+      }),
+      true,
+    ),
+    "SOLD_OUT",
+  );
+  // Servico nao passa pela cozinha.
+  assert.equal(
+    showcaseVisibility(
+      product("A", 0, {
+        type: "SERVICE",
+        kitchenStationId: null,
+        kitchenStation: null,
+      }),
+      true,
+    ),
+    "VISIBLE",
+  );
 });
 
 test("as secoes saem na ordem do cliente, com os sem categoria por ultimo", () => {

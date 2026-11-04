@@ -109,7 +109,14 @@ export const ProductRow = memo(function ProductRow({
       </span>
 
       <span className="mw-row__route" role="cell">
-        <strong>{stationName ?? t("menu.workspace.list.noStation")}</strong>
+        <strong>
+          {stationName ??
+            (product.fallbackStation
+              ? t("menu.workspace.list.defaultStation", {
+                  name: product.fallbackStation.name,
+                })
+              : t("menu.workspace.list.noStation"))}
+        </strong>
         <small>
           {product.preparationTimeMinutes
             ? t("menu.workspace.inspector.minutes", {

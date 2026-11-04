@@ -7,6 +7,7 @@ import {
 import type { Prisma } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
+import { pickDefaultStation } from '../products/sale-availability';
 import { CreateKitchenStationDto } from './dto/create-kitchen-station.dto';
 import { UpdateKitchenStationDto } from './dto/update-kitchen-station.dto';
 
@@ -25,7 +26,7 @@ export class KitchenStationsService {
   async findAll(user: JwtPayload) {
     const branchId = this.getBranchId(user);
 
-    return this.prisma.kitchenStation.findMany({
+    const stations = await this.prisma.kitchenStation.findMany({
       where: {
         tenantId: user.tenantId,
         branchId,
@@ -50,6 +51,16 @@ export class KitchenStationsService {
         },
       },
     });
+    // O painel nao reescreve a regra da praca padrao: pergunta qual e. O
+    // formulario de produto novo nasce nela, e a lista mostra quem recebe o que
+    // esta sem praca.
+    const fallback = pickDefaultStation(
+      stations.filter((station) => station.isActive),
+    );
+    return stations.map((station) => ({
+      ...station,
+      isDefault: station.id === fallback?.id,
+    }));
   }
 
   async findOne(user: JwtPayload, id: string) {

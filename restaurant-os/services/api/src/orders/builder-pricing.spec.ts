@@ -120,15 +120,29 @@ describe('explicit builder pricing', () => {
     const prisma = {
       category: { findMany: jest.fn().mockResolvedValue([]) },
       product: {
-        findMany: jest.fn().mockResolvedValue([
-          {
-            id: 'tray',
-            name: 'Travessa',
-            priceCents: 6990,
-            builderKind: 'HALF_AND_HALF',
-            isAvailable: true,
-          },
-        ]),
+        // A segunda consulta de produto pergunta quem esta em praca inativa.
+        findMany: jest.fn((args: { where: Record<string, unknown> }) =>
+          Promise.resolve(
+            args.where.kitchenStation
+              ? []
+              : [
+                  {
+                    id: 'tray',
+                    name: 'Travessa',
+                    priceCents: 6990,
+                    builderKind: 'HALF_AND_HALF',
+                    isAvailable: true,
+                  },
+                ],
+          ),
+        ),
+      },
+      kitchenStation: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 's1', name: 'Cozinha', type: 'KITCHEN', sortOrder: 0 },
+          ]),
       },
       productModifierGroup: {
         findMany: jest.fn().mockResolvedValue(

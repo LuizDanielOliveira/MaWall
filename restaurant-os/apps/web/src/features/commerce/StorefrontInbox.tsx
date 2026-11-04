@@ -292,7 +292,9 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
       return { result, ticket };
     },
     onSuccess: ({ result, ticket }) => {
-      setFailure(null);
+      // O pedido entrou, mas a comanda saiu em outra praca: o aviso fica aqui,
+      // no lugar da decisao, com a frase que o servidor montou.
+      setFailure(result.stationNotice ?? null);
       if (ticket.channel === "DELIVERY" && result.deliveryCreated === false) {
         setNoRun(ticket.customerName);
       }

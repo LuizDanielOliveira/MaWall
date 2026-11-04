@@ -641,8 +641,9 @@ export async function draftCreateDish(
     }
   }
 
-  // Sem praca o prato nao vende (o pedido recusa produto sem praca), entao a
-  // praca e obrigatoria aqui mesmo sendo opcional no cadastro.
+  // Sem praca o prato cairia na praca padrao da filial, e quem pediu o prato ao
+  // chat sabe onde ele e feito: a praca e obrigatoria aqui mesmo sendo opcional
+  // no cadastro.
   let kitchenStationId: string | null = null;
   let stationLabel = '';
   if (input.station) {

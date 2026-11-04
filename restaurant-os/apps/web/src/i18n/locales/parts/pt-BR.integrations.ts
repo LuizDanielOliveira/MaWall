@@ -409,7 +409,7 @@ const ptBRIntegrations = {
             inactive: "Inativo",
           },
           noStation:
-            "Sem estação de cozinha: o pedido entra, mas a comanda não sai.",
+            "Sem estação própria: a comanda sai na estação padrão.",
           nameAria: "Nome no iFood de {{product}}",
           codeAria: "Código PDV de {{product}}",
           unlinkAria: "Desfazer o vínculo de {{product}}",
@@ -1610,6 +1610,20 @@ const ptBRIntegrations = {
           CRITICAL: "Crítico",
           WARNING: "Aviso",
         },
+        /** Pedido do canal cuja comanda não saiu na estação do cadastro. */
+        station: {
+          title: {
+            CHANNEL_ORDER_STATION_DIVERTED:
+              "Comanda desviada para a estação padrão",
+            CHANNEL_ORDER_WITHOUT_STATION: "Pedido em filial sem estação ativa",
+          },
+          detail: {
+            CHANNEL_ORDER_STATION_DIVERTED:
+              "{{products}}: a estação está inativa, a comanda saiu em {{to}}.",
+            CHANNEL_ORDER_WITHOUT_STATION:
+              "{{products}}: confira com a cozinha. Ative uma estação.",
+          },
+        },
         /**
          * Conferência de cardápio. Os quatro tipos já chegavam nesta lista —
          * o que faltava era nome, severidade legível e ação. `priceFromHouse`
@@ -1884,7 +1898,7 @@ const ptBRIntegrations = {
         station: {
           label: "Praça de produção dos produtos novos",
           placeholder: "Escolha a praça…",
-          help: "Produto sem praça não chega na cozinha: o pedido entra e ninguém prepara. Escolha uma para todos os produtos novos agora; dá para trocar depois, produto a produto, no cardápio.",
+          help: "Produto sem praça cai na praça padrão da filial. Escolha uma para todos os produtos novos agora; dá para trocar depois, produto a produto, no cardápio.",
           noneTitle: "Esta filial não tem praça de produção cadastrada",
           noneBody:
             "Os produtos vão nascer sem praça, e o pedido do iFood não vai aparecer na cozinha. Cadastre as praças em Configurações e defina a praça de cada produto no cardápio.",

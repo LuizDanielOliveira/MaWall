@@ -8,7 +8,10 @@ import { hashRunToken } from '../delivery/courier-run';
 import { MetricsService } from '../observability/metrics.service';
 import { handlerOf } from '../testing/controller-metadata';
 import { COURIER_POSITION_IP_LOOKUP_LIMIT } from './courier-position-rate-limit.decorator';
-import { RedisThrottlerOptionsFactory } from './redis-throttler.storage';
+import {
+  RATE_LIMIT_MESSAGE,
+  RedisThrottlerOptionsFactory,
+} from './redis-throttler.storage';
 
 const NOW = new Date('2026-10-23T12:00:00.000Z');
 const IP = '203.0.113.10';
@@ -185,6 +188,17 @@ describe('cota de GPS por capacidade válida, com proteção antes do banco', ()
     await expect(
       h.authorization.canActivate(h.context(tokenOf(1))),
     ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('quem passa do teto lê uma frase em português, nunca ThrottlerException', async () => {
+    const h = await harness();
+    let refusal: unknown = null;
+    for (let i = 0; i < 200 && !refusal; i += 1) {
+      await h.guard.canActivate(h.context(tokenOf(999))).catch((error) => {
+        refusal = error;
+      });
+    }
+    expect((refusal as Error).message).toBe(RATE_LIMIT_MESSAGE);
   });
 
   it('rotas públicas restantes continuam por IP e token malformado nem chega ao banco', async () => {

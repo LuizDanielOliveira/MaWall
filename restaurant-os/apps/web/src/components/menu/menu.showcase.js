@@ -23,6 +23,8 @@
  * organizou nada.
  */
 
+import { stationBlocksSale } from "../../lib/station-sale.js";
+
 /** Ordem da vitrine: curadoria primeiro, nome como desempate em ordem de byte. */
 export function compareShowcase(left, right) {
   if (left.sortOrder !== right.sortOrder) {
@@ -62,7 +64,9 @@ export function isUntouchedSection(products) {
  *   nao cai na secao "sem categoria" — ele some do link inteiro. Este e o caso
  *   que nenhuma outra tela conta;
  * - `isAvailable: false` aparece riscado, nao some ("um item que desaparece
- *   parece erro do site").
+ *   parece erro do site");
+ * - praca inativa, ou filial sem nenhuma praca ativa, tambem sai esgotado: e a
+ *   recusa do aceite, e a aba Catalogo marca o mesmo produto como bloqueado.
  *
  * NAO cobre um caso: produto cujo grupo obrigatorio ficou sem opcao disponivel
  * tambem sai desabilitado no link. Isso depende das opcoes dos grupos, que a
@@ -73,7 +77,7 @@ export function isUntouchedSection(products) {
 export function showcaseVisibility(product, categoryActive) {
   if (!categoryActive) return "SECTION_OFF";
   if (!product.isActive) return "HIDDEN";
-  if (!product.isAvailable) return "SOLD_OUT";
+  if (!product.isAvailable || stationBlocksSale(product)) return "SOLD_OUT";
   return "VISIBLE";
 }
 

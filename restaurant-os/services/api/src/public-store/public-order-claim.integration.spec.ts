@@ -546,7 +546,7 @@ describe('aceite do ticket publico sob corrida', () => {
       tenantContext.runWithTenant(store.tenantId, () =>
         inbox.accept(operator(store, 'gerente@loja.tld'), store.ticketId),
       ),
-    ).rejects.toThrow('praça de produção');
+    ).rejects.toThrow('não tem nenhuma praça ativa');
 
     const ticket = await prismaB.publicOrderTicket.findUniqueOrThrow({
       where: { id: store.ticketId },

@@ -154,6 +154,15 @@ import {
   type MaterializationPlan,
   type MissingProductMapping,
 } from './channel-order-materializer';
+import {
+  channelStationDetour,
+  raiseChannelStationIssue,
+  settleChannelStationIssues,
+} from './channel-item-station';
+import {
+  channelStationRoute,
+  findDefaultStation,
+} from '../products/sale-availability';
 import { CatalogReconciliationService } from './catalog-reconciliation.service';
 import { registerImmediateCommandDrain } from './channel-availability.service';
 import { ChannelFinanceReconciliationService } from './channel-finance-reconciliation.service';
@@ -1269,6 +1278,13 @@ export class IntegrationSyncService {
       await this.scheduledOrders?.openDuePreparations();
     } catch {
       /* o proximo tick reavalia; o pedido segue SENT aguardando a hora */
+    }
+    try {
+      // Pedido que entrou com a filial sem praca ativa: a praca voltou, a comanda
+      // abre. Idempotente por item, e so olha conexao com pendencia aberta.
+      await this.scheduledOrders?.openStrandedPreparations();
+    } catch {
+      /* o proximo tick reavalia; a pendencia e o alerta seguem abertos */
     }
     try {
       // Avaliacoes: espelha as novas e NUNCA sobrescreve resposta ja
@@ -6456,6 +6472,22 @@ export async function applyPartnerOrderStatus(
             }
           : { status: OrderStatus.DELIVERED },
     });
+    // Pedido encerrado sai da conta de quem esta sem comanda. So o CANCELADO leva
+    // a pendencia de desvio junto: num CON a praca continua desligada e o item
+    // continua a venda no parceiro, e e isso que aquela pendencia diz.
+    if (transitioned.count === 1) {
+      await settleChannelStationIssues(
+        tx,
+        {
+          tenantId: connection.tenantId,
+          branchId: connection.branchId,
+          connectionId: connection.id,
+        },
+        terminalStatus === OrderStatus.CANCELLED
+          ? { endedOrderId: existing.orderId }
+          : {},
+      );
+    }
     // O CAN tem efeitos em DUAS camadas, e elas nao nascem juntas:
     //
     // 1. a TRANSICAO (pedido/comandas/itens/corrida) so acontece uma vez,
@@ -7167,7 +7199,7 @@ async function writeChannelOrder(
   // A estacao vem do PRODUTO local, nao do parceiro: e o cardapio daqui que
   // sabe se um item sai da cozinha ou do bar. Uma leitura so para todos os
   // produtos do pedido.
-  const [products, regionalization] = await Promise.all([
+  const [products, regionalization, defaultStation] = await Promise.all([
     tx.product.findMany({
       where: {
         tenantId: connection.tenantId,
@@ -7177,15 +7209,48 @@ async function writeChannelOrder(
       // `name` entra junto com a estacao (mesma leitura, uma coluna a mais)
       // porque `BillItem.nameSnapshot` e SNAPSHOT: renomear o produto no cardapio
       // nao pode reescrever o que a conta de ontem dizia que foi vendido.
-      select: { id: true, kitchenStationId: true, name: true },
+      select: {
+        id: true,
+        kitchenStationId: true,
+        name: true,
+        type: true,
+        kitchenStation: { select: { isActive: true, name: true } },
+      },
     }),
     readBranchRegionalization(tx, {
       tenantId: connection.tenantId,
       branchId: connection.branchId,
     }),
+    findDefaultStation(tx, {
+      tenantId: connection.tenantId,
+      branchId: connection.branchId,
+    }),
   ]);
+  /*
+   * O PEDIDO NUNCA E RECUSADO: ITEM SEM PRACA VAI PARA A PADRAO E A COMANDA ABRE.
+   *
+   * Ate 04/11/2026 o item sem praca entrava sem comanda e a cozinha nao ficava
+   * sabendo. A regra mora em `channelStationRoute`.
+   *
+   * ONDE A MATRIZ NEGA COMANDA (espelho puro, PDV externo) o item segue com a
+   * praca do cadastro, como sempre foi: a padrao existe para a cozinha DAQUI
+   * receber o pedido, e aqui nenhuma comanda vai abrir. Dar praca ao item tiraria
+   * o pedido do ramo "sem etapa de preparo" de `channel-order-progress`, e o
+   * `startPreparation` nunca sairia.
+   */
+  const routeByProduct = new Map(
+    decision.mayCreateKitchenTickets
+      ? products.map((product) => [
+          product.id,
+          channelStationRoute(product, defaultStation),
+        ])
+      : [],
+  );
   const stationByProduct = new Map(
-    products.map((product) => [product.id, product.kitchenStationId]),
+    products.map((product) => {
+      const route = routeByProduct.get(product.id);
+      return [product.id, route ? route.stationId : product.kitchenStationId];
+    }),
   );
   const nameByProduct = new Map(
     products.map((product) => [product.id, product.name]),
@@ -7260,6 +7325,24 @@ async function writeChannelOrder(
     });
   }
 
+  // A pendencia nasce na CHEGADA, inclusive do pedido que ainda aguarda aceite:
+  // quem vai decidir o aceite ja pode saber para onde a comanda vai. Pedido que
+  // nasceu concluido nao abre comanda, entao nao ha o que registrar.
+  if (!bornConcluded) {
+    await raiseChannelStationIssue(tx, connection, {
+      externalId: input.externalId,
+      orderId: order.id,
+      executionRevision: input.executionRevision,
+      detours: products.flatMap((product) => {
+        const route = routeByProduct.get(product.id);
+        const detour = route
+          ? channelStationDetour(product, route, defaultStation)
+          : null;
+        return detour ? [detour] : [];
+      }),
+    });
+  }
+
   // Comanda e confirmacao sao consequencia do ACEITE, nao da chegada. Enquanto
   // o pedido aguarda decisao, abrir comanda mandaria a cozinha produzir algo
   // que o restaurante ainda pode recusar, e confirmar no parceiro assumiria o
@@ -7307,9 +7390,29 @@ async function writeChannelOrder(
   }
 
   if (decision.mayCreateKitchenTickets && !deferKitchen && !bornConcluded) {
+    // Quem saiu sem desvio agora fecha a pendencia velha do proprio produto.
+    await settleChannelStationIssues(
+      tx,
+      {
+        tenantId: connection.tenantId,
+        branchId: connection.branchId,
+        connectionId: connection.id,
+      },
+      {
+        clearedProductIds: products
+          .filter((product) => {
+            const route = routeByProduct.get(product.id);
+            return (
+              route && !channelStationDetour(product, route, defaultStation)
+            );
+          })
+          .map((product) => product.id),
+      },
+    );
     // Uma comanda POR ESTACAO, como no envio manual: comanda pertence a uma
     // estacao, e juntar bar e cozinha num ticket so faria o item aparecer na
-    // tela errada. Item sem estacao (venda pura, taxa) nao gera comanda.
+    // tela errada. Item sem estacao nao gera comanda: e servico, ou a filial
+    // nao tem nenhuma praca ativa (ver a pendencia logo acima).
     const byStation = new Map<string, string[]>();
     for (const item of createdItems) {
       if (!item.kitchenStationId) continue;

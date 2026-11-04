@@ -77,7 +77,19 @@ export function productNeedsChoice(
 ): boolean;
 
 export function productIsSellable(
-  product: Pick<Product, "isActive" | "isAvailable"> | null | undefined,
+  product:
+    | Pick<
+        Product,
+        | "isActive"
+        | "isAvailable"
+        | "type"
+        | "kitchenStationId"
+        | "kitchenStation"
+        | "fallbackStation"
+      >
+    | null
+    | undefined,
+  options?: { streetSale?: boolean },
 ): boolean;
 
 /**

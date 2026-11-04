@@ -472,6 +472,7 @@ const ptBRTableOperation = {
     customizeAria: "Escolher opções de {{name}}",
     soldOut: "Esgotado",
     noResults: "Nenhum produto com esse nome.",
+    noProducts: "Nenhum produto à venda aqui agora.",
     roundTitle: "Pedido atual",
     roundEmpty: "nada lançado",
     roundCount_one: "{{count}} item",

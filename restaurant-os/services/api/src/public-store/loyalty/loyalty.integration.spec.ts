@@ -570,6 +570,10 @@ async function seed(
     },
   });
   await prisma.branchSettings.create({ data: { tenantId, branchId } });
+  // Sem nenhuma praca ativa o cardapio da filial sai esgotado.
+  await prisma.kitchenStation.create({
+    data: { tenantId, branchId, name: 'Cozinha' },
+  });
   await prisma.product.create({
     data: {
       id: productId,

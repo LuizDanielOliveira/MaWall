@@ -49,6 +49,7 @@ export function HeroStatus() {
     published: engine.publishedState,
     coupons: engine.coupons.data,
     publishedFailed: engine.published.isError,
+    products: engine.catalog.data,
   });
   const offered = rows
     .filter((row) => row.signal !== "off")

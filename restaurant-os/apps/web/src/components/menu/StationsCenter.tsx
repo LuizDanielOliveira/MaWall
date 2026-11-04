@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { api, type KitchenStationType } from '../../lib/api';
 import i18n from '../../i18n';
 import { i18nTranslate, operatorErrorMessage } from '../../lib/operator-error';
+import { stationOffEffect } from '../../lib/station-off-effect';
 import { authenticationTransitionPending } from '../../lib/authorization-session';
 import {
   Button,
@@ -30,6 +31,8 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
   const [name, setName] = useState('');
   const [type, setType] = useState<KitchenStationType>('KITCHEN');
   const [error, setError] = useState<string | null>(null);
+  // A estacao esperando o "sim, desligar": a pergunta fica na propria linha.
+  const [confirmingOff, setConfirmingOff] = useState<string | null>(null);
   const createForm = useRef<HTMLFormElement>(null);
   useImperativeHandle(
     createActionRef,
@@ -60,10 +63,23 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
   const productsWithoutStation = activeProducts.filter(
     (product) => product.type !== 'SERVICE' && !product.kitchenStationId,
   );
+  // Sem estacao vende, na padrao que o servidor informa; so fica fora do pedido
+  // se a filial nao tem nenhuma ativa. Estacao inativa e outra conta: e decisao
+  // do dono, e trava a venda do que sai dela.
+  const fallbackStation = productsWithoutStation.find(
+    (product) => product.fallbackStation,
+  )?.fallbackStation;
+  const productsOnInactiveStation = activeProducts.filter(
+    (product) => product.kitchenStation?.isActive === false,
+  );
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['kitchen-stations'] });
     void queryClient.invalidateQueries({ queryKey: ['products'] });
+    // O aviso de loja toda esgotada le esta lista, com 60 s de validade.
+    void queryClient.invalidateQueries({
+      queryKey: ['storefront-v5-products'],
+    });
     void queryClient.invalidateQueries({ queryKey: ['report'] });
     void queryClient.invalidateQueries({ queryKey: ['operational-alerts'] });
     void queryClient.invalidateQueries({
@@ -140,9 +156,14 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
           <AlertTriangle size={16} />
           <div>
             <strong>
-              {t('menu.stations.outOfOrder', {
-                count: productsWithoutStation.length,
-              })}
+              {fallbackStation
+                ? t('menu.stations.usingDefault', {
+                    count: productsWithoutStation.length,
+                    name: fallbackStation.name,
+                  })
+                : t('menu.stations.outOfOrder', {
+                    count: productsWithoutStation.length,
+                  })}
             </strong>
             <span>
               {productsWithoutStation
@@ -150,6 +171,26 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
                 .map((product) => product.name)
                 .join(', ')}
               {productsWithoutStation.length > 3 ? '...' : ''}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {productsOnInactiveStation.length > 0 && (
+        <div className="stations-route-warning">
+          <AlertTriangle size={16} />
+          <div>
+            <strong>
+              {t('menu.stations.lockedByInactive', {
+                count: productsOnInactiveStation.length,
+              })}
+            </strong>
+            <span>
+              {productsOnInactiveStation
+                .slice(0, 3)
+                .map((product) => product.name)
+                .join(', ')}
+              {productsOnInactiveStation.length > 3 ? '...' : ''}
             </span>
           </div>
         </div>
@@ -210,6 +251,10 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
               const stationProducts = activeProducts.filter(
                 (product) => product.kitchenStationId === station.id,
               );
+              const offEffect =
+                confirmingOff === station.id
+                  ? stationOffEffect(station, stations)
+                  : null;
               return (
                 <li
                   key={station.id}
@@ -233,6 +278,9 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
                         ? t('menu.stations.bar')
                         : t('menu.stations.kitchen')}{' '}
                       · {t('menu.stations.productCount', { count: stationProducts.length })}
+                      {station.isDefault
+                        ? ` · ${t('menu.stations.defaultBadge')}`
+                        : ''}
                     </span>
                   </div>
                   <span className="stations-route-count">
@@ -247,12 +295,17 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
                           ? t('menu.stations.activeState')
                           : t('menu.stations.inactiveState')
                       }
-                      onChange={(checked) =>
+                      onChange={(checked) => {
+                        if (!checked && stationOffEffect(station, stations)) {
+                          setConfirmingOff(station.id);
+                          return;
+                        }
+                        setConfirmingOff(null);
                         toggleActive.mutate({
                           id: station.id,
                           isActive: checked,
-                        })
-                      }
+                        });
+                      }}
                     />
                   ) : (
                     <span className="stations-state">
@@ -260,6 +313,38 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
                         ? t('menu.stations.activeState')
                         : t('menu.stations.inactiveState')}
                     </span>
+                  )}
+                  {offEffect && (
+                    <div className="stations-confirm-off" role="alert">
+                      <span>
+                        {t(
+                          offEffect === 'LAST_ACTIVE'
+                            ? 'menu.stations.offLastActive'
+                            : 'menu.stations.offDefault',
+                          { name: station.name },
+                        )}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => setConfirmingOff(null)}
+                      >
+                        {t('menu.stations.offKeep')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="danger"
+                        onClick={() => {
+                          setConfirmingOff(null);
+                          toggleActive.mutate({
+                            id: station.id,
+                            isActive: false,
+                          });
+                        }}
+                      >
+                        {t('menu.stations.offConfirm')}
+                      </Button>
+                    </div>
                   )}
                 </li>
               );

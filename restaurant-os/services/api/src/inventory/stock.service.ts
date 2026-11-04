@@ -49,6 +49,7 @@ import {
 } from './release-order-items';
 import {
   aggregateByIngredient,
+  enforcesStockFloor,
   stockShortages,
   type StockShortage,
 } from './stock-consumption-plan';
@@ -423,9 +424,7 @@ export class StockService {
     // `allowNegativeStock=false` + `blockSaleWithoutStock=false` produzia uma
     // filial esquizofrenica: a saida manual do mesmo ingrediente era recusada e
     // a venda passava, deixando o saldo negativo que a configuracao proibia.
-    const enforceFloor =
-      settings.blockSaleWithoutStock === true ||
-      settings.allowNegativeStock === false;
+    const enforceFloor = enforcesStockFloor(settings);
     let autoMarkedProducts = false;
     // Quem ficou sem lastro AGORA. Os ids (e nao so o `count`) porque e por
     // produto que o 86 atravessa para o canal: sem eles, a blindagem local
@@ -740,9 +739,7 @@ export class StockService {
     );
     // A MESMA regra do piso de `consumeOrderItems`: qualquer uma das duas
     // configuracoes que proibem saldo negativo liga o piso da venda.
-    const enforceFloor =
-      settings.blockSaleWithoutStock === true ||
-      settings.allowNegativeStock === false;
+    const enforceFloor = enforcesStockFloor(settings);
     const uniqueIds = [...new Set(orderItemIds)];
     if (uniqueIds.length === 0) {
       return { dueItemIds: [], enforceFloor, shortages: [] };
