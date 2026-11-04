@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { Info, TriangleAlert } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 import { dashboardSectionPath } from "../../../../lib/dashboard-route";
 import { useStorefrontEngine } from "../engine-context";
 import { useStorefrontShell } from "../shell-context";
@@ -8,17 +7,13 @@ import type { HomeAlert } from "./home-model";
 
 /* O unico gesto que sai da aba: as estacoes moram no Cardapio. */
 function StationsLink({ label }: { label: string }) {
-  const navigate = useNavigate();
   return (
-    <button
-      type="button"
+    <a
       className="sfx-linkbtn sfx-alert__go"
-      onClick={() =>
-        void navigate(`${dashboardSectionPath("menu")}?tab=production`)
-      }
+      href={`${dashboardSectionPath("menu")}?tab=production`}
     >
       {label}
-    </button>
+    </a>
   );
 }
 

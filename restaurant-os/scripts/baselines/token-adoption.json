@@ -1,12 +1,8 @@
 {
   "generatedBy": "scripts/check-token-adoption.mjs",
   "substrateBytesUnit": "lf-normalized",
-  "substrateBytes": 405805,
+  "substrateBytes": 406201,
   "areas": {
-    "src-root": {
-      "legacyVarRefs": 0,
-      "tsxHexLiterals": 0
-    },
     "legacy-css/admin.css": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
@@ -42,6 +38,10 @@
     "components/brain": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 1
+    },
+    "components/brands": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
     },
     "components/cash": {
       "legacyVarRefs": 0,
@@ -92,6 +92,14 @@
       "tsxHexLiterals": 0
     },
     "components/layout": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/marketing": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "components/marketing-import": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
@@ -171,6 +179,10 @@
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
+    "features/marketing": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
     "features/operations": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
@@ -200,6 +212,10 @@
       "tsxHexLiterals": 0
     },
     "legacy-css/login.css": {
+      "legacyVarRefs": 0,
+      "tsxHexLiterals": 0
+    },
+    "src-root": {
       "legacyVarRefs": 0,
       "tsxHexLiterals": 0
     },
