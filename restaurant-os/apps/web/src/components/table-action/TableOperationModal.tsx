@@ -1497,7 +1497,12 @@ export function TableOperationModal({
       productsById.get(item.productId) ?? (item.product as Product | undefined);
     return {
       station: product?.kitchenStation ?? null,
-      hasStation: Boolean(product?.kitchenStationId ?? product?.kitchenStation),
+      // Sem cozinha escolhida, o item vai para a padrao: nao e "direto na conta".
+      hasStation: Boolean(
+        product?.kitchenStationId ??
+          product?.kitchenStation ??
+          product?.fallbackStation,
+      ),
     };
   };
   const draftRouting = draftItems.reduce(

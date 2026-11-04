@@ -402,7 +402,9 @@ export function OrderPad(props: OrderPadProps) {
               );
             })}
             {naPagina.length === 0 ? (
-              <p className="pad-empty">{t("pad.noResults")}</p>
+              <p className="pad-empty">
+                {t(props.search ? "pad.noResults" : "pad.noProducts")}
+              </p>
             ) : null}
           </div>
         )}

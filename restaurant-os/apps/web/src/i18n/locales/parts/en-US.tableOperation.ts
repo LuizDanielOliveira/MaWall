@@ -461,6 +461,7 @@ const enUSTableOperation = {
     customizeAria: "Choose options for {{name}}",
     soldOut: "Sold out",
     noResults: "No product with that name.",
+    noProducts: "No products on sale here right now.",
     roundTitle: "Current order",
     roundEmpty: "nothing placed",
     roundCount_one: "{{count}} item",
