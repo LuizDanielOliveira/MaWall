@@ -50,6 +50,7 @@ export function ProductForm(props: ComponentProps<typeof ProductFormEditor>) {
 function ProductFormEditor({
   values,
   initialCategoryId = "",
+  requireCategory = false,
   persistedProduct = null,
   token = null,
   canViewInventory = false,
@@ -67,6 +68,8 @@ function ProductFormEditor({
 }: {
   values: ProductFormValues | null;
   initialCategoryId?: string;
+  /** Dentro de uma marca: sem categoria, o item nao apareceria na loja dela. */
+  requireCategory?: boolean;
   persistedProduct?: Product | null;
   token?: string | null;
   canViewInventory?: boolean;
@@ -203,6 +206,12 @@ function ProductFormEditor({
       return;
     }
 
+    if (requireCategory && !categoryId) {
+      setSection("data");
+      setError(t("shell.brand.productNeedsCategory"));
+      return;
+    }
+
     if (!isProductVideoUrl(videoUrl)) {
       setSection("media");
       setError(t("menu.productForm.errors.videoUrlInvalid"));
@@ -307,7 +316,9 @@ function ProductFormEditor({
             value={categoryId}
             onChange={(event) => setCategoryId(event.target.value)}
           >
-            <option value="">{t("menu.productForm.noCategory")}</option>
+            {requireCategory && categoryId ? null : (
+              <option value="">{t("menu.productForm.noCategory")}</option>
+            )}
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}

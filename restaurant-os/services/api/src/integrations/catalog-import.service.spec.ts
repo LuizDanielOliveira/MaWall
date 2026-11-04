@@ -105,6 +105,7 @@ function buildHarness(
   const nextId = (prefix: string) => `${prefix}-${++sequence}`;
 
   const connection = {
+    brandId: (options as AnyRecord).connectionBrandId ?? null,
     id: 'conn-1',
     publicId: PUBLIC_ID,
     tenantId: 'tenant-1',
@@ -126,11 +127,16 @@ function buildHarness(
       return Promise.resolve(row);
     });
 
+  const categoryBrandCreateMany = jest.fn(() => Promise.resolve({ count: 1 }));
   const tx = {
     $queryRaw: jest.fn(() =>
       Promise.resolve([{ executionRevision: connection.executionRevision }]),
     ),
     category: { create: record(created.categories, 'cat') },
+    categoryBrand: {
+      create: jest.fn(() => Promise.resolve({})),
+      createMany: categoryBrandCreateMany,
+    },
     product: {
       create: record(created.products, 'prod'),
       updateMany: jest.fn((args: { data: AnyRecord }) => {
@@ -177,6 +183,9 @@ function buildHarness(
     jest.fn(() => Promise.resolve(list ?? []));
 
   const prisma = {
+    categoryBrand: {
+      findMany: rows((options as AnyRecord).categoryBrands as never),
+    },
     category: { findMany: rows(options.localCategories) },
     product: { findMany: rows(options.localProducts) },
     productModifierGroup: { findMany: rows([]) },
@@ -241,7 +250,16 @@ function buildHarness(
     realtime as never,
   );
 
-  return { service, prisma, adapter, created, updated, audits, realtime };
+  return {
+    service,
+    prisma,
+    adapter,
+    created,
+    updated,
+    audits,
+    realtime,
+    categoryBrandCreateMany,
+  };
 }
 
 function importInput(planFingerprint: string, overrides: AnyRecord = {}) {
@@ -255,6 +273,46 @@ function importInput(planFingerprint: string, overrides: AnyRecord = {}) {
 }
 
 describe('CatalogImportService — o cardapio que sobra', () => {
+  it('conexao de marca liga a categoria que a previa avisou, e so ela', async () => {
+    const h = buildHarness({
+      connectionBrandId: 'marca-1',
+      categoryBrands: [],
+      localCategories: [{ id: 'cat-1', name: 'Bebidas', sortOrder: 0 }],
+    } as never);
+    const preview = await h.service.preview(USER, PUBLIC_ID);
+    expect(preview.plan.sharedCategories).toEqual([
+      { localCategoryId: 'cat-1', name: 'Bebidas' },
+    ]);
+    await h.service.import(
+      USER,
+      PUBLIC_ID,
+      importInput(preview.planFingerprint),
+    );
+    expect(h.created.categories).toHaveLength(0);
+    expect(h.categoryBrandCreateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skipDuplicates: true,
+        data: [
+          expect.objectContaining({ categoryId: 'cat-1', brandId: 'marca-1' }),
+        ],
+      }),
+    );
+  });
+
+  it('conexao sem marca nao escreve em CategoryBrand', async () => {
+    const h = buildHarness({
+      localCategories: [{ id: 'cat-1', name: 'Bebidas', sortOrder: 0 }],
+    });
+    const preview = await h.service.preview(USER, PUBLIC_ID);
+    expect(preview.plan.sharedCategories).toEqual([]);
+    await h.service.import(
+      USER,
+      PUBLIC_ID,
+      importInput(preview.planFingerprint),
+    );
+    expect(h.categoryBrandCreateMany).not.toHaveBeenCalled();
+  });
+
   it('item novo vira secao, produto, preco de canal e vinculo', async () => {
     const h = buildHarness();
     const preview = await h.service.preview(USER, PUBLIC_ID);

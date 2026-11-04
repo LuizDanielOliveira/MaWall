@@ -17,3 +17,10 @@
 .ros-brand-logo.is-ringed {
   box-shadow: 0 0 0 2px var(--ros-surface);
 }
+
+.ros-brand-stack__more {
+  margin-left: 4px;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  font-weight: 700;
+}

@@ -405,28 +405,64 @@ export class IntegrationConnectionsService {
     };
   }
 
-  /** Marca de outra filial e recusa legivel; marca ja ligada tambem. */
+  /**
+   * Cada loja tem uma conexao viva por parceiro. Marca de outra filial ou
+   * desligada e recusa legivel. A loja principal so entra nessa conta quando a
+   * filial tem marcas: quem nao tem marca continua como sempre foi.
+   */
   private async ownBrandId(
     tx: Prisma.TransactionClient,
     tenantId: string,
     branchId: string,
-    brandId: string | null | undefined,
+    provider: string,
+    brandId: unknown,
     exceptPublicId?: string,
   ) {
-    if (!brandId) return null;
+    if (
+      brandId !== null &&
+      brandId !== undefined &&
+      typeof brandId !== 'string'
+    ) {
+      throw new BadRequestException('Marca nao encontrada.');
+    }
+    const except = exceptPublicId ? { NOT: { publicId: exceptPublicId } } : {};
+    if (!brandId) {
+      const brands = await tx.brand.count({ where: { tenantId, branchId } });
+      if (brands === 0) return null;
+      const main = await tx.integrationConnection.findFirst({
+        where: {
+          tenantId,
+          branchId,
+          brandId: null,
+          provider,
+          status: { not: IntegrationConnectionStatus.DISCONNECTED },
+          ...except,
+        },
+        select: { id: true },
+      });
+      if (main) {
+        throw new ConflictException({
+          code: 'INTEGRATION_BRAND_ALREADY_CONNECTED',
+          message: 'A loja principal já tem uma loja ligada neste parceiro.',
+        });
+      }
+      return null;
+    }
     const brand = await tx.brand.findFirst({
-      where: { tenantId, branchId, id: brandId },
+      where: { tenantId, branchId, id: brandId, isActive: true },
       select: { id: true },
     });
-    if (!brand) throw new BadRequestException('Marca nao encontrada.');
+    if (!brand) {
+      throw new BadRequestException('Marca nao encontrada ou fora do ar.');
+    }
     const taken = await tx.integrationConnection.findFirst({
       where: {
         tenantId,
         branchId,
         brandId,
-        provider: 'ifood',
+        provider,
         status: { not: IntegrationConnectionStatus.DISCONNECTED },
-        ...(exceptPublicId ? { NOT: { publicId: exceptPublicId } } : {}),
+        ...except,
       },
       select: { id: true },
     });
@@ -491,6 +527,7 @@ export class IntegrationConnectionsService {
             publicId: true,
             provider: true,
             adapterVersion: true,
+            brandId: true,
             displayName: true,
             mode: true,
             status: true,
@@ -501,6 +538,40 @@ export class IntegrationConnectionsService {
         });
         if (existing) {
           const { config: existingConfig, secretRef, ...connection } = existing;
+          const wanted =
+            typeof input.brandId === 'string' && input.brandId
+              ? input.brandId
+              : null;
+          // A mesma loja do parceiro nunca muda de marca por uma nova tentativa.
+          // So rascunho sem marca aceita: e o que sobra de um cadastro que parou.
+          if (connection.brandId !== wanted) {
+            if (
+              connection.brandId ||
+              connection.status !== IntegrationConnectionStatus.DRAFT
+            ) {
+              throw new ConflictException({
+                code: 'INTEGRATION_MERCHANT_OF_OTHER_STORE',
+                message:
+                  'Esta loja do iFood já está ligada a outra loja daqui.',
+              });
+            }
+            connection.brandId = await this.ownBrandId(
+              tx,
+              input.tenantId,
+              input.branchId,
+              input.provider,
+              wanted,
+              existing.publicId,
+            );
+            await tx.integrationConnection.updateMany({
+              where: {
+                tenantId: input.tenantId,
+                branchId: input.branchId,
+                publicId: existing.publicId,
+              },
+              data: { brandId: connection.brandId },
+            });
+          }
           return {
             connection,
             config: existingConfig,
@@ -548,6 +619,13 @@ export class IntegrationConnectionsService {
         connectionId: null,
         config,
       });
+      const brandId = await this.ownBrandId(
+        tx,
+        input.tenantId,
+        input.branchId,
+        input.provider,
+        input.brandId,
+      );
       const secretRef = managed?.secret
         ? (
             await this.registerSecret({
@@ -566,12 +644,7 @@ export class IntegrationConnectionsService {
           branchId: input.branchId,
           provider: input.provider,
           adapterVersion: adapter.contractVersion,
-          brandId: await this.ownBrandId(
-            tx,
-            input.tenantId,
-            input.branchId,
-            input.brandId,
-          ),
+          brandId,
           displayName: name,
           mode,
           status: IntegrationConnectionStatus.DRAFT,
@@ -584,6 +657,7 @@ export class IntegrationConnectionsService {
           publicId: true,
           provider: true,
           adapterVersion: true,
+          brandId: true,
           displayName: true,
           mode: true,
           status: true,
@@ -689,6 +763,29 @@ export class IntegrationConnectionsService {
           config,
         });
       }
+      const brandChanges =
+        input.brandId !== undefined &&
+        (input.brandId || null) !== connection.brandId;
+      // Loja ligada ja recebe pedido e preco daquele cardapio: trocar a marca
+      // com ela viva mudaria de quem sao os pedidos que estao chegando. Voltar a
+      // rascunho nao apaga isso: quem ja tem vinculo ou pedido fica onde esta.
+      if (
+        brandChanges &&
+        (connection.status !== IntegrationConnectionStatus.DRAFT ||
+          connection.lastSuccessfulSyncAt ||
+          (await tx.integrationMapping.count({
+            where: { tenantId, branchId, connectionId: connection.id },
+          })) > 0 ||
+          (await tx.channelOrderLink.count({
+            where: { tenantId, branchId, connectionId: connection.id },
+          })) > 0)
+      ) {
+        throw new ConflictException({
+          code: 'INTEGRATION_BRAND_LOCKED',
+          message:
+            'Com o iFood ligado, a marca não muda. Desligue e ligue de novo na marca certa.',
+        });
+      }
       const sourceChanged = integrationSourceChanged(connection, {
         externalAccountRef,
         externalAccountRefProvided: input.externalAccountRef !== undefined,
@@ -707,17 +804,18 @@ export class IntegrationConnectionsService {
           updatedAt: connection.updatedAt,
         },
         data: {
-          ...(input.brandId === undefined
-            ? {}
-            : {
+          ...(brandChanges
+            ? {
                 brandId: await this.ownBrandId(
                   tx,
                   tenantId,
                   branchId,
+                  connection.provider,
                   input.brandId,
                   publicId,
                 ),
-              }),
+              }
+            : {}),
           displayName,
           externalAccountRef,
           secretRef: input.secretRef,
@@ -746,6 +844,7 @@ export class IntegrationConnectionsService {
           lastErrorCode: true,
           ifoodMerchantProbe: true,
           merchantAuthorizationConfirmedAt: true,
+          brandId: true,
           // Mesmo motivo do select do list(): a resposta do PATCH alimenta o
           // cache da tela (`{ ...item, ...updated }`); sem o config a comissao
           // recem-salva sumiria do estado e o aviso "sem comissao" persistiria
@@ -755,6 +854,20 @@ export class IntegrationConnectionsService {
           updatedAt: true,
         },
       });
+      if (brandChanges) {
+        await tx.auditLog.create({
+          data: {
+            tenantId,
+            branchId,
+            userId: input.actorId,
+            action: 'integration.connection.brand_changed',
+            entity: 'IntegrationConnection',
+            entityId: connection.id,
+            before: { brandId: connection.brandId },
+            after: { brandId: result.brandId },
+          },
+        });
+      }
       if (sourceChanged) {
         await tx.integrationExternalRecord.deleteMany({
           where: {

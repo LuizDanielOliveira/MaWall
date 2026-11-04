@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import { useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
+import { useBrandLens } from "../../lib/brand-lens";
+import { SLUG_SHAPE, storefrontLink } from "../settings/storefront/slug";
 import {
   ACCENT_PRESETS,
   onBrandAccessible,
@@ -86,14 +88,25 @@ export function NewBrandWizard({
   const { t } = useTranslation();
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  useDialogLifecycle(dialogRef, () => onClose());
   const command = useStorefrontCommand(token);
+  const lens = useBrandLens();
 
   const [step, setStep] = useState(1);
   const [direction, setDirection] = useState<"next" | "back">("next");
   const [name, setName] = useState("");
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
-  const [accentColor, setAccentColor] = useState<string>(ACCENT_PRESETS[0].hex);
+  // Comeca numa cor que nenhuma outra marca usa: duas lojas iguais confundem.
+  const [accentColor, setAccentColor] = useState<string>(() => {
+    // A primeira cor e a padrao do painel, a mesma da loja principal sem cor.
+    const used = new Set([
+      ACCENT_PRESETS[0].hex.toLowerCase(),
+      ...lens.brands.map((brand) => brand.accentColor?.toLowerCase()),
+    ]);
+    return (
+      ACCENT_PRESETS.find((preset) => !used.has(preset.hex.toLowerCase()))
+        ?.hex ?? ACCENT_PRESETS[0].hex
+    );
+  });
   const [menuMode, setMenuMode] = useState<MenuMode>("ALL");
   const [picked, setPicked] = useState<string[]>([]);
   const [operation, setOperation] = useState<Record<OperationKey, boolean>>({
@@ -110,6 +123,11 @@ export function NewBrandWizard({
   const [created, setCreated] = useState<StorefrontBrand | null>(null);
   const [ifoodError, setIfoodError] = useState<string | null>(null);
   const [slugError, setSlugError] = useState<string | null>(null);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const [ifoodLinked, setIfoodLinked] = useState(false);
+  const [copied, setCopied] = useState(false);
+  useDialogLifecycle(dialogRef, closeWizard);
 
   const categoriesQuery = useQuery({
     queryKey: ["categories", "new-brand"],
@@ -131,13 +149,21 @@ export function NewBrandWizard({
   const effectiveSlug = slugTouched ? slug : slugFromName(name);
   const operationBlocked = OPERATION_KEYS.some((key) => !operation[key]);
   const nameOk = name.trim().length >= 2;
-  const slugOk = !hasStore || effectiveSlug.length >= 3;
-  const blocked =
-    (step === 1 && !nameOk) ||
-    (step === 2 && menuMode === "SOME" && picked.length === 0) ||
-    (step === 3 && operationBlocked) ||
-    (step === 4 && !slugOk) ||
-    command.busy;
+  const slugOk = !hasStore || SLUG_SHAPE.test(effectiveSlug);
+  // O botao parado sempre diz por que: quem nao ve o motivo acha que travou.
+  const why =
+    step === 1 && logoBusy
+      ? "whyLogo"
+      : step === 1 && !nameOk
+        ? "whyName"
+        : step === 2 && menuMode === "SOME" && picked.length === 0
+          ? "whyMenu"
+          : step === 3 && operationBlocked
+            ? "whyOperation"
+            : step === 4 && !slugOk
+              ? "whySlug"
+              : null;
+  const blocked = why !== null || command.busy || linking;
 
   const previewCategories = useMemo(() => {
     if (menuMode === "NONE") return [];
@@ -159,21 +185,19 @@ export function NewBrandWizard({
 
   async function create() {
     setSlugError(null);
+    const body = {
+      name: name.trim(),
+      ...(hasStore ? { slug: effectiveSlug } : {}),
+      logoUrl,
+      accentColor,
+      menuMode,
+      ...(menuMode === "SOME" ? { categoryIds: picked } : {}),
+    };
+    // A chave leva o corpo: corrigir o link e tentar de novo e outra tentativa.
     const brand = await command.run(
-      `brand:new:${name.trim()}:${effectiveSlug}`,
+      `brand:new:${JSON.stringify(body)}`,
       (commandToken, options) =>
-        storefrontAdminApi.createBrand(
-          commandToken,
-          {
-            name: name.trim(),
-            ...(hasStore ? { slug: effectiveSlug } : {}),
-            logoUrl,
-            accentColor,
-            menuMode,
-            ...(menuMode === "SOME" ? { categoryIds: picked } : {}),
-          },
-          options,
-        ),
+        storefrontAdminApi.createBrand(commandToken, body, options),
     );
     if (!brand) {
       // Endereco tomado e nome repetido voltam para o campo que pode resolver.
@@ -182,12 +206,14 @@ export function NewBrandWizard({
     }
     const merchant = merchantId.trim();
     if (hasIfood && merchant) {
+      setLinking(true);
       try {
         await api.createManagedIfoodConnection(token, {
           displayName: `iFood ${brand.name}`.slice(0, 120),
           merchantId: merchant,
           brandId: brand.id,
         });
+        setIfoodLinked(true);
       } catch (error) {
         setIfoodError(
           error instanceof ApiError &&
@@ -201,12 +227,19 @@ export function NewBrandWizard({
                 t("shell.brand.wizard.ifoodFailed"),
               ),
         );
-        setCreated(brand);
-        return;
+      } finally {
+        setLinking(false);
       }
     }
-    await onCreated(brand.id);
-    onClose();
+    // A loja ja existe: a tela seguinte diz o que falta para ela vender.
+    setCreated(brand);
+  }
+
+  // Fechar no meio da criacao deixaria a marca criada e a lista velha.
+  function closeWizard() {
+    if (command.busy || linking) return;
+    if (created) finishCreated();
+    else onClose();
   }
 
   function finishCreated() {
@@ -231,7 +264,7 @@ export function NewBrandWizard({
     ],
     [
       t("shell.brand.wizard.summary.store"),
-      hasStore ? `/${effectiveSlug}` : t("shell.brand.wizard.no"),
+      hasStore ? storefrontLink(effectiveSlug) : t("shell.brand.wizard.no"),
     ],
     [
       t("shell.brand.wizard.summary.ifood"),
@@ -249,7 +282,7 @@ export function NewBrandWizard({
       data-ui-version="2"
       data-ui-scope="portal"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) closeWizard();
       }}
     >
       <div
@@ -286,7 +319,7 @@ export function NewBrandWizard({
               type="button"
               className="nbw-x"
               aria-label={t("shell.brand.wizard.close")}
-              onClick={created ? finishCreated : onClose}
+              onClick={closeWizard}
             >
               <X size={18} />
             </button>
@@ -294,11 +327,57 @@ export function NewBrandWizard({
 
           {created ? (
             <div className="nbw-body">
-              <p className="nbw-warn" role="alert">
-                <b>{t("shell.brand.wizard.ifoodFailed")}</b>
-                <span>{ifoodError}</span>
-              </p>
-              <p className="nbw-note">{t("shell.brand.wizard.ifoodLaterHint")}</p>
+              {ifoodError ? (
+                <p className="nbw-warn" role="alert">
+                  <b>{t("shell.brand.wizard.ifoodFailed")}</b>
+                  <span>{ifoodError}</span>
+                </p>
+              ) : null}
+              <ol className="nbw-next">
+                {menuMode === "ALL" ? null : (
+                  <li>
+                    <b>{t("shell.brand.wizard.nextMenu")}</b>
+                    <small>{t("shell.brand.wizard.nextMenuHint")}</small>
+                  </li>
+                )}
+                {created.productsWithoutCategory ? (
+                  <li>
+                    <b>
+                      {t("shell.brand.wizard.nextOrphans", {
+                        count: created.productsWithoutCategory,
+                      })}
+                    </b>
+                    <small>{t("shell.brand.wizard.nextOrphansHint")}</small>
+                  </li>
+                ) : null}
+                {created.slug ? (
+                  <li>
+                    <b>{t("shell.brand.wizard.nextLink")}</b>
+                    <small>{storefrontLink(created.slug)}</small>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard
+                          ?.writeText(storefrontLink(created.slug as string))
+                          .then(() => setCopied(true))
+                          .catch(() => undefined);
+                      }}
+                    >
+                      {t(
+                        copied
+                          ? "shell.brand.wizard.nextCopied"
+                          : "shell.brand.wizard.nextCopy",
+                      )}
+                    </button>
+                  </li>
+                ) : null}
+                {ifoodLinked ? null : (
+                  <li>
+                    <b>{t("shell.brand.wizard.nextIfood")}</b>
+                    <small>{t("shell.brand.wizard.ifoodLaterHint")}</small>
+                  </li>
+                )}
+              </ol>
             </div>
           ) : (
             <>
@@ -345,6 +424,7 @@ export function NewBrandWizard({
                         configQuery.data?.imageStorageActive ?? false
                       }
                       draftOnly
+                      onBusyChange={setLogoBusy}
                       onChange={async (next) => {
                         setLogoUrl(next);
                         return true;
@@ -505,9 +585,17 @@ export function NewBrandWizard({
                           onChange={(event) => {
                             setSlugTouched(true);
                             setSlugError(null);
-                            setSlug(slugFromName(event.target.value));
+                            // Sem tirar o hifen no meio da digitacao.
+                            setSlug(
+                              event.target.value
+                                .toLowerCase()
+                                .replace(/[^a-z0-9-]/g, ""),
+                            );
                           }}
                         />
+                        {effectiveSlug ? (
+                          <small>{storefrontLink(effectiveSlug)}</small>
+                        ) : null}
                         {slugError ?? command.error ? (
                           <small className="nbw-error" role="alert">
                             {command.error ?? slugError}
@@ -571,6 +659,11 @@ export function NewBrandWizard({
           )}
 
           <footer className="nbw-foot">
+            {why && !created ? (
+              <small className="nbw-why" aria-live="polite">
+                {t(`shell.brand.wizard.${why}`)}
+              </small>
+            ) : null}
             {created ? (
               <span />
             ) : (

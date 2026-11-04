@@ -1,3 +1,4 @@
+import { MAIN_STORE_ID, useBrandLens } from "../../lib/brand-lens";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -382,21 +383,34 @@ function LiveReviewRow({
 type LivePanelProps = {
   token: string;
   connectionPublicId?: string;
-  connections?: { publicId: string; displayName: string }[];
+  connections?: {
+    publicId: string;
+    displayName: string;
+    brandId?: string | null;
+  }[];
 };
 
 export function ChannelReviewsLivePanel({
   token,
   connectionPublicId,
-  connections = [],
+  connections: allConnections = [],
 }: LivePanelProps) {
   const { t } = useTranslation();
+  const { activeBrandId } = useBrandLens();
+  const connections = activeBrandId
+    ? allConnections.filter(
+        (connection) =>
+          (connection.brandId ?? MAIN_STORE_ID) === activeBrandId,
+      )
+    : allConnections;
   const [selected, setSelected] = useState("");
   const publicId =
     connectionPublicId ??
     (connections.some((connection) => connection.publicId === selected)
       ? selected
       : connections[0]?.publicId);
+  // Sem conexao nesta marca, o servidor escolheria a mais antiga da filial.
+  if (activeBrandId && !publicId) return null;
   return (
     <>
       {!connectionPublicId && connections.length > 1 && (

@@ -9,9 +9,10 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
-import { useBrandLens } from "../../lib/brand-lens";
+import { askBrandSwitch } from "../../lib/brand-switch-guard";
+import { MAIN_STORE_ID, useBrandLens } from "../../lib/brand-lens";
 import { currentBranchDateKey, formatCurrency } from "../../ui/formatters";
-import { BrandLogo } from "./BrandLogo";
+import { BrandLogo, BrandStack } from "./BrandLogo";
 import "./brand-menu.css";
 
 const MENU_WIDTH = 344;
@@ -19,17 +20,21 @@ const MENU_GAP = 10;
 
 function menuPosition(anchor: HTMLElement): CSSProperties {
   const rect = anchor.getBoundingClientRect();
-  const fromRail = rect.left < 120;
+  const fromRail = rect.left < 120 && window.innerWidth > 760;
   const width = Math.min(MENU_WIDTH, window.innerWidth - 24);
-  return fromRail && window.innerWidth > 760
-    ? { left: rect.right + MENU_GAP, top: Math.max(8, rect.top - 2), width }
+  const top = fromRail ? Math.max(8, rect.top - 2) : rect.bottom + MENU_GAP;
+  // Com muitas marcas ou tela curta, a ultima linha nao fica fora da tela.
+  const maxHeight = window.innerHeight - top - 12;
+  return fromRail
+    ? { left: rect.right + MENU_GAP, top, width, maxHeight }
     : {
         left: Math.max(
           12,
           Math.min(rect.right - width, window.innerWidth - width - 12),
         ),
-        top: rect.bottom + MENU_GAP,
+        top,
         width,
+        maxHeight,
       };
 }
 
@@ -66,10 +71,26 @@ export function BrandMenu({
   }, [anchor]);
 
   useEffect(() => {
-    menuRef.current
-      ?.querySelector<HTMLElement>('[aria-checked="true"]')
-      ?.focus();
+    (
+      menuRef.current?.querySelector<HTMLElement>('[aria-checked="true"]') ??
+      menuRef.current
+    )?.focus();
   }, []);
+
+  // O foco pode estar fora (a pagina ainda carregando): Esc e a paleta fecham igual.
+  const { closeMenu } = lens;
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (
+        event.key === "Escape" ||
+        ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k")
+      ) {
+        closeMenu();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [closeMenu]);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape") {
@@ -100,6 +121,11 @@ export function BrandMenu({
     items[next]?.focus();
   }
 
+  function choose(brandId: string | null) {
+    closeMenu();
+    askBrandSwitch(() => lens.selectBrand(brandId));
+  }
+
   const isAll = lens.activeBrandId === null;
   return (
     <>
@@ -108,6 +134,7 @@ export function BrandMenu({
         ref={menuRef}
         className="ros-brand-menu"
         role="menu"
+        tabIndex={-1}
         aria-label={t("shell.brand.menuTitle")}
         style={position}
         onKeyDown={onKeyDown}
@@ -120,13 +147,9 @@ export function BrandMenu({
           data-brand-row
           className={`ros-brand-row${isAll ? " is-active" : ""}`}
           style={{ "--row": 0 } as CSSProperties}
-          onClick={() => lens.selectBrand(null)}
+          onClick={() => choose(null)}
         >
-          <span className="ros-brand-stack ros-brand-row__mark">
-            {lens.brands.slice(0, 3).map((brand) => (
-              <BrandLogo key={brand.id} brand={brand} size={26} ringed />
-            ))}
-          </span>
+          <BrandStack brands={lens.brands} className="ros-brand-row__mark" />
           <span className="ros-brand-row__text">
             <b>{t("shell.brand.all")}</b>
             <small>
@@ -138,7 +161,10 @@ export function BrandMenu({
         <span className="ros-brand-menu__line" />
         {lens.brands.map((brand, index) => {
           const active = brand.id === lens.activeBrandId;
-          const day = salesOf.get(brand.id);
+          const isMain = brand.id === MAIN_STORE_ID;
+          const day = isMain
+            ? sales.data?.withoutBrand
+            : salesOf.get(brand.id);
           return (
             <button
               key={brand.id}
@@ -148,24 +174,31 @@ export function BrandMenu({
               data-brand-row
               className={`ros-brand-row${active ? " is-active" : ""}`}
               style={{ "--row": index + 1 } as CSSProperties}
-              onClick={() => lens.selectBrand(brand.id)}
+              onClick={() => choose(brand.id)}
             >
               <span className="ros-brand-row__mark">
                 <BrandLogo brand={brand} size={44} />
               </span>
               <span className="ros-brand-row__text">
-                <b>{brand.name}</b>
+                <b>
+                  {brand.name}
+                  {isMain ? (
+                    <em title={t("shell.brand.mainIncludes")}>
+                      {t("shell.brand.mainBadge")}
+                    </em>
+                  ) : null}
+                </b>
                 <small>
-                  {!brand.isActive
-                    ? t("shell.brand.offline")
-                    : day
-                      ? t("shell.brand.today", {
-                          count: day.orders,
-                          total: formatCurrency(day.totalCents),
-                        })
-                      : brand.slug
-                        ? `/${brand.slug}`
-                        : t("shell.brand.noStore")}
+                  {!brand.slug && !day?.orders
+                    ? t("shell.brand.noStore")
+                    : !brand.isActive
+                      ? t("shell.brand.offline")
+                      : sales.data
+                        ? t("shell.brand.today", {
+                            count: day?.orders ?? 0,
+                            total: formatCurrency(day?.totalCents ?? 0),
+                          })
+                        : `/${brand.slug}`}
                 </small>
               </span>
               {active ? (

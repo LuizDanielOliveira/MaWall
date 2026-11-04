@@ -263,6 +263,7 @@ export class OrdersController {
         status: query.status ?? null,
         origin: query.origin ?? null,
         connectionPublicId: query.connectionPublicId ?? null,
+        brandId: query.brandId ?? null,
         tableId: query.tableId ?? null,
         tableSessionId: query.tableSessionId ?? null,
         search: query.search?.trim() ?? null,

@@ -1,3 +1,4 @@
+import { MAIN_STORE_ID, useBrandLens } from "../../lib/brand-lens";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Palette, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -59,6 +60,8 @@ export function PersonalizationPanel({
 
   const dirty = (draft ?? null) !== (savedAccent ?? null);
   const effective = draft ?? DEFAULT_ACCENT;
+  // Esta cor e a do painel da filial; a da marca se muda no cadastro dela.
+  const lensBrand = useBrandLens().activeBrand;
   const preview = useMemo(() => derivePreview(effective), [effective]);
 
   const save = useMutation({
@@ -121,6 +124,9 @@ export function PersonalizationPanel({
           {t("settings.personalization.kicker", "Personalização")}
         </span>
         <h3>{t("settings.personalization.title", "Cor do sistema")}</h3>
+        {lensBrand && lensBrand.id !== MAIN_STORE_ID ? (
+          <p>{t("shell.brand.personalization", { name: lensBrand.name })}</p>
+        ) : null}
         {/*
           O ALCANCE DIZ A VERDADE. O texto antigo prometia "toda a operacao" e
           parava ai — mas a cor tambem atravessa para a LOJA PUBLICA: o payload

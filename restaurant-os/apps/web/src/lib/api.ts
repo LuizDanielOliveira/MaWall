@@ -2423,6 +2423,8 @@ export type CatalogImportPlan = {
     sortOrder: number;
   }>;
   items: CatalogImportItemPlan[];
+  /** Categorias de outra loja que passam a aparecer na marca desta conexao. */
+  sharedCategories?: Array<{ localCategoryId: string; name: string }>;
   /** Existem aqui e nao no parceiro. Apontados, nunca apagados nem publicados. */
   localOnly: Array<{
     localProductId: string;
@@ -4340,6 +4342,8 @@ export type MenuStockDiagnosis = {
 /** Pedido de canal externo aguardando aceite — o que a chamada mostra. */
 export type AwaitingChannelOrder = {
   id: string;
+  brandId?: string | null;
+  brand?: { name: string } | null;
   code: string | null;
   origin: OrderOrigin;
   originRef: string | null;
@@ -4592,6 +4596,7 @@ export type ChannelCancellationReason = {
 
 /** Disputa da Plataforma de Negociacao (HANDSHAKE_DISPUTE) vista da central. */
 export type ChannelDisputeSummary = {
+  brandId?: string | null;
   disputeId: string;
   /** Pedido espelhado local; null quando a disputa chegou antes do espelho. */
   orderId: string | null;
@@ -10776,8 +10781,11 @@ export const api = {
    * legitimo — significa que daqui nao da para provar, e nunca conta como
    * pronto no placar.
    */
-  integrationReadiness(token: string) {
-    return apiFetch<IntegrationReadiness>("/integrations/readiness", { token });
+  integrationReadiness(token: string, connection?: string) {
+    return apiFetch<IntegrationReadiness>("/integrations/readiness", {
+      token,
+      ...(connection ? { query: { connection } } : {}),
+    });
   },
 
   createOrder(token: string, tableSessionId: string) {
@@ -11506,6 +11514,7 @@ export const api = {
       lat?: number;
       lng?: number;
       outOfRangeReason?: string;
+      brandId?: string;
       items: Array<{ productId: string; qty: number }>;
     },
   ) {
@@ -12594,6 +12603,7 @@ export const api = {
       externalAccountRef?: string;
       secretRef?: string;
       config?: Record<string, unknown>;
+      brandId?: string | null;
     },
   ) {
     return apiFetch<IntegrationConnectionProvisioned>(
@@ -14789,6 +14799,8 @@ export type PublicOrderPrecisionSource =
 export type PublicOrderTicket = {
   id: string;
   brandName?: string | null;
+  /** O endereco da loja da marca: o link de acompanhar precisa ser o dela. */
+  brandSlug?: string | null;
   status: PublicOrderTicketStatus;
   customerName: string;
   customerPhone: string;
@@ -14936,6 +14948,8 @@ export type StorefrontBrand = {
   accentColor: string | null;
   isActive: boolean;
   categoryCount: number;
+  /** So na criacao com "Mesmo cardapio": itens sem categoria nao entram na marca. */
+  productsWithoutCategory?: number;
   createdAt: string;
 };
 

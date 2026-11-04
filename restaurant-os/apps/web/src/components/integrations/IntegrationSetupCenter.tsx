@@ -1,4 +1,8 @@
-import { useBrandLens } from "../../lib/brand-lens";
+import {
+  MAIN_STORE_ID,
+  realBrandId,
+  useBrandLens,
+} from "../../lib/brand-lens";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -40,6 +44,8 @@ import {
 export type SetupWizardProps = {
   /** As marcas da filial: cada loja do iFood pertence a uma. */
   brands?: Array<{ id: string; name: string }>;
+  /** Com a loja ligada, a marca nao muda: e de quem sao os pedidos que chegam. */
+  brandLocked?: boolean;
   providers: IntegrationProvider[];
   step: number;
   draft: IntegrationWizardDraft;
@@ -139,10 +145,13 @@ export function IntegrationSetupCenter({
   const setupProviders = (providers.data ?? []).filter(
     (provider) => provider.provider === "ifood",
   );
-  const { activeBrandId } = useBrandLens();
+  const { activeBrand, activeBrandId } = useBrandLens();
+  const lensConnections = (connection: IntegrationConnection) =>
+    !activeBrandId || (connection.brandId ?? MAIN_STORE_ID) === activeBrandId;
   const setupConnections = (connections.data ?? []).filter(
     (connection) => connection.provider === "ifood",
   );
+  const visibleConnections = setupConnections.filter(lensConnections);
   const refresh = () =>
     Promise.all([
       client.invalidateQueries({
@@ -213,7 +222,10 @@ export function IntegrationSetupCenter({
             patch,
           );
         }
-        return await api.createIntegrationConnection(token, payload);
+        return await api.createIntegrationConnection(token, {
+          ...payload,
+          brandId: draft.brandId || null,
+        });
       } finally {
         setDraft((current) => ({ ...current, secret: "" }));
       }
@@ -343,7 +355,7 @@ export function IntegrationSetupCenter({
             ...emptyDraft,
             provider: "ifood",
             displayName: "iFood",
-            brandId: activeBrandId ?? "",
+            brandId: realBrandId(activeBrandId) ?? "",
           },
     );
     setStep(2);
@@ -444,6 +456,7 @@ export function IntegrationSetupCenter({
       {open &&
         renderWizard({
             brands: brands.data,
+            brandLocked: Boolean(editing) && editing?.status !== "DRAFT",
           providers: setupProviders,
           step,
           draft,
@@ -505,11 +518,7 @@ export function IntegrationSetupCenter({
           className="integration-setup-list"
           aria-label={t("integrations.center.connectionsNavAria")}
         >
-          {setupConnections
-            .filter(
-              (connection) =>
-                !activeBrandId || connection.brandId === activeBrandId,
-            )
+          {visibleConnections
             .map((connection) => {
             const checked =
               accessChecks[connection.publicId]?.ok === true &&
@@ -689,6 +698,18 @@ export function IntegrationSetupCenter({
           })}
         </ul>
       )}
+      {!unavailable &&
+      !open &&
+      activeBrand &&
+      setupConnections.length > 0 &&
+      visibleConnections.length === 0 ? (
+        <section className="integration-setup-empty">
+          <p>{t("shell.brand.noIfood", { name: activeBrand.name })}</p>
+          <button type="button" className="cust-primary" onClick={() => start()}>
+            {t("shell.brand.connectIfood")}
+          </button>
+        </section>
+      ) : null}
       {!open && (
         <details className="ifood-guide">
           <summary>{t("integrations.center.onboarding.guideTitle")}</summary>

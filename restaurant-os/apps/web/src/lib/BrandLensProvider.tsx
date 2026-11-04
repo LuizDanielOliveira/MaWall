@@ -10,16 +10,21 @@ import {
   type ReactNode,
 } from "react";
 import { applyBrandAccent } from "../design-system/v2/accent-runtime";
+import { ensureLocalePart } from "../i18n";
+import { api, type StorefrontBrand } from "./api";
 import {
   BrandLensContext,
+  MAIN_STORE_ID,
   NO_BRANDS,
   type BrandLens,
 } from "./brand-lens";
 
+// Sem esta peca a tela segue funcionando, so sem o menu: nunca derruba o painel.
 const BrandLensLayer = lazy(() =>
-  import("./BrandLensLayer").then((module) => ({
-    default: module.BrandLensLayer,
-  })),
+  import("./BrandLensLayer").then(
+    (module) => ({ default: module.BrandLensLayer }),
+    () => ({ default: (() => null) as never }),
+  ),
 );
 
 function readStored(key: string) {
@@ -66,11 +71,59 @@ export function BrandLensProvider({
     enabled: Boolean(token && branchId && canManage),
     staleTime: 60_000,
   });
-  const brands = query.data ?? NO_BRANDS;
+  const realBrands = query.data ?? NO_BRANDS;
+  // So quem ja tem marca paga estas duas leituras.
+  const hasBrand = realBrands.length > 0;
+  const configQuery = useQuery({
+    // A mesma chave da aba Loja publica: logo salvo la aparece aqui na hora.
+    queryKey: ["storefront-config", branchId],
+    queryFn: ({ signal }) => api.storefront.config(token as string, signal),
+    enabled: Boolean(token && hasBrand),
+    staleTime: 60_000,
+  });
+  const branchQuery = useQuery({
+    queryKey: ["branches", "current", branchId],
+    queryFn: () => api.branchesCurrent(token as string),
+    enabled: Boolean(token && hasBrand),
+    staleTime: 60_000,
+  });
+  const mainSlug = configQuery.data?.slug ?? null;
+  const mainName = branchQuery.data?.name ?? null;
+  const mainLogo = configQuery.data?.logoUrl ?? null;
+  const mainLive = configQuery.data?.enabled ?? true;
+  const brands = useMemo<StorefrontBrand[]>(
+    () =>
+      // Sem link proprio ela continua sendo a loja que recebe salao e balcao.
+      mainName
+        ? [
+            {
+              id: MAIN_STORE_ID,
+              name: mainName,
+              slug: mainSlug,
+              logoUrl: mainLogo,
+              coverUrl: null,
+              description: null,
+              accentColor: null,
+              isActive: mainLive,
+              categoryCount: 0,
+              createdAt: "",
+            },
+            ...realBrands,
+          ]
+        : realBrands,
+    [mainLive, mainLogo, mainName, mainSlug, realBrands],
+  );
   // A lente so liga com o texto dela na mao: nenhum quadro com chave crua.
-  const [textReady, setTextReady] = useState(false);
+  const [text, setText] = useState<"wait" | "ready" | "failed">("wait");
   const hasMany = brands.length >= 2;
-  const enabled = hasMany && textReady;
+  const enabled = hasMany && text === "ready";
+  useEffect(() => {
+    if (!hasMany) return;
+    void ensureLocalePart("brands").then(
+      () => setText("ready"),
+      () => setText("failed"),
+    );
+  }, [hasMany]);
   const [chosen, setChosen] = useState(() => readStored(storageKey));
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -79,7 +132,13 @@ export function BrandLensProvider({
   const activeBrand = enabled
     ? (brands.find((brand) => brand.id === chosen) ?? null)
     : null;
-  const activeBrandId = activeBrand?.id ?? null;
+  // A marca salva vale desde o primeiro quadro: sem isso a tela mostraria todas
+  // e pediria tudo duas vezes ate a lista chegar.
+  const settling =
+    query.isLoading ||
+    (hasBrand && (configQuery.isLoading || branchQuery.isLoading)) ||
+    (hasMany && text === "wait");
+  const activeBrandId = activeBrand?.id ?? (settling ? chosen : null);
 
   useEffect(() => {
     setChosen(readStored(storageKey));
@@ -92,26 +151,19 @@ export function BrandLensProvider({
   useLayoutEffect(() => () => applyBrandAccent(null), []);
 
   const closeMenu = useCallback(() => {
-    setAnchor((current) => {
-      current?.focus();
-      return null;
-    });
-  }, []);
+    anchor?.focus();
+    setAnchor(null);
+  }, [anchor]);
 
   const selectBrand = useCallback(
     (brandId: string | null) => {
-      setAnchor((current) => {
-        current?.focus();
-        return null;
-      });
-      setChosen((current) => {
-        if ((current ?? null) === brandId) return current;
-        setSwitchCount((count) => count + 1);
-        writeStored(storageKey, brandId);
-        return brandId;
-      });
+      closeMenu();
+      if (activeBrandId === brandId) return;
+      setChosen(brandId);
+      setSwitchCount((count) => count + 1);
+      writeStored(storageKey, brandId);
     },
-    [storageKey],
+    [activeBrandId, closeMenu, storageKey],
   );
 
   const toggleMenu = useCallback((element: HTMLElement) => {
@@ -166,7 +218,6 @@ export function BrandLensProvider({
             anchor={anchor}
             canViewReports={canViewReports}
             wizardOpen={wizardOpen}
-            onTextReady={() => setTextReady(true)}
             onCloseWizard={() => setWizardOpen(false)}
           />
         </Suspense>

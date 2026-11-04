@@ -1360,7 +1360,7 @@ const enUSIntegrations: IntegrationsResource = {
         documentIds: "Optional NFC-e IDs",
         documentIdsPlaceholder: "One Nuvem Fiscal generated ID per line",
         brand: "Which brand owns this store",
-        brandNone: "Whole branch (no brand)",
+        brandNone: "Main store",
         ifoodMerchantId: "iFood merchant ID",
         ifoodMerchantIdHint:
           "Enter the identifier of the store that authorized this application in iFood.",

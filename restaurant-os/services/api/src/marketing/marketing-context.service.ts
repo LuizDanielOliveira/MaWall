@@ -92,6 +92,9 @@ export class MarketingContextService {
               tenantId: scope.tenantId,
               branchId: scope.branchId,
               active: true,
+              // O link divulgado aqui e o da loja principal: cupom de marca
+              // daria "cupom invalido" para quem clicasse.
+              brandId: null,
               storeCustomerAccountId: null,
               rewardProductId: null,
               OR: [{ endsAt: null }, { endsAt: { gt: now } }],

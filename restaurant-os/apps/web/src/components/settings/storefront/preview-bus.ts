@@ -74,6 +74,7 @@ export type PreviewBrandDraft = {
   name: string;
   logoUrl: string | null;
   coverUrl: string | null;
+  description: string | null;
   accentColor: string | null;
 };
 

@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -23,7 +23,10 @@ export class IntegrationProductionReadinessController {
    */
   @Get('readiness')
   @RequirePermissions('settings.view')
-  get(@CurrentUser() user: JwtPayload) {
-    return this.readiness.readiness(user);
+  get(
+    @CurrentUser() user: JwtPayload,
+    @Query('connection') connection?: string,
+  ) {
+    return this.readiness.readiness(user, connection);
   }
 }

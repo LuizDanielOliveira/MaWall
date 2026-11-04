@@ -489,7 +489,7 @@ export function StorefrontInbox({ token, canReview, storeSlug }: Props) {
     (ticket: PublicOrderTicket) => {
       const trackingUrl = storefrontTrackingUrl({
         origin: STOREFRONT_ORIGIN,
-        slug: storeSlug,
+        slug: ticket.brandSlug ?? storeSlug,
         token: trackingTokenOf(ticket),
       });
       return whatsAppNoticeHref({

@@ -1,4 +1,9 @@
-import { useBrandLens } from "../../lib/brand-lens";
+import {
+  MAIN_STORE_ID,
+  realBrandId,
+  useBrandLens,
+} from "../../lib/brand-lens";
+import { categoryInBrand, productInBrand } from "../../lib/brand-lens-scope";
 import {
   useContext,
   useEffect,
@@ -241,7 +246,7 @@ export function StorefrontCampaignsBlock({
           startsAt: dateInput(item.startsAt),
           endsAt: dateInput(item.endsAt),
         }
-      : { ...empty(story), brandId: activeBrandId };
+      : { ...empty(story), brandId: realBrandId(activeBrandId) };
     setDraft(next);
     setOriginal(next);
     // O banner que JA EXISTE com arte pronta abre na arte (M3): abrir em
@@ -417,7 +422,8 @@ export function StorefrontCampaignsBlock({
 
   const max = LIMIT[noun];
   const items = (list.data ?? []).filter(
-    (item) => !activeBrandId || item.brandId === activeBrandId,
+    (item) =>
+      !activeBrandId || (item.brandId ?? MAIN_STORE_ID) === activeBrandId,
   );
   const last = Math.max(0, Math.ceil(items.length / PAGE) - 1);
   const current = Math.min(page, last);
@@ -851,9 +857,21 @@ export function StorefrontCampaignsBlock({
                 search={targetSearch}
                 onSearch={setTargetSearch}
                 onPick={(targetRef) => change({ targetRef })}
-                products={products.data}
-                categories={categories.data}
-                coupons={coupons.data}
+                products={products.data?.filter((product) =>
+                  productInBrand(product, draft.brandId ?? null),
+                )}
+                categories={categories.data?.filter((category) =>
+                  categoryInBrand(category, draft.brandId ?? null),
+                )}
+                coupons={
+                  coupons.data && {
+                    ...coupons.data,
+                    data: coupons.data.data.filter(
+                      (coupon) =>
+                        !coupon.brandId || coupon.brandId === draft.brandId,
+                    ),
+                  }
+                }
                 canViewCatalog={canViewCatalog}
                 catalogFailed={products.isError || categories.isError}
               />

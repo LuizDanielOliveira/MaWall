@@ -363,7 +363,7 @@ async function get(label, pathname, expected, headers = {}) {
         `ALTER ROLE ${readonlyRole} SET default_transaction_read_only = on`,
       );
       const candidates = await pg.query(
-        'SELECT s.slug,s."tenantId",s."branchId" FROM "BranchStorefrontSlug" s JOIN "Branch" b ON b.id=s."branchId" AND b."tenantId"=s."tenantId" WHERE s.status=\'ACTIVE\' AND b."publicOrderingEnabled"=true AND EXISTS (SELECT 1 FROM "Product" p WHERE p."tenantId"=s."tenantId" AND p."branchId"=s."branchId") ORDER BY s.slug LIMIT 1',
+        'SELECT s.slug,s."tenantId",s."branchId" FROM "BranchStorefrontSlug" s JOIN "Branch" b ON b.id=s."branchId" AND b."tenantId"=s."tenantId" WHERE s.status=\'ACTIVE\' AND s."brandId" IS NULL AND b."publicOrderingEnabled"=true AND EXISTS (SELECT 1 FROM "Product" p WHERE p."tenantId"=s."tenantId" AND p."branchId"=s."branchId") ORDER BY s.slug LIMIT 1',
       );
       ensure(candidates.rows.length === 1, "NO_RESTORED_PUBLISHED_STORE");
       store = candidates.rows[0];

@@ -701,6 +701,7 @@ export class StoreCustomerOtpService {
    * duas colunas escalares.
    */
   private async networkName(store: ResolvedStore): Promise<string> {
+    if (store.brandId) return store.name;
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: store.tenantId },
       select: { publicNetworkName: true, name: true },

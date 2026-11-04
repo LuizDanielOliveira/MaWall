@@ -1,3 +1,4 @@
+import { useBrandLens } from "../../../../lib/brand-lens";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { ChartLine, ReceiptText } from "lucide-react";
@@ -21,6 +22,7 @@ export function FunnelTile() {
   const { t, i18n } = useTranslation();
   const engine = useStorefrontEngine();
   const titleId = useId();
+  const { activeBrand } = useBrandLens();
   const funnel = engine.data.funnel;
   if (!funnel) return null;
   const percent =
@@ -47,6 +49,9 @@ export function FunnelTile() {
         <h3 id={titleId} className="sfx-tile__title">
           {t("storefrontV5.home.funnel.title")}
         </h3>
+        {activeBrand ? (
+          <span className="sfx-pill">{t("shell.brand.funnelAll")}</span>
+        ) : null}
         <FunnelMeasurement>
           {t("storefrontV5.home.funnel.window", { hours: funnel.windowHours })}
         </FunnelMeasurement>

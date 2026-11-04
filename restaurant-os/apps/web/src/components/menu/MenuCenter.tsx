@@ -1,4 +1,4 @@
-import { useBrandLens } from "../../lib/brand-lens";
+import { realBrandId, useBrandLens } from "../../lib/brand-lens";
 import { categoryInBrand, productInBrand } from "../../lib/brand-lens-scope";
 import "./substrate.css";
 import {
@@ -213,7 +213,16 @@ function MenuWorkspace({
   });
 
   // Dentro de uma marca, o cardapio e so o dela; o item novo ja nasce nela.
-  const { activeBrandId } = useBrandLens();
+  const { activeBrandId, switchCount } = useBrandLens();
+  // Filtro e selecao da marca anterior nao valem nesta.
+  const seenSwitch = useRef(switchCount);
+  useEffect(() => {
+    if (seenSwitch.current === switchCount) return;
+    seenSwitch.current = switchCount;
+    setFilters((current) => ({ ...current, categoryId: "ALL" }));
+    setSelection(new Set());
+  }, [switchCount]);
+  const inBrand = Boolean(realBrandId(activeBrandId));
   const products = useMemo(
     () =>
       (productsQuery.data ?? []).filter((product) =>
@@ -645,6 +654,9 @@ function MenuWorkspace({
               pending: pendingTotal,
             })}
           </p>
+          {inBrand ? (
+            <p className="mw-head__summary">{t("shell.brand.menuShared")}</p>
+          ) : null}
           <div className="mw-head__actions">
             <button
               type="button"
@@ -728,12 +740,16 @@ function MenuWorkspace({
               >
                 <span
                   className={
-                    health.blocked === 0
+                    health.blocked === 0 && health.total > 0
                       ? "mw-health__ok"
                       : "mw-health__ok is-quiet"
                   }
                 >
-                  {t("menu.workspace.health.ready")}
+                  {t(
+                    health.total > 0
+                      ? "menu.workspace.health.ready"
+                      : "menu.workspace.health.empty",
+                  )}
                 </span>
                 <button
                   type="button"
@@ -1002,7 +1018,8 @@ function MenuWorkspace({
                         }
                         saveBlockedReason={restoreBlockedReason}
                         values={panel.values}
-                        initialCategoryId={["ALL", "none"].includes(filters.categoryId) ? "" : filters.categoryId}
+                        requireCategory={inBrand}
+                        initialCategoryId={["ALL", "none"].includes(filters.categoryId) ? (inBrand ? (categories[0]?.id ?? "") : "") : filters.categoryId}
                         persistedProduct={products.find(product => product.id === panel.productId) ?? null}
                         token={token}
                         canViewInventory={canViewInventory}

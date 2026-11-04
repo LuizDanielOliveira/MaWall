@@ -7,6 +7,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -32,6 +33,8 @@ export class StorefrontBrandsController {
     return this.brands.list(user);
   }
 
+  // Cada tentativa reivindica um endereco publico: rajada e varredura de nomes.
+  @Throttle({ default: { limit: 10, ttl: 600_000 } })
   @RequirePermissions('branch.manage')
   @Post()
   create(
@@ -41,6 +44,7 @@ export class StorefrontBrandsController {
     return this.brands.create(user, dto);
   }
 
+  @Throttle({ default: { limit: 30, ttl: 600_000 } })
   @RequirePermissions('branch.manage')
   @Patch(':id')
   update(

@@ -1689,6 +1689,78 @@ const usarAAjuda: HelpProcedure = {
  * simplesmente não têm procedimento escrito ainda, e a tela diz isso em vez de
  * apresentar a referência estrutural como se fosse um passo a passo.
  */
+const trabalharComMarcas: HelpProcedure = {
+  procedureId: "settings.work-with-brands",
+  title: text(
+    "Vender com mais de uma marca na mesma cozinha",
+    "Sell under more than one brand from the same kitchen",
+  ),
+  whenToUse: text(
+    "Quando a mesma operação vende com nomes diferentes: um login, uma cozinha, um estoque e um CNPJ, com uma loja pública e um iFood para cada marca.",
+    "When the same operation sells under different names: one login, one kitchen, one stock and one tax ID, with a public store and an iFood for each brand.",
+  ),
+  preconditions: [
+    text(
+      "Marca não é filial: se a cozinha, o estoque, os entregadores ou o CNPJ forem outros, crie outra filial.",
+      "A brand is not a branch: if the kitchen, stock, couriers or tax ID are different, create another branch.",
+    ),
+  ],
+  steps: [
+    step(
+      "No topo da barra lateral, abra o seletor e escolha Nova marca. Responda nome, cardápio, operação e canais.",
+      "At the top of the side bar, open the switcher and choose New brand. Answer name, menu, operation and channels.",
+      "A marca nasce com link próprio. A tela final diz o que falta para ela vender.",
+      "The brand is created with its own link. The last screen says what it still needs to sell.",
+    ),
+    step(
+      "Escolha a marca no seletor para trabalhar dentro dela.",
+      "Choose the brand in the switcher to work inside it.",
+      "Pedidos, Cardápio, iFood e Loja pública mostram só o que é dela. A loja principal é a primeira da lista e inclui salão e balcão.",
+      "Orders, Menu, iFood and Public store show only what is hers. The main store is first on the list and includes dine-in and counter.",
+    ),
+    step(
+      "Em Loja pública, edite nome, logo, capa, cor, link e vitrine da marca. Cada painel avisa quando o que muda vale para todas.",
+      "In Public store, edit the brand's name, logo, cover, color, link and showcase. Each panel warns when a change applies to all.",
+      "Pausa, horários, entrega, tema, telefone e clube valem para todas as lojas. Cozinha, bar, caixa, estoque e entregas seguem sendo uma operação só.",
+      "Pause, hours, delivery, theme, phone and club apply to all stores. Kitchen, bar, cash, stock and deliveries remain one operation.",
+    ),
+    step(
+      "Dentro da marca, abra Integrações e ligue o iFood dela.",
+      "Inside the brand, open Integrations and connect its iFood.",
+      "Cada marca tem uma conexão. Com o iFood ligado, a marca da conexão não muda; para trocar, desligue e ligue de novo na marca certa.",
+      "Each brand has one connection. With iFood connected, its brand cannot change; to change it, disconnect and connect again in the right brand.",
+    ),
+  ],
+  outcome: text(
+    "O cliente vê lojas separadas. Você vê uma operação só, e em Todas as marcas soma tudo.",
+    "Customers see separate stores. You see one operation, and All brands adds everything up.",
+  ),
+  troubleshooting: [
+    problema(
+      "O item não aparece na loja da marca.",
+      "The item does not appear in the brand's store.",
+      "Produto entra na marca pela categoria. Coloque o item numa categoria ligada a essa marca, em Cardápio.",
+      "A product enters a brand through its category. Put the item in a category linked to that brand, in Menu.",
+    ),
+    problema(
+      "Não deixa tirar a marca do ar.",
+      "It does not let me take the brand offline.",
+      "Há pedidos abertos e o cliente acompanha pelo link dela. Pause os pedidos e tire do ar quando terminarem.",
+      "There are open orders and the customer follows them through its link. Pause orders and take it offline when they finish.",
+    ),
+    problema(
+      "O cupom de boas-vindas não aceita marca.",
+      "The welcome coupon does not accept a brand.",
+      "Ele tem uma vaga por filial e vale em todas as lojas. Para uma marca só, crie um cupom comum nela.",
+      "It has one slot per branch and applies to all stores. For one brand only, create a regular coupon in it.",
+    ),
+  ],
+  requiredPermissions: ["branch.manage"],
+  permissionMode: "all",
+  surfaceIds: ["dashboard.settings.main"],
+  contentStatus: "STRUCTURAL_ONLY",
+};
+
 export const HELP_PROCEDURES: Readonly<Record<string, readonly HelpProcedure[]>> =
   Object.freeze({
     "dashboard.marketing": MARKETING_HELP_PROCEDURES,
@@ -1698,7 +1770,7 @@ export const HELP_PROCEDURES: Readonly<Record<string, readonly HelpProcedure[]>>
     "dashboard.billing": [conferirRecebimento, cobrarEFechar],
     "dashboard.kitchen": [prepararNaCozinha],
     "dashboard.bar": [prepararNaCozinha],
-    "dashboard.settings": [controlarUsuario, ligarRecurso],
+    "dashboard.settings": [controlarUsuario, ligarRecurso, trabalharComMarcas],
     "dashboard.overview": [atenderMesa, tratarAlerta],
     "dashboard.sell": [venderNoBalcao],
     "dashboard.orders": [aceitarPedidoDeCanal, enviarPedido],

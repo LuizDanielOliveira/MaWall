@@ -236,6 +236,106 @@ describe('planCatalogImport — item que ja e nosso', () => {
     expect(result.items[0].action).not.toBe('CREATE');
   });
 
+  describe('conexao de uma marca, em filial com outras lojas', () => {
+    const fora = {
+      id: 'cat-fora',
+      name: 'Porcoes',
+      sortOrder: 0,
+      inScope: false,
+    };
+    const dentro = {
+      id: 'cat-dentro',
+      name: 'Burgers',
+      sortOrder: 1,
+      inScope: true,
+    };
+
+    it('casa por nome fora do recorte, sem duplicar, e diz que a categoria vem junto', () => {
+      const result = plan({
+        partner: partner({
+          items: [partnerItem({ name: 'Cerveja Brahma', externalCode: null })],
+        }),
+        local: {
+          ...EMPTY_LOCAL,
+          categories: [fora, dentro],
+          products: [
+            { ...localCerveja, categoryId: fora.id, inScope: false },
+            {
+              ...localCerveja,
+              id: 'prod-2',
+              name: 'Outro',
+              categoryId: fora.id,
+              inScope: false,
+            },
+            {
+              ...localCerveja,
+              id: 'prod-3',
+              name: 'Longe',
+              categoryId: 'cat-z',
+              inScope: false,
+            },
+            {
+              ...localCerveja,
+              id: 'prod-4',
+              name: 'Daqui',
+              categoryId: dentro.id,
+              inScope: true,
+            },
+          ],
+        },
+      });
+
+      expect(result.items[0].action).not.toBe('CREATE');
+      expect(result.items[0].localProductId).toBe('prod-1');
+      expect(result.sharedCategories).toEqual([
+        { localCategoryId: fora.id, name: 'Porcoes' },
+      ]);
+      // "So aqui" e o que fica na loja depois: inclui o que veio com a categoria,
+      // nunca o que continua em outra loja.
+      expect(
+        result.localOnly.map((item) => item.localProductId).sort(),
+      ).toEqual(['prod-2', 'prod-4']);
+    });
+
+    it('produto de outra loja nao recebe complemento deste iFood', () => {
+      const result = plan({
+        partner: partner({
+          items: [
+            partnerItem({
+              name: 'Cerveja Brahma',
+              externalCode: null,
+              optionGroups: [
+                {
+                  id: 'g1',
+                  name: 'Gelo',
+                  minSelected: 1,
+                  maxSelected: 1,
+                  options: [{ id: 'o1', name: 'Com', priceCents: 0 }],
+                },
+              ],
+            } as never),
+          ],
+        }),
+        local: {
+          ...EMPTY_LOCAL,
+          categories: [fora],
+          products: [{ ...localCerveja, categoryId: fora.id, inScope: false }],
+        },
+      });
+      expect(result.items[0].groups).toEqual([]);
+    });
+
+    it('sem marca nada muda: nada e compartilhado', () => {
+      const result = plan({
+        partner: partner({
+          items: [partnerItem({ name: 'Cerveja Brahma', externalCode: null })],
+        }),
+        local: { ...EMPTY_LOCAL, products: [localCerveja] },
+      });
+      expect(result.sharedCategories).toEqual([]);
+    });
+  });
+
   it('produto local sem par no parceiro entra em localOnly, nao some', () => {
     const result = plan({
       partner: partner({ items: [] }),

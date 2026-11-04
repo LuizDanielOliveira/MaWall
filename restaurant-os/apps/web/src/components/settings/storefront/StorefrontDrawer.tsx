@@ -1,6 +1,6 @@
 import { useSurfacePresence } from "../../../ui/use-surface-presence";
 import { useDialogExitSurface } from "../../../ui/dialog-presence-context";
-import { useBrandLens } from "../../../lib/brand-lens";
+import { MAIN_STORE_ID, useBrandLens } from "../../../lib/brand-lens";
 import {
   Suspense,
   useEffect,
@@ -83,7 +83,13 @@ function HostView({
   host: PanelHost;
   visible: boolean;
 }) {
-  const Panel = STOREFRONT_PANEL_COMPONENTS[panel];
+  const { activeBrand } = useBrandLens();
+  const editsBrand =
+    activeBrand !== null &&
+    activeBrand.id !== MAIN_STORE_ID &&
+    BRAND_IDENTITY_PANELS.has(panel);
+  const Panel =
+    STOREFRONT_PANEL_COMPONENTS[editsBrand ? "marcas" : panel];
   return (
     <PanelHostContext.Provider value={host}>
       <div className="sfx-host" data-panel-host={panel} hidden={!visible}>
@@ -106,39 +112,30 @@ const BRAND_PANELS = new Set<StorefrontPanelId>([
   "stories",
   "cupons",
 ]);
-const BRANCH_IDENTITY_PANELS = new Set<StorefrontPanelId>([
+// Dentro de uma marca, estes paineis abrem o cadastro dela. O Endereco e o mais
+// grave: o painel da filial trocaria o link da loja principal achando que e o dela.
+const BRAND_IDENTITY_PANELS = new Set<StorefrontPanelId>([
   "marca",
   "sobre",
   "cor",
-  "entrada",
+  "endereco",
 ]);
 
 function BrandPanelNote({ panel }: { panel: StorefrontPanelId }) {
   const { t } = useTranslation();
-  const { activeBrand } = useBrandLens();
-  const shell = useStorefrontShell();
+  const { activeBrand, brands } = useBrandLens();
   if (!activeBrand || panel === "marcas") return null;
   const name = activeBrand.name;
-  if (BRANCH_IDENTITY_PANELS.has(panel)) {
-    return (
-      <p className="sfx-brand-note">
-        <span>{t("shell.brand.panelIdentity", { name })}</span>
-        <button
-          type="button"
-          className="sfx-btn sfx-btn--ghost"
-          onClick={() => shell.openPanel("marcas")}
-        >
-          {t("shell.brand.panelEditBrand", { name })}
-        </button>
-      </p>
-    );
-  }
+  const isMain = activeBrand.id === MAIN_STORE_ID;
+  // Marca, Sobre e Cor sao da loja em que se esta: nada a avisar.
+  if (BRAND_IDENTITY_PANELS.has(panel)) return null;
   return (
     <p className="sfx-brand-note">
       <span>
-        {BRAND_PANELS.has(panel)
+        {(BRAND_PANELS.has(panel) && !(isMain && panel === "cupons")) ||
+        (panel === "situacao" && !isMain)
           ? t("shell.brand.panelBrand", { name })
-          : t("shell.brand.panelShared")}
+          : t("shell.brand.panelShared", { count: brands.length })}
       </span>
     </p>
   );
@@ -167,6 +164,12 @@ export function StorefrontDrawer({
   const lastPanel = useRef(activePanel);
   if (activePanel) lastPanel.current = activePanel;
   const open = activePanel ?? (presence.present ? lastPanel.current : null);
+  const lensActive = useBrandLens().activeBrand;
+  const openEditsBrand =
+    lensActive !== null &&
+    lensActive.id !== MAIN_STORE_ID &&
+    open !== null &&
+    BRAND_IDENTITY_PANELS.has(open);
   const def = open ? STOREFRONT_PANELS[open] : null;
   const chrome = open ? chromes[open]?.ref.current : undefined;
   const tabs = def ? (chrome?.tabs ?? def.tabs) : [];
@@ -287,7 +290,9 @@ export function StorefrontDrawer({
                 </button>
               ) : (
                 <span className="sfx-drawer__kicker">
-                  {t(`storefrontV5.panels.${open}.title`)}
+                  {lensActive
+                    ? `${lensActive.name} · ${t(`storefrontV5.panels.${open}.title`)}`
+                    : t(`storefrontV5.panels.${open}.title`)}
                 </span>
               )}
               <h3 id="sfx-panel-title" ref={title} tabIndex={-1}>
@@ -310,7 +315,7 @@ export function StorefrontDrawer({
             </button>
           </header>
         ) : null}
-        {def && open && tabs.length > 1 && tab ? (
+        {def && open && tabs.length > 1 && tab && !openEditsBrand ? (
           <PanelTabs
             label={t("storefrontV5.shell.drawer.tabs", {
               title: t(`storefrontV5.panels.${open}.title`),

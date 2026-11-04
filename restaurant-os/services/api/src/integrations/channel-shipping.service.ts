@@ -465,7 +465,7 @@ export class ChannelShippingService {
     if (!partner) {
       throw new ConflictException({
         code: 'CHANNEL_SHIPPING_NO_CONNECTION',
-        message: 'Nenhuma conexao ativa com o parceiro nesta filial.',
+        message: 'Esta loja não tem iFood ativo para chamar entregador.',
       });
     }
     if (typeof partner.adapter.fetchDeliveryQuote !== 'function') {
@@ -921,10 +921,10 @@ export class ChannelShippingService {
       });
     }
 
-    const partner = await this.partner(
+    const partner = await this.partnerOfRow(
       user.tenantId,
       branchId,
-      row.connectionId ?? undefined,
+      row.connectionId,
     );
     /** Motivo do parceiro quando ele diz "nao havia entregador para dispensar". */
     let partnerNote: string | null = null;
@@ -957,11 +957,19 @@ export class ChannelShippingService {
         });
       }
     } else if (row.externalOrderId) {
-      throw new ConflictException({
-        code: 'ADAPTER_WITHOUT_SHIPPING',
-        message:
-          'O parceiro nao expoe cancelamento de entregador nesta versao.',
-      });
+      throw new ConflictException(
+        partner
+          ? {
+              code: 'ADAPTER_WITHOUT_SHIPPING',
+              message:
+                'O parceiro nao expoe cancelamento de entregador nesta versao.',
+            }
+          : {
+              code: 'CHANNEL_SHIPPING_NO_CONNECTION',
+              message:
+                'O iFood desta entrega foi desligado. Ligue de novo para dispensar o entregador.',
+            },
+      );
     }
 
     await this.prisma.channelDriverRequest.updateMany({
@@ -1009,10 +1017,10 @@ export class ChannelShippingService {
     // Score so faz sentido com pedido VIVO no parceiro: consultar um pedido
     // encerrado gastaria chamada para exibir um numero sem uso.
     if (row.externalOrderId && isLive(row.status)) {
-      const partner = await this.partner(
+      const partner = await this.partnerOfRow(
         user.tenantId,
         branchId,
-        row.connectionId ?? undefined,
+        row.connectionId,
       );
       if (
         !partner ||
@@ -1382,14 +1390,80 @@ export class ChannelShippingService {
       where: { orderId: delivery.orderId, tenantId, branchId },
       select: { connectionId: true },
     });
-    return link?.connectionId;
+    if (link?.connectionId) return link.connectionId;
+    // Pedido proprio chama o entregador pela loja dele. Sem conexao nessa loja
+    // e recusa: o iFood de uma marca nao responde pelo pedido de outra.
+    const order = await this.prisma.order.findFirst({
+      where: { id: delivery.orderId, tenantId, branchId },
+      select: { brandId: true },
+    });
+    const own = await this.prisma.integrationConnection.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        provider: 'ifood',
+        brandId: order?.brandId ?? null,
+        status: {
+          in: [
+            IntegrationConnectionStatus.ACTIVE,
+            IntegrationConnectionStatus.DEGRADED,
+          ],
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    return own?.id ?? null;
+  }
+
+  /**
+   * Conexao desligada e ligada de novo: a corrida continua na mesma loja do
+   * iFood, agora sob a conexao nova. A cotacao nao passa por aqui: o preco foi
+   * dado para aquela conexao e so vale nela.
+   */
+  private async partnerOfRow(
+    tenantId: string,
+    branchId: string,
+    connectionId: string | null,
+  ) {
+    const same = await this.partner(
+      tenantId,
+      branchId,
+      connectionId ?? undefined,
+    );
+    if (same || !connectionId) return same;
+    const old = await this.prisma.integrationConnection.findFirst({
+      where: { id: connectionId, tenantId, branchId },
+      select: { config: true },
+    });
+    const merchantId = (old?.config as { merchantId?: unknown } | null)
+      ?.merchantId;
+    if (typeof merchantId !== 'string' || !merchantId) return null;
+    const successor = await this.prisma.integrationConnection.findFirst({
+      where: {
+        tenantId,
+        branchId,
+        provider: 'ifood',
+        config: { path: ['merchantId'], equals: merchantId },
+        status: {
+          in: [
+            IntegrationConnectionStatus.ACTIVE,
+            IntegrationConnectionStatus.DEGRADED,
+          ],
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    return successor ? this.partner(tenantId, branchId, successor.id) : null;
   }
 
   private async partner(
     tenantId: string,
     branchId: string,
-    connectionId?: string,
+    connectionId?: string | null,
   ) {
+    if (connectionId === null) return null;
     const connection = await this.prisma.integrationConnection.findFirst({
       where: {
         tenantId,

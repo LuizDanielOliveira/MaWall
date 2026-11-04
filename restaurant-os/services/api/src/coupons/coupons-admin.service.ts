@@ -276,6 +276,8 @@ export class CouponsAdminService {
     };
     this.assertPossible(draft);
 
+    await this.assertBrand(user, branchId, dto.brandId, draft.isWelcome);
+
     const code = normalizeCouponCode(draft.code);
     await this.assertCodeIsFree(user, branchId, code, null);
     if (draft.isWelcome) {
@@ -381,6 +383,12 @@ export class CouponsAdminService {
           : normalizeCopy(dto.description),
     };
     this.assertPossible(draft);
+    await this.assertBrand(
+      user,
+      branchId,
+      dto.brandId === undefined ? current.brandId : dto.brandId,
+      draft.isWelcome,
+    );
 
     // Virou boas-vindas AGORA (ou continua sendo, ativo): a vaga da filial
     // precisa estar livre. O indice parcial no banco e a rede; esta e a frase.
@@ -537,11 +545,39 @@ export class CouponsAdminService {
   ) {
     const taken = await this.prisma.coupon.findFirst({
       where: { tenantId: user.tenantId, branchId, code },
-      select: { id: true },
+      select: { id: true, brand: { select: { name: true } } },
     });
     if (taken && taken.id !== exceptId) {
-      throw new ConflictException('Ja existe um cupom com este codigo.');
+      // O codigo e unico na filial, entao o que colide pode estar em outra loja.
+      throw new ConflictException(
+        taken.brand
+          ? `Ja existe um cupom com este codigo na marca ${taken.brand.name}.`
+          : 'Ja existe um cupom com este codigo.',
+      );
     }
+  }
+
+  /**
+   * Marca de outra filial e recusa legivel. Boas-vindas tem uma vaga so por
+   * filial (ver abaixo), entao vale em todas as lojas e nao aceita marca.
+   */
+  private async assertBrand(
+    user: JwtPayload,
+    branchId: string,
+    brandId: string | null | undefined,
+    isWelcome: boolean,
+  ) {
+    if (!brandId) return;
+    if (isWelcome) {
+      throw new BadRequestException(
+        'O cupom de boas-vindas vale para todas as lojas e nao pode ter marca.',
+      );
+    }
+    const brand = await this.prisma.brand.findFirst({
+      where: { tenantId: user.tenantId, branchId, id: brandId },
+      select: { id: true },
+    });
+    if (!brand) throw new BadRequestException('Marca nao encontrada.');
   }
 
   /**

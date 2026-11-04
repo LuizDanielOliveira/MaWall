@@ -833,6 +833,8 @@ export class StorefrontAdminService {
           tenantId: user.tenantId,
           branchId,
           status: StorefrontSlugStatus.ACTIVE,
+          // Endereco de marca fora do ar nao abre: nao conta como loja alcancavel.
+          OR: [{ brandId: null }, { brand: { isActive: true } }],
         },
       });
       if (active === 0) {

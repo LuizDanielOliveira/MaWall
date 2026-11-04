@@ -109,13 +109,21 @@ function buildPrisma(state: {
           links.find((row) => matches(row, where)) ?? null,
       ),
     },
+    order: {
+      findFirst: jest.fn(async () => ({ brandId: null })),
+    },
     integrationConnection: {
       findFirst: jest.fn(
         async ({ where }: AnyRecord) =>
           connections.find(
             (row) =>
               row.tenantId === where.tenantId &&
-              row.branchId === where.branchId,
+              row.branchId === where.branchId &&
+              (where.id === undefined || row.id === where.id) &&
+              (where.brandId === undefined ||
+                (row.brandId ?? null) === where.brandId) &&
+              (where.status?.in === undefined ||
+                where.status.in.includes(row.status ?? 'ACTIVE')),
           ) ?? null,
       ),
       // Leitura FRESCA do kill switch: devolve o status da conexao eleita.
@@ -265,6 +273,59 @@ describe('normalizeTrackingUrl', () => {
 describe('normalizeSafeDelivery', () => {
   it('score ausente e null, nunca 0 (zero seria "entrega perigosa")', () => {
     expect(normalizeSafeDelivery({})).toEqual({ score: null });
+  });
+});
+
+describe('ChannelShippingService: entrega de quem tem marca', () => {
+  it('pedido proprio usa o iFood da marca dele, nao o mais antigo da filial', async () => {
+    const { prisma } = buildPrisma({
+      connections: [
+        { ...CONNECTION, id: 'da-outra', brandId: 'outra' },
+        { ...CONNECTION, id: 'da-marca', brandId: 'marca-1' },
+      ],
+      deliveries: [{ ...DELIVERY, orderId: 'pedido-1' }],
+    });
+    prisma.order.findFirst = jest.fn(async () => ({ brandId: 'marca-1' }));
+    const fetchDeliveryQuote = jest.fn(async () => ({ quoteId: 'quote-1' }));
+    const h = buildService(prisma, { fetchDeliveryQuote });
+    await h.service.quote(USER, { deliveryOrderId: 'delivery-1' });
+    expect(prisma.integrationConnection.findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: 'da-marca' }),
+      }),
+    );
+  });
+
+  it('pedido da loja principal nao usa o iFood de uma marca', async () => {
+    const { prisma } = buildPrisma({
+      connections: [{ ...CONNECTION, id: 'da-marca', brandId: 'marca-1' }],
+      deliveries: [{ ...DELIVERY, orderId: 'pedido-1' }],
+    });
+    const h = buildService(prisma, { fetchDeliveryQuote: jest.fn() });
+    await expect(
+      h.service.quote(USER, { deliveryOrderId: 'delivery-1' }),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_SHIPPING_NO_CONNECTION' },
+    });
+  });
+
+  it('pedido proprio chama pelo iFood da marca dele, e sem conexao recusa', async () => {
+    const { prisma } = buildPrisma({
+      connections: [],
+      deliveries: [{ ...DELIVERY, orderId: 'pedido-1' }],
+    });
+    prisma.order.findFirst = jest.fn(async () => ({ brandId: 'marca-1' }));
+    const h = buildService(prisma, { fetchDeliveryQuote: jest.fn() });
+    await expect(
+      h.service.quote(USER, { deliveryOrderId: 'delivery-1' }),
+    ).rejects.toMatchObject({
+      response: { code: 'CHANNEL_SHIPPING_NO_CONNECTION' },
+    });
+    expect(prisma.integrationConnection.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ brandId: 'marca-1' }),
+      }),
+    );
   });
 });
 

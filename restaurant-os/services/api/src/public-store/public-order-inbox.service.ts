@@ -17,6 +17,7 @@ import {
   Prisma,
   PublicOrderPaymentIntent,
   PublicOrderTicketStatus,
+  StorefrontSlugStatus,
   TableSessionStatus,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
@@ -420,16 +421,30 @@ export class PublicOrderInboxService
           .filter((id): id is string => Boolean(id)),
       ),
     ];
-    const brands = ids.length
-      ? await this.prisma.brand.findMany({
-          where: { tenantId, branchId, id: { in: ids } },
-          select: { id: true, name: true },
-        })
-      : [];
+    const [brands, slugs] = ids.length
+      ? await Promise.all([
+          this.prisma.brand.findMany({
+            where: { tenantId, branchId, id: { in: ids } },
+            select: { id: true, name: true },
+          }),
+          this.prisma.branchStorefrontSlug.findMany({
+            where: {
+              tenantId,
+              branchId,
+              brandId: { in: ids },
+              status: StorefrontSlugStatus.ACTIVE,
+            },
+            select: { brandId: true, slug: true },
+          }),
+        ])
+      : [[], []];
     const nameOf = new Map(brands.map((brand) => [brand.id, brand.name]));
+    const slugOf = new Map(slugs.map((row) => [row.brandId, row.slug]));
     return tickets.map((ticket) => ({
       ...ticket,
       brandName: ticket.brandId ? (nameOf.get(ticket.brandId) ?? null) : null,
+      // O link de acompanhamento abre na loja que o cliente conhece.
+      brandSlug: ticket.brandId ? (slugOf.get(ticket.brandId) ?? null) : null,
     }));
   }
 

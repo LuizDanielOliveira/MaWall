@@ -1,3 +1,4 @@
+import { MAIN_STORE_ID, useBrandLens } from "../../lib/brand-lens";
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,6 +20,7 @@ import type { SetupWizardProps } from "./IntegrationSetupCenter";
 /** Configuration uses the existing sealed-secret API; this wizard never activates orders. */
 export function IfoodConnectionWizard({
   brands = [],
+  brandLocked = false,
   draft,
   step,
   pending,
@@ -32,6 +34,9 @@ export function IfoodConnectionWizard({
   onClose,
   onCreate,
 }: SetupWizardProps) {
+  const mainStore = useBrandLens().brands.find(
+    (brand) => brand.id === MAIN_STORE_ID,
+  );
   const { t } = useTranslation();
   const title = useRef<HTMLHeadingElement>(null);
   const k = "integrations.center.";
@@ -153,17 +158,25 @@ export function IfoodConnectionWizard({
                     {t(k + "wizard.brand")}
                     <select
                       value={draft.brandId ?? ""}
+                      disabled={brandLocked}
                       onChange={(event) =>
                         onDraft({ ...draft, brandId: event.target.value })
                       }
                     >
-                      <option value="">{t(k + "wizard.brandNone")}</option>
+                      <option value="">
+                        {mainStore
+                          ? t("shell.brand.ifoodMainOption", { name: mainStore.name })
+                          : t(k + "wizard.brandNone")}
+                      </option>
                       {brands.map((brand) => (
                         <option key={brand.id} value={brand.id}>
                           {brand.name}
                         </option>
                       ))}
                     </select>
+                    {brandLocked ? (
+                      <small>{t("shell.brand.ifoodBrandLocked")}</small>
+                    ) : null}
                   </label>
                 ) : null}
                 <label>

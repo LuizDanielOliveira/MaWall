@@ -106,6 +106,7 @@ const enUSReports: ReportsResource = {
     },
     channels: {
       byBrand: "Sales by brand",
+      salesNote: "Amount entered on the order. Later discounts and refunds are not included.",
       noBrand: "No brand (dining room and counter)",
       brandOrders_one: "{{count}} order",
       brandOrders_other: "{{count}} orders",

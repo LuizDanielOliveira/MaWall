@@ -19,6 +19,7 @@ import {
 } from './storefront-vitrine';
 import {
   assertVitrineArt,
+  assertVitrineBrand,
   assertVitrineEmoji,
   normalizeVitrineText,
   parseVitrineWindow,
@@ -81,8 +82,15 @@ export class StorefrontBannersService {
     const branchId = this.requireBranch(user);
     const scope = { tenantId: user.tenantId, branchId };
 
+    await assertVitrineBrand(this.prisma, scope, dto.brandId);
+
+    // O teto e por loja: uma marca lotada nao tira o espaco da outra.
     const existing = await this.prisma.storefrontBanner.count({
-      where: { tenantId: user.tenantId, branchId },
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        brandId: dto.brandId ?? null,
+      },
     });
     if (existing >= MAX_BANNERS_PER_BRANCH) {
       throw new BadRequestException(
@@ -106,6 +114,7 @@ export class StorefrontBannersService {
       targetKind,
       targetRef: dto.targetRef ?? null,
       allowed: BANNER_TARGET_KINDS,
+      brandId: dto.brandId ?? null,
     });
     const window = parseVitrineWindow({
       startsAt: dto.startsAt,
@@ -180,6 +189,25 @@ export class StorefrontBannersService {
     assertVitrineArt({ imageUrl, gradientKey, emoji });
     assertVitrineEmoji(emoji);
 
+    await assertVitrineBrand(this.prisma, scope, dto.brandId);
+    if (
+      dto.brandId !== undefined &&
+      (dto.brandId ?? null) !== current.brandId
+    ) {
+      const there = await this.prisma.storefrontBanner.count({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          brandId: dto.brandId ?? null,
+        },
+      });
+      if (there >= MAX_BANNERS_PER_BRANCH) {
+        throw new BadRequestException(
+          `A vitrine aceita ate ${MAX_BANNERS_PER_BRANCH} banners. Apague um antes de mover outro.`,
+        );
+      }
+    }
+
     const targetKind = dto.targetKind ?? current.targetKind;
     const targetRef = await resolveVitrineTarget(this.prisma, scope, {
       targetKind,
@@ -193,6 +221,7 @@ export class StorefrontBannersService {
             : current.targetRef
           : dto.targetRef,
       allowed: BANNER_TARGET_KINDS,
+      brandId: dto.brandId === undefined ? current.brandId : dto.brandId,
     });
     const window = parseVitrineWindow({
       startsAt: dto.startsAt,
@@ -323,6 +352,7 @@ export class StorefrontBannersService {
 
 /** O retrato da trilha: o que MUDOU no destaque, sem carimbos de tempo. */
 function auditShape(row: {
+  brandId: string | null;
   eyebrow: string | null;
   title: string;
   subtitle: string | null;
@@ -337,6 +367,7 @@ function auditShape(row: {
   sortOrder: number;
 }) {
   return {
+    brandId: row.brandId,
     eyebrow: row.eyebrow,
     title: row.title,
     subtitle: row.subtitle,

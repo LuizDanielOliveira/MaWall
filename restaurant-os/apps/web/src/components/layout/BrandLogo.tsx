@@ -18,6 +18,25 @@ function initialsOf(name: string) {
 }
 
 /** Logo da marca; sem imagem, ou com imagem quebrada, as iniciais na cor dela. */
+/** As lojas juntas: tres logos e quantas mais ha. */
+export function BrandStack({
+  brands,
+  className = "",
+}: {
+  brands: Array<Pick<StorefrontBrand, "id" | "name" | "logoUrl" | "accentColor">>;
+  className?: string;
+}) {
+  const more = brands.length - 3;
+  return (
+    <span className={`ros-brand-stack ${className}`.trim()}>
+      {brands.slice(0, 3).map((brand) => (
+        <BrandLogo key={brand.id} brand={brand} size={20} ringed />
+      ))}
+      {more > 0 ? <span className="ros-brand-stack__more">+{more}</span> : null}
+    </span>
+  );
+}
+
 export function BrandLogo({
   brand,
   size,
@@ -51,6 +70,8 @@ export function BrandLogo({
           loading="lazy"
           onError={() => setBroken(true)}
         />
+      ) : size < 24 ? (
+        initialsOf(brand.name).slice(0, 1)
       ) : (
         initialsOf(brand.name)
       )}

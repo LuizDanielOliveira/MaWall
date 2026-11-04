@@ -69,12 +69,14 @@ export function useIntegrationReadiness(
    * iFood, funcionando sem passar nada.
    */
   enabled = true,
+  connectionPublicId?: string,
 ): IntegrationReadinessSummary {
   const { can } = usePermissions();
   const canView = can("settings.view");
   const readiness = useQuery({
-    queryKey: ["integrations", "readiness"],
-    queryFn: () => api.integrationReadiness(token as string),
+    queryKey: ["integrations", "readiness", connectionPublicId ?? null],
+    queryFn: () =>
+      api.integrationReadiness(token as string, connectionPublicId),
     enabled: Boolean(token) && canView && enabled,
   });
 

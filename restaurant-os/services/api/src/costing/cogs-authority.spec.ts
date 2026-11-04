@@ -506,7 +506,7 @@ describe('autoridade única de COGS — um custo em todos os pontos de leitura',
    * `cmvReconciliation` explícito no `overview()` — não apagar um dos lados.
    */
   describe('os agregados divergem por escopo e por cobertura', () => {
-    it('(1) products() só enxerga venda com sessão de mesa; o CMV não tem esse recorte', async () => {
+    it('(1) products() conta mesa, conta própria e iFood; só o que foi vendido', async () => {
       let capturedWhere: Record<string, unknown> = {};
       const reports = new ReportsService({
         ...branchRegionalization(),
@@ -524,14 +524,27 @@ describe('autoridade única de COGS — um custo em todos os pontos de leitura',
 
       await reports.products(user, query);
 
-      // A prova do recorte: exige uma conta FECHADA de sessão de mesa. Venda de
-      // balcão (`direct-order.service.ts`) e pedido de canal não passam por
-      // aqui — mas a baixa deles escreve `StockMovement`, que é o CMV.
+      // Antes só a conta de sessão de mesa contava, e balcão, link e iFood sumiam
+      // do relatório de produtos embora a baixa deles escrevesse o CMV. Conta
+      // precisa estar FECHADA; o iFood corta pela criação, porque não fecha conta.
       const orderScope = capturedWhere.order as {
-        session: { bill: Record<string, unknown> };
+        OR: [
+          {
+            origin: { not: string };
+            OR: [
+              { session: { bill: Record<string, unknown> } },
+              { bill: Record<string, unknown> },
+            ];
+          },
+          { origin: string; createdAt: unknown },
+        ];
       };
-      expect(orderScope.session.bill).toBeDefined();
-      expect(orderScope.session.bill.closedAt).toBeDefined();
+      const [comConta, ifood] = orderScope.OR;
+      expect(comConta.OR[0].session.bill.closedAt).toBeDefined();
+      expect(comConta.OR[1].bill.closedAt).toBeDefined();
+      expect(comConta.origin.not).toBe('IFOOD');
+      expect(ifood.origin).toBe('IFOOD');
+      expect(ifood.createdAt).toBeDefined();
     });
 
     it('(2) prato sem receita entra em products() e em NADA no razão do estoque', async () => {

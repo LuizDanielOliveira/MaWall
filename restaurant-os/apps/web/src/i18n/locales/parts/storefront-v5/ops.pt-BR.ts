@@ -8,7 +8,7 @@
 export default {
   panels: {
     marca: {
-      title: "Marca",
+      title: "Nome e logo",
       question: "Como a sua marca aparece?",
       where: "a capa da loja e o link no WhatsApp",
       tabs: { fotos: "Fotos", nomes: "Nomes" },
@@ -252,6 +252,7 @@ export default {
     },
     media: {
       drop: "Solte a imagem aqui ou toque para escolher",
+      dropCover: "Solte a capa ou toque para escolher",
       dropLogo: "Solte o logo ou toque para escolher",
       empty: "Sem imagem",
       chooseFor: "Escolher a imagem: {{label}}",
@@ -270,7 +271,7 @@ export default {
       linkLabel: "Link da imagem",
       linkPlaceholder: "https://… (hospedagem de imagens da conta)",
       offBanner:
-        "O envio de imagens não está ligado nesta conta. As fotos atuais continuam na loja e dá para removê-las; para trocar, peça a ativação da hospedagem de imagens.",
+        "Envio de fotos desligado. As atuais continuam; peça a ativação ao suporte.",
     },
     marca: {
       logoHint: "Quadrada; a loja recorta no círculo. Sem logo: {{initials}}.",
@@ -361,8 +362,8 @@ export default {
     },
     marcas: {
       scope: "Em qual loja vale",
-      scopeBranch: "Só a loja da filial",
-      scopeAll: "Todas as lojas da filial",
+      scopeBranch: "Só a loja principal",
+      scopeAll: "Todas as lojas",
       add: "Nova marca",
       name: "Nome da marca",
       namePlaceholder: "Ex.: Pizza da Vila",
@@ -371,8 +372,8 @@ export default {
       description: "Frase sobre a marca",
       logo: "Logo",
       color: "Cor da loja",
-      colorHint: "Sem cor própria, usa a cor da filial.",
-      colorReset: "Usar a cor da filial",
+      colorHint: "Sem cor própria, usa a cor da loja principal.",
+      colorReset: "Usar a cor da loja principal",
       save: "Salvar marca",
       footer: "Cada marca salva pelo próprio formulário.",
       back: "Marcas",

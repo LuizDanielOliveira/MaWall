@@ -84,10 +84,10 @@ const READINESS_ITEM_KEYS = [
 ];
 
 test("api.ts declares the readiness route exactly as the backend serves it", () => {
-  assert.match(apiSource, /integrationReadiness\(token: string\)/);
+  assert.match(apiSource, /integrationReadiness\(token: string, connection\?: string\)/);
   assert.match(
     apiSource,
-    /apiFetch<IntegrationReadiness>\("\/integrations\/readiness", \{ token \}\)/,
+    /apiFetch<IntegrationReadiness>\("\/integrations\/readiness", \{\s*token,/,
   );
 });
 
@@ -551,8 +551,11 @@ test("the uncertified notice exists in BOTH catalogues", () => {
 test("the header derives stalled state from selected health without an eager readiness query", () => {
   // O checklist consulta sua rota apenas quando o painel iFood esta montado.
   assert.doesNotMatch(center, /useIntegrationReadiness\(/);
-  assert.match(panel, /useIntegrationReadiness\(token\)/);
-  assert.match(readinessLib, /queryKey: \["integrations", "readiness"\]/);
+  assert.match(panel, /useIntegrationReadiness\(token, true, connectionPublicId\)/);
+  assert.match(
+    readinessLib,
+    /queryKey: \["integrations", "readiness", connectionPublicId \?\? null\]/,
+  );
   // O header usa a saude ja carregada da conexao selecionada. Canal que
   // autentica mas nao recebe evento nao pode se anunciar saudavel.
   assert.match(center, /const selectedHealth =\s*health\.data\?\.find/);

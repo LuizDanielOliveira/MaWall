@@ -1394,6 +1394,9 @@ export function OrderDetailPanel({
               #{order.code?.replace(/^#+/, "") ?? shortOrderId(order.id)}
             </span>
             <OrderOriginBadge origin={order.origin} originRef={order.originRef} />
+            {order.brand ? (
+              <span className="order-detail-type">{order.brand.name}</span>
+            ) : null}
             <span className="order-detail-type">
               <TypeIcon size={13} aria-hidden="true" />
               {typeLabel}

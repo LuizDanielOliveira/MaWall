@@ -77,8 +77,13 @@ export type StorefrontEngine = {
   /** Sessao sendo confirmada (troca de filial, refresh): nada grava. */
   transitionBlocked: boolean;
 
-  /** O que esta GRAVADO no servidor. */
+  /**
+   * O que esta GRAVADO, visto da loja em que se esta: dentro de uma marca, o
+   * endereco, as fotos, o "no ar" e a nota sao os dela.
+   */
   data: StorefrontConfig;
+  /** A configuracao da filial, igual para todas as lojas: QR de mesa, por exemplo. */
+  mainData: StorefrontConfig;
   /** O que a tela mostra: gravado + rascunho. */
   view: StorefrontConfig;
   draft: Partial<StorefrontConfigInput>;
@@ -113,6 +118,8 @@ export type StorefrontEngine = {
 
   storeName: string;
   publicLink: string | null;
+  /** O endereco da loja em que se esta: o da marca ativa, ou o da filial. */
+  publicSlug: string | null;
   linkFor: (slug: string) => string;
   accentColor: string | undefined;
 
@@ -137,6 +144,9 @@ export type StorefrontEngine = {
   /** As marcas desta filial; ausente sem permissao ou antes de carregar. */
   brands?: StorefrontBrand[];
   catalog: UseQueryResult<Product[]>;
+  /** Sem o recorte da lente: a previa mostra a marca aberta no editor. */
+  fullCatalog?: UseQueryResult<Product[]>;
+  fullCoupons?: UseQueryResult<CouponListPage>;
   hours: UseQueryResult<StorefrontOpeningHours>;
   loyalty: UseQueryResult<StorefrontLoyalty>;
   coupons: UseQueryResult<CouponListPage>;

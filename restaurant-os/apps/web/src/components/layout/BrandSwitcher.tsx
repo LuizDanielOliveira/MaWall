@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { RestaurantOsMark } from "../../design-system/v2/BrandMark";
 import { useBrandLens } from "../../lib/brand-lens";
 import { brandScopeOfSection } from "../../lib/brand-lens-scope";
-import { BrandLogo } from "./BrandLogo";
+import { BrandLogo, BrandStack } from "./BrandLogo";
 import "./brand-switcher.css";
 
 /** O quadrado do topo da barra lateral: a marca em que voce esta. */
@@ -41,10 +41,12 @@ function BrandTopbarChip({ section }: { section: string }) {
   const lens = useBrandLens();
   const active = lens.activeBrand;
   const name = active?.name ?? t("shell.brand.all");
+  const scope = brandScopeOfSection(section);
   return (
     <button
       type="button"
       className="ros-brand-chip"
+      data-scope={scope}
       aria-haspopup="menu"
       aria-expanded={lens.menuOpen}
       aria-label={t("shell.brand.switchAria", { name })}
@@ -53,17 +55,15 @@ function BrandTopbarChip({ section }: { section: string }) {
       {active ? (
         <BrandLogo brand={active} size={30} />
       ) : (
-        <span className="ros-brand-stack">
-          {lens.brands.slice(0, 3).map((brand) => (
-            <BrandLogo key={brand.id} brand={brand} size={26} ringed />
-          ))}
-        </span>
+        <BrandStack brands={lens.brands} />
       )}
       <span className="ros-brand-chip__text">
         <strong>{name}</strong>
         {active ? (
           <small>
-            {t(`shell.brand.scope.${brandScopeOfSection(section)}`)}
+            {t(`shell.brand.section.${section}`, {
+              defaultValue: t(`shell.brand.scope.${scope}`),
+            })}
           </small>
         ) : null}
       </span>

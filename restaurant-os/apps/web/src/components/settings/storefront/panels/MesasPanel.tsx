@@ -77,8 +77,10 @@ export function MesasPanel() {
       ) : null}
       <StorefrontTablesQrBlock
         token={engine.token}
-        publicLink={engine.publicLink}
-        storeName={engine.storeName}
+        publicLink={
+          engine.mainData.slug ? engine.linkFor(engine.mainData.slug) : null
+        }
+        storeName={engine.branch.data?.name ?? engine.storeName}
         canView={engine.canViewTables}
         canManage={engine.canManageTables}
       />

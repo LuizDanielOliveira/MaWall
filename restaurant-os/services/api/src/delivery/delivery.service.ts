@@ -7208,6 +7208,7 @@ export class DeliveryService {
       lat?: number;
       lng?: number;
       outOfRangeReason?: string;
+      brandId?: string;
       items: Array<{ productId: string; qty: number }>;
     },
   ) {
@@ -7368,6 +7369,7 @@ export class DeliveryService {
       user,
       {
         channel: OrderChannel.DELIVERY,
+        ...(input.brandId ? { brandId: input.brandId } : {}),
         customerName: input.customerName,
         customerPhone: input.phone,
         // O motivo da exceção viaja COM o pedido, não só no log de auditoria:

@@ -42,7 +42,7 @@ export function StoreLinkCompact({ onQr }: { onQr: () => void }) {
   const { t } = useTranslation();
   const engine = useStorefrontEngine();
   const { copied, copy } = useCopy(engine.publicLink);
-  const slug = engine.data.slug;
+  const slug = engine.publicSlug;
   if (!slug || !engine.publicLink) return null;
   return (
     <div className="sfx-link">
@@ -96,7 +96,7 @@ export function StoreLinkButtons({ qr }: { qr?: string | null } = {}) {
   const engine = useStorefrontEngine();
   const { copied, copy } = useCopy(engine.publicLink);
   if (!engine.publicLink) return null;
-  const slug = engine.data.slug;
+  const slug = engine.publicSlug;
   return (
     <div className="sfx-link-buttons">
       <button
@@ -146,7 +146,7 @@ export function StoreLinkButtons({ qr }: { qr?: string | null } = {}) {
 export function StoreQrBox({ qr }: { qr: string | null }) {
   const { t } = useTranslation();
   const engine = useStorefrontEngine();
-  const slug = engine.data.slug;
+  const slug = engine.publicSlug;
   if (!slug) return null;
   return (
     <figure className="sfx-qrbox">
@@ -170,7 +170,7 @@ export function StoreQr() {
   const { t } = useTranslation();
   const engine = useStorefrontEngine();
   const qr = useStoreQr(engine.publicLink);
-  const slug = engine.data.slug;
+  const slug = engine.publicSlug;
   if (!slug || !engine.publicLink) return null;
   return (
     <figure className="sfx-qr">

@@ -1,4 +1,4 @@
-import { useBrandLens } from "../../../lib/brand-lens";
+import { MAIN_STORE_ID, useBrandLens } from "../../../lib/brand-lens";
 import { useTranslation } from "react-i18next";
 import { LoaderCircle, Smartphone, TriangleAlert } from "lucide-react";
 import type { StorefrontPanelId } from "./areas";
@@ -69,18 +69,6 @@ export function StorefrontStage({
       className={`sfx-stage sfx-tone--${area}`}
       aria-labelledby="sfx-area-title"
     >
-      {area === "inicio" && activeBrand ? (
-        <p className="sfx-brand-note">
-          <span>{t("shell.brand.homeShared")}</span>
-          <button
-            type="button"
-            className="sfx-btn sfx-btn--ghost"
-            onClick={() => shell.openPanel("marcas")}
-          >
-            {t("shell.brand.panelEditBrand", { name: activeBrand.name })}
-          </button>
-        </p>
-      ) : null}
       <header className="sfx-ahead">
         <div className="sfx-ahead__text">
           <h2 id="sfx-area-title">
@@ -95,6 +83,20 @@ export function StorefrontStage({
                 : t("storefrontV5.shell.stage.offQuestion")
               : t(`storefrontV5.areas.${area}.question`)}
           </p>
+            {area === "inicio" && activeBrand ? (
+              <p className="sfx-brand-note">
+                <span>{t("shell.brand.homeShared")}</span>
+                {activeBrand.id === MAIN_STORE_ID ? null : (
+                  <button
+                    type="button"
+                    className="sfx-btn sfx-btn--ghost"
+                    onClick={() => shell.openPanel("marca")}
+                  >
+                    {t("shell.brand.panelEditBrand", { name: activeBrand.name })}
+                  </button>
+                )}
+              </p>
+            ) : null}
         </div>
         <div className="sfx-ahead__right">
           {area !== "inicio" ? (

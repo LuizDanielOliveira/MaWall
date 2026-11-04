@@ -1,3 +1,5 @@
+import { realBrandId, useBrandLens } from "../../lib/brand-lens";
+import { productInBrand } from "../../lib/brand-lens-scope";
 import { useSectionPortalTarget } from "../../lib/section-portals";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
@@ -61,9 +63,14 @@ export function NewDeliveryModal({
     queryFn: () => api.products(token, { isActive: true }),
     enabled: Boolean(token),
   });
+  // Dentro de uma marca, o pedido e dela e so oferece o cardapio dela.
+  const { activeBrandId } = useBrandLens();
   const products = useMemo(
-    () => (productsQuery.data ?? []).filter((p) => p.isActive),
-    [productsQuery.data],
+    () =>
+      (productsQuery.data ?? []).filter(
+        (p) => p.isActive && productInBrand(p, activeBrandId),
+      ),
+    [activeBrandId, productsQuery.data],
   );
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -105,6 +112,9 @@ export function NewDeliveryModal({
           address?.outOfRange && overrideReason.trim().length >= 3
             ? overrideReason.trim()
             : undefined,
+        ...(realBrandId(activeBrandId)
+          ? { brandId: realBrandId(activeBrandId) as string }
+          : {}),
         items: Object.entries(qty).map(([productId, q]) => ({
           productId,
           qty: q,

@@ -4,6 +4,8 @@ import {
   CashRegisterStatus,
   DeliveryStatus,
   KitchenTicketStatus,
+  OrderChannel,
+  OrderItemStatus,
   OrderOrigin,
   OrderStatus,
   PaymentChargeRail,
@@ -196,11 +198,9 @@ export class ReportsService {
         where: {
           tenantId: user.tenantId,
           branchId,
-          order: {
-            session: {
-              bill: { ...CLOSED_BILL, closedAt: this.between(range) },
-            },
-          },
+          status: { not: OrderItemStatus.CANCELLED },
+          // So o que esta em conta: e o divisor de `averageItemsPerBill`.
+          order: this.billedOrderWhere(range),
         },
         _sum: { quantity: true },
       }),
@@ -881,9 +881,12 @@ export class ReportsService {
       where: {
         tenantId: user.tenantId,
         branchId,
+        status: { not: OrderItemStatus.CANCELLED },
         order: {
-          ...(query.brandId ? { brandId: query.brandId } : {}),
-          session: { bill: { ...CLOSED_BILL, closedAt: this.between(range) } },
+          ...(query.brandId
+            ? { brandId: query.brandId === 'none' ? null : query.brandId }
+            : {}),
+          ...this.soldOrderWhere(range),
         },
       },
       select: {
@@ -1909,7 +1912,9 @@ export class ReportsService {
         tenantId: user.tenantId,
         branchId,
         createdAt: this.between(range),
-        ...(query.brandId ? { brandId: query.brandId } : {}),
+        ...(query.brandId
+          ? { brandId: query.brandId === 'none' ? null : query.brandId }
+          : {}),
         // Cancelado nao e venda, mas e contado a parte: a taxa de recusa por
         // canal e um numero operacional que o dono precisa ver.
       },
@@ -1944,6 +1949,7 @@ export class ReportsService {
             quantity: true,
             unitPriceCents: true,
             productId: true,
+            cancelledAt: true,
             // `Order` nao tem marco de entrega; quem tem e o item. O pedido so
             // esta pronto quando o ULTIMO item saiu.
             deliveredAt: true,
@@ -2036,12 +2042,29 @@ export class ReportsService {
       string,
       { brandId: string; name: string; orders: number; totalCents: number }
     >();
+    // Pedido de mesa nao grava total: o valor dele esta nos itens. Sem isto, o
+    // salao entrava na contagem e nao no dinheiro. So na mesa: fora dela, total
+    // zero e verdade (cupom de 100%, recompensa do clube).
+    const valorDoPedido = (order: (typeof orders)[number]) =>
+      order.channel === OrderChannel.DINE_IN && !order.totalCents
+        ? order.items
+            .filter((item) => !item.cancelledAt)
+            .reduce((sum, item) => sum + item.quantity * item.unitPriceCents, 0)
+        : order.totalCents;
+
     const semMarca = { orders: 0, totalCents: 0 };
     for (const order of orders) {
-      if (order.status === OrderStatus.CANCELLED) continue;
+      // Rascunho ainda nao foi vendido: e o garcom montando ou o iFood esperando
+      // o aceite.
+      if (
+        order.status === OrderStatus.CANCELLED ||
+        order.status === OrderStatus.DRAFT
+      ) {
+        continue;
+      }
       if (!order.brand) {
         semMarca.orders += 1;
-        semMarca.totalCents += order.totalCents ?? 0;
+        semMarca.totalCents += valorDoPedido(order);
         continue;
       }
       const linha = vendasPorMarca.get(order.brand.id) ?? {
@@ -2051,11 +2074,12 @@ export class ReportsService {
         totalCents: 0,
       };
       linha.orders += 1;
-      linha.totalCents += order.totalCents ?? 0;
+      linha.totalCents += valorDoPedido(order);
       vendasPorMarca.set(order.brand.id, linha);
     }
 
     for (const order of orders) {
+      if (order.status === OrderStatus.DRAFT) continue;
       const bucket = bucketFor(order.origin);
       if (order.status === OrderStatus.CANCELLED) {
         bucket.cancelled += 1;
@@ -2063,7 +2087,7 @@ export class ReportsService {
         continue;
       }
       bucket.orders += 1;
-      bucket.revenueCents += order.totalCents ?? 0;
+      bucket.revenueCents += valorDoPedido(order);
       bucket.channels.set(
         order.channel,
         (bucket.channels.get(order.channel) ?? 0) + 1,
@@ -2128,9 +2152,9 @@ export class ReportsService {
       }
       // So conta o tempo de entrega quando TODOS os itens sairam: um pedido
       // meio entregue nao esta pronto, e mediria rapido demais.
-      const deliveredTimes = order.items.map((item) =>
-        item.deliveredAt ? item.deliveredAt.getTime() : null,
-      );
+      const deliveredTimes = order.items
+        .filter((item) => !item.cancelledAt)
+        .map((item) => (item.deliveredAt ? item.deliveredAt.getTime() : null));
       if (
         deliveredTimes.length > 0 &&
         deliveredTimes.every((at) => at !== null)
@@ -2141,6 +2165,8 @@ export class ReportsService {
       }
 
       for (const item of order.items) {
+        // A receita ja ignora o que foi cancelado: custo e campeoes tambem.
+        if (item.cancelledAt) continue;
         bucket.items += item.quantity;
         bucket.costCents +=
           resolveOrderItemCogs(item).unitCostCents * item.quantity;
@@ -2241,6 +2267,38 @@ export class ReportsService {
         ...row,
         revenueSharePercent: percent(row.revenueCents, totalRevenue),
       })),
+    };
+  }
+
+  /** Pedido em conta fechada no periodo: de mesa, ou a propria do pedido. */
+  private billedOrderWhere(range: Range) {
+    const closedInRange = {
+      ...CLOSED_BILL,
+      closedAt: this.between(range),
+    };
+    return {
+      OR: [{ session: { bill: closedInRange } }, { bill: closedInRange }],
+    };
+  }
+
+  /**
+   * O pedido que conta como vendido no periodo. O iFood corta pela criacao, tenha
+   * conta ou nao: o pre-pago nasce com a dele paga e nunca fecha, e so olhar conta
+   * tiraria dos produtos o que `channels` conta como vendido.
+   */
+  private soldOrderWhere(range: Range) {
+    return {
+      OR: [
+        {
+          origin: { not: OrderOrigin.IFOOD },
+          ...this.billedOrderWhere(range),
+        },
+        {
+          origin: OrderOrigin.IFOOD,
+          createdAt: this.between(range),
+          status: { notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED] },
+        },
+      ],
     };
   }
 

@@ -121,10 +121,18 @@ const ON_BRAND_CANDIDATES = ["#1c0d07", "#ffffff", "#000000"] as const;
  * escolhida pela filial continua exatamente a mesma — o que muda e a tinta por
  * cima dela, e so onde ela estava ilegivel.
  */
-export function onBrandAccessible(color: Rgb): string {
+export function onBrandAccessible(color: Rgb, alsoOn: Rgb = color): string {
+  // `alsoOn`: o mesmo texto fica sobre o tom forte (hover), e ambar passa na base
+  // e reprova nele se a tinta for medida so numa das duas.
   for (const candidate of ON_BRAND_CANDIDATES) {
     const parsed = parseHex(candidate);
-    if (parsed && contrastRatio(parsed, color) >= 4.5) return candidate;
+    if (
+      parsed &&
+      contrastRatio(parsed, color) >= 4.5 &&
+      contrastRatio(parsed, alsoOn) >= 4.5
+    ) {
+      return candidate;
+    }
   }
   // Inalcancavel: preto contra qualquer cor passa dos 4,5:1 sempre que o branco
   // nao passa. O `return` existe para o tipo, nao para o caso.
@@ -139,7 +147,7 @@ function accentBlock(base: Rgb): string {
     `--ros-brand-action: ${toHex(base)}`,
     `--ros-brand-strong: ${toHex(strong)}`,
     `--ros-brand-soft: ${toHex(soft)}`,
-    `--ros-on-brand: ${onBrandAccessible(base)}`,
+    `--ros-on-brand: ${onBrandAccessible(base, strong)}`,
     `--ros-focus-color: ${toHex(base)}`,
     `--ros-highlight: ${rgba(base, 0.14)}`,
     `--ros-shadow-brand: ${rgba(base, 0.3)}`,
@@ -154,8 +162,8 @@ function accentBlock(base: Rgb): string {
     `--accent: ${toHex(base)}`,
     `--accent-strong: ${toHex(strong)}`,
     `--accent-soft: ${toHex(soft)}`,
-    `--on-accent: ${onBrandAccessible(base)}`,
-    `--accent-contrast: ${onBrandAccessible(base)}`,
+    `--on-accent: ${onBrandAccessible(base, strong)}`,
+    `--accent-contrast: ${onBrandAccessible(base, strong)}`,
     `--warm: ${toHex(base)}`,
     `--warm-soft: ${toHex(soft)}`,
   ].join("; ");

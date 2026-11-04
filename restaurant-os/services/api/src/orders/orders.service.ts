@@ -316,7 +316,9 @@ export class OrdersService {
       branchId,
       ...statusFilter,
       ...(query.origin ? { origin: query.origin } : {}),
-      ...(query.brandId ? { brandId: query.brandId } : {}),
+      ...(query.brandId
+        ? { brandId: query.brandId === 'none' ? null : query.brandId }
+        : {}),
       ...(query.connectionPublicId
         ? {
             channelLink: {
@@ -3501,7 +3503,9 @@ export class OrdersService {
       branchId,
       ...statusFilter,
       ...(query.origin ? { origin: query.origin } : {}),
-      ...(query.brandId ? { brandId: query.brandId } : {}),
+      ...(query.brandId
+        ? { brandId: query.brandId === 'none' ? null : query.brandId }
+        : {}),
       ...(query.connectionPublicId
         ? {
             channelLink: {

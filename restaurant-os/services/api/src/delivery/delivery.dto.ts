@@ -146,6 +146,11 @@ export class DeliveryItemDto {
 }
 
 export class CreateDeliveryDto {
+  /** A entrega lancada de dentro de uma marca sai com ela. */
+  @IsOptional()
+  @IsUUID()
+  brandId?: string;
+
   @IsString()
   @MinLength(2)
   @MaxLength(120)

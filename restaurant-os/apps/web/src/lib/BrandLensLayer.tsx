@@ -7,11 +7,18 @@ import { ensureLocalePart } from "../i18n";
 
 // Os textos do assistente chegam junto com ele: nenhum quadro com chave crua.
 const NewBrandWizard = lazy(async () => {
-  const [module] = await Promise.all([
-    import("../components/brands/NewBrandWizard"),
-    ensureLocalePart("brands"),
-  ]);
-  return { default: module.NewBrandWizard };
+  try {
+    const [module] = await Promise.all([
+      import("../components/brands/NewBrandWizard"),
+      ensureLocalePart("brands"),
+      // O campo de foto e o da Loja publica: vem com o texto e o estilo dele.
+      ensureLocalePart("storefrontV5"),
+      import("../components/settings/storefront/storefront-panels.css"),
+    ]);
+    return { default: module.NewBrandWizard };
+  } catch {
+    return { default: (() => null) as never };
+  }
 });
 
 /** O que aparece por cima do painel: a onda da troca, o menu e o assistente. */
@@ -20,29 +27,16 @@ export function BrandLensLayer({
   anchor,
   canViewReports,
   wizardOpen,
-  onTextReady,
   onCloseWizard,
 }: {
   token: string;
   anchor: HTMLElement | null;
   canViewReports: boolean;
   wizardOpen: boolean;
-  onTextReady: () => void;
   onCloseWizard: () => void;
 }) {
   const client = useQueryClient();
   const lens = useBrandLens();
-
-  useEffect(() => {
-    let current = true;
-    void ensureLocalePart("brands").then(() => {
-      if (current) onTextReady();
-    });
-    return () => {
-      current = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // A animacao responde so a troca feita pela pessoa: trocar de tela nao passa aqui.
   const played = useRef(lens.switchCount);

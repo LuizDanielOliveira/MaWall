@@ -104,7 +104,7 @@ export function OverviewSection({
   onGoToAlerts: () => void;
   onFocusTable: (tableId: string) => void;
 }) {
-  const { activeBrandId } = useBrandLens();
+  const { enabled: brandLensOn } = useBrandLens();
   const { t } = useTranslation();
   const floorKnown = sourceStates.floor === "ready";
   const cashKnown = sourceStates.cash === "ready";
@@ -397,6 +397,11 @@ export function OverviewSection({
       className="ros-overview-root ros-cascade"
       aria-busy={Object.values(sourceStates).some((state) => state === "loading")}
     >
+      {brandLensOn ? (
+        <Suspense fallback={null}>
+          <BrandDayStrip />
+        </Suspense>
+      ) : null}
       <section className={`ros-overview-opening is-${stateTone}`} aria-labelledby="ros-overview-title">
         <div className="ros-overview-opening-copy">
           <div className="ros-overview-opening-topline">
@@ -532,12 +537,6 @@ export function OverviewSection({
           })}
         </ol>
       </section>
-
-      {activeBrandId ? (
-        <Suspense fallback={null}>
-          <BrandDayStrip />
-        </Suspense>
-      ) : null}
 
       <section className="ros-overview-section" aria-labelledby="ros-overview-facts-title">
         <header className="ros-overview-section-head">

@@ -681,6 +681,7 @@ export class StoreCustomerPasswordService {
       user.tenantId,
       user.branchId ?? null,
       account.preferredBranchId,
+      account.id,
     );
     const origin = this.storefrontOrigin();
     const token = randomBytes(32).toString('base64url');
@@ -759,9 +760,30 @@ export class StoreCustomerPasswordService {
     tenantId: string,
     staffBranchId: string | null,
     preferredBranchId: string | null,
+    accountId: string,
   ): Promise<string> {
     for (const branchId of [staffBranchId, preferredBranchId]) {
       if (!branchId) continue;
+      // O link volta para a loja onde o cliente comprou por ultimo.
+      const lastTicket = await this.prisma.publicOrderTicket.findFirst({
+        where: { tenantId, branchId, storeCustomerAccountId: accountId },
+        orderBy: { createdAt: 'desc' },
+        select: { brandId: true },
+      });
+      const brandSlug = lastTicket?.brandId
+        ? await this.prisma.branchStorefrontSlug.findFirst({
+            where: {
+              tenantId,
+              branchId,
+              brandId: lastTicket.brandId,
+              status: StorefrontSlugStatus.ACTIVE,
+              // Marca fora do ar responde 404: o link cai na loja principal.
+              brand: { isActive: true },
+            },
+            select: { slug: true },
+          })
+        : null;
+      if (brandSlug) return brandSlug.slug;
       const row = await this.prisma.branchStorefrontSlug.findFirst({
         where: {
           tenantId,
