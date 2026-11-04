@@ -150,9 +150,8 @@ describe('alerta de loja do iFood que parou de ser lida', () => {
   it('so conta execucao que chegou ao GET', async () => {
     const { check, prisma } = build({ lastPoll: {} });
     await check();
-    const args = prisma.integrationSyncRun.findFirst.mock.calls[0] as unknown as [
-      { where: { lastPollAt: unknown } },
-    ];
+    const args = prisma.integrationSyncRun.findFirst.mock
+      .calls[0] as unknown as [{ where: { lastPollAt: unknown } }];
     expect(args[0].where.lastPollAt).toEqual({ not: null });
   });
 

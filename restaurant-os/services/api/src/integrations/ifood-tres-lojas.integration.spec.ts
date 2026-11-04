@@ -788,52 +788,59 @@ describe('tres lojas do iFood na mesma filial (banco real)', () => {
     );
   });
 
-  ti('pedido que falha na leitura nao leva o outro, marca a conexao e entra quando o iFood volta', async () => {
-    const pilot = build();
-    await linkAll(pilot);
-    const helena = store('helena');
-    const failing = { ...helena, orderRef: `${helena.orderRef}-falha` };
-    pilot.ifood.place(helena.merchant, failing.orderRef, orderDetail(failing));
-    pilot.ifood.place(helena.merchant, helena.orderRef, orderDetail(helena));
-    pilot.ifood.detailFailing.add(failing.orderRef);
-    await poll(pilot, helena);
+  ti(
+    'pedido que falha na leitura nao leva o outro, marca a conexao e entra quando o iFood volta',
+    async () => {
+      const pilot = build();
+      await linkAll(pilot);
+      const helena = store('helena');
+      const failing = { ...helena, orderRef: `${helena.orderRef}-falha` };
+      pilot.ifood.place(
+        helena.merchant,
+        failing.orderRef,
+        orderDetail(failing),
+      );
+      pilot.ifood.place(helena.merchant, helena.orderRef, orderDetail(helena));
+      pilot.ifood.detailFailing.add(failing.orderRef);
+      await poll(pilot, helena);
 
-    await scheduler(() => pilot.sync.processPending(10));
+      await scheduler(() => pilot.sync.processPending(10));
 
-    let orders = await ordersByRef();
-    expect(orders.get(helena.orderRef)?.brandId).toBe(helena.brandId);
-    expect(orders.has(failing.orderRef)).toBe(false);
-    const acks = pilot.ifood
-      .callsTo('events/acknowledgment')
-      .map((call) => ackedIds(call.body));
-    expect(acks).toEqual([[`evt-${helena.orderRef}`]]);
-    const connection = () =>
-      prisma.integrationConnection.findFirstOrThrow({
-        where: { tenantId, id: helena.connectionId },
-        select: { status: true, lastErrorCode: true },
+      let orders = await ordersByRef();
+      expect(orders.get(helena.orderRef)?.brandId).toBe(helena.brandId);
+      expect(orders.has(failing.orderRef)).toBe(false);
+      const acks = pilot.ifood
+        .callsTo('events/acknowledgment')
+        .map((call) => ackedIds(call.body));
+      expect(acks).toEqual([[`evt-${helena.orderRef}`]]);
+      const connection = () =>
+        prisma.integrationConnection.findFirstOrThrow({
+          where: { tenantId, id: helena.connectionId },
+          select: { status: true, lastErrorCode: true },
+        });
+      expect(await connection()).toEqual({
+        status: IntegrationConnectionStatus.DEGRADED,
+        lastErrorCode: 'IFOOD_ORDER_FETCH_FAILED',
       });
-    expect(await connection()).toEqual({
-      status: IntegrationConnectionStatus.DEGRADED,
-      lastErrorCode: 'IFOOD_ORDER_FETCH_FAILED',
-    });
 
-    // Voltou: passada a espera da releitura, o pedido entra na marca certa e a
-    // conexao fica saudavel de novo.
-    pilot.ifood.detailFailing.delete(failing.orderRef);
-    await pilot.adapter.orderReads.clearMiss(
-      helena.connectionId,
-      failing.orderRef,
-    );
-    await poll(pilot, helena, { soon: true });
-    await scheduler(() => pilot.sync.processPending(10));
+      // Voltou: passada a espera da releitura, o pedido entra na marca certa e a
+      // conexao fica saudavel de novo.
+      pilot.ifood.detailFailing.delete(failing.orderRef);
+      await pilot.adapter.orderReads.clearMiss(
+        helena.connectionId,
+        failing.orderRef,
+      );
+      await poll(pilot, helena, { soon: true });
+      await scheduler(() => pilot.sync.processPending(10));
 
-    orders = await ordersByRef();
-    expect(orders.get(failing.orderRef)?.brandId).toBe(helena.brandId);
-    expect(await connection()).toEqual({
-      status: IntegrationConnectionStatus.ACTIVE,
-      lastErrorCode: null,
-    });
-  });
+      orders = await ordersByRef();
+      expect(orders.get(failing.orderRef)?.brandId).toBe(helena.brandId);
+      expect(await connection()).toEqual({
+        status: IntegrationConnectionStatus.ACTIVE,
+        lastErrorCode: null,
+      });
+    },
+  );
 
   ti('cancelamento que chega em uma loja so mexe no pedido dela', async () => {
     const pilot = build();

@@ -2586,24 +2586,27 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     // Nada lido e nada a confirmar: o erro sobe como sempre, a conexao precisa
     // contar a falha. Havendo o que confirmar (cancelamento de pedido conhecido,
     // disputa com prazo), isso nao pode esperar o pedido que falhou.
-    if (reads.failed && records.length === 0 && acknowledgeTokens.length === 0) {
+    if (
+      reads.failed &&
+      records.length === 0 &&
+      acknowledgeTokens.length === 0
+    ) {
       throw reads.failed;
     }
     // Quem fica sem ler volta no proximo polling, sem erro na execucao: o codigo
     // vai para a conexao, senao o log seria o unico rastro.
-    const failedCode =
-      (reads.failed as { code?: unknown } | null)?.code ?? null;
+    const failedWith = (reads.failed as { code?: unknown } | null)?.code;
+    const failedCode = typeof failedWith === 'string' ? failedWith : null;
     const partialReadCode =
-      typeof failedCode === 'string'
-        ? failedCode
-        : reads.waiting > 0
-          ? 'IFOOD_ORDER_FETCH_FAILED'
-          : cutByBudget > 0
-            ? 'IFOOD_PULL_PARTIAL'
-            : null;
+      failedCode ??
+      (reads.waiting > 0
+        ? 'IFOOD_ORDER_FETCH_FAILED'
+        : cutByBudget > 0
+          ? 'IFOOD_PULL_PARTIAL'
+          : null);
     if (cutByBudget > 0 || reads.failures > 0) {
       this.logger.warn(
-        `ifood_pull_partial connection=${context.connectionId} read=${records.length} cutByBudget=${cutByBudget} failedReads=${reads.failures} lastError=${String(failedCode ?? 'none')}`,
+        `ifood_pull_partial connection=${context.connectionId} read=${records.length} cutByBudget=${cutByBudget} failedReads=${reads.failures} lastError=${failedCode ?? 'none'}`,
       );
     }
 
