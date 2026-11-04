@@ -69,6 +69,7 @@ import {
   CHANNEL_GRANT_EXPIRING,
   CHANNEL_ORDER_HELD,
   CHANNEL_POLLING_FAILING,
+  CHANNEL_POLLING_SILENT,
   CHANNEL_TOKEN_REFRESH_FAILING,
   DELIVERY_INCIDENT_UNATTENDED,
   DELIVERY_PAYMENT_PENDING,
@@ -109,6 +110,14 @@ import {
   type IfoodGrantSourceField,
 } from '../integrations/ifood-production-grant-expiry';
 import { IfoodProductionDenied } from '../integrations/ifood-production-policy';
+import {
+  channelPollingSilence,
+  channelSyncIntervalSeconds,
+  eventDeliveryMode,
+  webhookFallbackIntervalSeconds,
+  WEBHOOK_HEALTH_WINDOW_MS,
+} from '../integrations/channel-polling-cadence';
+import { channelPollingBlock } from '../integrations/channel-account-quiesce';
 import { IfoodMisuseMetricsService } from '../integrations/ifood-misuse-metrics.service';
 import { isSecretVaultError } from '../secrets/master-key.provider';
 import { SecretResolverService } from '../secrets/secret-resolver.service';
@@ -596,7 +605,8 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           await this.checkWaitlist(ctx, settings, now, claim);
           await this.checkChannelIntegration(ctx, now, claim);
           await this.checkChannelOrdersHeld(ctx, now, claim);
-          await this.checkIfoodGrantExpiry(ctx, now, claim);
+          const noGrant = await this.checkIfoodGrantExpiry(ctx, now, claim);
+          await this.checkChannelPollingSilence(ctx, now, claim, noGrant);
           await this.checkIfoodApiMisuse(ctx, now, claim);
           await this.checkIdempotencyPressure(ctx, claim);
           await this.checkPrintFeedUnattended(ctx, now, claim);
@@ -1261,7 +1271,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     now: Date,
     claim: BranchScanClaim,
   ) {
-    const connections = await this.prisma.integrationConnection.findMany({
+    const rows = await this.prisma.integrationConnection.findMany({
       where: {
         // tenantId/branchId LITERAIS, nao `...ctx`. O gate de escopo de tenant
         // le o TEXTO dos argumentos e nao enxerga spread — com o espalhamento a
@@ -1277,8 +1287,9 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           ],
         },
       },
-      select: { id: true, displayName: true, status: true },
+      select: { id: true, displayName: true, brandId: true, status: true },
     });
+    const connections = await this.withStoreName(ctx, rows);
 
     const degraded: string[] = [];
     for (const connection of connections) {
@@ -1365,7 +1376,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     now: Date,
     claim: BranchScanClaim,
   ) {
-    const connections = await this.prisma.integrationConnection.findMany({
+    const rows = await this.prisma.integrationConnection.findMany({
       where: {
         // Literais (nao spread): a catraca de escopo de tenant le o texto.
         tenantId: ctx.tenantId,
@@ -1378,8 +1389,14 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           ],
         },
       },
-      select: { id: true, displayName: true, executionRevision: true },
+      select: {
+        id: true,
+        displayName: true,
+        brandId: true,
+        executionRevision: true,
+      },
     });
+    const connections = await this.withStoreName(ctx, rows);
     const since = new Date(
       now.getTime() - CHANNEL_ORDER_HELD_WINDOW_MIN * 60_000,
     );
@@ -1517,8 +1534,8 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     now: Date,
     claim: BranchScanClaim,
   ) {
-    if (!this.isProduction() || !this.ifoodOrdersEnabled()) return;
-    const connections = await this.prisma.integrationConnection.findMany({
+    if (!this.isProduction() || !this.ifoodOrdersEnabled()) return [];
+    const rows = await this.prisma.integrationConnection.findMany({
       where: {
         // Literais (nao spread): a catraca de escopo de tenant le o texto.
         tenantId: ctx.tenantId,
@@ -1534,12 +1551,14 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       select: {
         id: true,
         displayName: true,
+        brandId: true,
         secretRef: true,
         config: true,
         adapterVersion: true,
         executionRevision: true,
       },
     });
+    const connections = await this.withStoreName(ctx, rows);
     const expiring: string[] = [];
     const expired: string[] = [];
     for (const connection of connections) {
@@ -1717,6 +1736,165 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     }
     await this.resolveStaleAlerts(claim, [CHANNEL_GRANT_EXPIRING], expiring);
     await this.resolveStaleAlerts(claim, [CHANNEL_GRANT_EXPIRED], expired);
+    return expired;
+  }
+
+  /**
+   * A LOJA QUE PAROU DE SER LIDA SEM DAR ERRO (04/11/2026). Ver
+   * `CHANNEL_POLLING_SILENT`.
+   *
+   * Fica de fora o silencio que ja tem explicacao: autorizacao vencida (o alerta
+   * dela ja diz a causa; dois avisos para o mesmo problema so confundem) e conta
+   * cortada, em que o polling parou de proposito.
+   */
+  private async checkChannelPollingSilence(
+    ctx: Ctx,
+    now: Date,
+    claim: BranchScanClaim,
+    withoutGrant: readonly string[],
+  ) {
+    const silent: string[] = [];
+    const reading = this.isProduction()
+      ? this.ifoodOrdersEnabled()
+      : (this.config.get<string>('INTEGRATION_SYNC_ENABLED') ??
+          process.env.INTEGRATION_SYNC_ENABLED) === 'true';
+    const rows = reading
+      ? await this.prisma.integrationConnection.findMany({
+          where: {
+            // Literais (nao spread): a catraca de escopo de tenant le o texto.
+            tenantId: ctx.tenantId,
+            branchId: ctx.branchId,
+            provider: 'ifood',
+            status: {
+              in: [
+                IntegrationConnectionStatus.ACTIVE,
+                IntegrationConnectionStatus.DEGRADED,
+              ],
+            },
+          },
+          select: {
+            id: true,
+            displayName: true,
+            brandId: true,
+            config: true,
+            webhookSecretRef: true,
+          },
+        })
+      : [];
+    const tenant =
+      rows.length > 0
+        ? await this.prisma.tenant.findUnique({
+            where: { id: ctx.tenantId },
+            select: { lifecycleStatus: true },
+          })
+        : null;
+    if (!channelPollingBlock(tenant?.lifecycleStatus)) {
+      for (const connection of await this.withStoreName(ctx, rows)) {
+        if (withoutGrant.includes(connection.id)) continue;
+        const [recent, grant, webhookAlive] = await Promise.all([
+          // So conta execucao que chegou ao GET. Sem o filtro, a que morre antes
+          // dele (plano sem a capacidade, por exemplo) parecia leitura recente
+          // a cada 30 s, e o alerta nunca disparava.
+          this.prisma.integrationSyncRun.findFirst({
+            where: {
+              tenantId: ctx.tenantId,
+              branchId: ctx.branchId,
+              connectionId: connection.id,
+              stream: 'orders',
+              lastPollAt: { not: null },
+            },
+            orderBy: { createdAt: 'desc' },
+            select: { lastPollAt: true },
+          }),
+          this.isProduction()
+            ? this.prisma.integrationProductionGrant.findFirst({
+                where: {
+                  tenantId: ctx.tenantId,
+                  branchId: ctx.branchId,
+                  connectionId: connection.id,
+                  provider: 'ifood',
+                  module: 'ORDERS',
+                  revokedAt: null,
+                },
+                orderBy: [{ grantedAt: 'desc' }, { id: 'asc' }],
+                select: { grantedAt: true },
+              })
+            : null,
+          // A mesma conta do agendador: webhook mudo faz o polling voltar a 30 s.
+          connection.webhookSecretRef &&
+          eventDeliveryMode(connection.config) === 'WEBHOOK'
+            ? this.prisma.integrationWebhookReceipt.findFirst({
+                where: {
+                  tenantId: ctx.tenantId,
+                  connectionId: connection.id,
+                  receivedAt: {
+                    gte: new Date(now.getTime() - WEBHOOK_HEALTH_WINDOW_MS),
+                  },
+                },
+                select: { id: true },
+              })
+            : null,
+        ]);
+        const silence = channelPollingSilence({
+          lastPollAt: recent?.lastPollAt ?? null,
+          liveSince: grant?.grantedAt ?? null,
+          now,
+          intervalSeconds: webhookAlive
+            ? Math.max(
+                channelSyncIntervalSeconds(),
+                webhookFallbackIntervalSeconds(),
+              )
+            : channelSyncIntervalSeconds(),
+        });
+        if (!silence) continue;
+        silent.push(connection.id);
+        await this.upsertAlert(claim, {
+          ...ctx,
+          type: CHANNEL_POLLING_SILENT,
+          severity: silence.critical
+            ? AlertSeverity.CRITICAL
+            : AlertSeverity.WARNING,
+          // A marca no titulo: o sino so mostra o titulo, e com tres lojas o dono
+          // precisa saber qual parou sem abrir nada.
+          title: `iFood sem ler pedidos: ${connection.displayName}`,
+          message: `${connection.displayName}: faz ${formatElapsed(
+            Math.floor(silence.silentMs / 60_000),
+          )} que os pedidos desta loja não são lidos. Pedidos novos não chegam e o iFood pode fechar a loja. Se continuar, acione o suporte.`,
+          entity: 'IntegrationConnection',
+          entityId: connection.id,
+          metadata: { silentSeconds: Math.floor(silence.silentMs / 1_000) },
+        });
+      }
+    }
+    await this.resolveStaleAlerts(claim, [CHANNEL_POLLING_SILENT], silent);
+  }
+
+  /**
+   * O nome que a mensagem usa para a loja (04/11/2026). Com marcas na filial, o
+   * nome da conexao nao diz de qual loja ela e: o dono le "iFood Sorocaba" e nao
+   * sabe qual das tres parou. Sem marcas, nada muda.
+   */
+  private async withStoreName<
+    T extends { displayName: string; brandId?: string | null },
+  >(ctx: Ctx, connections: T[]): Promise<T[]> {
+    if (connections.length === 0) return connections;
+    const brands = await this.prisma.brand.findMany({
+      where: { tenantId: ctx.tenantId, branchId: ctx.branchId },
+      select: { id: true, name: true },
+    });
+    if (brands.length === 0) return connections;
+    const nameOf = new Map(brands.map((brand) => [brand.id, brand.name]));
+    return connections.map((connection) => {
+      const store = connection.brandId
+        ? nameOf.get(connection.brandId)
+        : 'Loja principal';
+      return store
+        ? {
+            ...connection,
+            displayName: `${store} · ${connection.displayName}`,
+          }
+        : connection;
+    });
   }
 
   /**
@@ -1834,7 +2012,7 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     claim: BranchScanClaim,
   ) {
     if (!this.ifoodMisuse) return;
-    const connections = await this.prisma.integrationConnection.findMany({
+    const rows = await this.prisma.integrationConnection.findMany({
       where: {
         // Literais (nao spread) pelo mesmo motivo de checkChannelIntegration:
         // a catraca de escopo de tenant le o texto dos argumentos.
@@ -1851,12 +2029,14 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
       select: {
         id: true,
         displayName: true,
+        brandId: true,
         lastSuccessfulSyncAt: true,
         lastErrorCode: true,
         config: true,
         secretRef: true,
       },
     });
+    const connections = await this.withStoreName(ctx, rows);
 
     // AS CONEXOES DA MESMA APLICACAO, EM TODAS AS FILIAIS DO TENANT.
     //

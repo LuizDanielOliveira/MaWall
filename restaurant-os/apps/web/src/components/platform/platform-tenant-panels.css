@@ -212,3 +212,20 @@
 .pt-ifood-row .pt-ifood-probe,
 .pt-ifood-row .pt-ifood-confirmed { border-block-start: 2px solid var(--ros-border-strong); padding-block-start: 6px; }
 .pt-ifood-row .pt-ifood-waiver-check { grid-template-columns: auto 1fr; align-items: center; font-size: 0.6875rem; font-weight: 600; text-transform: none; }
+
+/* Marca da loja na linha: rotulo neutro, o estado continua na borda esquerda. */
+.pt-ifood-store { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.pt-ifood-row > header .pt-ifood-brand { padding: 1px 7px; border: 1px solid var(--ros-border); border-radius: 999px; color: var(--ros-text); font-size: 0.625rem; font-weight: 700; overflow-wrap: anywhere; }
+
+/* Renovar todas desta conta (04/11/2026): previa e resultado por linha, na
+   propria tela. Borda da esquerda = desfecho, como na linha da loja. */
+.pt-ifood-renew-group { display: grid; grid-column: 1 / -1; gap: 6px; min-width: 0; }
+.pt-ifood-renew-group > strong { font-size: 0.6875rem; }
+.pt-ifood-renew-title { grid-column: 1 / -1; font-size: 0.75rem; }
+.pt-ifood-renew-lines { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.pt-ifood-renew-lines li { display: grid; gap: 2px; min-width: 0; padding: 7px 9px; border: 1px solid var(--ros-border); border-inline-start: 3px solid var(--ros-border-strong); border-radius: 8px; background: var(--ros-surface); font-size: 0.6875rem; overflow-wrap: anywhere; }
+.pt-ifood-renew-lines li.is-renewed { border-inline-start-color: var(--ros-success); }
+.pt-ifood-renew-lines li.is-skipped { border-inline-start-color: var(--ros-warning); }
+.pt-ifood-renew-lines li.is-failed { border-inline-start-color: var(--ros-danger); }
+.pt-ifood-renew-lines small { color: var(--ros-text-soft); font-size: 0.625rem; line-height: 1.45; }
+.pt-ifood-renew-all .pt-admin-actions { grid-column: 1 / -1; }

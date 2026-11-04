@@ -1070,6 +1070,11 @@ export function OrdersCenter({
         (order) => (order.brandId ?? MAIN_STORE_ID) === activeBrandId,
       )
     : null;
+  // O que corre contra o prazo do parceiro vem antes da conta geral: e o que a
+  // lista recortada nao pode esconder.
+  const awaitingElsewhere = awaitingOfBrand
+    ? (awaitingQuery.data?.items.length ?? 0) - awaitingOfBrand.length
+    : 0;
   const disputesOfBrand = activeBrandId
     ? openDisputes.filter(
         (dispute) => (dispute.brandId ?? MAIN_STORE_ID) === activeBrandId,
@@ -1570,13 +1575,18 @@ export function OrdersCenter({
           onRefresh={() => void refresh()}
         />
       </header>
-      {brandLens.activeBrand && otherBrandOrders > 0 ? (
-        <p className="orders-brand-strip">
+      {brandLens.activeBrand && (awaitingElsewhere > 0 || otherBrandOrders > 0) ? (
+        <p className={`orders-brand-strip${awaitingElsewhere > 0 ? " is-urgent" : ""}`}>
           <span>
-            {t("shell.brand.ordersElsewhere", {
-              name: brandLens.activeBrand.name,
-              count: otherBrandOrders,
-            })}
+            {awaitingElsewhere > 0
+              ? t("shell.brand.awaitingElsewhere", {
+                  name: brandLens.activeBrand.name,
+                  count: awaitingElsewhere,
+                })
+              : t("shell.brand.ordersElsewhere", {
+                  name: brandLens.activeBrand.name,
+                  count: otherBrandOrders,
+                })}
           </span>
           <button type="button" onClick={() => brandLens.selectBrand(null)}>
             {t("shell.brand.seeAll")}

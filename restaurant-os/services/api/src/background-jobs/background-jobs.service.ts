@@ -288,6 +288,19 @@ interface DeadLetterResolutionLock {
   assertOwned: () => Promise<void>;
 }
 
+/**
+ * A faixa pode pedir mais vagas que a concorrencia global, nunca mais que o pool:
+ * e a mesma reserva de 2 conexoes que o env.schema cobra da global.
+ */
+export function laneConcurrencyWithinPool(
+  requested: number,
+  databasePoolSize: number,
+): number {
+  return Number.isSafeInteger(databasePoolSize) && databasePoolSize > 2
+    ? Math.min(requested, databasePoolSize - 2)
+    : 1;
+}
+
 @Injectable()
 export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(BackgroundJobsService.name);
@@ -3150,7 +3163,27 @@ return 0
           ),
         )
       : Number.NaN;
-    if (Number.isSafeInteger(specific) && specific > 0) return specific;
+    if (Number.isSafeInteger(specific) && specific > 0) {
+      const allowed = laneConcurrencyWithinPool(
+        specific,
+        Number(
+          this.config.get<number | string>('DATABASE_POOL_SIZE') ??
+            process.env.DATABASE_POOL_SIZE ??
+            10,
+        ),
+      );
+      if (allowed < specific) {
+        this.logger.warn(
+          JSON.stringify({
+            event: 'background_lane_concurrency_capped',
+            lane,
+            requested: specific,
+            allowed,
+          }),
+        );
+      }
+      return allowed;
+    }
     return this.config.get<number>('BACKGROUND_JOBS_CONCURRENCY', 3);
   }
 

@@ -11,7 +11,7 @@ import {
   ArrowLeft,
   CornerUpLeft,
   KeyRound,
-  LockKeyhole,
+  Lock,
   TriangleAlert,
   X,
 } from "lucide-react";
@@ -576,7 +576,7 @@ function StopFacts({
             data-code={codeLocked ? "locked" : "waiting"}
           >
             {codeLocked ? (
-              <LockKeyhole size={12} aria-hidden="true" />
+              <Lock size={12} aria-hidden="true" />
             ) : (
               <KeyRound size={12} aria-hidden="true" />
             )}

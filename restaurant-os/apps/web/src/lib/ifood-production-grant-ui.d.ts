@@ -1,4 +1,7 @@
-import type { PlatformIfoodProductionOverview } from "./api";
+import type {
+  PlatformIfoodProductionOverview,
+  PlatformIfoodRenewalPlanLine,
+} from "./api";
 
 export const GRANT_MAX_DAYS: number;
 export const GRANT_EVIDENCE_MIN: number;
@@ -25,3 +28,10 @@ export function grantRowState(
   >,
   now: Date,
 ): GrantRowState;
+export function grantRenewalGroups(
+  plan: PlatformIfoodRenewalPlanLine[] | undefined,
+  expiresAt?: string | null,
+): {
+  renew: PlatformIfoodRenewalPlanLine[];
+  skip: PlatformIfoodRenewalPlanLine[];
+};

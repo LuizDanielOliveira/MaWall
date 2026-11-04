@@ -26,6 +26,8 @@ export default {
       ordersElsewhere_one: "Vendo só {{name}} · {{count}} pedido em outras marcas",
       ordersElsewhere_other: "Vendo só {{name}} · {{count}} pedidos em outras marcas",
       seeAll: "Ver todos",
+      awaitingElsewhere_one: "Vendo só {{name}} · {{count}} pedido esperando aceite em outra marca",
+      awaitingElsewhere_other: "Vendo só {{name}} · {{count}} pedidos esperando aceite em outras marcas",
       reportBrand: "Mostrando só {{name}}.",
       reportWhole: "Este relatório soma todas as marcas.",
       dayTitle: "Hoje em {{name}}",

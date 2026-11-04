@@ -529,7 +529,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // refinar campanhas; +1 BOUNDED_TELEMETRY, atribuicao por tracking + CAS.
   // Remover somente essas seis assinaturas do grafo atual reproduz o pin
   // anterior 2ba454e8...: 418/329/89/0, sem alterar politicas preexistentes.
-  total: 431,
+  // +1 em `total` e `required` (04/11/2026): "Renovar todas desta conta",
+  // `POST /platform/tenants/:tenantId/integrations/ifood-production-grants/renew-all`,
+  // `execution: 'domain'` justificada em `CRITICAL_COMMAND_ROUTES`. Medido:
+  // 431 + 1 = 432, 339 + 1 = 340; sha repinado.
+  total: 432,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -590,11 +594,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // PagBank Connect (31/10/2026): +3 required (desvincular, dados do titular,
   // escolha por metodo) e +2 skips (link READ_ONLY_POST, webhook
   // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
-  required: 339,
+  required: 340,
   explicitSkip: 92,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '177e4df241ddaa41fb0bd9001ba84b269d637306efa4c660cf0fe743861aec6c',
+  sha256: '305e543bdefb14bee6eb6e5a38d54efbe9c1ae137caaf18d85f4c3490ff4b9af',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -801,6 +805,11 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /channel-reviews/live/:externalId/answer': 'channel-review.live-answer',
   'POST /platform/outbox/notifications/dispose':
     'outbox.notification-disposition',
+  // Cada linha tem a propria transacao: sob o recibo HTTP da classe, todas
+  // entrariam numa so, e a falha de uma desfaria as outras. A identidade e do
+  // grant vivo, que a linha renova ou recusa, sem nunca emitir outro.
+  'POST /platform/tenants/:tenantId/integrations/ifood-production-grants/renew-all':
+    'integration-platform.renew-all-ifood-orders',
   // Claim duravel antes da Focus; falha apos envio nunca pode fazer rollback
   // do claim e liberar reenvio do email pela mesma chave.
   'POST /fiscal/documents/:documentId/email': 'fiscal.email',

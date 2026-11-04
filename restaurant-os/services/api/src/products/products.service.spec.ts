@@ -245,6 +245,17 @@ describe('ProductsService menu rules', () => {
    * prato — e ate agora ela parava no cardapio local enquanto o marketplace
    * continuava vendendo.
    */
+  it('a lista traz etiquetas e meio a meio: o editor devolve o que recebeu ao salvar', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const { service } = createService({ product: { findMany } });
+    await service.findAll(user as never, {});
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({ tags: true, builderKind: true }),
+      }),
+    );
+  });
+
   describe('propagacao do 86 manual para os canais', () => {
     function availabilityHarness(isAvailable: boolean) {
       const tx = {

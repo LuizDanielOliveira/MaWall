@@ -409,6 +409,7 @@ describe('iFood production Orders/Events boundary', () => {
         integrationConnection: {
           updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         },
+        integrationSyncRun: { findMany: jest.fn().mockResolvedValue([]) },
       };
       const audit = { createWithin: jest.fn() };
       const service = new IfoodProductionGrantsService(

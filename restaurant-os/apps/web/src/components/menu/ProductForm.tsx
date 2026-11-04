@@ -232,8 +232,10 @@ function ProductFormEditor({
 
     const saved = await onSave({
       name: name.trim(),
-      tags,
-      builderKind,
+      // Produto de uma lista antiga nao traz estes dois: mandar o padrao apagaria
+      // as etiquetas e desfaria o meio a meio que o formulario nunca viu.
+      ...(!product || product.tags !== undefined ? { tags } : {}),
+      ...(!product || product.builderKind !== undefined ? { builderKind } : {}),
       description: description.trim() || null,
       categoryId: categoryId || null,
       kitchenStationId: stationId || null,

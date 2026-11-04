@@ -80,6 +80,7 @@ describe('vencimento do grant de producao do iFood (varredura)', () => {
       });
     const prisma = {
       integrationConnection: { findMany },
+      brand: { findMany: jest.fn().mockResolvedValue([]) },
       integrationProductionGrant: { findFirst },
     };
 

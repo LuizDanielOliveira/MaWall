@@ -90,7 +90,10 @@ describe('uso indevido da API do iFood (varredura)', () => {
     const createMany = jest
       .fn<Promise<{ count: number }>, [{ data: Linha[] }]>()
       .mockResolvedValue({ count: 0 });
-    const prisma = { integrationConnection: { findMany } };
+    const prisma = {
+      integrationConnection: { findMany },
+      brand: { findMany: jest.fn().mockResolvedValue([]) },
+    };
 
     const misuse = {
       snapshot: jest.fn((connectionId: string) =>

@@ -1,4 +1,4 @@
-import { AlertTriangle, FileQuestion, LoaderCircle, LockKeyhole } from "lucide-react";
+import { AlertTriangle, FileQuestion, LoaderCircle, Lock } from "lucide-react";
 import type { ReactNode } from "react";
 
 type DialogStateKind = "loading" | "empty" | "error" | "restricted" | "disabled";
@@ -7,8 +7,8 @@ const ICONS = {
   loading: LoaderCircle,
   empty: FileQuestion,
   error: AlertTriangle,
-  restricted: LockKeyhole,
-  disabled: LockKeyhole,
+  restricted: Lock,
+  disabled: Lock,
 } as const;
 
 export function DialogState({

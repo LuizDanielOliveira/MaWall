@@ -218,6 +218,7 @@ describe('conditional package route boundary', () => {
     ]);
     for (const method of [
       'grantIfoodOrders',
+      'renewAllIfoodOrders',
       'revokeIfoodOrders',
       'importEnvironmentSecret',
     ] as const) {

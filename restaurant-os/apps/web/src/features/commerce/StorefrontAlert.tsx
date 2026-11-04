@@ -30,6 +30,7 @@ import {
 } from "./order-alarm";
 import "./storefront-alert.css";
 import { useOperationalChangeMotion } from "../../ui/use-operational-change-motion";
+import { useBrandLens } from "../../lib/brand-lens";
 
 type Props = {
   token: string | null;
@@ -561,11 +562,15 @@ export function StorefrontAlert({
     setAnswered((previous) => [...previous, ...waiting.map((call) => call.id)]);
   }, [waiting]);
 
+  // A chamada toca para qualquer marca, mas a lista segue a marca ativa: sem sair
+  // dela, "Ver pedidos" abria uma lista em que o pedido chamado nao aparece.
+  const { activeBrandId, selectBrand } = useBrandLens();
   const openInbox = useCallback(() => {
     void unlockAudio();
     answerAll();
+    if (activeBrandId) selectBrand(null);
     onOpenInbox();
-  }, [answerAll, onOpenInbox]);
+  }, [activeBrandId, answerAll, onOpenInbox, selectBrand]);
 
   // So as fontes que FALHARAM: repetir a saudavel de graca e inocuo, mas
   // esconderia no log de rede qual das duas estava fora do ar.

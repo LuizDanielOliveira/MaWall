@@ -9,8 +9,10 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
+  apiFetch,
   type PlatformIfoodProductionOverview,
   type PlatformIfoodProductionModule,
+  type PlatformIfoodRenewAllResult,
 } from "../../lib/api";
 import {
   formatDateTime as formatCanonicalDateTime,
@@ -18,6 +20,7 @@ import {
 } from "@restaurant-os/money-core";
 import {
   grantNeedsWaiver,
+  grantRenewalGroups,
   grantRowState,
   grantDefaultExpiryDate,
   grantExpiryIso,
@@ -42,6 +45,8 @@ type Draft = {
   waiverReason: string;
 };
 
+type RenewAllDraft = { date: string; reason: string };
+
 /**
  * PEDIDOS DO IFOOD: O GRANT POR LOJA (25/09/2026).
  *
@@ -59,6 +64,10 @@ type Draft = {
  * conexao, e a primeira leitura de eventos confirma a autorizacao
  * (`merchantAuthorizationConfirmedAt`). Renovar sob um grant que ja tem a
  * confirmacao nao pede outra nem manda waiver: e a regra do servidor.
+ *
+ * 04/11: uma conta com varias marcas tem uma loja por marca, e a linha diz de
+ * qual marca e. "Renovar todas desta conta" renova os grants vivos de uma vez:
+ * a previa e o resultado vem do servidor e aparecem aqui, linha a linha.
  */
 export function PlatformTenantIfoodOrdersPanel({
   token,
@@ -81,6 +90,11 @@ export function PlatformTenantIfoodOrdersPanel({
   const [revoking, setRevoking] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [revokeReason, setRevokeReason] = useState("");
+  const [renewAllDraft, setRenewAllDraft] = useState<RenewAllDraft | null>(
+    null,
+  );
+  const [renewAllResult, setRenewAllResult] =
+    useState<PlatformIfoodRenewAllResult | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -160,10 +174,59 @@ export function PlatformTenantIfoodOrdersPanel({
     },
     onError: fail,
   });
-  const busy = issue.isPending || revoke.isPending;
+  // Fora do objeto `api`, que viaja no pacote inicial: so este console chama a
+  // rota. O servidor verifica uma loja por vez no iFood, por isso o prazo maior.
+  const renewAll = useMutation({
+    mutationFn: (input: RenewAllDraft) =>
+      apiFetch<PlatformIfoodRenewAllResult>(
+        `/platform/tenants/${encodeURIComponent(tenantId)}/integrations/ifood-production-grants/renew-all`,
+        {
+          method: "POST",
+          token,
+          body: {
+            expiresAt: grantExpiryIso(input.date),
+            reason: input.reason.trim(),
+          },
+          timeoutMs: 60_000,
+        },
+      ),
+    onSuccess: (result) => {
+      setRenewAllDraft(null);
+      setRenewAllResult(result);
+      setError(null);
+      void refresh();
+    },
+    // O prazo do cliente pode vencer com o servidor ainda renovando: a tela
+    // rele o quadro para mostrar a validade que ficou, e repetir nao duplica.
+    onError: (value) => {
+      fail(value);
+      void refresh();
+    },
+  });
+  const busy = issue.isPending || revoke.isPending || renewAll.isPending;
+
+  function openRenewAll() {
+    setIssuing(null);
+    setDraft(null);
+    setRevoking(null);
+    setRevokeReason("");
+    setNotice(null);
+    setError(null);
+    setRenewAllResult(null);
+    // Depois de uma rodada incompleta, a mesma data: e ela que faz quem ja
+    // renovou ficar de fora e a nova rodada chegar nas lojas que faltaram.
+    setRenewAllDraft(
+      renewAllResult?.incomplete && renewAll.variables
+        ? renewAll.variables
+        : { date: grantDefaultExpiryDate(new Date()), reason: "" },
+    );
+    // A previa precisa do quadro de agora, nao do que a tela leu ha pouco.
+    void query.refetch();
+  }
 
   function openIssue(connection: Connection) {
     setRevoking(null);
+    setRenewAllDraft(null);
     setIssuing(connection.publicId);
     setError(null);
     // Renovar repete a evidencia do grant vivo; o dono ajusta o que mudou.
@@ -210,6 +273,43 @@ export function PlatformTenantIfoodOrdersPanel({
   const textReady = (value: string) =>
     value.trim().length >= GRANT_EVIDENCE_MIN &&
     value.length <= GRANT_EVIDENCE_MAX;
+  const renewalPlan = query.data.renewalPlan ?? [];
+  const renewalGroups = grantRenewalGroups(
+    renewalPlan,
+    renewAllDraft ? grantExpiryIso(renewAllDraft.date) : null,
+  );
+  /** O nome da marca vem do servidor; a loja sem marca so existe com marcas. */
+  const brandLabel = (store: {
+    brandName?: string | null;
+    mainStore?: boolean;
+  }) =>
+    store.brandName ??
+    (store.mainStore ? t("platformPage.tenant.ifoodOrders.mainStore") : null);
+  const lineTitle = (line: {
+    displayName: string;
+    brandName?: string | null;
+    mainStore?: boolean;
+    module: PlatformIfoodProductionModule;
+  }) => (
+    <strong>
+      {[
+        line.displayName,
+        brandLabel(line),
+        t(`platformPage.tenant.ifoodOrders.modules.${line.module}`),
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    </strong>
+  );
+  const skipReason = (code: string | null) =>
+    t(`platformPage.tenant.ifoodOrders.renewAll.reasons.${code}`, {
+      defaultValue: t(
+        "platformPage.tenant.ifoodOrders.renewAll.reasons.unknown",
+        {
+          code,
+        },
+      ),
+    });
 
   return (
     <section className="pt-panel" aria-labelledby="pt-ifood-orders-title">
@@ -273,6 +373,200 @@ export function PlatformTenantIfoodOrdersPanel({
         </p>
       )}
 
+      {renewalPlan.length > 0 && !renewAllDraft && (
+        <div className="pt-admin-actions">
+          <button type="button" disabled={busy} onClick={openRenewAll}>
+            <RefreshCcw size={13} />
+            {t("platformPage.tenant.ifoodOrders.renewAll.open")}
+          </button>
+        </div>
+      )}
+
+      {renewAllDraft && (
+        <form
+          className="pt-admin-form pt-ifood-renew-all"
+          aria-labelledby="pt-ifood-renew-all-title"
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            renewAll.mutate(renewAllDraft);
+          }}
+        >
+          <strong
+            id="pt-ifood-renew-all-title"
+            className="pt-ifood-renew-title"
+          >
+            {t("platformPage.tenant.ifoodOrders.renewAll.title")}
+          </strong>
+          <p className="pt-form-note">
+            {t("platformPage.tenant.ifoodOrders.renewAll.intro")}
+          </p>
+          <div className="pt-ifood-renew-group">
+            <strong>
+              {renewalGroups.renew.length > 0
+                ? t("platformPage.tenant.ifoodOrders.renewAll.willRenew", {
+                    count: renewalGroups.renew.length,
+                  })
+                : t("platformPage.tenant.ifoodOrders.renewAll.nothing")}
+            </strong>
+            <ul className="pt-ifood-renew-lines">
+              {renewalGroups.renew.map((line) => (
+                <li
+                  key={`${line.publicId}:${line.module}`}
+                  className="is-renewed"
+                >
+                  {lineTitle(line)}
+                  <small>
+                    {t("platformPage.tenant.ifoodOrders.renewAll.valid", {
+                      date: line.expiresAt ? formatDate(line.expiresAt) : "",
+                    })}
+                  </small>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {renewalGroups.skip.length > 0 && (
+            <div className="pt-ifood-renew-group">
+              <strong>
+                {t("platformPage.tenant.ifoodOrders.renewAll.willSkip", {
+                  count: renewalGroups.skip.length,
+                })}
+              </strong>
+              <ul className="pt-ifood-renew-lines">
+                {renewalGroups.skip.map((line) => (
+                  <li
+                    key={`${line.publicId}:${line.module}`}
+                    className="is-skipped"
+                  >
+                    {lineTitle(line)}
+                    <small>{skipReason(line.code)}</small>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <label>
+            {t("platformPage.tenant.ifoodOrders.form.expires")}
+            <input
+              type="date"
+              value={renewAllDraft.date}
+              min={grantDefaultExpiryDate(now, 1)}
+              max={grantDefaultExpiryDate(now)}
+              required
+              onChange={(event) =>
+                setRenewAllDraft({
+                  ...renewAllDraft,
+                  date: event.target.value,
+                })
+              }
+            />
+          </label>
+          <p className="pt-form-note">
+            {t("platformPage.tenant.ifoodOrders.form.expiresHint", {
+              days: GRANT_MAX_DAYS,
+            })}
+          </p>
+          <label className="is-wide">
+            {t("platformPage.tenant.ifoodOrders.renewAll.reason")}
+            <textarea
+              value={renewAllDraft.reason}
+              maxLength={GRANT_EVIDENCE_MAX}
+              placeholder={t(
+                "platformPage.tenant.ifoodOrders.renewAll.reasonPlaceholder",
+              )}
+              required
+              onChange={(event) =>
+                setRenewAllDraft({
+                  ...renewAllDraft,
+                  reason: event.target.value,
+                })
+              }
+            />
+          </label>
+          <p className="pt-form-note">
+            {t("platformPage.tenant.ifoodOrders.renewAll.checkNote")}
+          </p>
+          <div className="pt-admin-actions">
+            <button
+              type="submit"
+              disabled={
+                busy ||
+                renewalGroups.renew.length === 0 ||
+                !renewAllDraft.date ||
+                !textReady(renewAllDraft.reason)
+              }
+            >
+              {renewAll.isPending
+                ? t("platformPage.tenant.ifoodOrders.renewAll.sending")
+                : t("platformPage.tenant.ifoodOrders.renewAll.submit", {
+                    count: renewalGroups.renew.length,
+                  })}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setRenewAllDraft(null)}
+            >
+              {t("platformPage.tenant.ifoodOrders.form.cancel")}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {renewAllResult && (
+        <section
+          className="pt-admin-form pt-ifood-renew-all"
+          aria-labelledby="pt-ifood-renew-result-title"
+          role="status"
+        >
+          <strong
+            id="pt-ifood-renew-result-title"
+            className="pt-ifood-renew-title"
+          >
+            {t("platformPage.tenant.ifoodOrders.renewAll.resultTitle")}
+          </strong>
+          <p className="pt-form-note">
+            {t("platformPage.tenant.ifoodOrders.renewAll.resultSummary", {
+              ...renewAllResult.totals,
+            })}
+          </p>
+          {renewAllResult.incomplete && (
+            <p className="pt-inline-error">
+              {t("platformPage.tenant.ifoodOrders.renewAll.incomplete")}
+            </p>
+          )}
+          <div className="pt-ifood-renew-group">
+            <ul className="pt-ifood-renew-lines">
+              {renewAllResult.lines.map((line) => (
+                <li
+                  key={`${line.publicId}:${line.module}`}
+                  className={`is-${line.outcome.toLowerCase()}`}
+                >
+                  {lineTitle(line)}
+                  <small>
+                    {line.outcome === "RENEWED"
+                      ? t("platformPage.tenant.ifoodOrders.renewAll.renewed", {
+                          date: line.expiresAt
+                            ? formatDate(line.expiresAt)
+                            : "",
+                        })
+                      : line.outcome === "FAILED"
+                        ? t("platformPage.tenant.ifoodOrders.renewAll.failed", {
+                            code: line.code,
+                          })
+                        : skipReason(line.code)}
+                  </small>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="pt-admin-actions">
+            <button type="button" onClick={() => setRenewAllResult(null)}>
+              {t("platformPage.tenant.ifoodOrders.renewAll.close")}
+            </button>
+          </div>
+        </section>
+      )}
+
       {connections.length === 0 ? (
         <div className="pt-empty">
           <ShieldCheck size={20} />
@@ -305,13 +599,17 @@ export function PlatformTenantIfoodOrdersPanel({
                 draft.waiverReason.trim().length >= GRANT_WAIVER_REASON_MIN &&
                 draft.waiverReason.length <= GRANT_EVIDENCE_MAX,
               );
+            const brand = brandLabel(connection);
             return (
               <li
                 key={connection.publicId}
                 className={`pt-ifood-row is-${state}`}
               >
                 <header>
-                  <strong>{connection.displayName}</strong>
+                  <div className="pt-ifood-store">
+                    <strong>{connection.displayName}</strong>
+                    {brand && <span className="pt-ifood-brand">{brand}</span>}
+                  </div>
                   <span>
                     {connection.branchName ?? connection.branchId} ·{" "}
                     {connection.status}
@@ -406,6 +704,7 @@ export function PlatformTenantIfoodOrdersPanel({
                       onClick={() => {
                         setIssuing(null);
                         setDraft(null);
+                        setRenewAllDraft(null);
                         setRevokeReason("");
                         setRevoking(grant.id);
                       }}

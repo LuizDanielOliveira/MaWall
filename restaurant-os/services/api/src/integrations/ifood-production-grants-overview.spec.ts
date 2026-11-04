@@ -286,6 +286,47 @@ describe('IfoodProductionGrantsService.overview', () => {
     expect(row.grant?.merchantProbeWaiver).toBeNull();
   });
 
+  /*
+   * 04/11/2026 — uma loja por marca. A linha diz de qual marca e; sem marca, numa
+   * filial com marcas, e a loja principal; filial sem marcas segue como antes.
+   */
+  it.each([
+    [
+      'conexao de uma marca',
+      {
+        brand: { name: 'Dom Vitorio' },
+        branch: { name: 'Sorocaba', _count: { brands: 2 } },
+      },
+      { brandName: 'Dom Vitorio', mainStore: false },
+    ],
+    [
+      'conexao sem marca em filial com marcas',
+      { brand: null, branch: { name: 'Sorocaba', _count: { brands: 2 } } },
+      { brandName: null, mainStore: true },
+    ],
+    [
+      'filial sem marcas',
+      { brand: null, branch: { name: 'Sorocaba', _count: { brands: 0 } } },
+      { brandName: null, mainStore: false },
+    ],
+  ])('%s', async (_label, overrides, expected) => {
+    const { service, prisma } = build({
+      connections: [connection(overrides)],
+    });
+    const [row] = (await service.overview('tenant-1', NOW)).connections;
+    expect(row).toMatchObject(expected);
+    expect(prisma.integrationConnection.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({
+          brand: { select: { name: true } },
+          branch: {
+            select: { name: true, _count: { select: { brands: true } } },
+          },
+        }) as unknown,
+      }),
+    );
+  });
+
   it('so le conexoes iFood da conta pedida', async () => {
     const { service, prisma } = build({ connections: [] });
     await service.overview('tenant-9', NOW);
