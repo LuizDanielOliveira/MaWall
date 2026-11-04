@@ -653,6 +653,117 @@ test("the preview groups come from the server's verdict on each line", () => {
   );
 });
 
+test("a date that would shorten a grant moves the line out of the renewal, and the same date has nothing to do", () => {
+  const plan = [
+    renewalLine("pub-1", "Vinte dias", {
+      expiresAt: "2026-11-24T12:00:00.000Z",
+    }),
+    renewalLine("pub-2", "Na data", { expiresAt: "2026-11-05T02:59:00.000Z" }),
+    renewalLine("pub-3", "Curta", { expiresAt: "2026-11-05T02:58:00.000Z" }),
+    renewalLine("pub-4", "Sem grant", {
+      expiresAt: null,
+      code: "NO_LIVE_GRANT",
+    }),
+  ];
+  const { renew, skip } = grantRenewalGroups(plan, "2026-11-05T02:59:00.000Z");
+  assert.deepEqual(
+    renew.map((line) => line.displayName),
+    ["Curta"],
+  );
+  assert.deepEqual(
+    skip.map((line) => [line.displayName, line.code]),
+    [
+      ["Vinte dias", "WOULD_SHORTEN_EXPIRY"],
+      ["Na data", "ALREADY_AT_EXPIRY"],
+      ["Sem grant", "NO_LIVE_GRANT"],
+    ],
+  );
+  // Sem data escolhida, ou com data ilegivel, nao ha o que comparar.
+  assert.equal(grantRenewalGroups(plan, "").renew.length, 3);
+  assert.equal(grantRenewalGroups(plan, "amanha").renew.length, 3);
+});
+
+test("the preview follows the chosen date, and the submit counts only what still renews", async () => {
+  const farAhead = new Date(Date.now() + 25 * 86_400_000).toISOString();
+  const subject = await panel({
+    platformIfoodProductionGrants: () => ({
+      ...overview(),
+      renewalPlan: [
+        renewalLine("pub-2", "Loja com grant", { expiresAt: farAhead }),
+      ],
+    }),
+  });
+  try {
+    await click(renewAllButton(subject));
+    const form = subject.view.element.querySelector("form.pt-ifood-renew-all");
+    await input(form.querySelector("textarea"), REASON_TYPED);
+    // A data padrao vai alem da validade atual: a linha renova.
+    assert.equal(form.querySelector('button[type="submit"]').disabled, false);
+    await input(
+      form.querySelector('input[type="date"]'),
+      grantDefaultExpiryDate(new Date(), 1),
+    );
+    assert.ok(
+      form.textContent.includes("renewAll.reasons.WOULD_SHORTEN_EXPIRY"),
+    );
+    assert.equal(form.querySelector('button[type="submit"]').disabled, true);
+  } finally {
+    await subject.cleanup();
+  }
+});
+
+test("an incomplete round says to click again, and clicking again keeps the date and the reason", async () => {
+  const subject = await panel({
+    platformIfoodProductionGrants: () => withRenewalPlan(),
+    apiFetch: (_path, { body }) => ({
+      generatedAt: NOW.toISOString(),
+      expiresAt: body.expiresAt,
+      totals: { renewed: 1, skipped: 2, failed: 0 },
+      incomplete: true,
+      lines: [
+        {
+          ...renewalLine("pub-2", "Loja com grant"),
+          outcome: "RENEWED",
+          expiresAt: body.expiresAt,
+        },
+        {
+          ...renewalLine("pub-2", "Loja com grant", {
+            module: "REVIEW",
+            code: "TIME_BUDGET_EXHAUSTED",
+          }),
+          outcome: "SKIPPED",
+          expiresAt: null,
+        },
+      ],
+    }),
+  });
+  try {
+    await click(renewAllButton(subject));
+    const form = subject.view.element.querySelector("form.pt-ifood-renew-all");
+    const date = grantDefaultExpiryDate(new Date(), 10);
+    await input(form.querySelector('input[type="date"]'), date);
+    await input(form.querySelector("textarea"), REASON_TYPED);
+    await click(form.querySelector('button[type="submit"]'));
+    await waitFor(() =>
+      subject.view.element.querySelector("section.pt-ifood-renew-all"),
+    );
+    const result = subject.view.element.querySelector(
+      "section.pt-ifood-renew-all",
+    );
+    assert.ok(result.textContent.includes("renewAll.incomplete"));
+    assert.ok(
+      result.textContent.includes("renewAll.reasons.TIME_BUDGET_EXHAUSTED"),
+    );
+
+    await click(renewAllButton(subject));
+    const again = subject.view.element.querySelector("form.pt-ifood-renew-all");
+    assert.equal(again.querySelector('input[type="date"]').value, date);
+    assert.equal(again.querySelector("textarea").value, REASON_TYPED);
+  } finally {
+    await subject.cleanup();
+  }
+});
+
 test("each store shows its brand; no brand in a branch with brands is the main store; no brands shows nothing new", async () => {
   const data = overview();
   data.connections[1].brandName = "Dom Vitorio";
@@ -904,7 +1015,7 @@ test("every skip code the server can send has copy in both languages, and each n
     )
     .match(/'[A-Z_]+'/g)
     .map((code) => code.slice(1, -1));
-  assert.equal(declared.length, 9);
+  assert.equal(declared.length, 13);
   for (const locale of ["pt-BR", "en-US"]) {
     const copy = loadComponent(`i18n/locales/parts/${locale}.platform.ts`)
       .default.platformPage.tenant.ifoodOrders;

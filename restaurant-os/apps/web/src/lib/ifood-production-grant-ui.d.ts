@@ -30,6 +30,7 @@ export function grantRowState(
 ): GrantRowState;
 export function grantRenewalGroups(
   plan: PlatformIfoodRenewalPlanLine[] | undefined,
+  expiresAt?: string | null,
 ): {
   renew: PlatformIfoodRenewalPlanLine[];
   skip: PlatformIfoodRenewalPlanLine[];

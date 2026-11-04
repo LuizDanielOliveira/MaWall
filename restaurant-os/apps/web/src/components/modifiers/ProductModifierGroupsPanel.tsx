@@ -202,8 +202,10 @@ function ProductGroupsEditor({
   );
   const builderReady = explicitBuilderGroupsReady(shownGroups);
   const selectionComplete = selectedGroups.length === selectedIds.length;
+  // Meio a meio antigo, sem grupo de papel declarado: o servidor aceita, e travar
+  // aqui impediria ate adicionar uma borda.
   const builderReadyToSave =
-    product.builderKind !== "HALF_AND_HALF" || builderReady;
+    product.builderKind !== "HALF_AND_HALF" || builderReady || !explicitBuilder;
 
   return (
     <section className="product-modifier-panel">

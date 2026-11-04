@@ -431,6 +431,8 @@ const ptBRPlatform = {
           resultTitle: "Resultado da renovação",
           resultSummary:
             "Renovadas: {{renewed}} · De fora: {{skipped}} · Com falha: {{failed}}",
+          incomplete:
+            "Não deu tempo de passar por todas as lojas. Clique em Renovar todas de novo para continuar.",
           renewed: "Renovada. Vale até {{date}}.",
           failed: "Falhou ({{code}}). Esta autorização não mudou.",
           close: "Fechar",
@@ -452,6 +454,13 @@ const ptBRPlatform = {
               "O iFood recusa a consulta de lojas: falta a confirmação do dono na linha da loja.",
             IFOOD_PRODUCTION_MANAGEMENT_PROBE_REQUIRED:
               "Gestão exige a consulta de lojas, que o iFood recusa nesta conexão.",
+            IFOOD_MERCHANT_NOT_AUTHORIZED:
+              "O iFood disse que a loja não autorizou o app. Confira no Portal e renove pela linha da loja.",
+            WOULD_SHORTEN_EXPIRY:
+              "Já vale além da data escolhida: renovar encurtaria a validade.",
+            ALREADY_AT_EXPIRY: "Já vale até a data escolhida. Nada a fazer.",
+            TIME_BUDGET_EXHAUSTED:
+              "Não deu tempo nesta rodada e nada mudou aqui. Clique de novo.",
             unknown: "Ficou de fora ({{code}}).",
           },
         },

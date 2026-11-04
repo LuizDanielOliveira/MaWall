@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useRef } from "react";
-import { BrandElsewhereStrip } from "../components/layout/BrandElsewhereStrip";
 import { BrandMenu } from "../components/layout/BrandMenu";
 import { useBrandLens } from "./brand-lens";
 import { playBrandSwitch } from "./brand-switch-motion";
@@ -59,7 +58,6 @@ export function BrandLensLayer({
               canViewReports={canViewReports}
             />
           ) : null}
-          {lens.activeBrandId ? <BrandElsewhereStrip token={token} /> : null}
         </div>
       ) : null}
       {wizardOpen ? (

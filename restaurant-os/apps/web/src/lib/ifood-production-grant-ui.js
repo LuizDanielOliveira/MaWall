@@ -76,10 +76,18 @@ export function grantRowState(connection, now) {
 
 /**
  * A previa de "Renovar todas desta conta": o que vai renovar e o que fica de
- * fora. Quem decide cada linha e o servidor (`renewalPlan`, `code` nulo = renova).
+ * fora. Quem decide cada linha e o servidor (`renewalPlan`, `code` nulo = renova);
+ * so a data e daqui, porque o quadro nao conhece a que o dono vai escolher. A
+ * mesma conta de `ifoodRenewalExpirySkip`, e o servidor a repete ao confirmar.
  */
-export function grantRenewalGroups(plan) {
-  const lines = plan ?? [];
+export function grantRenewalGroups(plan, expiresAt) {
+  const next = expiresAt ? new Date(expiresAt).getTime() : Number.NaN;
+  const lines = (plan ?? []).map((line) => {
+    if (line.code || !line.expiresAt || Number.isNaN(next)) return line;
+    const current = new Date(line.expiresAt).getTime();
+    if (next < current) return { ...line, code: "WOULD_SHORTEN_EXPIRY" };
+    return next === current ? { ...line, code: "ALREADY_AT_EXPIRY" } : line;
+  });
   return {
     renew: lines.filter((line) => !line.code),
     skip: lines.filter((line) => line.code),

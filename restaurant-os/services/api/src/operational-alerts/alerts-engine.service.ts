@@ -115,6 +115,7 @@ import {
   channelSyncIntervalSeconds,
   eventDeliveryMode,
   webhookFallbackIntervalSeconds,
+  WEBHOOK_HEALTH_WINDOW_MS,
 } from '../integrations/channel-polling-cadence';
 import { channelPollingBlock } from '../integrations/channel-account-quiesce';
 import { IfoodMisuseMetricsService } from '../integrations/ifood-misuse-metrics.service';
@@ -1790,16 +1791,20 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
     if (!channelPollingBlock(tenant?.lifecycleStatus)) {
       for (const connection of await this.withStoreName(ctx, rows)) {
         if (withoutGrant.includes(connection.id)) continue;
-        const [recent, grant] = await Promise.all([
+        const [recent, grant, webhookAlive] = await Promise.all([
+          // So conta execucao que chegou a ler. Sem o filtro, a que morre antes
+          // do GET (plano sem a capacidade, por exemplo) parecia leitura recente
+          // a cada 30 s, e o alerta nunca disparava.
           this.prisma.integrationSyncRun.findFirst({
             where: {
               tenantId: ctx.tenantId,
               branchId: ctx.branchId,
               connectionId: connection.id,
               stream: 'orders',
+              lastPollAt: { not: null },
             },
             orderBy: { createdAt: 'desc' },
-            select: { lastPollAt: true, startedAt: true, createdAt: true },
+            select: { lastPollAt: true },
           }),
           this.isProduction()
             ? this.prisma.integrationProductionGrant.findFirst({
@@ -1815,21 +1820,31 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
                 select: { grantedAt: true },
               })
             : null,
+          // A mesma conta do agendador: webhook mudo faz o polling voltar a 30 s.
+          connection.webhookSecretRef &&
+          eventDeliveryMode(connection.config) === 'WEBHOOK'
+            ? this.prisma.integrationWebhookReceipt.findFirst({
+                where: {
+                  tenantId: ctx.tenantId,
+                  connectionId: connection.id,
+                  receivedAt: {
+                    gte: new Date(now.getTime() - WEBHOOK_HEALTH_WINDOW_MS),
+                  },
+                },
+                select: { id: true },
+              })
+            : null,
         ]);
         const silence = channelPollingSilence({
-          lastPollAt: recent
-            ? (recent.lastPollAt ?? recent.startedAt ?? recent.createdAt)
-            : null,
+          lastPollAt: recent?.lastPollAt ?? null,
           liveSince: grant?.grantedAt ?? null,
           now,
-          intervalSeconds:
-            connection.webhookSecretRef &&
-            eventDeliveryMode(connection.config) === 'WEBHOOK'
-              ? Math.max(
-                  channelSyncIntervalSeconds(),
-                  webhookFallbackIntervalSeconds(),
-                )
-              : channelSyncIntervalSeconds(),
+          intervalSeconds: webhookAlive
+            ? Math.max(
+                channelSyncIntervalSeconds(),
+                webhookFallbackIntervalSeconds(),
+              )
+            : channelSyncIntervalSeconds(),
         });
         if (!silence) continue;
         silent.push(connection.id);
@@ -1839,7 +1854,9 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           severity: silence.critical
             ? AlertSeverity.CRITICAL
             : AlertSeverity.WARNING,
-          title: 'iFood sem ler pedidos',
+          // A marca no titulo: o sino so mostra o titulo, e com tres lojas o dono
+          // precisa saber qual parou sem abrir nada.
+          title: `iFood sem ler pedidos: ${connection.displayName}`,
           message: `${connection.displayName}: faz ${formatElapsed(
             Math.floor(silence.silentMs / 60_000),
           )} que os pedidos desta loja não são lidos. Pedidos novos não chegam e o iFood pode fechar a loja. Se continuar, acione o suporte.`,

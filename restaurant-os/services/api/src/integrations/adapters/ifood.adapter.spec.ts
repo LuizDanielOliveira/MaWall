@@ -525,6 +525,64 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       expect(page.acknowledgeTokens).toEqual([]);
     });
 
+    it('um pedido com erro nao leva os outros: os lidos entram e so ele volta no proximo polling', async () => {
+      const createdAt = new Date().toISOString();
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          {
+            status: 200,
+            body: ['a', 'b'].map((id) => ({ id: `ev-${id}`, code: 'PLC', orderId: `order-${id}`, createdAt })),
+          },
+        ],
+        '/order/v1.0/orders/order-a': [{ status: 500 }],
+        '/order/v1.0/orders/order-b': [
+          { status: 200, body: { id: 'order-b', displayId: '2', items: [], total: { orderAmount: 10 } } },
+        ],
+      });
+      const page = await adapter.pull(context, { stream: 'orders', cursor: null, limit: 10 });
+      expect(page.records.map((record) => record.externalId)).toEqual(['order-b']);
+      expect(page.acknowledgeTokens).toEqual(['ev-b']);
+    });
+
+    it('sem nenhum pedido lido, o erro sobe: a conexao precisa contar a falha', async () => {
+      const { adapter } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          { status: 200, body: [{ id: 'ev-a', code: 'PLC', orderId: 'order-a', createdAt: new Date().toISOString() }] },
+        ],
+        '/order/v1.0/orders/order-a': [{ status: 500 }],
+      });
+      await expect(
+        adapter.pull(context, { stream: 'orders', cursor: null, limit: 10 }),
+      ).rejects.toMatchObject({ code: 'IFOOD_ORDER_FETCH_FAILED' });
+    });
+
+    it('pedido novo e lido antes de status de pedido sem vinculo, o mais antigo primeiro', async () => {
+      const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          {
+            status: 200,
+            body: [
+              { id: 'ev-cfm', code: 'CFM', orderId: 'order-cfm', createdAt: at(1) },
+              { id: 'ev-novo', code: 'PLC', orderId: 'order-novo', createdAt: at(1) },
+              { id: 'ev-velho', code: 'PLC', orderId: 'order-velho', createdAt: at(6) },
+            ],
+          },
+        ],
+        '/order/v1.0/orders/': [{ status: 404 }],
+      });
+      adapter.orderDetailRetryDelayMs = -1;
+      await adapter.pull(context, { stream: 'orders', cursor: null, limit: 10 });
+      expect(
+        calls
+          .filter((call) => call.url.includes('/order/v1.0/orders/'))
+          .map((call) => call.url.split('/orders/')[1]),
+      ).toEqual(['order-velho', 'order-novo', 'order-cfm']);
+    });
+
     it('passado o teto de leitura, o resto da pagina fica sem ler e sem confirmar: volta no proximo polling', async () => {
       const startedAt = Date.now();
       const { adapter, calls } = buildAdapter({

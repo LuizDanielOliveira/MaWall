@@ -64,6 +64,8 @@ const HIGH_CONFIDENCE_PREFIXES = [
   "CHANNEL_ORDER_HELD",
   // Grant do iFood vencendo/vencido: data lida do banco, nao sugestao.
   "CHANNEL_GRANT_",
+  // Loja sem ler pedidos: tempo medido no banco, nao sugestao.
+  "CHANNEL_POLLING_",
 ];
 
 function confidenceOf(alert: OperationalAlert): Confidence {

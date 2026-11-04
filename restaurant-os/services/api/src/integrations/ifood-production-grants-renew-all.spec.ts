@@ -1,4 +1,8 @@
-import { BadGatewayException, BadRequestException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  ConflictException,
+} from '@nestjs/common';
 import {
   IfoodProductionGrantsService,
   type RenewAllIfoodProductionGrants,
@@ -85,6 +89,9 @@ function build(options: {
   nodeEnv?: string;
   /** Lanca dentro do `issue()` desta linha, antes de gravar o grant. */
   failUpdate?: (grantId: string) => Error | null;
+  /** Os runs que o `issue()` de um grant novo acha para encerrar. */
+  staleRuns?: Array<{ id: string }>;
+  failBatchAudit?: boolean;
   /** Mexe no banco entre a previa e a trava da linha. */
   beforeLock?: (rows: {
     grants: Array<ReturnType<typeof grant>>;
@@ -94,7 +101,18 @@ function build(options: {
   const grants = options.grants.map((row) => ({ ...row }));
   const connections = options.connections.map((row) => ({ ...row }));
   const audits: Array<{ action: string; entityId: string; metadata: Row }> = [];
-  const writes = { create: jest.fn(), revokeMany: jest.fn() };
+  const batches: Array<{ action: string; metadata: Row }> = [];
+  const writes = {
+    create: jest.fn((args: { data: Row }) =>
+      Promise.resolve({
+        ...grant('novo', String(args.data.module)),
+        ...args.data,
+        id: 'grant-novo',
+        grantedAt: NOW,
+      }),
+    ),
+    revokeMany: jest.fn(),
+  };
 
   const matchesLive = (row: (typeof grants)[number], where: Row) =>
     row.connectionId === where.connectionId &&
@@ -132,6 +150,13 @@ function build(options: {
       create: writes.create,
       updateMany: writes.revokeMany,
     },
+    integrationSyncRun: {
+      findMany: jest.fn(() => Promise.resolve(options.staleRuns ?? [])),
+      updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
+    },
+    integrationExternalRecord: {
+      deleteMany: jest.fn(() => Promise.resolve({ count: 0 })),
+    },
   };
   const audit = {
     createWithin: jest.fn(
@@ -143,6 +168,11 @@ function build(options: {
         return Promise.resolve(undefined);
       },
     ),
+    create: jest.fn((entry: { action: string; metadata: Row }) => {
+      if (options.failBatchAudit) return Promise.reject(new Error('audit'));
+      batches.push(entry);
+      return Promise.resolve(undefined);
+    }),
   };
   const prisma = {
     ...client,
@@ -208,6 +238,7 @@ function build(options: {
     probe,
     grants,
     audits,
+    batches,
     writes,
     prisma,
     client,
@@ -311,7 +342,7 @@ describe('IfoodProductionGrantsService.renewAllLive', () => {
     expect(prisma.runWithTransaction).toHaveBeenCalledTimes(3);
     expect(prisma.$transaction).toHaveBeenCalledTimes(6);
     expect(prisma.$transaction.mock.calls[0][1]).toEqual({
-      maxWait: 5_000,
+      maxWait: 2_000,
       timeout: 30_000,
     });
     expect(insideAtProbe).toBeGreaterThan(0);
@@ -566,20 +597,453 @@ describe('IfoodProductionGrantsService.renewAllLive', () => {
     expect(audits).toEqual([]);
   });
 
-  it('repetir o clique renova o mesmo grant: nenhum grant vivo a mais', async () => {
-    const { renew, grants, writes } = build({
+  it('repetir o clique com a mesma data nao faz nada: nem grant, nem sonda, nem outra trilha de renovacao', async () => {
+    const { renew, grants, writes, probe, audits } = build({
       connections: [connection('a')],
       grants: [grant('a')],
     });
     await renew();
     const second = await renew();
 
-    expect(outcomes(second)).toEqual(['pub-a/ORDERS:RENEWED']);
+    expect(outcomes(second)).toEqual([
+      'pub-a/ORDERS:SKIPPED:ALREADY_AT_EXPIRY',
+    ]);
     expect(grants).toHaveLength(1);
     expect(grants[0].id).toBe('grant-a-ORDERS');
     expect(grants[0].expiresAt).toEqual(new Date(NEW_EXPIRY));
     expect(writes.create).not.toHaveBeenCalled();
     expect(writes.revokeMany).not.toHaveBeenCalled();
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(audits).toHaveLength(1);
+  });
+
+  describe('a loja que o polling disse nao autorizada', () => {
+    const notAuthorized = {
+      status: 'DEGRADED',
+      lastErrorCode: 'IFOOD_MERCHANT_NOT_AUTHORIZED',
+      ifoodMerchantProbe: 'MODULE_REFUSED',
+    };
+    const waived = {
+      merchantProbeWaiverReason: 'O app nao tem o modulo Merchant; conferido.',
+      merchantProbeWaiverAt: new Date('2026-10-01T12:00:00.000Z'),
+    };
+
+    it('grant com dispensa fica de fora: o lote nao repete "a loja autorizou"', async () => {
+      const { renew, service, probe, grants, audits } = build({
+        connections: [connection('a', notAuthorized)],
+        grants: [grant('a', 'ORDERS', waived)],
+      });
+      const before = { ...grants[0] };
+      const view = await service.overview('tenant-1', NOW);
+      expect(view.renewalPlan[0].code).toBe('IFOOD_MERCHANT_NOT_AUTHORIZED');
+
+      const result = await renew();
+      expect(outcomes(result)).toEqual([
+        'pub-a/ORDERS:SKIPPED:IFOOD_MERCHANT_NOT_AUTHORIZED',
+      ]);
+      expect(grants[0]).toEqual(before);
+      expect(probe).not.toHaveBeenCalled();
+      expect(audits).toEqual([]);
+    });
+
+    it('o aviso do polling que chega durante a sonda tambem barra a linha, sob a trava', async () => {
+      const { renew, audits, grants } = build({
+        connections: [connection('a')],
+        grants: [grant('a')],
+        beforeLock: ({ connections }) => {
+          connections[0].lastErrorCode = 'IFOOD_MERCHANT_NOT_AUTHORIZED';
+        },
+      });
+      const before = grants[0].expiresAt;
+      const result = await renew();
+      expect(outcomes(result)).toEqual([
+        'pub-a/ORDERS:FAILED:IFOOD_MERCHANT_NOT_AUTHORIZED',
+      ]);
+      expect(grants[0].expiresAt).toBe(before);
+      expect(audits).toEqual([]);
+    });
+  });
+
+  describe('a data escolhida nao pode encurtar', () => {
+    it('grant com mais validade que a data fica de fora, e o outro renova', async () => {
+      const longer = new Date('2026-12-20T12:00:00.000Z');
+      const { renew, grants, probe, audits } = build({
+        connections: [connection('a'), connection('b')],
+        grants: [
+          grant('a', 'ORDERS', { expiresAt: longer }),
+          grant('a', 'REVIEW'),
+          grant('b'),
+        ],
+      });
+      const result = await renew();
+
+      expect(outcomes(result)).toEqual([
+        'pub-a/ORDERS:SKIPPED:WOULD_SHORTEN_EXPIRY',
+        'pub-a/REVIEW:RENEWED',
+        'pub-b/ORDERS:RENEWED',
+      ]);
+      expect(grants[0].expiresAt).toBe(longer);
+      expect(grants[0].reason).toBe('Motivo antigo da emissao.');
+      expect(probe).toHaveBeenCalledTimes(2);
+      expect(audits).toHaveLength(2);
+    });
+
+    it('sem nada a alongar, nao chama o iFood', async () => {
+      const { renew, probe } = build({
+        connections: [connection('a')],
+        grants: [
+          grant('a', 'ORDERS', {
+            expiresAt: new Date('2026-12-20T12:00:00.000Z'),
+          }),
+        ],
+      });
+      await renew();
+      expect(probe).not.toHaveBeenCalled();
+    });
+
+    it('a renovacao que alongou outro lote ate a trava tambem nao e desfeita', async () => {
+      const { renew, grants, audits } = build({
+        connections: [connection('a')],
+        grants: [grant('a')],
+        beforeLock: ({ grants: rows }) => {
+          rows[0].expiresAt = new Date('2026-12-20T12:00:00.000Z');
+        },
+      });
+      const result = await renew();
+      expect(outcomes(result)).toEqual([
+        'pub-a/ORDERS:FAILED:WOULD_SHORTEN_EXPIRY',
+      ]);
+      expect(grants[0].reason).toBe('Motivo antigo da emissao.');
+      expect(audits).toEqual([]);
+    });
+  });
+
+  describe('o polling que toca a conexao durante a sonda', () => {
+    const stateChanged = () =>
+      new ConflictException({
+        code: 'INTEGRATION_CONNECTION_STATE_CHANGED',
+        message: 'A conexao mudou durante o teste.',
+      });
+
+    it('a linha tenta de novo uma vez, em transacao nova, e renova', async () => {
+      const { renew, probe, prisma, grants } = build({
+        connections: [connection('a')],
+        grants: [grant('a')],
+      });
+      probe.mockRejectedValueOnce(stateChanged());
+      const result = await renew();
+
+      expect(outcomes(result)).toEqual(['pub-a/ORDERS:RENEWED']);
+      expect(probe).toHaveBeenCalledTimes(2);
+      expect(prisma.runWithTransaction).toHaveBeenCalledTimes(2);
+      expect(grants[0].expiresAt).toEqual(new Date(NEW_EXPIRY));
+    });
+
+    it('cruzar duas vezes vira falha com o codigo, sem terceira sonda, e a proxima loja segue', async () => {
+      const { renew, probe } = build({
+        connections: [connection('a'), connection('b')],
+        grants: [grant('a'), grant('a', 'REVIEW'), grant('b')],
+      });
+      probe
+        .mockRejectedValueOnce(stateChanged())
+        .mockRejectedValueOnce(stateChanged());
+      const result = await renew();
+
+      expect(outcomes(result)).toEqual([
+        'pub-a/ORDERS:FAILED:INTEGRATION_CONNECTION_STATE_CHANGED',
+        'pub-a/REVIEW:FAILED:INTEGRATION_CONNECTION_STATE_CHANGED',
+        'pub-b/ORDERS:RENEWED',
+      ]);
+      expect(probe.mock.calls.map(([source]) => source.publicId)).toEqual([
+        'pub-a',
+        'pub-a',
+        'pub-b',
+      ]);
+    });
+
+    it('outra recusa nao ganha segunda tentativa', async () => {
+      const { renew, probe } = build({
+        connections: [connection('a')],
+        grants: [grant('a')],
+      });
+      probe.mockRejectedValueOnce(
+        new BadGatewayException({ code: 'IFOOD_MERCHANT_PROBE_FAILED' }),
+      );
+      const result = await renew();
+      expect(outcomes(result)).toEqual([
+        'pub-a/ORDERS:FAILED:IFOOD_MERCHANT_PROBE_FAILED',
+      ]);
+      expect(probe).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('o orcamento de tempo do lote', () => {
+    // O relogio falso anda depois de a corrida com o prazo estar armada.
+    const passTime = (ms: number) =>
+      void Promise.resolve().then(() => jest.advanceTimersByTime(ms));
+
+    afterEach(() => jest.setSystemTime(NOW));
+
+    it('o que nao deu tempo volta como pulado, sem sonda, e o lote pede o clique de novo', async () => {
+      const { renew, probe, grants, audits } = build({
+        connections: [connection('a'), connection('b'), connection('c')],
+        grants: [grant('a'), grant('b'), grant('c')],
+      });
+      probe.mockImplementationOnce(() => {
+        jest.setSystemTime(NOW.getTime() + 46_000);
+        return Promise.resolve(false);
+      });
+      const result = await renew();
+
+      expect(outcomes(result)).toEqual([
+        'pub-a/ORDERS:RENEWED',
+        'pub-b/ORDERS:SKIPPED:TIME_BUDGET_EXHAUSTED',
+        'pub-c/ORDERS:SKIPPED:TIME_BUDGET_EXHAUSTED',
+      ]);
+      expect(result.incomplete).toBe(true);
+      expect(probe).toHaveBeenCalledTimes(1);
+      expect(grants[1].expiresAt).toEqual(new Date('2026-11-08T12:00:00.000Z'));
+      expect(audits.map((entry) => entry.entityId)).toEqual(['grant-a-ORDERS']);
+    });
+
+    it('a sonda que passa do prazo e abandonada: a linha desfaz e volta como pulada', async () => {
+      const { renew, probe, grants, audits } = build({
+        connections: [connection('a')],
+        grants: [grant('a')],
+      });
+      probe.mockImplementationOnce(() => {
+        passTime(45_001);
+        return new Promise(() => undefined);
+      });
+      const result = await renew();
+
+      expect(outcomes(result)).toEqual([
+        'pub-a/ORDERS:SKIPPED:TIME_BUDGET_EXHAUSTED',
+      ]);
+      expect(result.incomplete).toBe(true);
+      expect(grants[0].expiresAt).toEqual(new Date('2026-11-08T12:00:00.000Z'));
+      expect(audits).toEqual([]);
+    });
+
+    it('o orcamento acabado nao vira segunda tentativa da corrida com o polling', async () => {
+      const { renew, probe } = build({
+        connections: [connection('a')],
+        grants: [grant('a')],
+      });
+      probe.mockImplementationOnce(() => {
+        jest.setSystemTime(NOW.getTime() + 46_000);
+        return Promise.reject(
+          new ConflictException({
+            code: 'INTEGRATION_CONNECTION_STATE_CHANGED',
+          }),
+        );
+      });
+      probe.mockImplementationOnce(() => {
+        passTime(1);
+        return new Promise(() => undefined);
+      });
+      const result = await renew();
+      expect(outcomes(result)).toEqual([
+        'pub-a/ORDERS:SKIPPED:TIME_BUDGET_EXHAUSTED',
+      ]);
+    });
+
+    it('o clique de novo anda: quem ja renovou nao gasta sonda', async () => {
+      const { renew, probe } = build({
+        connections: [connection('a'), connection('b')],
+        grants: [grant('a'), grant('b')],
+      });
+      probe.mockImplementationOnce(() => {
+        jest.setSystemTime(NOW.getTime() + 46_000);
+        return Promise.resolve(false);
+      });
+      await renew();
+      jest.setSystemTime(NOW);
+      probe.mockClear();
+
+      const second = await renew();
+      expect(outcomes(second)).toEqual([
+        'pub-a/ORDERS:SKIPPED:ALREADY_AT_EXPIRY',
+        'pub-b/ORDERS:RENEWED',
+      ]);
+      expect(second.incomplete).toBe(false);
+      expect(probe.mock.calls.map(([source]) => source.publicId)).toEqual([
+        'pub-b',
+      ]);
+    });
+
+    it('o teto da transacao encolhe perto do fim, para caber nos 60 s do painel', async () => {
+      const { renew, probe, prisma } = build({
+        connections: [connection('a'), connection('b')],
+        grants: [grant('a'), grant('b')],
+      });
+      probe.mockImplementationOnce(() => {
+        jest.setSystemTime(NOW.getTime() + 40_000);
+        return Promise.resolve(false);
+      });
+      await renew();
+      const options = prisma.$transaction.mock.calls.map(([, value]) => value);
+      expect(options.filter(Boolean)).toEqual([
+        { maxWait: 2_000, timeout: 30_000 },
+        { maxWait: 2_000, timeout: 13_000 },
+      ]);
+    });
+  });
+
+  describe('a entrada de auditoria do lote', () => {
+    it('traz os totais e o que ficou de fora ou falhou, agrupado por codigo', async () => {
+      const { renew, batches, audits } = build({
+        connections: [
+          connection('a'),
+          connection('b', { status: 'PAUSED' }),
+          connection('c'),
+        ],
+        grants: [grant('a'), grant('b'), grant('b', 'REVIEW'), grant('c')],
+        failUpdate: (id) =>
+          id === 'grant-c-ORDERS'
+            ? new ConflictException({ code: 'ALGUMA_RECUSA' })
+            : null,
+      });
+      await renew();
+
+      expect(audits).toHaveLength(1);
+      expect(batches).toEqual([
+        expect.objectContaining({
+          tenantId: 'tenant-1',
+          userId: 'admin-1',
+          action: 'ifood.production.renew_all',
+          entity: 'IntegrationProductionGrant',
+          metadata: {
+            expiresAt: NEW_EXPIRY,
+            reason: REASON,
+            totals: { renewed: 1, skipped: 2, failed: 1 },
+            incomplete: false,
+            skipped: {
+              CONNECTION_CLOSED: [
+                {
+                  publicId: 'pub-b',
+                  module: 'ORDERS',
+                  grantId: 'grant-b-ORDERS',
+                },
+                {
+                  publicId: 'pub-b',
+                  module: 'REVIEW',
+                  grantId: 'grant-b-REVIEW',
+                },
+              ],
+            },
+            failed: {
+              ALGUMA_RECUSA: [
+                {
+                  publicId: 'pub-c',
+                  module: 'ORDERS',
+                  grantId: 'grant-c-ORDERS',
+                },
+              ],
+            },
+          },
+        }),
+      ]);
+    });
+
+    it('perder esta entrada nao derruba o resultado por linha', async () => {
+      const { renew } = build({
+        connections: [connection('a')],
+        grants: [grant('a')],
+        failBatchAudit: true,
+      });
+      const result = await renew();
+      expect(outcomes(result)).toEqual(['pub-a/ORDERS:RENEWED']);
+    });
+  });
+
+  describe('o grant novo de Pedidos encerra os runs que nunca seriam pegos', () => {
+    const issueInput = (module: 'ORDERS' | 'REVIEW' = 'ORDERS') => ({
+      module,
+      tenantId: 'tenant-1',
+      branchId: 'branch-1',
+      publicId: 'pub-a',
+      actorId: 'admin-1',
+      expectedExecutionRevision: 4,
+      clientId: CREDENTIAL.clientId,
+      merchantId: 'merchant-a',
+      expiresAt: NEW_EXPIRY,
+      applicationApprovalEvidence: 'Aprovacao do aplicativo no portal.',
+      merchantAuthorizationEvidence: 'Autorizacao da loja no portal.',
+      reason: 'Emissao de um grant novo.',
+    });
+
+    it('grant novo: encerra como FAILED com codigo proprio e tira o registro nao efetivado', async () => {
+      const { service, client, audits } = build({
+        connections: [connection('a')],
+        grants: [],
+        staleRuns: [{ id: 'run-velho' }],
+      });
+      await service.issue(issueInput());
+
+      const scope = {
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        connectionId: 'a',
+      };
+      const active = { in: ['PENDING', 'RUNNING'] };
+      expect(client.integrationSyncRun.findMany).toHaveBeenCalledWith({
+        where: { ...scope, status: active, createdAt: { lt: NOW } },
+        select: { id: true },
+      });
+      expect(client.integrationSyncRun.updateMany).toHaveBeenCalledWith({
+        where: { ...scope, id: { in: ['run-velho'] }, status: active },
+        data: {
+          status: 'FAILED',
+          errorCode: 'IFOOD_SYNC_RUN_SUPERSEDED_BY_GRANT',
+          errorMessage: expect.any(String) as string,
+          finishedAt: NOW,
+          leaseToken: null,
+          leaseUntil: null,
+        },
+      });
+      expect(client.integrationExternalRecord.deleteMany).toHaveBeenCalledWith({
+        where: {
+          ...scope,
+          syncRunId: { in: ['run-velho'] },
+          committedAt: null,
+        },
+      });
+      expect(audits[0].metadata.closedSyncRuns).toBe(1);
+    });
+
+    it('renovacao mantem o grantedAt e nao toca nos runs', async () => {
+      const { service, client, grants } = build({
+        connections: [connection('a')],
+        grants: [grant('a')],
+        staleRuns: [{ id: 'run' }],
+      });
+      const grantedAt = grants[0].grantedAt;
+      await service.issue(issueInput());
+      expect(grants[0].grantedAt).toBe(grantedAt);
+      expect(client.integrationSyncRun.findMany).not.toHaveBeenCalled();
+      expect(client.integrationSyncRun.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('grant novo de gestao nao entra na conta de claimNextRun', async () => {
+      const { service, client } = build({
+        connections: [connection('a')],
+        grants: [],
+        staleRuns: [{ id: 'run' }],
+      });
+      await service.issue(issueInput('REVIEW'));
+      expect(client.integrationSyncRun.findMany).not.toHaveBeenCalled();
+    });
+
+    it('sem run velho, nada a encerrar nem a dizer na trilha', async () => {
+      const { service, client, audits } = build({
+        connections: [connection('a')],
+        grants: [],
+      });
+      await service.issue(issueInput());
+      expect(client.integrationSyncRun.updateMany).not.toHaveBeenCalled();
+      expect(audits[0].metadata).not.toHaveProperty('closedSyncRuns');
+    });
   });
 
   it.each([

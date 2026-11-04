@@ -40,6 +40,8 @@ test("a fila da operacao nunca recorta por marca", () => {
     for (const path of sources(join(SRC, dir))) {
       // Criar nao e fila: a entrega nova nasce na marca em que se esta.
       if (path.endsWith("NewDeliveryModal.tsx")) continue;
+      // A chamada toca para qualquer marca: so sai da marca ao abrir a lista.
+      if (path.endsWith("StorefrontAlert.tsx")) continue;
       assert.doesNotMatch(
         readFileSync(path, "utf8"),
         /useBrandLens/,
@@ -202,6 +204,15 @@ test("toda chave de no ar passa pelo mesmo lugar: Situacao nao desliga a filial 
   const panel = read("components/settings/storefront/panels/SituacaoPanel.tsx");
   assert.match(panel, /useAirSwitch\(\)/);
   assert.doesNotMatch(panel, /engine\.update\.mutate\(\{ enabled/);
+});
+
+test("a chamada toca para qualquer marca e Ver pedidos abre a lista que mostra o pedido", () => {
+  const alert = read("features/commerce/StorefrontAlert.tsx");
+  // Nome da marca na chamada e nenhuma condicao de marca para tocar.
+  assert.match(alert, /current\.brandName \? ` · \$\{current\.brandName\}`/);
+  assert.match(alert, /if \(activeBrandId\) selectBrand\(null\);\s+onOpenInbox\(\);/);
+  const orders = read("components/orders/OrdersCenter.tsx");
+  assert.match(orders, /awaitingElsewhere > 0 \|\| otherBrandOrders > 0/);
 });
 
 test("trocar de marca com rascunho aberto pergunta antes", () => {

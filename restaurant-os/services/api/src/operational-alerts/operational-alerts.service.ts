@@ -30,6 +30,8 @@ import { SettingsService } from '../settings/settings.service';
 import {
   ALERT_MODULE_PERMISSIONS,
   CHANNEL_ORDER_HELD,
+  CHANNEL_POLLING_FAILING,
+  CHANNEL_POLLING_SILENT,
   DELIVERY_PHYSICAL_EFFECT_PENDING,
   MODULES,
   PAYMENT_CHARGE_DISPUTED,
@@ -1160,6 +1162,17 @@ export class OperationalAlertsService {
         ...base,
         section: 'integrations',
         label: 'Vincular o item em Integrações',
+      };
+    }
+    // Loja que parou de ler: quem confere e testa a conexao esta em Integracoes.
+    if (
+      alert.type === CHANNEL_POLLING_SILENT ||
+      alert.type === CHANNEL_POLLING_FAILING
+    ) {
+      return {
+        ...base,
+        section: 'integrations',
+        label: 'Conferir a loja em Integrações',
       };
     }
     /*

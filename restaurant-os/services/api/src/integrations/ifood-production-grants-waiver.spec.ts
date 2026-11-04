@@ -69,6 +69,7 @@ function build(row: Row, continuing: Row | null = null) {
       update: grantUpdate,
     },
     integrationConnection: { updateMany: connectionUpdate },
+    integrationSyncRun: { findMany: jest.fn(() => Promise.resolve([])) },
   };
   const prisma = {
     $transaction: jest.fn((operation: (client: typeof tx) => unknown) =>

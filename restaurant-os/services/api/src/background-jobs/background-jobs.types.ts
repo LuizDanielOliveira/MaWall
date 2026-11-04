@@ -247,7 +247,9 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
     schedulerId: 'integration-sync-v1',
     name: BackgroundJobName.IntegrationSync,
     lane: BackgroundJobLane.Outbound,
-    priority: 10,
+    // Antes do webhook: parceiro lento segura vaga, e sem leitura o iFood fecha a
+    // loja. Quem espera o webhook recebe a nova tentativa; quem pede no iFood, nao.
+    priority: 3,
     intervalConfigKey: 'INTEGRATION_SYNC_INTERVAL_MS',
     defaultIntervalMs: 1_000,
     enabledConfigKey: 'INTEGRATION_SYNC_ENABLED',

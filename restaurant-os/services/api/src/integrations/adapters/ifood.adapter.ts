@@ -1555,13 +1555,13 @@ export const ORDER_DETAIL_404_MAX_POLL_ATTEMPTS = 5;
  */
 export const ORDER_DETAIL_404_MAX_SLEEP_PER_PAGE_MS = 6_000;
 /**
- * Quanto uma pagina pode gastar lendo detalhes de pedido (04/11/2026).
+ * Quanto uma pagina pode gastar, a contar do GET de polling (04/11/2026).
  *
  * O proximo polling so sai depois que este run termina, e o iFood fecha a loja
- * sem polling a cada 30 s. Por isso o corte: 18 s + a ultima leitura em curso
- * (10 s no maximo, `INTEGRATION_HTTP_DEFAULT_TIMEOUT_MS`) ainda cabem em 30 s. O
- * que nao foi lido nao e confirmado e volta no proximo polling, pelo mesmo
- * caminho do prazo vencido.
+ * sem polling a cada 30 s. No caso comum, 18 s mais a ultima leitura ainda cabem
+ * em 30 s; com tudo no limite (uma leitura presa em 10 s no fim) passa disso, e o
+ * teto duro continua sendo `pullTimeoutMs`. O que nao foi lido nao e confirmado e
+ * volta no proximo polling, pelo mesmo caminho do prazo vencido.
  *
  * E tambem o que devolve a vaga: o worker de saida tem poucas vagas, divididas
  * com o envio de eventos e webhooks, e uma loja lenta nao pode segura-la por 45 s.
@@ -2266,6 +2266,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         'Somente o espelho de pedidos esta habilitado.',
       );
     }
+    const readBudgetEndsAtMs = Date.now() + IFOOD_PULL_READ_BUDGET_MS;
     // O token sai do cache na segunda leitura: pollEvents resolve o proprio e
     // este alimenta os GETs de detalhe.
     const accessToken = await this.accessToken(context);
@@ -2302,16 +2303,28 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         statusByOrder.set(event.orderId, { code: event.code, createdAtMs });
       }
     }
-    const orderIds = [...statusByOrder.keys()].slice(
-      0,
-      Math.max(1, Math.min(request.limit, IFOOD_MAX_EVENTS_PER_PULL)),
-    );
+    // Pedido novo primeiro, e o mais antigo antes: e o que tem prazo de 8 min.
+    // Com fila cheia e iFood lento, status de pedido ja lido pode esperar o
+    // proximo polling; a ordem da resposta nao garante isso.
+    const orderIds = [...statusByOrder.entries()]
+      .sort(
+        ([, left], [, right]) =>
+          Number(right.code === 'PLC') - Number(left.code === 'PLC') ||
+          (left.createdAtMs ?? 0) - (right.createdAtMs ?? 0),
+      )
+      .map(([orderId]) => orderId)
+      .slice(
+        0,
+        Math.max(1, Math.min(request.limit, IFOOD_MAX_EVENTS_PER_PULL)),
+      );
     const fetchedOrders = new Set(orderIds);
 
     const records: CanonicalRecord[] = [];
     const unavailableOrders: IfoodUnavailableOrder[] = [];
     const nowMs = Date.now();
-    const readBudgetEndsAtMs = nowMs + IFOOD_PULL_READ_BUDGET_MS;
+    let cutByBudget = 0;
+    let failedRead: IntegrationAdapterError | null = null;
+    let failedReads = 0;
     // Orcamento de SONO da pagina (A-17): a soma dos backoffs curtos de 404
     // nao passa do teto, e o sinal de cancelamento do sync acorda qualquer
     // espera em andamento.
@@ -2344,6 +2357,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
       }
       if (Date.now() >= readBudgetEndsAtMs) {
         fetchedOrders.delete(orderId);
+        cutByBudget += 1;
         continue;
       }
       // 29/08/2026: o estado do 404 e o ORCAMENTO saem do `Map` por processo
@@ -2399,13 +2413,29 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         await unavailable(true);
         continue;
       }
-      let outcome = await this.fetchOrder(
-        context,
-        accessToken,
-        orderId,
-        status?.code,
-        eventCreatedAtMs,
-      );
+      // UM PEDIDO COM ERRO NAO LEVA OS OUTROS JUNTO (04/11/2026). Ate aqui o erro
+      // subia e descartava a pagina: A e B ja lidos eram jogados fora junto com C,
+      // e cada tentativa gastava mais uma leitura deles. Em 10 tentativas os tres
+      // estouravam o orcamento do parceiro e saiam sem virar pedido. So o erro
+      // passageiro fica aqui: recusa de politica ou corpo invalido continuam
+      // subindo, porque repetir nao resolve e alguem precisa ver.
+      let outcome: IfoodOrderDetailOutcome;
+      try {
+        outcome = await this.fetchOrder(
+          context,
+          accessToken,
+          orderId,
+          status?.code,
+          eventCreatedAtMs,
+        );
+      } catch (error) {
+        if (!(error instanceof IntegrationAdapterError) || !error.retryable)
+          throw error;
+        failedRead = error;
+        failedReads += 1;
+        fetchedOrders.delete(orderId);
+        continue;
+      }
       if (
         outcome.kind === 'NOT_FOUND' &&
         !hasMiss &&
@@ -2418,6 +2448,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
           const delayMs = this.orderDetailRetryDelayMs * factor;
           if (
             signal?.aborted ||
+            Date.now() >= readBudgetEndsAtMs ||
             sleptMs + delayMs > ORDER_DETAIL_404_MAX_SLEEP_PER_PAGE_MS
           ) {
             break;
@@ -2468,6 +2499,16 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         firstSeenAtMs: miss.firstSeenAtMs || nowMs,
       });
       await unavailable(false);
+    }
+
+    // Sem nada lido, o erro sobe como sempre: a conexao precisa contar a falha.
+    if (failedRead && records.length === 0) throw failedRead;
+    // Quem fica sem ler volta no proximo polling, sem erro nenhum na execucao: o
+    // log e o unico rastro de uma fila que anda devagar.
+    if (cutByBudget > 0 || failedReads > 0) {
+      this.logger.warn(
+        `ifood_pull_partial connection=${context.connectionId} read=${records.length} cutByBudget=${cutByBudget} failedReads=${failedReads} lastError=${failedRead?.code ?? 'none'}`,
+      );
     }
 
     return {

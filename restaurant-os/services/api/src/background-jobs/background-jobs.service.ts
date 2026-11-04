@@ -3164,7 +3164,7 @@ return 0
         )
       : Number.NaN;
     if (Number.isSafeInteger(specific) && specific > 0) {
-      return laneConcurrencyWithinPool(
+      const allowed = laneConcurrencyWithinPool(
         specific,
         Number(
           this.config.get<number | string>('DATABASE_POOL_SIZE') ??
@@ -3172,6 +3172,17 @@ return 0
             10,
         ),
       );
+      if (allowed < specific) {
+        this.logger.warn(
+          JSON.stringify({
+            event: 'background_lane_concurrency_capped',
+            lane,
+            requested: specific,
+            allowed,
+          }),
+        );
+      }
+      return allowed;
     }
     return this.config.get<number>('BACKGROUND_JOBS_CONCURRENCY', 3);
   }

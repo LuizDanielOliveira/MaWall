@@ -138,6 +138,10 @@
   font-size: var(--ros-text-sm);
   font-weight: 600;
 }
+.orders-brand-strip.is-urgent {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
 .orders-brand-strip span {
   flex: 1 1 200px;
 }

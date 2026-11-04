@@ -213,7 +213,13 @@ export function PlatformTenantIfoodOrdersPanel({
     setNotice(null);
     setError(null);
     setRenewAllResult(null);
-    setRenewAllDraft({ date: grantDefaultExpiryDate(new Date()), reason: "" });
+    // Depois de uma rodada incompleta, a mesma data: e ela que faz quem ja
+    // renovou ficar de fora e a nova rodada chegar nas lojas que faltaram.
+    setRenewAllDraft(
+      renewAllResult?.incomplete && renewAll.variables
+        ? renewAll.variables
+        : { date: grantDefaultExpiryDate(new Date()), reason: "" },
+    );
     // A previa precisa do quadro de agora, nao do que a tela leu ha pouco.
     void query.refetch();
   }
@@ -268,7 +274,10 @@ export function PlatformTenantIfoodOrdersPanel({
     value.trim().length >= GRANT_EVIDENCE_MIN &&
     value.length <= GRANT_EVIDENCE_MAX;
   const renewalPlan = query.data.renewalPlan ?? [];
-  const renewalGroups = grantRenewalGroups(renewalPlan);
+  const renewalGroups = grantRenewalGroups(
+    renewalPlan,
+    renewAllDraft ? grantExpiryIso(renewAllDraft.date) : null,
+  );
   /** O nome da marca vem do servidor; a loja sem marca so existe com marcas. */
   const brandLabel = (store: {
     brandName?: string | null;
@@ -520,6 +529,11 @@ export function PlatformTenantIfoodOrdersPanel({
               ...renewAllResult.totals,
             })}
           </p>
+          {renewAllResult.incomplete && (
+            <p className="pt-inline-error">
+              {t("platformPage.tenant.ifoodOrders.renewAll.incomplete")}
+            </p>
+          )}
           <div className="pt-ifood-renew-group">
             <ul className="pt-ifood-renew-lines">
               {renewAllResult.lines.map((line) => (

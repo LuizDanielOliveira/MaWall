@@ -9,6 +9,12 @@ import type { Prisma } from '@prisma/client';
  * livre de Nest de proposito, para o motor nao importar o servico de sincronia.
  */
 
+/**
+ * Quanto tempo sem receber nada o webhook ainda conta como vivo. A loja em
+ * operacao recebe algo bem antes disso mesmo sem pedido nenhum.
+ */
+export const WEBHOOK_HEALTH_WINDOW_MS = 3 * 60_000;
+
 /** Cadencia do polling de FALLBACK quando o webhook esta saudavel. */
 export const WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT = 120;
 

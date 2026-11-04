@@ -413,6 +413,8 @@ const enUSPlatform: PlatformResource = {
           resultTitle: "Renewal result",
           resultSummary:
             "Renewed: {{renewed}} · Left out: {{skipped}} · Failed: {{failed}}",
+          incomplete:
+            "There was no time to reach every store. Click Renew all again to continue.",
           renewed: "Renewed. Valid until {{date}}.",
           failed: "Failed ({{code}}). This authorization did not change.",
           close: "Close",
@@ -434,6 +436,14 @@ const enUSPlatform: PlatformResource = {
               "iFood refuses the store lookup: the owner must confirm on the store's row.",
             IFOOD_PRODUCTION_MANAGEMENT_PROBE_REQUIRED:
               "Management needs the store lookup, which iFood refuses on this connection.",
+            IFOOD_MERCHANT_NOT_AUTHORIZED:
+              "iFood said the store did not authorize the app. Check the Portal and renew on the store's row.",
+            WOULD_SHORTEN_EXPIRY:
+              "Already valid past the chosen date: renewing would shorten it.",
+            ALREADY_AT_EXPIRY:
+              "Already valid until the chosen date. Nothing to do.",
+            TIME_BUDGET_EXHAUSTED:
+              "No time left in this round and nothing changed here. Click again.",
             unknown: "Left out ({{code}}).",
           },
         },

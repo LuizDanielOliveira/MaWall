@@ -54,6 +54,13 @@ import {
  * porque o transporte roteirizado do harness responde por URL e as tres lojas
  * batem na MESMA URL. Os outros dubles sao os mesmos do piloto.
  */
+/** O adapter manda a confirmacao como JSON em texto, igual ao fio de verdade. */
+function ackedIds(body: unknown): string[] {
+  return (JSON.parse(String(body)) as Array<{ id: string }>).map(
+    (entry) => entry.id,
+  );
+}
+
 class FakeIfood implements IntegrationHttpTransport {
   readonly calls: HttpRequest[] = [];
   private readonly queues = new Map<string, Array<Record<string, unknown>>>();
@@ -61,6 +68,8 @@ class FakeIfood implements IntegrationHttpTransport {
   /** Reentrega o que ja foi confirmado, como um evento atrasado do parceiro. */
   redeliver = false;
   readonly failing = new Set<string>();
+  /** A proxima leitura desta loja responde 401, como token recusado. */
+  readonly unauthorizedOnce = new Set<string>();
   private readonly hung = new Map<string, () => void>();
   private readonly reachedHang = new Map<string, () => void>();
 
@@ -76,6 +85,25 @@ class FakeIfood implements IntegrationHttpTransport {
     });
     this.queues.set(merchant, queue);
     this.details.set(orderId, detail);
+  }
+
+  /** Evento de um pedido que ja existe, como o cancelamento do cliente. */
+  statusEvent(
+    merchant: string,
+    orderId: string,
+    code: string,
+    fullCode: string,
+  ) {
+    const queue = this.queues.get(merchant) ?? [];
+    queue.push({
+      id: `evt-${code}-${orderId}`,
+      code,
+      fullCode,
+      orderId,
+      merchantId: merchant,
+      createdAt: new Date().toISOString(),
+    });
+    this.queues.set(merchant, queue);
   }
 
   /** A proxima leitura desta loja fica presa ate `release`. */
@@ -121,13 +149,12 @@ class FakeIfood implements IntegrationHttpTransport {
         });
       }
       if (this.failing.has(merchant)) return this.reply(500);
+      if (this.unauthorizedOnce.delete(merchant)) return this.reply(401);
       const queue = this.queues.get(merchant) ?? [];
       return queue.length ? this.reply(200, queue) : this.reply(204);
     }
     if (url.includes('events/acknowledgment')) {
-      const acked = new Set(
-        (input.body as Array<{ id: string }>).map((entry) => entry.id),
-      );
+      const acked = new Set(ackedIds(input.body));
       if (!this.redeliver) {
         for (const [merchant, queue] of this.queues) {
           this.queues.set(
@@ -427,9 +454,11 @@ describe('tres lojas do iFood na mesma filial (banco real)', () => {
       connections as never,
       new AdapterRegistryService([adapter]),
       {
-        resolveMany: jest.fn().mockResolvedValue([
-          { capability: 'integrations.connections.max', enabled: true },
-        ]),
+        resolveMany: jest
+          .fn()
+          .mockResolvedValue([
+            { capability: 'integrations.connections.max', enabled: true },
+          ]),
       } as never,
       realtime as never,
     );
@@ -442,7 +471,9 @@ describe('tres lojas do iFood na mesma filial (banco real)', () => {
       prisma,
       realtime as never,
       new AuditLogService(prisma),
-      { consumeOrderItemsAtTiming: jest.fn(() => Promise.resolve([])) } as never,
+      {
+        consumeOrderItemsAtTiming: jest.fn(() => Promise.resolve([])),
+      } as never,
       { search: jest.fn(() => Promise.resolve([])) } as never,
     );
     const productLinks = new IntegrationProductLinksService(
@@ -469,7 +500,11 @@ describe('tres lojas do iFood na mesma filial (banco real)', () => {
     for (const item of stores) {
       await pilot.productLinks.save(user(), item.publicId, {
         links: [
-          { productId: comboId, partnerName: 'Combo', partnerCode: 'SKU-COMBO' },
+          {
+            productId: comboId,
+            partnerName: 'Combo',
+            partnerCode: 'SKU-COMBO',
+          },
         ],
         reason: REASON,
       });
@@ -515,12 +550,18 @@ describe('tres lojas do iFood na mesma filial (banco real)', () => {
     async () => {
       const pilot = build();
       await linkAll(pilot);
+      // O agendador e global e o banco e da suite: o que outro arquivo deixou
+      // em aberto sai antes, para nao entrar nas contagens do fio.
+      await scheduler(() => pilot.sync.processPending(10));
+      pilot.ifood.calls.length = 0;
       for (const item of stores) {
         pilot.ifood.place(item.merchant, item.orderRef, orderDetail(item));
         await poll(pilot, item);
       }
 
-      const runs = await scheduler(() => pilot.sync.processPending(10));
+      const runs = (
+        await scheduler(() => pilot.sync.processPending(10))
+      ).filter((run) => run.tenantId === tenantId);
       expect(runs).toHaveLength(3);
       expect(runs.map((run) => run.status)).toEqual([
         IntegrationSyncRunStatus.SUCCEEDED,
@@ -535,6 +576,14 @@ describe('tres lojas do iFood na mesma filial (banco real)', () => {
       expect(pilot.ifood.callsTo('events:polling')).toHaveLength(3);
       // Token proprio por conexao: 401 de uma nao renova o das outras.
       expect(pilot.ifood.callsTo('/oauth/token')).toHaveLength(3);
+      // Cada loja confirma so o proprio evento.
+      const acks = pilot.ifood
+        .callsTo('events/acknowledgment')
+        .map((call) => ackedIds(call.body));
+      expect(acks).toHaveLength(3);
+      for (const item of stores) {
+        expect(acks).toContainEqual([`evt-${item.orderRef}`]);
+      }
 
       const orders = await ordersByRef();
       expect(orders.size).toBe(3);
@@ -577,8 +626,13 @@ describe('tres lojas do iFood na mesma filial (banco real)', () => {
     for (const item of stores) await poll(pilot, item, { soon: true });
     await scheduler(() => pilot.sync.processPending(10));
 
+    // Contando linhas: o mapa por `originRef` esconderia justamente a duplicata.
+    expect(
+      await prisma.order.count({
+        where: { tenantId, branchId, origin: OrderOrigin.IFOOD },
+      }),
+    ).toBe(3);
     const orders = await ordersByRef();
-    expect(orders.size).toBe(3);
     expect(
       await prisma.channelOrderLink.count({ where: { tenantId, branchId } }),
     ).toBe(3);
@@ -683,54 +737,135 @@ describe('tres lojas do iFood na mesma filial (banco real)', () => {
     },
   );
 
+  ti('aceitar o pedido de uma marca so fala com a loja dela', async () => {
+    const pilot = build();
+    await linkAll(pilot);
+    for (const item of stores) {
+      pilot.ifood.place(item.merchant, item.orderRef, orderDetail(item));
+      await poll(pilot, item);
+    }
+    await scheduler(() => pilot.sync.processPending(10));
+
+    const vitorio = store('vitorio');
+    const orderId = (await ordersByRef()).get(vitorio.orderRef)?.id as string;
+    await pilot.review.accept(user(), orderId);
+    for (const item of stores) {
+      await scheduler(() =>
+        pilot.sync.drainConnectionNow(item.connectionId, tenantId),
+      );
+    }
+
+    const confirms = pilot.ifood.callsTo('/confirm');
+    expect(confirms).toHaveLength(1);
+    expect(confirms[0].url).toContain(`/orders/${vitorio.orderRef}/confirm`);
+
+    const commands = await prisma.providerCommandJournal.findMany({
+      where: { tenantId, branchId, type: ProviderCommandType.ACCEPT_ORDER },
+      select: {
+        connectionId: true,
+        merchantRef: true,
+        status: true,
+      },
+    });
+    expect(commands).toEqual([
+      {
+        connectionId: vitorio.connectionId,
+        merchantRef: vitorio.merchant,
+        status: ProviderCommandStatus.SUCCEEDED,
+      },
+    ]);
+
+    const orders = await ordersByRef();
+    expect(orders.get(vitorio.orderRef)?.status).not.toBe(OrderStatus.DRAFT);
+    expect(orders.get(store('helena').orderRef)?.status).toBe(
+      OrderStatus.DRAFT,
+    );
+    expect(orders.get(store('principal').orderRef)?.status).toBe(
+      OrderStatus.DRAFT,
+    );
+  });
+
+  ti('cancelamento que chega em uma loja so mexe no pedido dela', async () => {
+    const pilot = build();
+    await linkAll(pilot);
+    for (const item of stores) {
+      pilot.ifood.place(item.merchant, item.orderRef, orderDetail(item));
+      await poll(pilot, item);
+    }
+    await scheduler(() => pilot.sync.processPending(10));
+
+    const helena = store('helena');
+    pilot.ifood.statusEvent(
+      helena.merchant,
+      helena.orderRef,
+      'CAN',
+      'CANCELLED',
+    );
+    for (const item of stores) await poll(pilot, item, { soon: true });
+    await scheduler(() => pilot.sync.processPending(10));
+
+    const links = await prisma.channelOrderLink.findMany({
+      where: { tenantId, branchId },
+      select: { connectionId: true, externalStatus: true },
+    });
+    const statusOf = (item: Store) =>
+      links.find((link) => link.connectionId === item.connectionId)
+        ?.externalStatus;
+    expect(statusOf(helena)).toBe('CANCELLED');
+    expect(statusOf(store('principal'))).not.toBe('CANCELLED');
+    expect(statusOf(store('vitorio'))).not.toBe('CANCELLED');
+
+    const orders = await ordersByRef();
+    expect(orders.get(helena.orderRef)?.status).toBe(OrderStatus.CANCELLED);
+    expect(orders.get(store('principal').orderRef)?.status).toBe(
+      OrderStatus.DRAFT,
+    );
+    expect(orders.get(store('vitorio').orderRef)?.status).toBe(
+      OrderStatus.DRAFT,
+    );
+  });
+
   ti(
-    'aceitar o pedido de uma marca so fala com a loja dela',
+    '401 em uma loja nao derruba o token das outras e o pedido dela ainda chega',
     async () => {
       const pilot = build();
       await linkAll(pilot);
+      const helena = store('helena');
+      const others = stores.filter((item) => item !== helena);
+      pilot.ifood.unauthorizedOnce.add(helena.merchant);
       for (const item of stores) {
         pilot.ifood.place(item.merchant, item.orderRef, orderDetail(item));
         await poll(pilot, item);
       }
+
       await scheduler(() => pilot.sync.processPending(10));
 
-      const vitorio = store('vitorio');
-      const orderId = (await ordersByRef()).get(vitorio.orderRef)?.id as string;
-      await pilot.review.accept(user(), orderId);
-      for (const item of stores) {
-        await scheduler(() =>
-          pilot.sync.drainConnectionNow(item.connectionId, tenantId),
-        );
+      let orders = await ordersByRef();
+      for (const item of others) {
+        expect(orders.get(item.orderRef)?.brandId).toBe(item.brandId);
+        expect(pilot.ifood.polls(item.merchant)).toHaveLength(1);
       }
+      // Uma leitura boa por loja para as outras, sem pedir token de novo.
+      const tokensAfterFirstCycle = pilot.ifood.callsTo('/oauth/token').length;
+      expect(tokensAfterFirstCycle).toBeLessThanOrEqual(4);
 
-      const confirms = pilot.ifood.callsTo('/confirm');
-      expect(confirms).toHaveLength(1);
-      expect(confirms[0].url).toContain(`/orders/${vitorio.orderRef}/confirm`);
-
-      const commands = await prisma.providerCommandJournal.findMany({
-        where: { tenantId, branchId, type: ProviderCommandType.ACCEPT_ORDER },
-        select: {
-          connectionId: true,
-          merchantRef: true,
-          status: true,
-        },
-      });
-      expect(commands).toEqual([
-        {
-          connectionId: vitorio.connectionId,
-          merchantRef: vitorio.merchant,
-          status: ProviderCommandStatus.SUCCEEDED,
-        },
-      ]);
-
-      const orders = await ordersByRef();
-      expect(orders.get(vitorio.orderRef)?.status).not.toBe(OrderStatus.DRAFT);
-      expect(orders.get(store('helena').orderRef)?.status).toBe(
-        OrderStatus.DRAFT,
-      );
-      expect(orders.get(store('principal').orderRef)?.status).toBe(
-        OrderStatus.DRAFT,
-      );
+      // Com ou sem repeticao imediata, o pedido dela nao pode se perder.
+      if (!orders.has(helena.orderRef)) {
+        await prisma.integrationSyncRun.updateMany({
+          where: {
+            tenantId,
+            connectionId: helena.connectionId,
+            status: IntegrationSyncRunStatus.PENDING,
+          },
+          data: { availableAt: new Date() },
+        });
+        await scheduler(() => pilot.sync.processPending(10));
+        orders = await ordersByRef();
+      }
+      expect(orders.get(helena.orderRef)?.brandId).toBe(helena.brandId);
+      for (const item of others) {
+        expect(pilot.ifood.polls(item.merchant)).toHaveLength(1);
+      }
     },
   );
 
@@ -754,7 +889,7 @@ describe('tres lojas do iFood na mesma filial (banco real)', () => {
       }
 
       const result = await new ChannelAvailabilityService(prisma).propagate(
-        prisma as never,
+        prisma,
         { tenantId, branchId },
         [refriId],
         false,

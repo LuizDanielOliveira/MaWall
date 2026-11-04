@@ -37,6 +37,7 @@ import {
   eventDeliveryMode,
   WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT,
   webhookFallbackIntervalSeconds,
+  WEBHOOK_HEALTH_WINDOW_MS,
 } from './channel-polling-cadence';
 import {
   IFOOD_ORDERS_COMMANDS,
@@ -251,12 +252,11 @@ const COMMAND_DRAIN_SWEEP_INTERVAL_MS = 5_000;
  * ficaria oscilando entre as duas cadencias numa madrugada tranquila; uma
  * mais longa deixaria a loja depender por minutos de um endpoint morto.
  */
-export const WEBHOOK_HEALTH_WINDOW_MS = 3 * 60_000;
-
 export {
   eventDeliveryMode,
   WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT,
   webhookFallbackIntervalSeconds,
+  WEBHOOK_HEALTH_WINDOW_MS,
 };
 
 export const PROVIDER_WEBHOOK_LIMITS_BY_VERSION = {

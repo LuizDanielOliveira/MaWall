@@ -6,7 +6,11 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma, type IntegrationConnection } from '@prisma/client';
+import {
+  IntegrationSyncRunStatus,
+  Prisma,
+  type IntegrationConnection,
+} from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
 import { SecretResolverService } from '../secrets/secret-resolver.service';
@@ -38,6 +42,7 @@ import {
 } from './ifood-production-policy';
 import {
   IFOOD_MANAGEMENT_PROBE_REQUIRED,
+  IFOOD_MERCHANT_NOT_AUTHORIZED,
   IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE,
   IFOOD_MERCHANT_WAIVER_REQUIRED,
   ifoodMerchantModuleRefused,
@@ -85,12 +90,15 @@ export interface RenewAllIfoodProductionGrants {
     publicId: string;
     executionRevision: number;
   }): Promise<unknown>;
+  /** So os testes encurtam; a rota nao deixa o corpo escolher. */
+  budgetMs?: number;
 }
 
 /**
  * Por que uma linha fica de fora, sem nem repetir o diagnostico. Os estados de
- * `ifoodGrantRowState` que nao sao vivos e o que `issue()` recusaria: a copia de
- * cada codigo mora em `renewAll.reasons`, nos dois idiomas.
+ * `ifoodGrantRowState` que nao sao vivos, o que `issue()` recusaria, a validade
+ * que nao avanca e o que nao coube no orcamento do lote: a copia de cada codigo
+ * mora em `renewAll.reasons`, nos dois idiomas.
  */
 export type IfoodRenewalSkipCode =
   | 'NO_LIVE_GRANT'
@@ -100,8 +108,12 @@ export type IfoodRenewalSkipCode =
   | 'CONNECTION_CLOSED'
   | 'CONNECTION_DRAFT'
   | 'EVIDENCE_INVALID'
+  | 'IFOOD_MERCHANT_NOT_AUTHORIZED'
   | 'IFOOD_MERCHANT_WAIVER_REQUIRED'
-  | 'IFOOD_PRODUCTION_MANAGEMENT_PROBE_REQUIRED';
+  | 'IFOOD_PRODUCTION_MANAGEMENT_PROBE_REQUIRED'
+  | 'WOULD_SHORTEN_EXPIRY'
+  | 'ALREADY_AT_EXPIRY'
+  | 'TIME_BUDGET_EXHAUSTED';
 
 /** Uma linha da conta: loja e modulo, com o nome da marca que a tela mostra. */
 type IfoodRenewalLineIdentity = {
@@ -133,6 +145,24 @@ export type IfoodRenewalResultLine = IfoodRenewalLineIdentity &
  * unitaria (`DEFAULT_KERNEL_TRANSACTION_TIMEOUT_MS`). Ela tambem espera o iFood.
  */
 const RENEWAL_LINE_TRANSACTION_TIMEOUT_MS = 30_000;
+/**
+ * O ORCAMENTO DO LOTE. As lojas passam em serie e o painel desiste aos 60 s:
+ * sem teto no servidor, uma conta grande ou um iFood lento perderia o resultado
+ * por linha inteiro, com as renovacoes ja gravadas. Aos 45 s nenhuma sonda nova
+ * comeca e a que esta no ar e abandonada. Depois da sonda sobra so o banco, com
+ * a margem abaixo: 45 + 2 de espera por conexao + 8 de banco = 55 s no pior caso.
+ */
+const RENEWAL_BATCH_BUDGET_MS = 45_000;
+const RENEWAL_LINE_MAX_WAIT_MS = 2_000;
+const RENEWAL_LINE_DATABASE_MARGIN_MS = 8_000;
+/** `test()` viu a conexao mudar durante a sonda, em geral o proprio polling. */
+const CONNECTION_STATE_CHANGED = 'INTEGRATION_CONNECTION_STATE_CHANGED';
+/** O run que nunca seria pego e foi encerrado por um grant novo de Pedidos. */
+export const IFOOD_SYNC_RUN_SUPERSEDED_BY_GRANT =
+  'IFOOD_SYNC_RUN_SUPERSEDED_BY_GRANT';
+
+/** Acabou o orcamento do lote: a linha desfaz o que fez e volta como pulada. */
+class IfoodRenewalBudgetExhausted extends Error {}
 
 /** O grant vivo com a dispensa, como o quadro do console mostra. */
 function merchantProbeWaiverView(grant: {
@@ -196,6 +226,11 @@ function ifoodRenewalSkipCode(input: {
   if (['PAUSED', 'DISCONNECTED'].includes(connection.status))
     return 'CONNECTION_CLOSED';
   if (connection.status === 'DRAFT') return 'CONNECTION_DRAFT';
+  // O polling ouviu do iFood que a loja nao autorizou o app (403 nos eventos).
+  // O lote repetiria "a loja autorizou" sem ninguem olhar: quem renova assim e o
+  // dono, pela linha da loja, escrevendo a evidencia de novo.
+  if (connection.lastErrorCode === IFOOD_MERCHANT_NOT_AUTHORIZED)
+    return IFOOD_MERCHANT_NOT_AUTHORIZED;
   if (
     !isGrantText(grant.applicationApprovalEvidence) ||
     !isGrantText(grant.merchantAuthorizationEvidence)
@@ -207,6 +242,86 @@ function ifoodRenewalSkipCode(input: {
       return IFOOD_MERCHANT_WAIVER_REQUIRED;
   }
   return null;
+}
+
+/**
+ * Renovar so pode alongar. Data menor encurtaria uma autorizacao de 20 dias para
+ * 1 sem ninguem pedir isso a esta loja. Data igual nao tem o que fazer, e e o que
+ * faz o clique de novo andar depois do orcamento: quem ja renovou nao gasta
+ * sonda, e a rodada chega nas lojas que ficaram para tras.
+ */
+function ifoodRenewalExpirySkip(
+  current: Date,
+  next: Date,
+): IfoodRenewalSkipCode | null {
+  if (next.getTime() < current.getTime()) return 'WOULD_SHORTEN_EXPIRY';
+  return next.getTime() === current.getTime() ? 'ALREADY_AT_EXPIRY' : null;
+}
+
+/**
+ * Espera a sonda ate o fim do orcamento. Quem perde a corrida continua no ar ate
+ * o prazo do proprio HTTP, mas a transacao da linha ja foi desfeita: o que ela
+ * tentar gravar depois e recusado pelo banco, e a recusa morre aqui.
+ */
+async function beforeDeadline<T>(work: Promise<T>, deadline: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new IfoodRenewalBudgetExhausted()),
+      Math.max(0, deadline - Date.now()),
+    );
+  });
+  try {
+    return await Promise.race([work, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * GRANT NOVO NAO PODE PRENDER A LOJA (04/11/2026).
+ *
+ * Em producao, `claimNextRun` so pega o run criado depois do grant
+ * (`grantedAt <= createdAt`, em `integration-sync.service.ts`). Um run ativo
+ * mais velho que um grant novo nunca mais e pego, e enquanto ele existir nada
+ * nasce no lugar: `IntegrationSyncRun_one_active_per_connection_key` proibe, e o
+ * agendador nem tenta. A loja para de ler para sempre, sem erro e sem falha para
+ * contar. Encerrar aqui, na transacao do grant, faz o proximo ciclo criar um run
+ * que o grant cobre. O encerramento e o do esgotamento de tentativas do proprio
+ * sync: registro nao efetivado sai, e sem lease o worker que ainda esteja com ele
+ * recebe INTEGRATION_SYNC_FENCED na proxima escrita.
+ */
+async function closeSyncRunsOlderThanGrant(
+  tx: Prisma.TransactionClient,
+  scope: { tenantId: string; branchId: string; connectionId: string },
+  grantedAt: Date,
+  now: Date,
+) {
+  const active = {
+    in: [IntegrationSyncRunStatus.PENDING, IntegrationSyncRunStatus.RUNNING],
+  };
+  const runs = await tx.integrationSyncRun.findMany({
+    where: { ...scope, status: active, createdAt: { lt: grantedAt } },
+    select: { id: true },
+  });
+  if (runs.length === 0) return 0;
+  const ids = runs.map((run) => run.id);
+  await tx.integrationSyncRun.updateMany({
+    where: { ...scope, id: { in: ids }, status: active },
+    data: {
+      status: IntegrationSyncRunStatus.FAILED,
+      errorCode: IFOOD_SYNC_RUN_SUPERSEDED_BY_GRANT,
+      errorMessage:
+        'Um grant novo de Pedidos substituiu o que autorizava esta execucao.',
+      finishedAt: now,
+      leaseToken: null,
+      leaseUntil: null,
+    },
+  });
+  await tx.integrationExternalRecord.deleteMany({
+    where: { ...scope, syncRunId: { in: ids }, committedAt: null },
+  });
+  return ids.length;
 }
 
 /**
@@ -887,15 +1002,30 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
       // revogado, vencido ou trocado, ou a conexao de volta ao rascunho. Sem
       // esta conferencia, o caminho abaixo revogaria e EMITIRIA um grant novo.
       if (options.renewGrantId !== undefined) {
+        // O grant primeiro: revogado na sonda, `test()` ja devolveu a conexao ao
+        // rascunho nesta transacao, e a causa e o grant, nao o rascunho.
+        if (continuingGrant?.id !== options.renewGrantId)
+          throw new ConflictException({
+            code: 'IFOOD_RENEWAL_GRANT_NOT_LIVE',
+            message: 'O grant vivo mudou; renove pela linha da loja.',
+          });
         if (connection.status === 'DRAFT')
           throw new ConflictException({
             code: 'CONNECTION_DRAFT',
             message: 'A conexao voltou ao rascunho; renove pela linha da loja.',
           });
-        if (continuingGrant?.id !== options.renewGrantId)
+        if (connection.lastErrorCode === IFOOD_MERCHANT_NOT_AUTHORIZED)
           throw new ConflictException({
-            code: 'IFOOD_RENEWAL_GRANT_NOT_LIVE',
-            message: 'O grant vivo mudou; renove pela linha da loja.',
+            code: IFOOD_MERCHANT_NOT_AUTHORIZED,
+            message: 'O iFood disse que a loja nao autorizou o aplicativo.',
+          });
+        if (
+          ifoodRenewalExpirySkip(continuingGrant.expiresAt, expiresAt) ===
+          'WOULD_SHORTEN_EXPIRY'
+        )
+          throw new ConflictException({
+            code: 'WOULD_SHORTEN_EXPIRY',
+            message: 'A validade escolhida encurtaria a autorizacao viva.',
           });
       }
       // Sair do DRAFT e sempre um ato explicito do dono; na conexao viva, so
@@ -971,6 +1101,22 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
               ...waiverColumns,
             },
           });
+      // So a linha NOVA de Pedidos: a renovacao mantem o `grantedAt` (o `update`
+      // acima nem o toca), e os runs que ele ja cobria continuam valendo. Os
+      // outros modulos nao entram na conta de `claimNextRun`.
+      const closedSyncRuns =
+        !continuingGrant && module === 'ORDERS'
+          ? await closeSyncRunsOlderThanGrant(
+              tx,
+              {
+                tenantId: input.tenantId,
+                branchId: input.branchId,
+                connectionId: connection.id,
+              },
+              grant.grantedAt,
+              now,
+            )
+          : 0;
       // Com a dispensa, o grant faz o que o Verificar acesso positivo
       // faria: a conexao fica ACTIVE sem o `lastErrorCode` da recusa de
       // modulo, e a confirmacao da autorizacao volta a ser "ainda nao" ate
@@ -1019,6 +1165,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
           // saber que a posse NAO veio da lista de merchants — a dada agora
           // ou a que o grant renovado ja tinha.
           merchantProbeWaiver: merchantProbeWaiverView(grant),
+          ...(closedSyncRuns > 0 ? { closedSyncRuns } : {}),
         },
       });
       return {
@@ -1055,6 +1202,14 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
    * rascunho), e uma falha aqui nao pode parar uma loja que nem foi renovada.
    * As lojas passam uma de cada vez, e o diagnostico roda uma vez por conexao:
    * ele nao depende do modulo, e `issue()` confere a revisao de novo sob a trava.
+   *
+   * O POLLING NO MEIO DA SONDA. `test()` so aplica o resultado se o `updatedAt`
+   * for o que leu antes do HTTP, e o polling toca a conexao a cada 30 s. A linha
+   * tenta de novo UMA vez, em vez de trocar `updatedAt` por status e revisao neste
+   * caminho: a cerca fica inteira (quem mudou credencial sem subir a revisao
+   * continua pego), e a segunda sonda le a fonte de agora, entao o resultado e
+   * dela. O custo e um HTTP a mais, nos poucos casos em que as duas se cruzam, e
+   * cai no orcamento como qualquer outro. Cruzar duas vezes vira falha com codigo.
    */
   async renewAllLive(input: RenewAllIfoodProductionGrants, now = new Date()) {
     this.assertProductionEnvironment();
@@ -1064,6 +1219,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
     if (!isGrantExpiry(expiresAt, now))
       throw new BadRequestException('Validade de ate 30 dias obrigatoria.');
 
+    const deadline = Date.now() + (input.budgetMs ?? RENEWAL_BATCH_BUDGET_MS);
     const view = await this.overview(input.tenantId, now);
     const diagnostics = new Map<
       string,
@@ -1077,13 +1233,18 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
       const grant = source?.moduleGrants.find(
         (entry) => entry.module === line.module,
       )?.grant;
+      const skip = (code: IfoodRenewalSkipCode) =>
+        lines.push({ ...line, outcome: 'SKIPPED', expiresAt: null, code });
       if (line.code || !source || !grant) {
-        lines.push({
-          ...line,
-          outcome: 'SKIPPED',
-          expiresAt: null,
-          code: line.code ?? 'NO_LIVE_GRANT',
-        });
+        skip(line.code ?? 'NO_LIVE_GRANT');
+        continue;
+      }
+      const expirySkip = ifoodRenewalExpirySkip(
+        new Date(grant.expiresAt),
+        expiresAt,
+      );
+      if (expirySkip) {
+        skip(expirySkip);
         continue;
       }
       const diagnostic = diagnostics.get(line.publicId) ?? {
@@ -1100,13 +1261,18 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         });
         continue;
       }
-      try {
-        await this.inOwnTransaction(async () => {
+      if (Date.now() >= deadline) {
+        skip('TIME_BUDGET_EXHAUSTED');
+        continue;
+      }
+      const attempt = () =>
+        this.inOwnTransaction(async () => {
           if (!diagnostic.proven) {
             try {
-              await input.probe(source);
+              await beforeDeadline(input.probe(source), deadline);
             } catch (error) {
-              diagnostic.failure = ifoodRenewalFailureCode(error);
+              if (!(error instanceof IfoodRenewalBudgetExhausted))
+                diagnostic.failure = ifoodRenewalFailureCode(error);
               throw error;
             }
           }
@@ -1128,7 +1294,16 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
             },
             { renewGrantId: grant.id },
           );
-        });
+        }, deadline);
+      try {
+        try {
+          await attempt();
+        } catch (error) {
+          if (ifoodRenewalFailureCode(error) !== CONNECTION_STATE_CHANGED)
+            throw error;
+          diagnostic.failure = null;
+          await attempt();
+        }
         diagnostic.proven = true;
         lines.push({
           ...line,
@@ -1137,6 +1312,10 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
           code: null,
         });
       } catch (error) {
+        if (error instanceof IfoodRenewalBudgetExhausted) {
+          skip('TIME_BUDGET_EXHAUSTED');
+          continue;
+        }
         const failure = diagnostic.failure ?? ifoodRenewalFailureCode(error);
         if (failure === 'IFOOD_RENEWAL_FAILED')
           this.logger.warn(
@@ -1152,7 +1331,7 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
     }
     const count = (outcome: IfoodRenewalResultLine['outcome']) =>
       lines.filter((line) => line.outcome === outcome).length;
-    return {
+    const result = {
       generatedAt: now.toISOString(),
       expiresAt: expiresAt.toISOString(),
       totals: {
@@ -1160,19 +1339,78 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         skipped: count('SKIPPED'),
         failed: count('FAILED'),
       },
+      // A tela pede o clique de novo: o que renovou nao repete (ALREADY_AT_EXPIRY).
+      incomplete: lines.some((line) => line.code === 'TIME_BUDGET_EXHAUSTED'),
       lines,
     };
+    await this.auditBatch(input, result);
+    return result;
+  }
+
+  /**
+   * A entrada do lote, alem da trilha de cada grant renovado: o gesto e um so, e
+   * o que ficou de fora nao aparece em linha nenhuma. As renovacoes ja estao
+   * gravadas, entao perder esta entrada vira log; nunca derruba o resultado por
+   * linha de quem esta esperando na tela.
+   */
+  private async auditBatch(
+    input: RenewAllIfoodProductionGrants,
+    result: {
+      expiresAt: string;
+      totals: { renewed: number; skipped: number; failed: number };
+      incomplete: boolean;
+      lines: IfoodRenewalResultLine[];
+    },
+  ) {
+    const byCode = (outcome: IfoodRenewalResultLine['outcome']) => {
+      const grouped: Record<string, Prisma.InputJsonObject[]> = {};
+      for (const { code, publicId, module, grantId, ...line } of result.lines) {
+        if (line.outcome !== outcome || !code) continue;
+        (grouped[code] ??= []).push({ publicId, module, grantId });
+      }
+      return grouped;
+    };
+    try {
+      await this.audit.create({
+        tenantId: input.tenantId,
+        userId: input.actorId,
+        action: 'ifood.production.renew_all',
+        entity: 'IntegrationProductionGrant',
+        metadata: {
+          expiresAt: result.expiresAt,
+          reason: input.reason,
+          totals: result.totals,
+          incomplete: result.incomplete,
+          skipped: byCode('SKIPPED'),
+          failed: byCode('FAILED'),
+        },
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Renovacao em lote: a entrada de auditoria do lote falhou (${error instanceof Error ? error.name : 'desconhecido'}).`,
+      );
+    }
   }
 
   /**
    * Abre a transacao da linha e a torna ambiente: o `$transaction` de `issue()`
-   * e o de `test()` entram nela, como entram na do recibo da rota unitaria.
+   * e o de `test()` entram nela, como entram na do recibo da rota unitaria. O
+   * teto encolhe perto do fim do orcamento, para o lote caber nos 60 s do painel.
    */
-  private async inOwnTransaction<T>(operation: () => Promise<T>) {
+  private async inOwnTransaction<T>(
+    operation: () => Promise<T>,
+    deadline: number,
+  ) {
     const afterCommit: Array<() => void | Promise<void>> = [];
     const result = await this.prisma.$transaction(
       (tx) => this.prisma.runWithTransaction(tx, operation, afterCommit),
-      { maxWait: 5_000, timeout: RENEWAL_LINE_TRANSACTION_TIMEOUT_MS },
+      {
+        maxWait: RENEWAL_LINE_MAX_WAIT_MS,
+        timeout: Math.min(
+          RENEWAL_LINE_TRANSACTION_TIMEOUT_MS,
+          Math.max(0, deadline - Date.now()) + RENEWAL_LINE_DATABASE_MARGIN_MS,
+        ),
+      },
     );
     await Promise.allSettled(afterCommit.map(async (effect) => effect()));
     return result;

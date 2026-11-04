@@ -121,6 +121,7 @@
     "<rootDir>/integrations/channel-order-review.integration.spec.ts",
     "<rootDir>/integrations/ifood-merchant-waiver.integration.spec.ts",
     "<rootDir>/integrations/ifood-polling-pilot.integration.spec.ts",
+    "<rootDir>/integrations/ifood-renew-all.integration.spec.ts",
     "<rootDir>/integrations/ifood-tres-lojas.integration.spec.ts",
     "<rootDir>/integrations/integration-cursor-pagination.integration.spec.ts",
     "<rootDir>/integrations/integration-cursor-pagination.load.integration.spec.ts",

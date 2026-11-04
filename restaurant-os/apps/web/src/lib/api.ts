@@ -2606,6 +2606,8 @@ export type PlatformIfoodRenewAllResult = {
   generatedAt: string;
   expiresAt: string;
   totals: { renewed: number; skipped: number; failed: number };
+  /** O orcamento de tempo acabou antes das ultimas lojas: clicar de novo. */
+  incomplete: boolean;
   lines: Array<
     PlatformIfoodRenewalLineIdentity & {
       outcome: "RENEWED" | "SKIPPED" | "FAILED";
