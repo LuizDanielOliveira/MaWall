@@ -243,6 +243,10 @@ describe('AlertsEngineService queue semantics', () => {
       integrationConnection: {
         findMany: jest.fn().mockResolvedValue(options.channelConnections ?? []),
       },
+      brand: { findMany: jest.fn().mockResolvedValue([]) },
+      tenant: {
+        findUnique: jest.fn().mockResolvedValue({ lifecycleStatus: 'ACTIVE' }),
+      },
       providerCommandJournal: {
         groupBy: jest.fn().mockResolvedValue(options.channelBacklog ?? []),
       },

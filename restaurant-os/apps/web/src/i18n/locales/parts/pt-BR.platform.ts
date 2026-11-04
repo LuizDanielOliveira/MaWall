@@ -407,6 +407,54 @@ const ptBRPlatform = {
         errors: {
           generic: "Não foi possível concluir. Tente de novo.",
         },
+        // 04/11: uma loja por marca, até 4 módulos, 30 dias. Cada aviso cabe
+        // em 2 linhas a 360 px: o teste do painel prende o tamanho.
+        mainStore: "Loja principal",
+        renewAll: {
+          open: "Renovar todas desta conta",
+          title: "Renovar todas as autorizações vivas",
+          intro:
+            "Repete a evidência de cada autorização e troca só a validade e o motivo. Nada novo é emitido.",
+          willRenew_one: "{{count}} autorização vai renovar",
+          willRenew_other: "{{count}} autorizações vão renovar",
+          willSkip_one: "{{count}} fica de fora",
+          willSkip_other: "{{count}} ficam de fora",
+          nothing: "Nenhuma autorização viva para renovar nesta conta.",
+          valid: "Vale até {{date}}",
+          reason: "Motivo (o mesmo para todas)",
+          reasonPlaceholder: "Ex.: renovação mensal das lojas da conta.",
+          checkNote:
+            "O servidor verifica cada loja no iFood antes de renovar. A falha de uma não afeta as outras.",
+          submit_one: "Renovar {{count}} autorização",
+          submit_other: "Renovar {{count}} autorizações",
+          sending: "Renovando, uma loja por vez…",
+          resultTitle: "Resultado da renovação",
+          resultSummary:
+            "Renovadas: {{renewed}} · De fora: {{skipped}} · Com falha: {{failed}}",
+          renewed: "Renovada. Vale até {{date}}.",
+          failed: "Falhou ({{code}}). Esta autorização não mudou.",
+          close: "Fechar",
+          reasons: {
+            NO_LIVE_GRANT:
+              "Sem autorização viva. Autorize pela linha da loja.",
+            GRANT_EXPIRED:
+              "Vencida: renovar não emite. Autorize de novo pela linha da loja.",
+            IDENTITY_CHANGED:
+              "Aplicativo, loja, credencial ou revisão mudaram. Emita de novo pela linha da loja.",
+            IDENTITY_UNREADABLE:
+              "A identidade da conexão não pôde ser lida. Veja o motivo na linha da loja.",
+            CONNECTION_CLOSED: "Conexão pausada ou encerrada.",
+            CONNECTION_DRAFT:
+              "Conexão em rascunho: sair dele é decisão na linha da loja.",
+            EVIDENCE_INVALID:
+              "Evidência gravada curta demais. Renove pela linha da loja.",
+            IFOOD_MERCHANT_WAIVER_REQUIRED:
+              "O iFood recusa a consulta de lojas: falta a confirmação do dono na linha da loja.",
+            IFOOD_PRODUCTION_MANAGEMENT_PROBE_REQUIRED:
+              "Gestão exige a consulta de lojas, que o iFood recusa nesta conexão.",
+            unknown: "Ficou de fora ({{code}}).",
+          },
+        },
         footer:
           "Uma autorização não libera os outros módulos. Financeiro, logística e webhook não são autorizados por este painel.",
       },

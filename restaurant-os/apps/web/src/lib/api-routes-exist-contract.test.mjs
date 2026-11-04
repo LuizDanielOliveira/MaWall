@@ -241,6 +241,8 @@ test("os clientes sob demanda da Central tambem so chamam rotas que o servidor d
     "../components/delivery/incident-api.ts",
     "../components/delivery/run-replan-api.ts",
     "../components/delivery/run-receipt/run-receipt-api.ts",
+    // "Renovar todas desta conta": so o console da plataforma chama a rota.
+    "../components/platform/PlatformTenantIfoodOrdersPanel.tsx",
   ];
   /*
    * UMA CHAMADA NAO E ANALISAVEL, com o motivo: o recibo le `${base(source)}

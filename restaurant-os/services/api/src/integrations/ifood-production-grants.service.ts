@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
+  Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type IntegrationConnection } from '@prisma/client';
@@ -14,7 +16,9 @@ import {
 } from './ifood-connection-identity';
 import {
   IFOOD_GRANT_MAX_DAYS,
+  ifoodGrantRowState,
   ifoodGrantSourceMismatch,
+  type IfoodGrantRowState,
 } from './ifood-production-grant-expiry';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import type {
@@ -33,10 +37,12 @@ import {
   type IfoodProductionAuthorization,
 } from './ifood-production-policy';
 import {
-  IFOOD_MERCHANT_MODULE_REFUSED,
+  IFOOD_MANAGEMENT_PROBE_REQUIRED,
   IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE,
   IFOOD_MERCHANT_WAIVER_REQUIRED,
+  ifoodMerchantModuleRefused,
   ifoodMerchantProbeDto,
+  ifoodRenewalKeepsWaiver,
   normalizeMerchantProbeWaiver,
   type MerchantProbeWaiverInput,
 } from './ifood-merchant-probe';
@@ -64,6 +70,70 @@ export interface IssueIfoodProductionGrant {
   merchantProbeWaiver?: MerchantProbeWaiverInput | null;
 }
 
+/** O que "Renovar todas desta conta" recebe; o resto vem do grant vivo. */
+export interface RenewAllIfoodProductionGrants {
+  tenantId: string;
+  actorId: string;
+  expiresAt: string;
+  reason: string;
+  /**
+   * O diagnostico que a rota unitaria repete antes de `issue()`. Mora no
+   * controller porque `IntegrationConnectionsService` ja depende deste servico.
+   */
+  probe(connection: {
+    branchId: string;
+    publicId: string;
+    executionRevision: number;
+  }): Promise<unknown>;
+}
+
+/**
+ * Por que uma linha fica de fora, sem nem repetir o diagnostico. Os estados de
+ * `ifoodGrantRowState` que nao sao vivos e o que `issue()` recusaria: a copia de
+ * cada codigo mora em `renewAll.reasons`, nos dois idiomas.
+ */
+export type IfoodRenewalSkipCode =
+  | 'NO_LIVE_GRANT'
+  | 'IDENTITY_UNREADABLE'
+  | 'IDENTITY_CHANGED'
+  | 'GRANT_EXPIRED'
+  | 'CONNECTION_CLOSED'
+  | 'CONNECTION_DRAFT'
+  | 'EVIDENCE_INVALID'
+  | 'IFOOD_MERCHANT_WAIVER_REQUIRED'
+  | 'IFOOD_PRODUCTION_MANAGEMENT_PROBE_REQUIRED';
+
+/** Uma linha da conta: loja e modulo, com o nome da marca que a tela mostra. */
+type IfoodRenewalLineIdentity = {
+  branchId: string;
+  branchName: string | null;
+  publicId: string;
+  displayName: string;
+  brandName: string | null;
+  mainStore: boolean;
+  module: IfoodProductionModule;
+  grantId: string | null;
+};
+
+/** `code` nulo: a linha vai renovar. */
+export type IfoodRenewalPlanLine = IfoodRenewalLineIdentity & {
+  expiresAt: string | null;
+  code: IfoodRenewalSkipCode | null;
+};
+
+export type IfoodRenewalResultLine = IfoodRenewalLineIdentity &
+  (
+    | { outcome: 'RENEWED'; expiresAt: string; code: null }
+    | { outcome: 'SKIPPED'; expiresAt: null; code: IfoodRenewalSkipCode }
+    | { outcome: 'FAILED'; expiresAt: null; code: string }
+  );
+
+/**
+ * O teto da transacao de uma linha: o mesmo do kernel que abre a da renovacao
+ * unitaria (`DEFAULT_KERNEL_TRANSACTION_TIMEOUT_MS`). Ela tambem espera o iFood.
+ */
+const RENEWAL_LINE_TRANSACTION_TIMEOUT_MS = 30_000;
+
 /** O grant vivo com a dispensa, como o quadro do console mostra. */
 function merchantProbeWaiverView(grant: {
   merchantProbeWaiverReason: string | null;
@@ -77,8 +147,89 @@ function merchantProbeWaiverView(grant: {
     : null;
 }
 
+/** Evidencia e motivo que `issue()` aceita. */
+function isGrantText(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.trim().length >= 12 &&
+    value.length <= 2000
+  );
+}
+
+/** Validade que `issue()` aceita: futura e a no maximo 30 dias de agora. */
+function isGrantExpiry(expiresAt: Date, now: Date) {
+  return (
+    Number.isFinite(expiresAt.getTime()) &&
+    expiresAt > now &&
+    expiresAt.getTime() <= now.getTime() + IFOOD_GRANT_MAX_DAYS * 86400000
+  );
+}
+
+/**
+ * A previsao da linha: renova, ou fica de fora por que motivo. So o que `issue()`
+ * recusaria (ou faria virar outra coisa) entra aqui; `issue()` continua decidindo
+ * sobre a linha travada, e o que mudar no meio do caminho volta como falha.
+ *
+ * Duas recusas sao mais duras que as da renovacao unitaria, de proposito: sem
+ * grant vivo a unitaria EMITE, e a acao em lote nunca emite; e no DRAFT a unitaria
+ * ativa a conexao, o que aqui seria um ato do dono sem ele olhar para a loja.
+ */
+function ifoodRenewalSkipCode(input: {
+  state: IfoodGrantRowState;
+  module: IfoodProductionModule;
+  connection: {
+    status: string;
+    lastErrorCode?: string | null;
+    ifoodMerchantProbe?: string | null;
+  };
+  grant: {
+    applicationApprovalEvidence: string;
+    merchantAuthorizationEvidence: string;
+    merchantProbeWaiverAt?: Date | null;
+  } | null;
+}): IfoodRenewalSkipCode | null {
+  const { state, module, connection, grant } = input;
+  if (state === 'BLOCKED') return 'IDENTITY_UNREADABLE';
+  if (state === 'STALE') return 'IDENTITY_CHANGED';
+  if (state === 'EXPIRED') return 'GRANT_EXPIRED';
+  if (state === 'NONE' || !grant) return 'NO_LIVE_GRANT';
+  if (['PAUSED', 'DISCONNECTED'].includes(connection.status))
+    return 'CONNECTION_CLOSED';
+  if (connection.status === 'DRAFT') return 'CONNECTION_DRAFT';
+  if (
+    !isGrantText(grant.applicationApprovalEvidence) ||
+    !isGrantText(grant.merchantAuthorizationEvidence)
+  )
+    return 'EVIDENCE_INVALID';
+  if (ifoodMerchantModuleRefused(connection)) {
+    if (module !== 'ORDERS') return IFOOD_MANAGEMENT_PROBE_REQUIRED;
+    if (!ifoodRenewalKeepsWaiver(connection.status, grant))
+      return IFOOD_MERCHANT_WAIVER_REQUIRED;
+  }
+  return null;
+}
+
+/**
+ * O codigo que a linha que falhou mostra. Nunca a mensagem da excecao, que pode
+ * carregar o corpo do parceiro: so o codigo de quem recusou, ou a classe da recusa.
+ */
+function ifoodRenewalFailureCode(error: unknown): string {
+  if (error instanceof IfoodProductionDenied) return error.code;
+  if (!(error instanceof HttpException)) return 'IFOOD_RENEWAL_FAILED';
+  const response = error.getResponse();
+  if (typeof response === 'object' && response !== null) {
+    const { code } = response as { code?: unknown };
+    if (typeof code === 'string' && code) return code.slice(0, 120);
+  }
+  const status = error.getStatus();
+  if (status === 409) return 'IFOOD_RENEWAL_CONFLICT';
+  return status < 500 ? 'IFOOD_RENEWAL_REFUSED' : 'IFOOD_RENEWAL_FAILED';
+}
+
 @Injectable()
 export class IfoodProductionGrantsService implements IfoodProductionAuthorization {
+  private readonly logger = new Logger(IfoodProductionGrantsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
@@ -452,6 +603,10 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
    * sem este quadro nao havia como ver a validade antes de vencer. So leitura:
    * nenhuma chamada ao iFood e nenhum segredo na resposta (o `clientId` e o
    * identificador publico do aplicativo).
+   *
+   * 04/11/2026: a linha diz de qual marca e a loja, e `renewalPlan` e a previa
+   * de "Renovar todas desta conta" — o que a tela mostra antes de confirmar e o
+   * que a rota percorre ao confirmar saem deste mesmo laco.
    */
   async overview(tenantId: string, now = new Date()) {
     const connections = await this.prisma.integrationConnection.findMany({
@@ -464,18 +619,34 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         displayName: true,
         provider: true,
         status: true,
+        lastErrorCode: true,
         secretRef: true,
         config: true,
         adapterVersion: true,
         executionRevision: true,
         ifoodMerchantProbe: true,
         merchantAuthorizationConfirmedAt: true,
-        branch: { select: { name: true } },
+        brand: { select: { name: true } },
+        branch: {
+          select: { name: true, _count: { select: { brands: true } } },
+        },
       },
       orderBy: [{ branchId: 'asc' }, { createdAt: 'asc' }],
     });
     const rows = [];
+    const renewalPlan: IfoodRenewalPlanLine[] = [];
     for (const connection of connections) {
+      // Conexao sem marca numa filial com marcas e a loja principal; filial
+      // sem marca nenhuma funciona como antes e nao tem o que mostrar.
+      const store = {
+        branchId: connection.branchId,
+        branchName: connection.branch?.name ?? null,
+        publicId: connection.publicId,
+        displayName: connection.displayName,
+        brandName: connection.brand?.name ?? null,
+        mainStore:
+          !connection.brand && (connection.branch?._count?.brands ?? 0) > 0,
+      };
       let identity: Awaited<ReturnType<typeof this.identity>> | null = null;
       let identityError: string | null = null;
       try {
@@ -541,13 +712,36 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
               }
             : null,
         });
+        // Sem grant, so Pedidos vira linha: e o modulo que faz a loja receber
+        // pedido, e a loja sem ele precisa aparecer. Gestao nunca autorizada e
+        // conexao encerrada nao tem o que dizer ao dono aqui.
+        if (
+          grant ||
+          (module === 'ORDERS' &&
+            !['PAUSED', 'DISCONNECTED'].includes(connection.status))
+        )
+          renewalPlan.push({
+            ...store,
+            module,
+            grantId: grant?.id ?? null,
+            expiresAt: grant?.expiresAt.toISOString() ?? null,
+            code: ifoodRenewalSkipCode({
+              state: ifoodGrantRowState({
+                identityError,
+                identity: moduleIdentity,
+                grant,
+                connection,
+                now,
+              }),
+              module,
+              connection,
+              grant,
+            }),
+          });
       }
       const probe = ifoodMerchantProbeDto(connection);
       rows.push({
-        branchId: connection.branchId,
-        branchName: connection.branch?.name ?? null,
-        publicId: connection.publicId,
-        displayName: connection.displayName,
+        ...store,
         status: connection.status,
         executionRevision: connection.executionRevision,
         adapterVersion: connection.adapterVersion,
@@ -567,40 +761,47 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         moduleGrants,
       });
     }
-    return { generatedAt: now.toISOString(), connections: rows };
+    return { generatedAt: now.toISOString(), connections: rows, renewalPlan };
   }
 
-  /** Called only after a fresh successful, revision-fenced connection probe. */
-  async issue(input: IssueIfoodProductionGrant) {
+  private assertProductionEnvironment() {
+    if (this.config.get<string>('NODE_ENV') !== 'production')
+      throw new BadRequestException(
+        'Grant produtivo exige ambiente production.',
+      );
+  }
+
+  /**
+   * Called only after a fresh successful, revision-fenced connection probe.
+   *
+   * `renewGrantId` e a renovacao que nunca emite: se aquele grant ja nao e o
+   * vivo desta fonte, recusa em vez de revogar e criar. Fica fora do corpo da
+   * rota unitaria (e de `IssueIfoodProductionGrant`): so `renewAllLive` o passa.
+   */
+  async issue(
+    input: IssueIfoodProductionGrant,
+    options: { renewGrantId?: string } = {},
+  ) {
     let module: IfoodProductionModule;
     try {
       module = ifoodProductionModule(input.module);
     } catch {
       throw new BadRequestException('Modulo iFood invalido.');
     }
-    if (this.config.get<string>('NODE_ENV') !== 'production')
-      throw new BadRequestException(
-        'Grant produtivo exige ambiente production.',
-      );
+    this.assertProductionEnvironment();
     for (const field of [
       'applicationApprovalEvidence',
       'merchantAuthorizationEvidence',
       'reason',
     ] as const) {
-      if (
-        typeof input[field] !== 'string' ||
-        input[field].trim().length < 12 ||
-        input[field].length > 2000
-      )
+      if (!isGrantText(input[field]))
         throw new BadRequestException(`Evidencia obrigatoria: ${field}`);
     }
     const expiresAt = new Date(input.expiresAt);
     const now = new Date();
     if (
       !Number.isSafeInteger(input.expectedExecutionRevision) ||
-      !Number.isFinite(expiresAt.getTime()) ||
-      expiresAt <= now ||
-      expiresAt.getTime() > now.getTime() + IFOOD_GRANT_MAX_DAYS * 86400000
+      !isGrantExpiry(expiresAt, now)
     )
       throw new BadRequestException(
         'Revisao e validade de ate 30 dias obrigatorias.',
@@ -647,12 +848,10 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
        * precisa dela, e aceitar a dispensa numa conexao que nem foi sondada
        * abriria a porta que INT-IFOOD-001 fechou.
        */
-      const moduleRefused =
-        connection.lastErrorCode === IFOOD_MERCHANT_MODULE_REFUSED ||
-        connection.ifoodMerchantProbe === 'MODULE_REFUSED';
+      const moduleRefused = ifoodMerchantModuleRefused(connection);
       if (module !== 'ORDERS' && (moduleRefused || waiver))
         throw new BadRequestException({
-          code: 'IFOOD_PRODUCTION_MANAGEMENT_PROBE_REQUIRED',
+          code: IFOOD_MANAGEMENT_PROBE_REQUIRED,
           message:
             'Gestao exige a verificacao de acesso a loja; a dispensa exclusiva de Orders nao autoriza outros modulos.',
         });
@@ -684,11 +883,27 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
           expiresAt: { gt: now },
         },
       });
+      // O que a previa viu pode ter mudado ate a linha ser travada: o grant
+      // revogado, vencido ou trocado, ou a conexao de volta ao rascunho. Sem
+      // esta conferencia, o caminho abaixo revogaria e EMITIRIA um grant novo.
+      if (options.renewGrantId !== undefined) {
+        if (connection.status === 'DRAFT')
+          throw new ConflictException({
+            code: 'CONNECTION_DRAFT',
+            message: 'A conexao voltou ao rascunho; renove pela linha da loja.',
+          });
+        if (continuingGrant?.id !== options.renewGrantId)
+          throw new ConflictException({
+            code: 'IFOOD_RENEWAL_GRANT_NOT_LIVE',
+            message: 'O grant vivo mudou; renove pela linha da loja.',
+          });
+      }
       // Sair do DRAFT e sempre um ato explicito do dono; na conexao viva, so
       // a renovacao sob grant ja dispensado passa sem dispensa nova.
-      const renewingWaivedGrant =
-        connection.status !== 'DRAFT' &&
-        Boolean(continuingGrant?.merchantProbeWaiverAt);
+      const renewingWaivedGrant = ifoodRenewalKeepsWaiver(
+        connection.status,
+        continuingGrant,
+      );
       if (!waiver && moduleRefused && !renewingWaivedGrant)
         throw new BadRequestException({
           code: IFOOD_MERCHANT_WAIVER_REQUIRED,
@@ -816,6 +1031,151 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
         merchantProbeWaiver: merchantProbeWaiverView(grant),
       };
     });
+  }
+
+  /**
+   * RENOVAR TODAS DESTA CONTA (04/11/2026).
+   *
+   * Uma conta com tres marcas tem tres lojas no iFood; com ate quatro modulos,
+   * sao doze renovacoes por mes, uma a uma, e a que vencer para de receber
+   * pedido. Esta acao renova de uma vez todo grant vivo da conta, com a mesma
+   * validade e um unico motivo, e cada linha repete a evidencia do proprio
+   * grant, como o formulario da renovacao unitaria ja faz.
+   *
+   * A regra continua sendo uma so: cada linha e o diagnostico e o `issue()` da
+   * rota unitaria, na mesma ordem e na mesma transacao, com a mesma auditoria.
+   * `renewGrantId` e o que a torna mais estreita: renova aquele grant ou recusa,
+   * nunca emite. Por isso repetir o clique nao cria nada: o mesmo grant vivo
+   * recebe a mesma validade, como na unitaria.
+   *
+   * Cada linha tem a propria transacao, e e por isso que a rota NAO herda o
+   * recibo HTTP do controller, que poria todas numa so: a falha de uma desfaria
+   * as outras. A transacao segura o diagnostico de proposito, como na unitaria:
+   * `test()` grava o desfecho na conexao (uma recusa de posse a devolve ao
+   * rascunho), e uma falha aqui nao pode parar uma loja que nem foi renovada.
+   * As lojas passam uma de cada vez, e o diagnostico roda uma vez por conexao:
+   * ele nao depende do modulo, e `issue()` confere a revisao de novo sob a trava.
+   */
+  async renewAllLive(input: RenewAllIfoodProductionGrants, now = new Date()) {
+    this.assertProductionEnvironment();
+    if (!isGrantText(input.reason))
+      throw new BadRequestException('Evidencia obrigatoria: reason');
+    const expiresAt = new Date(input.expiresAt);
+    if (!isGrantExpiry(expiresAt, now))
+      throw new BadRequestException('Validade de ate 30 dias obrigatoria.');
+
+    const view = await this.overview(input.tenantId, now);
+    const diagnostics = new Map<
+      string,
+      { proven: boolean; failure: string | null }
+    >();
+    const lines: IfoodRenewalResultLine[] = [];
+    for (const line of view.renewalPlan) {
+      const source = view.connections.find(
+        (row) => row.publicId === line.publicId,
+      );
+      const grant = source?.moduleGrants.find(
+        (entry) => entry.module === line.module,
+      )?.grant;
+      if (line.code || !source || !grant) {
+        lines.push({
+          ...line,
+          outcome: 'SKIPPED',
+          expiresAt: null,
+          code: line.code ?? 'NO_LIVE_GRANT',
+        });
+        continue;
+      }
+      const diagnostic = diagnostics.get(line.publicId) ?? {
+        proven: false,
+        failure: null,
+      };
+      diagnostics.set(line.publicId, diagnostic);
+      if (diagnostic.failure) {
+        lines.push({
+          ...line,
+          outcome: 'FAILED',
+          expiresAt: null,
+          code: diagnostic.failure,
+        });
+        continue;
+      }
+      try {
+        await this.inOwnTransaction(async () => {
+          if (!diagnostic.proven) {
+            try {
+              await input.probe(source);
+            } catch (error) {
+              diagnostic.failure = ifoodRenewalFailureCode(error);
+              throw error;
+            }
+          }
+          return this.issue(
+            {
+              module: line.module,
+              tenantId: input.tenantId,
+              branchId: line.branchId,
+              publicId: line.publicId,
+              actorId: input.actorId,
+              expectedExecutionRevision: source.executionRevision,
+              clientId: grant.clientId,
+              merchantId: grant.merchantId,
+              expiresAt: input.expiresAt,
+              applicationApprovalEvidence: grant.applicationApprovalEvidence,
+              merchantAuthorizationEvidence:
+                grant.merchantAuthorizationEvidence,
+              reason: input.reason,
+            },
+            { renewGrantId: grant.id },
+          );
+        });
+        diagnostic.proven = true;
+        lines.push({
+          ...line,
+          outcome: 'RENEWED',
+          expiresAt: expiresAt.toISOString(),
+          code: null,
+        });
+      } catch (error) {
+        const failure = diagnostic.failure ?? ifoodRenewalFailureCode(error);
+        if (failure === 'IFOOD_RENEWAL_FAILED')
+          this.logger.warn(
+            `Renovacao em lote: ${line.publicId}/${line.module} falhou (${error instanceof Error ? error.name : 'desconhecido'}).`,
+          );
+        lines.push({
+          ...line,
+          outcome: 'FAILED',
+          expiresAt: null,
+          code: failure,
+        });
+      }
+    }
+    const count = (outcome: IfoodRenewalResultLine['outcome']) =>
+      lines.filter((line) => line.outcome === outcome).length;
+    return {
+      generatedAt: now.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      totals: {
+        renewed: count('RENEWED'),
+        skipped: count('SKIPPED'),
+        failed: count('FAILED'),
+      },
+      lines,
+    };
+  }
+
+  /**
+   * Abre a transacao da linha e a torna ambiente: o `$transaction` de `issue()`
+   * e o de `test()` entram nela, como entram na do recibo da rota unitaria.
+   */
+  private async inOwnTransaction<T>(operation: () => Promise<T>) {
+    const afterCommit: Array<() => void | Promise<void>> = [];
+    const result = await this.prisma.$transaction(
+      (tx) => this.prisma.runWithTransaction(tx, operation, afterCommit),
+      { maxWait: 5_000, timeout: RENEWAL_LINE_TRANSACTION_TIMEOUT_MS },
+    );
+    await Promise.allSettled(afterCommit.map(async (effect) => effect()));
+    return result;
   }
 
   async revoke(input: {

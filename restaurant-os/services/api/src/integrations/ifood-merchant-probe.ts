@@ -21,6 +21,9 @@ export const IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE =
   'IFOOD_MERCHANT_WAIVER_NOT_APPLICABLE';
 /** Conexao DRAFT por recusa de modulo: o grant so entra COM a dispensa. */
 export const IFOOD_MERCHANT_WAIVER_REQUIRED = 'IFOOD_MERCHANT_WAIVER_REQUIRED';
+/** Gestao nao passa com a consulta de lojas recusada: a dispensa e so de Orders. */
+export const IFOOD_MANAGEMENT_PROBE_REQUIRED =
+  'IFOOD_PRODUCTION_MANAGEMENT_PROBE_REQUIRED';
 
 /** Tamanho minimo do motivo da dispensa (contrato fixo com a web). */
 export const MERCHANT_PROBE_WAIVER_REASON_MIN = 20;
@@ -93,6 +96,33 @@ export function ifoodMerchantProbeDto(row: {
         ? (row.merchantAuthorizationConfirmedAt ?? null)
         : null,
   };
+}
+
+/**
+ * A conexao esta sob recusa POR MODULO: o erro corrente (o rascunho recem-
+ * sondado) ou o desfecho gravado da sonda. A mesma leitura para `issue()`, que
+ * decide, e para o quadro do console, que preve o que `issue()` faria.
+ */
+export function ifoodMerchantModuleRefused(connection: {
+  lastErrorCode?: string | null;
+  ifoodMerchantProbe?: string | null;
+}): boolean {
+  return (
+    connection.lastErrorCode === IFOOD_MERCHANT_MODULE_REFUSED ||
+    connection.ifoodMerchantProbe === 'MODULE_REFUSED'
+  );
+}
+
+/**
+ * Sob recusa por modulo, so a renovacao de um grant vivo que JA tem a dispensa
+ * passa sem outra: o modulo nao voltou por conta propria, e a dispensa gravada
+ * continua valendo. Sair do DRAFT e sempre um ato explicito do dono.
+ */
+export function ifoodRenewalKeepsWaiver(
+  status: string,
+  liveGrant?: { merchantProbeWaiverAt?: Date | null } | null,
+): boolean {
+  return status !== 'DRAFT' && Boolean(liveGrant?.merchantProbeWaiverAt);
 }
 
 /** O corpo opcional do grant. Validado em `IfoodProductionGrantsService.issue`. */

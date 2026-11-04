@@ -14,6 +14,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { StepUpGuard } from '../auth/guards/step-up.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import {
@@ -71,20 +72,12 @@ export class IntegrationsPlatformController {
     // que JA tem a dispensa passa sem outra (sem isso, o app sem o modulo
     // Merchant nunca renovaria o grant de 30 dias). Tudo com
     // IFOOD_MERCHANT_WAIVER_REQUIRED. A revisao esperada tambem e conferida la.
-    let moduleRefused = false;
-    try {
-      const health = await this.connections.test(tenantId, branchId, publicId);
-      if (
-        !health.ok ||
-        health.details?.executionRevision !== body.expectedExecutionRevision
-      )
-        throw new BadRequestException(
-          'Teste atual da fonte e revisao correspondente obrigatorios.',
-        );
-    } catch (error) {
-      if (!isModuleRefusal(error)) throw error;
-      moduleRefused = true;
-    }
+    const moduleRefused = await this.repeatDiagnostic(
+      tenantId,
+      branchId,
+      publicId,
+      body.expectedExecutionRevision,
+    );
     if (!moduleRefused && body.merchantProbeWaiver)
       // A sonda passou: a dispensa nao tem o que dispensar. Recusar aqui
       // (em vez de emitir e ignorar) evita um grant "com dispensa" que nunca
@@ -124,6 +117,44 @@ export class IntegrationsPlatformController {
   }
 
   /**
+   * Renova de uma vez todo grant vivo da conta, com a mesma validade e um unico
+   * motivo; a resposta traz o desfecho de cada linha. Super-admin e MFA recente,
+   * como emitir e revogar.
+   *
+   * `execution: 'domain'`, e nao o recibo HTTP da classe: o recibo abre UMA
+   * transacao em volta do handler inteiro, e aqui cada linha tem a sua (a falha
+   * de uma nao pode desfazer as outras). A identidade e do grant vivo: repetir
+   * renova o mesmo grant, nunca cria outro.
+   */
+  @Post('ifood-production-grants/renew-all')
+  @RequireIdempotency({
+    scope: 'integration-platform.renew-all-ifood-orders',
+    execution: 'domain',
+  })
+  @UseGuards(StepUpGuard)
+  renewAllIfoodOrders(
+    @CurrentUser() user: JwtPayload,
+    @Param('tenantId') tenantId: string,
+    @Body() body: { expiresAt: string; reason: string },
+  ) {
+    if (!this.grants)
+      throw new BadRequestException('Autorizacao indisponivel.');
+    return this.grants.renewAllLive({
+      tenantId,
+      actorId: user.sub,
+      expiresAt: body.expiresAt,
+      reason: body.reason,
+      probe: (connection) =>
+        this.repeatDiagnostic(
+          tenantId,
+          connection.branchId,
+          connection.publicId,
+          connection.executionRevision,
+        ),
+    });
+  }
+
+  /**
    * O quadro dos grants de pedidos do iFood da conta: identidade efetiva,
    * loja e validade. So leitura; emitir, renovar e revogar seguem nas rotas
    * acima, com MFA.
@@ -156,5 +187,32 @@ export class IntegrationsPlatformController {
       environmentRef: String(body.environmentRef ?? ''),
       actorId: user.sub,
     });
+  }
+
+  /**
+   * O diagnostico que toda renovacao repete: devolve se a recusa foi POR MODULO
+   * (a unica que nao interrompe; quem decide e `issue()`). Qualquer outra recusa,
+   * ou uma revisao que nao e a esperada, lanca.
+   */
+  private async repeatDiagnostic(
+    tenantId: string,
+    branchId: string,
+    publicId: string,
+    expectedExecutionRevision: number,
+  ) {
+    try {
+      const health = await this.connections.test(tenantId, branchId, publicId);
+      if (
+        !health.ok ||
+        health.details?.executionRevision !== expectedExecutionRevision
+      )
+        throw new BadRequestException(
+          'Teste atual da fonte e revisao correspondente obrigatorios.',
+        );
+      return false;
+    } catch (error) {
+      if (!isModuleRefusal(error)) throw error;
+      return true;
+    }
   }
 }

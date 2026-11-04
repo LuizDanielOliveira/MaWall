@@ -20,6 +20,7 @@ import {
   IFOOD_ORDER_READ_BUDGET_CODE,
   IFOOD_ORDER_STALE_AFTER_DELIVERY_MS,
   IFOOD_ORDER_WINDOW_EXPIRED_CODE,
+  IFOOD_PULL_READ_BUDGET_MS,
   IFOOD_SLOW_CALL_THRESHOLD_MS,
   ifoodTokenRefreshMarginMs,
   isOutsidePartnerOrderWindow,
@@ -522,6 +523,50 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       ).toHaveLength(0);
       expect(page.records).toEqual([]);
       expect(page.acknowledgeTokens).toEqual([]);
+    });
+
+    it('passado o teto de leitura, o resto da pagina fica sem ler e sem confirmar: volta no proximo polling', async () => {
+      const startedAt = Date.now();
+      const { adapter, calls } = buildAdapter({
+        '/oauth/token': [TOKEN_OK],
+        'events:polling': [
+          {
+            status: 200,
+            body: ['a', 'b'].map((id) => ({
+              id: `ev-${id}`,
+              code: 'PLC',
+              orderId: `order-${id}`,
+              createdAt: new Date(startedAt).toISOString(),
+            })),
+          },
+        ],
+        '/order/v1.0/orders/order-a': [{ status: 404 }],
+        '/order/v1.0/orders/order-b': [{ status: 404 }],
+      });
+      adapter.orderDetailRetryDelayMs = -1;
+      const now = jest.spyOn(Date, 'now').mockReturnValue(startedAt);
+      const read = adapter.orderReads.get.bind(adapter.orderReads);
+      // A leitura de order-a demora o teto inteiro.
+      jest
+        .spyOn(adapter.orderReads, 'get')
+        .mockImplementation(async (connectionId: string, orderId: string) => {
+          const miss = await read(connectionId, orderId);
+          now.mockReturnValue(startedAt + IFOOD_PULL_READ_BUDGET_MS);
+          return miss;
+        });
+      try {
+        const page = await adapter.pull(context, {
+          stream: 'orders',
+          cursor: null,
+          limit: 10,
+        });
+        expect(
+          calls.filter((call) => call.url.includes('/orders/order-b')),
+        ).toHaveLength(0);
+        expect(page.acknowledgeTokens).toEqual([]);
+      } finally {
+        now.mockRestore();
+      }
     });
 
     it('a soma dos sleeps de 404 numa pagina e limitada (ORDER_DETAIL_404_MAX_SLEEP_PER_PAGE_MS)', async () => {

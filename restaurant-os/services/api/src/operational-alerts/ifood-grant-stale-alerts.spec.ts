@@ -94,6 +94,7 @@ describe('grant de producao do iFood com identidade mudada (varredura)', () => {
       });
     const prisma = {
       integrationConnection: { findMany },
+      brand: { findMany: jest.fn().mockResolvedValue([]) },
       integrationProductionGrant: { findFirst },
     };
     const secrets = {

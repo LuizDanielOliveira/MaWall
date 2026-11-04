@@ -33,6 +33,12 @@ import { ConfigService } from '@nestjs/config';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { IfoodProductionGrantsService } from './ifood-production-grants.service';
 import {
+  channelSyncIntervalSeconds,
+  eventDeliveryMode,
+  WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT,
+  webhookFallbackIntervalSeconds,
+} from './channel-polling-cadence';
+import {
   IFOOD_ORDERS_COMMANDS,
   IFOOD_MANAGEMENT_COMMANDS,
   type IfoodProductionModule,
@@ -247,41 +253,11 @@ const COMMAND_DRAIN_SWEEP_INTERVAL_MS = 5_000;
  */
 export const WEBHOOK_HEALTH_WINDOW_MS = 3 * 60_000;
 
-/** Cadencia do polling de FALLBACK quando o webhook esta saudavel. */
-export const WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT = 120;
-
-export function webhookFallbackIntervalSeconds(
-  env: NodeJS.ProcessEnv = process.env,
-): number {
-  const configured = Number(
-    env.CHANNEL_SYNC_WEBHOOK_FALLBACK_INTERVAL_SECONDS ??
-      WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT,
-  );
-  // Mesmo piso do polling normal: nada aqui pode virar infracao de cadencia.
-  return Number.isFinite(configured)
-    ? Math.min(300, Math.max(30, Math.floor(configured)))
-    : WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT;
-}
-
-/**
- * A via de eventos DECLARADA pelo operador nesta conexao.
- *
- * `POLLING` e o default e o unico valor que existia ate 29/08/2026 (na
- * pratica, ninguem escolhia nada: o polling rodava sempre). Qualquer valor
- * desconhecido tambem vira POLLING — a via mais segura, porque e a que nao
- * depende de a rede publica alcancar este servidor.
- */
-export function eventDeliveryMode(
-  config: Prisma.JsonValue | null | undefined,
-): 'POLLING' | 'WEBHOOK' {
-  if (!config || typeof config !== 'object' || Array.isArray(config)) {
-    return 'POLLING';
-  }
-  const declared = (config as Record<string, unknown>).ifoodEventDelivery;
-  return typeof declared === 'string' && declared.toUpperCase() === 'WEBHOOK'
-    ? 'WEBHOOK'
-    : 'POLLING';
-}
+export {
+  eventDeliveryMode,
+  WEBHOOK_FALLBACK_INTERVAL_SECONDS_DEFAULT,
+  webhookFallbackIntervalSeconds,
+};
 
 export const PROVIDER_WEBHOOK_LIMITS_BY_VERSION = {
   1: { maxRecords: 100 },
@@ -598,14 +574,7 @@ export class IntegrationSyncService {
   async enqueueDueConnections(nowValue = new Date()) {
     if (this.isProduction() && !this.productionEnabled())
       return { enqueued: 0, connections: 0, quiesced: 0 };
-    // 30s e o teto que o iFood aceita para manter a loja online E o piso que
-    // ele exige: polling mais rapido que 30 s conta como uso indevido (politica
-    // de misuse do parceiro). O piso local e 30 por isso — uma configuracao
-    // errada nao pode virar martelo nem infracao no provedor.
-    const configured = Number(process.env.CHANNEL_SYNC_INTERVAL_SECONDS ?? 30);
-    const intervalSeconds = Number.isFinite(configured)
-      ? Math.min(300, Math.max(30, configured))
-      : 30;
+    const intervalSeconds = channelSyncIntervalSeconds();
 
     const connections = await this.prisma.integrationConnection.findMany({
       where: {

@@ -1279,6 +1279,14 @@ function validateWorkerManifest({
       preDeploy.includes("WORKER_HEALTH_ENABLED=true"),
     `${prefix}_PROFILE_INVALID`,
   );
+  // Duas vagas dividem esta faixa com o envio de eventos e webhooks: duas lojas
+  // do iFood lentas ao mesmo tempo paravam tudo (medido em producao, 04/11/2026).
+  invariant(
+    name !== "outbound" ||
+      (preDeploy.includes("BACKGROUND_JOBS_OUTBOUND_CONCURRENCY=4") &&
+        start.includes("BACKGROUND_JOBS_OUTBOUND_CONCURRENCY=4")),
+    `${prefix}_CONCURRENCY_TOO_LOW`,
+  );
   invariant(
     start.includes("deploy:preflight:worker") &&
       start.includes("db:preflight:onda2c:strict") &&

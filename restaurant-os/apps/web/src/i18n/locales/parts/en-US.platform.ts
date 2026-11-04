@@ -391,6 +391,52 @@ const enUSPlatform: PlatformResource = {
         errors: {
           generic: "Could not complete. Try again.",
         },
+        mainStore: "Main store",
+        renewAll: {
+          open: "Renew all in this account",
+          title: "Renew all live authorizations",
+          intro:
+            "Repeats each authorization's evidence and changes only the expiry and reason. Nothing new is issued.",
+          willRenew_one: "{{count}} authorization will renew",
+          willRenew_other: "{{count}} authorizations will renew",
+          willSkip_one: "{{count}} stays out",
+          willSkip_other: "{{count}} stay out",
+          nothing: "No live authorization to renew in this account.",
+          valid: "Valid until {{date}}",
+          reason: "Reason (the same for all)",
+          reasonPlaceholder: "E.g. monthly renewal of this account's stores.",
+          checkNote:
+            "The server checks each store on iFood before renewing. One failure does not affect the others.",
+          submit_one: "Renew {{count}} authorization",
+          submit_other: "Renew {{count}} authorizations",
+          sending: "Renewing, one store at a time…",
+          resultTitle: "Renewal result",
+          resultSummary:
+            "Renewed: {{renewed}} · Left out: {{skipped}} · Failed: {{failed}}",
+          renewed: "Renewed. Valid until {{date}}.",
+          failed: "Failed ({{code}}). This authorization did not change.",
+          close: "Close",
+          reasons: {
+            NO_LIVE_GRANT:
+              "No live authorization. Authorize on the store's row.",
+            GRANT_EXPIRED:
+              "Expired: renewing does not issue. Authorize again on the store's row.",
+            IDENTITY_CHANGED:
+              "App, store, credential or revision changed. Issue again on the store's row.",
+            IDENTITY_UNREADABLE:
+              "The connection's identity could not be read. See why on the store's row.",
+            CONNECTION_CLOSED: "Connection paused or closed.",
+            CONNECTION_DRAFT:
+              "Connection in draft: leaving it is a decision on the store's row.",
+            EVIDENCE_INVALID:
+              "Recorded evidence is too short. Renew on the store's row.",
+            IFOOD_MERCHANT_WAIVER_REQUIRED:
+              "iFood refuses the store lookup: the owner must confirm on the store's row.",
+            IFOOD_PRODUCTION_MANAGEMENT_PROBE_REQUIRED:
+              "Management needs the store lookup, which iFood refuses on this connection.",
+            unknown: "Left out ({{code}}).",
+          },
+        },
         footer:
           "One authorization does not enable other modules. Financial, logistics and webhook are not authorized by this panel.",
       },

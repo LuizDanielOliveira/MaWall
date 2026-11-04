@@ -62,6 +62,16 @@ export const CHANNEL_API_MISUSE_WARNING = 'CHANNEL_API_MISUSE_WARNING';
 export const CHANNEL_POLLING_FAILING = 'CHANNEL_POLLING_FAILING';
 
 /**
+ * LOJA QUE PAROU DE SER LIDA SEM DAR ERRO (04/11/2026).
+ *
+ * `CHANNEL_POLLING_FAILING` precisa de uma resposta ruim para existir. Se o
+ * worker para, fica sem vaga ou a execucao nunca e pega, nao ha resposta nenhuma:
+ * nada falha, os pedidos so param de chegar e o iFood fecha a loja. Com uma loja
+ * por marca, isso pode acontecer com uma so, e o dono nao veria nas outras.
+ */
+export const CHANNEL_POLLING_SILENT = 'CHANNEL_POLLING_SILENT';
+
+/**
  * TOKEN QUE PAROU DE RENOVAR — o quarto alerta que o Shipping exige
  * ("falta de renovacao de token").
  *
@@ -276,6 +286,7 @@ export const ALERT_MODULE_BY_TYPE: Record<string, AlertModule> = {
   // de cima: o que esta em jogo e o aplicativo inteiro, e nao um cargo.
   [CHANNEL_API_MISUSE_WARNING]: 'SYSTEM',
   [CHANNEL_POLLING_FAILING]: 'SYSTEM',
+  [CHANNEL_POLLING_SILENT]: 'SYSTEM',
   [CHANNEL_TOKEN_REFRESH_FAILING]: 'SYSTEM',
   // Pedido retido por item sem produto: 'SYSTEM' pela mesma razao dos outros
   // de canal — pedido do marketplace expirando nao e assunto de um cargo so.

@@ -73,3 +73,15 @@ export function grantRowState(connection, now) {
     ? "expired"
     : "stale";
 }
+
+/**
+ * A previa de "Renovar todas desta conta": o que vai renovar e o que fica de
+ * fora. Quem decide cada linha e o servidor (`renewalPlan`, `code` nulo = renova).
+ */
+export function grantRenewalGroups(plan) {
+  const lines = plan ?? [];
+  return {
+    renew: lines.filter((line) => !line.code),
+    skip: lines.filter((line) => line.code),
+  };
+}

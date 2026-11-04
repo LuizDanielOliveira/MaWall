@@ -1554,6 +1554,19 @@ export const ORDER_DETAIL_404_MAX_POLL_ATTEMPTS = 5;
  * pagina seguia rodando por baixo.
  */
 export const ORDER_DETAIL_404_MAX_SLEEP_PER_PAGE_MS = 6_000;
+/**
+ * Quanto uma pagina pode gastar lendo detalhes de pedido (04/11/2026).
+ *
+ * O proximo polling so sai depois que este run termina, e o iFood fecha a loja
+ * sem polling a cada 30 s. Por isso o corte: 18 s + a ultima leitura em curso
+ * (10 s no maximo, `INTEGRATION_HTTP_DEFAULT_TIMEOUT_MS`) ainda cabem em 30 s. O
+ * que nao foi lido nao e confirmado e volta no proximo polling, pelo mesmo
+ * caminho do prazo vencido.
+ *
+ * E tambem o que devolve a vaga: o worker de saida tem poucas vagas, divididas
+ * com o envio de eventos e webhooks, e uma loja lenta nao pode segura-la por 45 s.
+ */
+export const IFOOD_PULL_READ_BUDGET_MS = 18_000;
 
 /*
  * ===========================================================================
@@ -2298,6 +2311,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     const records: CanonicalRecord[] = [];
     const unavailableOrders: IfoodUnavailableOrder[] = [];
     const nowMs = Date.now();
+    const readBudgetEndsAtMs = nowMs + IFOOD_PULL_READ_BUDGET_MS;
     // Orcamento de SONO da pagina (A-17): a soma dos backoffs curtos de 404
     // nao passa do teto, e o sinal de cancelamento do sync acorda qualquer
     // espera em andamento.
@@ -2326,6 +2340,10 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         status.code !== 'PLC' &&
         request.knownExternalIds?.has(orderId)
       ) {
+        continue;
+      }
+      if (Date.now() >= readBudgetEndsAtMs) {
+        fetchedOrders.delete(orderId);
         continue;
       }
       // 29/08/2026: o estado do 404 e o ORCAMENTO saem do `Map` por processo

@@ -207,6 +207,10 @@ export class ProductsService {
         // Sai no payload porque é a tela que reordena: sem o número, a lista
         // chega ordenada e o operador não tem como saber por quê.
         sortOrder: true,
+        // O editor devolve o que recebeu: sem estes dois, salvar um produto
+        // apagava as etiquetas e desfazia o meio a meio dele.
+        tags: true,
+        builderKind: true,
         createdAt: true,
         updatedAt: true,
         category: {

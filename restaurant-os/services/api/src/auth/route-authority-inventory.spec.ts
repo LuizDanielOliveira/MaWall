@@ -1049,6 +1049,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /platform/tenants/:tenantId/integrations/branches/:branchId/connections/:publicId/ifood-production-grants | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'POST /platform/tenants/:tenantId/integrations/branches/:branchId/ifood-production-grants/:grantId/revoke | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   'POST /platform/tenants/:tenantId/integrations/branches/:branchId/secrets/:provider/environment | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
+  'POST /platform/tenants/:tenantId/integrations/ifood-production-grants/renew-all | AUTHENTICATED | SuperAdminGuard,StepUpGuard',
   /*
    * 29/08/2026 — A ROTA MAIS FORTE DE `/platform`, e por isso ela esta escrita
    * aqui e nao so na lista.

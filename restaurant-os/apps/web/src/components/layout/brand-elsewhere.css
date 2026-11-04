@@ -1,0 +1,120 @@
+/* Pendurada embaixo da barra do topo: aparece em qualquer aba sem empurrar a tela. */
+.ros-brand-elsewhere {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(720px, calc(100% - 24px));
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--ros-warning);
+  border-radius: 14px;
+  background: var(--ros-surface);
+  box-shadow: 0 12px 28px -14px rgba(0, 0, 0, 0.4);
+  color: var(--ros-text);
+  transform: translateX(-50%);
+  animation: ros-brand-elsewhere-in 320ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+
+.ros-brand-elsewhere[data-urgent] {
+  border-color: var(--ros-danger);
+  animation:
+    ros-brand-elsewhere-in 320ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both,
+    ros-brand-elsewhere-pulse 1.6s ease-in-out 320ms infinite;
+}
+
+.ros-brand-elsewhere__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.ros-brand-elsewhere__text strong {
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+}
+
+.ros-brand-elsewhere__text span {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.ros-brand-elsewhere[data-urgent] .ros-brand-elsewhere__text span {
+  color: var(--ros-danger-strong);
+  font-weight: 600;
+}
+
+.ros-brand-elsewhere__actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.ros-brand-elsewhere__actions button {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 10px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ros-brand-elsewhere__actions button.is-primary {
+  border-color: transparent;
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+}
+
+.ros-brand-elsewhere__actions button:disabled {
+  opacity: 0.65;
+  cursor: progress;
+}
+
+@keyframes ros-brand-elsewhere-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes ros-brand-elsewhere-pulse {
+  50% {
+    box-shadow: 0 12px 28px -14px rgba(0, 0, 0, 0.4),
+      0 0 0 4px var(--ros-danger-soft);
+  }
+}
+
+@media (max-width: 560px) {
+  .ros-brand-elsewhere {
+    flex-wrap: wrap;
+  }
+  .ros-brand-elsewhere__text {
+    flex-basis: calc(100% - 48px);
+  }
+  .ros-brand-elsewhere__actions {
+    flex: 1 1 100%;
+  }
+  .ros-brand-elsewhere__actions button {
+    flex: 1 1 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ros-brand-elsewhere,
+  .ros-brand-elsewhere[data-urgent] {
+    animation: none;
+  }
+}

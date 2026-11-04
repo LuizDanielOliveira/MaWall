@@ -2583,13 +2583,50 @@ export type PlatformIfoodProductionGrant = {
   merchantProbeWaiver?: { reason: string; grantedAt: string } | null;
 };
 
+/** A loja e o modulo de uma linha da conta, com a marca que a tela mostra. */
+type PlatformIfoodRenewalLineIdentity = {
+  branchId: string;
+  branchName: string | null;
+  publicId: string;
+  displayName: string;
+  brandName: string | null;
+  mainStore: boolean;
+  module: PlatformIfoodProductionModule;
+  grantId: string | null;
+};
+
+export type PlatformIfoodRenewalPlanLine = PlatformIfoodRenewalLineIdentity & {
+  expiresAt: string | null;
+  /** Por que a linha fica de fora; nulo = vai renovar. */
+  code: string | null;
+};
+
+/** O desfecho de "Renovar todas desta conta", linha a linha. */
+export type PlatformIfoodRenewAllResult = {
+  generatedAt: string;
+  expiresAt: string;
+  totals: { renewed: number; skipped: number; failed: number };
+  lines: Array<
+    PlatformIfoodRenewalLineIdentity & {
+      outcome: "RENEWED" | "SKIPPED" | "FAILED";
+      expiresAt: string | null;
+      code: string | null;
+    }
+  >;
+};
+
 export type PlatformIfoodProductionOverview = {
   generatedAt: string;
+  /** A previa de "Renovar todas desta conta": o servidor decide cada linha. */
+  renewalPlan?: PlatformIfoodRenewalPlanLine[];
   connections: Array<{
     branchId: string;
     branchName: string | null;
     publicId: string;
     displayName: string;
+    /** A marca dona da loja; sem marca, `mainStore` numa filial com marcas. */
+    brandName?: string | null;
+    mainStore?: boolean;
     status: string;
     executionRevision: number;
     adapterVersion: number;

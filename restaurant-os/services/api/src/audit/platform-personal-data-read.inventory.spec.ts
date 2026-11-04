@@ -74,7 +74,7 @@ const LEITURAS_SEM_DADO_PESSOAL: Readonly<Record<string, string>> = {
   'GET /platform/tenants/:tenantId/integrations/data-health':
     'Saude das conexoes de integracao: versao de adapter, contagens de registros e ultimo erro. Nenhum dado de cliente final atravessa.',
   'GET /platform/tenants/:tenantId/integrations/ifood-production-grants':
-    'Grant de pedidos do iFood por loja: aplicativo e loja (identificadores de empresa), revisao, validade, as evidencias que a propria plataforma escreveu ao emitir, a dispensa da sonda de merchants (motivo e instante) e o desfecho da sonda com a primeira leitura que confirmou a autorizacao da loja. Nenhum cliente final, funcionario, quem emitiu ou segredo atravessa.',
+    'Grant de pedidos do iFood por loja: aplicativo, loja e marca (identificadores de empresa), revisao, validade, as evidencias que a propria plataforma escreveu ao emitir, a dispensa da sonda de merchants (motivo e instante), o desfecho da sonda com a primeira leitura que confirmou a autorizacao da loja e a previa da renovacao em lote. Nenhum cliente final, funcionario, quem emitiu ou segredo atravessa.',
   'GET /platform/commercial/plans':
     'Catalogo de planos da plataforma. Nao pertence a conta nenhuma.',
   'GET /platform/background-jobs/dead-letter':
