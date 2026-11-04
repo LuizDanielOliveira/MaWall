@@ -60,6 +60,15 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
   const productsWithoutStation = activeProducts.filter(
     (product) => product.type !== 'SERVICE' && !product.kitchenStationId,
   );
+  // Sem estacao vende, na padrao que o servidor informa; so fica fora do pedido
+  // se a filial nao tem nenhuma ativa. Estacao inativa e outra conta: e decisao
+  // do dono, e trava a venda do que sai dela.
+  const fallbackStation = productsWithoutStation.find(
+    (product) => product.fallbackStation,
+  )?.fallbackStation;
+  const productsOnInactiveStation = activeProducts.filter(
+    (product) => product.kitchenStation?.isActive === false,
+  );
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['kitchen-stations'] });
@@ -140,9 +149,14 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
           <AlertTriangle size={16} />
           <div>
             <strong>
-              {t('menu.stations.outOfOrder', {
-                count: productsWithoutStation.length,
-              })}
+              {fallbackStation
+                ? t('menu.stations.usingDefault', {
+                    count: productsWithoutStation.length,
+                    name: fallbackStation.name,
+                  })
+                : t('menu.stations.outOfOrder', {
+                    count: productsWithoutStation.length,
+                  })}
             </strong>
             <span>
               {productsWithoutStation
@@ -150,6 +164,26 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
                 .map((product) => product.name)
                 .join(', ')}
               {productsWithoutStation.length > 3 ? '...' : ''}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {productsOnInactiveStation.length > 0 && (
+        <div className="stations-route-warning">
+          <AlertTriangle size={16} />
+          <div>
+            <strong>
+              {t('menu.stations.lockedByInactive', {
+                count: productsOnInactiveStation.length,
+              })}
+            </strong>
+            <span>
+              {productsOnInactiveStation
+                .slice(0, 3)
+                .map((product) => product.name)
+                .join(', ')}
+              {productsOnInactiveStation.length > 3 ? '...' : ''}
             </span>
           </div>
         </div>
@@ -233,6 +267,9 @@ export function StationsCenter({ token, canManage, createActionRef }: Props) {
                         ? t('menu.stations.bar')
                         : t('menu.stations.kitchen')}{' '}
                       · {t('menu.stations.productCount', { count: stationProducts.length })}
+                      {station.isDefault
+                        ? ` · ${t('menu.stations.defaultBadge')}`
+                        : ''}
                     </span>
                   </div>
                   <span className="stations-route-count">

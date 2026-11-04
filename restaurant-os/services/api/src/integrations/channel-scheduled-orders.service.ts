@@ -3,6 +3,10 @@ import { IfoodProductionGrantsService } from './ifood-production-grants.service'
 import { KitchenTicketStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import {
+  raiseChannelStationIssueForLink,
+  routeChannelOrderItems,
+} from './channel-item-station';
 import { resolveAuthority } from './integration-authority';
 
 /**
@@ -247,18 +251,35 @@ export class ChannelScheduledOrdersService {
               tenantId: link.tenantId,
               branchId: link.branchId,
             },
-            select: {
-              items: { select: { id: true, kitchenStationId: true } },
-            },
+            select: { id: true },
           });
           if (!order) return false;
+
+          // A praca e decidida AGORA, e nao na chegada: um agendado passa horas
+          // esperando, e o dono pode ter desligado a praca nesse intervalo.
+          const routed = await routeChannelOrderItems(tx, {
+            tenantId: link.tenantId,
+            branchId: link.branchId,
+            orderId: link.orderId,
+          });
+          await raiseChannelStationIssueForLink(
+            tx,
+            {
+              tenantId: link.tenantId,
+              branchId: link.branchId,
+              connectionId: link.connectionId,
+              externalId: link.externalId,
+              orderId: link.orderId,
+            },
+            routed.detours,
+          );
 
           // Uma comanda POR ESTACAO, como no aceite: juntar bar e cozinha faria
           // o item aparecer na tela errada. Item sem estacao nao gera comanda —
           // e pedido SEM NENHUMA estacao e terminal para o tick (tratado),
           // senao seria reeleito para sempre.
           const byStation = new Map<string, string[]>();
-          for (const item of order.items) {
+          for (const item of routed.items) {
             if (!item.kitchenStationId) continue;
             const list = byStation.get(item.kitchenStationId) ?? [];
             list.push(item.id);

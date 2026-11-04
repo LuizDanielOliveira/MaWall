@@ -1220,6 +1220,8 @@ export type IntegrationReconciliationIssue = {
     name?: string;
     sellable?: boolean;
     status?: string;
+    /** Pendencia de praca do pedido de canal: uma linha por produto desviado. */
+    items?: Array<{ productName: string; toStationName: string | null }>;
   } | null;
 };
 
@@ -3776,6 +3778,8 @@ export type KitchenStation = {
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
+  /** A que recebe o produto sem estacao. Ausente em servidor anterior. */
+  isDefault?: boolean;
 };
 
 export type FloorArea = {
@@ -3931,6 +3935,12 @@ export type Product = {
   branchId: string;
   categoryId: string | null;
   kitchenStationId: string | null;
+  /**
+   * Para onde vai o produto sem estacao, segundo o servidor. So na lista, e so no
+   * produto que depende dela. `null`: a filial nao tem nenhuma estacao ativa e a
+   * venda e recusada. Ver `lib/product-station-sale.js`.
+   */
+  fallbackStation?: { id: string; name: string } | null;
   type: ProductType;
   sku: string | null;
   name: string;

@@ -39,11 +39,15 @@ function buildHarness(
     order?: AnyRecord | null;
     /** Status devolvido pelo SELECT ... FOR UPDATE; null = pedido sumiu. */
     lockedStatus?: string | null;
+    /** Pracas ativas da filial (default: nenhuma, sem praca padrao). */
+    activeStations?: AnyRecord[];
     mayProcessOrder?: (link: typeof DUE_LINK) => Promise<boolean>;
   } = {},
 ) {
   const ticketCreates: AnyRecord[] = [];
   const ticketItemCreates: AnyRecord[] = [];
+  const itemUpdates: AnyRecord[] = [];
+  const stationIssues: AnyRecord[] = [];
   const linkUpdates: LinkUpdate[] = [];
   const emitted: AnyRecord[] = [];
   /** Ordem real das operacoes da transacao — e ela que prova o lock-primeiro. */
@@ -80,16 +84,50 @@ function buildHarness(
     },
     order: {
       findFirst: jest.fn(async () =>
-        options.order === undefined
-          ? {
-              items: [
-                { id: 'item-1', kitchenStationId: 'station-kitchen' },
-                { id: 'item-2', kitchenStationId: 'station-bar' },
-                { id: 'item-3', kitchenStationId: null },
-              ],
-            }
-          : options.order,
+        options.order === undefined ? { id: DUE_LINK.orderId } : options.order,
       ),
+    },
+    // A praca e decidida na hora da comanda (`routeChannelOrderItems`). O item 3
+    // e servico: nunca vai para a padrao.
+    orderItem: {
+      findMany: jest.fn(async () =>
+        (
+          options.order?.items ?? [
+            { id: 'item-1', kitchenStationId: 'station-kitchen' },
+            { id: 'item-2', kitchenStationId: 'station-bar' },
+            { id: 'item-3', kitchenStationId: null, type: 'SERVICE' },
+          ]
+        ).map((item: AnyRecord) => ({
+          id: item.id,
+          kitchenStationId: item.kitchenStationId,
+          kitchenStation: item.kitchenStationId
+            ? { isActive: true, name: item.kitchenStationId }
+            : null,
+          product: {
+            id: `product-${item.id}`,
+            name: `Produto ${item.id}`,
+            type: item.type ?? 'SIMPLE',
+            kitchenStationId: null,
+            kitchenStation: null,
+          },
+        })),
+      ),
+      updateMany: jest.fn(async (args: AnyRecord) => {
+        itemUpdates.push(args);
+        return { count: 1 };
+      }),
+    },
+    kitchenStation: {
+      findMany: jest.fn(async () => options.activeStations ?? []),
+    },
+    integrationConnection: {
+      findFirst: jest.fn(async () => ({ executionRevision: 1 })),
+    },
+    integrationReconciliationIssue: {
+      upsert: jest.fn(async (args: AnyRecord) => {
+        stationIssues.push(args.create);
+        return args.create;
+      }),
     },
     channelOrderLink: {
       updateMany: jest.fn((args: LinkUpdate) => {
@@ -286,6 +324,22 @@ describe('ChannelScheduledOrdersService.openDuePreparations', () => {
     const outcome = await h.service.openDuePreparations();
     expect(outcome.opened).toBe(0);
     expect(h.prisma.channelOrderLink.updateMany).toHaveBeenCalled();
+  });
+
+  it('item sem estacao abre na praca padrao, decidida na hora de abrir', async () => {
+    const h = buildHarness({
+      order: { items: [{ id: 'item-1', kitchenStationId: null }] },
+      activeStations: [
+        { id: 'st-coz', name: 'Cozinha', type: 'KITCHEN', sortOrder: 0 },
+      ],
+    });
+
+    const outcome = await h.service.openDuePreparations();
+
+    expect(outcome.opened).toBe(1);
+    expect(h.ticketCreates.map((data) => data.kitchenStationId)).toEqual([
+      'st-coz',
+    ]);
   });
 
   it('pedido sem NENHUMA estacao: nao abre e e tratado (nunca reeleito)', async () => {

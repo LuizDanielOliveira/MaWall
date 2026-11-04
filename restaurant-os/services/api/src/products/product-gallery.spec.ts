@@ -164,6 +164,7 @@ describe('product gallery persistence through ProductsService', () => {
     const service = new ProductsService(
       {
         product,
+        kitchenStation: { findMany: jest.fn().mockResolvedValue([]) },
         $transaction: (
           run: (tx: { product: typeof product }) => Promise<unknown>,
         ) => run({ product }),

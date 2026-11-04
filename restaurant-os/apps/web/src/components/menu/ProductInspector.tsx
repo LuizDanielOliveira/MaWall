@@ -168,7 +168,14 @@ export function ProductInspector({
         </div>
         <div>
           <dt>{t("menu.workspace.inspector.station")}</dt>
-          <dd>{station?.name ?? t("menu.workspace.list.noStation")}</dd>
+          <dd>
+            {station?.name ??
+              (product.fallbackStation
+                ? t("menu.workspace.list.defaultStation", {
+                    name: product.fallbackStation.name,
+                  })
+                : t("menu.workspace.list.noStation"))}
+          </dd>
         </div>
         <div>
           <dt>{t("menu.workspace.inspector.prepTime")}</dt>

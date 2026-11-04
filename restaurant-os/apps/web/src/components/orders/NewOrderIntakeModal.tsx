@@ -20,6 +20,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { api, type OrderChannel, type Product } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { useAuth } from "../../auth/use-auth";
 import { realBrandId, useBrandLens } from "../../lib/brand-lens";
 import { productInBrand } from "../../lib/brand-lens-scope";
 import { formatCurrency, getActiveFormatting } from "../../ui/formatters";
@@ -84,13 +85,15 @@ export function NewOrderIntakeModal({
     enabled: Boolean(channel),
   });
   const { activeBrandId } = useBrandLens();
+  const streetSale = useAuth().user?.operationalView === "STREET";
   const products = useMemo(
     () =>
       (productsQuery.data ?? []).filter(
         (product) =>
-          productIsSellable(product) && productInBrand(product, activeBrandId),
+          productIsSellable(product, { streetSale }) &&
+          productInBrand(product, activeBrandId),
       ),
-    [activeBrandId, productsQuery.data],
+    [activeBrandId, productsQuery.data, streetSale],
   );
   const filtered = useMemo(() => {
     const normalized = search.trim().toLocaleLowerCase(locale);

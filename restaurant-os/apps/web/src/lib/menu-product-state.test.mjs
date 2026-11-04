@@ -47,7 +47,62 @@ test("produto completo vende e a frase diz isso sem badge", () => {
 
 // Os cinco bloqueios abaixo espelham `throw`s de orders.service.ts. Se algum
 // deixar de bater com o servidor, a tela passa a mentir sobre o que vende.
-test("sem estacao bloqueia — o servidor recusa item vendavel sem praca", () => {
+test("sem estacao com estacao ativa na filial vende, e a frase diz para onde vai", () => {
+  const result = state(
+    { kitchenStationId: null, fallbackStation: { id: "st9", name: "Cozinha" } },
+    [],
+    null,
+  );
+  assert.equal(result.state, "SELLING");
+  assert.equal(
+    result.explanation.key,
+    "menu.state.issue.stationDefault.explain",
+  );
+  assert.equal(result.explanation.params.name, "Cozinha");
+  const issue = result.issues.find((item) => item.id === "station-default");
+  assert.equal(issue.kind, "ATTENTION");
+  assert.equal(issue.params.name, "Cozinha");
+  assert.ok(!result.issues.some((item) => item.id === "no-station"));
+});
+
+test("a frase da padrao so assume a tela quando ela e a unica atencao", () => {
+  const result = state(
+    {
+      kitchenStationId: null,
+      fallbackStation: { id: "st9", name: "Cozinha" },
+      preparationTimeMinutes: null,
+      modifierGroups: [{ modifierGroup: { id: "g1" } }],
+    },
+    [
+      {
+        id: "g1",
+        name: "Sabores",
+        isActive: true,
+        isRequired: true,
+        minSelected: 2,
+        modifiers: [{ id: "m1", name: "Calabresa", isActive: true }],
+      },
+    ],
+    null,
+  );
+  assert.equal(result.state, "SELLING");
+  assert.equal(
+    result.explanation.key,
+    "menu.state.explain.sellingWithAttention",
+  );
+});
+
+test("filial sem nenhuma estacao ativa bloqueia: e o unico caso que o servidor recusa", () => {
+  const result = state(
+    { kitchenStationId: null, fallbackStation: null },
+    [],
+    null,
+  );
+  assert.equal(result.state, "BLOCKED");
+  assert.ok(result.issues.some((issue) => issue.id === "no-station"));
+});
+
+test("servidor anterior (sem fallbackStation) recusa produto sem praca, entao bloqueia", () => {
   const result = state({ kitchenStationId: null }, [], null);
   assert.equal(result.state, "BLOCKED");
   assert.ok(result.issues.some((issue) => issue.id === "no-station"));
@@ -116,8 +171,25 @@ test("grupo INATIVO nao bloqueia: o servidor nao o valida", () => {
 });
 
 test("bloqueio vence pausa: despausar sozinho nao faria o item vender", () => {
-  const result = state({ isAvailable: false, kitchenStationId: null }, [], null);
+  const result = state(
+    { isAvailable: false, kitchenStationId: null, fallbackStation: null },
+    [],
+    null,
+  );
   assert.equal(result.state, "BLOCKED");
+});
+
+test("sem estacao com padrao e pausado continua pausado: a pausa e o que trava", () => {
+  const result = state(
+    {
+      isAvailable: false,
+      kitchenStationId: null,
+      fallbackStation: { id: "st9", name: "Cozinha" },
+    },
+    [],
+    null,
+  );
+  assert.equal(result.state, "PAUSED");
 });
 
 test("pausado sem bloqueio permanece pausado", () => {
@@ -127,11 +199,11 @@ test("pausado sem bloqueio permanece pausado", () => {
 });
 
 test("um bloqueio explica o motivo; varios contam quantos", () => {
-  const one = state({ kitchenStationId: null }, [], null);
+  const one = state({ kitchenStationId: null, fallbackStation: null }, [], null);
   assert.equal(one.explanation.key, "menu.state.issue.noStation.explain");
 
   const many = state(
-    { isActive: false, kitchenStationId: null },
+    { isActive: false, kitchenStationId: null, fallbackStation: null },
     [],
     null,
   );

@@ -19,7 +19,13 @@ import { orderRealtimeRef } from '../realtime/realtime-refs';
 import { SettingsService } from '../settings/settings.service';
 
 import { resolveModifiers } from './modifier-selection';
-import { saleAvailabilityBlocker } from '../products/sale-availability';
+import {
+  findDefaultStation,
+  itemStationId,
+  needsDefaultStation,
+  NO_ACTIVE_STATION_MESSAGE,
+  saleAvailabilityBlocker,
+} from '../products/sale-availability';
 
 export type DirectOrderInput = {
   channel: Exclude<OrderChannel, 'DINE_IN'>;
@@ -211,10 +217,23 @@ export class DirectOrderService {
       user.tenantId,
       branchId,
     );
+    // Sem praca propria o item vai para a padrao da filial. A consulta so
+    // acontece quando alguem precisa dela; a Rua nao passa pela cozinha.
+    const defaultStation =
+      !streetSale && products.some(needsDefaultStation)
+        ? await findDefaultStation(this.prisma, {
+            tenantId: user.tenantId,
+            branchId,
+          })
+        : null;
 
     for (const [lineIndex, requested] of input.items.entries()) {
       const product = productById.get(requested.productId)!;
-      const availabilityBlocker = saleAvailabilityBlocker(product, streetSale);
+      const availabilityBlocker = saleAvailabilityBlocker(
+        product,
+        streetSale,
+        defaultStation,
+      );
       if (
         availabilityBlocker === 'inactive' ||
         availabilityBlocker === 'unavailable'
@@ -225,9 +244,7 @@ export class DirectOrderService {
         throw new BadRequestException(`Categoria inativa: ${product.name}.`);
       }
       if (availabilityBlocker === 'station_required') {
-        throw new BadRequestException(
-          `${product.name} precisa de uma praça de produção.`,
-        );
+        throw new BadRequestException(NO_ACTIVE_STATION_MESSAGE);
       }
       if (availabilityBlocker === 'station_inactive') {
         throw new BadRequestException(`Praça inativa para ${product.name}.`);
@@ -292,7 +309,12 @@ export class DirectOrderService {
       const hasProduction =
         !streetSale &&
         input.items.some((requested) =>
-          Boolean(productById.get(requested.productId)?.kitchenStationId),
+          Boolean(
+            itemStationId(
+              productById.get(requested.productId)!,
+              defaultStation,
+            ),
+          ),
         );
       const sentAt = new Date();
 
@@ -348,7 +370,8 @@ export class DirectOrderService {
 
       for (const [lineIndex, requested] of input.items.entries()) {
         const product = productById.get(requested.productId)!;
-        const hasStation = !streetSale && Boolean(product.kitchenStationId);
+        const stationId = itemStationId(product, defaultStation);
+        const hasStation = !streetSale && Boolean(stationId);
         const chosen = resolvedByLine.get(lineIndex);
         const unitPriceCents = product.priceCents + (chosen?.extraCents ?? 0);
         const item = await tx.orderItem.create({
@@ -357,7 +380,7 @@ export class DirectOrderService {
             branchId,
             orderId: order.id,
             productId: product.id,
-            kitchenStationId: product.kitchenStationId,
+            kitchenStationId: stationId,
             quantity: requested.quantity,
             unitPriceCents,
             status: hasStation
@@ -398,7 +421,7 @@ export class DirectOrderService {
           name: product.name,
           quantity: requested.quantity,
           unitPriceCents,
-          kitchenStationId: product.kitchenStationId,
+          kitchenStationId: stationId,
           modifiers:
             chosen?.modifiers.map((modifier) => ({
               name: modifier.name,
@@ -406,10 +429,10 @@ export class DirectOrderService {
             })) ?? [],
         });
 
-        if (!streetSale && product.kitchenStationId) {
-          const stationItems = byStation.get(product.kitchenStationId) ?? [];
+        if (!streetSale && stationId) {
+          const stationItems = byStation.get(stationId) ?? [];
           stationItems.push(item.id);
-          byStation.set(product.kitchenStationId, stationItems);
+          byStation.set(stationId, stationItems);
         }
       }
 

@@ -305,7 +305,7 @@ const destravarProduto = {
     ],
     steps: [
         step("Abra Cardápio e localize o produto.", "Open Menu and find the product.", "Cada produto mostra um selo: Pode vender, Pausado ou Bloqueado.", "Each product shows a badge: Sellable, Paused or Blocked."),
-        step("Leia a pendência escrita ao lado do selo, em vez de sair mexendo.", "Read the pending issue written beside the badge instead of changing things at random.", "A tela nomeia a causa exata: produto inativo, categoria inativa, sem estação de preparo, estação inativa, ou grupo obrigatório sem opção ativa.", "The screen names the exact cause: inactive product, inactive category, no preparation station, inactive station, or a required group with no active option."),
+        step("Leia a pendência escrita ao lado do selo, em vez de sair mexendo.", "Read the pending issue written beside the badge instead of changing things at random.", "A tela nomeia a causa exata: produto inativo, categoria inativa, filial sem estação ativa, estação inativa, ou grupo obrigatório sem opção ativa.", "The screen names the exact cause: inactive product, inactive category, branch with no active station, inactive station, or a required group with no active option."),
         step("Corrija a causa apontada e volte ao cardápio.", "Fix the stated cause and return to the menu.", "O selo muda para Pode vender assim que o último bloqueio sai.", "The badge switches to Sellable as soon as the last blocker is gone."),
     ],
     outcome: text("O produto volta a aparecer no lançamento e no link público, e cai na praça certa quando for enviado.", "The product shows up again when ordering and on the public link, and lands in the right station when sent."),
@@ -664,7 +664,7 @@ const implantar = {
     ],
     steps: [
         step("Abra Implantação e siga a lista na ordem em que ela aparece.", "Open Implementation and follow the list in the order shown.", "Cada etapa é conferida contra dado real: ela só fica verde quando existe de fato.", "Each step is checked against real data: it only turns green when it actually exists."),
-        step("Cadastre praças de preparo antes dos produtos.", "Register preparation stations before products.", "Produto sem praça nasce bloqueado — a ordem inversa gera retrabalho.", "A product with no station is born blocked — the reverse order creates rework."),
+        step("Cadastre praças de preparo antes dos produtos.", "Register preparation stations before products.", "Produto sem praça cai na praça padrão da filial — a ordem inversa gera retrabalho.", "A product with no station falls into the default station of the branch — the reverse order creates rework."),
         step("Monte o mapa do salão com as mesas reais e suas capacidades.", "Build the floor map with the real tables and their capacities.", "A capacidade é o que barra sentar grupo grande em mesa pequena depois.", "Capacity is what later blocks seating a large party at a small table."),
         step("Crie os usuários com o cargo certo e envie os convites.", "Create users with the right role and send the invitations.", "Cada pessoa define a própria senha; ninguém compartilha acesso.", "Each person sets their own password; nobody shares access."),
     ],

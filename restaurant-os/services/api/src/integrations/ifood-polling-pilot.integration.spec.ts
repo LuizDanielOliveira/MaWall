@@ -10,6 +10,7 @@ import {
   OrderChannel,
   OrderOrigin,
   OrderStatus,
+  ProductType,
   ProviderCommandStatus,
   ProviderCommandType,
   StationType,
@@ -24,6 +25,10 @@ import {
 } from '../testing/tenant-integration-harness';
 import { AdapterRegistryService } from './adapter-registry.service';
 import { IfoodAdapter } from './adapters/ifood.adapter';
+import {
+  CHANNEL_ORDER_STATION_DIVERTED_ISSUE,
+  CHANNEL_ORDER_WITHOUT_STATION_ISSUE,
+} from './channel-item-station';
 import { ChannelOrderProgressService } from './channel-order-progress.service';
 import { ChannelOrderReviewService } from './channel-order-review.service';
 import type { AdapterContext } from './contracts/integration-adapter';
@@ -1163,6 +1168,218 @@ describe('piloto do iFood por polling (banco real)', () => {
     },
     30_000,
   );
+
+  /*
+   * A PRACA DO PEDIDO DO IFOOD (04/11/2026). Ele nunca e recusado: ja existe no
+   * parceiro. Ate aqui o item sem praca entrava sem comanda, e a cozinha nao
+   * ficava sabendo. Cada caso anda o caminho real: polling, materializacao e
+   * aceite humano.
+   */
+  describe('a praca do pedido do iFood', () => {
+    async function materializeAndAccept() {
+      const pilot = buildPilot();
+      await linkProducts(pilot.productLinks, [
+        { productId: comboId, partnerName: 'Combo', partnerCode: 'SKU-COMBO' },
+        {
+          productId: refriId,
+          partnerName: 'Refrigerante',
+          partnerCode: 'SKU-REFRI',
+        },
+      ]);
+      await startPolling(pilot.sync);
+      await scheduler(() => pilot.sync.processPending(1));
+      const link = await prisma.channelOrderLink.findUniqueOrThrow({
+        where: {
+          connectionId_merchantRef_externalId: {
+            connectionId,
+            merchantRef: MERCHANT_REF,
+            externalId: 'order-1',
+          },
+        },
+      });
+      const orderId = link.orderId!;
+      await pilot.review.accept(user(), orderId);
+      return orderId;
+    }
+
+    async function itemStations(orderId: string) {
+      const items = await prisma.orderItem.findMany({
+        where: { orderId },
+        select: { productId: true, kitchenStationId: true },
+      });
+      return new Map(
+        items.map((item) => [item.productId, item.kitchenStationId]),
+      );
+    }
+
+    async function ticketStations(orderId: string) {
+      const tickets = await prisma.kitchenTicket.findMany({
+        where: { orderId },
+        select: { kitchenStationId: true },
+      });
+      return tickets.map((ticket) => ticket.kitchenStationId).sort();
+    }
+
+    const stationIssues = () =>
+      prisma.integrationReconciliationIssue.findMany({
+        where: {
+          connectionId,
+          issueType: {
+            in: [
+              CHANNEL_ORDER_STATION_DIVERTED_ISSUE,
+              CHANNEL_ORDER_WITHOUT_STATION_ISSUE,
+            ],
+          },
+        },
+        select: { issueType: true, severity: true, actual: true },
+      });
+
+    ti(
+      'produto sem praca abre comanda na cozinha padrao, sem pendencia',
+      async () => {
+        await prisma.product.updateMany({
+          where: { tenantId, branchId, id: refriId },
+          data: { kitchenStationId: null },
+        });
+
+        const orderId = await materializeAndAccept();
+
+        expect((await itemStations(orderId)).get(refriId)).toBe(
+          kitchenStationId,
+        );
+        // Combo e Refrigerante cairam na mesma praca: UMA comanda, nao duas.
+        expect(await ticketStations(orderId)).toEqual([kitchenStationId]);
+        expect(await stationIssues()).toEqual([]);
+      },
+      30_000,
+    );
+
+    ti(
+      'praca inativa nao recusa: desvia para a padrao e deixa pendencia para o dono',
+      async () => {
+        await prisma.kitchenStation.updateMany({
+          where: { tenantId, branchId, id: barStationId },
+          data: { isActive: false },
+        });
+
+        const orderId = await materializeAndAccept();
+
+        expect((await itemStations(orderId)).get(refriId)).toBe(
+          kitchenStationId,
+        );
+        expect(await ticketStations(orderId)).toEqual([kitchenStationId]);
+        expect(await stationIssues()).toEqual([
+          expect.objectContaining({
+            issueType: CHANNEL_ORDER_STATION_DIVERTED_ISSUE,
+            severity: 'WARNING',
+            actual: expect.objectContaining({
+              orderId,
+              items: [
+                expect.objectContaining({
+                  productName: 'Refrigerante',
+                  kind: 'DIVERTED',
+                  fromStationId: barStationId,
+                  fromStationName: 'Bar',
+                  toStationId: kitchenStationId,
+                  toStationName: 'Cozinha',
+                }),
+              ],
+            }) as unknown,
+          }),
+        ]);
+      },
+      30_000,
+    );
+
+    ti(
+      'a praca desligada DEPOIS da chegada tambem desvia: a decisao e na hora do aceite',
+      async () => {
+        const pilot = buildPilot();
+        await linkProducts(pilot.productLinks, [
+          {
+            productId: comboId,
+            partnerName: 'Combo',
+            partnerCode: 'SKU-COMBO',
+          },
+          {
+            productId: refriId,
+            partnerName: 'Refrigerante',
+            partnerCode: 'SKU-REFRI',
+          },
+        ]);
+        await startPolling(pilot.sync);
+        await scheduler(() => pilot.sync.processPending(1));
+        const link = await prisma.channelOrderLink.findFirstOrThrow({
+          where: { connectionId, externalId: 'order-1' },
+        });
+        const orderId = link.orderId!;
+        expect(await stationIssues()).toEqual([]);
+
+        await prisma.kitchenStation.updateMany({
+          where: { tenantId, branchId, id: barStationId },
+          data: { isActive: false },
+        });
+        await pilot.review.accept(user(), orderId);
+
+        expect(await ticketStations(orderId)).toEqual([kitchenStationId]);
+        expect(await stationIssues()).toHaveLength(1);
+      },
+      30_000,
+    );
+
+    ti(
+      'filial sem nenhuma praca ativa: o pedido entra assim mesmo, com pendencia critica',
+      async () => {
+        await prisma.product.updateMany({
+          where: { tenantId, branchId, id: refriId },
+          data: { kitchenStationId: null },
+        });
+        await prisma.kitchenStation.updateMany({
+          where: { tenantId, branchId },
+          data: { isActive: false },
+        });
+
+        const orderId = await materializeAndAccept();
+
+        // Item sem praca nao tem comanda possivel; o que tem praca (mesmo
+        // inativa) abre nela, porque o KDS nao filtra por praca ativa.
+        const stations = await itemStations(orderId);
+        expect(stations.get(refriId)).toBeNull();
+        expect(stations.get(comboId)).toBe(kitchenStationId);
+        expect(await ticketStations(orderId)).toEqual([kitchenStationId]);
+        await expect(
+          prisma.order.findUniqueOrThrow({
+            where: { id: orderId },
+            select: { status: true },
+          }),
+        ).resolves.toEqual({ status: OrderStatus.SENT });
+        expect(await stationIssues()).toEqual([
+          expect.objectContaining({
+            issueType: CHANNEL_ORDER_WITHOUT_STATION_ISSUE,
+            severity: 'CRITICAL',
+          }),
+        ]);
+      },
+      30_000,
+    );
+
+    ti(
+      'servico sem praca continua sem comanda',
+      async () => {
+        await prisma.product.updateMany({
+          where: { tenantId, branchId, id: refriId },
+          data: { kitchenStationId: null, type: ProductType.SERVICE },
+        });
+
+        const orderId = await materializeAndAccept();
+
+        expect((await itemStations(orderId)).get(refriId)).toBeNull();
+        expect(await ticketStations(orderId)).toEqual([kitchenStationId]);
+        expect(await stationIssues()).toEqual([]);
+      },
+      30_000,
+    );
+  });
 });
 
 function configService(connectionString: string): ConfigService {

@@ -13,12 +13,22 @@ describe('public menu product video', () => {
       isAvailable: true,
       preparationTimeMinutes: 10,
     };
+    // A segunda consulta de produto pergunta quem esta em praca inativa.
     const productQuery = jest
       .fn()
-      .mockImplementation(() => Promise.resolve([{ ...row }]));
+      .mockImplementation((args: { where: Record<string, unknown> }) =>
+        Promise.resolve(args.where.kitchenStation ? [] : [{ ...row }]),
+      );
     const prisma = {
       category: { findMany: jest.fn().mockResolvedValue([]) },
       product: { findMany: productQuery },
+      kitchenStation: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 's1', name: 'Cozinha', type: 'KITCHEN', sortOrder: 0 },
+          ]),
+      },
       productModifierGroup: { findMany: jest.fn().mockResolvedValue([]) },
       modifierGroup: { findMany: jest.fn().mockResolvedValue([]) },
       orderItem: { groupBy: jest.fn().mockResolvedValue([]) },

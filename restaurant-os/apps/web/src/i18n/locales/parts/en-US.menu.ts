@@ -114,13 +114,18 @@ const menu = {
             "Blocked: category {{name}} is inactive, and the order is refused at entry.",
         },
         noStation: {
-          label: "No prep station",
-          explain: "Blocked: no prep station. No line would receive this item.",
+          label: "Branch has no active station",
+          explain:
+            "Blocked: the branch has no active station. Activate one to sell.",
+        },
+        stationDefault: {
+          label: "No station of its own: goes to {{name}} (default)",
+          explain: "Can sell · goes to {{name}} (default)",
         },
         stationInactive: {
           label: "Inactive station",
           explain:
-            "Blocked: station {{name}} is inactive and nobody would receive the prep.",
+            "Blocked: station {{name}} is inactive. Sales resume when it is activated.",
         },
         groupWithoutOption: {
           label: "Required group with no option",
@@ -241,6 +246,7 @@ const menu = {
         },
         marginUnknown: "Margin not calculated",
         noStation: "No route",
+        defaultStation: "{{name}} (default)",
         noCategory: "No category",
         noSku: "No SKU",
         selectAria: "Select {{name}}",
@@ -486,7 +492,7 @@ const menu = {
         },
         missingStation: {
           title: "Products without a station",
-          desc: "They will not appear in new orders until routed to a kitchen or bar.",
+          desc: "They go to the default station until they get a destination of their own.",
         },
         inactiveStation: {
           title: "Inactive station blocking sales",
@@ -669,7 +675,9 @@ const menu = {
       },
       marginPreview: "Estimated margin",
       stationWarning:
-        "A regular product without a station cannot be sold until it gets a production destination.",
+        "With no station of its own, the item goes to {{name}} (default).",
+      stationWarningNoDefault:
+        "The branch has no active station: the product cannot sell until one is activated.",
       activeLabel: "Product active",
       activeHint: "Part of the current menu",
       availableLabel: "Available now",
@@ -729,12 +737,17 @@ const menu = {
     stations: {
       title: "Prep stations",
       intro:
-        "A product only enters an order when it has a valid route to Kitchen, Bar, or when it is a service without production.",
+        "A product without a station goes to the default one (the first active kitchen). An inactive station locks the sale of what comes from it.",
       activeCount: "active",
       routed: "routed products",
       noStation: "without station",
       outOfOrder_one: "{{count}} product out of orders",
       outOfOrder_other: "{{count}} products out of orders",
+      usingDefault_one: "{{count}} product goes to {{name}} (default)",
+      usingDefault_other: "{{count}} products go to {{name}} (default)",
+      lockedByInactive_one: "{{count}} product locked by an inactive station",
+      lockedByInactive_other: "{{count}} products locked by an inactive station",
+      defaultBadge: "default",
       nameLabel: "Station name",
       namePlaceholder: "E.g.: Kitchen, Bar, Grill, Desserts",
       typeLabel: "Type",

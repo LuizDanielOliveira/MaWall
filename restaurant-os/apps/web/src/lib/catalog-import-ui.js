@@ -195,10 +195,9 @@ export function canImportCatalog(input) {
   }
   if (countNameMatches(detail.items) > 0 && !matchAcknowledged) return false;
 
-  // Praca de producao dos produtos que NASCEM. Produto sem praca nao chega na
-  // cozinha: o `direct-order` recusa o pedido, e no caminho que aceita o item
-  // nasce ja entregue e ninguem prepara nada. Um cardapio importado assim
-  // aceita pedido do iFood e nao produz comida.
+  // Praca de producao dos produtos que NASCEM. Sem praca o item ainda chega a
+  // alguem (vai para a padrao da filial), mas um cardapio inteiro importado assim
+  // manda o bar sair na comanda da cozinha. Melhor escolher agora.
   //
   // Exigido SO quando ha praca para escolher: filial sem praca cadastrada nao
   // tem decisao a tomar, e travar o botao ali seria um beco sem saida.

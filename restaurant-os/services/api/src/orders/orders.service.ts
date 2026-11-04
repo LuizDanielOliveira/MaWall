@@ -43,6 +43,14 @@ import {
   ORDER_PRODUCT_OMIT,
 } from './order-read-omit';
 import { SettingsService } from '../settings/settings.service';
+import {
+  type DefaultStation,
+  findDefaultStation,
+  itemStationId,
+  needsDefaultStation,
+  NO_ACTIVE_STATION_MESSAGE,
+  productStationBlocker,
+} from '../products/sale-availability';
 import { StockService } from '../inventory/stock.service';
 import { releaseOrderItemsWithin } from '../inventory/release-order-items';
 import {
@@ -279,6 +287,54 @@ export class OrdersService {
         );
       }
     }
+  }
+
+  /**
+   * O envio do rascunho obedece a mesma regra da venda: praca inativa trava, e
+   * sem praca so trava se a filial nao tem nenhuma ativa.
+   *
+   * O dono pode desligar a praca entre o item entrar no rascunho e o garcom
+   * enviar. Sem esta recusa a comanda abriria numa praca que ele acabou de
+   * tirar de operacao.
+   */
+  private assertDraftStationsCanSend(
+    items: Array<{
+      kitchenStationId: string | null;
+      kitchenStation?: { isActive: boolean } | null;
+      product: { name: string; type: ProductType };
+    }>,
+    defaultStation: DefaultStation | null,
+  ) {
+    for (const item of items) {
+      const blocker = productStationBlocker(
+        {
+          type: item.product.type,
+          kitchenStationId: item.kitchenStationId,
+          kitchenStation: item.kitchenStation ?? null,
+        },
+        false,
+        defaultStation,
+      );
+      if (blocker === 'station_inactive') {
+        throw new BadRequestException(
+          `Praça inativa para ${item.product.name}.`,
+        );
+      }
+      if (blocker === 'station_required') {
+        throw new BadRequestException(NO_ACTIVE_STATION_MESSAGE);
+      }
+    }
+  }
+
+  /** Rascunho sem praca: o item guarda a praca, e o tipo vem do produto. */
+  private draftItemNeedsDefaultStation(item: {
+    kitchenStationId: string | null;
+    product: { type: ProductType };
+  }) {
+    return needsDefaultStation({
+      type: item.product.type,
+      kitchenStationId: item.kitchenStationId,
+    });
   }
 
   async findAll(user: JwtPayload, query: OrderQueryDto = new OrderQueryDto()) {
@@ -1200,6 +1256,14 @@ export class OrdersService {
       user.tenantId,
       branchId,
     );
+    // Sem praca propria o item vai para a padrao da filial, e a consulta so
+    // acontece quando alguem precisa dela.
+    const defaultStation = products.some(needsDefaultStation)
+      ? await findDefaultStation(this.prisma, {
+          tenantId: user.tenantId,
+          branchId,
+        })
+      : null;
 
     // Resolucao por LINHA, e nao por produto: o mesmo hamburguer pode aparecer
     // duas vezes com pontos diferentes, e cada linha carrega o seu preco.
@@ -1211,13 +1275,16 @@ export class OrdersService {
       if (product.category && !product.category.isActive) {
         throw new BadRequestException(`Categoria inativa: ${product.name}.`);
       }
-      if (product.kitchenStation && !product.kitchenStation.isActive) {
+      const stationBlocker = productStationBlocker(
+        product,
+        false,
+        defaultStation,
+      );
+      if (stationBlocker === 'station_inactive') {
         throw new BadRequestException(`Praça inativa para ${product.name}.`);
       }
-      if (product.type !== ProductType.SERVICE && !product.kitchenStationId) {
-        throw new BadRequestException(
-          `${product.name} precisa de uma praça de produção.`,
-        );
+      if (stationBlocker === 'station_required') {
+        throw new BadRequestException(NO_ACTIVE_STATION_MESSAGE);
       }
       this.assertRecipeStockAvailable(
         settings.blockSaleWithoutStock,
@@ -1257,6 +1324,7 @@ export class OrdersService {
         requested,
         modifiers: resolution.modifiers,
         unitPriceCents,
+        stationId: itemStationId(product, defaultStation),
       };
     });
 
@@ -1266,9 +1334,7 @@ export class OrdersService {
     );
     const discountCents = Math.max(0, input.discountCents ?? 0);
     const totalCents = Math.max(0, subtotalCents - discountCents);
-    const hasProduction = resolved.some((line) =>
-      Boolean(line.product.kitchenStationId),
-    );
+    const hasProduction = resolved.some((line) => Boolean(line.stationId));
 
     const outcome = await this.prisma.$transaction(async (tx) => {
       // O portao comercial PRIMEIRO, com o mesmo `tx` da escrita — como em
@@ -1358,14 +1424,14 @@ export class OrdersService {
       const byStation = new Map<string, string[]>();
       const immediateItemIds: string[] = [];
       for (const line of resolved) {
-        const hasStation = Boolean(line.product.kitchenStationId);
+        const hasStation = Boolean(line.stationId);
         const item = await tx.orderItem.create({
           data: {
             tenantId: user.tenantId,
             branchId,
             orderId: order.id,
             productId: line.product.id,
-            kitchenStationId: line.product.kitchenStationId,
+            kitchenStationId: line.stationId,
             quantity: line.requested.quantity,
             unitPriceCents: line.unitPriceCents,
             notes: line.requested.notes?.trim() || null,
@@ -1410,7 +1476,7 @@ export class OrdersService {
           },
         );
         if (hasStation) {
-          const stationId = line.product.kitchenStationId as string;
+          const stationId = line.stationId as string;
           const stationItems = byStation.get(stationId) ?? [];
           stationItems.push(item.id);
           byStation.set(stationId, stationItems);
@@ -1423,7 +1489,7 @@ export class OrdersService {
           name: line.product.name,
           quantity: line.requested.quantity,
           unitPriceCents: line.unitPriceCents,
-          kitchenStationId: line.product.kitchenStationId,
+          kitchenStationId: line.stationId,
         });
       }
 
@@ -1727,14 +1793,24 @@ export class OrdersService {
       throw new BadRequestException('A categoria deste produto está inativa');
     }
 
-    if (product.kitchenStation && !product.kitchenStation.isActive) {
+    // Sem praca propria o item vai para a padrao da filial, e o rascunho ja
+    // nasce com ela: o envio monta a comanda a partir do item.
+    const defaultStation = needsDefaultStation(product)
+      ? await findDefaultStation(this.prisma, {
+          tenantId: user.tenantId,
+          branchId,
+        })
+      : null;
+    const stationBlocker = productStationBlocker(
+      product,
+      false,
+      defaultStation,
+    );
+    if (stationBlocker === 'station_inactive') {
       throw new BadRequestException('A estação deste produto está inativa');
     }
-
-    if (product.type !== ProductType.SERVICE && !product.kitchenStationId) {
-      throw new BadRequestException(
-        'Produto vendável precisa de uma estação de preparo',
-      );
+    if (stationBlocker === 'station_required') {
+      throw new BadRequestException(NO_ACTIVE_STATION_MESSAGE);
     }
 
     // Blindagem de estoque: bloqueia a venda quando a receita não pode ser
@@ -1776,7 +1852,7 @@ export class OrdersService {
           branchId,
           orderId,
           productId: product.id,
-          kitchenStationId: product.kitchenStationId,
+          kitchenStationId: itemStationId(product, defaultStation),
           quantity: dto.quantity,
           unitPriceCents,
           notes: dto.notes ?? null,
@@ -2251,6 +2327,7 @@ export class OrdersService {
           include: {
             product: true,
             modifiers: true,
+            kitchenStation: { select: { isActive: true } },
           },
         },
       },
@@ -2290,16 +2367,16 @@ export class OrdersService {
       throw new BadRequestException('Pedido sem itens para enviar');
     }
 
-    const itemsWithoutStation = order.items.filter(
-      (item) =>
-        !item.kitchenStationId && item.product.type !== ProductType.SERVICE,
+    // A resposta rapida; a que vale sob concorrencia e a re-leitura la dentro.
+    this.assertDraftStationsCanSend(
+      order.items,
+      order.items.some((item) => this.draftItemNeedsDefaultStation(item))
+        ? await findDefaultStation(this.prisma, {
+            tenantId: user.tenantId,
+            branchId,
+          })
+        : null,
     );
-
-    if (itemsWithoutStation.length > 0) {
-      throw new BadRequestException(
-        'Produtos comuns precisam ter estação de preparo antes do envio',
-      );
-    }
 
     let sentItemsCount = order.items.length;
     const sentOrder = await this.prisma.$transaction(async (tx) => {
@@ -2361,6 +2438,7 @@ export class OrdersService {
             include: {
               product: true,
               modifiers: true,
+              kitchenStation: { select: { isActive: true } },
             },
           },
         },
@@ -2396,26 +2474,39 @@ export class OrdersService {
           'O pedido nao possui mais itens em rascunho.',
         );
       }
-      if (
-        currentOrder.items.some(
-          (item) =>
-            !item.kitchenStationId && item.product.type !== ProductType.SERVICE,
-        )
-      ) {
-        throw new ConflictException(
-          'Um item mudou de praca. Atualize o pedido antes de enviar.',
-        );
-      }
+      /*
+       * O ITEM SEM PRACA, com a padrao lida sob a trava.
+       *
+       * O `addItem` ja grava a padrao; quem chega nulo aqui e rascunho antigo, ou
+       * item cuja praca foi apagada (`onDelete: SetNull`). A mesma regra de
+       * sempre: vai para a padrao, e so recusa sem nenhuma praca ativa.
+       */
+      const sendDefaultStation = currentOrder.items.some((item) =>
+        this.draftItemNeedsDefaultStation(item),
+      )
+        ? await findDefaultStation(tx, { tenantId: user.tenantId, branchId })
+        : null;
+      this.assertDraftStationsCanSend(currentOrder.items, sendDefaultStation);
+      const routedItems = currentOrder.items.map((item) => ({
+        ...item,
+        kitchenStationId: itemStationId(
+          {
+            type: item.product.type,
+            kitchenStationId: item.kitchenStationId,
+          },
+          sendDefaultStation,
+        ),
+      }));
 
-      sentItemsCount = currentOrder.items.length;
+      sentItemsCount = routedItems.length;
       const currentBillId = currentBill.id;
-      const groupedByStation = new Map<string, typeof currentOrder.items>();
-      const serviceItems = currentOrder.items.filter(
+      const groupedByStation = new Map<string, typeof routedItems>();
+      const serviceItems = routedItems.filter(
         (item) =>
           !item.kitchenStationId && item.product.type === ProductType.SERVICE,
       );
 
-      for (const item of currentOrder.items) {
+      for (const item of routedItems) {
         if (!item.kitchenStationId) {
           continue;
         }
@@ -2447,6 +2538,7 @@ export class OrdersService {
             where: { id: item.id },
             data: {
               status: OrderItemStatus.IN_PREPARATION,
+              kitchenStationId: stationId,
               sentAt,
               startedAt: sentAt,
             },
@@ -2582,7 +2674,7 @@ export class OrdersService {
 
       // Estado por-item resultante do envio, para a projeção item-level:
       // produção → IN_PREPARATION, serviço → DELIVERED.
-      const sentItems = currentOrder.items
+      const sentItems = routedItems
         .map(
           (
             item,

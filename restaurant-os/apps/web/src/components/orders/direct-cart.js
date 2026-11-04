@@ -13,6 +13,8 @@
  * entre o toque e o registro, quem vale e o total que o servidor devolve.
  */
 
+import { stationBlocksSale } from "../../lib/product-station-sale.js";
+
 /**
  * Assinatura de uma escolha. Ordena por id para que "bacon depois cheddar" e
  * "cheddar depois bacon" sejam a MESMA linha — senao a mesma escolha viraria
@@ -131,9 +133,16 @@ export function productNeedsChoice(product) {
   return (product?.modifierGroups ?? []).length > 0;
 }
 
-/** Mesma disponibilidade autoritativa para as duas entradas de venda direta. */
-export function productIsSellable(product) {
-  return Boolean(product?.isActive && product.isAvailable);
+/**
+ * Mesma disponibilidade autoritativa para as duas entradas de venda direta.
+ * `streetSale`: a visao Rua nao passa pela cozinha, entao nao precisa de praca.
+ */
+export function productIsSellable(product, options) {
+  return Boolean(
+    product?.isActive &&
+      product.isAvailable &&
+      !stationBlocksSale(product, options),
+  );
 }
 
 /**

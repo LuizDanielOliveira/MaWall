@@ -80,6 +80,9 @@ function p2002() {
 /** Casa um `where` simples: igualdade, `{ in }`, `{ not }`, `{ gt/gte/lt }`. */
 function matches(row: Row, where: Row): boolean {
   for (const [key, cond] of Object.entries(where)) {
+    // O filtro de relacao do cardapio (quem esta em praca inativa): os produtos
+    // deste duble nao tem praca propria.
+    if (key === 'kitchenStation') return false;
     const value = row[key];
     if (cond !== null && typeof cond === 'object' && !(cond instanceof Date)) {
       const v = value as Comparable;
@@ -147,6 +150,18 @@ function buildWorld(seed: {
     orderItem: [],
     coupon: [],
     refundIntent: [...(seed.refunds ?? [])],
+    // O catalogo pergunta se a filial tem praca ativa antes de vender.
+    kitchenStation: [
+      {
+        id: 'station-1',
+        tenantId: TENANT,
+        branchId: BRANCH,
+        name: 'Cozinha',
+        type: 'KITCHEN',
+        sortOrder: 0,
+        isActive: true,
+      },
+    ],
   };
   let ids = 0;
   const nextId = (prefix: string) => `${prefix}-${++ids}`;

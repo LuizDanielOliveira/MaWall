@@ -46,6 +46,10 @@ import type { AwaitingChannelOrderSort } from './dto/awaiting-channel-orders-que
 import { readChannelFulfillmentNote } from '../documents/channel-fulfillment-note-reader';
 import { openChannelBillWithin, planChannelBill } from './channel-bill';
 import {
+  raiseChannelStationIssueForLink,
+  routeChannelOrderItems,
+} from './channel-item-station';
+import {
   ACCEPT_CONSUMER_CANCELLATION_COMMAND,
   DENY_CONSUMER_CANCELLATION_COMMAND,
   loadConsumerCancellationCommands,
@@ -3882,11 +3886,34 @@ export class ChannelOrderReviewService {
     tx: Prisma.TransactionClient,
     order: {
       id: string;
-      items: Array<{ id: string; kitchenStationId: string | null }>;
+      channelLink?: { connectionId: string; externalId: string } | null;
     },
   ) {
+    const scope = await tx.order.findUniqueOrThrow({
+      where: { id: order.id },
+      select: { tenantId: true, branchId: true },
+    });
+    // A praca e decidida AGORA, e nao na chegada: entre uma coisa e outra o dono
+    // pode ter desligado a praca, e pedido antigo pode ter chegado sem nenhuma.
+    const routed = await routeChannelOrderItems(tx, {
+      ...scope,
+      orderId: order.id,
+    });
+    if (order.channelLink) {
+      await raiseChannelStationIssueForLink(
+        tx,
+        {
+          ...scope,
+          connectionId: order.channelLink.connectionId,
+          externalId: order.channelLink.externalId,
+          orderId: order.id,
+        },
+        routed.detours,
+      );
+    }
+
     const byStation = new Map<string, string[]>();
-    for (const item of order.items) {
+    for (const item of routed.items) {
       if (!item.kitchenStationId) continue;
       const list = byStation.get(item.kitchenStationId) ?? [];
       list.push(item.id);
@@ -3894,10 +3921,6 @@ export class ChannelOrderReviewService {
     }
 
     for (const [kitchenStationId, orderItemIds] of byStation) {
-      const scope = await tx.order.findUniqueOrThrow({
-        where: { id: order.id },
-        select: { tenantId: true, branchId: true },
-      });
       const ticket = await tx.kitchenTicket.create({
         data: {
           tenantId: scope.tenantId,

@@ -36,13 +36,18 @@ type Disparo = { model: string; respondidasAntes: number };
 function prismaComLatencia() {
   const disparos: Disparo[] = [];
   let respondidas = 0;
-  const findMany = (model: string, rows: unknown[] = []) =>
-    jest.fn(() => {
+  const findMany = (
+    model: string,
+    rows:
+      | unknown[]
+      | ((args: { where: Record<string, unknown> }) => unknown[]) = [],
+  ) =>
+    jest.fn((args: { where: Record<string, unknown> }) => {
       disparos.push({ model, respondidasAntes: respondidas });
       return new Promise((resolve) => {
         setTimeout(() => {
           respondidas += 1;
-          resolve(rows);
+          resolve(typeof rows === 'function' ? rows(args) : rows);
         }, 5);
       });
     });
@@ -53,17 +58,27 @@ function prismaComLatencia() {
       ]),
     },
     product: {
-      findMany: findMany('product', [
-        {
-          id: 'prod-1',
-          categoryId: 'cat-1',
-          name: 'Marguerita',
-          description: null,
-          priceCents: 3_000,
-          imageUrl: null,
-          isAvailable: true,
-          preparationTimeMinutes: null,
-        },
+      // A segunda consulta de produto pergunta quem esta em praca inativa.
+      findMany: findMany('product', (args) =>
+        args.where.kitchenStation
+          ? []
+          : [
+              {
+                id: 'prod-1',
+                categoryId: 'cat-1',
+                name: 'Marguerita',
+                description: null,
+                priceCents: 3_000,
+                imageUrl: null,
+                isAvailable: true,
+                preparationTimeMinutes: null,
+              },
+            ],
+      ),
+    },
+    kitchenStation: {
+      findMany: findMany('kitchenStation', [
+        { id: 'st-1', name: 'Cozinha', type: 'KITCHEN', sortOrder: 0 },
       ]),
     },
     productModifierGroup: {
@@ -134,6 +149,22 @@ describe('PublicMenuService.build: consultas independentes correm juntas', () =>
     expect(disparoDe('modifierGroup').respondidasAntes).toBe(2);
     // As opcoes dependem dos grupos (o `in` da consulta): so elas esperam.
     expect(disparoDe('modifier').respondidasAntes).toBe(4);
+  });
+
+  it('a praca parte depois do catalogo, sem somar uma rodada ao caminho', async () => {
+    const { prisma, disparos, disparoDe } = prismaComLatencia();
+    const service = new PublicMenuService(prisma as never);
+
+    const menu = await service.build(STORE);
+
+    // Depois de categorias e produtos, junto de vinculos e grupos.
+    expect(disparoDe('kitchenStation').respondidasAntes).toBe(2);
+    expect(
+      disparos
+        .filter((entry) => entry.model === 'product')
+        .map((entry) => entry.respondidasAntes),
+    ).toEqual([0, 2]);
+    expect(menu.categories[0]?.items[0]?.available).toBe(true);
   });
 
   it('a ordem do payload continua sendo a do banco', async () => {

@@ -42,6 +42,7 @@ import {
 } from "../../lib/api";
 import { NoCashRegisterDialog } from "../cash/NoCashRegisterDialog";
 import { isCashRegisterRequired } from "../../lib/payment-error-code";
+import { stationBlocksSale } from "../../lib/product-station-sale";
 import { dashboardSectionPath } from "../../lib/dashboard-route";
 import { SessionCustomerPicker } from "./SessionCustomerPicker";
 import { usePermissions } from "../../auth/permissions";
@@ -183,8 +184,7 @@ export function TableActionDrawer({
             product.isActive &&
             product.isAvailable &&
             (product.category?.isActive ?? true) &&
-            (product.kitchenStation?.isActive ?? true) &&
-            (product.type === "SERVICE" || Boolean(product.kitchenStationId)),
+            !stationBlocksSale(product),
         )
         .sort((a, b) => {
           const category =

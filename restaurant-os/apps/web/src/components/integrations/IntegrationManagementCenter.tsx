@@ -4977,6 +4977,14 @@ function SyncTimeline({
   );
 }
 
+/** Pendencia gravada por `integrations/channel-item-station.ts` no servidor. */
+function isStationIssue(issue: IntegrationReconciliationIssue) {
+  return (
+    issue.issueType === "CHANNEL_ORDER_STATION_DIVERTED" ||
+    issue.issueType === "CHANNEL_ORDER_WITHOUT_STATION"
+  );
+}
+
 /**
  * A frase que diz O QUE divergiu, com os dois lados.
  *
@@ -5248,7 +5256,14 @@ function IssueList({
                     titulo. O fallback final ficou sendo o tipo cru so quando
                     NAO ha nem nome nem codigo externo, que e o unico caso em
                     que a constante ainda diz mais que uma linha vazia. */}
-                <strong>{catalogIssueTitle(issue) ?? issue.issueType}</strong>
+                <strong>
+                  {catalogIssueTitle(issue) ??
+                    (isStationIssue(issue)
+                      ? t(
+                          `integrations.center.issues.station.title.${issue.issueType}`,
+                        )
+                      : issue.issueType)}
+                </strong>
                 {issue.entityType ??
                   t("integrations.center.issues.entityFallback")}{" "}
                 ·{" "}
@@ -5261,6 +5276,23 @@ function IssueList({
                   <small className="issue-kind">
                     {t(
                       `integrations.center.issues.catalog.type.${issue.issueType}`,
+                    )}
+                  </small>
+                )}
+                {/* O pedido do canal nunca e recusado. Quando a comanda nao saiu
+                    onde o cadastro dizia, o dono le aqui qual produto e para onde
+                    ele foi: em geral, o item segue a venda no parceiro. */}
+                {isStationIssue(issue) && (
+                  <small className="issue-kind">
+                    {t(
+                      `integrations.center.issues.station.detail.${issue.issueType}`,
+                      {
+                        products: (issue.actual?.items ?? [])
+                          .slice(0, 3)
+                          .map((item) => item.productName)
+                          .join(", "),
+                        to: issue.actual?.items?.[0]?.toStationName ?? "",
+                      },
                     )}
                   </small>
                 )}

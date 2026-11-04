@@ -538,6 +538,10 @@ function channelTx(
     auditLog: {
       create: jest.fn((args: CreateArgs) => Promise.resolve(args)),
     },
+    // A praca padrao da filial: nenhum cenario deste harness precisa dela.
+    kitchenStation: {
+      findMany: jest.fn(() => Promise.resolve([])),
+    },
     product: {
       findMany: jest.fn<
         Promise<

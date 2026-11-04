@@ -3242,14 +3242,12 @@ async function seedStore(
       data: { id: categoryId, tenantId, branchId, name: 'Principais' },
     });
 
-    // Praça de produção só onde o teste chega a ACEITAR o ticket:
-    // `DirectOrderService` recusa produto sem praça, e os testes que param na
-    // intenção não precisam dela.
-    if (options.kitchenStation) {
-      await prisma.kitchenStation.create({
-        data: { id: kitchenStationId, tenantId, branchId, name: 'Cozinha' },
-      });
-    }
+    // A filial sempre tem praça ativa: sem nenhuma, o cardápio mostra tudo
+    // esgotado e o ticket recusa. A opção diz só se o PRODUTO aponta para ela;
+    // quem não aponta vai para a padrão no aceite.
+    await prisma.kitchenStation.create({
+      data: { id: kitchenStationId, tenantId, branchId, name: 'Cozinha' },
+    });
 
     await prisma.product.create({
       data: {

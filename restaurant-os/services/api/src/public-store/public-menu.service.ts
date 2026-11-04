@@ -13,6 +13,10 @@ import {
   MAX_PUBLIC_ORDER_CENTS,
 } from '@restaurant-os/money-core';
 import { builderConfiguration } from '../orders/builder-pricing';
+import {
+  findDefaultStation,
+  stationSaleBlocker,
+} from '../products/sale-availability';
 
 export type PublicModifierOption = {
   id: string;
@@ -457,6 +461,12 @@ export class PublicMenuService {
         tags: true,
         builderKind: true,
         createdAt: true,
+        /*
+         * Serviço não passa pela cozinha, então a falta de praça não o trava.
+         * Decide o `available` abaixo e não entra no payload: lá a projeção
+         * também é allow-list.
+         */
+        type: true,
       },
       /**
        * ORDEM DA VITRINE — curadoria primeiro, alfabeto só como desempate.
@@ -550,6 +560,29 @@ export class PublicMenuService {
       where: { tenantId: store.tenantId, branchId: store.branchId },
       select: { publicNewBadgeDays: true },
     });
+    /*
+     * A PRAÇA DECIDE A VENDA, E CONTINUA FORA DO PAYLOAD (04/11/2026).
+     *
+     * A loja vendia o que o aceite recusava: cliente pedia, às vezes pagava, e o
+     * pedido nunca entrava. Agora o `available` responde a mesma regra do aceite
+     * (`stationSaleBlocker`), e o ticket já recusa antes de cobrar, porque ele lê
+     * este mesmo cardápio.
+     *
+     * Duas consultas próprias, e o filtro de relação mora no `where`: o que sai
+     * daqui é só o id de quem está em praça inativa e o fato de a filial ter uma
+     * praça ativa. `kitchenStationId` não é selecionado nem publicado. Partem
+     * depois das de catálogo pelo motivo do comentário acima.
+     */
+    const defaultStationQuery = findDefaultStation(this.prisma, store);
+    const parkedProductsQuery = this.prisma.product.findMany({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        isActive: true,
+        kitchenStation: { isActive: false },
+      },
+      select: { id: true },
+    });
     const [links, groups] = await Promise.all([linksQuery, groupsQuery]);
     const groupById = new Map(groups.map((group) => [group.id, group]));
 
@@ -580,8 +613,13 @@ export class PublicMenuService {
      * quase sempre resolvida. Aguardada SO agora para nao atrasar a largada de
      * vinculos e grupos, que dependem apenas do catalogo (PERF-013).
      */
-    const settings = await settingsQuery;
+    const [settings, defaultStation, parkedProducts] = await Promise.all([
+      settingsQuery,
+      defaultStationQuery,
+      parkedProductsQuery,
+    ]);
     const newBadgeDays = settings?.publicNewBadgeDays ?? 14;
+    const parkedProductIds = new Set(parkedProducts.map(({ id }) => id));
 
     const optionsByGroup = new Map<string, typeof options>();
     for (const option of options) {
@@ -659,6 +697,15 @@ export class PublicMenuService {
         (group) =>
           group.required && !group.options.some((option) => option.available),
       );
+      // Praça inativa, ou filial sem nenhuma ativa, é a recusa do aceite. O
+      // visitante vê esgotado, sem saber o motivo: a cozinha não é assunto dele.
+      const stationBlocked =
+        stationSaleBlocker({
+          type: product.type,
+          ownStation: parkedProductIds.has(product.id) ? 'INACTIVE' : 'NONE',
+          streetSale: false,
+          branchHasActiveStation: defaultStation !== null,
+        }) !== null;
       // Produto SEM categoria vai para uma seção final, nunca some. O sistema
       // trata categoria como organização, não como requisito de venda — a tela
       // de Cardápio diz literalmente que esses produtos "podem vender, mas
@@ -683,6 +730,7 @@ export class PublicMenuService {
         available:
           product.isAvailable &&
           !unsellable &&
+          !stationBlocked &&
           Number.isFinite(priceFrom) &&
           configuration.kind !== 'invalid',
         prepMinutes: product.preparationTimeMinutes,

@@ -102,6 +102,10 @@ describe('Marketing Studio PostgreSQL isolation and lifecycle', () => {
           createdBy: 'synthetic-marketing-actor',
         },
       });
+      // Sem nenhuma praca ativa o cardapio da filial sai esgotado.
+      await prisma.kitchenStation.create({
+        data: { tenantId, branchId, name: 'Cozinha' },
+      });
       productId = (
         await prisma.product.create({
           data: {
