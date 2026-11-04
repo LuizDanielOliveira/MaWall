@@ -605,7 +605,11 @@ export class AlertsEngineService implements OnModuleInit, OnModuleDestroy {
           await this.checkWaitlist(ctx, settings, now, claim);
           await this.checkChannelIntegration(ctx, now, claim);
           await this.checkChannelOrdersHeld(ctx, now, claim);
-          const withoutGrant = await this.checkIfoodGrantExpiry(ctx, now, claim);
+          const withoutGrant = await this.checkIfoodGrantExpiry(
+            ctx,
+            now,
+            claim,
+          );
           await this.checkChannelPollingSilence(ctx, now, claim, withoutGrant);
           await this.checkIfoodApiMisuse(ctx, now, claim);
           await this.checkIdempotencyPressure(ctx, claim);

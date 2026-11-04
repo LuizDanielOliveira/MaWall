@@ -38,19 +38,17 @@ function build(options: {
       ),
     },
     tenant: {
-      findUnique: jest
-        .fn()
-        .mockResolvedValue({ lifecycleStatus: options.lifecycleStatus ?? 'ACTIVE' }),
+      findUnique: jest.fn().mockResolvedValue({
+        lifecycleStatus: options.lifecycleStatus ?? 'ACTIVE',
+      }),
     },
     integrationSyncRun: {
-      findFirst: jest.fn(
-        (args: { where: { connectionId: string } }) => {
-          const at = options.lastPoll[args.where.connectionId] ?? null;
-          return Promise.resolve(
-            at ? { lastPollAt: at, startedAt: at, createdAt: at } : null,
-          );
-        },
-      ),
+      findFirst: jest.fn((args: { where: { connectionId: string } }) => {
+        const at = options.lastPoll[args.where.connectionId] ?? null;
+        return Promise.resolve(
+          at ? { lastPollAt: at, startedAt: at, createdAt: at } : null,
+        );
+      }),
     },
     integrationProductionGrant: {
       findFirst: jest.fn().mockResolvedValue({ grantedAt: ago(86_400_000) }),
@@ -121,9 +119,11 @@ describe('alerta de loja do iFood que parou de ser lida', () => {
     expect(input.entityId).toBe('helena');
     expect(input.severity).toBe('WARNING');
     expect(input.message).toContain('Sabor que Vicia · iFood Sorocaba');
-    expect(resolve).toHaveBeenCalledWith({}, [CHANNEL_POLLING_SILENT], [
-      'helena',
-    ]);
+    expect(resolve).toHaveBeenCalledWith(
+      {},
+      [CHANNEL_POLLING_SILENT],
+      ['helena'],
+    );
   });
 
   it('a loja sem marca aparece como loja principal, e o silencio longo vira urgencia', async () => {
@@ -162,7 +162,11 @@ describe('alerta de loja do iFood que parou de ser lida', () => {
   it('conta cortada para de ler de proposito: nao e silencio', async () => {
     const { check, upsert, resolve } = build({
       lifecycleStatus: 'SUSPENDED',
-      lastPoll: { main: ago(90_000), helena: ago(90_000), vitorio: ago(90_000) },
+      lastPoll: {
+        main: ago(90_000),
+        helena: ago(90_000),
+        vitorio: ago(90_000),
+      },
     });
     await check();
     expect(upsert).not.toHaveBeenCalled();

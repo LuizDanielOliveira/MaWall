@@ -301,13 +301,26 @@ async function closeSyncRunsOlderThanGrant(
     in: [IntegrationSyncRunStatus.PENDING, IntegrationSyncRunStatus.RUNNING],
   };
   const runs = await tx.integrationSyncRun.findMany({
-    where: { ...scope, status: active, createdAt: { lt: grantedAt } },
+    // Literais (nao spread): a catraca de escopo de tenant le o texto.
+    where: {
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      connectionId: scope.connectionId,
+      status: active,
+      createdAt: { lt: grantedAt },
+    },
     select: { id: true },
   });
   if (runs.length === 0) return 0;
   const ids = runs.map((run) => run.id);
   await tx.integrationSyncRun.updateMany({
-    where: { ...scope, id: { in: ids }, status: active },
+    where: {
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      connectionId: scope.connectionId,
+      id: { in: ids },
+      status: active,
+    },
     data: {
       status: IntegrationSyncRunStatus.FAILED,
       errorCode: IFOOD_SYNC_RUN_SUPERSEDED_BY_GRANT,
@@ -319,7 +332,13 @@ async function closeSyncRunsOlderThanGrant(
     },
   });
   await tx.integrationExternalRecord.deleteMany({
-    where: { ...scope, syncRunId: { in: ids }, committedAt: null },
+    where: {
+      tenantId: scope.tenantId,
+      branchId: scope.branchId,
+      connectionId: scope.connectionId,
+      syncRunId: { in: ids },
+      committedAt: null,
+    },
   });
   return ids.length;
 }

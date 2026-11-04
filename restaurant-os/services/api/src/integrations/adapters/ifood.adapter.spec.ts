@@ -532,16 +532,35 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
         'events:polling': [
           {
             status: 200,
-            body: ['a', 'b'].map((id) => ({ id: `ev-${id}`, code: 'PLC', orderId: `order-${id}`, createdAt })),
+            body: ['a', 'b'].map((id) => ({
+              id: `ev-${id}`,
+              code: 'PLC',
+              orderId: `order-${id}`,
+              createdAt,
+            })),
           },
         ],
         '/order/v1.0/orders/order-a': [{ status: 500 }],
         '/order/v1.0/orders/order-b': [
-          { status: 200, body: { id: 'order-b', displayId: '2', items: [], total: { orderAmount: 10 } } },
+          {
+            status: 200,
+            body: {
+              id: 'order-b',
+              displayId: '2',
+              items: [],
+              total: { orderAmount: 10 },
+            },
+          },
         ],
       });
-      const page = await adapter.pull(context, { stream: 'orders', cursor: null, limit: 10 });
-      expect(page.records.map((record) => record.externalId)).toEqual(['order-b']);
+      const page = await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+      });
+      expect(page.records.map((record) => record.externalId)).toEqual([
+        'order-b',
+      ]);
       expect(page.acknowledgeTokens).toEqual(['ev-b']);
     });
 
@@ -549,7 +568,17 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       const { adapter } = buildAdapter({
         '/oauth/token': [TOKEN_OK],
         'events:polling': [
-          { status: 200, body: [{ id: 'ev-a', code: 'PLC', orderId: 'order-a', createdAt: new Date().toISOString() }] },
+          {
+            status: 200,
+            body: [
+              {
+                id: 'ev-a',
+                code: 'PLC',
+                orderId: 'order-a',
+                createdAt: new Date().toISOString(),
+              },
+            ],
+          },
         ],
         '/order/v1.0/orders/order-a': [{ status: 500 }],
       });
@@ -559,23 +588,43 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
     });
 
     it('pedido novo e lido antes de status de pedido sem vinculo, o mais antigo primeiro', async () => {
-      const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+      const at = (minutes: number) =>
+        new Date(Date.now() - minutes * 60_000).toISOString();
       const { adapter, calls } = buildAdapter({
         '/oauth/token': [TOKEN_OK],
         'events:polling': [
           {
             status: 200,
             body: [
-              { id: 'ev-cfm', code: 'CFM', orderId: 'order-cfm', createdAt: at(1) },
-              { id: 'ev-novo', code: 'PLC', orderId: 'order-novo', createdAt: at(1) },
-              { id: 'ev-velho', code: 'PLC', orderId: 'order-velho', createdAt: at(6) },
+              {
+                id: 'ev-cfm',
+                code: 'CFM',
+                orderId: 'order-cfm',
+                createdAt: at(1),
+              },
+              {
+                id: 'ev-novo',
+                code: 'PLC',
+                orderId: 'order-novo',
+                createdAt: at(1),
+              },
+              {
+                id: 'ev-velho',
+                code: 'PLC',
+                orderId: 'order-velho',
+                createdAt: at(6),
+              },
             ],
           },
         ],
         '/order/v1.0/orders/': [{ status: 404 }],
       });
       adapter.orderDetailRetryDelayMs = -1;
-      await adapter.pull(context, { stream: 'orders', cursor: null, limit: 10 });
+      await adapter.pull(context, {
+        stream: 'orders',
+        cursor: null,
+        limit: 10,
+      });
       expect(
         calls
           .filter((call) => call.url.includes('/order/v1.0/orders/'))

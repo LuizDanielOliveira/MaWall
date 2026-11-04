@@ -54,7 +54,7 @@ import {
   KeyRound,
   Layers3,
   LocateFixed,
-  LockKeyhole,
+  Lock,
   MessageCircle,
   MoreHorizontal,
   PackageCheck,
@@ -6679,7 +6679,7 @@ const ActiveRow = memo(function ActiveRow({
             data-code={codeLocked ? "locked" : "waiting"}
           >
             {codeLocked ? (
-              <LockKeyhole size={12} aria-hidden="true" />
+              <Lock size={12} aria-hidden="true" />
             ) : (
               <KeyRound size={12} aria-hidden="true" />
             )}
