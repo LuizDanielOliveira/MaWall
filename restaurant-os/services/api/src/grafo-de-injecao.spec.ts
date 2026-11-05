@@ -40,6 +40,10 @@ import { IdempotencyService } from './domain-events/idempotency.service';
 import { StockService } from './inventory/stock.service';
 import { OperationalAlertsService } from './operational-alerts/operational-alerts.service';
 import { MetricsService } from './observability/metrics.service';
+import { StorefrontBrandsService } from './public-store/storefront-brands.service';
+import { IntegrationConnectionsService } from './integrations/integration-connections.service';
+import { AdapterRegistryService } from './integrations/adapter-registry.service';
+import { IntegrationKillSwitchService } from './integrations/integration-kill-switch.service';
 
 /**
  * O TESTE QUE FALTAVA, e o dia em que a falta apareceu.
@@ -186,6 +190,25 @@ describe('o grafo de injecao monta', () => {
     expect((inbox as unknown as { orders?: unknown }).orders).toBeInstanceOf(
       OrdersService,
     );
+
+    /*
+     * E DESLIGAR A MARCA FECHA O IFOOD DELA (onda 2, 05/11/2026).
+     *
+     * `connections`, `adapters` e `killSwitch` sao `@Optional()` no fim do
+     * construtor de `StorefrontBrandsService` pelo motivo de sempre (specs por
+     * posicao). Sem eles a caixa "fechar tambem no iFood" responderia
+     * "integracoes indisponiveis neste processo" e o iFood da marca desligada
+     * continuaria vendendo — exatamente o que a onda 2 veio fechar.
+     */
+    const brands = modulo.get(StorefrontBrandsService, { strict: false });
+    const portas = brands as unknown as {
+      connections?: unknown;
+      adapters?: unknown;
+      killSwitch?: unknown;
+    };
+    expect(portas.connections).toBeInstanceOf(IntegrationConnectionsService);
+    expect(portas.adapters).toBeInstanceOf(AdapterRegistryService);
+    expect(portas.killSwitch).toBeInstanceOf(IntegrationKillSwitchService);
 
     /*
      * E A BAIXA NA PORTA RECEBEU O ESTOQUE (11/09/2026).

@@ -16,6 +16,7 @@ const enUSCustomers = {
     title: "Customers",
     subtitle:
       "Who the customer is, when they came and what they prefer — all in one place.",
+    brandScope: "Who has ordered at {{name}} through the link or at the counter.",
     newCustomer: "New customer",
     noAccessTitle: "No access to customers",
     noAccessText: "You don't have permission to view the customer base.",

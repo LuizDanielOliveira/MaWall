@@ -41,7 +41,9 @@ export function SituacaoPanel() {
           checked={data.enabled}
           disabled={air.disabled}
           onChange={(enabled) =>
-            enabled ? air.onToggle(true) : air.confirmOff()
+            enabled
+              ? air.onToggle(true)
+              : air.confirmOff({ closeIfood: air.closePartners })
           }
           confirmOff={{
             question: air.brandName
@@ -51,6 +53,18 @@ export function SituacaoPanel() {
                 : t("storefrontV5.shell.confirm.offline"),
             keep: t("storefrontV5.shell.confirm.keep"),
             confirm: t("storefrontV5.shell.confirm.turnOffStore"),
+            // A mesma caixa do Inicio: marca com loja no iFood fecha la
+            // tambem, ja marcada a cada pergunta (decisao do dono).
+            onAsk: () => air.setClosePartners(true),
+            option: air.partnerNames.length
+              ? {
+                  label: t("shell.brand.closeIfood", {
+                    names: air.partnerNames.join(" · "),
+                  }),
+                  checked: air.closePartners,
+                  onChange: air.setClosePartners,
+                }
+              : undefined,
           }}
         />
       ) : (

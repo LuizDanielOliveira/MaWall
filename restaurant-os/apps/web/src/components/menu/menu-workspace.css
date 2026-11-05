@@ -1967,6 +1967,14 @@
   background: var(--ros-brand-action);
   color: var(--ros-on-brand);
 }
+/* A ultima loja ligada nao desliga; quem nao gere a filial nao mexe em nenhuma. */
+.menu-category-brands button[aria-disabled="true"],
+.menu-category-brands button:disabled {
+  cursor: default;
+}
+.menu-category-brands button:disabled {
+  opacity: 0.55;
+}
 .menu-category-brands small {
   display: block;
   margin-top: 6px;

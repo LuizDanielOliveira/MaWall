@@ -69,6 +69,7 @@ import { TrackingV5EnrichmentService } from './tracking-v5-enrichment.service';
 // clientes (`DataSubjectService`, a unica escrita LGPD fora deste diretorio)
 // entram por import.
 import { CustomersModule } from '../customers/customers.module';
+import { IntegrationsModule } from '../integrations/integrations.module';
 import { MessagingModule } from '../messaging/messaging.module';
 import { PublicCustomerController } from './customer/public-customer.controller';
 import { StoreCustomerAccountThrottleGuard } from './customer/store-customer-account-throttle.guard';
@@ -135,6 +136,16 @@ import { CouponRefusalsController } from './coupon-refusals.controller';
      */
     MessagingModule,
     CustomersModule,
+    /*
+     * Desligar uma marca pode pausar as lojas dela no iFood, e religar pode
+     * reabri-las. `StorefrontBrandsService` fala com o parceiro pelas portas
+     * que este modulo exporta (conexoes, registry de adapters e kill switch),
+     * nao pelo `ChannelMerchantService`, que nao sai de la. Nenhum modulo da
+     * cadeia dele importa este aqui (so funcoes puras de `public-store/`), por
+     * isso nao ha ciclo. Sem o import as tres portas `@Optional()` resolvem
+     * `undefined` e toda loja responde "indisponivel" — com o boot verde.
+     */
+    IntegrationsModule,
   ],
   controllers: [
     PublicOrderFiscalController,

@@ -709,3 +709,97 @@ describe('configuracoes', () => {
     });
   });
 });
+
+describe('categoria na marca ativa do painel', () => {
+  /**
+   * Dentro de uma marca a Sinapse so enxerga as categorias dela (na Dom
+   * Vitorio ela nao pode por o prato numa categoria da Caserita), e categoria
+   * nova nasce so nela — o que e "em quais lojas", de quem gerencia a filial.
+   */
+  const marca = '22222222-2222-4222-8222-222222222222';
+  const comMarca = (
+    prisma: ReturnType<typeof prismaWith>,
+    canChooseStores: boolean,
+  ) => ({ ...ctx(prisma), brandId: marca, canChooseStores });
+  const soArroz = () =>
+    risoto({ ingredients: [existing('Arroz arbóreo', 150, 'g')] });
+
+  it('casa categoria por nome so dentro da marca', async () => {
+    const prisma = prismaWith({
+      categories: [principais],
+      stations: [kitchen],
+      ingredients: [arroz],
+    });
+    const draft = await draftCreateDish(comMarca(prisma, true), soArroz());
+    expect(prisma.category.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          brands: { some: { brandId: marca } },
+        },
+      }),
+    );
+    // Categoria que ja existe: a marca nao entra no rascunho.
+    expect(draft).toMatchObject({
+      ok: true,
+      payload: { categoryId: 'cat-1', createCategoryName: null, brandId: null },
+    });
+  });
+
+  it('sem marca, a leitura continua da filial inteira', async () => {
+    const prisma = prismaWith({
+      categories: [principais],
+      stations: [kitchen],
+      ingredients: [arroz],
+    });
+    await draftCreateDish(ctx(prisma), soArroz());
+    expect(prisma.category.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: 'tenant-1', branchId: 'branch-1' },
+      }),
+    );
+  });
+
+  it('categoria nova dentro da marca nasce nela e pede quem gerencia a filial', async () => {
+    const prisma = prismaWith({ stations: [kitchen], ingredients: [arroz] });
+    const draft = await draftCreateDish(
+      comMarca(prisma, true),
+      risoto({
+        category: 'risotos',
+        createCategoryIfMissing: true,
+        ingredients: [existing('Arroz arbóreo', 150, 'g')],
+      }),
+    );
+    expect(draft).toMatchObject({
+      ok: true,
+      payload: {
+        categoryId: null,
+        createCategoryName: 'Risotos',
+        brandId: marca,
+      },
+      permissions: ['product.manage', 'inventory.manage', 'branch.manage'],
+      preview: {
+        linhas: expect.arrayContaining([
+          'Categoria: Risotos (categoria nova, só nesta marca)',
+        ]) as unknown,
+      },
+    });
+  });
+
+  it('quem nao gerencia a filial recebe o motivo no rascunho, nao um 403 no clique', async () => {
+    const prisma = prismaWith({ stations: [kitchen], ingredients: [arroz] });
+    const draft = await draftCreateDish(
+      comMarca(prisma, false),
+      risoto({
+        category: 'risotos',
+        createCategoryIfMissing: true,
+        ingredients: [existing('Arroz arbóreo', 150, 'g')],
+      }),
+    );
+    expect(draft).toMatchObject({
+      ok: false,
+      problemas: [expect.stringContaining('quem gerencia a filial') as unknown],
+    });
+  });
+});

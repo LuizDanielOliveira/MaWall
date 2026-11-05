@@ -643,6 +643,7 @@ Decisao do dono: cada merge reconstroi **so** o que ele toca. As
 | --- | --- |
 | `apps/menu/**` | so `menu` (a loja) |
 | `apps/web/**`, `Caddyfile` | so `web` (o painel) |
+| `apps/web/src/design-system/v2/accent-runtime.ts` | `web` e `menu`: a loja importa este arquivo do painel |
 | `services/api/**` (inclui migrations) | `api`, os tres workers, `kafka-consumer` e `api-homologacao` |
 | `packages/money-core/**` | menu, web e a familia da API |
 | `packages/offline-sync/**`, `packages/help-catalog/**` | web e a familia da API |

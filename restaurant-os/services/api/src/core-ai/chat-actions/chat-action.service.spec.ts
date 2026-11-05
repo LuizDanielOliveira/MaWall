@@ -446,4 +446,33 @@ describe('ChatActionService: confirmar', () => {
       },
     });
   });
+
+  it('categoria nova dentro de uma marca nasce so nela, com a permissao de quem clica', async () => {
+    const naMarca = createDishAction({
+      payload: { ...createDishAction().payload, brandId: 'marca-1' },
+    });
+    const h = harness({ rows: [naMarca] });
+    await h.service.confirm(user, [...ALL, 'branch.manage'], naMarca.id);
+    expect(h.categories.create).toHaveBeenCalledWith(
+      user,
+      { name: 'Risotos', brandIds: ['marca-1'], mainStoreHidden: true },
+      { canChooseStores: true },
+    );
+    expect(h.products.create).toHaveBeenCalledWith(
+      user,
+      expect.objectContaining({ categoryId: 'cat-9' }),
+    );
+  });
+
+  it('sem branch.manage, a categoria na marca nem comeca a executar', async () => {
+    const naMarca = createDishAction({
+      payload: { ...createDishAction().payload, brandId: 'marca-1' },
+    });
+    const h = harness({ rows: [naMarca] });
+    await expect(
+      h.service.confirm(user, ALL, naMarca.id),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(h.categories.create).not.toHaveBeenCalled();
+    expect(h.products.create).not.toHaveBeenCalled();
+  });
 });

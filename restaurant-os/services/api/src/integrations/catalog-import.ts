@@ -81,6 +81,14 @@ export type LocalImportModifierGroup = {
   maxSelected: number;
   isRequired: boolean;
   isActive: boolean;
+  /**
+   * Falso quando algum produto vinculado a este grupo esta fora do recorte desta
+   * conexao. O grupo e da FILIAL, nao da marca: gravar nele a opcao nova do iFood
+   * da marca A a mostraria no "Molhos" que a marca B tambem vende. Fora do
+   * recorte ele so e reaproveitado pelo produto que ja o carrega, e sem opcao
+   * nova. Grupo sem vinculo nenhum conta como dentro do recorte.
+   */
+  inScope?: boolean;
   options: LocalImportModifierOption[];
 };
 
@@ -195,6 +203,20 @@ export type ImportGroupPlan = {
   options: ImportOptionPlan[];
 };
 
+/**
+ * Opcao do parceiro que NAO entra aqui: o produto ja carrega o grupo, e ele
+ * tambem serve a outra loja. Criar a opcao a faria aparecer la; mover o produto
+ * para uma copia do grupo perderia o que so o original tem (modo de preco, papel
+ * no montador) e recusaria ticket aberto. E o pedido do canal nao depende disto:
+ * complemento do iFood vira nota do item, nunca `Modifier`
+ * (`channel-order-materializer.ts`).
+ */
+export type ImportSkippedSharedOption = {
+  groupName: string;
+  optionName: string;
+  itemName: string;
+};
+
 export type ImportItemPlan = {
   /**
    * `CREATE` cria o produto; `COMPLETE` preenche buracos de um produto que ja
@@ -260,6 +282,8 @@ export type CatalogImportPlan = {
   localOnly: LocalOnlyProduct[];
   /** Categorias de outra loja que passam a aparecer na marca desta conexao. */
   sharedCategories: Array<{ localCategoryId: string; name: string }>;
+  /** Ordenadas e sem repeticao: entram na assinatura do plano. */
+  skippedSharedOptions: ImportSkippedSharedOption[];
   preview: {
     itemsToCreate: number;
     itemsToComplete: number;
@@ -397,11 +421,18 @@ export function planCatalogImport(input: {
   const localProductByNameKey = indexLocalProductsByNameKey(
     input.local.products,
   );
+  // Por id ficam TODOS: o grupo que o proprio produto ja carrega vale mesmo fora
+  // do recorte. Por nome, so os do recorte: grupo de outra loja que o produto nao
+  // carrega nao e candidato a reuso, e o plano responde CREATE de outro com o
+  // mesmo nome (nome de grupo nao e unico na filial). Sem isto, importar o iFood
+  // da marca A escreveria a opcao nova dentro do grupo que so os produtos da
+  // marca B carregam — e B passaria a oferecer algo que nunca cadastrou.
   const localGroupById = new Map(
     input.local.modifierGroups.map((group) => [group.id, group]),
   );
   const localGroupByKey = new Map<string, LocalImportModifierGroup>();
   for (const group of input.local.modifierGroups) {
+    if (group.inScope === false) continue;
     const key = modifierKey(group.name);
     if (!localGroupByKey.has(key)) localGroupByKey.set(key, group);
   }
@@ -446,6 +477,7 @@ export function planCatalogImport(input: {
   // vezes (o mesmo grupo aparece em varios itens do parceiro).
   const plannedNewGroupKeys = new Set<string>();
   const plannedNewOptionKeys = new Set<string>();
+  const skippedSharedOptions: ImportSkippedSharedOption[] = [];
 
   for (const partnerItem of input.partner.items) {
     const name = partnerItem.name.trim();
@@ -507,10 +539,12 @@ export function planCatalogImport(input: {
       // iFood nao pode aparecer na venda da outra marca.
       partnerGroups: local?.inScope === false ? [] : partnerItem.optionGroups,
       local,
+      itemName: name,
       localGroupById,
       localGroupByKey,
       plannedNewGroupKeys,
       plannedNewOptionKeys,
+      skippedSharedOptions,
     });
 
     // ── Item que ja e nosso ────────────────────────────────────────────────
@@ -716,6 +750,7 @@ export function planCatalogImport(input: {
     items,
     localOnly,
     sharedCategories,
+    skippedSharedOptions: sortedUniqueSkippedOptions(skippedSharedOptions),
     preview: {
       itemsToCreate: items.filter((item) => item.action === 'CREATE').length,
       itemsToComplete: items.filter((item) => item.action === 'COMPLETE')
@@ -737,9 +772,11 @@ export function planCatalogImport(input: {
         allGroups.flatMap((group) =>
           group.options
             .filter((option) => option.action === 'CREATE')
+            // Por grupo de DESTINO, como o servico escreve: dois homonimos sao
+            // dois grupos, e cada um ganha a sua opcao.
             .map(
               (option) =>
-                `${modifierKey(group.name)}::${modifierKey(option.name)}`,
+                `${group.localGroupId ?? 'novo'}::${modifierKey(group.name)}::${modifierKey(option.name)}`,
             ),
         ),
       ).size,
@@ -770,6 +807,24 @@ function normalizedText(value: string | null | undefined): string | null {
   return trimmed ? trimmed : null;
 }
 
+function sortedUniqueSkippedOptions(
+  rows: readonly ImportSkippedSharedOption[],
+): ImportSkippedSharedOption[] {
+  const unique = new Map<string, ImportSkippedSharedOption>();
+  for (const row of rows) {
+    const key = [row.groupName, row.optionName, row.itemName]
+      .map(modifierKey)
+      .join('::');
+    if (!unique.has(key)) unique.set(key, row);
+  }
+  return [...unique.values()].sort(
+    (left, right) =>
+      left.groupName.localeCompare(right.groupName) ||
+      left.optionName.localeCompare(right.optionName) ||
+      left.itemName.localeCompare(right.itemName),
+  );
+}
+
 /**
  * Grupos de complementos de UM item.
  *
@@ -778,21 +833,40 @@ function normalizedText(value: string | null | undefined): string | null {
  * por `ProductModifierGroup`. Entao "Ponto da carne" que aparece em cinco itens
  * do iFood vira UM grupo local com cinco vinculos — nao cinco grupos homonimos.
  *
- * Casa por id (quando o parceiro carrega o NOSSO id, porque nos publicamos) e
- * depois por nome normalizado. Campo `optionGroups` AUSENTE significa que o
- * adapter nao leu os grupos: devolve lista vazia em vez de afirmar "item sem
- * complementos", que criaria produto pela metade.
+ * A escada, nesta ordem:
+ * 1. o grupo que o produto JA carrega (por id, depois por nome), dentro ou fora
+ *    do recorte: ligar um segundo "Molhos" o mostraria duas vezes ao cliente;
+ * 2. por id (quando o parceiro carrega o NOSSO id, porque nos publicamos) e por
+ *    nome normalizado, so entre os grupos do recorte;
+ * 3. nenhum: CREATE de um grupo novo com o mesmo nome.
+ *
+ * Campo `optionGroups` AUSENTE significa que o adapter nao leu os grupos: devolve
+ * lista vazia em vez de afirmar "item sem complementos", que criaria produto pela
+ * metade.
  */
 function planItemGroups(params: {
   partnerGroups: PartnerCatalogSnapshot['items'][number]['optionGroups'];
   local: LocalImportProduct | undefined;
+  itemName: string;
+  /** TODOS os grupos da filial, por id — inclusive os fora do recorte. */
   localGroupById: ReadonlyMap<string, LocalImportModifierGroup>;
+  /** Por nome, so os grupos do recorte. */
   localGroupByKey: ReadonlyMap<string, LocalImportModifierGroup>;
   plannedNewGroupKeys: Set<string>;
   plannedNewOptionKeys: Set<string>;
+  skippedSharedOptions: ImportSkippedSharedOption[];
 }): ImportGroupPlan[] {
   if (!Array.isArray(params.partnerGroups)) return [];
   const linkedGroupIds = new Set(params.local?.modifierGroupIds ?? []);
+  // Base antiga pode ter dois homonimos no mesmo produto. O do recorte vem antes
+  // porque e o unico que pode receber a opcao nova; o resto mantem a ordem lida.
+  const linkedGroups = [...linkedGroupIds]
+    .map((id) => params.localGroupById.get(id))
+    .filter((group): group is LocalImportModifierGroup => Boolean(group))
+    .sort(
+      (left, right) =>
+        Number(left.inScope === false) - Number(right.inScope === false),
+    );
   const plans: ImportGroupPlan[] = [];
 
   for (const partnerGroup of params.partnerGroups) {
@@ -803,8 +877,13 @@ function planItemGroups(params: {
     if (partnerGroup.status === 'UNAVAILABLE') continue;
 
     const key = modifierKey(name);
+    const groupWithPartnerId = params.localGroupById.get(partnerGroup.id);
     const localGroup =
-      params.localGroupById.get(partnerGroup.id) ??
+      linkedGroups.find((group) => group.id === partnerGroup.id) ??
+      linkedGroups.find((group) => modifierKey(group.name) === key) ??
+      (groupWithPartnerId?.inScope === false
+        ? undefined
+        : groupWithPartnerId) ??
       params.localGroupByKey.get(key);
 
     // `min`/`max` chegam como `Number` cru do adapter: fora do formato viram
@@ -828,6 +907,16 @@ function planItemGroups(params: {
           candidate.id === partnerOption.id ||
           modifierKey(candidate.name) === optionKey,
       );
+      // Grupo que tambem serve a outra loja nao ganha opcao: ela apareceria la.
+      // Fica de fora e a previa diz. Ver `ImportSkippedSharedOption`.
+      if (!localOption && localGroup?.inScope === false) {
+        params.skippedSharedOptions.push({
+          groupName: localGroup.name,
+          optionName,
+          itemName: params.itemName,
+        });
+        continue;
+      }
       const priceCents =
         Number.isSafeInteger(partnerOption.priceCents) &&
         partnerOption.priceCents >= 0

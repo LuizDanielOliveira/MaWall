@@ -4,6 +4,8 @@ import { useEffect, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { authenticationTransitionPending } from "../../lib/authorization-session";
 import type { Category } from "../../lib/api";
+import { MAIN_STORE_ID, realBrandId, useBrandLens } from "../../lib/brand-lens";
+import type { CategoryInput } from "./catalog-form-request";
 import { useMenuDraftFields, type CategoryDraftFields } from "./menu-draft-fields";
 import { menuFormShellRef } from "./menu-form-shell";
 import { useMenuPanelDialog } from "./use-menu-panel-dialog";
@@ -19,6 +21,7 @@ function CategoryFormEditor({
   category,
   brands = [],
   activeBrandId = null,
+  canChooseStores = true,
   saving,
   onSave,
   onCancel,
@@ -30,17 +33,13 @@ function CategoryFormEditor({
   category: Category | null;
   /** As marcas da filial; sem nenhuma, o campo nem aparece. */
   brands?: Array<{ id: string; name: string }>;
-  /** Categoria nova nasce na marca ativa; sem marca ativa, em todas. */
+  /** Categoria nova nasce na marca ativa; sem marca ativa, em todas as lojas. */
   activeBrandId?: string | null;
+  /** `branch.manage`: sem ela os chips ficam travados e as lojas nem vao no pedido. */
+  canChooseStores?: boolean;
   saving: boolean;
-  onSave: (input: {
-    name: string;
-    sortOrder: number;
-    isActive: boolean;
-    publicNote: string | null;
-    isFeatured: boolean;
-    brandId?: string | null;
-  }) => Promise<boolean>;
+  /** `{ error }` e a recusa do servidor, mostrada no proprio formulario. */
+  onSave: (input: CategoryInput) => Promise<boolean | { error: string }>;
   onCancel: () => void;
   responsiveDialog?: boolean;
   draft?: CategoryDraftFields;
@@ -48,25 +47,40 @@ function CategoryFormEditor({
   saveBlockedReason?: string;
 }) {
   const { t } = useTranslation();
+  const lens = useBrandLens();
   const navigate = useMenuNavigation();
   const close = () => navigate(onCancel);
   const dialog = useMenuPanelDialog(close, responsiveDialog, true, menuFormShellRef);
+  const lensBrand = realBrandId(activeBrandId);
   const { fields, setter, dirty } = useMenuDraftFields<CategoryDraftFields>(category, () => ({
     name: category?.name ?? "",
     sortOrder: String(category?.sortOrder ?? 0),
     isActive: category?.isActive ?? true,
     publicNote: category?.publicNote ?? "",
     isFeatured: category?.isFeatured ?? false,
-    brandIds: category
-      ? (category.brands ?? []).map((link) => link.brandId)
-      : activeBrandId
-        ? [activeBrandId].filter((id) => id !== "none")
-        : brands.map((brand) => brand.id),
+    ...storeDefaults(),
   }), draft, onDraftChange);
+  function storeDefaults(): Pick<CategoryDraftFields, "brandIds" | "mainStoreHidden"> {
+    if (category) {
+      return {
+        brandIds: (category.brands ?? []).map((link) => link.brandId),
+        mainStoreHidden: category.mainStoreHidden === true,
+      };
+    }
+    // Quem nao escolhe loja ve o que o servidor vai fazer: so a principal.
+    if (!canChooseStores) return { brandIds: [], mainStoreHidden: false };
+    // Dentro de uma marca tudo e dela; em "Todas as marcas" nasce em todas as lojas.
+    if (activeBrandId) {
+      return { brandIds: lensBrand ? [lensBrand] : [], mainStoreHidden: lensBrand !== null };
+    }
+    return { brandIds: brands.map((brand) => brand.id), mainStoreHidden: false };
+  }
   useMenuEditorGuard(dirty, saving);
   const { name, sortOrder, isActive, publicNote, isFeatured } = fields;
   const brandIds = fields.brandIds ?? [];
+  const mainStoreHidden = fields.mainStoreHidden ?? false;
   const setBrandIds = setter("brandIds");
+  const setMainStoreHidden = setter("mainStoreHidden");
   const setName = setter("name");
   const setSortOrder = setter("sortOrder");
   const setIsActive = setter("isActive");
@@ -74,6 +88,24 @@ function CategoryFormEditor({
   const setIsFeatured = setter("isFeatured");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { setError(null); }, [category]);
+
+  // A loja principal e o primeiro chip: ela nao tem linha em Brand, so o nome da filial.
+  const mainStoreName =
+    lens.brands.find((brand) => brand.id === MAIN_STORE_ID)?.name ??
+    t("menu.categoryForm.mainStore");
+  const stores = [{ id: MAIN_STORE_ID, name: mainStoreName }, ...brands];
+  const storesOn = brandIds.length + (mainStoreHidden ? 0 : 1);
+  function toggleStore(id: string, on: boolean) {
+    // A ultima loja ligada nao desliga: para sumir de todas, desativa-se a categoria.
+    if (on && storesOn <= 1) return;
+    if (id === MAIN_STORE_ID) setMainStoreHidden(on);
+    else setBrandIds(on ? brandIds.filter((brandId) => brandId !== id) : [...brandIds, id]);
+  }
+  const storesHint = !canChooseStores
+    ? t("menu.categoryForm.storesLocked")
+    : storesOn <= 1
+      ? t("menu.categoryForm.lastStore")
+      : null;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -97,11 +129,16 @@ function CategoryFormEditor({
       isActive,
       publicNote: publicNote.trim() || null,
       isFeatured,
-      ...(brands.length > 0 ? { brandIds } : {}),
+      // Mudar de loja e so de quem gere a filial: os outros nem mandam o campo.
+      ...(brands.length > 0 && canChooseStores ? { brandIds, mainStoreHidden } : {}),
     });
 
-    if (!saved) {
-      setError(t("menu.categoryForm.errors.saveFailed"));
+    if (saved !== true) {
+      setError(
+        typeof saved === "object"
+          ? saved.error
+          : t("menu.categoryForm.errors.saveFailed"),
+      );
     }
   }
 
@@ -146,30 +183,27 @@ function CategoryFormEditor({
           <fieldset className="menu-category-brands">
             <legend>{t("menu.categoryForm.brand")}</legend>
             <div>
-              {brands.map((brand) => {
-                const on = brandIds.includes(brand.id);
+              {stores.map((store) => {
+                const on =
+                  store.id === MAIN_STORE_ID
+                    ? !mainStoreHidden
+                    : brandIds.includes(store.id);
                 return (
                   <button
-                    key={brand.id}
+                    key={store.id}
                     type="button"
                     className={on ? "is-on" : ""}
                     aria-pressed={on}
-                    onClick={() =>
-                      setBrandIds(
-                        on
-                          ? brandIds.filter((id) => id !== brand.id)
-                          : [...brandIds, brand.id],
-                      )
-                    }
+                    aria-disabled={on && storesOn <= 1 ? true : undefined}
+                    disabled={!canChooseStores}
+                    onClick={() => toggleStore(store.id, on)}
                   >
-                    {brand.name}
+                    {store.name}
                   </button>
                 );
               })}
             </div>
-            {brandIds.length === 0 ? (
-              <small>{t("menu.categoryForm.brandNone")}</small>
-            ) : null}
+            {storesHint ? <small>{storesHint}</small> : null}
           </fieldset>
         ) : null}
 

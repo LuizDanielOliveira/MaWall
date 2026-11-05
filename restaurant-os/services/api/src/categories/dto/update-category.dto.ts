@@ -22,6 +22,11 @@ export class UpdateCategoryDto {
   @IsString({ each: true })
   brandIds?: string[];
 
+  /** Tira a categoria da loja principal. Exige ao menos uma marca. */
+  @IsOptional()
+  @IsBoolean()
+  mainStoreHidden?: boolean;
+
   @IsOptional()
   @IsString()
   @MinLength(2)

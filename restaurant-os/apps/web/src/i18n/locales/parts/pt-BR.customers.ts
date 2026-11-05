@@ -16,6 +16,7 @@ const ptBRCustomers = {
     title: "Clientes",
     subtitle:
       "Quem é o cliente, quando veio e o que prefere — tudo em um lugar.",
+    brandScope: "Quem já pediu em {{name}} pelo link ou no balcão.",
     newCustomer: "Novo cliente",
     noAccessTitle: "Sem acesso aos clientes",
     noAccessText: "Você não tem permissão para visualizar a base de clientes.",

@@ -213,6 +213,28 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+/* A caixa "fechar também no iFood": marcada por padrão, toque de 44 px. */
+.sfx-airconfirm__opt {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.125rem 0;
+  font-size: 0.84375rem;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--ros-text);
+  cursor: pointer;
+}
+.sfx-airconfirm__opt input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--ros-danger);
+  cursor: pointer;
+}
 
 /* Alertas do herói: frase + um gesto. */
 .sfx-alerts {
@@ -870,6 +892,17 @@
   font-size: 0.90625rem;
   line-height: 1.45;
   color: var(--ros-text-soft);
+}
+/* A resposta do iFood ao desligar a marca: nem a cor nem o `display: none` do
+   paragrafo do heroi valem para ela, porque e o que o dono veio ler aqui. */
+.sfx-jhero .sfx-jhero__notes p {
+  display: block;
+  max-width: none;
+  margin: 0.5rem 0 0;
+}
+.sfx-jhero .sfx-jhero__notes .sfx-field__error {
+  color: var(--ros-danger-strong);
+  font-weight: 650;
 }
 .sfx-jhero__meta {
   display: flex;

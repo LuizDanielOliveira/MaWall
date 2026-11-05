@@ -349,6 +349,30 @@
 }
 
 /* ── Confirmação no lugar (nunca modal) ── */
+/* A escolha dentro da pergunta da gaveta: o mesmo desenho da caixa do Inicio. */
+.sfx-confirm__opt {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.125rem 0;
+  font-size: 0.84375rem;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--ros-text);
+  cursor: pointer;
+}
+
+.sfx-confirm__opt input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--ros-danger);
+  cursor: pointer;
+}
+
 .sfx-confirm {
   display: flex;
   flex-direction: column;
@@ -785,6 +809,10 @@
   outline: none;
   box-shadow: var(--ros-focus-ring);
   border-radius: 0.5rem;
+}
+.sfx-field__retry:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 /* O controle: uma borda só, que engrossa no foco. */

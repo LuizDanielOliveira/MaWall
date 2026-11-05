@@ -1024,6 +1024,10 @@ export class PublicOrderService {
     const agora = new Date();
     const horario = await readStoreOpenInput(this.prisma, store, agora);
     const abertura = decideStoreOpen(horario);
+    // Marca desligada nao aceita pedido nem para depois: nao se sabe se volta.
+    if (store.brandClosed) {
+      throw storeClosed(storeClosedMessage(abertura, horario.timezone, agora));
+    }
 
     /*
      * PEDIDO AGENDADO (D2) — validado contra o MESMO horario, nunca contra o
@@ -2203,6 +2207,7 @@ export class PublicOrderService {
       const agendadoNoCommit = normalizarAgendamento(data.scheduledFor);
       const janelaAindaAceita =
         agendadoNoCommit !== null &&
+        !store.brandClosed &&
         commitInput.windows.length > 0 &&
         scheduleAcceptsAt(commitInput, agendadoNoCommit);
       if (!commitState.open && !janelaAindaAceita) {

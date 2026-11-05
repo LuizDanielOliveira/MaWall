@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import type { HttpException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
@@ -32,6 +33,7 @@ import type {
   GeocodeRequest,
   ResolvedLocation,
 } from './public-geocoding.service';
+import { readPublicStoreStatus } from './branch-opening-hours.service';
 import { PublicStoreResolverService } from './public-store-resolver.service';
 import { PublicStoreController } from './public-store.controller';
 import { QuoteQuotaService } from './quote-quota.service';
@@ -880,6 +882,8 @@ describe('storefront publico', () => {
           const categories = new CategoriesService(prisma, {
             emitToBranch: jest.fn(),
           } as never);
+          // O dono gerencia a filial: escolhe em quais lojas a categoria aparece.
+          const escolheLojas = { canChooseStores: true };
 
           await tenantContext.runWithTenant(loja.tenantId, async () => {
             for (const [brandId, totalCents] of [
@@ -941,10 +945,14 @@ describe('storefront publico', () => {
             });
 
             // A categoria entra em duas marcas, sai de uma e fica sem nenhuma.
-            const criada = await categories.create(dono, {
-              name: 'Compartilhada',
-              brandIds: [pizza.brandId, burger.brandId],
-            });
+            const criada = await categories.create(
+              dono,
+              {
+                name: 'Compartilhada',
+                brandIds: [pizza.brandId, burger.brandId],
+              },
+              escolheLojas,
+            );
             const marcasDela = async () =>
               (
                 await prisma.categoryBrand.findMany({
@@ -957,20 +965,39 @@ describe('storefront publico', () => {
             expect(await marcasDela()).toEqual(
               [pizza.brandId, burger.brandId].sort(),
             );
-            await categories.update(dono, criada.id, {
-              brandIds: [burger.brandId],
-            });
+            await categories.update(
+              dono,
+              criada.id,
+              {
+                brandIds: [burger.brandId],
+              },
+              escolheLojas,
+            );
             expect(await marcasDela()).toEqual([burger.brandId]);
             // Mexer em outro campo nao mexe nas marcas.
-            await categories.update(dono, criada.id, { sortOrder: 3 });
+            await categories.update(
+              dono,
+              criada.id,
+              { sortOrder: 3 },
+              escolheLojas,
+            );
             expect(await marcasDela()).toEqual([burger.brandId]);
-            await categories.update(dono, criada.id, { brandIds: [] });
+            await categories.update(
+              dono,
+              criada.id,
+              { brandIds: [] },
+              escolheLojas,
+            );
             expect(await marcasDela()).toEqual([]);
             await expect(
-              categories.create(dono, {
-                name: 'Marca alheia',
-                brandIds: [randomUUID()],
-              }),
+              categories.create(
+                dono,
+                {
+                  name: 'Marca alheia',
+                  brandIds: [randomUUID()],
+                },
+                escolheLojas,
+              ),
             ).rejects.toThrow('Marca nao encontrada');
           });
         },
@@ -1331,41 +1358,121 @@ describe('storefront publico', () => {
         },
       );
 
-      ti('marca com pedido aberto nao sai do ar', async () => {
-        const { pizza, loja, scope } = await seedMarcas();
-        const marcas = new StorefrontBrandsService(
-          prisma,
-          { create: jest.fn() } as never,
-          storefront,
-        );
-        const dono = manager(loja);
-        await tenantContext.runWithTenant(loja.tenantId, async () => {
-          const aberto = await prisma.order.create({
-            data: {
-              ...scope,
-              brandId: pizza.brandId,
-              channel: 'COUNTER',
-              status: 'SENT',
-              subtotalCents: 3_000,
-              totalCents: 3_000,
-              createdBy: 'seed',
-            } as never,
+      ti(
+        'marca com pedido aberto desliga, e o endereco so acompanha ate o fim',
+        async () => {
+          const { pizza, loja, scope } = await seedMarcas();
+          const marcas = new StorefrontBrandsService(
+            prisma,
+            { create: jest.fn() } as never,
+            storefront,
+          );
+          const dono = manager(loja);
+          await tenantContext.runWithTenant(loja.tenantId, async () => {
+            const aberto = await prisma.order.create({
+              data: {
+                ...scope,
+                brandId: pizza.brandId,
+                channel: 'COUNTER',
+                origin: 'PUBLIC_LINK',
+                status: 'SENT',
+                subtotalCents: 3_000,
+                totalCents: 3_000,
+                createdBy: 'seed',
+              } as never,
+            });
+            // O pedido aberto nao segura a marca: ela desliga e ele continua.
+            const fechada = await marcas.update(dono, pizza.brandId, {
+              isActive: false,
+            });
+            expect(fechada.isActive).toBe(false);
+            const pedido = await prisma.order.findFirst({
+              where: { ...scope, id: aberto.id },
+              select: { status: true },
+            });
+            expect(pedido?.status).toBe('SENT');
           });
-          await expect(
-            marcas.update(dono, pizza.brandId, { isActive: false }),
-          ).rejects.toMatchObject({
-            response: { code: 'BRAND_HAS_OPEN_ORDERS', open: 1 },
+
+          // Enquanto ha pedido, o endereco responde como pausado, sem volta
+          // prometida. E o que `POST /orders` le para recusar pedido novo.
+          const resolver = new PublicStoreResolverService(prisma);
+          const noAr = await resolver.resolve(pizza.slug);
+          expect(noAr).toMatchObject({
+            kind: 'store',
+            store: { brandId: pizza.brandId, brandClosed: true },
           });
-          await prisma.order.updateMany({
-            where: { ...scope, id: aberto.id },
-            data: { status: 'DELIVERED' },
+          if (noAr.kind !== 'store') throw new Error('loja esperada');
+          await tenantContext.runWithTenant(loja.tenantId, async () => {
+            await expect(
+              readPublicStoreStatus(prisma, noAr.store),
+            ).resolves.toMatchObject({
+              open: false,
+              reason: 'CLOSED_BY_PAUSE',
+              nextOpenAt: null,
+            });
+            // Pedido novo nao entra, nem agendado para depois. A frase e a da pausa,
+            // que so a marca desligada produz nesta loja: sem turno aberto a recusa
+            // diria "Loja fechada agora".
+            await expect(
+              orders.create(
+                noAr.store,
+                {
+                  clientRequestId: randomUUID(),
+                  customerName: 'Maria',
+                  customerPhone: '11987654321',
+                  items: [{ productId: pizza.productId, quantity: 1 }],
+                  fulfillment: 'PICKUP',
+                  paymentIntent: 'CASH_ON_DELIVERY',
+                  elapsedMs: 9_000,
+                } as never,
+                '203.0.113.10',
+              ),
+            ).rejects.toThrow('Pedidos pausados agora.');
+            await prisma.order.updateMany({
+              where: { ...scope, brandId: pizza.brandId },
+              data: { status: 'DELIVERED' },
+            });
           });
-          const fechada = await marcas.update(dono, pizza.brandId, {
-            isActive: false,
+
+          // O ultimo pedido terminou: o cliente ainda ve o desfecho e o recibo.
+          await expect(resolver.resolve(pizza.slug)).resolves.toMatchObject({
+            kind: 'store',
+            store: { brandClosed: true },
           });
-          expect(fechada.isActive).toBe(false);
-        });
-      });
+
+          // Dois dias depois, o endereco sai do ar sozinho.
+          const antigo = new Date(Date.now() - 49 * 60 * 60 * 1000);
+          await tenantContext.runWithTenant(loja.tenantId, () =>
+            prisma.order.updateMany({
+              where: { ...scope, brandId: pizza.brandId },
+              data: { updatedAt: antigo },
+            }),
+          );
+          await expect(resolver.resolve(pizza.slug)).rejects.toBeInstanceOf(
+            NotFoundException,
+          );
+
+          // Pedido do iFood ou do balcao nao segura o endereco: ninguem
+          // acompanha por ele.
+          await tenantContext.runWithTenant(loja.tenantId, () =>
+            prisma.order.create({
+              data: {
+                ...scope,
+                brandId: pizza.brandId,
+                channel: 'COUNTER',
+                origin: 'INTERNAL',
+                status: 'SENT',
+                subtotalCents: 1_000,
+                totalCents: 1_000,
+                createdBy: 'seed',
+              } as never,
+            }),
+          );
+          await expect(resolver.resolve(pizza.slug)).rejects.toBeInstanceOf(
+            NotFoundException,
+          );
+        },
+      );
 
       ti(
         'cupom e banner respeitam a loja: marca alheia, alvo de fora e teto',
@@ -1500,12 +1607,18 @@ describe('storefront publico', () => {
           const categories = new CategoriesService(prisma, {
             emitToBranch: jest.fn(),
           } as never);
+          // O dono gerencia a filial: escolhe em quais lojas a categoria aparece.
+          const escolheLojas = { canChooseStores: true };
           await tenantContext.runWithTenant(loja.tenantId, async () => {
-            await categories.create(dono, {
-              name: 'So da pizza',
-              publicNote: 'Assada na hora',
-              brandIds: [pizza.brandId],
-            });
+            await categories.create(
+              dono,
+              {
+                name: 'So da pizza',
+                publicNote: 'Assada na hora',
+                brandIds: [pizza.brandId],
+              },
+              escolheLojas,
+            );
             // O formulario salva o que recebeu: sem a nota aqui, editar apagaria.
             const lista = await categories.findAll(dono, {});
             expect(
@@ -1513,16 +1626,24 @@ describe('storefront publico', () => {
             ).toBe('Assada na hora');
 
             await expect(
-              categories.create(dono, {
-                name: 'So da pizza',
-                brandIds: [burger.brandId],
-              }),
+              categories.create(
+                dono,
+                {
+                  name: 'So da pizza',
+                  brandIds: [burger.brandId],
+                },
+                escolheLojas,
+              ),
             ).rejects.toThrow('outra loja');
             await expect(
-              categories.create(dono, {
-                name: 'So da pizza',
-                brandIds: [pizza.brandId],
-              }),
+              categories.create(
+                dono,
+                {
+                  name: 'So da pizza',
+                  brandIds: [pizza.brandId],
+                },
+                escolheLojas,
+              ),
             ).rejects.toThrow('Já existe uma categoria');
             expect(
               await prisma.category.count({

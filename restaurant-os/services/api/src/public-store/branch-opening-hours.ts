@@ -71,6 +71,8 @@ export type StoreOpenInput = {
   exceptions: readonly OpeningException[];
   /** `BranchSettings.publicStorePausedUntil` — pausa manual que expira sozinha. */
   pausedUntil: Date | null;
+  /** Marca desligada que so segue no ar para quem acompanha um pedido. */
+  brandClosed?: boolean;
   /** Turno do PDV aberto. Ver `decideStoreOpen` para o papel que ele ainda tem. */
   hasOpenShift: boolean;
 };
@@ -290,6 +292,10 @@ function primeiroAbertoDesde(faixas: Faixa[], fromMs: number): Date | null {
  * marcar um unico feriado fecharia a loja para sempre nos outros 364 dias.
  */
 export function decideStoreOpen(input: StoreOpenInput): StoreOpenState {
+  // Sem volta para prometer: quem religa a marca e o dono.
+  if (input.brandClosed) {
+    return { open: false, reason: 'CLOSED_BY_PAUSE', nextOpenAt: null };
+  }
   const nowMs = input.now.getTime();
   const pausedUntilMs = input.pausedUntil ? input.pausedUntil.getTime() : 0;
   const paused = pausedUntilMs > nowMs;

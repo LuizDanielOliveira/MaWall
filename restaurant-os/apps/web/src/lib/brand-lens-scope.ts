@@ -1,23 +1,25 @@
 import { MAIN_STORE_ID } from "./brand-lens";
 
-/** O produto entra na marca pela categoria. */
-export function productInBrand(
-  product: { category?: { brands?: Array<{ brandId: string }> } | null },
-  brandId: string | null,
-) {
-  // A loja principal vende o cardapio inteiro.
-  if (!brandId || brandId === MAIN_STORE_ID) return true;
-  return Boolean(
-    product.category?.brands?.some((link) => link.brandId === brandId),
-  );
+type StoreLinks = {
+  brands?: Array<{ brandId: string }>;
+  mainStoreHidden?: boolean;
+};
+
+export function categoryInBrand(category: StoreLinks, brandId: string | null) {
+  // "Todas as marcas" mostra tudo: e dali que se liga a categoria escondida.
+  if (!brandId) return true;
+  // A loja principal vende o cardapio inteiro, menos o que foi tirado dela.
+  if (brandId === MAIN_STORE_ID) return category.mainStoreHidden !== true;
+  return Boolean(category.brands?.some((link) => link.brandId === brandId));
 }
 
-export function categoryInBrand(
-  category: { brands?: Array<{ brandId: string }> },
+/** O produto entra na marca pela categoria; sem categoria, so na loja principal. */
+export function productInBrand(
+  product: { category?: StoreLinks | null },
   brandId: string | null,
 ) {
-  if (!brandId || brandId === MAIN_STORE_ID) return true;
-  return Boolean(category.brands?.some((link) => link.brandId === brandId));
+  if (!product.category) return !brandId || brandId === MAIN_STORE_ID;
+  return categoryInBrand(product.category, brandId);
 }
 
 export type BrandSectionScope = "brand" | "mixed" | "shared";
@@ -31,6 +33,7 @@ const BRAND_SECTIONS: Record<string, BrandSectionScope> = {
   sell: "brand",
   menu: "brand",
   integrations: "brand",
+  customers: "brand",
   overview: "mixed",
   reports: "mixed",
   settings: "mixed",

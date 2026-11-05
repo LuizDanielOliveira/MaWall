@@ -30,13 +30,15 @@ export function useCatalogFormRequests() {
   }, []);
   return active;
 }
-type CategoryInput = {
+export type CategoryInput = {
   name: string;
   sortOrder: number;
   isActive: boolean;
   publicNote: string | null;
   isFeatured: boolean;
   brandIds?: string[];
+  /** Vai junto com `brandIds`: tirar da loja principal exige ao menos uma marca. */
+  mainStoreHidden?: boolean;
 };
 function save<T>(
   token: string,

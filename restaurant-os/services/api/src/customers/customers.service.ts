@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   BillStatus,
+  OrderOrigin,
   Prisma,
   ReservationStatus,
   TableSessionStatus,
@@ -27,6 +28,13 @@ import {
   foldCommercialSearch,
 } from '../common/commercial-search';
 
+/**
+ * Teto de telefones distintos lidos dos pedidos de uma marca. Uma loja com mais
+ * de dez mil clientes diferentes fica com a lista parcial, nunca com a consulta
+ * aberta: o filtro e de tela, e a tela pagina em 50.
+ */
+const BRAND_PHONES_CAP = 10_000;
+
 @Injectable()
 export class CustomersService {
   constructor(
@@ -42,10 +50,12 @@ export class CustomersService {
     const branchId = this.getBranchId(user);
     const term = this.normalizeText(query.search);
     const phoneTerm = term ? commercialPhoneSearch(term) : null;
+    const brandPhones = await this.brandPhones(user, branchId, query.brandId);
     const where: Prisma.CustomerWhereInput = {
       tenantId: user.tenantId,
       branchId,
       ...(query.status ? { status: query.status } : {}),
+      ...(brandPhones ? { searchPhone: { in: brandPhones } } : {}),
       ...(term
         ? {
             OR: [
@@ -129,6 +139,49 @@ export class CustomersService {
             : null,
       };
     });
+  }
+
+  /**
+   * CLIENTES POR MARCA (05/11/2026). `Customer` nao tem marca e nao vai ter:
+   * a mesma pessoa pede na Caserita e na Dom Vitorio, e um cadastro por loja
+   * duplicaria nota, reserva e consentimento. Dentro de uma marca, a lista e
+   * "quem ja pediu nesta loja": o telefone do cadastro casado com o telefone
+   * dos pedidos dela (`Order.brandId`; `none` e a loja principal). So pedido
+   * do link e do balcao: o do iFood nao traz o telefone do cliente para ca.
+   *
+   * `searchPhone` e so digito; o pedido guarda o numero como foi digitado, com
+   * ou sem o 55 do pais, entao as duas formas entram na lista.
+   */
+  private async brandPhones(
+    user: JwtPayload,
+    branchId: string,
+    brandId: string | undefined,
+  ): Promise<string[] | null> {
+    if (!brandId) return null;
+    const groups = await this.prisma.order.groupBy({
+      by: ['customerPhone'],
+      where: {
+        tenantId: user.tenantId,
+        branchId,
+        brandId: brandId === 'none' ? null : brandId,
+        origin: { in: [OrderOrigin.PUBLIC_LINK, OrderOrigin.INTERNAL] },
+        customerPhone: { not: null },
+      },
+      orderBy: { customerPhone: 'asc' },
+      take: BRAND_PHONES_CAP,
+    });
+    const phones = new Set<string>();
+    for (const group of groups) {
+      const digits = (group.customerPhone ?? '').replace(/\D/g, '');
+      if (digits.length < 8) continue;
+      phones.add(digits);
+      if (digits.length >= 12 && digits.startsWith('55')) {
+        phones.add(digits.slice(2));
+      } else if (digits.length <= 11) {
+        phones.add(`55${digits}`);
+      }
+    }
+    return [...phones];
   }
 
   async findOne(user: JwtPayload, id: string) {

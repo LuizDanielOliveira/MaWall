@@ -1,5 +1,6 @@
 import { DialogPresence, DialogSurface } from "../../ui/dialog-presence";
 import { operatorErrorMessage } from "../../lib/operator-error";
+import { realBrandId, useBrandLens } from "../../lib/brand-lens";
 import type { ChatDraftHandoff } from "../../lib/chat-draft-handoff";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -119,6 +120,8 @@ import "./brain-chat.css";
 type ChatRequestPayload = {
   question: string;
   conversationId?: string;
+  /** A marca ativa do painel quando e uma marca de verdade; nunca a principal. */
+  brandId?: string;
   clientRequestId: string;
   webSearch: boolean;
   deepThinking: boolean;
@@ -188,6 +191,7 @@ async function askSinapse(
   body: {
     question: string;
     conversationId?: string;
+    brandId?: string;
     clientRequestId: string;
     webSearch: boolean;
     deepThinking: boolean;
@@ -374,6 +378,7 @@ export function BrainChat({
   const canThinkDeep = capabilitiesQuery.data?.deepThinking === true;
   const canAttach = capabilitiesQuery.data?.attachments === true;
   const attachments = useChatAttachments({ enabled: canAttach });
+  const lens = useBrandLens();
 
   /* ----------------------- os passos, ao vivo ----------------------- */
 
@@ -482,6 +487,7 @@ export function BrainChat({
         {
           question: input.question,
           conversationId: input.conversationId,
+          brandId: input.brandId,
           clientRequestId: input.clientRequestId,
           webSearch: input.webSearch,
           deepThinking: input.deepThinking,
@@ -717,6 +723,9 @@ export function BrainChat({
     const payload: ChatRequestPayload = retry ?? {
       question: trimmed,
       conversationId,
+      // A marca ativa vai junto: categoria nova que a Sinapse criar nasce
+      // nela. "Todas as marcas" e a loja principal nao mandam nada.
+      brandId: realBrandId(lens.activeBrandId) ?? undefined,
       clientRequestId: crypto.randomUUID(),
       webSearch: capabilitiesQuery.data?.webSearch !== false && webSearch,
       deepThinking: canThinkDeep && deepThinking,

@@ -1,3 +1,4 @@
+import { brandStillServesOrders } from './brand-open-orders';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { StorefrontSlugStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
@@ -8,6 +9,8 @@ export type ResolvedStore = {
   branchId: string;
   /** A marca dona deste endereco; nulo ou ausente e a propria filial. */
   brandId?: string | null;
+  /** Marca desligada que ainda tem pedido aberto: acompanha, nao vende. */
+  brandClosed?: boolean;
   brandAccentColor?: string | null;
   name: string;
   slug: string;
@@ -95,7 +98,19 @@ export class PublicStoreResolverService {
     });
 
     if (!record) throw this.notFound();
-    if (record.brand && !record.brand.isActive) throw this.notFound();
+    // Marca desligada sai do ar, mas quem pediu acompanha por este endereco:
+    // enquanto houver a quem responder, ele fica como loja pausada (`brandClosed`).
+    const brandClosed = Boolean(record.brand && !record.brand.isActive);
+    if (
+      brandClosed &&
+      !(await brandStillServesOrders(this.prisma, {
+        tenantId: record.tenantId,
+        branchId: record.branchId,
+        brandId: record.brandId as string,
+      }))
+    ) {
+      throw this.notFound();
+    }
 
     if (record.status === StorefrontSlugStatus.RETIRED) {
       // O restaurante trocou de nome. Perder a base de clientes por causa
@@ -153,6 +168,7 @@ export class PublicStoreResolverService {
         tenantId: branch.tenantId,
         branchId: branch.id,
         brandId: record.brandId,
+        ...(brandClosed ? { brandClosed: true } : {}),
         brandAccentColor: record.brand?.accentColor ?? null,
         name: record.brand?.name ?? branch.name,
         slug,

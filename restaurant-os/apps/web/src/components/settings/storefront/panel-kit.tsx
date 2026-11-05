@@ -131,7 +131,19 @@ export function SwitchRow({
   checked: boolean;
   disabled?: boolean;
   onChange: (value: boolean) => void;
-  confirmOff?: { question: string; keep: string; confirm: string };
+  confirmOff?: {
+    question: string;
+    keep: string;
+    confirm: string;
+    /** Chamado quando a pergunta abre: quem tem caixa a devolve ao padrao. */
+    onAsk?: () => void;
+    /** Uma escolha dentro da pergunta (ex.: fechar o iFood junto). */
+    option?: {
+      label: string;
+      checked: boolean;
+      onChange: (value: boolean) => void;
+    };
+  };
   /** Nome do campo gravado, para testes e para o realce da previa. */
   field?: string;
 }) {
@@ -157,6 +169,7 @@ export function SwitchRow({
         description={hint}
         onChange={(value) => {
           if (!value && confirmOff) {
+            confirmOff.onAsk?.();
             setAsking(true);
             return;
           }
@@ -184,6 +197,18 @@ export function SwitchRow({
           }}
         >
           <p className="sfx-confirm__question">{confirmOff.question}</p>
+          {confirmOff.option ? (
+            <label className="sfx-confirm__opt">
+              <input
+                type="checkbox"
+                checked={confirmOff.option.checked}
+                onChange={(event) =>
+                  confirmOff.option?.onChange(event.target.checked)
+                }
+              />
+              <span>{confirmOff.option.label}</span>
+            </label>
+          ) : null}
           <div className="sfx-confirm__actions">
             <button
               ref={keep}

@@ -18,6 +18,14 @@ export class AssistantChatDto {
   @IsUUID('4')
   conversationId?: string;
 
+  /**
+   * A marca ativa do painel. Categoria nova que a Sinapse criar nasce nela (e
+   * fora da loja principal); vazio e "Todas as marcas" ou a loja principal.
+   */
+  @IsOptional()
+  @IsUUID('4')
+  brandId?: string;
+
   @IsUUID('4')
   clientRequestId!: string;
 

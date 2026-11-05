@@ -48,7 +48,11 @@ import { MenuFiltersPopover } from "./MenuFiltersPopover";
 import { MenuShowcase } from "./MenuShowcase";
 import { ProductForm } from "./ProductForm";
 import { CatalogIdentityBoundary } from "./CatalogIdentityBoundary";
-import { catalogFormApi, useCatalogFormRequests } from "./catalog-form-request";
+import {
+  catalogFormApi,
+  useCatalogFormRequests,
+  type CategoryInput,
+} from "./catalog-form-request";
 import { authenticationTransitionPending } from "../../lib/authorization-session";
 import { MenuNavigationGuard } from "./MenuNavigationGuard";
 import { useMenuNavigation } from "./menu-navigation";
@@ -219,14 +223,19 @@ function MenuWorkspace({
 
   // Dentro de uma marca, o cardapio e so o dela; o item novo ja nasce nela.
   const { activeBrandId, switchCount } = useBrandLens();
-  // Filtro e selecao da marca anterior nao valem nesta.
+  // Filtro, selecao e editor aberto da marca anterior nao valem nesta: o
+  // provedor de navegacao ja perguntou pelo rascunho antes de a troca acontecer.
   const seenSwitch = useRef(switchCount);
   useEffect(() => {
     if (seenSwitch.current === switchCount) return;
     seenSwitch.current = switchCount;
     setFilters((current) => ({ ...current, categoryId: "ALL" }));
     setSelection(new Set());
-  }, [switchCount]);
+    draft?.clear();
+    updatePanel((current) =>
+      current.mode === "detail" ? current : { mode: "detail", productId: null },
+    );
+  }, [draft, switchCount]);
   const inBrand = Boolean(realBrandId(activeBrandId));
   const products = useMemo(
     () =>
@@ -430,14 +439,7 @@ function MenuWorkspace({
     }
   }
 
-  async function saveCategory(input: {
-    name: string;
-    sortOrder: number;
-    isActive: boolean;
-    publicNote: string | null;
-    brandIds?: string[];
-    isFeatured: boolean;
-  }) {
+  async function saveCategory(input: CategoryInput) {
     const signal = formRequests.current.signal;
     if (
       !token ||
@@ -464,8 +466,9 @@ function MenuWorkspace({
       );
       return true;
     } catch (error) {
-      setMessage(getMenuErrorMessage(error));
-      return false;
+      // A recusa ("so quem gerencia a filial...", "escolha ao menos uma loja")
+      // aparece no formulario, ao lado do que precisa mudar, nunca na faixa.
+      return { error: getMenuErrorMessage(error) };
     } finally {
       setSaving(false);
     }
@@ -1054,6 +1057,7 @@ function MenuWorkspace({
                         category={panel.category}
                         activeBrandId={activeBrandId}
                         brands={brandsQuery.data}
+                        canChooseStores={canManageBrands}
                         saving={saving}
                         onSave={saveCategory}
                         onCancel={() =>

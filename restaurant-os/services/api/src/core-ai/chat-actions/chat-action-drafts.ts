@@ -94,6 +94,12 @@ export type CreateDishPayload = Readonly<{
   preparationTimeMinutes: number | null;
   categoryId: string | null;
   createCategoryName: string | null;
+  /**
+   * Marca em que a categoria NOVA nasce (fora da loja principal). Ausente ou
+   * null: loja principal, ou nenhuma categoria nova. Opcional porque o
+   * rascunho gravado antes desta chave continua valido.
+   */
+  brandId?: string | null;
   kitchenStationId: string;
   newIngredients: readonly NewIngredientPlan[];
   /** Cada linha aponta para um insumo existente OU para um novo, pelo indice. */
@@ -156,6 +162,13 @@ export type DraftContext = Readonly<{
   tenantId: string;
   branchId: string;
   regionalization: Regionalization;
+  /** A marca ativa do painel: casa categoria so dentro dela, e cria nela. */
+  brandId?: string | null;
+  /**
+   * Quem gerencia a filial (`branch.manage`). Categoria nova dentro de uma
+   * marca e "em quais lojas", e so essa pessoa decide isso.
+   */
+  canChooseStores?: boolean;
 }>;
 
 export const RECIPE_UNITS = ['kg', 'g', 'l', 'ml', 'un', 'cx', 'pct'] as const;
@@ -508,7 +521,7 @@ function planNewIngredient(
 }
 
 export async function loadDishDraftSnapshot(ctx: DraftContext) {
-  const { prisma, tenantId, branchId } = ctx;
+  const { prisma, tenantId, branchId, brandId } = ctx;
   const [existing, categories, stations, ingredients, settings] =
     await Promise.all([
       prisma.product.findMany({
@@ -518,7 +531,11 @@ export async function loadDishDraftSnapshot(ctx: DraftContext) {
         take: 2_001,
       }),
       prisma.category.findMany({
-        where: { tenantId, branchId },
+        // Dentro de uma marca, so as categorias dela: a Sinapse na Dom Vitorio
+        // nao pode por o prato numa categoria da Caserita.
+        where: brandId
+          ? { tenantId, branchId, brands: { some: { brandId } } }
+          : { tenantId, branchId },
         select: { id: true, name: true, isActive: true },
         orderBy: { id: 'asc' },
         take: 501,
@@ -632,7 +649,17 @@ export async function draftCreateDish(
       if (createCategoryName.length < 2) {
         problemas.push('O nome da categoria nova precisa de 2 letras ou mais.');
       }
-      categoryLabel = `${createCategoryName} (categoria nova)`;
+      // Dentro de uma marca a categoria nasce so nela, e isso e "em quais
+      // lojas": decisao de quem gerencia a filial. Dito aqui, no rascunho —
+      // deixar para o clique seria um 403 depois de a pessoa conferir tudo.
+      if (ctx.brandId && !ctx.canChooseStores) {
+        problemas.push(
+          'Só quem gerencia a filial cria categoria dentro de uma marca. Use uma categoria que já existe nesta marca ou peça a quem gerencia.',
+        );
+      }
+      categoryLabel = ctx.brandId
+        ? `${createCategoryName} (categoria nova, só nesta marca)`
+        : `${createCategoryName} (categoria nova)`;
     } else {
       problemas.push(
         `Não existe a categoria "${input.category}". Use uma das existentes ou confirme que quer criar essa categoria.`,
@@ -947,7 +974,11 @@ export async function draftCreateDish(
   const etapas = [
     ...newIngredients.map((plan) => `Cadastrando ${plan.name} no estoque`),
     ...(createCategoryName
-      ? [`Criando a categoria ${createCategoryName}`]
+      ? [
+          ctx.brandId
+            ? `Criando a categoria ${createCategoryName} nesta marca`
+            : `Criando a categoria ${createCategoryName}`,
+        ]
       : []),
     `Criando o prato ${name}`,
     ...(recipe.length > 0 ? ['Salvando a ficha técnica'] : []),
@@ -983,6 +1014,9 @@ export async function draftCreateDish(
       preparationTimeMinutes: prep,
       categoryId,
       createCategoryName,
+      // A marca so importa para a categoria NOVA: o prato entra na marca pela
+      // categoria, como qualquer outro.
+      brandId: createCategoryName ? (ctx.brandId ?? null) : null,
       kitchenStationId,
       newIngredients: newIngredients.map((plan) => ({
         name: plan.name,
@@ -994,7 +1028,11 @@ export async function draftCreateDish(
       recipe,
     } satisfies CreateDishPayload,
     preview: { titulo: `Criar o prato "${name}"`, linhas, avisos, detalhe },
-    permissions: ['product.manage', 'inventory.manage'],
+    permissions: [
+      'product.manage',
+      'inventory.manage',
+      ...(createCategoryName && ctx.brandId ? ['branch.manage'] : []),
+    ],
     economics: {
       priceCents,
       costCents: unpriced.length ? null : costCents,

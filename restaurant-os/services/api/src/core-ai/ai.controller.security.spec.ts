@@ -160,6 +160,45 @@ describe('AiController chat permission context', () => {
     );
   });
 
+  it('passes the active brand of the panel through to the chat', () => {
+    const chat = { ask: jest.fn().mockReturnValue({ answer: 'ok' }) };
+    const controller = new AiController(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      chat as never,
+      {} as never,
+      {} as never,
+    );
+    const request = {
+      header: jest.fn().mockReturnValue('11111111-1111-4111-8111-111111111111'),
+      authUser: { permissions: ['report.view'] },
+    } as unknown as AuthenticatedRequest;
+
+    void controller.askChat(
+      {
+        sub: 'user-1',
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        email: 'a@b.c',
+      },
+      {
+        question: 'cria a categoria Massas com o prato Lasanha',
+        clientRequestId: '11111111-1111-4111-8111-111111111111',
+        brandId: '22222222-2222-4222-8222-222222222222',
+      },
+      request,
+    );
+
+    expect(chat.ask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        brandId: '22222222-2222-4222-8222-222222222222',
+      }),
+    );
+  });
+
   it('reads the chat capabilities for the current subject only', () => {
     const chat = {
       capabilities: jest
