@@ -801,3 +801,470 @@ describe('planCatalogImport — complementos', () => {
     expect(result.preview.optionsToCreate).toBe(0);
   });
 });
+
+describe('planCatalogImport — complementos de uma marca, em filial com outras lojas', () => {
+  /**
+   * O grupo de complemento e da FILIAL e se liga ao produto por vinculo. Com
+   * marca, o servico marca `inScope: false` no grupo que tem algum produto de
+   * OUTRA loja preso a ele: reaproveita-lo escreveria a opcao nova do iFood da
+   * marca A dentro do "Molhos" que so a marca B vende — e B passaria a
+   * oferecer algo que nunca cadastrou.
+   */
+  const molhosDoParceiro = {
+    id: 'if-grp-molhos',
+    name: 'Molhos',
+    min: 0,
+    max: 1,
+    status: 'AVAILABLE' as const,
+    options: [
+      {
+        id: 'if-opt-maionese',
+        name: 'Maionese verde',
+        priceCents: 200,
+        status: 'AVAILABLE' as const,
+      },
+    ],
+  };
+  const molhosLocal = {
+    id: 'grp-molhos',
+    name: 'Molhos',
+    minSelected: 0,
+    maxSelected: 1,
+    isRequired: false,
+    isActive: true,
+    options: [
+      { id: 'opt-ketchup', name: 'Ketchup', priceCents: 0, isActive: true },
+    ],
+  };
+
+  it('grupo preso a produto de outra loja nao e reaproveitado: o plano cria outro com o mesmo nome', () => {
+    const result = plan({
+      partner: partner({
+        items: [partnerItem({ optionGroups: [molhosDoParceiro] })],
+      }),
+      local: {
+        ...EMPTY_LOCAL,
+        modifierGroups: [{ ...molhosLocal, inScope: false }],
+      },
+    });
+
+    expect(result.items[0].groups).toEqual([
+      expect.objectContaining({
+        action: 'CREATE',
+        name: 'Molhos',
+        localGroupId: null,
+        linkToProduct: true,
+      }),
+    ]);
+    // A opcao nova nasce no grupo novo, nunca dentro do grupo da outra loja.
+    expect(result.items[0].groups[0].options).toEqual([
+      expect.objectContaining({
+        action: 'CREATE',
+        name: 'Maionese verde',
+        localModifierId: null,
+      }),
+    ]);
+    expect(result.preview.groupsToCreate).toBe(1);
+    expect(result.preview.optionsToCreate).toBe(1);
+    // O grupo da outra loja nao aparece como reutilizado em lugar nenhum.
+    const reused = result.items
+      .flatMap((item) => item.groups)
+      .map((group) => group.localGroupId);
+    expect(reused).not.toContain('grp-molhos');
+  });
+
+  it('nem por id: o parceiro carregando o NOSSO id de um grupo fora do recorte tambem cria outro', () => {
+    const result = plan({
+      partner: partner({
+        items: [
+          partnerItem({
+            optionGroups: [{ ...molhosDoParceiro, id: 'grp-molhos' }],
+          }),
+        ],
+      }),
+      local: {
+        ...EMPTY_LOCAL,
+        modifierGroups: [{ ...molhosLocal, inScope: false }],
+      },
+    });
+
+    expect(result.items[0].groups[0]).toMatchObject({
+      action: 'CREATE',
+      localGroupId: null,
+    });
+  });
+
+  it('sem marca nada muda: o grupo homonimo continua sendo reaproveitado', () => {
+    const result = plan({
+      partner: partner({
+        items: [partnerItem({ optionGroups: [molhosDoParceiro] })],
+      }),
+      local: { ...EMPTY_LOCAL, modifierGroups: [molhosLocal] },
+    });
+
+    expect(result.items[0].groups[0]).toMatchObject({
+      action: 'REUSE',
+      localGroupId: 'grp-molhos',
+    });
+    expect(result.preview.groupsToCreate).toBe(0);
+  });
+
+  it('grupo sem vinculo nenhum e reaproveitado mesmo com marca', () => {
+    // O servico marca `inScope: true` no grupo que nao esta preso a produto
+    // algum: nada do que ele carrega aparece em outra loja.
+    const result = plan({
+      partner: partner({
+        items: [partnerItem({ optionGroups: [molhosDoParceiro] })],
+      }),
+      local: {
+        ...EMPTY_LOCAL,
+        modifierGroups: [{ ...molhosLocal, inScope: true }],
+      },
+    });
+
+    expect(result.items[0].groups[0]).toMatchObject({
+      action: 'REUSE',
+      localGroupId: 'grp-molhos',
+    });
+    expect(result.preview.groupsToCreate).toBe(0);
+  });
+
+  describe('produto que ja carrega um grupo de mesmo nome', () => {
+    const produto = {
+      id: 'prod-p',
+      name: 'Cerveja Brahma',
+      description: null,
+      imageUrl: null,
+      priceCents: 600,
+      isActive: true,
+      categoryId: 'cat-a',
+      inScope: true,
+      channelPriceCents: 600,
+      modifierGroupIds: ['grp-molhos'],
+      hasRecipe: false,
+    };
+    const ketchupDoParceiro = {
+      id: 'if-opt-ketchup',
+      name: 'KETCHUP',
+      priceCents: 0,
+      status: 'AVAILABLE' as const,
+    };
+
+    it('compartilhado: REUSE do vinculado, sem vinculo novo, e a opcao nova fica de fora', () => {
+      // Criar "Maionese verde" nele a mostraria na outra loja. A opcao que ja
+      // existe continua casando: nada do que o produto oferece se perde.
+      const result = plan({
+        partner: partner({
+          items: [
+            partnerItem({
+              optionGroups: [
+                {
+                  ...molhosDoParceiro,
+                  options: [ketchupDoParceiro, ...molhosDoParceiro.options],
+                },
+              ],
+            }),
+          ],
+        }),
+        local: {
+          ...EMPTY_LOCAL,
+          products: [produto],
+          modifierGroups: [{ ...molhosLocal, inScope: false }],
+        },
+      });
+
+      expect(result.items[0].groups).toEqual([
+        expect.objectContaining({
+          action: 'REUSE',
+          localGroupId: 'grp-molhos',
+          linkToProduct: false,
+          options: [
+            expect.objectContaining({
+              action: 'REUSE',
+              name: 'KETCHUP',
+              localModifierId: 'opt-ketchup',
+            }),
+          ],
+        }),
+      ]);
+      expect(result.skippedSharedOptions).toEqual([
+        {
+          groupName: 'Molhos',
+          optionName: 'Maionese verde',
+          itemName: 'Cerveja Brahma',
+        },
+      ]);
+      // Grupo vinculado, sem opcao nova: nao ha trabalho de complemento.
+      expect(result.items[0].action).toBe('LINK');
+      expect(result.preview.groupsToCreate).toBe(0);
+      expect(result.preview.optionsToCreate).toBe(0);
+    });
+
+    it('no recorte: continua criando a opcao nova, e nada fica de fora', () => {
+      const result = plan({
+        partner: partner({
+          items: [partnerItem({ optionGroups: [molhosDoParceiro] })],
+        }),
+        local: {
+          ...EMPTY_LOCAL,
+          products: [produto],
+          modifierGroups: [{ ...molhosLocal, inScope: true }],
+        },
+      });
+
+      expect(result.items[0].groups[0]).toMatchObject({
+        action: 'REUSE',
+        localGroupId: 'grp-molhos',
+        linkToProduct: false,
+        options: [{ action: 'CREATE', name: 'Maionese verde' }],
+      });
+      expect(result.skippedSharedOptions).toEqual([]);
+      expect(result.preview.optionsToCreate).toBe(1);
+    });
+
+    it('o vinculado vence o homonimo que vem primeiro na lista da filial', () => {
+      // Sem marca tambem: ligar o primeiro por nome daria dois "Molhos" a ele.
+      const result = plan({
+        partner: partner({
+          items: [partnerItem({ optionGroups: [molhosDoParceiro] })],
+        }),
+        local: {
+          ...EMPTY_LOCAL,
+          products: [{ ...produto, modifierGroupIds: ['grp-segundo'] }],
+          modifierGroups: [
+            { ...molhosLocal, id: 'grp-primeiro' },
+            { ...molhosLocal, id: 'grp-segundo' },
+          ],
+        },
+      });
+
+      expect(result.items[0].groups[0]).toMatchObject({
+        action: 'REUSE',
+        localGroupId: 'grp-segundo',
+        linkToProduct: false,
+      });
+    });
+
+    it('dois homonimos no mesmo produto: o do recorte recebe a opcao', () => {
+      const result = plan({
+        partner: partner({
+          items: [partnerItem({ optionGroups: [molhosDoParceiro] })],
+        }),
+        local: {
+          ...EMPTY_LOCAL,
+          products: [
+            {
+              ...produto,
+              modifierGroupIds: ['grp-compartilhado', 'grp-dentro'],
+            },
+          ],
+          modifierGroups: [
+            { ...molhosLocal, id: 'grp-compartilhado', inScope: false },
+            { ...molhosLocal, id: 'grp-dentro', inScope: true },
+          ],
+        },
+      });
+
+      expect(result.items[0].groups[0]).toMatchObject({
+        localGroupId: 'grp-dentro',
+        options: [{ action: 'CREATE' }],
+      });
+      expect(result.skippedSharedOptions).toEqual([]);
+    });
+
+    it('o parceiro carregando o NOSSO id do grupo vinculado casa mesmo com outro nome', () => {
+      const result = plan({
+        partner: partner({
+          items: [
+            partnerItem({
+              optionGroups: [
+                { ...molhosDoParceiro, id: 'grp-molhos', name: 'Salsas' },
+              ],
+            }),
+          ],
+        }),
+        local: {
+          ...EMPTY_LOCAL,
+          products: [produto],
+          modifierGroups: [{ ...molhosLocal, inScope: false }],
+        },
+      });
+
+      expect(result.items[0].groups[0]).toMatchObject({
+        action: 'REUSE',
+        localGroupId: 'grp-molhos',
+        linkToProduct: false,
+      });
+      // O aviso usa o nome daqui: e esse grupo que o dono reconhece.
+      expect(result.skippedSharedOptions[0].groupName).toBe('Molhos');
+    });
+
+    it('a lista do que fica de fora vem ordenada e sem repeticao', () => {
+      const opcao = (id: string, name: string) => ({
+        id,
+        name,
+        priceCents: 100,
+        status: 'AVAILABLE' as const,
+      });
+      const result = plan({
+        partner: partner({
+          items: [
+            partnerItem({
+              id: 'if-z',
+              name: 'Zebra',
+              optionGroups: [
+                {
+                  ...molhosDoParceiro,
+                  options: [
+                    opcao('o1', 'Maionese verde'),
+                    opcao('o2', 'MAIONESE  VERDE'),
+                    opcao('o3', 'Barbecue'),
+                  ],
+                },
+              ],
+            }),
+            partnerItem({
+              id: 'if-a',
+              name: 'Abacaxi',
+              optionGroups: [
+                {
+                  ...molhosDoParceiro,
+                  options: [opcao('o1', 'Maionese verde')],
+                },
+              ],
+            }),
+          ],
+        }),
+        local: {
+          ...EMPTY_LOCAL,
+          products: [
+            { ...produto, id: 'prod-z', name: 'Zebra' },
+            { ...produto, id: 'prod-a', name: 'Abacaxi' },
+          ],
+          modifierGroups: [{ ...molhosLocal, inScope: false }],
+        },
+      });
+
+      expect(result.skippedSharedOptions).toEqual([
+        { groupName: 'Molhos', optionName: 'Barbecue', itemName: 'Zebra' },
+        {
+          groupName: 'Molhos',
+          optionName: 'Maionese verde',
+          itemName: 'Abacaxi',
+        },
+        {
+          groupName: 'Molhos',
+          optionName: 'Maionese verde',
+          itemName: 'Zebra',
+        },
+      ]);
+    });
+  });
+
+  describe('item sem grupo de mesmo nome vinculado', () => {
+    const semGrupo = {
+      id: 'prod-s',
+      name: 'Cerveja Brahma',
+      description: null,
+      imageUrl: null,
+      priceCents: 600,
+      isActive: true,
+      categoryId: 'cat-a',
+      inScope: true,
+      channelPriceCents: 600,
+      modifierGroupIds: [],
+      hasRecipe: false,
+    };
+
+    it('so existe o compartilhado: CREATE de outro grupo, com a opcao nova nele', () => {
+      const result = plan({
+        partner: partner({
+          items: [partnerItem({ optionGroups: [molhosDoParceiro] })],
+        }),
+        local: {
+          ...EMPTY_LOCAL,
+          products: [semGrupo],
+          modifierGroups: [{ ...molhosLocal, inScope: false }],
+        },
+      });
+
+      expect(result.items[0].groups[0]).toMatchObject({
+        action: 'CREATE',
+        localGroupId: null,
+        linkToProduct: true,
+        options: [{ action: 'CREATE', name: 'Maionese verde' }],
+      });
+      expect(result.skippedSharedOptions).toEqual([]);
+    });
+
+    it('existe homonimo no recorte: reaproveita esse, nunca o compartilhado', () => {
+      const result = plan({
+        partner: partner({
+          items: [partnerItem({ optionGroups: [molhosDoParceiro] })],
+        }),
+        local: {
+          ...EMPTY_LOCAL,
+          products: [semGrupo],
+          modifierGroups: [
+            { ...molhosLocal, id: 'grp-compartilhado', inScope: false },
+            { ...molhosLocal, id: 'grp-dentro', inScope: true },
+          ],
+        },
+      });
+
+      expect(result.items[0].groups[0]).toMatchObject({
+        action: 'REUSE',
+        localGroupId: 'grp-dentro',
+        linkToProduct: true,
+      });
+    });
+
+    it('a mesma opcao em dois homonimos conta duas vezes: sao dois grupos', () => {
+      // A previa precisa dizer o que o servico vai escrever: uma "Maionese verde"
+      // em cada grupo, e nao uma so porque os dois se chamam "Molhos".
+      const result = plan({
+        partner: partner({
+          items: [
+            partnerItem({
+              id: 'if-a',
+              name: 'Com o grupo A',
+              optionGroups: [molhosDoParceiro],
+            }),
+            partnerItem({
+              id: 'if-b',
+              name: 'Com o grupo B',
+              optionGroups: [molhosDoParceiro],
+            }),
+          ],
+        }),
+        local: {
+          ...EMPTY_LOCAL,
+          products: [
+            {
+              ...semGrupo,
+              id: 'prod-a',
+              name: 'Com o grupo A',
+              modifierGroupIds: ['grp-a'],
+            },
+            {
+              ...semGrupo,
+              id: 'prod-b',
+              name: 'Com o grupo B',
+              modifierGroupIds: ['grp-b'],
+            },
+          ],
+          modifierGroups: [
+            { ...molhosLocal, id: 'grp-a', inScope: true },
+            { ...molhosLocal, id: 'grp-b', inScope: true },
+          ],
+        },
+      });
+
+      expect(result.items.map((item) => item.groups[0].localGroupId)).toEqual([
+        'grp-a',
+        'grp-b',
+      ]);
+      expect(result.preview.optionsToCreate).toBe(2);
+    });
+  });
+});

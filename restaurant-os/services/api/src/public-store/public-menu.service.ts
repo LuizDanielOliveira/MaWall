@@ -400,11 +400,13 @@ export class PublicMenuService {
       where: {
         tenantId: store.tenantId,
         branchId: store.branchId,
-        // A loja da filial mostra o cardapio inteiro: ligar uma categoria a uma
-        // marca nao pode tira-la da loja que ja vendia.
-        ...(store.brandId && !store.allBrands
-          ? { brands: { some: { brandId: store.brandId } } }
-          : {}),
+        // A loja da filial mostra o cardapio inteiro, menos o que o dono tirou
+        // dela: ligar uma categoria a uma marca nao a tira da loja que ja vendia.
+        ...(store.allBrands
+          ? {}
+          : store.brandId
+            ? { brands: { some: { brandId: store.brandId } } }
+            : { mainStoreHidden: false }),
         isActive: true,
       },
       select: {

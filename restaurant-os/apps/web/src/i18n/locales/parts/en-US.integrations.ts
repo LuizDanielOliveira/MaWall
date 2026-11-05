@@ -1715,6 +1715,12 @@ const enUSIntegrations: IntegrationsResource = {
         emptyPlan:
           "The partner's catalog is empty. Register the items in their portal, or publish your menu from here.",
         readAt: "Plan read at {{time}}",
+        skippedSharedOption_one: "{{group}}: {{options}} is not added here.",
+        skippedSharedOption_other: "{{group}}: {{options}} are not added here.",
+        skippedSharedWhy_one:
+          "This group is also used by another store. iFood orders are not affected.",
+        skippedSharedWhy_other:
+          "These groups are also used by another store. iFood orders are not affected.",
         expiredTitle: "This plan expired",
         expiredBody:
           "The reading is more than {{minutes}} minutes old and the partner's catalog may have changed since. Read it again before importing: the prices on screen no longer hold.",

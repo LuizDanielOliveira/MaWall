@@ -28,6 +28,7 @@ import {
   type Customer,
   type CustomerHistory,
 } from "../../lib/api";
+import { realBrandId, useBrandLens } from "../../lib/brand-lens";
 import { Modal } from "../../ui/components";
 import { Skeleton } from "../../ui/components/Skeleton";
 import {
@@ -91,10 +92,20 @@ export function CustomersCenter({
     return () => window.clearTimeout(id);
   }, [search]);
 
+  // Dentro de uma MARCA, so quem ja pediu nela (o servidor casa pelo telefone).
+  // A loja principal e o cadastro da filial inteiro, como sempre foi: recortar
+  // por pedido ali esconderia quem veio de reserva, mesa ou cadastro a mao.
+  const lens = useBrandLens();
+  const activeBrandId = realBrandId(lens.activeBrandId);
   const listQuery = useQuery({
-    queryKey: ["customers", debounced],
+    queryKey: ["customers", debounced, activeBrandId ?? ""],
     queryFn: () =>
-      api.customers(token as string, debounced ? { search: debounced } : {}),
+      api.customers(token as string, {
+        ...(debounced ? { search: debounced } : {}),
+        // Buscar procura no cadastro inteiro: ele e da filial, e quem ainda nao
+        // pediu nesta marca precisa ser achado antes de virar cadastro repetido.
+        ...(activeBrandId && !debounced ? { brandId: activeBrandId } : {}),
+      }),
     enabled: Boolean(token && canView),
     // Cadencia garantida < staleAfterMs (5min): sem invalidacao realtime para
     // clientes, W/2 impede o stale-refetch permanente na tela parada.
@@ -202,6 +213,9 @@ export function CustomersCenter({
     onSuccess: (customer) => {
       refreshCustomer(customer.id);
       setSelectedId(customer.id);
+      // Dentro da marca, quem acabou de ser cadastrado ainda nao pediu nela:
+      // sem a busca pelo nome, ele sumiria da lista na hora de ser criado.
+      if (activeBrandId) setSearch(customer.name);
       setForm(null);
       setFormError(null);
       setDuplicateAck(false);
@@ -284,7 +298,11 @@ export function CustomersCenter({
             {t("customers.kicker")}
           </span>
           <h2>{t("customers.title")}</h2>
-          <p>{t("customers.subtitle")}</p>
+          <p>
+            {activeBrandId && lens.activeBrand
+              ? t("customers.brandScope", { name: lens.activeBrand.name })
+              : t("customers.subtitle")}
+          </p>
         </div>
         {canManage && (
           <button className="cust-primary" onClick={openCreate}>

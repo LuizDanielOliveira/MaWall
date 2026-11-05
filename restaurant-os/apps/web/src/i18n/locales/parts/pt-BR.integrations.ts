@@ -1769,6 +1769,12 @@ const ptBRIntegrations = {
         emptyPlan:
           "O catálogo do parceiro está vazio. Cadastre os itens no portal dele ou publique o seu cardápio daqui.",
         readAt: "Plano lido às {{time}}",
+        skippedSharedOption_one: "{{group}}: {{options}} não entra aqui.",
+        skippedSharedOption_other: "{{group}}: {{options}} não entram aqui.",
+        skippedSharedWhy_one:
+          "Esse grupo também é usado por outra loja. Pedido do iFood não é afetado.",
+        skippedSharedWhy_other:
+          "Esses grupos também são usados por outra loja. Pedido do iFood não é afetado.",
         expiredTitle: "Este plano venceu",
         expiredBody:
           "A leitura tem mais de {{minutes}} minutos e o catálogo do parceiro pode ter mudado. Leia de novo antes de importar: os preços da tela deixam de valer.",

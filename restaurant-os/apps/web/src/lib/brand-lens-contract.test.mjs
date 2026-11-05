@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { loadComponent } from "./test-support/component-harness.mjs";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -58,6 +59,13 @@ test("cada tela declara o que faz com a marca ativa", () => {
   for (const shared of ["kitchen", "bar", "cash", "inventory", "delivery"]) {
     assert.doesNotMatch(declared[1], new RegExp(`\\b${shared}:`), shared);
   }
+  // Clientes recorta por marca, e a pilula do topo diz isso com o texto dela.
+  assert.match(declared[1], /\bcustomers: "brand"/);
+  for (const locale of ["pt-BR", "en-US"]) {
+    const catalog = read(`i18n/locales/parts/${locale}.brands.ts`);
+    const section = /section: \{([\s\S]*?)\}/.exec(catalog);
+    assert.match(section?.[1] ?? "", /\bcustomers:/, `${locale}.section.customers`);
+  }
   for (const key of ["brand", "mixed", "shared"]) {
     for (const locale of ["pt-BR", "en-US"]) {
       const catalog = read(`i18n/locales/parts/${locale}.brands.ts`);
@@ -65,6 +73,38 @@ test("cada tela declara o que faz com a marca ativa", () => {
       assert.match(scope?.[1] ?? "", new RegExp(`\\b${key}:`), `${locale}.${key}`);
     }
   }
+});
+
+test("a loja principal vende tudo, menos a categoria tirada dela", () => {
+  const { categoryInBrand, productInBrand } = loadComponent("lib/brand-lens-scope.ts");
+  const shared = { brands: [{ brandId: "sushi" }] };
+  const hidden = { brands: [{ brandId: "sushi" }], mainStoreHidden: true };
+  const own = { brands: [] };
+  const main = "none";
+  assert.equal(categoryInBrand(shared, main), true, "compartilhada na principal");
+  assert.equal(categoryInBrand(own, main), true, "sem marca na principal");
+  assert.equal(categoryInBrand(hidden, main), false, "escondida na principal");
+  // Produto sem categoria continua da loja principal; com categoria, segue a categoria.
+  assert.equal(productInBrand({ category: null }, main), true);
+  assert.equal(productInBrand({}, main), true);
+  assert.equal(productInBrand({ category: hidden }, main), false);
+  assert.equal(productInBrand({ category: shared }, main), true);
+  // "Todas as marcas" nao recorta nada: e dali que se edita a categoria escondida.
+  // Tratar `null` como a principal fazia ela sumir de todas as telas de quem a
+  // gerencia, sem nenhum jeito de voltar.
+  for (const item of [shared, own, hidden]) {
+    assert.equal(categoryInBrand(item, null), true);
+    assert.equal(productInBrand({ category: item }, null), true);
+  }
+  assert.equal(productInBrand({ category: null }, null), true);
+  // Dentro de uma marca nada muda: entra quem esta ligada a ela.
+  assert.equal(categoryInBrand(hidden, "sushi"), true);
+  assert.equal(categoryInBrand(shared, "sushi"), true);
+  assert.equal(categoryInBrand(own, "sushi"), false);
+  assert.equal(categoryInBrand(hidden, "pizza"), false);
+  assert.equal(productInBrand({ category: hidden }, "sushi"), true);
+  assert.equal(productInBrand({ category: null }, "sushi"), false);
+  assert.equal(productInBrand({ category: own }, "sushi"), false);
 });
 
 test("quem nao tem duas marcas continua com a barra de sempre", () => {
@@ -160,11 +200,87 @@ test("em Todas as marcas a Loja publica pede para escolher a loja", () => {
 
 test("a chave no ar diz qual loja desliga", () => {
   const air = read("components/settings/storefront/home/use-air-switch.ts");
-  assert.match(air, /updateBrand\(token, brand\.id, \{ isActive \}/);
-  assert.match(air, /if \(brand\) void setBrandLive\(false\);\s+else engine\.update\.mutate\(\{ enabled: false \}\)/);
+  // O PATCH leva so a marca. O iFood vem depois, se ele gravou: dentro do recibo,
+  // o parceiro lento estourava a transacao e a marca voltava a ficar ligada.
+  assert.match(air, /updateBrand\(token, brand\.id, \{ isActive \}, options\)/);
+  assert.match(
+    air,
+    /if \(!saved\) return false;[\s\S]*if \(stores\.length && \(isActive \|\| closeIfood\)\) \{\s+await callPartnerStores\(brand\.id, stores, !isActive, cycle\);/,
+  );
+  // Atualizar a lista troca o Inicio pela jornada: so depois das duas chamadas.
+  assert.match(
+    air,
+    /if \(await switchBrand\(brand, isActive, closeIfood\)\) \{\s+await client\.invalidateQueries\(\{ queryKey: \["storefront-brands"\] \}\);/,
+  );
+  // Marcas faz o mesmo gesto, sem uma segunda copia do fluxo.
+  const marcas = read("components/settings/storefront/panels/MarcasPanel.tsx");
+  assert.match(marcas, /const setBrandLive = useBrandLive\(command\);/);
+  assert.match(
+    marcas,
+    /if \(await setBrandLive\(brand, isActive, closeIfood\)\) await refresh\(\);/,
+  );
+  // O PATCH nao aceita mais fechar nem reabrir: sao rotas proprias.
+  const adminApi = read("lib/storefront-admin-api.ts");
+  assert.doesNotMatch(adminApi, /closePartnerStores|reopenPartnerStores/);
+  assert.match(adminApi, /partner-stores\/close/);
+  assert.match(adminApi, /partner-stores\/reopen/);
+  assert.match(air, /setClosePartners\(true\);\s+setAsking\(true\);/);
+  assert.match(
+    air,
+    /const closeIfood = override\?\.closeIfood \?\? \(asking && closePartners\);/,
+  );
+  // Situacao pergunta com a caixa dela e manda a resposta para a chave.
+  const situacao = read(
+    "components/settings/storefront/panels/SituacaoPanel.tsx",
+  );
+  assert.match(situacao, /air\.confirmOff\(\{ closeIfood: air\.closePartners \}\)/);
+  assert.match(situacao, /onAsk: \(\) => air\.setClosePartners\(true\)/);
+  assert.match(situacao, /shell\.brand\.closeIfood/);
+  assert.match(air, /if \(brand\) void setBrandLive\(false, closeIfood\);\s+else engine\.update\.mutate\(\{ enabled: false \}\)/);
   const labels = read("components/settings/storefront/home/AirSwitch.tsx");
   assert.match(labels, /shell\.brand\.airBrand/);
   assert.match(labels, /shell\.brand\.confirmOffAll/);
+  assert.match(labels, /checked=\{air\.closePartners\}/);
+  assert.match(labels, /shell\.brand\.ifoodNotClosed/);
+  // A nota traz o botao de repetir nas quatro telas: AirNotes (Inicio, jornada,
+  // Situacao) e BrandPartnerNotes (Marcas) passam pelo mesmo componente.
+  assert.match(labels, /<PartnerOutcomeNotes brandId=\{air\.brandId\}/);
+  assert.match(labels, /<PartnerOutcomeNotes\s+brandId=\{brandId\}/);
+  assert.match(labels, /<PartnerRetry brandId=\{brandId\} outcome=\{outcome\} \/>/);
+  assert.match(labels, /shell\.brand\.ifoodStillPaused/);
+  assert.match(
+    read("components/settings/storefront/home/JourneyBoard.tsx"),
+    /<AirNotes air=\{air\} \/>/,
+  );
+  assert.match(
+    read("components/settings/storefront/panels/SituacaoPanel.tsx"),
+    /<AirNotes air=\{air\} \/>/,
+  );
+  assert.match(
+    read("components/settings/storefront/panels/MarcasPanel.tsx"),
+    /<BrandPartnerNotes brandId=\{brand\.id\} \/>/,
+  );
+  // O mapa de tentativas continua por texto e so solta no sucesso: e por isso
+  // que o ciclo entra no texto (a prova do ciclo esta no teste comportamental).
+  const commandSource = read("components/settings/storefront-admin-command.ts");
+  assert.match(commandSource, /attempts\.current\.get\(key\)/);
+  assert.match(
+    commandSource,
+    /const value = await operation[\s\S]*attempts\.current\.delete\(key\);/,
+  );
+  // Os textos novos existem nos dois idiomas.
+  for (const locale of ["pt-BR", "en-US"]) {
+    const catalog = read(`i18n/locales/parts/${locale}.brands.ts`);
+    for (const key of [
+      "ifoodStillPaused",
+      "ifoodStillPausedOpen",
+      "ifoodNoAnswer",
+      "ifoodRetryClose",
+      "ifoodRetryReopen",
+    ]) {
+      assert.match(catalog, new RegExp(`\\b${key}:`), `${locale}.${key}`);
+    }
+  }
 });
 
 test("o que nasce dentro de uma marca leva a marca, e so oferece o cardapio dela", () => {
@@ -218,6 +334,26 @@ test("a chamada toca para qualquer marca e Ver pedidos abre a lista que mostra o
 test("trocar de marca com rascunho aberto pergunta antes", () => {
   assert.match(read("components/layout/BrandMenu.tsx"), /askBrandSwitch\(\(\) => lens\.selectBrand\(brandId\)\)/);
   assert.match(read("components/settings/storefront/StorefrontShell.tsx"), /setBrandSwitchGuard\(/);
+  // No Cardapio e a mesma pergunta de sair do editor: ocupado nao troca, sujo pergunta.
+  const guard = read("components/menu/MenuNavigationGuard.tsx");
+  assert.match(guard, /useEffect\(\(\) => setBrandSwitchGuard\(request\), \[request\]\)/);
+  assert.match(guard, /if \(states\.some\(state => state\.busy\)\) return;\s+if \(states\.some\(state => state\.dirty\)\) setPending/);
+  // Depois da troca o editor da marca anterior fecha: descartar nao deixa rascunho aberto.
+  assert.match(
+    read("components/menu/MenuCenter.tsx"),
+    /updatePanel\(\(current\) =>\s+current\.mode === "detail" \? current : \{ mode: "detail", productId: null \},\s+\);\s+\}, \[draft, switchCount\]\)/,
+  );
+});
+
+test("a categoria escolhe em quais lojas aparece, com a principal como primeiro chip", () => {
+  const form = read("components/menu/CategoryForm.tsx");
+  assert.match(form, /\[\{ id: MAIN_STORE_ID, name: mainStoreName \}, \.\.\.brands\]/);
+  assert.match(form, /canChooseStores \? \{ brandIds, mainStoreHidden \} : \{\}/);
+  // A recusa do servidor vai para o formulario, nunca para a faixa do centro.
+  assert.match(form, /typeof saved === "object"\s+\? saved\.error/);
+  const center = read("components/menu/MenuCenter.tsx");
+  assert.match(center, /return \{ error: getMenuErrorMessage\(error\) \};/);
+  assert.match(center, /canChooseStores=\{canManageBrands\}/);
 });
 
 test("marca sem iFood nao mostra avaliacao nem checklist de outra loja", () => {

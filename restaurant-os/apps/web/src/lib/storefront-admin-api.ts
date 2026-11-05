@@ -30,6 +30,41 @@ import {
   type CouponQuery,
 } from "./api";
 
+/** Loja da marca no parceiro (hoje so o iFood), como o GET de marcas devolve. */
+export type StorefrontBrandPartnerStore = {
+  publicId: string;
+  displayName: string;
+  provider: string;
+};
+
+/** O que aconteceu com cada loja ao fechar (pausa de 7 dias) ou reabrir o iFood. */
+export type StorefrontBrandPartnerResult = StorefrontBrandPartnerStore & {
+  done: boolean;
+  /**
+   * Ate quando a loja fica pausada (ISO). Ao fechar, o fim da nossa pausa; ao
+   * reabrir, o maior fim das pausas que nao sao nossas. Null se nao ha ou nao se
+   * sabe.
+   */
+  until: string | null;
+  /** Segue pausada por uma pausa que nao e nossa, com ou sem data conhecida. */
+  pausedByOther: boolean;
+  /** Frase curta do servidor, pronta para a linha da loja; null sem resposta dele. */
+  error: string | null;
+};
+
+export type StorefrontBrandPartnerAnswer = {
+  partnerStores: StorefrontBrandPartnerResult[];
+};
+
+/*
+ * A marca como este chunk a conhece. `StorefrontBrand` (pacote de entrada, pela
+ * lente) nao traz as lojas do parceiro: elas so interessam aqui, e tipa-las
+ * aqui nao custa um byte na entrada.
+ */
+export type StorefrontBrandWithPartners = StorefrontBrand & {
+  partnerStores?: StorefrontBrandPartnerStore[];
+};
+
 /** Importar somente nas secoes sob demanda de Loja publica (A2/A3).
  * O cliente compartilhado conserva os mesmos cookies, CSRF, MFA e UUID por comando.
  * Os editores de conta e QR nao devem persistir respostas privadas nem tokens de QR.
@@ -87,7 +122,7 @@ export const storefrontAdminApi = {
     );
   },
   brands(token: string, options: StorefrontAdminRequest = {}) {
-    return apiFetch<StorefrontBrand[]>("/v1/storefront/brands", {
+    return apiFetch<StorefrontBrandWithPartners[]>("/v1/storefront/brands", {
       ...options,
       token,
     });
@@ -110,9 +145,34 @@ export const storefrontAdminApi = {
     body: StorefrontBrandInput,
     options: StorefrontAdminRequest = {},
   ) {
-    return apiFetch<StorefrontBrand>(
+    return apiFetch<StorefrontBrandWithPartners>(
       `/v1/storefront/brands/${encodeURIComponent(id)}`,
       { ...options, token, method: "PATCH", body },
+    );
+  },
+  /*
+   * Fechar e reabrir o iFood da marca sao chamadas proprias, DEPOIS do
+   * `updateBrand`: o PATCH roda na transacao do recibo e nao pode esperar a rede
+   * do parceiro. A recusa de uma loja vem na linha dela, com status 200.
+   */
+  closeBrandPartnerStores(
+    token: string,
+    id: string,
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<StorefrontBrandPartnerAnswer>(
+      `/v1/storefront/brands/${encodeURIComponent(id)}/partner-stores/close`,
+      { ...options, token, method: "POST", body: {} },
+    );
+  },
+  reopenBrandPartnerStores(
+    token: string,
+    id: string,
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<StorefrontBrandPartnerAnswer>(
+      `/v1/storefront/brands/${encodeURIComponent(id)}/partner-stores/reopen`,
+      { ...options, token, method: "POST", body: {} },
     );
   },
   banners(token: string, options: StorefrontAdminRequest = {}) {

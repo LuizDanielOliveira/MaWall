@@ -4118,6 +4118,11 @@ model Category {
   /// de forma, exatamente como `Product.sortOrder` nasceu em `0`. Quem quiser
   /// destacar, marca.
   isFeatured Boolean  @default(false)
+  /// EM QUAIS LOJAS, A PRINCIPAL INCLUSA (05/11/2026). As marcas moram em
+  /// `CategoryBrand`; a loja principal vendia tudo, sem escolha. `true` tira a
+  /// categoria dela, na vitrine e no iFood. Nasce `false` em toda linha: nada
+  /// sai de loja nenhuma no dia da migracao.
+  mainStoreHidden Boolean @default(false)
   isActive   Boolean  @default(true)
   /// NOTA PUBLICA DA SECAO (Loja App v5, 29/09/2026) — a linha embaixo do
   /// titulo na vitrine ("Servidas com arroz e farofa", "Sextas apos 18h").

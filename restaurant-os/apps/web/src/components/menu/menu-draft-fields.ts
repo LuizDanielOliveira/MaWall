@@ -28,6 +28,7 @@ export type CategoryDraftFields = {
   publicNote: string;
   isFeatured: boolean;
   brandIds?: string[];
+  mainStoreHidden?: boolean;
 };
 
 /** Only editable values: writes happen with the gesture, never in an unmount effect. */

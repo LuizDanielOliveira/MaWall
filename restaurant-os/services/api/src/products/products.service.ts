@@ -218,6 +218,7 @@ export class ProductsService {
           select: {
             id: true,
             brands: { select: { brandId: true } },
+            mainStoreHidden: true,
             name: true,
             sortOrder: true,
             isActive: true,

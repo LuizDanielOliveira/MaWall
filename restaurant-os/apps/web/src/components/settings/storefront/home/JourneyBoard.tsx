@@ -13,6 +13,8 @@ import { useStorefrontEngine } from "../engine-context";
 import { useStorefrontShell } from "../shell-context";
 import { essentials, linkSignal, type Essential } from "../signals";
 import { useSignalInputs } from "../use-signals";
+import { AirNotes } from "./AirSwitch";
+import { useAirSwitch } from "./use-air-switch";
 import { JOURNEY_MINUTES, journeyStepLine, type StepLine } from "./home-model";
 import { Ring } from "./Ring";
 
@@ -32,6 +34,8 @@ export function JourneyBoard() {
   const engine = useStorefrontEngine();
   const shell = useStorefrontShell();
   const inputs = useSignalInputs();
+  // Desligar a marca cai aqui: e aqui que o dono le se o iFood fechou.
+  const air = useAirSwitch();
   const list = essentials(inputs);
   const done = list.filter((item) => item.done === true).length;
   const next =
@@ -64,6 +68,9 @@ export function JourneyBoard() {
               <BadgeCheck size={15} aria-hidden="true" />
               {t("storefrontV5.journey.progress", { done, total: list.length })}
             </span>
+          </div>
+          <div className="sfx-jhero__notes">
+            <AirNotes air={air} />
           </div>
         </div>
         <div className="sfx-jhero__cta">

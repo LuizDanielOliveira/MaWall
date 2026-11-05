@@ -243,6 +243,8 @@ test("os clientes sob demanda da Central tambem so chamam rotas que o servidor d
     "../components/delivery/run-receipt/run-receipt-api.ts",
     // "Renovar todas desta conta": so o console da plataforma chama a rota.
     "../components/platform/PlatformTenantIfoodOrdersPanel.tsx",
+    // A Loja publica: inclui fechar e reabrir o iFood da marca.
+    "./storefront-admin-api.ts",
   ];
   /*
    * UMA CHAMADA NAO E ANALISAVEL, com o motivo: o recibo le `${base(source)}
@@ -279,6 +281,38 @@ test("os clientes sob demanda da Central tambem so chamam rotas que o servidor d
   // resolucao) e a correcao do destino (4.6) estao entre elas.
   assert.ok(total >= 6, `so ${total} chamadas nos clientes sob demanda`);
   assert.deepEqual([...orfas].sort(), []);
+});
+
+/*
+ * FECHAR E REABRIR O IFOOD DA MARCA: o painel chama rotas proprias, depois do
+ * PATCH. Nomeadas para que sumir uma do cliente (e nao so do servidor) reprove:
+ * sem a chamada, a marca desliga e o iFood dela continua vendendo, sem erro.
+ */
+test("fechar e reabrir o iFood da marca chamam rotas que o servidor declara", async () => {
+  const rotas = new Set(
+    (await rotasDoServidor(raizServidor)).map(
+      (rota) => `${rota.verbo} ${esqueleto(rota.caminho)}`,
+    ),
+  );
+  const chamadas = new Set(
+    chamadasDoCliente(
+      await readFile(
+        new URL("./storefront-admin-api.ts", import.meta.url),
+        "utf8",
+      ),
+    ).map(
+      (chamada) =>
+        `${chamada.verbo} ${esqueleto(chamada.caminho.split("?")[0])}`,
+    ),
+  );
+  for (const rota of [
+    "PATCH v1/storefront/brands/*",
+    "POST v1/storefront/brands/*/partner-stores/close",
+    "POST v1/storefront/brands/*/partner-stores/reopen",
+  ]) {
+    assert.ok(rotas.has(rota), `o servidor nao declara ${rota}`);
+    assert.ok(chamadas.has(rota), `o cliente nao chama ${rota}`);
+  }
 });
 
 /*

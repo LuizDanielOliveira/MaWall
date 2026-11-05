@@ -533,7 +533,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `POST /platform/tenants/:tenantId/integrations/ifood-production-grants/renew-all`,
   // `execution: 'domain'` justificada em `CRITICAL_COMMAND_ROUTES`. Medido:
   // 431 + 1 = 432, 339 + 1 = 340; sha repinado.
-  total: 432,
+  // +2 em `total` e `required` (05/11/2026): fechar e reabrir o iFood de uma
+  // marca, `POST /v1/storefront/brands/:id/partner-stores/close` e `.../reopen`,
+  // `execution: 'domain'` justificada em `CRITICAL_COMMAND_ROUTES`. Medido:
+  // 432 + 2 = 434, 340 + 2 = 342; sha repinado.
+  total: 434,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -594,11 +598,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // PagBank Connect (31/10/2026): +3 required (desvincular, dados do titular,
   // escolha por metodo) e +2 skips (link READ_ONLY_POST, webhook
   // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
-  required: 340,
+  required: 342,
   explicitSkip: 92,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '305e543bdefb14bee6eb6e5a38d54efbe9c1ae137caaf18d85f4c3490ff4b9af',
+  sha256: '47d9780efccc5ef01812c57019536f1aedfa90a6ef3152c1f08f8b90316deb9f',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -970,6 +974,13 @@ const CRITICAL_COMMAND_ROUTES = {
     'channel-merchant.create-interruption',
   'PUT /integrations/connections/:publicId/merchant/opening-hours':
     'channel-merchant.save-opening-hours',
+  // Fechar e reabrir o iFood de uma marca (05/11/2026): a mesma pausa de cima,
+  // uma por loja, inline. Dentro do recibo do PATCH, o iFood lento estourava a
+  // transacao, a marca voltava a ficar ligada e a pausa de 7 dias ficava la.
+  'POST /v1/storefront/brands/:id/partner-stores/close':
+    'storefront-brand.partner-stores-close',
+  'POST /v1/storefront/brands/:id/partner-stores/reopen':
+    'storefront-brand.partner-stores-reopen',
 } as const;
 
 const MANDATED_OPERATIONAL_CONTROLLERS = new Set([

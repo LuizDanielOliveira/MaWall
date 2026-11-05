@@ -9,7 +9,12 @@ import {
   type StoreOpenState,
 } from './branch-opening-hours';
 
-export type PublicStoreScope = { tenantId: string; branchId: string };
+export type PublicStoreScope = {
+  tenantId: string;
+  branchId: string;
+  /** Marca desligada com pedido aberto: ver `PublicStoreResolverService`. */
+  brandClosed?: boolean;
+};
 
 /** O que a rota anonima devolve. Tres chaves, e o `reason` e enum fechado. */
 export const PUBLIC_STORE_STATUS_FRESHNESS_MS = 25_000;
@@ -147,6 +152,7 @@ export async function readStoreOpenInput(
     })),
     pausedUntil: settings?.publicStorePausedUntil ?? null,
     hasOpenShift,
+    ...(scope.brandClosed ? { brandClosed: true } : {}),
   };
 }
 

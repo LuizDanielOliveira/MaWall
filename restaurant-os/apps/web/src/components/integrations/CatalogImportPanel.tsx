@@ -20,6 +20,7 @@ import {
   type CatalogImportBlocker,
   type CatalogImportItemPlan,
   type CatalogImportOutcome,
+  type CatalogImportPlan,
   type CatalogImportResult,
   type IntegrationConnection,
 } from "../../lib/api";
@@ -40,6 +41,57 @@ import {
 import { canRunIntegrationOperations } from "../../lib/integration-ui";
 import { dashboardSectionPath } from "../../lib/dashboard-route";
 import { formatCurrency, formatTime } from "../../ui/formatters";
+
+/** Dois nomes cabem em 2 linhas a 360 px; o resto vira "+N" e fica no `title`. */
+const MAX_NAMED_SKIPPED_OPTIONS = 2;
+
+/**
+ * Opcoes do parceiro que nao entram porque o grupo tambem serve a outra loja.
+ *
+ * O motivo sai uma vez so, fora das linhas de grupo: a frase inteira numa linha
+ * so mede 3 linhas a 360 px, na fonte real, e aviso aqui cabe em 2.
+ */
+function SkippedSharedOptions({
+  rows,
+}: {
+  rows: CatalogImportPlan["skippedSharedOptions"];
+}) {
+  const { t } = useTranslation();
+  if (!rows?.length) return null;
+
+  const namesByGroup = new Map<string, string[]>();
+  for (const { groupName, optionName } of rows) {
+    const names = namesByGroup.get(groupName) ?? [];
+    if (!names.includes(optionName)) names.push(optionName);
+    namesByGroup.set(groupName, names);
+  }
+
+  return (
+    <div className="catalog-import__band">
+      <AlertTriangle size={15} />
+      <div>
+        {[...namesByGroup].map(([group, names]) => {
+          const hidden = names.length - MAX_NAMED_SKIPPED_OPTIONS;
+          const named = names.slice(0, MAX_NAMED_SKIPPED_OPTIONS).join(", ");
+          return (
+            <span key={group} title={names.join(", ")}>
+              {t("integrations.center.import.skippedSharedOption", {
+                count: names.length,
+                group,
+                options: hidden > 0 ? `${named} +${hidden}` : named,
+              })}
+            </span>
+          );
+        })}
+        <span>
+          {t("integrations.center.import.skippedSharedWhy", {
+            count: namesByGroup.size,
+          })}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Espelho do cardapio do parceiro para o nosso.
@@ -365,6 +417,8 @@ export function CatalogImportPanel({
               </div>
             </div>
           ) : null}
+
+          <SkippedSharedOptions rows={data.plan.skippedSharedOptions} />
 
           {planExpired && (
             <div className="catalog-import__band is-blocker">

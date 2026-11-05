@@ -6,6 +6,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
@@ -18,6 +19,17 @@ import { CategoriesService } from './categories.service';
 import { CategoryQueryDto } from './dto/category-query.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
+
+type PermissionedRequest = { authUser?: { permissions: string[] } };
+
+/**
+ * Mudar em quais lojas a categoria aparece muda o que cada loja vende: e decisao
+ * de quem gerencia a filial, nao de quem so edita o cardapio. A permissao mora em
+ * `authUser` (o JWT nao a carrega), por isso a pergunta e feita aqui.
+ */
+function canChooseStores(request: PermissionedRequest) {
+  return request.authUser?.permissions.includes('branch.manage') === true;
+}
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @RequireTransactionalMutations('category')
@@ -39,8 +51,14 @@ export class CategoriesController {
 
   @RequirePermissions('product.manage')
   @Post()
-  create(@CurrentUser() user: JwtPayload, @Body() dto: CreateCategoryDto) {
-    return this.categoriesService.create(user, dto);
+  create(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: CreateCategoryDto,
+    @Req() request: PermissionedRequest,
+  ) {
+    return this.categoriesService.create(user, dto, {
+      canChooseStores: canChooseStores(request),
+    });
   }
 
   @RequirePermissions('product.manage')
@@ -49,7 +67,10 @@ export class CategoriesController {
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: UpdateCategoryDto,
+    @Req() request: PermissionedRequest,
   ) {
-    return this.categoriesService.update(user, id, dto);
+    return this.categoriesService.update(user, id, dto, {
+      canChooseStores: canChooseStores(request),
+    });
   }
 }

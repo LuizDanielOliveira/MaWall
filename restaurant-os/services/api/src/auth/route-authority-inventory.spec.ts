@@ -1188,6 +1188,9 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /v1/storefront/accounts/:id/sessions/revoke | customer.manage',
   'POST /v1/storefront/banners | branch.manage',
   'POST /v1/storefront/brands | branch.manage',
+  // Fechar e reabrir o iFood da marca: mesma autoridade de ligar e desligar ela.
+  'POST /v1/storefront/brands/:id/partner-stores/close | branch.manage',
+  'POST /v1/storefront/brands/:id/partner-stores/reopen | branch.manage',
   'POST /v1/storefront/coupons | branch.manage',
   'POST /v1/storefront/loyalty/rewards | tenant.manage',
   'POST /v1/storefront/orders/:id/accept | order.create',

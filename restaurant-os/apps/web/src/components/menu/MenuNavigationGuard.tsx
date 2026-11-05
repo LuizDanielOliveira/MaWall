@@ -1,6 +1,7 @@
-import { useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { setBrandSwitchGuard } from "../../lib/brand-switch-guard";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { useWorkspaceNavigationGuard } from "../../ui/use-workspace-navigation-guard";
 
@@ -30,6 +31,9 @@ function NavigationProvider({ children }: { children: ReactNode }) {
     () => [...guards.current].some(read => read().dirty || read().busy),
     request,
   );
+  // Trocar de marca (inclusive para "Todas") e sair do editor: a mesma pergunta,
+  // e com editor salvando a troca nem acontece. O registro some com o provedor.
+  useEffect(() => setBrandSwitchGuard(request), [request]);
   return <Context.Provider value={{ request, register, hasOtherChanges: read => [...guards.current].some(candidate => candidate !== read && (candidate().dirty || candidate().busy)) }}>
     {children}
     {pending && <DiscardDialog

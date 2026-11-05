@@ -81,7 +81,14 @@ test("the shell never shows a floating toast, never a raw checkbox switch and ne
   for (const path of sources) {
     const source = read(path);
     assert.doesNotMatch(source, /\btoast\.|useToast/, `${path}: aviso flutuante`);
-    assert.doesNotMatch(source, /type="checkbox"/, `${path}: checkbox cru (o switch e o Toggle do design system)`);
+    // A caixa "fechar tambem no iFood" nao e interruptor: e uma escolha dentro da
+    // pergunta de desligar, ja marcada (decisao do dono), e o design system nao
+    // tem caixa. So as duas perguntas passam; qualquer outro checkbox cru reprova.
+    const semCaixaDaPergunta = source.replace(
+      /<label className="sfx-(?:airconfirm|confirm)__opt">\s*<input\s+type="checkbox"/g,
+      "",
+    );
+    assert.doesNotMatch(semCaixaDaPergunta, /type="checkbox"/, `${path}: checkbox cru (o switch e o Toggle do design system)`);
     assert.doesNotMatch(source, /["'`]#[0-9a-fA-F]{3,8}["'`]/, `${path}: hex no componente`);
   }
   const engine = read(join(here, "..", "components", "settings", "StorefrontPanel.tsx"));

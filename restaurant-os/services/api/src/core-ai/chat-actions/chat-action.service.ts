@@ -112,6 +112,15 @@ export type PrepareContext = Readonly<{
   regionalization: Regionalization;
 }>;
 
+/**
+ * A marca ativa do painel, honrada SO por `prepare`: a categoria nova nasce
+ * nela, e o casamento por nome so ve as categorias dela. A comparacao e a
+ * confirmacao leem o cardapio inteiro de proposito — o hash do retrato
+ * (`dishSnapshotHash`) precisa bater entre as duas, e um recorte de um lado so
+ * o quebraria.
+ */
+type BrandScope = Readonly<{ brandId?: string | null }>;
+
 type ActionResult = Readonly<{
   mensagem: string;
   link: string;
@@ -149,7 +158,7 @@ export class ChatActionService {
   }
 
   async prepare(
-    ctx: PrepareContext,
+    ctx: PrepareContext & BrandScope,
     tool: string,
     input: Readonly<Record<string, unknown>>,
   ) {
@@ -546,7 +555,7 @@ export class ChatActionService {
   }
 
   private async draft(
-    ctx: PrepareContext,
+    ctx: PrepareContext & BrandScope,
     tool: string,
     input: Readonly<Record<string, unknown>>,
   ): Promise<DraftResult> {
@@ -555,6 +564,10 @@ export class ChatActionService {
       tenantId: ctx.tenantId,
       branchId: ctx.branchId,
       regionalization: ctx.regionalization,
+      brandId: ctx.brandId ?? null,
+      // "Em quais lojas" a categoria nova aparece e de quem gerencia a filial
+      // — a mesma regra da tela de categorias (`CategoriesService.create`).
+      canChooseStores: ctx.permissions.includes('branch.manage'),
     };
     switch (tool) {
       case 'prepare_create_dish':
@@ -768,7 +781,7 @@ export class ChatActionService {
       throw new ConflictException('Esta ação já está sendo confirmada.');
     }
 
-    const result = await this.execute(user, action);
+    const result = await this.execute(user, action, permissions);
     await this.prisma.aiChatAction.updateMany({
       where: { id, tenantId: user.tenantId, branchId },
       data: {
@@ -857,6 +870,7 @@ export class ChatActionService {
   private async execute(
     user: JwtPayload,
     action: AiChatAction,
+    permissions: readonly string[],
   ): Promise<ActionResult> {
     switch (action.actionKey as ChatActionKey) {
       case 'menu.create_dish': {
@@ -876,9 +890,22 @@ export class ChatActionService {
         }
         let categoryId = payload.categoryId;
         if (payload.createCategoryName) {
-          const category = await this.categories.create(user, {
-            name: payload.createCategoryName,
-          });
+          // Com marca, a categoria nasce so nela e fora da loja principal; a
+          // escolha de lojas e de quem CLICA, como toda permissao daqui. Sem
+          // marca, a chamada e a mesma de sempre.
+          const category = payload.brandId
+            ? await this.categories.create(
+                user,
+                {
+                  name: payload.createCategoryName,
+                  brandIds: [payload.brandId],
+                  mainStoreHidden: true,
+                },
+                { canChooseStores: permissions.includes('branch.manage') },
+              )
+            : await this.categories.create(user, {
+                name: payload.createCategoryName,
+              });
           categoryId = category.id;
         }
         const product = await this.products.create(user, {
@@ -962,10 +989,18 @@ export function requiredPermissions(
   action: Pick<AiChatAction, 'actionKey' | 'payload'>,
 ): string[] {
   switch (action.actionKey as ChatActionKey) {
-    case 'menu.create_dish':
-      return (action.payload as unknown as CreateDishPayload).recipe.length > 0
-        ? ['product.manage', 'inventory.manage']
-        : ['product.manage'];
+    case 'menu.create_dish': {
+      const payload = action.payload as unknown as CreateDishPayload;
+      return [
+        'product.manage',
+        ...(payload.recipe.length > 0 ? ['inventory.manage'] : []),
+        // Categoria nova dentro de uma marca e "em quais lojas": de quem
+        // gerencia a filial. Sem isto o clique daria 403 la no cadastro.
+        ...(payload.createCategoryName && payload.brandId
+          ? ['branch.manage']
+          : []),
+      ];
+    }
     case 'menu.update_dish':
       return ['product.manage'];
     case 'settings.update':

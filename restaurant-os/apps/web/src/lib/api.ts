@@ -2429,6 +2429,12 @@ export type CatalogImportPlan = {
   items: CatalogImportItemPlan[];
   /** Categorias de outra loja que passam a aparecer na marca desta conexao. */
   sharedCategories?: Array<{ localCategoryId: string; name: string }>;
+  /** Opcoes do parceiro que nao entram: o grupo tambem serve a outra loja. */
+  skippedSharedOptions?: Array<{
+    groupName: string;
+    optionName: string;
+    itemName: string;
+  }>;
   /** Existem aqui e nao no parceiro. Apontados, nunca apagados nem publicados. */
   localOnly: Array<{
     localProductId: string;
@@ -3755,6 +3761,8 @@ export type User = {
 
 export type Category = {
   brands?: Array<{ brandId: string }>;
+  /** Tirada da loja principal: so vende nas marcas ligadas. */
+  mainStoreHidden?: boolean;
   publicNote?: string | null;
   isFeatured?: boolean;
   id: string;
@@ -11625,6 +11633,7 @@ export const api = {
     body: {
       question: string;
       conversationId?: string;
+      brandId?: string;
       clientRequestId: string;
     },
     signal?: AbortSignal,

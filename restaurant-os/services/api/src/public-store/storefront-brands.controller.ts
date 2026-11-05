@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -13,6 +14,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
+import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import {
   CreateStorefrontBrandDto,
@@ -53,5 +55,43 @@ export class StorefrontBrandsController {
     @Body() dto: UpdateStorefrontBrandDto,
   ) {
     return this.brands.update(user, id, dto);
+  }
+
+  /*
+   * FECHAR E REABRIR O IFOOD DA MARCA: rotas proprias, fora do recibo da classe.
+   *
+   * `@RequireTransactionalMutations` abre uma transacao com teto de 30 s em volta
+   * do handler. Sao chamadas inline ao provedor, uma por loja, e nao podem
+   * segurar essa transacao esperando a rede: com o iFood lento ela estourava, a
+   * marca voltava a ficar ligada, a auditoria sumia e a pausa de 7 dias ficava
+   * la. Por isso `execution: 'domain'`, a politica de metodo que vence o lote da
+   * classe, e a marca ja esta gravada (pelo PATCH) quando a rede entra em jogo.
+   * A recusa do parceiro vem na linha da loja, nao no status.
+   */
+  @Throttle({ default: { limit: 30, ttl: 600_000 } })
+  @RequireIdempotency({
+    scope: 'storefront-brand.partner-stores-close',
+    execution: 'domain',
+  })
+  @RequirePermissions('branch.manage')
+  @Post(':id/partner-stores/close')
+  @HttpCode(200)
+  closePartnerStores(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.brands.closePartnerStores(user, id);
+  }
+
+  @Throttle({ default: { limit: 30, ttl: 600_000 } })
+  @RequireIdempotency({
+    scope: 'storefront-brand.partner-stores-reopen',
+    execution: 'domain',
+  })
+  @RequirePermissions('branch.manage')
+  @Post(':id/partner-stores/reopen')
+  @HttpCode(200)
+  reopenPartnerStores(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ) {
+    return this.brands.reopenPartnerStores(user, id);
   }
 }

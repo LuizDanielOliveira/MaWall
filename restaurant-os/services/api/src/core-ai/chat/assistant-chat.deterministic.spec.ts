@@ -1538,6 +1538,39 @@ describe('AssistantChatService: acao preparada para a pessoa confirmar', () => {
     expect(chatActions.confirm).not.toHaveBeenCalled();
   });
 
+  it('a marca ativa do painel chega ao rascunho: a categoria nova nasce nela', async () => {
+    const chatActions = {
+      enabled: () => true,
+      prepare: jest.fn().mockResolvedValue({
+        ref: `action:${card.id}`,
+        status: 'pronto_para_confirmar',
+        titulo: card.titulo,
+        linhas: card.linhas,
+        avisos: [],
+      }),
+      cards: jest.fn().mockResolvedValue([card]),
+      confirm: jest.fn(),
+    };
+    const h = makeService({
+      providerEnabled: true,
+      responses: responses(),
+      chatActions,
+    });
+
+    await h.service.ask({
+      ...ownerInput(),
+      brandId: '22222222-2222-4222-8222-222222222222',
+    });
+
+    expect(chatActions.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        brandId: '22222222-2222-4222-8222-222222222222',
+      }),
+      'prepare_create_dish',
+      prepareCall.arguments,
+    );
+  });
+
   it('o prato no resultado do cardapio chega ao modelo inteiro (escopo de catalogo)', async () => {
     const updateCall = {
       type: 'tool_call' as const,

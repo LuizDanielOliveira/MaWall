@@ -213,6 +213,11 @@ export interface AssistantChatInput {
   subjectId: string;
   question: string;
   conversationId?: string;
+  /**
+   * A marca ativa do painel. So `prepare_create_dish` a honra: a categoria
+   * nova nasce nela e o casamento por nome so ve as categorias dela.
+   */
+  brandId?: string;
   clientRequestId: string;
   requestId: string;
   idempotencyKey: string;
@@ -865,6 +870,9 @@ export class AssistantChatService {
       permissions,
     } = input;
     const question = redactAiText(input.question).slice(0, 1000);
+    // Lida aqui, antes do laco de ferramentas: la dentro `input` passa a ser
+    // o argumento da ferramenta, nao a pergunta.
+    const brandId = input.brandId ?? null;
     // Sem AI_MODE=confirm as ferramentas de preparar acao nem aparecem. A
     // pesquisa na web so entra quando a instalacao permite E a pessoa pediu.
     const actionsEnabled = this.chatActions?.enabled() ?? false;
@@ -1729,6 +1737,7 @@ export class AssistantChatService {
                     conversationId: conversation.id,
                     permissions,
                     regionalization,
+                    brandId,
                   },
                   name,
                   input,

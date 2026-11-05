@@ -1076,8 +1076,9 @@ export class PublicOrderService {
       agora,
       publicScheduleOf(settings),
     );
+    // Marca desligada nao aceita pedido nem para depois: nao se sabe se volta.
     const agendadoParaJanelaFutura =
-      scheduledFor !== null && horario.windows.length > 0;
+      scheduledFor !== null && horario.windows.length > 0 && !store.brandClosed;
     if (!abertura.open && !agendadoParaJanelaFutura) {
       throw storeClosed(storeClosedMessage(abertura, horario.timezone, agora));
     }
@@ -2203,6 +2204,7 @@ export class PublicOrderService {
       const agendadoNoCommit = normalizarAgendamento(data.scheduledFor);
       const janelaAindaAceita =
         agendadoNoCommit !== null &&
+        !store.brandClosed &&
         commitInput.windows.length > 0 &&
         scheduleAcceptsAt(commitInput, agendadoNoCommit);
       if (!commitState.open && !janelaAindaAceita) {

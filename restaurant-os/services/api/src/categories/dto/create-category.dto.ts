@@ -25,6 +25,11 @@ export class CreateCategoryDto {
   @IsString({ each: true })
   brandIds?: string[];
 
+  /** Tira a categoria da loja principal. Exige ao menos uma marca. */
+  @IsOptional()
+  @IsBoolean()
+  mainStoreHidden?: boolean;
+
   @IsString()
   @MinLength(2)
   name!: string;

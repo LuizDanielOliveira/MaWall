@@ -14,6 +14,8 @@ import { StoreMediaField } from "../../../../ui/components/StoreMediaField";
 import { useStorefrontCommand } from "../../storefront-admin-command";
 import { useStorefrontEngine } from "../engine-context";
 import { PanelHostContext, usePanelChrome } from "../panel-chrome";
+import { BrandPartnerNotes } from "../home/AirSwitch";
+import { brandPartnerStores, useBrandLive } from "../home/use-air-switch";
 import { PanelNote, SwitchRow } from "../panel-kit";
 import { previewBus } from "../preview-bus";
 import { storefrontLink } from "../slug";
@@ -70,6 +72,7 @@ export function MarcasPanel() {
   const engine = useStorefrontEngine();
   const client = useQueryClient();
   const command = useStorefrontCommand(engine.token);
+  const setBrandLive = useBrandLive(command);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [initial, setInitial] = useState<Draft>(EMPTY_DRAFT);
@@ -169,13 +172,13 @@ export function MarcasPanel() {
     }
   }
 
-  async function toggle(brand: StorefrontBrand, isActive: boolean) {
-    const saved = await command.run(
-      `brand:${brand.id}:active:${isActive}`,
-      (token, options) =>
-        api.updateBrand(token, brand.id, { isActive }, options),
-    );
-    if (saved) await refresh();
+  async function toggle(
+    brand: StorefrontBrand,
+    isActive: boolean,
+    closeIfood: boolean,
+  ) {
+    // O mesmo gesto da chave do Inicio: primeiro a marca, depois o iFood.
+    if (await setBrandLive(brand, isActive, closeIfood)) await refresh();
   }
 
   // Quem publica limpa no desmonte: nenhum rascunho sobrevive ao painel.
@@ -526,14 +529,14 @@ export function MarcasPanel() {
                     <Pencil size={16} aria-hidden="true" />
                   </button>
                   <div className="sfx-brand__switch">
-                    <SwitchRow
-                      label={t("storefrontV5.ops.marcas.activeNamed", {
-                        name: brand.name,
-                      })}
-                      checked={brand.isActive}
+                    <BrandLiveSwitch
+                      brand={brand}
                       disabled={disabled}
-                      onChange={(next) => void toggle(brand, next)}
+                      onToggle={(next, closeIfood) =>
+                        void toggle(brand, next, closeIfood)
+                      }
                     />
+                    <BrandPartnerNotes brandId={brand.id} />
                   </div>
                 </li>
               ))}
@@ -544,5 +547,47 @@ export function MarcasPanel() {
         ) : null}
       </div>
     </div>
+  );
+}
+
+/**
+ * Desligar a marca aqui faz a mesma pergunta do Inicio e de Situacao, com a
+ * caixa do iFood ja marcada a cada vez (decisao do dono): por este caminho a
+ * marca saia do ar calada, e o iFood dela continuava vendendo.
+ */
+function BrandLiveSwitch({
+  brand,
+  disabled,
+  onToggle,
+}: {
+  brand: StorefrontBrand;
+  disabled: boolean;
+  onToggle: (isActive: boolean, closeIfood: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const [closePartners, setClosePartners] = useState(true);
+  const stores = brandPartnerStores(brand);
+  return (
+    <SwitchRow
+      label={t("storefrontV5.ops.marcas.activeNamed", { name: brand.name })}
+      checked={brand.isActive}
+      disabled={disabled}
+      onChange={(next) => onToggle(next, !next && closePartners)}
+      confirmOff={{
+        question: t("shell.brand.confirmOffBrand", { name: brand.name }),
+        keep: t("storefrontV5.shell.confirm.keep"),
+        confirm: t("storefrontV5.shell.confirm.turnOffStore"),
+        onAsk: () => setClosePartners(true),
+        option: stores.length
+          ? {
+              label: t("shell.brand.closeIfood", {
+                names: stores.map((store) => store.displayName).join(" · "),
+              }),
+              checked: closePartners,
+              onChange: setClosePartners,
+            }
+          : undefined,
+      }}
+    />
   );
 }

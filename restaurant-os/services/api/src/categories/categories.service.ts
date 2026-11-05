@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -15,6 +16,13 @@ import {
   beginFiscalConfigurationChange,
   recordFiscalConfigurationChange,
 } from '../fiscal/fiscal-configuration';
+
+const STORES_FORBIDDEN =
+  'Só quem gerencia a filial escolhe em quais lojas a categoria aparece.';
+const NO_STORE =
+  'Escolha ao menos uma loja. Para tirar de todas, desative a categoria.';
+
+type CategoryAccess = { canChooseStores?: boolean };
 
 @Injectable()
 export class CategoriesService {
@@ -59,6 +67,7 @@ export class CategoriesService {
         tenantId: true,
         branchId: true,
         brands: { select: { brandId: true } },
+        mainStoreHidden: true,
         name: true,
         sortOrder: true,
         // Sai na listagem porque é o que a tela usa para mostrar o estado do
@@ -166,9 +175,24 @@ export class CategoriesService {
     );
   }
 
-  async create(user: JwtPayload, dto: CreateCategoryDto) {
+  async create(
+    user: JwtPayload,
+    dto: CreateCategoryDto,
+    access: CategoryAccess = {},
+  ) {
     const branchId = this.getBranchId(user);
     const name = dto.name.trim();
+    const mainStoreHidden = dto.mainStoreHidden === true;
+    if (
+      (dto.brandIds?.length || mainStoreHidden) &&
+      !access.canChooseStores &&
+      !(await this.isDefaultStores(user.tenantId, branchId, dto))
+    ) {
+      throw new ForbiddenException(STORES_FORBIDDEN);
+    }
+    if (mainStoreHidden && !dto.brandIds?.length) {
+      throw new BadRequestException(NO_STORE);
+    }
 
     const duplicate = await this.prisma.category.findFirst({
       where: {
@@ -202,6 +226,7 @@ export class CategoriesService {
       name,
       sortOrder: dto.sortOrder ?? 0,
       isFeatured: dto.isFeatured ?? false,
+      mainStoreHidden,
       isActive: dto.isActive ?? true,
       // Loja App v5: a nota da secao na vitrine. Vazio vira `null`, nunca "".
       publicNote: dto.publicNote?.trim() || null,
@@ -234,7 +259,12 @@ export class CategoriesService {
     return category;
   }
 
-  async update(user: JwtPayload, id: string, dto: UpdateCategoryDto) {
+  async update(
+    user: JwtPayload,
+    id: string,
+    dto: UpdateCategoryDto,
+    access: CategoryAccess = {},
+  ) {
     const branchId = this.getBranchId(user);
 
     const current = await this.prisma.category.findFirst({
@@ -284,12 +314,22 @@ export class CategoriesService {
       dto.brandIds === undefined
         ? undefined
         : await this.ownBrandIds(user.tenantId, branchId, dto.brandIds);
+    const stores = await this.storeChange(user, id, current, dto, brandIds);
+    if (stores.changed && !access.canChooseStores) {
+      throw new ForbiddenException(STORES_FORBIDDEN);
+    }
+    if (stores.changed && stores.emptied) {
+      throw new BadRequestException(NO_STORE);
+    }
 
     const data: Prisma.CategoryUncheckedUpdateInput = {};
 
     if (name !== undefined) data.name = name;
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
     if (dto.isFeatured !== undefined) data.isFeatured = dto.isFeatured;
+    if (dto.mainStoreHidden !== undefined) {
+      data.mainStoreHidden = dto.mainStoreHidden;
+    }
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
     if (dto.publicNote !== undefined) {
       data.publicNote = dto.publicNote?.trim() || null;
@@ -300,7 +340,7 @@ export class CategoriesService {
       const publication = { actorId: user.sub, reason: 'CATEGORY_EDITED' };
       await beginFiscalConfigurationChange(tx, scope, publication);
       const updated = await tx.category.update({ where: { id }, data });
-      if (brandIds) {
+      if (brandIds && stores.linksChanged) {
         await tx.categoryBrand.deleteMany({
           where: { tenantId: user.tenantId, branchId, categoryId: id },
         });
@@ -325,6 +365,59 @@ export class CategoriesService {
     this.emitCategoryEvent(user, branchId, 'category.updated', category);
 
     return category;
+  }
+
+  /**
+   * "Todas as marcas e a principal" e o que toda categoria nova recebia antes
+   * de existir escolha: o formulario antigo (ainda em cache no navegador de
+   * quem nao recarregou) manda isso em toda criacao. Nao e uma escolha de
+   * loja, e nao exige a permissao.
+   */
+  private async isDefaultStores(
+    tenantId: string,
+    branchId: string,
+    dto: CreateCategoryDto,
+  ) {
+    if (dto.mainStoreHidden === true || !dto.brandIds?.length) return false;
+    const all = await this.prisma.brand.count({
+      where: { tenantId, branchId },
+    });
+    return all === new Set(dto.brandIds).size;
+  }
+
+  /**
+   * O formulario reenvia as lojas em todo salvamento: so conta como mudanca o
+   * que de fato muda, senao quem so renomeia a categoria seria barrado.
+   */
+  private async storeChange(
+    user: JwtPayload,
+    id: string,
+    current: { branchId: string; mainStoreHidden: boolean },
+    dto: UpdateCategoryDto,
+    brandIds: string[] | undefined,
+  ) {
+    if (brandIds === undefined && dto.mainStoreHidden === undefined) {
+      return { changed: false, linksChanged: false, emptied: false };
+    }
+    const links = await this.prisma.categoryBrand.findMany({
+      where: {
+        tenantId: user.tenantId,
+        branchId: current.branchId,
+        categoryId: id,
+      },
+      select: { brandId: true },
+    });
+    const before = new Set(links.map((link) => link.brandId));
+    const after = brandIds ?? [...before];
+    const linksChanged =
+      after.length !== before.size ||
+      after.some((brandId) => !before.has(brandId));
+    const hidden = dto.mainStoreHidden ?? current.mainStoreHidden;
+    return {
+      changed: linksChanged || hidden !== current.mainStoreHidden,
+      linksChanged,
+      emptied: hidden && after.length === 0,
+    };
   }
 
   private emitCategoryEvent(

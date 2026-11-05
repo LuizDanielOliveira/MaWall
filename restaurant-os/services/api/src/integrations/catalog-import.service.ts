@@ -470,6 +470,10 @@ export class CatalogImportService {
               name: category.name,
               sortOrder: category.sortOrder,
               isActive: true,
+              // Secao que nasce do iFood de uma marca e da marca: fora da loja
+              // principal, como o formulario e a Sinapse ja fazem. Sem marca
+              // nada muda.
+              mainStoreHidden: Boolean(params.brandId),
             },
             select: { id: true },
           });
@@ -489,9 +493,14 @@ export class CatalogImportService {
         }
 
         // ── Complementos ─────────────────────────────────────────────────
-        // Resolvidos por CHAVE DE NOME, uma unica vez para o cardapio inteiro:
-        // o mesmo grupo aparece em varios itens do parceiro e precisa nascer
-        // uma vez so. Fazer isto por item criaria "Ponto da carne" cinco vezes.
+        // Grupo NOVO e resolvido por CHAVE DE NOME, uma unica vez para o cardapio
+        // inteiro: ele aparece em varios itens do parceiro e precisa nascer uma
+        // vez so. Fazer isto por item criaria "Ponto da carne" cinco vezes.
+        //
+        // So plano CREATE le e escreve `groupIdByKey`: REUSE tem `localGroupId`,
+        // e deixa-lo entrar aqui faria o item novo cair no "Molhos" compartilhado
+        // que outro item acabou de reaproveitar, conforme a ordem do catalogo.
+        // Pelo mesmo motivo a opcao e chaveada pelo grupo, nunca pelo nome dele.
         const groupIdByKey = new Map<string, string>();
         const optionIdByKey = new Map<string, string>();
         let groupsCreated = 0;
@@ -522,12 +531,12 @@ export class CatalogImportService {
               });
               groupId = created.id;
               groupsCreated += 1;
+              groupIdByKey.set(key, groupId);
             }
-            groupIdByKey.set(key, groupId);
 
             let sortOrder = 0;
             for (const option of group.options) {
-              const optionKeyed = `${key}::${modifierKey(option.name)}`;
+              const optionKeyed = `${groupId}::${modifierKey(option.name)}`;
               const existingId =
                 option.localModifierId ?? optionIdByKey.get(optionKeyed);
               if (existingId) {
@@ -702,6 +711,9 @@ export class CatalogImportService {
 
           // ── Vinculo produto <-> grupos ─────────────────────────────────
           for (const group of item.groups) {
+            // Quem decide se o vinculo nasce e o plano: o grupo que o produto ja
+            // carrega nao recebe escrita nenhuma, nem a que nao mudaria nada.
+            if (!group.linkToProduct) continue;
             const groupId =
               group.localGroupId ?? groupIdByKey.get(modifierKey(group.name));
             if (!groupId) continue;
@@ -1025,7 +1037,8 @@ export class CatalogImportService {
     //
     // Com marca, casar so dentro dela duplicaria o que ja existe em outra loja
     // da mesma cozinha, e dividiria o estoque em dois produtos iguais. O recorte
-    // decide apenas o que a tela lista como "so aqui" (`inScope`).
+    // decide o que a tela lista como "so aqui" (`inScope`) e, nos grupos de
+    // complemento, qual deles o plano pode reaproveitar.
     const [categories, products, links, groups, modifiers, brandLinks] =
       await Promise.all([
         this.prisma.category.findMany({
@@ -1037,7 +1050,12 @@ export class CatalogImportService {
           // ela preview e import assinariam planos diferentes para o mesmo
           // cardapio — toda importacao honesta voltaria 409.
           orderBy: [{ name: 'asc' }, { id: 'asc' }],
-          select: { id: true, name: true, sortOrder: true },
+          select: {
+            id: true,
+            name: true,
+            sortOrder: true,
+            mainStoreHidden: true,
+          },
         }),
         this.prisma.product.findMany({
           where: {
@@ -1096,6 +1114,15 @@ export class CatalogImportService {
       ]);
     const brandCategoryIds =
       brandLinks && new Set(brandLinks.map((row) => row.categoryId));
+    // Sem marca a conexao e a loja principal, e o produto da categoria que o dono
+    // tirou dela em "Em quais lojas" fica fora do recorte. A categoria nao: fora
+    // do recorte ela entraria em `sharedCategories`, e reimportar desfaria essa
+    // decisao sozinho, a cada leitura.
+    const hiddenFromMainStore = new Set(
+      categories
+        .filter((category) => category.mainStoreHidden)
+        .map((category) => category.id),
+    );
 
     // Preco de canal DESTA conexao. Ler os de todas confundiria o preco da
     // outra conta do mesmo marketplace com o desta — e o plano deixaria de
@@ -1147,12 +1174,8 @@ export class CatalogImportService {
       groupIdsByProduct.set(link.productId, bucket);
     }
 
-    return {
-      categories: categories.map((category) => ({
-        ...category,
-        inScope: !brandCategoryIds || brandCategoryIds.has(category.id),
-      })),
-      products: products.map((product) => ({
+    const localProducts: LocalImportMenu['products'] = products.map(
+      (product) => ({
         id: product.id,
         name: product.name,
         description: product.description,
@@ -1160,17 +1183,47 @@ export class CatalogImportService {
         priceCents: product.priceCents,
         isActive: product.isActive,
         categoryId: product.categoryId,
-        inScope:
-          !brandCategoryIds ||
-          (product.categoryId !== null &&
-            brandCategoryIds.has(product.categoryId)),
+        // Produto sem categoria continua na principal e nao entra em marca
+        // nenhuma — o mesmo que a loja publica mostra.
+        inScope: brandCategoryIds
+          ? product.categoryId !== null &&
+            brandCategoryIds.has(product.categoryId)
+          : product.categoryId === null ||
+            !hiddenFromMainStore.has(product.categoryId),
         // `??` e nao `||`: zero e preco de canal VALIDO (brinde, campanha), e
         // `||` transformaria zero em "sem preco decidido" — a importacao
         // gravaria por cima de uma decisao que alguem tomou.
         channelPriceCents: channelPriceByProduct.get(product.id) ?? null,
         modifierGroupIds: groupIdsByProduct.get(product.id) ?? [],
         hasRecipe: withRecipe.has(product.id),
+      }),
+    );
+
+    // O grupo de complemento e da filial e se liga ao produto por vinculo. Ele
+    // esta no recorte da marca quando NENHUM produto vinculado esta fora dele;
+    // sem vinculo, esta (nada do que ele carrega aparece em outra loja). Sem
+    // marca, fica fora o grupo ligado a produto de categoria escondida da
+    // principal — mesma regra de `products[].inScope`, derivada dela e nao
+    // repetida.
+    const outOfScopeProductIds = new Set(
+      localProducts
+        .filter((product) => product.inScope === false)
+        .map((product) => product.id),
+    );
+    const outOfScopeGroupIds = new Set(
+      links
+        .filter((link) => outOfScopeProductIds.has(link.productId))
+        .map((link) => link.modifierGroupId),
+    );
+
+    return {
+      categories: categories.map((category) => ({
+        id: category.id,
+        name: category.name,
+        sortOrder: category.sortOrder,
+        inScope: !brandCategoryIds || brandCategoryIds.has(category.id),
       })),
+      products: localProducts,
       modifierGroups: groups.map((group) => ({
         id: group.id,
         name: group.name,
@@ -1178,6 +1231,7 @@ export class CatalogImportService {
         maxSelected: group.maxSelected,
         isRequired: group.isRequired,
         isActive: group.isActive,
+        inScope: !outOfScopeGroupIds.has(group.id),
         options: optionsByGroup.get(group.id) ?? [],
       })),
     };
@@ -1268,6 +1322,13 @@ export function importFingerprint(plan: CatalogImportPlan, catalogId: string) {
       (c) => ({ a: c.action, n: c.name, l: c.localCategoryId }),
     ),
     shared: plan.sharedCategories.map((c) => c.localCategoryId),
+    // O que fica de fora e parte do que o operador confirma: um produto que passa
+    // a perder uma opcao entre a revisao e o clique e outro plano.
+    skipped: plan.skippedSharedOptions.map((o) => ({
+      g: o.groupName,
+      o: o.optionName,
+      i: o.itemName,
+    })),
     items: sortedBy(plan.items, (i) => i.partnerItemId).map((i) => ({
       a: i.action,
       p: i.partnerItemId,
