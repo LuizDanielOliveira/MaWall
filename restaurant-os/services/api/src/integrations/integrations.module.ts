@@ -246,6 +246,9 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
     ReleaseCapabilityGuard,
     AdapterRegistryService,
     ChannelOrderReviewService,
+    // A central por loja (public-store) le o estado da loja no parceiro por
+    // aqui, com o cache e o escopo dele, em vez de falar com o adapter direto.
+    ChannelMerchantService,
     MenuStockService,
     IntegrationConnectionsService,
     IntegrationKillSwitchService,

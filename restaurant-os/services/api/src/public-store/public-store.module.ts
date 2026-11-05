@@ -50,6 +50,8 @@ import { PublicStoreVitrineService } from './public-store-vitrine.service';
 import { StorefrontBrandsController } from './storefront-brands.controller';
 import { BrandSeparationService } from './brand-separation.service';
 import { StorefrontBrandsService } from './storefront-brands.service';
+import { StorefrontStoresController } from './storefront-stores.controller';
+import { StorefrontStoresService } from './storefront-stores.service';
 import { StorefrontBannersController } from './storefront-banners.controller';
 import { StorefrontBannersService } from './storefront-banners.service';
 import { StorefrontStoriesController } from './storefront-stories.controller';
@@ -165,6 +167,7 @@ import { CouponRefusalsController } from './coupon-refusals.controller';
     PublicCatalogController,
     StorefrontBannersController,
     StorefrontBrandsController,
+    StorefrontStoresController,
     StorefrontStoriesController,
     // B3 (Loja App v5): a avaliacao pelo link, o resgate do clube (Bearer do
     // cliente por cima do PublicStoreGuard) e os dois lados do dono.
@@ -206,6 +209,7 @@ import { CouponRefusalsController } from './coupon-refusals.controller';
     StorefrontBannersService,
     StorefrontBrandsService,
     BrandSeparationService,
+    StorefrontStoresService,
     StorefrontStoriesService,
     PublicStoreGuard,
     PublicMenuService,

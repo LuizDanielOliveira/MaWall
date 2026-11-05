@@ -18,7 +18,7 @@ import {
   ShieldCheck,
   Store,
 } from "lucide-react";
-import { useState, type ComponentType, type ReactNode } from "react";
+import { Suspense, useState, type ComponentType, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -34,6 +34,7 @@ import {
 import { accessCheckRefusalCode } from "../../lib/integration-access-check";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { storefrontAdminApi } from "../../lib/storefront-admin-api";
+import { retryableLazyComponent } from "../../lib/retryable-lazy";
 import { IfoodPilotJourney } from "./IfoodPilotJourney";
 import { IntegrationReadinessPanel } from "./IntegrationReadinessPanel";
 import {
@@ -74,6 +75,16 @@ const emptyDraft: IntegrationWizardDraft = {
   brandId: "",
   commissionPercent: "",
 };
+
+/**
+ * A central por loja (um cartao por loja do parceiro) so entra quando existe
+ * conexao, por import(): a rota de Integracoes esta no teto de bytes.
+ */
+const StoresOverview = retryableLazyComponent(() =>
+  import("./StoresOverview").then(({ StoresOverview }) => ({
+    default: StoresOverview,
+  })),
+);
 
 // This surface prepares configuration only. It never mounts polling, replay,
 // catalog, finance, merchant-write or webhook hooks from the operational hub.
@@ -513,6 +524,16 @@ export function IntegrationSetupCenter({
         </section>
       )}
 
+      {!unavailable && !open && visibleConnections.length > 0 && (
+        <Suspense fallback={null}>
+          <StoresOverview
+            token={token}
+            canManage={canManageBrands}
+            brands={brands.data ?? []}
+            onOpenOperation={onOpenOperation}
+          />
+        </Suspense>
+      )}
       {!unavailable && !open && setupConnections.length > 0 && (
         <ul
           className="integration-setup-list"

@@ -16,13 +16,17 @@ import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { PrismaService } from '../database/prisma.service';
 import { AdapterRegistryService } from '../integrations/adapter-registry.service';
-import { normalizeInterruptions } from '../integrations/channel-merchant.service';
+import {
+  ChannelMerchantService,
+  normalizeInterruptions,
+} from '../integrations/channel-merchant.service';
 import {
   IntegrationAdapterError,
   type AdapterContext,
 } from '../integrations/contracts/integration-adapter';
 import { IntegrationConnectionsService } from '../integrations/integration-connections.service';
 import { IntegrationKillSwitchService } from '../integrations/integration-kill-switch.service';
+import type { BrandPauseDto } from './dto/stores.dto';
 import type {
   CreateStorefrontBrandDto,
   UpdateStorefrontBrandDto,
@@ -42,6 +46,8 @@ const BRAND_FIELDS = {
   isActive: true,
   ownMenuAt: true,
   ownStockAt: true,
+  publicPausedUntil: true,
+  publicPauseReason: true,
   createdAt: true,
 } as const;
 
@@ -58,6 +64,20 @@ export const BRAND_OFF_INTERRUPTION_DESCRIPTION = 'Marca desligada no MaWall';
  * para voltar, entao a pausa vai ate onde o iFood deixa; religar reabre antes.
  */
 export const BRAND_OFF_INTERRUPTION_MINUTES = 10_080;
+
+/**
+ * Motivo-base da pausa EXPLICITA ("volto em 40 min"), distinto do de desligar
+ * a marca: reabrir uma remove so as pausas dela. O motivo do dono, quando vem,
+ * entra depois dos dois pontos.
+ */
+export const BRAND_PAUSE_INTERRUPTION_DESCRIPTION = 'Pausa pelo MaWall';
+
+/** O que pausar/reabrir aceita alem das lojas: minutos e motivo-base. */
+type PauseOptions = {
+  minutes?: number;
+  description?: string;
+  reason?: string | null;
+};
 
 const STORES_CLOSED_ACTION = 'storefront.brand_partner_stores_closed';
 const STORES_REOPENED_ACTION = 'storefront.brand_partner_stores_reopened';
@@ -157,7 +177,8 @@ export class StorefrontBrandsService {
     /*
      * As lojas da marca no parceiro (iFood): desligar a marca pode pausa-las e
      * religar pode reabri-las. Sao as mesmas portas que `ChannelMerchantService`
-     * usa (ele nao e exportado pelo `IntegrationsModule`). Opcionais pelo
+     * usa (a central por loja o injeta exportado; aqui as portas cruas servem
+     * o fechar/reabrir de uma loja por vez). Opcionais pelo
      * motivo de sempre — os specs constroem este servico por posicao; sem
      * elas cada loja responde "indisponivel" na propria linha, nunca um
      * sucesso de mentira.
@@ -165,6 +186,11 @@ export class StorefrontBrandsService {
     @Optional() private readonly connections?: IntegrationConnectionsService,
     @Optional() private readonly adapters?: AdapterRegistryService,
     @Optional() private readonly killSwitch?: IntegrationKillSwitchService,
+    /**
+     * A central por loja le o parceiro por um cache curto; pausar/reabrir por
+     * aqui limpa a entrada da conexao, senao o cartao mostra a pausa velha.
+     */
+    @Optional() private readonly merchant?: ChannelMerchantService,
   ) {}
 
   async list(user: JwtPayload) {
@@ -417,6 +443,118 @@ export class StorefrontBrandsService {
     return { partnerStores: await this.unpauseStores(user, scope, id, stores) };
   }
 
+  /**
+   * `POST :id/pause`: "volto em 40 min" so nesta marca. Grava a pausa da loja
+   * publica da marca (por cima da pausa da filial, expira sozinha) e, por
+   * padrao, pausa o iFood dela pelos mesmos minutos. `minutes: 0` e o reabrir.
+   */
+  async pauseBrand(user: JwtPayload, id: string, dto: BrandPauseDto) {
+    const { scope, stores, isActive } = await this.brandStores(user, id);
+    // Marca desligada tem a pausa de 7 dias de "tirar do ar": pausar ou reabrir
+    // por aqui mexeria nela sem o dono saber.
+    if (!isActive) {
+      throw new ConflictException({
+        code: 'BRAND_OFFLINE',
+        message: 'A marca está desligada: ligue-a antes de pausar ou reabrir.',
+      });
+    }
+    const until =
+      dto.minutes > 0 ? new Date(Date.now() + dto.minutes * 60_000) : null;
+    const reason = until ? dto.reason?.trim().slice(0, 140) || null : null;
+    if (dto.publicStore !== false) {
+      await this.prisma.brand.updateMany({
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          id,
+          // Duas pausas ao mesmo tempo: o link fica com a que acaba mais tarde.
+          ...(until
+            ? {
+                OR: [
+                  { publicPausedUntil: null },
+                  { publicPausedUntil: { lt: until } },
+                ],
+              }
+            : {}),
+        },
+        data: { publicPausedUntil: until, publicPauseReason: reason },
+      });
+      await this.audit.create({
+        ...scope,
+        userId: user.sub,
+        action: until ? 'storefront.brand_paused' : 'storefront.brand_resumed',
+        entity: 'Brand',
+        entityId: id,
+        after: {
+          until: until?.toISOString() ?? null,
+          minutes: dto.minutes,
+          reason,
+        },
+      });
+    }
+    const partnerStores =
+      dto.partner === false
+        ? []
+        : until
+          ? await this.pauseStores(user, scope, id, stores, {
+              minutes: dto.minutes,
+              description: BRAND_PAUSE_INTERRUPTION_DESCRIPTION,
+              reason,
+            })
+          : await this.unpauseStores(user, scope, id, stores, {
+              description: BRAND_PAUSE_INTERRUPTION_DESCRIPTION,
+            });
+    // Se a FILIAL inteira esta pausada, reabrir a marca nao reabre o link: a
+    // linha precisa dizer isso em vez de "reaberta".
+    const settings = await this.prisma.branchSettings.findFirst({
+      where: { tenantId: scope.tenantId, branchId: scope.branchId },
+      select: { publicStorePausedUntil: true },
+    });
+    const branchPause = settings?.publicStorePausedUntil ?? null;
+    return {
+      pausedUntil: until?.toISOString() ?? null,
+      reason,
+      branchPausedUntil:
+        branchPause && branchPause.getTime() > Date.now()
+          ? branchPause.toISOString()
+          : null,
+      partnerStores,
+    };
+  }
+
+  /**
+   * As conexoes SEM marca (a loja principal), pausadas ou reabertas com o
+   * motivo-base da pausa explicita. E a parte do parceiro de "pausar todas".
+   */
+  async pauseMainStorePartners(
+    user: JwtPayload,
+    minutes: number,
+    reason?: string | null,
+  ) {
+    const branchId = this.requireBranch(user);
+    const scope = { tenantId: user.tenantId, branchId };
+    const stores: BrandPartnerStore[] =
+      await this.prisma.integrationConnection.findMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId,
+          brandId: null,
+          status: { in: SELLING_CONNECTION_STATUSES },
+        },
+        select: { publicId: true, displayName: true, provider: true },
+        orderBy: [{ createdAt: 'asc' }],
+      });
+    return minutes > 0
+      ? this.pauseStores(user, scope, null, stores, {
+          minutes,
+          description: BRAND_PAUSE_INTERRUPTION_DESCRIPTION,
+          reason: reason ?? null,
+        })
+      : this.unpauseStores(user, scope, null, stores, {
+          description: BRAND_PAUSE_INTERRUPTION_DESCRIPTION,
+        });
+  }
+
   /** A marca desta filial (404 se nao for) e as lojas dela que vendem. */
   private async brandStores(user: JwtPayload, id: string) {
     const branchId = this.requireBranch(user);
@@ -451,14 +589,17 @@ export class StorefrontBrandsService {
   private async pauseStores(
     user: JwtPayload,
     scope: { tenantId: string; branchId: string },
-    brandId: string,
+    brandId: string | null,
     stores: BrandPartnerStore[],
+    options: PauseOptions = {},
   ): Promise<BrandPartnerStoreResult[]> {
     if (stores.length === 0) return [];
+    const minutes = options.minutes ?? BRAND_OFF_INTERRUPTION_MINUTES;
+    const base = options.description ?? BRAND_OFF_INTERRUPTION_DESCRIPTION;
+    const reason = options.reason?.trim().slice(0, 100);
+    const description = reason ? `${base}: ${reason}` : base;
     const start = new Date();
-    const end = new Date(
-      start.getTime() + BRAND_OFF_INTERRUPTION_MINUTES * 60_000,
-    );
+    const end = new Date(start.getTime() + minutes * 60_000);
     const rows: BrandPartnerStoreResult[] = [];
     const trail: Array<Record<string, string | boolean | null>> = [];
     for (const store of stores) {
@@ -474,7 +615,7 @@ export class StorefrontBrandsService {
             created = await partner.adapter.createInterruption(
               partner.context,
               {
-                description: BRAND_OFF_INTERRUPTION_DESCRIPTION,
+                description,
                 start: start.toISOString(),
                 end: end.toISOString(),
               },
@@ -523,11 +664,11 @@ export class StorefrontBrandsService {
       ...scope,
       userId: user.sub,
       action: STORES_CLOSED_ACTION,
-      entity: 'Brand',
-      entityId: brandId,
+      entity: brandId ? 'Brand' : 'Branch',
+      entityId: brandId ?? scope.branchId,
       after: {
-        description: BRAND_OFF_INTERRUPTION_DESCRIPTION,
-        minutes: BRAND_OFF_INTERRUPTION_MINUTES,
+        description,
+        minutes,
         start: start.toISOString(),
         end: end.toISOString(),
         stores: trail,
@@ -555,11 +696,16 @@ export class StorefrontBrandsService {
   private async unpauseStores(
     user: JwtPayload,
     scope: { tenantId: string; branchId: string },
-    brandId: string,
+    brandId: string | null,
     stores: BrandPartnerStore[],
+    options: Pick<PauseOptions, 'description'> = {},
   ): Promise<BrandPartnerStoreResult[]> {
     if (stores.length === 0) return [];
-    const closures = await this.recordedClosures(scope, brandId);
+    const base = options.description ?? BRAND_OFF_INTERRUPTION_DESCRIPTION;
+    // A nossa pausa e a do motivo-base exato ou com o motivo do dono depois dele.
+    const isOurs = (description: string) =>
+      description === base || description.startsWith(`${base}:`);
+    const closures = await this.recordedClosures(scope, brandId, base);
     const rows: BrandPartnerStoreResult[] = [];
     const trail: Array<Record<string, string | boolean | null>> = [];
     for (const store of stores) {
@@ -592,7 +738,7 @@ export class StorefrontBrandsService {
         const live = normalizeInterruptions(raw, Date.now());
         const ours = live.filter(
           (pause) =>
-            pause.description === BRAND_OFF_INTERRUPTION_DESCRIPTION &&
+            isOurs(pause.description) &&
             !removed.includes(pause.id) &&
             !absent.includes(pause.id),
         );
@@ -603,9 +749,7 @@ export class StorefrontBrandsService {
             'nenhuma pausa nossa encontrada; confira em Integrações',
           );
         }
-        const others = live.filter(
-          (pause) => pause.description !== BRAND_OFF_INTERRUPTION_DESCRIPTION,
-        );
+        const others = live.filter((pause) => !isOurs(pause.description));
         const ends = others
           .map((pause) => Date.parse(pause.end ?? ''))
           .filter((end) => Number.isFinite(end));
@@ -630,9 +774,9 @@ export class StorefrontBrandsService {
       ...scope,
       userId: user.sub,
       action: STORES_REOPENED_ACTION,
-      entity: 'Brand',
-      entityId: brandId,
-      after: { description: BRAND_OFF_INTERRUPTION_DESCRIPTION, stores: trail },
+      entity: brandId ? 'Brand' : 'Branch',
+      entityId: brandId ?? scope.branchId,
+      after: { description: base, stores: trail },
     });
     return rows;
   }
@@ -652,15 +796,16 @@ export class StorefrontBrandsService {
    */
   private async recordedClosures(
     scope: { tenantId: string; branchId: string },
-    brandId: string,
+    brandId: string | null,
+    base: string,
   ) {
     const history = await this.prisma.auditLog.findMany({
       where: {
         tenantId: scope.tenantId,
         branchId: scope.branchId,
         action: { in: [STORES_CLOSED_ACTION, STORES_REOPENED_ACTION] },
-        entity: 'Brand',
-        entityId: brandId,
+        entity: brandId ? 'Brand' : 'Branch',
+        entityId: brandId ?? scope.branchId,
       },
       orderBy: [{ createdAt: 'desc' }],
       take: CLOSURE_HISTORY_LIMIT,
@@ -672,6 +817,11 @@ export class StorefrontBrandsService {
     >();
     const settled = new Set<string>();
     for (const entry of history) {
+      // Cada ESPECIE de pausa tem o proprio historico: a de desligar a marca e
+      // a explicita ("volto em 40 min") nao se enxergam; senao reabrir uma
+      // removeria a outra pelo id gravado. Registro antigo sem descricao e o
+      // de desligar a marca, o unico que existia.
+      if (!sameKind(auditedDescription(entry.after), base)) continue;
       for (const store of auditedStores(entry.after)) {
         if (settled.has(store.publicId)) continue;
         if (entry.action === STORES_REOPENED_ACTION) {
@@ -734,7 +884,12 @@ export class StorefrontBrandsService {
         { tenantId: scope.tenantId, connectionId: connection.id },
         'COMMAND_PROVIDER',
       );
-      const outcome = await operation({ adapter, context });
+      let outcome: PartnerOperationOutcome;
+      try {
+        outcome = await operation({ adapter, context });
+      } finally {
+        this.merchant?.forget(scope.tenantId, connection.id);
+      }
       return {
         row: {
           ...base,
@@ -824,6 +979,21 @@ export class StorefrontBrandsService {
 }
 
 /** As lojas gravadas numa auditoria de fechar/reabrir, sem confiar na forma. */
+/** A descricao-base gravada no fechamento; ausente = desligar a marca. */
+function auditedDescription(after: Prisma.JsonValue | null): string {
+  const description =
+    after && typeof after === 'object' && !Array.isArray(after)
+      ? after.description
+      : undefined;
+  return typeof description === 'string' && description
+    ? description
+    : BRAND_OFF_INTERRUPTION_DESCRIPTION;
+}
+
+function sameKind(description: string, base: string) {
+  return description === base || description.startsWith(`${base}:`);
+}
+
 function auditedStores(after: Prisma.JsonValue | null) {
   const stores =
     after && typeof after === 'object' && !Array.isArray(after)

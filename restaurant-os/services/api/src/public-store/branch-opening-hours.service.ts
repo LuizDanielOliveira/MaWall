@@ -12,6 +12,8 @@ import {
 export type PublicStoreScope = {
   tenantId: string;
   branchId: string;
+  /** A loja de uma marca: a pausa dela conta junto com a da filial. */
+  brandId?: string | null;
   /** Marca desligada com pedido aberto: ver `PublicStoreResolverService`. */
   brandClosed?: boolean;
 };
@@ -98,7 +100,7 @@ export async function readStoreOpenInput(
     }),
     prisma.branchSettings.findFirst({
       where: { tenantId: scope.tenantId, branchId: scope.branchId },
-      select: { publicStorePausedUntil: true },
+      select: { publicStorePausedUntil: true, mainStorePausedUntil: true },
     }),
     prisma.branchOpeningHours.findMany({
       where: { tenantId: scope.tenantId, branchId: scope.branchId },
@@ -138,6 +140,26 @@ export async function readStoreOpenInput(
           },
         })) > 0;
 
+  // A pausa da FILIAL vale para todas as lojas. Por cima dela, a loja de uma
+  // marca tem a propria pausa e a loja principal (sem marca) tem a dela: vale
+  // a que acaba mais tarde. So a loja de uma marca paga a leitura extra.
+  const brandPause = scope.brandId
+    ? await prisma.brand.findFirst({
+        where: {
+          tenantId: scope.tenantId,
+          branchId: scope.branchId,
+          id: scope.brandId,
+        },
+        select: { publicPausedUntil: true },
+      })
+    : null;
+  const pausedUntil = laterOf(
+    settings?.publicStorePausedUntil ?? null,
+    scope.brandId
+      ? (brandPause?.publicPausedUntil ?? null)
+      : (settings?.mainStorePausedUntil ?? null),
+  );
+
   return {
     now,
     timezone,
@@ -150,10 +172,16 @@ export async function readStoreOpenInput(
       opensAt: exception.opensAt,
       closesAt: exception.closesAt,
     })),
-    pausedUntil: settings?.publicStorePausedUntil ?? null,
+    pausedUntil,
     hasOpenShift,
     ...(scope.brandClosed ? { brandClosed: true } : {}),
   };
+}
+
+function laterOf(a: Date | null, b: Date | null): Date | null {
+  if (!a) return b;
+  if (!b) return a;
+  return a.getTime() >= b.getTime() ? a : b;
 }
 
 function midnightUtcOffsetBy(reference: Date, days: number): Date {

@@ -1108,6 +1108,10 @@ model Brand {
   /// proprios insumos (`ownStockAt`). Nulo e o que era: compartilha com a filial.
   ownMenuAt DateTime?
   ownStockAt DateTime?
+  /// Pausa da loja publica desta marca ("volto em 40 min"), por cima da pausa
+  /// da filial. Expira sozinha, como a da filial.
+  publicPausedUntil DateTime?
+  publicPauseReason String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -2004,6 +2008,10 @@ model BranchSettings {
   publicStorePausedUntil DateTime?
   /// Texto curto que o cliente le durante a pausa. `null` usa a frase padrao.
   publicStorePauseReason String?
+  /// Pausa SO da loja principal (o link sem marca), por cima da pausa da filial.
+  /// A pausa da filial (`publicStorePausedUntil`) continua valendo para TODAS as lojas.
+  mainStorePausedUntil DateTime?
+  mainStorePauseReason String?
 
   /// ENTREGA DE ALERTA — a partir de qual gravidade o sistema INTERROMPE alguem.
   ///

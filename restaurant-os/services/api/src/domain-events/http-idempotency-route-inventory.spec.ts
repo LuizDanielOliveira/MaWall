@@ -542,7 +542,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // `@RequireTransactionalMutations` da classe: a copia inteira e uma transacao
   // so, e o duplo clique nao pode copiar duas vezes. Medido: 434 + 1 = 435,
   // 342 + 1 = 343; sha repinado.
-  total: 435,
+  // +2 em `total` e `required` (05/11/2026, onda 3 do iFood por marca): pausar
+  // uma marca (`POST /v1/storefront/brands/:id/pause`) e pausar todas as lojas
+  // (`POST /v1/storefront/stores/pause`), `execution: 'domain'` justificadas em
+  // `CRITICAL_COMMAND_ROUTES`. Medido: 435 + 2 = 437, 343 + 2 = 345; sha repinado.
+  total: 437,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -603,11 +607,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // PagBank Connect (31/10/2026): +3 required (desvincular, dados do titular,
   // escolha por metodo) e +2 skips (link READ_ONLY_POST, webhook
   // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
-  required: 343,
+  required: 345,
   explicitSkip: 92,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: 'ffaf6a4fdf347baf3074a87068ddfccd65de7612c441167680d7474531172217',
+  sha256: '857e5d1f3fddda630c5d6febf4ccf0a8116f41e91892c0f35c77b0ffdd62c0df',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -986,6 +990,10 @@ const CRITICAL_COMMAND_ROUTES = {
     'storefront-brand.partner-stores-close',
   'POST /v1/storefront/brands/:id/partner-stores/reopen':
     'storefront-brand.partner-stores-reopen',
+  // Pausar uma marca ou todas as lojas: chamadas inline ao parceiro, uma por
+  // loja, pelo mesmo motivo de fechar o iFood da marca.
+  'POST /v1/storefront/brands/:id/pause': 'storefront-brand.pause',
+  'POST /v1/storefront/stores/pause': 'storefront-stores.pause',
 } as const;
 
 const MANDATED_OPERATIONAL_CONTROLLERS = new Set([

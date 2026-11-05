@@ -28,10 +28,61 @@ function database(overrides: { branch?: unknown; windows?: unknown[] } = {}) {
     },
     branchOpeningException: { findMany: jest.fn().mockResolvedValue([]) },
     shift: { count: jest.fn().mockResolvedValue(0) },
+    brand: { findFirst: jest.fn().mockResolvedValue(null) },
   };
 }
 
 describe('readPublicStoreStatus', () => {
+  it('a pausa SO da loja principal fecha a loja sem marca e nao a da marca', async () => {
+    const aberto = new Date('2026-08-10T21:30:00.000Z');
+    const prisma = database();
+    prisma.branchSettings.findFirst.mockResolvedValue({
+      publicStorePausedUntil: null,
+      mainStorePausedUntil: new Date(aberto.getTime() + 40 * 60_000),
+    });
+    const principal = await readPublicStoreStatus(
+      prisma as never,
+      SCOPE,
+      aberto,
+    );
+    expect(principal.reason).toBe('CLOSED_BY_PAUSE');
+    const daMarca = await readPublicStoreStatus(
+      prisma as never,
+      { ...SCOPE, brandId: 'marca-1' },
+      aberto,
+    );
+    expect(daMarca.open).toBe(true);
+  });
+
+  it('a pausa da MARCA fecha a loja dela por cima da filial aberta; a loja da filial nao a le', async () => {
+    // Segunda-feira 18:30 em Sao Paulo: dentro da janela 18:00-23:00.
+    const aberto = new Date('2026-08-10T21:30:00.000Z');
+    const prisma = database();
+    prisma.brand.findFirst.mockResolvedValue({
+      publicPausedUntil: new Date(aberto.getTime() + 40 * 60_000),
+    });
+    const daMarca = await readPublicStoreStatus(
+      prisma as never,
+      { ...SCOPE, brandId: 'marca-1' },
+      aberto,
+    );
+    expect(daMarca.open).toBe(false);
+    expect(daMarca.reason).toBe('CLOSED_BY_PAUSE');
+    expect(prisma.brand.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: 'tenant-1', branchId: 'branch-1', id: 'marca-1' },
+      }),
+    );
+    prisma.brand.findFirst.mockClear();
+    const daFilial = await readPublicStoreStatus(
+      prisma as never,
+      SCOPE,
+      aberto,
+    );
+    expect(daFilial.open).toBe(true);
+    expect(prisma.brand.findFirst).not.toHaveBeenCalled();
+  });
+
   it('devolve o contrato fechado com relogio e frescor autoritativos', async () => {
     const prisma = database();
 
