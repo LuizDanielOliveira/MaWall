@@ -1104,6 +1104,10 @@ model Brand {
   description String?
   accentColor String?
   isActive    Boolean  @default(true)
+  /// Separada da operacao: a marca tem os proprios produtos (`ownMenuAt`) e os
+  /// proprios insumos (`ownStockAt`). Nulo e o que era: compartilha com a filial.
+  ownMenuAt DateTime?
+  ownStockAt DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -1114,6 +1118,7 @@ model Brand {
   orders        Order[]
   connections   IntegrationConnection[]
   coupons       Coupon[]
+  ingredients   Ingredient[]
   banners       StorefrontBanner[]
   stories       StorefrontStory[]
 
@@ -4123,6 +4128,8 @@ model Category {
   /// categoria dela, na vitrine e no iFood. Nasce `false` em toda linha: nada
   /// sai de loja nenhuma no dia da migracao.
   mainStoreHidden Boolean @default(false)
+  /// Copia feita ao separar uma marca: a categoria original.
+  sourceCategoryId String?
   isActive   Boolean  @default(true)
   /// NOTA PUBLICA DA SECAO (Loja App v5, 29/09/2026) — a linha embaixo do
   /// titulo na vitrine ("Servidas com arroz e farofa", "Sextas apos 18h").
@@ -4146,6 +4153,7 @@ model Category {
   @@unique([tenantId, branchId, id])
   @@index([tenantId, branchId])
   @@index([isActive])
+  @@index([tenantId, branchId, sourceCategoryId])
   /// Database-generated Portuguese search fields; never supplied by clients.
   searchFolded String @default(dbgenerated())
 
@@ -4183,6 +4191,9 @@ model Product {
   tenantId               String
   branchId               String
   categoryId             String?
+  /// Copia feita ao separar uma marca: o produto original de onde ela nasceu.
+  /// Sem chave estrangeira de proposito: o original pode sair e a copia fica.
+  sourceProductId String?
   kitchenStationId       String?
   type                   ProductType @default(SIMPLE)
   sku                    String?
@@ -4250,6 +4261,7 @@ model Product {
   @@index([categoryId])
   @@index([kitchenStationId])
   @@index([isActive, isAvailable])
+  @@index([tenantId, branchId, sourceProductId])
   /// Database-generated Portuguese search fields; never supplied by clients.
   searchFolded String @default(dbgenerated())
 
@@ -6183,7 +6195,10 @@ model Ingredient {
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
+  /// Estoque proprio de uma marca separada. Nulo e o estoque da operacao.
+  brandId String?
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  brand  Brand? @relation(fields: [tenantId, branchId, brandId], references: [tenantId, branchId, id], onDelete: NoAction)
 
   recipeItems        RecipeItem[]
   stockMovements     StockMovement[]
@@ -6191,6 +6206,7 @@ model Ingredient {
   purchaseOrderItems PurchaseOrderItem[]
 
   @@index([tenantId, branchId])
+  @@index([tenantId, branchId, brandId])
   @@index([tenantId, branchId, isActive, currentStock])
   @@index([isActive])
 }

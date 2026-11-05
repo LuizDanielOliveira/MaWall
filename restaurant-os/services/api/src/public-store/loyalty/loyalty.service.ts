@@ -666,8 +666,17 @@ export class LoyaltyService implements LoyaltySummaryProvider {
       : [];
     const couponEnabled = this.couponResolved();
     const byId = new Map(products.map((product) => [product.id, product]));
+    const copyOf = await this.copiesInMenu(
+      store,
+      candidates
+        .map((reward) => reward.productId)
+        .filter((id) => !byId.has(id)),
+      [...byId.keys()],
+    );
     const rewards = candidates.flatMap((reward) => {
-      const product = byId.get(reward.productId);
+      const product =
+        byId.get(reward.productId) ??
+        byId.get(copyOf.get(reward.productId) ?? '');
       if (!product || product.priceCents <= 0) return [];
       return [
         {
@@ -765,6 +774,31 @@ export class LoyaltyService implements LoyaltySummaryProvider {
     };
   }
 
+  /**
+   * Na loja de uma marca separada o cardapio traz a COPIA do produto, e a
+   * recompensa aponta para o original: a copia vale por ele. So consulta
+   * quando alguma recompensa nao foi achada pelo id.
+   */
+  private async copiesInMenu(
+    store: { tenantId: string; branchId: string },
+    originals: string[],
+    menuIds: string[],
+  ): Promise<Map<string, string>> {
+    if (originals.length === 0 || menuIds.length === 0) return new Map();
+    const copies = await this.prisma.product.findMany({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        id: { in: menuIds },
+        sourceProductId: { in: originals },
+      },
+      select: { id: true, sourceProductId: true },
+    });
+    return new Map(
+      copies.map((copy) => [copy.sourceProductId as string, copy.id]),
+    );
+  }
+
   async redeem(
     store: { tenantId: string; branchId: string },
     account: { accountId: string },
@@ -796,9 +830,18 @@ export class LoyaltyService implements LoyaltySummaryProvider {
       });
 
     // Redeem only the actual menu product of the branch the customer is using.
-    const product = (await this.menu.build(store)).categories
-      .flatMap((category) => category.items)
-      .find((item) => item.id === reward.productId);
+    const items = (await this.menu.build(store)).categories.flatMap(
+      (category) => category.items,
+    );
+    const copyOf = await this.copiesInMenu(
+      store,
+      items.some((item) => item.id === reward.productId)
+        ? []
+        : [reward.productId],
+      items.map((item) => item.id),
+    );
+    const wanted = copyOf.get(reward.productId) ?? reward.productId;
+    const product = items.find((item) => item.id === wanted);
     if (!product || !product.available || product.priceCents <= 0) {
       throw new ConflictException({
         code: 'LOYALTY_REWARD_UNAVAILABLE',

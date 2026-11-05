@@ -213,7 +213,8 @@
   font-weight: 600;
 }
 
-.ros-brand-day > div > span small {
+.ros-brand-day > div > span small,
+.ros-brand-day ul button small {
   display: block;
   color: var(--ros-text-muted);
   font-family: var(--ros-font-ui);

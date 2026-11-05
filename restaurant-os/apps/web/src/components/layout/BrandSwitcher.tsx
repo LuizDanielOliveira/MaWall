@@ -41,7 +41,9 @@ function BrandTopbarChip({ section }: { section: string }) {
   const lens = useBrandLens();
   const active = lens.activeBrand;
   const name = active?.name ?? t("shell.brand.all");
-  const scope = brandScopeOfSection(section);
+  // Marca separada tem o estoque dela: la a tela recorta, nas outras nao.
+  const ownStock = section === "inventory" && Boolean(active?.ownStockAt);
+  const scope = ownStock ? "brand" : brandScopeOfSection(section);
   return (
     <button
       type="button"
@@ -61,7 +63,7 @@ function BrandTopbarChip({ section }: { section: string }) {
         <strong>{name}</strong>
         {active ? (
           <small>
-            {t(`shell.brand.section.${section}`, {
+            {t(`shell.brand.section.${ownStock ? "inventoryOwn" : section}`, {
               defaultValue: t(`shell.brand.scope.${scope}`),
             })}
           </small>

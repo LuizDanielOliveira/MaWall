@@ -136,6 +136,28 @@ export class PublicStoreVitrineService {
     private readonly branches: PublicBranchesService,
   ) {}
 
+  /**
+   * Na loja de uma marca separada, o destaque da filial aponta para a COPIA
+   * dela: o id original nao esta naquele cardapio e sumiria da vitrine.
+   */
+  private async upsellFor(store: ResolvedStore, ids: string[]) {
+    if (!store.brandId || ids.length === 0) return ids;
+    const copies = await this.prisma.product.findMany({
+      where: {
+        tenantId: store.tenantId,
+        branchId: store.branchId,
+        sourceProductId: { in: ids },
+        category: { brands: { some: { brandId: store.brandId } } },
+      },
+      select: { id: true, sourceProductId: true },
+    });
+    if (copies.length === 0) return ids;
+    const copyOf = new Map(
+      copies.map((copy) => [copy.sourceProductId as string, copy.id]),
+    );
+    return ids.map((id) => copyOf.get(id) ?? id);
+  }
+
   async build(
     store: ResolvedStore,
     settings: VitrineSettings | null,
@@ -386,7 +408,10 @@ export class PublicStoreVitrineService {
           ? deriveFreeAboveCents(freeShipping, now)
           : null,
       },
-      upsellProductIds: settings?.publicUpsellProductIds ?? [],
+      upsellProductIds: await this.upsellFor(
+        store,
+        settings?.publicUpsellProductIds ?? [],
+      ),
       newBadgeDays: settings?.publicNewBadgeDays ?? 14,
       tracking: {
         showsItems: settings?.publicTrackingShowsItems ?? true,

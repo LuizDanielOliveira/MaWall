@@ -1101,19 +1101,56 @@ export class CatalogImportService {
             isActive: true,
           },
         }),
-        brandId
-          ? this.prisma.categoryBrand.findMany({
-              where: {
-                tenantId: scope.tenantId,
-                branchId: scope.branchId,
-                brandId,
-              },
-              select: { categoryId: true },
-            })
-          : Promise.resolve(null),
+        this.prisma.categoryBrand.findMany({
+          where: {
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+          },
+          select: { categoryId: true, brandId: true },
+        }),
       ]);
-    const brandCategoryIds =
-      brandLinks && new Set(brandLinks.map((row) => row.categoryId));
+    const brandCategoryIds = brandId
+      ? new Set(
+          brandLinks
+            .filter((row) => row.brandId === brandId)
+            .map((row) => row.categoryId),
+        )
+      : null;
+    // MARCA SEPARADA TEM O PROPRIO CARDAPIO, COM OS MESMOS NOMES. Casar produto
+    // por nome na filial inteira ligaria o iFood de uma loja a copia da outra.
+    // Para a loja separada, so existe o que e dela; para as outras, o que e
+    // exclusivo da separada nao existe.
+    const separatedBrands = new Set(
+      (
+        await this.prisma.brand.findMany({
+          where: {
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+            ownMenuAt: { not: null },
+          },
+          select: { id: true },
+        })
+      ).map((brand) => brand.id),
+    );
+    const ownMenu = Boolean(brandId && separatedBrands.has(brandId));
+    const notCandidates = new Set(
+      categories
+        .filter((category) => {
+          if (ownMenu) return !brandCategoryIds?.has(category.id);
+          const sellers = brandLinks.filter(
+            (row) => row.categoryId === category.id,
+          );
+          return (
+            category.mainStoreHidden &&
+            sellers.length > 0 &&
+            sellers.every(
+              (row) =>
+                row.brandId !== brandId && separatedBrands.has(row.brandId),
+            )
+          );
+        })
+        .map((category) => category.id),
+    );
     // Sem marca a conexao e a loja principal, e o produto da categoria que o dono
     // tirou dela em "Em quais lojas" fica fora do recorte. A categoria nao: fora
     // do recorte ela entraria em `sharedCategories`, e reimportar desfaria essa
@@ -1217,13 +1254,26 @@ export class CatalogImportService {
     );
 
     return {
-      categories: categories.map((category) => ({
-        id: category.id,
-        name: category.name,
-        sortOrder: category.sortOrder,
-        inScope: !brandCategoryIds || brandCategoryIds.has(category.id),
-      })),
-      products: localProducts,
+      categories: categories
+        .filter((category) => !notCandidates.has(category.id))
+        .map((category) => ({
+          id: category.id,
+          name: category.name,
+          sortOrder: category.sortOrder,
+          inScope: !brandCategoryIds || brandCategoryIds.has(category.id),
+        })),
+      // O do recorte vem antes: com dois produtos de mesmo nome, o casamento por
+      // nome fica com o primeiro, e tem de ser o desta loja.
+      products: localProducts
+        .filter((product) =>
+          product.categoryId === null
+            ? !ownMenu
+            : !notCandidates.has(product.categoryId),
+        )
+        .sort(
+          (left, right) =>
+            Number(right.inScope !== false) - Number(left.inScope !== false),
+        ),
       modifierGroups: groups.map((group) => ({
         id: group.id,
         name: group.name,

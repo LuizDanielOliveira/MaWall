@@ -499,7 +499,15 @@ export function planCatalogPublication(input: {
       input.mappedPartnerItemByLocalProduct?.get(product.id) ?? null;
     const partnerItem =
       partnerByExternalCode.get(product.id) ??
-      (mappedPartnerItemId ? partnerById.get(mappedPartnerItemId) : undefined);
+      (mappedPartnerItemId
+        ? (partnerById.get(mappedPartnerItemId) ??
+          // Copia de marca separada herdou o vinculo CARIMBADO pela
+          // publicacao: o `externalId` guardado e o id do produto antigo, que
+          // e exatamente o `externalCode` que esta la. Sem esta busca a copia
+          // viraria CREATE e o item antigo ficaria orfao, vendendo ao preco
+          // de antes.
+          partnerByExternalCode.get(mappedPartnerItemId))
+        : undefined);
     if (!partnerItem) {
       items.push({
         action: 'CREATE',
@@ -590,6 +598,10 @@ export function planCatalogPublication(input: {
       // nao toca.
       if (shadowedPartnerItemIds.has(item.id)) return true;
       if (item.externalCode && ourIds.has(item.externalCode)) return false;
+      // Vinculo da publicacao herdado por uma copia: o codigo antigo e o
+      // id mapeado, e o item e nosso.
+      if (item.externalCode && mappedPartnerItemIds.has(item.externalCode))
+        return false;
       return !mappedPartnerItemIds.has(item.id);
     })
     .map((item) => ({

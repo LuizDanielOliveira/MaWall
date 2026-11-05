@@ -1,3 +1,4 @@
+import { useBrandLens } from "../../lib/brand-lens";
 import { DialogSurface } from "../../ui/dialog-presence";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -90,9 +91,19 @@ export function GuidedRecipeDialog({
       ),
     enabled: Boolean(token) && consumes === true,
   });
+  // Na loja de uma marca, so o estoque dela e o da operacao: o servidor recusa o
+  // insumo de outra marca, e a prateleira nao oferece o que vai ser recusado.
+  const { activeBrandId } = useBrandLens();
   const ingredients = useMemo(
-    () => (ingredientsQuery.data?.data ?? []).filter((item) => item.isActive),
-    [ingredientsQuery.data],
+    () =>
+      (ingredientsQuery.data?.data ?? []).filter(
+        (item) =>
+          item.isActive &&
+          (activeBrandId === null ||
+            !item.brandId ||
+            item.brandId === activeBrandId),
+      ),
+    [ingredientsQuery.data, activeBrandId],
   );
   const byId = useMemo(
     () => new Map(ingredients.map((item) => [item.id, item])),
@@ -422,6 +433,7 @@ export function GuidedRecipeDialog({
                       onClick={() => addIngredient(ingredient)}
                     >
                       <Plus size={14} /> {ingredient.name}
+                      {ingredient.brand ? ` · ${ingredient.brand.name}` : ""}
                     </button>
                   ))}
                 </div>

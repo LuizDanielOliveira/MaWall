@@ -1221,6 +1221,7 @@ export class StockService {
       currentStock: Prisma.Decimal;
       minimumStock: Prisma.Decimal;
       isActive: boolean;
+      brandId?: string | null;
     },
   ) {
     const isLow =
@@ -1238,11 +1239,24 @@ export class StockService {
     });
 
     if (isLow) {
+      // Duas marcas separadas podem ter o mesmo insumo: o aviso diz de qual.
+      const owner = ingredient.brandId
+        ? await tx.brand.findFirst({
+            where: {
+              tenantId: user.tenantId,
+              branchId: this.getBranchId(user),
+              id: ingredient.brandId,
+            },
+            select: { name: true },
+          })
+        : null;
       const data = {
         severity: ingredient.currentStock.lte(0)
           ? AlertSeverity.CRITICAL
           : AlertSeverity.WARNING,
-        title: `Estoque baixo: ${ingredient.name}`,
+        title: owner
+          ? `Estoque baixo: ${ingredient.name} (${owner.name})`
+          : `Estoque baixo: ${ingredient.name}`,
         message: `${Number(ingredient.currentStock)} ${ingredient.unit} em estoque; mínimo ${Number(ingredient.minimumStock)} ${ingredient.unit}.`,
         metadata: this.toJson({
           ingredientId: ingredient.id,

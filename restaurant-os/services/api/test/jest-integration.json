@@ -53,6 +53,7 @@
     "<rootDir>/coupons/coupon-redemption.integration.spec.ts",
     "<rootDir>/customers/data-subject.integration.spec.ts",
     "<rootDir>/customers/customers.brand-filter.integration.spec.ts",
+    "<rootDir>/public-store/brand-separation.integration.spec.ts",
     "<rootDir>/integrations/connection-brand.integration.spec.ts",
     "<rootDir>/database/ai-operational-boundary.integration.spec.ts",
     "<rootDir>/database/cash-duty-segregation-cli.integration.spec.ts",

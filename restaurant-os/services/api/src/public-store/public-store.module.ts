@@ -11,6 +11,7 @@ import { StoreCustomerWalletService } from './customer/store-customer-wallet.ser
 import { ConfigService } from '@nestjs/config';
 import { AntifraudModule } from '../antifraud/antifraud.module';
 import { AuditModule } from '../audit/audit.module';
+import { InventoryModule } from '../inventory/inventory.module';
 import { CommercialModule } from '../commercial/commercial.module';
 import { CouponsModule } from '../coupons/coupons.module';
 import { DatabaseModule } from '../database/database.module';
@@ -47,6 +48,7 @@ import { PublicOrderContextService } from './public-order-context.service';
 import { PublicOrderReceiptController } from './public-order-receipt.controller';
 import { PublicStoreVitrineService } from './public-store-vitrine.service';
 import { StorefrontBrandsController } from './storefront-brands.controller';
+import { BrandSeparationService } from './brand-separation.service';
 import { StorefrontBrandsService } from './storefront-brands.service';
 import { StorefrontBannersController } from './storefront-banners.controller';
 import { StorefrontBannersService } from './storefront-banners.service';
@@ -105,6 +107,9 @@ import { CouponRefusalsController } from './coupon-refusals.controller';
     RealtimeModule,
     OrdersModule,
     AuditModule,
+    // Separar uma marca move saldo entre insumos: o alerta de estoque baixo e
+    // recalculado pelo mesmo servico das saidas.
+    InventoryModule,
     // Estorno do pre-pagamento quando o pedido do link e recusado ou expira.
     PaymentsModule,
     // D1: cupom e frete gratis acima de X. Modulo SEM controller de proposito —
@@ -200,6 +205,7 @@ import { CouponRefusalsController } from './coupon-refusals.controller';
     PublicStoreVitrineService,
     StorefrontBannersService,
     StorefrontBrandsService,
+    BrandSeparationService,
     StorefrontStoriesService,
     PublicStoreGuard,
     PublicMenuService,

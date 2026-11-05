@@ -22,6 +22,7 @@ function prismaWith(data: {
   settings?: Record<string, unknown> | null;
 }) {
   return {
+    brand: { findFirst: jest.fn().mockResolvedValue(null) },
     product: { findMany: jest.fn().mockResolvedValue(data.products ?? []) },
     category: {
       findMany: jest.fn().mockResolvedValue(data.categories ?? []),
@@ -205,7 +206,9 @@ describe('prato novo', () => {
     ]);
     expect(prisma.ingredient.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { tenantId: 'tenant-1', branchId: 'branch-1' },
+        // Sem marca separada na lente, so o estoque da operacao: o insumo
+        // homonimo de uma marca separada nao pode ser escolhido aqui.
+        where: { tenantId: 'tenant-1', branchId: 'branch-1', brandId: null },
       }),
     );
   });

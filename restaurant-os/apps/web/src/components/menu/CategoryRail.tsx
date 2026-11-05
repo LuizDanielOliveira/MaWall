@@ -19,6 +19,7 @@ import type { Category, Product } from "../../lib/api";
  */
 export function CategoryRail({
   markBrandless = false,
+  ownStoreOf,
   categories,
   products,
   selectedId,
@@ -31,6 +32,8 @@ export function CategoryRail({
 }: {
   /** Com marcas, categoria sem nenhuma nao aparece em loja de marca: a tela avisa. */
   markBrandless?: boolean;
+  /** Em "Todas as marcas", a copia de uma marca separada tem o mesmo nome da original: diz de quem e. */
+  ownStoreOf?: (category: Category) => string | null;
   categories: Category[];
   products: Product[];
   selectedId: string;
@@ -118,6 +121,11 @@ export function CategoryRail({
                 {markBrandless && !category.brands?.length ? (
                   <small className="mw-category-nobrand">
                     {t("menu.categoryForm.brandNoneShort")}
+                  </small>
+                ) : null}
+                {ownStoreOf?.(category) ? (
+                  <small className="mw-category-ownstore">
+                    {ownStoreOf(category)}
                   </small>
                 ) : null}
                 {!category.isActive && (

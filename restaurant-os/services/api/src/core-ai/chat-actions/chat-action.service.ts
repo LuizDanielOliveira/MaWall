@@ -880,6 +880,7 @@ export class ChatActionService {
         const createdIngredientIds: string[] = [];
         for (const plan of payload.newIngredients ?? []) {
           const ingredient = await this.ingredients.create(user, {
+            ...(payload.stockBrandId ? { brandId: payload.stockBrandId } : {}),
             name: plan.name,
             unit: plan.unit as UnitOfMeasure,
             averageCostCents: plan.averageCostCents,

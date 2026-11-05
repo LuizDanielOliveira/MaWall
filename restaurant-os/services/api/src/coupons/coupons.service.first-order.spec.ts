@@ -100,13 +100,8 @@ describe('cupom preso a uma conta (S-13)', () => {
     });
   });
 
-  it.each([
-    undefined,
-    [],
-    [{ productId: 'outro-produto', quantity: 1 }],
-    [{ productId: 'produto-recompensa', quantity: 0 }],
-  ])(
-    'reward without the required product refuses quote and order: %s',
+  it.each([undefined, [], [{ productId: 'produto-recompensa', quantity: 0 }]])(
+    'reward without any product in the cart refuses quote and order: %s',
     async (items) => {
       const h = montar(reward());
       const input = pedido({ accountId: 'conta-a', items });
@@ -119,6 +114,44 @@ describe('cupom preso a uma conta (S-13)', () => {
       expect(h.prisma.product.findFirst).not.toHaveBeenCalled();
     },
   );
+
+  it('carrinho sem o brinde: procura a COPIA dele entre os itens e, sem ela, recusa', async () => {
+    // Na loja de uma marca separada o carrinho traz a copia do produto, nao o
+    // original que o cupom da filial aponta.
+    const h = montar(reward());
+    h.prisma.product.findFirst.mockResolvedValue(null);
+    const input = pedido({
+      accountId: 'conta-a',
+      items: [{ productId: 'outro-produto', quantity: 1 }],
+    });
+    await expect(
+      h.service.resolveForQuote(ESCOPO, { ...input, code: 'PRIMEIRA10' }),
+    ).resolves.toBeNull();
+    expect(h.prisma.product.findFirst).toHaveBeenCalledWith({
+      where: {
+        ...ESCOPO,
+        id: { in: ['outro-produto'] },
+        sourceProductId: 'produto-recompensa',
+        isActive: true,
+        isAvailable: true,
+      },
+      select: { priceCents: true },
+    });
+  });
+
+  it('a copia do brinde no carrinho vale pelo original: o teto e o preco dela', async () => {
+    const h = montar(reward());
+    h.prisma.product.findFirst.mockResolvedValue({ priceCents: 700 });
+    await expect(
+      h.service.resolveForQuote(ESCOPO, {
+        ...pedido({
+          accountId: 'conta-a',
+          items: [{ productId: 'copia-do-brinde', quantity: 2 }],
+        }),
+        code: 'PRIMEIRA10',
+      }),
+    ).resolves.toMatchObject({ discountCents: 700 });
+  });
 
   it('reward product unavailable in this branch cannot discount another product', async () => {
     const h = montar(reward());

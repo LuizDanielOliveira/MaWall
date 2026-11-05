@@ -16,6 +16,7 @@ import { useStorefrontEngine } from "../engine-context";
 import { PanelHostContext, usePanelChrome } from "../panel-chrome";
 import { BrandPartnerNotes } from "../home/AirSwitch";
 import { brandPartnerStores, useBrandLive } from "../home/use-air-switch";
+import { BrandSeparation } from "./BrandSeparation";
 import { PanelNote, SwitchRow } from "../panel-kit";
 import { previewBus } from "../preview-bus";
 import { storefrontLink } from "../slug";
@@ -538,6 +539,11 @@ export function MarcasPanel() {
                     />
                     <BrandPartnerNotes brandId={brand.id} />
                   </div>
+                  <BrandSeparation
+                    brand={brand}
+                    disabled={disabled}
+                    onDone={refresh}
+                  />
                 </li>
               ))}
             </ol>

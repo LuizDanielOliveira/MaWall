@@ -10,9 +10,15 @@ import {
   Max,
   Min,
   MinLength,
+  IsUUID,
 } from 'class-validator';
 
 export class CreateIngredientDto {
+  /** Insumo do estoque proprio de uma marca separada. Sem isto, da operacao. */
+  @IsOptional()
+  @IsUUID()
+  brandId?: string;
+
   @IsString()
   @MinLength(2)
   name!: string;

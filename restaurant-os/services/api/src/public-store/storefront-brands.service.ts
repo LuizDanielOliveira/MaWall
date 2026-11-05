@@ -40,6 +40,8 @@ const BRAND_FIELDS = {
   description: true,
   accentColor: true,
   isActive: true,
+  ownMenuAt: true,
+  ownStockAt: true,
   createdAt: true,
 } as const;
 

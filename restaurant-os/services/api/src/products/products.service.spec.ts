@@ -183,14 +183,16 @@ describe('ProductsService menu rules', () => {
   });
 
   it('rejects a duplicate SKU ignoring letter case', async () => {
+    // O nome e conferido por `findMany` (lojas que se cruzam); o SKU, por
+    // `findFirst`.
     const findFirst = jest
       .fn()
-      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ id: 'existing-product' });
     const create = jest.fn();
     const { service } = createService({
       product: {
         findFirst,
+        findMany: jest.fn().mockResolvedValue([]),
         create,
       },
     });
@@ -214,6 +216,59 @@ describe('ProductsService menu rules', () => {
         }) as unknown,
       }),
     );
+  });
+
+  describe('nome por loja', () => {
+    // A copia de uma marca separada e homonima do original de proposito: o
+    // nome so conflita quando as lojas se cruzam, como nas categorias.
+    const homonimo = (category: unknown) => [{ id: 'outro', category }];
+    const montar = (candidates: unknown[], mine: unknown) => {
+      const create = jest.fn().mockResolvedValue({ id: 'product-1' });
+      const { service } = createService({
+        product: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          findMany: jest.fn().mockResolvedValue(candidates),
+          create,
+        },
+        category: { findFirst: jest.fn().mockResolvedValue(mine) },
+      });
+      jest
+        .spyOn(service, 'findOne')
+        .mockResolvedValue({ id: 'product-1' } as never);
+      return { service, create };
+    };
+    const dentroDaDom = { mainStoreHidden: true, brands: [{ brandId: 'dom' }] };
+    const naOperacao = { mainStoreHidden: false, brands: [] };
+
+    it('homonimo so na operacao nao barra o cadastro dentro da marca separada', async () => {
+      const { service, create } = montar(homonimo(naOperacao), dentroDaDom);
+      await service.create(user as never, {
+        name: 'Brotinho',
+        priceCents: 2_000,
+        categoryId: 'cat-dom',
+      });
+      expect(create).toHaveBeenCalled();
+    });
+
+    it('homonimo na MESMA loja continua barrando', async () => {
+      const { service, create } = montar(homonimo(dentroDaDom), dentroDaDom);
+      await expect(
+        service.create(user as never, {
+          name: 'Brotinho',
+          priceCents: 2_000,
+          categoryId: 'cat-dom',
+        }),
+      ).rejects.toThrow('Já existe um produto com esse nome');
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('produto sem categoria vende na principal: conflita com quem tambem vende la', async () => {
+      const { service, create } = montar(homonimo(naOperacao), null);
+      await expect(
+        service.create(user as never, { name: 'Brotinho', priceCents: 2_000 }),
+      ).rejects.toThrow('Já existe um produto com esse nome');
+      expect(create).not.toHaveBeenCalled();
+    });
   });
 
   it('does not make an inactive product available', async () => {
@@ -344,7 +399,11 @@ describe('ProductsService menu rules', () => {
     it('grava a posição escolhida ao cadastrar o produto', async () => {
       const create = jest.fn().mockResolvedValue({ id: 'product-1' });
       const { service } = createService({
-        product: { findFirst: jest.fn().mockResolvedValue(null), create },
+        product: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          findMany: jest.fn().mockResolvedValue([]),
+          create,
+        },
       });
       jest
         .spyOn(service, 'findOne')
@@ -366,7 +425,11 @@ describe('ProductsService menu rules', () => {
     it('cadastro sem posição nasce empatado em zero', async () => {
       const create = jest.fn().mockResolvedValue({ id: 'product-1' });
       const { service } = createService({
-        product: { findFirst: jest.fn().mockResolvedValue(null), create },
+        product: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          findMany: jest.fn().mockResolvedValue([]),
+          create,
+        },
       });
       jest
         .spyOn(service, 'findOne')

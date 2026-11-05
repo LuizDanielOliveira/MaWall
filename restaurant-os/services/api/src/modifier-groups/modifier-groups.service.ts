@@ -585,8 +585,10 @@ export class ModifierGroupsService {
     });
 
     if (duplicate) {
+      // O nome e unico na filial inteira; dentro de uma marca separada o
+      // homonimo pode estar na outra loja, fora da lente.
       throw new ConflictException(
-        'Já existe um grupo de modificadores com esse nome',
+        'Já existe um grupo de modificadores com esse nome (pode ser de outra loja)',
       );
     }
   }

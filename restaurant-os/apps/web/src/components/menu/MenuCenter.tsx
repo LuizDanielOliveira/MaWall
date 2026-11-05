@@ -23,7 +23,7 @@ import {
   Settings2,
   X,
 } from "lucide-react";
-import { api, type Product, type ProductInput } from "../../lib/api";
+import { api, type Category, type Product, type ProductInput } from "../../lib/api";
 import { storefrontAdminApi } from "../../lib/storefront-admin-api";
 import {
   deriveRemoteDataState,
@@ -205,6 +205,15 @@ function MenuWorkspace({
     queryFn: () => storefrontAdminApi.brands(token as string),
     enabled: Boolean(token && canManage && canManageBrands),
   });
+  const ownStoreOf = (category: Category) => {
+    if (!category.mainStoreHidden) return null;
+    const owner = brandsQuery.data?.find(
+      (brand) =>
+        brand.ownMenuAt &&
+        category.brands?.some((link) => link.brandId === brand.id),
+    );
+    return owner?.name ?? null;
+  };
 
   const stationsQuery = useQuery({
     queryKey: ["kitchen-stations"],
@@ -843,6 +852,7 @@ function MenuWorkspace({
                   <div className="mw-workspace">
                     <CategoryRail
                       markBrandless={canManageBrands && (brandsQuery.data?.length ?? 0) > 0}
+                      ownStoreOf={activeBrandId === null ? ownStoreOf : undefined}
                       categories={categories}
                       products={products}
                       selectedId={filters.categoryId}

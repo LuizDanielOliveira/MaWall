@@ -31,6 +31,40 @@ import {
 } from "./api";
 
 /** Loja da marca no parceiro (hoje so o iFood), como o GET de marcas devolve. */
+export type BrandStockStart = "ZERO" | "HALF" | "ALL";
+
+export type BrandSeparationPreview = {
+  menu: {
+    categories: number;
+    products: number;
+    groups: number;
+    options: number;
+    withRecipe: number;
+    alreadyOwnCategories: number;
+    partnerLinks: number;
+    channelPrices: number;
+  };
+  stock: {
+    ingredients: Array<{
+      id: string;
+      name: string;
+      unit: string;
+      currentStock: number;
+    }>;
+  };
+};
+
+export type BrandSeparationResult = {
+  separated: { menu: boolean; stock: boolean };
+  categories: number;
+  products: number;
+  groups: number;
+  options: number;
+  recipes: number;
+  ingredients: number;
+  moved: number;
+};
+
 export type StorefrontBrandPartnerStore = {
   publicId: string;
   displayName: string;
@@ -138,6 +172,24 @@ export const storefrontAdminApi = {
       method: "POST",
       body,
     });
+  },
+  /** O que separar esta marca faria, sem gravar nada. */
+  brandSeparation(token: string, id: string) {
+    return apiFetch<BrandSeparationPreview>(
+      `/v1/storefront/brands/${encodeURIComponent(id)}/separation`,
+      { token },
+    );
+  },
+  separateBrand(
+    token: string,
+    id: string,
+    body: { menu?: boolean; stock?: boolean; stockStart?: BrandStockStart },
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<BrandSeparationResult>(
+      `/v1/storefront/brands/${encodeURIComponent(id)}/separation`,
+      { ...options, token, method: "POST", body },
+    );
   },
   updateBrand(
     token: string,
