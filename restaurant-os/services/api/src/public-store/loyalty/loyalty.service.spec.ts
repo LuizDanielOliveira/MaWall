@@ -842,6 +842,31 @@ describe('o resgate (redeem)', () => {
     expect(world.tables.storeCustomerAccount[0].pointsBalance).toBe(0);
   });
 
+  it('na loja de uma marca separada, a COPIA do produto vale pelo original da recompensa', async () => {
+    // A recompensa aponta para o original (da filial); o cardapio daquela loja
+    // traz a copia, com `sourceProductId`. Catalogo e resgate aceitam a copia,
+    // e o cupom continua apontando para o original: a cotacao tambem aceita.
+    const world = seed();
+    world.tables.loyaltyReward[0].productId = 'prod-orig';
+    world.tables.product[0].sourceProductId = 'prod-orig';
+    const svc = service(world);
+    const catalog = await svc.catalogFor(store, CONTA, AGORA);
+    expect(catalog?.rewards[0]).toMatchObject({ id: 'rw-1', available: true });
+    const resultado = await svc.redeem(
+      store,
+      { accountId: CONTA },
+      'rw-1',
+      AGORA,
+    );
+    expect(resultado).toMatchObject({ costPoints: 300, remainingPoints: 0 });
+    // O cupom nasce apontando para a COPIA: e ela que o carrinho daquela loja
+    // traz, e a cotacao encontra o brinde pelo caminho de sempre.
+    expect(world.tables.coupon[0]).toMatchObject({
+      amountOffCents: 1_290,
+      rewardProductId: 'prod-1',
+    });
+  });
+
   it('PUBLIC_COUPON desligado recusa antes do debito e mantem o catalogo sem resgates acionaveis', async () => {
     const world = seed();
     const svc = new LoyaltyService(world.prisma, config(true, false));

@@ -33,6 +33,10 @@ export class IngredientsService {
       where: {
         tenantId: user.tenantId,
         branchId,
+        // `none` e o estoque da operacao; sem filtro, todos os estoques.
+        ...(query.brandId
+          ? { brandId: query.brandId === 'none' ? null : query.brandId }
+          : {}),
         ...(query.unit ? { unit: query.unit } : {}),
         ...(search
           ? {
@@ -45,6 +49,8 @@ export class IngredientsService {
       },
       orderBy: { name: 'asc' },
       include: {
+        // Dois estoques podem ter o mesmo nome: a tela precisa dizer de quem e.
+        brand: { select: { name: true } },
         _count: {
           select: {
             recipeItems: true,
@@ -148,13 +154,19 @@ export class IngredientsService {
     const branchId = this.getBranchId(user);
     const name = dto.name.trim();
     const initialStock = dto.currentStock ?? 0;
-    await this.ensureUniqueName(user.tenantId, branchId, name);
+    const brandId = await this.ownStockBrand(
+      user.tenantId,
+      branchId,
+      dto.brandId,
+    );
+    await this.ensureUniqueName(user.tenantId, branchId, name, brandId);
 
     const result = await this.prisma.$transaction(async (tx) => {
       const ingredient = await tx.ingredient.create({
         data: {
           tenantId: user.tenantId,
           branchId,
+          brandId,
           name,
           unit: dto.unit,
           currentStock: initialStock,
@@ -215,7 +227,13 @@ export class IngredientsService {
 
     const name = dto.name?.trim();
     if (name && name.toLocaleLowerCase() !== current.name.toLocaleLowerCase()) {
-      await this.ensureUniqueName(user.tenantId, branchId, name, id);
+      await this.ensureUniqueName(
+        user.tenantId,
+        branchId,
+        name,
+        current.brandId,
+        id,
+      );
     }
 
     if (
@@ -258,16 +276,37 @@ export class IngredientsService {
     return this.findOne(user, id);
   }
 
+  /** So marca separada tem estoque proprio: as outras usam o da operacao. */
+  private async ownStockBrand(
+    tenantId: string,
+    branchId: string,
+    brandId: string | undefined,
+  ) {
+    if (!brandId) return null;
+    const brand = await this.prisma.brand.findFirst({
+      where: { tenantId, branchId, id: brandId },
+      select: { ownStockAt: true },
+    });
+    if (!brand) throw new BadRequestException('Marca nao encontrada');
+    if (!brand.ownStockAt) {
+      throw new BadRequestException('Esta marca usa o estoque da operação.');
+    }
+    return brandId;
+  }
+
+  /** O nome e unico dentro de cada estoque: a marca separada tem a sua Mussarela. */
   private async ensureUniqueName(
     tenantId: string,
     branchId: string,
     name: string,
+    brandId: string | null,
     ignoreId?: string,
   ) {
     const duplicate = await this.prisma.ingredient.findFirst({
       where: {
         tenantId,
         branchId,
+        brandId,
         name: { equals: name, mode: 'insensitive' },
         ...(ignoreId ? { NOT: { id: ignoreId } } : {}),
       },

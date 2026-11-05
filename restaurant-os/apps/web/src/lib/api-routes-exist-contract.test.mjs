@@ -309,6 +309,8 @@ test("fechar e reabrir o iFood da marca chamam rotas que o servidor declara", as
     "PATCH v1/storefront/brands/*",
     "POST v1/storefront/brands/*/partner-stores/close",
     "POST v1/storefront/brands/*/partner-stores/reopen",
+    "GET v1/storefront/brands/*/separation",
+    "POST v1/storefront/brands/*/separation",
   ]) {
     assert.ok(rotas.has(rota), `o servidor nao declara ${rota}`);
     assert.ok(chamadas.has(rota), `o cliente nao chama ${rota}`);

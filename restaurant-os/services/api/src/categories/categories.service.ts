@@ -149,6 +149,40 @@ export class CategoriesService {
   }
 
   /**
+   * Duas categorias so conflitam quando alguma loja venderia as duas. Marca
+   * separada tem a propria "Bebidas", ao lado da "Bebidas" da operacao: quem
+   * pede em cada loja ve uma so. Sem marcas, tudo e a loja principal e a regra
+   * continua sendo a de sempre, um nome por filial.
+   */
+  private async overlappingName(
+    tenantId: string,
+    branchId: string,
+    name: string,
+    stores: { mainStoreHidden: boolean; brandIds: string[] },
+    exceptId?: string,
+  ) {
+    const candidates = await this.prisma.category.findMany({
+      where: {
+        tenantId,
+        branchId,
+        name: { equals: name, mode: 'insensitive' },
+        ...(exceptId ? { NOT: { id: exceptId } } : {}),
+      },
+      select: {
+        id: true,
+        mainStoreHidden: true,
+        brands: { select: { brandId: true } },
+      },
+    });
+    const hit = candidates.find(
+      (candidate) =>
+        (!candidate.mainStoreHidden && !stores.mainStoreHidden) ||
+        candidate.brands.some((link) => stores.brandIds.includes(link.brandId)),
+    );
+    return hit?.id ?? null;
+  }
+
+  /**
    * O nome e unico na filial, mas dentro de uma marca a tela so mostra as
    * categorias dela: quem colide com uma escondida precisa saber onde procurar.
    */
@@ -194,22 +228,21 @@ export class CategoriesService {
       throw new BadRequestException(NO_STORE);
     }
 
-    const duplicate = await this.prisma.category.findFirst({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        name: {
-          equals: name,
-          mode: 'insensitive',
-        },
+    const duplicate = await this.overlappingName(
+      user.tenantId,
+      branchId,
+      name,
+      {
+        mainStoreHidden,
+        brandIds: dto.brandIds ?? [],
       },
-    });
+    );
 
     if (duplicate) {
       throw await this.duplicateName(
         user.tenantId,
         branchId,
-        duplicate.id,
+        duplicate,
         dto.brandIds,
       );
     }
@@ -282,30 +315,27 @@ export class CategoriesService {
     const name = dto.name?.trim();
 
     if (name && name.toLocaleLowerCase() !== current.name.toLocaleLowerCase()) {
-      const duplicate = await this.prisma.category.findFirst({
-        where: {
-          tenantId: user.tenantId,
-          branchId,
-          name: {
-            equals: name,
-            mode: 'insensitive',
-          },
-          NOT: {
-            id,
-          },
-        },
+      const own = await this.prisma.categoryBrand.findMany({
+        where: { tenantId: user.tenantId, branchId, categoryId: id },
+        select: { brandId: true },
       });
-
+      const ownIds = own.map((row) => row.brandId);
+      const duplicate = await this.overlappingName(
+        user.tenantId,
+        branchId,
+        name,
+        {
+          mainStoreHidden: dto.mainStoreHidden ?? current.mainStoreHidden,
+          brandIds: dto.brandIds ?? ownIds,
+        },
+        id,
+      );
       if (duplicate) {
-        const own = await this.prisma.categoryBrand.findMany({
-          where: { tenantId: user.tenantId, branchId, categoryId: id },
-          select: { brandId: true },
-        });
         throw await this.duplicateName(
           user.tenantId,
           branchId,
-          duplicate.id,
-          own.map((row) => row.brandId),
+          duplicate,
+          ownIds,
         );
       }
     }

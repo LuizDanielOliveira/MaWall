@@ -223,6 +223,32 @@ describe('planCatalogPublication', () => {
       expect(plan.items[0].action).toBe('UPDATE');
       expect(plan.items[0].partnerItemId).toBe('pi-1');
     });
+
+    it('copia de marca separada herda o vinculo da publicacao: UPDATE pelo codigo antigo, sem orfao', () => {
+      // Separar a marca copia o produto e passa o vinculo para a copia; o
+      // `externalId` continua sendo o id ANTIGO, carimbado la como externalCode.
+      const plan = planCatalogPublication({
+        products: [product({ id: 'copia-1', name: 'Calabresa' })],
+        partner: {
+          categories: [{ id: 'pc-1', name: 'Pizzas' }],
+          items: [
+            {
+              id: 'pi-1',
+              externalCode: 'antiga-1',
+              name: 'Calabresa',
+              priceCents: 4500,
+              status: 'AVAILABLE',
+              categoryId: 'pc-1',
+            },
+          ],
+        },
+        mappedPartnerItemByLocalProduct: new Map([['copia-1', 'antiga-1']]),
+      });
+      expect(plan.items[0].action).toBe('UPDATE');
+      expect(plan.items[0].partnerItemId).toBe('pi-1');
+      expect(plan.items[0].externalCode).toBe('copia-1');
+      expect(plan.orphans).toEqual([]);
+    });
   });
 
   describe('preco por canal', () => {

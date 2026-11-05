@@ -652,6 +652,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /v1/storefront/accounts/:id/personal-data | customer.manage',
   'GET /v1/storefront/banners | branch.manage',
   'GET /v1/storefront/brands | branch.manage',
+  'GET /v1/storefront/brands/:id/separation | branch.manage',
   'GET /v1/storefront/config | branch.manage',
   'GET /v1/storefront/config/opening-hours | branch.manage',
   'GET /v1/storefront/coupons | branch.manage',
@@ -1191,6 +1192,8 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // Fechar e reabrir o iFood da marca: mesma autoridade de ligar e desligar ela.
   'POST /v1/storefront/brands/:id/partner-stores/close | branch.manage',
   'POST /v1/storefront/brands/:id/partner-stores/reopen | branch.manage',
+  // Separar a marca da operacao: mesma autoridade de criar e editar a marca.
+  'POST /v1/storefront/brands/:id/separation | branch.manage',
   'POST /v1/storefront/coupons | branch.manage',
   'POST /v1/storefront/loyalty/rewards | tenant.manage',
   'POST /v1/storefront/orders/:id/accept | order.create',

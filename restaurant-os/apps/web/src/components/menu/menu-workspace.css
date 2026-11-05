@@ -1980,6 +1980,17 @@
   margin-top: 6px;
   color: var(--ros-text-muted);
 }
+.mw-category-ownstore {
+  display: block;
+  overflow: hidden;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ros-text-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mw-category-nobrand {
   display: block;
   color: var(--ros-warning-strong);

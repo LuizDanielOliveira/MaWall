@@ -537,7 +537,12 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // marca, `POST /v1/storefront/brands/:id/partner-stores/close` e `.../reopen`,
   // `execution: 'domain'` justificada em `CRITICAL_COMMAND_ROUTES`. Medido:
   // 432 + 2 = 434, 340 + 2 = 342; sha repinado.
-  total: 434,
+  // +1 em `total` e `required` (05/11/2026): separar a marca da operacao,
+  // `POST /v1/storefront/brands/:id/separation`, `execution: 'http'` atras do
+  // `@RequireTransactionalMutations` da classe: a copia inteira e uma transacao
+  // so, e o duplo clique nao pode copiar duas vezes. Medido: 434 + 1 = 435,
+  // 342 + 1 = 343; sha repinado.
+  total: 435,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -598,11 +603,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // PagBank Connect (31/10/2026): +3 required (desvincular, dados do titular,
   // escolha por metodo) e +2 skips (link READ_ONLY_POST, webhook
   // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
-  required: 342,
+  required: 343,
   explicitSkip: 92,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '47d9780efccc5ef01812c57019536f1aedfa90a6ef3152c1f08f8b90316deb9f',
+  sha256: 'ffaf6a4fdf347baf3074a87068ddfccd65de7612c441167680d7474531172217',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {

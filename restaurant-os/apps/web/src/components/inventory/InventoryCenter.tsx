@@ -57,6 +57,7 @@ import {
   type UnitOfMeasure,
   type WasteReason,
 } from "../../lib/api";
+import { useBrandLens } from "../../lib/brand-lens";
 import { PrintButton } from "../documents/PrintButton";
 import { Skeleton } from "../../ui/components";
 import {
@@ -148,6 +149,13 @@ export function InventoryCenter({
     updatedAt: number,
   ) => void;
 }) {
+  // Marca separada ve o estoque dela. Marca que compartilha e a loja principal
+  // veem o da operacao, de onde elas baixam. "Todas as marcas" ve todos.
+  const lens = useBrandLens();
+  const ownStockBrandId = lens.activeBrand?.ownStockAt
+    ? lens.activeBrand.id
+    : null;
+  const stockScope = ownStockBrandId ?? (lens.activeBrand ? "none" : null);
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const online = useOnlineStatus();
@@ -198,11 +206,12 @@ export function InventoryCenter({
   // TODA fonte dele (inclusive fornecedores, cuja propria janela e 5min)
   // precisa de retaguarda W/2 da janela mais apertada que alimenta.
   const ingredientsQuery = useQuery({
-    queryKey: ["ingredients", "inventory"],
+    queryKey: ["ingredients", "inventory", stockScope],
     queryFn: ({ signal }) =>
       loadInventoryCatalog(
         (page) =>
           api.ingredients(token as string, {
+            ...(stockScope ? { brandId: stockScope } : {}),
             page,
             limit: 200,
             sort: "low-stock",
@@ -564,7 +573,10 @@ export function InventoryCenter({
     try {
       const result = dialog.ingredient
         ? await api.updateIngredient(token, dialog.ingredient.id, input)
-        : await api.createIngredient(token, input);
+        : await api.createIngredient(
+            token,
+            ownStockBrandId ? { ...input, brandId: ownStockBrandId } : input,
+          );
       await refresh();
       setSelectedIngredientId(result.id);
       setDialog(null);
@@ -1116,7 +1128,12 @@ export function InventoryCenter({
                           setDetailOpen(true);
                         }}
                       >
-                        <strong>{ingredient.name}</strong>
+                        <strong>
+                          {ingredient.name}
+                          {!lens.activeBrand && ingredient.brand
+                            ? ` · ${ingredient.brand.name}`
+                            : ""}
+                        </strong>
                         <b className={ingredient.currentStock < 0 ? "is-negative" : ""}>
                           {readableQuantity(
                             ingredient.currentStock,

@@ -880,20 +880,20 @@ export class CouponsService {
     items: { productId: string; quantity: number }[] | undefined,
   ): Promise<number | null> {
     if (!productId) return Number.MAX_SAFE_INTEGER;
-    if (
-      !items?.some(
-        (item) =>
-          item.productId === productId &&
-          Number.isInteger(item.quantity) &&
-          item.quantity > 0,
-      )
-    )
-      return null;
+    const inCart = (items ?? [])
+      .filter((item) => Number.isInteger(item.quantity) && item.quantity > 0)
+      .map((item) => item.productId);
+    if (inCart.length === 0) return null;
+    // A copia de uma marca separada vale pelo original: o brinde da filial
+    // continua valendo na loja dela, onde o carrinho traz a COPIA. Com o
+    // original no carrinho, a leitura e a de sempre.
     const product = await this.prisma.product.findFirst({
       where: {
         tenantId: scope.tenantId,
         branchId: scope.branchId,
-        id: productId,
+        ...(inCart.includes(productId)
+          ? { id: productId }
+          : { id: { in: inCart }, sourceProductId: productId }),
         isActive: true,
         isAvailable: true,
       },

@@ -60,6 +60,8 @@ describe('product video persistence', () => {
   const user = { sub: 'u1', tenantId: 't1', branchId: 'b1' };
   function harness() {
     const product = {
+      // O nome e conferido por `findMany` (lojas que se cruzam).
+      findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn().mockResolvedValue({
         id: 'p1',
         name: 'Prato',

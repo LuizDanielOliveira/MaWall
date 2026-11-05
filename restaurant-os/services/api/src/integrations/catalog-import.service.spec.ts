@@ -212,12 +212,24 @@ function buildHarness(
 
   const prisma = {
     categoryBrand: {
-      findMany: rows((options as AnyRecord).categoryBrands as never),
+      // A leitura passou a trazer os vinculos da filial inteira, com a marca de
+      // cada um: o dublê declara so os da conexao, e a marca vem dela.
+      findMany: rows(
+        (((options as AnyRecord).categoryBrands ?? []) as AnyRecord[]).map(
+          (row) => ({
+            brandId: (options as AnyRecord).connectionBrandId ?? null,
+            ...row,
+          }),
+        ),
+      ),
     },
     category: { findMany: rows(options.localCategories) },
     product: { findMany: rows(options.localProducts) },
     productModifierGroup: { findMany: rows(options.localLinks) },
     modifierGroup: { findMany: rows(options.localGroups) },
+    brand: {
+      findMany: rows(((options as AnyRecord).separatedBrands ?? []) as never),
+    },
     modifier: { findMany: rows(options.localModifiers) },
     productChannelPrice: { findMany: rows(options.channelPrices) },
     // Quem tem ficha tecnica. Sem este dublê o servico nao consegue distinguir

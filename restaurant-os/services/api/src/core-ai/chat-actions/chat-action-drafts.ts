@@ -101,6 +101,8 @@ export type CreateDishPayload = Readonly<{
    */
   brandId?: string | null;
   kitchenStationId: string;
+  /** Insumo novo nasce no estoque desta marca separada. Ausente: o da operacao. */
+  stockBrandId?: string | null;
   newIngredients: readonly NewIngredientPlan[];
   /** Cada linha aponta para um insumo existente OU para um novo, pelo indice. */
   recipe: ReadonlyArray<{
@@ -157,7 +159,12 @@ export type DraftResult =
 export type DraftContext = Readonly<{
   prisma: Pick<
     PrismaService,
-    'product' | 'category' | 'kitchenStation' | 'ingredient' | 'branchSettings'
+    | 'product'
+    | 'category'
+    | 'kitchenStation'
+    | 'ingredient'
+    | 'branchSettings'
+    | 'brand'
   >;
   tenantId: string;
   branchId: string;
@@ -522,10 +529,26 @@ function planNewIngredient(
 
 export async function loadDishDraftSnapshot(ctx: DraftContext) {
   const { prisma, tenantId, branchId, brandId } = ctx;
+  // Marca separada baixa do estoque dela; as outras, do estoque da operacao.
+  const lensBrand = brandId
+    ? await prisma.brand.findFirst({
+        where: { tenantId, branchId, id: brandId },
+        select: { ownMenuAt: true, ownStockAt: true },
+      })
+    : null;
+  const stockBrandId = lensBrand?.ownStockAt ? (brandId as string) : null;
   const [existing, categories, stations, ingredients, settings] =
     await Promise.all([
       prisma.product.findMany({
-        where: { tenantId, branchId },
+        // Marca separada tem o proprio cardapio: o mesmo nome em outra loja
+        // nao e prato repetido.
+        where: lensBrand?.ownMenuAt
+          ? {
+              tenantId,
+              branchId,
+              category: { brands: { some: { brandId: brandId as string } } },
+            }
+          : { tenantId, branchId },
         select: { id: true, name: true },
         orderBy: { id: 'asc' },
         take: 2_001,
@@ -547,7 +570,7 @@ export async function loadDishDraftSnapshot(ctx: DraftContext) {
         take: 101,
       }),
       prisma.ingredient.findMany({
-        where: { tenantId, branchId },
+        where: { tenantId, branchId, brandId: stockBrandId },
         select: {
           id: true,
           name: true,
@@ -579,7 +602,14 @@ export async function loadDishDraftSnapshot(ctx: DraftContext) {
     throw new ServiceUnavailableException(
       'Catálogo excede o orçamento de comparação; refine o cadastro antes de continuar. Nenhum snapshot parcial foi aprovado.',
     );
-  return { existing, categories, stations, ingredients, settings };
+  return {
+    existing,
+    categories,
+    stations,
+    ingredients,
+    settings,
+    stockBrandId,
+  };
 }
 
 export type DishDraftSnapshot = Awaited<
@@ -592,8 +622,14 @@ export async function draftCreateDish(
   snapshot?: DishDraftSnapshot,
 ): Promise<DraftResult> {
   const { regionalization } = ctx;
-  const { existing, categories, stations, ingredients, settings } =
-    snapshot ?? (await loadDishDraftSnapshot(ctx));
+  const {
+    existing,
+    categories,
+    stations,
+    ingredients,
+    settings,
+    stockBrandId,
+  } = snapshot ?? (await loadDishDraftSnapshot(ctx));
   const activeIngredients = ingredients.filter((item) => item.isActive);
 
   const problemas: string[] = [];
@@ -1017,6 +1053,7 @@ export async function draftCreateDish(
       // A marca so importa para a categoria NOVA: o prato entra na marca pela
       // categoria, como qualquer outro.
       brandId: createCategoryName ? (ctx.brandId ?? null) : null,
+      stockBrandId,
       kitchenStationId,
       newIngredients: newIngredients.map((plan) => ({
         name: plan.name,

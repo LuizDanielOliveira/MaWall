@@ -7995,6 +7995,9 @@ export type Ingredient = {
   id: string;
   tenantId: string;
   branchId: string;
+  /** Estoque proprio de uma marca separada; nulo e o estoque da operacao. */
+  brandId?: string | null;
+  brand?: { name: string } | null;
   name: string;
   unit: UnitOfMeasure;
   currentStock: number;
@@ -8012,6 +8015,7 @@ export type Ingredient = {
 };
 
 export type IngredientInput = {
+  brandId?: string;
   name: string;
   unit: UnitOfMeasure;
   currentStock?: number;
@@ -8021,6 +8025,7 @@ export type IngredientInput = {
 };
 
 export type IngredientsQuery = QueryParams & {
+  brandId?: string;
   search?: string;
   unit?: UnitOfMeasure;
   lowStock?: boolean;
@@ -14864,6 +14869,9 @@ export type StorefrontBrand = {
   description: string | null;
   accentColor: string | null;
   isActive: boolean;
+  /** Separada da operacao: tem os proprios produtos e, depois, os proprios insumos. */
+  ownMenuAt?: string | null;
+  ownStockAt?: string | null;
   categoryCount: number;
   /** So na criacao com "Mesmo cardapio": itens sem categoria nao entram na marca. */
   productsWithoutCategory?: number;

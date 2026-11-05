@@ -59,7 +59,7 @@ describe('CategoriesService menu rules', () => {
     };
     const tx = {
       category: {
-        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn().mockResolvedValue(category),
       },
     };
@@ -135,6 +135,7 @@ describe('CategoriesService menu rules', () => {
       const prisma = {
         category: {
           ...tx.category,
+          findMany: jest.fn().mockResolvedValue([]),
           findFirst: jest
             .fn()
             .mockImplementation(({ where }: { where: { id?: string } }) =>

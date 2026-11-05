@@ -59,6 +59,12 @@ export class RecipesService {
         recipe: {
           include: { items: true },
         },
+        category: {
+          select: {
+            mainStoreHidden: true,
+            brands: { select: { brandId: true } },
+          },
+        },
       },
     });
     if (!product) throw new NotFoundException('Produto não encontrado');
@@ -72,11 +78,36 @@ export class RecipesService {
           branchId,
           isActive: true,
         },
-        select: { id: true },
+        select: { id: true, brandId: true },
       });
       if (ingredients.length !== ingredientIds.length) {
         throw new BadRequestException(
           'Um ou mais ingredientes não pertencem a esta filial',
+        );
+      }
+      // A baixa segue a ficha: insumo do estoque proprio de outra marca faria
+      // este produto consumir o que nao e dele. O da operacao pode (embalagem).
+      const sellers = new Set(
+        (product.category?.brands ?? []).map((link) => link.brandId),
+      );
+      if (
+        ingredients.some(
+          (ingredient) =>
+            ingredient.brandId && !sellers.has(ingredient.brandId),
+        )
+      ) {
+        throw new BadRequestException(
+          'Este insumo é do estoque de outra marca.',
+        );
+      }
+      // E so vale quando a loja da marca e a UNICA que vende o produto: se a
+      // principal ou outra marca tambem vendem, a venda delas baixaria o
+      // estoque dela.
+      const soDaMarca =
+        product.category?.mainStoreHidden === true && sellers.size === 1;
+      if (!soDaMarca && ingredients.some((ingredient) => ingredient.brandId)) {
+        throw new BadRequestException(
+          'Este produto vende em mais de uma loja: use um insumo da operação.',
         );
       }
     }

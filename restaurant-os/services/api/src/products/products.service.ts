@@ -335,18 +335,14 @@ export class ProductsService {
       dto.kitchenStationId,
     );
 
-    const duplicate = await this.prisma.product.findFirst({
-      where: {
-        tenantId: user.tenantId,
+    if (
+      await this.overlappingProductName(
+        user.tenantId,
         branchId,
-        name: {
-          equals: name,
-          mode: 'insensitive',
-        },
-      },
-    });
-
-    if (duplicate) {
+        name,
+        dto.categoryId,
+      )
+    ) {
       throw new ConflictException('Já existe um produto com esse nome');
     }
 
@@ -615,20 +611,13 @@ export class ProductsService {
       dto.sku === undefined ? undefined : this.normalizeOptionalText(dto.sku);
 
     if (name && name.toLocaleLowerCase() !== current.name.toLocaleLowerCase()) {
-      const duplicate = await this.prisma.product.findFirst({
-        where: {
-          tenantId: user.tenantId,
-          branchId,
-          name: {
-            equals: name,
-            mode: 'insensitive',
-          },
-          NOT: {
-            id,
-          },
-        },
-      });
-
+      const duplicate = await this.overlappingProductName(
+        user.tenantId,
+        branchId,
+        name,
+        dto.categoryId !== undefined ? dto.categoryId : current.categoryId,
+        id,
+      );
       if (duplicate) {
         throw new ConflictException('Já existe um produto com esse nome');
       }
@@ -1133,6 +1122,67 @@ export class ProductsService {
     });
 
     return groups;
+  }
+
+  /**
+   * O nome so conflita quando as LOJAS se cruzam, a mesma regra das categorias:
+   * a copia de uma marca separada e homonima do original de proposito, e dentro
+   * da marca o dono pode cadastrar o "Brotinho" que a operacao tambem tem.
+   * Produto sem categoria vende na loja principal.
+   */
+  private async overlappingProductName(
+    tenantId: string,
+    branchId: string,
+    name: string,
+    categoryId: string | null | undefined,
+    exceptId?: string,
+  ) {
+    const stores = (
+      category: {
+        mainStoreHidden: boolean;
+        brands: { brandId: string }[];
+      } | null,
+    ) => ({
+      main: !(category?.mainStoreHidden ?? false),
+      brandIds: (category?.brands ?? []).map((link) => link.brandId),
+    });
+    const [category, candidates] = await Promise.all([
+      categoryId
+        ? this.prisma.category.findFirst({
+            where: { tenantId, branchId, id: categoryId },
+            select: {
+              mainStoreHidden: true,
+              brands: { select: { brandId: true } },
+            },
+          })
+        : null,
+      this.prisma.product.findMany({
+        where: {
+          tenantId,
+          branchId,
+          name: { equals: name, mode: 'insensitive' },
+          ...(exceptId ? { NOT: { id: exceptId } } : {}),
+        },
+        select: {
+          id: true,
+          category: {
+            select: {
+              mainStoreHidden: true,
+              brands: { select: { brandId: true } },
+            },
+          },
+        },
+      }),
+    ]);
+    const mine = stores(category);
+    const hit = candidates.find((candidate) => {
+      const theirs = stores(candidate.category);
+      return (
+        (theirs.main && mine.main) ||
+        theirs.brandIds.some((brandId) => mine.brandIds.includes(brandId))
+      );
+    });
+    return hit?.id ?? null;
   }
 
   private async validateCategory(

@@ -1,3 +1,4 @@
+import { useBrandLens } from "../../lib/brand-lens";
 import "./substrate.css";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, FlaskConical, Plus, Save, Search, Trash2 } from "lucide-react";
@@ -53,6 +54,10 @@ export function ProductRecipePanel({ token, product, canView, canManage, expande
     getNextPageParam: last => last.page * last.limit < last.total ? last.page + 1 : undefined,
     enabled: canView && (open || expanded) && Boolean(draft),
   });
+  // Na loja de uma marca, so o estoque dela e o da operacao: o servidor recusa o
+  // insumo de outra marca, e a lista nao oferece o que vai ser recusado.
+  const { activeBrandId } = useBrandLens();
+  const stockFitsLens = (item: Ingredient) => activeBrandId === null || !item.brandId || item.brandId === activeBrandId;
   const recipe = recipeQuery.data;
   const current = fromRecipe(recipe);
   const dirty = draft !== null && content(draft) !== content(current);
@@ -116,7 +121,7 @@ export function ProductRecipePanel({ token, product, canView, canManage, expande
           return <div className="recipe-editor-row" key={index}>
             <select value={row.ingredientId} disabled={saving || !canManage} aria-label={t("menu.editor.ingredientRow", { row: index + 1 })} onChange={event => updateRow(index, { ingredientId: event.target.value, small: false, ingredient: ingredients.find(item => item.id === event.target.value) })}>
               <option value="">{t("menu.recipe.ingredientOption")}</option>
-              {ingredients.filter(item => item.isActive || item.id === row.ingredientId).map(item => <option key={item.id} value={item.id}>{item.name}{!item.isActive ? t("menu.productForm.inactiveSuffix") : ""}</option>)}
+              {ingredients.filter(item => item.id === row.ingredientId || (item.isActive && stockFitsLens(item))).map(item => <option key={item.id} value={item.id}>{item.name}{item.brand ? ` · ${item.brand.name}` : ""}{!item.isActive ? t("menu.productForm.inactiveSuffix") : ""}</option>)}
             </select>
             <input type="text" inputMode="decimal" value={row.quantity} disabled={saving || !canManage} onChange={event => updateRow(index, { quantity: event.target.value })} aria-label={t("menu.recipe.quantityAria")} />
             {ingredient && smallUnit ? <button type="button" className="recipe-unit-toggle" disabled={saving || !canManage} aria-label={t("menu.recipe.switchUnit")} onClick={() => {

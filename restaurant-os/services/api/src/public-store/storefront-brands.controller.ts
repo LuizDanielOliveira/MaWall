@@ -16,6 +16,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireIdempotency } from '../domain-events/require-idempotency.decorator';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
+import { BrandSeparationService } from './brand-separation.service';
+import { SeparateBrandDto } from './dto/brand-separation.dto';
 import {
   CreateStorefrontBrandDto,
   UpdateStorefrontBrandDto,
@@ -27,7 +29,10 @@ import { StorefrontBrandsService } from './storefront-brands.service';
 @RequireTransactionalMutations('storefront-brands')
 @Controller('v1/storefront/brands')
 export class StorefrontBrandsController {
-  constructor(private readonly brands: StorefrontBrandsService) {}
+  constructor(
+    private readonly brands: StorefrontBrandsService,
+    private readonly separation: BrandSeparationService,
+  ) {}
 
   @RequirePermissions('branch.manage')
   @Get()
@@ -55,6 +60,25 @@ export class StorefrontBrandsController {
     @Body() dto: UpdateStorefrontBrandDto,
   ) {
     return this.brands.update(user, id, dto);
+  }
+
+  /** O que separar esta marca faria: leitura, para a tela mostrar antes. */
+  @RequirePermissions('branch.manage')
+  @Get(':id/separation')
+  separationPreview(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.separation.preview(user, id);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 600_000 } })
+  @RequirePermissions('branch.manage')
+  @Post(':id/separation')
+  @HttpCode(200)
+  separate(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: SeparateBrandDto,
+  ) {
+    return this.separation.separate(user, id, dto);
   }
 
   /*
