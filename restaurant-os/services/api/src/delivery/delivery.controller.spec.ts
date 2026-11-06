@@ -199,3 +199,56 @@ describe('DeliveryController permissions', () => {
     }
   });
 });
+
+describe('DeliveryController.create: o corpo chega ao servico', () => {
+  const user = {
+    sub: 'operador',
+    tenantId: 'tenant-1',
+    branchId: 'branch-1',
+    email: 'operador@mawall.invalid',
+    authVersion: 1,
+  };
+  const corpo = {
+    customerName: 'Davi Entrega',
+    phone: '5515988880004',
+    address: 'Rua das Flores, 120',
+    lat: -23.503,
+    lng: -47.454,
+    items: [{ productId: 'prod-1', qty: 1 }],
+  };
+  const build = () => {
+    const create = jest.fn().mockResolvedValue({ id: 'delivery-1' });
+    const controller = new DeliveryController({ create } as never);
+    return { controller, create };
+  };
+
+  it('entrega lancada dentro de uma marca sai com a marca', async () => {
+    const { controller, create } = build();
+    await controller.create(user, { ...corpo, brandId: 'brand-sabor' });
+    expect(create).toHaveBeenCalledWith(
+      user,
+      expect.objectContaining({ brandId: 'brand-sabor' }),
+    );
+  });
+
+  it('sem marca no corpo, o servico nao recebe a chave', async () => {
+    const { controller, create } = build();
+    await controller.create(user, corpo);
+    const input = create.mock.calls[0][1] as Record<string, unknown>;
+    expect('brandId' in input).toBe(false);
+    expect(input.customerName).toBe('Davi Entrega');
+  });
+
+  it('os complementos de cada linha chegam ao servico como vieram', async () => {
+    const { controller, create } = build();
+    const items = [
+      {
+        productId: 'prod-burger',
+        qty: 2,
+        modifiers: [{ modifierId: 'opt-rare', quantity: 1 }],
+      },
+    ];
+    await controller.create(user, { ...corpo, items });
+    expect(create.mock.calls[0][1]).toMatchObject({ items });
+  });
+});

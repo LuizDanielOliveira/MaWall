@@ -7209,7 +7209,12 @@ export class DeliveryService {
       lng?: number;
       outOfRangeReason?: string;
       brandId?: string;
-      items: Array<{ productId: string; qty: number }>;
+      items: Array<{
+        productId: string;
+        qty: number;
+        /** Complementos da linha; o preco sai do banco em `resolveModifiers`. */
+        modifiers?: Array<{ modifierId: string; quantity?: number }>;
+      }>;
     },
   ) {
     const tenantId = user.tenantId;
@@ -7232,6 +7237,29 @@ export class DeliveryService {
         throw new BadRequestException(
           'Produto ou quantidade inválida na entrega.',
         );
+      }
+      // Mesma forma que o DTO cobra na porta (teto por linha; opcao e
+      // quantidade conferidas em `resolveModifiers`): o unico chamador hoje e o
+      // controlador, e um segundo nao pode entrar com lista sem teto.
+      if (line.modifiers !== undefined) {
+        if (!Array.isArray(line.modifiers) || line.modifiers.length > 30) {
+          throw new BadRequestException(
+            'Complementos inválidos na linha da entrega.',
+          );
+        }
+        for (const modifier of line.modifiers) {
+          if (
+            !modifier.modifierId ||
+            (modifier.quantity !== undefined &&
+              (!Number.isInteger(modifier.quantity) ||
+                modifier.quantity < 1 ||
+                modifier.quantity > 10))
+          ) {
+            throw new BadRequestException(
+              'Complementos inválidos na linha da entrega.',
+            );
+          }
+        }
       }
     }
 
@@ -7382,6 +7410,17 @@ export class DeliveryService {
         items: input.items.map((item) => ({
           productId: item.productId,
           quantity: item.qty,
+          // Omitir a lista e diferente de mandar lista vazia: `resolveModifiers`
+          // recebe exatamente o que o operador escolheu. Quantidade ausente e
+          // UMA unidade, como na venda de balcao.
+          ...(item.modifiers
+            ? {
+                modifiers: item.modifiers.map((modifier) => ({
+                  modifierId: modifier.modifierId,
+                  quantity: modifier.quantity ?? 1,
+                })),
+              }
+            : {}),
         })),
       },
       (tx, order) =>

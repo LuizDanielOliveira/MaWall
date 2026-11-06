@@ -11504,7 +11504,12 @@ export const api = {
       lng?: number;
       outOfRangeReason?: string;
       brandId?: string;
-      items: Array<{ productId: string; qty: number }>;
+      items: Array<{
+        productId: string;
+        qty: number;
+        /** Complementos da linha, como na venda de balcao. */
+        modifiers?: Array<{ modifierId: string; quantity: number }>;
+      }>;
     },
   ) {
     return apiFetch<{

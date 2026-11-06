@@ -165,6 +165,10 @@ test("new delivery creation requires a complete reviewed address with a finished
     "../../ui/press-origin": { applyPressOrigin() {} },
     "../../ui/formatters": { formatCurrency: (value) => String(value) },
     "./AddressPicker": { AddressPicker: (props) => { choose = props.onChange; return null; } },
+    // O seletor de complementos arrasta o i18n real (ModifierSelector ->
+    // menu.utils -> i18n/index); este teste e sobre o endereco, e o produto de
+    // fixture nao tem grupo, entao o dialogo nunca abre.
+    "../modifiers/ProductChoiceDialog": { ProductChoiceDialog: () => null },
   });
   const app = await mount(NewDeliveryModal, { token: "fixture", onClose() {} });
   try {

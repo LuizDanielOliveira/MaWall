@@ -1,4 +1,5 @@
 import { Type } from 'class-transformer';
+import { DirectOrderModifierDto } from '../orders/dto/create-direct-order.dto';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -143,6 +144,24 @@ export class DeliveryItemDto {
   @Min(1)
   @Max(100)
   qty!: number;
+
+  /**
+   * COMPLEMENTOS DA LINHA (achado da simulacao das 3 marcas, 05/11/2026).
+   *
+   * `DeliveryService.create` sempre vendeu por `DirectOrderService`, que
+   * resolve complementos — mas a entrega nunca os declarou: produto com grupo
+   * obrigatorio ("Ponto da carne") levava 400 em TODA entrega lancada pelo
+   * painel, sem lugar nenhum na tela para escolher. A MESMA classe da venda
+   * de balcao (`DirectOrderModifierDto`: id e quantidade 1..10, preco so do
+   * banco) e o mesmo teto por linha, para os dois caminhos envelhecerem
+   * juntos.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => DirectOrderModifierDto)
+  modifiers?: DirectOrderModifierDto[];
 }
 
 export class CreateDeliveryDto {

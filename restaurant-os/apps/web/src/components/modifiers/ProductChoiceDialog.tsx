@@ -111,6 +111,16 @@ export function ProductChoiceDialog({
       icon={<UtensilsCrossed size={19} />}
       onClose={onClose}
       className="choice-dialog-v2"
+      /*
+       * O FUNDO DESTE DIALOGO FICA ACIMA DO MODAL QUE O ABRE. Ele nasce dentro
+       * de "Novo pedido" e "Nova entrega" (fundo `.ndl-overlay`, z-index 2700)
+       * e vai para o MESMO portal como irmao; com o z-index padrao do `Modal`
+       * (1200) ele ficava atras do modal: visivel no DOM, invisivel na tela, e
+       * o clique em "Adicionar" caia na grade de produtos. Medido com
+       * `elementFromPoint` em 05/11/2026 (simulacao das 3 marcas): o balcao
+       * nunca conseguiu escolher o ponto da carne por aqui.
+       */
+      backdropClassName="choice-dialog-backdrop"
       bodyClassName="choice-dialog-body"
       footerClassName="choice-dialog-foot"
       footer={

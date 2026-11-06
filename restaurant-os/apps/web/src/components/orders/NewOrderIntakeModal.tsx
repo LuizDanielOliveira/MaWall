@@ -105,8 +105,22 @@ export function NewOrderIntakeModal({
   }, [locale, products, search]);
   const itemCount = cartItemCount(lines);
   const total = cartTotalCents(lines);
-  /** Linhas configuradas: so elas precisam de controle proprio na lista. */
-  const configured = lines.filter((line) => line.modifiers.length > 0);
+  const productById = useMemo(
+    () => new Map(products.map((product) => [product.id, product])),
+    [products],
+  );
+  /**
+   * Linhas com controle proprio na lista: as configuradas E as de produto com
+   * grupo que saiu do seletor sem escolha (grupos opcionais ou inativos). Sem
+   * a segunda metade essa linha nascia presa: na grade so existe "Escolher",
+   * que soma, e nao havia onde tirar (achado da revisao independente,
+   * 05/11/2026).
+   */
+  const configured = lines.filter(
+    (line) =>
+      line.modifiers.length > 0 ||
+      productNeedsChoice(productById.get(line.productId)),
+  );
 
   const create = useMutation({
     mutationFn: () =>
@@ -369,7 +383,10 @@ export function NewOrderIntakeModal({
                       <div key={line.id} className="ndl-picked-line">
                         <div className="ndl-prod-info">
                           <strong>{line.name}</strong>
-                          <span>{line.modifierSummary}</span>
+                          <span>
+                            {line.modifierSummary ||
+                              t("orders.intake.noChoices")}
+                          </span>
                         </div>
                         <div className="ndl-stepper">
                           <button
