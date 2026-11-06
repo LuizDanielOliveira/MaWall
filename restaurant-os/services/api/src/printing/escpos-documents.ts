@@ -12,6 +12,7 @@ import type {
 } from '../documents/documents.types';
 import type { NfceDanfeData } from '../fiscal/documents/fiscal-danfe.service';
 import { EscPosBuilder, THERMAL_COLUMNS, wrapText } from './escpos-encoder';
+import { flavorHeading } from '../documents/ticket-item-layout';
 import {
   renderCourierSlip,
   renderMawallSignature,
@@ -176,12 +177,20 @@ function header(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
     .doubleSize(false)
     .align('left')
     .hr('=')
-    .bar(printableText(envelope.title))
-    .align('center')
-    .line(clock(envelope.issuedAt, envelope.branch))
-    .align('left')
-    .hr('-');
+    .bar(printableText(envelope.title));
+  // Comanda e via do caixa levam a hora do PEDIDO no bloco QUANDO e a da
+  // impressao no rodape; os demais documentos seguem com a hora no topo.
+  if (!TICKET_TYPES.has(envelope.type)) {
+    builder.align('center').line(clock(envelope.issuedAt, envelope.branch));
+  }
+  builder.align('left').hr('-');
 }
+
+const TICKET_TYPES = new Set<string>([
+  'KITCHEN_TICKET',
+  'BAR_TICKET',
+  'ORDER_RECEIPT',
+]);
 
 function footer(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
   builder.hr('=');
@@ -196,42 +205,104 @@ function footer(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
   builder.feed(4).cut();
 }
 
+/**
+ * A COMANDA RESPONDE NA ORDEM EM QUE A COZINHA PERGUNTA (06/11/2026).
+ *
+ * 1. PARA QUEM: mesa, retirada ou entrega, em letra grande, e o nome do
+ *    cliente logo abaixo — e o que a expedicao procura para juntar a sacola.
+ * 2. QUANDO: a hora do pedido e o prazo prometido; o AGENDADO ganha faixa e a
+ *    hora combinada em letra grande, porque e o pedido que NAO e para agora.
+ * 3. O QUE: o numero de itens no titulo e cada item com o que muda o preparo.
+ *    A pizza do montador sai como UMA pizza: "MEIO A MEIO (1 pizza, 2
+ *    sabores)" e as metades por extenso ("1/2 Abacaxi"), longe dos
+ *    complementos — a primeira meio a meio da Caserita foi lida como duas.
+ *
+ * A hora da IMPRESSAO vai para o rodape: no topo ela competia com a hora do
+ * pedido, e reimpressao mostrava um horario que nao era o do cliente.
+ * So comandos do perfil seguro do MaWall Desktop (`EscPosProfile`): negrito,
+ * alinhamento e letra dupla; a altura dupla nem chega ao papel.
+ */
 function renderTicket(
   builder: EscPosBuilder,
   envelope: DocumentEnvelope,
 ): void {
   const data = envelope.data as TicketData;
   const channel = data.channel ?? null;
-  builder.align('center').doubleSize(true).bold(true);
-  const heading = (text: string) => {
+  const big = (text: string) => {
+    builder.align('center').doubleSize(true).bold(true);
     for (const row of wrapText(text, 21)) builder.line(row);
+    builder.bold(false).doubleSize(false).align('left');
   };
-  // The heading identifies fulfillment, never labels pickup/delivery as a
-  // table. Older envelopes without channelType keep their table heading.
+
+  // ---- 1. PARA QUEM ------------------------------------------------------
+  // O titulo identifica o atendimento e nunca chama retirada/entrega de mesa.
+  // Envelope antigo sem `channelType` continua com o titulo de mesa.
   if (channel) {
-    heading(
+    big(
       channel.displayId
         ? `${providerLabel(channel.provider)} #${printableText(channel.displayId)}`
         : printableText(providerLabel(channel.provider)),
     );
   } else if (data.channelType && data.channelType !== 'DINE_IN') {
-    heading(fulfillmentLabel(data.channelType).toUpperCase());
-    heading(printableText(data.orderCode));
+    big(fulfillmentLabel(data.channelType).toUpperCase());
+    big(printableText(data.orderCode));
   } else {
-    heading(`MESA ${printableText(data.table)}`);
+    big(`MESA ${printableText(data.table)}`);
   }
-  builder
-    .bold(false)
-    .doubleSize(false)
-    .align('left')
-    .hr('=')
-    .row(printableText(data.ticketCode), printableText(data.orderCode));
-  for (const line of wrapText(`Destino: ${printableText(data.station)}`)) {
-    builder.line(line);
+  // Pedido de canal mostra o cliente no bloco ENTREGA, com telefone.
+  if (data.customerName && !channel) {
+    // E pelo nome que o balcao chama quem veio buscar: letra grande quando
+    // cabe em duas linhas largas, negrito comum quando e comprido.
+    const name = printableText(data.customerName);
+    if (name.length <= 42) {
+      big(name);
+    } else {
+      builder.align('center').bold(true);
+      for (const line of wrapText(name)) builder.line(line);
+      builder.bold(false).align('left');
+    }
   }
-  if (data.origin) {
-    builder.line(`Origem: ${originLabel(data.origin)}`);
+
+  // ---- 2. QUANDO ---------------------------------------------------------
+  builder.hr('=');
+  const scheduled =
+    data.scheduledFor ??
+    (channel?.schedule?.orderTiming === 'SCHEDULED'
+      ? (channel.schedule.scheduledTo ?? null)
+      : null);
+  if (scheduled) {
+    builder.bar('AGENDADO');
+    const window =
+      !data.scheduledFor && channel?.schedule
+        ? scheduleWindow(channel.schedule, envelope.branch)
+        : null;
+    big(window ?? clock(scheduled, envelope.branch));
+    builder
+      .align('center')
+      .line('Pronto na hora combinada, não antes.')
+      .align('left')
+      .hr('-');
   }
+  builder.row('Pedido feito', clock(data.sentAt, envelope.branch));
+  if (data.promisedBy && !scheduled) {
+    builder
+      .bold(true)
+      .row('Prazo do cliente', clock(data.promisedBy, envelope.branch))
+      .bold(false);
+  }
+
+  // ---- de onde veio (menor) -----------------------------------------------
+  builder.hr('-');
+  builder.row(
+    `Praça: ${printableText(data.station)}`.slice(0, 30),
+    printableText(data.ticketCode),
+  );
+  if (channel || (data.channelType && data.channelType !== 'DINE_IN')) {
+    // O codigo ja esta grande no topo; aqui fica a origem.
+  } else {
+    builder.row('Pedido', printableText(data.orderCode));
+  }
+  if (data.origin) builder.line(`Origem: ${originLabel(data.origin)}`);
   if (data.billCode) builder.line(`Comanda: ${printableText(data.billCode)}`);
   if (data.attendant) {
     for (const line of wrapText(
@@ -240,32 +311,55 @@ function renderTicket(
       builder.line(line);
     }
   }
-  if (data.customerName && !channel) {
-    for (const line of wrapText(
-      `Cliente: ${printableText(data.customerName)}`,
-    )) {
-      builder.line(line);
-    }
-  }
-  builder.line(`Envio: ${clock(data.sentAt, envelope.branch)}`).hr('=');
+
   if (data.orderNotes) {
-    builder.bar('OBSERVACOES DO PEDIDO');
-    builder.bold(true).doubleHeight(true);
+    builder.hr('=').bar('OBSERVAÇÕES DO PEDIDO');
+    builder.bold(true);
     for (const note of printableText(data.orderNotes).split(/\r?\n/)) {
       for (const line of wrapText(note)) builder.line(line);
     }
-    builder.doubleHeight(false).bold(false).hr('=');
+    builder.bold(false);
   }
 
+  // ---- 3. O QUE ------------------------------------------------------------
+  builder
+    .hr('=')
+    .bar(`${data.itemCount} ${data.itemCount === 1 ? 'ITEM' : 'ITENS'}`);
   data.items.forEach((item, index) => {
     if (index > 0) builder.hr('.');
-    builder.bold(true).doubleHeight(true);
+    builder.bold(true);
     for (const line of wrapText(
       `${item.quantity}x ${printableText(item.name)}`,
     )) {
       builder.line(line);
     }
-    builder.doubleHeight(false).bold(false);
+    builder.bold(false);
+    const flavors = item.flavors ?? [];
+    if (flavors.length === 1) {
+      // Um sabor so: uma linha, "INTEIRA: Calabresa".
+      builder.bold(true);
+      for (const line of wrapText(
+        `   INTEIRA: ${printableText(flavors[0].name)}`,
+      )) {
+        builder.line(line);
+      }
+      builder.bold(false);
+    } else if (flavors.length > 1) {
+      builder.bold(true);
+      for (const line of wrapText(
+        `   ${flavorHeading(flavors, item.quantity)}`,
+      )) {
+        builder.line(line);
+      }
+      for (const flavor of flavors) {
+        for (const line of wrapText(
+          `     ${flavor.portion} ${printableText(flavor.name)}`,
+        )) {
+          builder.line(line);
+        }
+      }
+      builder.bold(false);
+    }
     for (const modifier of item.modifiers) {
       for (const line of wrapText(
         `  + ${printableText(modifier.group)}: ${printableText(modifier.name)}`,
@@ -302,6 +396,7 @@ function renderTicket(
     .bold(false);
 
   if (channel) renderTicketChannel(builder, channel, envelope.branch);
+  builder.hr('-').row('Impresso em', clock(envelope.issuedAt, envelope.branch));
 }
 
 function fulfillmentLabel(

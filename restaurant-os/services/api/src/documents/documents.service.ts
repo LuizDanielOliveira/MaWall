@@ -33,6 +33,7 @@ import { ReportsService } from '../reports/reports.service';
 import { ReportQueryDto } from '../reports/dto/report-query.dto';
 import { readChannelFulfillmentNote } from './channel-fulfillment-note-reader';
 import { PrintLogDto } from './dto/print-log.dto';
+import { ticketItemLayout } from './ticket-item-layout';
 import { buildOrderReceipt } from './order-receipt';
 import { loadCourierSlip } from './courier-slip';
 import type {
@@ -148,7 +149,24 @@ export class DocumentsService {
         },
         items: {
           include: {
-            orderItem: { include: { product: true, modifiers: true } },
+            orderItem: {
+              include: {
+                product: true,
+                // O papel do grupo diz quais opcoes sao os SABORES da pizza
+                // do montador (`ticket-item-layout.ts`).
+                modifiers: {
+                  include: {
+                    modifier: {
+                      select: {
+                        modifierGroup: {
+                          select: { builderRole: true, pricingMode: true },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
           },
         },
       },
@@ -188,17 +206,22 @@ export class DocumentsService {
       )
       .map((entry) => {
         const orderItem = entry.orderItem;
+        const layout = ticketItemLayout(
+          orderItem.product,
+          orderItem.modifiers.map((modifier) => ({
+            groupNameSnapshot: modifier.groupNameSnapshot,
+            nameSnapshot: modifier.nameSnapshot,
+            quantity: modifier.quantity,
+            builderRole: modifier.modifier?.modifierGroup.builderRole ?? null,
+            pricingMode: modifier.modifier?.modifierGroup.pricingMode ?? null,
+          })),
+        );
         return {
           quantity: orderItem.quantity,
-          name: orderItem.product.name,
+          name: layout.name,
           notes: orderItem.notes ?? null,
-          modifiers: orderItem.modifiers.map((modifier) => ({
-            group: modifier.groupNameSnapshot,
-            name:
-              modifier.quantity > 1
-                ? `${modifier.quantity}x ${modifier.nameSnapshot}`
-                : modifier.nameSnapshot,
-          })),
+          modifiers: layout.modifiers,
+          ...(layout.flavors ? { flavors: layout.flavors } : {}),
         };
       });
 
@@ -225,6 +248,11 @@ export class DocumentsService {
           ? null
           : textOrNull(ticket.order.fulfillmentNote),
       sentAt: (ticket.order.sentAt ?? ticket.createdAt).toISOString(),
+      // `promisedAt` so existe no agendado; no pedido para agora vale o prazo.
+      scheduledFor: ticket.order.promisedAt?.toISOString() ?? null,
+      promisedBy: ticket.order.promisedAt
+        ? null
+        : (ticket.order.promisedDeadlineAt?.toISOString() ?? null),
       itemCount: items.reduce((total, item) => total + item.quantity, 0),
       items,
     };

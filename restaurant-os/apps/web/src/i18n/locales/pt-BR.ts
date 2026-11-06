@@ -4098,6 +4098,13 @@ const ptBR = {
       station: "Estação",
       sentAt: "Enviado",
       attendant: "Registrado por",
+      flavorsWhole: "Inteira",
+      flavorsHalfOne: "Meio a meio (1 pizza, 2 sabores)",
+      flavorsHalfEach: "Meio a meio (cada pizza com 2 sabores)",
+      flavorsManyOne: "{{count}} sabores (1 pizza)",
+      flavorsManyEach: "{{count}} sabores em cada pizza",
+      scheduled: "Agendado para {{time}}: pronto na hora combinada, não antes.",
+      promisedBy: "Prazo do cliente: {{time}}",
       notes: "Obs: {{notes}}",
       itemCount: "Total de itens: {{count}}",
       channel: {

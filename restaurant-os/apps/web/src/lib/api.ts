@@ -8903,6 +8903,8 @@ export type TicketDocumentItem = {
   name: string;
   notes: string | null;
   modifiers: { group: string; name: string }[];
+  /** Pizza do montador: os sabores, um por fracao ("1/2", "INTEIRA"). */
+  flavors?: Array<{ portion: string; name: string }>;
 };
 
 /**
@@ -8986,6 +8988,10 @@ export type TicketDocumentData = {
   customerName?: string | null;
   orderNotes?: string | null;
   sentAt: string;
+  /** Hora COMBINADA do pedido agendado; nulo e "para agora". */
+  scheduledFor?: string | null;
+  /** Prazo prometido ao cliente no pedido para agora. */
+  promisedBy?: string | null;
   itemCount: number;
   items: TicketDocumentItem[];
   /** Presente SO em pedido de canal (iFood). */
