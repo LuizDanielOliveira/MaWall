@@ -234,6 +234,8 @@ describe('StorefrontBannersService', () => {
         }),
       ),
     ).toMatch(/produto/);
+    // Sem marca o banner e da loja PRINCIPAL: o produto precisa estar no
+    // cardapio dela (categoria nao escondida, ou nenhuma categoria).
     expect(h.prisma.product.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
@@ -241,6 +243,10 @@ describe('StorefrontBannersService', () => {
           branchId: 'branch-1',
           id: 'produto-de-outra-loja',
           isActive: true,
+          OR: [
+            { categoryId: null },
+            { category: { isActive: true, mainStoreHidden: false } },
+          ],
         },
       }),
     );
@@ -275,6 +281,88 @@ describe('StorefrontBannersService', () => {
       targetRef: 'natal 10',
     });
     expect(comCupom.targetRef).toBe('NATAL10');
+  });
+
+  it('a loja principal so aponta para o que ela vende; a marca, para o dela', async () => {
+    // O banco nao acha o alvo com o recorte: a recusa diz QUAL loja.
+    const h = montar({ product: null, category: null });
+    const recusa = await codigoDaRecusa(() =>
+      h.banners.create(DONO, {
+        title: 'Calabresa + Coca',
+        gradientKey: 'ember',
+        emoji: '🍕',
+        targetKind: 'PRODUCT',
+        targetRef: 'copia-da-sabor',
+      }),
+    );
+    expect(recusa).toBe(
+      'O destaque aponta para um produto que nao esta na loja principal ou esta inativo',
+    );
+    // Cabe em duas linhas de celular e nao tem sinal que o painel descarta.
+    expect(recusa.length).toBeLessThanOrEqual(90);
+    expect(recusa).not.toMatch(/[[\]{}<>]|\/\w+\//);
+    for (const frase of [
+      'O destaque aponta para uma categoria que nao esta na loja principal, inativa ou vazia',
+      'O destaque aponta para uma categoria que nao esta nesta marca, inativa ou vazia',
+    ]) {
+      expect(frase.length).toBeLessThanOrEqual(90);
+    }
+    expect(
+      await codigoDaRecusa(() =>
+        h.banners.create(DONO, {
+          title: 'So da Sabor',
+          gradientKey: 'ember',
+          emoji: '🍕',
+          targetKind: 'CATEGORY',
+          targetRef: 'categoria-escondida',
+        }),
+      ),
+    ).toBe(
+      'O destaque aponta para uma categoria que nao esta na loja principal, inativa ou vazia',
+    );
+    // A secao vazia nao aparece na vitrine: categoria sem produto ativo nao e
+    // destino.
+    expect(h.prisma.category.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          id: 'categoria-escondida',
+          isActive: true,
+          mainStoreHidden: false,
+          products: { some: { isActive: true } },
+        },
+      }),
+    );
+
+    // Com marca nada muda: entra o que esta ligado a ela, e so isso.
+    const m = montar({ product: { id: 'copia-da-sabor' } });
+    m.prisma.storefrontBanner.findFirst.mockResolvedValue(null);
+    (m.prisma as Record<string, unknown>).brand = {
+      findFirst: jest.fn().mockResolvedValue({ id: 'sabor' }),
+    };
+    await m.banners.create(DONO, {
+      title: 'Da Sabor',
+      gradientKey: 'ember',
+      emoji: '🍕',
+      brandId: 'sabor',
+      targetKind: 'PRODUCT',
+      targetRef: 'copia-da-sabor',
+    });
+    expect(m.prisma.product.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          id: 'copia-da-sabor',
+          isActive: true,
+          category: {
+            isActive: true,
+            brands: { some: { brandId: 'sabor' } },
+          },
+        },
+      }),
+    );
   });
 
   it('janela invertida e recusada', async () => {
@@ -337,6 +425,12 @@ describe('StorefrontStoriesService', () => {
       targetRef: 'cat-1',
       label: 'Sobremesas',
     });
+    // A historia sem marca e da loja principal, como o banner.
+    expect(h.prisma.category.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ mainStoreHidden: false }),
+      }),
+    );
     expect(h.trilhas.at(-1)).toMatchObject({
       action: 'storefront.story_created',
     });

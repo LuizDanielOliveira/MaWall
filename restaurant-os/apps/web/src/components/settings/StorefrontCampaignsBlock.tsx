@@ -3,7 +3,12 @@ import {
   realBrandId,
   useBrandLens,
 } from "../../lib/brand-lens";
-import { categoryInBrand, productInBrand } from "../../lib/brand-lens-scope";
+import { storeOfSaved } from "../../lib/brand-lens-scope";
+import {
+  campaignTargetOutside,
+  categoryShownInStore,
+  productShownInStore,
+} from "./campaign-target-scope";
 import {
   useContext,
   useEffect,
@@ -857,11 +862,22 @@ export function StorefrontCampaignsBlock({
                 search={targetSearch}
                 onSearch={setTargetSearch}
                 onPick={(targetRef) => change({ targetRef })}
+                // A loja do banner, nunca "todas": sem marca e a principal. So
+                // o que a vitrine dela mostra, pela mesma regra do servidor.
                 products={products.data?.filter((product) =>
-                  productInBrand(product, draft.brandId ?? null),
+                  productShownInStore(product, storeOfSaved(draft.brandId)),
                 )}
                 categories={categories.data?.filter((category) =>
-                  categoryInBrand(category, draft.brandId ?? null),
+                  categoryShownInStore(
+                    category,
+                    storeOfSaved(draft.brandId),
+                    products.data,
+                  ),
+                )}
+                outside={campaignTargetOutside(
+                  draft,
+                  products.data,
+                  categories.data,
                 )}
                 coupons={
                   coupons.data && {
@@ -1095,6 +1111,9 @@ function targetLabel(
   products: Product[] | undefined,
   categories: Category[] | undefined,
 ): string {
+  // O alvo existe, mas noutra loja: no celular o banner nao abre nada.
+  if (campaignTargetOutside(item, products, categories))
+    return t("storefrontV5.ops.campanhas.outside");
   const ref = item.targetRef ?? "";
   switch (item.targetKind ?? "NONE") {
     case "PRODUCT":
@@ -1135,6 +1154,7 @@ function TargetPicker({
   coupons,
   canViewCatalog,
   catalogFailed,
+  outside,
 }: {
   draft: Draft;
   search: string;
@@ -1145,6 +1165,8 @@ function TargetPicker({
   coupons?: CouponListPage;
   canViewCatalog: boolean;
   catalogFailed: boolean;
+  /** O nome do destino gravado que nao e desta loja, se for o caso. */
+  outside: string | null;
 }) {
   const { t } = useTranslation();
   const options = useMemo(() => {
@@ -1251,7 +1273,22 @@ function TargetPicker({
               <Ticket size={18} />
             </span>
             <span className="sfx-li__t">
-              <b>{t("storefrontV5.admin.savedDestination")}</b>
+              {outside ? (
+                // Nome de produto nao tem teto: o aviso corta em 2 linhas e
+                // o texto inteiro fica no titulo.
+                <b
+                  className="sfx-li__clamp"
+                  title={t("storefrontV5.admin.outsideDestination", {
+                    name: outside,
+                  })}
+                >
+                  {t("storefrontV5.admin.outsideDestination", {
+                    name: outside,
+                  })}
+                </b>
+              ) : (
+                <b>{t("storefrontV5.admin.savedDestination")}</b>
+              )}
             </span>
           </button>
         ) : null}
