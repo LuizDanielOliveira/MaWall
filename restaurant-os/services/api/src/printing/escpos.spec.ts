@@ -615,3 +615,111 @@ describe('M4 — renderização de documentos térmicos', () => {
     expect(text).toContain('Maria');
   });
 });
+
+/*
+ * A COMANDA RESPONDE PARA QUEM, QUANDO E O QUE (06/11/2026). A primeira pizza
+ * meio a meio da Caserita saiu como dois "+ Sabores doces" e a cozinha leu
+ * duas pizzas; o agendado do cardapio digital nao aparecia no papel. E tudo
+ * isso precisa continuar passando no validador do MaWall Desktop JA
+ * INSTALADO nas lojas: a comanda nova nao pode depender de reinstalar nada.
+ */
+describe('comanda: pizza meio a meio, agendado e prazo', () => {
+  const { decodeEscPos } =
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('../../../../apps/desktop/src/security.cjs') as {
+      decodeEscPos: (base64: string, role: string) => Buffer;
+    };
+  const branch = {
+    name: 'Caserita Pizzaria',
+    timezone: 'America/Sao_Paulo',
+    currency: 'BRL',
+    locale: 'pt-BR',
+  };
+  const latin = (value: string) =>
+    Buffer.from(encodeCp860(value)).toString('latin1');
+  const envelope = (
+    data: Partial<DocumentEnvelope['data']> = {},
+  ): DocumentEnvelope => ({
+    type: 'KITCHEN_TICKET',
+    title: 'Comanda Cozinha',
+    issuedAt: '2026-11-06T20:15:00.000Z',
+    layout: 'thermal-80mm',
+    branch,
+    footer: [],
+    data: {
+      ticketCode: 'K-D9E4A6',
+      station: 'Cozinha',
+      table: '#R-4F8EE0',
+      orderCode: '#R-4F8EE0',
+      attendant: null,
+      origin: 'PUBLIC_LINK',
+      channelType: 'TAKEAWAY',
+      customerName: 'Luiz',
+      sentAt: '2026-11-06T20:14:00.000Z',
+      promisedBy: '2026-11-06T20:54:00.000Z',
+      itemCount: 1,
+      items: [
+        {
+          quantity: 1,
+          name: 'Pizza Doce Grande (8 pedaços)',
+          notes: null,
+          modifiers: [],
+          flavors: [
+            { portion: '1/2', name: 'Abacaxi' },
+            { portion: '1/2', name: 'Banoffee' },
+          ],
+        },
+      ],
+      ...data,
+    },
+  });
+  const render = (env: DocumentEnvelope) =>
+    Buffer.from(renderEnvelopeToEscPos(env)).toString('latin1');
+
+  it('a meio a meio sai como UMA pizza com as metades por extenso', () => {
+    const text = render(envelope());
+    expect(text).toContain('1x Pizza Doce Grande');
+    expect(text).toContain('MEIO A MEIO (1 pizza, 2 sabores)');
+    expect(text).toContain('1/2 Abacaxi');
+    expect(text).toContain('1/2 Banoffee');
+    // Nada de "+ Grupo: sabor", que parecia um item a mais.
+    expect(text).not.toContain('+ Sabores');
+    expect(text).toContain('1 ITEM');
+  });
+
+  it('QUANDO: hora do pedido, prazo do cliente e a hora da impressao no rodape', () => {
+    const text = render(envelope());
+    expect(text).toMatch(/Pedido feito\s+06\/11, 17:14/);
+    expect(text).toMatch(/Prazo do cliente\s+06\/11, 17:54/);
+    expect(text).toMatch(/Impresso em\s+06\/11, 17:15/);
+    expect(text).toContain('RETIRADA');
+    expect(text).toContain('Luiz');
+  });
+
+  it('o agendado do cardapio digital ganha faixa e a hora combinada grande', () => {
+    const text = render(
+      envelope({ scheduledFor: '2026-11-06T22:30:00.000Z', promisedBy: null }),
+    );
+    expect(text).toContain('AGENDADO');
+    expect(text).toContain('06/11, 19:30');
+    expect(text).toContain(latin('Pronto na hora combinada, não antes.'));
+    expect(text).not.toContain('Prazo do cliente');
+  });
+
+  it('passa no validador do MaWall Desktop instalado (cozinha e bar)', () => {
+    const kitchen = renderEnvelopeToEscPos(
+      envelope({ scheduledFor: '2026-11-06T22:30:00.000Z' }),
+    );
+    expect(() =>
+      decodeEscPos(Buffer.from(kitchen).toString('base64'), 'kitchen'),
+    ).not.toThrow();
+    const bar = renderEnvelopeToEscPos({
+      ...envelope(),
+      type: 'BAR_TICKET',
+      title: 'Comanda Bar',
+    });
+    expect(() =>
+      decodeEscPos(Buffer.from(bar).toString('base64'), 'bar'),
+    ).not.toThrow();
+  });
+});

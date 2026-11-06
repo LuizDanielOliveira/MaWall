@@ -91,7 +91,7 @@ describe('via do entregador', () => {
     const text = render(kitchenTicket(slip()));
     expect(text.split(CUT)).toHaveLength(3);
     const [comanda, via] = text.split(CUT);
-    expect(comanda).toContain('OBSERVACOES DO PEDIDO');
+    expect(comanda).toContain(encoded('OBSERVAÇÕES DO PEDIDO'));
     expect(comanda).toContain('Obs. do cliente');
     expect(comanda).not.toContain('VIA DO ENTREGADOR');
     expect(via).toContain('VIA DO ENTREGADOR');

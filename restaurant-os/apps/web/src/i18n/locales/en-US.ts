@@ -3923,6 +3923,13 @@ const enUS: TranslationResource = {
       station: "Station",
       sentAt: "Sent",
       attendant: "Recorded by",
+      flavorsWhole: "Whole",
+      flavorsHalfOne: "Half and half (1 pizza, 2 flavors)",
+      flavorsHalfEach: "Half and half (each pizza with 2 flavors)",
+      flavorsManyOne: "{{count}} flavors (1 pizza)",
+      flavorsManyEach: "{{count}} flavors on each pizza",
+      scheduled: "Scheduled for {{time}}: ready at the agreed time, not before.",
+      promisedBy: "Promised to the customer by {{time}}",
       notes: "Notes: {{notes}}",
       itemCount: "Total items: {{count}}",
       channel: {

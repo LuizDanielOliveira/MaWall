@@ -119,6 +119,22 @@ export function TicketDocument({
         )}
       </dl>
 
+      {/* QUANDO: o agendado e o pedido que NAO e para agora; o prazo e o que
+          o cliente recebeu como promessa. O mesmo bloco da termica. */}
+      {d.scheduledFor ? (
+        <p className="doc-ticket-when doc-ticket-when--scheduled">
+          {t("documents.ticket.scheduled", {
+            time: formatDateTime(d.scheduledFor, tz),
+          })}
+        </p>
+      ) : d.promisedBy ? (
+        <p className="doc-ticket-when">
+          {t("documents.ticket.promisedBy", {
+            time: formatDateTime(d.promisedBy, tz),
+          })}
+        </p>
+      ) : null}
+
       {d.orderNotes && (
         <p className="doc-ticket-note">
           {t("documents.ticket.orderNotes", { notes: d.orderNotes })}
@@ -134,6 +150,22 @@ export function TicketDocument({
               <span className="doc-qty">{item.quantity}x</span>
               <span className="doc-name">{item.name}</span>
             </p>
+            {item.flavors && item.flavors.length > 0 && (
+              <div className="doc-ticket-flavors">
+                <p className="doc-ticket-flavors-title">
+                  {flavorTitle(t, item.flavors.length, item.quantity)}
+                </p>
+                <ul className="doc-ticket-mods">
+                  {item.flavors.map((flavor, flavorIndex) => (
+                    <li key={flavorIndex}>
+                      {item.flavors!.length > 1
+                        ? `${flavor.portion} ${flavor.name}`
+                        : flavor.name}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {item.modifiers.length > 0 && (
               <ul className="doc-ticket-mods">
                 {item.modifiers.map((modifier, modIndex) => (
@@ -162,6 +194,28 @@ export function TicketDocument({
 
       {d.courier && <CourierSlipBlock slip={d.courier} />}
     </div>
+  );
+}
+
+/**
+ * A pizza do montador e UMA pizza: o titulo diz isso antes das metades, para
+ * "2 sabores" nunca ser lido como "2 pizzas" (o mesmo texto da termica).
+ */
+function flavorTitle(
+  t: (key: string, options?: Record<string, unknown>) => string,
+  count: number,
+  quantity: number,
+) {
+  if (count <= 1) return t("documents.ticket.flavorsWhole");
+  const each = quantity > 1;
+  if (count === 2) {
+    return t(
+      each ? "documents.ticket.flavorsHalfEach" : "documents.ticket.flavorsHalfOne",
+    );
+  }
+  return t(
+    each ? "documents.ticket.flavorsManyEach" : "documents.ticket.flavorsManyOne",
+    { count },
   );
 }
 

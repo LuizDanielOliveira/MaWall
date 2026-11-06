@@ -126,6 +126,12 @@ export interface TicketDocumentItem {
   /** Pode ter varias linhas ('Nome\n+ opcao\nObs.: ...') — preservar o \n. */
   notes: string | null;
   modifiers: Array<{ group: string; name: string }>;
+  /**
+   * Pizza do montador: os SABORES, um por fracao ("1/2 Abacaxi"), fora de
+   * `modifiers`. Ausente nos demais produtos e nos envelopes antigos
+   * (`ticket-item-layout.ts`).
+   */
+  flavors?: Array<{ portion: string; name: string }>;
 }
 
 export interface TicketDocumentData {
@@ -141,6 +147,14 @@ export interface TicketDocumentData {
   customerName?: string | null;
   orderNotes?: string | null;
   sentAt: string;
+  /**
+   * QUANDO, alem do envio. `scheduledFor` e a hora COMBINADA de um pedido
+   * agendado (`Order.promisedAt`: nulo e "para agora"); `promisedBy` e o prazo
+   * prometido ao cliente num pedido para agora (`Order.promisedDeadlineAt`).
+   * Opcionais: envelope antigo nao tem.
+   */
+  scheduledFor?: string | null;
+  promisedBy?: string | null;
   itemCount: number;
   items: TicketDocumentItem[];
   /**

@@ -217,13 +217,15 @@ describe('service receipt ESC/POS', () => {
     for (const expected of [
       'Comanda de atendimento',
       'MESA 12',
-      'Destino: Caixa',
+      // A praca agora: "Praça: Caixa" (o "Destino" confundia com endereco).
+      'Praça: Caixa',
       'A-ABCDEF',
       '#M-123',
       'Comanda: B-FEDCBA',
       'Origem: Equipe da loja',
       'Registrado por: João Garçom',
-      'Cliente: Maria',
+      // O nome sai grande, centralizado, sem o rotulo (06/11/2026).
+      'Maria',
       'Atendimento no jardim',
       '2x Couvert artístico',
       '+ Área: 2x Varanda',
@@ -247,7 +249,7 @@ describe('service receipt ESC/POS', () => {
         'latin1',
       );
       expect(text).not.toContain('MESA');
-      expect(text).toContain('Destino: Caixa');
+      expect(text).toContain(encoded('Praça: Caixa'));
     },
   );
 

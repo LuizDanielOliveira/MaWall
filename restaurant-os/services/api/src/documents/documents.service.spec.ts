@@ -145,6 +145,8 @@ describe('DocumentsService.ticket — comanda da casa', () => {
       customerName: null,
       orderNotes: null,
       sentAt: '2026-08-21T14:58:00.000Z',
+      scheduledFor: null,
+      promisedBy: null,
       itemCount: 2,
       items: [
         {
@@ -158,6 +160,88 @@ describe('DocumentsService.ticket — comanda da casa', () => {
     expect('channel' in data).toBe(false);
     // Pedido da casa nao le espelho de canal.
     expect(h.prisma.integrationExternalRecord.findFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe('DocumentsService.ticket — pizza meio a meio e QUANDO', () => {
+  it('os sabores saem como metades e o agendado leva a hora combinada', async () => {
+    const h = harness();
+    const ticket = baseTicket({
+      channel: OrderChannel.TAKEAWAY,
+      session: null,
+      code: '#R-4F8EE0',
+      promisedAt: new Date('2026-11-06T22:30:00.000Z'),
+      promisedDeadlineAt: new Date('2026-11-06T22:30:00.000Z'),
+    });
+    ticket.items = [
+      {
+        orderItem: {
+          cancelledAt: null,
+          quantity: 1,
+          notes: null,
+          product: {
+            name: 'Pizza Doce Grande (8 pedaços) - 1 ou 2 sabores',
+            builderKind: 'HALF_AND_HALF',
+          },
+          modifiers: [
+            {
+              groupNameSnapshot: 'Sabores doces (grande)',
+              nameSnapshot: 'Abacaxi',
+              quantity: 1,
+              modifier: {
+                modifierGroup: {
+                  builderRole: 'HALVES',
+                  pricingMode: 'MAX_OF_SELECTED',
+                },
+              },
+            },
+            {
+              groupNameSnapshot: 'Sabores doces (grande)',
+              nameSnapshot: 'Banoffee',
+              quantity: 1,
+              modifier: {
+                modifierGroup: {
+                  builderRole: 'HALVES',
+                  pricingMode: 'MAX_OF_SELECTED',
+                },
+              },
+            },
+          ],
+        },
+      },
+    ] as never;
+    h.prisma.kitchenTicket.findFirst.mockResolvedValue(ticket);
+
+    const { data } = await h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN');
+
+    expect(data.items).toEqual([
+      {
+        quantity: 1,
+        name: 'Pizza Doce Grande (8 pedaços)',
+        notes: null,
+        modifiers: [],
+        flavors: [
+          { portion: '1/2', name: 'Abacaxi' },
+          { portion: '1/2', name: 'Banoffee' },
+        ],
+      },
+    ]);
+    expect(data.scheduledFor).toBe('2026-11-06T22:30:00.000Z');
+    // Agendado nao repete o prazo: a hora combinada ja e a promessa.
+    expect(data.promisedBy).toBeNull();
+  });
+
+  it('pedido para agora leva o prazo prometido ao cliente', async () => {
+    const h = harness();
+    h.prisma.kitchenTicket.findFirst.mockResolvedValue(
+      baseTicket({
+        promisedAt: null,
+        promisedDeadlineAt: new Date('2026-08-21T15:38:00.000Z'),
+      }),
+    );
+    const { data } = await h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN');
+    expect(data.scheduledFor).toBeNull();
+    expect(data.promisedBy).toBe('2026-08-21T15:38:00.000Z');
   });
 });
 
