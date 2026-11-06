@@ -89,8 +89,10 @@ export function renderCourierSlip(
   }
 
   // O QR abre a rota no GPS do celular: sem digitar endereco no capacete.
+  // No perfil seguro (o que o MaWall Desktop instalado aceita) o QR nao sai,
+  // e "aponte a camera" sobre papel em branco so confundia o entregador.
   const route = routeUrl(slip);
-  if (route) {
+  if (route && builder.profile !== 'safe') {
     builder.feed(1).qr(route, 6).align('center');
     builder.bold(true).line('APONTE A CÂMERA: ABRE A ROTA').bold(false);
     builder.line('no Google Maps ou no Waze do celular');
@@ -161,7 +163,11 @@ function renderPayment(
     builder.line(' JÁ ESTÁ PAGO ');
     builder.bold(false).doubleSize(false).invert(false);
     builder.bold(true).line('NÃO COBRAR NADA DO CLIENTE').bold(false);
-    builder.line('Pago online no cardápio digital');
+    builder.line(
+      slip.source === 'STORE'
+        ? 'Pago na loja'
+        : 'Pago online no cardápio digital',
+    );
     builder.align('left');
     return;
   }

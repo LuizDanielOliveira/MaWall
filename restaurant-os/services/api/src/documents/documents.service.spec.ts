@@ -243,6 +243,57 @@ describe('DocumentsService.ticket — pizza meio a meio e QUANDO', () => {
     expect(data.scheduledFor).toBeNull();
     expect(data.promisedBy).toBe('2026-08-21T15:38:00.000Z');
   });
+
+  it('entrega lancada no painel: prazo e via do entregador vem da DeliveryOrder', async () => {
+    const h = harness();
+    h.prisma.kitchenTicket.findFirst.mockResolvedValue(
+      baseTicket({
+        channel: OrderChannel.DELIVERY,
+        session: null,
+        code: '#D-6D6DE2',
+        customerName: 'Mariana Lopes',
+        promisedAt: null,
+        promisedDeadlineAt: null,
+      }),
+    );
+    const deliveryOrder = {
+      findFirst: jest.fn().mockResolvedValue({
+        promisedAt: null,
+        promisedDeadlineAt: new Date('2026-08-21T15:40:00.000Z'),
+        customerName: 'Mariana Lopes',
+        phone: '(15) 99812-3344',
+        addressLine: 'Rua Humberto de Campos, 210',
+        neighborhood: null,
+        latitude: -23.4976,
+        longitude: -47.4578,
+        distanceMeters: 3100,
+        totalCents: 8790,
+        paymentStatus: 'PENDING',
+        paymentMethod: null,
+        amountReceivedCents: null,
+        changeCents: 0,
+      }),
+    };
+    (h.prisma as unknown as Record<string, unknown>).deliveryOrder =
+      deliveryOrder;
+
+    const { data } = await h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN');
+
+    expect(data.scheduledFor).toBeNull();
+    expect(data.promisedBy).toBe('2026-08-21T15:40:00.000Z');
+    expect(data.courier).toMatchObject({
+      orderCode: '#D-6D6DE2',
+      source: 'STORE',
+      customerPhone: '(15) 99812-3344',
+      address: { line: 'Rua Humberto de Campos, 210' },
+      payment: { kind: 'UNKNOWN', totalCents: 8790 },
+    });
+    expect(deliveryOrder.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: 'tenant-1', orderId: 'order-1234567' },
+      }),
+    );
+  });
 });
 
 describe('DocumentsService.ticket — contexto de produção', () => {

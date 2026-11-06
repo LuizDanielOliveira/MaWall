@@ -100,10 +100,16 @@ export interface CourierSlipPayment {
   cashChangeCents: number | null;
 }
 
-/** VIA DO ENTREGADOR do pedido de entrega do cardapio digital. */
+/** VIA DO ENTREGADOR do pedido de entrega (cardapio digital ou painel). */
 export interface CourierSlip {
   orderCode: string;
   itemCount: number;
+  /**
+   * De onde veio a entrega. Ausente = cardapio digital (envelopes antigos).
+   * `STORE` = lancada pela equipe no painel: o "ja esta pago" nao pode dizer
+   * "pago online no cardapio digital".
+   */
+  source?: 'PUBLIC_LINK' | 'STORE';
   customerName: string | null;
   customerPhone: string | null;
   address: {
