@@ -8,6 +8,7 @@ import type {
   DocumentEnvelope,
   OrderReceiptDocumentData,
   TicketChannelInfo,
+  TicketCharge,
   TicketDocumentData,
 } from '../documents/documents.types';
 import type { NfceDanfeData } from '../fiscal/documents/fiscal-danfe.service';
@@ -325,14 +326,21 @@ function renderTicket(
   builder
     .hr('=')
     .bar(`${data.itemCount} ${data.itemCount === 1 ? 'ITEM' : 'ITENS'}`);
+  // Balcao, retirada e entrega mostram o valor de cada linha; a mesa nao.
+  const priced = Boolean(data.charge);
   data.items.forEach((item, index) => {
     if (index > 0) builder.hr('.');
     builder.bold(true);
-    for (const line of wrapText(
+    const itemPrice =
+      priced && typeof item.totalCents === 'number'
+        ? money(item.totalCents, envelope.branch)
+        : null;
+    priceRow(
+      builder,
       `${item.quantity}x ${printableText(item.name)}`,
-    )) {
-      builder.line(line);
-    }
+      itemPrice,
+      `${item.quantity}x `.length,
+    );
     builder.bold(false);
     const flavors = item.flavors ?? [];
     if (flavors.length === 1) {
@@ -361,12 +369,15 @@ function renderTicket(
       builder.bold(false);
     }
     for (const modifier of item.modifiers) {
-      for (const line of wrapText(
+      // O adicional de borda e massa ao lado do complemento: "+R$ 8,00".
+      priceRow(
+        builder,
         `  + ${printableText(modifier.group)}: ${printableText(modifier.name)}`,
-        THERMAL_COLUMNS,
-      )) {
-        builder.line(line);
-      }
+        priced && modifier.priceCents
+          ? `+${money(modifier.priceCents, envelope.branch)}`
+          : null,
+        4,
+      );
     }
     if (item.notes) {
       // Nota MULTILINHA ('Nome\n+ opcao\n- Sem x\nObs.: y'): cada linha do
@@ -389,14 +400,161 @@ function renderTicket(
     }
   });
 
-  builder
-    .hr('=')
-    .bold(true)
-    .row('Total de itens', String(data.itemCount))
-    .bold(false);
-
+  // Com o bloco de valores, a contagem ja esta no titulo e no subtotal.
+  if (data.charge) {
+    renderTicketCharge(builder, data.charge, envelope.branch);
+  } else {
+    builder
+      .hr('=')
+      .bold(true)
+      .row('Total de itens', String(data.itemCount))
+      .bold(false);
+  }
   if (channel) renderTicketChannel(builder, channel, envelope.branch);
   builder.hr('-').row('Impresso em', clock(envelope.issuedAt, envelope.branch));
+}
+
+/**
+ * Texto a esquerda e o valor a direita na primeira linha. O que nao cabe
+ * continua nas linhas de baixo, recuado `hang` colunas: "1x Pizza ... R$ 70,00"
+ * e, embaixo, "   pedacos)" alinhado ao nome, nunca colado na margem.
+ */
+function priceRow(
+  builder: EscPosBuilder,
+  text: string,
+  price: string | null,
+  hang: number,
+) {
+  if (!price) {
+    for (const line of wrapText(text)) builder.line(line);
+    return;
+  }
+  const [first] = wrapText(text, THERMAL_COLUMNS - price.length - 1);
+  builder.row(first, price);
+  const rest = text.trimStart().slice(first.trimStart().length).trim();
+  if (rest) {
+    for (const line of wrapText(`${' '.repeat(hang)}${rest}`)) {
+      builder.line(line);
+    }
+  }
+}
+
+/** Linha em letra dupla (21 colunas): rotulo a esquerda, valor a direita. */
+function wideRow(builder: EscPosBuilder, label: string, value: string) {
+  const width = THERMAL_COLUMNS / 2;
+  const gap = Math.max(1, width - label.length - value.length);
+  builder
+    .doubleSize(true)
+    .bold(true)
+    .line(`${label}${' '.repeat(gap)}${value}`)
+    .bold(false)
+    .doubleSize(false);
+}
+
+/** Uma frase grande e centralizada (letra dupla, 21 colunas). */
+function wideCentered(builder: EscPosBuilder, text: string) {
+  builder.align('center').doubleSize(true).bold(true);
+  for (const line of wrapText(text, THERMAL_COLUMNS / 2)) builder.line(line);
+  builder.bold(false).doubleSize(false);
+}
+
+/**
+ * VALORES E PAGAMENTO da comanda de balcao, retirada e entrega (06/11/2026).
+ * O pedido inteiro, na primeira comanda dele: subtotal, taxa, desconto, o
+ * TOTAL em letra dupla e, por fim, a decisao de quem entrega a sacola —
+ * PAGO (nao cobrar) ou COBRAR o que falta, com a forma e o troco.
+ */
+function renderTicketCharge(
+  builder: EscPosBuilder,
+  charge: TicketCharge,
+  branch: DocumentBranchInfo,
+): void {
+  builder.hr('=');
+  if (charge.kind === 'ELSEWHERE') {
+    builder.align('center').bold(true);
+    for (const line of wrapText(
+      `Valores e pagamento na comanda ${printableText(charge.ticketCode)}`,
+    )) {
+      builder.line(line);
+    }
+    builder.bold(false).align('left');
+    return;
+  }
+
+  builder.bar('VALORES E PAGAMENTO');
+  const count = charge.orderItemCount;
+  builder.row(
+    `Subtotal (${count} ${count === 1 ? 'item' : 'itens'})`,
+    money(charge.subtotalCents, branch),
+  );
+  if (charge.otherTicketItems > 0) {
+    const other = charge.otherTicketItems;
+    builder.line(
+      `  inclui ${other} ${other === 1 ? 'item' : 'itens'} de outra comanda`,
+    );
+  }
+  for (const extra of charge.extras) {
+    builder.row(printableText(extra.label), money(extra.cents, branch));
+  }
+  if (charge.discountCents > 0) {
+    builder.row(
+      charge.discountLabel
+        ? `Desconto (${printableText(charge.discountLabel)})`
+        : 'Desconto',
+      `-${money(charge.discountCents, branch)}`,
+    );
+  }
+  builder.hr('-');
+  wideRow(builder, 'TOTAL', money(charge.totalCents, branch));
+  builder.hr('-');
+
+  if (charge.status === 'PAID') {
+    wideCentered(builder, 'PAGO');
+    builder.bold(true).line('NÃO COBRAR NADA DO CLIENTE').bold(false);
+    const how =
+      charge.paidLabel ??
+      (charge.paidMethods.length > 0
+        ? `Pago na loja: ${charge.paidMethods.map(paymentMethodLabel).join(' + ')}`
+        : null);
+    if (how) for (const line of wrapText(how)) builder.line(line);
+    builder.align('left');
+    return;
+  }
+
+  if (charge.paidCents > 0) {
+    builder.row('Já pago', money(charge.paidCents, branch));
+  }
+  wideCentered(builder, `COBRAR ${money(charge.dueCents, branch)}`);
+  builder.align('left');
+  builder.row('Forma de pagamento', chargeMethodLabel(charge.method));
+  if (charge.method === 'CASH') {
+    if (charge.cashTenderedCents && charge.cashChangeCents) {
+      builder.row('Cliente paga com', money(charge.cashTenderedCents, branch));
+      builder
+        .bold(true)
+        .row('LEVAR TROCO DE', money(charge.cashChangeCents, branch))
+        .bold(false);
+    } else {
+      builder.bold(true).line('Sem troco: valor exato.').bold(false);
+    }
+  }
+}
+
+function chargeMethodLabel(
+  method: Extract<TicketCharge, { kind: 'FULL' }>['method'],
+): string {
+  switch (method) {
+    case 'CASH':
+      return 'Dinheiro';
+    case 'CARD':
+      return 'Cartão na maquininha';
+    case 'PIX':
+      return 'Pix na hora (QR da loja)';
+    case 'VOUCHER':
+      return 'Vale-refeição';
+    default:
+      return 'Confirmar com o cliente';
+  }
 }
 
 function fulfillmentLabel(
@@ -531,7 +689,11 @@ function renderTicketChannel(
     // O ENTREGADOR digita este numero no 0800 do parceiro para falar com o
     // cliente (telefone intermediado). Nao e codigo que o cliente apresenta.
     builder.bold(true).row('Localizador', channel.localizer).bold(false);
-    builder.line('  (digitar no 0800 do iFood p/ falar c/ cliente)');
+    for (const line of wrapText(
+      '  (digitar no 0800 do iFood p/ falar c/ cliente)',
+    )) {
+      builder.line(line);
+    }
   }
   if (channel.pickupCode) {
     builder.bold(true).row('Cod. coleta', channel.pickupCode).bold(false);
