@@ -2,6 +2,13 @@
    Estrutura minima: o corpo reaproveita .modifier-selector, que ja existe para
    o compositor de mesa. Aqui moram so a moldura, o preco ao vivo e o rodape. */
 
+/* Acima dos modais que o abrem (`.ndl-overlay`, 2700, em styles.css) e do
+   painel de alertas (2750): irmao deles no mesmo portal, o z-index padrao do
+   `Modal` (1200) o deixava atras, visivel no DOM e coberto na tela. */
+.ds-modal-backdrop.choice-dialog-backdrop {
+  z-index: 2800;
+}
+
 .choice-dialog-v2.ds-modal {
   width: min(560px, 100%);
   max-height: min(760px, calc(100dvh - 24px));

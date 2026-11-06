@@ -16,11 +16,26 @@ import {
   Search,
   AlertTriangle,
 } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, type Product } from "../../lib/api";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
+import { DialogPresence } from "../../ui/dialog-presence";
 import { applyPressOrigin } from "../../ui/press-origin";
 import { formatCurrency } from "../../ui/formatters";
+import { ProductChoiceDialog } from "../modifiers/ProductChoiceDialog";
+import {
+  addCartLine,
+  cartItemCount,
+  cartQuantityOfProduct,
+  cartToDirectItems,
+  cartTotalCents,
+  changeCartQuantity,
+  productNeedsChoice,
+  removeCartLine,
+  type DirectCartEntry,
+  type DirectCartLine,
+} from "../orders/direct-cart";
 import { AddressPicker, type ChosenAddress } from "./AddressPicker";
+import "../orders/new-order-intake.css";
 import "./new-delivery-v2.css";
 
 /**
@@ -48,7 +63,16 @@ export function NewDeliveryModal({
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState<ChosenAddress | null>(null);
   const [search, setSearch] = useState("");
-  const [qty, setQty] = useState<Record<string, number>>({});
+  /**
+   * A sacola e uma lista de LINHAS, nao um mapa produto -> quantidade — a
+   * mesma sacola da venda de balcao (`NewOrderIntakeModal`). Enquanto era
+   * mapa, complemento nao cabia, e o produto com grupo obrigatorio ("Ponto da
+   * carne") entrava na entrega e o `POST /delivery` devolvia 400 em toda
+   * tentativa, sem lugar nenhum na tela para escolher (achado da simulacao
+   * das 3 marcas, 05/11/2026).
+   */
+  const [lines, setLines] = useState<DirectCartLine[]>([]);
+  const [choosing, setChoosing] = useState<Product | null>(null);
   const [overrideReason, setOverrideReason] = useState("");
   useDialogLifecycle(dialogRef, () => onClose());
   // ORIGEM (Movimento Brasa): antes do primeiro quadro, o dialogo descobre
@@ -79,24 +103,44 @@ export function NewDeliveryModal({
       : products;
   }, [products, search]);
 
-  const priceById = useMemo(
-    () => new Map(products.map((p) => [p.id, p.priceCents])),
+  const total = cartTotalCents(lines);
+  const itemCount = cartItemCount(lines);
+  const productById = useMemo(
+    () => new Map(products.map((p) => [p.id, p])),
     [products],
   );
-  const total = Object.entries(qty).reduce(
-    (s, [id, q]) => s + (priceById.get(id) ?? 0) * q,
-    0,
+  /**
+   * Linhas com controle proprio na lista: as configuradas E as de produto com
+   * grupo que saiu do seletor sem escolha (grupos opcionais ou inativos). Sem
+   * a segunda metade essa linha nascia presa: na grade so existe "Escolher",
+   * que soma, e nao havia onde tirar (achado da revisao independente,
+   * 05/11/2026).
+   */
+  const configured = lines.filter(
+    (line) =>
+      line.modifiers.length > 0 ||
+      productNeedsChoice(productById.get(line.productId)),
   );
-  const itemCount = Object.values(qty).reduce((s, q) => s + q, 0);
 
-  const bump = (id: string, delta: number) =>
-    setQty((cur) => {
-      const next = Math.max(0, (cur[id] ?? 0) + delta);
-      const copy = { ...cur };
-      if (next === 0) delete copy[id];
-      else copy[id] = next;
-      return copy;
-    });
+  /**
+   * Passo do produto SEM complemento: a linha dele e identificada pelo proprio
+   * id do produto, entao somar e tirar continua sendo um toque.
+   */
+  const bump = (product: Product, delta: number) =>
+    setLines((current) =>
+      delta > 0
+        ? addCartLine(current, {
+            productId: product.id,
+            name: product.name,
+            unitPriceCents: product.priceCents,
+          })
+        : changeCartQuantity(current, product.id, delta),
+    );
+
+  const addChosen = (entry: DirectCartEntry) => {
+    setChoosing(null);
+    setLines((current) => addCartLine(current, entry));
+  };
 
   const create = useMutation({
     mutationFn: () =>
@@ -115,10 +159,14 @@ export function NewDeliveryModal({
         ...(realBrandId(activeBrandId)
           ? { brandId: realBrandId(activeBrandId) as string }
           : {}),
-        items: Object.entries(qty).map(([productId, q]) => ({
-          productId,
-          qty: q,
-        })),
+        // A mesma linha da venda de balcao, no vocabulario da entrega (`qty`).
+        items: cartToDirectItems(lines).map(
+          ({ productId, quantity, modifiers }) => ({
+            productId,
+            qty: quantity,
+            ...(modifiers ? { modifiers } : {}),
+          }),
+        ),
       }),
     onSuccess: () => {
       void invalidateDeliveryQueries(queryClient);
@@ -272,39 +320,58 @@ export function NewDeliveryModal({
                     </button>
                   </div>
                 )}
-                {filtered.map((p) => (
-                  <div
-                    key={p.id}
-                    className={`ndl-prod${qty[p.id] ? " is-picked" : ""}`}
-                  >
-                    <div className="ndl-prod-info">
-                      <strong>{p.name}</strong>
-                      <span>{formatCurrency(p.priceCents)}</span>
+                {filtered.map((p) => {
+                  const picked = cartQuantityOfProduct(lines, p.id);
+                  const needsChoice = productNeedsChoice(p);
+                  return (
+                    <div
+                      key={p.id}
+                      className={`ndl-prod${picked ? " is-picked" : ""}`}
+                    >
+                      <div className="ndl-prod-info">
+                        <strong>{p.name}</strong>
+                        <span>{formatCurrency(p.priceCents)}</span>
+                      </div>
+                      {/* Produto com grupo de complemento NAO tem passo
+                          direto: cada escolha e uma linha propria, e o passo
+                          dela vive na lista de itens escolhidos abaixo. */}
+                      {needsChoice ? (
+                        <button
+                          type="button"
+                          className="ndl-choose"
+                          onClick={() => setChoosing(p)}
+                        >
+                          <Plus size={13} />
+                          {t("delivery.new.choose")}
+                          {picked > 0 && <b>{picked}</b>}
+                        </button>
+                      ) : (
+                        <div className="ndl-stepper">
+                          <button
+                            type="button"
+                            onClick={() => bump(p, -1)}
+                            disabled={picked === 0}
+                            aria-label={t("delivery.new.removeItemAria", {
+                              name: p.name,
+                            })}
+                          >
+                            <Minus size={13} />
+                          </button>
+                          <b aria-live="polite">{picked}</b>
+                          <button
+                            type="button"
+                            onClick={() => bump(p, +1)}
+                            aria-label={t("delivery.new.addItemAria", {
+                              name: p.name,
+                            })}
+                          >
+                            <Plus size={13} />
+                          </button>
+                        </div>
+                      )}
                     </div>
-                    <div className="ndl-stepper">
-                      <button
-                        type="button"
-                        onClick={() => bump(p.id, -1)}
-                        disabled={!qty[p.id]}
-                        aria-label={t("delivery.new.removeItemAria", {
-                          name: p.name,
-                        })}
-                      >
-                        <Minus size={13} />
-                      </button>
-                      <b aria-live="polite">{qty[p.id] ?? 0}</b>
-                      <button
-                        type="button"
-                        onClick={() => bump(p.id, +1)}
-                        aria-label={t("delivery.new.addItemAria", {
-                          name: p.name,
-                        })}
-                      >
-                        <Plus size={13} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
                 {!productsQuery.isLoading &&
                   !productsQuery.isError &&
                   filtered.length === 0 && (
@@ -315,6 +382,65 @@ export function NewDeliveryModal({
                     </p>
                   )}
               </div>
+
+              {configured.length > 0 && (
+                <div className="ndl-picked">
+                  <strong>{t("delivery.new.chosenTitle")}</strong>
+                  {configured.map((line) => (
+                    <div key={line.id} className="ndl-picked-line">
+                      <div className="ndl-prod-info">
+                        <strong>{line.name}</strong>
+                        <span>
+                          {line.modifierSummary || t("delivery.new.noChoices")}
+                        </span>
+                      </div>
+                      <div className="ndl-stepper">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLines((current) =>
+                              changeCartQuantity(current, line.id, -1),
+                            )
+                          }
+                          aria-label={t("delivery.new.removeItemAria", {
+                            name: line.name,
+                          })}
+                        >
+                          <Minus size={13} />
+                        </button>
+                        <b aria-live="polite">{line.quantity}</b>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLines((current) =>
+                              changeCartQuantity(current, line.id, 1),
+                            )
+                          }
+                          aria-label={t("delivery.new.addItemAria", {
+                            name: line.name,
+                          })}
+                        >
+                          <Plus size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="ndl-drop"
+                          onClick={() =>
+                            setLines((current) =>
+                              removeCartLine(current, line.id),
+                            )
+                          }
+                          aria-label={t("delivery.new.dropLine", {
+                            name: line.name,
+                          })}
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </section>
         </div>
@@ -359,6 +485,15 @@ export function NewDeliveryModal({
           </p>
         )}
       </div>
+
+      <DialogPresence>{choosing && (
+        <ProductChoiceDialog
+          token={token}
+          product={choosing}
+          onClose={() => setChoosing(null)}
+          onConfirm={addChosen}
+        />
+      )}</DialogPresence>
     </div>,
     portalTarget,
   );

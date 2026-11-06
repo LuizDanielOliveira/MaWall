@@ -534,6 +534,11 @@ export class DeliveryController {
      */
     await this.account.assertCanStartDelivery(user.tenantId, 'ORDER');
     return this.delivery.create(user, {
+      // A entrega lancada de dentro de uma marca sai com ela: o DTO ja aceitava
+      // o campo e o painel ja o mandava, mas ele morria aqui — toda entrega
+      // criada pelo painel nascia sem marca (achado da simulacao das 3 marcas,
+      // 05/11/2026). O servico confere que a marca e desta filial.
+      ...(body.brandId ? { brandId: body.brandId } : {}),
       customerName: body.customerName,
       phone: body.phone,
       address: body.address,
