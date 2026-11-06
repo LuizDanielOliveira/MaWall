@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import {
   BillStatus,
   KitchenTicketStatus,
@@ -24,6 +24,7 @@ import {
   productsOutsideBrandMenu,
 } from './brand-menu-membership';
 import { resolveModifiers } from './modifier-selection';
+import { OrderCustomerBookService } from './order-customer-book.service';
 import {
   channelStationRoute,
   findDefaultStation,
@@ -49,6 +50,11 @@ export type DirectOrderInput = {
   brandId?: string;
   customerName?: string;
   customerPhone?: string;
+  /**
+   * Endereco confirmado da ENTREGA do painel. Nao entra no pedido (a corrida e
+   * dona dele); so vai para a agenda de clientes como ultimo endereco.
+   */
+  customerAddress?: { label: string; lat: number; lng: number };
   fulfillmentNote?: string;
   extraFeeCents?: number;
   /**
@@ -128,6 +134,7 @@ export class DirectOrderService {
     private readonly events: DomainEventsService,
     private readonly realtime: RealtimeService,
     private readonly audit: AuditLogService,
+    @Optional() private readonly customerBook?: OrderCustomerBookService,
   ) {}
 
   async create<T = undefined>(
@@ -141,258 +148,14 @@ export class DirectOrderService {
     const branchId = this.requireBranch(user);
     this.validateInput(input);
 
-    /**
-     * VENDA DE RUA NAO TEM FILA DE PRODUCAO.
-     *
-     * Quem vende na rua entrega no ato: o produto sai da caixa para a mao do
-     * cliente. Mandar essa venda para cozinha ou bar criaria comanda que
-     * ninguem vai puxar e deixaria o pedido eternamente EM PREPARO — numero
-     * errado no painel e no relatorio.
-     *
-     * A decisao vem do BANCO, pela visao do proprio ator, e nao de um campo do
-     * corpo da requisicao: cliente nenhum pode pedir para pular a producao de
-     * um restaurante escolhendo um booleano.
-     */
-    const actor = await this.prisma.user.findFirst({
-      // `tenantId` junto do id nao e redundancia defensiva a toa: e o que
-      // mantem esta consulta dentro da regra de escopo do sistema, e o que
-      // garante que um id de outro tenant nunca responda aqui nem por acidente
-      // de dado. O gate check:tenant-query-scoping cobra exatamente isso.
-      where: { id: user.sub, tenantId: user.tenantId },
-      select: { operationalView: true },
-    });
-    const streetSale = actor?.operationalView === 'STREET';
-
-    const productIds = [...new Set(input.items.map((item) => item.productId))];
-    const products = await this.prisma.product.findMany({
-      where: {
-        id: { in: productIds },
-        tenantId: user.tenantId,
-        branchId,
-        isActive: true,
-      },
-      include: {
-        category: true,
-        kitchenStation: true,
-        modifierGroups: { include: { modifierGroup: true } },
-        recipe: {
-          include: { items: { include: { ingredient: true } } },
-        },
-      },
-    });
-
-    if (products.length !== productIds.length) {
-      throw new BadRequestException(
-        'Um ou mais produtos não existem ou não pertencem a esta filial.',
-      );
-    }
-
-    const productById = new Map(
-      products.map((product) => [product.id, product]),
-    );
-
-    /**
-     * O PRODUTO ENTRA NA MARCA PELA CATEGORIA (ver `brand-menu-membership.ts`).
-     *
-     * A marca e conferida aqui, fora da transacao e ANTES das opcoes: e a
-     * recusa mais barata e a que fala com o operador ("“X” nao esta no
-     * cardapio desta marca"). A transacao repete a existencia da marca como
-     * guarda da gravacao. Os vinculos vem por consulta de topo, com
-     * `tenantId` e `branchId` no texto, e nao por `include` aninhado: o guard
-     * de isolamento inspeciona linhas de topo.
-     */
-    if (input.brandId) {
-      const brand = await this.prisma.brand.findFirst({
-        where: { tenantId: user.tenantId, branchId, id: input.brandId },
-        select: { id: true },
-      });
-      if (!brand) throw new BadRequestException('Marca nao encontrada');
-      const categoryIds = [
-        ...new Set(
-          products.flatMap((product) =>
-            product.categoryId ? [product.categoryId] : [],
-          ),
-        ),
-      ];
-      const linked = categoryIds.length
-        ? await this.prisma.categoryBrand.findMany({
-            where: {
-              tenantId: user.tenantId,
-              branchId,
-              brandId: input.brandId,
-              categoryId: { in: categoryIds },
-            },
-            select: { categoryId: true },
-          })
-        : [];
-      // Na ORDEM DA SACOLA, nao na do banco (`findMany` sem `orderBy` nao
-      // garante ordem): a frase nomeia o primeiro produto que o operador pos.
-      const inCartOrder = [
-        ...new Set(input.items.map((item) => item.productId)),
-      ].map((id) => productById.get(id)!);
-      const outside = productsOutsideBrandMenu(
-        inCartOrder,
-        new Set(linked.map((link) => link.categoryId)),
-      );
-      if (outside.length > 0) {
-        throw new BadRequestException(brandMenuRefusal(outside));
-      }
-    }
-
-    /**
-     * As OPÇÕES de cada produto, numa consulta só.
-     *
-     * Buscadas por `modifierGroupId` e cruzadas em memória em vez de virem por
-     * `include` aninhado: o guard de isolamento do Prisma inspeciona linhas de
-     * TOPO do resultado, e uma opção trazida como neta de `Product` passaria
-     * sem verificação de tenant.
-     */
-    const groupIds = [
-      ...new Set(
-        products.flatMap((product) =>
-          product.modifierGroups.map((link) => link.modifierGroupId),
-        ),
-      ),
-    ];
-    const allOptions = groupIds.length
-      ? await this.prisma.modifier.findMany({
-          where: {
-            modifierGroupId: { in: groupIds },
-            tenantId: user.tenantId,
-            branchId,
-          },
-          select: {
-            id: true,
-            modifierGroupId: true,
-            name: true,
-            priceCents: true,
-            priceMultiplierBps: true,
-            isActive: true,
-          },
-        })
-      : [];
-    const modifiersByProduct = new Map<string, typeof allOptions>();
-    for (const product of products) {
-      const ids = new Set(
-        product.modifierGroups.map((link) => link.modifierGroupId),
-      );
-      modifiersByProduct.set(
-        product.id,
-        allOptions.filter((option) => ids.has(option.modifierGroupId)),
-      );
-    }
-    // Resolução por ÍNDICE de linha, não por produto: o mesmo hambúrguer pode
-    // aparecer duas vezes com pontos diferentes, e cada linha carrega o seu
-    // preço. Indexar por produto faria a segunda linha herdar a primeira.
-    const resolvedByLine = new Map<
-      number,
-      Extract<ReturnType<typeof resolveModifiers>, { ok: true }>
-    >();
-    const branchSettings = await this.settings.ensureBranchSettings(
-      user.tenantId,
-      branchId,
-    );
-    // Sem praca propria o item vai para a padrao da filial. A consulta so
-    // acontece quando alguem precisa dela; a Rua nao passa pela cozinha.
-    const inactiveOwnStation = (product: (typeof products)[number]) =>
-      Boolean(product.kitchenStation && !product.kitchenStation.isActive);
-    const defaultStation =
-      !streetSale &&
-      products.some(
-        (product) =>
-          needsDefaultStation(product) ||
-          (input.alreadyPaid && inactiveOwnStation(product)),
-      )
-        ? await findDefaultStation(this.prisma, {
-            tenantId: user.tenantId,
-            branchId,
-          })
-        : null;
-
-    for (const [lineIndex, requested] of input.items.entries()) {
-      const product = productById.get(requested.productId)!;
-      const availabilityBlocker = saleAvailabilityBlocker(
-        product,
-        streetSale,
-        defaultStation,
-      );
-      if (
-        availabilityBlocker === 'inactive' ||
-        availabilityBlocker === 'unavailable'
-      ) {
-        throw new BadRequestException(`Produto indisponível: ${product.name}.`);
-      }
-      if (availabilityBlocker === 'category_inactive') {
-        throw new BadRequestException(`Categoria inativa: ${product.name}.`);
-      }
-      if (availabilityBlocker === 'station_required') {
-        throw new BadRequestException(NO_ACTIVE_STATION_MESSAGE);
-      }
-      if (availabilityBlocker === 'station_inactive' && !input.alreadyPaid) {
-        throw new BadRequestException(`Praça inativa para ${product.name}.`);
-      }
-      /**
-       * COMPLEMENTOS. Antes daqui havia uma recusa em bloco — "use o compositor
-       * completo do pedido" — para todo produto com grupo obrigatório. Como o
-       * cardápio público só cria pedido por este caminho, esses produtos eram
-       * ESCONDIDOS do link: um restaurante que vende hambúrguer com ponto da
-       * carne não tinha hambúrguer online, e ninguém no admin via por quê.
-       *
-       * Recusar era mais barato que validar. Agora valida — e o preço sai das
-       * linhas do banco, nunca do corpo da requisição.
-       */
-      const resolution = resolveModifiers({
-        productName: product.name,
-        builderKind: product.builderKind,
-        groups: product.modifierGroups.map(
-          ({ modifierGroup }) => modifierGroup,
-        ),
-        options: modifiersByProduct.get(product.id) ?? [],
-        selections: requested.modifiers ?? [],
-      });
-      if (!resolution.ok) throw new BadRequestException(resolution.error);
-      resolvedByLine.set(lineIndex, resolution);
-      if (branchSettings.blockSaleWithoutStock && product.recipe) {
-        for (const recipeItem of product.recipe.items) {
-          const required = recipeItem.quantity.mul(requested.quantity);
-          if (recipeItem.ingredient.currentStock.lessThan(required)) {
-            throw new BadRequestException(
-              `Estoque insuficiente de ${recipeItem.ingredient.name} para ${product.name}.`,
-            );
-          }
-        }
-      }
-    }
-
-    // Fora do pedido pago, a praca inativa ja foi recusada no laco acima.
-    const stationIdOf = (product: (typeof products)[number]) =>
-      input.alreadyPaid && inactiveOwnStation(product)
-        ? channelStationRoute(product, defaultStation).stationId
-        : itemStationId(product, defaultStation);
-    const stationDetours: DirectOrderStationDetour[] =
-      input.alreadyPaid && !streetSale
-        ? products.filter(inactiveOwnStation).flatMap((product) =>
-            product.type === ProductType.SERVICE
-              ? []
-              : [
-                  {
-                    productId: product.id,
-                    productName: product.name,
-                    fromStationName: product.kitchenStation?.name ?? '',
-                    toStationName: defaultStation?.name ?? null,
-                  },
-                ],
-          )
-        : [];
-    const detourNoteOf = (productId: string) => {
-      const detour = stationDetours.find(
-        (entry) => entry.productId === productId,
-      );
-      if (!detour) return null;
-      return detour.toStationName
-        ? `Praça ${detour.fromStationName} desligada: veio para ${detour.toStationName}.`
-        : `Praça ${detour.fromStationName} está desligada.`;
-    };
+    const {
+      streetSale,
+      productById,
+      resolvedByLine,
+      stationIdOf,
+      stationDetours,
+      detourNoteOf,
+    } = await this.prepareLines(user, branchId, input);
 
     const result = await this.prisma.$transaction(async (tx) => {
       const subtotalCents = input.items.reduce((sum, requested, lineIndex) => {
@@ -813,6 +576,17 @@ export class DirectOrderService {
       after: this.json({ ...result.created, channel: input.channel }),
     });
 
+    // A agenda de clientes so aprende com o pedido LANCADO NO PAINEL: o link
+    // publico tem conta de cliente propria e o iFood nao traz o telefone.
+    if ((input.origin ?? OrderOrigin.INTERNAL) === OrderOrigin.INTERNAL) {
+      await this.customerBook?.remember(user, branchId, {
+        orderId: result.created.orderId,
+        name: input.customerName,
+        phone: input.customerPhone,
+        address: input.customerAddress ?? null,
+      });
+    }
+
     const order = await this.prisma.order.findUnique({
       where: { id: result.created.orderId },
       include: {
@@ -846,6 +620,282 @@ export class DirectOrderService {
     }
 
     return { order, extension: result.extension };
+  }
+
+  /**
+   * PRODUTOS, COMPLEMENTOS, PRACA E ESTOQUE de uma lista de itens, com as
+   * regras da venda direta, SEM gravar nada.
+   *
+   * Separado de `create` em 06/11/2026 para a edicao de pedido
+   * (`order-amend.service.ts`) validar os itens novos exatamente como a venda
+   * nova valida: mesma marca, mesmo complemento obrigatorio, mesma praca.
+   */
+  async prepareLines(
+    user: JwtPayload,
+    branchId: string,
+    input: Pick<DirectOrderInput, 'items' | 'brandId' | 'alreadyPaid'>,
+  ) {
+    /**
+     * VENDA DE RUA NAO TEM FILA DE PRODUCAO.
+     *
+     * Quem vende na rua entrega no ato: o produto sai da caixa para a mao do
+     * cliente. Mandar essa venda para cozinha ou bar criaria comanda que
+     * ninguem vai puxar e deixaria o pedido eternamente EM PREPARO — numero
+     * errado no painel e no relatorio.
+     *
+     * A decisao vem do BANCO, pela visao do proprio ator, e nao de um campo do
+     * corpo da requisicao: cliente nenhum pode pedir para pular a producao de
+     * um restaurante escolhendo um booleano.
+     */
+    const actor = await this.prisma.user.findFirst({
+      // `tenantId` junto do id nao e redundancia defensiva a toa: e o que
+      // mantem esta consulta dentro da regra de escopo do sistema, e o que
+      // garante que um id de outro tenant nunca responda aqui nem por acidente
+      // de dado. O gate check:tenant-query-scoping cobra exatamente isso.
+      where: { id: user.sub, tenantId: user.tenantId },
+      select: { operationalView: true },
+    });
+    const streetSale = actor?.operationalView === 'STREET';
+
+    const productIds = [...new Set(input.items.map((item) => item.productId))];
+    const products = await this.prisma.product.findMany({
+      where: {
+        id: { in: productIds },
+        tenantId: user.tenantId,
+        branchId,
+        isActive: true,
+      },
+      include: {
+        category: true,
+        kitchenStation: true,
+        modifierGroups: { include: { modifierGroup: true } },
+        recipe: {
+          include: { items: { include: { ingredient: true } } },
+        },
+      },
+    });
+
+    if (products.length !== productIds.length) {
+      throw new BadRequestException(
+        'Um ou mais produtos não existem ou não pertencem a esta filial.',
+      );
+    }
+
+    const productById = new Map(
+      products.map((product) => [product.id, product]),
+    );
+
+    /**
+     * O PRODUTO ENTRA NA MARCA PELA CATEGORIA (ver `brand-menu-membership.ts`).
+     *
+     * A marca e conferida aqui, fora da transacao e ANTES das opcoes: e a
+     * recusa mais barata e a que fala com o operador ("“X” nao esta no
+     * cardapio desta marca"). A transacao repete a existencia da marca como
+     * guarda da gravacao. Os vinculos vem por consulta de topo, com
+     * `tenantId` e `branchId` no texto, e nao por `include` aninhado: o guard
+     * de isolamento inspeciona linhas de topo.
+     */
+    if (input.brandId) {
+      const brand = await this.prisma.brand.findFirst({
+        where: { tenantId: user.tenantId, branchId, id: input.brandId },
+        select: { id: true },
+      });
+      if (!brand) throw new BadRequestException('Marca nao encontrada');
+      const categoryIds = [
+        ...new Set(
+          products.flatMap((product) =>
+            product.categoryId ? [product.categoryId] : [],
+          ),
+        ),
+      ];
+      const linked = categoryIds.length
+        ? await this.prisma.categoryBrand.findMany({
+            where: {
+              tenantId: user.tenantId,
+              branchId,
+              brandId: input.brandId,
+              categoryId: { in: categoryIds },
+            },
+            select: { categoryId: true },
+          })
+        : [];
+      // Na ORDEM DA SACOLA, nao na do banco (`findMany` sem `orderBy` nao
+      // garante ordem): a frase nomeia o primeiro produto que o operador pos.
+      const inCartOrder = [
+        ...new Set(input.items.map((item) => item.productId)),
+      ].map((id) => productById.get(id)!);
+      const outside = productsOutsideBrandMenu(
+        inCartOrder,
+        new Set(linked.map((link) => link.categoryId)),
+      );
+      if (outside.length > 0) {
+        throw new BadRequestException(brandMenuRefusal(outside));
+      }
+    }
+
+    /**
+     * As OPÇÕES de cada produto, numa consulta só.
+     *
+     * Buscadas por `modifierGroupId` e cruzadas em memória em vez de virem por
+     * `include` aninhado: o guard de isolamento do Prisma inspeciona linhas de
+     * TOPO do resultado, e uma opção trazida como neta de `Product` passaria
+     * sem verificação de tenant.
+     */
+    const groupIds = [
+      ...new Set(
+        products.flatMap((product) =>
+          product.modifierGroups.map((link) => link.modifierGroupId),
+        ),
+      ),
+    ];
+    const allOptions = groupIds.length
+      ? await this.prisma.modifier.findMany({
+          where: {
+            modifierGroupId: { in: groupIds },
+            tenantId: user.tenantId,
+            branchId,
+          },
+          select: {
+            id: true,
+            modifierGroupId: true,
+            name: true,
+            priceCents: true,
+            priceMultiplierBps: true,
+            isActive: true,
+          },
+        })
+      : [];
+    const modifiersByProduct = new Map<string, typeof allOptions>();
+    for (const product of products) {
+      const ids = new Set(
+        product.modifierGroups.map((link) => link.modifierGroupId),
+      );
+      modifiersByProduct.set(
+        product.id,
+        allOptions.filter((option) => ids.has(option.modifierGroupId)),
+      );
+    }
+    // Resolução por ÍNDICE de linha, não por produto: o mesmo hambúrguer pode
+    // aparecer duas vezes com pontos diferentes, e cada linha carrega o seu
+    // preço. Indexar por produto faria a segunda linha herdar a primeira.
+    const resolvedByLine = new Map<
+      number,
+      Extract<ReturnType<typeof resolveModifiers>, { ok: true }>
+    >();
+    const branchSettings = await this.settings.ensureBranchSettings(
+      user.tenantId,
+      branchId,
+    );
+    // Sem praca propria o item vai para a padrao da filial. A consulta so
+    // acontece quando alguem precisa dela; a Rua nao passa pela cozinha.
+    const inactiveOwnStation = (product: (typeof products)[number]) =>
+      Boolean(product.kitchenStation && !product.kitchenStation.isActive);
+    const defaultStation =
+      !streetSale &&
+      products.some(
+        (product) =>
+          needsDefaultStation(product) ||
+          (input.alreadyPaid && inactiveOwnStation(product)),
+      )
+        ? await findDefaultStation(this.prisma, {
+            tenantId: user.tenantId,
+            branchId,
+          })
+        : null;
+
+    for (const [lineIndex, requested] of input.items.entries()) {
+      const product = productById.get(requested.productId)!;
+      const availabilityBlocker = saleAvailabilityBlocker(
+        product,
+        streetSale,
+        defaultStation,
+      );
+      if (
+        availabilityBlocker === 'inactive' ||
+        availabilityBlocker === 'unavailable'
+      ) {
+        throw new BadRequestException(`Produto indisponível: ${product.name}.`);
+      }
+      if (availabilityBlocker === 'category_inactive') {
+        throw new BadRequestException(`Categoria inativa: ${product.name}.`);
+      }
+      if (availabilityBlocker === 'station_required') {
+        throw new BadRequestException(NO_ACTIVE_STATION_MESSAGE);
+      }
+      if (availabilityBlocker === 'station_inactive' && !input.alreadyPaid) {
+        throw new BadRequestException(`Praça inativa para ${product.name}.`);
+      }
+      /**
+       * COMPLEMENTOS. Antes daqui havia uma recusa em bloco — "use o compositor
+       * completo do pedido" — para todo produto com grupo obrigatório. Como o
+       * cardápio público só cria pedido por este caminho, esses produtos eram
+       * ESCONDIDOS do link: um restaurante que vende hambúrguer com ponto da
+       * carne não tinha hambúrguer online, e ninguém no admin via por quê.
+       *
+       * Recusar era mais barato que validar. Agora valida — e o preço sai das
+       * linhas do banco, nunca do corpo da requisição.
+       */
+      const resolution = resolveModifiers({
+        productName: product.name,
+        builderKind: product.builderKind,
+        groups: product.modifierGroups.map(
+          ({ modifierGroup }) => modifierGroup,
+        ),
+        options: modifiersByProduct.get(product.id) ?? [],
+        selections: requested.modifiers ?? [],
+      });
+      if (!resolution.ok) throw new BadRequestException(resolution.error);
+      resolvedByLine.set(lineIndex, resolution);
+      if (branchSettings.blockSaleWithoutStock && product.recipe) {
+        for (const recipeItem of product.recipe.items) {
+          const required = recipeItem.quantity.mul(requested.quantity);
+          if (recipeItem.ingredient.currentStock.lessThan(required)) {
+            throw new BadRequestException(
+              `Estoque insuficiente de ${recipeItem.ingredient.name} para ${product.name}.`,
+            );
+          }
+        }
+      }
+    }
+
+    // Fora do pedido pago, a praca inativa ja foi recusada no laco acima.
+    const stationIdOf = (product: (typeof products)[number]) =>
+      input.alreadyPaid && inactiveOwnStation(product)
+        ? channelStationRoute(product, defaultStation).stationId
+        : itemStationId(product, defaultStation);
+    const stationDetours: DirectOrderStationDetour[] =
+      input.alreadyPaid && !streetSale
+        ? products.filter(inactiveOwnStation).flatMap((product) =>
+            product.type === ProductType.SERVICE
+              ? []
+              : [
+                  {
+                    productId: product.id,
+                    productName: product.name,
+                    fromStationName: product.kitchenStation?.name ?? '',
+                    toStationName: defaultStation?.name ?? null,
+                  },
+                ],
+          )
+        : [];
+    const detourNoteOf = (productId: string) => {
+      const detour = stationDetours.find(
+        (entry) => entry.productId === productId,
+      );
+      if (!detour) return null;
+      return detour.toStationName
+        ? `Praça ${detour.fromStationName} desligada: veio para ${detour.toStationName}.`
+        : `Praça ${detour.fromStationName} está desligada.`;
+    };
+
+    return {
+      streetSale,
+      productById,
+      resolvedByLine,
+      stationIdOf,
+      stationDetours,
+      detourNoteOf,
+    };
   }
 
   private validateInput(input: DirectOrderInput) {

@@ -11,6 +11,9 @@ import {
  * familia migrada reduz legacy e atualiza este checkpoint na mesma revisao.
  */
 const EXPECTED_UNSAFE_INVENTORY = {
+  // +3 em `total`, +2 em `required`: editar e cancelar o pedido ja feito
+  // (`POST /orders/:id/amend` e `/void`, 06/11/2026) e a previa da edicao,
+  // `READ_ONLY_POST` explicito.
   // +2 REQUIRED: `POST` e `PATCH /v1/storefront/brands`, as marcas da filial.
   // +2 REQUIRED: product-uploads e product-uploads/confirm herdam o recibo
   // HTTP de mídia; somente product.manage autoriza essas duas rotas.
@@ -546,7 +549,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // uma marca (`POST /v1/storefront/brands/:id/pause`) e pausar todas as lojas
   // (`POST /v1/storefront/stores/pause`), `execution: 'domain'` justificadas em
   // `CRITICAL_COMMAND_ROUTES`. Medido: 435 + 2 = 437, 343 + 2 = 345; sha repinado.
-  total: 437,
+  total: 440,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -607,11 +610,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // PagBank Connect (31/10/2026): +3 required (desvincular, dados do titular,
   // escolha por metodo) e +2 skips (link READ_ONLY_POST, webhook
   // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
-  required: 345,
-  explicitSkip: 92,
+  required: 347,
+  explicitSkip: 93,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '857e5d1f3fddda630c5d6febf4ccf0a8116f41e91892c0f35c77b0ffdd62c0df',
+  sha256: '5da0596ea6ce12a2e0c0d3c6c04531f1db3e28c91b32937bac810efa240fab2c',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -631,6 +634,7 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /delivery/:id/route-options': 'READ_ONLY_POST',
   'POST /delivery/address/search': 'READ_ONLY_POST',
   'POST /delivery/quote': 'READ_ONLY_POST',
+  'POST /orders/:id/amend/preview': 'READ_ONLY_POST',
   // A reserva de impressao nunca devolve bytes em um replay. A chave duravel,
   // o token da tentativa e a trava do recurso pertencem ao protocolo de dominio.
   'POST /documents/bar-ticket/:ticketId/dispatch/claim': 'IDEMPOTENCY_PROTOCOL',
@@ -871,7 +875,9 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /delivery/sinapse/decisions/:decisionId/dispatch':
     'delivery.sinapse-plan-dispatch',
   'POST /orders': 'order.create',
+  'POST /orders/:id/amend': 'order.amend',
   'POST /orders/:id/items': 'order.item.add',
+  'POST /orders/:id/void': 'order.void',
   'POST /orders/direct': 'order.direct.create',
   // A cobranca Pix entra aqui, e nao no interceptor, porque a rota tem duas
   // metades: o recibo fecha sobre a intencao duravel e o QR so e emitido no

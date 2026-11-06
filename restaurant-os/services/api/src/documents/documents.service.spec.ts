@@ -1,4 +1,4 @@
-import { OrderOrigin, OrderChannel } from '@prisma/client';
+import { OrderOrigin, OrderChannel, OrderStatus } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import type { AuditLogService } from '../audit/audit.service';
 import type { PrismaService } from '../database/prisma.service';
@@ -160,6 +160,64 @@ describe('DocumentsService.ticket — comanda da casa', () => {
     expect('channel' in data).toBe(false);
     // Pedido da casa nao le espelho de canal.
     expect(h.prisma.integrationExternalRecord.findFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe('DocumentsService.ticket — aviso de alteracao do pedido', () => {
+  it('o aviso RETIRAR nasce cancelado e mesmo assim sai, com os itens que sairam', async () => {
+    const h = harness();
+    const ticket = baseTicket({ status: OrderStatus.IN_PREPARATION });
+    Object.assign(ticket, {
+      status: 'CANCELLED',
+      cancelledAt: new Date('2026-11-06T22:10:00.000Z'),
+      changeKind: 'REMOVAL',
+    });
+    ticket.items = [
+      {
+        orderItem: {
+          cancelledAt: new Date('2026-11-06T22:10:00.000Z'),
+          status: 'CANCELLED',
+          quantity: 1,
+          notes: null,
+          product: { name: 'Calabresa' },
+          modifiers: [],
+        },
+      },
+    ] as never;
+    h.prisma.kitchenTicket.findFirst.mockResolvedValue(ticket);
+
+    const { data } = await h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN');
+
+    expect(data.change).toEqual({ kind: 'REMOVAL', replaces: null });
+    expect(data.items).toEqual([
+      { quantity: 1, name: 'Calabresa', notes: null, modifiers: [] },
+    ]);
+  });
+
+  it('o aviso CANCELADO sai mesmo com o pedido cancelado', async () => {
+    const h = harness();
+    const ticket = baseTicket({
+      status: OrderStatus.CANCELLED,
+      cancelledAt: new Date('2026-11-06T22:10:00.000Z'),
+    });
+    Object.assign(ticket, {
+      status: 'CANCELLED',
+      cancelledAt: new Date('2026-11-06T22:10:00.000Z'),
+      changeKind: 'CANCELLATION',
+    });
+    h.prisma.kitchenTicket.findFirst.mockResolvedValue(ticket);
+    const { data } = await h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN');
+    expect(data.change?.kind).toBe('CANCELLATION');
+  });
+
+  it('a comanda normal cancelada continua recusada', async () => {
+    const h = harness();
+    const ticket = baseTicket({});
+    Object.assign(ticket, { status: 'CANCELLED', changeKind: null });
+    h.prisma.kitchenTicket.findFirst.mockResolvedValue(ticket);
+    await expect(
+      h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN'),
+    ).rejects.toThrow('Esta comanda foi cancelada');
   });
 });
 

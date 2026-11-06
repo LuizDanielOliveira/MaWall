@@ -1626,6 +1626,9 @@ const ptBR = {
       draftOnly: "Este pedido já avançou e não pode ser cancelado por aqui.",
       permission: "Você não tem permissão para executar esta ação.",
     },
+    edit: {
+      open: "Editar pedido",
+    },
     intake: {
       counterTitle: "Pedido de balcão",
       takeawayTitle: "Pedido para retirada",
@@ -4098,6 +4101,17 @@ const ptBR = {
       station: "Estação",
       sentAt: "Enviado",
       attendant: "Registrado por",
+      change: {
+        ADDITION: "Acréscimo",
+        REPLACEMENT: "Pedido alterado",
+        REMOVAL: "Retirar",
+        CANCELLATION: "Cancelado",
+        hintADDITION: "Faça só estes itens. O resto segue na comanda anterior.",
+        hintREPLACEMENT: "Substitui a comanda anterior: jogue fora e faça só esta.",
+        hintREMOVAL: "NÃO faça os itens abaixo. O resto continua valendo.",
+        hintCANCELLATION: "Comanda cancelada: NÃO faça os itens abaixo.",
+        replaces: "Substitui a comanda {{code}}: jogue a anterior fora e faça só esta.",
+      },
       flavorsWhole: "Inteira",
       flavorsHalfOne: "Meio a meio (1 pizza, 2 sabores)",
       flavorsHalfEach: "Meio a meio (cada pizza com 2 sabores)",

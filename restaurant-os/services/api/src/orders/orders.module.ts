@@ -10,6 +10,8 @@ import { OrderStateProjection } from './order-state.projection';
 import { OrderItemStateProjection } from './order-item-state.projection';
 import { OrderStateQueryService } from './order-state.query';
 import { DirectOrderService } from './direct-order.service';
+import { OrderAmendService } from './order-amend.service';
+import { OrderCustomerBookService } from './order-customer-book.service';
 
 @Module({
   // `CommercialModule` entra por causa do `PosCoreGate`: sem ele declarado
@@ -24,10 +26,13 @@ import { DirectOrderService } from './direct-order.service';
     OrderItemStateProjection,
     OrderStateQueryService,
     DirectOrderService,
+    OrderCustomerBookService,
+    OrderAmendService,
   ],
   exports: [
     OrdersService,
     DirectOrderService,
+    OrderCustomerBookService,
     OrderStateProjection,
     OrderItemStateProjection,
   ],

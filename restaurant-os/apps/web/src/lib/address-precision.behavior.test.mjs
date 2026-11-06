@@ -169,6 +169,11 @@ test("new delivery creation requires a complete reviewed address with a finished
     // menu.utils -> i18n/index); este teste e sobre o endereco, e o produto de
     // fixture nao tem grupo, entao o dialogo nunca abre.
     "../modifiers/ProductChoiceDialog": { ProductChoiceDialog: () => null },
+    // A sugestao de cliente salvo carrega sob demanda com o proprio texto (o
+    // i18n real); aqui ela fica pendente para sempre: o teste e do endereco.
+    "../orders/order-edit-locale": {
+      withOrderEditLocale: () => () => new Promise(() => {}),
+    },
   });
   const app = await mount(NewDeliveryModal, { token: "fixture", onClose() {} });
   try {

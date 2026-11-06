@@ -1556,6 +1556,9 @@ const enUS: TranslationResource = {
         "This order has already moved forward and cannot be cancelled here.",
       permission: "You do not have permission to perform this action.",
     },
+    edit: {
+      open: "Edit order",
+    },
     intake: {
       counterTitle: "Counter order",
       takeawayTitle: "Takeaway order",
@@ -3923,6 +3926,17 @@ const enUS: TranslationResource = {
       station: "Station",
       sentAt: "Sent",
       attendant: "Recorded by",
+      change: {
+        ADDITION: "Addition",
+        REPLACEMENT: "Order changed",
+        REMOVAL: "Remove",
+        CANCELLATION: "Cancelled",
+        hintADDITION: "Make only these items. The rest stays on the previous ticket.",
+        hintREPLACEMENT: "Replaces the previous ticket: discard it and make only this one.",
+        hintREMOVAL: "Do NOT make the items below. The rest still stands.",
+        hintCANCELLATION: "Ticket cancelled: do NOT make the items below.",
+        replaces: "Replaces ticket {{code}}: discard it and make only this one.",
+      },
       flavorsWhole: "Whole",
       flavorsHalfOne: "Half and half (1 pizza, 2 flavors)",
       flavorsHalfEach: "Half and half (each pizza with 2 flavors)",

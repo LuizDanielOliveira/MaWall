@@ -31,6 +31,14 @@ import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CancelOrderItemDto } from './dto/cancel-order-item.dto';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { CreateDirectOrderDto } from './dto/create-direct-order.dto';
+import {
+  AmendOrderDto,
+  OrderCustomerSuggestionQueryDto,
+  VoidOrderDto,
+} from './dto/amend-order.dto';
+import { OrderAmendService } from './order-amend.service';
+import { SkipHttpIdempotency } from '../domain-events/skip-http-idempotency.decorator';
+import { OrderCustomerBookService } from './order-customer-book.service';
 import { OrderQueryDto, OrderSummaryQueryDto } from './dto/order-query.dto';
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
@@ -61,6 +69,11 @@ const ORDER_IDEMPOTENCY = {
   cancelItem: { scope: 'order.item.cancel' },
   send: { scope: 'order.send' },
   cancel: { scope: 'order.cancel' },
+  amend: {
+    scope: 'order.amend',
+    unorderedArrayPaths: ['/items', '/items/*/modifiers'],
+  },
+  void: { scope: 'order.void' },
 } as const;
 
 @UseGuards(JwtAuthGuard, PermissionGuard)
@@ -80,6 +93,9 @@ export class OrdersController {
      * se ele faltar; o default so alcanca construcao manual.
      */
     private readonly posCoreGate: PosCoreGate = OPEN_POS_CORE_GATE,
+    // Depois do gate, opcionais pela mesma razao: as suites posicionais.
+    @Optional() private readonly amendService?: OrderAmendService,
+    @Optional() private readonly customerBook?: OrderCustomerBookService,
   ) {}
 
   // Diagnóstico do spine: consistência do read model (OrderStateView) vs a
@@ -289,10 +305,92 @@ export class OrdersController {
     return this.ordersService.findBySession(user, tableSessionId);
   }
 
+  /**
+   * Sugestoes de cliente do modal de pedido (balcao, retirada e entrega):
+   * quem LANCA pedido acha o cliente salvo sem precisar ver o CRM inteiro.
+   * Antes de `:id` de proposito: senao o Nest leria "customer-suggestions"
+   * como id de pedido.
+   */
+  @RequirePermissions('order.create')
+  @Get('customer-suggestions')
+  customerSuggestions(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: OrderCustomerSuggestionQueryDto,
+  ) {
+    if (!user.branchId || !this.customerBook) return [];
+    return this.customerBook.suggest(user, user.branchId, query.search);
+  }
+
   @RequirePermissions('order.view')
   @Get(':id')
   findOne(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.ordersService.findOne(user, id);
+  }
+
+  /** O que a edicao faria (papeis por praca e total), sem gravar nada. */
+  @RequirePermissions('order.item.add')
+  @SkipHttpIdempotency({
+    reason: 'READ_ONLY_POST',
+    justification:
+      'Previa da edicao de pedido: le o pedido e o cardapio e devolve o plano, sem escrita persistente.',
+  })
+  @Post(':id/amend/preview')
+  amendPreview(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: AmendOrderDto,
+  ) {
+    return this.requireAmend().preview(user, id, dto);
+  }
+
+  /** Edita o pedido sem mesa ja enviado: o servidor decide o papel de cada praca. */
+  @RequirePermissions('order.item.add')
+  @RateLimitFailClosed()
+  @RequireIdempotency(ORDER_IDEMPOTENCY.amend)
+  @Post(':id/amend')
+  amend(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: AmendOrderDto,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    const amend = this.requireAmend();
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...ORDER_IDEMPOTENCY.amend,
+      key,
+      request: { orderId: id, ...dto },
+      resourceType: 'Order',
+      resourceId: id,
+      handler: () => amend.amend(user, id, dto),
+    });
+  }
+
+  /** Cancela o pedido sem mesa ja enviado, com aviso CANCELADA por praca. */
+  @RequirePermissions('order.item.cancel')
+  @RateLimitFailClosed()
+  @RequireIdempotency(ORDER_IDEMPOTENCY.void)
+  @Post(':id/void')
+  voidOrder(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: VoidOrderDto,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    const amend = this.requireAmend();
+    return runCriticalBranchCommand(this.idempotency, user, {
+      ...ORDER_IDEMPOTENCY.void,
+      key,
+      request: { orderId: id, ...dto },
+      resourceType: 'Order',
+      resourceId: id,
+      handler: () => amend.cancel(user, id, dto),
+    });
+  }
+
+  private requireAmend() {
+    if (!this.amendService)
+      throw new BadRequestException('Edição de pedido indisponível.');
+    return this.amendService;
   }
 
   @RequirePermissions('order.create')

@@ -176,12 +176,20 @@ export class DocumentsService {
       throw new NotFoundException('Comanda não encontrada');
     }
 
-    if (ticket.cancelledAt || ticket.status === KitchenTicketStatus.CANCELLED) {
+    // O AVISO de alteracao (RETIRAR / CANCELADA) nasce cancelado de proposito:
+    // existe para o papel e lista justamente os itens que sairam.
+    const notice =
+      ticket.changeKind === 'REMOVAL' || ticket.changeKind === 'CANCELLATION';
+    if (
+      !notice &&
+      (ticket.cancelledAt || ticket.status === KitchenTicketStatus.CANCELLED)
+    ) {
       throw new BadRequestException('Esta comanda foi cancelada');
     }
     if (
-      ticket.order.cancelledAt ||
-      ticket.order.status === OrderStatus.CANCELLED
+      !notice &&
+      (ticket.order.cancelledAt ||
+        ticket.order.status === OrderStatus.CANCELLED)
     ) {
       throw new BadRequestException('Este pedido foi cancelado');
     }
@@ -201,8 +209,9 @@ export class DocumentsService {
     const items = ticket.items
       .filter(
         (entry) =>
-          !entry.orderItem.cancelledAt &&
-          entry.orderItem.status !== OrderItemStatus.CANCELLED,
+          notice ||
+          (!entry.orderItem.cancelledAt &&
+            entry.orderItem.status !== OrderItemStatus.CANCELLED),
       )
       .map((entry) => {
         const orderItem = entry.orderItem;
@@ -256,6 +265,17 @@ export class DocumentsService {
       itemCount: items.reduce((total, item) => total + item.quantity, 0),
       items,
     };
+    if (ticket.changeKind) {
+      data.change = {
+        kind: ticket.changeKind as NonNullable<
+          TicketDocumentData['change']
+        >['kind'],
+        replaces:
+          ticket.changeKind === 'REPLACEMENT'
+            ? await this.replacedTicketCode(reader, user, ticket, isBar)
+            : null,
+      };
+    }
 
     // Bloco ENTREGA so para pedido de canal: a comanda da casa nao ganha a
     // chave (nem `channel: undefined`); sua origem vem dos campos operacionais.
@@ -283,6 +303,42 @@ export class DocumentsService {
       branch,
       data,
     );
+  }
+
+  /**
+   * A comanda que a PEDIDO ALTERADO substitui: a ultima da mesma praca do mesmo
+   * pedido que caiu antes dela (os avisos nao contam: nao sao comanda de fazer).
+   */
+  private async replacedTicketCode(
+    reader: Prisma.TransactionClient | PrismaService,
+    user: JwtPayload,
+    ticket: {
+      id: string;
+      orderId: string;
+      kitchenStationId: string;
+      createdAt: Date;
+      branchId: string;
+    },
+    isBar: boolean,
+  ): Promise<string | null> {
+    const previous = await reader.kitchenTicket.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId: ticket.branchId,
+        orderId: ticket.orderId,
+        kitchenStationId: ticket.kitchenStationId,
+        id: { not: ticket.id },
+        status: KitchenTicketStatus.CANCELLED,
+        createdAt: { lte: ticket.createdAt },
+        OR: [
+          { changeKind: null },
+          { changeKind: { in: ['ADDITION', 'REPLACEMENT'] } },
+        ],
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true },
+    });
+    return previous ? this.code(isBar ? 'B' : 'K', previous.id) : null;
   }
 
   /**

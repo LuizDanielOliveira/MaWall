@@ -119,6 +119,23 @@ export function TicketDocument({
         )}
       </dl>
 
+      {/* ALTERACAO DO PEDIDO: a primeira coisa que a cozinha le — acrescimo,
+          substituicao ou "nao faca". O mesmo texto da termica. */}
+      {d.change && (
+        <div
+          className={`doc-ticket-change doc-ticket-change--${d.change.kind.toLowerCase()}`}
+        >
+          <strong>{t(`documents.ticket.change.${d.change.kind}`)}</strong>
+          <span>
+            {d.change.kind === "REPLACEMENT" && d.change.replaces
+              ? t("documents.ticket.change.replaces", {
+                  code: d.change.replaces,
+                })
+              : t(`documents.ticket.change.hint${d.change.kind}`)}
+          </span>
+        </div>
+      )}
+
       {/* QUANDO: o agendado e o pedido que NAO e para agora; o prazo e o que
           o cliente recebeu como promessa. O mesmo bloco da termica. */}
       {d.scheduledFor ? (

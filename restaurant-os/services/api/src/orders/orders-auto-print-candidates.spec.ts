@@ -245,18 +245,33 @@ describe('OrdersService auto-print candidate query', () => {
     expect(query.where.AND[0]).toMatchObject({
       tenantId: 'tenant-a',
       branchId: 'branch-a',
-      cancelledAt: null,
-      status: { not: KitchenTicketStatus.CANCELLED },
-      order: {
-        is: {
-          tenantId: 'tenant-a',
-          branchId: 'branch-a',
-
-          status: { notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED] },
+      OR: [
+        {
+          cancelledAt: null,
+          status: { not: KitchenTicketStatus.CANCELLED },
+          order: {
+            is: {
+              tenantId: 'tenant-a',
+              branchId: 'branch-a',
+              status: { notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED] },
+            },
+          },
         },
-      },
+        // O aviso de alteracao (RETIRAR / CANCELADO) nasce cancelado e ainda
+        // assim precisa sair no papel — inclusive o do pedido que caiu.
+        {
+          changeKind: { in: ['REMOVAL', 'CANCELLATION'] },
+          order: {
+            is: {
+              tenantId: 'tenant-a',
+              branchId: 'branch-a',
+              status: { not: OrderStatus.DRAFT },
+            },
+          },
+        },
+      ],
     });
-    expect(query.where.AND[0]).not.toHaveProperty('order.is.origin');
+    expect(query.where.AND[0]).not.toHaveProperty('OR.0.order.is.origin');
     expect(query.where.AND[1]).toEqual({
       OR: [
         { createdAt: { gt: since } },
@@ -266,6 +281,7 @@ describe('OrdersService auto-print candidate query', () => {
     expect(query.select).toEqual({
       id: true,
       createdAt: true,
+      changeKind: true,
       kitchenStation: { select: { type: true } },
       order: {
         select: {

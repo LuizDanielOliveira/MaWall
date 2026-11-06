@@ -141,11 +141,16 @@ export function planChannelAutoPrint({
   for (const candidate of candidates ?? []) {
     const order = candidate?.order;
     if (!order || !order.origin) continue;
-    if (order.status === "DRAFT" || order.status === "CANCELLED") continue;
     const ticket = (order.kitchenTickets ?? []).find(
       (item) => item?.id === candidate.ticketId,
     );
-    if (!ticket || ticket.status === "CANCELLED") continue;
+    // O AVISO da alteracao do pedido (RETIRAR / CANCELADO) nasce cancelado e
+    // sai mesmo do pedido que caiu inteiro: e ele que manda a cozinha parar.
+    const notice =
+      ticket?.changeKind === "REMOVAL" || ticket?.changeKind === "CANCELLATION";
+    if (order.status === "DRAFT") continue;
+    if (order.status === "CANCELLED" && !notice) continue;
+    if (!ticket || (ticket.status === "CANCELLED" && !notice)) continue;
     const moment = Date.parse(candidate.candidateAt ?? "");
     if (Number.isNaN(moment)) continue;
     // Comanda anterior a este aparelho assumir a impressao: abrir a central

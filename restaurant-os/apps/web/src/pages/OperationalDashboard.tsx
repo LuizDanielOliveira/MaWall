@@ -1957,6 +1957,11 @@ export function OperationalDashboard() {
                 "order-cancel",
                 sectionAccessContext,
               )}
+              canEdit={sectionAllowsAction(
+                "orders",
+                "order-edit",
+                sectionAccessContext,
+              )}
               canReview={sectionAllowsAction(
                 "orders",
                 "order-send",

@@ -215,6 +215,9 @@ export const SECTION_ACCESS = Object.freeze({
         allOf: ["delivery.create", "product.view"],
       }),
       action("order-cancel", { allOf: ["order.item.cancel"] }),
+      // Editar o pedido ja feito (06/11/2026): a mesma permissao de por item
+      // no pedido, mais ver o cardapio para escolher o que entra.
+      action("order-edit", { allOf: ["order.item.add", "product.view"] }),
       action("order-send", { allOf: ["order.send_to_kitchen"] }),
       action("print-kitchen", {
         allOf: ["document.view", "document.print_kitchen"],

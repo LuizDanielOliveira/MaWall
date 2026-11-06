@@ -263,6 +263,19 @@ function renderTicket(
     }
   }
 
+  // ---- ALTERACAO DO PEDIDO (editar pedido em Pedidos) --------------------
+  // Vem ANTES do horario: e a primeira coisa que a cozinha precisa saber —
+  // "isto e um acrescimo", "jogue a anterior fora", "nao faca".
+  const change = data.change ?? null;
+  if (change) {
+    builder.hr('=');
+    big(CHANGE_TITLE[change.kind]);
+    builder.align('center').bold(true);
+    for (const line of wrapText(changeHint(change))) builder.line(line);
+    builder.bold(false).align('left');
+  }
+  const notice = change?.kind === 'REMOVAL' || change?.kind === 'CANCELLATION';
+
   // ---- 2. QUANDO ---------------------------------------------------------
   builder.hr('=');
   const scheduled =
@@ -324,7 +337,11 @@ function renderTicket(
   // ---- 3. O QUE ------------------------------------------------------------
   builder
     .hr('=')
-    .bar(`${data.itemCount} ${data.itemCount === 1 ? 'ITEM' : 'ITENS'}`);
+    .bar(
+      notice
+        ? `${data.itemCount} ${data.itemCount === 1 ? 'ITEM SAIU' : 'ITENS SAÍRAM'}: NÃO FAZER`
+        : `${data.itemCount} ${data.itemCount === 1 ? 'ITEM' : 'ITENS'}`,
+    );
   data.items.forEach((item, index) => {
     if (index > 0) builder.hr('.');
     builder.bold(true);
@@ -392,11 +409,34 @@ function renderTicket(
   builder
     .hr('=')
     .bold(true)
-    .row('Total de itens', String(data.itemCount))
+    .row(notice ? 'Itens retirados' : 'Total de itens', String(data.itemCount))
     .bold(false);
 
   if (channel) renderTicketChannel(builder, channel, envelope.branch);
   builder.hr('-').row('Impresso em', clock(envelope.issuedAt, envelope.branch));
+}
+
+const CHANGE_TITLE: Record<NonNullable<TicketData['change']>['kind'], string> =
+  {
+    ADDITION: 'ACRÉSCIMO',
+    REPLACEMENT: 'PEDIDO ALTERADO',
+    REMOVAL: 'RETIRAR',
+    CANCELLATION: 'CANCELADO',
+  };
+
+function changeHint(change: NonNullable<TicketData['change']>): string {
+  switch (change.kind) {
+    case 'ADDITION':
+      return 'Faça só estes itens. O resto segue na comanda anterior.';
+    case 'REPLACEMENT':
+      return change.replaces
+        ? `Substitui a comanda ${printableText(change.replaces)}: jogue a anterior fora e faça só esta.`
+        : 'Substitui a comanda anterior: jogue fora e faça só esta.';
+    case 'REMOVAL':
+      return 'NÃO faça os itens abaixo. O resto continua valendo.';
+    case 'CANCELLATION':
+      return 'Comanda cancelada: NÃO faça os itens abaixo.';
+  }
 }
 
 function fulfillmentLabel(

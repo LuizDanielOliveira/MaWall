@@ -118,6 +118,12 @@ export type AutoPrintCandidate = {
       id: string;
       createdAt: Date;
       kitchenStation: { type: StationType };
+      /**
+       * Comanda de alteracao (`order-amend.service.ts`). O painel precisa dela
+       * para imprimir o aviso CANCELADO de um pedido que caiu inteiro: sem
+       * isto, "pedido cancelado nao imprime" engoliria justamente o aviso.
+       */
+      changeKind: string | null;
     }>;
   };
 };
@@ -614,18 +620,38 @@ export class OrdersService {
           {
             tenantId: user.tenantId,
             branchId,
-            cancelledAt: null,
-            status: { not: KitchenTicketStatus.CANCELLED },
             ...(central ? { printDispatch: { is: null } } : {}),
-            order: {
-              is: {
-                tenantId: user.tenantId,
-                branchId,
-                status: {
-                  notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED],
+            OR: [
+              {
+                cancelledAt: null,
+                status: { not: KitchenTicketStatus.CANCELLED },
+                order: {
+                  is: {
+                    tenantId: user.tenantId,
+                    branchId,
+                    status: {
+                      notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED],
+                    },
+                  },
                 },
               },
-            },
+              /*
+               * O AVISO de alteracao (`order-amend.service.ts`): RETIRAR e
+               * CANCELADA nascem cancelados para nunca entrar na fila da
+               * cozinha, mas precisam sair no papel — inclusive o do pedido que
+               * caiu inteiro, que e justamente o CANCELADA.
+               */
+              {
+                changeKind: { in: ['REMOVAL', 'CANCELLATION'] },
+                order: {
+                  is: {
+                    tenantId: user.tenantId,
+                    branchId,
+                    status: { not: OrderStatus.DRAFT },
+                  },
+                },
+              },
+            ],
           },
           {
             OR: [
@@ -648,6 +674,7 @@ export class OrdersService {
       select: {
         id: true,
         createdAt: true,
+        changeKind: true,
         kitchenStation: { select: { type: true } },
         order: {
           select: {
@@ -677,6 +704,7 @@ export class OrdersService {
               id: ticket.id,
               createdAt: ticket.createdAt,
               kitchenStation: ticket.kitchenStation,
+              changeKind: ticket.changeKind,
             },
           ],
         },

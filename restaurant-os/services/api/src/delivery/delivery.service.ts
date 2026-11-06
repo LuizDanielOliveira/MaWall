@@ -7400,6 +7400,7 @@ export class DeliveryService {
         ...(input.brandId ? { brandId: input.brandId } : {}),
         customerName: input.customerName,
         customerPhone: input.phone,
+        customerAddress: { label: geo.label, lat: geo.lat, lng: geo.lng },
         // O motivo da exceção viaja COM o pedido, não só no log de auditoria:
         // quem monta, quem despacha e quem confere o fechamento leem a mesma
         // frase, sem precisar cruzar duas telas para entender a taxa.

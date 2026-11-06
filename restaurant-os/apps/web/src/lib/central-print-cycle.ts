@@ -114,6 +114,10 @@ export async function submitProductionClaim({
   return api.result(kind, ticketId, claim.claimToken, outcome, failureCode);
 }
 
+function isChangeNotice(kind: string | null | undefined): boolean {
+  return kind === "REMOVAL" || kind === "CANCELLATION";
+}
+
 export async function runCentralPrintCycle({
   candidates,
   bridge,
@@ -151,18 +155,20 @@ export async function runCentralPrintCycle({
       ? candidate.orderId
       : (candidate as AutoPrintCandidate).ticketId;
     const key = `${receipt ? "receipt" : "ticket"}:${targetId}`;
-    if (
-      order.status === "DRAFT" ||
-      order.status === "CANCELLED" ||
-      visited.has(key)
-    )
-      continue;
-    visited.add(key);
     const ticket = receipt
       ? null
       : (candidate as AutoPrintCandidate).order.kitchenTickets.find(
           (item) => item.id === targetId,
         );
+    // Pedido cancelado nao imprime — menos o AVISO da alteracao (RETIRAR /
+    // CANCELADO), que existe justamente para a cozinha parar de fazer.
+    if (
+      order.status === "DRAFT" ||
+      (order.status === "CANCELLED" && !isChangeNotice(ticket?.changeKind)) ||
+      visited.has(key)
+    )
+      continue;
+    visited.add(key);
     if (!receipt && !ticket) continue;
     const role: PrinterRole = receipt
       ? "cashier"

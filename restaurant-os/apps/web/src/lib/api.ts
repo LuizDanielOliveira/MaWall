@@ -4247,6 +4247,8 @@ export type AutoPrintCandidateOrder = Pick<
     id: string;
     createdAt: string;
     kitchenStation: { type: string } | null;
+    /** Comanda de alteracao; o aviso CANCELADO sai mesmo de pedido cancelado. */
+    changeKind?: string | null;
   }>;
 };
 
@@ -8976,6 +8978,42 @@ export type CourierSlip = {
   };
 };
 
+export type OrderAmendBody = {
+  items: Array<{
+    productId: string;
+    quantity: number;
+    modifiers?: Array<{ modifierId: string; quantity: number }>;
+  }>;
+  reason?: string;
+};
+
+export type OrderAmendPaperKind =
+  | "ADDITION"
+  | "REPLACEMENT"
+  | "REMOVAL"
+  | "CANCELLATION";
+
+export type OrderAmendLine = { name: string; quantity: number; detail: string };
+
+export type OrderAmendPreview = {
+  unchanged: boolean;
+  beforeCents: number;
+  afterCents: number;
+  papers: Array<{
+    stationName: string;
+    kind: OrderAmendPaperKind;
+    lines: OrderAmendLine[];
+  }>;
+  counter: { added: OrderAmendLine[]; removed: OrderAmendLine[] };
+};
+
+export type OrderCustomerSuggestion = {
+  id: string;
+  name: string;
+  phone: string | null;
+  lastDelivery: { label: string; lat: number; lng: number; at: string } | null;
+};
+
 export type TicketDocumentData = {
   ticketCode: string;
   station: string;
@@ -8992,6 +9030,8 @@ export type TicketDocumentData = {
   scheduledFor?: string | null;
   /** Prazo prometido ao cliente no pedido para agora. */
   promisedBy?: string | null;
+  /** Comanda de alteracao do pedido (editar pedido em Pedidos). */
+  change?: { kind: OrderAmendPaperKind; replaces?: string | null };
   itemCount: number;
   items: TicketDocumentItem[];
   /** Presente SO em pedido de canal (iFood). */
@@ -10926,6 +10966,43 @@ export const api = {
       method: "PATCH",
       token,
       body,
+    });
+  },
+
+  /**
+   * EDITAR O PEDIDO JA FEITO (06/11/2026): a sacola NOVA inteira; o servidor
+   * calcula a diferenca e decide o papel de cada praca. `preview` nao grava.
+   */
+  amendOrderPreview(token: string, orderId: string, body: OrderAmendBody) {
+    return apiFetch<OrderAmendPreview>(`/orders/${orderId}/amend/preview`, {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  amendOrder(token: string, orderId: string, body: OrderAmendBody) {
+    return apiFetch<Order>(`/orders/${orderId}/amend`, {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  /** Cancela o pedido sem mesa ja enviado: aviso CANCELADO em cada praca. */
+  voidOrder(token: string, orderId: string, body: { reason: string }) {
+    return apiFetch<Order>(`/orders/${orderId}/void`, {
+      method: "POST",
+      token,
+      body,
+    });
+  },
+
+  /** Clientes salvos para o modal de pedido (nome ou telefone). */
+  orderCustomerSuggestions(token: string, search: string) {
+    return apiFetch<OrderCustomerSuggestion[]>("/orders/customer-suggestions", {
+      token,
+      query: { search },
     });
   },
 

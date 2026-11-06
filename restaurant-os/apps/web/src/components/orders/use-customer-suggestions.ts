@@ -1,0 +1,30 @@
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../lib/api";
+import { suggestionTermIsUseful } from "./order-edit";
+
+/**
+ * Clientes salvos para o modal de pedido (`CustomerSuggestList`), com um
+ * respiro de digitacao: cada tecla nao vira uma consulta.
+ */
+const DEBOUNCE_MS = 250;
+
+export function useCustomerSuggestions(token: string, term: string) {
+  const [debounced, setDebounced] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setDebounced(term.trim()),
+      DEBOUNCE_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [term]);
+  const enabled = Boolean(token) && suggestionTermIsUseful(debounced);
+  const query = useQuery({
+    queryKey: ["orders", "customer-suggestions", debounced],
+    queryFn: () => api.orderCustomerSuggestions(token, debounced),
+    enabled,
+    retry: false,
+    staleTime: 30_000,
+  });
+  return enabled && term.trim() === debounced ? (query.data ?? []) : [];
+}
