@@ -18,6 +18,7 @@ import { RequireIdempotency } from '../domain-events/require-idempotency.decorat
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { BrandSeparationService } from './brand-separation.service';
 import { SeparateBrandDto } from './dto/brand-separation.dto';
+import { BrandPauseDto } from './dto/stores.dto';
 import {
   CreateStorefrontBrandDto,
   UpdateStorefrontBrandDto,
@@ -117,5 +118,19 @@ export class StorefrontBrandsController {
     @Param('id') id: string,
   ) {
     return this.brands.reopenPartnerStores(user, id);
+  }
+
+  /** "Volto em 40 min" so nesta marca: loja publica e iFood dela; 0 min reabre. */
+  @Throttle({ default: { limit: 30, ttl: 600_000 } })
+  @RequireIdempotency({ scope: 'storefront-brand.pause', execution: 'domain' })
+  @RequirePermissions('branch.manage')
+  @Post(':id/pause')
+  @HttpCode(200)
+  pause(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: BrandPauseDto,
+  ) {
+    return this.brands.pauseBrand(user, id, dto);
   }
 }

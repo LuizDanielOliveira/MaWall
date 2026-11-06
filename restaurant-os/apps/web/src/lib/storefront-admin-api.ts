@@ -65,6 +65,142 @@ export type BrandSeparationResult = {
   moved: number;
 };
 
+/** Um cartao da central por loja (`GET /v1/storefront/stores/overview`). */
+export type StoreCard = {
+  connection: {
+    publicId: string;
+    provider: string;
+    displayName: string;
+    status: string;
+    brandId: string | null;
+    brandName: string | null;
+    lastSuccessfulSyncAt: string | null;
+    lastErrorCode: string | null;
+  };
+  receiving: boolean;
+  partner: {
+    state: "OPEN" | "CLOSED" | "PAUSED" | "UNKNOWN";
+    pausedUntil: string | null;
+    pauseDescription: string | null;
+    reason: string | null;
+  };
+  publicStore: {
+    pausedUntil: string | null;
+    /** A pausa da filial inteira, quando viva: reabrir so esta loja nao a desfaz. */
+    branchPausedUntil: string | null;
+    live: boolean;
+  };
+  /** `grossCents` so vem com `report.view`. */
+  today: { orders: number; grossCents: number | null };
+  awaiting: number;
+  held: number;
+  disputes: number;
+  reviewsUnanswered: number;
+  grant: {
+    state: "VALID" | "EXPIRING" | "EXPIRED" | "STALE" | "NONE";
+    daysLeft: number;
+    expiresAt: string | null;
+  };
+};
+
+export type StoresOverview = {
+  generatedAt: string;
+  day: string;
+  branchName: string;
+  branchPausedUntil: string | null;
+  stores: StoreCard[];
+  totals: {
+    stores: number;
+    receiving: number;
+    paused: number;
+    orders: number;
+    grossCents: number | null;
+    awaiting: number;
+    held: number;
+    disputes: number;
+    reviewsUnanswered: number;
+  };
+};
+
+export type StoresPauseInput = {
+  minutes: number;
+  reason?: string;
+  publicStore?: boolean;
+  target?: "all" | "main";
+};
+
+export type BrandPauseInput = {
+  minutes: number;
+  reason?: string;
+  partner?: boolean;
+  publicStore?: boolean;
+};
+
+export type BrandPauseResult = {
+  pausedUntil: string | null;
+  reason: string | null;
+  /** A filial inteira segue pausada ate aqui: reabrir a marca nao reabre o link. */
+  branchPausedUntil: string | null;
+  partnerStores: StorefrontBrandPartnerResult[];
+};
+
+export type StoresPauseResult = {
+  minutes: number;
+  publicStore: boolean;
+  target: "all" | "main";
+  stores: Array<{
+    brandId: string | null;
+    name: string | null;
+    pausedUntil: string | null;
+    partnerStores: StorefrontBrandPartnerResult[];
+    /** A marca que falhou inteira (apagada, erro): as outras seguem. */
+    error: string | null;
+  }>;
+};
+
+type StoreHead = {
+  publicId: string;
+  provider: string;
+  displayName: string;
+  brandId: string | null;
+  brandName: string | null;
+};
+
+export type StoresReviewsSummary = {
+  days: number;
+  stores: Array<
+    StoreHead & {
+      reviews: number;
+      rated: number;
+      averageRating: number | null;
+      unanswered: number;
+    }
+  >;
+  totals: { reviews: number; averageRating: number | null; unanswered: number };
+};
+
+export type StoresFinanceSummary = {
+  days: number;
+  stores: Array<
+    StoreHead & {
+      orders: number;
+      grossCents: number;
+      deliveryFeeCents: number;
+      commissionCents: number;
+      paymentFeeCents: number;
+      netCents: number;
+    }
+  >;
+  totals: {
+    orders: number;
+    grossCents: number;
+    deliveryFeeCents: number;
+    commissionCents: number;
+    paymentFeeCents: number;
+    netCents: number;
+  };
+};
+
 export type StorefrontBrandPartnerStore = {
   publicId: string;
   displayName: string;
@@ -153,6 +289,63 @@ export const storefrontAdminApi = {
     return apiFetch<CouponSummary>(
       `/v1/storefront/coupons/${encodeURIComponent(id)}/active`,
       { token, method: "PUT", body: { active }, ...options },
+    );
+  },
+  /** A central por loja, recortada pela lente (`brandId`: `none` = principal). */
+  storesOverview(
+    token: string,
+    query: { brandId?: string } = {},
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<StoresOverview>(`/v1/storefront/stores/overview`, {
+      ...options,
+      token,
+      query: { brandId: query.brandId },
+    });
+  },
+  storesReviewsSummary(
+    token: string,
+    query: { brandId?: string; days?: number } = {},
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<StoresReviewsSummary>(
+      `/v1/storefront/stores/reviews-summary`,
+      { ...options, token, query: { brandId: query.brandId, days: query.days } },
+    );
+  },
+  storesFinanceSummary(
+    token: string,
+    query: { brandId?: string; days?: number } = {},
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<StoresFinanceSummary>(
+      `/v1/storefront/stores/finance-summary`,
+      { ...options, token, query: { brandId: query.brandId, days: query.days } },
+    );
+  },
+  /** "Pausar todas" (ou so a principal); `minutes: 0` reabre. */
+  pauseStores(
+    token: string,
+    body: StoresPauseInput,
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<StoresPauseResult>(`/v1/storefront/stores/pause`, {
+      ...options,
+      token,
+      method: "POST",
+      body,
+    });
+  },
+  /** "Volto em 40 min" so nesta marca; `minutes: 0` reabre. */
+  pauseBrand(
+    token: string,
+    id: string,
+    body: BrandPauseInput,
+    options: StorefrontAdminRequest = {},
+  ) {
+    return apiFetch<BrandPauseResult>(
+      `/v1/storefront/brands/${encodeURIComponent(id)}/pause`,
+      { ...options, token, method: "POST", body },
     );
   },
   brands(token: string, options: StorefrontAdminRequest = {}) {

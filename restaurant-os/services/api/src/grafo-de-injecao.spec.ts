@@ -40,6 +40,7 @@ import { IdempotencyService } from './domain-events/idempotency.service';
 import { StockService } from './inventory/stock.service';
 import { OperationalAlertsService } from './operational-alerts/operational-alerts.service';
 import { MetricsService } from './observability/metrics.service';
+import { ChannelMerchantService } from './integrations/channel-merchant.service';
 import { StorefrontBrandsService } from './public-store/storefront-brands.service';
 import { IntegrationConnectionsService } from './integrations/integration-connections.service';
 import { AdapterRegistryService } from './integrations/adapter-registry.service';
@@ -205,10 +206,13 @@ describe('o grafo de injecao monta', () => {
       connections?: unknown;
       adapters?: unknown;
       killSwitch?: unknown;
+      merchant?: unknown;
     };
     expect(portas.connections).toBeInstanceOf(IntegrationConnectionsService);
     expect(portas.adapters).toBeInstanceOf(AdapterRegistryService);
     expect(portas.killSwitch).toBeInstanceOf(IntegrationKillSwitchService);
+    // Pausar por marca limpa o cache da central: sem a porta, o cartao mente 30 s.
+    expect(portas.merchant).toBeInstanceOf(ChannelMerchantService);
 
     /*
      * E A BAIXA NA PORTA RECEBEU O ESTOQUE (11/09/2026).

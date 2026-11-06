@@ -14,6 +14,7 @@ import {
   type RequiredIdempotencyPolicy,
 } from '../domain-events/require-idempotency.decorator';
 import type { AdapterRegistryService } from '../integrations/adapter-registry.service';
+import type { ChannelMerchantService } from '../integrations/channel-merchant.service';
 import {
   IntegrationAdapterError,
   type AdapterContext,
@@ -147,6 +148,8 @@ function montar(
     estadoFixo?: boolean;
     /** A auditoria de fechar/reabrir da marca, da mais nova para a mais velha. */
     historico?: AuditEntry[];
+    /** A filial inteira pausada ate aqui (reabrir a marca nao reabre o link). */
+    pausaDaFilial?: Date;
   } = {},
 ) {
   const marca = {
@@ -188,6 +191,15 @@ function montar(
     },
     auditLog: {
       findMany: jest.fn(() => Promise.resolve(input.historico ?? [])),
+    },
+    branchSettings: {
+      findFirst: jest.fn(() =>
+        Promise.resolve(
+          input.pausaDaFilial
+            ? { publicStorePausedUntil: input.pausaDaFilial }
+            : null,
+        ),
+      ),
     },
     publicOrderTicket: {
       count: jest.fn(() => Promise.resolve(input.openOrders ?? 0)),
@@ -261,6 +273,7 @@ function montar(
       return Promise.resolve({ allowed: true });
     }),
   };
+  const merchant = { forget: jest.fn() };
   const service = input.semIntegracoes
     ? new StorefrontBrandsService(
         prisma as unknown as PrismaService,
@@ -275,6 +288,7 @@ function montar(
         connections as unknown as IntegrationConnectionsService,
         registry as unknown as AdapterRegistryService,
         killSwitch as unknown as IntegrationKillSwitchService,
+        merchant as unknown as ChannelMerchantService,
       );
   if (!input.estadoFixo) {
     const fechar = service.closePartnerStores.bind(service);
@@ -288,7 +302,15 @@ function montar(
       return reabrir(user, id);
     };
   }
-  return { service, prisma, gravacoes, trilhas, killSwitch, registry };
+  return {
+    service,
+    prisma,
+    gravacoes,
+    trilhas,
+    killSwitch,
+    registry,
+    merchant,
+  };
 }
 
 /** Adapter de religar: lista fixa e remocao que responde por id. */
@@ -1265,5 +1287,221 @@ describe('as lojas da marca no parceiro', () => {
       expect(removidasNaLoja(adapter, 'conn-a')).toEqual([]);
       expect(partnerStores[0].done).toBe(true);
     });
+  });
+});
+
+describe('pausar esta marca ("volto em 40 min")', () => {
+  it('grava a pausa da loja publica da marca e pausa o iFood dela pelos mesmos minutos, com o motivo', async () => {
+    const createInterruption = jest.fn(() => Promise.resolve({ id: 'int-1' }));
+    const h = montar({ adapter: { createInterruption }, estadoFixo: true });
+    const antes = Date.now();
+    const result = await h.service.pauseBrand(DONO, 'brand-1', {
+      minutes: 40,
+      reason: 'lotados',
+    });
+    expect(h.gravacoes[0]).toMatchObject({ publicPauseReason: 'lotados' });
+    const until = (h.gravacoes[0].publicPausedUntil as Date).getTime();
+    expect(until - antes).toBeGreaterThanOrEqual(40 * 60_000 - 1_000);
+    expect(until - antes).toBeLessThanOrEqual(40 * 60_000 + 5_000);
+    expect(createInterruption).toHaveBeenCalledTimes(2);
+    const [, pedido] = createInterruption.mock.calls[0] as unknown as [
+      AdapterContext,
+      PauseInput,
+    ];
+    expect(pedido.description).toBe('Pausa pelo MaWall: lotados');
+    expect(Date.parse(pedido.end) - Date.parse(pedido.start)).toBe(40 * 60_000);
+    expect(result.pausedUntil).not.toBeNull();
+    expect(result.partnerStores.map((store) => store.done)).toEqual([
+      true,
+      true,
+    ]);
+    expect(h.trilhas.map((row) => row.action)).toEqual([
+      'storefront.brand_paused',
+      CLOSED,
+    ]);
+    expect(h.trilhas[1]).toMatchObject({
+      entity: 'Brand',
+      entityId: 'brand-1',
+    });
+  });
+
+  it('0 minutos reabre: limpa a pausa da marca e remove so as pausas "Pausa pelo MaWall" do parceiro', async () => {
+    const agora = Date.now();
+    const adapter = adapterDeReligar([
+      pausa(
+        'nossa',
+        'Pausa pelo MaWall: lotados',
+        agora - 60_000,
+        agora + 3_600_000,
+      ),
+      pausa(
+        'desligar',
+        BRAND_OFF_INTERRUPTION_DESCRIPTION,
+        agora - 60_000,
+        agora + 3_600_000,
+      ),
+      pausa('do-dono', 'Feriado', agora - 60_000, agora + 7_200_000),
+    ]);
+    const h = montar({ adapter, estadoFixo: true });
+    const result = await h.service.pauseBrand(DONO, 'brand-1', { minutes: 0 });
+    expect(h.gravacoes[0]).toEqual({
+      publicPausedUntil: null,
+      publicPauseReason: null,
+    });
+    expect(removidasNaLoja(adapter, 'conn-a')).toEqual(['nossa']);
+    expect(result.pausedUntil).toBeNull();
+    expect(result.partnerStores[0]).toMatchObject({
+      done: true,
+      pausedByOther: true,
+      until: new Date(agora + 7_200_000).toISOString(),
+    });
+    expect(h.trilhas.map((row) => row.action)).toEqual([
+      'storefront.brand_resumed',
+      REOPENED,
+    ]);
+  });
+
+  it('so o parceiro, ou so a loja publica, quando o dono pede', async () => {
+    const createInterruption = jest.fn(() => Promise.resolve({ id: 'int-1' }));
+    const h = montar({ adapter: { createInterruption }, estadoFixo: true });
+    await h.service.pauseBrand(DONO, 'brand-1', {
+      minutes: 15,
+      partner: false,
+    });
+    expect(createInterruption).not.toHaveBeenCalled();
+    expect(h.gravacoes).toHaveLength(1);
+    await h.service.pauseBrand(DONO, 'brand-1', {
+      minutes: 15,
+      publicStore: false,
+    });
+    expect(h.gravacoes).toHaveLength(1);
+    expect(createInterruption).toHaveBeenCalledTimes(2);
+  });
+
+  it('a rota e um comando de dominio (parceiro fora do recibo), com a autoridade da pausa da loja', () => {
+    expect(politica('pause')).toMatchObject({
+      scope: 'storefront-brand.pause',
+      execution: 'domain',
+    });
+  });
+});
+
+describe('cada especie de pausa tem o proprio historico', () => {
+  const BASE_DESLIGAR = BRAND_OFF_INTERRUPTION_DESCRIPTION;
+
+  it('reabrir a pausa explicita nao remove, pelo id gravado, a pausa de marca desligada', async () => {
+    // Historico: um fechamento de "desligar a marca" (sem descricao, registro
+    // antigo) com o id X gravado. A lista do parceiro ainda nao mostra X.
+    const adapter = adapterDeReligar([]);
+    const h = montar({
+      adapter,
+      estadoFixo: true,
+      historico: [
+        fechou({ publicId: 'pub-a', interruptionId: 'X', created: true }),
+      ],
+    });
+    const result = await h.service.pauseBrand(DONO, 'brand-1', { minutes: 0 });
+    expect(removidasNaLoja(adapter, 'conn-a')).toEqual([]);
+    // Nenhuma pausa nossa (da especie explicita) foi achada: a linha diz isso em
+    // vez de "reaberta", e X continua la.
+    expect(result.partnerStores[0]).toMatchObject({ done: true });
+    expect(h.trilhas.map((row) => row.action)).toEqual([
+      'storefront.brand_resumed',
+      REOPENED,
+    ]);
+  });
+
+  it('religar a marca nao remove, pelo id gravado, a pausa explicita ("volto em 40 min")', async () => {
+    const adapter = adapterDeReligar([]);
+    const h = montar({
+      adapter,
+      isActive: true,
+      estadoFixo: true,
+      historico: [
+        {
+          action: CLOSED,
+          after: {
+            description: 'Pausa pelo MaWall: lotados',
+            stores: [
+              {
+                publicId: 'pub-a',
+                done: true,
+                interruptionId: 'Y',
+                created: true,
+              },
+            ],
+          },
+        } as unknown as AuditEntry,
+      ],
+    });
+    await h.service.reopenPartnerStores(DONO, 'brand-1');
+    expect(removidasNaLoja(adapter, 'conn-a')).toEqual([]);
+  });
+
+  it('o id gravado so e removido quando a especie bate', async () => {
+    const adapter = adapterDeReligar([]);
+    const h = montar({
+      adapter,
+      estadoFixo: true,
+      historico: [
+        {
+          action: CLOSED,
+          after: {
+            description: 'Pausa pelo MaWall: lotados',
+            stores: [
+              {
+                publicId: 'pub-a',
+                done: true,
+                interruptionId: 'Y',
+                created: true,
+              },
+            ],
+          },
+        } as unknown as AuditEntry,
+        fechou({ publicId: 'pub-a', interruptionId: 'X', created: true }),
+      ],
+    });
+    await h.service.pauseBrand(DONO, 'brand-1', { minutes: 0 });
+    expect(removidasNaLoja(adapter, 'conn-a')).toEqual(['Y']);
+    expect(BASE_DESLIGAR).toBe('Marca desligada no MaWall');
+  });
+
+  it('marca desligada nao pausa nem reabre por aqui: 409 BRAND_OFFLINE', async () => {
+    const createInterruption = jest.fn(() => Promise.resolve({ id: 'int-1' }));
+    const h = montar({
+      adapter: { createInterruption },
+      isActive: false,
+      estadoFixo: true,
+    });
+    await expect(
+      h.service.pauseBrand(DONO, 'brand-1', { minutes: 30 }),
+    ).rejects.toMatchObject({ response: { code: 'BRAND_OFFLINE' } });
+    expect(createInterruption).not.toHaveBeenCalled();
+    expect(h.gravacoes).toHaveLength(0);
+  });
+});
+
+describe('o cache da central e limpo a cada comando no parceiro', () => {
+  it('pausar e reabrir a marca esquecem o status e as pausas da conexao, mesmo quando o comando falha', async () => {
+    const createInterruption = jest.fn(() => Promise.resolve({ id: 'int-1' }));
+    const h = montar({ adapter: { createInterruption }, estadoFixo: true });
+    await h.service.pauseBrand(DONO, 'brand-1', { minutes: 30 });
+    expect(h.merchant.forget).toHaveBeenCalledWith('tenant-1', 'conn-a');
+    h.merchant.forget.mockClear();
+    const adapter = adapterDeReligar([]);
+    const r = montar({ adapter, estadoFixo: true });
+    await r.service.pauseBrand(DONO, 'brand-1', { minutes: 0 });
+    expect(r.merchant.forget).toHaveBeenCalledWith('tenant-1', 'conn-a');
+    // Comando que falha no parceiro: o estado la pode ter mudado mesmo assim.
+    const f = montar({
+      adapter: {
+        createInterruption: jest.fn(() =>
+          Promise.reject(new Error('fora do ar')),
+        ),
+      },
+      estadoFixo: true,
+    });
+    await f.service.pauseBrand(DONO, 'brand-1', { minutes: 30 });
+    expect(f.merchant.forget).toHaveBeenCalledWith('tenant-1', 'conn-a');
   });
 });

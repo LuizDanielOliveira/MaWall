@@ -285,6 +285,13 @@ const STATUS_CACHE_TTL_MS = 30_000;
  * panico.
  */
 const STATUS_FAILURE_CACHE_TTL_MS = 5_000;
+/**
+ * Pausas: cache curto por processo, como o status. A central por loja le as
+ * pausas de todas as lojas a cada minuto por aba aberta, e a lista do
+ * parceiro e eventualmente consistente de qualquer jeito (~5-15 s). Criar ou
+ * remover uma pausa limpa a entrada, como o status.
+ */
+const INTERRUPTIONS_CACHE_TTL_MS = 15_000;
 
 /**
  * Piso entre duas leituras FORCADAS (`refresh`) da mesma conexao. O forcado
@@ -352,6 +359,10 @@ export class ChannelMerchantService {
     private readonly killSwitch: IntegrationKillSwitchService,
   ) {}
 
+  private readonly interruptionsCache = new Map<
+    string,
+    { expiresAt: number; value: MerchantInterruptionsResult }
+  >();
   private readonly statusCache = new Map<
     string,
     {
@@ -361,6 +372,16 @@ export class ChannelMerchantService {
       value: MerchantStatusResult;
     }
   >();
+
+  /**
+   * Pausar ou reabrir uma loja por OUTRO caminho (a pausa por marca, que fala
+   * com o adapter direto) muda o estado dela no parceiro: o proximo GET de
+   * status ou de pausas tem que ver o estado novo, nao os 15-30 s de cache.
+   */
+  forget(tenantId: string, connectionId: string) {
+    this.statusCache.delete(`${tenantId}:${connectionId}`);
+    this.interruptionsCache.delete(`${tenantId}:${connectionId}`);
+  }
 
   /** Mesmo desenho do cache de status, chave `tenant:conexao`. */
   private readonly profileCache = new Map<
@@ -546,16 +567,29 @@ export class ChannelMerchantService {
     user: JwtPayload,
     publicId: string,
   ): Promise<MerchantInterruptionsResult> {
-    const { partner } = await this.partner(user, publicId);
+    const { connection, partner } = await this.partner(user, publicId);
+    const cacheKey = `${user.tenantId}:${connection.id}`;
+    const cached = this.interruptionsCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.value;
     if (!partner || typeof partner.adapter.listInterruptions !== 'function') {
       return { unavailable: true, reason: 'ADAPTER_UNSUPPORTED' };
     }
+    let value: MerchantInterruptionsResult;
     try {
       const raw = await partner.adapter.listInterruptions(partner.context);
-      return normalizeInterruptions(raw, Date.now());
+      value = normalizeInterruptions(raw, Date.now());
     } catch (error) {
-      return { unavailable: true, reason: reasonOf(error) };
+      value = { unavailable: true, reason: reasonOf(error) };
     }
+    this.interruptionsCache.set(cacheKey, {
+      expiresAt:
+        Date.now() +
+        (Array.isArray(value)
+          ? INTERRUPTIONS_CACHE_TTL_MS
+          : STATUS_FAILURE_CACHE_TTL_MS),
+      value,
+    });
+    return value;
   }
 
   /**
@@ -629,6 +663,7 @@ export class ChannelMerchantService {
     // Pausar muda o estado da loja: o proximo GET de status tem que ver
     // CLOSED, nao os 30s de cache de quando ela estava aberta.
     this.statusCache.delete(`${user.tenantId}:${connection.id}`);
+    this.interruptionsCache.delete(`${user.tenantId}:${connection.id}`);
     await this.audit.create({
       tenantId: user.tenantId,
       branchId,
@@ -693,6 +728,7 @@ export class ChannelMerchantService {
         ? outcome.removed === true
         : true;
     this.statusCache.delete(`${user.tenantId}:${connection.id}`);
+    this.interruptionsCache.delete(`${user.tenantId}:${connection.id}`);
     await this.audit.create({
       tenantId: user.tenantId,
       branchId,

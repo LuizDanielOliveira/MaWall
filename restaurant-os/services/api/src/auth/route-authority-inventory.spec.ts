@@ -667,6 +667,10 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // nome ou telefone do cliente. Leitura, sem mutacao (a resposta e D10).
   'GET /v1/storefront/reviews | branch.manage',
   'GET /v1/storefront/reviews/summary | branch.manage',
+  // Central por loja: leitura pura, a mesma autoridade da prontidao.
+  'GET /v1/storefront/stores/finance-summary | report.view',
+  'GET /v1/storefront/stores/overview | settings.view',
+  'GET /v1/storefront/stores/reviews-summary | settings.view',
   'GET /v1/storefront/stories | branch.manage',
   // 1c (Loja App v5): a lista dos QRs das mesas so traz HASHES; `table.view`
   // junto porque e leitura de recurso de mesa.
@@ -1193,11 +1197,14 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /v1/storefront/brands/:id/partner-stores/close | branch.manage',
   'POST /v1/storefront/brands/:id/partner-stores/reopen | branch.manage',
   // Separar a marca da operacao: mesma autoridade de criar e editar a marca.
+  // "Volto em 40 min" so nesta marca: a mesma autoridade da pausa da loja.
+  'POST /v1/storefront/brands/:id/pause | branch.manage',
   'POST /v1/storefront/brands/:id/separation | branch.manage',
   'POST /v1/storefront/coupons | branch.manage',
   'POST /v1/storefront/loyalty/rewards | tenant.manage',
   'POST /v1/storefront/orders/:id/accept | order.create',
   'POST /v1/storefront/orders/:id/reject | order.create',
+  'POST /v1/storefront/stores/pause | branch.manage',
   'POST /v1/storefront/stories | branch.manage',
   // 1c (Loja App v5): emitir/rotacionar o QR da mesa e ESCREVER em recurso de
   // mesa — `table.manage` em serie com `branch.manage` (rbac-catalog.ts).
