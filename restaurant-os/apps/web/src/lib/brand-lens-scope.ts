@@ -13,6 +13,18 @@ export function categoryInBrand(category: StoreLinks, brandId: string | null) {
   return Boolean(category.brands?.some((link) => link.brandId === brandId));
 }
 
+/**
+ * A LOJA DE ALGO GRAVADO (banner, historia, a previa da loja): `brandId` nulo
+ * e a loja PRINCIPAL. Na lente, nulo e "Todas as marcas" — e passar o valor
+ * gravado direto para `productInBrand`/`categoryInBrand` oferecia, num banner da
+ * principal, as categorias escondidas dela e as copias da marca separada. Na
+ * Caserita (06/11/2026) dois banners da principal apontavam para o que so a
+ * Sabor vende, e a loja mostrava os dois sem acao nenhuma ao toque.
+ */
+export function storeOfSaved(brandId: string | null | undefined): string {
+  return brandId ?? MAIN_STORE_ID;
+}
+
 /** O produto entra na marca pela categoria; sem categoria, so na loja principal. */
 export function productInBrand(
   product: { category?: StoreLinks | null },

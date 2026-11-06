@@ -49,10 +49,48 @@ export async function assertVitrineBrand(
 }
 
 /**
+ * PAUSAR NAO EXIGE DESTINO VALIDO (06/11/2026). Destaque que fica FORA do ar
+ * e com o mesmo destino e a mesma loja que ja tinha nao abre nada para
+ * ninguem: conferir o alvo ai so impedia o dono de tirar do ar um banner
+ * quebrado (o painel reenvia o corpo inteiro a cada salvar). Religar, trocar
+ * o destino ou trocar a loja confere de novo.
+ */
+export function keepsSavedTarget(input: {
+  finalActive: boolean;
+  current: {
+    targetKind: string;
+    targetRef: string | null;
+    brandId: string | null;
+  };
+  next: {
+    targetKind: string;
+    targetRef: string | null;
+    brandId: string | null;
+  };
+}): boolean {
+  return (
+    !input.finalActive &&
+    input.next.targetKind === input.current.targetKind &&
+    (input.next.targetRef ?? null) === (input.current.targetRef ?? null) &&
+    input.next.brandId === input.current.brandId
+  );
+}
+
+/**
  * O destino, conferido contra o BANCO: produto ativo da filial, categoria
  * ativa da filial, cupom desta filial (pelo CODIGO normalizado — e o que o
  * cliente vai ver aplicado) ou uma das duas telas. Devolve a referencia como
  * ela deve ser GRAVADA (cupom normalizado, tela em minusculas).
+ *
+ * O ALVO PRECISA APARECER NA VITRINE DA LOJA DO DESTAQUE (06/11/2026), pela
+ * mesma regra do `PublicMenuService`. Sem marca, o destaque e da loja
+ * principal: categoria que nao foi tirada dela (`mainStoreHidden: false`) ou
+ * produto sem categoria. Com marca, categoria ligada a ela. Nos dois casos a
+ * categoria precisa estar ATIVA (a vitrine nao lista categoria desligada, e o
+ * produto dela some junto) e, como destino, ter produto ativo (secao vazia nao
+ * aparece). Ate aqui `brandId` nulo nao recortava nada, e a Caserita ficou com
+ * dois banners da principal apontando para o que so a Sabor vende: no celular,
+ * cartao sem acao ao toque.
  */
 export async function resolveVitrineTarget(
   prisma: PrismaService,
@@ -78,8 +116,18 @@ export async function resolveVitrineTarget(
           id: ref,
           isActive: true,
           ...(input.brandId
-            ? { category: { brands: { some: { brandId: input.brandId } } } }
-            : {}),
+            ? {
+                category: {
+                  isActive: true,
+                  brands: { some: { brandId: input.brandId } },
+                },
+              }
+            : {
+                OR: [
+                  { categoryId: null },
+                  { category: { isActive: true, mainStoreHidden: false } },
+                ],
+              }),
         },
         select: { id: true },
       });
@@ -87,7 +135,7 @@ export async function resolveVitrineTarget(
         throw new BadRequestException(
           input.brandId
             ? 'O destaque aponta para um produto que nao esta nesta marca ou esta inativo'
-            : 'O destaque aponta para um produto que nao e desta filial ou esta inativo',
+            : 'O destaque aponta para um produto que nao esta na loja principal ou esta inativo',
         );
       }
       return product.id;
@@ -101,15 +149,16 @@ export async function resolveVitrineTarget(
           isActive: true,
           ...(input.brandId
             ? { brands: { some: { brandId: input.brandId } } }
-            : {}),
+            : { mainStoreHidden: false }),
+          products: { some: { isActive: true } },
         },
         select: { id: true },
       });
       if (!category) {
         throw new BadRequestException(
           input.brandId
-            ? 'O destaque aponta para uma categoria que nao esta nesta marca ou esta inativa'
-            : 'O destaque aponta para uma categoria que nao e desta filial ou esta inativa',
+            ? 'O destaque aponta para uma categoria que nao esta nesta marca, inativa ou vazia'
+            : 'O destaque aponta para uma categoria que nao esta na loja principal, inativa ou vazia',
         );
       }
       return category.id;

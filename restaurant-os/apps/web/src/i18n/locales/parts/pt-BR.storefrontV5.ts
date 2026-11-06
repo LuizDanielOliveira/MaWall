@@ -23,6 +23,7 @@ export default {
     admin: {
       destinationSearch: "Buscar destino",
       savedDestination: "Destino salvo indisponível na lista",
+      outsideDestination: "Não aparece nesta loja: “{{name}}”",
       savedProduct: "Produto salvo indisponível na lista",
       gradientfry: "Fritura dourada",
       gradientember: "Brasa",

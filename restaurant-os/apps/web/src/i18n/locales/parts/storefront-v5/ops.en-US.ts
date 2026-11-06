@@ -422,6 +422,7 @@ export default {
       builds: "builds half and half",
       screen: "opens {{name}}",
       noAction: "no action",
+      outside: "destination not shown in this store: pick another",
       removeAsk: "Remove “{{name}}”?",
       removeBody:
         "It leaves the store right away. Existing orders do not change.",

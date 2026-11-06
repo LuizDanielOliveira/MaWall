@@ -23,6 +23,7 @@ import {
   assertVitrineEmoji,
   normalizeVitrineText,
   parseVitrineWindow,
+  keepsSavedTarget,
   resolveVitrineTarget,
 } from './storefront-vitrine-admin';
 
@@ -209,20 +210,28 @@ export class StorefrontBannersService {
     }
 
     const targetKind = dto.targetKind ?? current.targetKind;
-    const targetRef = await resolveVitrineTarget(this.prisma, scope, {
-      targetKind,
-      targetRef:
-        dto.targetRef === undefined
-          ? // Trocar o TIPO sem trocar a referencia nao pode herdar a antiga:
-            // o id de um produto nao e o id de uma categoria.
-            dto.targetKind !== undefined &&
-            dto.targetKind !== current.targetKind
-            ? null
-            : current.targetRef
-          : dto.targetRef,
-      allowed: BANNER_TARGET_KINDS,
-      brandId: dto.brandId === undefined ? current.brandId : dto.brandId,
-    });
+    const targetRefInput =
+      dto.targetRef === undefined
+        ? // Trocar o TIPO sem trocar a referencia nao pode herdar a antiga:
+          // o id de um produto nao e o id de uma categoria.
+          dto.targetKind !== undefined && dto.targetKind !== current.targetKind
+          ? null
+          : current.targetRef
+        : dto.targetRef;
+    const brandId =
+      dto.brandId === undefined ? current.brandId : (dto.brandId ?? null);
+    const targetRef = keepsSavedTarget({
+      finalActive: dto.active ?? current.active,
+      current,
+      next: { targetKind, targetRef: targetRefInput, brandId },
+    })
+      ? current.targetRef
+      : await resolveVitrineTarget(this.prisma, scope, {
+          targetKind,
+          targetRef: targetRefInput,
+          allowed: BANNER_TARGET_KINDS,
+          brandId,
+        });
     const window = parseVitrineWindow({
       startsAt: dto.startsAt,
       endsAt: dto.endsAt,

@@ -422,6 +422,7 @@ export default {
       builds: "monta meio a meio",
       screen: "abre {{name}}",
       noAction: "sem ação",
+      outside: "destino não aparece nesta loja: escolha outro",
       removeAsk: "Remover “{{name}}”?",
       removeBody: "Some da loja na hora. Pedidos existentes não mudam.",
       removeOne: "Remover {{name}}",

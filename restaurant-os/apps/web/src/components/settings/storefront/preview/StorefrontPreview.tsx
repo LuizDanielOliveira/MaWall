@@ -1,5 +1,8 @@
 import { realBrandId, useBrandLens } from "../../../../lib/brand-lens";
-import { productInBrand } from "../../../../lib/brand-lens-scope";
+import {
+  productInBrand,
+  storeOfSaved,
+} from "../../../../lib/brand-lens-scope";
 import {
   useEffect,
   useLayoutEffect,
@@ -190,8 +193,10 @@ export default function StorefrontPreview() {
   const fullCatalog = (engine.fullCatalog ?? engine.catalog).data;
   const fullCoupons = (engine.fullCoupons ?? engine.coupons).data;
   const model: PreviewData = useMemo(() => {
+    // A loja mostrada, nunca "todas": sem marca e a principal, que nao vende
+    // a categoria escondida dela nem as copias da marca separada.
     const catalog = fullCatalog?.filter(
-      (product) => productInBrand(product, brandId),
+      (product) => productInBrand(product, storeOfSaved(brandId)),
     );
     const items = previewProducts(catalog, view.newBadgeDays, now);
     const featured = view.featuredCategoryId;
