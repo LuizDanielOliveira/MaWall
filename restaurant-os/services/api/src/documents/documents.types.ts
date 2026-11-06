@@ -159,6 +159,8 @@ export interface TicketDocumentData {
   channelType?: 'DINE_IN' | 'COUNTER' | 'TAKEAWAY' | 'DELIVERY';
   billCode?: string | null;
   customerName?: string | null;
+  /** Telefone do cliente (pedido da casa ou do link; o iFood tem o dele). */
+  customerPhone?: string | null;
   orderNotes?: string | null;
   sentAt: string;
   /**

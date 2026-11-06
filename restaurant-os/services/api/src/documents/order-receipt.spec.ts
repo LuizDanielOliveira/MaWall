@@ -224,8 +224,9 @@ describe('service receipt ESC/POS', () => {
       'Comanda: B-FEDCBA',
       'Origem: Equipe da loja',
       'Registrado por: João Garçom',
-      // O nome sai grande, centralizado, sem o rotulo (06/11/2026).
-      'Maria',
+      // O nome sai na faixa CLIENTE, em maiusculas (06/11/2026).
+      'CLIENTE',
+      'MARIA',
       'Atendimento no jardim',
       '2x Couvert artístico',
       '+ Área: 2x Varanda',

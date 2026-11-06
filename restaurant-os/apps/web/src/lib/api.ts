@@ -8989,6 +8989,8 @@ export type TicketDocumentData = {
   channelType?: OrderChannel;
   billCode?: string | null;
   customerName?: string | null;
+  /** Telefone do cliente (pedido da casa ou do link). */
+  customerPhone?: string | null;
   orderNotes?: string | null;
   sentAt: string;
   /** Hora COMBINADA do pedido agendado; nulo e "para agora". */
