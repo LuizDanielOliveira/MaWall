@@ -9,6 +9,7 @@ import {
   IntegrationEntityType,
   IntegrationRecordOperation,
   KitchenTicketStatus,
+  OrderChannel,
   OrderItemStatus,
   OrderOrigin,
   OrderStatus,
@@ -229,6 +230,11 @@ export class DocumentsService {
       throw new BadRequestException('Esta comanda não possui itens ativos');
     }
     const billId = ticket.order.session?.bill?.id ?? ticket.order.bill?.id;
+    const promise = await this.ticketPromise(
+      reader,
+      user.tenantId,
+      ticket.order,
+    );
     const data: TicketDocumentData = {
       ticketCode: this.code(isBar ? 'B' : 'K', ticket.id),
       station: ticket.kitchenStation.name,
@@ -249,10 +255,10 @@ export class DocumentsService {
           : textOrNull(ticket.order.fulfillmentNote),
       sentAt: (ticket.order.sentAt ?? ticket.createdAt).toISOString(),
       // `promisedAt` so existe no agendado; no pedido para agora vale o prazo.
-      scheduledFor: ticket.order.promisedAt?.toISOString() ?? null,
-      promisedBy: ticket.order.promisedAt
+      scheduledFor: promise.promisedAt?.toISOString() ?? null,
+      promisedBy: promise.promisedAt
         ? null
-        : (ticket.order.promisedDeadlineAt?.toISOString() ?? null),
+        : (promise.promisedDeadlineAt?.toISOString() ?? null),
       itemCount: items.reduce((total, item) => total + item.quantity, 0),
       items,
     };
@@ -283,6 +289,51 @@ export class DocumentsService {
       branch,
       data,
     );
+  }
+
+  /**
+   * QUANDO da comanda. O pedido do cardapio digital grava a promessa no
+   * proprio `Order`; a entrega lancada no painel grava so na `DeliveryOrder`
+   * que nasce junto (`delivery.service`, `promisedDeadlineAt`). Sem esta
+   * leitura a comanda da entrega do painel saia sem "Prazo do cliente",
+   * diferente da mesma entrega feita pelo link (06/11/2026).
+   *
+   * Nunca lanca: comanda sem prazo e melhor que cozinha sem comanda.
+   */
+  private async ticketPromise(
+    reader: Prisma.TransactionClient | PrismaService,
+    tenantId: string,
+    order: {
+      id: string;
+      channel: OrderChannel;
+      promisedAt: Date | null;
+      promisedDeadlineAt: Date | null;
+    },
+  ): Promise<{ promisedAt: Date | null; promisedDeadlineAt: Date | null }> {
+    const own = {
+      promisedAt: order.promisedAt ?? null,
+      promisedDeadlineAt: order.promisedDeadlineAt ?? null,
+    };
+    if (
+      order.channel !== OrderChannel.DELIVERY ||
+      own.promisedAt ||
+      own.promisedDeadlineAt
+    ) {
+      return own;
+    }
+    try {
+      const delivery = await reader.deliveryOrder.findFirst({
+        where: { tenantId, orderId: order.id },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { promisedAt: true, promisedDeadlineAt: true },
+      });
+      return {
+        promisedAt: delivery?.promisedAt ?? null,
+        promisedDeadlineAt: delivery?.promisedDeadlineAt ?? null,
+      };
+    } catch {
+      return own;
+    }
   }
 
   /**
