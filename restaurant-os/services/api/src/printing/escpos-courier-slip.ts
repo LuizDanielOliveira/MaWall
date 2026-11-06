@@ -164,9 +164,10 @@ function renderPayment(
     builder.bold(false).doubleSize(false).invert(false);
     builder.bold(true).line('NÃO COBRAR NADA DO CLIENTE').bold(false);
     builder.line(
-      slip.source === 'STORE'
-        ? 'Pago na loja'
-        : 'Pago online no cardápio digital',
+      slip.paidLabel ??
+        (slip.source === 'STORE'
+          ? 'Pago na loja'
+          : 'Pago online no cardápio digital'),
     );
     builder.align('left');
     return;

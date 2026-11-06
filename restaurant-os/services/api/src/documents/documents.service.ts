@@ -37,6 +37,7 @@ import { PrintLogDto } from './dto/print-log.dto';
 import { ticketItemLayout } from './ticket-item-layout';
 import { buildOrderReceipt } from './order-receipt';
 import { loadCourierSlip } from './courier-slip';
+import { alignCourierWithCharge, loadTicketCharge } from './ticket-charge';
 import type {
   DocumentBranchInfo,
   DocumentEnvelope,
@@ -199,6 +200,8 @@ export class DocumentsService {
       throw new BadRequestException('Esta comanda pertence à cozinha');
     }
 
+    // A mesa nao imprime preco: o valor dela e a conta da mesa, outro papel.
+    const priced = ticket.order.channel !== OrderChannel.DINE_IN;
     const items = ticket.items
       .filter(
         (entry) =>
@@ -213,6 +216,7 @@ export class DocumentsService {
             groupNameSnapshot: modifier.groupNameSnapshot,
             nameSnapshot: modifier.nameSnapshot,
             quantity: modifier.quantity,
+            ...(priced ? { priceCents: modifier.priceCents } : {}),
             builderRole: modifier.modifier?.modifierGroup.builderRole ?? null,
             pricingMode: modifier.modifier?.modifierGroup.pricingMode ?? null,
           })),
@@ -223,6 +227,9 @@ export class DocumentsService {
           notes: orderItem.notes ?? null,
           modifiers: layout.modifiers,
           ...(layout.flavors ? { flavors: layout.flavors } : {}),
+          ...(priced && typeof orderItem.unitPriceCents === 'number'
+            ? { totalCents: orderItem.unitPriceCents * orderItem.quantity }
+            : {}),
         };
       });
 
@@ -268,13 +275,26 @@ export class DocumentsService {
     if (ticket.order.origin === OrderOrigin.IFOOD) {
       data.channel = await this.ticketChannelInfo(user, ticket.order);
     }
+    // Valores e pagamento: balcao, retirada e entrega (`ticket-charge.ts`).
+    const charge = priced
+      ? await loadTicketCharge(reader, {
+          tenantId: user.tenantId,
+          ticketId: ticket.id,
+          ticketItemCount: data.itemCount,
+          order: ticket.order,
+          channelPayment: data.channel?.payment ?? null,
+          channelBenefits: data.channel?.benefits ?? null,
+        })
+      : null;
+    if (charge) data.charge = charge;
     const courier = await loadCourierSlip(reader, {
       tenantId: user.tenantId,
       ticketId: ticket.id,
       itemCount: data.itemCount,
       order: ticket.order,
     });
-    if (courier) data.courier = courier;
+    // A via do entregador diz o mesmo que a comanda sobre o que cobrar.
+    if (courier) data.courier = alignCourierWithCharge(courier, charge);
 
     const info = await this.branchInfo(user);
     // A cozinha e uma so: o que diz de qual loja e o pedido e o topo do papel.

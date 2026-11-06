@@ -8902,7 +8902,10 @@ export type TicketDocumentItem = {
   quantity: number;
   name: string;
   notes: string | null;
-  modifiers: { group: string; name: string }[];
+  /** `priceCents`: adicional por unidade do item (so na comanda com valores). */
+  modifiers: { group: string; name: string; priceCents?: number }[];
+  /** Valor da linha; so em balcao, retirada e entrega. */
+  totalCents?: number;
   /** Pizza do montador: os sabores, um por fracao ("1/2", "INTEIRA"). */
   flavors?: Array<{ portion: string; name: string }>;
 };
@@ -8998,7 +9001,33 @@ export type TicketDocumentData = {
   channel?: TicketChannelInfo;
   /** Via do entregador (entrega do cardapio digital, primeira comanda). */
   courier?: CourierSlip;
+  /** Valores e pagamento (balcao, retirada e entrega; a mesa nao tem). */
+  charge?: TicketCharge;
 };
+
+/** Valores do pedido inteiro, na primeira comanda dele. */
+export type TicketChargeFull = {
+  kind: "FULL";
+  orderItemCount: number;
+  otherTicketItems: number;
+  subtotalCents: number;
+  extras: { label: string; cents: number }[];
+  discountCents: number;
+  discountLabel: string | null;
+  totalCents: number;
+  paidCents: number;
+  dueCents: number;
+  status: "PAID" | "TO_CHARGE";
+  paidLabel: string | null;
+  paidMethods: string[];
+  method: "CASH" | "CARD" | "PIX" | "VOUCHER" | "UNKNOWN" | null;
+  cashTenderedCents: number | null;
+  cashChangeCents: number | null;
+};
+
+export type TicketCharge =
+  | TicketChargeFull
+  | { kind: "ELSEWHERE"; ticketCode: string };
 
 export type ProductionPrintDispatch = {
   id: string;

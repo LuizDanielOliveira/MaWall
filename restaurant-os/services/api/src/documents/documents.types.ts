@@ -110,6 +110,8 @@ export interface CourierSlip {
    * "pago online no cardapio digital".
    */
   source?: 'PUBLIC_LINK' | 'STORE';
+  /** Frase do "ja esta pago" quando a comanda ja sabe de onde veio o pago. */
+  paidLabel?: string | null;
   customerName: string | null;
   customerPhone: string | null;
   address: {
@@ -131,7 +133,13 @@ export interface TicketDocumentItem {
   name: string;
   /** Pode ter varias linhas ('Nome\n+ opcao\nObs.: ...') — preservar o \n. */
   notes: string | null;
-  modifiers: Array<{ group: string; name: string }>;
+  /** `priceCents`: adicional por unidade do item, so na comanda com valores. */
+  modifiers: Array<{ group: string; name: string; priceCents?: number }>;
+  /**
+   * Valor da linha (preco unitario com complementos x quantidade). So na
+   * comanda de balcao, retirada e entrega; a mesa nao imprime preco.
+   */
+  totalCents?: number;
   /**
    * Pizza do montador: os SABORES, um por fracao ("1/2 Abacaxi"), fora de
    * `modifiers`. Ausente nos demais produtos e nos envelopes antigos
@@ -173,7 +181,51 @@ export interface TicketDocumentData {
    * cardapio digital. Sai em papel proprio, cortado da comanda.
    */
   courier?: CourierSlip;
+  /**
+   * VALORES E PAGAMENTO (balcao, retirada e entrega; a mesa nao tem). Ver
+   * `ticket-charge.ts`.
+   */
+  charge?: TicketCharge;
 }
+
+/** Valores do pedido inteiro, na PRIMEIRA comanda dele. */
+export interface TicketChargeFull {
+  kind: 'FULL';
+  /** Itens do pedido inteiro (todas as comandas). */
+  orderItemCount: number;
+  /** Itens do pedido que estao em OUTRA comanda (bar, outra praca). */
+  otherTicketItems: number;
+  /** Comida: soma das linhas dos itens. */
+  subtotalCents: number;
+  /** Linhas da conta sem item ("Taxa de entrega"). */
+  extras: Array<{ label: string; cents: number }>;
+  discountCents: number;
+  /** "cupom BEMVINDO10", "cupom iFood". */
+  discountLabel: string | null;
+  totalCents: number;
+  /** Ja pago na conta. */
+  paidCents: number;
+  /** O que falta cobrar (0 quando pago). */
+  dueCents: number;
+  status: 'PAID' | 'TO_CHARGE';
+  /** Frase do pago quando ele nao veio do caixa ("Pago no app do iFood"). */
+  paidLabel: string | null;
+  /** Formas ja registradas na conta (`PaymentMethod`). */
+  paidMethods: string[];
+  /** A cobrar: a forma que o cliente escolheu, ou UNKNOWN. */
+  method: 'CASH' | 'CARD' | 'PIX' | 'VOUCHER' | 'UNKNOWN' | null;
+  /** Dinheiro: quanto o cliente vai dar e o troco sobre o que falta. */
+  cashTenderedCents: number | null;
+  cashChangeCents: number | null;
+}
+
+/** As outras comandas do pedido so dizem em qual papel estao os valores. */
+export interface TicketChargeElsewhere {
+  kind: 'ELSEWHERE';
+  ticketCode: string;
+}
+
+export type TicketCharge = TicketChargeFull | TicketChargeElsewhere;
 
 /** One accepted order's manually selected service items, routed to the cashier. */
 export interface OrderReceiptDocumentData {

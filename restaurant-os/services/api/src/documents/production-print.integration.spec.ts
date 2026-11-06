@@ -5,7 +5,12 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { OrderStatus, OrderOrigin, StationType } from '@prisma/client';
+import {
+  OrderChannel,
+  OrderStatus,
+  OrderOrigin,
+  StationType,
+} from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
@@ -744,6 +749,96 @@ describe('Production printing durable handoff on PostgreSQL', () => {
           where: { tenantId, branchId, action: 'document.central.activated' },
         }),
       ).toBe(1);
+    },
+  );
+  ti(
+    'balcao, retirada e entrega: a comanda le os valores da conta no Postgres e a do bar aponta a da cozinha',
+    async () => {
+      for (const kind of [
+        { origin: OrderOrigin.PUBLIC_LINK, channel: OrderChannel.TAKEAWAY },
+        { origin: OrderOrigin.INTERNAL, channel: OrderChannel.DELIVERY },
+        { origin: OrderOrigin.INTERNAL, channel: OrderChannel.COUNTER },
+      ]) {
+        const { ticket, order, item } = await createTicket('KITCHEN');
+        await prisma.order.update({
+          where: { id: order.id },
+          data: {
+            origin: kind.origin,
+            channel: kind.channel,
+            subtotalCents: 1000,
+            totalCents: 1500,
+          },
+        });
+        const bill = await prisma.bill.create({
+          data: {
+            tenantId,
+            branchId,
+            orderId: order.id,
+            channel: kind.channel,
+            status: 'PAYMENT_REQUESTED',
+            subtotalCents: 1500,
+            totalCents: 1500,
+            paidCents: 500,
+          },
+        });
+        await prisma.billItem.createMany({
+          data: [
+            {
+              tenantId,
+              branchId,
+              billId: bill.id,
+              orderItemId: item.id,
+              nameSnapshot: 'Item',
+              quantity: 1,
+              unitPriceCents: 1000,
+              totalCents: 1000,
+            },
+            {
+              tenantId,
+              branchId,
+              billId: bill.id,
+              nameSnapshot: 'Taxa de entrega',
+              quantity: 1,
+              unitPriceCents: 500,
+              totalCents: 500,
+            },
+          ],
+        });
+        await prisma.externalPaymentRecord.create({
+          data: {
+            tenantId,
+            branchId,
+            billId: bill.id,
+            method: 'PIX_EXTERNAL',
+            amountCents: 500,
+            tenderedCents: 500,
+            createdBy: 'print-actor',
+          },
+        });
+        const bar = await createTicket('BAR', order.id);
+
+        const kitchen = await documents.ticket(actor(), ticket.id, 'KITCHEN');
+        expect(kitchen.data.items[0].totalCents).toBe(1000);
+        expect(kitchen.data.charge).toMatchObject({
+          kind: 'FULL',
+          subtotalCents: 1000,
+          extras: [{ label: 'Taxa de entrega', cents: 500 }],
+          totalCents: 1500,
+          paidCents: 500,
+          dueCents: 1000,
+          status: 'TO_CHARGE',
+          paidMethods: ['PIX_EXTERNAL'],
+        });
+        const barDoc = await documents.ticket(actor(), bar.ticket.id, 'BAR');
+        expect(barDoc.data.charge).toEqual({
+          kind: 'ELSEWHERE',
+          ticketCode: `K-${ticket.id.slice(0, 6).toUpperCase()}`,
+        });
+        // Pagamento e RESTRICT na conta: sem isto a limpeza da suite falha.
+        await prisma.externalPaymentRecord.deleteMany({
+          where: { tenantId, branchId, billId: bill.id },
+        });
+      }
     },
   );
 });

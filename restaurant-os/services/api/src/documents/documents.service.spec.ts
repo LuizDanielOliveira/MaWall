@@ -296,6 +296,90 @@ describe('DocumentsService.ticket — pizza meio a meio e QUANDO', () => {
   });
 });
 
+describe('DocumentsService.ticket — valores na comanda', () => {
+  it('retirada leva preco da linha, adicional e o bloco de valores da conta', async () => {
+    const h = harness();
+    const ticket = baseTicket({
+      channel: OrderChannel.TAKEAWAY,
+      session: null,
+      code: '#R-7A21C0',
+      subtotalCents: 7000,
+      totalCents: 7000,
+    });
+    ticket.items = [
+      {
+        orderItem: {
+          cancelledAt: null,
+          quantity: 2,
+          notes: null,
+          unitPriceCents: 3500,
+          product: { name: 'X-Burguer' },
+          modifiers: [
+            {
+              groupNameSnapshot: 'Adicionais',
+              nameSnapshot: 'Bacon',
+              quantity: 1,
+              priceCents: 500,
+            },
+          ],
+        },
+      },
+    ] as never;
+    h.prisma.kitchenTicket.findFirst.mockResolvedValue(ticket);
+    const billFind = jest.fn().mockResolvedValue({
+      subtotalCents: 7000,
+      discountCents: 0,
+      totalCents: 7000,
+      paidCents: 0,
+      items: [
+        {
+          orderItemId: 'oi-1',
+          nameSnapshot: 'X-Burguer',
+          quantity: 2,
+          totalCents: 7000,
+        },
+      ],
+      payments: [],
+    });
+    Object.assign(h.prisma as unknown as Record<string, unknown>, {
+      bill: { findFirst: billFind },
+      publicOrderTicket: { findFirst: jest.fn().mockResolvedValue(null) },
+      deliveryOrder: { findFirst: jest.fn().mockResolvedValue(null) },
+    });
+
+    const { data } = await h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN');
+
+    expect(data.items[0]).toMatchObject({
+      totalCents: 7000,
+      modifiers: [{ group: 'Adicionais', name: 'Bacon', priceCents: 500 }],
+    });
+    expect(data.charge).toMatchObject({
+      kind: 'FULL',
+      totalCents: 7000,
+      status: 'TO_CHARGE',
+      dueCents: 7000,
+    });
+    expect(billFind).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: 'tenant-1', orderId: 'order-1234567' },
+      }),
+    );
+  });
+
+  it('mesa nao le a conta nem poe preco na comanda', async () => {
+    const h = harness();
+    h.prisma.kitchenTicket.findFirst.mockResolvedValue(baseTicket({}));
+    const billFind = jest.fn();
+    Object.assign(h.prisma as unknown as Record<string, unknown>, {
+      bill: { findFirst: billFind },
+    });
+    const { data } = await h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN');
+    expect('charge' in data).toBe(false);
+    expect('totalCents' in data.items[0]).toBe(false);
+    expect(billFind).not.toHaveBeenCalled();
+  });
+});
+
 describe('DocumentsService.ticket — contexto de produção', () => {
   it('identifica autor do pedido, comanda, origem, pedido e observações sem vazar outro tenant', async () => {
     const h = harness();
