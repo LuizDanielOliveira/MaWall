@@ -19,6 +19,10 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { orderRealtimeRef } from '../realtime/realtime-refs';
 import { SettingsService } from '../settings/settings.service';
 
+import {
+  brandMenuRefusal,
+  productsOutsideBrandMenu,
+} from './brand-menu-membership';
 import { resolveModifiers } from './modifier-selection';
 import {
   channelStationRoute,
@@ -186,6 +190,54 @@ export class DirectOrderService {
     const productById = new Map(
       products.map((product) => [product.id, product]),
     );
+
+    /**
+     * O PRODUTO ENTRA NA MARCA PELA CATEGORIA (ver `brand-menu-membership.ts`).
+     *
+     * A marca e conferida aqui, fora da transacao e ANTES das opcoes: e a
+     * recusa mais barata e a que fala com o operador ("“X” nao esta no
+     * cardapio desta marca"). A transacao repete a existencia da marca como
+     * guarda da gravacao. Os vinculos vem por consulta de topo, com
+     * `tenantId` e `branchId` no texto, e nao por `include` aninhado: o guard
+     * de isolamento inspeciona linhas de topo.
+     */
+    if (input.brandId) {
+      const brand = await this.prisma.brand.findFirst({
+        where: { tenantId: user.tenantId, branchId, id: input.brandId },
+        select: { id: true },
+      });
+      if (!brand) throw new BadRequestException('Marca nao encontrada');
+      const categoryIds = [
+        ...new Set(
+          products.flatMap((product) =>
+            product.categoryId ? [product.categoryId] : [],
+          ),
+        ),
+      ];
+      const linked = categoryIds.length
+        ? await this.prisma.categoryBrand.findMany({
+            where: {
+              tenantId: user.tenantId,
+              branchId,
+              brandId: input.brandId,
+              categoryId: { in: categoryIds },
+            },
+            select: { categoryId: true },
+          })
+        : [];
+      // Na ORDEM DA SACOLA, nao na do banco (`findMany` sem `orderBy` nao
+      // garante ordem): a frase nomeia o primeiro produto que o operador pos.
+      const inCartOrder = [
+        ...new Set(input.items.map((item) => item.productId)),
+      ].map((id) => productById.get(id)!);
+      const outside = productsOutsideBrandMenu(
+        inCartOrder,
+        new Set(linked.map((link) => link.categoryId)),
+      );
+      if (outside.length > 0) {
+        throw new BadRequestException(brandMenuRefusal(outside));
+      }
+    }
 
     /**
      * As OPÇÕES de cada produto, numa consulta só.
