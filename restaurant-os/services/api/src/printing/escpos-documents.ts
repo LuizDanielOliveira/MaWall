@@ -251,16 +251,26 @@ function renderTicket(
     big(`MESA ${printableText(data.table)}`);
   }
   // Pedido de canal mostra o cliente no bloco ENTREGA, com telefone.
+  //
+  // CLIENTE IMPOSSIVEL DE NAO VER (06/11/2026). O nome ja saia em letra
+  // dupla, mas em minusculas e colado ao codigo do pedido: na primeira
+  // retirada da Sabor que Vicia o dono leu o papel como "sem o nome da
+  // cliente". Agora tem faixa propria, MAIUSCULAS e o telefone embaixo.
   if (data.customerName && !channel) {
-    // E pelo nome que o balcao chama quem veio buscar: letra grande quando
-    // cabe em duas linhas largas, negrito comum quando e comprido.
-    const name = printableText(data.customerName);
+    builder.bar('CLIENTE');
+    const name = printableText(data.customerName).toLocaleUpperCase('pt-BR');
     if (name.length <= 42) {
       big(name);
     } else {
       builder.align('center').bold(true);
       for (const line of wrapText(name)) builder.line(line);
       builder.bold(false).align('left');
+    }
+    if (data.customerPhone) {
+      builder
+        .bold(true)
+        .row('Telefone', printableText(data.customerPhone))
+        .bold(false);
     }
   }
 
