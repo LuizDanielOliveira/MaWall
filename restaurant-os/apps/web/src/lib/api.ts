@@ -3628,6 +3628,10 @@ export type OperationalFlags = {
   requireDiscountReason: boolean;
   allowPartialPayments: boolean;
   allowOverpayment: boolean;
+  /** Teto de troco por pedido (link e pedido do painel). */
+  publicOrderMaxChangeCents?: number;
+  /** A filial recebe vale-refeicao na maquininha. */
+  publicOrderAcceptsVoucher?: boolean;
   requireOpenCashRegisterForPayments: boolean;
   blockBillRequestWithPendingProduction: boolean;
   allowNewOrdersAfterBillRequested: boolean;
@@ -3648,6 +3652,10 @@ export type BranchSettings = {
   requireCourtesyReason: boolean;
   allowPartialPayments: boolean;
   allowOverpayment: boolean;
+  /** Teto de troco por pedido (link e pedido do painel). */
+  publicOrderMaxChangeCents?: number;
+  /** A filial recebe vale-refeicao na maquininha. */
+  publicOrderAcceptsVoucher?: boolean;
   requireOpenCashRegisterForPayments: boolean;
   blockCashCloseWithPendingBills: boolean;
   requireCloseNoteOnCashDifference: boolean;
@@ -4208,6 +4216,10 @@ export type Order = {
   subtotalCents?: number;
   totalCents?: number;
   fulfillmentNote?: string | null;
+  /** Como o cliente vai pagar (pedido feito no painel). */
+  paymentIntent?: PublicOrderPaymentIntent | null;
+  /** Dinheiro: com quanto o cliente vai pagar; nulo = leva contado. */
+  cashTenderedCents?: number | null;
   status: OrderStatus;
   createdBy?: string;
   sentAt: string | null;
@@ -10885,6 +10897,8 @@ export const api = {
       customerName?: string;
       customerPhone?: string;
       fulfillmentNote?: string;
+      /** Como o cliente vai pagar; o troco e o servidor quem calcula. */
+      payment?: PanelPaymentChoice;
       items: Array<{
         productId: string;
         quantity: number;
@@ -11594,6 +11608,8 @@ export const api = {
       lng?: number;
       outOfRangeReason?: string;
       brandId?: string;
+      /** Como o cliente vai pagar na porta; o troco e conta do servidor. */
+      payment?: PanelPaymentChoice;
       items: Array<{
         productId: string;
         qty: number;
@@ -14799,6 +14815,19 @@ export type PublicOrderPaymentIntent =
   | "VOUCHER_ON_DELIVERY"
   | "PIX_ONLINE"
   | "CARD_ONLINE";
+
+/** As formas que o painel escolhe: so as da porta, nunca online. */
+export type PanelPaymentIntent = Exclude<
+  PublicOrderPaymentIntent,
+  "PIX_ONLINE" | "CARD_ONLINE"
+>;
+
+/** A forma escolhida ao criar o pedido no painel. */
+export type PanelPaymentChoice = {
+  paymentIntent: PanelPaymentIntent;
+  /** Dinheiro: com quanto o cliente vai pagar; nulo = leva contado. */
+  cashTenderedCents: number | null;
+};
 
 /** De onde saiu a coordenada da entrega, do mais confiavel para o menos. */
 export type PublicOrderPrecisionSource =

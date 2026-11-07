@@ -21,7 +21,14 @@ import {
   Wine,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -61,6 +68,17 @@ import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderStatusPill } from "./OrderStatusPill";
 import { OrderTimeline } from "./OrderTimeline";
 import { orderIsEditable } from "./order-edit";
+import { withOrderEditLocale } from "./order-edit-locale";
+
+// A forma de pagamento do pedido feito no painel, com o texto dela sob demanda
+// (o mesmo pedaco do seletor do Novo pedido e da Nova entrega).
+const PaymentIntentDetailRow = lazy(
+  withOrderEditLocale(() =>
+    import("./PaymentIntentField").then((module) => ({
+      default: module.PaymentIntentDetailRow,
+    })),
+  ),
+);
 import {
   activeOrderStatuses,
   formatOrderMoney,
@@ -3219,6 +3237,16 @@ export function OrderDetailPanel({
                 <span>{t("orders.detail.destination")}</span>
                 <strong>{order.delivery.addressLine}</strong>
               </div>
+            )}
+            {/* Como o cliente vai pagar: o mesmo que sai na comanda. So o
+                pedido do painel guarda a forma no proprio pedido. */}
+            {order.origin === "INTERNAL" && order.paymentIntent && (
+              <Suspense fallback={null}>
+                <PaymentIntentDetailRow
+                  paymentIntent={order.paymentIntent}
+                  cashTenderedCents={order.cashTenderedCents}
+                />
+              </Suspense>
             )}
             {/* Pedido do link publico e da casa: a nota nao tem prefixo
                 conhecido e cai inteira aqui, com as quebras de linha (pre-line). */}

@@ -67,7 +67,11 @@ import {
   hasServiceArea,
   serviceAreaFromPlace,
 } from './service-area';
-import { DirectOrderService } from '../orders/direct-order.service';
+import {
+  DirectOrderService,
+  type PanelPaymentIntentInput,
+} from '../orders/direct-order.service';
+import { doorPaymentMethodOf } from '../public-store/payment-intent';
 import { BillsService } from '../bills/bills.service';
 import {
   recordCustodyInWithin,
@@ -7209,6 +7213,8 @@ export class DeliveryService {
       lng?: number;
       outOfRangeReason?: string;
       brandId?: string;
+      /** Como o cliente vai pagar na porta (escolhido no painel). */
+      paymentIntent?: PanelPaymentIntentInput;
       items: Array<{
         productId: string;
         qty: number;
@@ -7408,6 +7414,8 @@ export class DeliveryService {
           ? `${geo.label} · Fora do raio liberado: ${input.outOfRangeReason}`
           : geo.label,
         extraFeeCents: deliveryFeeCents ?? 0,
+        // O troco e conferido contra o total COM a taxa, dentro da transacao.
+        ...(input.paymentIntent ? { paymentIntent: input.paymentIntent } : {}),
         items: input.items.map((item) => ({
           productId: item.productId,
           quantity: item.qty,
@@ -7445,6 +7453,10 @@ export class DeliveryService {
             deliveryFeeCents,
             distanceMeters,
             promisedDeadlineAt: promise.promisedDeadlineAt,
+            // A forma que o entregador recebe na porta, pela MESMA regra do
+            // link: dinheiro, Pix e vale gravados; cartao fica para quem ve o
+            // comprovante. E isso que a Central, o portal e o recolhimento leem.
+            paymentMethod: doorPaymentMethodOf(order.paymentIntent),
             status: 'PENDING',
           },
           select: {

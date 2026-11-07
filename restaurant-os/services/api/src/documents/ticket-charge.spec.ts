@@ -148,6 +148,151 @@ describe('loadTicketCharge', () => {
     });
   });
 
+  /*
+   * A FORMA ESCOLHIDA NO PAINEL (07/11/2026). O dono: "em criar pedidos, tanto
+   * balcao, retirada e principalmente entrega, nao tem como colocar opcao de
+   * pagamento, dai nao sai opcao de pagamento em lugar nenhum, principalmente
+   * na comanda". O pedido do painel agora guarda a forma no proprio pedido.
+   */
+  it('balcao e retirada do painel: a forma escolhida sai na comanda', async () => {
+    for (const [intent, method] of [
+      ['CARD_ON_DELIVERY', 'CARD'],
+      ['PIX_ON_DELIVERY', 'PIX'],
+      ['VOUCHER_ON_DELIVERY', 'VOUCHER'],
+    ] as const) {
+      const c = full(
+        await charge(
+          reader({ bill: bill([['i1', 'Pizza', 1, 7000]]) }),
+          {
+            ...order(OrderOrigin.INTERNAL, OrderChannel.TAKEAWAY),
+            paymentIntent: intent,
+            cashTenderedCents: null,
+          } as never,
+        ),
+      );
+      expect(c).toMatchObject({
+        status: 'TO_CHARGE',
+        dueCents: 7000,
+        method,
+        cashTenderedCents: null,
+        cashChangeCents: null,
+      });
+    }
+  });
+
+  it('entrega do painel em dinheiro escolhida na criacao: "paga com" e troco sobre o total com a taxa', async () => {
+    const c = full(
+      await charge(
+        reader({
+          bill: bill([
+            ['i1', 'Pizza', 1, 7000],
+            [null, 'Taxa de entrega', 1, 1000],
+          ]),
+          // A corrida grava CASH pela mesma regra do link, sem valor recebido.
+          delivery: {
+            deliveryFeeCents: 1000,
+            totalCents: 8000,
+            paymentStatus: 'PENDING',
+            paymentMethod: 'CASH',
+            amountReceivedCents: null,
+            changeCents: 0,
+          },
+        }),
+        {
+          ...order(OrderOrigin.INTERNAL, OrderChannel.DELIVERY, 7000, 8000),
+          paymentIntent: 'CASH_ON_DELIVERY',
+          cashTenderedCents: 10000,
+        } as never,
+      ),
+    );
+    expect(c).toMatchObject({
+      totalCents: 8000,
+      status: 'TO_CHARGE',
+      method: 'CASH',
+      cashTenderedCents: 10000,
+      cashChangeCents: 2000,
+    });
+  });
+
+  it('entrega do painel no cartao: a comanda diz cartao, nao "confirmar com a loja"', async () => {
+    const c = full(
+      await charge(
+        reader({
+          bill: bill([['i1', 'Pizza', 1, 7000]]),
+          // Cartao nao vai para a corrida: so o comprovante diz credito/debito.
+          delivery: {
+            deliveryFeeCents: 0,
+            totalCents: 7000,
+            paymentStatus: 'PENDING',
+            paymentMethod: null,
+            amountReceivedCents: null,
+            changeCents: 0,
+          },
+        }),
+        {
+          ...order(OrderOrigin.INTERNAL, OrderChannel.DELIVERY),
+          paymentIntent: 'CARD_ON_DELIVERY',
+          cashTenderedCents: null,
+        } as never,
+      ),
+    );
+    expect(c).toMatchObject({ status: 'TO_CHARGE', method: 'CARD' });
+  });
+
+  it('dinheiro "leva contado": sem paga-com nem troco; nota menor que o que falta tambem nao inventa troco', async () => {
+    const contado = full(
+      await charge(reader({ bill: bill([['i1', 'Pizza', 1, 7000]]) }), {
+        ...order(OrderOrigin.INTERNAL, OrderChannel.COUNTER),
+        paymentIntent: 'CASH_ON_DELIVERY',
+        cashTenderedCents: null,
+      } as never),
+    );
+    expect(contado).toMatchObject({
+      method: 'CASH',
+      cashTenderedCents: null,
+      cashChangeCents: null,
+    });
+    // O pedido foi editado e ficou maior que a nota combinada.
+    const curta = full(
+      await charge(reader({ bill: bill([['i1', 'Pizza', 1, 12000]]) }), {
+        ...order(OrderOrigin.INTERNAL, OrderChannel.COUNTER, 12000, 12000),
+        paymentIntent: 'CASH_ON_DELIVERY',
+        cashTenderedCents: 10000,
+      } as never),
+    );
+    expect(curta).toMatchObject({
+      method: 'CASH',
+      cashTenderedCents: null,
+      cashChangeCents: null,
+    });
+  });
+
+  it('a forma do painel nao vale para pedido do link nem do iFood', async () => {
+    const c = full(
+      await charge(
+        reader({
+          bill: bill([['i1', 'Pizza', 1, 7000]]),
+          link: {
+            paymentIntent: 'PIX_ON_DELIVERY',
+            cashTenderedCents: null,
+            cashChangeCents: null,
+            subtotalCents: 7000,
+            deliveryFeeCents: 0,
+            discountCents: 0,
+            totalCents: 7000,
+            coupon: null,
+          },
+        }),
+        {
+          ...order(OrderOrigin.PUBLIC_LINK, OrderChannel.TAKEAWAY),
+          paymentIntent: 'CASH_ON_DELIVERY',
+          cashTenderedCents: 10000,
+        } as never,
+      ),
+    );
+    expect(c).toMatchObject({ method: 'PIX', cashTenderedCents: null });
+  });
+
   it('entrega do painel em dinheiro: taxa como linha propria e troco sobre o que falta', async () => {
     const c = full(
       await charge(

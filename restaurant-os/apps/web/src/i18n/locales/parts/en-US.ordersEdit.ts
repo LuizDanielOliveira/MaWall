@@ -51,6 +51,39 @@ const enUSOrdersEdit = {
     customerSuggest: {
       aria: "Saved customers",
     },
+    payment: {
+      title: "Payment",
+      required: "required",
+      optional: "optional",
+      question: "How will the customer pay?",
+      method: {
+        CASH_ON_DELIVERY: "Cash",
+        CARD_ON_DELIVERY: "Card",
+        PIX_ON_DELIVERY: "Pix",
+        VOUCHER_ON_DELIVERY: "Meal voucher",
+      },
+      methodHint: {
+        CASH_ON_DELIVERY: "notes and coins",
+        CARD_ON_DELIVERY: "on the card machine",
+        PIX_ON_DELIVERY: "store key",
+        VOUCHER_ON_DELIVERY: "meal card",
+      },
+      changeFor: "Change for",
+      noChange: "No change",
+      otherAmount: "Other amount",
+      otherAmountAria: "Cash note amount",
+      changeDelivery: "Bring {{change}} in change",
+      changeCounter: "Change of {{change}}",
+      exact: "Customer pays the exact amount.",
+      counterChangeOff:
+        "This store's register does not record change: it is counted on the spot.",
+      belowTotal: "Less than the {{total}} total.",
+      aboveMax: "Change above this store's {{max}} limit.",
+      pickOne: "Choose how the customer will pay.",
+      summary: "{{method}}",
+      summaryChange: "{{method}} · change for {{tendered}}",
+      summaryExact: "{{method}} · no change",
+    },
   },
 } as const;
 

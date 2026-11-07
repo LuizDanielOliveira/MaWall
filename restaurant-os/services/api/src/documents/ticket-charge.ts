@@ -1,4 +1,9 @@
-import { OrderChannel, OrderOrigin, type Prisma } from '@prisma/client';
+import {
+  OrderChannel,
+  OrderOrigin,
+  type Prisma,
+  type PublicOrderPaymentIntent,
+} from '@prisma/client';
 import type { PrismaService } from '../database/prisma.service';
 import { storePaymentOf } from './courier-slip';
 import type {
@@ -24,8 +29,10 @@ import type {
  * desconto, total e o que ja foi pago. E a mesma conta que o caixa fecha e que
  * a edicao do pedido atualiza, entao a comanda reimpressa bate com o caixa. Do
  * cardapio digital vem so o que a conta nao guarda: a intencao de pagamento
- * do cliente, o troco combinado e o codigo do cupom. Da entrega do painel, a
- * forma registrada na entrega; do iFood, o pagamento congelado no vinculo.
+ * do cliente, o troco combinado e o codigo do cupom. Do pedido feito no painel
+ * (balcao, retirada, entrega), a forma que o operador escolheu ao criar
+ * (`Order.paymentIntent`, 07/11/2026); da entrega antiga do painel, a forma
+ * registrada na entrega; do iFood, o pagamento congelado no vinculo.
  *
  * SO A PRIMEIRA COMANDA DO PEDIDO LEVA OS VALORES — a mesma regra da via do
  * entregador. Um pedido com pizza (cozinha) e refrigerante (bar) imprime o
@@ -47,6 +54,9 @@ export async function loadTicketCharge(
       channel: OrderChannel;
       subtotalCents: number;
       totalCents: number;
+      /** Forma escolhida no painel ao criar o pedido (so INTERNAL). */
+      paymentIntent?: PublicOrderPaymentIntent | null;
+      cashTenderedCents?: number | null;
     };
     /** Pagamento congelado do pedido de canal (iFood), quando houver. */
     channelPayment?: TicketChannelInfo['payment'] | null;
@@ -233,18 +243,19 @@ export async function loadTicketCharge(
     // A cobrar: a forma que o cliente escolheu, quando alguem registrou.
     let method: TicketChargeFull['method'] = 'UNKNOWN';
     let tendered: number | null = null;
+    // O pedido do painel guarda a forma no proprio pedido; o do link, no
+    // ticket. A do painel vem ANTES da entrega: a entrega so tem a forma
+    // registrada no acerto, e cartao ali fica nulo de proposito.
+    const panelIntent =
+      order.origin === OrderOrigin.INTERNAL
+        ? (order.paymentIntent ?? null)
+        : null;
     if (link) {
-      method =
-        link.paymentIntent === 'CASH_ON_DELIVERY'
-          ? 'CASH'
-          : link.paymentIntent === 'CARD_ON_DELIVERY'
-            ? 'CARD'
-            : link.paymentIntent === 'PIX_ON_DELIVERY'
-              ? 'PIX'
-              : link.paymentIntent === 'VOUCHER_ON_DELIVERY'
-                ? 'VOUCHER'
-                : 'UNKNOWN';
+      method = intentMethod(link.paymentIntent);
       tendered = method === 'CASH' ? link.cashTenderedCents : null;
+    } else if (panelIntent) {
+      method = intentMethod(panelIntent);
+      tendered = method === 'CASH' ? (order.cashTenderedCents ?? null) : null;
     } else if (delivery) {
       const payment = storePaymentOf(delivery);
       method = payment.kind === 'PREPAID' ? 'UNKNOWN' : payment.kind;
@@ -272,6 +283,24 @@ export async function loadTicketCharge(
     };
   } catch {
     return null;
+  }
+}
+
+/** A intencao do cliente (link ou painel) no vocabulario da comanda. */
+function intentMethod(
+  intent: PublicOrderPaymentIntent | null,
+): TicketChargeFull['method'] {
+  switch (intent) {
+    case 'CASH_ON_DELIVERY':
+      return 'CASH';
+    case 'CARD_ON_DELIVERY':
+      return 'CARD';
+    case 'PIX_ON_DELIVERY':
+      return 'PIX';
+    case 'VOUCHER_ON_DELIVERY':
+      return 'VOUCHER';
+    default:
+      return 'UNKNOWN';
   }
 }
 
