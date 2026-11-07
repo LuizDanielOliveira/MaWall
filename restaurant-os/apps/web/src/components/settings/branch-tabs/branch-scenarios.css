@@ -390,15 +390,19 @@
 .bex-copies__paper[data-courier="true"] {
   border-inline-start: 3px solid var(--ros-brand-strong);
 }
-@media (prefers-reduced-motion: no-preference) {
-  .bex-copies__paper {
-    animation: bex-copy-out 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-    animation-delay: calc(var(--bex-copy, 0) * 70ms);
-  }
+.bex-copies__paper {
+  animation: bex-copy-out var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
+  animation-delay: calc(var(--bex-copy, 0) * var(--ros-stagger, 36ms) * 2);
 }
 @keyframes bex-copy-out {
   from {
     opacity: 0;
     transform: translateY(-0.5rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bex-copies__paper {
+    animation: none;
   }
 }
