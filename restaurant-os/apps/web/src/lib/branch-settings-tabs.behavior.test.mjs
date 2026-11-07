@@ -74,7 +74,7 @@ function baseSettings() {
         field.type === "toggle"
           ? false
           : field.type === "number"
-            ? Math.max(field.min ?? 0, 10)
+            ? Math.min(field.max ?? Infinity, Math.max(field.min ?? 0, 10))
             : (field.options?.[0]?.value ?? ""),
       ]),
     ),

@@ -143,7 +143,7 @@ async function setup(t, submit, extraProps = {}) {
       },
     },
   };
-  const ui = await mount(PrintButton, {
+  const props = {
     load: async () => ({
       type: "kitchen_ticket",
       title: "Comanda de teste",
@@ -154,7 +154,8 @@ async function setup(t, submit, extraProps = {}) {
     escposPath: "kitchen-ticket/fixture-order",
     onClosed: (result) => state.closed.push(result),
     ...extraProps,
-  });
+  };
+  const ui = await mount(PrintButton, props);
   t.after(async () => {
     await ui.unmount();
     window.mawallDesktop = previousBridge;
@@ -169,7 +170,7 @@ async function setup(t, submit, extraProps = {}) {
     await click(ui.element.querySelector(".doc-print-btn"));
   else await act(async () => {});
   assert.deepEqual(state.audit, ["document.previewed"]);
-  return { ui, state };
+  return { ui, state, props };
 }
 
 test("no Desktop, o Windows aceitou: conta como impresso e a previa fecha sozinha, sem perguntar do papel", async (t) => {
@@ -215,6 +216,55 @@ test("a comanda que abriu sozinha pede as vias da impressao automatica", async (
   ]);
   await afterThermalBeat();
   assert.deepEqual(state.closed, [{ impresso: true }]);
+});
+
+/*
+ * Na Cozinha e no Bar o `autoOpen` so vale enquanto a comanda e "recente"
+ * (5 s). A previa que abriu sozinha continua sendo automatica depois disso, e
+ * a que o operador abre pelo botao nunca e.
+ */
+test("as vias seguem a previa que abriu sozinha, mesmo depois de o sinal da Cozinha apagar", async (t) => {
+  const { ui, state, props } = await setup(
+    t,
+    async () => ({ attemptId: "auto-2", status: "submitted", duplicate: false }),
+    { autoOpen: true },
+  );
+  await ui.render({ ...props, autoOpen: false });
+  await click(button("documents.preview.print"));
+  assert.deepEqual(state.escposCalls, [
+    ["kitchen-ticket/fixture-order", { vias: "auto" }],
+  ]);
+  await afterThermalBeat();
+  assert.deepEqual(state.closed, [{ impresso: true }]);
+
+  // Aberta de novo pelo botao do cartao (depois da saida da anterior): uma
+  // de cada.
+  await afterThermalBeat();
+  await click(ui.element.querySelector(".doc-print-btn"));
+  await click(button("documents.preview.print"));
+  assert.deepEqual(state.escposCalls[1], ["kitchen-ticket/fixture-order", null]);
+});
+
+test("o fechamento sozinho nao corta um envio novo pedido no mesmo instante", async (t) => {
+  const segundo = deferred();
+  let envios = 0;
+  const { state } = await setup(t, () => {
+    envios += 1;
+    return envios === 1
+      ? { attemptId: "first", status: "submitted", duplicate: false }
+      : segundo.promise;
+  });
+  await click(button("documents.preview.print"));
+  // Dentro dos 900 ms, o operador pede outro envio.
+  await click(button("documents.preview.reprint"));
+  await afterThermalBeat();
+  assert.deepEqual(state.closed, [], "o envio novo ainda esta no ar");
+  await act(async () =>
+    segundo.resolve({ attemptId: "second", status: "submitted", duplicate: false }),
+  );
+  await afterThermalBeat();
+  assert.deepEqual(state.closed, [{ impresso: true }]);
+  assert.equal(state.sends.length, 2);
 });
 
 test("envio incerto avisa para conferir o papel, nao reenvia sozinho e nao conta como impresso", async (t) => {

@@ -327,7 +327,7 @@ export default {
         "How many copies print on their own?",
         "Applies to the ticket the print hub or the automatic preview sends to the thermal printer at this branch.",
         "Choose how many tickets print per order and how many courier slips print on a delivery order.",
-        "Reprinting from the screen prints one of each. Through the Windows dialog, the count is the one chosen there.",
+        "Reprinting from the screen prints one of each; if the automatic print failed before any paper came out, it prints these copies. Through the Windows dialog, the count chosen there applies.",
       ),
       bill: panel(
         "Customer bill",

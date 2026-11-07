@@ -220,8 +220,20 @@ export class ProductionPrintService {
       // A human-requested new attempt reflects cancellations since the first
       // print. Its bytes are frozen again; cancelled items never reappear.
       const envelope = await this.document(tx, user, ticketId, kind);
-      envelope.footer.push('REIMPRESSAO - confira os itens ja preparados.');
-      const bytes = renderEnvelopeToEscPos(envelope);
+      // A primeira impressao automatica falhou ANTES do papel (FAILED na
+      // tentativa 1: fila local bloqueada ou rota trocada antes do envio).
+      // A nova tentativa e a mesma impressao: sai com as vias da filial e sem
+      // o aviso de reimpressao, porque nada saiu nem foi preparado por ela.
+      // Depois de algo sair (ou poder ter saido), reimprimir e uma de cada.
+      const neverPrinted = row.state === 'FAILED' && row.attempt === 1;
+      if (!neverPrinted)
+        envelope.footer.push('REIMPRESSAO - confira os itens ja preparados.');
+      const bytes = renderEnvelopeToEscPos(
+        envelope,
+        neverPrinted
+          ? await this.autoPrintCopies(tx, user.tenantId, branchId)
+          : SINGLE_COPIES,
+      );
       const claimToken = randomUUID();
       const updated = await tx.productionPrintDispatch.update({
         where: { id: row.id, tenantId: user.tenantId, branchId },

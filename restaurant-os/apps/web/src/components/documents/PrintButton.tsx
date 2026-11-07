@@ -127,6 +127,15 @@ function PreviewLifetime({
 type PreviewRequest = {
   token: string;
   scope: string;
+  /**
+   * A previa abriu sozinha (`autoOpen`). Fica no pedido porque a prop e
+   * passageira: na Cozinha e no Bar ela volta a `false` 5 s depois de a
+   * comanda chegar, e as vias da impressao automatica nao podem depender de
+   * quando o operador clicou.
+   */
+  auto: boolean;
+  /** Envios a termica pedidos nesta previa; o fechamento sozinho confere. */
+  sends: number;
   cancelled: boolean;
   closing: boolean;
   transporting: boolean;
@@ -250,7 +259,7 @@ export function PrintButton({
   useEffect(() => {
     if (autoOpen && allowed && !autoOpenedRef.current) {
       autoOpenedRef.current = true;
-      void handleOpen();
+      void handleOpen(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpen, allowed]);
@@ -297,12 +306,14 @@ export function PrintButton({
       });
   }
 
-  function handleOpen() {
+  function handleOpen(auto = false) {
     if (!token || requestRef.current) return;
     setLoading(true);
     const request: PreviewRequest = {
       token,
       scope,
+      auto,
+      sends: 0,
       cancelled: false,
       closing: false,
       transporting: false,
@@ -377,13 +388,16 @@ export function PrintButton({
     }
     setThermalState("printing");
     setThermalError(null);
+    request.sends += 1;
     try {
       const payload = await api.documents.escpos(
         token,
         escposPath,
         // A comanda que abriu sozinha sai com as vias da impressao automatica
-        // da filial; imprimir de novo sai uma de cada.
-        autoOpen && ticketTarget && !printedOnce ? { vias: "auto" } : undefined,
+        // da filial; imprimir de novo, ou abrir pelo botao, sai uma de cada.
+        request.auto && ticketTarget && !printedOnce
+          ? { vias: "auto" }
+          : undefined,
       );
       if (!isCurrent(request)) return;
       // Cada documento vai para a impressora do SEU papel (cozinha, bar,
@@ -484,6 +498,7 @@ export function PrintButton({
     const authToken = token;
     setThermalState("printing");
     setThermalError(null);
+    request.sends += 1;
     request.transporting = true;
     try {
       const { printDeviceId, printProductionTicket } = await loadTicketPrint();
@@ -595,10 +610,16 @@ export function PrintButton({
     onClosedRef.current?.({ impresso });
   }
 
-  /** "Enviado a termica" por um instante; depois a previa fecha sozinha. */
+  /**
+   * "Enviado a termica" por um instante; depois a previa fecha sozinha. Se o
+   * operador pediu outro envio nesse instante, quem fecha e o desfecho dele.
+   */
   function closeAfterThermal(request: PreviewRequest) {
+    const send = request.sends;
     window.setTimeout(() => {
-      if (isCurrent(request)) closePreview(true);
+      if (!isCurrent(request)) return;
+      if (request.sends !== send || request.transporting) return;
+      closePreview(true);
     }, THERMAL_DONE_CLOSE_MS);
   }
 
@@ -642,7 +663,7 @@ export function PrintButton({
       <button
         type="button"
         className={buttonClass}
-        onClick={handleOpen}
+        onClick={() => handleOpen()}
         aria-disabled={loading}
         aria-busy={loading}
         title={title ?? resolvedLabel}

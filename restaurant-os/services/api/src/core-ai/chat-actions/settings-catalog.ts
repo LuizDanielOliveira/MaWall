@@ -128,13 +128,13 @@ export const AI_EDITABLE_SETTINGS: Readonly<Record<string, SettingsField>> = {
   autoPrintKitchenOnOrderSent: bool('Auto-imprimir cozinha ao enviar'),
   autoPrintBarOnOrderSent: bool('Auto-imprimir bar ao enviar'),
   autoPrintTicketCopies: {
-    label: 'Vias da comanda na impressão automática',
+    label: 'Vias de cada comanda',
     kind: 'int',
     min: 1,
     max: 5,
   },
   autoPrintCourierCopies: {
-    label: 'Vias do entregador na impressão automática',
+    label: 'Vias do entregador',
     kind: 'int',
     min: 0,
     max: 5,

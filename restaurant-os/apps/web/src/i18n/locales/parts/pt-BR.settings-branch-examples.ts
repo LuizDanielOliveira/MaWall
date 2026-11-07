@@ -163,7 +163,9 @@ export const branchExampleLabels = {
     manual: "O envio do pedido não dispara impressão automática.",
     courier: "Entrega · via do entregador",
     copies:
-      "Cada pedido sai com {{tickets}}× comanda e, na entrega, {{couriers}}× via do entregador.",
+      "Cada comanda sai {{tickets}}× e, na entrega, {{couriers}}× via do entregador.",
+    copiesNoCourier:
+      "Cada comanda sai {{tickets}}× e a via do entregador não sai.",
     noDeviceClaim:
       "Esta prévia não envia impressão nem confirma conexão com uma impressora.",
   },

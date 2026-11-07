@@ -925,7 +925,10 @@ function CopiesScene({ values, t, fields }: SceneProps) {
         ))}
       </ol>
       <p className="bex-result">
-        {t(key("print.copies"), { tickets, couriers })}
+        {t(key(couriers === 0 ? "print.copiesNoCourier" : "print.copies"), {
+          tickets,
+          couriers,
+        })}
       </p>
       <p className="bex-note">{t(key("print.noDeviceClaim"))}</p>
     </>

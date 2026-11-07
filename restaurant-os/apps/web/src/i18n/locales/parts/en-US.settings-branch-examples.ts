@@ -163,7 +163,9 @@ export const branchExampleLabels = {
     manual: "Sending the order does not trigger automatic printing.",
     courier: "Delivery · courier slip",
     copies:
-      "Each order prints {{tickets}}× ticket and, on delivery, {{couriers}}× courier slip.",
+      "Each ticket prints {{tickets}}× and, on delivery, {{couriers}}× courier slip.",
+    copiesNoCourier:
+      "Each ticket prints {{tickets}}× and no courier slip prints.",
     noDeviceClaim:
       "This preview does not print or confirm a printer connection.",
   },
