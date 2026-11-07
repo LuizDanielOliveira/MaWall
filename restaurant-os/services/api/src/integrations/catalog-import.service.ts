@@ -33,6 +33,10 @@ import {
   type IntegrationAdapter,
 } from './contracts/integration-adapter';
 import { canonicalChecksum } from './fiscal-projection';
+import {
+  IfoodProductionDenied,
+  ifoodProductionDeniedHttp,
+} from './ifood-production-policy';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import {
   beginFiscalConfigurationChange,
@@ -989,6 +993,8 @@ export class CatalogImportService {
           retryable: error.retryable,
         });
       }
+      if (error instanceof IfoodProductionDenied)
+        throw ifoodProductionDeniedHttp(error);
       throw error;
     }
 
