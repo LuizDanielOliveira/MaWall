@@ -4085,8 +4085,10 @@ const ptBR = {
       order: "Pedido",
       bill: "Comanda",
       origin: "Origem",
-      originInternal: "Equipe da casa",
-      originPublicLink: "Loja online",
+      // O mesmo texto da comanda termica (escpos-documents.ts, originLabel):
+      // o papel do navegador e o da termica nao podem dizer coisas diferentes.
+      originInternal: "Equipe da loja",
+      originPublicLink: "Cardápio digital",
       originIfood: "iFood",
       service: "Atendimento",
       serviceDelivery: "Entrega",

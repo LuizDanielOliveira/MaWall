@@ -58,7 +58,8 @@ test("real ticket shows recorded author, origin, tab, customer and distinct orde
   for (const text of [
     "Registrado por",
     "Ana",
-    "Equipe da casa",
+    // O texto da termica (06/11/2026): "Equipe da loja".
+    "Equipe da loja",
     "Salão",
     "C-74",
     "Maria",
