@@ -13,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { JwtPayload } from '../auth/auth.types';
+import { CurrentPermissions } from '../auth/decorators/current-permissions.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -339,11 +340,17 @@ export class OrdersController {
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: AmendOrderDto,
+    @CurrentPermissions() permissions: string[],
   ) {
-    return this.requireAmend().preview(user, id, dto);
+    return this.requireAmend().preview(user, id, dto, permissions);
   }
 
-  /** Edita o pedido sem mesa ja enviado: o servidor decide o papel de cada praca. */
+  /**
+   * Edita o pedido sem mesa ja enviado: o servidor decide o papel de cada praca.
+   * Abre com `order.item.add`; quando a sacola nova RETIRA item, o servico exige
+   * tambem `order.item.cancel` (as permissoes vem de `@CurrentPermissions()`,
+   * porque o `JwtPayload` nao as carrega).
+   */
   @RequirePermissions('order.item.add')
   @RateLimitFailClosed()
   @RequireIdempotency(ORDER_IDEMPOTENCY.amend)
@@ -352,6 +359,7 @@ export class OrdersController {
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: AmendOrderDto,
+    @CurrentPermissions() permissions: string[],
     @Headers('idempotency-key') key?: string,
   ) {
     const amend = this.requireAmend();
@@ -361,7 +369,7 @@ export class OrdersController {
       request: { orderId: id, ...dto },
       resourceType: 'Order',
       resourceId: id,
-      handler: () => amend.amend(user, id, dto),
+      handler: () => amend.amend(user, id, dto, permissions),
     });
   }
 

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -27,6 +28,7 @@ import { StockService } from '../inventory/stock.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { orderRealtimeRef } from '../realtime/realtime-refs';
 import { DirectOrderService } from './direct-order.service';
+import { amendedCouponDiscount } from './order-amend-coupon';
 import {
   amendSignature,
   planOrderAmendment,
@@ -117,8 +119,26 @@ type PreparedLine = {
     quantity: number;
   }>;
   signature: string;
+  /**
+   * Quanto desta linha passou pela validacao da venda (`prepareLines`). So o
+   * que ENTRA e validado: o item que fica mantem preco e escolhas gravados,
+   * mesmo que o produto ou um sabor tenha sido pausado depois.
+   */
+  validatedQuantity: number;
+};
+type PlanLine = Pick<
+  PreparedLine,
+  'lineIndex' | 'productId' | 'quantity' | 'signature' | 'stationId'
+>;
+/** O cupom do link com o valor da sacola nova (`order-amend-coupon.ts`). */
+type CouponEdit = {
+  ticketId: string;
+  subtotalCents: number;
+  previousCents: number;
+  nextCents: number;
 };
 const AMEND_REASON = 'Pedido alterado';
+const ITEM_CANCEL_PERMISSION = 'order.item.cancel';
 
 function orderInclude() {
   return {
@@ -189,20 +209,38 @@ export class OrderAmendService {
     user: JwtPayload,
     orderId: string,
     input: AmendOrderInput,
+    permissions: readonly string[],
   ): Promise<AmendPreview> {
     const branchId = this.branchOf(user);
     const order = await this.load(this.prisma, user, branchId, orderId);
     await this.assertEditable(this.prisma, user, branchId, order);
     const requested = await this.prepare(user, branchId, order, input);
     const plan = this.plan(order, requested);
+    this.assertAdditionsValidated(plan, requested);
+    this.assertMayRemove(plan, permissions);
     this.assertRemovable(order, plan);
+    const coupon = plan.unchanged
+      ? null
+      : await this.couponAfterEdit(
+          this.prisma,
+          user,
+          branchId,
+          order,
+          requested,
+          plan,
+        );
     const names = await this.stationNames(this.prisma, user, branchId, plan);
-    return this.describe(order, requested, plan, names);
+    return this.describe(order, requested, plan, names, coupon);
   }
 
   // ---- edicao -----------------------------------------------------------
 
-  async amend(user: JwtPayload, orderId: string, input: AmendOrderInput) {
+  async amend(
+    user: JwtPayload,
+    orderId: string,
+    input: AmendOrderInput,
+    permissions: readonly string[],
+  ) {
     const branchId = this.branchOf(user);
     const snapshot = await this.load(this.prisma, user, branchId, orderId);
     await this.assertEditable(this.prisma, user, branchId, snapshot);
@@ -213,10 +251,21 @@ export class OrderAmendService {
       const order = await this.lockAndReload(tx, user, branchId, snapshot);
       await this.assertEditable(tx, user, branchId, order);
       const plan = this.plan(order, requested);
+      this.assertAdditionsValidated(plan, requested);
+      this.assertMayRemove(plan, permissions);
       this.assertRemovable(order, plan);
-      if (plan.unchanged) return { plan, preview: null, changed: false };
+      if (plan.unchanged)
+        return { plan, preview: null, changed: false, coupon: null };
+      const coupon = await this.couponAfterEdit(
+        tx,
+        user,
+        branchId,
+        order,
+        requested,
+        plan,
+      );
       const names = await this.stationNames(tx, user, branchId, plan);
-      const preview = this.describe(order, requested, plan, names);
+      const preview = this.describe(order, requested, plan, names, coupon);
       const now = new Date();
       const removed = order.items.filter((item) =>
         plan.removedItemIds.includes(item.id),
@@ -267,7 +316,7 @@ export class OrderAmendService {
       }
 
       // 5. Conta, pedido, entrega e ticket do link com o total novo.
-      const totals = await this.settle(tx, user, branchId, order);
+      const totals = await this.settle(tx, user, branchId, order, coupon);
 
       for (const item of removed) {
         await this.events.appendWithin(tx, {
@@ -342,7 +391,7 @@ export class OrderAmendService {
           createdBy: user.sub,
         });
       }
-      return { plan, preview, changed: true };
+      return { plan, preview, changed: true, coupon };
     });
 
     if (result.changed && result.preview) {
@@ -364,6 +413,14 @@ export class OrderAmendService {
           })),
           removed: result.plan.removedItemIds.length,
           added: result.plan.additions.length,
+          ...(result.coupon
+            ? {
+                couponDiscountCents: {
+                  before: result.coupon.previousCents,
+                  after: result.coupon.nextCents,
+                },
+              }
+            : {}),
         }),
       });
     }
@@ -638,36 +695,165 @@ export class OrderAmendService {
         quantity: modifier.quantity ?? 1,
       })),
     }));
-    const prepared = await this.directOrders.prepareLines(user, branchId, {
-      items: normalized,
-      brandId: order.brandId ?? undefined,
-    });
-    return normalized.map((item, lineIndex) => {
-      const product = prepared.productById.get(item.productId)!;
-      const chosen = prepared.resolvedByLine.get(lineIndex);
-      const stationId = prepared.streetSale
-        ? null
-        : prepared.stationIdOf(product);
+
+    /*
+     * SO O QUE ENTRA E VALIDADO (revisao do #506, 06/11/2026).
+     *
+     * O defeito: a sacola INTEIRA passava por `prepareLines` (produto ativo e
+     * disponivel, categoria, marca, sabor ativo, estoque). Um produto do
+     * pedido pausado ou desligado depois (as copias orfas da marca, um sabor
+     * que acabou) travava a edicao ate o operador tira-lo: por uma Coca a
+     * mais, o cliente perdia a pizza que ja estava no forno.
+     *
+     * Agora a primeira passada do plano, so com as assinaturas, diz o que e
+     * NOVO. So isso vai para `prepareLines`, na quantidade que entra. O item
+     * que fica mantem preco e escolhas gravados. Mais unidades do produto
+     * pausado continuam recusadas: elas sao venda nova.
+     */
+    const signatures = normalized.map((item) =>
+      amendSignature(item.productId, item.modifiers),
+    );
+    const firstPass = this.plan(
+      order,
+      normalized.map((item, lineIndex) => ({
+        lineIndex,
+        productId: item.productId,
+        quantity: item.quantity,
+        signature: signatures[lineIndex],
+        stationId: null,
+      })),
+    );
+    const entering = firstPass.additions;
+    const prepared =
+      entering.length > 0
+        ? await this.directOrders.prepareLines(user, branchId, {
+            items: entering.map((addition) => ({
+              ...normalized[addition.lineIndex],
+              quantity: addition.quantity,
+            })),
+            brandId: order.brandId ?? undefined,
+          })
+        : null;
+    const validated = new Map(
+      entering.map((addition, index) => [
+        addition.lineIndex,
+        { index, quantity: addition.quantity },
+      ]),
+    );
+    const currentBySignature = new Map<string, EditableItem>();
+    for (const item of order.items) {
+      if (item.status === OrderItemStatus.CANCELLED) continue;
+      const signature = this.itemSignature(item);
+      if (!currentBySignature.has(signature))
+        currentBySignature.set(signature, item);
+    }
+
+    return normalized.map((item, lineIndex): PreparedLine => {
+      const check = validated.get(lineIndex);
+      if (check && prepared) {
+        const product = prepared.productById.get(item.productId)!;
+        const chosen = prepared.resolvedByLine.get(check.index);
+        const stationId = prepared.streetSale
+          ? null
+          : prepared.stationIdOf(product);
+        return {
+          lineIndex,
+          productId: product.id,
+          name: product.name,
+          quantity: item.quantity,
+          stationId,
+          unitPriceCents: product.priceCents + (chosen?.extraCents ?? 0),
+          modifiers: chosen?.modifiers ?? [],
+          signature: amendSignature(
+            product.id,
+            (chosen?.modifiers ?? []).map((modifier) => ({
+              modifierId: modifier.modifierId,
+              quantity: modifier.quantity,
+            })),
+          ),
+          validatedQuantity: check.quantity,
+        };
+      }
+      // Linha que so mantem o que o pedido ja tem: os dados vem do item
+      // gravado. A assinatura e a mesma da primeira passada.
+      const kept = currentBySignature.get(signatures[lineIndex]);
+      if (!kept) throw this.changedWhileEditing();
       return {
         lineIndex,
-        productId: product.id,
-        name: product.name,
+        productId: kept.productId,
+        name: kept.product.name,
         quantity: item.quantity,
-        stationId,
-        unitPriceCents: product.priceCents + (chosen?.extraCents ?? 0),
-        modifiers: chosen?.modifiers ?? [],
-        signature: amendSignature(
-          product.id,
-          (chosen?.modifiers ?? []).map((modifier) => ({
-            modifierId: modifier.modifierId,
-            quantity: modifier.quantity,
-          })),
-        ),
+        stationId: kept.kitchenStationId,
+        unitPriceCents: kept.unitPriceCents,
+        modifiers: kept.modifiers.map((modifier) => ({
+          modifierId: modifier.modifierId,
+          groupName: modifier.groupNameSnapshot,
+          name: modifier.nameSnapshot,
+          priceCents: modifier.priceCents,
+          quantity: modifier.quantity,
+        })),
+        signature: signatures[lineIndex],
+        validatedQuantity: 0,
       };
     });
   }
 
-  private plan(order: EditableOrder, requested: PreparedLine[]): AmendPlan {
+  private itemSignature(item: EditableItem): string {
+    return amendSignature(
+      item.productId,
+      item.modifiers.map((modifier) => ({
+        modifierId: modifier.modifierId,
+        quantity: modifier.quantity,
+      })),
+    );
+  }
+
+  /**
+   * O plano dentro da transacao e refeito com o pedido travado. Se ele pedir
+   * para acrescentar algo que nao passou pela validacao (o pedido mudou entre
+   * a leitura e a trava), a edicao para: nada entra sem ser conferido.
+   */
+  private assertAdditionsValidated(
+    plan: AmendPlan,
+    requested: readonly PreparedLine[],
+  ) {
+    for (const addition of plan.additions) {
+      const line = requested[addition.lineIndex];
+      if (!line || line.validatedQuantity < addition.quantity)
+        throw this.changedWhileEditing();
+    }
+  }
+
+  private changedWhileEditing() {
+    return new ConflictException({
+      code: 'ORDER_EDIT_STALE',
+      message: 'O pedido mudou enquanto você editava: revise de novo.',
+    });
+  }
+
+  /**
+   * TIRAR ITEM E CANCELAR ITEM (revisao do #506). A rota abre com
+   * `order.item.add`; quando a sacola nova retira alguma coisa, vale tambem a
+   * permissao do cancelamento comum de item. As permissoes chegam por
+   * `@CurrentPermissions()`: o `JwtPayload` nao as carrega.
+   */
+  private assertMayRemove(plan: AmendPlan, permissions: readonly string[]) {
+    if (plan.removedItemIds.length === 0) return;
+    if (
+      Array.isArray(permissions) &&
+      permissions.includes(ITEM_CANCEL_PERMISSION)
+    )
+      return;
+    throw new ForbiddenException({
+      code: 'ORDER_EDIT_NEEDS_CANCEL',
+      message: 'Tirar item do pedido pede a permissão de cancelar item.',
+    });
+  }
+
+  private plan(
+    order: EditableOrder,
+    requested: readonly PlanLine[],
+  ): AmendPlan {
     return planOrderAmendment({
       current: order.items.map((item) => ({
         id: item.id,
@@ -675,13 +861,7 @@ export class OrderAmendService {
         quantity: item.quantity,
         status: item.status as AmendItemStatus,
         stationId: item.kitchenStationId,
-        signature: amendSignature(
-          item.productId,
-          item.modifiers.map((modifier) => ({
-            modifierId: modifier.modifierId,
-            quantity: modifier.quantity,
-          })),
-        ),
+        signature: this.itemSignature(item),
       })),
       requested: requested.map((line) => ({
         lineIndex: line.lineIndex,
@@ -705,6 +885,7 @@ export class OrderAmendService {
     requested: PreparedLine[],
     plan: AmendPlan,
     names: ReadonlyMap<string, string>,
+    coupon: CouponEdit | null,
   ): AmendPreview {
     const itemLine = (item: EditableItem): AmendPreviewLine => ({
       name: item.product.name,
@@ -764,27 +945,16 @@ export class OrderAmendService {
       requested[addition.lineIndex].stationId ? [] : [additionLine(index)],
     );
 
-    const active = order.items.filter(
-      (item) =>
-        item.status !== OrderItemStatus.CANCELLED &&
-        plan.keptItemIds.includes(item.id),
-    );
-    const keptCents = active.reduce(
-      (sum, item) => sum + item.unitPriceCents * item.quantity,
-      0,
-    );
-    const addedCents = plan.additions.reduce(
-      (sum, addition) =>
-        sum + requested[addition.lineIndex].unitPriceCents * addition.quantity,
-      0,
-    );
     const foodBefore = order.items
       .filter((item) => item.status !== OrderItemStatus.CANCELLED)
       .reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0);
+    const foodAfter = this.cartAfter(order, requested, plan).subtotalCents;
+    // O cupom percentual acompanha a sacola: a diferenca dele entra no total.
+    const discountDelta = coupon ? coupon.nextCents - coupon.previousCents : 0;
     const beforeCents = order.bill?.totalCents ?? order.totalCents;
     const afterCents = Math.max(
       0,
-      beforeCents - foodBefore + keptCents + addedCents,
+      beforeCents - foodBefore + foodAfter - discountDelta,
     );
     return {
       unchanged: plan.unchanged,
@@ -1072,6 +1242,7 @@ export class OrderAmendService {
     user: JwtPayload,
     branchId: string,
     order: EditableOrder,
+    coupon: CouponEdit | null,
   ) {
     const items = await tx.orderItem.findMany({
       where: {
@@ -1087,6 +1258,9 @@ export class OrderAmendService {
       (sum, item) => sum + item.unitPriceCents * item.quantity,
       0,
     );
+    // O cupom foi medido pela sacola do plano; a gravada precisa ser a mesma.
+    if (coupon && coupon.subtotalCents !== subtotalCents)
+      throw this.changedWhileEditing();
 
     let billTotalCents = order.totalCents;
     if (order.bill) {
@@ -1098,9 +1272,17 @@ export class OrderAmendService {
         (sum, line) => sum + line.totalCents,
         0,
       );
+      // A conta leva o desconto do cupom (e, se houver, o desconto manual do
+      // caixa por cima dele): so a parte do cupom muda.
+      const billDiscountCents = coupon
+        ? Math.max(
+            0,
+            order.bill.discountCents - coupon.previousCents + coupon.nextCents,
+          )
+        : order.bill.discountCents;
       billTotalCents = Math.max(
         0,
-        billSubtotal + order.bill.serviceFeeCents - order.bill.discountCents,
+        billSubtotal + order.bill.serviceFeeCents - billDiscountCents,
       );
       const updated = await tx.bill.updateMany({
         where: {
@@ -1110,7 +1292,11 @@ export class OrderAmendService {
           paidCents: 0,
           status: { in: [BillStatus.OPEN, BillStatus.PAYMENT_REQUESTED] },
         },
-        data: { subtotalCents: billSubtotal, totalCents: billTotalCents },
+        data: {
+          subtotalCents: billSubtotal,
+          totalCents: billTotalCents,
+          ...(coupon ? { discountCents: billDiscountCents } : {}),
+        },
       });
       if (updated.count !== 1) throw this.billHasPayment();
     }
@@ -1159,9 +1345,13 @@ export class OrderAmendService {
       if (ticket) {
         // O cliente acompanha o pedido pelo instantaneo do ticket, e a via do
         // entregador cobra pelo total dele: os dois precisam do pedido novo.
+        const discountCents =
+          coupon && coupon.ticketId === ticket.id
+            ? coupon.nextCents
+            : ticket.discountCents;
         const total = Math.max(
           0,
-          subtotalCents + ticket.deliveryFeeCents - ticket.discountCents,
+          subtotalCents + ticket.deliveryFeeCents - discountCents,
         );
         let cashChangeCents: number | null = null;
         if (
@@ -1180,6 +1370,7 @@ export class OrderAmendService {
           where: { id: ticket.id, tenantId: user.tenantId, branchId },
           data: {
             subtotalCents,
+            discountCents,
             totalCents: total,
             ...(ticket.paymentIntent === 'CASH_ON_DELIVERY'
               ? { cashChangeCents }
@@ -1203,6 +1394,125 @@ export class OrderAmendService {
       }
     }
     return { status, billTotalCents };
+  }
+
+  /** A sacola depois da edicao: o que fica mais o que entra. */
+  private cartAfter(
+    order: EditableOrder,
+    requested: readonly PreparedLine[],
+    plan: AmendPlan,
+  ): { subtotalCents: number; productIds: string[] } {
+    const kept = order.items.filter(
+      (item) =>
+        item.status !== OrderItemStatus.CANCELLED &&
+        plan.keptItemIds.includes(item.id),
+    );
+    const subtotalCents =
+      kept.reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0) +
+      plan.additions.reduce(
+        (sum, addition) =>
+          sum +
+          requested[addition.lineIndex].unitPriceCents * addition.quantity,
+        0,
+      );
+    const productIds = [
+      ...new Set([
+        ...kept.map((item) => item.productId),
+        ...plan.additions.map(
+          (addition) => requested[addition.lineIndex].productId,
+        ),
+      ]),
+    ];
+    return { subtotalCents, productIds };
+  }
+
+  /**
+   * O CUPOM DO LINK SEGUE A REGRA DELE (revisao do #506, 06/11/2026).
+   *
+   * O defeito: `settle` mantinha o `discountCents` do ticket e da conta. Com o
+   * BEMVINDO10 (10%), tirar item dava mais de 10% e por item dava menos. Agora
+   * o valor sai de `amendedCouponDiscount`, com a conta da criacao, e o piso do
+   * cupom recusa a edicao com uma frase. Pedido sem cupom: nada muda.
+   */
+  private async couponAfterEdit(
+    reader: Prisma.TransactionClient | PrismaService,
+    user: JwtPayload,
+    branchId: string,
+    order: EditableOrder,
+    requested: readonly PreparedLine[],
+    plan: AmendPlan,
+  ): Promise<CouponEdit | null> {
+    if (order.origin !== OrderOrigin.PUBLIC_LINK) return null;
+    const ticket = await reader.publicOrderTicket.findFirst({
+      where: { tenantId: user.tenantId, branchId, orderId: order.id },
+      select: {
+        id: true,
+        couponId: true,
+        discountCents: true,
+        deliveryFeeCents: true,
+      },
+    });
+    if (!ticket?.couponId) return null;
+    // Sem filtro de `active`: o cupom ja foi debitado neste pedido. Desligar
+    // a promocao depois nao tira o desconto de quem ja pediu.
+    const coupon = await reader.coupon.findFirst({
+      where: { id: ticket.couponId, tenantId: user.tenantId, branchId },
+      select: {
+        code: true,
+        type: true,
+        percentOff: true,
+        amountOffCents: true,
+        minSubtotalCents: true,
+        rewardProductId: true,
+      },
+    });
+    if (!coupon) return null;
+    const cart = this.cartAfter(order, requested, plan);
+
+    // Brinde: o teto e o preco do produto (ou da copia dele na marca) que
+    // segue no pedido, como em `CouponsService.rewardCeiling`, mas sem exigir
+    // que esteja ativo: o item que fica nao e revalidado.
+    let rewardCeilingCents: number | null | undefined;
+    if (coupon.rewardProductId) {
+      const reward = cart.productIds.length
+        ? await reader.product.findFirst({
+            where: {
+              tenantId: user.tenantId,
+              branchId,
+              id: { in: cart.productIds },
+              OR: [
+                { id: coupon.rewardProductId },
+                { sourceProductId: coupon.rewardProductId },
+              ],
+            },
+            select: { priceCents: true },
+          })
+        : null;
+      rewardCeilingCents = reward ? reward.priceCents : null;
+    }
+
+    const outcome = amendedCouponDiscount({
+      coupon,
+      previousDiscountCents: ticket.discountCents,
+      subtotalCents: cart.subtotalCents,
+      deliveryFeeCents: ticket.deliveryFeeCents,
+      rewardCeilingCents,
+    });
+    if (!outcome.ok) {
+      throw new ConflictException({
+        code: 'ORDER_EDIT_COUPON',
+        message:
+          outcome.reason === 'BELOW_MINIMUM'
+            ? `O cupom ${coupon.code} vale a partir de ${money(outcome.minSubtotalCents)}: o pedido ficaria em ${money(cart.subtotalCents)}.`
+            : `O cupom ${coupon.code} é o brinde de um item que saiu: mantenha o item no pedido.`,
+      });
+    }
+    return {
+      ticketId: ticket.id,
+      subtotalCents: cart.subtotalCents,
+      previousCents: ticket.discountCents,
+      nextCents: outcome.discountCents,
+    };
   }
 
   /** A mesma regra de `KitchenService.recalculateOrderStatus`. */

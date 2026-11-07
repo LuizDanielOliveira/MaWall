@@ -27,6 +27,11 @@ import { OrdersService } from './orders.service';
 
 jest.setTimeout(60_000);
 
+/** O gerente: acrescenta e retira. */
+const PODE_TUDO = ['order.item.add', 'order.item.cancel'];
+/** Cargo personalizado que so acrescenta. */
+const SO_ACRESCENTA = ['order.item.add'];
+
 /**
  * EDITAR E CANCELAR O PEDIDO JA FEITO — CONTRA O BANCO (06/11/2026).
  *
@@ -217,6 +222,8 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
       await prismaControl.eventStoreEntry.deleteMany({ where: dono });
       await prismaControl.stockMovement.deleteMany({ where: dono });
       await prismaControl.deliveryOrder.deleteMany({ where: dono });
+      await prismaControl.publicOrderTicket.deleteMany({ where: dono });
+      await prismaControl.coupon.deleteMany({ where: dono });
       await prismaControl.order.deleteMany({ where: dono });
       await prismaControl.customer.deleteMany({ where: dono });
       await prismaControl.recipeItem.deleteMany({ where: dono });
@@ -288,12 +295,17 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
       ]);
       expect(await estoque()).toBe(9);
 
-      const preview = await amend.preview(operador(), orderId, {
-        items: [
-          { productId: portuguesa, quantity: 1 },
-          { productId: coca, quantity: 1 },
-        ],
-      });
+      const preview = await amend.preview(
+        operador(),
+        orderId,
+        {
+          items: [
+            { productId: portuguesa, quantity: 1 },
+            { productId: coca, quantity: 1 },
+          ],
+        },
+        PODE_TUDO,
+      );
       expect(preview).toMatchObject({
         unchanged: false,
         beforeCents: 5_500,
@@ -307,12 +319,17 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
         ],
       });
 
-      await amend.amend(operador(), orderId, {
-        items: [
-          { productId: portuguesa, quantity: 1 },
-          { productId: coca, quantity: 1 },
-        ],
-      });
+      await amend.amend(
+        operador(),
+        orderId,
+        {
+          items: [
+            { productId: portuguesa, quantity: 1 },
+            { productId: coca, quantity: 1 },
+          ],
+        },
+        PODE_TUDO,
+      );
 
       const order = await lido(orderId);
       const ativos = order.items.filter(
@@ -360,12 +377,17 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
         }),
       );
 
-      await amend.amend(operador(), orderId, {
-        items: [
-          { productId: calzone, quantity: 1 },
-          { productId: portuguesa, quantity: 1 },
-        ],
-      });
+      await amend.amend(
+        operador(),
+        orderId,
+        {
+          items: [
+            { productId: calzone, quantity: 1 },
+            { productId: portuguesa, quantity: 1 },
+          ],
+        },
+        PODE_TUDO,
+      );
 
       const order = await lido(orderId);
       // O lote da alteracao nasce no MESMO instante: a ordem entre o aviso e o
@@ -479,12 +501,17 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
         }),
       );
 
-      await amend.amend(operador(), orderId, {
-        items: [
-          { productId: coca, quantity: 1 },
-          { productId: guarana, quantity: 2 },
-        ],
-      });
+      await amend.amend(
+        operador(),
+        orderId,
+        {
+          items: [
+            { productId: coca, quantity: 1 },
+            { productId: guarana, quantity: 2 },
+          ],
+        },
+        PODE_TUDO,
+      );
       const corrida = await tenantFixture.runInTenant(() =>
         prismaControl.deliveryOrder.findFirstOrThrow({
           where: { tenantId, branchId, id: deliveryId },
@@ -519,9 +546,14 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
         }),
       );
       await expect(
-        amend.amend(operador(), orderId, {
-          items: [{ productId: coca, quantity: 1 }],
-        }),
+        amend.amend(
+          operador(),
+          orderId,
+          {
+            items: [{ productId: coca, quantity: 1 }],
+          },
+          PODE_TUDO,
+        ),
       ).rejects.toMatchObject({
         response: { code: 'ORDER_EDIT_DELIVERY_LEFT' },
       });
@@ -542,9 +574,14 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
         }),
       );
       await expect(
-        amend.amend(operador(), orderId, {
-          items: [{ productId: calabresa, quantity: 1 }],
-        }),
+        amend.amend(
+          operador(),
+          orderId,
+          {
+            items: [{ productId: calabresa, quantity: 1 }],
+          },
+          PODE_TUDO,
+        ),
       ).rejects.toMatchObject({
         response: { code: 'ORDER_EDIT_ITEM_DELIVERED' },
       });
@@ -557,13 +594,18 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
         }),
       );
       await expect(
-        amend.amend(operador(), orderId, {
-          items: [
-            { productId: calabresa, quantity: 1 },
-            { productId: coca, quantity: 1 },
-            { productId: guarana, quantity: 1 },
-          ],
-        }),
+        amend.amend(
+          operador(),
+          orderId,
+          {
+            items: [
+              { productId: calabresa, quantity: 1 },
+              { productId: coca, quantity: 1 },
+              { productId: guarana, quantity: 1 },
+            ],
+          },
+          PODE_TUDO,
+        ),
       ).rejects.toMatchObject({ response: { code: 'BILL_HAS_PAYMENT' } });
       const after = await lido(orderId);
       expect(after.items).toHaveLength(2);
@@ -571,12 +613,288 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
     },
   );
 
+  ti(
+    'produto do pedido desligado depois: o que fica nao e revalidado, o que entra e',
+    async () => {
+      const orderId = await vender([{ productId: calabresa, quantity: 2 }]);
+      // O dono desliga a copia orfa e muda o preco depois do pedido.
+      await tenantFixture.runInTenant(() =>
+        prismaControl.product.updateMany({
+          where: { tenantId, branchId, id: calabresa },
+          data: { isActive: false, priceCents: 9_999 },
+        }),
+      );
+
+      const preview = await amend.preview(
+        operador(),
+        orderId,
+        {
+          items: [
+            { productId: calabresa, quantity: 2 },
+            { productId: coca, quantity: 1 },
+          ],
+        },
+        PODE_TUDO,
+      );
+      expect(preview).toMatchObject({
+        beforeCents: 9_000,
+        afterCents: 10_000,
+        papers: [
+          {
+            stationName: 'Bar',
+            kind: 'ADDITION',
+            lines: [{ name: 'Coca-Cola', quantity: 1 }],
+          },
+        ],
+      });
+      await amend.amend(
+        operador(),
+        orderId,
+        {
+          items: [
+            { productId: calabresa, quantity: 2 },
+            { productId: coca, quantity: 1 },
+          ],
+        },
+        PODE_TUDO,
+      );
+      const order = await lido(orderId);
+      const calabresas = order.items.filter(
+        (item) => item.productId === calabresa,
+      );
+      // A calabresa fica com o preco gravado, sem refazer comanda.
+      expect(
+        calabresas.map((item) => [item.status, item.unitPriceCents]),
+      ).toEqual([[OrderItemStatus.IN_PREPARATION, 4_500]]);
+      expect(order.bill!.totalCents).toBe(10_000);
+      expect(
+        order.kitchenTickets.filter(
+          (ticket) => ticket.kitchenStationId === cozinha,
+        ),
+      ).toHaveLength(1);
+
+      // Mais uma unidade da calabresa desligada e venda nova: recusa.
+      await expect(
+        amend.amend(
+          operador(),
+          orderId,
+          {
+            items: [
+              { productId: calabresa, quantity: 3 },
+              { productId: coca, quantity: 1 },
+            ],
+          },
+          PODE_TUDO,
+        ),
+      ).rejects.toThrow(/não existem/);
+      const depois = await lido(orderId);
+      expect(depois.items).toHaveLength(order.items.length);
+    },
+  );
+
+  ti('cargo que so acrescenta: pode por item, nao pode tirar', async () => {
+    const orderId = await vender([
+      { productId: calabresa, quantity: 1 },
+      { productId: coca, quantity: 1 },
+    ]);
+    const before = await lido(orderId);
+    await expect(
+      amend.preview(
+        operador(),
+        orderId,
+        { items: [{ productId: calabresa, quantity: 1 }] },
+        SO_ACRESCENTA,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'ORDER_EDIT_NEEDS_CANCEL' },
+    });
+    await expect(
+      amend.amend(
+        operador(),
+        orderId,
+        {
+          items: [
+            { productId: calabresa, quantity: 1 },
+            { productId: guarana, quantity: 1 },
+          ],
+        },
+        SO_ACRESCENTA,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'ORDER_EDIT_NEEDS_CANCEL' },
+    });
+    const intacto = await lido(orderId);
+    expect(intacto.items).toHaveLength(before.items.length);
+    expect(intacto.kitchenTickets).toHaveLength(before.kitchenTickets.length);
+
+    // So acrescentar passa com `order.item.add`.
+    await amend.amend(
+      operador(),
+      orderId,
+      {
+        items: [
+          { productId: calabresa, quantity: 1 },
+          { productId: coca, quantity: 1 },
+          { productId: guarana, quantity: 1 },
+        ],
+      },
+      SO_ACRESCENTA,
+    );
+    const depois = await lido(orderId);
+    expect(depois.bill!.totalCents).toBe(6_400);
+  });
+
+  ti(
+    'cupom percentual do link acompanha a sacola; abaixo do piso recusa',
+    async () => {
+      const cupom = randomUUID();
+      await tenantFixture.runInTenant(() =>
+        prismaControl.coupon.create({
+          data: {
+            id: cupom,
+            tenantId,
+            branchId,
+            code: 'BEMVINDO10',
+            type: 'PERCENT',
+            percentOff: 10,
+            minSubtotalCents: 5_000,
+          },
+        }),
+      );
+      // Pedido do link: 45,00 + 50,00 = 95,00, com 10% = 9,50 de desconto.
+      const orderId = await vender(
+        [
+          { productId: calabresa, quantity: 1 },
+          { productId: portuguesa, quantity: 1 },
+        ],
+        { origin: 'PUBLIC_LINK', discountCents: 950 },
+      );
+      const ticketId = randomUUID();
+      await tenantFixture.runInTenant(() =>
+        prismaControl.publicOrderTicket.create({
+          data: {
+            id: ticketId,
+            tenantId,
+            branchId,
+            clientRequestId: randomUUID(),
+            trackingTokenHash: randomUUID(),
+            channel: OrderChannel.TAKEAWAY,
+            customerName: 'Mariana',
+            customerPhone: '5515998123344',
+            paymentIntent: 'CASH_ON_DELIVERY',
+            itemsSnapshot: [],
+            subtotalCents: 9_500,
+            discountCents: 950,
+            couponId: cupom,
+            totalCents: 8_550,
+            menuEtag: 'teste',
+            sourceIpHash: 'teste',
+            expiresAt: new Date(Date.now() + 3_600_000),
+            status: 'ACCEPTED',
+            orderId,
+          },
+        }),
+      );
+      const before = await lido(orderId);
+      expect(before.bill!.totalCents).toBe(8_550);
+
+      // Acrescentar: 95,00 + 9,00 = 104,00, e o desconto vira 10,40.
+      const preview = await amend.preview(
+        operador(),
+        orderId,
+        {
+          items: [
+            { productId: calabresa, quantity: 1 },
+            { productId: portuguesa, quantity: 1 },
+            { productId: guarana, quantity: 1 },
+          ],
+        },
+        PODE_TUDO,
+      );
+      expect(preview).toMatchObject({ beforeCents: 8_550, afterCents: 9_360 });
+      await amend.amend(
+        operador(),
+        orderId,
+        {
+          items: [
+            { productId: calabresa, quantity: 1 },
+            { productId: portuguesa, quantity: 1 },
+            { productId: guarana, quantity: 1 },
+          ],
+        },
+        PODE_TUDO,
+      );
+      const ticket = () =>
+        tenantFixture.runInTenant(() =>
+          prismaControl.publicOrderTicket.findFirstOrThrow({
+            where: { tenantId, branchId, id: ticketId },
+          }),
+        );
+      let order = await lido(orderId);
+      expect([order.bill!.discountCents, order.bill!.totalCents]).toEqual([
+        1_040, 9_360,
+      ]);
+      expect(await ticket()).toMatchObject({
+        subtotalCents: 10_400,
+        discountCents: 1_040,
+        totalCents: 9_360,
+      });
+
+      // Tirar a portuguesa e por um calzone: 45 + 9 + 30 = 84,00 -> 8,40.
+      await amend.amend(
+        operador(),
+        orderId,
+        {
+          items: [
+            { productId: calabresa, quantity: 1 },
+            { productId: guarana, quantity: 1 },
+            { productId: calzone, quantity: 1 },
+          ],
+        },
+        PODE_TUDO,
+      );
+      order = await lido(orderId);
+      expect([order.bill!.discountCents, order.bill!.totalCents]).toEqual([
+        840, 7_560,
+      ]);
+      expect(order.totalCents).toBe(7_560);
+      expect(await ticket()).toMatchObject({
+        discountCents: 840,
+        totalCents: 7_560,
+      });
+
+      // So a calabresa (45,00) fica abaixo do piso de 50,00: recusa, nada muda.
+      await expect(
+        amend.amend(
+          operador(),
+          orderId,
+          { items: [{ productId: calabresa, quantity: 1 }] },
+          PODE_TUDO,
+        ),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'ORDER_EDIT_COUPON',
+          message:
+            'O cupom BEMVINDO10 vale a partir de R$ 50,00: o pedido ficaria em R$ 45,00.',
+        },
+      });
+      const intacto = await lido(orderId);
+      expect(intacto.bill!.totalCents).toBe(7_560);
+      expect((await ticket()).discountCents).toBe(840);
+    },
+  );
+
   ti('mesma sacola nao grava nada', async () => {
     const orderId = await vender([{ productId: calabresa, quantity: 1 }]);
     const before = await lido(orderId);
-    await amend.amend(operador(), orderId, {
-      items: [{ productId: calabresa, quantity: 1 }],
-    });
+    await amend.amend(
+      operador(),
+      orderId,
+      {
+        items: [{ productId: calabresa, quantity: 1 }],
+      },
+      PODE_TUDO,
+    );
     const after = await lido(orderId);
     expect(after.kitchenTickets).toHaveLength(before.kitchenTickets.length);
     expect(after.items).toHaveLength(1);
@@ -624,7 +942,7 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
             label: 'Rua Humberto de Campos, 210',
             lat: -23.49,
             lng: -47.45,
-          }),
+          }) as unknown,
         }),
       ]);
       const porNome = await tenantFixture.runInTenant(() =>
