@@ -13,7 +13,13 @@ import {
 } from "./documents.utils";
 import { CourierSlipBlock } from "./CourierSlipBlock";
 
-/** Comanda da cozinha ou do bar — sem preco, foco no preparo. */
+/**
+ * Comanda da cozinha ou do bar, NA MESMA ORDEM DA TERMICA (06/11/2026):
+ * para quem (atendimento, codigo e CLIENTE), quando, de onde veio,
+ * observacoes, itens, valores e pagamento, entrega e a hora da impressao.
+ * Antes a versao do navegador era uma lista de campos em outra ordem, e o
+ * dono, ao reimprimir pelo Windows, recebeu "uma comanda diferente".
+ */
 export function TicketDocument({
   envelope,
 }: {
@@ -23,132 +29,126 @@ export function TicketDocument({
   const d = envelope.data;
   const tz = envelope.branch.timezone;
   const channel = d.channel ?? null;
-  // Retirada/entrega sem mesa: o servidor preenche `table` com o proprio
-  // codigo do pedido, e a comanda imprimia "Mesa #R-58D3B9" logo acima de
-  // "Pedido #R-58D3B9". O "Atendimento" ja diz Retirada/Entrega (o ESC/POS
-  // faz o mesmo). "Sem mesa" do recibo de balcao continua aparecendo.
-  const showTable =
-    Boolean(channel) ||
-    !d.channelType ||
-    d.channelType === "DINE_IN" ||
-    d.table !== d.orderCode;
+  // Mesa (ou documento antigo sem atendimento): o titulo e a mesa. Retirada,
+  // balcao e entrega: o titulo e o atendimento e o codigo do pedido, nunca
+  // "Mesa #R-58D3B9" (o servidor preenche `table` com o codigo).
+  const isTable = !channel && (!d.channelType || d.channelType === "DINE_IN");
+  const service = d.channelType ? serviceLabel(t, d.channelType) : null;
 
   return (
     <div className="doc-body doc-ticket">
-      <dl className="doc-meta">
-        {showTable && (
-          <div>
-            {/* Pedido de canal: o rotulo grande e o numero do app ("iFood #1234"),
-              nunca "Mesa 1234" — e por ele que o entregador e o cliente
-              chamam o pedido. */}
-            <dt>
-              {channel
-                ? t("documents.ticket.channel.provider", {
-                    provider: providerLabel(channel.provider),
-                  })
-                : t("documents.ticket.table")}
-            </dt>
-            <dd>
-              {channel ? (
-                <span className="doc-ticket-channel-code">
-                  #{channel.displayId ?? d.table}
-                </span>
-              ) : (
-                d.table
-              )}
-            </dd>
+      {/* 1. PARA QUEM. Pedido de canal: o rotulo grande e o numero do app
+          ("iFood #1234"), nunca "Mesa 1234". */}
+      <section className="doc-ticket-who">
+        {isTable && service && <p className="doc-ticket-service">{service}</p>}
+        <p className="doc-ticket-big">
+          {channel
+            ? t("documents.ticket.channel.provider", {
+                provider: providerLabel(channel.provider),
+              })
+            : !isTable
+              ? service
+              : t("documents.ticket.table")}
+        </p>
+        <p className="doc-ticket-big">
+          {channel ? (
+            <span className="doc-ticket-channel-code">
+              #{channel.displayId ?? d.table}
+            </span>
+          ) : isTable ? (
+            d.table
+          ) : (
+            d.orderCode
+          )}
+        </p>
+      </section>
+
+      {d.customerName && !channel && (
+        <section className="doc-ticket-customer">
+          <p className="doc-section-title">
+            {t("documents.ticket.customerTitle")}
+          </p>
+          <p className="doc-ticket-big doc-ticket-customer-name">
+            {d.customerName}
+          </p>
+          {d.customerPhone && (
+            <p className="doc-strong">
+              {t("documents.ticket.customerPhone", { phone: d.customerPhone })}
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* 2. QUANDO: o agendado e o pedido que NAO e para agora; o prazo e o
+          que o cliente recebeu como promessa. */}
+      <section className="doc-ticket-when-block">
+        {d.scheduledFor && (
+          <p className="doc-ticket-when doc-ticket-when--scheduled">
+            {t("documents.ticket.scheduled", {
+              time: formatDateTime(d.scheduledFor, tz),
+            })}
+          </p>
+        )}
+        <div className="doc-ticket-charge-row">
+          <span>{t("documents.ticket.orderedAt")}</span>
+          <span>{formatDateTime(d.sentAt, tz)}</span>
+        </div>
+        {d.promisedBy && !d.scheduledFor && (
+          <div className="doc-ticket-charge-row doc-strong">
+            <span>{t("documents.ticket.promisedByLabel")}</span>
+            <span>{formatDateTime(d.promisedBy, tz)}</span>
           </div>
         )}
-        <div>
-          <dt>{t("documents.ticket.order")}</dt>
-          <dd>{d.orderCode}</dd>
+      </section>
+
+      {/* De onde veio (menor). */}
+      <section className="doc-ticket-info">
+        <div className="doc-ticket-charge-row">
+          <span>{t("documents.ticket.placeLine", { station: d.station })}</span>
+          <span>{d.ticketCode}</span>
         </div>
-        {d.billCode && (
-          <div>
-            <dt>{t("documents.ticket.bill")}</dt>
-            <dd>{d.billCode}</dd>
+        {isTable && (
+          <div className="doc-ticket-charge-row">
+            <span>{t("documents.ticket.order")}</span>
+            <span>{d.orderCode}</span>
           </div>
         )}
         {d.origin && (
-          <div>
-            <dt>{t("documents.ticket.origin")}</dt>
-            <dd>
-              {t(
+          <p>
+            {t("documents.ticket.originLine", {
+              origin: t(
                 d.origin === "IFOOD"
                   ? "documents.ticket.originIfood"
                   : d.origin === "PUBLIC_LINK"
                     ? "documents.ticket.originPublicLink"
                     : "documents.ticket.originInternal",
-              )}
-            </dd>
-          </div>
+              ),
+            })}
+          </p>
         )}
-        {d.channelType && (
-          <div>
-            <dt>{t("documents.ticket.service")}</dt>
-            <dd>
-              {t(
-                d.channelType === "DELIVERY"
-                  ? "documents.ticket.serviceDelivery"
-                  : d.channelType === "TAKEAWAY"
-                    ? "documents.ticket.serviceTakeaway"
-                    : d.channelType === "COUNTER"
-                      ? "documents.ticket.serviceCounter"
-                      : "documents.ticket.serviceDineIn",
-              )}
-            </dd>
-          </div>
+        {d.billCode && (
+          <p>{t("documents.ticket.billLine", { code: d.billCode })}</p>
         )}
-        {d.customerName && !channel?.customerName && (
-          <div>
-            <dt>{t("documents.ticket.channel.customer")}</dt>
-            <dd>{d.customerName}</dd>
-          </div>
-        )}
-        <div>
-          <dt>{t("documents.ticket.ticket")}</dt>
-          <dd>{d.ticketCode}</dd>
-        </div>
-        <div>
-          <dt>{t("documents.ticket.station")}</dt>
-          <dd>{d.station}</dd>
-        </div>
-        <div>
-          <dt>{t("documents.ticket.sentAt")}</dt>
-          <dd>{formatDateTime(d.sentAt, tz)}</dd>
-        </div>
         {d.attendant && (
-          <div>
-            <dt>{t("documents.ticket.attendant")}</dt>
-            <dd>{d.attendant}</dd>
-          </div>
+          <p>
+            {t("documents.ticket.attendant")}: {d.attendant}
+          </p>
         )}
-      </dl>
-
-      {/* QUANDO: o agendado e o pedido que NAO e para agora; o prazo e o que
-          o cliente recebeu como promessa. O mesmo bloco da termica. */}
-      {d.scheduledFor ? (
-        <p className="doc-ticket-when doc-ticket-when--scheduled">
-          {t("documents.ticket.scheduled", {
-            time: formatDateTime(d.scheduledFor, tz),
-          })}
-        </p>
-      ) : d.promisedBy ? (
-        <p className="doc-ticket-when">
-          {t("documents.ticket.promisedBy", {
-            time: formatDateTime(d.promisedBy, tz),
-          })}
-        </p>
-      ) : null}
+      </section>
 
       {d.orderNotes && (
-        <p className="doc-ticket-note">
-          {t("documents.ticket.orderNotes", { notes: d.orderNotes })}
-        </p>
+        <section className="doc-ticket-order-notes">
+          <p className="doc-section-title">
+            {t("documents.ticket.orderNotesTitle")}
+          </p>
+          <p className="doc-ticket-note doc-strong">{d.orderNotes}</p>
+        </section>
       )}
 
-      <hr className="doc-rule" />
-
+      {/* 3. O QUE. */}
+      <p className="doc-section-title">
+        {t("documents.ticket.itemsTitle", { count: d.itemCount })}
+      </p>
       <ul className="doc-ticket-items">
         {d.items.map((item, index) => (
           <li key={index}>
@@ -211,6 +211,12 @@ export function TicketDocument({
       )}
 
       {channel && <TicketChannelBlock channel={channel} timezone={tz} />}
+
+      <p className="doc-ticket-printed">
+        {t("documents.ticket.printedAt", {
+          time: formatDateTime(envelope.issuedAt, tz),
+        })}
+      </p>
 
       {d.courier && <CourierSlipBlock slip={d.courier} />}
     </div>
@@ -353,6 +359,21 @@ function flavorTitle(
       ? "documents.ticket.flavorsManyEach"
       : "documents.ticket.flavorsManyOne",
     { count },
+  );
+}
+
+function serviceLabel(
+  t: (key: string, options?: Record<string, unknown>) => string,
+  channelType: NonNullable<TicketDocumentData["channelType"]>,
+) {
+  return t(
+    channelType === "DELIVERY"
+      ? "documents.ticket.serviceDelivery"
+      : channelType === "TAKEAWAY"
+        ? "documents.ticket.serviceTakeaway"
+        : channelType === "COUNTER"
+          ? "documents.ticket.serviceCounter"
+          : "documents.ticket.serviceDineIn",
   );
 }
 

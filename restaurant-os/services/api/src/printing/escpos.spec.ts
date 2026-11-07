@@ -693,7 +693,21 @@ describe('comanda: pizza meio a meio, agendado e prazo', () => {
     expect(text).toMatch(/Prazo do cliente\s+06\/11, 17:54/);
     expect(text).toMatch(/Impresso em\s+06\/11, 17:15/);
     expect(text).toContain('RETIRADA');
-    expect(text).toContain('Luiz');
+    // Faixa CLIENTE e o nome em maiusculas: no papel antigo o "luiz" em
+    // minusculas parecia parte do codigo do pedido.
+    expect(text).toContain('CLIENTE');
+    expect(text).toContain('LUIZ');
+  });
+
+  it('cliente em faixa propria, MAIUSCULAS em letra dupla e o telefone', () => {
+    const bytes = renderEnvelopeToEscPos(
+      envelope({ customerName: 'eloá', customerPhone: '(15) 99812-3344' }),
+    );
+    const text = Buffer.from(bytes).toString('latin1');
+    expect(text).toContain('CLIENTE');
+    // Letra dupla (GS ! 0x11) logo antes do nome, em maiusculas.
+    expect(text).toContain(`\x1d!\x11\x1bE\x01${latin('ELOÁ')}`);
+    expect(text).toMatch(/Telefone\s+\(15\) 99812-3344/);
   });
 
   it('o agendado do cardapio digital ganha faixa e a hora combinada grande', () => {

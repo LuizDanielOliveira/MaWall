@@ -100,6 +100,59 @@ test("manual service receipt maps its author and cashier destination without inv
   delete document.data.station;
   const ui = await mount(OrderReceiptDocument, { envelope: document });
   context.after(() => ui.unmount());
-  for (const text of ["CXP-53", "Bruno", "Caixa", "Sem mesa", "Balcão", "Embalagem adicional"]) assert.ok(ui.element.textContent.includes(text), text);
+  // Mesma ordem da termica (06/11/2026): balcao abre com "Balcao" e o codigo
+  // do pedido, sem a linha "Sem mesa" que o papel termico nunca teve.
+  for (const text of ["CXP-53", "Bruno", "Caixa", "Balcão", "P-53", "Embalagem adicional"]) assert.ok(ui.element.textContent.includes(text), text);
+  assert.equal(ui.element.textContent.includes("Sem mesa"), false);
   assert.equal(ui.element.textContent.includes("Cozinha"), false);
+});
+
+test("retirada no navegador segue a ordem da termica: para quem, CLIENTE, quando, itens, valores", async (context) => {
+  const ui = await mount(TicketDocument, {
+    envelope: {
+      ...envelope({
+        origin: "INTERNAL",
+        channelType: "TAKEAWAY",
+        table: "#R-95D2E0",
+        orderCode: "#R-95D2E0",
+        customerName: "eloa",
+        customerPhone: "(15) 99812-3344",
+        promisedBy: "2026-11-06T23:27:00Z",
+        orderNotes: "sem katchup",
+        items: [{ quantity: 1, name: "Combo X-Burguer", modifiers: [], notes: null, totalCents: 3790 }],
+        charge: {
+          kind: "FULL",
+          orderItemCount: 1,
+          otherTicketItems: 0,
+          subtotalCents: 3790,
+          extras: [],
+          discountCents: 0,
+          discountLabel: null,
+          totalCents: 3790,
+          paidCents: 0,
+          dueCents: 3790,
+          status: "TO_CHARGE",
+          paidLabel: null,
+          paidMethods: [],
+          method: "UNKNOWN",
+          cashTenderedCents: null,
+          cashChangeCents: null,
+        },
+      }),
+      issuedAt: "2026-11-06T22:48:00Z",
+    },
+  });
+  context.after(() => ui.unmount());
+  const text = ui.element.textContent;
+  const order = ["Retirada", "#R-95D2E0", "Cliente", "eloa", "Telefone: (15) 99812-3344", "Pedido feito", "Prazo do cliente", "Praça: Bar principal", "Observações do pedido", "Combo X-Burguer", "Valores e pagamento", "COBRAR 3790", "Impresso em"];
+  let cursor = -1;
+  for (const piece of order) {
+    const at = text.indexOf(piece, cursor + 1);
+    assert.ok(at > cursor, `${piece} fora de ordem`);
+    cursor = at;
+  }
+  const name = ui.element.querySelector(".doc-ticket-customer-name");
+  assert.equal(name?.textContent, "eloa");
+  // Retirada nao vira "Mesa #R-95D2E0".
+  assert.equal(text.includes("Mesa"), false);
 });
