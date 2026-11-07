@@ -49,6 +49,36 @@ const CP860: Record<string, number> = {
   '°': 0xa7,
 };
 
+/**
+ * SINAIS TIPOGRAFICOS QUE O CP860 NAO TEM (06/11/2026). O endereco do
+ * cardapio digital chega como "Rua Jorge Occol, 380 · Casa B18 · Jardim
+ * Flamboyant" e a termica imprimia "380 ? Casa B18 ? Jardim" nas observacoes
+ * de TODO pedido de entrega do link. Cada sinal vira UM caractere ASCII
+ * equivalente — um para um, para a quebra de linha medida antes do encoder
+ * continuar exata.
+ */
+const TYPOGRAPHIC_ASCII: Record<string, string> = {
+  '·': '-',
+  '•': '-',
+  '‧': '-',
+  '–': '-',
+  '—': '-',
+  '‒': '-',
+  '−': '-',
+  '‘': "'",
+  '’': "'",
+  '‚': "'",
+  '“': '"',
+  '”': '"',
+  '„': '"',
+  '«': '"',
+  '»': '"',
+  '…': '.',
+  '\u00a0': ' ',
+  '\u2009': ' ',
+  '\u202f': ' ',
+};
+
 export function encodeCp860(text: string): number[] {
   const bytes: number[] = [];
   for (const char of text) {
@@ -56,7 +86,7 @@ export function encodeCp860(text: string): number[] {
     if (code < 0x80) {
       bytes.push(code);
     } else {
-      bytes.push(CP860[char] ?? 0x3f);
+      bytes.push(CP860[char] ?? TYPOGRAPHIC_ASCII[char]?.charCodeAt(0) ?? 0x3f);
     }
   }
   return bytes;

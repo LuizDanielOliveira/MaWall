@@ -27,6 +27,13 @@ describe('M4 — encoder ESC/POS', () => {
 
   it('caractere fora do mapa vira ? (nunca lixo binário)', () => {
     expect(encodeCp860('中')).toEqual([0x3f]);
+    // O separador do endereco do link e as aspas/travessoes de quem digita
+    // no celular viram ASCII, um para um, em vez de "?" no papel.
+    const bytes = encodeCp860('380 · Casa B18 – “Portão” ‘a’ … ok');
+    expect(bytes).not.toContain(0x3f);
+    expect(Buffer.from(bytes).toString('latin1')).toBe(
+      `380 - Casa B18 - "Port${String.fromCharCode(0x84)}o" 'a' . ok`,
+    );
   });
 
   it('row alinha a coluna direita nas 42 colunas e corta a esquerda longa', () => {
