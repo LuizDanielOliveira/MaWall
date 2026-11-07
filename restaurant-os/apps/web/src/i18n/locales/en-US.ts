@@ -3879,6 +3879,8 @@ const enUS: TranslationResource = {
       thermalError: "Thermal print failed — try again",
       thermalRetry: "Try printing again",
       systemDialog: "Windows dialog",
+      systemDialogAlternative: "Windows dialog (alternative)",
+      alreadySent: "Already printed on the thermal printer at {{time}} ({{printer}}).",
       nativeUncertain:
         "The printer may have received this document. Check the paper before trying again.",
       nativeFailed:
@@ -3908,8 +3910,8 @@ const enUS: TranslationResource = {
       order: "Order",
       bill: "Tab",
       origin: "Origin",
-      originInternal: "House staff",
-      originPublicLink: "Online store",
+      originInternal: "Store staff",
+      originPublicLink: "Digital menu",
       originIfood: "iFood",
       service: "Service",
       serviceDelivery: "Delivery",

@@ -4054,6 +4054,8 @@ const ptBR = {
       thermalError: "Falha na térmica — tente de novo",
       thermalRetry: "Tentar imprimir de novo",
       systemDialog: "Janela do Windows",
+      systemDialogAlternative: "Janela do Windows (alternativa)",
+      alreadySent: "Já saiu na térmica às {{time}} ({{printer}}).",
       nativeUncertain:
         "A impressora pode ter recebido o documento. Confira o papel antes de tentar novamente.",
       nativeFailed:
@@ -4083,8 +4085,10 @@ const ptBR = {
       order: "Pedido",
       bill: "Comanda",
       origin: "Origem",
-      originInternal: "Equipe da casa",
-      originPublicLink: "Loja online",
+      // O mesmo texto da comanda termica (escpos-documents.ts, originLabel):
+      // o papel do navegador e o da termica nao podem dizer coisas diferentes.
+      originInternal: "Equipe da loja",
+      originPublicLink: "Cardápio digital",
       originIfood: "iFood",
       service: "Atendimento",
       serviceDelivery: "Entrega",
