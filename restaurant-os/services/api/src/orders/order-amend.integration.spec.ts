@@ -884,6 +884,287 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
     },
   );
 
+  /** Pedido do link com cupom: o ticket como o aceite deixa. */
+  const pedidoDoLink = async (
+    items: Array<{ productId: string; quantity: number }>,
+    money: { subtotalCents: number; discountCents: number },
+  ) => {
+    const couponId = randomUUID();
+    await tenantFixture.runInTenant(() =>
+      prismaControl.coupon.create({
+        data: {
+          id: couponId,
+          tenantId,
+          branchId,
+          code: 'BEMVINDO10',
+          type: 'PERCENT',
+          percentOff: 10,
+          minSubtotalCents: 5_000,
+        },
+      }),
+    );
+    const orderId = await vender(items, {
+      origin: 'PUBLIC_LINK',
+      discountCents: money.discountCents,
+    });
+    const ticketId = randomUUID();
+    await tenantFixture.runInTenant(() =>
+      prismaControl.publicOrderTicket.create({
+        data: {
+          id: ticketId,
+          tenantId,
+          branchId,
+          clientRequestId: randomUUID(),
+          trackingTokenHash: randomUUID(),
+          channel: OrderChannel.TAKEAWAY,
+          customerName: 'Mariana',
+          customerPhone: '5515998123344',
+          paymentIntent: 'CASH_ON_DELIVERY',
+          itemsSnapshot: [],
+          subtotalCents: money.subtotalCents,
+          discountCents: money.discountCents,
+          couponId,
+          totalCents: money.subtotalCents - money.discountCents,
+          menuEtag: 'teste',
+          sourceIpHash: 'teste',
+          expiresAt: new Date(Date.now() + 3_600_000),
+          status: 'ACCEPTED',
+          orderId,
+        },
+      }),
+    );
+    const ticket = () =>
+      tenantFixture.runInTenant(() =>
+        prismaControl.publicOrderTicket.findFirstOrThrow({
+          where: { tenantId, branchId, id: ticketId },
+        }),
+      );
+    return { orderId, couponId, ticket };
+  };
+
+  ti(
+    'diminuir produto desligado: a unidade que fica usa o item gravado',
+    async () => {
+      const orderId = await vender([
+        { productId: calabresa, quantity: 2 },
+        { productId: coca, quantity: 1 },
+      ]);
+      expect(await estoque()).toBe(8);
+      await tenantFixture.runInTenant(() =>
+        prismaControl.product.updateMany({
+          where: { tenantId, branchId, id: calabresa },
+          data: { isActive: false, priceCents: 9_999 },
+        }),
+      );
+      const sacola = {
+        items: [
+          { productId: calabresa, quantity: 1 },
+          { productId: coca, quantity: 1 },
+        ],
+      };
+
+      const preview = await amend.preview(
+        operador(),
+        orderId,
+        sacola,
+        PODE_TUDO,
+      );
+      expect(preview).toMatchObject({
+        beforeCents: 10_000,
+        afterCents: 5_500,
+        papers: [
+          {
+            stationName: 'Cozinha',
+            kind: 'REPLACEMENT',
+            lines: [{ name: 'Calabresa', quantity: 1 }],
+          },
+        ],
+      });
+      await amend.amend(operador(), orderId, sacola, PODE_TUDO);
+
+      const order = await lido(orderId);
+      const calabresas = order.items.filter(
+        (item) =>
+          item.productId === calabresa &&
+          item.status !== OrderItemStatus.CANCELLED,
+      );
+      // 1 calabresa, pelo preco que o cliente viu (45,00), nao pelo novo.
+      expect(
+        calabresas.map((item) => [item.quantity, item.unitPriceCents]),
+      ).toEqual([[1, 4_500]]);
+      expect(order.bill!.totalCents).toBe(5_500);
+      // As 2 voltam ao estoque e 1 sai de novo.
+      expect(await estoque()).toBe(9);
+    },
+  );
+
+  ti('duas linhas iguais de produto novo viram um acrescimo so', async () => {
+    const orderId = await vender([{ productId: calabresa, quantity: 1 }]);
+    await amend.amend(
+      operador(),
+      orderId,
+      {
+        items: [
+          { productId: calabresa, quantity: 1 },
+          { productId: coca, quantity: 1 },
+          { productId: coca, quantity: 1 },
+        ],
+      },
+      PODE_TUDO,
+    );
+    const order = await lido(orderId);
+    const cocas = order.items.filter(
+      (item) =>
+        item.productId === coca && item.status !== OrderItemStatus.CANCELLED,
+    );
+    expect(cocas.map((item) => item.quantity)).toEqual([2]);
+    expect(order.bill!.totalCents).toBe(6_500);
+  });
+
+  ti(
+    'cupom mudado depois do pedido: o desconto fica congelado e nao recusa',
+    async () => {
+      const link = await pedidoDoLink(
+        [
+          { productId: calabresa, quantity: 1 },
+          { productId: portuguesa, quantity: 1 },
+        ],
+        { subtotalCents: 9_500, discountCents: 950 },
+      );
+      // O dono muda a promocao depois: 20% e piso de R$ 200,00.
+      await tenantFixture.runInTenant(() =>
+        prismaControl.coupon.updateMany({
+          where: { tenantId, branchId, id: link.couponId },
+          data: { percentOff: 20, minSubtotalCents: 20_000 },
+        }),
+      );
+
+      // Por um guarana: o desconto continua 9,50 (nao 20,80).
+      await amend.amend(
+        operador(),
+        link.orderId,
+        {
+          items: [
+            { productId: calabresa, quantity: 1 },
+            { productId: portuguesa, quantity: 1 },
+            { productId: guarana, quantity: 1 },
+          ],
+        },
+        PODE_TUDO,
+      );
+      let order = await lido(link.orderId);
+      expect([order.bill!.discountCents, order.bill!.totalCents]).toEqual([
+        950, 9_450,
+      ]);
+      expect(await link.ticket()).toMatchObject({
+        subtotalCents: 10_400,
+        discountCents: 950,
+        totalCents: 9_450,
+      });
+
+      // Tirar a portuguesa: 54,00, abaixo do piso NOVO, e mesmo assim passa.
+      await amend.amend(
+        operador(),
+        link.orderId,
+        {
+          items: [
+            { productId: calabresa, quantity: 1 },
+            { productId: guarana, quantity: 1 },
+          ],
+        },
+        PODE_TUDO,
+      );
+      order = await lido(link.orderId);
+      expect(order.bill!.totalCents).toBe(4_450);
+      expect((await link.ticket()).discountCents).toBe(950);
+    },
+  );
+
+  ti(
+    'desconto do caixa trocou o do cupom: a previa bate com a conta gravada',
+    async () => {
+      const link = await pedidoDoLink(
+        [
+          { productId: calabresa, quantity: 1 },
+          { productId: portuguesa, quantity: 1 },
+        ],
+        { subtotalCents: 9_500, discountCents: 950 },
+      );
+      // O caixa zerou o desconto da conta (`applyDiscount` substitui o valor).
+      const before = await lido(link.orderId);
+      await tenantFixture.runInTenant(() =>
+        prismaControl.bill.updateMany({
+          where: { tenantId, branchId, id: before.bill!.id },
+          data: { discountCents: 0, totalCents: 9_500 },
+        }),
+      );
+      const sacola = {
+        items: [
+          { productId: calabresa, quantity: 1 },
+          { productId: portuguesa, quantity: 1 },
+          { productId: guarana, quantity: 1 },
+        ],
+      };
+      const preview = await amend.preview(
+        operador(),
+        link.orderId,
+        sacola,
+        PODE_TUDO,
+      );
+      await amend.amend(operador(), link.orderId, sacola, PODE_TUDO);
+      const order = await lido(link.orderId);
+      // A conta nao ganha desconto que o caixa tirou; o ticket segue o cupom.
+      expect([order.bill!.discountCents, order.bill!.totalCents]).toEqual([
+        0, 10_400,
+      ]);
+      expect(preview.afterCents).toBe(order.bill!.totalCents);
+      expect((await link.ticket()).discountCents).toBe(1_040);
+    },
+  );
+
+  ti(
+    'outro operador mexeu no pedido: a sacola velha para antes da permissao',
+    async () => {
+      const orderId = await vender([{ productId: calabresa, quantity: 1 }]);
+      const base = (await lido(orderId)).items.map((item) => item.id);
+      // O gerente poe uma Coca.
+      await amend.amend(
+        operador(),
+        orderId,
+        {
+          items: [
+            { productId: calabresa, quantity: 1 },
+            { productId: coca, quantity: 1 },
+          ],
+          baseItemIds: base,
+        },
+        PODE_TUDO,
+      );
+      // A outra tela, com a sacola de antes, poe um guarana: a Coca nao vira
+      // retirada, e o operador nao ouve "pede permissao de cancelar".
+      const velha = {
+        items: [
+          { productId: calabresa, quantity: 1 },
+          { productId: guarana, quantity: 1 },
+        ],
+        baseItemIds: base,
+      };
+      await expect(
+        amend.preview(operador(), orderId, velha, SO_ACRESCENTA),
+      ).rejects.toMatchObject({ response: { code: 'ORDER_EDIT_STALE' } });
+      await expect(
+        amend.amend(operador(), orderId, velha, PODE_TUDO),
+      ).rejects.toMatchObject({ response: { code: 'ORDER_EDIT_STALE' } });
+      const order = await lido(orderId);
+      expect(
+        order.items
+          .filter((item) => item.status !== OrderItemStatus.CANCELLED)
+          .map((item) => item.productId)
+          .sort(),
+      ).toEqual([calabresa, coca].sort());
+    },
+  );
+
   ti('mesma sacola nao grava nada', async () => {
     const orderId = await vender([{ productId: calabresa, quantity: 1 }]);
     const before = await lido(orderId);

@@ -72,7 +72,7 @@ const ORDER_IDEMPOTENCY = {
   cancel: { scope: 'order.cancel' },
   amend: {
     scope: 'order.amend',
-    unorderedArrayPaths: ['/items', '/items/*/modifiers'],
+    unorderedArrayPaths: ['/items', '/items/*/modifiers', '/baseItemIds'],
   },
   void: { scope: 'order.void' },
 } as const;

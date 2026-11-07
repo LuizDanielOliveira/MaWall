@@ -8992,6 +8992,8 @@ export type OrderAmendBody = {
     modifiers?: Array<{ modifierId: string; quantity: number }>;
   }>;
   reason?: string;
+  /** Itens ativos quando a edicao abriu: o servidor recusa se outro mexeu. */
+  baseItemIds?: string[];
 };
 
 export type OrderAmendPaperKind =

@@ -85,6 +85,13 @@ export function EditOrderModal({
   const descriptionId = useId();
   const initial = useMemo(() => cartFromOrder(order), [order]);
   const [lines, setLines] = useState<DirectCartLine[]>(initial);
+  // Os itens de quando a edicao ABRIU: se outro operador mexer no pedido, o
+  // servidor recusa em vez de ler o acrescimo dele como retirada desta tela.
+  const [baseItemIds] = useState(() =>
+    (order.items ?? [])
+      .filter((item) => item.status !== "CANCELLED")
+      .map((item) => item.id),
+  );
   const [search, setSearch] = useState("");
   const [choosing, setChoosing] = useState<Product | null>(null);
   const [review, setReview] = useState<OrderAmendPreview | null>(null);
@@ -121,6 +128,7 @@ export function EditOrderModal({
 
   const body = () => ({
     items: cartToDirectItems(lines),
+    baseItemIds,
     ...(reason.trim() ? { reason: reason.trim() } : {}),
   });
 

@@ -5,6 +5,7 @@ import {
   IsArray,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   MinLength,
   ValidateNested,
@@ -24,6 +25,17 @@ export class AmendOrderDto {
   @IsString()
   @MaxLength(200)
   reason?: string;
+
+  /**
+   * Os itens ativos do pedido quando a tela abriu a edicao. O servidor recusa
+   * (`ORDER_EDIT_STALE`) se o pedido travado tiver outros: outro operador
+   * mexeu nele e a sacola desta tela esta velha.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsUUID('all', { each: true })
+  baseItemIds?: string[];
 }
 
 export class VoidOrderDto {

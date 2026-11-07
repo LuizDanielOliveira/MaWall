@@ -1,8 +1,8 @@
-import type { CouponType } from '@prisma/client';
+import { CouponType } from '@prisma/client';
 import { discountFor } from '../coupons/coupon-rules';
 
 /**
- * O CUPOM DO LINK DEPOIS DE EDITAR O PEDIDO — puro (06/11/2026).
+ * O CUPOM DO LINK DEPOIS DE EDITAR O PEDIDO — puro (06-07/11/2026).
  *
  * O cupom ja foi conferido e debitado quando o pedido nasceu: janela, cota,
  * modalidade e "so no 1o pedido" nao voltam a ser perguntados (o cliente nao
@@ -17,6 +17,14 @@ import { discountFor } from '../coupons/coupon-rules';
  *   brinde precisa continuar no pedido;
  * - PISO (`minSubtotalCents`): o subtotal novo abaixo do piso recusa a edicao.
  *   Tirar o desconto calado cobraria do cliente um total que ele nunca viu.
+ *
+ * A REGRA DE HOJE PODE NAO SER A DO PEDIDO (revisao do #506, 07/11). O ticket
+ * guarda so o valor do desconto, e o dono pode mudar percentual, valor, piso ou
+ * o preco do brinde depois do uso. Refazer a conta com a regra nova daria um
+ * desconto que ninguem ofereceu ao cliente. Por isso a regra de hoje so vale
+ * se ela REPRODUZ o desconto gravado sobre o subtotal gravado. Se nao
+ * reproduz, o desconto fica CONGELADO (o valor de antes), limitado ao
+ * subtotal novo (ou a taxa, no frete gratis), e a edicao nao e recusada.
  */
 
 export type AmendCouponRule = {
@@ -28,42 +36,74 @@ export type AmendCouponRule = {
 };
 
 export type AmendCouponOutcome =
-  | { ok: true; discountCents: number }
+  | { ok: true; discountCents: number; frozen: boolean }
   | { ok: false; reason: 'BELOW_MINIMUM'; minSubtotalCents: number }
   | { ok: false; reason: 'REWARD_LEFT' };
 
-export function amendedCouponDiscount(input: {
-  coupon: AmendCouponRule;
-  previousDiscountCents: number;
+type CartMoney = {
   subtotalCents: number;
-  deliveryFeeCents: number;
   /**
-   * Preco do produto do brinde que segue no pedido. `undefined`: o cupom nao e
-   * brinde. `null`: o brinde saiu do pedido.
+   * Preco do produto do brinde no pedido. `undefined`: o cupom nao e brinde.
+   * `null`: o brinde nao esta no pedido.
    */
   rewardCeilingCents?: number | null;
+};
+
+export function amendedCouponDiscount(input: {
+  coupon: AmendCouponRule;
+  deliveryFeeCents: number;
+  /** O pedido como esta gravado, com o desconto que o cliente viu. */
+  before: CartMoney & { discountCents: number };
+  /** A sacola nova. */
+  after: CartMoney;
 }): AmendCouponOutcome {
-  if (input.subtotalCents < input.coupon.minSubtotalCents) {
+  const { coupon, deliveryFeeCents, before, after } = input;
+
+  if (ruleNow(coupon, deliveryFeeCents, before) !== before.discountCents) {
+    const limit =
+      coupon.type === CouponType.FREE_SHIPPING
+        ? deliveryFeeCents
+        : after.subtotalCents;
+    return {
+      ok: true,
+      frozen: true,
+      discountCents: Math.max(0, Math.min(before.discountCents, limit)),
+    };
+  }
+
+  if (after.subtotalCents < coupon.minSubtotalCents) {
     return {
       ok: false,
       reason: 'BELOW_MINIMUM',
-      minSubtotalCents: input.coupon.minSubtotalCents,
+      minSubtotalCents: coupon.minSubtotalCents,
     };
   }
-  if (input.rewardCeilingCents === null) {
+  if (after.rewardCeilingCents === null) {
     return { ok: false, reason: 'REWARD_LEFT' };
   }
-  // `null` so com cupom mal cadastrado, que o CHECK do banco nao deixa
-  // existir: o desconto gravado fica, sem passar do subtotal.
-  const off =
-    discountFor(input.coupon, {
-      subtotalCents: input.subtotalCents,
-      deliveryFeeCents: input.deliveryFeeCents,
-    }) ??
-    Math.min(input.previousDiscountCents, Math.max(0, input.subtotalCents));
-  const discountCents =
-    input.rewardCeilingCents === undefined
+  return {
+    ok: true,
+    frozen: false,
+    discountCents: ruleNow(coupon, deliveryFeeCents, after) ?? 0,
+  };
+}
+
+/** O desconto que a regra de HOJE daria a esta sacola; `null` = nao vale. */
+function ruleNow(
+  coupon: AmendCouponRule,
+  deliveryFeeCents: number,
+  cart: CartMoney,
+): number | null {
+  if (cart.subtotalCents < coupon.minSubtotalCents) return null;
+  if (cart.rewardCeilingCents === null) return null;
+  const off = discountFor(coupon, {
+    subtotalCents: cart.subtotalCents,
+    deliveryFeeCents,
+  });
+  if (off === null) return null;
+  const capped =
+    cart.rewardCeilingCents === undefined
       ? off
-      : Math.min(off, Math.max(0, input.rewardCeilingCents));
-  return { ok: true, discountCents: Math.max(0, discountCents) };
+      : Math.min(off, Math.max(0, cart.rewardCeilingCents));
+  return Math.max(0, capped);
 }
