@@ -19,6 +19,7 @@ import {
   TenantIntegrationHarness,
   type TenantScopedFixture,
 } from '../testing/tenant-integration-harness';
+import { DocumentsService } from '../documents/documents.service';
 import { DirectOrderService } from './direct-order.service';
 import { OrderAmendService } from './order-amend.service';
 import { OrderCustomerBookService } from './order-customer-book.service';
@@ -41,6 +42,7 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
   let direct: DirectOrderService;
   let amend: OrderAmendService;
   let book: OrderCustomerBookService;
+  let documents: DocumentsService;
   let tenantId: string;
   let branchId: string;
   let cozinha: string;
@@ -100,6 +102,7 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
       stock,
       events,
     );
+    documents = new DocumentsService(prisma, audit, {} as never);
     amend = new OrderAmendService(
       prisma,
       direct,
@@ -365,24 +368,55 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
       });
 
       const order = await lido(orderId);
-      const kinds = order.kitchenTickets.map((ticket) => ({
-        kind: ticket.changeKind,
-        status: ticket.status,
-        items: ticket.items.length,
-      }));
-      expect(kinds).toEqual([
-        // A comanda original segue com o calzone pronto.
-        { kind: null, status: KitchenTicketStatus.IN_PREPARATION, items: 1 },
-        // RETIRAR: nasce cancelado (nunca na fila), com a calabresa.
-        { kind: 'REMOVAL', status: KitchenTicketStatus.CANCELLED, items: 1 },
-        {
-          kind: 'ADDITION',
-          status: KitchenTicketStatus.IN_PREPARATION,
-          items: 1,
-        },
+      // O lote da alteracao nasce no MESMO instante: a ordem entre o aviso e o
+      // acrescimo nao e fixa, entao a prova compara por tipo.
+      const byKind = new Map(
+        order.kitchenTickets.map((ticket) => [ticket.changeKind, ticket]),
+      );
+      const original = byKind.get(null)!;
+      const aviso = byKind.get('REMOVAL')!;
+      const acrescimo = byKind.get('ADDITION')!;
+      expect(order.kitchenTickets).toHaveLength(3);
+      // A comanda original segue com o calzone pronto.
+      expect([original.status, original.items.length]).toEqual([
+        KitchenTicketStatus.IN_PREPARATION,
+        1,
       ]);
+      // RETIRAR: nasce cancelado (nunca na fila), com a calabresa.
+      expect([aviso.status, aviso.items.length]).toEqual([
+        KitchenTicketStatus.CANCELLED,
+        1,
+      ]);
+      expect([acrescimo.status, acrescimo.items.length]).toEqual([
+        KitchenTicketStatus.IN_PREPARATION,
+        1,
+      ]);
+      expect(aviso.createdAt.getTime()).toBe(acrescimo.createdAt.getTime());
       expect(order.status).toBe(OrderStatus.PARTIALLY_READY);
       expect(await estoque()).toBe(10);
+
+      // O primeiro papel da alteracao (o ACRESCIMO) leva o total NOVO; o aviso
+      // RETIRAR do mesmo lote sai sem valor.
+      const papelAcrescimo = await tenantFixture.runInTenant(() =>
+        documents.ticket(operador(), acrescimo.id, 'KITCHEN'),
+      );
+      expect(papelAcrescimo.data.change).toMatchObject({
+        kind: 'ADDITION',
+        replaces: null,
+        title: 'ACRÉSCIMO',
+      });
+      expect(papelAcrescimo.data.charge).toMatchObject({
+        kind: 'FULL',
+        totalCents: 8_000,
+      });
+      const papelAviso = await tenantFixture.runInTenant(() =>
+        documents.ticket(operador(), aviso.id, 'KITCHEN'),
+      );
+      expect(papelAviso.data.change?.kind).toBe('REMOVAL');
+      expect(papelAviso.data.items.map((item) => item.name)).toEqual([
+        'Calabresa',
+      ]);
+      expect(papelAviso.data.charge).toBeUndefined();
     },
   );
 
@@ -462,6 +496,21 @@ describe('editar e cancelar o pedido do painel contra o banco', () => {
         { name: 'Coca-Cola', qty: 1 },
         { name: 'Guaraná', qty: 2 },
       ]);
+      // A via do entregador sai DE NOVO no acrescimo, com o total novo: a da
+      // primeira comanda ficou com o numero velho.
+      const acrescimo = await tenantFixture.runInTenant(() =>
+        prismaControl.kitchenTicket.findFirstOrThrow({
+          where: { tenantId, branchId, orderId, changeKind: 'ADDITION' },
+        }),
+      );
+      const papel = await tenantFixture.runInTenant(() =>
+        documents.ticket(operador(), acrescimo.id, 'BAR'),
+      );
+      expect(papel.data.charge).toMatchObject({
+        kind: 'FULL',
+        totalCents: 3_300,
+      });
+      expect(papel.data.courier?.payment.totalCents).toBe(3_300);
 
       await tenantFixture.runInTenant(() =>
         prismaControl.deliveryOrder.updateMany({

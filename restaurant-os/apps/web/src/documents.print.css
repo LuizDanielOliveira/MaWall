@@ -488,6 +488,64 @@
   font-weight: 800;
 }
 
+/* Valor da linha e do adicional, encostado a direita. */
+.doc-ticket-price {
+  margin-left: auto;
+  padding-left: 8px;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.doc-ticket-mods > li {
+  display: flex;
+  gap: 4px;
+}
+
+/* VALORES E PAGAMENTO: o mesmo bloco da termica. */
+.doc-ticket-charge {
+  margin: 8px 0 0;
+  padding-top: 6px;
+  border-top: 2px solid #000;
+}
+
+.doc-ticket-charge-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.doc-ticket-charge-row > span:last-child {
+  white-space: nowrap;
+}
+
+.doc-ticket-charge-note {
+  margin: 0 0 0 12px;
+  font-size: 0.9em;
+}
+
+.doc-ticket-charge-total {
+  margin: 6px 0;
+  padding: 4px 0;
+  border-top: 1px dashed #000;
+  border-bottom: 1px dashed #000;
+  font-size: 1.3em;
+  font-weight: 800;
+}
+
+.doc-ticket-charge-pay {
+  margin: 4px 0 0;
+}
+
+.doc-ticket-charge-pay > p {
+  margin: 2px 0;
+  text-align: center;
+}
+
+.doc-ticket-charge-big {
+  font-size: 1.4em;
+  font-weight: 800;
+}
+
 /* itens de conta */
 .doc-items {
   width: 100%;

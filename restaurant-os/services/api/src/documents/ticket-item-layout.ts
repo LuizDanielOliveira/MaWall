@@ -22,6 +22,11 @@ export type TicketModifierSource = {
   groupNameSnapshot: string;
   nameSnapshot: string;
   quantity: number;
+  /**
+   * Preco do complemento POR UNIDADE do item (o `extraCents` e
+   * `sum(priceCents x quantity)`). So vem quando a comanda mostra valores.
+   */
+  priceCents?: number;
   /** Papel do grupo no montador (`STANDARD`, `SIZE`, `HALVES`). */
   builderRole?: string | null;
   pricingMode?: string | null;
@@ -35,7 +40,7 @@ export type TicketFlavor = {
 
 export type TicketItemLayout = {
   name: string;
-  modifiers: Array<{ group: string; name: string }>;
+  modifiers: Array<{ group: string; name: string; priceCents?: number }>;
   flavors?: TicketFlavor[];
 };
 
@@ -48,12 +53,18 @@ const FLAVOR_RULE_SUFFIX =
   /\s*[-–—]\s*\d+\s*(?:ou|a|até|ate)\s*\d+\s*sabor(?:es)?\s*$/iu;
 
 function plain(modifier: TicketModifierSource) {
+  // O adicional so aparece quando custa algo: "+ Borda de catupiry +R$ 8,00".
+  const extra =
+    typeof modifier.priceCents === 'number'
+      ? modifier.priceCents * Math.max(modifier.quantity, 1)
+      : 0;
   return {
     group: modifier.groupNameSnapshot,
     name:
       modifier.quantity > 1
         ? `${modifier.quantity}x ${modifier.nameSnapshot}`
         : modifier.nameSnapshot,
+    ...(extra > 0 ? { priceCents: extra } : {}),
   };
 }
 

@@ -23,6 +23,7 @@ import {
   assertVitrineEmoji,
   normalizeVitrineText,
   parseVitrineWindow,
+  keepsSavedTarget,
   resolveVitrineTarget,
 } from './storefront-vitrine-admin';
 
@@ -202,12 +203,21 @@ export class StorefrontStoriesService {
           ? null
           : current.targetRef
         : dto.targetRef;
-    const targetRef = await resolveVitrineTarget(this.prisma, scope, {
-      targetKind,
-      targetRef: targetRefInput,
-      allowed: STORY_TARGET_KINDS,
-      brandId: dto.brandId === undefined ? current.brandId : dto.brandId,
-    });
+    const brandId =
+      dto.brandId === undefined ? current.brandId : (dto.brandId ?? null);
+    // Pausar com o mesmo destino e a mesma loja nao reconfere o alvo.
+    const targetRef = keepsSavedTarget({
+      finalActive: dto.active ?? current.active,
+      current,
+      next: { targetKind, targetRef: targetRefInput, brandId },
+    })
+      ? current.targetRef
+      : await resolveVitrineTarget(this.prisma, scope, {
+          targetKind,
+          targetRef: targetRefInput,
+          allowed: STORY_TARGET_KINDS,
+          brandId,
+        });
     const window = parseVitrineWindow({
       startsAt: dto.startsAt,
       endsAt: dto.endsAt,

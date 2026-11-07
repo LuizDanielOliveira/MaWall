@@ -9,6 +9,7 @@ import {
   IntegrationEntityType,
   IntegrationRecordOperation,
   KitchenTicketStatus,
+  OrderChannel,
   OrderItemStatus,
   OrderOrigin,
   OrderStatus,
@@ -36,6 +37,8 @@ import { PrintLogDto } from './dto/print-log.dto';
 import { ticketItemLayout } from './ticket-item-layout';
 import { buildOrderReceipt } from './order-receipt';
 import { loadCourierSlip } from './courier-slip';
+import { alignCourierWithCharge, loadTicketCharge } from './ticket-charge';
+import { changeWords } from '../printing/escpos-documents';
 import type {
   DocumentBranchInfo,
   DocumentEnvelope,
@@ -206,6 +209,8 @@ export class DocumentsService {
       throw new BadRequestException('Esta comanda pertence à cozinha');
     }
 
+    // A mesa nao imprime preco: o valor dela e a conta da mesa, outro papel.
+    const priced = ticket.order.channel !== OrderChannel.DINE_IN;
     const items = ticket.items
       .filter(
         (entry) =>
@@ -221,6 +226,7 @@ export class DocumentsService {
             groupNameSnapshot: modifier.groupNameSnapshot,
             nameSnapshot: modifier.nameSnapshot,
             quantity: modifier.quantity,
+            ...(priced ? { priceCents: modifier.priceCents } : {}),
             builderRole: modifier.modifier?.modifierGroup.builderRole ?? null,
             pricingMode: modifier.modifier?.modifierGroup.pricingMode ?? null,
           })),
@@ -231,6 +237,9 @@ export class DocumentsService {
           notes: orderItem.notes ?? null,
           modifiers: layout.modifiers,
           ...(layout.flavors ? { flavors: layout.flavors } : {}),
+          ...(priced && typeof orderItem.unitPriceCents === 'number'
+            ? { totalCents: orderItem.unitPriceCents * orderItem.quantity }
+            : {}),
         };
       });
 
@@ -238,6 +247,11 @@ export class DocumentsService {
       throw new BadRequestException('Esta comanda não possui itens ativos');
     }
     const billId = ticket.order.session?.bill?.id ?? ticket.order.bill?.id;
+    const promise = await this.ticketPromise(
+      reader,
+      user.tenantId,
+      ticket.order,
+    );
     const data: TicketDocumentData = {
       ticketCode: this.code(isBar ? 'B' : 'K', ticket.id),
       station: ticket.kitchenStation.name,
@@ -258,15 +272,15 @@ export class DocumentsService {
           : textOrNull(ticket.order.fulfillmentNote),
       sentAt: (ticket.order.sentAt ?? ticket.createdAt).toISOString(),
       // `promisedAt` so existe no agendado; no pedido para agora vale o prazo.
-      scheduledFor: ticket.order.promisedAt?.toISOString() ?? null,
-      promisedBy: ticket.order.promisedAt
+      scheduledFor: promise.promisedAt?.toISOString() ?? null,
+      promisedBy: promise.promisedAt
         ? null
-        : (ticket.order.promisedDeadlineAt?.toISOString() ?? null),
+        : (promise.promisedDeadlineAt?.toISOString() ?? null),
       itemCount: items.reduce((total, item) => total + item.quantity, 0),
       items,
     };
     if (ticket.changeKind) {
-      data.change = {
+      const change: NonNullable<TicketDocumentData['change']> = {
         kind: ticket.changeKind as NonNullable<
           TicketDocumentData['change']
         >['kind'],
@@ -275,6 +289,8 @@ export class DocumentsService {
             ? await this.replacedTicketCode(reader, user, ticket, isBar)
             : null,
       };
+      // O papel do navegador le o MESMO titulo e a mesma frase da termica.
+      data.change = { ...change, ...changeWords(change) };
     }
 
     // Bloco ENTREGA so para pedido de canal: a comanda da casa nao ganha a
@@ -282,13 +298,44 @@ export class DocumentsService {
     if (ticket.order.origin === OrderOrigin.IFOOD) {
       data.channel = await this.ticketChannelInfo(user, ticket.order);
     }
-    const courier = await loadCourierSlip(reader, {
-      tenantId: user.tenantId,
-      ticketId: ticket.id,
-      itemCount: data.itemCount,
-      order: ticket.order,
-    });
-    if (courier) data.courier = courier;
+    // ALTERACAO DO PEDIDO: o total mudou, e a primeira comanda (com o bloco
+    // de valores e a via do entregador) ficou com o numero velho. O PRIMEIRO
+    // papel de cada alteracao leva os dois de novo, atualizados; os outros
+    // papeis do mesmo lote saem sem valor. Pedido cancelado nao cobra nada.
+    const changeLead = ticket.changeKind
+      ? await this.isChangeBatchLead(reader, user, ticket)
+      : false;
+    const carriesMoney =
+      !ticket.changeKind ||
+      (changeLead && ticket.order.status !== OrderStatus.CANCELLED);
+    // Valores e pagamento: balcao, retirada e entrega (`ticket-charge.ts`).
+    const charge =
+      priced && carriesMoney
+        ? await loadTicketCharge(reader, {
+            tenantId: user.tenantId,
+            ticketId: ticket.id,
+            ticketItemCount: data.itemCount,
+            order: ticket.order,
+            channelPayment: data.channel?.payment ?? null,
+            channelBenefits: data.channel?.benefits ?? null,
+            forceFull: Boolean(ticket.changeKind),
+          })
+        : null;
+    if (charge) data.charge = charge;
+    const courier = carriesMoney
+      ? await loadCourierSlip(reader, {
+          tenantId: user.tenantId,
+          ticketId: ticket.id,
+          itemCount:
+            ticket.changeKind && charge?.kind === 'FULL'
+              ? charge.orderItemCount
+              : data.itemCount,
+          order: ticket.order,
+          forceFirst: Boolean(ticket.changeKind),
+        })
+      : null;
+    // A via do entregador diz o mesmo que a comanda sobre o que cobrar.
+    if (courier) data.courier = alignCourierWithCharge(courier, charge);
 
     const info = await this.branchInfo(user);
     // A cozinha e uma so: o que diz de qual loja e o pedido e o topo do papel.
@@ -303,6 +350,40 @@ export class DocumentsService {
       branch,
       data,
     );
+  }
+
+  /**
+   * O papel do LOTE de uma alteracao que leva valores e via do entregador: as
+   * comandas de uma mesma edicao nascem com o mesmo `createdAt`
+   * (`order-amend.service.ts`), e a escolhida e a de fazer (ACRESCIMO ou
+   * PEDIDO ALTERADO) antes do aviso, para o total sair junto da comida.
+   */
+  private async isChangeBatchLead(
+    reader: Prisma.TransactionClient | PrismaService,
+    user: JwtPayload,
+    ticket: { id: string; orderId: string; branchId: string; createdAt: Date },
+  ): Promise<boolean> {
+    try {
+      const batch = await reader.kitchenTicket.findMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId: ticket.branchId,
+          orderId: ticket.orderId,
+          createdAt: ticket.createdAt,
+          changeKind: { not: null },
+        },
+        orderBy: [{ id: 'asc' }],
+        select: { id: true, changeKind: true },
+      });
+      const lead =
+        batch.find(
+          (row) =>
+            row.changeKind === 'ADDITION' || row.changeKind === 'REPLACEMENT',
+        ) ?? batch[0];
+      return lead ? lead.id === ticket.id : true;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -339,6 +420,51 @@ export class DocumentsService {
       select: { id: true },
     });
     return previous ? this.code(isBar ? 'B' : 'K', previous.id) : null;
+  }
+
+  /**
+   * QUANDO da comanda. O pedido do cardapio digital grava a promessa no
+   * proprio `Order`; a entrega lancada no painel grava so na `DeliveryOrder`
+   * que nasce junto (`delivery.service`, `promisedDeadlineAt`). Sem esta
+   * leitura a comanda da entrega do painel saia sem "Prazo do cliente",
+   * diferente da mesma entrega feita pelo link (06/11/2026).
+   *
+   * Nunca lanca: comanda sem prazo e melhor que cozinha sem comanda.
+   */
+  private async ticketPromise(
+    reader: Prisma.TransactionClient | PrismaService,
+    tenantId: string,
+    order: {
+      id: string;
+      channel: OrderChannel;
+      promisedAt: Date | null;
+      promisedDeadlineAt: Date | null;
+    },
+  ): Promise<{ promisedAt: Date | null; promisedDeadlineAt: Date | null }> {
+    const own = {
+      promisedAt: order.promisedAt ?? null,
+      promisedDeadlineAt: order.promisedDeadlineAt ?? null,
+    };
+    if (
+      order.channel !== OrderChannel.DELIVERY ||
+      own.promisedAt ||
+      own.promisedDeadlineAt
+    ) {
+      return own;
+    }
+    try {
+      const delivery = await reader.deliveryOrder.findFirst({
+        where: { tenantId, orderId: order.id },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { promisedAt: true, promisedDeadlineAt: true },
+      });
+      return {
+        promisedAt: delivery?.promisedAt ?? null,
+        promisedDeadlineAt: delivery?.promisedDeadlineAt ?? null,
+      };
+    } catch {
+      return own;
+    }
   }
 
   /**

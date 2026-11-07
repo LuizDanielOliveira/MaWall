@@ -1006,6 +1006,10 @@ export class OrderAmendService {
             : KitchenTicketStatus.IN_PREPARATION,
           startedAt: notice ? null : now,
           cancelledAt: notice ? now : null,
+          // O MESMO instante para todo o lote: e por ele que a comanda acha o
+          // primeiro papel da alteracao, o que leva valores e via do
+          // entregador atualizados (`DocumentsService.isChangeBatchLead`).
+          createdAt: now,
         },
         select: { id: true },
       });

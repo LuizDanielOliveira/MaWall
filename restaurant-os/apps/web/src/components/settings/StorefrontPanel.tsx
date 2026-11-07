@@ -562,12 +562,15 @@ export function StorefrontPanel({
         brandStoreCount: 0,
       }
     : data;
+  // A loja principal tambem e uma loja (a marca numero 1): na lente dela o
+  // catalogo e o que ELA vende, sem as categorias tiradas dela nem as copias
+  // da marca separada. So "Todas as marcas" (sem lente) ve tudo.
   const lensCatalog =
-    lensBrand && catalog.data
+    lensActive && catalog.data
       ? ({
           ...catalog,
           data: catalog.data.filter((product) =>
-            productInBrand(product, lensBrand.id),
+            productInBrand(product, lensActive.id),
           ),
         } as typeof catalog)
       : catalog;

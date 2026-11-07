@@ -107,6 +107,185 @@ test("a loja principal vende tudo, menos a categoria tirada dela", () => {
   assert.equal(productInBrand({ category: own }, "sushi"), false);
 });
 
+test("o que esta gravado sem marca e da loja principal, nunca 'todas as marcas'", () => {
+  const { storeOfSaved, productInBrand, categoryInBrand } = loadComponent(
+    "lib/brand-lens-scope.ts",
+  );
+  assert.equal(storeOfSaved(null), "none");
+  assert.equal(storeOfSaved(undefined), "none");
+  assert.equal(storeOfSaved("sabor"), "sabor");
+  // A copia da marca separada mora numa categoria tirada da principal.
+  const daSabor = { brands: [{ brandId: "sabor" }], mainStoreHidden: true };
+  const daCasa = { brands: [{ brandId: "dom" }] };
+  assert.equal(productInBrand({ category: daSabor }, storeOfSaved(null)), false);
+  assert.equal(categoryInBrand(daSabor, storeOfSaved(null)), false);
+  assert.equal(productInBrand({ category: daCasa }, storeOfSaved(null)), true);
+  assert.equal(productInBrand({ category: null }, storeOfSaved(null)), true);
+  assert.equal(productInBrand({ category: daSabor }, storeOfSaved("sabor")), true);
+});
+
+test("o banner diz quando o destino gravado nao aparece na loja dele", () => {
+  const { campaignTargetOutside, productShownInStore, categoryShownInStore } =
+    loadComponent("components/settings/campaign-target-scope.ts");
+  const escondida = {
+    id: "cat-sabor",
+    name: "Pizzas (Sabor)",
+    isActive: true,
+    brands: [{ brandId: "sabor" }],
+    mainStoreHidden: true,
+  };
+  const tradicionais = { id: "cat-trad", name: "Pizzas Tradicionais", isActive: true, brands: [] };
+  const desligada = { id: "cat-off", name: "Desligada", isActive: false, brands: [] };
+  const vazia = { id: "cat-vazia", name: "Vazia", isActive: true, brands: [] };
+  const products = [
+    { id: "copia", name: "Pizza Pequena", isActive: true, categoryId: "cat-sabor", category: escondida },
+    { id: "original", name: "Pizza Pequena", isActive: true, categoryId: "cat-trad", category: tradicionais },
+    { id: "solto", name: "Brinde", isActive: true, categoryId: null, category: null },
+    { id: "fantasma", name: "Fantasma", isActive: true, categoryId: "cat-off", category: desligada },
+    { id: "parado", name: "Parado", isActive: false, categoryId: "cat-trad", category: tradicionais },
+  ];
+  const categories = [escondida, tradicionais, desligada, vazia];
+  const banner = (brandId, targetKind, targetRef) => ({ brandId, targetKind, targetRef });
+  const outside = (item) => campaignTargetOutside(item, products, categories);
+  // Os dois da Caserita: banner da principal com alvo que so a Sabor vende.
+  assert.equal(outside(banner(null, "PRODUCT", "copia")), "Pizza Pequena");
+  assert.equal(outside(banner(null, "CATEGORY", "cat-sabor")), "Pizzas (Sabor)");
+  // A vitrine nao mostra categoria desligada nem secao vazia: o toque morre igual.
+  assert.equal(outside(banner(null, "PRODUCT", "fantasma")), "Fantasma");
+  assert.equal(outside(banner(null, "CATEGORY", "cat-vazia")), "Vazia");
+  // O que a loja vende nao e aviso.
+  for (const ok of [
+    banner(null, "PRODUCT", "original"),
+    banner(null, "PRODUCT", "solto"),
+    banner(null, "CATEGORY", "cat-trad"),
+    banner("sabor", "PRODUCT", "copia"),
+    banner("sabor", "CATEGORY", "cat-sabor"),
+    banner(null, "COUPON", "BEMVINDO"),
+    banner(null, "NONE", ""),
+  ]) {
+    assert.equal(outside(ok), null, JSON.stringify(ok));
+  }
+  // Dentro da marca, o original e o produto sem categoria sao de fora.
+  assert.equal(outside(banner("sabor", "PRODUCT", "solto")), "Brinde");
+  assert.equal(outside(banner("sabor", "PRODUCT", "original")), "Pizza Pequena");
+  // Apagado, ou o proprio produto/categoria desligado, e o aviso antigo
+  // ("destino salvo indisponivel"), nao este.
+  for (const antigo of [
+    banner(null, "PRODUCT", "apagado"),
+    banner(null, "PRODUCT", "parado"),
+    banner(null, "CATEGORY", "cat-off"),
+  ]) {
+    assert.equal(outside(antigo), null, JSON.stringify(antigo));
+  }
+  assert.equal(campaignTargetOutside(banner(null, "PRODUCT", "copia"), undefined, undefined), null);
+  // O seletor usa as mesmas regras.
+  assert.equal(productShownInStore(products[3], "none"), false, "categoria desligada");
+  assert.equal(productShownInStore(products[4], "none"), false, "produto desligado");
+  assert.equal(productShownInStore(products[1], "none"), true);
+  assert.equal(categoryShownInStore(vazia, "none", products), false, "vazia");
+  assert.equal(categoryShownInStore(tradicionais, "none", products), true);
+  // Sem catalogo de produtos nao se sabe se esta vazia: a categoria fica.
+  assert.equal(categoryShownInStore(vazia, "none", undefined), true);
+});
+
+/**
+ * Os argumentos de cada chamada a `nome(` no texto, contando parenteses,
+ * colchetes, chaves e aspas: a chamada pode quebrar linha, ter virgula no fim
+ * e argumento com parenteses (`storeOfSaved(draft.brandId)`).
+ */
+function callArguments(source, name) {
+  const calls = [];
+  const pattern = new RegExp(`(?<![\\w.$])${name}\\s*\\(`, "g");
+  for (const match of source.matchAll(pattern)) {
+    const before = source.slice(Math.max(0, match.index - 9), match.index);
+    // A propria definicao nao e chamada.
+    if (/function\s*$/.test(before)) continue;
+    let depth = 0;
+    let quote = null;
+    let current = "";
+    const args = [];
+    for (let index = match.index + match[0].length; index < source.length; index += 1) {
+      const char = source[index];
+      if (quote) {
+        current += char;
+        if (char === quote && source[index - 1] !== "\\") quote = null;
+        continue;
+      }
+      if (char === '"' || char === "'" || char === "`") {
+        quote = char;
+        current += char;
+        continue;
+      }
+      if ("([{".includes(char)) depth += 1;
+      if (")]}".includes(char)) {
+        if (depth === 0) {
+          args.push(current.trim());
+          break;
+        }
+        depth -= 1;
+      }
+      if (char === "," && depth === 0) {
+        args.push(current.trim());
+        current = "";
+        continue;
+      }
+      current += char;
+    }
+    calls.push(args.filter((arg, index) => arg !== "" || index < args.length - 1));
+  }
+  return calls;
+}
+
+test("nenhuma tela passa marca gravada direto para o recorte da lente", () => {
+  // `productInBrand`/`categoryInBrand` leem `null` como "Todas as marcas". O
+  // que vem da LENTE pode ir direto; o que vem GRAVADO (banner, historia, a
+  // loja da previa) passa por `storeOfSaved`, senao a loja principal vira
+  // "todas" e oferece o que so outra marca vende (06/11/2026). E o contrario
+  // tambem nao: a lente dentro de `storeOfSaved` faria "Todas" virar a principal.
+  const lens = /^(activeBrandId|lensBrand\.id|lensActive\.id)$/;
+  const saved = /^storeOfSaved\((?![^)]*(activeBrandId|lens))[^()]*\)$/;
+  // Dentro das definicoes o parametro ja e a loja resolvida.
+  const passthrough = {
+    "lib/brand-lens-scope.ts": /^brandId$/,
+    "components/settings/campaign-target-scope.ts": /^store$/,
+  };
+  const offenders = [];
+  let seen = 0;
+  for (const path of sources(SRC)) {
+    const where = relative(SRC, path).replace(/\\/g, "/");
+    const source = readFileSync(path, "utf8");
+    // Apelido de import escaparia da varredura por nome.
+    assert.doesNotMatch(
+      source,
+      /\b(productInBrand|categoryInBrand|productShownInStore|categoryShownInStore|storeOfSaved)\s+as\s+\w/,
+      where,
+    );
+    for (const name of ["productInBrand", "categoryInBrand", "productShownInStore", "categoryShownInStore"]) {
+      for (const args of callArguments(source, name)) {
+        seen += 1;
+        const store = args[1] ?? "";
+        const ok = lens.test(store) || saved.test(store) || passthrough[where]?.test(store);
+        if (!ok) offenders.push(`${where}: ${name}(${args.join(", ")})`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, []);
+  // A varredura acha as chamadas de verdade (nao passa por nao ver nada).
+  assert.ok(seen >= 12, `so ${seen} chamadas vistas`);
+  const editor = read("components/settings/StorefrontCampaignsBlock.tsx");
+  assert.match(editor, /productShownInStore\(product, storeOfSaved\(draft\.brandId\)\)/);
+  assert.match(editor, /categoryShownInStore\(\s*category,\s*storeOfSaved\(draft\.brandId\),\s*products\.data,?\s*\)/);
+  // A lista e o editor dizem quando o destino gravado nao aparece na loja.
+  assert.match(editor, /campaignTargetOutside\(item, products, categories\)/);
+  assert.match(editor, /storefrontV5\.admin\.outsideDestination/);
+  assert.match(editor, /className="sfx-li__clamp"/);
+  const preview = read("components/settings/storefront/preview/StorefrontPreview.tsx");
+  assert.match(preview, /productInBrand\(product, storeOfSaved\(brandId\)\)/);
+  // A loja principal e uma loja: o catalogo da lente dela e recortado tambem.
+  const panel = read("components/settings/StorefrontPanel.tsx");
+  assert.match(panel, /lensActive && catalog\.data[\s\S]{0,200}productInBrand\(product, lensActive\.id\)/);
+});
+
 test("quem nao tem duas marcas continua com a barra de sempre", () => {
   const shell = read("components/layout/AppShell.tsx");
   assert.match(

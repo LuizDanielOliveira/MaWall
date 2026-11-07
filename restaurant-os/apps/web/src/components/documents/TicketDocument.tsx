@@ -2,9 +2,15 @@ import { useTranslation } from "react-i18next";
 import type {
   DocumentEnvelope,
   TicketChannelInfo,
+  TicketCharge,
   TicketDocumentData,
 } from "../../lib/api";
-import { formatDateTime, formatMoney, formatTime } from "./documents.utils";
+import {
+  formatDateTime,
+  formatMoney,
+  formatTime,
+  paymentMethodLabel as recordedPaymentLabel,
+} from "./documents.utils";
 import { CourierSlipBlock } from "./CourierSlipBlock";
 
 /** Comanda da cozinha ou do bar — sem preco, foco no preparo. */
@@ -121,18 +127,13 @@ export function TicketDocument({
 
       {/* ALTERACAO DO PEDIDO: a primeira coisa que a cozinha le — acrescimo,
           substituicao ou "nao faca". O mesmo texto da termica. */}
-      {d.change && (
+      {d.change?.title && (
         <div
           className={`doc-ticket-change doc-ticket-change--${d.change.kind.toLowerCase()}`}
         >
-          <strong>{t(`documents.ticket.change.${d.change.kind}`)}</strong>
-          <span>
-            {d.change.kind === "REPLACEMENT" && d.change.replaces
-              ? t("documents.ticket.change.replaces", {
-                  code: d.change.replaces,
-                })
-              : t(`documents.ticket.change.hint${d.change.kind}`)}
-          </span>
+          {/* Texto do servidor: as mesmas palavras da termica. */}
+          <strong>{d.change.title}</strong>
+          {d.change.hint && <span>{d.change.hint}</span>}
         </div>
       )}
 
@@ -166,6 +167,11 @@ export function TicketDocument({
             <p className="doc-ticket-line">
               <span className="doc-qty">{item.quantity}x</span>
               <span className="doc-name">{item.name}</span>
+              {d.charge && typeof item.totalCents === "number" && (
+                <span className="doc-ticket-price">
+                  {formatMoney(item.totalCents)}
+                </span>
+              )}
             </p>
             {item.flavors && item.flavors.length > 0 && (
               <div className="doc-ticket-flavors">
@@ -188,6 +194,11 @@ export function TicketDocument({
                 {item.modifiers.map((modifier, modIndex) => (
                   <li key={modIndex}>
                     {modifier.group}: {modifier.name}
+                    {d.charge && modifier.priceCents ? (
+                      <span className="doc-ticket-price">
+                        +{formatMoney(modifier.priceCents)}
+                      </span>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -203,14 +214,131 @@ export function TicketDocument({
 
       <hr className="doc-rule" />
 
-      <p className="doc-ticket-total">
-        {t("documents.ticket.itemCount", { count: d.itemCount })}
-      </p>
+      {d.charge ? (
+        <TicketChargeBlock charge={d.charge} />
+      ) : (
+        <p className="doc-ticket-total">
+          {t("documents.ticket.itemCount", { count: d.itemCount })}
+        </p>
+      )}
 
       {channel && <TicketChannelBlock channel={channel} timezone={tz} />}
 
       {d.courier && <CourierSlipBlock slip={d.courier} />}
     </div>
+  );
+}
+
+/**
+ * VALORES E PAGAMENTO (balcao, retirada e entrega) — o mesmo bloco da
+ * termica: subtotal, taxa, desconto, TOTAL e a decisao de quem entrega a
+ * sacola, PAGO ou COBRAR o que falta com a forma e o troco.
+ */
+function TicketChargeBlock({ charge }: { charge: TicketCharge }) {
+  const { t } = useTranslation();
+  if (charge.kind === "ELSEWHERE") {
+    return (
+      <p className="doc-ticket-total">
+        {t("documents.ticket.charge.elsewhere", { code: charge.ticketCode })}
+      </p>
+    );
+  }
+  const paidHow =
+    charge.paidLabel ??
+    (charge.paidMethods.length > 0
+      ? t("documents.ticket.charge.paidAtStore", {
+          methods: charge.paidMethods.map(recordedPaymentLabel).join(" + "),
+        })
+      : null);
+  return (
+    <section className="doc-ticket-charge">
+      <p className="doc-section-title">{t("documents.ticket.charge.title")}</p>
+      <div className="doc-ticket-charge-row">
+        <span>
+          {t("documents.ticket.charge.subtotal", {
+            count: charge.orderItemCount,
+          })}
+        </span>
+        <span>{formatMoney(charge.subtotalCents)}</span>
+      </div>
+      {charge.otherTicketItems > 0 && (
+        <p className="doc-ticket-charge-note">
+          {t("documents.ticket.charge.otherTicket", {
+            count: charge.otherTicketItems,
+          })}
+        </p>
+      )}
+      {charge.extras.map((extra, index) => (
+        <div className="doc-ticket-charge-row" key={index}>
+          <span>{extra.label}</span>
+          <span>{formatMoney(extra.cents)}</span>
+        </div>
+      ))}
+      {charge.discountCents > 0 && (
+        <div className="doc-ticket-charge-row">
+          <span>
+            {charge.discountLabel
+              ? t("documents.ticket.charge.discountWith", {
+                  label: charge.discountLabel,
+                })
+              : t("documents.ticket.charge.discount")}
+          </span>
+          <span>-{formatMoney(charge.discountCents)}</span>
+        </div>
+      )}
+      <div className="doc-ticket-charge-row doc-ticket-charge-total">
+        <span>{t("documents.ticket.charge.total")}</span>
+        <span>{formatMoney(charge.totalCents)}</span>
+      </div>
+      {charge.status === "PAID" ? (
+        <div className="doc-ticket-charge-pay is-paid">
+          <p className="doc-ticket-charge-big">
+            {t("documents.ticket.charge.paid")}
+          </p>
+          <p className="doc-strong">
+            {t("documents.ticket.charge.dontCharge")}
+          </p>
+          {paidHow && <p>{paidHow}</p>}
+        </div>
+      ) : (
+        <div className="doc-ticket-charge-pay">
+          {charge.paidCents > 0 && (
+            <div className="doc-ticket-charge-row">
+              <span>{t("documents.ticket.charge.alreadyPaid")}</span>
+              <span>{formatMoney(charge.paidCents)}</span>
+            </div>
+          )}
+          <p className="doc-ticket-charge-big">
+            {t("documents.ticket.charge.toCharge", {
+              value: formatMoney(charge.dueCents),
+            })}
+          </p>
+          <div className="doc-ticket-charge-row">
+            <span>{t("documents.ticket.charge.method")}</span>
+            <span>
+              {t(
+                `documents.ticket.charge.methods.${charge.method ?? "UNKNOWN"}`,
+              )}
+            </span>
+          </div>
+          {charge.method === "CASH" &&
+            (charge.cashTenderedCents && charge.cashChangeCents ? (
+              <>
+                <div className="doc-ticket-charge-row">
+                  <span>{t("documents.ticket.charge.paysWith")}</span>
+                  <span>{formatMoney(charge.cashTenderedCents)}</span>
+                </div>
+                <div className="doc-ticket-charge-row doc-strong">
+                  <span>{t("documents.ticket.charge.change")}</span>
+                  <span>{formatMoney(charge.cashChangeCents)}</span>
+                </div>
+              </>
+            ) : (
+              <p className="doc-strong">{t("documents.ticket.charge.exact")}</p>
+            ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -227,11 +355,15 @@ function flavorTitle(
   const each = quantity > 1;
   if (count === 2) {
     return t(
-      each ? "documents.ticket.flavorsHalfEach" : "documents.ticket.flavorsHalfOne",
+      each
+        ? "documents.ticket.flavorsHalfEach"
+        : "documents.ticket.flavorsHalfOne",
     );
   }
   return t(
-    each ? "documents.ticket.flavorsManyEach" : "documents.ticket.flavorsManyOne",
+    each
+      ? "documents.ticket.flavorsManyEach"
+      : "documents.ticket.flavorsManyOne",
     { count },
   );
 }

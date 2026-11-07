@@ -46,6 +46,7 @@ import { ReportsService } from '../reports/reports.service';
 import { connectionProductScope } from '../integrations/connection-brand';
 import { CouponsAdminService } from '../coupons/coupons-admin.service';
 import { StorefrontBannersService } from './storefront-banners.service';
+import { StorefrontStoriesService } from './storefront-stories.service';
 import { StorefrontBrandsService } from './storefront-brands.service';
 import { StorefrontFunnelService } from './storefront-funnel.service';
 import {
@@ -1596,6 +1597,252 @@ describe('storefront publico', () => {
               } as never),
             ).resolves.toBeDefined();
           });
+        },
+      );
+
+      /*
+       * A LOJA PRINCIPAL SO APONTA PARA O QUE ELA VENDE (06/11/2026).
+       *
+       * Na Caserita, depois de separar a Sabor, dois banners da principal
+       * apontavam para o que so a Sabor vende: o editor oferecia as copias e a
+       * categoria escondida (nulo lido como "todas as marcas") e o servidor nao
+       * recortava a principal. No celular, cartao sem acao ao toque.
+       */
+      ti(
+        'banner e historia da loja principal so apontam para o que a principal vende',
+        async () => {
+          const { pizza, loja, scope, stationId } = await seedMarcas();
+          const dono = manager(loja);
+          const audit = { create: jest.fn() } as never;
+          const banners = new StorefrontBannersService(prisma, audit);
+          const stories = new StorefrontStoriesService(prisma, audit);
+          const art = { gradientKey: 'ember', emoji: '🔥' };
+          await tenantContext.runWithTenant(loja.tenantId, async () => {
+            // A marca separou o cardapio: a copia mora numa categoria tirada
+            // da principal e ligada so a ela.
+            const escondida = await prisma.category.create({
+              data: {
+                ...scope,
+                name: 'Pizzas (so da Vila)',
+                mainStoreHidden: true,
+              },
+            });
+            await prisma.categoryBrand.create({
+              data: {
+                ...scope,
+                categoryId: escondida.id,
+                brandId: pizza.brandId,
+              },
+            });
+            const copia = await prisma.product.create({
+              data: {
+                ...scope,
+                categoryId: escondida.id,
+                kitchenStationId: stationId,
+                name: 'Calabresa da Vila',
+                priceCents: 3_000,
+                sourceProductId: pizza.productId,
+              },
+            });
+            const semCategoria = await prisma.product.create({
+              data: {
+                ...scope,
+                kitchenStationId: stationId,
+                name: 'Brinde da casa',
+                priceCents: 100,
+              },
+            });
+            // Categoria desligada: a vitrine nao lista, e o produto ativo dela
+            // some junto. Categoria sem produto: a secao vazia nao aparece.
+            const desligada = await prisma.category.create({
+              data: { ...scope, name: 'Desligada', isActive: false },
+            });
+            const fantasma = await prisma.product.create({
+              data: {
+                ...scope,
+                categoryId: desligada.id,
+                kitchenStationId: stationId,
+                name: 'Fantasma',
+                priceCents: 2_000,
+              },
+            });
+            const vazia = await prisma.category.create({
+              data: { ...scope, name: 'Vazia' },
+            });
+
+            // A principal nao vende a copia nem abre a categoria escondida.
+            await expect(
+              banners.create(dono, {
+                ...art,
+                title: 'teste banner',
+                targetKind: 'PRODUCT',
+                targetRef: copia.id,
+              } as never),
+            ).rejects.toThrow(
+              'O destaque aponta para um produto que nao esta na loja principal ou esta inativo',
+            );
+            await expect(
+              banners.create(dono, {
+                ...art,
+                title: 'Titulo teste',
+                targetKind: 'CATEGORY',
+                targetRef: escondida.id,
+              } as never),
+            ).rejects.toThrow(
+              'O destaque aponta para uma categoria que nao esta na loja principal, inativa ou vazia',
+            );
+            await expect(
+              banners.create(dono, {
+                ...art,
+                title: 'Fantasma',
+                targetKind: 'PRODUCT',
+                targetRef: fantasma.id,
+              } as never),
+            ).rejects.toThrow('nao esta na loja principal');
+            await expect(
+              banners.create(dono, {
+                ...art,
+                title: 'Vazia',
+                targetKind: 'CATEGORY',
+                targetRef: vazia.id,
+              } as never),
+            ).rejects.toThrow('inativa ou vazia');
+            await expect(
+              stories.create(dono, {
+                ...art,
+                label: 'Novidade',
+                targetKind: 'PRODUCT',
+                targetRef: copia.id,
+              } as never),
+            ).rejects.toThrow('nao esta na loja principal');
+            expect(await prisma.storefrontBanner.count({ where: scope })).toBe(
+              0,
+            );
+
+            // O que a principal vende continua valendo: o original (categoria
+            // que ela divide com a marca) e o produto sem categoria.
+            await expect(
+              banners.create(dono, {
+                ...art,
+                title: 'Calabresa + Coca',
+                targetKind: 'PRODUCT',
+                targetRef: pizza.productId,
+              } as never),
+            ).resolves.toMatchObject({
+              brandId: null,
+              targetRef: pizza.productId,
+            });
+            await expect(
+              banners.create(dono, {
+                ...art,
+                title: 'Brinde',
+                targetKind: 'PRODUCT',
+                targetRef: semCategoria.id,
+              } as never),
+            ).resolves.toMatchObject({ targetRef: semCategoria.id });
+
+            // Dentro da marca a copia e dela. O produto sem categoria segue a
+            // regra do painel e do pedido (so da principal), mais estrita que
+            // a vitrine da marca, que ainda o lista em "Outros".
+            const daVila = await banners.create(dono, {
+              ...art,
+              brandId: pizza.brandId,
+              title: 'Da Vila',
+              targetKind: 'PRODUCT',
+              targetRef: copia.id,
+            } as never);
+            expect(daVila).toMatchObject({ brandId: pizza.brandId });
+            // Mover o banner da marca para a principal com o mesmo destino:
+            // a copia nao e da principal.
+            await expect(
+              banners.update(dono, daVila.id, { brandId: null }),
+            ).rejects.toThrow('nao esta na loja principal');
+            await expect(
+              stories.create(dono, {
+                ...art,
+                brandId: pizza.brandId,
+                label: 'Da Vila',
+                targetKind: 'CATEGORY',
+                targetRef: escondida.id,
+              } as never),
+            ).resolves.toMatchObject({ targetRef: escondida.id });
+            await expect(
+              banners.create(dono, {
+                ...art,
+                brandId: pizza.brandId,
+                title: 'Brinde na Vila',
+                targetKind: 'PRODUCT',
+                targetRef: semCategoria.id,
+              } as never),
+            ).rejects.toThrow('nao esta nesta marca');
+
+            // O banner gravado ANTES da regra, como os dois da Caserita: so
+            // volta a salvar trocando o destino; apagar continua livre.
+            const antigo = await prisma.storefrontBanner.create({
+              data: {
+                ...scope,
+                ...art,
+                title: 'teste banner banner teste',
+                targetKind: 'PRODUCT',
+                targetRef: copia.id,
+                sortOrder: 99,
+              } as never,
+            });
+            await expect(
+              banners.update(dono, antigo.id, { title: 'Outro titulo' }),
+            ).rejects.toThrow('nao esta na loja principal');
+            // Tirar do ar nao exige destino valido. O painel manda o corpo
+            // inteiro, com o mesmo destino e a mesma loja.
+            await expect(
+              banners.update(dono, antigo.id, {
+                title: 'teste banner banner teste',
+                active: false,
+                targetKind: 'PRODUCT',
+                targetRef: copia.id,
+                brandId: null,
+              } as never),
+            ).resolves.toMatchObject({ active: false, targetRef: copia.id });
+            // Religar confere de novo.
+            await expect(
+              banners.update(dono, antigo.id, { active: true }),
+            ).rejects.toThrow('nao esta na loja principal');
+            // A historia segue a mesma regra.
+            const historiaAntiga = await prisma.storefrontStory.create({
+              data: {
+                ...scope,
+                ...art,
+                label: 'Antiga',
+                targetKind: 'PRODUCT',
+                targetRef: copia.id,
+                sortOrder: 99,
+              } as never,
+            });
+            await expect(
+              stories.update(dono, historiaAntiga.id, { active: false }),
+            ).resolves.toMatchObject({ active: false });
+            await expect(
+              stories.update(dono, historiaAntiga.id, { active: true }),
+            ).rejects.toThrow('nao esta na loja principal');
+            await expect(
+              banners.update(dono, antigo.id, {
+                targetKind: 'PRODUCT',
+                targetRef: pizza.productId,
+              } as never),
+            ).resolves.toMatchObject({ targetRef: pizza.productId });
+          });
+
+          // A regra e a da VITRINE DE VERDADE: o que o servidor aceitou na
+          // principal aparece no cardapio dela; o que recusou, nao.
+          const principal = await noMenu(loja.slug);
+          expect(principal.itens).toEqual(
+            expect.arrayContaining(['Calabresa', 'Brinde da casa']),
+          );
+          for (const fora of ['Calabresa da Vila', 'Fantasma']) {
+            expect(principal.itens).not.toContain(fora);
+          }
+          const vila = await noMenu(pizza.slug);
+          expect(vila.itens).toContain('Calabresa da Vila');
+          expect(vila.itens).not.toContain('Fantasma');
         },
       );
 
