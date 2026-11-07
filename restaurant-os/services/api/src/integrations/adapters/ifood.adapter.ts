@@ -2228,6 +2228,24 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
      * que aconteceu para quem for investigar.
      */
     const merchantId = this.merchantId(context);
+    /*
+     * ===== LISTA VAZIA E RECUSA POR MODULO (07/11/2026) =====
+     *
+     * Medido em producao: o app aprovado (so Order e Events) passou a
+     * responder 200 com ZERO lojas, em vez de 403/404, com tres lojas Ativas
+     * na aba Permissoes do Portal. Zero lojas nao acusa a loja do vizinho —
+     * acusa que o app nao enxerga loja nenhuma pelo modulo Merchant. Tratar
+     * como recusa de posse deixava o dono sem saida: o grant so admite a
+     * dispensa (evidencia humana + primeira leitura de eventos) para
+     * MODULE_REFUSED. A posse continua nao provada: este codigo nunca ativa a
+     * conexao sozinho. Lista COM lojas e sem a desta conexao segue NOT_OWNED.
+     */
+    if (owned.length === 0) {
+      throw new IntegrationAdapterError(
+        IFOOD_MERCHANT_MODULE_REFUSED,
+        `Listagem de merchants respondeu HTTP ${response.status} sem nenhuma loja (modulo Merchant nao liberado para o app).`,
+      );
+    }
     if (!owned.includes(merchantId)) {
       throw new IntegrationAdapterError(
         'IFOOD_MERCHANT_NOT_OWNED',

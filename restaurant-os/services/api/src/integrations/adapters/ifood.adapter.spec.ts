@@ -8993,9 +8993,10 @@ describe('testConnection — posse da loja', () => {
     });
   });
 
-  it('credencial sem loja nenhuma tambem nao prova posse', async () => {
-    // Lista vazia e resposta legitima de credencial recem-criada — e e
-    // exatamente por isso que ela nao pode autorizar um merchantId qualquer.
+  it('credencial sem loja nenhuma nao prova posse: e recusa POR MODULO', async () => {
+    // 07/11/2026, medido em producao: o app so com Order e Events respondeu
+    // 200 com zero lojas, com tres lojas Ativas no Portal. Continua sem
+    // provar posse (rejeita), mas pelo codigo que admite a dispensa do dono.
     const { adapter } = buildAdapter({
       '/oauth/token': [TOKEN_OK],
       [MERCHANTS_KEY]: [{ status: 200, body: [] }],
@@ -9003,7 +9004,19 @@ describe('testConnection — posse da loja', () => {
     });
 
     await expect(adapter.testConnection(context)).rejects.toMatchObject({
-      code: 'IFOOD_MERCHANT_NOT_OWNED',
+      code: 'IFOOD_MERCHANT_MODULE_REFUSED',
+      retryable: false,
+    });
+  });
+
+  it('corpo 2xx que nao e lista tambem e recusa POR MODULO', async () => {
+    const { adapter } = buildAdapter({
+      '/oauth/token': [TOKEN_OK],
+      [MERCHANTS_KEY]: [{ status: 200, body: { merchants: [] } }],
+    });
+
+    await expect(adapter.testConnection(context)).rejects.toMatchObject({
+      code: 'IFOOD_MERCHANT_MODULE_REFUSED',
     });
   });
 

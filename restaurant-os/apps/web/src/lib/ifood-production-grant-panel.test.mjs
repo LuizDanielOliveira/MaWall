@@ -601,6 +601,81 @@ test("with the Merchant module refused, issuing needs the owner's confirmation a
 });
 
 /*
+ * 07/11/2026: a recusa do diagnostico e desfeita junto com a requisicao, entao
+ * `merchantProbe: MODULE_REFUSED` nunca chega gravado. A resposta do grant
+ * (IFOOD_MERCHANT_WAIVER_REQUIRED) e quem abre a confirmacao do dono, sem
+ * perder o que foi digitado, e o segundo envio leva o waiver.
+ */
+test("a grant refused for want of the owner's confirmation opens it on the same form, and the next submit carries the waiver", async () => {
+  const bodies = [];
+  const subject = await panel({
+    platformIssueIfoodProductionGrant: (_t, _tenant, _b, _p, body) => {
+      bodies.push(body);
+      if (bodies.length === 1) {
+        const error = new Error("O app nao tem o modulo Merchant.");
+        error.status = 400;
+        error.code = "http_400";
+        error.payload = {
+          code: "IFOOD_MERCHANT_WAIVER_REQUIRED",
+          message: "O app nao tem o modulo Merchant.",
+        };
+        throw error;
+      }
+      return {
+        renewed: false,
+        id: "grant-new",
+        executionRevision: 4,
+        expiresAt: body.expiresAt,
+        modules: ["ORDER", "EVENTS"],
+      };
+    },
+  });
+  try {
+    await click(subject.button(subject.row("Loja piloto"), "issue"));
+    let form = subject.row("Loja piloto").querySelector("form");
+    assert.equal(form.querySelector('input[type="checkbox"]'), null);
+    const [approval, merchant, reason] = form.querySelectorAll("textarea");
+    await input(approval, "E-mail do iFood de 25/09/2026: aprovado.");
+    await input(merchant, "Loja autorizou o app no Portal em 25/09.");
+    await input(reason, "Piloto de pedidos reais na loja piloto.");
+    let submit = [...form.querySelectorAll("button")].find(
+      (node) => node.type === "submit",
+    );
+    await click(submit);
+    await waitFor(() => bodies.length === 1);
+    assert.equal("merchantProbeWaiver" in bodies[0], false);
+
+    await waitFor(() =>
+      subject
+        .row("Loja piloto")
+        .querySelector("form")
+        ?.querySelector('input[type="checkbox"]'),
+    );
+    assert.ok(
+      subject.view.element.textContent.includes(prefix + "waiverRequired"),
+    );
+    form = subject.row("Loja piloto").querySelector("form");
+    const texts = form.querySelectorAll("textarea");
+    assert.equal(texts.length, 4);
+    assert.equal(texts[0].value, "E-mail do iFood de 25/09/2026: aprovado.");
+    submit = [...form.querySelectorAll("button")].find(
+      (node) => node.type === "submit",
+    );
+    assert.equal(submit.disabled, true, "sem a confirmacao nada sai");
+    await click(form.querySelector('input[type="checkbox"]'));
+    await input(texts[3], "Dono confirmou a autorizacao no Portal hoje.");
+    assert.equal(submit.disabled, false);
+    await click(submit);
+    await waitFor(() => bodies.length === 2);
+    assert.deepEqual(bodies[1].merchantProbeWaiver, {
+      reason: "Dono confirmou a autorizacao no Portal hoje.",
+    });
+  } finally {
+    await subject.cleanup();
+  }
+});
+
+/*
  * UMA LOJA POR MARCA, ATE DOZE RENOVACOES POR MES (04/11/2026).
  *
  * A linha diz de qual marca e a loja, e "Renovar todas desta conta" renova os
