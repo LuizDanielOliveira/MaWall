@@ -3241,6 +3241,10 @@ const enUS: TranslationResource = {
   },
   operatorErrors: {
     codes: {
+      IFOOD_PRODUCTION_GRANT_REQUIRED:
+        "This iFood module is not authorized for this store. Authorize it in iFood authorizations.",
+      IFOOD_PRODUCTION_DISABLED:
+        "This iFood module is turned off in MaWall for this store.",
       // Session transport, not authority: see the pt-BR note for the 19/09/2026
       // kitchen outage these five exist to stop repeating.
       /* The Point Mini NFC 2 card (15/10/2026). */
