@@ -461,6 +461,59 @@ describe('Production printing durable handoff on PostgreSQL', () => {
   );
 
   ti(
+    'a primeira impressao sai com as vias da filial; a reimpressao sai com uma',
+    async () => {
+      const papers = (base64: string) => {
+        const text = Buffer.from(base64, 'base64').toString('latin1');
+        return { cuts: text.split('\x1dVB\x00').length - 1, text };
+      };
+      await prisma.branchSettings.updateMany({
+        where: { tenantId, branchId },
+        data: { autoPrintTicketCopies: 2, autoPrintCourierCopies: 0 },
+      });
+      try {
+        const { ticket } = await createTicket();
+        const claim = await printing.claim(
+          actor(),
+          ticket.id,
+          'KITCHEN',
+          device(),
+        );
+        if (!('payload' in claim)) throw new Error('claim esperado');
+        const first = papers(claim.payload.base64);
+        expect(first.cuts).toBe(2);
+        expect(first.text).toContain('VIA 1 DE 2');
+        expect(first.text).toContain('VIA 2 DE 2');
+        expect(claim.payload.byteLength).toBe(
+          Buffer.from(claim.payload.base64, 'base64').length,
+        );
+
+        await prisma.productionPrintDispatch.updateMany({
+          where: { tenantId, branchId, ticketId: ticket.id },
+          data: { claimedAt: new Date(Date.now() - 86_400_000) },
+        });
+        const again = await printing.reprint(actor(), ticket.id, 'KITCHEN', {
+          ...device(),
+          requestId: randomUUID(),
+          acknowledgeDuplicateRisk: true,
+          expectedAttempt: 1,
+          reason: 'Papel nao saiu',
+        });
+        if (!('payload' in again)) throw new Error('reimpressao esperada');
+        const reprinted = papers(again.payload.base64);
+        expect(reprinted.cuts).toBe(1);
+        expect(reprinted.text).not.toContain('DE 2');
+        expect(reprinted.text).toContain('REIMPRESSAO');
+      } finally {
+        await prisma.branchSettings.updateMany({
+          where: { tenantId, branchId },
+          data: { autoPrintTicketCopies: 1, autoPrintCourierCopies: 1 },
+        });
+      }
+    },
+  );
+
+  ti(
     'central feed recovers unclaimed internal waiter tickets older than fifteen minutes and excludes reserved tickets',
     async () => {
       const { ticket } = await createTicket();

@@ -324,6 +324,13 @@ export default {
         "Habilite as fichas do bar e escolha se o envio do pedido dispara a impressão automaticamente.",
         "A impressão automática exige as fichas habilitadas e uma rota de impressora disponível. Desligá-la não cancela os itens enviados ao bar.",
       ),
+      copies: panel(
+        "Vias da impressão automática",
+        "Quantas vias saem sozinhas?",
+        "Vale na comanda que a Central de impressão ou a prévia automática manda à térmica nesta filial.",
+        "Escolha quantas comandas saem por pedido e quantas vias do entregador saem no pedido de entrega.",
+        "Reimprimir pela tela sai com uma de cada. Pela janela do Windows, a quantidade é a escolhida nela.",
+      ),
       bill: panel(
         "Conta do cliente",
         "Disponibilizar a impressão da conta?",

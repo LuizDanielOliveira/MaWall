@@ -1743,6 +1743,11 @@ model BranchSettings {
   printCustomerBill           Boolean @default(false)
   autoPrintKitchenOnOrderSent Boolean @default(false)
   autoPrintBarOnOrderSent     Boolean @default(false)
+  /// Vias da impressao automatica: quantas comandas (1-5) e quantas vias do
+  /// entregador (0-5) saem quando a comanda e impressa sozinha. A reimpressao
+  /// pedida por alguem sai sempre com uma de cada.
+  autoPrintTicketCopies       Int     @default(1)
+  autoPrintCourierCopies      Int     @default(1)
   /// First activation of the durable central printer in this branch.
   /// Device replacement must recover the same unclaimed order window.
   centralPrintStartedAt DateTime?

@@ -161,6 +161,9 @@ export const branchExampleLabels = {
     disabled: "Printing disabled for this destination.",
     automatic: "Sending the order automatically triggers printing.",
     manual: "Sending the order does not trigger automatic printing.",
+    courier: "Delivery · courier slip",
+    copies:
+      "Each order prints {{tickets}}× ticket and, on delivery, {{couriers}}× courier slip.",
     noDeviceClaim:
       "This preview does not print or confirm a printer connection.",
   },

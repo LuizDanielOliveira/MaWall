@@ -4066,11 +4066,6 @@ const ptBR = {
       nativeFailedHint: "Abra MaWall > Dispositivos para conferir.",
       nativeBlocked:
         "Este documento não foi enviado. Confira a tentativa anterior com resultado incerto em MaWall > Dispositivos antes de imprimir novamente.",
-      paperQuestion: "A comanda saiu no papel?",
-      paperYes: "Sim, saiu",
-      paperNo: "Não saiu",
-      paperHint:
-        "Só marcamos como impressa depois da sua confirmação. Se não saiu, ela continua na fila de impressão automática.",
       forgetPrinter: "Trocar impressora deste papel",
       forgetPrinterDone: "Impressora esquecida — a próxima vai perguntar",
       printerAmbiguous_one:

@@ -106,6 +106,8 @@ export class UpdateBranchSettingsDto {
   @IsOptional() @IsBoolean() printCustomerBill?: boolean;
   @IsOptional() @IsBoolean() autoPrintKitchenOnOrderSent?: boolean;
   @IsOptional() @IsBoolean() autoPrintBarOnOrderSent?: boolean;
+  @IsOptional() @IsInt() @Min(1) @Max(5) autoPrintTicketCopies?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(5) autoPrintCourierCopies?: number;
 
   // Mapa
   @IsOptional() @IsBoolean() showTableTimers?: boolean;

@@ -128,6 +128,10 @@ export const BRANCH_TASKS = {
       fields: ["printKitchenTickets", "autoPrintKitchenOnOrderSent"],
     },
     { id: "bar", fields: ["printBarTickets", "autoPrintBarOnOrderSent"] },
+    {
+      id: "copies",
+      fields: ["autoPrintTicketCopies", "autoPrintCourierCopies"],
+    },
     { id: "bill", fields: ["printCustomerBill"] },
   ],
   security: [

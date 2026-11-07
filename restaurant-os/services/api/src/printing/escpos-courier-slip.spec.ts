@@ -284,3 +284,91 @@ describe('aceito pelo MaWall Desktop instalado', () => {
     expect(() => accepted(envelope)).not.toThrow();
   });
 });
+
+/*
+ * VIAS DA IMPRESSAO AUTOMATICA (07/11/2026). A filial escolhe quantas comandas
+ * e quantas vias do entregador saem quando a comanda imprime sozinha. Cada via
+ * e um papel inteiro, cortado; a comanda repetida diz "VIA 2 DE 2" para a
+ * cozinha nao preparar o pedido duas vezes.
+ */
+describe('vias da impressao automatica', () => {
+  const { decodeEscPos } =
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('../../../../apps/desktop/src/security.cjs') as {
+      decodeEscPos: (base64: string, role: string) => Buffer;
+    };
+  const papers = (
+    envelope: DocumentEnvelope,
+    copies: { ticket: number; courier: number },
+  ) =>
+    Buffer.from(renderEnvelopeToEscPos(envelope, copies))
+      .toString('latin1')
+      .split(CUT)
+      .slice(0, -1);
+
+  it('sem vias escolhidas sai como sempre: uma comanda e uma via, sem rotulo', () => {
+    const [comanda, via, ...resto] = render(kitchenTicket(slip())).split(CUT);
+    expect(resto).toEqual(['']);
+    expect(comanda).not.toContain(' DE 1');
+    expect(via).toContain('VIA DO ENTREGADOR');
+  });
+
+  it('2 comandas e 1 via: tres papeis, as comandas numeradas', () => {
+    const out = papers(kitchenTicket(slip()), { ticket: 2, courier: 1 });
+    expect(out).toHaveLength(3);
+    expect(out[0]).toContain('VIA 1 DE 2');
+    expect(out[1]).toContain('VIA 2 DE 2');
+    // A segunda comanda e a comanda inteira, nao um resumo.
+    expect(out[1]).toContain('Pizza Calabresa G');
+    expect(out[1]).toContain('K-7F3A2C');
+    expect(out[0]).not.toContain('VIA DO ENTREGADOR');
+    expect(out[1]).not.toContain('VIA DO ENTREGADOR');
+    expect(out[2]).toContain('VIA DO ENTREGADOR');
+  });
+
+  it('via do entregador aceita 0 (sem via) e 2 (uma para a sacola)', () => {
+    const semVia = papers(kitchenTicket(slip()), { ticket: 1, courier: 0 });
+    expect(semVia).toHaveLength(1);
+    expect(semVia[0]).not.toContain('VIA DO ENTREGADOR');
+
+    const duas = papers(kitchenTicket(slip()), { ticket: 1, courier: 2 });
+    expect(duas).toHaveLength(3);
+    expect(duas[1]).toContain('VIA DO ENTREGADOR');
+    expect(duas[2]).toContain('VIA DO ENTREGADOR');
+  });
+
+  it('pedido sem entrega ignora as vias do entregador', () => {
+    expect(papers(kitchenTicket(), { ticket: 2, courier: 3 })).toHaveLength(2);
+  });
+
+  it('fora da faixa: a comanda sai ao menos uma vez e no maximo cinco', () => {
+    expect(papers(kitchenTicket(), { ticket: 0, courier: 1 })).toHaveLength(1);
+    expect(papers(kitchenTicket(), { ticket: 9, courier: 1 })).toHaveLength(5);
+    expect(papers(kitchenTicket(), { ticket: 1.5, courier: 1 })).toHaveLength(
+      1,
+    );
+    expect(
+      papers(kitchenTicket(slip()), { ticket: 1, courier: -2 }),
+    ).toHaveLength(1);
+  });
+
+  it('as vias so valem para comanda: outro documento sai uma vez', () => {
+    const pedidoDeCompra: DocumentEnvelope = {
+      ...kitchenTicket(),
+      type: 'PURCHASE_ORDER',
+      title: 'Pedido de compra',
+      data: { fornecedor: 'Atacado' },
+    };
+    expect(papers(pedidoDeCompra, { ticket: 3, courier: 3 })).toHaveLength(1);
+  });
+
+  it('o MaWall Desktop instalado aceita as vias repetidas', () => {
+    const bytes = renderEnvelopeToEscPos(kitchenTicket(slip()), {
+      ticket: 3,
+      courier: 2,
+    });
+    expect(() =>
+      decodeEscPos(Buffer.from(bytes).toString('base64'), 'kitchen'),
+    ).not.toThrow();
+  });
+});

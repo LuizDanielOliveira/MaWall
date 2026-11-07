@@ -127,6 +127,18 @@ export const AI_EDITABLE_SETTINGS: Readonly<Record<string, SettingsField>> = {
   printCustomerBill: bool('Imprimir conta do cliente'),
   autoPrintKitchenOnOrderSent: bool('Auto-imprimir cozinha ao enviar'),
   autoPrintBarOnOrderSent: bool('Auto-imprimir bar ao enviar'),
+  autoPrintTicketCopies: {
+    label: 'Vias da comanda na impressão automática',
+    kind: 'int',
+    min: 1,
+    max: 5,
+  },
+  autoPrintCourierCopies: {
+    label: 'Vias do entregador na impressão automática',
+    kind: 'int',
+    min: 0,
+    max: 5,
+  },
   showTableTimers: bool('Mostrar tempo da mesa'),
   showReservationBadgesOnMap: bool('Mostrar reserva próxima no mapa'),
   showCustomerNameOnOccupiedTable: bool('Mostrar nome do cliente na mesa'),

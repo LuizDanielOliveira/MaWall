@@ -193,8 +193,16 @@ const TICKET_TYPES = new Set<string>([
   'ORDER_RECEIPT',
 ]);
 
-function footer(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
+function footer(
+  builder: EscPosBuilder,
+  envelope: DocumentEnvelope,
+  via: string | null = null,
+): void {
   builder.hr('=');
+  if (via) {
+    builder.align('center').bold(true).line(via).bold(false);
+    builder.align('left').hr('=');
+  }
   if (envelope.footer.length > 0) {
     builder.align('center');
     for (const line of envelope.footer) {
@@ -1338,7 +1346,32 @@ function renderNfceDanfe(
   builder.feed(4).cut();
 }
 
-export function renderEnvelopeToEscPos(envelope: DocumentEnvelope): Uint8Array {
+/**
+ * VIAS DE UMA IMPRESSAO (07/11/2026). So a comanda (cozinha e bar) e a via do
+ * entregador se repetem; os outros documentos saem uma vez. A filial escolhe
+ * as vias da impressao AUTOMATICA em Configuracoes > Impressao
+ * (`BranchSettings.autoPrintTicketCopies/autoPrintCourierCopies`); a
+ * reimpressao pedida por alguem sai com uma de cada.
+ */
+export type PrintCopies = { ticket: number; courier: number };
+
+export const SINGLE_COPIES: PrintCopies = Object.freeze({
+  ticket: 1,
+  courier: 1,
+});
+
+export const MAX_PRINT_COPIES = 5;
+
+/** Fora da faixa ou nao inteiro: o minimo vale para cima, 1 para o resto. */
+function copiesWithin(value: number, min: number): number {
+  if (!Number.isInteger(value)) return Math.max(min, 1);
+  return Math.min(MAX_PRINT_COPIES, Math.max(min, value));
+}
+
+export function renderEnvelopeToEscPos(
+  envelope: DocumentEnvelope,
+  copies: PrintCopies = SINGLE_COPIES,
+): Uint8Array {
   // Tudo que nao e NFC-e sai no perfil que o MaWall Desktop instalado aceita
   // (ver `EscPosProfile`): comanda recusada no aplicativo nao chega ao papel.
   const builder = new EscPosBuilder(
@@ -1348,8 +1381,30 @@ export function renderEnvelopeToEscPos(envelope: DocumentEnvelope): Uint8Array {
     renderNfceDanfe(builder, envelope);
     return builder.build();
   }
-  header(builder, envelope);
+  const isTicket =
+    envelope.type === 'KITCHEN_TICKET' || envelope.type === 'BAR_TICKET';
+  // Cada via e um papel inteiro (cabecalho ao corte): a segunda vai para a
+  // expedicao ou para a sacola. "VIA 2 DE 2" no rodape diz que e copia, para
+  // ninguem preparar o pedido duas vezes.
+  const ticketCopies = isTicket ? copiesWithin(copies.ticket, 1) : 1;
+  for (let via = 1; via <= ticketCopies; via += 1) {
+    header(builder, envelope);
+    renderBody(builder, envelope);
+    footer(
+      builder,
+      envelope,
+      ticketCopies > 1 ? `VIA ${via} DE ${ticketCopies}` : null,
+    );
+  }
+  const courier = isTicket ? (envelope.data as TicketData).courier : undefined;
+  const courierCopies = courier ? copiesWithin(copies.courier, 0) : 0;
+  for (let via = 0; courier && via < courierCopies; via += 1) {
+    renderCourierSlip(builder, courier, envelope.branch, printableText);
+  }
+  return builder.build();
+}
 
+function renderBody(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
   switch (envelope.type) {
     case 'KITCHEN_TICKET':
     case 'BAR_TICKET':
@@ -1375,14 +1430,4 @@ export function renderEnvelopeToEscPos(envelope: DocumentEnvelope): Uint8Array {
       renderGeneric(builder, envelope);
       break;
   }
-
-  footer(builder, envelope);
-  const courier =
-    envelope.type === 'KITCHEN_TICKET' || envelope.type === 'BAR_TICKET'
-      ? (envelope.data as TicketData).courier
-      : undefined;
-  if (courier) {
-    renderCourierSlip(builder, courier, envelope.branch, printableText);
-  }
-  return builder.build();
 }

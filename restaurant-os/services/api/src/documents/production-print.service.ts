@@ -10,7 +10,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { JwtPayload } from '../auth/auth.types';
 import { AuditLogService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
-import { renderEnvelopeToEscPos } from '../printing/escpos-documents';
+import {
+  renderEnvelopeToEscPos,
+  SINGLE_COPIES,
+  type PrintCopies,
+} from '../printing/escpos-documents';
 import { DocumentsService } from './documents.service';
 import type {
   ClaimProductionPrintDto,
@@ -106,7 +110,12 @@ export class ProductionPrintService {
       });
       if (existing) return { claimed: false, dispatch: snapshot(existing) };
       const envelope = await this.document(tx, user, ticketId, kind);
-      const bytes = renderEnvelopeToEscPos(envelope);
+      // A primeira impressao da comanda e a automatica: sai com as vias que a
+      // filial escolheu. A reimpressao (abaixo) sai com uma de cada.
+      const bytes = renderEnvelopeToEscPos(
+        envelope,
+        await this.autoPrintCopies(tx, user.tenantId, branchId),
+      );
       const claimToken = randomUUID();
       const row = await tx.productionPrintDispatch.create({
         data: {
@@ -321,6 +330,23 @@ export class ProductionPrintService {
     if (!user.branchId)
       throw new BadRequestException('Usuário sem filial ativa');
     return user.branchId;
+  }
+
+  /** Vias da impressao automatica da filial; sem configuracao, uma de cada. */
+  private async autoPrintCopies(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    branchId: string,
+  ): Promise<PrintCopies> {
+    const settings = await tx.branchSettings.findFirst({
+      where: { tenantId, branchId },
+      select: { autoPrintTicketCopies: true, autoPrintCourierCopies: true },
+    });
+    if (!settings) return SINGLE_COPIES;
+    return {
+      ticket: settings.autoPrintTicketCopies,
+      courier: settings.autoPrintCourierCopies,
+    };
   }
 
   private async lockUnit(

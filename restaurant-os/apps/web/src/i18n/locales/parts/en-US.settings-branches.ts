@@ -322,6 +322,13 @@ export default {
         "Enable bar tickets and choose whether sending an order prints them automatically.",
         "Automatic printing requires enabled tickets and an available printer route. Turning it off does not cancel items sent to the bar.",
       ),
+      copies: panel(
+        "Automatic print copies",
+        "How many copies print on their own?",
+        "Applies to the ticket the print hub or the automatic preview sends to the thermal printer at this branch.",
+        "Choose how many tickets print per order and how many courier slips print on a delivery order.",
+        "Reprinting from the screen prints one of each. Through the Windows dialog, the count is the one chosen there.",
+      ),
       bill: panel(
         "Customer bill",
         "Make bill printing available?",

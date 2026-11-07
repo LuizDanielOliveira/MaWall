@@ -1786,6 +1786,14 @@ const ptBRSettings = {
           description:
             "Abre automaticamente o documento do bar quando um novo ticket é enviado.",
         },
+        autoPrintTicketCopies: {
+          label: "Comandas por pedido",
+          description: "Quantas comandas saem quando a comanda imprime sozinha.",
+        },
+        autoPrintCourierCopies: {
+          label: "Vias do entregador",
+          description: "Quantas vias do motoboy saem no pedido de entrega. 0 desliga.",
+        },
         enableOperationalAlerts: {
           label: "Ativar alertas operacionais",
           description:
