@@ -124,6 +124,17 @@ export type AutoPrintCandidate = {
        * isto, "pedido cancelado nao imprime" engoliria justamente o aviso.
        */
       changeKind: string | null;
+      /**
+       * Uma Central do MaWall Desktop ja reservou ou imprimiu esta comanda: a
+       * fila do NAVEGADOR nao abre previa dela (seria a segunda via).
+       */
+      printedByCentral: boolean;
+      /**
+       * A filial tem Central ativa (algum envio nas ultimas 6 h): a fila do
+       * navegador da um respiro para a Central reservar a comanda nova antes
+       * de decidir abrir a previa.
+       */
+      centralActive: boolean;
     }>;
   };
 };
@@ -676,6 +687,7 @@ export class OrdersService {
         createdAt: true,
         changeKind: true,
         kitchenStation: { select: { type: true } },
+        printDispatch: { select: { id: true } },
         order: {
           select: {
             id: true,
@@ -686,6 +698,21 @@ export class OrdersService {
         },
       },
     });
+    // A pergunta e da FILIAL, uma consulta por pagina: a Central imprime em
+    // outro aparelho, e o navegador daqui so sabe dela por este sinal.
+    const centralActive =
+      !central &&
+      rows.length > 0 &&
+      Boolean(
+        await this.prisma.productionPrintDispatch.findFirst({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            claimedAt: { gte: new Date(Date.now() - 6 * 60 * 60_000) },
+          },
+          select: { id: true },
+        }),
+      );
 
     return rows.map((ticket) => {
       const candidateAt = new Date(
@@ -705,6 +732,8 @@ export class OrdersService {
               createdAt: ticket.createdAt,
               kitchenStation: ticket.kitchenStation,
               changeKind: ticket.changeKind,
+              printedByCentral: Boolean(ticket.printDispatch),
+              centralActive,
             },
           ],
         },

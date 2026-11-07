@@ -46,6 +46,7 @@ import { PrintFeedWatchBadge } from "../documents/PrintFeedWatchBadge";
 import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
 import { NewOrderIntakeModal } from "./NewOrderIntakeModal";
 import { orderIsEditable } from "./order-edit";
+import { withoutCentralTaken } from "../../lib/central-print-grace";
 import { withOrderEditLocale } from "./order-edit-locale";
 import { OrderDetailPanel } from "./OrderDetailPanel";
 import { OrdersList, type OrdersListGroup } from "./OrdersList";
@@ -1323,7 +1324,7 @@ export function OrdersCenter({
     }
 
     const fresh = planChannelAutoPrint({
-      candidates: recent,
+      candidates: withoutCentralTaken(recent, autoPrintQuery.dataUpdatedAt),
       now: nowTs,
       watchingSince,
       done: new Set(doneState.tickets.keys()),
@@ -1347,6 +1348,7 @@ export function OrdersCenter({
     canPrintBar,
     canPrintKitchen,
     autoPrintQuery.data,
+    autoPrintQuery.dataUpdatedAt,
     // O relogio de 30s tambem e o batimento das reservas: sem ele, a comanda
     // perdida num F5 so voltaria a fila quando chegasse dado novo.
     now,
@@ -1475,7 +1477,9 @@ export function OrdersCenter({
       // praca (comanda CANCELADO na impressora) e derruba conta e corrida.
       const current = detailQuery.data as Order | undefined;
       if (current?.id === selectedOrderId && orderIsEditable(current)) {
-        await api.voidOrder(token, selectedOrderId, { reason });
+        // Sob demanda: o cliente da edicao nao viaja com a abertura de Pedidos.
+        const { orderAmendApi } = await import("../../lib/order-amend-client");
+        await orderAmendApi.void(token, selectedOrderId, { reason });
       } else {
         await api.cancelOrder(token, selectedOrderId, { reason });
       }

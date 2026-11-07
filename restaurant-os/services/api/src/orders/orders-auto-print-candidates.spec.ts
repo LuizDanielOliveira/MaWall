@@ -210,8 +210,13 @@ describe('OrdersService auto-print candidate query', () => {
         },
       ]),
     );
+    // A filial tem Central ativa: houve envio nas ultimas 6 h.
+    const centralFindFirst = jest.fn().mockResolvedValue({ id: 'dispatch-1' });
     const service = new OrdersService(
-      { kitchenTicket: { findMany } } as never,
+      {
+        kitchenTicket: { findMany },
+        productionPrintDispatch: { findFirst: centralFindFirst },
+      } as never,
       {} as never,
       {} as never,
       {} as never,
@@ -283,6 +288,7 @@ describe('OrdersService auto-print candidate query', () => {
       createdAt: true,
       changeKind: true,
       kitchenStation: { select: { type: true } },
+      printDispatch: { select: { id: true } },
       order: {
         select: {
           id: true,
@@ -297,8 +303,24 @@ describe('OrdersService auto-print candidate query', () => {
       candidateAt: ticketCreatedAt.toISOString(),
       order: {
         id: 'scheduled-order',
-        kitchenTickets: [{ id: 'scheduled-ticket' }],
+        kitchenTickets: [
+          {
+            id: 'scheduled-ticket',
+            // Nenhuma Central pegou ainda, mas a filial tem Central ativa: o
+            // navegador espera ela reservar antes de abrir a previa.
+            printedByCentral: false,
+            centralActive: true,
+          },
+        ],
       },
+    });
+    expect(centralFindFirst).toHaveBeenCalledWith({
+      where: {
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        claimedAt: { gte: expect.any(Date) },
+      },
+      select: { id: true },
     });
     expect(result[0].order).not.toHaveProperty('customerName');
   });

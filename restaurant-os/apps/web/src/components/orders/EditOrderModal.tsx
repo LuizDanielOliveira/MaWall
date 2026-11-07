@@ -23,6 +23,7 @@ import {
   type OrderAmendPreview,
   type Product,
 } from "../../lib/api";
+import { orderAmendApi } from "../../lib/order-amend-client";
 import { useDialogLifecycle } from "../../ui/dialog-lifecycle";
 import { useAuth } from "../../auth/use-auth";
 import { useBrandLens } from "../../lib/brand-lens";
@@ -124,12 +125,12 @@ export function EditOrderModal({
   });
 
   const preview = useMutation({
-    mutationFn: () => api.amendOrderPreview(token, order.id, body()),
+    mutationFn: () => orderAmendApi.preview(token, order.id, body()),
     onSuccess: (data) => setReview(data),
   });
 
   const confirm = useMutation({
-    mutationFn: () => api.amendOrder(token, order.id, body()),
+    mutationFn: () => orderAmendApi.amend(token, order.id, body()),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["orders"] }),

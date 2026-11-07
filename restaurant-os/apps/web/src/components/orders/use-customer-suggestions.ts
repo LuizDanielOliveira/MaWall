@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { orderAmendApi } from "../../lib/order-amend-client";
 import { suggestionTermIsUseful } from "./order-edit";
 
 /**
@@ -21,7 +21,7 @@ export function useCustomerSuggestions(token: string, term: string) {
   const enabled = Boolean(token) && suggestionTermIsUseful(debounced);
   const query = useQuery({
     queryKey: ["orders", "customer-suggestions", debounced],
-    queryFn: () => api.orderCustomerSuggestions(token, debounced),
+    queryFn: () => orderAmendApi.customers(token, debounced),
     enabled,
     retry: false,
     staleTime: 30_000,

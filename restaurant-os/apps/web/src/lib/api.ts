@@ -4249,6 +4249,10 @@ export type AutoPrintCandidateOrder = Pick<
     kitchenStation: { type: string } | null;
     /** Comanda de alteracao; o aviso CANCELADO sai mesmo de pedido cancelado. */
     changeKind?: string | null;
+    /** Uma Central do MaWall Desktop ja pegou esta comanda. */
+    printedByCentral?: boolean;
+    /** A filial tem Central ativa: o navegador espera ela reservar. */
+    centralActive?: boolean;
   }>;
 };
 
@@ -11004,42 +11008,6 @@ export const api = {
     });
   },
 
-  /**
-   * EDITAR O PEDIDO JA FEITO (06/11/2026): a sacola NOVA inteira; o servidor
-   * calcula a diferenca e decide o papel de cada praca. `preview` nao grava.
-   */
-  amendOrderPreview(token: string, orderId: string, body: OrderAmendBody) {
-    return apiFetch<OrderAmendPreview>(`/orders/${orderId}/amend/preview`, {
-      method: "POST",
-      token,
-      body,
-    });
-  },
-
-  amendOrder(token: string, orderId: string, body: OrderAmendBody) {
-    return apiFetch<Order>(`/orders/${orderId}/amend`, {
-      method: "POST",
-      token,
-      body,
-    });
-  },
-
-  /** Cancela o pedido sem mesa ja enviado: aviso CANCELADO em cada praca. */
-  voidOrder(token: string, orderId: string, body: { reason: string }) {
-    return apiFetch<Order>(`/orders/${orderId}/void`, {
-      method: "POST",
-      token,
-      body,
-    });
-  },
-
-  /** Clientes salvos para o modal de pedido (nome ou telefone). */
-  orderCustomerSuggestions(token: string, search: string) {
-    return apiFetch<OrderCustomerSuggestion[]>("/orders/customer-suggestions", {
-      token,
-      query: { search },
-    });
-  },
 
   kitchenTickets(token: string, query?: ProductionTicketQuery) {
     return apiFetch<KitchenTicket[]>("/kitchen/tickets", {
