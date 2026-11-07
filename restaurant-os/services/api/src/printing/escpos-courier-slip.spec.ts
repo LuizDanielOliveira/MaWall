@@ -102,6 +102,15 @@ describe('via do entregador', () => {
     expect(text).not.toContain(RASTER);
   });
 
+  it('um item so: "Conferi o 1 item", nunca "os 1 item"', () => {
+    expect(render(kitchenTicket(slip({ itemCount: 1 })))).toContain(
+      '[ ] Conferi o 1 item e fechei a sacola',
+    );
+    expect(render(kitchenTicket(slip({ itemCount: 3 })))).toContain(
+      '[ ] Conferi os 3 itens e fechei a sacola',
+    );
+  });
+
   it('responde para onde ir: nome, telefone, rua, complemento e referencia', () => {
     const via = render(kitchenTicket(slip())).split(CUT)[1];
     expect(via).toContain('Maria Silva');

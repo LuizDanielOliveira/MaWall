@@ -266,6 +266,11 @@ export class DocumentsService {
       channelType: ticket.order.channel,
       billCode: billId ? this.code('B', billId) : null,
       customerName: textOrNull(ticket.order.customerName),
+      // O iFood traz o telefone intermediado no bloco ENTREGA.
+      ...(ticket.order.origin !== OrderOrigin.IFOOD &&
+      textOrNull(ticket.order.customerPhone)
+        ? { customerPhone: textOrNull(ticket.order.customerPhone) }
+        : {}),
       orderNotes:
         ticket.order.origin === OrderOrigin.IFOOD
           ? null

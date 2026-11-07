@@ -12,7 +12,11 @@ import {
 } from "react";
 import { enqueueDocumentPreview } from "../../lib/document-preview-queue";
 import { useTranslation } from "react-i18next";
-import { api, type DocumentEnvelope } from "../../lib/api";
+import {
+  api,
+  type DocumentEnvelope,
+  type ProductionPrintDispatch,
+} from "../../lib/api";
 import { useAuth } from "../../auth/use-auth";
 import { usePermissions } from "../../auth/permissions";
 import {
@@ -32,6 +36,10 @@ import {
   desktopFailureReason,
   getDesktopBridge,
 } from "../../lib/desktop-bridge";
+import { productionTicketTarget } from "../../lib/production-ticket-target";
+
+/** O envio da comanda so carrega quando uma previa de comanda precisa dele. */
+const loadTicketPrint = () => import("../../lib/production-ticket-print");
 
 type PrintButtonProps = {
   /** Carrega o documento (recebe o token de auth). */
@@ -73,6 +81,22 @@ type PrintButtonProps = {
    */
   escposPath?: string;
 };
+
+/** "19:47" no fuso e no idioma da filial do documento. */
+function clockOf(
+  iso: string,
+  branch: { timezone?: string; locale?: string },
+): string {
+  try {
+    return new Intl.DateTimeFormat(branch.locale || "pt-BR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: branch.timezone || undefined,
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
 
 /** Release only when the retained exit DOM has actually left the document. */
 function PreviewLifetime({
@@ -148,6 +172,9 @@ export function PrintButton({
    * e por isso que o seletor abriu — e por que vai abrir de novo amanha.
    */
   const [printerAmbiguity, setPrinterAmbiguity] = useState(0);
+  /** O envio termico desta comanda, quando ja saiu (ultimas 24 h). */
+  const [sentDispatch, setSentDispatch] =
+    useState<ProductionPrintDispatch | null>(null);
   const autoOpenedRef = useRef(false);
   const mounted = useRef(false);
   const scope = JSON.stringify([
@@ -180,6 +207,16 @@ export function PrintButton({
   /** Papel (cozinha, bar, caixa) derivado do proprio caminho do documento. */
   const printerRole = printerRoleForDocument(escposPath);
   const nativePrinting = Boolean(getDesktopBridge());
+  /**
+   * Comanda de cozinha ou bar num computador com o MaWall Desktop: imprimir
+   * (e imprimir de novo) passa pelo ENVIO da Central — reserva, tentativa,
+   * motivo e auditoria — e sai na impressora desta funcao, no papel termico.
+   * A janela do Windows vira a alternativa (`production-ticket-print.ts`).
+   */
+  const ticketTarget = productionTicketTarget(escposPath);
+  const dispatchPrinting = Boolean(
+    ticketTarget && getDesktopBridge()?.printing.printEscPosTo,
+  );
 
   const allowed = enabled && (!permission || can(permission));
 
@@ -275,12 +312,16 @@ export function PrintButton({
     setPrinterForgotten(false);
     setPrinterAmbiguity(0);
     setThermalError(null);
+    setSentDispatch(null);
     try {
       const env = await load(request.token);
       if (!isCurrent(request)) return;
       setEnvelope(env);
       setOpen(true);
       logPrint("document.previewed", env);
+      // Diz na previa se esta comanda JA saiu na termica: quem abre a previa
+      // depois da Central imprimir nao pode achar que nada saiu.
+      if (ticketTarget) void loadSentDispatch(request);
     } catch (err) {
       if (!isCurrent(request)) return;
       setEnvelope(null);
@@ -387,6 +428,96 @@ export function PrintButton({
           );
         }
       }
+    } finally {
+      request.transporting = false;
+      if (request.cancelled) request.release();
+    }
+  }
+
+  /** Sem a lista de envios, a previa so nao diz "ja saiu": nunca quebra. */
+  async function loadSentDispatch(request: PreviewRequest) {
+    try {
+      const [{ sentDispatchOf }, page] = await Promise.all([
+        loadTicketPrint(),
+        api.documents.productionPrintDispatches(request.token, "SUBMITTED"),
+      ]);
+      if (isCurrent(request))
+        setSentDispatch(sentDispatchOf(page.items, ticketTarget));
+    } catch {
+      /* a previa continua; so falta a linha "ja saiu na termica" */
+    }
+  }
+
+  /**
+   * COMANDA NA TERMICA PELO ENVIO DA CENTRAL. Primeira vez: reserva e
+   * imprime. Ja saiu: pede uma nova tentativa com motivo, e o servidor
+   * redesenha a comanda com "REIMPRESSAO" no rodape. O desfecho vem do
+   * Windows (aceito, recusado ou incerto) e fica registrado no envio.
+   */
+  async function handleDispatchPrint() {
+    const request = requestRef.current;
+    const bridge = getDesktopBridge();
+    if (
+      !request ||
+      !isCurrent(request) ||
+      !token ||
+      !ticketTarget ||
+      !bridge ||
+      !envelope ||
+      thermalState === "printing" ||
+      shouldAskForPaper(printStage)
+    ) {
+      return;
+    }
+    const authToken = token;
+    setThermalState("printing");
+    setThermalError(null);
+    request.transporting = true;
+    try {
+      const { printDeviceId, printProductionTicket } = await loadTicketPrint();
+      const deviceId = printDeviceId();
+      const { dispatch } = await printProductionTicket({
+        target: ticketTarget,
+        bridge,
+        deviceId,
+        requestId: crypto.randomUUID(),
+        api: {
+          claim: (kind, id, body) =>
+            api.documents.claimProductionPrint(authToken, kind, id, body),
+          reprint: (kind, id, body) =>
+            api.documents.reprintProductionPrint(authToken, kind, id, body),
+          result: (kind, id, claimToken, outcome, failureCode) =>
+            api.documents.productionPrintResult(authToken, kind, id, {
+              deviceId,
+              claimToken,
+              outcome,
+              failureCode,
+            }),
+        },
+        isCurrent: () => isCurrent(request),
+      });
+      if (!isCurrent(request)) return;
+      if (dispatch.state === "SUBMITTED" || dispatch.state === "CONFIRMED") {
+        setSentDispatch(dispatch);
+        setPrintedOnce(true);
+        setThermalState("done");
+        return;
+      }
+      setThermalState("error");
+      setThermalError(
+        dispatch.state === "FAILED"
+          ? t("documents.preview.nativeFailed")
+          : t("documents.preview.nativeUncertain"),
+      );
+    } catch (err) {
+      if (!isCurrent(request)) return;
+      setThermalState("error");
+      // Sem impressora da funcao, a frase de Dispositivos ja diz o que fazer;
+      // o 409 do servidor ("o envio ainda pode estar em andamento") vem com
+      // a propria frase.
+      setThermalError(
+        operatorErrorMessage(err, t, t("documents.preview.nativeFailed")),
+      );
     } finally {
       request.transporting = false;
       if (request.cancelled) request.release();
@@ -518,17 +649,38 @@ export function PrintButton({
               reprint={printedOnce}
               onPrint={handlePrint}
               onPrintThermal={
-                escposPath && thermalPrintingSupported()
-                  ? handlePrintThermal
-                  : undefined
+                dispatchPrinting
+                  ? handleDispatchPrint
+                  : escposPath && thermalPrintingSupported()
+                    ? handlePrintThermal
+                    : undefined
               }
               // No MaWall Desktop, "Imprimir" manda o ESC/POS direto para a
               // impressora deste papel em Dispositivos: sem a janela do
               // Windows e com o texto nativo da termica. A pagina pelo driver
               // (imagem, cinza pontilhado) vira a opcao secundaria.
-              thermalPrimary={Boolean(
-                nativePrinting && escposPath && printerRole,
-              )}
+              thermalPrimary={
+                dispatchPrinting ||
+                Boolean(nativePrinting && escposPath && printerRole)
+              }
+              thermalLabel={
+                dispatchPrinting && sentDispatch
+                  ? t("documents.preview.reprint")
+                  : undefined
+              }
+              thermalNote={
+                sentDispatch && envelope
+                  ? t("documents.preview.alreadySent", {
+                      time: clockOf(sentDispatch.updatedAt, envelope.branch),
+                      printer: sentDispatch.printerName,
+                    })
+                  : null
+              }
+              systemDialogLabel={
+                dispatchPrinting
+                  ? t("documents.preview.systemDialogAlternative")
+                  : undefined
+              }
               thermalState={thermalState}
               thermalError={thermalError}
               askingForPaper={shouldAskForPaper(printStage)}

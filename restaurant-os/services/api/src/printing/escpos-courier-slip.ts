@@ -116,7 +116,9 @@ export function renderCourierSlip(
   // ---- CHECKLIST ----------------------------------------------------------
   builder.hr('=').bar('ANTES DE SAIR E NA ENTREGA');
   const checks = [
-    `[ ] Conferi os ${slip.itemCount} ${slip.itemCount === 1 ? 'item' : 'itens'} e fechei a sacola`,
+    slip.itemCount === 1
+      ? '[ ] Conferi o 1 item e fechei a sacola'
+      : `[ ] Conferi os ${slip.itemCount} itens e fechei a sacola`,
     ...(slip.payment.kind === 'CASH' && slip.payment.cashChangeCents
       ? [`[ ] Peguei o troco: ${money(slip.payment.cashChangeCents)}`]
       : []),

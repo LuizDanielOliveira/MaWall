@@ -197,7 +197,10 @@
 /* Duas termicas do mesmo modelo: o aviso explica POR QUE o seletor do
    navegador abriu sozinho. Sem ele, o operador ve um dialogo do nada e conclui
    que o sistema quebrou. */
-.doc-modal-printer-ambiguous {
+/* "Ja saiu na termica as 19:47": a mesma faixa de aviso, para quem abre a
+   previa depois da Central imprimir nao achar que nada saiu. */
+.doc-modal-printer-ambiguous,
+.doc-modal-thermal-note {
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -488,6 +491,68 @@
   font-weight: 800;
 }
 
+/* PARA QUEM: atendimento e codigo grandes, como na termica. */
+.doc-ticket-who {
+  margin: 4px 0 6px;
+  text-align: center;
+}
+
+.doc-ticket-who > p {
+  margin: 0;
+}
+
+.doc-ticket-service {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.doc-ticket-big {
+  font-size: 1.6em;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+}
+
+/* CLIENTE em faixa propria: o nome em maiusculas nao se confunde com o
+   codigo do pedido (a primeira retirada da Sabor que Vicia foi lida assim). */
+.doc-ticket-customer {
+  margin: 4px 0 6px;
+  padding: 4px 0;
+  border-top: 2px solid #000;
+  border-bottom: 2px solid #000;
+  text-align: center;
+}
+
+.doc-ticket-customer > p {
+  margin: 0;
+}
+
+.doc-ticket-customer-name {
+  text-transform: uppercase;
+}
+
+.doc-ticket-when-block,
+.doc-ticket-info,
+.doc-ticket-order-notes {
+  margin: 4px 0;
+  padding-top: 4px;
+  border-top: 1px dashed #000;
+}
+
+.doc-ticket-info > p,
+.doc-ticket-order-notes > p {
+  margin: 0;
+}
+
+.doc-ticket-printed {
+  margin: 8px 0 0;
+  padding-top: 4px;
+  border-top: 1px dashed #000;
+  font-size: 0.9em;
+}
+
 /* Valor da linha e do adicional, encostado a direita. */
 .doc-ticket-price {
   margin-left: auto;
@@ -514,8 +579,12 @@
   gap: 8px;
 }
 
-.doc-ticket-charge-row > span:last-child {
+.doc-ticket-charge-row > span:first-child {
   white-space: nowrap;
+}
+
+.doc-ticket-charge-row > span:last-child {
+  text-align: right;
 }
 
 .doc-ticket-charge-note {

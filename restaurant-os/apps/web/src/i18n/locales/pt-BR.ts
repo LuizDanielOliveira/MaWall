@@ -4057,6 +4057,8 @@ const ptBR = {
       thermalError: "Falha na térmica — tente de novo",
       thermalRetry: "Tentar imprimir de novo",
       systemDialog: "Janela do Windows",
+      systemDialogAlternative: "Janela do Windows (alternativa)",
+      alreadySent: "Já saiu na térmica às {{time}} ({{printer}}).",
       nativeUncertain:
         "A impressora pode ter recebido o documento. Confira o papel antes de tentar novamente.",
       nativeFailed:
@@ -4086,8 +4088,10 @@ const ptBR = {
       order: "Pedido",
       bill: "Comanda",
       origin: "Origem",
-      originInternal: "Equipe da casa",
-      originPublicLink: "Loja online",
+      // O mesmo texto da comanda termica (escpos-documents.ts, originLabel):
+      // o papel do navegador e o da termica nao podem dizer coisas diferentes.
+      originInternal: "Equipe da loja",
+      originPublicLink: "Cardápio digital",
       originIfood: "iFood",
       service: "Atendimento",
       serviceDelivery: "Entrega",
@@ -4108,6 +4112,17 @@ const ptBR = {
       flavorsManyEach: "{{count}} sabores em cada pizza",
       scheduled: "Agendado para {{time}}: pronto na hora combinada, não antes.",
       promisedBy: "Prazo do cliente: {{time}}",
+      customerTitle: "Cliente",
+      customerPhone: "Telefone: {{phone}}",
+      orderedAt: "Pedido feito",
+      promisedByLabel: "Prazo do cliente",
+      placeLine: "Praça: {{station}}",
+      originLine: "Origem: {{origin}}",
+      billLine: "Comanda: {{code}}",
+      orderNotesTitle: "Observações do pedido",
+      itemsTitle_one: "{{count}} item",
+      itemsTitle_other: "{{count}} itens",
+      printedAt: "Impresso em {{time}}",
       charge: {
         title: "Valores e pagamento",
         subtotal_one: "Subtotal ({{count}} item)",

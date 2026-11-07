@@ -429,6 +429,21 @@ describe('DocumentsService.ticket — valores na comanda', () => {
     );
   });
 
+  it('o telefone do cliente vai para a comanda (o iFood tem o dele no bloco ENTREGA)', async () => {
+    const h = harness();
+    h.prisma.kitchenTicket.findFirst.mockResolvedValue(
+      baseTicket({
+        channel: OrderChannel.TAKEAWAY,
+        session: null,
+        customerName: 'eloa',
+        customerPhone: ' (15) 99812-3344 ',
+      }),
+    );
+    const { data } = await h.service.ticket(USER, 'ticket-abcdef-1', 'KITCHEN');
+    expect(data.customerName).toBe('eloa');
+    expect(data.customerPhone).toBe('(15) 99812-3344');
+  });
+
   it('mesa nao le a conta nem poe preco na comanda', async () => {
     const h = harness();
     h.prisma.kitchenTicket.findFirst.mockResolvedValue(baseTicket({}));
