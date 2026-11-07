@@ -79,6 +79,17 @@ export function TicketDocument({
         </section>
       )}
 
+      {/* ALTERACAO DO PEDIDO: antes do horario, como na termica — acrescimo,
+          substituicao ou "nao faca", com as palavras que o servidor monta. */}
+      {d.change?.title && (
+        <div
+          className={`doc-ticket-change doc-ticket-change--${d.change.kind.toLowerCase()}`}
+        >
+          <strong>{d.change.title}</strong>
+          {d.change.hint && <span>{d.change.hint}</span>}
+        </div>
+      )}
+
       {/* 2. QUANDO: o agendado e o pedido que NAO e para agora; o prazo e o
           que o cliente recebeu como promessa. */}
       <section className="doc-ticket-when-block">

@@ -171,6 +171,19 @@ export interface TicketDocumentData {
    */
   scheduledFor?: string | null;
   promisedBy?: string | null;
+  /**
+   * Comanda de ALTERACAO do pedido (`orders/order-amend.service.ts`). Ausente na
+   * comanda normal. `replaces` e o codigo da comanda que a REPLACEMENT
+   * substitui; nos avisos REMOVAL/CANCELLATION os itens listados sao os que
+   * SAIRAM.
+   */
+  change?: {
+    kind: 'ADDITION' | 'REPLACEMENT' | 'REMOVAL' | 'CANCELLATION';
+    replaces?: string | null;
+    /** O titulo e a frase do papel, as mesmas da termica (`escpos-documents`). */
+    title?: string;
+    hint?: string;
+  };
   itemCount: number;
   items: TicketDocumentItem[];
   /**

@@ -60,6 +60,7 @@ import { OrderItemsList } from "./OrderItemsList";
 import { OrderOriginBadge } from "./OrderOriginBadge";
 import { OrderStatusPill } from "./OrderStatusPill";
 import { OrderTimeline } from "./OrderTimeline";
+import { orderIsEditable } from "./order-edit";
 import {
   activeOrderStatuses,
   formatOrderMoney,
@@ -345,6 +346,8 @@ export function OrderDetailPanel({
   order,
   loading,
   canCancel,
+  canEdit,
+  onEdit,
   cancelling,
   canReview,
   canSignalReady,
@@ -404,6 +407,9 @@ export function OrderDetailPanel({
   onAccept: () => Promise<boolean>;
   onReject: (reason: string, cancellationCode?: string) => Promise<boolean>;
   onCancel: (reason: string) => Promise<boolean>;
+  /** Editar o pedido sem mesa ja enviado (Pedidos abre o `EditOrderModal`). */
+  canEdit?: boolean;
+  onEdit?: (order: Order) => void;
   /**
    * Cancelar pedido do iFood JA ACEITO, pelo parceiro: o codigo e obrigatorio
    * (vem da mesma lista dinamica da recusa). Nunca `onCancel` para iFood —
@@ -1204,13 +1210,24 @@ export function OrderDetailPanel({
     !isIfoodOrder &&
     canCancel &&
     channelCommandAuthorityKnown;
+  // O pedido sem mesa JA ENVIADO (06/11/2026) tambem edita e cancela daqui:
+  // ele nasce em preparo, e Pedidos manda o cancelamento pela rota que avisa
+  // cada praca. Nunca iFood nem mesa (`orderIsEditable`).
+  const editableSent = orderIsEditable(order) && channelCommandAuthorityKnown;
+  const canCancelSent = editableSent && canCancel;
+  const canEditOrder = editableSent && Boolean(canEdit && onEdit);
 
   /*
    * A BARRA DE COMANDO SO EXISTE COM COMANDO (ou com erro). Num pedido
    * cancelado pelo iFood ela sobrava com um unico "Ver cozinha" flutuando sobre
    * a linha do tempo; os atalhos agora moram na faixa de links do cabecalho.
    */
-  const hasCommandBar = Boolean(actionError) || canCancelDraft || canCancelOnPartner;
+  const hasCommandBar =
+    Boolean(actionError) ||
+    canCancelDraft ||
+    canCancelSent ||
+    canCancelOnPartner ||
+    canEditOrder;
 
   function resetReasonForm() {
     setRejectReason("");
@@ -1510,7 +1527,16 @@ export function OrderDetailPanel({
                   )}
                 </p>
               )}
-              {canCancelDraft && (
+              {canEditOrder && (
+                <button
+                  type="button"
+                  className="is-primary"
+                  onClick={() => onEdit?.(order)}
+                >
+                  {t("orders.edit.open")}
+                </button>
+              )}
+              {(canCancelDraft || canCancelSent) && (
                 <button
                   type="button"
                   className="is-danger"

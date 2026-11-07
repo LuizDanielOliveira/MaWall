@@ -324,7 +324,9 @@ export function decideCoupon(
  *     que existe exatamente para isso.
  */
 export function discountFor(
-  coupon: CouponSnapshot,
+  // So o que decide o VALOR: o editar pedido (`order-amend-coupon.ts`) refaz a
+  // conta de um cupom ja debitado, sem janela, cota nem modalidade.
+  coupon: Pick<CouponSnapshot, 'type' | 'percentOff' | 'amountOffCents'>,
   context: Pick<CouponContext, 'subtotalCents' | 'deliveryFeeCents'>,
 ): number | null {
   switch (coupon.type) {

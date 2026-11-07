@@ -3,7 +3,15 @@ import { productInBrand } from "../../lib/brand-lens-scope";
 import { useSectionPortalTarget } from "../../lib/section-portals";
 import { operatorErrorMessage } from "../../lib/operator-error";
 import { invalidateDeliveryQueries } from "../../realtime/delivery-query-invalidation";
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -36,7 +44,14 @@ import {
 } from "../orders/direct-cart";
 import { AddressPicker, type ChosenAddress } from "./AddressPicker";
 import "../orders/new-order-intake.css";
+import { withOrderEditLocale } from "../orders/order-edit-locale";
 import "./new-delivery-v2.css";
+
+// Sugestao de cliente salvo SOB DEMANDA: esta rota mora a centimos do teto de
+// bytes, e a caixa so precisa existir depois que o operador digita.
+const CustomerSuggestBox = lazy(
+  withOrderEditLocale(() => import("../orders/CustomerSuggestBox")),
+);
 
 /**
  * "Nova entrega" (a partir de Pedidos): o cliente quer pedir para entrega. O
@@ -74,6 +89,13 @@ export function NewDeliveryModal({
   const [lines, setLines] = useState<DirectCartLine[]>([]);
   const [choosing, setChoosing] = useState<Product | null>(null);
   const [overrideReason, setOverrideReason] = useState("");
+  // Cliente salvo: o campo mexido por ultimo procura; o escolhido semeia a
+  // busca de endereco com o ultimo endereco confirmado (a taxa e recalculada).
+  const [suggestTerm, setSuggestTerm] = useState("");
+  const [addressSeed, setAddressSeed] = useState<{
+    key: number;
+    query: string;
+  } | null>(null);
   useDialogLifecycle(dialogRef, () => onClose());
   // ORIGEM (Movimento Brasa): antes do primeiro quadro, o dialogo descobre
   // onde foi o toque que o abriu e escala a partir dali (a folha le
@@ -237,7 +259,10 @@ export function NewDeliveryModal({
               <input
                 data-autofocus
                 value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
+                onChange={(e) => {
+                  setCustomerName(e.target.value);
+                  setSuggestTerm(e.target.value);
+                }}
                 placeholder={t("delivery.new.customerPlaceholder")}
               />
             </label>
@@ -245,16 +270,39 @@ export function NewDeliveryModal({
               {t("delivery.new.phone")}
               <input
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  setSuggestTerm(e.target.value);
+                }}
                 placeholder={t("delivery.new.phonePlaceholder")}
               />
             </label>
+            {suggestTerm.trim().length >= 2 && (
+              <Suspense fallback={null}>
+                <CustomerSuggestBox
+                  token={token}
+                  term={suggestTerm}
+                  onPick={(customer) => {
+                    setCustomerName(customer.name);
+                    setPhone(customer.phone ?? "");
+                    setSuggestTerm("");
+                    if (customer.lastDelivery && !address) {
+                      setAddressSeed({
+                        key: Date.now(),
+                        query: customer.lastDelivery.label,
+                      });
+                    }
+                  }}
+                />
+              </Suspense>
+            )}
           </div>
 
           <section className="ndl-section">
             <h4>{t("delivery.new.address")}</h4>
             <AddressPicker
               token={token}
+              seed={addressSeed}
               value={address}
               onChange={(next) => {
                 setAddress(next);

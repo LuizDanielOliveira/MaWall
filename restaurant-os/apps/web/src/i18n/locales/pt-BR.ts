@@ -1626,6 +1626,9 @@ const ptBR = {
       draftOnly: "Este pedido já avançou e não pode ser cancelado por aqui.",
       permission: "Você não tem permissão para executar esta ação.",
     },
+    edit: {
+      open: "Editar pedido",
+    },
     intake: {
       counterTitle: "Pedido de balcão",
       takeawayTitle: "Pedido para retirada",

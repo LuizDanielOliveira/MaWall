@@ -51,6 +51,11 @@ export async function loadTicketCharge(
     /** Pagamento congelado do pedido de canal (iFood), quando houver. */
     channelPayment?: TicketChannelInfo['payment'] | null;
     channelBenefits?: TicketChannelInfo['benefits'] | null;
+    /**
+     * Comanda de ALTERACAO do pedido (`order-amend.service.ts`): o total mudou
+     * e o bloco sai NELA, com os valores novos, nao so na primeira comanda.
+     */
+    forceFull?: boolean;
   },
 ): Promise<TicketCharge | null> {
   const { order } = input;
@@ -61,7 +66,7 @@ export async function loadTicketCharge(
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { id: true, kitchenStation: { select: { type: true } } },
     });
-    if (first && first.id !== input.ticketId) {
+    if (!input.forceFull && first && first.id !== input.ticketId) {
       const prefix = first.kitchenStation?.type === 'BAR' ? 'B' : 'K';
       return {
         kind: 'ELSEWHERE',

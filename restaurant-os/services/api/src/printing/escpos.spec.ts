@@ -744,3 +744,90 @@ describe('comanda: pizza meio a meio, agendado e prazo', () => {
     ).not.toThrow();
   });
 });
+
+/*
+ * COMANDA DE ALTERACAO DO PEDIDO (editar pedido em Pedidos, 06/11/2026). A
+ * cozinha precisa saber, antes de tudo, se o papel e um acrescimo, se substitui
+ * o anterior ou se manda NAO fazer — e o papel tem de passar no validador do
+ * MaWall Desktop ja instalado, sem reinstalar nada.
+ */
+describe('comanda de alteracao do pedido', () => {
+  const { decodeEscPos } =
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('../../../../apps/desktop/src/security.cjs') as {
+      decodeEscPos: (base64: string, role: string) => Buffer;
+    };
+  const latin = (value: string) =>
+    Buffer.from(encodeCp860(value)).toString('latin1');
+  const ticket = (
+    change: NonNullable<DocumentEnvelope['data']['change']>,
+  ): DocumentEnvelope => ({
+    type: 'KITCHEN_TICKET',
+    title: 'Comanda Cozinha',
+    issuedAt: '2026-11-06T22:15:00.000Z',
+    layout: 'thermal-80mm',
+    branch: {
+      name: 'Caserita Pizzaria',
+      timezone: 'America/Sao_Paulo',
+      currency: 'BRL',
+      locale: 'pt-BR',
+    },
+    footer: [],
+    data: {
+      ticketCode: 'K-NOVA01',
+      station: 'Cozinha',
+      table: '#R-4F8EE0',
+      orderCode: '#R-4F8EE0',
+      attendant: null,
+      origin: 'INTERNAL',
+      channelType: 'TAKEAWAY',
+      customerName: 'Mariana',
+      sentAt: '2026-11-06T22:00:00.000Z',
+      change,
+      itemCount: 1,
+      items: [{ quantity: 1, name: 'Calabresa', notes: null, modifiers: [] }],
+    },
+  });
+  const render = (env: DocumentEnvelope) =>
+    Buffer.from(renderEnvelopeToEscPos(env)).toString('latin1');
+
+  it.each([
+    ['ADDITION', latin('ACRÉSCIMO'), latin('Faça só estes itens')],
+    ['REPLACEMENT', 'PEDIDO ALTERADO', 'Substitui a comanda K-VELHA1'],
+    ['REMOVAL', 'RETIRAR', latin('NÃO faça os itens abaixo')],
+    ['CANCELLATION', 'CANCELADO', latin('Comanda cancelada')],
+  ] as const)(
+    '%s: titulo grande e a frase do que fazer',
+    (kind, title, hint) => {
+      const text = render(ticket({ kind, replaces: 'K-VELHA1' }));
+      expect(text).toContain(title);
+      expect(text).toContain(hint);
+    },
+  );
+
+  it('o aviso lista o que saiu como NAO FAZER', () => {
+    const text = render(ticket({ kind: 'REMOVAL' }));
+    expect(text).toContain(latin('1 ITEM SAIU: NÃO FAZER'));
+    expect(text).toContain('Itens retirados');
+    expect(text).not.toContain('Total de itens');
+  });
+
+  it('a comanda normal nao ganha faixa de alteracao', () => {
+    const env = ticket({ kind: 'ADDITION' });
+    delete (env.data as { change?: unknown }).change;
+    const text = render(env);
+    expect(text).not.toContain('PEDIDO ALTERADO');
+    expect(text).not.toContain(latin('ACRÉSCIMO'));
+    expect(text).toContain('1 ITEM');
+  });
+
+  it.each(['ADDITION', 'REPLACEMENT', 'REMOVAL', 'CANCELLATION'] as const)(
+    '%s passa no validador do MaWall Desktop instalado',
+    (kind) => {
+      const bytes = renderEnvelopeToEscPos(ticket({ kind, replaces: 'K-X' }));
+      expect(() =>
+        decodeEscPos(Buffer.from(bytes).toString('base64'), 'kitchen'),
+      ).not.toThrow();
+    },
+  );
+});

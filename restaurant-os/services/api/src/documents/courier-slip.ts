@@ -41,6 +41,8 @@ export async function loadCourierSlip(
       channel: OrderChannel;
       code: string | null;
     };
+    /** Alteracao do pedido: a via sai de novo, com o total novo. */
+    forceFirst?: boolean;
   },
 ): Promise<CourierSlip | null> {
   const { order } = input;
@@ -56,7 +58,7 @@ export async function loadCourierSlip(
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { id: true },
     });
-    if (first?.id !== input.ticketId) return null;
+    if (!input.forceFirst && first?.id !== input.ticketId) return null;
 
     return order.origin === OrderOrigin.PUBLIC_LINK
       ? await publicLinkSlip(reader, input)

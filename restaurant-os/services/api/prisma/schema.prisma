@@ -5013,6 +5013,11 @@ model KitchenTicket {
   readyAt          DateTime?
   deliveredAt      DateTime?
   cancelledAt      DateTime?
+  /// Comanda de ALTERACAO de pedido (`orders/order-amend.service.ts`): nula e a
+  /// comanda normal; ADDITION, REPLACEMENT, REMOVAL ou CANCELLATION (CHECK na
+  /// migracao 20261106230000). Os avisos REMOVAL/CANCELLATION nascem CANCELLED
+  /// e so existem para o papel.
+  changeKind       String?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 

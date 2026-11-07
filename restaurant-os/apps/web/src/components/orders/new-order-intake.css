@@ -95,3 +95,245 @@
 .ndl-stepper button.ndl-drop {
   color: var(--ros-text-muted);
 }
+
+/*
+ * EDITAR O PEDIDO JA FEITO (06/11/2026). Mesma familia do modal de balcao; o
+ * que nasce aqui fala `--ros-*`. A revisao mostra, praca por praca, o papel que
+ * vai sair — a cor diz o gesto da cozinha: verde acrescenta, ambar refaz,
+ * vermelho manda nao fazer.
+ */
+.order-edit-cart .ndl-picked-line {
+  animation: order-edit-in var(--ros-duration-base, 180ms)
+    var(--ros-ease-enter, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.order-edit-review {
+  gap: 14px;
+}
+
+.order-edit-totals {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--ros-radius-md, 10px);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.order-edit-totals span {
+  margin-right: auto;
+  font-size: 0.71875rem;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+}
+
+.order-edit-totals s {
+  font-size: 0.8125rem;
+  color: var(--ros-text-muted);
+}
+
+.order-edit-totals svg {
+  align-self: center;
+  color: var(--ros-text-muted);
+}
+
+.order-edit-totals strong {
+  font-size: 1.0625rem;
+  font-weight: 800;
+  color: var(--ros-text);
+}
+
+.order-edit-papers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.order-edit-papers > h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ros-text-muted);
+}
+
+.order-edit-paper {
+  --paper-tone: var(--ros-info);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 11px;
+  border-radius: var(--ros-radius-md, 10px);
+  border: 1px solid color-mix(in srgb, var(--paper-tone) 34%, var(--ros-border));
+  border-left-width: 4px;
+  background: color-mix(in srgb, var(--paper-tone) 7%, var(--ros-surface));
+  animation: order-edit-in var(--ros-duration-base, 180ms)
+    var(--ros-ease-enter, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.order-edit-paper.is-add {
+  --paper-tone: var(--ros-success);
+}
+
+.order-edit-paper.is-replace {
+  --paper-tone: var(--ros-warning, #d97706);
+}
+
+.order-edit-paper.is-remove {
+  --paper-tone: var(--ros-danger);
+}
+
+.order-edit-paper.is-counter {
+  --paper-tone: var(--ros-text-muted);
+}
+
+.order-edit-paper header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.order-edit-paper header b {
+  font-size: 0.8125rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--paper-tone) 70%, var(--ros-text));
+}
+
+.order-edit-paper header span {
+  font-size: 0.71875rem;
+  font-weight: 700;
+  color: var(--ros-text-muted);
+}
+
+.order-edit-paper p {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--ros-text);
+}
+
+.order-edit-paper ul {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order-edit-paper li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.order-edit-paper li strong {
+  font-size: 0.78125rem;
+  font-weight: 700;
+  color: var(--ros-text);
+  overflow-wrap: anywhere;
+}
+
+.order-edit-paper li span {
+  font-size: 0.6875rem;
+  color: var(--ros-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.order-edit-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.order-edit-back:focus-visible {
+  outline: 2px solid var(--ros-brand-action);
+  outline-offset: 2px;
+}
+
+@keyframes order-edit-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .order-edit-cart .ndl-picked-line,
+  .order-edit-paper {
+    animation: none;
+  }
+}
+
+/* Sugestao de cliente salvo, embaixo dos campos, no modal de pedido e de entrega. */
+.customer-suggest-list {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border-radius: var(--ros-radius-md, 10px);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  animation: order-edit-in var(--ros-duration-fast, 120ms)
+    var(--ros-ease-enter, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.customer-suggest-list button {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 9px;
+  border: none;
+  border-radius: var(--ros-radius-sm, 8px);
+  background: none;
+  color: var(--ros-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.customer-suggest-list button:hover,
+.customer-suggest-list button:focus-visible {
+  background: color-mix(in srgb, var(--ros-brand-action) 9%, var(--ros-surface));
+  outline: none;
+}
+
+.customer-suggest-list strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78125rem;
+  font-weight: 700;
+}
+
+.customer-suggest-list span {
+  font-size: 0.6875rem;
+  color: var(--ros-text-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .customer-suggest-list {
+    animation: none;
+  }
+}

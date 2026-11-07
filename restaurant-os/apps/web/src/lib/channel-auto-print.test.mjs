@@ -289,3 +289,15 @@ test("o pedido nao carimbado volta a fila quando a reserva vence", () => {
     { orderId: "order-1", ticketId: "ticket-1", isBar: false },
   ]);
 });
+
+test("o AVISO da alteracao imprime mesmo com o pedido cancelado; a comanda comum nao", () => {
+  const aviso = order({
+    origin: "INTERNAL",
+    status: "CANCELLED",
+    kitchenTickets: [
+      { id: "aviso", status: "CANCELLED", changeKind: "CANCELLATION", createdAt: new Date(NOW - minutes(1)).toISOString(), kitchenStation: { type: "KITCHEN" } },
+      { id: "velha", status: "CANCELLED", changeKind: null, createdAt: new Date(NOW - minutes(1)).toISOString(), kitchenStation: { type: "KITCHEN" } },
+    ],
+  });
+  assert.deepEqual(plan([aviso]), [{ orderId: "order-1", ticketId: "aviso", isBar: false }]);
+});

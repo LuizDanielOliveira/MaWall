@@ -118,6 +118,23 @@ export type AutoPrintCandidate = {
       id: string;
       createdAt: Date;
       kitchenStation: { type: StationType };
+      /**
+       * Comanda de alteracao (`order-amend.service.ts`). O painel precisa dela
+       * para imprimir o aviso CANCELADO de um pedido que caiu inteiro: sem
+       * isto, "pedido cancelado nao imprime" engoliria justamente o aviso.
+       */
+      changeKind: string | null;
+      /**
+       * Uma Central do MaWall Desktop ja reservou ou imprimiu esta comanda: a
+       * fila do NAVEGADOR nao abre previa dela (seria a segunda via).
+       */
+      printedByCentral: boolean;
+      /**
+       * A filial tem Central ativa (algum envio nas ultimas 6 h): a fila do
+       * navegador da um respiro para a Central reservar a comanda nova antes
+       * de decidir abrir a previa.
+       */
+      centralActive: boolean;
     }>;
   };
 };
@@ -614,18 +631,38 @@ export class OrdersService {
           {
             tenantId: user.tenantId,
             branchId,
-            cancelledAt: null,
-            status: { not: KitchenTicketStatus.CANCELLED },
             ...(central ? { printDispatch: { is: null } } : {}),
-            order: {
-              is: {
-                tenantId: user.tenantId,
-                branchId,
-                status: {
-                  notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED],
+            OR: [
+              {
+                cancelledAt: null,
+                status: { not: KitchenTicketStatus.CANCELLED },
+                order: {
+                  is: {
+                    tenantId: user.tenantId,
+                    branchId,
+                    status: {
+                      notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED],
+                    },
+                  },
                 },
               },
-            },
+              /*
+               * O AVISO de alteracao (`order-amend.service.ts`): RETIRAR e
+               * CANCELADA nascem cancelados para nunca entrar na fila da
+               * cozinha, mas precisam sair no papel — inclusive o do pedido que
+               * caiu inteiro, que e justamente o CANCELADA.
+               */
+              {
+                changeKind: { in: ['REMOVAL', 'CANCELLATION'] },
+                order: {
+                  is: {
+                    tenantId: user.tenantId,
+                    branchId,
+                    status: { not: OrderStatus.DRAFT },
+                  },
+                },
+              },
+            ],
           },
           {
             OR: [
@@ -648,7 +685,9 @@ export class OrdersService {
       select: {
         id: true,
         createdAt: true,
+        changeKind: true,
         kitchenStation: { select: { type: true } },
+        printDispatch: { select: { id: true } },
         order: {
           select: {
             id: true,
@@ -659,6 +698,21 @@ export class OrdersService {
         },
       },
     });
+    // A pergunta e da FILIAL, uma consulta por pagina: a Central imprime em
+    // outro aparelho, e o navegador daqui so sabe dela por este sinal.
+    const centralActive =
+      !central &&
+      rows.length > 0 &&
+      Boolean(
+        await this.prisma.productionPrintDispatch.findFirst({
+          where: {
+            tenantId: user.tenantId,
+            branchId,
+            claimedAt: { gte: new Date(Date.now() - 6 * 60 * 60_000) },
+          },
+          select: { id: true },
+        }),
+      );
 
     return rows.map((ticket) => {
       const candidateAt = new Date(
@@ -677,6 +731,9 @@ export class OrdersService {
               id: ticket.id,
               createdAt: ticket.createdAt,
               kitchenStation: ticket.kitchenStation,
+              changeKind: ticket.changeKind,
+              printedByCentral: Boolean(ticket.printDispatch),
+              centralActive,
             },
           ],
         },

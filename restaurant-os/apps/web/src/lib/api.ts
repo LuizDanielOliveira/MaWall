@@ -4247,6 +4247,12 @@ export type AutoPrintCandidateOrder = Pick<
     id: string;
     createdAt: string;
     kitchenStation: { type: string } | null;
+    /** Comanda de alteracao; o aviso CANCELADO sai mesmo de pedido cancelado. */
+    changeKind?: string | null;
+    /** Uma Central do MaWall Desktop ja pegou esta comanda. */
+    printedByCentral?: boolean;
+    /** A filial tem Central ativa: o navegador espera ela reservar. */
+    centralActive?: boolean;
   }>;
 };
 
@@ -8979,6 +8985,44 @@ export type CourierSlip = {
   };
 };
 
+export type OrderAmendBody = {
+  items: Array<{
+    productId: string;
+    quantity: number;
+    modifiers?: Array<{ modifierId: string; quantity: number }>;
+  }>;
+  reason?: string;
+  /** Itens ativos quando a edicao abriu: o servidor recusa se outro mexeu. */
+  baseItemIds?: string[];
+};
+
+export type OrderAmendPaperKind =
+  | "ADDITION"
+  | "REPLACEMENT"
+  | "REMOVAL"
+  | "CANCELLATION";
+
+export type OrderAmendLine = { name: string; quantity: number; detail: string };
+
+export type OrderAmendPreview = {
+  unchanged: boolean;
+  beforeCents: number;
+  afterCents: number;
+  papers: Array<{
+    stationName: string;
+    kind: OrderAmendPaperKind;
+    lines: OrderAmendLine[];
+  }>;
+  counter: { added: OrderAmendLine[]; removed: OrderAmendLine[] };
+};
+
+export type OrderCustomerSuggestion = {
+  id: string;
+  name: string;
+  phone: string | null;
+  lastDelivery: { label: string; lat: number; lng: number; at: string } | null;
+};
+
 export type TicketDocumentData = {
   ticketCode: string;
   station: string;
@@ -8997,6 +9041,14 @@ export type TicketDocumentData = {
   scheduledFor?: string | null;
   /** Prazo prometido ao cliente no pedido para agora. */
   promisedBy?: string | null;
+  /** Comanda de alteracao do pedido (editar pedido em Pedidos). */
+  change?: {
+    kind: OrderAmendPaperKind;
+    replaces?: string | null;
+    /** Titulo e frase do papel, as mesmas da termica (vem do servidor). */
+    title?: string;
+    hint?: string;
+  };
   itemCount: number;
   items: TicketDocumentItem[];
   /** Presente SO em pedido de canal (iFood). */
@@ -10959,6 +11011,7 @@ export const api = {
       body,
     });
   },
+
 
   kitchenTickets(token: string, query?: ProductionTicketQuery) {
     return apiFetch<KitchenTicket[]>("/kitchen/tickets", {

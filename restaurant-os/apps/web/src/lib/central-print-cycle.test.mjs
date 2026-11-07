@@ -229,3 +229,25 @@ test("lost server receipt stops the cycle and is never retried as a hardware ope
     ["claim", "send", "result"],
   );
 });
+
+test("pedido cancelado nao imprime, menos o AVISO da alteracao (CANCELADO/RETIRAR)", async () => {
+  const f = fixture();
+  const cancelled = (id, changeKind) => ({
+    ...candidate(id),
+    order: {
+      ...candidate(id).order,
+      status: "CANCELLED",
+      kitchenTickets: [{ id, kitchenStation: { type: "KITCHEN" }, changeKind }],
+    },
+  });
+  const result = await f.run([
+    cancelled("normal", null),
+    cancelled("aviso", "CANCELLATION"),
+    cancelled("retirar", "REMOVAL"),
+  ]);
+  assert.equal(result.submitted, 2);
+  assert.deepEqual(
+    f.calls.filter(([event]) => event === "claim").map(([, , id]) => id),
+    ["aviso", "retirar"],
+  );
+});

@@ -13,7 +13,9 @@ import "./orders-v3.css";
 import "../../ui/operation-workspace.css";
 import "./orders-workbench.css";
 import {
+  lazy,
   startTransition,
+  Suspense,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -43,6 +45,9 @@ import { CENTRAL_PRINT_CHANGE_EVENT } from "../../lib/central-print-preference";
 import { PrintFeedWatchBadge } from "../documents/PrintFeedWatchBadge";
 import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
 import { NewOrderIntakeModal } from "./NewOrderIntakeModal";
+import { orderIsEditable } from "./order-edit";
+import { withoutCentralTaken } from "../../lib/central-print-grace";
+import { withOrderEditLocale } from "./order-edit-locale";
 import { OrderDetailPanel } from "./OrderDetailPanel";
 import { OrdersList, type OrdersListGroup } from "./OrdersList";
 import { MAIN_STORE_ID, useBrandLens } from "../../lib/brand-lens";
@@ -107,6 +112,16 @@ import {
  * (`summary.byStatus.READY`), e o cabecalho anuncia a diferenca ("24 de 41").
  * Numero de cabecalho nao se paga com objeto baixado.
  */
+// O modal de EDITAR o pedido (06/11/2026) chega sob demanda, com o proprio
+// texto: a rota de Pedidos nao paga por ele ate alguem tocar em "Editar".
+const EditOrderModal = lazy(
+  withOrderEditLocale(() =>
+    import("./EditOrderModal").then((module) => ({
+      default: module.EditOrderModal,
+    })),
+  ),
+);
+
 const READY_GROUP_PAGE_SIZE = 24;
 
 const initialFilters: OrdersFilters = {
@@ -304,6 +319,7 @@ export function OrdersCenter({
   canCreate,
   canCreateDelivery,
   canCancel,
+  canEdit = false,
   canReview,
   canSignalReady,
   canConfirmDelivery,
@@ -336,6 +352,8 @@ export function OrdersCenter({
   canCreate: boolean;
   canCreateDelivery: boolean;
   canCancel: boolean;
+  /** Editar o pedido sem mesa ja enviado (`EditOrderModal`). */
+  canEdit?: boolean;
   /** Aceitar pedido de canal externo — mesma permissao de enviar para a cozinha. */
   canReview: boolean;
   /**
@@ -434,6 +452,7 @@ export function OrdersCenter({
   // Callbacks entregues ao painel podem ter sido criados antes de uma
   // atualizacao de permissoes. A ref impede que esse closure antigo alcance a
   // API depois de `order.item.cancel` ser revogada.
+  const [editingOrder, setEditingOrder] = useState<Order | null>(null);
   const canCancelRef = useRef(canCancel);
   canCancelRef.current = canCancel;
   const canReviewRef = useRef(canReview);
@@ -1305,7 +1324,7 @@ export function OrdersCenter({
     }
 
     const fresh = planChannelAutoPrint({
-      candidates: recent,
+      candidates: withoutCentralTaken(recent, autoPrintQuery.dataUpdatedAt),
       now: nowTs,
       watchingSince,
       done: new Set(doneState.tickets.keys()),
@@ -1329,6 +1348,7 @@ export function OrdersCenter({
     canPrintBar,
     canPrintKitchen,
     autoPrintQuery.data,
+    autoPrintQuery.dataUpdatedAt,
     // O relogio de 30s tambem e o batimento das reservas: sem ele, a comanda
     // perdida num F5 so voltaria a fila quando chegasse dado novo.
     now,
@@ -1452,7 +1472,17 @@ export function OrdersCenter({
     setActionError(null);
 
     try {
-      await api.cancelOrder(token, selectedOrderId, { reason });
+      // O pedido sem mesa ja enviado nasce "em preparo", e o cancelamento
+      // comum so vale antes do preparo: esse cai pela rota que avisa cada
+      // praca (comanda CANCELADO na impressora) e derruba conta e corrida.
+      const current = detailQuery.data as Order | undefined;
+      if (current?.id === selectedOrderId && orderIsEditable(current)) {
+        // Sob demanda: o cliente da edicao nao viaja com a abertura de Pedidos.
+        const { orderAmendApi } = await import("../../lib/order-amend-client");
+        await orderAmendApi.void(token, selectedOrderId, { reason });
+      } else {
+        await api.cancelOrder(token, selectedOrderId, { reason });
+      }
       await refresh();
       // O cartao passa a dizer "Cancelado" e o pedido desce para o grupo
       // recolhido: o estado mudou, e nao ha o que anunciar por cima.
@@ -1739,6 +1769,22 @@ export function OrdersCenter({
         </div>
       )}
 
+      <DialogPresence>{editingOrder && token && canEdit && (
+        <Suspense fallback={null}>
+          <EditOrderModal
+            token={token}
+            order={editingOrder}
+            onClose={(changed) => {
+              setEditingOrder(null);
+              if (changed) {
+                void refresh();
+                void detailQuery.refetch();
+              }
+            }}
+          />
+        </Suspense>
+      )}</DialogPresence>
+
       <DialogPresence>{newOrderStep === "intake" && token && canCreate && (
         <NewOrderIntakeModal
           token={token}
@@ -1869,6 +1915,8 @@ export function OrdersCenter({
               onAccept={acceptChannelOrder}
               onReject={rejectChannelOrder}
               onCancel={cancelOrder}
+              canEdit={canEdit && orderAuthorityKnown}
+              onEdit={(order) => setEditingOrder(order)}
               onCancelChannel={cancelChannelOrder}
               onOpenTable={onOpenTable}
               onGoToKitchen={onGoToKitchen}

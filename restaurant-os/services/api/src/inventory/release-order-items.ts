@@ -169,6 +169,27 @@ export async function releaseOrderItemsWithin(
     return { outcome: 'PREPARATION_STARTED', startedItemIds };
   }
 
+  return releaseConsumedOrderItemsWithin(tx, scope, ids, reason);
+}
+
+/**
+ * O NUCLEO DA DEVOLUCAO, SEM A GUARDA DE PREPARO DO PEDIDO INTEIRO.
+ *
+ * `releaseOrderItemsWithin` pergunta "o pedido comecou?" olhando TODOS os itens,
+ * porque cancela o pedido inteiro. A edicao de pedido (`order-amend.service.ts`)
+ * retira itens UM A UM e ja decidiu, item por item, quais ainda nao viraram
+ * prato (nem READY, nem DELIVERED): so esses chegam aqui. Mesma escrita, mesma
+ * idempotencia pela chave do ajuste.
+ */
+export async function releaseConsumedOrderItemsWithin(
+  tx: Prisma.TransactionClient,
+  scope: ReleaseOrderItemsScope,
+  orderItemIds: readonly string[],
+  reason: string,
+): Promise<ReleaseOrderItemsOutcome> {
+  const ids = [...new Set(orderItemIds)];
+  if (ids.length === 0) return { outcome: 'NOTHING_TO_RELEASE' };
+
   const consumedItems = await tx.orderItem.findMany({
     where: {
       id: { in: ids },

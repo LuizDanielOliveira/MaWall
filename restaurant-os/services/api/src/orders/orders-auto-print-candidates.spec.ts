@@ -210,8 +210,13 @@ describe('OrdersService auto-print candidate query', () => {
         },
       ]),
     );
+    // A filial tem Central ativa: houve envio nas ultimas 6 h.
+    const centralFindFirst = jest.fn().mockResolvedValue({ id: 'dispatch-1' });
     const service = new OrdersService(
-      { kitchenTicket: { findMany } } as never,
+      {
+        kitchenTicket: { findMany },
+        productionPrintDispatch: { findFirst: centralFindFirst },
+      } as never,
       {} as never,
       {} as never,
       {} as never,
@@ -245,18 +250,33 @@ describe('OrdersService auto-print candidate query', () => {
     expect(query.where.AND[0]).toMatchObject({
       tenantId: 'tenant-a',
       branchId: 'branch-a',
-      cancelledAt: null,
-      status: { not: KitchenTicketStatus.CANCELLED },
-      order: {
-        is: {
-          tenantId: 'tenant-a',
-          branchId: 'branch-a',
-
-          status: { notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED] },
+      OR: [
+        {
+          cancelledAt: null,
+          status: { not: KitchenTicketStatus.CANCELLED },
+          order: {
+            is: {
+              tenantId: 'tenant-a',
+              branchId: 'branch-a',
+              status: { notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED] },
+            },
+          },
         },
-      },
+        // O aviso de alteracao (RETIRAR / CANCELADO) nasce cancelado e ainda
+        // assim precisa sair no papel — inclusive o do pedido que caiu.
+        {
+          changeKind: { in: ['REMOVAL', 'CANCELLATION'] },
+          order: {
+            is: {
+              tenantId: 'tenant-a',
+              branchId: 'branch-a',
+              status: { not: OrderStatus.DRAFT },
+            },
+          },
+        },
+      ],
     });
-    expect(query.where.AND[0]).not.toHaveProperty('order.is.origin');
+    expect(query.where.AND[0]).not.toHaveProperty('OR.0.order.is.origin');
     expect(query.where.AND[1]).toEqual({
       OR: [
         { createdAt: { gt: since } },
@@ -266,7 +286,9 @@ describe('OrdersService auto-print candidate query', () => {
     expect(query.select).toEqual({
       id: true,
       createdAt: true,
+      changeKind: true,
       kitchenStation: { select: { type: true } },
+      printDispatch: { select: { id: true } },
       order: {
         select: {
           id: true,
@@ -281,8 +303,24 @@ describe('OrdersService auto-print candidate query', () => {
       candidateAt: ticketCreatedAt.toISOString(),
       order: {
         id: 'scheduled-order',
-        kitchenTickets: [{ id: 'scheduled-ticket' }],
+        kitchenTickets: [
+          {
+            id: 'scheduled-ticket',
+            // Nenhuma Central pegou ainda, mas a filial tem Central ativa: o
+            // navegador espera ela reservar antes de abrir a previa.
+            printedByCentral: false,
+            centralActive: true,
+          },
+        ],
       },
+    });
+    expect(centralFindFirst).toHaveBeenCalledWith({
+      where: {
+        tenantId: 'tenant-a',
+        branchId: 'branch-a',
+        claimedAt: { gte: expect.any(Date) },
+      },
+      select: { id: true },
     });
     expect(result[0].order).not.toHaveProperty('customerName');
   });

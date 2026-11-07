@@ -38,6 +38,7 @@ import { ticketItemLayout } from './ticket-item-layout';
 import { buildOrderReceipt } from './order-receipt';
 import { loadCourierSlip } from './courier-slip';
 import { alignCourierWithCharge, loadTicketCharge } from './ticket-charge';
+import { changeWords } from '../printing/escpos-documents';
 import type {
   DocumentBranchInfo,
   DocumentEnvelope,
@@ -178,12 +179,20 @@ export class DocumentsService {
       throw new NotFoundException('Comanda não encontrada');
     }
 
-    if (ticket.cancelledAt || ticket.status === KitchenTicketStatus.CANCELLED) {
+    // O AVISO de alteracao (RETIRAR / CANCELADA) nasce cancelado de proposito:
+    // existe para o papel e lista justamente os itens que sairam.
+    const notice =
+      ticket.changeKind === 'REMOVAL' || ticket.changeKind === 'CANCELLATION';
+    if (
+      !notice &&
+      (ticket.cancelledAt || ticket.status === KitchenTicketStatus.CANCELLED)
+    ) {
       throw new BadRequestException('Esta comanda foi cancelada');
     }
     if (
-      ticket.order.cancelledAt ||
-      ticket.order.status === OrderStatus.CANCELLED
+      !notice &&
+      (ticket.order.cancelledAt ||
+        ticket.order.status === OrderStatus.CANCELLED)
     ) {
       throw new BadRequestException('Este pedido foi cancelado');
     }
@@ -205,8 +214,9 @@ export class DocumentsService {
     const items = ticket.items
       .filter(
         (entry) =>
-          !entry.orderItem.cancelledAt &&
-          entry.orderItem.status !== OrderItemStatus.CANCELLED,
+          notice ||
+          (!entry.orderItem.cancelledAt &&
+            entry.orderItem.status !== OrderItemStatus.CANCELLED),
       )
       .map((entry) => {
         const orderItem = entry.orderItem;
@@ -274,30 +284,61 @@ export class DocumentsService {
       itemCount: items.reduce((total, item) => total + item.quantity, 0),
       items,
     };
+    if (ticket.changeKind) {
+      const change: NonNullable<TicketDocumentData['change']> = {
+        kind: ticket.changeKind as NonNullable<
+          TicketDocumentData['change']
+        >['kind'],
+        replaces:
+          ticket.changeKind === 'REPLACEMENT'
+            ? await this.replacedTicketCode(reader, user, ticket, isBar)
+            : null,
+      };
+      // O papel do navegador le o MESMO titulo e a mesma frase da termica.
+      data.change = { ...change, ...changeWords(change) };
+    }
 
     // Bloco ENTREGA so para pedido de canal: a comanda da casa nao ganha a
     // chave (nem `channel: undefined`); sua origem vem dos campos operacionais.
     if (ticket.order.origin === OrderOrigin.IFOOD) {
       data.channel = await this.ticketChannelInfo(user, ticket.order);
     }
+    // ALTERACAO DO PEDIDO: o total mudou, e a primeira comanda (com o bloco
+    // de valores e a via do entregador) ficou com o numero velho. O PRIMEIRO
+    // papel de cada alteracao leva os dois de novo, atualizados; os outros
+    // papeis do mesmo lote saem sem valor. Pedido cancelado nao cobra nada.
+    const changeLead = ticket.changeKind
+      ? await this.isChangeBatchLead(reader, user, ticket)
+      : false;
+    const carriesMoney =
+      !ticket.changeKind ||
+      (changeLead && ticket.order.status !== OrderStatus.CANCELLED);
     // Valores e pagamento: balcao, retirada e entrega (`ticket-charge.ts`).
-    const charge = priced
-      ? await loadTicketCharge(reader, {
+    const charge =
+      priced && carriesMoney
+        ? await loadTicketCharge(reader, {
+            tenantId: user.tenantId,
+            ticketId: ticket.id,
+            ticketItemCount: data.itemCount,
+            order: ticket.order,
+            channelPayment: data.channel?.payment ?? null,
+            channelBenefits: data.channel?.benefits ?? null,
+            forceFull: Boolean(ticket.changeKind),
+          })
+        : null;
+    if (charge) data.charge = charge;
+    const courier = carriesMoney
+      ? await loadCourierSlip(reader, {
           tenantId: user.tenantId,
           ticketId: ticket.id,
-          ticketItemCount: data.itemCount,
+          itemCount:
+            ticket.changeKind && charge?.kind === 'FULL'
+              ? charge.orderItemCount
+              : data.itemCount,
           order: ticket.order,
-          channelPayment: data.channel?.payment ?? null,
-          channelBenefits: data.channel?.benefits ?? null,
+          forceFirst: Boolean(ticket.changeKind),
         })
       : null;
-    if (charge) data.charge = charge;
-    const courier = await loadCourierSlip(reader, {
-      tenantId: user.tenantId,
-      ticketId: ticket.id,
-      itemCount: data.itemCount,
-      order: ticket.order,
-    });
     // A via do entregador diz o mesmo que a comanda sobre o que cobrar.
     if (courier) data.courier = alignCourierWithCharge(courier, charge);
 
@@ -314,6 +355,76 @@ export class DocumentsService {
       branch,
       data,
     );
+  }
+
+  /**
+   * O papel do LOTE de uma alteracao que leva valores e via do entregador: as
+   * comandas de uma mesma edicao nascem com o mesmo `createdAt`
+   * (`order-amend.service.ts`), e a escolhida e a de fazer (ACRESCIMO ou
+   * PEDIDO ALTERADO) antes do aviso, para o total sair junto da comida.
+   */
+  private async isChangeBatchLead(
+    reader: Prisma.TransactionClient | PrismaService,
+    user: JwtPayload,
+    ticket: { id: string; orderId: string; branchId: string; createdAt: Date },
+  ): Promise<boolean> {
+    try {
+      const batch = await reader.kitchenTicket.findMany({
+        where: {
+          tenantId: user.tenantId,
+          branchId: ticket.branchId,
+          orderId: ticket.orderId,
+          createdAt: ticket.createdAt,
+          changeKind: { not: null },
+        },
+        orderBy: [{ id: 'asc' }],
+        select: { id: true, changeKind: true },
+      });
+      const lead =
+        batch.find(
+          (row) =>
+            row.changeKind === 'ADDITION' || row.changeKind === 'REPLACEMENT',
+        ) ?? batch[0];
+      return lead ? lead.id === ticket.id : true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * A comanda que a PEDIDO ALTERADO substitui: a ultima da mesma praca do mesmo
+   * pedido que caiu antes dela (os avisos nao contam: nao sao comanda de fazer).
+   */
+  private async replacedTicketCode(
+    reader: Prisma.TransactionClient | PrismaService,
+    user: JwtPayload,
+    ticket: {
+      id: string;
+      orderId: string;
+      kitchenStationId: string;
+      createdAt: Date;
+      branchId: string;
+    },
+    isBar: boolean,
+  ): Promise<string | null> {
+    const previous = await reader.kitchenTicket.findFirst({
+      where: {
+        tenantId: user.tenantId,
+        branchId: ticket.branchId,
+        orderId: ticket.orderId,
+        kitchenStationId: ticket.kitchenStationId,
+        id: { not: ticket.id },
+        status: KitchenTicketStatus.CANCELLED,
+        createdAt: { lte: ticket.createdAt },
+        OR: [
+          { changeKind: null },
+          { changeKind: { in: ['ADDITION', 'REPLACEMENT'] } },
+        ],
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true },
+    });
+    return previous ? this.code(isBar ? 'B' : 'K', previous.id) : null;
   }
 
   /**

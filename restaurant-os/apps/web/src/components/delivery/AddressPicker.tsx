@@ -63,11 +63,18 @@ const IMPRECISE_ABOVE_METERS = 120;
 
 export function AddressPicker({
   token,
+  seed,
   value,
   onChange,
   onLocationLoaded,
 }: {
   token: string;
+  /**
+   * Ultimo endereco do CLIENTE SALVO (06/11/2026): vira o texto da busca, e o
+   * operador confirma pelo caminho de sempre — candidato, numero e taxa. Nunca
+   * vira endereco confirmado sozinho: a taxa e o raio podem ter mudado.
+   */
+  seed?: { key: number; query: string } | null;
   value: ChosenAddress | null;
   onChange: (next: ChosenAddress | null) => void;
   onLocationLoaded?: (location: DeliveryLocation) => void;
@@ -83,6 +90,13 @@ export function AddressPicker({
   const choiceRef = useRef(value);
   choiceRef.current = value;
   useEffect(() => () => { selectionEpoch.current += 1; }, []);
+  const seedKey = seed?.key;
+  const seedQuery = seed?.query;
+  useEffect(() => {
+    if (seedKey === undefined || !seedQuery) return;
+    setQuery(seedQuery);
+    setTouched(true);
+  }, [seedKey, seedQuery]);
   function publish(next: ChosenAddress | null) {
     choiceRef.current = next;
     onChange(next);

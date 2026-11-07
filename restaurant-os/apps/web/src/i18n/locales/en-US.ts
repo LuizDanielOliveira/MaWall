@@ -1556,6 +1556,9 @@ const enUS: TranslationResource = {
         "This order has already moved forward and cannot be cancelled here.",
       permission: "You do not have permission to perform this action.",
     },
+    edit: {
+      open: "Edit order",
+    },
     intake: {
       counterTitle: "Counter order",
       takeawayTitle: "Takeaway order",

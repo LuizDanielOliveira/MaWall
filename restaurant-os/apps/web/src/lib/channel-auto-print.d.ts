@@ -10,6 +10,10 @@ export type ChannelAutoPrintOrder = Pick<
     status?: string;
     createdAt?: string | null;
     kitchenStation?: { type?: string | null } | null;
+    /** Comanda de alteracao: o aviso RETIRAR/CANCELADO imprime mesmo cancelado. */
+    changeKind?: string | null;
+    printedByCentral?: boolean;
+    centralActive?: boolean;
   }>;
 };
 

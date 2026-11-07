@@ -1031,6 +1031,19 @@
   font-weight: 700;
 }
 
+/* Editar o pedido ja feito (06/11/2026): a acao principal da barra, antes do
+   cancelar. Superficie INVERSA, e nao a cor da marca: nesta tela a marca nao
+   preenche fundo (`pedidos-cabe-no-dedo.contract`). */
+.orders-center .order-detail-top .order-detail-actions button.is-primary {
+  padding-inline: var(--ros-space-4);
+  border-color: transparent;
+  border-radius: 11px;
+  background: var(--ros-surface-inverse);
+  color: var(--ros-surface);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
 /* Tela baixa (notebook de 640 a 800px de altura, painel com 360 a 520px): o
    bloco preso encolhe respiro e tipografia do codigo e do total, sem esconder
    linha nenhuma — senao ele sozinho comeria 40% do painel. */

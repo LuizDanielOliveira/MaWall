@@ -1,7 +1,7 @@
 import { DialogPresence } from "../../ui/dialog-presence";
 import { useSectionPortalTarget } from "../../lib/section-portals";
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { useId, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -38,7 +38,13 @@ import {
   type DirectCartEntry,
   type DirectCartLine,
 } from "./direct-cart";
+import { withOrderEditLocale } from "./order-edit-locale";
 import "./new-order-intake.css";
+
+// Sugestao de cliente salvo SOB DEMANDA (o mesmo pedaco da Nova entrega).
+const CustomerSuggestBox = lazy(
+  withOrderEditLocale(() => import("./CustomerSuggestBox")),
+);
 
 type DirectChannel = Extract<OrderChannel, "COUNTER" | "TAKEAWAY">;
 
@@ -66,6 +72,8 @@ export function NewOrderIntakeModal({
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
+  // O campo que o operador mexeu por ultimo e o que procura o cliente salvo.
+  const [suggestTerm, setSuggestTerm] = useState("");
   const [search, setSearch] = useState("");
   /**
    * A sacola e uma lista de LINHAS, nao um mapa produto -> quantidade.
@@ -271,7 +279,10 @@ export function NewOrderIntakeModal({
                   )}
                   <input
                     value={customerName}
-                    onChange={(event) => setCustomerName(event.target.value)}
+                    onChange={(event) => {
+                      setCustomerName(event.target.value);
+                      setSuggestTerm(event.target.value);
+                    }}
                     placeholder={t("orders.intake.customerPlaceholder")}
                     autoFocus
                     data-autofocus
@@ -281,12 +292,28 @@ export function NewOrderIntakeModal({
                   {t("orders.intake.phone")}
                   <input
                     value={phone}
-                    onChange={(event) => setPhone(event.target.value)}
+                    onChange={(event) => {
+                      setPhone(event.target.value);
+                      setSuggestTerm(event.target.value);
+                    }}
                     placeholder={t("orders.intake.phonePlaceholder")}
                     inputMode="tel"
                     autoComplete="tel"
                   />
                 </label>
+                {suggestTerm.trim().length >= 2 && (
+                  <Suspense fallback={null}>
+                    <CustomerSuggestBox
+                      token={token}
+                      term={suggestTerm}
+                      onPick={(customer) => {
+                        setCustomerName(customer.name);
+                        setPhone(customer.phone ?? "");
+                        setSuggestTerm("");
+                      }}
+                    />
+                  </Suspense>
+                )}
                 <label className="ndl-full">
                   {t("orders.intake.note")}
                   <input
