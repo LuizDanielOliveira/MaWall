@@ -347,6 +347,8 @@ const enUSPlatform: PlatformResource = {
         },
         closed: "Connection paused or closed: resume the setup before issuing.",
         probeRefused: "Store lookup refused by iFood (Merchant module).",
+        waiverRequired:
+          "iFood lists no stores for this app. Confirm below that the store authorized MaWall and issue again.",
         confirmedAt:
           "Store authorization confirmed by the iFood read on {{date}}.",
         waiver: "Issued with the owner's confirmation on {{date}}: {{reason}}",

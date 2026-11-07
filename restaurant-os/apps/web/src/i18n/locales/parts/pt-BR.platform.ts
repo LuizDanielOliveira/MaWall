@@ -363,6 +363,8 @@ const ptBRPlatform = {
         // dono, e a primeira leitura de eventos confirma a autorização.
         probeRefused:
           "Consulta de lojas recusada pelo iFood (módulo Merchant).",
+        waiverRequired:
+          "O iFood não lista as lojas deste app. Confirme abaixo que a loja autorizou o MaWall e emita de novo.",
         confirmedAt:
           "Autorização da loja confirmada pela leitura do iFood em {{date}}.",
         waiver: "Emitido com a confirmação do dono em {{date}}: {{reason}}",

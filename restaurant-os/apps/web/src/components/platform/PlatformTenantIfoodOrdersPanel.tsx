@@ -34,6 +34,26 @@ import "./platform-tenant-panels.css";
 
 type Connection = PlatformIfoodProductionOverview["connections"][number];
 
+/**
+ * 07/11/2026: a recusa do diagnostico e desfeita junto com a requisicao (o
+ * rollback da mutacao idempotente), entao `merchantProbe: MODULE_REFUSED`
+ * nunca chega gravado por esta rota. Quem diz que a confirmacao do dono e
+ * exigida e a resposta do proprio grant.
+ */
+const WAIVER_REQUIRED = "IFOOD_MERCHANT_WAIVER_REQUIRED";
+function asksForWaiver(error: unknown) {
+  if (typeof error !== "object" || error === null) return false;
+  // `ApiError` guarda o corpo do servidor em `payload`; o `code` dele e o
+  // `http_<status>` quando o corpo nao traz codigo proprio.
+  const { code, payload } = error as { code?: unknown; payload?: unknown };
+  if (code === WAIVER_REQUIRED) return true;
+  return (
+    typeof payload === "object" &&
+    payload !== null &&
+    (payload as { code?: unknown }).code === WAIVER_REQUIRED
+  );
+}
+
 type Draft = {
   module: PlatformIfoodProductionModule;
   date: string;
@@ -97,6 +117,10 @@ export function PlatformTenantIfoodOrdersPanel({
     useState<PlatformIfoodRenewAllResult | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Conexoes cujo grant o servidor recusou pedindo a confirmacao do dono.
+  const [waiverAsked, setWaiverAsked] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
 
   const refresh = () => queryClient.invalidateQueries({ queryKey });
   const fail = (value: unknown) => {
@@ -131,7 +155,8 @@ export function PlatformTenantIfoodOrdersPanel({
           // Fora do estado certo o servidor recusa o waiver (400): so vai
           // quando a consulta de lojas foi recusada.
           ...(input.draft.module === "ORDERS" &&
-          grantNeedsWaiver(input.connection)
+          (grantNeedsWaiver(input.connection) ||
+            waiverAsked.has(input.connection.publicId))
             ? {
                 merchantProbeWaiver: {
                   reason: input.draft.waiverReason.trim(),
@@ -154,7 +179,16 @@ export function PlatformTenantIfoodOrdersPanel({
       );
       void refresh();
     },
-    onError: fail,
+    onError: (value, input) => {
+      if (!asksForWaiver(value)) return fail(value);
+      // O formulario continua aberto e preenchido; so passa a pedir a
+      // confirmacao do dono, que o proximo envio leva junto.
+      setWaiverAsked((current) =>
+        new Set(current).add(input.connection.publicId),
+      );
+      setNotice(null);
+      setError(t("platformPage.tenant.ifoodOrders.waiverRequired"));
+    },
   });
   const revoke = useMutation({
     mutationFn: (input: { connection: Connection; grantId: string }) =>
@@ -589,9 +623,11 @@ export function PlatformTenantIfoodOrdersPanel({
               Boolean(connection.clientId && connection.merchantId);
             const formOpen =
               issuing === connection.publicId && draft?.module === module;
-            const probeRefused = connection.merchantProbe === "MODULE_REFUSED";
+            const asked = waiverAsked.has(connection.publicId);
+            const probeRefused =
+              connection.merchantProbe === "MODULE_REFUSED" || asked;
             const needsWaiver =
-              module === "ORDERS" && grantNeedsWaiver(connection);
+              module === "ORDERS" && (grantNeedsWaiver(connection) || asked);
             const waiverReady =
               !needsWaiver ||
               Boolean(
