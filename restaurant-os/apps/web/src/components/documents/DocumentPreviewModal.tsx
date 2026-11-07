@@ -55,6 +55,12 @@ type DocumentPreviewModalProps = {
    * escolha vale so enquanto o terminal estiver aberto.
    */
   printerAmbiguity?: number;
+  /** Rotulo do botao termico ("Imprimir de novo na termica"). */
+  thermalLabel?: string;
+  /** Linha de situacao: "Ja saiu na termica as 19:47 (MP-4200 TH)." */
+  thermalNote?: string | null;
+  /** Rotulo da janela do sistema quando ela e a alternativa. */
+  systemDialogLabel?: string;
   onClose: () => void;
 };
 
@@ -74,6 +80,9 @@ export function DocumentPreviewModal({
   onForgetPrinter,
   printerForgotten = false,
   printerAmbiguity = 0,
+  thermalLabel,
+  thermalNote = null,
+  systemDialogLabel,
   onClose,
 }: DocumentPreviewModalProps) {
   const portalTarget = useSectionPortalTarget();
@@ -155,6 +164,13 @@ export function DocumentPreviewModal({
           </p>
         )}
 
+        {thermalNote && (
+          <p className="doc-modal-thermal-note no-print" role="status">
+            <ReceiptText size={15} />
+            {thermalNote}
+          </p>
+        )}
+
         {thermalError && (
           <p className="doc-modal-error no-print" role="alert">
             {thermalError}
@@ -204,9 +220,10 @@ export function DocumentPreviewModal({
                   ? t("documents.preview.thermalPrinting")
                   : thermalState === "error"
                     ? t("documents.preview.thermalRetry")
-                    : reprint
-                      ? t("documents.preview.reprint")
-                      : t("documents.preview.print")}
+                    : (thermalLabel ??
+                      (reprint
+                        ? t("documents.preview.reprint")
+                        : t("documents.preview.print")))}
               </button>
               <button
                 type="button"
@@ -215,7 +232,7 @@ export function DocumentPreviewModal({
                 disabled={askingForPaper || thermalState === "printing"}
               >
                 <ReceiptText size={16} />
-                {t("documents.preview.systemDialog")}
+                {systemDialogLabel ?? t("documents.preview.systemDialog")}
               </button>
             </>
           )}

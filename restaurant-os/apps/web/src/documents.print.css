@@ -197,7 +197,10 @@
 /* Duas termicas do mesmo modelo: o aviso explica POR QUE o seletor do
    navegador abriu sozinho. Sem ele, o operador ve um dialogo do nada e conclui
    que o sistema quebrou. */
-.doc-modal-printer-ambiguous {
+/* "Ja saiu na termica as 19:47": a mesma faixa de aviso, para quem abre a
+   previa depois da Central imprimir nao achar que nada saiu. */
+.doc-modal-printer-ambiguous,
+.doc-modal-thermal-note {
   display: flex;
   align-items: flex-start;
   gap: 8px;

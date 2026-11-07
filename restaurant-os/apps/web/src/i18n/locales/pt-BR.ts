@@ -4054,6 +4054,8 @@ const ptBR = {
       thermalError: "Falha na térmica — tente de novo",
       thermalRetry: "Tentar imprimir de novo",
       systemDialog: "Janela do Windows",
+      systemDialogAlternative: "Janela do Windows (alternativa)",
+      alreadySent: "Já saiu na térmica às {{time}} ({{printer}}).",
       nativeUncertain:
         "A impressora pode ter recebido o documento. Confira o papel antes de tentar novamente.",
       nativeFailed:

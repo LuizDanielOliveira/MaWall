@@ -29,6 +29,49 @@ const { PrintButton } = loadComponent("components/documents/PrintButton.tsx", {
         logPrint: async (_token, entry) => {
           active.audit.push(entry.action);
         },
+        productionPrintDispatches: async (_token, state) => {
+          active.dispatchReads = (active.dispatchReads ?? 0) + 1;
+          assert.equal(state, "SUBMITTED");
+          return { items: active.sentItems ?? [] };
+        },
+        claimProductionPrint: async (_token, kind, ticketId, body) => {
+          active.dispatch.push(["claim", kind, ticketId, body]);
+          return {
+            claimed: false,
+            dispatch: {
+              ticketId,
+              state: "SUBMITTED",
+              printerName: "MP-4200 TH",
+              attempt: 1,
+              updatedAt: "2026-11-06T22:47:28Z",
+            },
+          };
+        },
+        reprintProductionPrint: async (_token, kind, ticketId, body) => {
+          active.dispatch.push(["reprint", kind, ticketId, body]);
+          return {
+            claimed: true,
+            claimToken: "again",
+            payload: { base64: "QUdBSU4=" },
+            dispatch: {
+              ticketId,
+              state: "RESERVED",
+              printerName: "MP-4200 TH",
+              attempt: 2,
+              updatedAt: "2026-11-06T22:50:00Z",
+            },
+          };
+        },
+        productionPrintResult: async (_token, kind, ticketId, body) => {
+          active.dispatch.push(["result", kind, ticketId, body.outcome]);
+          return {
+            ticketId,
+            state: body.outcome,
+            printerName: "MP-4200 TH",
+            attempt: 2,
+            updatedAt: "2026-11-06T22:50:01Z",
+          };
+        },
       },
     },
   },
@@ -318,4 +361,84 @@ test("sem ponte do desktop nem WebSerial, a termica nao e oferecida", async (t) 
     "o caminho do navegador continua",
   );
   assert.equal(button("documents.preview.thermal"), undefined);
+});
+
+test("no MaWall Desktop, imprimir de novo a comanda vai pelo envio da Central para a termica", async (t) => {
+  active = {
+    audit: [],
+    closed: [],
+    sends: [],
+    serial: [],
+    settings: 0,
+    payloadRequests: 0,
+    dispatch: [],
+    sentItems: [
+      {
+        ticketId: "fixture-ticket",
+        state: "SUBMITTED",
+        printerName: "MP-4200 TH",
+        attempt: 1,
+        updatedAt: "2026-11-06T22:47:28Z",
+      },
+    ],
+  };
+  const state = active;
+  const previousBridge = window.mawallDesktop;
+  window.mawallDesktop = {
+    version: "1",
+    platform: "win32",
+    printing: {
+      listPrinters: async () => [{ name: "MP-4200 TH" }],
+      getRoutes: async () => ({ kitchen: "MP-4200 TH" }),
+      setRoute: async () => ({}),
+      printEscPos: async () =>
+        assert.fail("a comanda nao usa o transporte sem impressora"),
+      printEscPosTo: async (...args) => {
+        state.sends.push(args);
+        return { status: "submitted" };
+      },
+      openSettings: async () => {},
+    },
+  };
+  const ui = await mount(PrintButton, {
+    load: async () => ({
+      type: "KITCHEN_TICKET",
+      title: "Comanda Cozinha",
+      layout: "thermal-80mm",
+      branch: { timezone: "America/Sao_Paulo", locale: "pt-BR" },
+      data: {},
+    }),
+    reference: { type: "kitchen-ticket", id: "fixture-ticket" },
+    escposPath: "kitchen-ticket/fixture-ticket",
+    onClosed: (result) => state.closed.push(result),
+  });
+  t.after(async () => {
+    await ui.unmount();
+    window.mawallDesktop = previousBridge;
+  });
+  await click(ui.element.querySelector(".doc-print-btn"));
+  await act(async () => {});
+  // A previa diz que ja saiu, e o botao principal e a termica, de novo.
+  assert.ok(
+    document
+      .querySelector(".doc-modal-thermal-note")
+      ?.textContent.includes("documents.preview.alreadySent"),
+  );
+  assert.ok(button("documents.preview.systemDialogAlternative"));
+  // Ja saiu: o botao principal da termica diz "Reimprimir".
+  await click(button("documents.preview.reprint"));
+  await act(async () => {});
+  assert.deepEqual(
+    state.dispatch.map((call) => call[0]),
+    ["claim", "reprint", "result"],
+  );
+  assert.equal(state.dispatch[1][3].expectedAttempt, 1);
+  assert.equal(state.dispatch[1][3].reason, "Reimpressao pedida no painel");
+  assert.equal(state.dispatch[1][3].acknowledgeDuplicateRisk, true);
+  assert.equal(state.dispatch[2][3], "SUBMITTED");
+  assert.deepEqual(state.sends, [["QUdBSU4=", "kitchen", "MP-4200 TH"]]);
+  // Sem a janela do Windows e sem pergunta de papel: o envio ja registrou.
+  assert.equal(paperQuestion(), null);
+  await click(document.querySelector(".doc-modal-close"));
+  assert.deepEqual(state.closed, [{ impresso: true }]);
 });
