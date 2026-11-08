@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import { DirectOrderModifierDto } from '../orders/dto/create-direct-order.dto';
+import { PanelPaymentIntentDto } from '../orders/dto/panel-payment-intent.dto';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -216,6 +217,15 @@ export class CreateDeliveryDto {
   @MinLength(3)
   @MaxLength(200)
   outOfRangeReason?: string;
+
+  /**
+   * Como o cliente vai pagar na porta. Opcional no contrato (telas antigas
+   * abertas ainda mandam sem); a tela de entrega exige a escolha.
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PanelPaymentIntentDto)
+  payment?: PanelPaymentIntentDto;
 
   @IsArray()
   @ArrayMinSize(1)

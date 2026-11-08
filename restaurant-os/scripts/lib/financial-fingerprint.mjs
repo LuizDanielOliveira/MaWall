@@ -190,7 +190,9 @@ export const FINANCIAL_TABLES = Object.freeze(
       table: "Order",
       scope: ["tenantId", "branchId"],
       identity: ["id"],
-      money: ["subtotalCents", "totalCents"],
+      // `cashTenderedCents` (07/11/2026): a nota com que o cliente do pedido
+      // feito no painel paga em dinheiro; o troco da comanda sai dela.
+      money: ["subtotalCents", "totalCents", "cashTenderedCents"],
       group: "status",
     },
     {

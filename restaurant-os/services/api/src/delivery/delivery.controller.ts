@@ -545,6 +545,14 @@ export class DeliveryController {
       lat: body.lat,
       lng: body.lng,
       outOfRangeReason: body.outOfRangeReason,
+      ...(body.payment
+        ? {
+            paymentIntent: {
+              paymentIntent: body.payment.paymentIntent,
+              cashTenderedCents: body.payment.cashTenderedCents ?? null,
+            },
+          }
+        : {}),
       items: body.items,
     });
   }

@@ -45,12 +45,24 @@ import {
 import { AddressPicker, type ChosenAddress } from "./AddressPicker";
 import "../orders/new-order-intake.css";
 import { withOrderEditLocale } from "../orders/order-edit-locale";
+import { useBranchSettingsContext } from "../../app/use-branch-settings-context";
+import {
+  EMPTY_PAYMENT,
+  panelChangeLimit,
+  paymentBody,
+  paymentIssue,
+  type PaymentDraft,
+} from "../orders/payment-choice";
 import "./new-delivery-v2.css";
 
 // Sugestao de cliente salvo SOB DEMANDA: esta rota mora a centimos do teto de
 // bytes, e a caixa so precisa existir depois que o operador digita.
 const CustomerSuggestBox = lazy(
   withOrderEditLocale(() => import("../orders/CustomerSuggestBox")),
+);
+// A forma de pagamento, sob demanda com o texto dela (o mesmo do balcao).
+const PaymentIntentField = lazy(
+  withOrderEditLocale(() => import("../orders/PaymentIntentField")),
 );
 
 /**
@@ -127,6 +139,14 @@ export function NewDeliveryModal({
 
   const total = cartTotalCents(lines);
   const itemCount = cartItemCount(lines);
+  /**
+   * COMO O CLIENTE VAI PAGAR NA PORTA (07/11/2026). Obrigatorio na entrega:
+   * sem ele a comanda e a via do entregador diziam "Confirmar com a loja", e o
+   * entregador saia sem saber se levava troco ou maquininha.
+   */
+  const [payment, setPayment] = useState<PaymentDraft>(EMPTY_PAYMENT);
+  const { settings } = useBranchSettingsContext();
+  const maxChangeCents = panelChangeLimit(settings, "delivery");
   const productById = useMemo(
     () => new Map(products.map((p) => [p.id, p])),
     [products],
@@ -181,6 +201,7 @@ export function NewDeliveryModal({
         ...(realBrandId(activeBrandId)
           ? { brandId: realBrandId(activeBrandId) as string }
           : {}),
+        payment: paymentBody(payment),
         // A mesma linha da venda de balcao, no vocabulario da entrega (`qty`).
         items: cartToDirectItems(lines).map(
           ({ productId, quantity, modifiers }) => ({
@@ -201,7 +222,17 @@ export function NewDeliveryModal({
 
   const needsOverride = Boolean(address?.outOfRange);
   const overrideReady = overrideReason.trim().length >= 3;
-  const canSubmit =
+
+  // A taxa entra no total mesmo fora do raio: liberada a excecao, e ela que o
+  // servidor cobra. O rodape precisa dizer o mesmo numero que a comanda.
+  const feeCents = address?.quoteStatus === "ready" ? address.feeCents : null;
+  // O troco e contado sobre o total COM a taxa, como o servidor confere.
+  const paymentProblem = paymentIssue(payment, {
+    totalCents: total + (feeCents ?? 0),
+    maxChangeCents,
+    required: true,
+  });
+  const readyExceptPayment =
     customerName.trim().length >= 2 &&
     address !== null &&
     address.confirmed !== false &&
@@ -209,10 +240,7 @@ export function NewDeliveryModal({
     address.addressComplete === true &&
     itemCount > 0 &&
     (!needsOverride || overrideReady);
-
-  // A taxa entra no total mesmo fora do raio: liberada a excecao, e ela que o
-  // servidor cobra. O rodape precisa dizer o mesmo numero que a comanda.
-  const feeCents = address?.quoteStatus === "ready" ? address.feeCents : null;
+  const canSubmit = readyExceptPayment && paymentProblem === null;
 
   if (!portalTarget) return null;
   return createPortal(
@@ -490,6 +518,22 @@ export function NewDeliveryModal({
                 </div>
               )}
             </div>
+          </section>
+
+          <section className="ndl-section">
+            <Suspense fallback={null}>
+              <PaymentIntentField
+                value={payment}
+                onChange={setPayment}
+                totalCents={total + (feeCents ?? 0)}
+                maxChangeCents={maxChangeCents}
+                acceptsVoucher={settings?.publicOrderAcceptsVoucher === true}
+                required
+                context="delivery"
+                // So pede a forma quando ela e a unica coisa que falta.
+                showMissing={readyExceptPayment}
+              />
+            </Suspense>
           </section>
         </div>
 

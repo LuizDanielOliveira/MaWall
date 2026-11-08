@@ -4877,6 +4877,14 @@ model Order {
   subtotalCents      Int          @default(0)
   totalCents         Int          @default(0)
   fulfillmentNote    String?
+  /// COMO o cliente vai pagar o pedido feito NO PAINEL (balcao, retirada,
+  /// entrega): intencao, nao registro financeiro (ver o enum). So na porta:
+  /// dinheiro, cartao na maquininha, Pix ou vale; nunca online. O link guarda
+  /// a dele no `PublicOrderTicket`; o iFood, no pagamento do parceiro.
+  paymentIntent      PublicOrderPaymentIntent?
+  /// Dinheiro: com quanto o cliente vai pagar. Nulo = leva contado. O troco
+  /// nao e gravado: a comanda e o recolhimento calculam sobre o que falta.
+  cashTenderedCents  Int?
   status             OrderStatus  @default(DRAFT)
   createdBy          String
   sentAt             DateTime?

@@ -8,6 +8,7 @@ import {
   OrderStatus,
   Prisma,
   ProductType,
+  PublicOrderPaymentIntent,
   StationType,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
@@ -17,6 +18,10 @@ import { DomainEventsService } from '../domain-events/domain-events.service';
 import { StockService } from '../inventory/stock.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { orderRealtimeRef } from '../realtime/realtime-refs';
+import {
+  publicCashChangeLimit,
+  resolvePaymentIntent,
+} from '../public-store/payment-intent';
 import { SettingsService } from '../settings/settings.service';
 
 import {
@@ -80,6 +85,14 @@ export type DirectOrderInput = {
    * na fila, e o operador liga uma praca e aceita.
    */
   alreadyPaid?: boolean;
+  /**
+   * COMO O CLIENTE VAI PAGAR o pedido feito no painel (balcao, retirada,
+   * entrega). Intencao, nao pagamento: nada entra no caixa por causa dela. So
+   * vale para pedido `INTERNAL`; o link e o iFood trazem a sua de outro lugar
+   * e um valor aqui seria ignorado. O troco e o servidor quem calcula, sobre o
+   * total desta transacao (na entrega, ja com a taxa).
+   */
+  paymentIntent?: PanelPaymentIntentInput;
   items: Array<{
     productId: string;
     quantity: number;
@@ -90,6 +103,79 @@ export type DirectOrderInput = {
     modifiers?: Array<{ modifierId: string; quantity: number }>;
   }>;
 };
+
+/** As formas que o painel pode escolher: so as da porta, nunca online. */
+export const PANEL_PAYMENT_INTENTS = [
+  PublicOrderPaymentIntent.CASH_ON_DELIVERY,
+  PublicOrderPaymentIntent.CARD_ON_DELIVERY,
+  PublicOrderPaymentIntent.PIX_ON_DELIVERY,
+  PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY,
+] as const;
+
+export type PanelPaymentIntentInput = {
+  paymentIntent: PublicOrderPaymentIntent;
+  /** Dinheiro: com quanto o cliente vai pagar. Nulo = leva contado. */
+  cashTenderedCents?: number | null;
+};
+
+/**
+ * Valida a forma escolhida no painel contra o total e as regras da filial.
+ *
+ * Usa a MESMA regra do link (`resolvePaymentIntent`): troco so em dinheiro,
+ * nota menor que o total recusada, teto de troco da filial e vale so onde a
+ * loja se credenciou. Os interruptores da vitrine (dinheiro, cartao e Pix na
+ * porta) nao travam o operador: eles dizem o que o CLIENTE ANONIMO pode
+ * escolher no link, e quem esta no telefone e a loja.
+ */
+export function resolvePanelPaymentIntent(
+  input: PanelPaymentIntentInput,
+  totalCents: number,
+  channel: DirectOrderInput['channel'],
+  settings: {
+    publicOrderMaxChangeCents: number;
+    allowOverpayment?: boolean;
+    publicOrderAcceptsVoucher?: boolean;
+    locale: string;
+    currency: string;
+  },
+): {
+  paymentIntent: PublicOrderPaymentIntent;
+  cashTenderedCents: number | null;
+} {
+  if (
+    !(PANEL_PAYMENT_INTENTS as readonly PublicOrderPaymentIntent[]).includes(
+      input.paymentIntent,
+    )
+  ) {
+    throw new BadRequestException(
+      'No painel, escolha dinheiro, cartão, Pix ou vale na entrega.',
+    );
+  }
+  const resolved = resolvePaymentIntent(
+    {
+      paymentIntent: input.paymentIntent,
+      cashTenderedCents: input.cashTenderedCents ?? null,
+    },
+    totalCents,
+    {
+      maxChangeCents: publicCashChangeLimit(
+        settings,
+        channel === OrderChannel.DELIVERY ? 'DELIVERY' : 'PICKUP',
+      ),
+      onlinePixEnabled: false,
+      onlineCardEnabled: false,
+      voucherEnabled: settings.publicOrderAcceptsVoucher === true,
+      regionalization: {
+        locale: settings.locale,
+        currency: settings.currency,
+      },
+    },
+  );
+  return {
+    paymentIntent: resolved.paymentIntent,
+    cashTenderedCents: resolved.cashTenderedCents,
+  };
+}
 
 export type DirectOrderLine = {
   orderItemId: string;
@@ -117,6 +203,8 @@ export type DirectOrderCreated = {
   code: string;
   subtotalCents: number;
   totalCents: number;
+  /** A forma escolhida no painel, ja validada; nula fora do painel. */
+  paymentIntent: PublicOrderPaymentIntent | null;
   lines: DirectOrderLine[];
   stationDetours: DirectOrderStationDetour[];
 };
@@ -147,6 +235,13 @@ export class DirectOrderService {
   ) {
     const branchId = this.requireBranch(user);
     this.validateInput(input);
+    const origin = input.origin ?? OrderOrigin.INTERNAL;
+    // A forma de pagamento do painel so vale para pedido do painel; as regras
+    // dela (teto de troco, vale) sao da filial e ficam lidas antes da transacao.
+    const intentSettings =
+      input.paymentIntent && origin === OrderOrigin.INTERNAL
+        ? await this.settings.getBranchSettings(user)
+        : null;
 
     const {
       streetSale,
@@ -181,6 +276,17 @@ export class DirectOrderService {
       // subtotal; este piso e a rede embaixo, para o dia em que outro chamador
       // passar um desconto que ninguem conferiu.
       const totalCents = Math.max(0, billLinesCents - discountCents);
+      // Antes do pedido nascer: a primeira comanda ja sai com a forma, e um
+      // troco impossivel recusa o pedido inteiro em vez de imprimir errado.
+      const paymentIntent =
+        input.paymentIntent && intentSettings
+          ? resolvePanelPaymentIntent(
+              input.paymentIntent,
+              totalCents,
+              input.channel,
+              intentSettings,
+            )
+          : null;
       const hasProduction =
         !streetSale &&
         input.items.some((requested) =>
@@ -213,6 +319,8 @@ export class DirectOrderService {
           customerName: input.customerName?.trim() || null,
           customerPhone: input.customerPhone?.trim() || null,
           fulfillmentNote: input.fulfillmentNote?.trim() || null,
+          paymentIntent: paymentIntent?.paymentIntent ?? null,
+          cashTenderedCents: paymentIntent?.cashTenderedCents ?? null,
           subtotalCents,
           totalCents,
           status: hasProduction
@@ -559,6 +667,7 @@ export class DirectOrderService {
         code,
         subtotalCents,
         totalCents,
+        paymentIntent: paymentIntent?.paymentIntent ?? null,
         lines,
         stationDetours,
       };

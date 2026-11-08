@@ -52,6 +52,7 @@ import { RoutingProvider } from '../delivery/routing-provider';
 import { preparationStartsInFuture } from '../integrations/channel-order-materializer';
 import { CouponsService } from '../coupons/coupons.service';
 import { DirectOrderService } from '../orders/direct-order.service';
+import { doorPaymentMethodOf } from '../delivery/door-payment-method';
 import { OrdersService } from '../orders/orders.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { PaymentChargesService } from '../payments/payment-charges.service';
@@ -144,16 +145,8 @@ const LIMITE_REINCIDENCIA_AUTOMATICA = 3;
 function metodoDeEntrega(
   intencao: PublicOrderPaymentIntent | null,
 ): PaymentMethod | null {
-  switch (intencao) {
-    case PublicOrderPaymentIntent.CASH_ON_DELIVERY:
-      return PaymentMethod.CASH;
-    case PublicOrderPaymentIntent.PIX_ON_DELIVERY:
-      return PaymentMethod.PIX_EXTERNAL;
-    case PublicOrderPaymentIntent.VOUCHER_ON_DELIVERY:
-      return PaymentMethod.VOUCHER;
-    default:
-      return null;
-  }
+  // A regra mora em `delivery/door-payment-method.ts`: a entrega do painel usa a mesma.
+  return doorPaymentMethodOf(intencao);
 }
 
 type SnapshotLine = {

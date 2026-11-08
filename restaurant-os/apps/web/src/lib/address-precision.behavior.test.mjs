@@ -152,6 +152,7 @@ test("a street-only result cannot certify a numbered door by moving its pin; unn
 
 test("new delivery creation requires a complete reviewed address with a finished road quotation", async () => {
   let choose;
+  let pay;
   let creates = 0;
   const { NewDeliveryModal } = loadComponent("components/delivery/NewDeliveryModal.tsx", {
     "react-i18next": translate,
@@ -169,10 +170,17 @@ test("new delivery creation requires a complete reviewed address with a finished
     // menu.utils -> i18n/index); este teste e sobre o endereco, e o produto de
     // fixture nao tem grupo, entao o dialogo nunca abre.
     "../modifiers/ProductChoiceDialog": { ProductChoiceDialog: () => null },
-    // A sugestao de cliente salvo carrega sob demanda com o proprio texto (o
-    // i18n real); aqui ela fica pendente para sempre: o teste e do endereco.
+    // A sugestao de cliente salvo e a forma de pagamento carregam sob demanda
+    // com o proprio texto (o i18n real). Aqui as duas viram um esboco: a forma
+    // de pagamento (a que tem `onChange`) entrega o controle ao teste.
     "../orders/order-edit-locale": {
-      withOrderEditLocale: () => () => new Promise(() => {}),
+      withOrderEditLocale: () => () =>
+        Promise.resolve({
+          default: (props) => {
+            if (props.onChange) pay = props.onChange;
+            return null;
+          },
+        }),
     },
   });
   const app = await mount(NewDeliveryModal, { token: "fixture", onClose() {} });
@@ -194,6 +202,12 @@ test("new delivery creation requires a complete reviewed address with a finished
     assert.equal(submit.disabled, true);
     assert.equal(creates, 0);
     await act(async () => choose({ ...selected, feeCents: 650, quoteStatus: "ready" }));
+    // Endereco pronto, mas a forma de pagamento e obrigatoria na entrega
+    // (07/11/2026): sem ela a comanda dizia "Confirmar com a loja".
+    assert.equal(submit.disabled, true);
+    await act(async () => {});
+    assert.equal(typeof pay, "function", "a forma de pagamento aparece na entrega");
+    await act(async () => pay({ paymentIntent: "CARD_ON_DELIVERY", cashTenderedCents: null }));
     assert.equal(submit.disabled, false);
     assert.equal(required(dialog, ".ndl-total strong").textContent, "1650");
     await click(submit);
