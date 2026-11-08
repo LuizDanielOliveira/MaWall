@@ -33,10 +33,8 @@ import {
   type IntegrationAdapter,
 } from './contracts/integration-adapter';
 import { canonicalChecksum } from './fiscal-projection';
-import {
-  IfoodProductionDenied,
-  ifoodProductionDeniedHttp,
-} from './ifood-production-policy';
+import { ifoodProductionDeniedHttp } from './ifood-production-denied-http';
+import { IfoodProductionDenied } from './ifood-production-policy';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import {
   beginFiscalConfigurationChange,
