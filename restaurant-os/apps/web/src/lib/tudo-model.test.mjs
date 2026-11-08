@@ -23,6 +23,7 @@ const {
   cardOfOrder,
   cardOfTicket,
   selectionActions,
+  settleStartMethod,
   tablesSummary,
 } = await import("../features/tudo/tudo-model.ts");
 
@@ -508,4 +509,28 @@ test("T15 trocar motoboy: quem ja leva qualquer um dos pedidos nao e destino", (
   const panel = buildCourierPanel(overview, board);
   assert.deepEqual(courierChoices(overview, panel, ["a", "b"]).map((choice) => choice.courier.id), ["c"]);
   assert.deepEqual(courierChoices(overview, panel).map((choice) => choice.courier.id), ["a", "b", "c"]);
+});
+
+test("T16 entregue na porta: a folha comeca na forma que o cliente escolheu", () => {
+  const door = (paymentMethod, extra = {}) => ({
+    paymentStatus: "PENDING",
+    paymentMethod,
+    totalCents: 5_890,
+    bill: { totalCents: 5_890, paidCents: 0, remainingCents: 5_890 },
+    ...extra,
+  });
+  // Pix e vale escolhidos no painel (#513) ou no link: a folha ja vem neles.
+  assert.equal(settleStartMethod(door("PIX_EXTERNAL")), "PIX_EXTERNAL");
+  assert.equal(settleStartMethod(door("VOUCHER")), "VOUCHER");
+  // Dinheiro, cartao (sem forma gravada) e entrega antiga: Dinheiro, como Entregas.
+  assert.equal(settleStartMethod(door("CASH")), "CASH");
+  assert.equal(settleStartMethod(door(null)), "CASH");
+  // Conta paga, ou nada a cobrar: "Ja estava pago", qualquer que seja a forma.
+  assert.equal(settleStartMethod(door("PIX_EXTERNAL", { paymentStatus: "PREPAID" })), "PREPAID");
+  assert.equal(
+    settleStartMethod(door("CASH", { bill: { totalCents: 5_890, paidCents: 5_890, remainingCents: 0 } })),
+    "PREPAID",
+  );
+  // Sem conta vinculada vale o total do pedido.
+  assert.equal(settleStartMethod(door("VOUCHER", { bill: null })), "VOUCHER");
 });

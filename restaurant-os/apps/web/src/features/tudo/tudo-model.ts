@@ -949,3 +949,27 @@ export const CHANGE_FUND_CHOICES = [0, 2000, 5000, 10000] as const;
 export function ticketLane(ticket: Pick<KitchenTicket, "kitchenStation">): "bar" | "kitchen" {
   return ticket.kitchenStation?.type === "BAR" ? "bar" : "kitchen";
 }
+
+/**
+ * A FORMA QUE O "ENTREGUE NA PORTA" JA TRAZ MARCADA (08/11/2026).
+ *
+ * Desde o #513 a entrega lancada no painel grava em `paymentMethod` como o
+ * cliente disse que paga na porta (dinheiro, Pix ou vale), pela mesma regra do
+ * link (`door-payment-method.ts`). A folha comeca nessa forma: sugerir
+ * "Dinheiro" para quem escolheu Pix e um toque de distancia de lancar na
+ * gaveta um dinheiro que nao existe. Cartao fica sem forma gravada (so o
+ * comprovante diz credito ou debito) e continua comecando em Dinheiro, como na
+ * tela de Entregas. Conta ja paga comeca em "Ja estava pago".
+ */
+export type SettleStart = "CASH" | "PIX_EXTERNAL" | "VOUCHER" | "PREPAID";
+
+export function settleStartMethod(
+  delivery: Pick<DeliveryDto, "paymentStatus" | "paymentMethod" | "totalCents" | "bill">,
+): SettleStart {
+  const due = delivery.bill?.remainingCents ?? delivery.totalCents;
+  if (delivery.paymentStatus === "PREPAID" || due <= 0) return "PREPAID";
+  if (delivery.paymentMethod === "PIX_EXTERNAL" || delivery.paymentMethod === "VOUCHER") {
+    return delivery.paymentMethod;
+  }
+  return "CASH";
+}

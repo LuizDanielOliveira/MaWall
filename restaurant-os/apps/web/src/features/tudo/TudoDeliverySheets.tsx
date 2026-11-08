@@ -12,6 +12,7 @@ import {
   type CourierPanel,
   type CourierStop,
   type TudoCard,
+  settleStartMethod,
 } from "./tudo-model";
 import { clock, firstName, initialOf, money } from "./tudo-view";
 import { TudoSheetFrame } from "./TudoSheet";
@@ -936,8 +937,8 @@ export function TudoSettleSheet({
   const { t } = useTranslation();
   const due = delivery.bill?.remainingCents ?? delivery.totalCents;
   const paid = delivery.bill?.paidCents ?? 0;
-  const prepaid = delivery.paymentStatus === "PREPAID" || due <= 0;
-  const [method, setMethod] = useState<SettleMethod>(prepaid ? "PREPAID" : "CASH");
+  // Comeca na forma que o cliente escolheu (Pix, vale ou dinheiro).
+  const [method, setMethod] = useState<SettleMethod>(() => settleStartMethod(delivery));
   const [tendered, setTendered] = useState<number | "other">(due);
   const [other, setOther] = useState("");
   const [note, setNote] = useState("");
