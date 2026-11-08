@@ -181,6 +181,9 @@ describe('planChannelOrderMaterialization', () => {
         externalRef: 'SKU-DESCONHECIDO',
         name: 'Sobremesa nova',
         quantity: 1,
+        // O preco base vai junto: e com ele que o produto nasce sozinho
+        // (`channel-auto-products.ts`).
+        unitPriceCents: 1_000,
       },
     ]);
   });

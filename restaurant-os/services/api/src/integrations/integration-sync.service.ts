@@ -155,6 +155,10 @@ import {
   type MissingProductMapping,
 } from './channel-order-materializer';
 import {
+  autoCreateMissingProducts,
+  autoCreateUnmappedProductsEnabled,
+} from './channel-auto-products';
+import {
   channelStationDetour,
   raiseChannelStationIssue,
   settleChannelStationIssues,
@@ -5695,10 +5699,27 @@ export async function linkChannelOrders(
           },
         });
       } else {
-        const outcome = planChannelOrderMaterialization(
-          payload,
-          productMappings,
-        );
+        let outcome = planChannelOrderMaterialization(payload, productMappings);
+        // ITEM SEM VINCULO NAO RETEM MAIS O PEDIDO (08/11/2026): cria o
+        // produto com o nome e o preco do iFood, grava o vinculo e replaneja.
+        // Ver `channel-auto-products.ts`. So o caminho do pedido que CHEGA
+        // agora: a segunda passada (vinculos antigos, possivelmente ja
+        // cancelados no parceiro sem o CAN ter chegado) continua esperando o
+        // vinculo manual, para nao abrir pedido velho na fila.
+        if (
+          outcome.kind === 'MAPPING_REQUIRED' &&
+          autoCreateUnmappedProductsEnabled(config)
+        ) {
+          // Sem condicao no que voltou: mesmo sem criar nada, a releitura dos
+          // vinculos depois da trava pode ter achado o que faltava.
+          await autoCreateMissingProducts(tx, connection, {
+            missing: outcome.missing,
+            executionRevision,
+            externalOrderId: record.externalId,
+            productMappings,
+          });
+          outcome = planChannelOrderMaterialization(payload, productMappings);
+        }
         if (outcome.kind === 'PLANNED') {
           orderId = await writeChannelOrder(tx, connection, {
             plan: outcome.plan,
