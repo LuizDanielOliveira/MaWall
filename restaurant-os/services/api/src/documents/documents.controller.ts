@@ -15,7 +15,11 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '../auth/guards/permission.guard';
 import { RequireTransactionalMutations } from '../domain-events/require-transactional-mutations.decorator';
 import { ReportQueryDto } from '../reports/dto/report-query.dto';
-import { renderEnvelopeToEscPos } from '../printing/escpos-documents';
+import {
+  renderEnvelopeToEscPos,
+  SINGLE_COPIES,
+  type PrintCopies,
+} from '../printing/escpos-documents';
 import { FiscalDanfeService } from '../fiscal/documents/fiscal-danfe.service';
 import { DocumentsService } from './documents.service';
 import type { DocumentEnvelope } from './documents.types';
@@ -127,15 +131,22 @@ export class DocumentsController {
 
   // ---- M4: bytes ESC/POS para impressão térmica direta (WebSerial/agente) --
 
+  // `?vias=auto`: a previa que abriu sozinha (fila de Pedidos, Cozinha, Bar)
+  // manda a comanda com as vias da impressao automatica da filial. Sem ele,
+  // uma de cada, como sempre.
   @RequirePermissions('document.print_kitchen')
   @Get('kitchen-ticket/:ticketId/escpos')
   async kitchenTicketEscPos(
     @CurrentUser() user: JwtPayload,
     @Param('ticketId') ticketId: string,
+    @Query('vias') vias?: string,
   ) {
-    return escposPayload(
-      await this.documentsService.ticket(user, ticketId, 'KITCHEN'),
+    const envelope = await this.documentsService.ticket(
+      user,
+      ticketId,
+      'KITCHEN',
     );
+    return escposPayload(envelope, await this.copiesFor(user, vias));
   }
 
   @RequirePermissions('document.print_bar')
@@ -143,10 +154,19 @@ export class DocumentsController {
   async barTicketEscPos(
     @CurrentUser() user: JwtPayload,
     @Param('ticketId') ticketId: string,
+    @Query('vias') vias?: string,
   ) {
-    return escposPayload(
-      await this.documentsService.ticket(user, ticketId, 'BAR'),
-    );
+    const envelope = await this.documentsService.ticket(user, ticketId, 'BAR');
+    return escposPayload(envelope, await this.copiesFor(user, vias));
+  }
+
+  private async copiesFor(
+    user: JwtPayload,
+    vias: string | undefined,
+  ): Promise<PrintCopies> {
+    return vias === 'auto'
+      ? this.documentsService.autoPrintCopies(user)
+      : SINGLE_COPIES;
   }
 
   @RequirePermissions('document.print_bill')
@@ -209,8 +229,11 @@ export class DocumentsController {
 }
 
 /** Envelope → bytes térmicos serializados para o transporte do cliente. */
-function escposPayload(envelope: DocumentEnvelope) {
-  const bytes = renderEnvelopeToEscPos(envelope);
+function escposPayload(
+  envelope: DocumentEnvelope,
+  copies: PrintCopies = SINGLE_COPIES,
+) {
+  const bytes = renderEnvelopeToEscPos(envelope, copies);
   return {
     type: envelope.type,
     title: envelope.title,

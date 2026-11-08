@@ -21,8 +21,8 @@ import { useAuth } from "../../auth/use-auth";
 import { usePermissions } from "../../auth/permissions";
 import {
   nextPrintStage,
-  paperConfirmed,
-  shouldAskForPaper,
+  printDialogOpen,
+  printFinished,
   type PrintStage,
 } from "../../lib/print-paper-confirmation";
 import {
@@ -40,6 +40,9 @@ import { productionTicketTarget } from "../../lib/production-ticket-target";
 
 /** O envio da comanda so carrega quando uma previa de comanda precisa dele. */
 const loadTicketPrint = () => import("../../lib/production-ticket-print");
+
+/** "Enviado a termica" fica na tela este tanto antes de a previa fechar. */
+const THERMAL_DONE_CLOSE_MS = 900;
 
 type PrintButtonProps = {
   /** Carrega o documento (recebe o token de auth). */
@@ -124,6 +127,15 @@ function PreviewLifetime({
 type PreviewRequest = {
   token: string;
   scope: string;
+  /**
+   * A previa abriu sozinha (`autoOpen`). Fica no pedido porque a prop e
+   * passageira: na Cozinha e no Bar ela volta a `false` 5 s depois de a
+   * comanda chegar, e as vias da impressao automatica nao podem depender de
+   * quando o operador clicou.
+   */
+  auto: boolean;
+  /** Envios a termica pedidos nesta previa; o fechamento sozinho confere. */
+  sends: number;
   cancelled: boolean;
   closing: boolean;
   transporting: boolean;
@@ -247,10 +259,28 @@ export function PrintButton({
   useEffect(() => {
     if (autoOpen && allowed && !autoOpenedRef.current) {
       autoOpenedRef.current = true;
-      void handleOpen();
+      void handleOpen(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpen, allowed]);
+
+  // A previa fecha sozinha depois da termica, num temporizador que nasceu num
+  // render anterior. Quem consome `onClosed` (a fila de Pedidos) precisa da
+  // versao de agora, com a fila de agora.
+  const onClosedRef = useRef(onClosed);
+  onClosedRef.current = onClosed;
+
+  // O dialogo do sistema fechou: conta como impresso e a previa fecha sozinha
+  // (decisao do dono, 07/11/2026; ver `print-paper-confirmation.ts`).
+  useEffect(() => {
+    const request = requestRef.current;
+    if (!printFinished(printStage) || !envelope || !request) return;
+    if (!isCurrent(request)) return;
+    logPrint(printedOnce ? "document.reprinted" : "document.printed", envelope);
+    setPrintedOnce(true);
+    closePreview(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [printStage]);
 
   if (!allowed) {
     return null;
@@ -276,12 +306,14 @@ export function PrintButton({
       });
   }
 
-  function handleOpen() {
+  function handleOpen(auto = false) {
     if (!token || requestRef.current) return;
     setLoading(true);
     const request: PreviewRequest = {
       token,
       scope,
+      auto,
+      sends: 0,
       cancelled: false,
       closing: false,
       transporting: false,
@@ -350,14 +382,23 @@ export function PrintButton({
       !escposPath ||
       !envelope ||
       thermalState === "printing" ||
-      shouldAskForPaper(printStage)
+      printDialogOpen(printStage)
     ) {
       return;
     }
     setThermalState("printing");
     setThermalError(null);
+    request.sends += 1;
     try {
-      const payload = await api.documents.escpos(token, escposPath);
+      const payload = await api.documents.escpos(
+        token,
+        escposPath,
+        // A comanda que abriu sozinha sai com as vias da impressao automatica
+        // da filial; imprimir de novo, ou abrir pelo botao, sai uma de cada.
+        request.auto && ticketTarget && !printedOnce
+          ? { vias: "auto" }
+          : undefined,
+      );
       if (!isCurrent(request)) return;
       // Cada documento vai para a impressora do SEU papel (cozinha, bar,
       // caixa) — nunca mais para "a primeira porta autorizada".
@@ -371,23 +412,16 @@ export function PrintButton({
         },
       });
       if (!isCurrent(request)) return;
-      if (nativePrinting) {
-        // Windows accepting a job is not evidence that paper left the printer.
-        setPrintStage(
-          nextPrintStage(
-            nextPrintStage("idle", "print-requested"),
-            "afterprint",
-          ),
-        );
-        setThermalState("idle");
-        return;
-      }
+      // A porta serial ou o Windows aceitou o documento: conta como impresso
+      // e a previa fecha sozinha. Se o papel nao saiu, o Imprimir do cartao
+      // imprime de novo.
       logPrint(
         printedOnce ? "document.reprinted" : "document.printed",
         envelope,
       );
       setPrintedOnce(true);
       setThermalState("done");
+      closeAfterThermal(request);
     } catch (err) {
       if (!isCurrent(request)) return;
       setThermalState("error");
@@ -419,14 +453,6 @@ export function PrintButton({
                 ? `${reason} ${t("documents.preview.nativeFailedHint")}`
                 : t("documents.preview.nativeFailed"),
         );
-        if (uncertain) {
-          setPrintStage(
-            nextPrintStage(
-              nextPrintStage("idle", "print-requested"),
-              "afterprint",
-            ),
-          );
-        }
       }
     } finally {
       request.transporting = false;
@@ -465,13 +491,14 @@ export function PrintButton({
       !bridge ||
       !envelope ||
       thermalState === "printing" ||
-      shouldAskForPaper(printStage)
+      printDialogOpen(printStage)
     ) {
       return;
     }
     const authToken = token;
     setThermalState("printing");
     setThermalError(null);
+    request.sends += 1;
     request.transporting = true;
     try {
       const { printDeviceId, printProductionTicket } = await loadTicketPrint();
@@ -501,6 +528,7 @@ export function PrintButton({
         setSentDispatch(dispatch);
         setPrintedOnce(true);
         setThermalState("done");
+        closeAfterThermal(request);
         return;
       }
       setThermalState("error");
@@ -525,15 +553,10 @@ export function PrintButton({
   }
 
   /**
-   * CAMINHO DO NAVEGADOR. `window.print()` nao devolve se saiu papel, nao
-   * distingue "Cancelar" no dialogo do SO, nao ve impressora offline nem papel
-   * acabado. Ate 02/09/2026 a auditoria `document.printed` e o `printedOnce`
-   * eram gravados AQUI, antes do dialogo — e `printedOnce` e o que autoriza o
-   * carimbo PERMANENTE de "ja saiu neste aparelho" em `podeCarimbarImpressao`.
-   * Cancelar apagava o pedido da fila de auto-print para sempre.
-   *
-   * Agora este handler so PEDE a impressao. Quem carimba e o "sim" do operador
-   * depois do `afterprint` (ver `print-paper-confirmation.ts`).
+   * CAMINHO DO NAVEGADOR. Este handler so PEDE a impressao: o clique nao e
+   * papel. Quando o dialogo do sistema fecha (`afterprint`), a impressao conta
+   * como feita e a previa fecha sozinha, sem perguntar se saiu (decisao do
+   * dono, 07/11/2026; ver `print-paper-confirmation.ts`).
    */
   function handlePrint() {
     const request = requestRef.current;
@@ -543,7 +566,7 @@ export function PrintButton({
       request.clearPrint ||
       !envelope ||
       thermalState === "printing" ||
-      shouldAskForPaper(printStage)
+      printDialogOpen(printStage)
     )
       return;
     setPrintStage((stage) => nextPrintStage(stage, "print-requested"));
@@ -552,8 +575,6 @@ export function PrintButton({
       request.clearPrint?.();
       if (!isCurrent(request)) return;
       document.body.classList.remove("printing-document");
-      // `afterprint` dispara TAMBEM no cancelamento: ele abre a pergunta, e
-      // nunca responde por ela.
       setPrintStage((stage) => nextPrintStage(stage, "afterprint"));
     };
     window.addEventListener("afterprint", cleanup, { once: true });
@@ -571,24 +592,35 @@ export function PrintButton({
     };
   }
 
-  /** O operador viu o papel. E o unico caminho que grava carimbo permanente. */
-  function handleConfirmPaper() {
-    const stage = nextPrintStage(printStage, "paper-confirmed");
-    setPrintStage(stage);
-    if (!paperConfirmed(stage) || !envelope) return;
-    setThermalError(null);
-    logPrint(printedOnce ? "document.reprinted" : "document.printed", envelope);
-    setPrintedOnce(true);
+  /**
+   * Fecha a previa e diz a quem enfileirou se o documento saiu. `impresso` so
+   * e verdade depois de um desfecho real: o dialogo do sistema fechado, ou a
+   * porta serial, o Windows ou o envio da Central aceitando o documento.
+   */
+  function closePreview(impresso: boolean) {
+    const request = requestRef.current;
+    if (request) {
+      request.closing = true;
+      request.clearPrint?.();
+    }
+    document.body.classList.remove("printing-document");
+    setPrintStage((stage) => nextPrintStage(stage, "preview-closed"));
+    setThermalState("idle");
+    setOpen(false);
+    onClosedRef.current?.({ impresso });
   }
 
   /**
-   * Nao saiu. NADA e gravado: sem auditoria de impressao, sem `printedOnce` e,
-   * portanto, sem `done` no consumidor — o claim expira e o pedido volta a
-   * fila sozinho, que e o caminho de recuperacao ja desenhado.
+   * "Enviado a termica" por um instante; depois a previa fecha sozinha. Se o
+   * operador pediu outro envio nesse instante, quem fecha e o desfecho dele.
    */
-  function handleDenyPaper() {
-    setPrintStage((stage) => nextPrintStage(stage, "paper-denied"));
-    setThermalError(null);
+  function closeAfterThermal(request: PreviewRequest) {
+    const send = request.sends;
+    window.setTimeout(() => {
+      if (!isCurrent(request)) return;
+      if (request.sends !== send || request.transporting) return;
+      closePreview(true);
+    }, THERMAL_DONE_CLOSE_MS);
   }
 
   /**
@@ -631,7 +663,7 @@ export function PrintButton({
       <button
         type="button"
         className={buttonClass}
-        onClick={handleOpen}
+        onClick={() => handleOpen()}
         aria-disabled={loading}
         aria-busy={loading}
         title={title ?? resolvedLabel}
@@ -683,9 +715,7 @@ export function PrintButton({
               }
               thermalState={thermalState}
               thermalError={thermalError}
-              askingForPaper={shouldAskForPaper(printStage)}
-              onConfirmPaper={handleConfirmPaper}
-              onDenyPaper={handleDenyPaper}
+              printDialogOpen={printDialogOpen(printStage)}
               onForgetPrinter={
                 printerRole && thermalPrintingSupported()
                   ? handleForgetPrinter
@@ -694,23 +724,10 @@ export function PrintButton({
               printerForgotten={printerForgotten}
               printerAmbiguity={printerAmbiguity}
               onClose={() => {
+                // Um envio a termica em voo nao pode ser desfeito: espera.
                 if (thermalState === "printing") return;
-                const proximo = nextPrintStage(printStage, "preview-closed");
-                setPrintStage(proximo);
-                // A pergunta SEGURA a previa: fechar sem responder apagava a
-                // pergunta e o claim reoferecia a mesma comanda depois.
-                if (shouldAskForPaper(proximo)) return;
-                if (requestRef.current) {
-                  requestRef.current.closing = true;
-                  requestRef.current.clearPrint?.();
-                }
-                document.body.classList.remove("printing-document");
-                setThermalState("idle");
-                setOpen(false);
-                // `printedOnce` so vira true depois de um desfecho REAL: no caminho
-                // termico, o `write` na porta resolvido; no do navegador, o "sim"
-                // do operador. Fechar sem responder deixa o pedido na fila.
-                onClosed?.({ impresso: printedOnce });
+                // Fechar sem imprimir deixa o pedido na fila automatica.
+                closePreview(printedOnce);
               }}
             />
           </PreviewLifetime>

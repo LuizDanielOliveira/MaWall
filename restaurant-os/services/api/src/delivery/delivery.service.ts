@@ -67,7 +67,11 @@ import {
   hasServiceArea,
   serviceAreaFromPlace,
 } from './service-area';
-import { DirectOrderService } from '../orders/direct-order.service';
+import {
+  DirectOrderService,
+  type PanelPaymentIntentInput,
+} from '../orders/direct-order.service';
+import { doorPaymentMethodOf } from './door-payment-method';
 import { BillsService } from '../bills/bills.service';
 import {
   recordCustodyInWithin,
@@ -6645,7 +6649,10 @@ export class DeliveryService {
     branchId: string,
     deliveryId: string,
     actorId?: string,
+    /** Por que tirou (troca de quem leva um pedido que ja saiu). Opcional. */
+    rawReason?: string,
   ) {
+    const reason = rawReason?.trim() || null;
     const delivery = await this.find(tenantId, branchId, deliveryId);
     /*
      * A ENTREGA RELATADA E A QUE MAIS PRECISA DESTA SAIDA.
@@ -6886,6 +6893,7 @@ export class DeliveryService {
         previousStatus: outcome.previousStatus,
         courierId: outcome.courierId,
         courierReleased: outcome.courierReleased,
+        reason,
         // O que a retirada reverteu do fato fisico (V3, R1). So ids.
         retractedTicketIds:
           outcome.retraction?.revertedTickets.map((ticket) => ticket.id) ?? [],
@@ -7209,6 +7217,8 @@ export class DeliveryService {
       lng?: number;
       outOfRangeReason?: string;
       brandId?: string;
+      /** Como o cliente vai pagar na porta (escolhido no painel). */
+      paymentIntent?: PanelPaymentIntentInput;
       items: Array<{
         productId: string;
         qty: number;
@@ -7408,6 +7418,8 @@ export class DeliveryService {
           ? `${geo.label} · Fora do raio liberado: ${input.outOfRangeReason}`
           : geo.label,
         extraFeeCents: deliveryFeeCents ?? 0,
+        // O troco e conferido contra o total COM a taxa, dentro da transacao.
+        ...(input.paymentIntent ? { paymentIntent: input.paymentIntent } : {}),
         items: input.items.map((item) => ({
           productId: item.productId,
           quantity: item.qty,
@@ -7445,6 +7457,10 @@ export class DeliveryService {
             deliveryFeeCents,
             distanceMeters,
             promisedDeadlineAt: promise.promisedDeadlineAt,
+            // A forma que o entregador recebe na porta, pela MESMA regra do
+            // link: dinheiro, Pix e vale gravados; cartao fica para quem ve o
+            // comprovante. E isso que a Central, o portal e o recolhimento leem.
+            paymentMethod: doorPaymentMethodOf(order.paymentIntent),
             status: 'PENDING',
           },
           select: {

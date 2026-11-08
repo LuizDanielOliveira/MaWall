@@ -249,6 +249,23 @@ export const SECTION_ACCESS = Object.freeze({
       action("channel-dispatch", { allOf: ["delivery.dispatch"] }),
     ],
   }),
+  /*
+   * TELA DE TUDO (07/11/2026): pedidos novos, cozinha, prontos, motoboys e
+   * mesas numa tela so. Ela NAO concede nada: cada pedaco continua fechado
+   * pela permissao que o controller dele cobra (route-authority-inventory),
+   * e quem nao tem uma parte ve a tela sem aquela parte. Entra quem ve
+   * pedidos; o que ela mostra e faz
+   * e decidido pelos manifestos que ja existem (Pedidos, Entregas, Cozinha,
+   * Bar, Mesas, Caixa), pela mesma funcao (`features/tudo/TudoScreen.tsx`,
+   * `tudoAccess`): a mesma pessoa pode o mesmo aqui e la, e o manifesto nao
+   * repete regra -- nem bytes, porque ele viaja na entrada do painel.
+   */
+  tudo: section({
+    id: "tudo",
+    allOf: ["order.view"],
+    queries: [query("orders", { allOf: ["order.view"] })],
+    actions: [],
+  }),
   billing: section({
     id: "billing",
     allOf: ["bill.view"],

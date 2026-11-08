@@ -70,6 +70,7 @@ import {
   FinanceRunHistoryQueryDto,
   IssueCourierLinkDto,
   ReassignDeliveryDto,
+  UnassignDeliveryDto,
   ReplanApplyDto,
   ReplanPreviewDto,
   RunHistoryQueryDto,
@@ -545,6 +546,14 @@ export class DeliveryController {
       lat: body.lat,
       lng: body.lng,
       outOfRangeReason: body.outOfRangeReason,
+      ...(body.payment
+        ? {
+            paymentIntent: {
+              paymentIntent: body.payment.paymentIntent,
+              cashTenderedCents: body.payment.cashTenderedCents ?? null,
+            },
+          }
+        : {}),
       items: body.items,
     });
   }
@@ -605,12 +614,17 @@ export class DeliveryController {
    */
   @RequirePermissions('delivery.assign')
   @Post(':id/unassign')
-  unassign(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+  unassign(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body?: UnassignDeliveryDto,
+  ) {
     return this.delivery.unassign(
       user.tenantId,
       this.branch(user),
       id,
       user.sub,
+      body?.reason,
     );
   }
 

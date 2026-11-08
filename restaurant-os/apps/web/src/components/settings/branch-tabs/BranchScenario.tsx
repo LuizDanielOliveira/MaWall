@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { SettingsDraft } from "../../../lib/settings-draft-session";
@@ -879,7 +879,65 @@ function MapScene({ values, task, t, fields }: SceneProps) {
   );
 }
 
-function PrintScene({ values, task, t }: SceneProps) {
+/**
+ * As vias da impressao automatica em papel: uma folha por via, as comandas
+ * primeiro e as vias do entregador depois, na ordem em que saem da termica.
+ */
+function CopiesScene({ values, t, fields }: SceneProps) {
+  const tickets = readNumber(values, fields, "autoPrintTicketCopies");
+  const couriers = readNumber(values, fields, "autoPrintCourierCopies");
+  if (tickets === null || couriers === null)
+    return (
+      <Invalid
+        names={["autoPrintTicketCopies", "autoPrintCourierCopies"]}
+        fields={fields}
+        t={t}
+      />
+    );
+  const papers = [
+    ...Array.from({ length: tickets }, (_, index) => ({
+      id: `ticket-${index}`,
+      title: t(key("print.kitchen")),
+      count: `${index + 1}/${tickets}`,
+      courier: false,
+    })),
+    ...Array.from({ length: couriers }, (_, index) => ({
+      id: `courier-${index}`,
+      title: t(key("print.courier")),
+      count: `${index + 1}/${couriers}`,
+      courier: true,
+    })),
+  ];
+  return (
+    <>
+      <ol className="bex-copies" aria-hidden="true">
+        {papers.map((paper, index) => (
+          <li
+            key={paper.id}
+            className="bex-ticket bex-copies__paper"
+            data-courier={paper.courier}
+            style={{ "--bex-copy": index } as CSSProperties}
+          >
+            <strong className="bex-ticket__title">{paper.title}</strong>
+            <span className="bex-ticket__mono">{paper.count}</span>
+            <span className="bex-ticket__tear" />
+          </li>
+        ))}
+      </ol>
+      <p className="bex-result">
+        {t(key(couriers === 0 ? "print.copiesNoCourier" : "print.copies"), {
+          tickets,
+          couriers,
+        })}
+      </p>
+      <p className="bex-note">{t(key("print.noDeviceClaim"))}</p>
+    </>
+  );
+}
+
+function PrintScene({ values, task, t, fields }: SceneProps) {
+  if (task === "copies")
+    return <CopiesScene values={values} task={task} t={t} fields={fields} />;
   const destination =
     task === "bar" ? "bar" : task === "bill" ? "bill" : "kitchen";
   const enabledKey =

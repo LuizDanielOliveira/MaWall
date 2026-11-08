@@ -337,3 +337,10 @@
     animation: none;
   }
 }
+
+/* Forma de pagamento (07/11/2026): a linha inteira do formulario, abaixo da
+   observacao. O `label.ndl-full` do legado so vale para label. */
+.ndl-fields > .ndl-payment {
+  grid-column: 1 / -1;
+  min-width: 0;
+}

@@ -7,6 +7,7 @@ export const SECTION_LOADERS = Object.freeze({
   kitchen: () => import("../kds/KdsSection"),
   bar: () => import("../kds/KdsSection"),
   orders: () => import("../components/orders/OrdersCenter"),
+  tudo: () => import("../features/tudo/TudoSection"),
   billing: () => import("../components/billing/BillingCenter"),
   cash: () => import("../components/cash/CashCenter"),
   menu: () => import("../components/menu/MenuCenter"),

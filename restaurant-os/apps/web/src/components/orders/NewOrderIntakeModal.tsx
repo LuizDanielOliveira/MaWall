@@ -39,11 +39,23 @@ import {
   type DirectCartLine,
 } from "./direct-cart";
 import { withOrderEditLocale } from "./order-edit-locale";
+import { useBranchSettingsContext } from "../../app/use-branch-settings-context";
+import {
+  EMPTY_PAYMENT,
+  panelChangeLimit,
+  paymentBody,
+  paymentIssue,
+  type PaymentDraft,
+} from "./payment-choice";
 import "./new-order-intake.css";
 
 // Sugestao de cliente salvo SOB DEMANDA (o mesmo pedaco da Nova entrega).
 const CustomerSuggestBox = lazy(
   withOrderEditLocale(() => import("./CustomerSuggestBox")),
+);
+// A forma de pagamento, sob demanda com o texto dela (o mesmo da Nova entrega).
+const PaymentIntentField = lazy(
+  withOrderEditLocale(() => import("./PaymentIntentField")),
 );
 
 type DirectChannel = Extract<OrderChannel, "COUNTER" | "TAKEAWAY">;
@@ -85,6 +97,14 @@ export function NewOrderIntakeModal({
    */
   const [lines, setLines] = useState<DirectCartLine[]>([]);
   const [choosing, setChoosing] = useState<Product | null>(null);
+  /**
+   * COMO O CLIENTE VAI PAGAR (07/11/2026). Opcional no balcao e na retirada:
+   * sem escolha a comanda sai como antes ("confirmar com o cliente"). Com
+   * escolha, sai a forma e, no dinheiro, o troco.
+   */
+  const [payment, setPayment] = useState<PaymentDraft>(EMPTY_PAYMENT);
+  const { settings } = useBranchSettingsContext();
+  const maxChangeCents = panelChangeLimit(settings, "counter");
   useDialogLifecycle(dialogRef, () => onClose());
 
   const productsQuery = useQuery({
@@ -113,6 +133,11 @@ export function NewOrderIntakeModal({
   }, [locale, products, search]);
   const itemCount = cartItemCount(lines);
   const total = cartTotalCents(lines);
+  const paymentProblem = paymentIssue(payment, {
+    totalCents: total,
+    maxChangeCents,
+    required: false,
+  });
   const productById = useMemo(
     () => new Map(products.map((product) => [product.id, product])),
     [products],
@@ -140,6 +165,7 @@ export function NewOrderIntakeModal({
         customerName: customerName.trim() || undefined,
         customerPhone: phone.trim() || undefined,
         fulfillmentNote: note.trim() || undefined,
+        payment: paymentBody(payment),
         items: cartToDirectItems(lines),
       }),
     onSuccess: async () => {
@@ -326,6 +352,19 @@ export function NewOrderIntakeModal({
                     }
                   />
                 </label>
+                <div className="ndl-payment">
+                  <Suspense fallback={null}>
+                    <PaymentIntentField
+                      value={payment}
+                      onChange={setPayment}
+                      totalCents={total}
+                      maxChangeCents={maxChangeCents}
+                      acceptsVoucher={settings?.publicOrderAcceptsVoucher === true}
+                      required={false}
+                      context="counter"
+                    />
+                  </Suspense>
+                </div>
               </div>
 
               <div className="ndl-menu">
@@ -473,7 +512,9 @@ export function NewOrderIntakeModal({
               <button
                 type="button"
                 className="ndl-submit"
-                disabled={itemCount === 0 || create.isPending}
+                disabled={
+                  itemCount === 0 || create.isPending || paymentProblem !== null
+                }
                 onClick={() => create.mutate()}
               >
                 {create.isPending ? (

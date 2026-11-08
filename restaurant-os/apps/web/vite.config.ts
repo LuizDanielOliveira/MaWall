@@ -536,7 +536,15 @@ export default defineConfig(({ mode }) => {
           strictExecutionOrder: true,
           // Entry-aware groups use '~' in their names. Keep the same split
           // and content hashes with names accepted by the release manifest.
-          chunkFileNames: chunk => `assets/${chunk.name.replace(/~/g, '-')}-[hash].js`,
+          //
+          // Only the part before the first '~' (07/11/2026): Rolldown names a
+          // shared chunk `module~ImporterA~ImporterB~...~<hash of the list>`,
+          // and that long name was repeated in the import line of every chunk
+          // that uses it (every icon, on every route). The importer list also
+          // changed with each new lazy section, reshuffling those bytes. The
+          // content hash alone keeps file names unique and cache-correct; the
+          // 3D/PWA gates match by prefix (`check-salon-studio-bundle.mjs`).
+          chunkFileNames: chunk => `assets/${chunk.name.split('~')[0]}-[hash].js`,
           // Ordered chunks name the shared application body "web". Its CSS
           // remains the public entry stylesheet, whose index-* name is part of
           // the offline manifest and the existing global-CSS budget contract.

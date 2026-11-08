@@ -9,6 +9,9 @@ export const DASHBOARD_SECTION_IDS = Object.freeze([
   "kitchen",
   "bar",
   "orders",
+  // Tela de Tudo (07/11/2026): pedidos, entregas e mesas numa tela so. Fica
+  // depois de Pedidos para nao mudar a tela inicial de ninguem.
+  "tudo",
   "billing",
   "cash",
   "menu",

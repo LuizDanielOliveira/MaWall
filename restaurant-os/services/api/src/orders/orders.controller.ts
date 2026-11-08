@@ -456,6 +456,14 @@ export class OrdersController {
           customerName: dto.customerName,
           customerPhone: dto.customerPhone,
           fulfillmentNote: dto.fulfillmentNote,
+          ...(dto.payment
+            ? {
+                paymentIntent: {
+                  paymentIntent: dto.payment.paymentIntent,
+                  cashTenderedCents: dto.payment.cashTenderedCents ?? null,
+                },
+              }
+            : {}),
           items: dto.items.map((item) => ({
             productId: item.productId,
             quantity: item.quantity,

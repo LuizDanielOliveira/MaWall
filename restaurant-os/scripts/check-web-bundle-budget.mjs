@@ -125,6 +125,9 @@ const OPTIONAL_DASHBOARD_MODULES = Object.freeze({
 // user-requested editor, so its entire static closure belongs to route startup.
 const AUTOMATIC_SECTION_MODULES = Object.freeze({
   settings: ["GeneralSettingsTab-"],
+  // A Tela de Tudo (07/11/2026) e uma casca que importa a tela sem clique:
+  // a tela inteira e da abertura da rota, e e cobrada aqui.
+  tudo: ["TudoScreen-"],
 });
 /**
  * O QUE SO EXISTE SOB DEMANDA NUNCA ENTRA NO FECHO DA SECAO (28/09/2026).

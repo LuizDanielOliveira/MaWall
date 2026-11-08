@@ -15,6 +15,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { PanelPaymentIntentDto } from './panel-payment-intent.dto';
 
 /**
  * UMA ESCOLHA DE COMPLEMENTO.
@@ -93,6 +94,12 @@ export class CreateDirectOrderDto {
   @IsString()
   @MaxLength(300)
   fulfillmentNote?: string;
+
+  /** Como o cliente vai pagar. Opcional no balcao e na retirada. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PanelPaymentIntentDto)
+  payment?: PanelPaymentIntentDto;
 
   @IsArray()
   @ArrayMinSize(1)

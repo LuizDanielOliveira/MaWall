@@ -6,6 +6,7 @@ export const DASHBOARD_SECTION_IDS: readonly [
   "kitchen",
   "bar",
   "orders",
+  "tudo",
   "billing",
   "cash",
   "menu",

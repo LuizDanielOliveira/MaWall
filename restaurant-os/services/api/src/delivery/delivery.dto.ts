@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import { DirectOrderModifierDto } from '../orders/dto/create-direct-order.dto';
+import { PanelPaymentIntentDto } from '../orders/dto/panel-payment-intent.dto';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -217,6 +218,15 @@ export class CreateDeliveryDto {
   @MaxLength(200)
   outOfRangeReason?: string;
 
+  /**
+   * Como o cliente vai pagar na porta. Opcional no contrato (telas antigas
+   * abertas ainda mandam sem); a tela de entrega exige a escolha.
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PanelPaymentIntentDto)
+  payment?: PanelPaymentIntentDto;
+
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(50)
@@ -238,6 +248,22 @@ export class ReassignDeliveryDto extends AssignDeliveryDto {
   @MinLength(3)
   @MaxLength(200)
   reason!: string;
+}
+
+/**
+ * TIRAR O ENTREGADOR PODE DIZER POR QUE (07/11/2026, Tela de Tudo).
+ *
+ * Trocar quem leva um pedido que JA SAIU e tirar + atribuir: o `reassign`, o
+ * unico que guardava o motivo, so vale antes da saida. Sem este campo o
+ * "problema na moto" que o operador escreveu morria no painel. Opcional: a
+ * Central de Rotas continua tirando sem texto, e o corpo vazio segue valido.
+ */
+export class UnassignDeliveryDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  reason?: string;
 }
 
 export class DispatchDeliveryDto {

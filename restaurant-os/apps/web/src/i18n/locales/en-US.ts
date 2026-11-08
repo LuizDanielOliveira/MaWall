@@ -36,6 +36,10 @@ const enUS: TranslationResource = {
       label: "Orders",
       desc: "Branch orders",
     },
+    tudo: {
+      label: "Everything",
+      desc: "Orders, deliveries, tables",
+    },
     billing: {
       label: "Bill",
       desc: "External checkout",
@@ -3895,11 +3899,6 @@ const enUS: TranslationResource = {
       nativeFailedHint: "Open MaWall > Devices to check.",
       nativeBlocked:
         "This document was not sent. Review the earlier uncertain attempt in MaWall > Devices before printing again.",
-      paperQuestion: "Did the ticket come out on paper?",
-      paperYes: "Yes, it printed",
-      paperNo: "No, it didn't",
-      paperHint:
-        "We only mark it as printed after you confirm. If it didn't print, it stays in the auto-print queue.",
       forgetPrinter: "Change the printer for this role",
       forgetPrinterDone: "Printer unpaired — the next print will ask",
       printerAmbiguous_one:

@@ -144,6 +144,7 @@ test("todas as seções, inclusive as quatro antes estáticas, usam o loader can
     "inventory",
     "menu",
     "orders",
+    "tudo",
     "ai",
     "delivery",
     "help",

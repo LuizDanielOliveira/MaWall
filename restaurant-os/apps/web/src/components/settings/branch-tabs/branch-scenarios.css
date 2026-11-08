@@ -366,3 +366,43 @@
     padding: 0.875rem;
   }
 }
+
+/* Vias da impressao automatica: uma folha por via, levemente sobrepostas,
+   saindo da termica uma depois da outra. */
+.bex-copies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bex-copies__paper {
+  flex: 1 1 7.5rem;
+  max-width: 9.5rem;
+  gap: 0.375rem;
+  padding: 0.75rem;
+}
+.bex-copies__paper .bex-ticket__title {
+  font-size: 0.75rem;
+  padding-bottom: 0.375rem;
+}
+.bex-copies__paper[data-courier="true"] {
+  border-inline-start: 3px solid var(--ros-brand-strong);
+}
+.bex-copies__paper {
+  animation: bex-copy-out var(--ros-duration-spring, 480ms)
+    var(--ros-ease-spring, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
+  animation-delay: calc(var(--bex-copy, 0) * var(--ros-stagger, 36ms) * 2);
+}
+@keyframes bex-copy-out {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bex-copies__paper {
+    animation: none;
+  }
+}
