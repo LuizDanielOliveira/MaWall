@@ -1,0 +1,1953 @@
+/*
+ * TELA DE TUDO (07/11/2026) -- estilo "Limpo" aprovado pelo dono.
+ *
+ * Fundo neutro, letra forte, cor so para etapa e acao. Tudo por token da casa
+ * (`design-system/v2/tokens.css`): o tema escuro vem de graca. Sem gradiente
+ * (contrato de desenho). A tela cabe inteira: `--tudo-top` e medido em
+ * `tudo-view.ts` e a altura e o resto da janela.
+ */
+
+.tudo {
+  --tudo-gap: 12px;
+  --tudo-top: 132px;
+  --tudo-below: 14px;
+  --tudo-card-radius: var(--ros-radius-sm, 0.75rem);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: max(520px, calc(100dvh - var(--tudo-top) - var(--tudo-below)));
+  min-width: 0;
+  color: var(--ros-text);
+  font-family: var(--ros-font-ui);
+}
+
+.tudo h2,
+.tudo h3 {
+  margin: 0;
+}
+
+/* ------------------------------ Topo ----------------------------------- */
+
+.tudo-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 8px 6px 6px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-xs);
+}
+
+.tudo-spacer {
+  flex: 1 1 auto;
+}
+
+.tudo-store-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tudo-store {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px 0 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.tudo-store:disabled {
+  cursor: default;
+}
+
+.tudo-store[data-state="paused"] {
+  border-color: var(--ros-warning);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.tudo-store-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ros-success);
+  box-shadow: 0 0 0 3px var(--ros-success-soft);
+}
+
+.tudo-store[data-state="paused"] .tudo-store-dot {
+  background: var(--ros-warning);
+  box-shadow: 0 0 0 3px var(--ros-warning-soft);
+}
+
+.tudo-store-short {
+  display: none;
+}
+
+.tudo-store-error {
+  color: var(--ros-danger);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+}
+
+.tudo-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: clamp(190px, 24vw, 360px);
+  min-height: 40px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-muted);
+  transition: border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.tudo-search:focus-within {
+  border-color: var(--ros-brand);
+  box-shadow: var(--ros-focus-ring);
+}
+
+.tudo-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+}
+
+.tudo-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.tudo-search-clear {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text-muted);
+  cursor: pointer;
+}
+
+.tudo-search-clear:hover {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+
+.tudo-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.1;
+  padding: 0 6px;
+}
+
+.tudo-stat small {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+}
+
+.tudo-stat b {
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.tudo-bump {
+  animation: tudo-bump var(--ros-duration-spring) var(--ros-ease-spring) both;
+}
+
+.tudo-selbar {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand-soft);
+  animation: tudo-fade-in var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+/* Na barra da selecao o fundo ja e o tom suave: o botao tonal ganha superficie. */
+.tudo-selbar .tudo-btn[data-variant="tonal"],
+.tudo-selbar .tudo-btn[data-variant="ghost"] {
+  background: var(--ros-surface-raised);
+}
+
+.tudo-selcount {
+  font-size: var(--ros-text-sm);
+  white-space: nowrap;
+  padding-left: 6px;
+}
+
+.tudo-selacts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tudo-selwhy {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  max-width: 34ch;
+}
+
+.tudo-nomatch {
+  margin: -4px 0 0;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+}
+
+/* ------------------------------ Botoes --------------------------------- */
+
+.tudo-btn {
+  --tudo-btn-h: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: var(--tudo-btn-h);
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform var(--ros-duration-press) var(--ros-ease-standard),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.tudo-btn[data-size="xs"] {
+  --tudo-btn-h: 30px;
+  padding: 0 10px;
+  font-size: var(--ros-text-xs);
+}
+
+.tudo-btn[data-size="sm"] {
+  --tudo-btn-h: 36px;
+  padding: 0 13px;
+}
+
+.tudo-btn[data-size="lg"] {
+  --tudo-btn-h: 44px;
+  padding: 0 20px;
+  font-size: var(--ros-text-md);
+}
+
+.tudo-btn[data-grow] {
+  flex: 1 1 auto;
+}
+
+.tudo-btn[data-variant="primary"] {
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+  box-shadow: var(--ros-shadow-sm);
+}
+
+.tudo-btn[data-variant="primary"]:hover:not(:disabled) {
+  background: var(--ros-brand-strong);
+}
+
+.tudo-btn[data-variant="tonal"] {
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+.tudo-btn[data-variant="ghost"] {
+  border-color: var(--ros-border);
+  background: transparent;
+  color: var(--ros-text);
+}
+
+.tudo-btn[data-variant="ghost"]:hover:not(:disabled) {
+  background: var(--ros-surface-soft);
+}
+
+.tudo-btn[data-variant="line"] {
+  border-color: var(--ros-brand);
+  background: transparent;
+  color: var(--ros-brand-strong);
+}
+
+.tudo-btn[data-variant="danger"] {
+  background: var(--ros-danger);
+  color: var(--ros-on-brand);
+}
+
+.tudo-btn[data-variant="danger-ghost"] {
+  border-color: var(--ros-border);
+  background: transparent;
+  color: var(--ros-danger);
+}
+
+.tudo-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.tudo-btn:focus-visible,
+.tudo-card-name:focus-visible,
+.tudo-store:focus-visible,
+.tudo-table:focus-visible,
+.tudo-stop-name:focus-visible,
+.tudo-dots:focus-visible,
+.tudo-more:focus-visible,
+.tudo-chip:focus-visible,
+.tudo-tab:focus-visible,
+.tudo-icon-btn:focus-visible,
+.tudo-menu-item:focus-visible,
+.tudo-link:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.tudo-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tudo-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text-soft);
+  cursor: pointer;
+}
+
+.tudo-icon-btn:hover {
+  background: var(--ros-surface-soft);
+  color: var(--ros-text);
+}
+
+.tudo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ros-brand-strong);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ------------------------------ Quadro --------------------------------- */
+
+.tudo-tabs {
+  display: none;
+}
+
+.tudo-board {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--tudo-gap);
+}
+
+.tudo-board[data-side] {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(290px, 1.18fr);
+}
+
+.tudo-col,
+.tudo-panel {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface-soft);
+}
+
+.tudo-col {
+  padding: 10px 10px 8px;
+}
+
+.tudo-colhead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 4px 10px;
+  min-width: 0;
+}
+
+.tudo-colhead h2 {
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-md);
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.tudo-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.tudo-col[data-col="novos"] .tudo-colhead .tudo-count {
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+}
+
+.tudo-hint {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tudo-hint[data-tone="warn"] {
+  color: var(--ros-warning-strong);
+}
+
+.tudo-list {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px;
+  overflow: hidden;
+}
+
+.tudo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
+  min-height: 120px;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  text-align: center;
+}
+
+.tudo-empty[data-size="sm"] {
+  flex: 0 0 auto;
+  min-height: 0;
+  padding: 18px 8px;
+}
+
+.tudo-empty small {
+  font-weight: 500;
+}
+
+.tudo-more {
+  flex: 0 0 auto;
+  min-height: 38px;
+  border: 1px dashed var(--ros-border-strong, var(--ros-border));
+  border-radius: var(--ros-radius-sm);
+  background: transparent;
+  color: var(--ros-text-soft);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tudo-more[data-tone="alert"] {
+  border-style: solid;
+  border-color: var(--ros-brand);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+}
+
+/* ------------------------------ Cartao --------------------------------- */
+
+.tudo-card {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 11px 14px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--tudo-card-radius);
+  background: var(--ros-surface-raised);
+  box-shadow: var(--ros-shadow-xs);
+  cursor: pointer;
+  transition:
+    opacity var(--ros-duration-base) var(--ros-ease-standard),
+    box-shadow var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+  animation: tudo-card-in var(--ros-duration-spring) var(--ros-ease-enter) both;
+}
+
+/* `display: flex` acima venceria o `[hidden]` do navegador: o cartao que nao
+   coube precisa sumir de verdade (e sair da ordem do Tab). */
+.tudo-card[hidden] {
+  display: none;
+}
+
+.tudo-card::before {
+  content: "";
+  position: absolute;
+  inset: 8px auto 8px 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--ros-border);
+}
+
+.tudo-card[data-stage="new"]::before {
+  background: var(--ros-brand);
+}
+
+.tudo-card[data-stage="prep"]::before {
+  background: var(--ros-info);
+}
+
+.tudo-card[data-stage="ready"]::before {
+  background: var(--ros-success);
+}
+
+.tudo-card[data-tone="warn"]::before {
+  background: var(--ros-warning);
+}
+
+.tudo-card:hover {
+  border-color: var(--ros-border-strong, var(--ros-border));
+  box-shadow: var(--ros-shadow-sm);
+}
+
+.tudo-card[data-lead][data-stage="ready"] {
+  border-color: var(--ros-success);
+}
+
+.tudo-card[data-dim] {
+  opacity: 0.32;
+}
+
+.tudo-card[data-picked] {
+  border-color: var(--ros-brand);
+  box-shadow: 0 0 0 2px var(--ros-brand-soft), var(--ros-shadow-sm);
+}
+
+.tudo-card[data-busy] {
+  cursor: progress;
+}
+
+.tudo-card-top,
+.tudo-card-row,
+.tudo-card-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tudo-card-top {
+  justify-content: space-between;
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  color: var(--ros-text-soft);
+}
+
+.tudo-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.tudo-src {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  white-space: nowrap;
+  padding: 0 8px;
+  border-radius: var(--ros-radius-pill);
+  font-size: var(--ros-text-xs);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.tudo-src[data-origin="ifood"] {
+  background: var(--ros-origin-ifood-bg);
+  color: var(--ros-origin-ifood-ink);
+}
+
+.tudo-src[data-origin="link"] {
+  background: var(--ros-origin-link-bg);
+  color: var(--ros-origin-link-ink);
+}
+
+.tudo-when {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tudo-when[data-tone="warn"],
+.tudo-tone[data-tone="warn"] {
+  color: var(--ros-warning-strong);
+}
+
+.tudo-tone[data-tone="ok"] {
+  color: var(--ros-success);
+}
+
+.tudo-tone[data-tone="danger"] {
+  color: var(--ros-danger);
+}
+
+.tudo-card-row {
+  justify-content: space-between;
+}
+
+.tudo-card-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-md);
+  font-weight: 750;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tudo-brand {
+  color: var(--ros-text-muted);
+  font-family: var(--ros-font-ui);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+}
+
+.tudo-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tudo-card-line {
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-sm);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.tudo-card-line > span:not(.tudo-ellipsis) {
+  flex: 0 0 auto;
+}
+
+.tudo-card-line svg {
+  flex: 0 0 auto;
+  color: var(--ros-text-muted);
+}
+
+.tudo-ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tudo-line-sep {
+  color: var(--ros-text-muted);
+}
+
+.tudo-quiet {
+  color: var(--ros-text-muted);
+  font-style: italic;
+}
+
+.tudo-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tudo-progress {
+  position: relative;
+  flex: 1;
+  height: 5px;
+  overflow: hidden;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface);
+}
+
+.tudo-progress[data-size="thin"] {
+  grid-column: 1 / -1;
+  height: 3px;
+}
+
+.tudo-progress i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ros-info);
+  transform-origin: left center;
+  transition: transform var(--ros-duration-drawer) var(--ros-ease-standard);
+}
+
+.tudo-card[data-stage="new"] .tudo-progress i {
+  background: var(--ros-brand);
+}
+
+.tudo-progress[data-tone="warn"] i {
+  background: var(--ros-warning);
+}
+
+.tudo-progress-label {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tudo-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.tudo-feedback {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+  line-height: 1.35;
+  animation: tudo-fade-in var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+.tudo-feedback[data-tone="error"] {
+  color: var(--ros-danger);
+}
+
+.tudo-feedback[data-tone="warn"] {
+  color: var(--ros-warning-strong);
+}
+
+.tudo-feedback[data-tone="ok"] {
+  color: var(--ros-success);
+}
+
+.tudo-pick {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
+.tudo-pick[data-size="row"] {
+  position: relative;
+  top: auto;
+  right: auto;
+  width: 22px;
+  height: 22px;
+}
+
+.tudo-pick input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tudo-pick-box {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--ros-border-strong, var(--ros-text-muted));
+  border-radius: 7px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-on-brand);
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.tudo-pick input:checked + .tudo-pick-box {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand);
+}
+
+.tudo-pick input:focus-visible + .tudo-pick-box {
+  box-shadow: var(--ros-focus-ring);
+}
+
+.tudo[data-picking] .tudo-card .tudo-card-top {
+  padding-right: 30px;
+}
+
+/* --------------------------- Painel lateral ---------------------------- */
+
+.tudo-side {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tudo-gap);
+}
+
+.tudo-panel {
+  padding: 10px 10px 8px;
+  container-type: inline-size;
+}
+
+.tudo-panel[data-col="couriers"] {
+  flex: 1 1 auto;
+}
+
+/* A altura vem de `--tudo-tables-h` (calculada em TudoTables, nunca do
+   conteudo), com teto de 40% da coluna. */
+.tudo-panel[data-col="tables"] {
+  flex: 0 0 auto;
+  height: min(40%, var(--tudo-tables-h, 200px));
+}
+
+.tudo-crews {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+  padding: 2px;
+}
+
+/* Na folha "ver todos" a lista e inteira: a folha rola, a tela nao. */
+.tudo-sheet-list .tudo-panel,
+.tudo-sheet-list .tudo-crews {
+  overflow: visible;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.tudo-sheet-list .tudo-panel > .tudo-colhead {
+  display: none;
+}
+
+.tudo-crew[hidden],
+.tudo-table[hidden] {
+  display: none;
+}
+
+.tudo-crew {
+  flex: 0 0 auto;
+  padding: 8px 8px 6px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--tudo-card-radius);
+  background: var(--ros-surface-raised);
+  animation: tudo-card-in var(--ros-duration-spring) var(--ros-ease-enter) both;
+}
+
+.tudo-crew[data-phase="returning"],
+.tudo-crew[data-phase="atStore"],
+.tudo-crew[data-phase="pending"] {
+  border-color: var(--ros-warning);
+  background: color-mix(in srgb, var(--ros-warning-soft) 45%, var(--ros-surface-raised));
+}
+
+.tudo-crew[data-busy] {
+  cursor: progress;
+}
+
+.tudo-crew-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "avatar title action"
+    "avatar sub action";
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 2px;
+}
+
+.tudo-crew-head > .tudo-avatar {
+  grid-area: avatar;
+}
+
+.tudo-crew-title {
+  grid-area: title;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tudo-crew-title b {
+  overflow: hidden;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tudo-crew-sub {
+  grid-area: sub;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tudo-crew-head > .tudo-btn {
+  grid-area: action;
+}
+
+.tudo-crew-head > .tudo-progress {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+
+/* Painel estreito: o botao desce para baixo do nome, nunca por cima dele. */
+@container (max-width: 330px) {
+  .tudo-btn[data-compact] {
+    width: 32px;
+    padding: 0;
+  }
+
+  .tudo-btn[data-compact] .tudo-btn-label {
+    display: none;
+  }
+
+  .tudo-crew-head {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "avatar title"
+      "avatar sub"
+      "action action";
+  }
+
+  .tudo-crew-head > .tudo-btn {
+    margin-top: 8px;
+    width: 100%;
+  }
+}
+
+.tudo-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  font-family: var(--ros-font-display);
+  font-weight: 800;
+}
+
+.tudo-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--ros-radius-pill);
+  font-size: var(--ros-text-xs);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.tudo-tag[data-tone="ok"] {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong, var(--ros-success));
+}
+
+.tudo-tag[data-tone="info"] {
+  background: var(--ros-info-soft);
+  color: var(--ros-info);
+}
+
+.tudo-tag[data-tone="warn"],
+.tudo-tag[data-tone="attention"] {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.tudo-stops {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 6px 0 0;
+  padding: 4px 0 0;
+  border-top: 1px solid var(--ros-border);
+  list-style: none;
+}
+
+.tudo-stops-head {
+  padding: 6px 4px 2px;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 750;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.tudo-stop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 1px 2px 1px 4px;
+  border-radius: 10px;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    opacity var(--ros-duration-base) var(--ros-ease-standard);
+}
+
+.tudo-stop:hover {
+  background: var(--ros-surface-soft);
+}
+
+.tudo-stop[data-done] {
+  opacity: 0.62;
+}
+
+.tudo-stop[data-queued] .tudo-stop-name b {
+  color: var(--ros-text-soft);
+}
+
+.tudo-stop[data-dim] {
+  opacity: 0.3;
+}
+
+.tudo-stop[data-picked] {
+  background: var(--ros-brand-soft);
+}
+
+.tudo-stop-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.tudo-stop-mark[data-tone="ok"] {
+  background: var(--ros-success-soft);
+  color: var(--ros-success);
+}
+
+.tudo-stop-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tudo-stop-name:disabled {
+  cursor: default;
+}
+
+.tudo-stop-name b,
+.tudo-stop-name small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tudo-stop-name b {
+  font-size: var(--ros-text-sm);
+}
+
+.tudo-stop-name small {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 600;
+}
+
+.tudo-dots {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ros-text-soft);
+  cursor: pointer;
+}
+
+.tudo-dots:hover,
+.tudo-dots[aria-expanded="true"] {
+  background: var(--ros-surface);
+  color: var(--ros-text);
+}
+
+.tudo-tables {
+  position: relative;
+  flex: 1 1 auto;
+  align-content: start;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
+  gap: 6px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 2px;
+}
+
+.tudo-more[data-span="row"] {
+  grid-column: 1 / -1;
+}
+
+.tudo-table {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-height: 40px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    transform var(--ros-duration-press) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.tudo-table:active {
+  transform: scale(0.96);
+}
+
+.tudo-table b {
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-md);
+  line-height: 1;
+}
+
+.tudo-table small {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 700;
+}
+
+.tudo-table[data-tone="free"] {
+  background: transparent;
+  border-style: dashed;
+}
+
+.tudo-table[data-tone="busy"],
+.tudo-table[data-tone="kitchen"] {
+  border-color: var(--ros-info);
+  background: var(--ros-info-soft);
+}
+
+.tudo-table[data-tone="bill"],
+.tudo-table[data-tone="call"] {
+  border-color: var(--ros-warning);
+  background: var(--ros-warning-soft);
+}
+
+.tudo-table[data-tone="bill"] small,
+.tudo-table[data-tone="call"] small {
+  color: var(--ros-warning-strong);
+}
+
+.tudo-table[data-tone="dirty"],
+.tudo-table[data-tone="blocked"] {
+  opacity: 0.6;
+}
+
+/* ------------------------------ Menu ----------------------------------- */
+
+.tudo-menu {
+  position: fixed;
+  /* Acima do conteudo e das folhas: o menu da loja e o "..." abrem por cima de tudo. */
+  z-index: calc(var(--ros-z-modal, 1200) + 20);
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  max-width: 300px;
+  padding: 6px;
+  border: 1px solid var(--ros-border);
+  border-radius: 14px;
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-lg);
+  font-family: var(--ros-font-ui);
+}
+
+.tudo-menu[data-placed] {
+  animation: tudo-menu-in var(--ros-duration-base) var(--ros-ease-enter) both;
+}
+
+.tudo-menu-hint {
+  margin: 4px 8px 6px;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  line-height: 1.35;
+}
+
+.tudo-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tudo-menu-item:hover,
+.tudo-menu-item:focus-visible {
+  background: var(--ros-surface-soft);
+}
+
+.tudo-menu-item[data-tone="danger"] {
+  color: var(--ros-danger);
+}
+
+/* ------------------------------ Folha ---------------------------------- */
+
+.tudo-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ros-z-modal, 1200);
+  background: color-mix(in srgb, var(--ros-overlay) 55%, transparent);
+  animation: tudo-fade-in var(--ros-duration-base) var(--ros-ease-standard) both;
+}
+
+.tudo-sheet {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, calc(100vw - 24px));
+  overflow: hidden;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-lg);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  box-shadow: var(--ros-shadow-lg);
+  font-family: var(--ros-font-ui);
+  outline: none;
+  animation: tudo-sheet-in var(--ros-duration-drawer) var(--ros-ease-drawer) both;
+}
+
+.tudo-sheet[data-size="wide"] {
+  width: min(560px, calc(100vw - 24px));
+}
+
+.tudo-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 18px 16px 12px 22px;
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.tudo-sheet-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.tudo-sheet-titles h2 {
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-xl);
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+
+.tudo-sheet-titles p {
+  margin: 4px 0 0;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-sm);
+}
+
+.tudo-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 22px 18px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: var(--ros-text-sm);
+  line-height: 1.45;
+}
+
+.tudo-sheet-body > p {
+  margin: 0;
+}
+
+.tudo-sheet-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 22px 18px;
+  border-top: 1px solid var(--ros-border);
+  background: var(--ros-surface-raised);
+}
+
+.tudo-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tudo-sheet-actions .tudo-btn {
+  --tudo-btn-h: 46px;
+}
+
+.tudo-sheet-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.tudo-sheet-links:empty {
+  display: none;
+}
+
+.tudo-sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tudo-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tudo-sec h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ros-text-soft);
+  font-size: var(--ros-text-xs);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tudo-step {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ros-brand);
+  color: var(--ros-on-brand);
+  font-size: var(--ros-text-xs);
+  letter-spacing: 0;
+}
+
+.tudo-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.tudo-fact {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tudo-fact dt {
+  color: var(--ros-text-muted);
+}
+
+.tudo-fact[data-muted] {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+.tudo-fact dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tudo-fact a {
+  color: var(--ros-brand-strong);
+}
+
+.tudo-muted {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+.tudo-muted[data-tone="danger"] {
+  color: var(--ros-danger);
+}
+
+.tudo-callout {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--ros-surface-soft);
+  color: var(--ros-text-soft);
+}
+
+.tudo-callout[data-tone="warn"] {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.tudo-callout[data-tone="ok"] {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong, var(--ros-success));
+}
+
+.tudo-expected {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--ros-surface-soft);
+}
+
+.tudo-expected small {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-weight: 650;
+}
+
+.tudo-expected b {
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-2xl, 1.75rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.tudo-items,
+.tudo-stations,
+.tudo-checklist,
+.tudo-plain-list,
+.tudo-failures {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tudo-items li {
+  display: flex;
+  gap: 10px;
+}
+
+.tudo-qty {
+  flex: 0 0 auto;
+  min-width: 28px;
+  color: var(--ros-brand-strong);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.tudo-item-name {
+  display: flex;
+  flex-direction: column;
+}
+
+.tudo-item-name small {
+  color: var(--ros-text-muted);
+}
+
+.tudo-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--ros-warning);
+  border-radius: 0 10px 10px 0;
+  background: var(--ros-warning-soft);
+}
+
+.tudo-stations li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+}
+
+.tudo-stations li[data-done] {
+  color: var(--ros-success);
+}
+
+.tudo-station {
+  display: flex;
+  flex-direction: column;
+}
+
+.tudo-station small {
+  color: var(--ros-text-muted);
+}
+
+.tudo-plain-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tudo-failures li {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger);
+}
+
+.tudo-result {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+  font-weight: 750;
+}
+
+.tudo-result[data-tone="ok"] {
+  color: var(--ros-success);
+}
+
+.tudo-result[data-tone="warn"] {
+  color: var(--ros-warning-strong);
+}
+
+.tudo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tudo-chips[data-cols="3"] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.tudo-chip {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-raised);
+  color: var(--ros-text);
+  font: inherit;
+  font-size: var(--ros-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background-color var(--ros-duration-fast) var(--ros-ease-standard),
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    transform var(--ros-duration-press) var(--ros-ease-standard);
+}
+
+.tudo-chip:active {
+  transform: scale(0.97);
+}
+
+.tudo-chip[aria-checked="true"] {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand-soft);
+  color: var(--ros-brand-strong);
+  box-shadow: inset 0 0 0 1px var(--ros-brand);
+  font-weight: 750;
+}
+
+.tudo-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 12px;
+  background: var(--ros-surface);
+  color: var(--ros-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.tudo-input:focus {
+  border-color: var(--ros-brand);
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+.tudo-input[aria-invalid="true"] {
+  border-color: var(--ros-danger);
+}
+
+.tudo-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tudo-choice,
+.tudo-check {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid var(--ros-border);
+  border-radius: 14px;
+  background: var(--ros-surface-raised);
+  cursor: pointer;
+  transition:
+    border-color var(--ros-duration-fast) var(--ros-ease-standard),
+    background-color var(--ros-duration-fast) var(--ros-ease-standard);
+}
+
+.tudo-choice input,
+.tudo-check input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tudo-choice:has(input:focus-visible),
+.tudo-check:has(input:focus-visible) {
+  box-shadow: var(--ros-focus-ring);
+}
+
+.tudo-choice[data-checked],
+.tudo-check[data-checked] {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand-soft);
+}
+
+.tudo-check::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--ros-text-muted);
+  border-radius: 6px;
+  background: var(--ros-surface-raised);
+}
+
+.tudo-check[data-checked]::before {
+  border-color: var(--ros-brand);
+  background: var(--ros-brand);
+  box-shadow: inset 0 0 0 3px var(--ros-surface-raised);
+}
+
+.tudo-choice-text,
+.tudo-check-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tudo-choice-text small,
+.tudo-check-text small {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+.tudo-choice[data-tone="ok"] .tudo-choice-text small {
+  color: var(--ros-success);
+  font-weight: 650;
+}
+
+.tudo-choice-check {
+  color: var(--ros-brand-strong);
+}
+
+/* ---------------------------- Movimento -------------------------------- */
+
+@keyframes tudo-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+
+@keyframes tudo-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes tudo-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+
+@keyframes tudo-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+}
+
+@keyframes tudo-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+
+@keyframes tudo-bump {
+  from {
+    transform: scale(1.07);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tudo-card,
+  .tudo-crew,
+  .tudo-feedback,
+  .tudo-selbar,
+  .tudo-bump,
+  .tudo-menu[data-placed],
+  .tudo-sheet,
+  .tudo-sheet-backdrop {
+    animation: none;
+  }
+
+  .tudo-btn,
+  .tudo-chip,
+  .tudo-table,
+  .tudo-card,
+  .tudo-stop,
+  .tudo-progress i {
+    transition: none;
+  }
+
+  .tudo-btn:active:not(:disabled),
+  .tudo-chip:active,
+  .tudo-table:active {
+    transform: none;
+  }
+}
+
+/* ---------------------------- Tamanhos --------------------------------- */
+
+@media (max-width: 1360px) {
+  .tudo-store-long {
+    display: none;
+  }
+
+  .tudo-store-short {
+    display: inline;
+  }
+}
+
+@media (max-width: 1180px) {
+  .tudo {
+    --tudo-gap: 8px;
+  }
+
+  .tudo-board[data-side] {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(250px, 1.05fr);
+  }
+
+  .tudo-col,
+  .tudo-panel {
+    padding: 8px 8px 6px;
+  }
+
+  .tudo-card {
+    padding: 9px 10px 10px 12px;
+  }
+
+  .tudo-hint {
+    display: none;
+  }
+
+  .tudo-search {
+    width: clamp(150px, 20vw, 260px);
+  }
+}
+
+@media (max-width: 900px) {
+  .tudo {
+    height: max(480px, calc(100dvh - var(--tudo-top) - var(--tudo-below)));
+  }
+
+  .tudo-top {
+    flex-wrap: wrap;
+  }
+
+  .tudo-search {
+    order: 5;
+    width: 100%;
+  }
+
+  .tudo-tabs {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 4px;
+    padding: 4px;
+    border-radius: var(--ros-radius-pill);
+    background: var(--ros-surface-soft);
+  }
+
+  .tudo-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    border: 0;
+    border-radius: var(--ros-radius-pill);
+    background: transparent;
+    color: var(--ros-text-soft);
+    font: inherit;
+    font-size: var(--ros-text-sm);
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .tudo-tab[aria-pressed="true"] {
+    background: var(--ros-surface-raised);
+    color: var(--ros-text);
+    box-shadow: var(--ros-shadow-xs);
+  }
+
+  .tudo-board,
+  .tudo-board[data-side] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Sujeito sempre com classe: fora do balde universal (css-style-cost). */
+  .tudo-board[data-tab="novos"] > .tudo-col:not([data-col="novos"]),
+  .tudo-board[data-tab="prep"] > .tudo-col:not([data-col="prep"]),
+  .tudo-board[data-tab="ready"] > .tudo-col:not([data-col="ready"]),
+  .tudo-board:not([data-tab="side"]) > .tudo-side,
+  .tudo-board[data-tab="side"] > .tudo-col {
+    display: none;
+  }
+
+  .tudo-hint {
+    display: inline;
+  }
+
+  .tudo-sheet,
+  .tudo-sheet[data-size="wide"] {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    max-height: 90dvh;
+    border-radius: var(--ros-radius-lg) var(--ros-radius-lg) 0 0;
+    animation-name: tudo-sheet-up;
+  }
+}
+
+@media (max-width: 480px) {
+  .tudo-stat {
+    display: none;
+  }
+
+  .tudo-top > .tudo-btn[data-variant="ghost"] {
+    padding: 0 10px;
+  }
+}

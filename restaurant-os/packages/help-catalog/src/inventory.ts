@@ -23,6 +23,7 @@ export const DASHBOARD_SECTIONS = [
   "kitchen",
   "bar",
   "orders",
+  "tudo",
   "billing",
   "cash",
   "menu",

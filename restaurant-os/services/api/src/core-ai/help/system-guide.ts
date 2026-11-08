@@ -37,6 +37,11 @@ export const SYSTEM_SCREENS: Readonly<
   'dashboard.kitchen': { menu: 'Cozinha', paraQueServe: 'Fila de preparo' },
   'dashboard.bar': { menu: 'Bar', paraQueServe: 'Fila do bar' },
   'dashboard.orders': { menu: 'Pedidos', paraQueServe: 'Pedidos da filial' },
+  'dashboard.tudo': {
+    menu: 'Tela de Tudo',
+    paraQueServe:
+      'Pedidos novos, cozinha, prontos, motoboys e mesas numa tela só: aceitar, despachar, trocar motoboy, recolher e cancelar',
+  },
   'dashboard.billing': { menu: 'Conta', paraQueServe: 'Fechamento externo' },
   'dashboard.cash': { menu: 'Caixa', paraQueServe: 'Turnos e conferência' },
   'dashboard.menu': {

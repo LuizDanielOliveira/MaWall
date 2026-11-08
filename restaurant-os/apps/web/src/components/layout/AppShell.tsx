@@ -171,6 +171,7 @@ const MAX_RECENTS = 4;
 // Grupo AGORA do rail — o centro operacional do dia a dia.
 const RAIL_NOW_ORDER: AppSection[] = [
   "overview",
+  "tudo",
   "floor",
   "kitchen",
   "bar",
@@ -192,6 +193,7 @@ const sections: Array<{
   icon: ReactNode;
 }> = [
   { id: "overview", group: "now", icon: <ShellMotionIcon name="overview" /> },
+  { id: "tudo", group: "now", icon: <ShellMotionIcon name="tudo" /> },
   { id: "floor", group: "now", icon: <ShellMotionIcon name="floor" /> },
   { id: "kitchen", group: "now", icon: <ShellMotionIcon name="kitchen" /> },
   { id: "bar", group: "now", icon: <ShellMotionIcon name="bar" /> },

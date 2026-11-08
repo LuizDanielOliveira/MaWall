@@ -122,6 +122,13 @@ const shapes = {
       <path data-part="spokes-back" d="M5.5 15.5v4m-2-2h4" strokeWidth="1" />
     </>
   ),
+  // Tela de Tudo: o quadro com as colunas da operacao (lucide square-kanban).
+  tudo: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path data-part="column" d="M8 7v7M12 7v4M16 7v9" />
+    </>
+  ),
   tables: (
     <>
       <rect data-part="top" x="3" y="3" width="18" height="18" rx="2" />

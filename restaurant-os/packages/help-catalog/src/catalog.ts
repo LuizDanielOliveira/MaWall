@@ -132,6 +132,7 @@ const DASHBOARD_LABELS: Record<(typeof DASHBOARD_SECTIONS)[number], LocalizedTex
   kitchen: text("Cozinha", "Kitchen"),
   bar: text("Bar", "Bar"),
   orders: text("Pedidos", "Orders"),
+  tudo: text("Tela de Tudo", "Everything screen"),
   billing: text("Conta", "Bill"),
   cash: text("Caixa", "Cash"),
   menu: text("Cardápio", "Menu"),
@@ -590,6 +591,7 @@ const dashboardPermission: Partial<
   kitchen: ["kitchen.queue.view"],
   bar: ["bar.queue.view"],
   orders: ["order.view"],
+  tudo: ["order.view"],
   billing: ["bill.view"],
   cash: ["cash_register.view"],
   menu: ["product.view", "category.view"],
@@ -616,6 +618,10 @@ const dashboardPermission: Partial<
 const DASHBOARD_SYNONYMS: Partial<
   Record<(typeof DASHBOARD_SECTIONS)[number], Readonly<Record<"pt-BR" | "en-US", readonly string[]>>>
 > = {
+  tudo: {
+    "pt-BR": ["tudo numa tela", "tela principal", "despachar", "motoboy", "entregador", "trocar motoboy", "tirar do motoboy", "recolher", "cancelar pedido", "selecionar vários", "pedidos e entregas"],
+    "en-US": ["one screen", "dispatch", "courier", "change courier", "collect", "cancel order", "select many", "orders and deliveries"],
+  },
   marketing: {
     "pt-BR": ["divulgação", "campanha", "marketing", "instagram", "whatsapp", "arte", "cupom", "importar cardápio", "OCR", "imagem", "CSV"],
     "en-US": ["marketing", "campaign", "instagram", "whatsapp", "artwork", "coupon", "import menu", "OCR", "image", "CSV"],

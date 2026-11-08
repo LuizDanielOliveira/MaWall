@@ -55,6 +55,7 @@ const settingsTask = read(
 // acompanha esse mesmo estado no KitShell, sem mover autoridade para a UI.
 const settings = [settingsCenter, settingsEngine, settingsShell].join("\n");
 const help = read("../components/help/HelpCenter.tsx");
+const tudo = read("../features/tudo/TudoScreen.tsx");
 
 const surfaces = [
   ["cash", read("../components/cash/CashCenter.tsx")],
@@ -83,6 +84,7 @@ const sectionHonesty = Object.freeze({
   kitchen: { kind: "honest", source: `${dashboard}\n${kdsBoard}` },
   bar: { kind: "honest", source: `${dashboard}\n${kdsBoard}` },
   orders: { kind: "honest", source: surfaces[2][1] },
+  tudo: { kind: "honest", source: tudo },
   billing: { kind: "honest", source: surfaces[1][1] },
   cash: { kind: "honest", source: surfaces[0][1] },
   menu: { kind: "honest", source: menu },

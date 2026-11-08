@@ -1,0 +1,266 @@
+import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  RefreshCcw,
+  Ban,
+  Bike,
+  Check,
+  ListChecks,
+  Pause,
+  Play,
+  Plus,
+  Search,
+  Undo2,
+  X,
+} from "lucide-react";
+import type { TudoFeedback } from "./use-tudo-actions";
+import type { SelectionActions } from "./tudo-model";
+import { clock, money } from "./tudo-view";
+import { TudoMenu, type TudoMenuItem } from "./TudoMenu";
+
+/*
+ * O TOPO DA TELA: a loja online (aberta ou pausada, com o menu de pausa), a
+ * busca, o "Selecionar", a gaveta e o "Novo pedido". No modo Selecionar o topo
+ * vira a barra de acoes da selecao: so aparece o que vale para TODOS os
+ * marcados, e o que nao vale diz por que.
+ */
+
+export type StoreState = { paused: boolean; until: string | null } | null;
+
+export function TudoTop({
+  store,
+  storeBusy,
+  storeFeedback,
+  canPause,
+  query,
+  onQuery,
+  drawer,
+  canCreate,
+  onNewOrder,
+  picking,
+  onStartPicking,
+  onPause,
+}: {
+  store: StoreState;
+  storeBusy: boolean;
+  storeFeedback: TudoFeedback | undefined;
+  canPause: boolean;
+  query: string;
+  onQuery: (value: string) => void;
+  drawer: { open: boolean; cents: number } | null;
+  canCreate: boolean;
+  onNewOrder: () => void;
+  picking: boolean;
+  onStartPicking: () => void;
+  onPause: (minutes: number) => void;
+}) {
+  const { t } = useTranslation();
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const until = store?.until ? clock(store.until) : "";
+  const items: TudoMenuItem[] = store?.paused
+    ? [
+        {
+          id: "resume",
+          label: t("tudo.top.resume"),
+          icon: <Play size={16} aria-hidden="true" />,
+          onSelect: () => onPause(0),
+        },
+      ]
+    : [15, 30, 60].map((minutes) => ({
+        id: `pause-${minutes}`,
+        label: t(`tudo.top.pause${minutes}`),
+        icon: <Pause size={16} aria-hidden="true" />,
+        onSelect: () => onPause(minutes),
+      }));
+
+  return (
+    <header className="tudo-top" data-picking={picking ? "" : undefined}>
+      {store ? (
+        <div className="tudo-store-wrap">
+          <button
+            type="button"
+            className="tudo-store"
+            data-state={store.paused ? "paused" : "open"}
+            aria-haspopup={canPause ? "menu" : undefined}
+            aria-expanded={canPause ? Boolean(menu) : undefined}
+            disabled={!canPause || storeBusy}
+            onClick={(event) => setMenu(menu ? null : event.currentTarget)}
+          >
+            <i className="tudo-store-dot" aria-hidden="true" />
+            <span className="tudo-store-long">
+              {store.paused ? t("tudo.top.storePaused", { time: until }) : t("tudo.top.storeOpen")}
+            </span>
+            <span className="tudo-store-short">
+              {store.paused ? t("tudo.top.storeShortPaused", { time: until }) : t("tudo.top.storeShortOpen")}
+            </span>
+          </button>
+          {storeFeedback?.tone === "error" ? (
+            <span className="tudo-store-error" role="alert">
+              {t("tudo.top.storeFailed")}
+            </span>
+          ) : null}
+          {menu ? (
+            <TudoMenu
+              anchor={menu}
+              align="start"
+              label={t("tudo.top.storeMenu")}
+              hint={store.paused ? t("tudo.top.storeHintPaused", { time: until }) : t("tudo.top.storeHintOpen")}
+              items={items}
+              onClose={() => setMenu(null)}
+            />
+          ) : null}
+        </div>
+      ) : null}
+      <label className="tudo-search">
+        <Search size={17} aria-hidden="true" />
+        <input
+          ref={searchRef}
+          type="search"
+          value={query}
+          placeholder={t("tudo.top.search")}
+          aria-label={t("tudo.top.searchLabel")}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => onQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && query) {
+              event.preventDefault();
+              onQuery("");
+            }
+          }}
+        />
+        {query ? (
+          <button
+            type="button"
+            className="tudo-search-clear"
+            aria-label={t("tudo.top.clearSearch")}
+            onClick={() => {
+              onQuery("");
+              searchRef.current?.focus();
+            }}
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
+        ) : null}
+      </label>
+      <button type="button" className="tudo-btn" data-variant="ghost" data-size="sm" onClick={onStartPicking}>
+        <ListChecks size={17} aria-hidden="true" />
+        {t("tudo.top.select")}
+      </button>
+      <span className="tudo-spacer" />
+      {drawer ? (
+        <div className="tudo-stat">
+          <small>{t("tudo.top.drawer")}</small>
+          <b key={drawer.open ? drawer.cents : "closed"} className="tudo-bump">
+            {drawer.open ? money(drawer.cents) : t("tudo.top.drawerClosed")}
+          </b>
+        </div>
+      ) : null}
+      {canCreate ? (
+        <button type="button" className="tudo-btn" data-variant="primary" data-size="lg" onClick={onNewOrder}>
+          <Plus size={19} aria-hidden="true" />
+          {t("tudo.top.newOrder")}
+        </button>
+      ) : null}
+    </header>
+  );
+}
+
+export function TudoSelectionBar({
+  count,
+  actions,
+  busy = false,
+  onAccept,
+  onDispatch,
+  onSwap,
+  onRemove,
+  onCancel,
+  onDone,
+}: {
+  count: number;
+  actions: SelectionActions;
+  /** Um lote em andamento: os botoes esperam, o segundo toque nao repete. */
+  busy?: boolean;
+  onAccept: () => void;
+  onDispatch: () => void;
+  onSwap: () => void;
+  onRemove: () => void;
+  onCancel: () => void;
+  onDone: () => void;
+}) {
+  const { t } = useTranslation();
+  const why =
+    actions.cancelWhy === "ifoodMany"
+      ? t("tudo.selection.whyIfoodMany")
+      : actions.cancelWhy === "blocked"
+        ? t("tudo.selection.whyBlocked")
+        : null;
+  const anyAction =
+    actions.accept || actions.dispatch || actions.swap || actions.remove || actions.cancel;
+  return (
+    <div className="tudo-top tudo-selbar" role="toolbar" aria-label={t("tudo.selection.toolbar")}>
+      <b className="tudo-selcount" aria-live="polite">
+        {count > 0 ? t("tudo.selection.count", { count }) : t("tudo.selection.hint")}
+      </b>
+      {count > 0 ? (
+        <span className="tudo-selacts">
+          {actions.accept ? (
+            <button
+              type="button"
+              className="tudo-btn"
+              data-variant="primary"
+              data-size="sm"
+              disabled={busy}
+              onClick={onAccept}
+            >
+              <Check size={16} aria-hidden="true" />
+              {busy ? t("tudo.card.working") : t("tudo.selection.accept", { count })}
+            </button>
+          ) : null}
+          {actions.dispatch ? (
+            <button type="button" className="tudo-btn" data-variant="primary" data-size="sm" onClick={onDispatch}>
+              <Bike size={16} aria-hidden="true" />
+              {t("tudo.selection.dispatch")}
+            </button>
+          ) : null}
+          {actions.swap ? (
+            <button type="button" className="tudo-btn" data-variant="tonal" data-size="sm" onClick={onSwap}>
+              <RefreshCcw size={16} aria-hidden="true" />
+              {t("tudo.selection.swap")}
+            </button>
+          ) : null}
+          {actions.remove ? (
+            <button type="button" className="tudo-btn" data-variant="ghost" data-size="sm" onClick={onRemove}>
+              <Undo2 size={16} aria-hidden="true" />
+              {t("tudo.selection.remove")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="tudo-btn"
+            data-variant="danger"
+            data-size="sm"
+            disabled={!actions.cancel}
+            aria-describedby={why ? "tudo-selwhy" : undefined}
+            onClick={onCancel}
+          >
+            <Ban size={16} aria-hidden="true" />
+            {t("tudo.selection.cancel")}
+          </button>
+          {why ? (
+            <span className="tudo-selwhy" id="tudo-selwhy">
+              {why}
+            </span>
+          ) : !anyAction ? (
+            <span className="tudo-selwhy">{t("tudo.selection.nothing")}</span>
+          ) : null}
+        </span>
+      ) : null}
+      <span className="tudo-spacer" />
+      <button type="button" className="tudo-btn" data-variant="ghost" data-size="sm" onClick={onDone}>
+        {t("tudo.selection.done")}
+      </button>
+    </div>
+  );
+}

@@ -17,6 +17,7 @@ import type * as AlertsCenterModule from "../components/alerts/AlertsCenter";
 import type * as InventoryCenterModule from "../components/inventory/InventoryCenter";
 import type * as MenuCenterModule from "../components/menu/MenuCenter";
 import type * as OrdersCenterModule from "../components/orders/OrdersCenter";
+import type * as TudoSectionModule from "../features/tudo/TudoSection";
 import type * as BrainCenterModule from "../components/brain/BrainCenter";
 import type * as MarketingWorkspaceModule from "../features/marketing/MarketingWorkspace";
 import type * as RoutesDeliveriesModule from "../components/delivery/RoutesDeliveries";
@@ -267,6 +268,14 @@ const OrdersCenter = retryableLazyComponent(() =>
   loadSectionModule<typeof OrdersCenterModule>("orders").then(
     ({ OrdersCenter }) => ({ default: OrdersCenter }),
   ),
+);
+// O texto da Tela de Tudo viaja DENTRO do chunk da secao (tudo-locale.ts),
+// e nao como parte do catalogo: cada parte nova paga dois carregadores na
+// entrada, que esta no teto de bytes.
+// Exportacao padrao (molde da CentralPrintStation): sem o `.then` de
+// adaptacao, um punhado de bytes a menos no painel que toda rota baixa.
+const TudoSection = retryableLazyComponent(() =>
+  loadSectionModule<typeof TudoSectionModule>("tudo"),
 );
 const CentralPrintStation = retryableLazyComponent(withLocalePart("centralPrint", () => import("../components/documents/CentralPrintStation")));
 // O vigia da nota fiscal: imprime o DANFE da conta fechada neste aparelho
@@ -1992,6 +2001,19 @@ export function OperationalDashboard() {
               onRemoteStateChange={reportOrdersRemoteState}
             />
           </>
+        );
+
+      case "tudo":
+        // As permissoes da Tela de Tudo sao decididas DENTRO do pacote dela,
+        // pelo mesmo manifesto (`section-access.js`): o objeto aqui custava
+        // bytes no caminho comum de toda rota.
+        return (
+          <TudoSection
+            accessContext={sectionAccessContext}
+            onOpenTable={focusTableInFloor}
+            onGoTo={setActiveSection}
+            onRemoteStateChange={reportRemoteState}
+          />
         );
 
       case "billing":

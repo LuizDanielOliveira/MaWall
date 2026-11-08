@@ -45,6 +45,13 @@ import { CENTRAL_PRINT_CHANGE_EVENT } from "../../lib/central-print-preference";
 import { PrintFeedWatchBadge } from "../documents/PrintFeedWatchBadge";
 import { NewDeliveryModal } from "../delivery/NewDeliveryModal";
 import { NewOrderIntakeModal } from "./NewOrderIntakeModal";
+
+/*
+ * A Tela de Tudo (07/11/2026) abre os MESMOS modais de novo pedido pelo modulo
+ * desta secao (`loadSectionModule("orders")`), sob demanda: assim eles seguem
+ * dentro do pacote de Pedidos, sem virar um pedaco compartilhado a mais.
+ */
+export { NewDeliveryModal, NewOrderIntakeModal };
 import { orderIsEditable } from "./order-edit";
 import { withoutCentralTaken } from "../../lib/central-print-grace";
 import { withOrderEditLocale } from "./order-edit-locale";

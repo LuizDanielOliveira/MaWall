@@ -34,6 +34,10 @@ const ptBR = {
       label: "Pedidos",
       desc: "Pedidos da filial",
     },
+    tudo: {
+      label: "Tela de Tudo",
+      desc: "Pedidos, entregas e mesas",
+    },
     billing: {
       label: "Conta",
       desc: "Fechamento externo",

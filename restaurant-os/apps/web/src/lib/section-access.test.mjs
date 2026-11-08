@@ -160,7 +160,7 @@ test("integration lazy route and every resource deny users without settings.view
 
 test("SECTION_ACCESS cobre exatamente as 22 rotas com contrato completo", () => {
   assert.deepEqual(Object.keys(SECTION_ACCESS), [...DASHBOARD_SECTION_IDS]);
-  assert.equal(Object.keys(SECTION_ACCESS).length, 22);
+  assert.equal(Object.keys(SECTION_ACCESS).length, 23);
 
   for (const section of DASHBOARD_SECTION_IDS) {
     const definition = SECTION_ACCESS[section];
