@@ -1,6 +1,5 @@
 import { useSectionPortalTarget } from "../../lib/section-portals";
 import {
-  Check,
   Printer,
   ReceiptText,
   Replace,
@@ -31,13 +30,10 @@ type DocumentPreviewModalProps = {
    */
   thermalPrimary?: boolean;
   /**
-   * O dialogo do sistema fechou e ninguem sabe se saiu papel. Enquanto isto e
-   * verdade a previa PERGUNTA, porque `afterprint` dispara igual em impressao
-   * e em cancelamento (ver `print-paper-confirmation.ts`).
+   * O dialogo do sistema esta aberto. Nada mais imprime ate ele fechar; quando
+   * fecha, a previa fecha sozinha (ver `print-paper-confirmation.ts`).
    */
-  askingForPaper?: boolean;
-  onConfirmPaper?: () => void;
-  onDenyPaper?: () => void;
+  printDialogOpen?: boolean;
   /**
    * Esquece o pareamento da impressora DESTE papel; ausente = documento sem
    * papel classificado ou aparelho sem WebSerial. E a unica saida do
@@ -74,9 +70,7 @@ export function DocumentPreviewModal({
   thermalState = "idle",
   thermalError = null,
   thermalPrimary = false,
-  askingForPaper = false,
-  onConfirmPaper,
-  onDenyPaper,
+  printDialogOpen = false,
   onForgetPrinter,
   printerForgotten = false,
   printerAmbiguity = 0,
@@ -93,7 +87,7 @@ export function DocumentPreviewModal({
   useDialogLifecycle(dialogRef, onClose);
 
   // O gesto de trocar a impressora do papel aparece onde o operador descobre
-  // o problema: junto do "Nao saiu" e junto da falha da termica.
+  // o problema: junto da falha da termica.
   const trocarImpressora = onForgetPrinter ? (
     <button
       type="button"
@@ -176,34 +170,6 @@ export function DocumentPreviewModal({
             {thermalError}
           </p>
         )}
-        {askingForPaper && (
-          <div className="doc-modal-paper-check no-print" role="status">
-            <strong>{t("documents.preview.paperQuestion")}</strong>
-            <div className="doc-modal-paper-actions">
-              <button
-                type="button"
-                className="doc-btn doc-btn-primary"
-                onClick={onConfirmPaper}
-                data-autofocus
-              >
-                <Check size={16} />
-                {t("documents.preview.paperYes")}
-              </button>
-              <button
-                type="button"
-                className="doc-btn doc-btn-ghost"
-                onClick={onDenyPaper}
-              >
-                {t("documents.preview.paperNo")}
-              </button>
-              {trocarImpressora}
-            </div>
-            <span className="doc-modal-paper-hint">
-              {t("documents.preview.paperHint")}
-            </span>
-          </div>
-        )}
-
         <footer className="doc-modal-toolbar no-print">
           {envelope && onPrintThermal && thermalPrimary && (
             <>
@@ -212,7 +178,7 @@ export function DocumentPreviewModal({
                 className="doc-btn doc-btn-primary"
                 onClick={onPrintThermal}
                 aria-busy={thermalState === "printing"}
-                disabled={askingForPaper || thermalState === "printing"}
+                disabled={printDialogOpen || thermalState === "printing"}
                 data-autofocus
               >
                 {reprint ? <RotateCcw size={16} /> : <Printer size={16} />}
@@ -229,7 +195,7 @@ export function DocumentPreviewModal({
                 type="button"
                 className="doc-btn doc-btn-ghost"
                 onClick={onPrint}
-                disabled={askingForPaper || thermalState === "printing"}
+                disabled={printDialogOpen || thermalState === "printing"}
               >
                 <ReceiptText size={16} />
                 {systemDialogLabel ?? t("documents.preview.systemDialog")}
@@ -241,7 +207,7 @@ export function DocumentPreviewModal({
               type="button"
               className="doc-btn doc-btn-primary"
               onClick={onPrint}
-              disabled={askingForPaper || thermalState === "printing"}
+              disabled={printDialogOpen || thermalState === "printing"}
               data-autofocus
             >
               {reprint ? <RotateCcw size={16} /> : <Printer size={16} />}
@@ -256,7 +222,7 @@ export function DocumentPreviewModal({
               className="doc-btn doc-btn-ghost"
               onClick={onPrintThermal}
               aria-busy={thermalState === "printing"}
-              disabled={askingForPaper || thermalState === "printing"}
+              disabled={printDialogOpen || thermalState === "printing"}
             >
               <ReceiptText size={16} />
               {thermalState === "printing"
@@ -268,7 +234,7 @@ export function DocumentPreviewModal({
                     : t("documents.preview.thermal")}
             </button>
           )}
-          {thermalState === "error" && !askingForPaper && trocarImpressora}
+          {thermalState === "error" && trocarImpressora}
           <button
             type="button"
             className="doc-btn doc-btn-ghost"

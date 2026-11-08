@@ -1,6 +1,6 @@
 import {
   AlarmClock, BadgePercent, Banknote, BellRing, CalendarClock, CalendarDays,
-  ChefHat, CircleCheck, Gift, Grid2X2, Landmark, LayoutGrid, LogIn, LogOut,
+  ChefHat, CircleCheck, Copy, Gift, Grid2X2, Landmark, LayoutGrid, LogIn, LogOut,
   Map, Package, PackageMinus, Percent, Printer, ReceiptText, RotateCcw,
   Shield, ShieldCheck, Sparkles, Table2, Timer, Wallet, XCircle,
   type LucideIcon,
@@ -19,7 +19,7 @@ const TASK_ICONS: Record<string, LucideIcon> = {
   bill: ReceiptText, cancellation: XCircle, deadlines: AlarmClock, flow: ChefHat,
   identification: CalendarDays, timing: CalendarClock, conflicts: CircleCheck,
   turnover: Sparkles, timers: Timer, visibility: LayoutGrid, grid: Grid2X2,
-  kitchen: ChefHat, bar: ReceiptText, access: ShieldCheck,
+  kitchen: ChefHat, bar: ReceiptText, copies: Copy, access: ShieldCheck,
 };
 export function branchTaskIcon(group: BranchGroupId, task: string): LucideIcon {
   return TASK_ICONS[task] ?? BRANCH_ICONS[group];

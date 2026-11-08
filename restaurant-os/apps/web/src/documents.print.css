@@ -98,7 +98,7 @@
 }
 
 .doc-modal-close:hover {
-  background: var(--ros-color-ivory-200, #f1f2f8);
+  background: var(--ros-surface-raised, #f1f2f8);
 }
 
 .doc-modal-scroll {
@@ -122,35 +122,6 @@
   color: #b4453d;
   font-weight: 600;
   text-align: center;
-}
-
-/*
- * "Saiu papel?" — a pergunta que separa TENTAR de IMPRIMIR.
- *
- * `window.print()` nao diz se saiu papel e `afterprint` dispara igual no
- * cancelamento; o unico que sabe e o operador. Esta faixa aparece entre a
- * previa e a barra de acoes DEPOIS do dialogo do sistema, e so o "Sim" grava o
- * carimbo permanente de comanda impressa.
- */
-.doc-modal-paper-check {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 18px;
-  border-top: 1px solid var(--ros-border, #e6e8f2);
-  background: var(--ros-surface-2, #f6f7fb);
-}
-
-.doc-modal-paper-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.doc-modal-paper-hint {
-  font-size: 0.75rem;
-  color: var(--ros-text-muted, #6b7280);
 }
 
 .doc-modal-toolbar {
@@ -191,25 +162,26 @@
 }
 
 .doc-btn-ghost:hover {
-  background: var(--ros-color-ivory-200, #f1f2f8);
+  background: var(--ros-surface-raised, #f1f2f8);
 }
 
 /* Duas termicas do mesmo modelo: o aviso explica POR QUE o seletor do
    navegador abriu sozinho. Sem ele, o operador ve um dialogo do nada e conclui
    que o sistema quebrou. */
 /* "Ja saiu na termica as 19:47": a mesma faixa de aviso, para quem abre a
-   previa depois da Central imprimir nao achar que nada saiu. */
+   previa depois da Central imprimir nao achar que nada saiu. As cores sao as
+   de aviso do tema: o ambar claro fixo virava um bloco claro no tema escuro. */
 .doc-modal-printer-ambiguous,
 .doc-modal-thermal-note {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin: 0 18px 12px;
+  margin: 12px 18px 0;
   padding: 10px 12px;
-  border: 1px solid var(--ros-color-amber-300, #f0c86a);
+  border: 1px solid var(--ros-warning, #f0c86a);
   border-radius: 8px;
-  background: var(--ros-color-amber-50, #fdf6e3);
-  color: var(--ros-color-ink-700, #3f3a2f);
+  background: var(--ros-warning-soft, #fdf6e3);
+  color: var(--ros-text, #3f3a2f);
   font-size: 0.75rem;
   line-height: 1.45;
 }

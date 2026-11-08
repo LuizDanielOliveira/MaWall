@@ -161,6 +161,11 @@ export const branchExampleLabels = {
     disabled: "Impressão desativada para este destino.",
     automatic: "O envio do pedido dispara a impressão automaticamente.",
     manual: "O envio do pedido não dispara impressão automática.",
+    courier: "Entrega · via do entregador",
+    copies:
+      "Cada comanda sai {{tickets}}× e, na entrega, {{couriers}}× via do entregador.",
+    copiesNoCourier:
+      "Cada comanda sai {{tickets}}× e a via do entregador não sai.",
     noDeviceClaim:
       "Esta prévia não envia impressão nem confirma conexão com uma impressora.",
   },

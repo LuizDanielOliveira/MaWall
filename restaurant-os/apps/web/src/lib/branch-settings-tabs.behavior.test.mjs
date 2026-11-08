@@ -74,7 +74,7 @@ function baseSettings() {
         field.type === "toggle"
           ? false
           : field.type === "number"
-            ? Math.max(field.min ?? 0, 10)
+            ? Math.min(field.max ?? Infinity, Math.max(field.min ?? 0, 10))
             : (field.options?.[0]?.value ?? ""),
       ]),
     ),
@@ -172,7 +172,7 @@ async function open(group = "financial", options = {}) {
   };
 }
 
-test("all 51 existing fields appear exactly once and coupled rules belong to one task", () => {
+test("all 53 existing fields appear exactly once and coupled rules belong to one task", () => {
   let count = 0;
   for (const group of settingGroups.filter((item) => item.id !== "general")) {
     const tasks = model.tasksFor(group);
@@ -194,7 +194,7 @@ test("all 51 existing fields appear exactly once and coupled rules belong to one
         rule.id,
       );
   }
-  assert.equal(count, 51);
+  assert.equal(count, 53);
   for (const locale of ["pt-BR", "en-US"]) {
     const catalog = loadComponent(
       `i18n/locales/parts/${locale}.settings-branches.ts`,

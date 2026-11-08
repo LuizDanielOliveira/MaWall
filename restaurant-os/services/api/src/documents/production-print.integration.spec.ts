@@ -461,6 +461,124 @@ describe('Production printing durable handoff on PostgreSQL', () => {
   );
 
   ti(
+    'a primeira impressao sai com as vias da filial; a reimpressao sai com uma',
+    async () => {
+      const papers = (base64: string) => {
+        const text = Buffer.from(base64, 'base64').toString('latin1');
+        return { cuts: text.split('\x1dVB\x00').length - 1, text };
+      };
+      await prisma.branchSettings.updateMany({
+        where: { tenantId, branchId },
+        data: { autoPrintTicketCopies: 2, autoPrintCourierCopies: 0 },
+      });
+      try {
+        const { ticket } = await createTicket();
+        const claim = await printing.claim(
+          actor(),
+          ticket.id,
+          'KITCHEN',
+          device(),
+        );
+        if (!('payload' in claim)) throw new Error('claim esperado');
+        const first = papers(claim.payload.base64);
+        expect(first.cuts).toBe(2);
+        expect(first.text).toContain('VIA 1 DE 2');
+        expect(first.text).toContain('VIA 2 DE 2');
+        expect(claim.payload.byteLength).toBe(
+          Buffer.from(claim.payload.base64, 'base64').length,
+        );
+
+        await prisma.productionPrintDispatch.updateMany({
+          where: { tenantId, branchId, ticketId: ticket.id },
+          data: { claimedAt: new Date(Date.now() - 86_400_000) },
+        });
+        const again = await printing.reprint(actor(), ticket.id, 'KITCHEN', {
+          ...device(),
+          requestId: randomUUID(),
+          acknowledgeDuplicateRisk: true,
+          expectedAttempt: 1,
+          reason: 'Papel nao saiu',
+        });
+        if (!('payload' in again)) throw new Error('reimpressao esperada');
+        const reprinted = papers(again.payload.base64);
+        expect(reprinted.cuts).toBe(1);
+        expect(reprinted.text).not.toContain('DE 2');
+        expect(reprinted.text).toContain('REIMPRESSAO');
+      } finally {
+        await prisma.branchSettings.updateMany({
+          where: { tenantId, branchId },
+          data: { autoPrintTicketCopies: 1, autoPrintCourierCopies: 1 },
+        });
+      }
+    },
+  );
+
+  ti(
+    'a automatica que falhou antes do papel sai de novo com as vias da filial, sem aviso de reimpressao',
+    async () => {
+      const papers = (base64: string) => {
+        const text = Buffer.from(base64, 'base64').toString('latin1');
+        return { cuts: text.split('\x1dVB\x00').length - 1, text };
+      };
+      await prisma.branchSettings.updateMany({
+        where: { tenantId, branchId },
+        data: { autoPrintTicketCopies: 2, autoPrintCourierCopies: 0 },
+      });
+      try {
+        const { ticket } = await createTicket();
+        const claim = await printing.claim(
+          actor(),
+          ticket.id,
+          'KITCHEN',
+          device(),
+        );
+        if (!('claimToken' in claim)) throw new Error('Missing grant');
+        await printing.result(actor(), ticket.id, 'KITCHEN', {
+          deviceId: device().deviceId,
+          claimToken: claim.claimToken,
+          outcome: 'FAILED',
+          failureCode: 'LOCAL_QUEUE_BLOCKED',
+        });
+        const again = await printing.reprint(actor(), ticket.id, 'KITCHEN', {
+          ...device(),
+          requestId: randomUUID(),
+          acknowledgeDuplicateRisk: true,
+          expectedAttempt: 1,
+          reason: 'Fila do Windows liberada',
+        });
+        if (!('payload' in again)) throw new Error('reimpressao esperada');
+        const retried = papers(again.payload.base64);
+        expect(retried.cuts).toBe(2);
+        expect(retried.text).toContain('VIA 2 DE 2');
+        expect(retried.text).not.toContain('REIMPRESSAO');
+
+        // Agora algo saiu (ou pode ter saido): reimprimir e uma de cada.
+        await printing.result(actor(), ticket.id, 'KITCHEN', {
+          deviceId: device().deviceId,
+          claimToken: again.claimToken,
+          outcome: 'SUBMITTED',
+        });
+        const third = await printing.reprint(actor(), ticket.id, 'KITCHEN', {
+          ...device(),
+          requestId: randomUUID(),
+          acknowledgeDuplicateRisk: true,
+          expectedAttempt: 2,
+          reason: 'Papel rasgou na saida',
+        });
+        if (!('payload' in third)) throw new Error('reimpressao esperada');
+        const single = papers(third.payload.base64);
+        expect(single.cuts).toBe(1);
+        expect(single.text).toContain('REIMPRESSAO');
+      } finally {
+        await prisma.branchSettings.updateMany({
+          where: { tenantId, branchId },
+          data: { autoPrintTicketCopies: 1, autoPrintCourierCopies: 1 },
+        });
+      }
+    },
+  );
+
+  ti(
     'central feed recovers unclaimed internal waiter tickets older than fifteen minutes and excludes reserved tickets',
     async () => {
       const { ticket } = await createTicket();

@@ -465,7 +465,11 @@ test("only ONE preview at a time, and the stamp comes AFTER the preview", () => 
     printButton,
     /onClosed\?: \(resultado: \{ impresso: boolean \}\)/,
   );
-  assert.match(printButton, /onClosed\?\.\(\{ impresso: printedOnce \}\)/);
+  // Desde 07/11/2026 o fechamento passa por `closePreview`: o Fechar leva
+  // `printedOnce` (fechar sem imprimir deixa o pedido na fila) e o fim da
+  // impressao leva `true`, sempre pela versao mais nova de `onClosed`.
+  assert.match(printButton, /closePreview\(printedOnce\);/);
+  assert.match(printButton, /onClosedRef\.current\?\.\(\{ impresso \}\)/);
 
   // Dedupe por id de PEDIDO, persistido no proprio aparelho — e carimbado
   // DEPOIS de a previa fechar. O carimbo no enfileiramento era gravado no
