@@ -71,7 +71,7 @@ import {
   DirectOrderService,
   type PanelPaymentIntentInput,
 } from '../orders/direct-order.service';
-import { doorPaymentMethodOf } from '../public-store/payment-intent';
+import { doorPaymentMethodOf } from './door-payment-method';
 import { BillsService } from '../bills/bills.service';
 import {
   recordCustodyInWithin,

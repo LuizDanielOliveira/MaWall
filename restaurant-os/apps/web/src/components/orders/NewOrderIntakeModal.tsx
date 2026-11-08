@@ -352,7 +352,7 @@ export function NewOrderIntakeModal({
                     }
                   />
                 </label>
-                <div className="ndl-full">
+                <div className="ndl-payment">
                   <Suspense fallback={null}>
                     <PaymentIntentField
                       value={payment}

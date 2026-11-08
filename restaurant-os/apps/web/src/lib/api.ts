@@ -3628,10 +3628,6 @@ export type OperationalFlags = {
   requireDiscountReason: boolean;
   allowPartialPayments: boolean;
   allowOverpayment: boolean;
-  /** Teto de troco por pedido (link e pedido do painel). */
-  publicOrderMaxChangeCents?: number;
-  /** A filial recebe vale-refeicao na maquininha. */
-  publicOrderAcceptsVoucher?: boolean;
   requireOpenCashRegisterForPayments: boolean;
   blockBillRequestWithPendingProduction: boolean;
   allowNewOrdersAfterBillRequested: boolean;

@@ -161,14 +161,11 @@ describe('loadTicketCharge', () => {
       ['VOUCHER_ON_DELIVERY', 'VOUCHER'],
     ] as const) {
       const c = full(
-        await charge(
-          reader({ bill: bill([['i1', 'Pizza', 1, 7000]]) }),
-          {
-            ...order(OrderOrigin.INTERNAL, OrderChannel.TAKEAWAY),
-            paymentIntent: intent,
-            cashTenderedCents: null,
-          } as never,
-        ),
+        await charge(reader({ bill: bill([['i1', 'Pizza', 1, 7000]]) }), {
+          ...order(OrderOrigin.INTERNAL, OrderChannel.TAKEAWAY),
+          paymentIntent: intent,
+          cashTenderedCents: null,
+        } as never),
       );
       expect(c).toMatchObject({
         status: 'TO_CHARGE',

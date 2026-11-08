@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { OrderChannel, PublicOrderPaymentIntent } from '@prisma/client';
 import { resolvePanelPaymentIntent } from './direct-order.service';
-import { doorPaymentMethodOf } from '../public-store/payment-intent';
+import { doorPaymentMethodOf } from '../delivery/door-payment-method';
 
 /*
  * A FORMA DE PAGAMENTO DO PEDIDO FEITO NO PAINEL (07/11/2026). O dono: "em

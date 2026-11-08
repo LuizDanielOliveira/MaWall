@@ -138,7 +138,10 @@ export function resolvePanelPaymentIntent(
     locale: string;
     currency: string;
   },
-): { paymentIntent: PublicOrderPaymentIntent; cashTenderedCents: number | null } {
+): {
+  paymentIntent: PublicOrderPaymentIntent;
+  cashTenderedCents: number | null;
+} {
   if (
     !(PANEL_PAYMENT_INTENTS as readonly PublicOrderPaymentIntent[]).includes(
       input.paymentIntent,

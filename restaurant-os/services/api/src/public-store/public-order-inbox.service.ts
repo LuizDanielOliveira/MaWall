@@ -52,7 +52,7 @@ import { RoutingProvider } from '../delivery/routing-provider';
 import { preparationStartsInFuture } from '../integrations/channel-order-materializer';
 import { CouponsService } from '../coupons/coupons.service';
 import { DirectOrderService } from '../orders/direct-order.service';
-import { doorPaymentMethodOf } from './payment-intent';
+import { doorPaymentMethodOf } from '../delivery/door-payment-method';
 import { OrdersService } from '../orders/orders.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { PaymentChargesService } from '../payments/payment-charges.service';
@@ -145,7 +145,7 @@ const LIMITE_REINCIDENCIA_AUTOMATICA = 3;
 function metodoDeEntrega(
   intencao: PublicOrderPaymentIntent | null,
 ): PaymentMethod | null {
-  // A regra mora em `payment-intent.ts` porque a entrega do painel usa a mesma.
+  // A regra mora em `delivery/door-payment-method.ts`: a entrega do painel usa a mesma.
   return doorPaymentMethodOf(intencao);
 }
 
