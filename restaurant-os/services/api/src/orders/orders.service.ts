@@ -3827,11 +3827,15 @@ export class OrdersService {
       }
     }
 
+    // 07/11/2026: grupo `MAX_OF_SELECTED` fora do montador explicito tambem
+    // cobra so o mais caro — sem esta condicao a mesa somava os sabores de
+    // qualquer meia a meia que nao fosse `HALF_AND_HALF` com papeis.
     if (
-      builderKind === 'HALF_AND_HALF' &&
-      activeGroups.some(
-        (group) => group.builderRole && group.builderRole !== 'STANDARD',
-      )
+      activeGroups.some((group) => group.pricingMode === 'MAX_OF_SELECTED') ||
+      (builderKind === 'HALF_AND_HALF' &&
+        activeGroups.some(
+          (group) => group.builderRole && group.builderRole !== 'STANDARD',
+        ))
     ) {
       const resolution = resolveModifiers({
         productName: '',
