@@ -1707,6 +1707,15 @@ const enUSSettings = {
           description:
             "Automatically opens the bar document when a new ticket is sent.",
         },
+        autoPrintTicketCopies: {
+          label: "Copies of each ticket",
+          description: "How many times each ticket prints when it prints on its own.",
+        },
+        autoPrintCourierCopies: {
+          label: "Courier copies",
+          description:
+            "How many courier slips the automatic print adds to a delivery. 0 = none.",
+        },
         enableOperationalAlerts: {
           label: "Enable operational alerts",
           description:

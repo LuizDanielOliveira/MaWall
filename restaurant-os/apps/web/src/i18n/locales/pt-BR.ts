@@ -3369,6 +3369,15 @@ const ptBR = {
   operatorErrors: {
     codes: {
       /*
+       * 07/11/2026: a politica de producao do iFood recusa ANTES de chamar o
+       * parceiro. Ate esta data virava 500 e a tela dizia "servico
+       * indisponivel", mandando o operador tentar de novo o que nunca passa.
+       */
+      IFOOD_PRODUCTION_GRANT_REQUIRED:
+        "Este módulo do iFood não está autorizado para esta loja. Autorize-o em Autorizações iFood.",
+      IFOOD_PRODUCTION_DISABLED:
+        "Este módulo do iFood está desligado no MaWall para esta loja.",
+      /*
        * TRANSPORTE DE SESSAO: cinco recusas do `CsrfOriginGuard` que NAO sao
        * de autoridade.
        *
@@ -4066,11 +4075,6 @@ const ptBR = {
       nativeFailedHint: "Abra MaWall > Dispositivos para conferir.",
       nativeBlocked:
         "Este documento não foi enviado. Confira a tentativa anterior com resultado incerto em MaWall > Dispositivos antes de imprimir novamente.",
-      paperQuestion: "A comanda saiu no papel?",
-      paperYes: "Sim, saiu",
-      paperNo: "Não saiu",
-      paperHint:
-        "Só marcamos como impressa depois da sua confirmação. Se não saiu, ela continua na fila de impressão automática.",
       forgetPrinter: "Trocar impressora deste papel",
       forgetPrinterDone: "Impressora esquecida — a próxima vai perguntar",
       printerAmbiguous_one:

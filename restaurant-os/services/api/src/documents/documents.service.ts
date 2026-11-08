@@ -37,6 +37,7 @@ import { PrintLogDto } from './dto/print-log.dto';
 import { ticketItemLayout } from './ticket-item-layout';
 import { buildOrderReceipt } from './order-receipt';
 import { loadCourierSlip } from './courier-slip';
+import { SINGLE_COPIES, type PrintCopies } from '../printing/escpos-documents';
 import { alignCourierWithCharge, loadTicketCharge } from './ticket-charge';
 import { changeWords } from '../printing/escpos-documents';
 import type {
@@ -992,6 +993,23 @@ export class DocumentsService {
       branch,
       data,
     );
+  }
+
+  /**
+   * Vias da impressao automatica da filial (Configuracoes > Impressao), para
+   * a comanda que a fila do navegador manda a termica sozinha. Sem linha de
+   * configuracao, uma de cada.
+   */
+  async autoPrintCopies(user: JwtPayload): Promise<PrintCopies> {
+    const settings = await this.prisma.branchSettings.findFirst({
+      where: { tenantId: user.tenantId, branchId: this.getBranchId(user) },
+      select: { autoPrintTicketCopies: true, autoPrintCourierCopies: true },
+    });
+    if (!settings) return SINGLE_COPIES;
+    return {
+      ticket: settings.autoPrintTicketCopies,
+      courier: settings.autoPrintCourierCopies,
+    };
   }
 
   // ---- Auditoria de impressão -------------------------------------------

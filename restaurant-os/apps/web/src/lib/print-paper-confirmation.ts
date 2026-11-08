@@ -1,28 +1,22 @@
 /**
- * "SAIU PAPEL?" — a maquina de estados que separa TENTAR de IMPRIMIR.
+ * IMPRIMIR PELA JANELA DO SISTEMA, SEM INTERROGATORIO.
  *
- * O DEFEITO QUE ELA FECHA (02/09/2026). `PrintButton.handlePrint` gravava a
- * auditoria `document.printed` e ligava `printedOnce` ANTES de chamar
- * `window.print()`. Nada depois disso conferia coisa alguma: o listener de
- * `afterprint` so tirava uma classe de CSS. E `printedOnce` e a ENTRADA de
- * `podeCarimbarImpressao` (channel-auto-print.js), que grava carimbo
- * PERMANENTE de "esta comanda ja saiu NESTE aparelho" e derruba o claim.
+ * De 02/09 a 07/11/2026 a previa perguntava "A comanda saiu no papel?" depois
+ * de todo dialogo do sistema, e a pergunta SEGURAVA a previa: Fechar, X e Esc
+ * nao respondiam ate alguem clicar "Sim, saiu". No tema escuro a faixa ainda
+ * saia branca (a cor dela, `--ros-surface-2`, nao existe no tema e caia no
+ * branco do fallback), com o "Nao saiu" e a explicacao em letra clara sobre o
+ * branco. O dono chamou de modal bugado: a cada comanda automatica, a mesma
+ * pergunta numa faixa branca.
  *
- * Resultado: cancelar no dialogo do sistema, impressora offline e papel
- * acabado produziam o mesmo carimbo que uma comanda impressa. O pedido saia da
- * fila de auto-print para sempre — o modo de falha que o proprio docblock de
- * `channel-auto-print.js` diz ter fechado, alcancavel de novo pelo caminho
- * "clicou Imprimir e cancelou".
+ * DECISAO DO DONO (07/11/2026): o dialogo do sistema fechou, a impressao conta
+ * como feita e a previa fecha sozinha. `afterprint` dispara tambem no
+ * cancelamento; quem cancela de proposito fechou a comanda, e se o papel nao
+ * saiu o botao Imprimir do cartao (Cozinha, Bar, Pedidos) imprime de novo.
  *
- * POR QUE `afterprint` NAO BASTA. Ele dispara TAMBEM no cancelamento: a
- * especificacao nao distingue "imprimiu" de "fechou o dialogo". Entao ele e
- * usado aqui como GATILHO DA PERGUNTA, nunca como resposta. Quem responde e o
- * operador, que e a unica testemunha do papel.
- *
- * FAIL-CLOSED: qualquer desfecho que nao seja um "sim" explicito deixa
- * `printedOnce` falso. Fechar a previa sem responder, responder "nao saiu" ou
- * abandonar a aba resultam em NENHUM carimbo permanente — e o claim expira e
- * devolve o pedido a fila, que e o caminho de recuperacao ja desenhado.
+ * O que continua valendo: um `afterprint` avulso (Ctrl+P do operador,
+ * extensao, atalho do sistema) nao conta como impressao de um documento que
+ * este botao nao mandou imprimir, e o clique em Imprimir sozinho nao e papel.
  */
 
 export type PrintStage =
@@ -30,19 +24,10 @@ export type PrintStage =
   | "idle"
   /** `window.print()` chamado; o dialogo do sistema esta na tela. */
   | "dialog"
-  /** `afterprint` chegou: dialogo fechado, desfecho DESCONHECIDO. */
-  | "asking"
-  /** O operador confirmou que o papel saiu. */
-  | "confirmed"
-  /** O operador disse que nao saiu. */
-  | "denied";
+  /** O dialogo deste botao fechou: a impressao conta como feita. */
+  | "printed";
 
-export type PrintEvent =
-  | "print-requested"
-  | "afterprint"
-  | "paper-confirmed"
-  | "paper-denied"
-  | "preview-closed";
+export type PrintEvent = "print-requested" | "afterprint" | "preview-closed";
 
 export function nextPrintStage(
   stage: PrintStage,
@@ -52,34 +37,20 @@ export function nextPrintStage(
     case "print-requested":
       return "dialog";
     case "afterprint":
-      // So o dialogo em voo vira pergunta. Um `afterprint` avulso (Ctrl+P do
-      // proprio operador, extensao, atalho do sistema) nao pode inventar uma
-      // pergunta sobre um documento que este botao nao mandou imprimir.
-      return stage === "dialog" ? "asking" : stage;
-    case "paper-confirmed":
-      return stage === "asking" ? "confirmed" : stage;
-    case "paper-denied":
-      return stage === "asking" ? "denied" : stage;
+      return stage === "dialog" ? "printed" : stage;
     case "preview-closed":
-      // A PERGUNTA SEGURA A PREVIA (03/09/2026). Ate esta data fechar a previa
-      // com a pergunta na tela devolvia o estagio a ocioso: a pergunta sumia
-      // sem resposta, nenhum carimbo nascia (fail-closed, correto) e o claim
-      // expirava reoferecendo a MESMA comanda — o operador via a mesma folha
-      // de novo sem entender por que. Quem responde e a unica testemunha do
-      // papel, entao a pergunta so sai da tela respondida; fechar em qualquer
-      // outro estagio continua devolvendo a ocioso.
-      return stage === "asking" ? "asking" : "idle";
+      return "idle";
     default:
       return stage;
   }
 }
 
-/** O unico estado que autoriza o carimbo permanente e a auditoria de papel. */
-export function paperConfirmed(stage: PrintStage): boolean {
-  return stage === "confirmed";
+/** O dialogo do sistema esta aberto: nada mais imprime ate ele fechar. */
+export function printDialogOpen(stage: PrintStage): boolean {
+  return stage === "dialog";
 }
 
-/** A previa mostra a pergunta enquanto o desfecho e desconhecido. */
-export function shouldAskForPaper(stage: PrintStage): boolean {
-  return stage === "asking";
+/** O unico estado que autoriza o carimbo de impressa e a auditoria. */
+export function printFinished(stage: PrintStage): boolean {
+  return stage === "printed";
 }

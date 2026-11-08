@@ -3685,6 +3685,9 @@ export type BranchSettings = {
   printCustomerBill: boolean;
   autoPrintKitchenOnOrderSent: boolean;
   autoPrintBarOnOrderSent: boolean;
+  /** Vias da impressao automatica: comandas (1-5) e via do entregador (0-5). */
+  autoPrintTicketCopies: number;
+  autoPrintCourierCopies: number;
   showTableTimers: boolean;
   showReservationBadgesOnMap: boolean;
   showCustomerNameOnOccupiedTable: boolean;
@@ -14275,9 +14278,11 @@ export const api = {
     },
 
     // M4: bytes ESC/POS do mesmo documento, para impressao termica direta.
-    escpos(token: string, path: string) {
+    /** `vias: "auto"`: comanda com as vias da impressao automatica da filial. */
+    escpos(token: string, path: string, query?: { vias: "auto" }) {
       return apiFetch<EscPosDocumentPayload>(`/documents/${path}/escpos`, {
         token,
+        query,
       });
     },
 

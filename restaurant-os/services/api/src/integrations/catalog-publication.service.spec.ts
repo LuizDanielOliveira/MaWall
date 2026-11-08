@@ -16,6 +16,7 @@ import {
   ITEM_PUBLISH_CONCURRENCY,
 } from './catalog-publication.service';
 import { IntegrationAdapterError } from './contracts/integration-adapter';
+import { IfoodProductionDenied } from './ifood-production-policy';
 import type { CommandOutcome } from './provider-command-journal';
 import type { buildItemUpsertPayload } from './catalog-publication';
 import * as publicationCommands from './catalog-publication-command';
@@ -775,6 +776,23 @@ describe('CatalogPublicationService', () => {
       expect(error.getResponse()).toMatchObject({
         code: 'IFOOD_CATALOG_UNREADABLE',
         message: 'Leitura do catalogo recusada com HTTP 403.',
+      });
+    });
+
+    it('sem grant do modulo, a recusa da politica de producao e 403 com o codigo, nunca 500', async () => {
+      // 07/11/2026: a Caserita abriu o cardapio sem grant de CATALOG e a tela
+      // dizia "servico indisponivel". Nada saiu para o iFood.
+      const h = buildHarness({ products: [product()] });
+      h.adapter.fetchPartnerCatalog.mockRejectedValue(
+        new IfoodProductionDenied('IFOOD_PRODUCTION_GRANT_REQUIRED'),
+      );
+
+      const error = await refusal(h.service.preview(USER, PUBLIC_ID));
+
+      expect(error.getStatus()).toBe(403);
+      expect(error.getResponse()).toMatchObject({
+        code: 'IFOOD_PRODUCTION_GRANT_REQUIRED',
+        retryable: false,
       });
     });
 

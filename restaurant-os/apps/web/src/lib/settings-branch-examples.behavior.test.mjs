@@ -30,7 +30,7 @@ function baseline() {
           field.type === "toggle"
             ? false
             : field.type === "number"
-              ? Math.max(field.min ?? 0, 10)
+              ? Math.min(field.max ?? Infinity, Math.max(field.min ?? 0, 10))
               : field.options[0].value,
         ]),
       ),
@@ -77,7 +77,7 @@ async function scene(group, props = {}, values = {}, locale = "pt-BR") {
 }
 
 for (const locale of ["pt-BR", "en-US"]) {
-  test(`as 26 tarefas possuem exemplo resolvido em ${locale}, sem operacao nem rascunho por abrir`, async () => {
+  test(`as 27 tarefas possuem exemplo resolvido em ${locale}, sem operacao nem rascunho por abrir`, async () => {
     for (const [group, tasks] of Object.entries(BRANCH_TASKS)) {
       for (const task of tasks) {
         const view = await scene(group, { task: task.id }, {}, locale);
@@ -103,6 +103,38 @@ for (const locale of ["pt-BR", "en-US"]) {
     }
   });
 }
+
+test("vias da impressao automatica: uma folha por via, comandas antes das vias do entregador", async () => {
+  const view = await scene(
+    "print",
+    { task: "copies" },
+    { autoPrintTicketCopies: 2, autoPrintCourierCopies: 1 },
+  );
+  try {
+    const papers = [...view.element.querySelectorAll(".bex-copies__paper")];
+    assert.deepEqual(
+      papers.map((paper) => paper.getAttribute("data-courier")),
+      ["false", "false", "true"],
+    );
+    assert.equal(view.element.querySelector(".bex-invalid"), null);
+    assert.match(view.element.textContent, /2×/);
+    assert.match(view.element.textContent, /1×/);
+  } finally {
+    await view.unmount();
+  }
+  const none = await scene(
+    "print",
+    { task: "copies" },
+    { autoPrintTicketCopies: 1, autoPrintCourierCopies: 0 },
+  );
+  try {
+    assert.equal(none.element.querySelectorAll(".bex-copies__paper").length, 1);
+    assert.equal(none.element.querySelector('[data-courier="true"]'), null);
+    assert.doesNotMatch(none.element.textContent, /0×/);
+  } finally {
+    await none.unmount();
+  }
+});
 
 test("overview usa servico salvo; somente compacto aplica o draft recebido", async () => {
   const view = await scene("financial", { draft: { serviceFeePercent: 12 } });

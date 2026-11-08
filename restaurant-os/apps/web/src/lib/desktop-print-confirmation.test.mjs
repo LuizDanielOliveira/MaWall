@@ -22,8 +22,9 @@ const { PrintButton } = loadComponent("components/documents/PrintButton.tsx", {
   "../../lib/api": {
     api: {
       documents: {
-        escpos: async () => {
+        escpos: async (_token, path, query) => {
           active.payloadRequests++;
+          (active.escposCalls ??= []).push([path, query ?? null]);
           return { base64: "QQ==" };
         },
         logPrint: async (_token, entry) => {
@@ -88,9 +89,11 @@ const button = (label) =>
   [...document.querySelectorAll("button")].find(
     (element) => element.textContent === label,
   );
-const paperQuestion = () => document.querySelector(".doc-modal-paper-check");
+/** A previa fecha sozinha um instante depois de a termica aceitar. */
+const afterThermalBeat = () =>
+  act(async () => new Promise((resolve) => setTimeout(resolve, 950)));
 
-async function setup(t, submit) {
+async function setup(t, submit, extraProps = {}) {
   active = {
     audit: [],
     closed: [],
@@ -140,7 +143,7 @@ async function setup(t, submit) {
       },
     },
   };
-  const ui = await mount(PrintButton, {
+  const props = {
     load: async () => ({
       type: "kitchen_ticket",
       title: "Comanda de teste",
@@ -150,7 +153,9 @@ async function setup(t, submit) {
     reference: { type: "order", id: "fixture-order" },
     escposPath: "kitchen-ticket/fixture-order",
     onClosed: (result) => state.closed.push(result),
-  });
+    ...extraProps,
+  };
+  const ui = await mount(PrintButton, props);
   t.after(async () => {
     await ui.unmount();
     window.mawallDesktop = previousBridge;
@@ -161,12 +166,14 @@ async function setup(t, submit) {
     else delete globalThis.localStorage;
     window.localStorage.clear();
   });
-  await click(ui.element.querySelector(".doc-print-btn"));
+  if (!extraProps.autoOpen)
+    await click(ui.element.querySelector(".doc-print-btn"));
+  else await act(async () => {});
   assert.deepEqual(state.audit, ["document.previewed"]);
-  return { ui, state };
+  return { ui, state, props };
 }
 
-test("native submission only becomes printed after explicit paper confirmation", async (t) => {
+test("no Desktop, o Windows aceitou: conta como impresso e a previa fecha sozinha, sem perguntar do papel", async (t) => {
   const submission = deferred();
   const { state } = await setup(t, () => submission.promise);
   // No desktop, "Imprimir" e o envio direto a termica (sem janela do Windows).
@@ -187,44 +194,97 @@ test("native submission only becomes printed after explicit paper confirmation",
       duplicate: false,
     }),
   );
-  assert.ok(paperQuestion());
-  assert.deepEqual(state.audit, ["document.previewed"]);
-  assert.deepEqual(state.closed, []);
-  assert.equal(button("documents.preview.print").disabled, true);
-  assert.equal(button("documents.preview.systemDialog").disabled, true);
-  await click(button("documents.preview.print"));
-  await click(document.querySelector(".doc-modal-close"));
-  assert.ok(
-    paperQuestion(),
-    "closing does not dismiss an unanswered paper question",
-  );
-  assert.equal(state.sends.length, 1);
-  assert.deepEqual(state.closed, []);
-  await click(button("documents.preview.paperYes"));
   assert.deepEqual(state.audit, ["document.previewed", "document.printed"]);
-  assert.equal(paperQuestion(), null);
-  await click(document.querySelector(".doc-modal-close"));
+  assert.equal(document.querySelector(".doc-modal-paper-check"), null);
+  await afterThermalBeat();
   assert.deepEqual(state.closed, [{ impresso: true }]);
+  assert.equal(state.sends.length, 1);
   assert.deepEqual(state.serial, []);
+  // Pedido feito a mao: uma via de cada (sem `vias=auto`).
+  assert.deepEqual(state.escposCalls, [["kitchen-ticket/fixture-order", null]]);
 });
 
-test("uncertain native submission asks about paper without an automatic resend", async (t) => {
+test("a comanda que abriu sozinha pede as vias da impressao automatica", async (t) => {
+  const { state } = await setup(
+    t,
+    async () => ({ attemptId: "auto-1", status: "submitted", duplicate: false }),
+    { autoOpen: true },
+  );
+  await click(button("documents.preview.print"));
+  assert.deepEqual(state.escposCalls, [
+    ["kitchen-ticket/fixture-order", { vias: "auto" }],
+  ]);
+  await afterThermalBeat();
+  assert.deepEqual(state.closed, [{ impresso: true }]);
+});
+
+/*
+ * Na Cozinha e no Bar o `autoOpen` so vale enquanto a comanda e "recente"
+ * (5 s). A previa que abriu sozinha continua sendo automatica depois disso, e
+ * a que o operador abre pelo botao nunca e.
+ */
+test("as vias seguem a previa que abriu sozinha, mesmo depois de o sinal da Cozinha apagar", async (t) => {
+  const { ui, state, props } = await setup(
+    t,
+    async () => ({ attemptId: "auto-2", status: "submitted", duplicate: false }),
+    { autoOpen: true },
+  );
+  await ui.render({ ...props, autoOpen: false });
+  await click(button("documents.preview.print"));
+  assert.deepEqual(state.escposCalls, [
+    ["kitchen-ticket/fixture-order", { vias: "auto" }],
+  ]);
+  await afterThermalBeat();
+  assert.deepEqual(state.closed, [{ impresso: true }]);
+
+  // Aberta de novo pelo botao do cartao (depois da saida da anterior): uma
+  // de cada.
+  await afterThermalBeat();
+  await click(ui.element.querySelector(".doc-print-btn"));
+  await click(button("documents.preview.print"));
+  assert.deepEqual(state.escposCalls[1], ["kitchen-ticket/fixture-order", null]);
+});
+
+test("o fechamento sozinho nao corta um envio novo pedido no mesmo instante", async (t) => {
+  const segundo = deferred();
+  let envios = 0;
+  const { state } = await setup(t, () => {
+    envios += 1;
+    return envios === 1
+      ? { attemptId: "first", status: "submitted", duplicate: false }
+      : segundo.promise;
+  });
+  await click(button("documents.preview.print"));
+  // Dentro dos 900 ms, o operador pede outro envio.
+  await click(button("documents.preview.reprint"));
+  await afterThermalBeat();
+  assert.deepEqual(state.closed, [], "o envio novo ainda esta no ar");
+  await act(async () =>
+    segundo.resolve({ attemptId: "second", status: "submitted", duplicate: false }),
+  );
+  await afterThermalBeat();
+  assert.deepEqual(state.closed, [{ impresso: true }]);
+  assert.equal(state.sends.length, 2);
+});
+
+test("envio incerto avisa para conferir o papel, nao reenvia sozinho e nao conta como impresso", async (t) => {
   const { state } = await setup(t, async () => ({
     attemptId: "uncertain-1",
     status: "uncertain",
     duplicate: false,
   }));
   await click(button("documents.preview.print"));
-  assert.ok(paperQuestion());
   assert.match(
     document.querySelector(".doc-modal-error").textContent,
     /nativeUncertain/,
   );
+  assert.equal(document.querySelector(".doc-modal-paper-check"), null);
   assert.deepEqual(state.audit, ["document.previewed"]);
   assert.equal(state.payloadRequests, 1);
   assert.equal(state.sends.length, 1);
   assert.deepEqual(state.serial, []);
-  await click(button("documents.preview.paperNo"));
+  await afterThermalBeat();
+  assert.deepEqual(state.closed, [], "incerto nao fecha sozinho");
   await click(document.querySelector(".doc-modal-close"));
   assert.deepEqual(state.audit, ["document.previewed"]);
   assert.deepEqual(state.closed, [{ impresso: false }]);
@@ -237,11 +297,6 @@ test("native printer settings do not erase existing WebSerial routes or submit a
   });
   const priorRoutes = localStorage.getItem("ros-thermal-printer-routes");
   await click(button("documents.preview.print"));
-  assert.equal(
-    paperQuestion(),
-    null,
-    "pre-submission failure is not a paper acknowledgement",
-  );
   assert.match(
     document.querySelector(".doc-modal-error").textContent,
     /nativeFailed/,
@@ -270,7 +325,6 @@ test("a recusa do aplicativo aparece com o motivo real, nao so a frase generica"
   );
   assert.match(message, /nativeFailedHint/);
   assert.doesNotMatch(message, /invoking remote method/);
-  assert.equal(paperQuestion(), null);
   assert.equal(state.sends.length, 1);
   assert.deepEqual(state.audit, ["document.previewed"]);
 });
@@ -282,11 +336,6 @@ test("an older unresolved receipt blocks the current document without asking abo
     duplicate: true,
   }));
   await click(button("documents.preview.print"));
-  assert.equal(
-    paperQuestion(),
-    null,
-    "the current document was never submitted",
-  );
   assert.match(
     document.querySelector(".doc-modal-error").textContent,
     /nativeBlocked/,
@@ -303,7 +352,7 @@ test("an older unresolved receipt blocks the current document without asking abo
  * `waiter-offline-contract` prendia por regex no `handlePrint` e no
  * `escposPath && thermalPrintingSupported()`, agora no PrintButton montado.
  */
-test("imprimir pelo navegador nao carimba: so o SIM depois do afterprint grava", async (t) => {
+test("pelo navegador: o clique nao e papel; o dialogo fechou, conta como impresso e a previa fecha", async (t) => {
   const { state } = await setup(t, () => ({ status: "submitted" }));
   const previousPrint = window.print;
   let printed = 0;
@@ -318,13 +367,13 @@ test("imprimir pelo navegador nao carimba: so o SIM depois do afterprint grava",
   await act(async () => new Promise((resolve) => setTimeout(resolve, 80)));
   assert.equal(printed, 1, "o dialogo do sistema abriu");
   assert.deepEqual(state.audit, ["document.previewed"], "o clique nao e papel");
+  assert.deepEqual(state.closed, []);
   await act(async () => {
     window.dispatchEvent(new window.Event("afterprint"));
   });
-  assert.ok(paperQuestion(), "afterprint pergunta, nao responde");
-  assert.deepEqual(state.audit, ["document.previewed"]);
-  await click(button("documents.preview.paperYes"));
+  assert.equal(document.querySelector(".doc-modal-paper-check"), null);
   assert.deepEqual(state.audit, ["document.previewed", "document.printed"]);
+  assert.deepEqual(state.closed, [{ impresso: true }]);
 });
 
 test("sem ponte do desktop nem WebSerial, a termica nao e oferecida", async (t) => {
@@ -437,8 +486,9 @@ test("no MaWall Desktop, imprimir de novo a comanda vai pelo envio da Central pa
   assert.equal(state.dispatch[1][3].acknowledgeDuplicateRisk, true);
   assert.equal(state.dispatch[2][3], "SUBMITTED");
   assert.deepEqual(state.sends, [["QUdBSU4=", "kitchen", "MP-4200 TH"]]);
-  // Sem a janela do Windows e sem pergunta de papel: o envio ja registrou.
-  assert.equal(paperQuestion(), null);
-  await click(document.querySelector(".doc-modal-close"));
+  // Sem a janela do Windows e sem pergunta de papel: o envio ja registrou, e
+  // a previa fecha sozinha.
+  assert.equal(document.querySelector(".doc-modal-paper-check"), null);
+  await afterThermalBeat();
   assert.deepEqual(state.closed, [{ impresso: true }]);
 });

@@ -243,6 +243,8 @@ export const settingGroups: SettingGroup[] = [
       field("printCustomerBill", { type: "toggle" }),
       field("autoPrintKitchenOnOrderSent", { type: "toggle" }),
       field("autoPrintBarOnOrderSent", { type: "toggle" }),
+      field("autoPrintTicketCopies", { type: "number", min: 1, max: 5 }),
+      field("autoPrintCourierCopies", { type: "number", min: 0, max: 5 }),
     ],
   },
   {

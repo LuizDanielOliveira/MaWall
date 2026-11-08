@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { ForbiddenException } from '@nestjs/common';
 import type {
   AdapterContext,
   HttpRequest,
@@ -53,6 +54,25 @@ export class IfoodProductionDenied extends Error {
   constructor(readonly code: string) {
     super(code);
   }
+}
+
+/**
+ * A recusa da politica de producao como resposta HTTP (07/11/2026).
+ *
+ * `IfoodProductionDenied` e um Error puro: nas rotas de cardapio ele virava
+ * 500 e a tela dizia "servico indisponivel", mandando o operador repetir o
+ * que nunca passa sem grant. Nada foi enviado ao iFood (`neverDispatched`):
+ * e recusa nossa, de autorizacao, entao 403 com o codigo proprio.
+ */
+export function ifoodProductionDeniedHttp(error: IfoodProductionDenied) {
+  return new ForbiddenException({
+    code: error.code,
+    message:
+      error.code === 'IFOOD_PRODUCTION_GRANT_REQUIRED'
+        ? 'Este modulo do iFood nao esta autorizado para esta loja.'
+        : `Operacao do iFood recusada pela politica de producao (${error.code}).`,
+    retryable: false,
+  });
 }
 
 export function readIfoodCredentials(

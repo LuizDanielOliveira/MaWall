@@ -3241,6 +3241,10 @@ const enUS: TranslationResource = {
   },
   operatorErrors: {
     codes: {
+      IFOOD_PRODUCTION_GRANT_REQUIRED:
+        "This iFood module is not authorized for this store. Authorize it in iFood authorizations.",
+      IFOOD_PRODUCTION_DISABLED:
+        "This iFood module is turned off in MaWall for this store.",
       // Session transport, not authority: see the pt-BR note for the 19/09/2026
       // kitchen outage these five exist to stop repeating.
       /* The Point Mini NFC 2 card (15/10/2026). */
@@ -3891,11 +3895,6 @@ const enUS: TranslationResource = {
       nativeFailedHint: "Open MaWall > Devices to check.",
       nativeBlocked:
         "This document was not sent. Review the earlier uncertain attempt in MaWall > Devices before printing again.",
-      paperQuestion: "Did the ticket come out on paper?",
-      paperYes: "Yes, it printed",
-      paperNo: "No, it didn't",
-      paperHint:
-        "We only mark it as printed after you confirm. If it didn't print, it stays in the auto-print queue.",
       forgetPrinter: "Change the printer for this role",
       forgetPrinterDone: "Printer unpaired — the next print will ask",
       printerAmbiguous_one:

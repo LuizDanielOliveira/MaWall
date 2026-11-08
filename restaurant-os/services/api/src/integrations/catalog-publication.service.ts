@@ -52,6 +52,10 @@ import {
   type CatalogRemoteReceipt,
 } from './contracts/integration-adapter';
 import { canonicalChecksum } from './fiscal-projection';
+import {
+  IfoodProductionDenied,
+  ifoodProductionDeniedHttp,
+} from './ifood-production-policy';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import {
   loadKillSwitchInput,
@@ -2121,6 +2125,8 @@ export class CatalogPublicationService {
           retryable: error.retryable,
         });
       }
+      if (error instanceof IfoodProductionDenied)
+        throw ifoodProductionDeniedHttp(error);
       throw error;
     }
     const menu = await this.loadMenu(scope, connection);
