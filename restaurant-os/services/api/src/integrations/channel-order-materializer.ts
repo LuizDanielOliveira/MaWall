@@ -152,6 +152,12 @@ export type MissingProductMapping = {
   externalRef: string | null;
   name: string;
   quantity: number;
+  /**
+   * Preco BASE do item no parceiro (sem complemento). Opcional porque a
+   * pendencia tambem nasce de chamadores que nao o conhecem; quem le e o
+   * produto criado sozinho (`channel-auto-products.ts`).
+   */
+  unitPriceCents?: number | null;
 };
 
 export type MaterializationPlan = {
@@ -627,6 +633,7 @@ export function planChannelOrderMaterialization(
         externalRef: item.externalRef,
         name: item.name,
         quantity,
+        unitPriceCents,
       });
       continue;
     }

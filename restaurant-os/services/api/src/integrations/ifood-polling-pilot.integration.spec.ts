@@ -41,7 +41,9 @@ import { resolveAuthority } from './integration-authority';
 import {
   applyPartnerOrderStatus,
   IntegrationSyncService,
+  loadProductMappings,
 } from './integration-sync.service';
+import { AUTO_PRODUCTS_CATEGORY_NAME } from './channel-auto-products';
 import {
   ScriptedSecretResolver,
   ScriptedTransport,
@@ -115,6 +117,8 @@ describe('piloto do iFood por polling (banco real)', () => {
   const REASON = 'Cardapio do iFood conferido com o dono da loja.';
   /** A revisao NAO e a default (1): so assim o vinculo revisao->conexao e visivel. */
   const EXECUTION_REVISION = 2;
+  /** Trecho do nome do UNICO caso com o produto criado sozinho ligado. */
+  const AUTO_CREATE_CASE = 'o produto nasce sozinho';
 
   const fixture = new TenantIntegrationHarness();
   const tenantFixture: TenantScopedFixture = {
@@ -265,7 +269,17 @@ describe('piloto do iFood por polling (banco real)', () => {
           executionRevision: EXECUTION_REVISION,
           externalAccountRef: MERCHANT_REF,
           secretRef: SECRET_REF,
-          config: { merchantId: MERCHANT_REF },
+          // Produto criado sozinho DESLIGADO neste arquivo: os casos daqui
+          // provam o pedido retido e o vinculo manual. O caminho ligado (o
+          // padrao em producao) tem caso proprio, marcado pelo nome. A chave
+          // nasce aqui, e nao num update do caso: mudar `config` avanca a
+          // revisao da conexao e a devolve para DRAFT (gatilho do banco).
+          config: {
+            merchantId: MERCHANT_REF,
+            ...(expect.getState().currentTestName?.includes(AUTO_CREATE_CASE)
+              ? {}
+              : { autoCreateUnmappedProducts: false }),
+          },
         },
       });
       // Matriz de autoridade: sem esta linha o kill switch nega materializar,
@@ -965,6 +979,80 @@ describe('piloto do iFood por polling (banco real)', () => {
         [comboId, refriId].sort(),
       );
       // E ele ja aguarda o aceite, pelo mesmo caminho do caso anterior.
+      const awaiting = await pilot.review.listAwaiting(user());
+      expect(awaiting.map(({ id }) => id)).toEqual([order.id]);
+    },
+    30_000,
+  );
+
+  ti(
+    `item sem vinculo com a chave ligada: ${AUTO_CREATE_CASE} e o pedido entra na mesma leitura`,
+    async () => {
+      const pilot = buildPilot();
+      // So o Combo esta vinculado; o Refrigerante chega sem par local.
+      await linkProducts(pilot.productLinks, [
+        { productId: comboId, partnerName: 'Combo', partnerCode: 'SKU-COMBO' },
+      ]);
+
+      await startPolling(pilot.sync);
+      const [run] = await scheduler(() => pilot.sync.processPending(1));
+      expect(run).toMatchObject({
+        status: IntegrationSyncRunStatus.SUCCEEDED,
+        received: 1,
+        persisted: 1,
+      });
+
+      const link = await prisma.channelOrderLink.findUniqueOrThrow({
+        where: {
+          connectionId_merchantRef_externalId: {
+            connectionId,
+            merchantRef: MERCHANT_REF,
+            externalId: 'order-1',
+          },
+        },
+      });
+      expect(link.orderId).not.toBeNull();
+
+      // O produto novo: nome e preco do iFood, na categoria escondida.
+      const auto = await prisma.product.findFirstOrThrow({
+        where: {
+          tenantId,
+          branchId,
+          name: 'Refrigerante',
+          id: { not: refriId },
+        },
+        include: { category: true },
+      });
+      expect(auto.category).toMatchObject({
+        name: AUTO_PRODUCTS_CATEGORY_NAME,
+        isActive: false,
+        mainStoreHidden: true,
+      });
+      // O vinculo e achado pela MESMA leitura da sincronizacao.
+      const mappings = await loadProductMappings(prisma, {
+        id: connectionId,
+        tenantId,
+        branchId,
+      });
+      expect(mappings.get('SKU-REFRI')).toBe(auto.id);
+      expect(mappings.get('nome:refrigerante')).toBe(auto.id);
+
+      // O pedido entrou inteiro e aguarda o aceite; nada ficou retido.
+      const order = await prisma.order.findUniqueOrThrow({
+        where: { id: link.orderId! },
+        include: { items: true },
+      });
+      expect(order.items.map(({ productId }) => productId).sort()).toEqual(
+        [comboId, auto.id].sort(),
+      );
+      await expect(
+        pilot.productLinks.list(user(), publicId),
+      ).resolves.toMatchObject({ held: [] });
+      await expect(
+        prisma.integrationReconciliationIssue.count({
+          where: { connectionId, issueType: 'MAPPING_MISSING' },
+        }),
+      ).resolves.toBe(0);
       const awaiting = await pilot.review.listAwaiting(user());
       expect(awaiting.map(({ id }) => id)).toEqual([order.id]);
     },
