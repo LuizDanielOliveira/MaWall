@@ -523,6 +523,30 @@ const enUSIntegrations: IntegrationsResource = {
             "This product no longer has an iFood link. Reload the list.",
           INTEGRATION_CONNECTION_TERMINAL:
             "This connection is closed and does not accept links.",
+          INTEGRATION_PRODUCT_LINK_CATEGORY_INVALID:
+            "That category is not on this brand's menu. Pick another one.",
+          INTEGRATION_PRODUCT_LINK_ISSUE_NOT_FOUND:
+            "This item is no longer held. Reload the list.",
+          INTEGRATION_PRODUCT_LINK_PRICE_INVALID:
+            "Enter a valid price for the product.",
+        },
+        create: {
+          open: "Create product and link",
+          aria: "Create the product “{{name}}” and link it",
+          lead: "“{{name}}” joins this brand's menu under this name and is linked right away.",
+          category: "Category",
+          categoryPlaceholder: "Choose the category",
+          price: "Price",
+          submit: "Create and link",
+          submitting: "Creating…",
+          cancel: "Cancel",
+          done: "“{{name}}” created and linked. The order enters the queue on the next iFood read.",
+          noCategories:
+            "To create the product here, add a category for this brand to the menu.",
+          nameTaken:
+            "A product with this name already exists. Pick it in “Product here” and link.",
+          forbidden: "Your access does not allow creating products.",
+          generic: "Could not create the product. Try again.",
         },
       },
       hub: {

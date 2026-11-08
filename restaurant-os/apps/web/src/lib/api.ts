@@ -2058,6 +2058,24 @@ export type IntegrationProductLinks = {
     lastSeenAt: string;
   }>;
   summary: { linked: number; held: number };
+  /**
+   * Categorias ativas da marca desta conexao: onde "Criar produto e vincular"
+   * pode cadastrar o item retido sem ele sumir do cardapio da marca.
+   */
+  categories: Array<{ id: string; name: string }>;
+};
+
+/**
+ * "Criar produto e vincular" um item retido (MFA recente, `product.manage`).
+ * O nome e o codigo do item o servidor le da pendencia; a tela so escolhe a
+ * categoria e o preco.
+ */
+export type CreateProductFromHeldBody = {
+  issueId: string;
+  categoryId: string;
+  priceCents: number;
+  /** Justificativa OBRIGATORIA (12..500): fica na trilha de auditoria. */
+  reason: string;
 };
 
 export type SaveIntegrationProductLinksBody = {
@@ -13102,6 +13120,27 @@ export const api = {
     }>(
       `/integrations/connections/${encodeURIComponent(publicId)}/product-links`,
       { method: "PUT", token, body },
+    );
+  },
+  /**
+   * Cria o produto com o nome do item retido do iFood, na categoria da marca,
+   * e ja vincula (MFA recente). Produto e vinculo sao uma transacao so.
+   */
+  createIntegrationProductFromHeld(
+    token: string,
+    publicId: string,
+    body: CreateProductFromHeldBody,
+  ) {
+    return apiFetch<{
+      productId: string;
+      productName: string;
+      saved: number;
+      unchanged: number;
+      archived: number;
+      resolvedIssues: number;
+    }>(
+      `/integrations/connections/${encodeURIComponent(publicId)}/product-links/create-from-held`,
+      { method: "POST", token, body },
     );
   },
   /** Desfaz o vinculo do produto (MFA recente); a linha fica arquivada. */

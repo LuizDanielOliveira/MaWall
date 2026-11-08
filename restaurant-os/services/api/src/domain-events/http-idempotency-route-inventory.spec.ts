@@ -549,7 +549,14 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // uma marca (`POST /v1/storefront/brands/:id/pause`) e pausar todas as lojas
   // (`POST /v1/storefront/stores/pause`), `execution: 'domain'` justificadas em
   // `CRITICAL_COMMAND_ROUTES`. Medido: 435 + 2 = 437, 343 + 2 = 345; sha repinado.
-  total: 440,
+  // +1 em `total` e `required` (07/11/2026): "Criar produto e vincular" o item
+  // retido do iFood, `POST /integrations/connections/:publicId/product-links/
+  // create-from-held`, `execution: 'http'` herdado do
+  // `@RequireTransactionalMutations('integration-product-links')` da classe: o
+  // produto (pelo `ProductsService.create`) e o vinculo (pelo `save`) caem na
+  // MESMA transacao, e o duplo clique nao cria dois produtos. Medido:
+  // 440 + 1 = 441, 347 + 1 = 348; sha repinado.
+  total: 441,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -610,11 +617,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // PagBank Connect (31/10/2026): +3 required (desvincular, dados do titular,
   // escolha por metodo) e +2 skips (link READ_ONLY_POST, webhook
   // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
-  required: 347,
+  required: 348,
   explicitSkip: 93,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '5da0596ea6ce12a2e0c0d3c6c04531f1db3e28c91b32937bac810efa240fab2c',
+  sha256: 'a4575cc75c2ce83912cef06ea06545001dd6b071419eda427bef02b12f12adb3',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -1174,6 +1181,11 @@ describe('HTTP idempotency route inventory', () => {
         'POST /integrations/connections/:publicId/product-links/:productId/unlink',
         'unlink',
         'integration-product-links.unlink',
+      ],
+      [
+        'POST /integrations/connections/:publicId/product-links/create-from-held',
+        'createFromHeld',
+        'integration-product-links.create-from-held',
       ],
     ] as const) {
       const route = unsafe.find((entry) => entry.route === path);

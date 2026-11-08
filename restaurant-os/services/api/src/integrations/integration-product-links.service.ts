@@ -288,7 +288,8 @@ export class IntegrationProductLinksService {
       throw new BadRequestException('Cadastro de produto indisponivel.');
     }
     const reason = normalizeReason(input.reason);
-    const issueId = typeof input.issueId === 'string' ? input.issueId.trim() : '';
+    const issueId =
+      typeof input.issueId === 'string' ? input.issueId.trim() : '';
     const categoryId =
       typeof input.categoryId === 'string' ? input.categoryId.trim() : '';
     if (!issueId || issueId.length > 191 || !categoryId) {
@@ -308,7 +309,10 @@ export class IntegrationProductLinksService {
     const { tenantId, branchId, connection } = await this.scope(user, publicId);
 
     const issue = await this.prisma.integrationReconciliationIssue.findFirst({
-      where: { ...heldIssuesWhere(tenantId, branchId, connection), id: issueId },
+      where: {
+        ...heldIssuesWhere(tenantId, branchId, connection),
+        id: issueId,
+      },
       select: { externalId: true, expected: true },
     });
     if (!issue) {
@@ -335,6 +339,9 @@ export class IntegrationProductLinksService {
         id: categoryId,
         tenantId,
         branchId,
+        // A mesma regra da lista: categoria inativa some do cardapio, e o
+        // produto novo sumiria com ela.
+        isActive: true,
         ...connectionCategoryScope(connection.brandId),
       },
       select: { id: true },

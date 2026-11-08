@@ -539,6 +539,33 @@ const ptBRIntegrations = {
             "Este produto já não tem vínculo com o iFood. Recarregue a lista.",
           INTEGRATION_CONNECTION_TERMINAL:
             "Esta conexão está encerrada e não aceita vínculos.",
+          INTEGRATION_PRODUCT_LINK_CATEGORY_INVALID:
+            "Essa categoria não é do cardápio desta marca. Escolha outra.",
+          INTEGRATION_PRODUCT_LINK_ISSUE_NOT_FOUND:
+            "Este item não está mais retido. Recarregue a lista.",
+          INTEGRATION_PRODUCT_LINK_PRICE_INVALID:
+            "Informe um preço válido para o produto.",
+        },
+        // "Criar produto e vincular" (07/11/2026): o item retido que não existe
+        // aqui vira produto com o nome exato do iFood e já sai vinculado.
+        // Erros cabem em 2 linhas a 360 px.
+        create: {
+          open: "Criar produto e vincular",
+          aria: "Criar o produto “{{name}}” e vincular",
+          lead: "“{{name}}” entra no cardápio da marca com este nome e já sai vinculado.",
+          category: "Categoria",
+          categoryPlaceholder: "Escolha a categoria",
+          price: "Preço",
+          submit: "Criar e vincular",
+          submitting: "Criando…",
+          cancel: "Cancelar",
+          done: "“{{name}}” criado e vinculado. O pedido entra na fila na próxima leitura do iFood.",
+          noCategories:
+            "Para criar o produto aqui, cadastre uma categoria desta marca no cardápio.",
+          nameTaken:
+            "Já existe um produto com este nome. Escolha-o em “Produto daqui” e vincule.",
+          forbidden: "Seu acesso não permite cadastrar produtos.",
+          generic: "Não foi possível criar o produto. Tente de novo.",
         },
       },
       hub: {

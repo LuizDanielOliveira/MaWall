@@ -35,6 +35,13 @@ function matches(row: Row, where: Where = {}): boolean {
     if (key === 'OR') {
       return (expected as Where[]).some((clause) => matches(row, clause));
     }
+    // `connectionCategoryScope(brandId)`: categoria da marca pela tabela de
+    // ligacao, que o banco falso guarda como `brandIds` na propria linha.
+    if (key === 'brands' && isRecord(expected) && isRecord(expected.some)) {
+      return ((row.brandIds as string[] | undefined) ?? []).includes(
+        String(expected.some.brandId),
+      );
+    }
     if (isRecord(expected) && Array.isArray(expected.in)) {
       return (expected.in as unknown[]).includes(row[key]);
     }
@@ -80,6 +87,10 @@ function buildHarness(
     products?: Row[];
     mappings?: Row[];
     issues?: Row[];
+    brandId?: string | null;
+    categories?: Row[];
+    /** `false` constroi o servico sem `ProductsService`, como os specs antigos. */
+    withProducts?: boolean;
   } = {},
 ) {
   const connection = {
@@ -90,7 +101,16 @@ function buildHarness(
     provider: options.provider ?? 'ifood',
     status: options.status ?? 'DRAFT',
     executionRevision: options.executionRevision ?? 3,
+    brandId: options.brandId === undefined ? 'brand-sabor' : options.brandId,
   };
+  const categories = (
+    options.categories ?? [
+      category('cat-bebidas', 'Bebidas', ['brand-sabor'], { sortOrder: 2 }),
+      category('cat-lanches', 'Lanches', ['brand-sabor'], { sortOrder: 1 }),
+      category('cat-pizzas', 'Pizzas', ['brand-dom'], { sortOrder: 0 }),
+      category('cat-velha', 'Antiga', ['brand-sabor'], { isActive: false }),
+    ]
+  ).map((row): Row => ({ tenantId: 'tenant-1', branchId: 'branch-1', ...row }));
   const state = {
     products: (
       options.products ?? [
@@ -220,12 +240,34 @@ function buildHarness(
             .map((row) => pick(row, select)),
         ),
       ),
+      findFirst: jest.fn(({ where, select }: Query) => {
+        const row = state.issues.find((item) => matches(item, where));
+        return Promise.resolve(row ? pick(row, select) : null);
+      }),
       updateMany: jest.fn((args: Write) => updateWhere(state.issues, args)),
     },
     auditLog: {
       create: jest.fn(({ data }: { data: Row }) => {
         state.audits.push(data);
         return Promise.resolve(data);
+      }),
+    },
+    category: {
+      findMany: jest.fn(({ where, select }: Query) =>
+        Promise.resolve(
+          categories
+            .filter((row) => matches(row, where))
+            .sort(
+              (a, b) =>
+                Number(a.sortOrder) - Number(b.sortOrder) ||
+                String(a.name).localeCompare(String(b.name)),
+            )
+            .map((row) => pick(row, select)),
+        ),
+      ),
+      findFirst: jest.fn(({ where, select }: Query) => {
+        const row = categories.find((item) => matches(item, where));
+        return Promise.resolve(row ? pick(row, select) : null);
       }),
     },
   };
@@ -258,12 +300,61 @@ function buildHarness(
         : Promise.resolve({ ...connection }),
     ),
   };
-  const service = new IntegrationProductLinksService(
-    prisma as never,
-    connections as never,
-  );
+  // `ProductsService.create` falso: grava na mesma lista que o `save` le e
+  // recusa nome repetido, como o real (`overlappingProductName`).
+  const products = {
+    create: jest.fn(
+      (
+        user: { tenantId: string; branchId: string },
+        dto: { name: string; categoryId: string; priceCents: number },
+      ) => {
+        if (state.products.some((row) => row.name === dto.name)) {
+          return Promise.reject(
+            new ConflictException('Já existe um produto com esse nome'),
+          );
+        }
+        const row: Row = {
+          ...product(`p-new-${nextId++}`, dto.name),
+          tenantId: user.tenantId,
+          branchId: user.branchId,
+          categoryId: dto.categoryId,
+          priceCents: dto.priceCents,
+        };
+        state.products.push(row);
+        return Promise.resolve({ ...row });
+      },
+    ),
+  };
+  const service =
+    options.withProducts === false
+      ? new IntegrationProductLinksService(
+          prisma as never,
+          connections as never,
+        )
+      : new IntegrationProductLinksService(
+          prisma as never,
+          connections as never,
+          products as never,
+        );
   const live = () => state.mappings.filter((row) => row.archivedAt === null);
-  return { service, state, live, connection };
+  return { service, state, live, connection, products };
+}
+
+function category(
+  id: string,
+  name: string,
+  brandIds: string[],
+  extra: Row = {},
+): Row {
+  return {
+    id,
+    name,
+    brandIds,
+    isActive: true,
+    mainStoreHidden: false,
+    sortOrder: 0,
+    ...extra,
+  };
 }
 
 function product(id: string, name: string, extra: Row = {}): Row {
@@ -826,5 +917,244 @@ describe('IntegrationProductLinksService.unlink', () => {
       service.unlink(USER as never, 'pub-1', 'p-coca', REASON),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(state.audits).toEqual([]);
+  });
+});
+
+describe('IntegrationProductLinksService.list (categorias da marca)', () => {
+  it('devolve so as categorias ativas da marca da conexao, na ordem do cardapio', async () => {
+    const { service } = buildHarness();
+    const view = await service.list(USER as never, 'pub-1');
+    expect(view.categories).toEqual([
+      { id: 'cat-lanches', name: 'Lanches' },
+      { id: 'cat-bebidas', name: 'Bebidas' },
+    ]);
+  });
+
+  it('conexao sem marca usa as categorias visiveis da loja principal', async () => {
+    const { service } = buildHarness({
+      brandId: null,
+      categories: [
+        category('cat-principal', 'Principal', []),
+        category('cat-escondida', 'So da marca', ['brand-dom'], {
+          mainStoreHidden: true,
+        }),
+      ],
+    });
+    const view = await service.list(USER as never, 'pub-1');
+    expect(view.categories).toEqual([
+      { id: 'cat-principal', name: 'Principal' },
+    ]);
+  });
+});
+
+describe('IntegrationProductLinksService.createFromHeld', () => {
+  const HELD = {
+    id: 'issue-promo',
+    externalId: '9981',
+    expected: { productName: '  Combo   Promo X-Salada ' },
+    actual: { externalOrderId: 'order-1', quantity: 1 },
+  };
+
+  type CreateInput = {
+    issueId: string;
+    categoryId: string;
+    priceCents: number;
+    reason: string;
+  };
+  const input = (extra: Partial<CreateInput> = {}): CreateInput => ({
+    issueId: 'issue-promo',
+    categoryId: 'cat-lanches',
+    priceCents: 2590,
+    reason: REASON,
+    ...extra,
+  });
+
+  it('cria o produto com o nome do iFood na categoria da marca e ja vincula', async () => {
+    const { service, state, live, products } = buildHarness({
+      issues: [HELD],
+    });
+
+    const result = await service.createFromHeld(
+      USER as never,
+      'pub-1',
+      input(),
+    );
+
+    // O nome vem da pendencia gravada pelo servidor, com espacos normalizados.
+    expect(products.create).toHaveBeenCalledTimes(1);
+    expect(products.create).toHaveBeenCalledWith(USER, {
+      name: 'Combo Promo X-Salada',
+      categoryId: 'cat-lanches',
+      priceCents: 2590,
+    });
+    const created = state.products.find(
+      (row) => row.name === 'Combo Promo X-Salada',
+    );
+    expect(created).toMatchObject({
+      categoryId: 'cat-lanches',
+      priceCents: 2590,
+    });
+    expect(result).toEqual({
+      productId: created?.id,
+      productName: 'Combo Promo X-Salada',
+      saved: 1,
+      unchanged: 0,
+      archived: 0,
+      resolvedIssues: 1,
+    });
+    expect(live()).toEqual([
+      expect.objectContaining({
+        localEntityId: created?.id,
+        externalId: '9981',
+        externalNameKey: productNameKey('Combo Promo X-Salada'),
+        executionRevision: 3,
+        metadata: {
+          source: 'product-links',
+          partnerName: 'Combo Promo X-Salada',
+          partnerCode: '9981',
+        },
+      }),
+    ]);
+    expect(state.issues[0]).toMatchObject({
+      status: 'RESOLVED',
+      resolvedBy: 'user-1',
+      resolutionNote: REASON,
+    });
+    expect(state.audits).toHaveLength(1);
+    expect(state.audits[0]).toMatchObject({
+      action: 'integration.product_links.saved',
+      metadata: { resolvedIssueIds: ['issue-promo'] },
+    });
+  });
+
+  it('item sem codigo PDV vincula pelo nome, sem a chave interna como codigo', async () => {
+    const { service, live } = buildHarness({
+      issues: [
+        {
+          ...HELD,
+          externalId: 'sem-referencia:abc',
+          expected: { productName: 'Guarana 2L' },
+        },
+      ],
+    });
+    await service.createFromHeld(
+      USER as never,
+      'pub-1',
+      input({ categoryId: 'cat-bebidas', priceCents: 1200 }),
+    );
+    expect(live()).toHaveLength(1);
+    expect(live()[0]).toMatchObject({
+      externalId: productNameKey('Guarana 2L'),
+      metadata: { partnerCode: null },
+    });
+  });
+
+  it('categoria de outra marca e recusada antes de criar o produto', async () => {
+    const { service, state, products } = buildHarness({ issues: [HELD] });
+    await expect(
+      service.createFromHeld(
+        USER as never,
+        'pub-1',
+        input({ categoryId: 'cat-pizzas' }),
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'INTEGRATION_PRODUCT_LINK_CATEGORY_INVALID' },
+    });
+    expect(products.create).not.toHaveBeenCalled();
+    expect(state.mappings).toEqual([]);
+    expect(state.issues[0].status).toBe('OPEN');
+  });
+
+  it('categoria inativa da marca tambem e recusada', async () => {
+    const { service, products } = buildHarness({ issues: [HELD] });
+    await expect(
+      service.createFromHeld(
+        USER as never,
+        'pub-1',
+        input({ categoryId: 'cat-velha' }),
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'INTEGRATION_PRODUCT_LINK_CATEGORY_INVALID' },
+    });
+    expect(products.create).not.toHaveBeenCalled();
+  });
+
+  it('pendencia inexistente, ja resolvida ou de outra revisao responde 404', async () => {
+    const { service, products } = buildHarness({
+      issues: [
+        { ...HELD, id: 'issue-resolvida', status: 'RESOLVED' },
+        { ...HELD, id: 'issue-velha', executionRevision: 2 },
+      ],
+    });
+    for (const issueId of [
+      'issue-nao-existe',
+      'issue-resolvida',
+      'issue-velha',
+    ]) {
+      await expect(
+        service.createFromHeld(USER as never, 'pub-1', input({ issueId })),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    }
+    expect(products.create).not.toHaveBeenCalled();
+  });
+
+  it('sem ProductsService a acao fica indisponivel (400) e nada e gravado', async () => {
+    const { service, state } = buildHarness({
+      issues: [HELD],
+      withProducts: false,
+    });
+    await expect(
+      service.createFromHeld(USER as never, 'pub-1', input()),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(state.mappings).toEqual([]);
+    expect(state.issues[0].status).toBe('OPEN');
+  });
+
+  it('preco fora de centavos inteiros e motivo curto sao recusados', async () => {
+    const { service, products } = buildHarness({ issues: [HELD] });
+    for (const priceCents of [-1, 25.9, Number.NaN, 100_000_000_000]) {
+      await expect(
+        service.createFromHeld(USER as never, 'pub-1', input({ priceCents })),
+      ).rejects.toMatchObject({
+        response: { code: 'INTEGRATION_PRODUCT_LINK_PRICE_INVALID' },
+      });
+    }
+    await expect(
+      service.createFromHeld(
+        USER as never,
+        'pub-1',
+        input({ priceCents: 0, reason: 'curto' }),
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'INTEGRATION_PRODUCT_LINK_REASON_REQUIRED' },
+    });
+    expect(products.create).not.toHaveBeenCalled();
+  });
+
+  it('pendencia sem nome do iFood pede vinculo a produto existente', async () => {
+    const { service, products } = buildHarness({
+      issues: [{ ...HELD, expected: {} }],
+    });
+    await expect(
+      service.createFromHeld(USER as never, 'pub-1', input()),
+    ).rejects.toMatchObject({
+      response: { code: 'INTEGRATION_PRODUCT_LINK_NAME_REQUIRED' },
+    });
+    expect(products.create).not.toHaveBeenCalled();
+  });
+
+  it('produto com o mesmo nome ja existe: 409 do cardapio e nenhum vinculo', async () => {
+    const { service, state } = buildHarness({
+      issues: [{ ...HELD, expected: { productName: 'Coca-Cola Lata' } }],
+    });
+    await expect(
+      service.createFromHeld(
+        USER as never,
+        'pub-1',
+        input({ categoryId: 'cat-bebidas', priceCents: 700 }),
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(state.mappings).toEqual([]);
+    expect(state.issues[0].status).toBe('OPEN');
   });
 });

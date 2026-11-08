@@ -965,6 +965,10 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /integrations/connections/:publicId/finance/reconciliation/on-demand | settings.manage | ReleaseCapabilityGuard',
   'POST /integrations/connections/:publicId/merchant/interruptions | settings.manage | ReleaseCapabilityGuard',
   'POST /integrations/connections/:publicId/product-links/:productId/unlink | settings.manage | ReleaseCapabilityGuard,StepUpGuard',
+  // "Criar produto e vincular" o item retido do iFood (07/11/2026): cadastra
+  // produto, entao pede `product.manage` alem de `settings.manage`, como o
+  // resolver de comando de cardapio acima.
+  'POST /integrations/connections/:publicId/product-links/create-from-held | settings.manage+product.manage | ReleaseCapabilityGuard,StepUpGuard',
   'POST /integrations/connections/:publicId/reconcile | settings.manage | ReleaseCapabilityGuard',
   'POST /integrations/connections/:publicId/reconciliation/issues/:issueId/map | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
   'POST /integrations/connections/:publicId/reconciliation/mapping-suggestions/apply | settings.manage | StepUpGuard,ReleaseCapabilityGuard',

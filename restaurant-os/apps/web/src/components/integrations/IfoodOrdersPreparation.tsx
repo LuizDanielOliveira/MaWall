@@ -1,7 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Check, Link2, Search, Unlink } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  Link2,
+  PackagePlus,
+  Search,
+  Unlink,
+} from "lucide-react";
 import { useMemo, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
+import { usePermissions } from "../../auth/permissions";
 import { ApiError } from "../../lib/api-error";
 import {
   api,
@@ -13,6 +21,11 @@ import {
   partnerNameKey,
   sameNameCandidates,
 } from "../../lib/ifood-product-links";
+import {
+  formatCurrency,
+  moneyInputErrorKey,
+  parseMoneyInput,
+} from "../../ui/formatters";
 
 /** Mesmos limites do servidor (`integration-product-links.service.ts`). */
 const REASON_MIN = 12;
@@ -30,8 +43,14 @@ const KNOWN_ERRORS = new Set([
   "INTEGRATION_PRODUCT_LINK_REASON_REQUIRED",
   "INTEGRATION_PRODUCT_LINK_PRODUCT_NOT_FOUND",
   "INTEGRATION_PRODUCT_LINK_NOT_FOUND",
+  "INTEGRATION_PRODUCT_LINK_CATEGORY_INVALID",
+  "INTEGRATION_PRODUCT_LINK_ISSUE_NOT_FOUND",
+  "INTEGRATION_PRODUCT_LINK_PRICE_INVALID",
   "INTEGRATION_CONNECTION_TERMINAL",
 ]);
+
+/** O que o operador preenche em "Criar produto e vincular" de um item retido. */
+type CreateDraft = { issueId: string; categoryId: string; price: string };
 
 export type AuthoritySlotProps = {
   token: string;
@@ -71,7 +90,13 @@ export function IfoodOrdersPreparation({
   authorityPanel?: ComponentType<AuthoritySlotProps>;
 }) {
   const { t } = useTranslation();
+  const { can } = usePermissions();
+  // O servidor exige as duas (o guard pede TODAS): sem `product.manage` o
+  // botao nem aparece, em vez de levar a um 403.
+  const canCreateProduct = can("settings.manage") && can("product.manage");
   const client = useQueryClient();
+  const [createDraft, setCreateDraft] = useState<CreateDraft | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [serverSearch, setServerSearch] = useState("");
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -173,9 +198,57 @@ export function IfoodOrdersPreparation({
     },
     onError: fail,
   });
-  const busy = save.isPending || unlink.isPending;
+  const createProduct = useMutation({
+    mutationFn: (input: {
+      issueId: string;
+      categoryId: string;
+      priceCents: number;
+    }) =>
+      api.createIntegrationProductFromHeld(token, connection.publicId, {
+        ...input,
+        reason: reasonText,
+      }),
+    onSuccess: (result) => {
+      setCreateDraft(null);
+      setCreateError(null);
+      say(
+        t("integrations.center.prepare.create.done", {
+          name: result.productName,
+        }),
+      );
+      void refresh();
+    },
+    // O erro fica no proprio item, junto do que o operador acabou de preencher.
+    onError: (value) => setCreateError(describeError(value, t, "create")),
+  });
+  const busy = save.isPending || unlink.isPending || createProduct.isPending;
 
   const data = links.data;
+  const categories = data?.categories ?? [];
+
+  function openCreate(issueId: string) {
+    setCreateError(null);
+    setCreateDraft({
+      issueId,
+      categoryId: categories.length === 1 ? categories[0].id : "",
+      price: "",
+    });
+  }
+
+  function submitCreate() {
+    if (!createDraft) return;
+    const price = parseMoneyInput(createDraft.price);
+    if (!price.ok) {
+      setCreateError(t(moneyInputErrorKey(price.code)));
+      return;
+    }
+    setCreateError(null);
+    createProduct.mutate({
+      issueId: createDraft.issueId,
+      categoryId: createDraft.categoryId,
+      priceCents: price.cents,
+    });
+  }
   const filter = partnerNameKey(search);
   const shown = useMemo(
     () =>
@@ -355,6 +428,21 @@ export function IfoodOrdersPreparation({
                     <Link2 size={15} aria-hidden="true" />
                     {t("integrations.center.prepare.held.link")}
                   </button>
+                  {canCreateProduct &&
+                    item.partnerName &&
+                    createDraft?.issueId !== item.issueId && (
+                      <button
+                        type="button"
+                        className="cust-ghost ifood-prepare-create-open"
+                        disabled={
+                          busy || !reasonReady || categories.length === 0
+                        }
+                        onClick={() => openCreate(item.issueId)}
+                      >
+                        <PackagePlus size={15} aria-hidden="true" />
+                        {t("integrations.center.prepare.create.open")}
+                      </button>
+                    )}
                   {chosen?.link && (
                     <small className="ifood-prepare-replace">
                       {t("integrations.center.prepare.held.replaceWarning", {
@@ -364,6 +452,132 @@ export function IfoodOrdersPreparation({
                           "",
                       })}
                     </small>
+                  )}
+                  {canCreateProduct &&
+                    item.partnerName &&
+                    categories.length === 0 && (
+                      <small className="ifood-prepare-replace">
+                        {t("integrations.center.prepare.create.noCategories")}
+                      </small>
+                    )}
+                  {createDraft?.issueId === item.issueId && (
+                    <div
+                      className="ifood-prepare-create"
+                      role="group"
+                      aria-label={t("integrations.center.prepare.create.aria", {
+                        name: partnerName,
+                      })}
+                    >
+                      <p className="ifood-prepare-create-lead">
+                        {t("integrations.center.prepare.create.lead", {
+                          name: partnerName,
+                        })}
+                      </p>
+                      <div className="ifood-prepare-create-fields">
+                        <label className="ifood-prepare-pick">
+                          <span>
+                            {t("integrations.center.prepare.create.category")}
+                          </span>
+                          <select
+                            value={createDraft.categoryId}
+                            disabled={createProduct.isPending}
+                            onChange={(event) => {
+                              setCreateError(null);
+                              setCreateDraft({
+                                ...createDraft,
+                                categoryId: event.target.value,
+                              });
+                            }}
+                          >
+                            <option value="">
+                              {t(
+                                "integrations.center.prepare.create.categoryPlaceholder",
+                              )}
+                            </option>
+                            {categories.map((category) => (
+                              <option key={category.id} value={category.id}>
+                                {category.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="ifood-prepare-pick ifood-prepare-price">
+                          <span>
+                            {t("integrations.center.prepare.create.price")}
+                          </span>
+                          <input
+                            value={createDraft.price}
+                            inputMode="decimal"
+                            autoComplete="off"
+                            maxLength={20}
+                            placeholder={formatCurrency(0)}
+                            disabled={createProduct.isPending}
+                            aria-invalid={createError ? true : undefined}
+                            onChange={(event) => {
+                              setCreateError(null);
+                              setCreateDraft({
+                                ...createDraft,
+                                price: event.target.value,
+                              });
+                            }}
+                            onKeyDown={(event) => {
+                              if (
+                                event.key === "Enter" &&
+                                createDraft.categoryId &&
+                                reasonReady &&
+                                !busy
+                              ) {
+                                submitCreate();
+                              }
+                            }}
+                          />
+                        </label>
+                        <div className="ifood-prepare-create-actions">
+                          <button
+                            type="button"
+                            className="cust-primary"
+                            disabled={
+                              busy ||
+                              !reasonReady ||
+                              !createDraft.categoryId ||
+                              !createDraft.price.trim()
+                            }
+                            aria-busy={createProduct.isPending || undefined}
+                            onClick={submitCreate}
+                          >
+                            <PackagePlus size={15} aria-hidden="true" />
+                            {t(
+                              createProduct.isPending
+                                ? "integrations.center.prepare.create.submitting"
+                                : "integrations.center.prepare.create.submit",
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            className="cust-ghost"
+                            disabled={createProduct.isPending}
+                            onClick={() => {
+                              setCreateDraft(null);
+                              setCreateError(null);
+                            }}
+                          >
+                            {t("integrations.center.prepare.create.cancel")}
+                          </button>
+                        </div>
+                      </div>
+                      {createError ? (
+                        <p className="ifood-prepare-create-error" role="alert">
+                          <AlertTriangle size={14} aria-hidden="true" />
+                          <span>{createError}</span>
+                        </p>
+                      ) : (
+                        !reasonReady && (
+                          <small className="ifood-prepare-create-hint">
+                            {t("integrations.center.prepare.reason.tooShort")}
+                          </small>
+                        )
+                      )}
+                    </div>
                   )}
                 </li>
               );
@@ -665,6 +879,7 @@ export function IfoodOrdersPreparation({
 function describeError(
   value: unknown,
   t: (key: string, values?: Record<string, unknown>) => string,
+  action: "link" | "create" = "link",
 ) {
   if (value instanceof ApiError) {
     const payload =
@@ -672,6 +887,14 @@ function describeError(
         ? (value.payload as Record<string, unknown>)
         : {};
     const code = typeof payload.code === "string" ? payload.code : null;
+    // O 409 sem codigo do criar vem do cardapio (`ProductsService.create`):
+    // ja existe produto com esse nome. O caminho e vincular a ele.
+    if (action === "create" && value.status === 409 && !code) {
+      return t("integrations.center.prepare.create.nameTaken");
+    }
+    if (action === "create" && value.status === 403 && !code) {
+      return t("integrations.center.prepare.create.forbidden");
+    }
     if (code === "INTEGRATION_PRODUCT_LINK_TAKEN") {
       return typeof payload.productName === "string"
         ? t("integrations.center.prepare.errors.takenBy", {
@@ -686,6 +909,10 @@ function describeError(
   return operatorErrorMessage(
     value,
     t,
-    t("integrations.center.prepare.errors.generic"),
+    t(
+      action === "create"
+        ? "integrations.center.prepare.create.generic"
+        : "integrations.center.prepare.errors.generic",
+    ),
   );
 }
