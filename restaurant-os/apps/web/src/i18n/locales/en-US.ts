@@ -36,6 +36,10 @@ const enUS: TranslationResource = {
       label: "Orders",
       desc: "Branch orders",
     },
+    tudo: {
+      label: "Everything",
+      desc: "Orders, deliveries, tables",
+    },
     billing: {
       label: "Bill",
       desc: "External checkout",

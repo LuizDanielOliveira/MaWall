@@ -45,7 +45,11 @@ const clienteUrl = new URL("./api.ts", import.meta.url);
  * Clientes FORA de `api.ts` por causa do teto de bytes da entrada: as chamadas
  * deles entram na mesma varredura, para nenhuma rota morrer sem aviso.
  */
-const clientesExtras = [new URL("./order-amend-client.ts", import.meta.url)];
+const clientesExtras = [
+  new URL("./order-amend-client.ts", import.meta.url),
+  // Tela de Tudo (07/11/2026): tirar com motivo e sair com o fundo de troco.
+  new URL("../features/tudo/tudo-client.ts", import.meta.url),
+];
 
 /** Todos os `@Get/@Post/@Patch/@Put/@Delete` de todos os controllers. */
 async function rotasDoServidor(dir) {

@@ -70,6 +70,7 @@ import {
   FinanceRunHistoryQueryDto,
   IssueCourierLinkDto,
   ReassignDeliveryDto,
+  UnassignDeliveryDto,
   ReplanApplyDto,
   ReplanPreviewDto,
   RunHistoryQueryDto,
@@ -613,12 +614,17 @@ export class DeliveryController {
    */
   @RequirePermissions('delivery.assign')
   @Post(':id/unassign')
-  unassign(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+  unassign(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body?: UnassignDeliveryDto,
+  ) {
     return this.delivery.unassign(
       user.tenantId,
       this.branch(user),
       id,
       user.sub,
+      body?.reason,
     );
   }
 

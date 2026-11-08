@@ -250,6 +250,22 @@ export class ReassignDeliveryDto extends AssignDeliveryDto {
   reason!: string;
 }
 
+/**
+ * TIRAR O ENTREGADOR PODE DIZER POR QUE (07/11/2026, Tela de Tudo).
+ *
+ * Trocar quem leva um pedido que JA SAIU e tirar + atribuir: o `reassign`, o
+ * unico que guardava o motivo, so vale antes da saida. Sem este campo o
+ * "problema na moto" que o operador escreveu morria no painel. Opcional: a
+ * Central de Rotas continua tirando sem texto, e o corpo vazio segue valido.
+ */
+export class UnassignDeliveryDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  reason?: string;
+}
+
 export class DispatchDeliveryDto {
   @IsOptional()
   @Type(() => Number)

@@ -6649,7 +6649,10 @@ export class DeliveryService {
     branchId: string,
     deliveryId: string,
     actorId?: string,
+    /** Por que tirou (troca de quem leva um pedido que ja saiu). Opcional. */
+    rawReason?: string,
   ) {
+    const reason = rawReason?.trim() || null;
     const delivery = await this.find(tenantId, branchId, deliveryId);
     /*
      * A ENTREGA RELATADA E A QUE MAIS PRECISA DESTA SAIDA.
@@ -6890,6 +6893,7 @@ export class DeliveryService {
         previousStatus: outcome.previousStatus,
         courierId: outcome.courierId,
         courierReleased: outcome.courierReleased,
+        reason,
         // O que a retirada reverteu do fato fisico (V3, R1). So ids.
         retractedTicketIds:
           outcome.retraction?.revertedTickets.map((ticket) => ticket.id) ?? [],

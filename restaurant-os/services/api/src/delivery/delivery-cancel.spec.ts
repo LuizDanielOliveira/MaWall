@@ -628,6 +628,46 @@ describe('tirar o entregador', () => {
   });
 
   /*
+   * O MOTIVO DA TROCA DEPOIS DA SAIDA (07/11/2026, Tela de Tudo).
+   *
+   * Trocar quem leva um pedido que ja saiu e tirar + atribuir. So o
+   * `reassign` guardava o motivo, e ele nao vale depois da saida: o "problema
+   * na moto" escrito pelo operador tem de chegar a auditoria por aqui. Sem
+   * texto, a auditoria diz `null` (ninguem escreveu), nunca "".
+   */
+  it('o motivo de quem tirou chega a auditoria, aparado', async () => {
+    const h = cenario();
+
+    await h.service.unassign(
+      TENANT,
+      BRANCH,
+      DELIVERY_ID,
+      'gerente-1',
+      '  Problema na moto  ',
+    );
+
+    expect(h.registrosDeAuditoria[0]).toMatchObject({
+      action: 'delivery.unassigned',
+      metadata: { reason: 'Problema na moto' },
+    });
+  });
+
+  it('sem motivo a auditoria grava null, e o retirar continua valendo', async () => {
+    const h = cenario();
+
+    const resultado = await h.service.unassign(
+      TENANT,
+      BRANCH,
+      DELIVERY_ID,
+      'gerente-1',
+      '   ',
+    );
+
+    expect(resultado).toMatchObject({ ok: true, status: 'PENDING' });
+    expect(h.registrosDeAuditoria[0].metadata).toMatchObject({ reason: null });
+  });
+
+  /*
    * 18/09/2026 — O RELATO SAI COM O ENTREGADOR.
    *
    * `unassign` aceita DISPATCHED: a entrega ja esta na rua quando o operador
