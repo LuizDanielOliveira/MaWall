@@ -324,10 +324,23 @@ export function TudoScreen({
   const preparingPage = preparingQuery.data;
   const partialPage = partialQuery.data;
   const readyPage = readyQuery.data;
-  const orders = useMemo(
+  const listed = useMemo(
     () => [sentPage, preparingPage, partialPage, readyPage].flatMap((page) => page?.data ?? []),
     [sentPage, preparingPage, partialPage, readyPage],
   );
+  // O pedido do pouso fora da pagina da coluna (mais de TUDO_ORDERS_LIMIT na
+  // cozinha, os mais antigos primeiro): busca so ele, para o cartao existir e
+  // ir ao topo (8/43). Quando a lista o traz, a busca para.
+  const landedOrderId = actions.landed?.startsWith("order:") ? actions.landed.slice("order:".length) : null;
+  const landedMissing = Boolean(landedOrderId) && !listed.some((order) => order.id === landedOrderId);
+  const landedQuery = useQuery({
+    queryKey: ["orders", "tudo", "landed", landedOrderId],
+    queryFn: () => api.order(token as string, landedOrderId as string),
+    enabled: ordersOn && landedMissing,
+    staleTime: 5_000,
+  });
+  const landedOrder = landedMissing ? (landedQuery.data ?? null) : null;
+  const orders = useMemo(() => (landedOrder ? [...listed, landedOrder] : listed), [landedOrder, listed]);
   const truncated = (
     [
       ["SENT", sentPage],

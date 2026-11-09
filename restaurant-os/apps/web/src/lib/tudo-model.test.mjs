@@ -563,4 +563,9 @@ test("8/43: a Tela de Tudo passa o pouso ao quadro e, no retrato, vai a Preparan
   const screen = readFileSync(new URL("../features/tudo/TudoScreen.tsx", import.meta.url), "utf8");
   assert.match(screen, /buildBoard\(\{[\s\S]*?landedKey: actions\.landed,[\s\S]*?\}\)/);
   assert.match(screen, /actions\.land\(`order:\$\{outcome\.orderId\}`, outcome\.tone, outcome\.feedback\);\s*setMobileTab\("prep"\);/);
+  // Fora da pagina da coluna (mais de TUDO_ORDERS_LIMIT na cozinha), o pedido
+  // do pouso e buscado sozinho e entra no quadro.
+  assert.match(screen, /queryKey: \["orders", "tudo", "landed", landedOrderId\],/);
+  assert.match(screen, /enabled: ordersOn && landedMissing,/);
+  assert.match(screen, /const orders = useMemo\(\(\) => \(landedOrder \? \[\.\.\.listed, landedOrder\] : listed\), \[landedOrder, listed\]\);/);
 });
