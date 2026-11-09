@@ -338,7 +338,9 @@ export function setupNovoPedido(options = {}) {
     $: (selector) => root().querySelector(selector),
     $$: (selector) => [...root().querySelectorAll(selector)],
   };
-  return { open, calls, outcomes, store, client, root, ...scoped };
+  // `modal`: os exports do MESMO grafo do modal (o `HeldPopover` assina a
+  // mesma espera que o modal mexe; o `store` acima e outro grafo).
+  return { open, calls, outcomes, store, client, root, modal: module, ...scoped };
 }
 
 export const $ = (selector) => document.querySelector(selector);
