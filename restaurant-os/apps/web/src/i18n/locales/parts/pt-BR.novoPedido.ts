@@ -240,6 +240,7 @@ const ptBRNovoPedido = {
       optional: "· opcional",
       forWhom: "Para quem · opcional",
       forWhomPickup: "Para quem · nome ou telefone",
+      pickupTitle: "Quem retira",
       name: "Nome",
       phone: "Telefone",
       callPlaceholder: "Nome para chamar",

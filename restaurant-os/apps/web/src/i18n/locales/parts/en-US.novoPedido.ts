@@ -238,6 +238,7 @@ const enUSNovoPedido = {
       optional: "· optional",
       forWhom: "For whom · optional",
       forWhomPickup: "For whom · name or phone",
+      pickupTitle: "Who picks up",
       name: "Name",
       phone: "Phone",
       callPlaceholder: "Name to call",

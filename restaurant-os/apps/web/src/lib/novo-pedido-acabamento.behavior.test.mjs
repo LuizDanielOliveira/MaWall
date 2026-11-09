@@ -440,3 +440,16 @@ test("68: observacao aberta: o pagamento vira uma linha; 'Trocar' e a falta da f
   assert.equal(np.calls.direct.length, 0);
   await view.unmount();
 });
+
+test("B8 (critico): o passo 1 da retirada diz 'Para quem' uma vez e a dica uma vez; a sacola diz 'Quem retira'", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(button("novoPedido.channel.retirada"));
+  await waitFor(() => $("#np-who-name"), "o passo 1 da retirada nao abriu");
+  const text = $(".np-modal").textContent;
+  const count = (needle) => text.split(needle).length - 1;
+  assert.equal(count("novoPedido.who.pickupHelp"), 1, "a dica 'Um dos dois basta' saiu mais de uma vez");
+  assert.equal(count("novoPedido.who.forWhomPickup"), 1, "'Para quem · nome ou telefone' repetido");
+  assert.match($("#np-who-sum").textContent, /novoPedido\.who\.pickupTitle/);
+  await view.unmount();
+});

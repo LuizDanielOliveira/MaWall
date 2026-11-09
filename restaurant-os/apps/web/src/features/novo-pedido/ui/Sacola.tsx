@@ -654,12 +654,12 @@ function QuemMesa() {
  * digitar (o "Retiraram ha pouco" espera a S6).
  */
 export function PickupStep() {
-  const np = useNp();
+  // A dica "Um dos dois basta" mora no `Who` (no lugar da lista de clientes
+  // salvos, como no prototipo): aqui ela saia de novo, logo abaixo (B8).
   return (
     <div className="np-s1 np-s1-one np-client np-pickup">
       <div className="np-s1-form">
         <Who step />
-        <p className="np-help">{np.t("novoPedido.who.pickupHelp")}</p>
       </div>
     </div>
   );
@@ -672,7 +672,9 @@ function QuemRetira() {
   const name = draft.customer.name.trim();
   const phone = onlyDigits(draft.customer.phone).length >= PHONE_MIN_SEND ? formatPhone(draft.customer.phone) : "";
   const done = pickupWhoDone(draft);
-  const title = name ? (phone ? `${name} · ${phone}` : name) : phone || t("novoPedido.who.forWhomPickup");
+  // Vazio, "Quem retira" (como o "Quem pede" da entrega): "Para quem · nome ou
+  // telefone" ja e o passo 1, ao lado (B8: a frase saia 3 vezes).
+  const title = name ? (phone ? `${name} · ${phone}` : name) : phone || t("novoPedido.who.pickupTitle");
   return (
     <button
       type="button"
@@ -770,10 +772,13 @@ function Who({ step = false }: { step?: boolean }) {
   const done = channel === "retirada" && pickupWhoDone(draft);
   return (
     <section className={`np-who${step ? " np-who-step" : ""}`} aria-label={t("novoPedido.who.forWhom")}>
-      <span className="np-lbl">
-        {channel === "retirada" ? t("novoPedido.who.forWhomPickup") : t("novoPedido.who.forWhom")}
-        {done ? <Check size={14} aria-hidden="true" className="np-ok" /> : null}
-      </span>
+      {/* No passo 1 o rotulo e o proprio passo, logo acima (B8). */}
+      {step ? null : (
+        <span className="np-lbl">
+          {channel === "retirada" ? t("novoPedido.who.forWhomPickup") : t("novoPedido.who.forWhom")}
+          {done ? <Check size={14} aria-hidden="true" className="np-ok" /> : null}
+        </span>
+      )}
       <div className="np-row">
         <input
           id="np-who-name"
@@ -902,7 +907,9 @@ function Who({ step = false }: { step?: boolean }) {
             </button>
           ))}
         </div>
-      ) : channel === "retirada" && !name && !onlyDigits(phone).length && np.mode === "wide" ? (
+      ) : step ? (
+        // No passo 1 da retirada, a dica fica no lugar da lista (prototipo),
+        // uma vez so (B8).
         <p className="np-help">{t("novoPedido.who.pickupHelp")}</p>
       ) : null}
     </section>
