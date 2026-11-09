@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useNp } from "../np-context";
 import { useBox } from "../hooks/use-box";
 import { STREET_CUT, streetCandidates } from "../model/entrega";
+import { popBox, popPlacement } from "./pop-place";
 
 /*
  * Pecas pequenas do modal. Comentario sem acento (catraca de i18n).
@@ -154,18 +155,23 @@ export function PopFrame({ label, children, focusKey, className }: { label: stri
   useLayoutEffect(() => {
     const element = ref.current;
     const anchor = np.ui.popAnchor;
-    if (!element) return;
-    if (anchor) {
-      const r = anchor.getBoundingClientRect();
-      const width = element.offsetWidth;
-      const height = element.offsetHeight;
-      let left = r.right - width;
-      if (left < 8) left = Math.min(r.left, window.innerWidth - width - 8);
-      let top = r.bottom + 6;
-      if (top + height > window.innerHeight - 8) top = Math.max(8, r.top - height - 6);
-      element.style.left = `${Math.max(8, left)}px`;
-      element.style.top = `${top}px`;
-    }
+    if (!element || !anchor) return;
+    // O menu nunca sai do modal (critico A, M3): a caixa e o modal cortado
+    // pela janela; fora de um modal, a janela.
+    const frame = element.closest(".np-modal")?.getBoundingClientRect() ?? null;
+    const box = popBox(frame, { width: window.innerWidth, height: window.innerHeight });
+    const place = popPlacement(anchor.getBoundingClientRect(), { width: element.offsetWidth, height: element.offsetHeight }, box);
+    // `position: fixed` dentro de um ancestral com `transform` (o modal fica
+    // com o da animacao de entrada) conta a partir dele, e nao da janela: o
+    // menu saia deslocado da origem do modal (+132, +46 a 1366) e cortado. A
+    // origem real vem de uma sonda irma, sem a animacao do proprio menu.
+    const probe = document.createElement("span");
+    probe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none";
+    element.before(probe);
+    const origin = probe.getBoundingClientRect();
+    probe.remove();
+    element.style.left = `${place.left - origin.left}px`;
+    element.style.top = `${place.top - origin.top}px`;
   });
   useLayoutEffect(() => {
     const target = ref.current?.querySelector<HTMLElement>("[data-autofocus]") ?? ref.current?.querySelector<HTMLElement>("button");

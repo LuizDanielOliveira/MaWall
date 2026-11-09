@@ -56,6 +56,7 @@ const NEW_SOURCES = [
   "../features/novo-pedido/ui/bits.tsx",
   "../features/novo-pedido/ui/rove.ts",
   "../features/novo-pedido/ui/text-measure.ts",
+  "../features/novo-pedido/ui/pop-place.ts",
   "../features/novo-pedido/ui/pay-text.ts",
   "../features/novo-pedido/ui/phone-keys.ts",
   "../features/novo-pedido/model/payment-outcome.ts",
