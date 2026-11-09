@@ -303,9 +303,24 @@ test("Mesa 52: o portao mede a grade de verdade, o corte, as paginas e o filtro 
   const orders = gate.slice(gate.indexOf('if (pathname === "/app/orders")'), gate.indexOf('if (pathname === "/app/sell")'));
   // Sem a aba com o dono da fixture: reprova, nao pula.
   assert.match(orders, /if \(!tableCheck\.present\) \{\s*failures\.push\("order intake hides the table channel from the fixture owner"\);/);
-  // A variante de 40 mesas liga ANTES do 1o GET /api/tables (o clique na aba).
-  const many = orders.indexOf("globalThis.__restaurantOsQualityManyTables = true");
-  assert.ok(many > 0 && many < orders.indexOf("tableTrigger.click();"));
+  // A variante de 40 mesas vale DESDE O CARREGAMENTO, so em Pedidos abaixo de
+  // 1366 px: a regra mora na fixture, antes do fetch dela, e a passada da Mesa
+  // so le o mesmo valor. Ligar no clique da aba era tarde: o painel ja le
+  // /api/tables ao abrir a rota (o selo de cobranca), e o relogio congelado
+  // mantinha a lista de 8 para a aba.
+  const manyRule = gate.slice(gate.indexOf("// MESAS DE SOBRA (order-table-step, revisao da Mesa 52): em Pedidos"));
+  const definition = manyRule.slice(0, manyRule.indexOf("});") + 3);
+  assert.match(definition, /Object\.defineProperty\(globalThis, "__restaurantOsQualityManyTables", \{/);
+  assert.match(definition, /get: \(\) => globalThis\.location\.pathname === "\/app\/orders" && globalThis\.innerWidth < 1366,/);
+  // No roteiro das paginas autenticadas, antes do fetch que ele troca.
+  const fixtureScript = gate.slice(gate.indexOf("function authenticatedQualityFixtureScript() {"));
+  const fixtureFetch = fixtureScript.indexOf("globalThis.fetch = (input, init = {}) => {");
+  assert.ok(
+    fixtureScript.indexOf(definition) > 0 && fixtureScript.indexOf(definition) < fixtureFetch,
+    "a regra vem antes do fetch da fixture",
+  );
+  assert.match(orders, /const manyTables = globalThis\.__restaurantOsQualityManyTables === true;/);
+  assert.doesNotMatch(orders, /__restaurantOsQualityManyTables = /, "a passada nao liga a variante tarde");
   for (const field of [
     "gridVisible", "alerts", "focusOnGrid", "stablePage", "tilesClipped", "boxOverflow", "sideContained",
     "lowContrast", "pagesOk", "filterOk", "filterEscClears", "gridStableOnPick", "cardContained", "cardOverflow",
@@ -315,8 +330,12 @@ test("Mesa 52: o portao mede a grade de verdade, o corte, as paginas e o filtro 
   // A variante e inerte, da pagina (nao do sessionStorage) e so de GET /api/tables;
   // a fixture compartilhada das mesas continua com 8.
   const variant = gate
-    .slice(gate.indexOf("// MESAS DE SOBRA"), gate.indexOf("const value = activeFixtures[url.pathname];"))
+    .slice(
+      gate.indexOf("// MESAS DE SOBRA (order-table-step, revisao da Mesa 52). So em Pedidos"),
+      gate.indexOf("const value = activeFixtures[url.pathname];"),
+    )
     .replace(/^\s*\/\/.*$/gm, "");
+  assert.ok(variant.length > 100, "o trecho da resposta mudou de lugar");
   assert.match(variant, /globalThis\.__restaurantOsQualityManyTables === true/);
   assert.match(variant, /url\.pathname === "\/api\/tables"/);
   assert.doesNotMatch(variant, /sessionStorage/);

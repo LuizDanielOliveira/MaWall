@@ -4896,6 +4896,17 @@ function authenticatedQualityFixtureScript() {
       const waiterRoute = globalThis.location.pathname.startsWith("/waiter/");
       const activeFixtures = waiterRoute ? waiterFixtures : fixtures;
       fixtures["/api/auth/me"].isSuperAdmin = globalThis.location.pathname.startsWith("/platform");
+      // MESAS DE SOBRA (order-table-step, revisao da Mesa 52): em Pedidos
+      // abaixo de 1366 px, GET /api/tables traz 40 mesas DESDE O CARREGAMENTO.
+      // Nao da para ligar so na aba Mesa: o painel ja le as mesas ao abrir
+      // qualquer rota (o selo de cobranca do OperationalDashboard), e o relogio
+      // congelado da fixture mantem essa primeira lista fresca para a aba. A
+      // regra mora so aqui (a passada da Mesa le este mesmo valor) e vale so
+      // nesta pagina: nada vaza para o caso seguinte.
+      Object.defineProperty(globalThis, "__restaurantOsQualityManyTables", {
+        configurable: true,
+        get: () => globalThis.location.pathname === "/app/orders" && globalThis.innerWidth < 1366,
+      });
       // NAO semeie \`ros-waiter-table-filter\` aqui. A chave existiu enquanto a
       // sonda de /waiter/tables lia esse nome LITERAL; a tela passou a escopar a
       // chave por tenant/filial/usuario e a sonda passou a varrer o PREFIXO
@@ -5035,12 +5046,11 @@ function authenticatedQualityFixtureScript() {
           // defeito da passada (ou da tela), e responde como recusa visivel.
           return respond({ code: "QUALITY_STOREFRONT_READ_ONLY", message: "A passada da aba nao grava." }, 409);
         }
-        // MESAS DE SOBRA (order-table-step, revisao da Mesa 52). Inerte por
-        // padrao: so a passada da Mesa liga, por um global DESTA pagina (nada
-        // vaza para o caso seguinte, como vazaria pelo sessionStorage), e so em
-        // GET /api/tables. A fixture operationalTables compartilhada (salao,
-        // telas operacionais e as linhas de base delas) fica como esta; as 32
-        // de sobra sao livres, com ids proprios, so para a grade do Novo pedido
+        // MESAS DE SOBRA (order-table-step, revisao da Mesa 52). So em Pedidos
+        // abaixo de 1366 px (a regra fica no comeco deste roteiro) e so em GET
+        // /api/tables. A fixture operationalTables compartilhada (salao, telas
+        // operacionais e as linhas de base delas) fica como esta; as 32 de
+        // sobra sao livres, com ids proprios, so para a grade do Novo pedido
         // passar pelo filtro (mais de 16 mesas) e por varias paginas. (Este
         // trecho vive dentro de um modelo de texto: sem crase nem interpolacao.)
         if (
@@ -9474,10 +9484,10 @@ async function browserInteractionAudit(pathname) {
        * (e nao "carregando" nem o erro), o foco no ladrilho, a pagina estavel,
        * o corte (`overflow: hidden` esconde sem rolar), o contraste do
        * subtexto tingido e as paginas que somam o total que a grade declara.
-       * Abaixo de 1366 px a lista vem com 40 mesas (variante inerte da
-       * fixture, so desta pagina): o filtro e as paginas passam pelo portao, e
-       * o Esc no filtro so limpa o texto. De 1366 px para cima, as 8 mesas da
-       * fixture compartilhada, sem filtro.
+       * Abaixo de 1366 px a lista vem com 40 mesas desde o carregamento (a
+       * fixture decide, so em Pedidos): o filtro e as paginas passam pelo
+       * portao, e o Esc no filtro so limpa o texto. De 1366 px para cima, as 8
+       * mesas da fixture compartilhada, sem filtro.
        */
       const tableCheck = { name: "order-table-step", present: false };
       let tableDialog = null;
@@ -9499,12 +9509,10 @@ async function browserInteractionAudit(pathname) {
         failures.push("order intake hides the table channel from the fixture owner");
       }
       if (tableTrigger instanceof HTMLElement) {
-        const manyTables = window.innerWidth < 1366;
+        // O mesmo valor que a fixture usa para responder GET /api/tables (a
+        // regra fica so la; ligar aqui seria tarde: o painel ja leu as mesas).
+        const manyTables = globalThis.__restaurantOsQualityManyTables === true;
         tableCheck.scenario = manyTables ? "many-tables" : "fixture-tables";
-        // Antes do 1o GET /api/tables desta pagina (Pedidos nao le mesas antes
-        // da aba): com o relogio congelado da fixture a lista nunca envelhece,
-        // entao a resposta da 1a leitura vale ate o fim do caso.
-        if (manyTables) globalThis.__restaurantOsQualityManyTables = true;
         // Como o toque de verdade: o radio recebe o foco antes do clique.
         tableTrigger.focus({ preventScroll: true });
         tableTrigger.click();
