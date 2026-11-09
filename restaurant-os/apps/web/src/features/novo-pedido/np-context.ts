@@ -81,6 +81,11 @@ export type Ui = {
   tileWarn: { productId: string; kind: "paused" | "brand"; at: number } | null;
   /** A 51a linha nao entrou (o servidor recusa acima de 50): aviso na sacola. */
   cartFull: number | null;
+  /**
+   * O cliente salvo aceito trocou o telefone completo que o caixa digitou:
+   * o campo diz o de antes (revisao da Mesa, 4).
+   */
+  phoneSwap: string | null;
   noteOpen: boolean;
   whoOpen: boolean;
   /** Linha com o -/+ aberto no toque. */

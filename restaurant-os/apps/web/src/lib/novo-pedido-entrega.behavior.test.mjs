@@ -624,3 +624,119 @@ test("71: 'Tentar de novo' da cotacao deixa o foco no Numero, nunca no body", as
   await waitFor(() => /R\$ 5,00/.test($(".np-fee")?.textContent ?? ""), "Tentar de novo nao cotou");
   await view.unmount();
 });
+
+/* ------------- revisao da Mesa: o cliente salvo nunca troca calado (4, 41) ------------- */
+
+const MARIANA = {
+  id: "c-mariana",
+  name: "Mariana Costa",
+  phone: "15991112222",
+  lastDelivery: { label: "Rua das Flores, 120, Centro, Sorocaba", lat: -23.5, lng: -47.45, at: "2026-11-01T12:00:00.000Z" },
+};
+const GUSTAVO = {
+  id: "c-gustavo",
+  name: "Gustavo Reis",
+  phone: "15998124410",
+  lastDelivery: { label: "Rua Dom Aguirre, 1500, Santa Rosalia, Sorocaba", lat: -23.49, lng: -47.44, at: "2026-11-01T12:00:00.000Z" },
+};
+const PAULA = {
+  id: "c-paula",
+  name: "Paula Nunes",
+  phone: "15997700000",
+  lastDelivery: { label: "Rua das Palmeiras, 80, Jardim, Sorocaba", lat: -23.52, lng: -47.47, at: "2026-11-02T12:00:00.000Z" },
+};
+
+test("4: telefone novo digitado + 'Ana' no Nome + Enter: o Nome nao busca e nada troca", async () => {
+  const { np, view } = await openDelivery({ customers: [MARIANA] });
+  await input($("#np-phone"), "15996302214");
+  await input($("#np-name"), "Ana");
+  await settle(300);
+  assert.equal($("#np-sug"), null, "o Nome buscou com o telefone completo digitado");
+  await key($("#np-name"), { key: "Enter" });
+  assert.equal($("#np-phone").value, "(15) 99630-2214", "o telefone digitado foi trocado");
+  assert.equal($("#np-name").value, "Ana");
+  await waitFor(() => document.activeElement?.id === "np-addr", "o Enter no Nome nao seguiu para o endereco");
+  assert.equal(np.calls.quotes.length, 0, "cotou o endereco de outra pessoa");
+  await view.unmount();
+});
+
+test("4: a lista vinda do Nome nao vem marcada: o Enter segue o campo; so a seta escolhe", async () => {
+  const { view } = await openDelivery({ customers: [MARIANA] });
+  await input($("#np-name"), "Ana");
+  await settle(300);
+  await waitFor(() => $("#np-sug .np-pop-item"), "a busca pelo nome nao listou");
+  assert.equal($("#np-sug [aria-selected='true']"), null, "a lista do Nome veio com um marcado");
+  await key($("#np-name"), { key: "Enter" });
+  assert.equal($("#np-name").value, "Ana", "o Enter aceitou um cliente que ninguem escolheu");
+  await waitFor(() => document.activeElement?.id === "np-addr");
+  // Com a seta, a escolha e explicita: o Enter aceita.
+  $("#np-name").focus();
+  await input($("#np-name"), "Ana ");
+  await settle(300);
+  await waitFor(() => $("#np-sug .np-pop-item"));
+  await key($("#np-name"), { key: "ArrowDown" });
+  await key($("#np-name"), { key: "Enter" });
+  await waitFor(() => $("#np-name")?.value === "Mariana Costa" || tile("Batata Trufada"), "a seta e o Enter nao aceitaram");
+  await view.unmount();
+});
+
+test("4: a busca por trecho trocou o telefone completo digitado: fica no passo e o campo diz o de antes", async () => {
+  const typo = { ...MARIANA, phone: "15996302214" };
+  const { view } = await openDelivery({ customers: [typo] });
+  await input($("#np-phone"), "1599630221");
+  await settle(300);
+  await waitFor(() => $("#np-sug .np-pop-item"), "a busca pelo telefone nao listou");
+  await key($("#np-phone"), { key: "Enter" });
+  await waitFor(() => $("#np-phone-swap"), "a troca do telefone foi calada");
+  assert.match($("#np-phone-swap").textContent, /novoPedido\.entrega\.phoneSwapped \(15\) 9963-0221/);
+  assert.equal(tile("Batata Trufada"), undefined, "pulou para os itens com o telefone trocado");
+  await view.unmount();
+});
+
+test("41: aceitar o cliente errado, corrigir o telefone: a lista reabre e o certo traz o endereco dele", async () => {
+  const { np, view } = await openDelivery({ customers: [GUSTAVO, PAULA] });
+  await input($("#np-phone"), "159981");
+  await settle(300);
+  await waitFor(() => $("#np-sug .np-pop-item"));
+  await key($("#np-phone"), { key: "Enter" });
+  await waitFor(() => tile("Batata Trufada"), "aceitar o Gustavo nao seguiu");
+  await waitFor(() => np.calls.quotes.length === 1);
+  // Era a Paula: volta ao passo 1 e reescreve o telefone.
+  await click($("#np-who-sum"));
+  await waitFor(() => $("#np-phone"));
+  await input($("#np-compl"), "Apto 12");
+  $("#np-phone").focus();
+  await input($("#np-phone"), "159977");
+  await waitFor(() => $("#np-confirm"), "o endereco do Gustavo continuou confirmado com o telefone de outra pessoa");
+  await settle(300);
+  await waitFor(() => $("#np-sug .np-pop-item"), "a lista nao reabriu depois do cliente aceito");
+  assert.match($("#np-sug").textContent, /Paula Nunes/);
+  await key($("#np-phone"), { key: "Enter" });
+  await waitFor(() => np.calls.quotes.length === 2, "o endereco da Paula nao foi cotado");
+  assert.deepEqual(np.calls.quotes[1].point, { lat: -23.52, lng: -47.47 }, "ficou o endereco do Gustavo");
+  await waitFor(() => tile("Batata Trufada"), "aceitar a Paula nao seguiu");
+  await click($("#np-who-sum"));
+  await waitFor(() => $("#np-compl"), "o passo 1 nao voltou");
+  assert.equal($("#np-compl").value, "", "o complemento do Gustavo foi para a Paula");
+  await view.unmount();
+});
+
+test("41: o cliente certo sem endereco salvo nao herda o endereco salvo do errado", async () => {
+  const RITA = { id: "c-rita", name: "Rita Alves", phone: "15993330000", lastDelivery: null };
+  const { view } = await openDelivery({ customers: [GUSTAVO, RITA] });
+  await input($("#np-phone"), "159981");
+  await settle(300);
+  await waitFor(() => $("#np-sug .np-pop-item"));
+  await key($("#np-phone"), { key: "Enter" });
+  await waitFor(() => tile("Batata Trufada"));
+  await click($("#np-who-sum"));
+  await waitFor(() => $("#np-phone"));
+  $("#np-phone").focus();
+  await input($("#np-phone"), "159933");
+  await settle(300);
+  await waitFor(() => $("#np-sug .np-pop-item"), "a lista nao reabriu");
+  await key($("#np-phone"), { key: "Enter" });
+  await waitFor(() => $("#np-addr"), "o endereco salvo do Gustavo ficou com a Rita");
+  assert.equal($(".np-addr-card"), null);
+  await view.unmount();
+});

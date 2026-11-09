@@ -142,6 +142,8 @@ function ClientForm() {
   const phone = draft.customer.phone;
   const name = draft.customer.name;
   const [term, setTerm] = useState("");
+  // -1: nada marcado. A lista vinda do Nome nunca vem marcada: o Enter nela
+  // segue o campo (4); so as setas escolhem. A do Telefone vem no primeiro.
   const [index, setIndex] = useState(0);
   const [dismissed, setDismissed] = useState("");
   // O servidor aceita ate 80 no termo da busca (58).
@@ -158,11 +160,14 @@ function ClientForm() {
   const suggestions = settled ? (suggestQuery.data ?? []).slice(0, 3) : [];
   // A lista so existe enquanto o caixa esta no telefone ou no nome: seguir
   // para o endereco sem aceitar a fecha (nada fica ocupando a coluna). Com o
-  // endereco ja escolhido ela nao volta: aceitar trocaria o endereco que o
-  // caixa decidiu, e o cartao empurraria o numero e a referencia para fora.
+  // endereco que o CAIXA escolheu ela nao volta: aceitar trocaria o endereco
+  // que ele decidiu. O endereco salvo de um cliente que deixou de ser o do
+  // pedido (o telefone ou o nome mudou) nao trava: a lista reabre (41).
   const [typing, setTyping] = useState(false);
+  const place = address.place;
+  const lockedPlace = Boolean(place && !(place.id.startsWith("saved:") && place.id !== `saved:${draft.customer.customerId}`));
   const listOpen =
-    typing && suggestions.length > 0 && Boolean(term) && dismissed !== term && !frozen && !address.place;
+    typing && suggestions.length > 0 && Boolean(term) && dismissed !== term && !frozen && !lockedPlace;
   const focusProps = {
     onFocus: () => setTyping(true),
     onBlur: () => setTyping(false),
@@ -180,10 +185,14 @@ function ClientForm() {
     if (!listOpen) return false;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      setIndex((current) => (current + (event.key === "ArrowDown" ? 1 : suggestions.length - 1)) % suggestions.length);
+      const down = event.key === "ArrowDown";
+      setIndex((current) =>
+        current < 0 ? (down ? 0 : suggestions.length - 1) : (current + (down ? 1 : suggestions.length - 1)) % suggestions.length,
+      );
       return true;
     }
-    if (event.key === "Enter") {
+    // Nada marcado (lista do Nome): o Enter e do campo, nunca aceita sozinho.
+    if (event.key === "Enter" && index >= 0) {
       event.preventDefault();
       accept(index);
       return true;
@@ -233,6 +242,13 @@ function ClientForm() {
                 return;
               }
               const next = normalizePhone(digits);
+              // Telefone trocado depois do cliente aceito: o endereco salvo
+              // dele fica (nada se perde), mas volta a pedir a conferencia (41).
+              const linked = draft.customer.customerId;
+              if (linked && next !== onlyDigits(phone) && address.place?.id === `saved:${linked}` && address.confirmed) {
+                np.act.address(unconfirmed({}));
+              }
+              if (np.ui.phoneSwap) np.setUi({ phoneSwap: null });
               np.dispatch({ type: "customer", patch: { phone: next, customerId: null } });
               setTerm(next);
               setIndex(0);
@@ -319,8 +335,9 @@ function ClientForm() {
             value={name}
             onChange={(event) => {
               np.dispatch({ type: "customer", patch: { name: event.target.value, customerId: null } });
-              setTerm(event.target.value);
-              setIndex(0);
+              // Com o telefone completo, ele e a chave: o Nome nao busca (4).
+              setTerm(onlyDigits(phone).length >= 10 ? "" : event.target.value);
+              setIndex(-1);
             }}
             onKeyDown={(event) => {
               if (listKeys(event)) return;
@@ -332,6 +349,11 @@ function ClientForm() {
           />
         </div>
       </div>
+      {np.ui.phoneSwap ? (
+        <p className="np-help" data-tone="warn" id="np-phone-swap" role="status">
+          {t("novoPedido.entrega.phoneSwapped", { was: np.ui.phoneSwap })}
+        </p>
+      ) : null}
       <AddressBlock frozen={frozen} />
     </>
   );

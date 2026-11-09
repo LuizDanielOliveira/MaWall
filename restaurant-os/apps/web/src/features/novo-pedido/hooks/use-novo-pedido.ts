@@ -98,6 +98,7 @@ import {
   type Point,
 } from "../model/entrega";
 import { rememberPlace } from "../model/recent-places";
+import { formatPhone } from "../model/phone";
 import {
   billLocked,
   draftItemIds,
@@ -132,6 +133,7 @@ import {
   itemCount,
   pickupWhoDone,
   deliveryClientMissing,
+  onlyDigits,
 } from "../model/rules";
 import type { KeyBridge } from "./use-modal-keys";
 import {
@@ -213,6 +215,7 @@ const INITIAL_UI: Ui = {
   holdFailed: false,
   notice: null,
   cartFull: null,
+  phoneSwap: null,
 };
 
 /** Recusa do servidor (4xx): tentar de novo sozinho nao muda nada. */
@@ -1210,18 +1213,29 @@ export function useNovoPedido(
     acceptCustomer: (customer: OrderCustomerSuggestion) => {
       const current = draftRef.current;
       if (isFrozen(current)) return;
+      // O telefone completo que o caixa digitou e de outra pessoa (a busca
+      // casa por trecho): aceitar troca, mas fica no passo e o campo diz o
+      // de antes (4). Nunca troca calado e pula para os itens.
+      const typed = onlyDigits(current.customer.phone);
+      const theirs = (customer.phone ?? "").replace(/\D/g, "");
+      const swapped = typed.length >= 10 && theirs !== typed;
+      setUi({ phoneSwap: swapped ? formatPhone(typed) : null });
       dispatch({
         type: "customer",
-        patch: { name: customer.name, phone: (customer.phone ?? "").replace(/\D/g, ""), customerId: customer.id },
+        patch: { name: customer.name, phone: theirs, customerId: customer.id },
       });
       const saved = customer.lastDelivery;
+      const here = addressOf(current);
       if (current.channel === "entrega" && saved && Number.isFinite(saved.lat) && Number.isFinite(saved.lng)) {
         const next: DeliveryAddress = {
           ...EMPTY_ADDRESS,
-          ...addressOf(current),
+          ...here,
           place: placeFromSaved(saved, customer.id),
           query: "",
           number: "",
+          // O complemento e a referencia eram do endereco de antes (41).
+          complement: "",
+          reference: "",
           noNumber: false,
           pin: null,
           approxOk: false,
@@ -1239,7 +1253,9 @@ export function useNovoPedido(
         // (a sacola mostra "calculando" e, fora da area, o "Falta" diz o que
         // decidir). Nada muda de passo quando a resposta chega.
         void runQuote(next);
-        if (customer.name.trim().length >= 2) {
+        if (swapped) {
+          focus("#np-phone");
+        } else if (customer.name.trim().length >= 2) {
           setUi({ tab: "menu", view: "menu" });
           focus("#np-search");
         } else {
@@ -1247,7 +1263,12 @@ export function useNovoPedido(
         }
         return;
       }
-      focus(current.channel === "entrega" ? "#np-addr" : "#np-search");
+      // Sem endereco salvo: o endereco salvo de OUTRO cliente nao fica com
+      // este (41). O lugar escolhido pelo caixa fica.
+      if (current.channel === "entrega" && here.place?.id.startsWith("saved:") && here.place.id !== `saved:${customer.id}`) {
+        patchAddress({ place: null, query: "", number: "", noNumber: false, complement: "", reference: "", pin: null, approxOk: false, confirmed: false, tried: false, quote: null, force: false, reason: "" });
+      }
+      focus(swapped ? (current.channel === "entrega" ? "#np-phone" : "#np-who-phone") : current.channel === "entrega" ? "#np-addr" : "#np-search");
     },
     goClient: () => {
       setUi({ tab: "client", view: "menu", pop: null, popAnchor: null });

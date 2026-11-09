@@ -472,6 +472,7 @@ const ptBRNovoPedido = {
       itemsFirst: "Escolher itens primeiro",
       house: "cliente da casa",
       newCustomer: "cliente novo",
+      phoneSwapped: "Telefone trocado pelo do cliente salvo (era {{was}}).",
       phonePlaceholder: "Telefone com DDD",
       namePlaceholder: "Nome do cliente",
       address: "Endereço",

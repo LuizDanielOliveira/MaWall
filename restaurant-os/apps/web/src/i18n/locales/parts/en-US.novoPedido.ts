@@ -471,6 +471,7 @@ const enUSNovoPedido = {
       itemsFirst: "Pick items first",
       house: "returning customer",
       newCustomer: "new customer",
+      phoneSwapped: "Phone replaced by the saved customer's (was {{was}}).",
       phonePlaceholder: "Phone with area code",
       namePlaceholder: "Customer name",
       address: "Address",

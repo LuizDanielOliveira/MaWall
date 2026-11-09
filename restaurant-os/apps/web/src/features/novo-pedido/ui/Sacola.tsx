@@ -682,16 +682,26 @@ function Who({ step = false }: { step?: boolean }) {
     else np.act.focus(".np-primary");
   };
   const accept = (pick: (typeof suggestions)[number]) => {
-    np.dispatch({ type: "customer", patch: { name: pick.name, phone: onlyDigits(pick.phone ?? ""), customerId: pick.id } });
+    // O telefone completo digitado e de outra pessoa: troca, mas fica e diz (4).
+    const typed = onlyDigits(phone);
+    const theirs = onlyDigits(pick.phone ?? "");
+    const swapped = typed.length >= 10 && theirs !== typed;
+    setUi({ phoneSwap: swapped ? formatPhone(typed) : null });
+    np.dispatch({ type: "customer", patch: { name: pick.name, phone: theirs, customerId: pick.id } });
     setTerm("");
-    onward();
+    if (swapped) np.act.focus("#np-who-phone");
+    else onward();
   };
   const listKeys = (event: KeyboardEvent<HTMLInputElement>) => {
     if (!showList) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      setIndex((current) => (current + (event.key === "ArrowDown" ? 1 : suggestions.length - 1)) % suggestions.length);
-    } else if (event.key === "Enter") {
+      const down = event.key === "ArrowDown";
+      setIndex((current) =>
+        current < 0 ? (down ? 0 : suggestions.length - 1) : (current + (down ? 1 : suggestions.length - 1)) % suggestions.length,
+      );
+    } else if (event.key === "Enter" && index >= 0) {
+      // Nada marcado (lista do Nome): o Enter e do campo, nunca aceita sozinho (4).
       event.preventDefault();
       const pick = suggestions[Math.min(index, suggestions.length - 1)];
       if (pick) accept(pick);
@@ -722,8 +732,9 @@ function Who({ step = false }: { step?: boolean }) {
           onChange={(event) => {
             const value = event.target.value;
             np.dispatch({ type: "customer", patch: { name: value, customerId: null } });
-            setTerm(value);
-            setIndex(0);
+            // Com o telefone completo, ele e a chave: o Nome nao busca (4).
+            setTerm(onlyDigits(phone).length >= 10 ? "" : value);
+            setIndex(-1);
           }}
           onPaste={(event) => {
             const text = event.clipboardData.getData("text");
@@ -774,6 +785,7 @@ function Who({ step = false }: { step?: boolean }) {
               return;
             }
             const next = normalizePhone(digits);
+            if (ui.phoneSwap) setUi({ phoneSwap: null });
             np.dispatch({ type: "customer", patch: { phone: next, customerId: null } });
             setTerm(next);
             setIndex(0);
@@ -788,6 +800,11 @@ function Who({ step = false }: { step?: boolean }) {
           }}
         />
       </div>
+      {ui.phoneSwap ? (
+        <p className="np-help" data-tone="warn" id="np-phone-swap" role="status">
+          {t("novoPedido.entrega.phoneSwapped", { was: ui.phoneSwap })}
+        </p>
+      ) : null}
       {showList ? (
         <div className="np-sugcard" role="listbox" aria-label={t("novoPedido.who.savedList")}>
           <p className="np-pop-hint">{t("novoPedido.who.saved", { count: suggestions.length })}</p>

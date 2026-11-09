@@ -317,3 +317,27 @@ test("53: nome longo: mede na forma normal, guarda por linha e largura e nao osc
   markPriceBelow([long], cache, "900|wide");
   assert.equal(long.hasAttribute("data-pb"), false);
 });
+
+test("4 (retirada): a lista vinda do Nome nao vem marcada e o Enter segue; com o telefone completo o Nome nao busca", async () => {
+  const MARIANA = { id: "c-mariana", name: "Mariana Costa", phone: "15991112222", lastDelivery: null };
+  const np = setupNovoPedido({ customers: [MARIANA] });
+  const view = await np.open();
+  await click(button("novoPedido.channel.retirada"));
+  await waitFor(() => $("#np-who-name"), "o passo 1 da retirada nao abriu");
+  await input($("#np-who-name"), "Ana");
+  await settle(300);
+  await waitFor(() => $(".np-sugcard .np-pop-item"), "a busca pelo nome nao listou");
+  assert.equal($(".np-sugcard [aria-selected='true']"), null, "a lista do Nome veio com um marcado");
+  await key($("#np-who-name"), { key: "Enter" });
+  await waitFor(() => tile("Batata Trufada"), "o Enter no Nome nao seguiu aos itens");
+  assert.match($("#np-who-sum").textContent, /Ana/);
+  assert.doesNotMatch($("#np-who-sum").textContent, /Mariana/, "o Enter aceitou um cliente que ninguem escolheu");
+  // Telefone completo digitado: o Nome nao busca.
+  await click($("#np-who-sum"));
+  await waitFor(() => $("#np-who-phone"));
+  await input($("#np-who-phone"), "15996302214");
+  await input($("#np-who-name"), "Mar");
+  await settle(300);
+  assert.equal($(".np-sugcard"), null, "o Nome buscou com o telefone completo digitado");
+  await view.unmount();
+});
