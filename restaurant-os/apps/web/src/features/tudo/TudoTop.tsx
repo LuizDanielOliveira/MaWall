@@ -173,9 +173,19 @@ export function TudoTop({
         </div>
       ) : null}
       {canCreate && canUndoDiscard ? (
-        <button type="button" className="tudo-btn" data-variant="tonal" data-size="lg" onClick={onUndoDiscard}>
+        // Curto ("Desfazer"; so o icone na barra estreita), com o nome inteiro
+        // no rotulo: os 6 s do desfazer nao podem espremer a barra (M5).
+        <button
+          type="button"
+          className="tudo-btn tudo-undo"
+          data-variant="tonal"
+          data-size="lg"
+          aria-label={t("tudo.top.undoDiscard")}
+          title={t("tudo.top.undoDiscard")}
+          onClick={onUndoDiscard}
+        >
           <Undo2 size={18} aria-hidden="true" />
-          {t("tudo.top.undoDiscard")}
+          <span className="tudo-btn-label">{t("tudo.top.undoShort")}</span>
         </button>
       ) : null}
       {canCreate && held > 0 ? (

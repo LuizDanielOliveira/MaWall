@@ -30,6 +30,7 @@ const ptBRTudo = {
       noBranch: "Sem filial ativa. Saia e entre de novo escolhendo a filial.",
       resumeHeld: "Retomar ({{count}})",
       undoDiscard: "Desfazer descarte",
+      undoShort: "Desfazer",
       noMatch: "Nenhum pedido com “{{query}}”",
     },
     selection: {

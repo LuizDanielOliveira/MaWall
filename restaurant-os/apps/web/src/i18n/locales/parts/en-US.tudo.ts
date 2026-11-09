@@ -29,6 +29,7 @@ const enUSTudo = {
       noBranch: "No active branch. Sign out and in again choosing the branch.",
       resumeHeld: "Resume ({{count}})",
       undoDiscard: "Undo discard",
+      undoShort: "Undo",
       noMatch: "No order matches “{{query}}”",
     },
     selection: {

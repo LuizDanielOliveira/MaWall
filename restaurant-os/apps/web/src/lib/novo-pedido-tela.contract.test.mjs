@@ -144,6 +144,21 @@ test("M4 (critico): todo `small` do modal tem tamanho proprio; o 'smaller' do na
   assert.match(rule(css, ".np-cf-h small"), /font-size: var\(--ros-text-xs\);/);
 });
 
+test("M5 (critico): o 'Desfazer' da Tela de Tudo nunca espreme o topo; o icone nunca encolhe", () => {
+  const tudo = read("../features/tudo/tudo.css");
+  const top = read("../features/tudo/TudoTop.tsx");
+  // Botoes, pilula da loja e caixa inteiros; quem cede e a busca, ate 150 px.
+  assert.match(rule(tudo, ".tudo-top > .tudo-btn,\n.tudo-top > .tudo-stat,\n.tudo-store-wrap,\n.tudo-store"), /flex-shrink: 0;/);
+  assert.match(rule(tudo, ".tudo-btn > svg"), /flex-shrink: 0;/);
+  assert.match(rule(tudo, ".tudo-search"), /flex: 0 1 auto;[\s\S]*min-width: 150px;/);
+  // O desfazer e curto, com o nome inteiro no rotulo, e so o icone (44 px)
+  // na barra estreita.
+  assert.match(top, /className="tudo-btn tudo-undo"[\s\S]*?aria-label=\{t\("tudo\.top\.undoDiscard"\)\}[\s\S]*?\{t\("tudo\.top\.undoShort"\)\}/);
+  const narrow = tudo.slice(tudo.indexOf("@media (max-width: 1180px) {"), tudo.indexOf("@media (max-width: 900px) {"));
+  assert.match(narrow, /\.tudo-undo \{\s*width: 44px;\s*padding: 0;\s*\}/);
+  assert.match(narrow, /\.tudo-undo \.tudo-btn-label \{\s*display: none;\s*\}/);
+});
+
 test("63: todo botao com `disabled` no modal tem cara de desabilitado", () => {
   const root = fileURLToPath(new URL("../features/novo-pedido/", import.meta.url));
   const files = [];

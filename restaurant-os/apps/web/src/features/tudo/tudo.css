@@ -44,6 +44,20 @@
   flex: 1 1 auto;
 }
 
+/* Nada no topo espreme (M5): botoes, pilula da loja e caixa ficam inteiros e
+   o icone nunca encolhe. Quem cede e a busca, ate 150 px; o "Desfazer" dos
+   6 s fica curto (so o icone na barra estreita). */
+.tudo-top > .tudo-btn,
+.tudo-top > .tudo-stat,
+.tudo-store-wrap,
+.tudo-store {
+  flex-shrink: 0;
+}
+
+.tudo-btn > svg {
+  flex-shrink: 0;
+}
+
 .tudo-store-wrap {
   position: relative;
   display: flex;
@@ -116,9 +130,11 @@
 .tudo-search {
   position: relative;
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: 8px;
   width: clamp(190px, 24vw, 360px);
+  min-width: 150px;
   min-height: 40px;
   padding: 0 10px 0 12px;
   border: 1px solid var(--ros-border);
@@ -1879,6 +1895,16 @@
 
   .tudo-search {
     width: clamp(150px, 20vw, 260px);
+  }
+
+  /* O "Desfazer" de 6 s vira so o icone (44 px), com o nome no rotulo. */
+  .tudo-undo {
+    width: 44px;
+    padding: 0;
+  }
+
+  .tudo-undo .tudo-btn-label {
+    display: none;
   }
 }
 
