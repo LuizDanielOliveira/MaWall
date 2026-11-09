@@ -124,6 +124,26 @@ test("62: o anel de foco dos campos e o da casa (como a Tela de Tudo), e a obser
   assert.match(rule(SHEETS.entrega, ".np-check input:focus-visible"), /outline: none;\s*box-shadow: none;/);
 });
 
+test("M4 (critico): todo `small` do modal tem tamanho proprio; o 'smaller' do navegador dava 10 px", () => {
+  const smalls = [];
+  for (const sheet of Object.values(SHEETS)) {
+    for (const { selectors, body } of rulesOf(sheet).rules) {
+      for (const selector of selectors) {
+        if (/(^|[\s>])small$/.test(selector)) smalls.push({ selector, sized: /font-size:/.test(body) });
+      }
+    }
+  }
+  const sized = smalls.filter((item) => item.sized).map((item) => item.selector);
+  // Variante de contexto ou de estado herda o tamanho da regra de base
+  // (".np-addrlist .np-pop-item small" de ".np-pop-item small").
+  const base = (selector) => selector.replace(/\[[^\]]*\]/g, "");
+  const bare = smalls.filter(
+    (item) => !item.sized && !sized.some((other) => base(item.selector).endsWith(base(other))),
+  );
+  assert.deepEqual(bare.map((item) => item.selector), [], "small sem tamanho");
+  assert.match(rule(css, ".np-cf-h small"), /font-size: var\(--ros-text-xs\);/);
+});
+
 test("63: todo botao com `disabled` no modal tem cara de desabilitado", () => {
   const root = fileURLToPath(new URL("../features/novo-pedido/", import.meta.url));
   const files = [];

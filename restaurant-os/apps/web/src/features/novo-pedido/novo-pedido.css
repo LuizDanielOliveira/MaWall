@@ -2837,7 +2837,10 @@
   text-transform: uppercase;
 }
 
+/* O tamanho explicito: o `small` herdava o "smaller" do navegador e saia
+   com 10 px ("2 itens" ao lado de ITENS, critico M4). */
 .np-cf-h small {
+  font-size: var(--ros-text-xs);
   font-weight: 650;
   letter-spacing: 0;
   text-transform: none;
