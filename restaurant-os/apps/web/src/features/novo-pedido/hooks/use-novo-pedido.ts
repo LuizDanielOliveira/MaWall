@@ -157,6 +157,7 @@ import {
 } from "../model/rules";
 import type { KeyBridge } from "./use-modal-keys";
 import {
+  BUILD_FOCUS,
   modeFor,
   type Actions,
   type BuildState,
@@ -954,6 +955,20 @@ export function useNovoPedido(
       Boolean(active.closest(".np-seg, .np-tabs"));
     if (stayed) focus(pending.selector, pending.select);
   }, [dialogRef, focus]);
+
+  // B1: a montagem e o Conferir pegam o foco ao abrir. A busca (ou o menu)
+  // que os abriu desmonta e o foco caia no body por mais de 1 s: sem anel, o
+  // Tab recomecava do comeco e o leitor de tela perdia o lugar. So quando o
+  // foco se perdeu; quem abriu por um botao que fica continua nele.
+  const viewSeen = useRef(ui.view);
+  useEffect(() => {
+    if (viewSeen.current === ui.view) return;
+    viewSeen.current = ui.view;
+    const active = document.activeElement;
+    if (active && active !== document.body && dialogRef.current?.contains(active)) return;
+    if (ui.view === "build") focus(BUILD_FOCUS);
+    else if (ui.view === "conferir") focus("#np-full-back");
+  }, [ui.view, dialogRef, focus]);
 
   const flyToLine = useCallback(
     (from: HTMLElement | null, key: string) => {

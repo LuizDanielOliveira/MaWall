@@ -235,6 +235,17 @@ export type Np = {
 /** Alvo de foco: um seletor, ou seletores em ordem de preferencia. */
 export type FocusTarget = string | readonly string[];
 
+/**
+ * A primeira escolha da montagem (B1): a opcao marcada (ou a primeira) do
+ * primeiro grupo visivel; sem grupos, o "Adicionar"; carregando, o "Voltar".
+ */
+export const BUILD_FOCUS: FocusTarget = [
+  ".np-group:not([hidden]) [data-rv][tabindex='0']",
+  ".np-group:not([hidden]) button",
+  "#np-build-add",
+  "#np-build-back",
+];
+
 export type Actions = {
   setChannel: (channel: Channel) => void;
   tapProduct: (entry: CatalogEntry, from: HTMLElement | null, qty?: number) => void;

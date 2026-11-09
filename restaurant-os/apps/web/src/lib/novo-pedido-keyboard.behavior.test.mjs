@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { click, waitFor } from "./test-support/component-harness.mjs";
-import { $, clearHeld, key, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { click, input, waitFor } from "./test-support/component-harness.mjs";
+import { $, button, clearHeld, key, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * O TECLADO DO "NOVO PEDIDO" (W1, 08/11/2026).
@@ -88,5 +88,37 @@ test("as dicas de tecla so no modo teclado: a primeira tecla liga, o toque desli
   assert.equal(dialog.hasAttribute("data-kbd"), true, "Tab nao ligou as dicas");
   document.body.dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
   assert.equal(dialog.hasAttribute("data-kbd"), false, "o toque nao desligou as dicas");
+  await view.unmount();
+});
+
+/*
+ * B1 (critico, 09/11/2026): a montagem aberta pela busca e o Conferir aberto
+ * pelo menu nunca deixam o foco no body (sem anel, o Tab recomecava do
+ * comeco e o leitor de tela perdia o lugar).
+ */
+test("B1: Enter na busca abre a montagem com o foco nela, nunca no body", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  const search = $("#np-search");
+  search.focus();
+  await input(search, "smash");
+  await key(search, { key: "Enter" });
+  await waitFor(() => $(".np-build"), "a montagem nao abriu");
+  await waitFor(
+    () => document.activeElement !== document.body && $(".np-build")?.contains(document.activeElement),
+    "o foco ficou fora da montagem",
+  );
+  assert.notEqual(document.activeElement?.id, "np-build-back", "o foco parou no Voltar com as escolhas na tela");
+  await view.unmount();
+});
+
+test("B1: o Conferir aberto pelo menu da Sacola pega o foco (o menu desmonta)", async () => {
+  const np = setupNovoPedido();
+  const view = await np.open();
+  await click(tile("Coca-Cola Lata"));
+  await click($("#np-cartmenu"));
+  await click(button("novoPedido.cart.conferir"));
+  await waitFor(() => $(".np-cf-who"), "o Conferir nao abriu");
+  await waitFor(() => document.activeElement?.id === "np-full-back", "o foco nao foi ao Conferir");
   await view.unmount();
 });

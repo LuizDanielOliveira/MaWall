@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent,
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Check, ChevronLeft, ChevronRight, Minus, Plus, RotateCcw, Search, Trash2, Loader2 } from "lucide-react";
 import { api, type Modifier, type ModifierGroup, type Product } from "../../../lib/api";
-import { useNp, type BuildState } from "../np-context";
+import { BUILD_FOCUS, useNp, type BuildState } from "../np-context";
 import { clamp, useBox } from "../hooks/use-box";
 import {
   activeOptions,
@@ -153,6 +153,15 @@ export function Builder() {
       cancelAnimationFrame(second);
     };
   }, [shown, build.productId, build.editKey]);
+  // B1: o detalhe chegou depois de abrir; o foco que esperou no "Voltar" (ou
+  // caiu no body) vai a primeira escolha. Quem ja andou com o Tab fica onde
+  // esta.
+  const { focus } = np.act;
+  useEffect(() => {
+    if (!shown) return;
+    const active = document.activeElement;
+    if (!active || active === document.body || active.id === "np-build-back") focus(BUILD_FOCUS);
+  }, [shown, focus]);
   const confirmRef = useRef<() => void>(() => undefined);
   const addRef = useRef<HTMLButtonElement | null>(null);
   confirmRef.current = () => {
