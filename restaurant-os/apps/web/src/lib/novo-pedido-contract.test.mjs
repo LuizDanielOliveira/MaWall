@@ -392,10 +392,13 @@ test("W4: a folha da mesa e da casa: tokens, 44 px, sem rolagem, movimento reduz
     /@media \(max-width: 1100px\) \{\s*\.np-modal\[data-mode="wide"\] \.np-mesa \{\s*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/,
   );
   assert.match(rule(mesaCss, ".np-mesa-side .np-tdetail"), /flex: 1 1 auto;/);
-  // Em pe, o lado tem altura FIXA (nao depende da mesa escolhida): escolher nao
-  // reorganiza a grade.
-  assert.match(rule(mesaCss, ".np-mesa-one .np-mesa-side"), /height: var\(--np-mesa-side-h\);/);
-  assert.doesNotMatch(rule(mesaCss, ".np-mesa-one .np-mesa-side"), /max-height/);
+  // Em pe, a grade e o lado dividem a altura do passo ao meio, so pela altura
+  // (nunca pelo conteudo): escolher a mesa nao reorganiza a grade, e uma faixa
+  // em cima tira das duas metades (a altura fixa em vh deixava a grade com 16 px).
+  const portrait = rule(mesaCss, ".np-mesa.np-mesa-one");
+  assert.match(portrait, /grid-template-rows: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
+  assert.doesNotMatch(portrait, /vh|auto/);
+  assert.doesNotMatch(mesaCss, /\.np-mesa-one \.np-mesa-side \{/, "o lado em pe nao tem altura propria");
   // A gramatica do cartao da Tela de Tudo: borda de 1 px e a barra de 3 px recuada.
   assert.match(rule(mesaCss, ".np-tdetail"), /border: 1px solid var\(--ros-border\);/);
   assert.doesNotMatch(rule(mesaCss, ".np-tdetail"), /border-left: 4px/);

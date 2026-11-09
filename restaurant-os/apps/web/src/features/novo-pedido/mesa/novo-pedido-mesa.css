@@ -27,14 +27,16 @@
   }
 }
 
-/* Tablet em pe e celular: a grade em cima, a mesa escolhida embaixo, numa
-   altura FIXA em todos os estados (sem mesa, livre, ocupada, conta pedida,
-   rascunho alheio). Se o lado crescesse com a mesa escolhida, a caixa da
-   grade encolheria e os ladrilhos mudariam de lugar debaixo do dedo. */
+/* Tablet em pe e celular: a grade em cima, a mesa escolhida embaixo, metade
+   a metade da altura do passo em todos os estados (sem mesa, livre, ocupada,
+   conta pedida, rascunho alheio). A divisao vem so da altura do passo, nunca
+   do conteudo: escolher a mesa nao muda a caixa da grade, e os ladrilhos nao
+   mudam de lugar debaixo do dedo. Uma faixa que aparece em cima (loja
+   pausada, sem contato com o servidor) tira das duas metades: com o lado
+   fixo em 44vh, a 768x1024 a grade ficava com 16 px e cortava os ladrilhos. */
 .np-mesa.np-mesa-one {
-  --np-mesa-side-h: 44vh;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) var(--np-mesa-side-h);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
 }
 
 .np-mesa-grid,
@@ -44,10 +46,6 @@
   gap: var(--np-gap);
   min-width: 0;
   min-height: 0;
-}
-
-.np-mesa-one .np-mesa-side {
-  height: var(--np-mesa-side-h);
 }
 
 .np-tfilter {
